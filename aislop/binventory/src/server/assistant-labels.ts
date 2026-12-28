@@ -1,27 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { z } from 'zod';
 import { prepareZXingModule } from 'zxing-wasm/writer';
 import { barsOf } from '../shared/bars.js';
 import { drawLabel, labelOf, readPicture } from '../shared/picture.js';
 import { BROWSER_PRINTER } from '../shared/printers.js';
-import { CODE_ONLY_LENGTH, LABEL_LENGTHS, sendLabelInput } from '../shared/printing.js';
+import { LABEL_LENGTHS, sendLabelInput } from '../shared/printing.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
-import { readLabelFont } from './label-font.js';
+import { drawingFont, labelCanvas, withLabelFont } from './label-canvas.js';
 import { sendLabel } from './printing.js';
 import type { FileStore } from './storage.js';
 import { getThing, namedId } from './things.js';
 
 const resolve = createRequire(import.meta.url).resolve;
-for (const weight of [600, 700]) {
-  for (const set of ['vietnamese', 'latin-ext', 'latin']) {
-    const font = resolve(`@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-${set}-${weight}-normal.woff2`);
-    if (!GlobalFonts.registerFromPath(font, 'Barlow Semi Condensed', { weight })) throw new Error('Cannot load the label font.');
-  }
-}
 const writer = readFileSync(resolve('zxing-wasm/writer/zxing_writer.wasm'));
 prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(writer).buffer } });
 
@@ -42,22 +35,17 @@ export async function labels(
   const { length } = args;
   const printerId = BROWSER_PRINTER;
   if (!preview && !args.digest) throw fail(400, 'Preview first and pass the digest to queue these labels.');
-  const font = length === CODE_ONLY_LENGTH ? await readLabelFont(files) : null;
-  const codeFont = font && Buffer.from(await font.arrayBuffer());
+  const font = await drawingFont(files);
   const images: string[] = [];
   const drawings = [];
   for (const { code, consumable, pole = false } of args.labels) {
+    if (length < 75 && (consumable || pole)) throw fail(400, 'Extra codes need a 75 or 100 mm label');
     const thing = await getThing(actor.db, await namedId(actor.db, code));
     const item = consumable ? await getThing(actor.db, await namedId(actor.db, consumable)) : undefined;
     const label = labelOf(thing, item ? { bin: thing, consumable: item } : undefined);
     const bars = pole ? await barsOf(thing.code) : undefined;
-    const canvas = createCanvas(1, 1);
-    const key = codeFont && GlobalFonts.register(codeFont, 'Label code', { weight: 700 });
-    try {
-      drawLabel(canvas, label, publicUrl, length, bars);
-    } finally {
-      if (key) GlobalFonts.remove(key);
-    }
+    const canvas = labelCanvas();
+    withLabelFont(font, () => drawLabel(canvas, label, publicUrl, length, bars));
     drawings.push({
       thing: thing.id, consumable: item?.id, pole, length, printerId, picture: readPicture(canvas),
     });

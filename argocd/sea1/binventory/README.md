@@ -11,6 +11,14 @@ by Cloudflare. The Traefik policy allows only cloudflared on the HTTPS port;
 the app policy allows only that Traefik on 8080. Do not expose the app port
 directly with this setting enabled.
 
+The `visitor-limit` middleware in `ingress.yaml` counts by the same address. A
+visitor, or an IPv6 /64, can send 1,000 requests at once and gets them back evenly
+over ten seconds; beyond that Traefik answers 429. Each of its instances counts for
+itself. The busiest use measured was 251 requests in ten seconds, by four open
+devices of one household. Traefik answers 404 for a route whose middleware is
+missing, so the middleware is applied first and removed last. To take the limit
+out, revert the change to `ingress.yaml`.
+
 ## Settings in Vault
 
 Every key at `secret/app/binventory` becomes an environment variable. A change
@@ -19,7 +27,7 @@ restarts the app within about a minute.
 | Key | Value |
 | --- | --- |
 | `OIDC_ISSUER` | `https://accounts.google.com` |
-| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The Google client |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The Google client. [Open invites](RECOVERY.md#client-secret-and-open-invites) depend on the secret |
 | `FIRST_USER`, `FIRST_USER_EMAILS` | Read only while the database has no users |
 | `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID` | Claude, for filling in items from a photo |
 

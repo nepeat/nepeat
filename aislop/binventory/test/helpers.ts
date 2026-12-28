@@ -7,6 +7,7 @@ import { inject } from 'vitest';
 import { createApp, type AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
 import { inShared } from '../src/server/households.js';
+import { codeHash, inviteKey, lookupHashes } from '../src/server/invites.js';
 import { createMetrics } from '../src/server/metrics.js';
 import { openDatabase, sqlitePath } from '../src/server/open.js';
 import { createScriptRunner } from '../src/server/script-runner.js';
@@ -16,7 +17,7 @@ import type { SqlValue } from '../src/server/storage.js';
 import { createFirstUser, recognizeLogin } from '../src/server/users.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import { plainText, tagged } from '../src/shared/names.js';
-import type { CountResult, Thing, ThingDetail } from '../src/shared/types.js';
+import type { CountResult, NewInvite, Thing, ThingDetail } from '../src/shared/types.js';
 import type { Template } from './template.js';
 
 export const EMAIL = 'demo@example.com';
@@ -44,6 +45,10 @@ export const OTHER: Provider = {
 };
 
 export const SETTINGS: SignInSettings = { publicUrl: 'https://binventory.example.com', providers: [MAIN] };
+
+/** What somebody who typed the code brings along. */
+export const proofOf = ({ id, code }: Pick<NewInvite, 'id' | 'code'>) =>
+  ({ id, hashes: lookupHashes(inviteKey(MAIN.clientSecret, 'lookup'), codeHash(code)) });
 
 export const identityOf = (email: string, verified = true) => ({
   subject: createHash('sha256').update(email).digest('hex'),

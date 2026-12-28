@@ -16,7 +16,7 @@ it('keeps creation off by default and restricts the premium switch to a househol
   const land = await app.get<AdminLand>(root);
   expect(await app.get<StartInvites>(root + '/invites')).toEqual({ enabled: false, invites: [], total: 0 });
   expect(land).toMatchObject({ people: 1, sharedDollars: 0, sharedLimit: 10, readingLimit: 500, recentMistypes: 0 });
-  expect(land.households).toMatchObject([{ id: 1, premium: true, storageLimit: null }]);
+  expect(land.households).toMatchObject([{ id: 1, premium: true, storageLimit: null, budget: null }]);
   expect((await app.send('POST', root + '/invites')).status).toBe(403);
   expect(await app.db.first('SELECT 1 FROM invites')).toBeUndefined();
   const path = root + '/homes/1/premium';

@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'preact/hooks';
+import { createContext, type ComponentChildren } from 'preact';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { Membership } from '../../shared/households.js';
 import type { Household, HouseholdInvite, NewInvite } from '../../shared/types.js';
-import { accountId, householdId, multipleHomes } from '../account-storage.js';
+import { accountId, householdId, setMultipleHomes } from '../account-storage.js';
 import { api, leaveAfter } from '../api.js';
 import { ask, Dialog } from '../dialog.js';
 import { RELOADING, useAction, useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
+import { isPlainClick } from '../router.js';
 import { Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { useWide } from '../wide/use-wide.js';
 import './household.css';
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -48,22 +52,65 @@ function ShareInvite({ invite }: { invite: NewInvite }) {
   );
 }
 
-export function HouseholdList() {
-  if (!multipleHomes) return null;
-  return <SwitchHomes />;
+const Homes = createContext<Membership[]>([]);
+
+export function Households({ children }: { children: ComponentChildren }) {
+  const wide = useWide();
+  const [initial] = useState(() => JSON.parse(decodeURIComponent(document.documentElement.dataset['multiple'] || '[]')) as Membership[]);
+  const { data } = useLive(() => householdId ? api.session() : Promise.resolve(undefined), []);
+  const homes = data?.households ?? initial;
+  useLayoutEffect(() => setMultipleHomes(homes.length > 1), [homes]);
+  return <Homes.Provider value={homes}>{!wide && <CurrentHousehold />}{children}</Homes.Provider>;
 }
 
-function SwitchHomes() {
-  const { data } = useLive(api.session, []);
-  if (!data?.households || data.households.length < 2) return null;
+export function CurrentHousehold() {
+  const homes = useContext(Homes);
+  const current = homes.length > 1 && homes.find(({ id }) => String(id) === householdId);
+  const label = useRef<HTMLAnchorElement>(null);
+  useLayoutEffect(() => {
+    const el = label.current;
+    if (!el || el.parentElement?.id !== 'app') return;
+    const style = document.documentElement.style;
+    const measure = () => style.setProperty('--home-bar', `${el.offsetHeight}px`);
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      style.removeProperty('--home-bar');
+    };
+  }, [!!current]);
+  if (!current) return null;
+  return (
+    <a ref={label} class="current-home" href="/account/household" aria-label={`Current household: ${current.name}`}>
+      <Icon name="home" /><bdi>{current.name}</bdi>
+    </a>
+  );
+}
+
+export function HouseholdList() {
+  const homes = useContext(Homes);
+  const { run, error } = useAction();
+  if (homes.length < 2) return null;
   return (
     <div class="household-list" role="group" aria-label="Households">
       <small>Households</small>
-      {data.households.map(({ id, name }) => {
+      <Problem text={error} />
+      {homes.map(({ id, name }) => {
         const here = String(id) === householdId;
+        const href = here ? '/account/household' : `/?household=${id}`;
         return (
-          <a key={id} href={here ? '/account/household' : `/?household=${id}`} aria-current={here ? 'true' : undefined}
-            target={here ? undefined : '_self'} onClick={() => !here && dispatchEvent(new Event(RELOADING))}>
+          <a key={id} href={href} aria-current={here ? 'true' : undefined}
+            target={here ? undefined : '_self'} onClick={(event) => {
+              if (here || !isPlainClick(event)) return;
+              event.preventDefault();
+              event.stopPropagation();
+              void run(async () => {
+                await api.switchHousehold(id);
+                dispatchEvent(new Event(RELOADING));
+                location.assign(href);
+              });
+            }}>
             <Icon name={here ? 'check' : 'home'} />
             <bdi>{name}</bdi>
           </a>
@@ -221,7 +268,7 @@ function ManagePerson({ person, home, onClose }: { person: Person; home: string;
   const manage = async (action: 'remove' | 'handover' | 'promote') => {
     const choice = {
       remove: {
-        question: `Remove ${name} from ${home}?`, note: 'Their changes will stay in History. Their other households won’t change.', yes: 'Remove',
+        question: `Remove ${name} from ${home}?`, note: 'Their changes will stay in History. Their other households won’t change. Open invites will be canceled.', yes: 'Remove',
       },
       promote: {
         question: `Make ${name} an owner?`, note: 'You’ll both be able to invite and remove people, manage printers and close the household.', yes: 'Make owner',
@@ -264,7 +311,7 @@ export function HouseholdPage() {
   const person = data.people.find(({ id }) => id === chosen);
   const leave = async () => {
     if (await ask({
-      question: `Leave ${data.name}?`, note: 'You’ll need a new invite to come back. Your changes will stay in History.', yes: 'Leave',
+      question: `Leave ${data.name}?`, note: 'You’ll need a new invite to come back. Your changes will stay in History. Open invites will be canceled.', yes: 'Leave',
     })) void run(() => leaveAfter(() => api.changeHousehold({ action: 'leave' })));
   };
   return (

@@ -24,6 +24,31 @@ afterEach(() => close());
 type Preview = { digest: string; preview: boolean; note: string };
 const CHANGED = 'something changed since then';
 
+it('previews drawer moves and shows which drawer becomes loose before removing a row', async () => {
+  const organizer = [{ columns: 8, height: 1 }];
+  const edits = [{ code: bin.code, patch: { organizer } }];
+  expect(await assistant('edit', { edits, ...save() })).toMatchObject({ saved: true });
+  const placement = { codes: [crate.code], to: bin.code, drawer: 'A3' };
+  expect(await assistant('move', { ...placement, ...save() })).toMatchObject({ moved: [{ drawer: 'A3' }] });
+  expect(await assistant('look', { code: bin.code })).toMatchObject({ organizer, contents: [{ drawer: 'A3' }, {}, {}] });
+  const editsAgain = [{ code: bin.code, patch: { organizer: null } }];
+  expect(await assistant('edit', { edits: editsAgain })).toMatchObject({ edited: [{ loose: [{ code: crate.code, drawer: 'A3' }] }] });
+  expect((await app.thing(crate.id)).drawer).toBe('A3');
+});
+
+it('sets pairing codes by name, reads the exact payload and checks edits and duplicates', async () => {
+  const value = 'MT:Y.K9042C00KA0648G00';
+  const attribute = { name: 'MATTER CODE', type: 'text', value };
+  const edit = (value: string, keepAnyway = false) => assistant('edit', {
+    edits: [{ code: drill.code, patch: { attributes: [{ ...attribute, value, keepAnyway }] } }], ...save(),
+  });
+  expect((await edit(value)).saved).toBe(true);
+  expect(await assistant('look', { code: drill.code })).toMatchObject({ attributes: [{ name: 'Matter code', value }] });
+  expect((await assistant('add', { things: [{ attributes: [{ ...attribute, value: '34970112332' }] }] })).error).toContain('already');
+  expect((await edit('34970112331')).error).toContain('check');
+  expect((await edit('34970112331', true)).saved).toBe(true);
+});
+
 /** Previews, lets a person do something, and saves with the digest of the preview. */
 async function meanwhile(tool: string, args: object, change: () => Promise<unknown>) {
   const { digest } = await assistant<Preview>(tool, args);
@@ -32,6 +57,49 @@ async function meanwhile(tool: string, args: object, change: () => Promise<unkno
   const approved = { ...args, digest, ...save() };
   return { approved, saved: await assistant(tool, approved) };
 }
+
+it('previews a location conversion, checks the names again, and preserves every code on save and retry', async () => {
+  const shelf = await app.add({ type: 'location', name: 'Window seat' });
+  const children = [];
+  for (let i = 1; i <= 5; i++) children.push(await app.add({ type: 'location', name: `Level ${i}`, parent: shelf.id }));
+  const levels = children.map(({ code }) => code);
+  const doors = [{ from: 1, to: 2 }, { from: 3, to: 5 }];
+  const args = { edits: [{ code: shelf.code, patch: { look: 'built-in', levels, doors } }] };
+  const stale = await meanwhile('edit', args, () => app.send('PATCH', `/api/things/${levels[4]}`, { name: 'Top shelf' }));
+  expect(stale.saved.error).toContain(CHANGED);
+  const preview = await assistant<Preview>('edit', args);
+  expect(preview).toMatchObject({ preview: true, edited: [{
+    from: { type: 'location' },
+    to: { type: 'shelf', look: 'built-in', doors, levels: levels.map((code, i) => ({ number: i + 1, code })) },
+  }] });
+  expect((await app.thing(shelf.code)).type).toBe('location');
+  const approved = { ...args, digest: preview.digest, ...save() };
+  const saved = await assistant('edit', approved);
+  expect(saved.saved).toBe(true);
+  expect(await assistant('edit', approved)).toEqual(saved);
+  expect(await assistant('look', { code: shelf.code })).toMatchObject({ doors, contents: levels.toReversed().map((code) => ({ code })) });
+});
+
+it('adds shelves and previews changes to their doors without replacing levels', async () => {
+  const doors = [{ from: 1, to: 2 }, { from: 3, to: 5 }];
+  const args = { place: bin.code, things: [{ type: 'shelf', name: 'Alcove', look: 'built-in', levels: 5, doors }] };
+  const preview = await assistant<Preview>('add', args);
+  expect(preview).toMatchObject({ preview: true, added: [{ doors, look: 'built-in', portable: false }] });
+  const { added } = await assistant<{ added: { code: string; levels: { code: string }[] }[] }>('add', { ...args, ...save(), digest: preview.digest });
+  const { code, levels } = added[0]!;
+  expect(levels).toHaveLength(5);
+  expect(await assistant('look', { code })).toMatchObject({ doors, contents: levels });
+  const edits = [{ code, patch: { look: 'wire', portable: true } }];
+  const stale = await meanwhile('edit', { edits }, () => app.send('PATCH', `/api/things/${code}`, { doors: [] }));
+  expect(stale.saved.error).toContain(CHANGED);
+  expect(await assistant('edit', { edits, ...save() })).toMatchObject({ saved: true });
+  const edit = { edits: [{ code, patch: { look: 'built-in', doors } }] };
+  const before = await assistant<Preview>('edit', edit);
+  expect(before).toMatchObject({ edited: [{ from: { look: 'wire', portable: true }, to: { doors, portable: false } }] });
+  expect((await app.thing(code)).look).toBe('wire');
+  expect(await assistant('edit', { ...edit, ...save(), digest: before.digest })).toMatchObject({ saved: true });
+  expect(await assistant('look', { code })).toMatchObject({ look: 'built-in', doors, contents: levels });
+});
 
 it('saves an edit only over the values that the preview showed', async () => {
   const args = { edits: [{ code: drill.code, patch: { description: 'Blue' } }] };

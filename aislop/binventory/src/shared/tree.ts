@@ -13,8 +13,12 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
     visited.add(current);
     const place = places.get(current);
     if (!place) break;
-    const { id, code, type, name, elevation, portable, sighting, tier, binColor, slot, split } = place;
-    path.unshift({ id, code, type, name, elevation, portable, sighting, tier, ...(binColor && { binColor }), ...(slot && { slot }), ...(split && { split }) });
+    const { id, code, type, name, elevation, portable, sighting, tier, binColor, slot, split, organizer, drawer } = place;
+    path.unshift({
+      id, code, type, name, elevation, portable, sighting, tier, ...(binColor && { binColor }), ...(slot && { slot }),
+      ...(place.look === 'built-in' && { look: place.look, doors: place.doors ?? [] }),
+      ...(split && { split }), ...(organizer && { organizer }), ...(drawer && { drawer }),
+    });
     current = place.parent;
   }
   return path;
@@ -26,6 +30,7 @@ const position = (elevation: string) => Number(/\d+/.exec(elevation)?.[0] ?? Num
 
 /** What is higher up comes first, as it stands there. Only things in the same place have a clear order, because levels go by number and all else by name. */
 export function compareThings(a: PathNode, b: PathNode): number {
+  if (a.drawer || b.drawer) return a.drawer && b.drawer ? byName.compare(a.drawer, b.drawer) : a.drawer ? -1 : 1;
   if (a.slot || b.slot) return slotOrder(a.slot) - slotOrder(b.slot);
   if (isTier(a) && isTier(b) && a.tier !== b.tier) return b.tier! - a.tier!;
   const [first, second] = [position(a.elevation), position(b.elevation)];
@@ -34,7 +39,7 @@ export function compareThings(a: PathNode, b: PathNode): number {
 }
 
 /** What has to be known about a place to choose its label. One that is not saved yet has no code. */
-export type Labelled = Pick<Thing, 'id' | 'name' | 'type' | 'tier' | 'portable' | 'elevation' | 'binColor'> & Partial<Pick<Thing, 'code' | 'path'>>;
+export type Labelled = Pick<Thing, 'id' | 'name' | 'type' | 'tier' | 'portable' | 'elevation' | 'binColor' | 'drawer'> & Partial<Pick<Thing, 'code' | 'path' | 'look'>>;
 
 /** A place with the places in it. */
 export interface Nest<Place = Labelled> {
@@ -69,6 +74,7 @@ export function movePlaces(places: Thing[], moves: ReadonlyMap<string, string | 
       const owner = found && isPart(found) ? moved.get(found.parent!) : undefined;
       if (owner) owner.contentCount += change;
     }
+    if (place.parent !== parent) delete place.drawer;
     place.parent = parent;
   }
   return [...moved.values()].map((place) => ({ ...place, path: pathTo(moved, place.parent) })).sort(compareThings);
@@ -77,6 +83,7 @@ export function movePlaces(places: Thing[], moves: ReadonlyMap<string, string | 
 export const OFFERS = {
   location: { type: 'location', portable: false },
   shelf: { type: 'bin', portable: false },
+  organizer: { type: 'bin', portable: false },
   bin: { type: 'bin', portable: true },
   asset: { type: 'asset', portable: true },
   'one-off': { type: 'asset', portable: true },
@@ -95,17 +102,18 @@ const OPENINGS: ReadonlyMap<string, { offer: Offer; portable: boolean }> = new M
 export const readOpening = (name: string | null) => OPENINGS.get(name ?? '');
 
 /** The name of what the form opens with, to add another thing like this one. */
-export const openingOf = (thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'food'>) => {
+export const openingOf = (thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'food' | 'organizer'>) => {
+  if (thing.organizer) return 'organizer';
   if (thing.oneOffKind) return 'one-off';
   if (thing.food) return 'food';
   if (isShelf(thing)) return 'shelf';
   return [...OPENINGS].find(
-    ([name, { offer, portable }]) => name !== 'shelf' && OFFERS[offer].type === thing.type && portable === thing.portable,
+    ([name, { offer, portable }]) => name !== 'shelf' && name !== 'organizer' && OFFERS[offer].type === thing.type && portable === thing.portable,
   )?.[0];
 };
 
 export function offeredTypes(parent: Pick<PathNode, 'type' | 'portable'> | null): Offer[] {
   if (parent === null || (parent.type === 'location' && !parent.portable)) return Object.keys(OFFERS) as Offer[];
-  if (parent.type === 'bin') return ['shelf', 'bin', 'asset', 'one-off', 'consumable', 'food'];
+  if (parent.type === 'bin') return ['shelf', 'organizer', 'bin', 'asset', 'one-off', 'consumable', 'food'];
   return ['bin', 'asset', 'one-off', 'consumable', 'food'];
 }

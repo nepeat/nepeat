@@ -81,6 +81,35 @@ it.skipIf(!SERVER)('asks to try again while the rest of the shared budget is onl
   });
 });
 
+it.skipIf(!SERVER)('gives each premium household but the first ten dollars of its own a month, also with many readings at once', async () => {
+  const { userId } = await newLogin(app, 'Ida');
+  const a = await startHousehold(app.db, 'House D', userId);
+  const b = await startHousehold(app.db, 'House E', userId);
+  const ten = 10_000_000_000;
+  await seed(a, 1, 0, 1, 4_000_000_000);
+  await seed(a, 1, 1, 0, ten, monthStart(Date.now()) - 1);
+  await seed(a, 1, 1, 0, ten - 5 * 9_500_000);
+  await seed(1, 1, 1, 0, 2 * ten);
+  await app.db.run('UPDATE households SET premium = 1 WHERE id IN (?, ?)', a, b);
+  const budgets = async () => (await app.get<AdminLand>('/api/admin-land')).households.map(({ budget }) => budget);
+  expect(await budgets()).toEqual([null, { dollars: 9.9525, limit: 10 }, { dollars: 0, limit: 10 }]);
+
+  const together = await Promise.allSettled(Array.from({ length: 12 }, () => inHousehold(a, () => ask('receipt'))));
+  expect(together.some(({ status }) => status === 'fulfilled')).toBe(true);
+  for (const result of together) if (result.status === 'rejected') expect([429, 503]).toContain(result.reason.status);
+  for (let left = 5 - together.filter(({ status }) => status === 'fulfilled').length; left > 0; left--) await inHousehold(a, () => ask('label'));
+  expect(fake.requests.at(-1)!.body).toMatchObject({ model: sonnet, max_tokens: 150 });
+  expect(await budgets()).toEqual([null, { dollars: 10, limit: 10 }, { dollars: 0, limit: 10 }]);
+
+  const day = new Date(monthStart(Date.now(), 1)).toLocaleDateString('en-US', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const refusal = { status: 429, message: `Your household’s Claude budget is used up until ${day}; type it in or scan a barcode instead.` };
+  for (const kind of ['label', 'script'] as const) await expect(inHousehold(a, () => ask(kind))).rejects.toMatchObject(refusal);
+  expect(fake.requests).toHaveLength(5);
+  await inHousehold(b, () => ask('label'));
+  await ask('label');
+  expect(await app.get<AdminLand>('/api/admin-land')).toMatchObject({ sharedDollars: 4, households: [{ dollars: 20.0095 }, { dollars: 14 }, { dollars: 0.0095 }] });
+});
+
 it('holds the last places across servers, releases failures, counts unusable answers and leaves barcodes and typing alone', async () => {
   const other = SERVER ? app.connect() : app.db;
   await seed(1, 500, 300, 0, 0, monthStart(Date.now()) - 1);

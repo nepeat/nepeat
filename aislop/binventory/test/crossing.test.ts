@@ -408,7 +408,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     const save = () => ({ save: true, key: randomUUID() });
     const { assetCode, binCode } = theirs;
     const uses: Record<string, Record<string, unknown>[]> = {
-      find: [{ query: theirs.marker }, { query: theirs.serial }, { query: assetCode }, { places: true }],
+      find: [{ query: theirs.marker }, { query: theirs.serial }, { query: theirs.pairing }, { query: assetCode }, { places: true }],
       look: [{ code: assetCode }, { code: binCode }],
       add: [{ place: binCode, things: [{ name: 'mine' }], ...save() }, { things: [{ name: 'mine', product: { id: theirs.product } }], ...save() }],
       edit: [{ edits: [{ code: assetCode, patch: { name: 'mine' } }], ...save() }],
@@ -423,7 +423,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       receive: [{ order: theirs.order, line: theirs.openLine, place: ours.binCode, things: [{ name: 'x' }], ...save() }],
       picks: [{}, { list: theirs.pick }],
       pick: [{ target: { name: 'mine' }, items: [{ code: assetCode }], ...save() }, { list: theirs.pick, change: { kind: 'rename', revision: 1, name: 'x' }, ...save() }],
-      labels: [{ labels: [{ code: assetCode }], length: 42 }],
+      labels: [{ labels: [{ code: assetCode }], length: 30 }],
       jobs: [{ jobs: [theirs.job] }],
     };
     expect([...Object.keys(uses), 'upload'].sort()).toEqual(tools.map(({ spec }) => spec.name).sort());

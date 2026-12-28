@@ -1,6 +1,20 @@
 import { useEffect, useState } from 'preact/hooks';
 import { keepList, viewOf } from '../shared/addresses.js';
-import { householdId, multipleHomes } from './account-storage.js';
+import { privateSearch } from '../shared/pairing.js';
+import { accountId, householdId, multipleHomes } from './account-storage.js';
+
+export function restoreTab() {
+  if (!accountId || !householdId) return;
+  const key = `single-household:${accountId}`;
+  const url = new URL(location.href);
+  const saved = sessionStorage.getItem(key);
+  const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  if (saved && saved !== householdId && !url.searchParams.has('household') && (visit?.type === 'reload' || visit?.type === 'back_forward')) {
+    url.searchParams.set('household', saved);
+    return url;
+  }
+  if (!multipleHomes) sessionStorage.setItem(key, householdId);
+}
 
 function tabAddress(address: string) {
   if (!multipleHomes || !householdId) return address;
@@ -17,6 +31,15 @@ function pageUrl() {
 
 const CHANGED = 'binventory:navigate';
 export const LEAVING = 'binventory:leaving';
+
+let privateQuery: { id: string; text: string } | undefined;
+
+export function searchLink(text: string, path = '/') {
+  if (!text) return path;
+  if (!privateSearch(text)) return `${path}?q=${encodeURIComponent(text)}`;
+  if (privateQuery?.text !== text) privateQuery = { id: crypto.randomUUID(), text };
+  return `${path}?pairing=${privateQuery.id}`;
+}
 
 let visit = 0;
 /** Grows with every step to a page, also to the one that is open already. The whole app is drawn again for each. */
@@ -113,5 +136,7 @@ export function useUrl(): URL {
       document.removeEventListener('click', follow);
     };
   }, []);
-  return new URL(href);
+  const url = new URL(href);
+  if (privateQuery && url.searchParams.get('pairing') === privateQuery.id) url.searchParams.set('q', privateQuery.text);
+  return url;
 }

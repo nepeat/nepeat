@@ -7,7 +7,7 @@ import { tagged } from '../shared/names.js';
 import type { CountResult } from '../shared/types.js';
 import { change, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
-import { findThings, getThing, relocate } from './things.js';
+import { findThings, getThing, placeDrawer, relocate } from './things.js';
 
 type Count = z.output<typeof countInput>;
 
@@ -38,7 +38,8 @@ export function recordCount(actor: Actor, id: string, input: Count): Promise<Cou
       const problem = sourceProblem(thing) ?? destinationProblem(thing, place);
       if (problem) throw fail(409, problem.text);
       await relocate(db, thing.id, id, now);
-      await recordEvent(actor, { type: 'found', thing: thing.id, from: thing.parent, to: id });
+      if (thing.drawer && thing.parent === id) await placeDrawer(db, thing, id, thing.drawer);
+      await recordEvent(actor, { type: 'found', thing: thing.id, from: thing.parent, to: id, detail: thing.drawer ? { fromDrawer: thing.drawer } : {} });
     }
     for (const thing of missed) {
       const sighting = nextSighting(thing.sighting);

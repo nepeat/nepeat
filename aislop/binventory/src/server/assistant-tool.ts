@@ -1,6 +1,7 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { readAddressed } from '../shared/codes.js';
+import { placedName } from '../shared/names.js';
 import type { Thing } from '../shared/types.js';
 import { isUnitNumberOf, unitKey } from '../shared/units.js';
 import { fail, type Actor } from './context.js';
@@ -81,7 +82,8 @@ const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 export const summary = (thing: Thing, url: string) => ({
   code: thing.code, name: thing.name, type: thing.type, url: `${url}/${thing.code}`,
-  place: thing.path.at(-1)?.code ?? null, path: thing.path.map((node) => node.name),
+  place: thing.path.at(-1)?.code ?? null, path: thing.path.map(placedName),
+  drawer: thing.drawer, drawerSize: thing.drawerSize, organizer: thing.organizer,
   state: thing.state, slot: thing.slot, quantity: thing.quantity ?? undefined, level: thing.level ?? undefined,
   inside: thing.contentCount || undefined,
   ...(thing.loan && { lent: {
@@ -103,8 +105,8 @@ export const entered = (thing: Thing, url: string) => ({
 });
 
 /** Where something is and how much is left, for the basis of a change. */
-export const situation = ({ id, path, state, sighting, quantity, level, lots }: Thing) =>
-  [id, path.map((node) => node.id), state, sighting, quantity, level, lots];
+export const situation = ({ id, path, state, sighting, quantity, level, lots, drawer, organizer }: Thing) =>
+  [id, path.map((node) => [node.id, node.drawer]), state, sighting, quantity, level, lots, drawer, organizer];
 
 /** An old way to keep a factory login, from before it had its own fields. */
 export const holdsLogin = (description: string) => /ilo factory defaults,/i.test(description);
@@ -115,6 +117,7 @@ export const describe = (thing: Thing, url: string) => ({
   product: thing.product, oneOffKind: thing.oneOffKind, serialNumber: thing.serialNumber, serialUnknown: thing.serialUnknown,
   identifiers: thing.identifiers, assetTag: thing.assetTag, barcode: thing.barcode, binColor: thing.binColor,
   elevation: thing.elevation, portable: thing.portable, holdsThings: thing.holdsThings, split: thing.split, look: thing.look,
+  doors: thing.doors,
   food: thing.food, lots: thing.lots, purchaseDate: thing.purchaseDate, priceCents: thing.priceCents, currency: thing.currency, seller: thing.seller,
 });
 

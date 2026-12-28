@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SCANNED, type Attribute, type AttributeEdit, type AttributeValue, type NewAttributeEdit } from '../shared/attributes.js';
 import { labelKey } from '../shared/kinds.js';
+import { PAIRING_NAMES, pairingHint, pairingName, readPairing } from '../shared/pairing.js';
 import { isPlaceType, type Thing } from '../shared/types.js';
 import { change, changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
@@ -20,8 +21,9 @@ async function getAttribute(db: Queries, id: number): Promise<Attribute> {
 }
 
 async function customAttribute(db: Queries, id: number) {
-  if (id === SCANNED) throw fail(409, 'Scanned cannot be renamed or deleted.');
-  return getAttribute(db, id);
+  const field = await getAttribute(db, id);
+  if (id === SCANNED || pairingName(field.name)) throw fail(409, `${field.name} cannot be renamed or deleted.`);
+  return field;
 }
 
 async function freeName(db: Queries, name: string, id = 0) {
@@ -68,6 +70,37 @@ export const removeAttribute = (actor: Actor, id: number, expected: number) =>
 
 type Item = Pick<Thing, 'id' | 'type'>;
 
+export const PAIRING_KEYS = PAIRING_NAMES.map((name) => `'${name.toLowerCase()}'`).join(', ');
+
+export async function pairingMatches(db: Queries, raw: string) {
+  const value = raw.trim();
+  const wanted = await readPairing(value);
+  const rows = await db.all<{ id: string; value: string }>(
+    `SELECT t.id, v.value FROM attributes a JOIN thing_attributes v ON v.attribute_id = a.id
+     JOIN things t ON t.id = v.thing_id
+     WHERE t.removed_at IS NULL AND a.name_key IN (${PAIRING_KEYS}) AND (v.value = ? OR a.name_key = ?)
+     ORDER BY t.id`, value, wanted?.name.toLowerCase() ?? '',
+  );
+  const matches = new Set<string>();
+  for (const row of rows) {
+    if (row.value === value || (wanted && (await readPairing(row.value))?.number === wanted.number)) matches.add(row.id);
+  }
+  return [...matches];
+}
+
+export async function privatePairing(db: Queries, texts: string[]) {
+  if (!texts.length) return false;
+  const saved = await db.all<{ value: string }>(
+    `SELECT v.value FROM thing_attributes v JOIN attributes a ON a.id = v.attribute_id
+     WHERE a.name_key IN (${PAIRING_KEYS}) ORDER BY v.thing_id, a.id`,
+  );
+  const normalized = texts.map((text) => text.toLowerCase().replace(/[-:\s]/g, ''));
+  return saved.some(({ value }) => {
+    const key = value.toLowerCase().replace(/[-:\s]/g, '');
+    return normalized.some((text) => text === key || (key.length >= 5 && text.includes(key)));
+  });
+}
+
 export async function thingAttributes(db: Queries, thing: Item): Promise<AttributeValue[]> {
   if (isPlaceType(thing.type)) return [];
   return db.all<AttributeValue>(
@@ -96,7 +129,7 @@ export async function saveAttributes(actor: Actor<Queries>, thing: Item, changes
     }
     const existing = await db.first<Pick<Attribute, 'id' | 'type'>>('SELECT id, type FROM attributes WHERE name_key = ?', labelKey(edit.name));
     if (existing && (existing.id === SCANNED || existing.type !== edit.type)) throw fail(409, `Check the definition of ${edit.name} before saving.`);
-    edits.push({ id: existing?.id ?? await addDefinition(db, edit), value: edit.value });
+    edits.push({ id: existing?.id ?? await addDefinition(db, edit), value: edit.value, keepAnyway: edit.keepAnyway });
   }
   if (new Set(edits.map(({ id }) => id)).size !== edits.length) throw fail(400, 'Give each attribute only once');
   const rows = await db.all<Omit<Attribute, 'things'> & { value: string | null }>(
@@ -106,20 +139,27 @@ export async function saveAttributes(actor: Actor<Queries>, thing: Item, changes
     thing.id, ...edits.map(({ id }) => id),
   );
   const byId = new Map(rows.map((row) => [row.id, row]));
-  for (const { id, value } of edits) {
+  const warnings: string[] = [];
+  for (const { id, value, keepAnyway } of edits) {
     const current = byId.get(id);
     if (!current) throw fail(409, 'An attribute was deleted. Open this again to see the latest version.');
     if (current.value === value) continue;
+    const pairing = pairingName(current.name);
     if (value === null) {
       await db.run('DELETE FROM thing_attributes WHERE thing_id = ? AND attribute_id = ?', thing.id, id);
     } else {
       if (!validAttribute[current.type].safeParse(value).success) throw fail(400, `Invalid value for ${current.name}.`);
+      if (pairing && !keepAnyway) {
+        if ((await readPairing(value))?.name !== pairing) warnings.push(`${pairing} did not pass the check. ${pairingHint[pairing]}`);
+        if ((await pairingMatches(db, value)).some((other) => other !== thing.id)) warnings.push(`Another thing already has this ${pairing}.`);
+      }
       await db.run(
         `INSERT INTO thing_attributes (thing_id, attribute_id, value) VALUES (?, ?, ?)
          ON CONFLICT (thing_id, attribute_id) DO UPDATE SET value = excluded.value`,
         thing.id, id, value,
       );
     }
-    await recordEvent(actor, { type: 'attribute', thing: thing.id, detail: { attribute: { ...current, value } } });
+    await recordEvent(actor, { type: 'attribute', thing: thing.id, detail: { attribute: { ...current, value: pairing && value ? '' : value } } });
   }
+  if (warnings.length) throw fail(422, warnings.join(' '));
 }

@@ -13,7 +13,7 @@ const NOBODY = (n: number) => 900_000_000 + n;
 export const nobody = (other: Home): Home => {
   const id = (n: number) => ('n4th' + 'abcdefghjk'[n] + 'g').padEnd(26, 'z');
   return {
-    ...other, loginId: NOBODY(17), marker: 'NOBODYHAS', bin: id(0), binCode: 'bin-n4thag', place: id(1), shelf: id(2), asset: id(3), assetCode: 'itm-n4thdg', food: id(4), manual: id(5), lent: id(6), serial: 'NOBODYHAS-SN-1',
+    ...other, loginId: NOBODY(17), marker: 'NOBODYHAS', bin: id(0), binCode: 'bin-n4thag', place: id(1), shelf: id(2), asset: id(3), assetCode: 'itm-n4thdg', food: id(4), manual: id(5), lent: id(6), serial: 'NOBODYHAS-SN-1', pairing: '24129507533',
     file: randomUUID(), hintPhoto: randomUUID(), orderFile: randomUUID(), order: NOBODY(1), line: NOBODY(2), openLine: NOBODY(3), arrival: NOBODY(4), product: NOBODY(5), attribute: NOBODY(6),
     script: NOBODY(7), pick: NOBODY(8), printer: NOBODY(9), station: NOBODY(10), job: NOBODY(11), request: randomUUID(), invite: NOBODY(12), userId: NOBODY(13), event: other.event + 100, loan: NOBODY(15), flowKey: randomUUID(), assistantId: NOBODY(16),
   };
@@ -56,6 +56,8 @@ export function calls(a: Home, o: Home): Call[] {
     ...[o.assetCode, o.asset, o.serial, `${SETTINGS.publicUrl.toUpperCase()}/${o.binCode.toUpperCase()}`].map((code) => on('GET /api/scan', `/api/scan?code=${encodeURIComponent(code)}`)),
     ...[o.marker, o.serial, o.assetCode, `${o.marker}-host`].map((text) => on('GET /api/search', `/api/search?q=${encodeURIComponent(text)}`)),
     on('GET /api/search', `/api/search?q=server&except=${o.asset}&places`),
+    on('POST /api/search', '/api/search', { query: o.pairing }),
+    on('POST /api/search', '/api/search', { query: o.pairing, exact: true }),
     on('GET /api/hints', `/api/hints?q=${o.marker}`),
     ...['', '?disposals=1', '?activity=mine', '?activity=others', `?before=${o.event + 1}`].map((query) => on('GET /api/history', `/api/history${query}`)),
     ...['low', 'missing', 'to_scan', 'for_sale', 'in_use', 'unplaced', 'gone', 'dates'].map((list) => on('GET /api/things', `/api/things?list=${list}`)),
@@ -70,6 +72,8 @@ export function calls(a: Home, o: Home): Call[] {
     on('PATCH /api/things/:thing', `/api/things/${a.asset}`, { attributes: [{ id: o.attribute, value: 'x' }] }),
     on('DELETE /api/things/:thing', `/api/things/${o.manual}`),
     on('POST /api/things/:thing/split', `/api/things/${o.bin}/split`, { version: hex, split: null }),
+    on('POST /api/things/:thing/organizer', `/api/things/${o.bin}/organizer`, { version: hex, organizer: [{ columns: 8, height: 1 }] }),
+    on('POST /api/things/:thing/move', `/api/things/${a.bin}/move`, { to: o.bin, drawer: 'A1' }),
     on('POST /api/things/:thing/move', `/api/things/${o.asset}/move`, { to: a.bin }),
     on('POST /api/things/:thing/move', `/api/things/${a.asset}/move`, { to: o.bin }),
     on('POST /api/things/:thing/move/undo', `/api/things/${o.bin}/move/undo`, { movedAt: 1 }),
@@ -124,6 +128,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/loans/:thing/return', `/api/loans/${o.lent}/return`, { loan: o.loan, to: null }),
     on('POST /api/loans/:thing/return', `/api/loans/${a.lent}/return`, { loan: a.loan, to: o.bin }),
     on('POST /api/loans/:thing/undo', `/api/loans/${o.lent}/undo`, { loan: o.loan }),
+    on('POST /api/print/fold', '/api/print/fold', { code: 'bin-example', name: 'Sponges' }),
     on('POST /api/print/jobs', '/api/print/jobs', { request: randomUUID(), thing: o.asset, length: 42, picture }),
     on('POST /api/print/jobs', '/api/print/jobs', { request: randomUUID(), thing: a.asset, length: 42, picture, printerId: o.printer }),
     on('POST /api/print/jobs', '/api/print/jobs', { request: randomUUID(), thing: `prn-${o.printer}`, length: 42, picture }),
@@ -137,6 +142,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/print/printers', '/api/print/printers', { name: 'Other', kind: 'zebra', connection: 'network', daemonId: o.station, address: '192.168.1.51', dpi: 203, serialNumber: null }),
     on('POST /api/print/printers', '/api/print/printers', { id: o.printer, name: 'Other', kind: 'zebra', connection: 'network', daemonId: a.station, address: '192.168.1.52', dpi: 203, serialNumber: null }),
     on('POST /api/print/zebra', '/api/print/zebra', { daemonId: o.station, request: { action: 'inspect', address: '192.168.1.50' }, sealed: null }),
+    on('PUT /api/session/household/:id', `/api/session/household/${o.household}`),
     on('POST /api/household', '/api/household', { action: 'promote', person: o.userId }, key()),
     on('POST /api/household', '/api/household', { action: 'handover', person: o.userId }, key()),
     on('POST /api/household', '/api/household', { action: 'rename', name: 'The Factory', country: 'Canada' }, key()),

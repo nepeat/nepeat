@@ -277,6 +277,86 @@ describe('a shelf', () => {
     expect((await app.detail(other[0]!.code)).contents[0]!.code).not.toBe(top.code);
   });
 
+  it('converts existing locations in the chosen order without replacing anything or invalidating a label', async () => {
+    const place = await app.add({ type: 'location', name: 'Inset', parent: basement.id });
+    const high = await app.add({ type: 'location', name: 'Art', parent: place.id });
+    const low = await app.add({ type: 'location', name: 'Tools', parent: place.id, portable: true });
+    await app.move(tote.code, low.id);
+    const before = await app.detail(low.code);
+    const total = await count();
+    const doors = [{ from: 1, to: 2 }];
+    const patch = { version: (await app.detail(place.code)).version, levels: [low.code, high.code], look: 'built-in', doors };
+    expect((await change(patch, place)).status).toBe(200);
+    expect(await count()).toBe(total);
+    for (const [tier, original] of [place, low, high].entries()) {
+      const { code, id, name, parent } = original;
+      expect((await app.scan(code))[0]).toMatchObject({ id, code, name, parent, type: 'bin', tier, portable: false });
+    }
+    const { thing, contents, history } = await app.detail(low.code);
+    expect(nameWithShelf(thing)).toBe('Inset, Tools');
+    expect(contents.map(({ id }) => id)).toEqual([tote.id]);
+    expect(history.map(({ id }) => id)).toEqual(expect.arrayContaining(before.history.map(({ id }) => id)));
+    expect((await app.detail(place.code)).racks![0]!.shelf).toMatchObject({ doors, look: 'built-in' });
+    expect((await change(patch, place)).status).toBe(409);
+  });
+
+  it('refuses stale, partial, repeated, nested or foreign locations and rolls back an invalid drawing', async () => {
+    const place = await app.add({ type: 'location', name: 'Alcove' });
+    const low = await app.add({ type: 'location', name: 'Lower', parent: place.id });
+    const high = await app.add({ type: 'location', name: 'Upper', parent: place.id });
+    const version = (await app.detail(place.code)).version;
+    const levels = [low.code, high.code];
+    for (const bad of [[low.code], [low.code, low.code], [low.code, basement.code], [low.id, low.code]]) {
+      expect((await change({ version, levels: bad }, place)).status).toBe(409);
+    }
+    expect((await change({ version, levels, tiers: 4 }, place)).status).toBe(409);
+    expect((await change({ version, levels, look: 'built-in', doors: [{ from: 1, to: 3 }] }, place)).status).toBe(409);
+    await app.add({ type: 'location', name: 'Room', parent: high.id });
+    expect((await change({ version, levels }, place)).status).toBe(409);
+    await change({ name: 'Top' }, high);
+    expect(await refusal(await change({ version, levels }, place))).toContain('changed while');
+    expect((await app.detail(place.code)).contents.map(({ type }) => type)).toEqual(['location', 'location']);
+    expect((await app.thing(place.code)).type).toBe('location');
+    await app.move(tote.code, place.id);
+    expect((await change({ version: (await app.detail(place.code)).version, levels }, place)).status).toBe(409);
+  });
+
+  it('keeps the levels and their contents when fitting doors, and checks edits against the saved ranges', async () => {
+    const lower = { from: 1, to: 2 };
+    const upper = { from: 3, to: 4 };
+    await app.move(tote.code, level(3).id);
+    await change({ portable: true });
+    expect((await change({ look: 'built-in', doors: [upper, lower] })).status).toBe(200);
+    const { thing, version, contents, racks } = await app.detail(shelf.code);
+    expect(thing).toMatchObject({ code: shelf.code, look: 'built-in', portable: false, doors: [lower, upper] });
+    expect(contents.map(({ code }) => code)).toEqual(tiers.map(({ code }) => code));
+    expect(racks![0]!.shelf).toMatchObject({ look: 'built-in', doors: [lower, upper] });
+    expect((await app.thing(tote.code)).path.slice(-2)).toMatchObject([{ doors: [lower, upper] }, { id: level(3).id }]);
+    expect((await change({ doors: [upper] })).status).toBe(200);
+    expect((await change({ version, doors: [] })).status).toBe(409);
+    await change({ description: 'In the wall' });
+    expect((await app.thing(shelf.code)).doors).toEqual([upper]);
+    await change({ look: 'wire' });
+    expect((await app.thing(shelf.code)).doors).toBeUndefined();
+    await change({ look: 'built-in' });
+    expect((await app.thing(shelf.code)).doors).toEqual([]);
+  });
+
+  it('allows open levels and rejects wheels, overlapping doors and ranges off the shelf', async () => {
+    const doors = [{ from: 1, to: 1 }, { from: 3, to: 5 }];
+    const [builtIn] = await addShelves({ look: 'built-in', tiers: 5, doors });
+    expect(builtIn).toMatchObject({ look: 'built-in', doors });
+    expect((await change({ doors }, level(1))).status).toBe(409);
+    expect((await change({ doors })).status).toBe(409);
+    expect((await change({ portable: true }, builtIn)).status).toBe(409);
+    for (const invalid of [[{ from: 2, to: 1 }], [{ from: 4, to: 6 }], [{ from: 2, to: 4 }, { from: 4, to: 5 }]]) {
+      expect((await change({ doors: invalid }, builtIn)).status).toBe(409);
+      expect((await app.send('POST', '/api/shelves', { tiers: 5, look: 'built-in', doors: invalid })).status).toBe(409);
+    }
+    expect((await change({ doors: [{ from: 0, to: 2 }] }, builtIn)).status).toBe(400);
+    expect((await app.thing(builtIn!.code)).doors).toEqual(doors);
+  });
+
   it('refuses a form that was opened before the number of levels or the look changed', async () => {
     const { version } = await app.detail(shelf.code);
     await change({ tiers: 5 });

@@ -76,7 +76,7 @@ it('names every wrong argument and what is wrong with it, but not its value', as
   expect(await refusal('look', { code: 'the red box' })).toContain('code: That is not a code. Give one such as bin-k7f3qx');
   expect(await refusal('edit', { edits: [{ code: bin.code, patch: {} }] })).toContain('edits.0.patch: Give at least one field to change');
   expect(await refusal('stock', { changes: [{ code: bin.code, take: 0 }] })).toContain('changes.0.take: Too small');
-  expect(await refusal('labels', { length: 42, labels: [{ code: bin.code, pole: true }] })).toContain('75 or 100 mm');
+  expect(await refusal('labels', { length: 30, labels: [{ code: bin.code, pole: true }] })).toContain('75 or 100 mm');
   expect(await refusal('find', { places: true, q: 'box' })).toBe('Check the arguments. Unrecognized key: "q"');
   expect(await refusal('delete', {})).toBe('There is no such tool.');
   const looking = await connect('look');

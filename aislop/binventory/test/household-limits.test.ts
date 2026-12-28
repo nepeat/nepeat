@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { expect, it, vi } from 'vitest';
 import { barcodes } from '../src/server/assistant-photos.js';
 import { inHousehold, startHousehold } from '../src/server/households.js';
-import { inTurn, limitAssistantUploads, limitAttachments, limitCalls, limitReaderUploads } from '../src/server/limit-calls.js';
+import { inTurn, limitAssistantUploads, limitAttachments, limitCalls, limitReaderUploads, limitStrangers } from '../src/server/limit-calls.js';
 import { createScriptRunner, MAX_TRIALS, ScriptQueueFull, type ScriptOutcome } from '../src/server/script-runner.js';
 import { MAX_SCRIPTS, readFindings } from '../src/shared/scripts.js';
 import { SERVER, startApp } from './helpers.js';
@@ -49,6 +49,35 @@ it('answers two requests of a household at a time with a hundred in line, while 
   expect((await results).filter(({ status }) => status === 'fulfilled')).toHaveLength(99);
   expect(started).toEqual(Array.from({ length: 100 }, (_, id) => id));
   expect(await ask(101)).toBe(101);
+});
+
+it('answers two people who are not signed in at a time, with a short line and a share for each address', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const limited = limitStrangers({ atOnce: 2, inLine: 3, perMinute: 4 });
+    const finish = Promise.withResolvers<void>();
+    const started: number[] = [];
+    const ask = (id: number, address = `address ${id}`) => limited(address, async () => {
+      started.push(id);
+      await finish.promise;
+      if (id === 0) throw new Error('failed');
+      return { id };
+    });
+    const line = Promise.allSettled(Array.from({ length: 5 }, (_, id) => ask(id)));
+    expect(started).toEqual([0, 1]);
+    expect(await ask(5)).toBeNull();
+    finish.resolve();
+    expect((await line).map((answer) => answer.status === 'fulfilled' && answer.value)).toEqual([false, { id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+    expect(started).toEqual([0, 1, 2, 3, 4]);
+    expect(await ask(5)).toEqual({ id: 5 });
+    for (let call = 0; call < 4; call++) expect(await ask(6, 'one address')).toEqual({ id: 6 });
+    expect(await ask(6, 'one address')).toBeNull();
+    expect(await ask(6, 'another')).toEqual({ id: 6 });
+    vi.advanceTimersByTime(60_000);
+    expect(await ask(6, 'one address')).toEqual({ id: 6 });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.skipIf(!SERVER)('answers others in the household while the end of some requests is still on its way', async () => {

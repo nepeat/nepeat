@@ -181,6 +181,50 @@
   color: var(--bad);
 }
 
+.current-home {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  font: 600 1.05rem/1.2 var(--condensed);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.current-home .icon {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.bar .current-home {
+  max-width: 15rem;
+}
+
+#app > .current-home {
+  position: fixed;
+  z-index: 5;
+  inset: 0 0 auto;
+  justify-content: center;
+  padding: calc(.5rem + env(safe-area-inset-top, 0px)) max(1rem, var(--inset-right)) .5rem max(1rem, var(--inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+@media screen and (width < 69rem) {
+  :root:has(#app > .current-home) {
+    --inset-top: var(--home-bar, 2.35rem);
+    scroll-padding-top: var(--inset-top);
+  }
+
+  .current-home + div > :is(main, .pane) {
+    padding-top: calc(1rem + var(--inset-top));
+  }
+}
+
+@media print {
+  .current-home { display: none; }
+}
+
 .household-list {
   margin-bottom: 0.75rem;
   padding-bottom: 0.75rem;

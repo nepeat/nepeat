@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { codeOf } from '../../shared/codes.js';
+import { prefixOf } from '../../shared/codes.js';
 import { defaultName } from '../../shared/names.js';
 import { placesOf, type Nest } from '../../shared/tree.js';
 import { isTier, type Thing, type ThingType } from '../../shared/types.js';
@@ -20,25 +20,23 @@ import type { LabelContent } from './picture.js';
 const NEVER: Record<ThingType, boolean> = { location: false, bin: false, asset: false, consumable: false };
 const DRAW_AFTER = 150;
 
-/** The server makes the ID while it saves, so the picture shows this one. */
-const EXAMPLE = 'k7f3qx';
-
-type Unsaved = Omit<LabelContent, 'code'> & Pick<Thing, 'type' | 'tier'>;
+type Unsaved = Omit<LabelContent, 'code'> & Pick<Thing, 'type' | 'tier' | 'drawer'>;
 
 export interface NewShelves {
   names: readonly string[];
   tiers: number;
   portable: boolean;
+  look?: Thing['look'];
 }
 
 /** Shelves have no ID before they are saved, so their number stands in for it. */
 const idOf = (shelf: number, tier: number) => `${shelf}/${tier}`;
 
 /** The shelves as they will be listed, each with its highest level first. */
-const nestsOf = ({ names, tiers, portable }: NewShelves): Nest[] =>
+const nestsOf = ({ names, tiers, portable, look = null }: NewShelves): Nest[] =>
   names.map((name, shelf) => {
     const part = (tier: number, name: string, inside: Nest[] = []): Nest => ({
-      place: { id: idOf(shelf, tier), name, type: 'bin', tier, portable, elevation: '' },
+      place: { id: idOf(shelf, tier), name, type: 'bin', tier, portable, look, elevation: '' },
       inside,
     });
     const levels = Array.from({ length: tiers }, (_, index) => tiers - index);
@@ -46,7 +44,7 @@ const nestsOf = ({ names, tiers, portable }: NewShelves): Nest[] =>
   });
 
 export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, split: boolean, offered: boolean, parent?: Thing | null) {
-  const [wanted, save] = useSaved('print-added', NEVER);
+  const [wanted, save] = useSaved(thing.drawer ? 'print-drawer' : 'print-added', NEVER);
   const [ticks, setTicks] = useKeptDraft<Ticks>('labels', {});
   const [isChoosing, setChoosing] = useState(false);
   const [printBin, setPrintBin] = useState(false);
@@ -60,7 +58,7 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
   const picker = usePrinter(data, { reload });
   const { printer } = picker;
   const { data: session, error: sessionError } = useLoad(() => printing ? api.session() : Promise.resolve(null), [printing]);
-  const example = { ...thing, id: thing.type, code: codeOf({ ...thing, id: EXAMPLE }), path: parent ? [...parent.path, parent] : [] };
+  const example = { ...thing, id: thing.type, code: `${prefixOf(thing)}-example`, path: parent ? [...parent.path, parent] : [] };
   const designs = useDesigns(shelves ? chosen : [example], printer?.media === 'tape', { adding: example });
   const { length, setLength, designFor, share, bulk } = designs;
   const shown = chosen.find(({ id }) => id === designs.preview) ?? chosen[0];
@@ -85,7 +83,6 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
               {shelves ? bulk?.(undefined, parts) : share(example.id)}
             </LabelDesign>
           )}
-          {printer && <p><small>{example.code} is an example. The real code is made on saving.</small></p>}
           <Problem text={sessionError} />
         </>
       )}

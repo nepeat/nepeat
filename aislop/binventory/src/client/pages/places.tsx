@@ -22,7 +22,7 @@ export function usePlaceFilter(places: Thing[] | undefined, text: string) {
   const words = query.split(/\s+/);
   const matches = query && places ? places.filter((place) => {
     if (part && isPartOfCode(part, place)) return true;
-    const path = [...place.path, place].map(({ name, elevation }) => `${name} ${elevation}`).join(' ').toLowerCase();
+    const path = [...place.path, place].map(({ name, elevation, drawer }) => `${name} ${elevation} ${drawer ?? ''}`).join(' ').toLowerCase();
     return words.every((word) => path.includes(word) || place.binColor?.startsWith(word));
   }) : undefined;
   const input = (!!places?.length || text) && (

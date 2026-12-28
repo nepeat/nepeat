@@ -19,7 +19,9 @@ const shorten = (name: string) => name.slice(0, MAX_NAME).trim();
 const MARK = '\u2060';
 
 /** The name of a thing, with the start of its ID as a tag that tells it apart from others: Sleepy Walrus#k7f3qx. */
-export const tagged = ({ name, code }: Pick<Reference, 'name' | 'code'>) => `${name}${MARK}#${shortIdOf(code)}`;
+export const placedName = ({ name, drawer }: Pick<PathNode, 'name' | 'drawer'>) => drawer ? `${drawer}: ${name}` : name;
+export const tagged = (thing: Pick<Reference, 'name' | 'code'> & { drawer?: string }) =>
+  `${placedName(thing)}${MARK}#${shortIdOf(thing.code)}`;
 
 /** Takes a text apart into words and tags. Every second part is a tag. */
 export const splitTags = (text: string) => text.split(new RegExp(`${MARK}(#[a-z\\d]{6})`));
@@ -39,10 +41,10 @@ export function defaultName({ type, product, tier = null, slot }: Unnamed): stri
   return `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
 }
 
-export const nameWithShelf = (thing: Pick<Thing, 'name' | 'tier' | 'path' | 'slot'>) =>
-  isPart(thing) && thing.path.length > 0 ? `${thing.path.at(-1)!.name}, ${thing.name}` : thing.name;
+export const nameWithShelf = (thing: Pick<Thing, 'name' | 'tier' | 'path' | 'slot' | 'drawer'>) =>
+  (isPart(thing) || thing.drawer) && thing.path.length > 0 ? `${thing.path.at(-1)!.name}, ${placedName(thing)}` : placedName(thing);
 
-export const fullName = (thing: Pick<Thing, 'name' | 'code' | 'tier' | 'path' | 'slot'>) =>
+export const fullName = (thing: Pick<Thing, 'name' | 'code' | 'tier' | 'path' | 'slot' | 'drawer'>) =>
   tagged({ name: nameWithShelf(thing), code: thing.code });
 
 /** The full name of the last place of a path, or undefined for something that is in no place. */

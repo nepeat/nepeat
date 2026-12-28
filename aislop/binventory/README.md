@@ -176,8 +176,29 @@ that have never been marked. Tap Yes or No on the item's page to change it.
 History shows the change. Search finds text values, and web addresses are links.
 Removing a field in Edit clears just this item's value. **Attributes** (under
 **More** on a phone) renames or deletes a field everywhere, after showing how
-many items use it. Scanned is built in and stays. Deleting a field does not erase
+many items use it. Scanned and the three pairing fields are built in and stay. Deleting a field does not erase
 past entries in History.
+
+For a lamp or another smart device, choose **Matter code**, **Zigbee install code**
+or **Z-Wave DSK**. Type or paste the code, or tap **Scan QR**. The camera recognizes
+all three. A Hue label can also supply the EUI64 as another number of the unit and
+the model. **Add & next** keeps the field but clears its value for the next device.
+Check a warning before keeping an unusual or duplicate code.
+
+The item's page shows the grouped number and lets you copy it. When you scan
+a full payload it also draws that exact QR code. Scan or search for either form
+to find the item. Anyone with the code can connect while the device is in pairing
+mode. Household members and their connected assistants can read it. The code
+is not printed on inventory labels or sent to product or photo services by these
+fields. Use **Scan QR**, not a photo for identification, for private labels.
+
+The checks follow the [Matter SDK](https://github.com/project-chip/connectedhomeip/tree/master/src/setup_payload)
+(Base38 and Verhoeff), [Zigbee installation code CRC](https://docs.silabs.com/zigbee/latest/using-installation-codes-with-zigbee-devices/04-installation-code-crc)
+and [Z-Wave SmartStart](https://www.silabs.com/documents/public/miscellaneous/INS13975-Smart-Start-Production-control.pdf)
+(DSK range and the QR checksum). `add` and `edit` take the text attribute by name
+or ID. `look` returns the saved text. Only after confirming a warning, retry with
+`keepAnyway: true` on the affected attribute. `POST /api/search` accepts `query`
+and optional `exact: true` for scans, keeping the code out of request addresses.
 
 `GET /api/attributes` lists the definitions and usage counts. To define one, send
 `POST /api/attributes` with `name` and `type` (`boolean`, `text`, `number` or
@@ -251,7 +272,13 @@ nothing is added.
 - **More levels** go on top at any time. Fewer are possible once the highest ones are empty. A level that comes back
   gets its old ID, so a label that is still on it is right.
 - **Deleting** a shelf deletes its levels. All of them have to be empty.
-- **A steel rack or a wire shelf** is only how it is drawn. One that is portable stands on wheels.
+- **Steel rack**, **Wire shelf** and **Built-in** change the drawing, not the codes or labels.
+  A portable rack stands on wheels. A built-in shelf is stationary. Choose **None** for open shelves
+  or set the first and last level behind each door. Level 1 is the bottom. The drawing marks the
+  divider, and the level and its contents say which door to open.
+- **Edit → Shelf** on a location containing only locations turns those places into fixed levels.
+  Choose their order before saving. They keep their codes, names, contents and history. A level
+  can hold bins or items, not more locations, and cannot be moved separately.
 - Alone in the history or on its label, a level names its shelf too: `Metal rack 1, Level 2`.
 
 The page of a shelf draws it from the front, with everything where it stands. A box opens the thing, and the free part
@@ -330,6 +357,28 @@ allows positions 1 through 6 in sevenths instead. `POST /api/things/:thing/split
 (or `null` to remove it), `version` from the detail's `splitVersion`, and optionally `into` such as
 `Left` for the loose things. It saves the layout, the child bins and any moves together. `split` is
 on the bin in the database; `slot` is the child's position, independent of its editable name.
+
+## Drawer organizers
+
+Choose **Organizer** next to **Shelf** on **Add**, or open an unsplit bin and choose **Make an organizer**.
+The 36-drawer layout has four rows of eight small drawers and two taller rows of two wide ones.
+Adjust each group of rows or start from 60 drawers. Rows go from A at the top down, numbers from
+1 at the left. B2 is the second drawer in the second row.
+
+Dark openings have no drawer recorded. Tap one for **New drawer** or **Put a bin here**. Use **Add & next**
+to name and optionally label a run of drawers. The 30 mm label goes on the drawer, not on the frame.
+A drawer with nothing recorded inside still has a front. **Show names** lists the drawers in order.
+
+Tap a drawer to open it, stow or count, move it out, or trade places with another drawer of the same
+size. **Undo** puts both back. The bin, its code and its contents travel together. **Change rows** shows
+which drawers will be loose in the organizer before changing or removing their places. No bins are deleted.
+
+`POST /api/things` takes `organizer` (an array of `{ "columns": 8, "height": 1 }` rows, 1–26 rows,
+1–12 across, heights 1–3), or `drawer` (such as `"B2"`) with the organizer as `parent`. Change rows
+with `POST /api/things/:thing/organizer`, `version` from `splitVersion`, and `organizer` or `null`.
+On a move, `to` is the organizer, `drawer` the new position, `fromDrawer` the expected old one (null
+if loose), and `swap` the other bin's ID for a trade. The assistant accepts the same rows in `add` and
+`edit`, a position in `add` and `move`, and the other drawer's code as `swap`. Preview edits before saving.
 
 ## Moving a place by dragging it
 
@@ -851,8 +900,7 @@ form, the label that was confirmed and the script that Claude wrote, but not pho
 
 Without a session, `/` shows the title, one button for each sign-in service and
 **Have an invite code?**. **About binventory** (`/about`) opens from both
-types of invitation before signing in and from **Account**. It explains who
-can see the inventory, Claude readings, backups and leaving. Apart from
+types of invitation before signing in and from **Account**. Apart from
 `/about` and `/auth/invite`, other page addresses,
 such as one from a label, go straight to the sign-in and then back
 to what was asked for. Signing out ends on `/`.
@@ -930,6 +978,17 @@ addresses to their logs. Send the bytes directly, not through MCP. Use the uploa
 or `order`. Photos are turned upright, stripped of location data and reduced
 to at most 2000 pixels on the long side. Unclaimed files expire automatically.
 
+Registering an assistant and getting or renewing its tokens need no sign-in. Each
+network address has 30 such calls a minute, and two are answered at a time for
+everybody together. An assistant that is refused tries again after the time in
+`Retry-After`. Of the registrations that nobody went on to use, the newest 5,000
+are kept. A household can have 20 requests for consent open at a time; each ends
+after ten minutes.
+
+For a shelf, `add` takes `{"type":"shelf","levels":4,"look":"built-in","doors":[{"from":1,"to":2},{"from":3,"to":4}]}`
+in `things`. Use the same `look` and `doors` in an `edit` patch on an existing shelf, or `doors: []` to leave it open.
+To convert a location instead, include `levels` in that patch: all direct child location codes, once each, bottom to top.
+
 Each connection has 120 units per minute. Each HTTP request costs one, with extra
 units for changes, batch size, uploads, decoding and labels. Allow a minute
 after a rate limit. A batch can add 50 things. A change that takes longer than six
@@ -944,9 +1003,11 @@ starts as operator. Owning a household does not grant access. **Dashboard** link
 to household totals, people, monthly Claude use and the shared budget. It flags
 limits at 90% and five or more different mistyped codes in the last 24 hours.
 
-**Households** shows owners, counts and usage, never the contents of a home.
-The operator can switch premium on or off for each household. The original
-household starts with premium and new ones start without it. Joining, leaving
+**Households** shows owners, counts and usage, never the contents of a home. With
+premium, the cost of Claude stands next to the household’s limit for the month.
+Check the household number and owner sign-in addresses before confirming a
+premium change, pause or closure. The original household starts with premium
+and new ones start without it. Joining, leaving
 or handing over ownership does not change it. Pause blocks access until you
 resume; close cancels open invites and allows 14 days to restore.
 
@@ -970,12 +1031,13 @@ Whatever is still being sent when somebody leaves is not saved. Closing
 requires the exact name. Everyone loses access immediately; the site
 operator can reopen it for 14 days. Unused invites and assistant access end.
 
-For people in more than one household, **More** (the sidebar on a wide screen)
-lists them. A switch affects only that tab. Opening or scanning a label opens
-its own household if you belong to it. A draft or queued save stays with its
-original household. Come back to that household to finish it. A label opens the
-household it belongs to, and so does a link to an order, a pick list, a type or a
-script.
+If you belong to several households, the current name stays at the top of the
+page. A new device opens a household you own first. Choose another in **More**
+(the sidebar on a wide screen) to use it for this tab and future visits on this
+device. Other tabs keep their household, even on reload. A label or a link to a
+thing, order, pick list, type or script opens its household in this tab only.
+A draft or queued save stays with its original household. Come back to that
+household to finish it.
 
 ### Household limits
 
@@ -985,7 +1047,9 @@ usage, and also when somebody leaves or it takes too long. Barcodes, cached resu
 and typing need no readings. In a household with premium, the first 300 label
 or receipt readings use Sonnet, then Haiku.
 Scripts and catalog lookups always use Haiku. All other households use Haiku
-and share $10 a month, except that the first household never draws from this pool.
+and share $10 a month. A household with premium has $10 a month of its own
+(`PREMIUM_BUDGET` in `src/server/claude-usage.ts`). Neither limit applies to the first
+household.
 The app reserves room for calls in progress and bills the reported tokens
 ($0.10/$0.50 per million input/output for Haiku, $0.50/$2.50 when more than 100,000
 go in; $2/$10 for Sonnet). A call without an answer is billed with its input and the
@@ -1004,13 +1068,15 @@ Open **Account → Household → Create invite**. Copy the link or the nine-char
 code, or use **Share link** on a device with a share sheet. In **People and settings**,
 everyone in the household can see past invites and copy an open code or link again.
 Anyone with it can join once, for seven days or until an owner cancels it.
+Open invites are also canceled when somebody leaves or is removed.
 Only owners can create or cancel invites and remove people. Everyone can
 see and edit the whole inventory, including factory logins where available.
 
 Invites to join and invites to start a household use separate encryption keys
-derived from the primary sign-in provider’s client secret. Older invites and those made before a secret change
-still work by hash, but their codes cannot be displayed. Invites to start new
-households do not appear here.
+derived from the primary sign-in provider’s client secret. The database finds an
+invite by a hash of its code, keyed in the same way. After a change of that secret
+open codes no longer work or show; cancel them and make new ones. Invites to start
+new households do not appear here.
 
 The link carries the code after `#`, out of HTTP requests and referrers. The
 splash removes that fragment and posts the code. Without JavaScript, paste the
@@ -1030,7 +1096,9 @@ keeps the pre-invite storage keys. This is not isolation from someone who can
 inspect the browser's storage; use separate browser profiles for that.
 
 Six wrong entries stop invite checks until one hour from the first miss. This
-does not limit ordinary sign-in. Each server remembers at most 16,384 hashed
+does not limit ordinary sign-in, where each address can bring 30 answers a minute
+back from the sign-in service, and four are checked at a time for everybody together.
+The same answer can be sent again a minute later. Each server remembers at most 16,384 hashed
 addresses (IPv6 by /64), forgetting the oldest at capacity or all on restart.
 Unknown codes are reduced to nine ASCII letters or digits and grouped without
 regard to case. The admin list shows the first spelling, total and over-limit
@@ -1493,7 +1561,7 @@ backup was made stays deleted.
 ## Labels and scanning
 
 **Print labels** sends QR labels to a [chosen printer](#choosing-a-printer).
-Except for **Pole**, they use the strongest QR error correction. In tests a label still
+Except for **Pole** and **30 mm**, they use the strongest QR error correction. In tests a label still
 read with 15% of its QR code covered, but not with damage to one of its three
 corner squares. The code is printed next to it for that case. A label holds
 the address and the code. If the address changes later, the app's
@@ -1522,18 +1590,25 @@ ticks its levels and not the shelf. The labels are printed in the order of the l
 shelf from the top down.
 
 The form for adding something can print too, with **Print its label**. It shows the label while the
-name is typed, with an example of a code. The printed label is
+name is typed, with `loc-example`, `bin-example` or `itm-example`. The printed label is
 drawn after saving, with the code it really got. If it cannot be sent, the page of
 the new thing says so and offers to try again. Each device remembers for locations,
 bins, assets and consumables separately whether the box was ticked. For shelves it prints the
-labels of their levels. On 75 or 100 mm tape, choose **Pole** once for all the
+labels of their levels. A built-in shelf and its levels start at 30 mm and keep their QR labels
+even when other shelves use **Pole**. For other shelves on 75 or 100 mm tape, choose **Pole** once for all the
 labels, or open **Choose which labels** to change a single level or include the
 shelf itself. When adding a consumable to a bin, you can also print both on one label.
 
 **Print** on the page of a thing opens the same choices in a dialog for this one label.
 
 **Label kind** starts at **QR code**. Choose from the list on either thing, or beside
-a ticked name on **Print labels**. The 42 mm label has no other kinds.
+a ticked name on **Print labels**. The 30 mm label has no other kinds.
+
+**30 mm** fits flat on a bin, drawer or shelf. The short code is white on a black bar
+above the name and QR. A shelf level shows its shelf above its own name. A slot keeps its
+map and both names. A bin without a name gets a line to write on.
+The QR uses level M correction with four white squares around it. A print station
+that needs an update leaves these labels waiting and can still print the other lengths.
 
 Beside **All levels**, set **Label kind** once to change everything ticked
 inside the rack. It also applies to nested places and later ticks, but not to
@@ -1565,7 +1640,8 @@ to choose. Scanning the QR address still goes straight to the place.
 
 For the phone's own camera, three smaller QR codes repeat the full address
 around the pole. Aim straight at the nearest square, about 15 cm away, and
-avoid reflections. With a 35-character address they are 25 squares across
+avoid reflections. The app also tries to straighten a square seen from above
+or below. For the barcode, fit both ends in the camera view. With a 35-character address the QR codes are 25 squares across
 at error correction M and 4 dots per square. This leaves less room for damage
 than on the ordinary QR label but keeps the sides from curving out of view.
 
@@ -1586,7 +1662,9 @@ Enter. The list is `ThingPicker` in `src/client/finder.tsx`.
 
 Every page takes codes from the camera, from a scanner that works as a keyboard,
 or from typing. The camera starts only after a tap, and pictures are read on the
-device. On the Move page it stays on until the move is saved, and then closes, because what
+device. When **Hold still** appears, keep the code in the frame for another moment.
+On Move, scanning the current place says **No move needed** and leaves
+the camera on. It closes when a move is saved, because what
 comes next is to see where the thing went, or to open it with a tap on its name. While stowing and counting it stays on,
 because many things are scanned in a row. [Scanning](src/client/scanning/README.md) describes the parts, the
 settings for a Zebra handheld and the benchmark.
@@ -1689,12 +1767,15 @@ is probably a rebadged TSC TX200.
 | 100 mm, 75 mm | QR code, code, name and asset tag |
 | 100 mm, 75 mm, shared | Bin and consumable, each with a QR code, code and name |
 | 100 mm, 75 mm, Pole | Repeated small QR codes, Code 128 bars, code and name |
-| 42 mm | QR code with the code below it |
+| 30 mm | Short code across the top, name beside the QR |
 
-That code can have a font of its own that is not in this repository or the
+An old 42 mm preference now selects 30 mm. Jobs already in the queue print as drawn.
+
+All tape and Zebra label pictures can use a font that is not in this repository or the
 image, for example because its license does not allow that. It is kept with the
-photos in the bucket or `FILES_DIR`, and only signed-in people can load it. Without
-it, the label uses the same font as the others. The file must be WOFF2, with the
+photos in the bucket or `FILES_DIR`, and only signed-in people of the first household
+can load it. Without it, and in every other household, labels use Barlow Semi Condensed.
+The file must be WOFF2, with the
 bold weight:
 
 ```sh

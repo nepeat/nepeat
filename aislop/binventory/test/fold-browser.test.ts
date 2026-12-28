@@ -551,9 +551,9 @@ describe('opening, closing and turning the phone', () => {
     const dialog = page.getByRole('dialog', { name: 'Print the label' });
     await dialog.getByRole('img').waitFor();
     await dialog.getByText('No computer online.').waitFor();
-    await field('75 mm, for small bins').check();
+    await field('75 mm').check();
     await fold(async () => {
-      expect(await field('75 mm, for small bins').isChecked()).toBe(true);
+      expect(await field('75 mm').isChecked()).toBe(true);
       expect(await dialog.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
       const { y, height } = await box(dialog);
       expect(y).toBeGreaterThanOrEqual(0);

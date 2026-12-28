@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Membership } from '../shared/households.js';
 import type { AdminLand, ManagedHousehold, ManagedPerson } from '../shared/operator.js';
-import { DOLLAR, monthStart, POOL, READINGS } from './claude-usage.js';
+import { DOLLAR, monthStart, POOL, PREMIUM_BUDGET, READINGS } from './claude-usage.js';
 import { fail, readBody, type AppEnv } from './context.js';
 import { FIRST, inHousehold, inShared } from './households.js';
 import { endHouseholdAccess, invalidCodes, inviteHistory, inviteKey, makeInvite } from './invites.js';
@@ -73,6 +73,8 @@ async function overview(db: Database): Promise<AdminLand> {
       people: own.length, owners: own.filter(({ role }) => role === 'owner').map((owner) => owner.name),
       premium: Boolean(premium), things: things!.count, bytes, storageLimit: id === FIRST ? null : HOUSEHOLD_BYTES,
       readings: calls?.readings ?? 0, dollars: Number(calls?.cost ?? 0) / DOLLAR,
+      budget: premium && id !== FIRST
+        ? { dollars: (Number(calls?.cost ?? 0) - Number(calls?.shared ?? 0)) / DOLLAR, limit: PREMIUM_BUDGET / DOLLAR } : null,
     };
   }));
   return {
@@ -101,7 +103,7 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
   app.post('/invites', async (c) => {
     if (!enabled) throw fail(403, 'Invites for new households are off.');
     const person = c.get('session').userId;
-    const invite = await db.transaction((tx) => makeInvite(tx, person, publicUrl, key, null));
+    const invite = await db.transaction((tx) => makeInvite(tx, person, publicUrl, secret, null));
     securityEvent(person, { event: 'invite-created', invite: invite.id });
     return c.json(invite, 201);
   });

@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomInt } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomInt } from 'node:crypto';
 import { Hono } from 'hono';
 import { householdChange, type HouseholdChange } from '../shared/households.js';
 import { ID_CHARACTERS } from '../shared/codes.js';
@@ -15,6 +15,16 @@ const PAGE_SIZE = 25;
 
 export const codeHash = (code: string) => hash(code.toLowerCase());
 
+const keyedHash = (key: Buffer, hash: string) => `v1:${createHmac('sha256', key).update(hash).digest('hex')}`;
+
+/** What an invite can be stored under: the keyed hash of its code, or the plain one of an earlier version until `keyInvites` has run. */
+export const lookupHashes = (key: Buffer, hash: string) => [keyedHash(key, hash), hash] as const;
+
+export interface InviteProof {
+  id: number;
+  hashes: readonly [string, string];
+}
+
 export interface Invite {
   id: number;
   inviter: string;
@@ -26,12 +36,12 @@ export interface Invite {
   created_by: number;
 }
 
-export const findInvite = (db: Queries, hash: string) =>
+export const findInvite = (db: Queries, hashes: InviteProof['hashes']) =>
   db.first<Invite>(
     `SELECT i.id, u.name AS inviter, COALESCE(h.name, '') AS household, i.expires_at, i.canceled_at, i.accepted_by, i.household_id, i.created_by
      FROM invites i JOIN users u ON u.id = i.created_by LEFT JOIN households h ON h.id = i.household_id
-     WHERE i.code_hash = ? AND h.closed_at IS NULL`,
-    hash,
+     WHERE i.code_hash IN (?, ?) AND h.closed_at IS NULL`,
+    ...hashes,
   );
 
 export function problemWith(invite: Invite | undefined) {
@@ -45,22 +55,22 @@ export function problemWith(invite: Invite | undefined) {
 export const isAdmin = async (db: Queries, userId: number) =>
   Boolean(await db.first("SELECT 1 FROM members m JOIN households h ON h.id = m.household_id WHERE h.id = ? AND h.closed_at IS NULL AND m.user_id = ? AND m.role = 'owner'", requireHousehold(), userId));
 
-export const inviteKey = (secret: string, scope: 'household' | 'start') =>
+export const inviteKey = (secret: string, scope: 'household' | 'start' | 'lookup') =>
   Buffer.from(hkdfSync('sha256', secret, '', `binventory:${scope}-invites:v1`, 32));
 
-function seal(code: string, key: Buffer, home: number | null) {
+function seal(code: string, key: Buffer, home: number | null, stored: string) {
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(Buffer.from(`${home}:${codeHash(code)}`));
+  cipher.setAAD(Buffer.from(`${home}:${stored}`));
   return Buffer.concat([nonce, cipher.update(code), cipher.final(), cipher.getAuthTag()]).toString('base64url');
 }
 
-function readCode(sealed: string | null, key: Buffer, home: number | null, hash: string) {
+function readCode(sealed: string | null, key: Buffer, home: number | null, stored: string) {
   if (!sealed) return null;
   try {
     const bytes = Buffer.from(sealed, 'base64url');
     const cipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
-    cipher.setAAD(Buffer.from(`${home}:${hash}`));
+    cipher.setAAD(Buffer.from(`${home}:${stored}`));
     cipher.setAuthTag(bytes.subarray(-16));
     return Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]).toString();
   } catch {
@@ -70,15 +80,32 @@ function readCode(sealed: string | null, key: Buffer, home: number | null, hash:
 
 const inviteLink = (publicUrl: string, code: string) => `${publicUrl}/auth/invite#${code}`;
 
-export async function makeInvite(db: Queries, userId: number, publicUrl: string, key: Buffer, home: number | null = requireHousehold()): Promise<NewInvite> {
+/** Earlier versions stored the plain hash of a code. */
+export async function keyInvites(db: Queries, secret: string) {
+  const lookupKey = inviteKey(secret, 'lookup');
+  const rows = await db.all<{ id: number; household_id: number | null; code_hash: string; sealed_code: string | null }>(
+    "SELECT id, household_id, code_hash, sealed_code FROM invites WHERE code_hash NOT LIKE 'v1:%' ORDER BY id",
+  );
+  for (const { id, household_id: home, code_hash: plain, sealed_code: sealed } of rows) {
+    const key = inviteKey(secret, home === null ? 'start' : 'household');
+    const stored = keyedHash(lookupKey, plain);
+    const code = readCode(sealed, key, home, plain);
+    await db.run('UPDATE invites SET code_hash = ?, sealed_code = ? WHERE id = ?', stored, code && seal(code, key, home, stored), id);
+  }
+}
+
+export async function makeInvite(db: Queries, userId: number, publicUrl: string, secret: string, home: number | null = requireHousehold()): Promise<NewInvite> {
+  const key = inviteKey(secret, home === null ? 'start' : 'household');
+  const lookupKey = inviteKey(secret, 'lookup');
   for (;;) {
     const code = Array.from({ length: 9 }, () => ID_CHARACTERS[randomInt(ID_CHARACTERS.length)]).join('');
     if (await db.first('SELECT 1 FROM invalid_invite_codes WHERE lower(code) = ?', code)) continue;
     const now = Date.now();
+    const stored = keyedHash(lookupKey, codeHash(code));
     const invite = await db.first<{ id: number }>(
       `INSERT INTO invites (code_hash, created_by, expires_at, household_id, created_at, sealed_code) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (code_hash) DO NOTHING RETURNING id`,
-      codeHash(code), userId, now + WEEK, home, now, seal(code, key, home),
+      stored, userId, now + WEEK, home, now, seal(code, key, home, stored),
     );
     if (invite) return { id: invite.id, code: code.toUpperCase(), link: inviteLink(publicUrl, code) };
   }
@@ -184,7 +211,7 @@ async function removePerson(db: Queries, id: number, leaving: boolean) {
   const removed = await db.first('DELETE FROM members WHERE household_id = ? AND user_id = ? RETURNING user_id', home, id);
   if (!removed) throw fail(409, 'This person is not in the household.');
   await revokeCreatedStations(db, id);
-  await cancelOpenInvites(db, id);
+  await cancelOpenInvites(db);
   const invite = await db.first<{ id: number }>(
     'UPDATE invites SET removed_at = ? WHERE household_id = ? AND accepted_by = ? AND removed_at IS NULL RETURNING id',
     Date.now(), home, id,
@@ -263,7 +290,7 @@ export function householdRoutes(db: Database, publicUrl: string, secret: string)
     const person = c.get('session').userId;
     const invite = await db.transaction(async (tx) => {
       await checkOwner(tx, person);
-      return makeInvite(tx, person, publicUrl, key);
+      return makeInvite(tx, person, publicUrl, secret);
     });
     securityEvent(person, { event: 'invite-created', invite: invite.id });
     return c.json(invite, 201);

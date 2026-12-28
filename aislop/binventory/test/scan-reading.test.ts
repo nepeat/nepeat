@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { prepareZXingModule as prepareReader } from 'zxing-wasm/reader';
-import { prepareZXingModule as prepareWriter } from 'zxing-wasm/writer';
+import { prepareZXingModule as prepareWriter, writeBarcode } from 'zxing-wasm/writer';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { corrupt, hostile } from '../bench/hostile.js';
 import { CLEAR, outlineOf, render, type Label, type Placed, type Pose } from '../bench/scene.js';
 import { createChooser, nearestCentre } from '../src/client/scanning/aim.js';
 import { cleanCode, cleanPictureCode, cleanScannerCode } from '../src/client/scanning/codes.js';
 import { readCodes } from '../src/client/scanning/read.js';
+import { combine, type FrameHistory } from '../src/client/scanning/stack.js';
 import type { Point, Sighting } from '../src/client/scanning/types.js';
 
 const WIDTH = 1080;
@@ -41,6 +43,13 @@ const square = (code: string, x: number, y: number, size = 100, format = 'QRCode
 });
 
 describe('reading a picture', () => {
+  it('reads a light grey Hue pairing label without changing the QR text', async () => {
+    const text = 'HUE:Z:83FED3407A939723A5C639B26916D505C3B5 M:000D6F0000000001 D:001 A:A101';
+    const placed = [place({ format: 'QRCode', text }, { pixelsPerModule: 5 })];
+    const picture = await render({ width: 640, height: 480, seed: 1, placed, conditions: { ...CLEAR, white: 230, black: 210 } });
+    expect((await readCodes(picture, true)).map(({ raw }) => raw)).toContain(text);
+  });
+
   const LABELS: [Label, string][] = [
     [{ format: 'QRCode', text: 'https://bins.example.com/BIN-012' }, 'https://bins.example.com/BIN-012'],
     [{ format: 'DataMatrix', text: 'SN40071234' }, 'SN40071234'],
@@ -98,6 +107,87 @@ describe('reading a picture', () => {
 
   it('finds nothing in a picture without a code', async () => {
     expect(await readCodes(await draw([]), true)).toEqual([]);
+  });
+
+  it.each([
+    ['QRCode', 'etched + bent', 10],
+    ['Aztec', 'bent', 11],
+    ['DataMatrix', 'dark', 12],
+    ['Aztec', 'defocus', 14],
+  ] as const)('reads a difficult %s (%s) only on the thorough pass', async (format, condition, seed) => {
+    const { picture, expected } = await hostile(format, condition, seed);
+    expect(await readCodes(picture)).toEqual([]);
+    const found = await readCodes(picture, true);
+    expect(found.map((each) => [each.format, each.code])).toEqual([[format, expected]]);
+    const corner = found[0]!.outline[0]!;
+    expect(corner[0]).toBeGreaterThan(200);
+    expect(corner[1]).toBeGreaterThan(150);
+  });
+
+  it('reports the attempt but not a code when a wrinkled grid cannot be read', async () => {
+    const { picture } = await hostile('QRCode', 'wrinkled', 10);
+    let trying = false;
+    expect(await readCodes(picture, true, () => { trying = true; })).toEqual([]);
+    expect(trying).toBe(true);
+  });
+
+  it('rejects an apparently valid but incorrect Aztec with 14% correction margin left', async () => {
+    const { symbol } = await writeBarcode('CASE-19000', { format: 'Aztec', addQuietZones: false, scale: 1 });
+    const picture = corrupt(symbol, 19447, true);
+    expect(await readCodes(picture)).toEqual([]);
+    expect(await readCodes(picture, true)).toEqual([]);
+  });
+
+  it.each(['QRCode', 'Aztec', 'DataMatrix'] as const)('aligns a moving highlight over %s only within one camera session', async (format) => {
+    const history: FrameHistory = [];
+    const clip = await Promise.all([1, 2, 3].map((frame) => hostile(format, 'glare', format === 'Aztec' ? 12 : 11, frame)));
+    for (const [i, { picture, expected }] of clip.entries()) {
+      expect(await readCodes(picture, true)).toEqual([]);
+      const results = await readCodes(picture, true, undefined, history);
+      expect(results.map((r) => r.code)).toEqual(i === 2 ? [expected] : []);
+      if (results.length) {
+        const [x, y] = results[0]!.outline[0]!;
+        expect(x).toBeGreaterThan(200);
+        expect(y).toBeGreaterThan(150);
+      }
+    }
+    expect(history).toEqual([]);
+  });
+
+  it('does not combine different labels, and forgets the previous one on a blank frame', async () => {
+    const history: FrameHistory = [];
+    for (const frame of [1, 2, 3]) {
+      const { picture } = await hostile('QRCode', 'glare', frame, frame);
+      expect(combine(picture, [320, 240], history)).toBeUndefined();
+    }
+    expect(history.length).toBe(2);
+    await readCodes({ width: 320, height: 240, data: new Uint8ClampedArray(320 * 240 * 4) }, true, undefined, history);
+    expect(history).toEqual([]);
+  });
+
+  it.each([
+    [-90, 20, 25],
+    [0, -25, 25],
+    [35, 25, 32],
+    [135, -30, 40],
+  ])('reads a QR on a pole at %i° from %i° on a %i mm cylinder', async (rotation, tilt, diameter) => {
+    const text = 'HTTPS://GEAR.EXAMPLE.ORG/LOC-Q6R4PJ';
+    const label = place({ format: 'QRCode', text }, { x: 54, y: -30, rotation, tilt, tiltAxis: 90, pixelsPerModule: 5 });
+    const picture = await draw([{ ...label, cylinder: { diameterMm: diameter, turn: 0 } }], [640, 480]);
+    const found = await readCodes(picture);
+    expect(found.map(({ code }) => code)).toEqual([text]);
+    const middle = (axis: 0 | 1) => found[0]!.outline.reduce((sum, point) => sum + point[axis] / 4, 0);
+    expect(Math.hypot(middle(0) - 374, middle(1) - 210)).toBeLessThan(18);
+  });
+
+  it('reads the full Code 128 along a pole but not a clipped end', async () => {
+    const text = 'LOC-Q6R4PJ';
+    const label = place({ format: 'Code128', text }, { rotation: -90, tilt: 20, tiltAxis: 90, pixelsPerModule: 4 });
+    const picture = await draw([{ ...label, cylinder: { diameterMm: 25, turn: 0 } }], [480, 720]);
+    expect((await readCodes(picture)).map(({ code }) => code)).toContain(text);
+    const height = 300;
+    const data = picture.data.slice(0, height * picture.width * 4);
+    expect(await readCodes({ ...picture, data, height })).toEqual([]);
   });
 });
 

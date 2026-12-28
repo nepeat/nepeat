@@ -28,6 +28,7 @@ import {
   shelvesInput,
   stockChanges,
   thingInput,
+  organizerInput,
   splitInput,
   thingPatch,
   undoMoveInput,
@@ -50,7 +51,7 @@ import { factoryLogin, loginRevision } from './factory-login.js';
 import { addFile, hasFile, listFiles, MAX_FILE_BYTES, readFile } from './files.js';
 import { getHint, saveHint, searchHints } from './hints.js';
 import { listHistory } from './history.js';
-import { asMember, chooseHousehold, FIRST, inHousehold, membershipsOf } from './households.js';
+import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, membershipsOf } from './households.js';
 import { loanRoutes } from './loan-routes.js';
 import { lendingDetails, loanCount } from './loans.js';
 import { householdRoutes, isAdmin } from './invites.js';
@@ -91,6 +92,8 @@ import {
   getThing,
   liquidateThing,
   listContents,
+  arrangeDrawers,
+  nearbyDrawers,
   splitBin,
   splitDetails,
   listKinds,
@@ -310,7 +313,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return font;
   });
   app.route('/api/print/zebra', zebra.admin);
-  app.route('/api/print', printRoutes(db));
+  app.route('/api/print', printRoutes(db, publicUrl, files));
   app.route('/api/orders', orderRoutes({ db, files, host }));
   app.route('/api/picks', pickRoutes(db));
   app.route('/api/loans', loanRoutes(db));
@@ -318,6 +321,12 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
 
   app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl, households: c.get('memberships') }));
+  app.put('/api/session/household/:id', (c) => {
+    const home = c.get('memberships').find(({ id }) => String(id) === c.req.param('id'));
+    if (!home) throw fail(403, 'You are not in this household.');
+    keepHousehold(c, home.id);
+    return c.body(null, 204);
+  });
   app.route('/api/household', householdRoutes(db, publicUrl, providers[0]!.clientSecret));
   app.route('/api/assistants', assistantRoutes(db));
   app.get('/api/account', async (c) => {
@@ -357,6 +366,14 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     })),
   );
   app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '', host)));
+  app.post('/api/search', async (c) => {
+    const { query, exact, ...options } = await readBody(c, z.strictObject({
+      query: z.string().min(1).max(4000), exact: z.boolean().optional(), scanned: z.boolean().optional(),
+      oneOffs: z.boolean().optional(), places: z.boolean().optional(), except: z.string().optional(),
+    }));
+    if (exact) return c.json(await scan(db, query, host));
+    return listResponse(c, await search(db, query, { ...options, host, limit: listLimit(c) }));
+  });
   app.get('/api/hints', async (c) => listResponse(c, await searchHints(db, c.req.query('q') ?? '', listLimit(c))));
 
   const historySupport = (c: Context) => ({
@@ -450,6 +467,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       attributes,
       ...await manualLinks(db, thing),
       ...(isBin(thing) && await splitDetails(db, thing, contents)),
+      ...await nearbyDrawers(db, thing),
       ...await lendingDetails(db, thing),
       version: editVersion(thing, contents, attributes, login),
       deleteVersion: await deleteVersion(db, thing, attachments, attributes, login),
@@ -472,6 +490,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     if (!login) throw fail(404, 'There is no factory login.');
     securityEvent(c.get('session').userId, { event: 'factory-login-opened', thingId });
     return c.json(login);
+  });
+
+  app.post('/api/things/:thing/organizer', async (c) => {
+    await arrangeDrawers(actor(c), await thingParam(c, db), await readBody(c, organizerInput));
+    return c.body(null, 204);
   });
 
   app.post('/api/things/:thing/split', async (c) => {
@@ -586,7 +609,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.get('*', async (c, next) => {
     await next();
     if (!c.res.headers.get('content-type')?.startsWith('text/html')) return;
-    const multiple = c.get('memberships').length > 1 ? ' data-multiple' : '';
+    const homes = c.get('memberships');
+    const multiple = homes.length > 1 ? ` data-multiple="${encodeURIComponent(JSON.stringify(homes))}"` : '';
     const page = (await c.res.text()).replace('<html ', `<html data-user="${c.get('session').userId}" data-household="${c.get('household').id}"${multiple} `);
     c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8' } });
     c.res.headers.delete('content-length');

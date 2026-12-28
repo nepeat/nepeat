@@ -1,29 +1,52 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { isPlaceType, isShelf, isTier, type Look, type OnLevel, type PathNode, type RackView, type Standing, type Thing } from '../shared/types.js';
+import { isPlaceType, isShelf, isTier, type Door, type Look, type OnLevel, type PathNode, type RackView, type Standing, type Thing } from '../shared/types.js';
 import { isSame } from '../shared/codes.js';
 import { fullName, plainText, tagged } from '../shared/names.js';
 import { DateBadge, dateHint, dateWarning, DrawingHint } from './date-hint.js';
 import { describeCount } from './format.js';
 import { Icon } from './icons.js';
 import { SplitSketch } from './slots.js';
+import { DrawerSketch } from './drawers.js';
 import { Name, Names, Section } from './ui.js';
 import './rack.css';
 
 /** The frame of a shelf. One that moves stands on wheels. */
-const frameOf = ({ look, portable }: { look: Look; portable: boolean }) =>
-  `rack rack-${look} ${portable ? 'rack-rolling' : ''}`;
+type Frame = { look: Look; portable: boolean; doors?: Door[] | undefined };
+const frameOf = ({ look, portable, doors }: Frame) =>
+  `rack rack-${look} ${look === 'built-in' ? doors?.length ? 'rack-hinged' : '' : portable ? 'rack-rolling' : ''}`;
+
+export const doorName = (doors: Door[], index: number) =>
+  doors.length === 1 ? 'Door' : doors.length === 2 ? index === 0 ? 'Lower door' : 'Upper door' : `Door ${index + 1}`;
+
+function front(doors: Door[] = [], level: number, marked = false) {
+  const index = doors.findIndex(({ from, to }) => from <= level && level <= to);
+  const door = doors[index];
+  const divider = level > 1 && (door?.from === level || doors.some(({ to }) => to === level - 1));
+  return {
+    name: door && doorName(doors, index),
+    className: `rack-level ${marked ? 'rack-marked' : ''} ${divider ? 'rack-divider' : ''}`,
+    panel: door && (
+      <i aria-hidden="true" class={`rack-door ${door.to === level ? 'door-top' : ''} ${door.from === level ? 'door-bottom' : ''}`} />
+    ),
+  };
+}
 
 /** How wide a small one with nothing on it is, in the size of its letters. */
 const SKETCH = 13;
 
 /** A small one with nothing on it. */
-export const RackSketch = ({ size, ...props }: { look: Look; portable: boolean; size?: string }) => (
-  <span class={`${frameOf(props)} rack-sketch`} style={{ fontSize: size }} aria-hidden="true">
-    {[4, 3, 2, 1].map((tier) => (
-      <i key={tier} class="rack-level" />
-    ))}
-  </span>
-);
+export function RackSketch({ size, levels = 4, ...props }: Frame & { size?: string; levels?: number }) {
+  const builtIn = props.look === 'built-in';
+  const count = builtIn ? levels : 4;
+  return (
+    <span class={`${frameOf(props)} rack-sketch`} style={{ fontSize: size, '--rows': count }} aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => {
+        const { className, panel } = front(builtIn ? props.doors : undefined, count - i);
+        return <i key={i} class={className}>{panel}</i>;
+      })}
+    </span>
+  );
+}
 
 /** Something in use or lost still belongs there, but nobody finds it there now. */
 const isAway = ({ state, sighting }: Standing) => state === 'in_use' || sighting === 'lost';
@@ -96,8 +119,9 @@ const HALF = 0.5;
 const WIDE = 20;
 
 /** What is drawn of a level, and how large the shelves on it are. */
-function layOut({ level, things }: RackView['levels'][number], { wide, em, isNamed }: Size, marked?: string) {
+function layOut({ level, things }: RackView['levels'][number], { wide, em, isNamed }: Size, frame: Frame, marked?: string) {
   const { posts, least, most, ...rest } = isNamed ? NAMED : UNNAMED;
+  if (frame.look === 'built-in') wide -= frame.doors?.length ? 3.6 : 1;
   const column = isNamed ? Math.max(rest.column, NAME / em) : rest.column;
   const { columns, more, shelf } = fit(things, Math.max(1, (wide - posts) / column), marked, [least / column, most / column]);
   const width = shelf * column;
@@ -128,8 +152,6 @@ function useSize<T extends HTMLElement>(isNamed: boolean) {
   }, [isNamed]);
   return { place, size };
 }
-
-const levelClass = (isMarked: boolean) => `rack-level ${isMarked ? 'rack-marked' : ''}`;
 
 const boxClass = (thing: Standing, marked?: string) =>
   `box box-${kindOf(thing)} ${isAway(thing) ? 'box-away' : ''} ${isSame(thing.id, marked) ? 'box-marked' : ''}`;
@@ -188,6 +210,7 @@ function Things({ level, layout: { columns, more, shelf }, size, marked, opening
                       {thing.binColor && <span class="unseen">, {thing.binColor} bin</span>}
                     </span>
                   )}
+                  {thing.organizer && <DrawerSketch rows={thing.organizer} />}
                   {thing.split && (
                     <>
                       <SplitSketch split={thing.split} />
@@ -243,7 +266,7 @@ type ShelfOnLevelProps = Layout['shelf'] & Pick<OnLevelProps, 'marked' | 'openin
 /** A shelf on a level of another one. Where nothing on it could be told apart, a plain one stands in. */
 function ShelfOnLevel({ thing, width, scale, size, isSeen, isSigned, ...rest }: ShelfOnLevelProps) {
   const { rack, portable } = thing;
-  if (!rack || !isSeen) return <RackSketch look={rack?.shelf.look ?? 'steel'} portable={portable} size={`${width / SKETCH}em`} />;
+  if (!rack || !isSeen) return <RackSketch {...(rack?.shelf ?? { look: 'steel', portable })} levels={rack?.levels.length ?? 4} size={`${width / SKETCH}em`} />;
   return (
     <span class={`${frameOf(rack.shelf)} ${size.isNamed ? '' : 'rack-small'}`} style={{ fontSize: `${scale}em` }} aria-hidden="true">
       <Levels rack={rack} size={size} {...rest} sign={isSigned ? thing : undefined} />
@@ -255,9 +278,11 @@ function ShelfOnLevel({ thing, width, scale, size, isSeen, isSigned, ...rest }: 
 const Levels = ({ rack, size, marked, opening, sign }: DrawingProps & Pick<OnLevelProps, 'size' | 'opening'> & { sign?: Standing | undefined }) => (
   <>
     {rack.levels.map((each, index) => {
-      const layout = layOut(each, size, marked);
+      const layout = layOut(each, size, rack.shelf, marked);
+      const { className, panel } = front(rack.shelf.doors, each.level.tier!, layout.isMarked);
       return (
-        <span key={each.level.id} class={levelClass(layout.isMarked)}>
+        <span key={each.level.id} class={className}>
+          {panel}
           {sign && index === 0 && (
             <span class="rack-plate">
               <Name of={sign} />
@@ -282,10 +307,12 @@ export function RackDrawing({ rack: { shelf, levels }, marked }: DrawingProps) {
       {size &&
         levels.map((each) => {
           const { level, things } = each;
-          const layout = layOut(each, size, marked);
-          const label = [plainText(tagged(level)), describeCount(things.length)].join(', ');
+          const layout = layOut(each, size, shelf, marked);
+          const { className, name, panel } = front(shelf.doors, level.tier!, layout.isMarked);
+          const label = [plainText(tagged(level)), name, describeCount(things.length)].filter(Boolean).join(', ');
           return (
-            <li key={level.id} class={levelClass(layout.isMarked)}>
+            <li key={level.id} class={className}>
+              {panel}
               <a class="rack-free" href={`/${level.code}`} aria-label={label}>
                 <span class="rack-plate">
                   <Name of={level} />
@@ -360,6 +387,7 @@ export function Reach({ thing, rack }: { thing: Thing; rack: RackView }) {
   const box = around[at + 1] ?? level;
   const floor = around.findIndex(({ id }) => id === rack.shelf.id);
   const shelves = around.slice(floor, at).filter(isShelf);
+  const door = front(shelves.at(-1)?.doors, level.tier!).name;
   return (
     <a class="reach" href={`/${rack.shelf.code}?at=${box.code}`}>
       <SmallRack rack={rack} marked={box.code} letters={`${lettersOf(rack, shelves.length - 1)}rem`} />
@@ -370,6 +398,7 @@ export function Reach({ thing, rack }: { thing: Thing; rack: RackView }) {
         <small>
           <Name of={shelves.at(-1)!} />
         </small>
+        {door && <small>{door === 'Door' ? 'Behind the door' : door}</small>}
         {box.binColor && <small>{box.binColor} bin</small>}
         <span class="unseen">{datesOn(rack).join(', ')}</span>
         {shelves.length > 1 && (

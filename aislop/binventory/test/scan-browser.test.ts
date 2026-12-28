@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule } from 'zxing-wasm/writer';
+import { hostile } from '../bench/hostile.js';
 import { CLEAR, render, type Label, type Placed, type Pose } from '../bench/scene.js';
+import type { Thing } from '../src/shared/types.js';
 import { launchChromium } from './browser-app.js';
 import { toBmp, writeFeed } from './camera-feed.js';
 import { fakeCamera, openScanner, serveScanApp, visitScanner } from './scan-browser-fixture.js';
@@ -147,6 +149,43 @@ describe('the camera stays off until it is asked for', () => {
 });
 
 describe('scanning with the camera', () => {
+  it('recognizes a Hue label from any pairing field and offers only missing unit and product details', async () => {
+    const text = 'HUE:Z:83FED3407A939723A5C639B26916D505C3B5 M:000D6F0000000001 D:001 A:A101';
+    const feed = join(directory, 'hue.y4m');
+    writeFeed(feed, [{ picture: await draw([place({ format: 'QRCode', text })]), seconds: 1 }]);
+    browser = await launchWithFeed(feed);
+    page = await browser.newPage({ baseURL: app.address, viewport: CLOSED_PHONE });
+    await page.goto('/new?as=asset');
+    await page.locator('input[name=name]').fill('Reading light');
+    await page.getByLabel('Add attribute').selectOption({ label: 'Matter code' });
+    await page.getByRole('button', { name: 'Scan QR' }).click();
+    const field = page.getByLabel('Zigbee install code', { exact: true });
+    expect(await field.inputValue()).toBe(text);
+    await page.getByRole('button', { name: 'Add EUI64 as another number' }).click();
+    await page.getByRole('button', { name: 'Use model A101' }).click();
+    expect(await page.getByRole('button', { name: /Add EUI64|Use model/ }).count()).toBe(0);
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('img', { name: 'Pairing QR code' }).waitFor();
+    const lamp = await app.running.newest();
+    expect(lamp.identifiers).toEqual(['000D6F0000000001']);
+    expect(lamp.product?.model).toBe('A101');
+    expect((await app.running.detail(lamp.id)).attributes).toMatchObject([{ name: 'Zigbee install code', value: text }]);
+  });
+
+  it('shows a hint while the worker tries a failed QR, then clears it on a read', async () => {
+    const feed = join(directory, 'damaged.y4m');
+    const { picture } = await hostile('QRCode', 'wrinkled', 10);
+    const clear = await render({ width: picture.width, height: picture.height, seed: 11, placed: [qr(app.shelf.code)], conditions: CLEAR });
+    writeFeed(feed, [{ picture, seconds: 4 }, { picture: clear, seconds: 4 }]);
+    browser = await launchWithFeed(feed);
+    page = (await openScanner(browser, app.address, `/stow/${app.bin.code}`)).page;
+    await tapCamera();
+    const hint = page.getByText('Hold still', { exact: true });
+    await hint.waitFor({ timeout: 12_000 });
+    await page.locator('.outlines .picked').first().waitFor({ timeout: 12_000 });
+    expect(await hint.isVisible()).toBe(false);
+  });
+
   it('keeps scanning if the light fails and lets the next tap try again', async () => {
     await open('/scan', [{ placed: [], seconds: 1 }]);
     await page.evaluate(`
@@ -197,6 +236,31 @@ describe('scanning with the camera', () => {
     await tapCamera();
     await expect.poll(async () => (await app.running.thing(app.bin.code)).parent, { timeout: 10_000 }).toBe(garage.id);
     expect(await camerasAsked()).toBe(1);
+  });
+
+  it('shows the current level above the tabs and keeps scanning after reading its curved QR', async () => {
+    const response = await app.running.send('POST', '/api/shelves', { name: 'Tool rack', tiers: 1 });
+    const [, level] = await response.json() as [Thing, Thing];
+    const box = await app.running.add({ type: 'bin', name: 'Clamps', parent: level.id });
+    const label = place(
+      { format: 'QRCode', text: `HTTPS://GEAR.EXAMPLE.ORG/${level.code.toUpperCase()}` },
+      { rotation: -90, tilt: 24, tiltAxis: 90, pixelsPerModule: 6 },
+    );
+    await open(`/move?from=${box.code}`, [{ placed: [{ ...label, cylinder: { diameterMm: 25, turn: 0 } }], seconds: 1 }]);
+    await page.setViewportSize(CLOSED_PHONE);
+    await page.getByRole('button', { name: 'Move something else' }).waitFor();
+    await tapCamera();
+    const notice = page.getByRole('status').filter({ hasText: 'No move needed.' });
+    await notice.waitFor();
+    expect(await notice.innerText()).toMatch(/Clamps.*is already in.*Level 1/s);
+    await expect.poll(async () => {
+      const box = (await notice.boundingBox())!;
+      const tabs = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
+      return box.y >= 0 && box.y + box.height <= tabs.y;
+    }).toBe(true);
+    expect(await camerasLive()).toBe(1);
+    expect(await isPickedInCentre()).toBe(true);
+    expect((await app.running.thing(box.code)).parent).toBe(level.id);
   });
 
   it('closes the camera once the move is saved, shows where it went, and starts the camera again for the next one', async () => {

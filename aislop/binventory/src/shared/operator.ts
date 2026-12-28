@@ -24,6 +24,8 @@ export interface ManagedHousehold {
   storageLimit: number | null;
   readings: number;
   dollars: number;
+  /** What it spent of the monthly dollars that it does not share with others. */
+  budget: { dollars: number; limit: number } | null;
 }
 
 export interface AdminLand {

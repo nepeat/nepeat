@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import type { BrowserContext, Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { SCANNED, type Attribute } from '../src/shared/attributes.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
+import { typeLikeScanner } from './scanner.js';
 
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let context: BrowserContext;
@@ -20,6 +25,76 @@ afterEach(async () => {
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const field = (label: string) => page.getByLabel(label, { exact: true });
 const name = () => page.locator('input[name=name]');
+const matter = 'MT:Y.K9042C00KA0648G00';
+
+it('keeps an empty field for the next lamp, validates a slip and asks once before accepting it', async () => {
+  await page.goto('/new?as=asset');
+  expect(await field('Matter code').count()).toBe(0);
+  await name().fill('Lamp');
+  await field('Add attribute').selectOption({ label: 'Matter code' });
+  await field('Matter code').fill(matter);
+  await page.getByText('3497-011-2332', { exact: true }).waitFor();
+  await button('Add & next').click();
+  await expect.poll(() => field('Matter code').inputValue()).toBe('');
+  expect(await name().inputValue()).toBe('Lamp');
+  await field('Matter code').fill('3497-011-2332');
+  await button('Add').click();
+  await page.getByText(/Another thing already has/).waitFor();
+  await button('Check again').click();
+  await field('Matter code').fill('3497-011-2333');
+  await page.getByText(/Check the code/).waitFor();
+  await button('Add').click();
+  await button('Keep anyway').click();
+  await page.getByText('This code didn’t pass the check.').waitFor();
+  expect((await app.running.detail((await app.running.newest()).id)).attributes).toMatchObject([{ value: '3497-011-2333' }]);
+});
+
+it('copies the manual code, draws the saved QR payload exactly and finds both without sending codes in URLs', async () => {
+  const lamp = await app.running.add({ name: 'Corner lamp', attributes: [{ name: 'Matter Code', type: 'text', value: matter }] });
+  const urls: string[] = [];
+  page.on('request', (request) => urls.push(request.url()));
+  const path = createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm');
+  await prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(readFileSync(path)).buffer }, fireImmediately: true });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/scan');
+  await field('Code, name or serial').waitFor();
+  await typeLikeScanner(page, matter + '\n');
+  await page.waitForURL(`**/${lamp.code}`);
+  const label = page.getByRole('group', { name: 'Matter setup label' });
+  await label.getByRole('img', { name: 'Pairing QR code' }).waitFor();
+  await label.getByText('3497-011-2332').waitFor();
+  await label.evaluate((frame) => frame.scrollIntoView({ block: 'center' }));
+  const picture = await loadImage(await label.screenshot());
+  const pen = createCanvas(picture.width, picture.height).getContext('2d');
+  pen.drawImage(picture, 0, 0);
+  const found = await readBarcodes(pen.getImageData(0, 0, picture.width, picture.height), { formats: ['QRCode'] });
+  expect(found.map(({ text }) => text)).toEqual([matter]);
+  await button('Copy Matter code').click();
+  await expect.poll(() => page.evaluate('navigator.clipboard.readText()')).toBe('34970112332');
+  for (const width of [382, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await field('Search').fill('34970112332');
+    await page.locator('.row', { hasText: 'Corner lamp' }).first().click();
+    await button('Copy Matter code').waitFor();
+    expect(page.url()).not.toContain('34970112332');
+  }
+  expect(decodeURIComponent(urls.join())).not.toMatch(/34970112332|MT:Y\.K/);
+});
+
+it('frames a manual Matter code without inventing a QR payload or branding other protocols', async () => {
+  const lamp = await app.running.add({ attributes: [
+    { name: 'Matter code', type: 'text', value: '641295075345367145262' },
+    { name: 'Z-Wave DSK', type: 'text', value: '51525-35455-41424-34445-31323-33435-21222-32425' },
+  ] });
+  await page.goto(`/${lamp.code}`);
+  const label = page.getByRole('group', { name: 'Matter setup label' });
+  await label.getByText('6412-950-7534-53671-45262').waitFor();
+  expect(await label.locator('.matter-mark').count()).toBe(1);
+  expect(await page.getByRole('img', { name: 'Pairing QR code' }).count()).toBe(0);
+  expect(await page.getByRole('region', { name: 'Z-Wave DSK' }).locator('.matter-label').count()).toBe(0);
+});
+
 const define = async (label: string, type: string) => {
   await button('New attribute').click();
   await field('Attribute name').fill(label);

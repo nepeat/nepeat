@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, sta
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { calculateJwkThumbprint, SignJWT } from 'jose';
+import { STATION_LENGTHS_HEADER, TAPE_LENGTHS } from '../shared/printers.js';
 
 export type DaemonApi = <T>(path: string, body: unknown) => Promise<T>;
 export type PairingNotice = { code: string; fingerprint: string; expiresAt: number } | { error: string };
@@ -34,7 +35,10 @@ async function post<T>(url: string, body: unknown, headers: Record<string, strin
     method: 'POST',
     redirect: 'error',
     signal: AbortSignal.timeout(10_000),
-    headers: { ...headers, 'content-type': 'application/json', 'x-requested-with': 'XMLHttpRequest' },
+    headers: {
+      ...headers, 'content-type': 'application/json', 'x-requested-with': 'XMLHttpRequest',
+      [STATION_LENGTHS_HEADER]: TAPE_LENGTHS.join(','),
+    },
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`The app returned ${response.status}`);

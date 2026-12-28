@@ -8,12 +8,17 @@ import { assistantInput, type AssistantQuestion } from '../shared/assistants.js'
 import { exchange, parameters } from './assistant-credentials.js';
 import { fail, readBody, type AppEnv } from './context.js';
 import { requireHousehold } from './households.js';
+import { limitStrangers } from './limit-calls.js';
 import { requestAddress, visitor } from './request-address.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
 import type { Database, Queries } from './storage.js';
 
 const minute = 60_000;
+/** Registering needs no sign-in, so the ones that nobody went on to use are only kept up to this number. */
+export const MOST_UNUSED_CLIENTS = 5000;
+/** They are kept outside the tables of a household, so its limit for entries does not count them. */
+const MOST_OPEN_REQUESTS = 20;
 const secret = () => randomBytes(32).toString('base64url');
 const methods = ['none', 'client_secret_post', 'client_secret_basic'] as const;
 const grants = ['authorization_code', 'refresh_token'];
@@ -63,6 +68,14 @@ async function register(db: Queries, input: z.output<typeof registration>, addre
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     id, input.client_name, JSON.stringify(input.redirect_uris), input.token_endpoint_auth_method, key && hash(key), address, now,
   );
+  await db.run(
+    `DELETE FROM assistant_clients WHERE id IN (
+       SELECT c.id FROM assistant_clients c
+       WHERE NOT EXISTS (SELECT 1 FROM assistant_authorizations WHERE client_id = c.id)
+         AND NOT EXISTS (SELECT 1 FROM assistant_tokens WHERE client_id = c.id)
+       ORDER BY c.created_at DESC, c.id LIMIT 100000 OFFSET ?)`,
+    MOST_UNUSED_CLIENTS,
+  );
   return {
     client_id: id, client_name: input.client_name, client_id_issued_at: Math.floor(now / 1000),
     redirect_uris: input.redirect_uris, token_endpoint_auth_method: input.token_endpoint_auth_method,
@@ -87,6 +100,7 @@ export function oauthRoutes(db: Database, settings: SignInSettings) {
   app.get('/.well-known/oauth-protected-resource', (c) => c.json(metadata));
   app.get('/.well-known/oauth-authorization-server', (c) => c.json(server));
   const limit = bodyLimit({ maxSize: 16 * 1024 });
+  const inTurn = limitStrangers({ atOnce: 2, inLine: 40, perMinute: 30 });
   app.post('/oauth/register', limit, async (c) => {
     if (!/^application\/json(?:\s*;|\s*$)/i.test(c.req.header('content-type') ?? '')) {
       return c.json({ error: 'invalid_request' }, 415);
@@ -98,11 +112,11 @@ export function oauthRoutes(db: Database, settings: SignInSettings) {
     }
     if (!input.data.redirect_uris.every(validRedirect)) return c.json({ error: 'invalid_redirect_uri' }, 400);
     const address = visitor(requestAddress(c, settings.trustTraefik));
-    const client = await db.transaction((tx) => register(tx, input.data, address));
-    if (!client) return c.json({ error: 'temporarily_unavailable' }, 429, { 'Retry-After': '3600' });
-    return c.json(client, 201);
+    const turn = await inTurn(address, async () => ({ client: await db.transaction((tx) => register(tx, input.data, address)) }));
+    if (!turn?.client) return c.json({ error: 'temporarily_unavailable' }, 429, { 'Retry-After': turn ? '3600' : '60' });
+    return c.json(turn.client, 201);
   });
-  app.post('/oauth/token', limit, (c) => exchange(c, db, settings));
+  app.post('/oauth/token', limit, (c) => exchange(c, db, settings, inTurn));
   return app;
 }
 
@@ -130,6 +144,9 @@ export function consentRoutes(db: Database, issuer: string) {
       if (!redirects.some((address) => redirectUriMatches(p.redirect_uri, address)
         && withoutPort(address) === withoutPort(p.redirect_uri))) return false;
       const now = Date.now();
+      await tx.run('DELETE FROM assistant_authorizations WHERE household_id = ? AND expires_at <= ?', requireHousehold(), now);
+      const open = await tx.first<{ count: number }>('SELECT COUNT(*) AS count FROM assistant_authorizations WHERE household_id = ?', requireHousehold());
+      if (open!.count >= MOST_OPEN_REQUESTS) return null;
       await tx.run(
         `INSERT INTO assistant_authorizations (digest, session_hash, client_id, resource, redirect_uri, challenge, state, expires_at, household_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -137,6 +154,7 @@ export function consentRoutes(db: Database, issuer: string) {
       );
       return true;
     });
+    if (ok === null) return c.json({ error: 'temporarily_unavailable' }, 429, { 'Retry-After': '600' });
     if (!ok) return c.json({ error: 'invalid_request' }, 400);
     const choice = c.get('memberships').length > 1 ? `?household=${requireHousehold()}` : '';
     return c.redirect(`/connect${choice}#${ticket}`);

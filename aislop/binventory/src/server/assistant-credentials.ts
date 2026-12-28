@@ -4,6 +4,8 @@ import type { Context } from 'hono';
 import { verifyChallenge } from 'pkce-challenge';
 import { active, lifetime } from './assistants.js';
 import { inHousehold } from './households.js';
+import type { StrangerLimit } from './limit-calls.js';
+import { requestAddress, visitor } from './request-address.js';
 import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
@@ -103,7 +105,7 @@ async function refresh(tx: Queries, token: string | undefined, client: string, s
   return { response, household: null };
 }
 
-export async function exchange(c: Context, db: Database, settings: SignInSettings) {
+export async function exchange(c: Context, db: Database, settings: SignInSettings, inTurn: StrangerLimit) {
   c.header('Pragma', 'no-cache');
   if (!/^application\/x-www-form-urlencoded(?:;|$)/i.test(c.req.header('content-type') ?? '')) {
     return c.json({ error: 'invalid_request' }, 400);
@@ -112,13 +114,16 @@ export async function exchange(c: Context, db: Database, settings: SignInSetting
   if (!form) return c.json({ error: 'invalid_request' }, 400);
   if (form.resource !== `${settings.publicUrl}/mcp`) return c.json({ error: 'invalid_target' }, 400);
   if (form.scope && form.scope !== 'mcp') return c.json({ error: 'invalid_scope' }, 400);
-  const client = await authenticate(db, form, c.req.header('authorization'));
-  if (!client) return c.json({ error: 'invalid_client' }, 401);
-  const initial = form.grant_type === 'authorization_code';
-  if (!initial && form.grant_type !== 'refresh_token') return c.json({ error: 'unsupported_grant_type' }, 400);
-  const tokens = await db.transaction(async (tx) => initial
-    ? redeem(tx, form, client, settings) : refresh(tx, form.refresh_token, client, settings));
-  if (!tokens) return c.json({ error: 'invalid_grant' }, 400);
-  if (tokens.household) await inHousehold(tokens.household, () => db.announce(''));
-  return c.json(tokens.response);
+  const answer = await inTurn(visitor(requestAddress(c, settings.trustTraefik)), async () => {
+    const client = await authenticate(db, form, c.req.header('authorization'));
+    if (!client) return c.json({ error: 'invalid_client' }, 401);
+    const initial = form.grant_type === 'authorization_code';
+    if (!initial && form.grant_type !== 'refresh_token') return c.json({ error: 'unsupported_grant_type' }, 400);
+    const tokens = await db.transaction(async (tx) => initial
+      ? redeem(tx, form, client, settings) : refresh(tx, form.refresh_token, client, settings));
+    if (!tokens) return c.json({ error: 'invalid_grant' }, 400);
+    if (tokens.household) await inHousehold(tokens.household, () => db.announce(''));
+    return c.json(tokens.response);
+  });
+  return answer ?? c.json({ error: 'temporarily_unavailable' }, 429, { 'Retry-After': '60' });
 }

@@ -3,6 +3,7 @@ import { loanLabel } from '../shared/loans.js';
 import { lotLabel, totalOf } from '../shared/lots.js';
 import { DEFAULT_CURRENCY, formatMoney, parseMoney } from '../shared/money.js';
 import { tagged } from '../shared/names.js';
+import { pairingName } from '../shared/pairing.js';
 import { isPlaceType, isShelf, isTier, type HistoryEvent, type State, type Thing } from '../shared/types.js';
 import { plainNumber, unitKeys } from '../shared/units.js';
 
@@ -87,12 +88,12 @@ export function numbersForSearch(query: string) {
 
 const TYPE_NAMES = { location: 'Location', bin: 'Bin', asset: 'Asset', consumable: 'Consumable' } as const;
 
-export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'slot' | 'binColor' | 'food'>): string {
+export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'slot' | 'binColor' | 'food' | 'organizer' | 'drawerSize'>): string {
   if (thing.food) return 'Food';
   if (thing.oneOffKind) return thing.oneOffKind;
   if (thing.slot) return `Slot of a bin · ${thing.slot}` + (thing.binColor ? ` · ${thing.binColor}` : '');
   if (isTier(thing)) return 'Level of a shelf';
-  const name = isShelf(thing) ? 'Shelf' : TYPE_NAMES[thing.type];
+  const name = isShelf(thing) ? 'Shelf' : thing.organizer ? 'Organizer' : thing.drawerSize ? 'Drawer' : TYPE_NAMES[thing.type];
   return isPlaceType(thing.type) ? [name, thing.portable ? 'portable' : 'stationary', thing.binColor].filter(Boolean).join(', ') : name;
 }
 
@@ -135,7 +136,8 @@ const LOT_ACTIONS: Partial<Record<HistoryEvent['type'], string>> = {
 };
 
 export function describeEvent({ type, from, to, detail }: HistoryEvent): string {
-  const place = to && tagged(to);
+  const place = to && tagged(to) + (detail.toDrawer ? `, ${detail.toDrawer}` : '');
+  const previous = from && tagged(from) + (detail.fromDrawer ? `, ${detail.fromDrawer}` : '');
   const action = LOT_ACTIONS[type];
   if (detail.lot && action) {
     const where = type === 'discarded' || type === 'restored' ? detail.place || (from && tagged(from)) || place : null;
@@ -158,7 +160,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
       const added = detail.binColor ? `Added ${detail.binColor} bin` : 'Added';
       return to ? `${added} to ${place}` : added;
     }
-    case 'edited': return 'Edited details';
+    case 'edited': return detail.organizer === null ? 'Removed rows' : detail.organizer ? 'Changed drawer rows' : 'Edited details';
     case 'attached': return 'Attached a photo';
     case 'queued': return 'Queued a label';
     case 'bin_color':
@@ -167,17 +169,19 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
     case 'attribute': {
       const { name, type, value } = detail.attribute!;
       if (value === null) return `Cleared ${name}`;
+      if (pairingName(name)) return `Updated ${name}`;
       if (type === 'boolean') return `${name}: ${value === 'true' ? 'Yes' : 'No'}`;
       return `${name}: ${type === 'date' ? formatDate(value) : value}`;
     }
     case 'stowed':
       return `Stowed in ${place}`;
     case 'moved':
-      if (!to) return from ? `Moved out of ${tagged(from)}` : 'Moved';
-      return from ? `Moved from ${tagged(from)} to ${place}` : `Moved to ${place}`;
+      if (!to) return from ? `Moved out of ${previous}` : 'Moved';
+      if (from?.id === to.id && detail.fromDrawer && !detail.toDrawer) return `Left loose in ${place} from ${detail.fromDrawer}`;
+      return from ? `Moved from ${previous} to ${place}` : `Moved to ${place}`;
     case 'found':
       return from && from.id !== to?.id
-        ? `Found in ${place} during a count, was recorded in ${tagged(from)}`
+        ? `Found in ${place} during a count, was recorded in ${previous}`
         : `Found in ${place} during a count`;
     case 'missed':
       return `Not seen when counting ${from && tagged(from)}, now ${detail.sighting}`;

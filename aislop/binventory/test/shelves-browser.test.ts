@@ -64,6 +64,24 @@ async function find(label: string, code: string) {
 }
 
 describe('adding shelves', () => {
+  it('switches away from Pole and adds a built-in shelf with no doors', async () => {
+    await open(`/new?in=${basement.code}&as=shelf`);
+    await nameField().fill('Alcove');
+    const print = page.getByRole('checkbox', { name: /^Print 4 labels/ });
+    await print.check();
+    const kind = page.getByRole('combobox', { name: 'Label kind', exact: true });
+    await kind.selectOption('pole');
+    await page.getByText('Built-in', { exact: true }).click();
+    expect(await page.getByRole('radio', { name: /^30 mm/ }).isChecked()).toBe(true);
+    await page.getByRole('radio', { name: /^75 mm/ }).check();
+    expect(await kind.count()).toBe(0);
+    await page.getByRole('img', { name: 'Label for loc-example', exact: true }).waitFor();
+    await print.uncheck();
+    await page.getByRole('combobox', { name: 'Doors', exact: true }).selectOption('0');
+    await button('Add').click();
+    await expect.poll(async () => (await places()).find(({ name }) => name === 'Alcove')).toMatchObject({ look: 'built-in', doors: [], portable: false });
+  });
+
   it('keeps Pole and individual exceptions in Add, and sends the chosen designs with the saved codes', async () => {
     await open(`/new?in=${basement.code}&as=shelf`, OPEN);
     await nameField().fill('Wire stand');
@@ -71,12 +89,12 @@ describe('adding shelves', () => {
     await page.getByRole('checkbox', { name: /^Print 5 labels/ }).check();
     const all = page.getByRole('combobox', { name: 'Label kind', exact: true });
     await all.selectOption('pole');
-    await page.getByRole('img', { name: 'Pole label for loc-k7f3qx' }).waitFor();
+    await page.getByRole('img', { name: 'Pole label for loc-example' }).waitFor();
     await button('Choose which labels').click();
     const third = page.getByRole('combobox', { name: 'Label kind for Level 3' });
     await third.selectOption('');
     expect(await all.inputValue()).toBe('mixed');
-    await page.getByRole('img', { name: 'Label for loc-k7f3qx', exact: true }).waitFor();
+    await page.getByRole('img', { name: 'Label for loc-example', exact: true }).waitFor();
     await page.getByRole('checkbox', { name: 'Level 2' }).uncheck();
     await page.getByRole('link', { name: 'Find', exact: true }).click();
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Add', exact: true }).click();
@@ -92,7 +110,7 @@ describe('adding shelves', () => {
     );
   });
 
-  it('offers only plain labels on 42 mm tape and a Zebra, even after choosing Pole', async () => {
+  it('offers only plain labels on 30 mm tape and a Zebra, even after choosing Pole', async () => {
     const { id } = await (await app.running.send('POST', '/api/print/daemons', { name: 'Station' })).json() as { id: number };
     await app.running.send('POST', '/api/print/printers', {
       name: 'Cart', kind: 'zebra', connection: 'network', daemonId: id, address: '192.168.1.50', dpi: 203, serialNumber: null,
@@ -106,7 +124,7 @@ describe('adding shelves', () => {
     await button('Choose which labels').click();
     const all = dialog.getByRole('combobox', { name: 'Label kind', exact: true });
     await all.selectOption('pole');
-    await dialog.getByRole('radio', { name: /^42 mm/ }).check();
+    await dialog.getByRole('radio', { name: /^30 mm/ }).check();
     expect(await dialog.locator('.share-label').count()).toBe(0);
     await dialog.getByRole('radio', { name: /^100 mm/ }).check();
     expect(await all.inputValue()).toBe('');
@@ -181,7 +199,7 @@ describe('adding shelves', () => {
     await button('More shelves').click();
     await button('More shelves').click();
     await dialog.getByRole('checkbox', { name: 'Print 12 labels, one for each level' }).check();
-    await dialog.getByRole('img', { name: 'Label for loc-k7f3qx' }).waitFor();
+    await dialog.getByRole('img', { name: 'Label for loc-example' }).waitFor();
     await button('Choose which labels').click();
     for (const part of await dialog.locator('.nests > ul > li > .nest').all()) {
       const [name, whole] = await Promise.all([part.getByText('Metal rack').boundingBox(), part.locator('.nest-levels').boundingBox()]);
@@ -374,6 +392,57 @@ describe('moving', () => {
 });
 
 describe('editing', () => {
+  it('turns the locations inside into ordered levels after confirmation and opens their original addresses', async () => {
+    const shelf = await app.running.add({ type: 'location', name: 'Hutch', parent: basement.id });
+    const high = await app.running.add({ type: 'location', name: 'Art', parent: shelf.id });
+    const low = await app.running.add({ type: 'location', name: 'Tools', parent: shelf.id });
+    await app.running.move(tote.code, low.id);
+    await open(`/${shelf.code}/edit`);
+    await page.getByRole('radio', { name: 'Shelf', exact: true }).check();
+    expect(await page.getByRole('radio', { name: 'Built-in' }).isChecked()).toBe(true);
+    await page.getByRole('combobox', { name: 'Level 1 (bottom)' }).selectOption(low.code);
+    expect(await page.getByRole('combobox', { name: 'Level 2', exact: true }).inputValue()).toBe(high.code);
+    await button('Save').click();
+    await button('Cancel').click();
+    expect((await app.running.thing(shelf.code)).type).toBe('location');
+    await button('Save').click();
+    await button('Make shelf').click();
+    await page.locator('.rack-built-in.rack-full').waitFor();
+    await page.goto(`/${low.code}`);
+    await page.locator('.reach').getByText('Lower door').waitFor();
+    expect(await pathOf(tote)).toEqual(['Basement', 'Hutch', 'Tools']);
+    await button('Print').click();
+    await expect.poll(() => page.getByRole('radio', { name: /^30 mm/ }).isChecked()).toBe(true);
+  });
+
+  it('keeps built-in levels on QR labels when the room uses Pole for its other shelves', async () => {
+    const [inset, bottom, top] = await addShelf(2, 'Inset');
+    await addShelf(2, 'Stand');
+    await app.running.send('PATCH', `/api/things/${inset.code}`, { look: 'built-in' });
+    await open(`/labels?in=${basement.code}`, OPEN);
+    await page.getByRole('combobox', { name: 'Label kind inside Basement' }).selectOption('pole');
+    await expect.poll(() => page.getByRole('img', { name: /^Pole label for/ }).count()).toBe(2);
+    for (const level of [bottom!, top!]) await page.getByRole('img', { name: `Label for ${level.code}`, exact: true }).waitFor();
+  });
+
+  it('fits two doors with one tap and keeps them on their levels when resized', async () => {
+    const [shelf] = await addShelf(5);
+    await open(`/${shelf.code}/edit`);
+    await page.getByText('Built-in', { exact: true }).click();
+    expect(await page.getByText('Is it on wheels?').count()).toBe(0);
+    expect(await page.getByLabel('Upper door, from level').inputValue()).toBe('3');
+    expect(await page.getByLabel('Lower door, to level').inputValue()).toBe('2');
+    await button('Save').click();
+    await page.locator('.rack-built-in.rack-full').waitFor();
+    expect((await app.running.thing(shelf.code)).doors).toEqual([{ from: 1, to: 2 }, { from: 3, to: 5 }]);
+    await page.goto(`/${shelf.code}/edit`);
+    await page.getByLabel('Lower door, to level').selectOption('1');
+    await button('Less levels').click();
+    await button('Save').click();
+    await page.locator('.rack-built-in.rack-full').waitFor();
+    expect((await app.running.thing(shelf.code)).doors).toEqual([{ from: 1, to: 1 }, { from: 3, to: 4 }]);
+  });
+
   it('changes how many levels there are, and says which one is not empty', async () => {
     const [shelf, , , , fourth] = await addShelf();
     await app.running.move(tote.code, fourth!.id);
@@ -417,6 +486,30 @@ describe('editing', () => {
 });
 
 describe('the drawing of a shelf', () => {
+  it.each([...SIZES, ['an open phone', OPEN] as const])('marks a built-in level, its door and a bin on %s', async (_, size) => {
+    const [shelf, first, , third] = await addShelf(5);
+    await app.running.move(tote.code, third!.id);
+    await app.running.send('PATCH', `/api/things/${shelf.code}`, { look: 'built-in', doors: [{ from: 1, to: 2 }, { from: 3, to: 5 }] });
+    await open(`/${shelf.code}`, size);
+    const rack = page.locator('.rack-built-in.rack-full').first();
+    await rack.locator('.rack-door').first().waitFor();
+    expect(await rack.locator('.door-top').count()).toBe(2);
+    expect(await rack.locator('.door-bottom').count()).toBe(2);
+    expect(await rack.locator('.rack-divider').innerText()).toContain('Level 3');
+    expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+    await rack.locator('.box').click();
+    const reach = page.locator('.reach').first();
+    await reach.getByText('Upper door').waitFor();
+    expect(await reach.locator('.rack-built-in .rack-marked .box-marked').count()).toBe(1);
+    await page.goto(`/${first!.code}`);
+    await reach.getByText('Lower door').waitFor();
+    await page.goto(`/labels?in=${shelf.code}`);
+    const small = page.getByRole('radio', { name: /^30 mm/ });
+    await expect.poll(() => small.isChecked()).toBe(true);
+    await page.getByRole('radio', { name: /^75 mm/ }).check();
+    expect(await page.getByRole('combobox', { name: /Label kind for Level/ }).count()).toBe(0);
+  });
+
   const drawing = () => page.locator('.rack-full');
   const box = (thing: Thing) => drawing().locator('.box').filter({ hasText: tagOf(thing) });
   const fill = async (level: Thing, count: number, type: 'bin' | 'consumable' = 'bin') => {

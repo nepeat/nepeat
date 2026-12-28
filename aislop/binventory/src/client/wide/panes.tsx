@@ -1,12 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Activity } from '../../shared/activity.js';
-import { filterAddress, filterOf, listAddress, markedAt, placeAddress, searchAddress, type ListName } from '../../shared/addresses.js';
+import { filterAddress, filterOf, listAddress, markedAt, placeAddress, type ListName } from '../../shared/addresses.js';
+import { looksLikePairing } from '../../shared/pairing.js';
 import { countQueue } from '../../shared/count.js';
 import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
 import { isGone, isShelf, isTier, type List, type Overview, type Thing } from '../../shared/types.js';
 import { BinDrawing } from '../slots.js';
+import { Drawers } from '../drawers.js';
 import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
 import { searchKey, ThingPicker } from '../finder.js';
@@ -20,7 +22,7 @@ import { HintResults, useHintSearch } from '../hints.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { LoanList } from '../pages/loans.js';
 import { usePlaceFilter } from '../pages/places.js';
-import { navigate } from '../router.js';
+import { navigate, searchLink } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
 import { History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
 import { takeFocus } from './keys.js';
@@ -87,14 +89,14 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
   const hints = useHintSearch(query);
   const note = <span role="status">{results && `${total} found`}</span>;
   return (
-    <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchAddress(query)} note={note} opened={opened} shows={results} items={results} total={total}>
+    <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchLink(query)} note={note} opened={opened} shows={results} items={results} total={total}>
       <Problem text={error} />
       {results && results.length > 0 && (
         <ThingList
           things={results}
           query={query}
           canTake
-          dense={{ heading, open: ({ code }) => `/${code}?q=${encodeURIComponent(query)}`, opened, lookInside: ({ code }) => placeAddress(code) }}
+          dense={{ heading, open: ({ code }) => searchLink(query, `/${code}`), opened, lookInside: ({ code }) => placeAddress(code) }}
         />
       )}
       {more}
@@ -103,7 +105,7 @@ export function SearchPane({ query, opened }: { query: string; opened: string | 
         <div class="empty">
           <p>Nothing matches “{query}”.</p>
           <div class="buttons">
-            {LOOKS_LIKE_A_CODE.test(query) && (
+            {LOOKS_LIKE_A_CODE.test(query) && !looksLikePairing(query) && (
               <a class="button" href={`/new?serial=${encodeURIComponent(query)}`}>
                 Add an item with this serial number
               </a>
@@ -186,10 +188,10 @@ interface ContentsPaneProps {
 }
 
 export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
-  const { data, error } = useLive(() => api.detail(code), [code]);
+  const { data, error, reload } = useLive(() => api.detail(code), [code]);
   const place = data?.thing;
   const isDrawn = place !== undefined && drawsShelvesOf(place, data?.racks);
-  const loose = data?.contents.filter((inside) => !inside.slot && (!isDrawn || !isShelf(inside)));
+  const loose = data?.contents.filter((inside) => !inside.slot && !inside.drawer && (!isDrawn || !isShelf(inside)));
   const { heading, rows: contents } = useRowOrder('inside', loose);
   const dense = { open: (thing: Thing) => `/${thing.code}?in=${code}`, opened: opened ?? null, lookInside: (thing: Thing) => placeAddress(thing.code) };
   const title = place && (
@@ -216,7 +218,8 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
       <Problem text={error} />
       {place && <Drawings thing={place} racks={data.racks} marked={marked ?? opened ?? undefined} />}
       {data && place?.split && <BinDrawing bin={place} contents={data.contents} inside={data.slotContents ?? []} marked={marked ?? opened ?? undefined} dense={dense} />}
-      {place?.split && contents && contents.length > 0 && <h2 class="loose-heading">Loose in the bin</h2>}
+      {data && place?.organizer && <Drawers key={code} data={data} marked={marked ?? opened ?? undefined} refresh={reload} />}
+      {(place?.split || place?.organizer) && contents && contents.length > 0 && <h2 class="loose-heading">Loose in the bin</h2>}
       {contents && contents.length > 0 && (
         <ThingList
           things={contents}
@@ -225,7 +228,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
           dense={{ ...dense, heading }}
         />
       )}
-      {data?.contents.length === 0 && <p class="empty">{data.hint ? 'No items recorded here.' : 'Nothing in here yet.'}</p>}
+      {!place?.organizer && data?.contents.length === 0 && <p class="empty">{data.hint ? 'No items recorded here.' : 'Nothing in here yet.'}</p>}
     </Pane>
   );
 }

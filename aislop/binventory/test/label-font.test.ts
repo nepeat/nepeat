@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { openDirectory } from '../src/server/directory.js';
+import { startHousehold } from '../src/server/households.js';
 import { removeLabelFont, saveLabelFont } from '../src/server/label-font.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
 import type { FileStore } from '../src/server/storage.js';
-import { startApp, type TestApp } from './helpers.js';
+import { ask, newLogin } from './crossing-data.js';
+import { SERVER, startApp, type TestApp } from './helpers.js';
 
 const FONT = new Uint8Array(Buffer.from('wOF2 made up'));
 
@@ -29,6 +32,18 @@ it('serves the font of the label only to people who are signed in', async () => 
 
   await removeLabelFont(store);
   expect((await app.request('/api/print/font')).status).toBe(404);
+});
+
+it.skipIf(!SERVER)('keeps the font with the first household', async () => {
+  await saveLabelFont(store, FONT);
+  const { userId, loginId } = await newLogin(app, 'River');
+  const home = await startHousehold(app.db, 'Elm Street', userId);
+  const cookie = sessionCookie(await createSession(app.db, loginId));
+  expect((await ask(app.open(), cookie, 'GET', '/api/print/font')).status).toBe(404);
+  await app.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (?, 1, 'member', 1)", home);
+  const from = (household: number) => app.request('/api/print/font', { headers: { 'x-binventory-household': String(household) } });
+  expect((await from(home)).status).toBe(404);
+  expect((await from(1)).status).toBe(200);
 });
 
 it('refuses a font of another kind', async () => {

@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { tagged } from '../shared/names.js';
+import { placedName, tagged } from '../shared/names.js';
 import { loanLabel } from '../shared/loans.js';
 import type { PickEntry } from '../shared/picks.js';
 import { compareThings } from '../shared/tree.js';
@@ -29,7 +29,7 @@ function stop(entry: PickEntry) {
   return { at: path[end], path: path.slice(0, end + 1), inside: path.slice(end + 1) };
 }
 
-const names = (nodes: PathNode[]) => nodes.map((node) => [node.elevation, node.name].filter(Boolean).join(' ')).join(' › ');
+const names = (nodes: PathNode[]) => nodes.map((node) => [node.elevation, placedName(node)].filter(Boolean).join(' ')).join(' › ');
 const time = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 interface Props {

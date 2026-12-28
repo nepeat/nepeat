@@ -7,9 +7,10 @@ import { newHousehold } from '../shared/households.js';
 import { fail, inTransaction, readBody, requireSameAccount } from './context.js';
 import { FIRST, inHousehold, keepHousehold, startHousehold } from './households.js';
 import { inviteAttempts } from './invite-attempts.js';
-import { codeHash } from './invites.js';
+import { codeHash, inviteKey, lookupHashes } from './invites.js';
+import { limitStrangers } from './limit-calls.js';
 import type { SignInFailure } from './metrics.js';
-import { requestAddress } from './request-address.js';
+import { requestAddress, visitor } from './request-address.js';
 import { securityEvent } from './security-events.js';
 import { COOKIE, endSession, hash, isRecent, readSession, startSession } from './sessions.js';
 import { isLoopback, type Provider, type SignInSettings } from './settings.js';
@@ -65,7 +66,8 @@ interface SignInOptions {
 
 export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailure, fetch }: SignInOptions): Hono {
   const { providers } = settings;
-  const checkInvite = inviteAttempts(db);
+  const lookupKey = inviteKey(providers[0]!.clientSecret, 'lookup');
+  const checkInvite = inviteAttempts(db, lookupKey);
   const cookieKey = hash(`binventory:attempt:${providers[0]!.clientSecret}`);
   const configurations = new Map<string, Promise<oidc.Configuration>>();
 
@@ -194,10 +196,12 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     }
     if (attempt.addToSession) return finishAdding(c, provider, identity, attempt.addToSession);
 
-    const home = attempt.invite?.start;
+    const { invite } = attempt;
+    const proof = invite && { id: invite.id, hashes: lookupHashes(lookupKey, invite.codeHash) };
+    const home = invite?.start;
     if (home && !allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new households are off.');
     const complete = () => db.transaction(async (tx) => {
-      const result = await resolveSignIn(tx, provider.key, identity, attempt.invite,
+      const result = await resolveSignIn(tx, provider.key, identity, proof,
         home && ((person) => startHousehold(inTransaction(db, tx), home.name, person, Date.now(), home.country)));
       if (result && typeof result !== 'string') await startSession(c, tx, result.loginId);
       return result;
@@ -277,8 +281,20 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     return c.redirect(await begin(c, providers[0]!, '/', null, { id: invite.id, codeHash: codeHash(code) }), 303);
   });
 
+  // Each answer is a question to the sign-in service, and anybody can make one up.
+  const inTurn = limitStrangers({ atOnce: 4, inLine: 40, perMinute: 30 });
   for (const provider of providers) {
-    app.get(provider.callback.replace(/^\/auth/, ''), (c) => finish(c, provider));
+    app.get(provider.callback.replace(/^\/auth/, ''), async (c) => {
+      const answer = await inTurn(visitor(requestAddress(c, settings.trustTraefik)), () => finish(c, provider));
+      if (answer) return answer;
+      onFailure('too_many');
+      c.header('Retry-After', '60');
+      return splash.sendBack(
+        c,
+        { status: 429, reason: 'Too many sign-ins at once', detail: 'The cats need a minute.', temper: 'sleepy' },
+        { href: provider.callback + new URL(c.req.url).search, text: 'Try again' },
+      );
+    });
   }
 
   app.post('/add-login', async (c) => {

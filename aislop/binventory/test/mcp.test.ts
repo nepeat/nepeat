@@ -4,8 +4,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { afterEach, beforeEach, expect, it } from 'vitest';
-import { expireAuthorizations } from '../src/server/assistant-oauth.js';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { expireAuthorizations, MOST_UNUSED_CLIENTS } from '../src/server/assistant-oauth.js';
 import { createSession, hash, sessionCookie } from '../src/server/sessions.js';
 import type { SqlValue } from '../src/server/storage.js';
 import { loginFor } from '../src/server/users.js';
@@ -14,7 +14,7 @@ import { labelAddress } from '../src/shared/label.js';
 import type { NewInvite } from '../src/shared/types.js';
 import { begin, callback, consent, exchange, metadata } from './assistant-login.js';
 import { openBrowser } from './browser.js';
-import { identityOf, MAIN, OTHER, SETTINGS, startApp, type TestApp } from './helpers.js';
+import { identityOf, MAIN, OTHER, proofOf, SETTINGS, startApp, type TestApp } from './helpers.js';
 import { readJobs, startPod, type Pod } from './printing.js';
 
 let app: TestApp;
@@ -102,9 +102,7 @@ it('issues once, keeps only the digest, isolates the session, and checks the iss
 it('denies revoked credentials and a removed household member, including outstanding upload URLs', async () => {
   const site = app.open({ signIn: { ...SETTINGS, publicUrl: pod.address } });
   const invite = await (await app.send('POST', '/api/household/invites')).json() as NewInvite;
-  const login = await app.db.transaction((tx) => loginFor(tx, MAIN.key, identityOf('helper@example.com'), {
-    id: invite.id, codeHash: hash(invite.code.toLowerCase()),
-  }));
+  const login = await app.db.transaction((tx) => loginFor(tx, MAIN.key, identityOf('helper@example.com'), proofOf(invite)));
   if (typeof login !== 'number') throw new Error('Expected a member login');
   const cookie = sessionCookie(await createSession(app.db, login));
   const member = (method: string, path: string, body?: unknown) => site.request(path, {
@@ -276,6 +274,86 @@ it('accepts only HTTPS and local callbacks, varies only a loopback port and reti
   expect((await register(callback)).status).toBe(201);
   expect(await app.db.all('SELECT id FROM assistant_clients ORDER BY id')).toHaveLength(2);
   expect(!!await app.db.first('SELECT 1 FROM assistant_clients WHERE id = ?', client.client_id)).toBe(true);
+});
+
+it('gives each address thirty calls a minute to register and to get tokens', async () => {
+  const site = app.open({ signIn: { ...SETTINGS, trustTraefik: true } });
+  const form = { grant_type: 'authorization_code', client_id: 'nobody', resource: `${SETTINGS.publicUrl}/mcp` };
+  const token = (address: string) => site.request('/oauth/token', { method: 'POST', headers: { 'x-real-ip': address }, body: new URLSearchParams(form) });
+  const register = (address: string) => site.request('/oauth/register', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': address }, body: JSON.stringify(metadata),
+  });
+  for (let i = 0; i < 30; i++) expect((await token('203.0.113.7')).status).toBe(401);
+  const refused = await token('203.0.113.7');
+  expect([refused.status, refused.headers.get('retry-after'), await refused.json()]).toEqual([429, '60', { error: 'temporarily_unavailable' }]);
+  expect((await register('203.0.113.7')).status).toBe(429);
+  expect((await token('203.0.113.8')).status).toBe(401);
+  expect((await register('203.0.113.8')).status).toBe(201);
+  expect(await app.db.all('SELECT id FROM assistant_clients')).toHaveLength(1);
+});
+
+it('lets two calls without a sign-in use the database at a time', async () => {
+  const hold = Promise.withResolvers<void>();
+  let [running, most] = [0, 0];
+  const site = app.open({
+    signIn: { ...SETTINGS, trustTraefik: true },
+    db: {
+      ...app.db,
+      async transaction(work) {
+        most = Math.max(most, ++running);
+        try {
+          await hold.promise;
+          return await app.db.transaction(work);
+        } finally {
+          running--;
+        }
+      },
+    },
+  });
+  const answers = Array.from({ length: 10 }, (_, network) => site.request('/oauth/register', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': `198.51.100.${network}` }, body: JSON.stringify(metadata),
+  }));
+  await vi.waitFor(() => expect(running).toBe(2));
+  hold.resolve();
+  expect((await Promise.all(answers)).map(({ status }) => status)).toEqual(Array(10).fill(201));
+  expect(most).toBe(2);
+});
+
+it('keeps only the newest registrations that nobody went on to use', async () => {
+  await app.db.run(
+    `INSERT INTO assistant_clients (id, name, redirects, auth_method, registered_by, created_at)
+     WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < ?)
+     SELECT 'unused-' || n, 'Workbench', '[]', 'none', 'elsewhere', n + 10 FROM numbers`, MOST_UNUSED_CLIENTS,
+  );
+  for (const id of ['connected', 'asking']) {
+    await app.db.run("INSERT INTO assistant_clients (id, name, redirects, auth_method, registered_by, created_at) VALUES (?, 'Workbench', '[]', 'none', 'elsewhere', 1)", id);
+  }
+  await app.db.run(
+    `INSERT INTO assistant_tokens (login_id, token_hash, name, access, created_at, expires_at, client_id, resource)
+     VALUES (?, 'kept', 'Workbench', 'look', 1, 1, 'connected', ?)`, app.loginId, `${pod.address}/mcp`,
+  );
+  const session = /=(.*)/.exec(sessionCookie(await createSession(app.db, app.loginId)))![1]!;
+  await app.db.run(
+    `INSERT INTO assistant_authorizations (digest, session_hash, client_id, resource, redirect_uri, challenge, expires_at)
+     VALUES ('ticket', ?, 'asking', 'resource', 'https://assistant.example', 'challenge', 1)`, hash(session),
+  );
+  const { client } = await begin(pod.address);
+  const left = await app.db.all<{ id: string }>("SELECT id FROM assistant_clients WHERE id NOT LIKE 'unused-%' ORDER BY id");
+  expect(left.map(({ id }) => id).sort()).toEqual(['asking', 'connected', client.client_id].sort());
+  expect(await app.db.first('SELECT COUNT(*) AS kept, MIN(created_at) AS oldest FROM assistant_clients WHERE id LIKE ?', 'unused-%'))
+    .toEqual({ kept: MOST_UNUSED_CLIENTS - 1, oldest: 12 });
+});
+
+it('keeps twenty requests for consent open in a household, and makes room when they end', async () => {
+  const { url } = await begin(pod.address);
+  const cookie = sessionCookie(await createSession(app.db, app.loginId));
+  const ask = async () => (await fetch(url, { headers: { cookie }, redirect: 'manual' })).status;
+  for (let request = 0; request < 20; request++) expect(await ask()).toBe(302);
+  expect(await ask()).toBe(429);
+  await app.db.run("UPDATE assistant_authorizations SET expires_at = 1 WHERE digest IN (SELECT digest FROM assistant_authorizations ORDER BY digest LIMIT 5)");
+  for (let request = 0; request < 5; request++) expect(await ask()).toBe(302);
+  expect(await ask()).toBe(429);
+  expect(await app.db.first('SELECT COUNT(*) AS open FROM assistant_authorizations')).toEqual({ open: 20 });
 });
 
 it('accepts client registration only as JSON', async () => {

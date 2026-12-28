@@ -17,7 +17,7 @@ import { PickListPage } from './pick-list.js';
 import { PickListsPage } from './pick-lists.js';
 import { resumePicks } from './pick-queue.js';
 import { ServicePage } from './pages/service.js';
-import { HouseholdPage } from './pages/household.js';
+import { HouseholdPage, Households } from './pages/household.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
 import { EditPage, NewPage } from './pages/edit.js';
@@ -46,7 +46,7 @@ import { PrintCorner } from './printing/jobs.js';
 import { watchReturns, type Connection } from './returns.js';
 import { ReturnChecksPage } from './return-checks.js';
 import { ConnectPage } from './pages/assistants.js';
-import { useUrl } from './router.js';
+import { restoreTab, useUrl } from './router.js';
 import { Tabs } from './tabs.js';
 import { useKeptPlace } from './wide/kept-place.js';
 import { Beside, Desk, DeskEnd, layoutOf, panesOf } from './wide/desk.js';
@@ -164,7 +164,10 @@ function App() {
 }
 
 const root = document.getElementById('app')!;
-if (document.documentElement.dataset['service']) {
+const restored = restoreTab();
+if (restored) {
+  location.replace(restored);
+} else if (document.documentElement.dataset['service']) {
   render(<Reloads><ServicePage /></Reloads>, root);
 } else if (location.pathname === '/connect') {
   render(<ConnectPage />, root);
@@ -172,5 +175,5 @@ if (document.documentElement.dataset['service']) {
   resumePrinting();
   resumePicks();
   joinCopiedTags();
-  render(<Reloads><App /></Reloads>, root);
+  render(<Reloads><Households><App /></Households></Reloads>, root);
 }

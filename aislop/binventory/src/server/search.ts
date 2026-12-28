@@ -1,10 +1,12 @@
 import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Page } from '../shared/pages.js';
+import { looksLikePairing } from '../shared/pairing.js';
 import { STICKER_CODE } from '../shared/printers.js';
 import type { Thing } from '../shared/types.js';
 import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Database, Queries } from './storage.js';
+import { PAIRING_KEYS, pairingMatches } from './attributes.js';
 import { findThings, listPlaces, matchingThings, named, SHORT_ID } from './things.js';
 
 const PART = '(t.tier > 0 OR t.slot IS NOT NULL)';
@@ -22,9 +24,11 @@ const haystack = (kind: Database['kind'], assistant: boolean) => `lower(COALESCE
   || ' ' || COALESCE((SELECT string_agg((value ->> 'number') || ' ' || (value ->> 'date'), ' ')
                        FROM ${kind === 'sqlite' ? 'json_each(t.stock_lots)' : 'json_array_elements(t.stock_lots::json)'}), '')
   || ' ' || COALESCE(t.slot, '')
+  || CASE WHEN t.drawer_owner = t.parent_id THEN ' drawer ' || t.drawer ELSE '' END
+  || CASE WHEN t.organizer IS NOT NULL THEN ' organizer' ELSE '' END
   ${assistant ? '' : "|| ' ' || COALESCE((SELECT f.hostname FROM factory_logins f WHERE f.thing_id = t.id AND t.type = 'asset'), '')"}
   || ' ' || COALESCE((SELECT string_agg(x.value, ' ') FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
-                       WHERE x.thing_id = t.id AND a.type = 'text'), '')
+                       WHERE x.thing_id = t.id AND a.type = 'text' AND a.name_key NOT IN (${PAIRING_KEYS})), '')
   || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.model, '')
   || ' ' || COALESCE((SELECT string_agg(n.value || ' ' || n.plain, ' ') FROM part_numbers n WHERE n.product = p.id), '')
   || ' ' || COALESCE((SELECT string_agg(i.value || ' ' || i.plain, ' ') FROM identifiers i WHERE i.thing_id = t.id), ''))`;
@@ -37,6 +41,8 @@ const hasNumber = (key: string) =>
 const isUnit = (key: string, alternate: string) => `(${hasNumber(key)} OR ${hasNumber(alternate)})`;
 
 const BY_NUMBER = `(?1 IN (lower(t.asset_tag), lower(t.barcode)) OR ${isUnit('?2', '?3')})`;
+const exactPairing = (key: string) => `EXISTS (SELECT 1 FROM thing_attributes a_value JOIN attributes a_key ON a_key.id = a_value.attribute_id
+  WHERE a_value.thing_id = t.id AND a_key.name_key IN (${PAIRING_KEYS}) AND lower(a_value.value) = ${key})`;
 const numberValues = (text: string) => [text.toLowerCase(), ...unitKeys(text)];
 const SCAN_ORDER = `${GONE}, t.last_seen_at DESC, t.id`;
 
@@ -77,7 +83,11 @@ export async function scan(db: Queries, raw: string, host?: string): Promise<Thi
   }
   const text = raw.trim();
   const id = 'code' in parsed ? parsed.code : readId(text);
-  if (!id) return scanNumber(db, text);
+  if (looksLikePairing(text)) {
+    const ids = await pairingMatches(db, text);
+    if (ids.length) return scanFor(db, `(${BY_NUMBER} OR t.id IN (${ids.map((_, i) => `?${4 + i}`).join(', ')}))`, [...numberValues(text), ...ids]);
+  }
+  if (!id) return text ? scanFor(db, `(${BY_NUMBER} OR ${exactPairing('?1')})`, numberValues(text)) : [];
   const [isNamed, name] = named(id, '?4');
   return scanFor(db, `(${BY_NUMBER} OR ${isNamed})`, [...numberValues(text), name]);
 }
@@ -97,6 +107,12 @@ interface Circumstances {
 
 export async function search(db: Database, query: string, { scanned, oneOffs, host, places, except, limit, offset, assistant = false }: Circumstances = {}): Promise<Page<Thing>> {
   if (scanned && STICKER_CODE.test(query.trim())) return { rows: [], total: 0 };
+  if (looksLikePairing(query)) {
+    const ids = (await pairingMatches(db, query)).filter((id) => id !== except);
+    if (ids.length) return matchingThings(db,
+      `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}t.id IN (${ids.map(() => '?').join(', ')})`,
+      ids, SCAN_ORDER, limit ?? Infinity, undefined, offset);
+  }
   const text = completeCode(query, host) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
   const phrase = typed.toLowerCase();
@@ -131,10 +147,13 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
     WHEN ${isPartOfNumber} OR ${isPartOfId} THEN 5
     ELSE 6 END`;
 
-  const include = places ? async (matches: Set<string>) => {
-    const parts = query.trim().toLowerCase().split(/\s+/);
+  const parts = phrase.split(/[\s,]+/).filter(Boolean);
+  const address = parts.some((word) => /^[a-z][1-9]\d?$/.test(word));
+  const include = !oneOffs && (places || address) ? async (matches: Set<string>) => {
     for (const place of await listPlaces(db)) {
-      const path = [place, ...place.path].map((node) => `${node.name} ${node.elevation}`).join(' ').toLowerCase();
+      if (place.id === except) continue;
+      if (!places && (!place.drawer || !parts.includes(place.drawer.toLowerCase()))) continue;
+      const path = [place, ...place.path].map((node) => `${node.name} ${node.elevation} ${node.drawer ?? ''}`).join(' ').toLowerCase();
       if (parts.every((word) => path.includes(word))) matches.add(place.id);
     }
   } : undefined;
@@ -143,7 +162,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   return matchingThings(
     db,
     `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}${except ? `t.id <> ?${words.length + 8} AND ` : ''}
-     (${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords})`,
+     (${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${hasWords} OR ${exactPairing(whole)})`,
     [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name, ...(except ? [except] : [])],
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,

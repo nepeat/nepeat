@@ -74,11 +74,10 @@ describe('/ without a session', () => {
   });
 });
 
-it('explains who can see what without putting account or household details on the public page', async () => {
+it('shows only the About title and placeholder without putting account or household details on the public page', async () => {
   await running.add({ name: 'Blue caravan' });
   const page = await (await visit('/about')).text();
-  expect(page).toContain('sign-in email');
-  expect(page).toContain('past invite codes');
+  expect(page).toMatch(/<section class="about">\s*<h2>About binventory<\/h2>\s*<p>\[TODO WRITE NON SLOPPED ABOUT PAGE\]<\/p>\s*<\/section>/);
   expect(page).toBe(await (await running.request('/about', { headers: PAGE })).text());
   for (const privateText of [EMAIL, 'demo', 'Blue caravan']) expect(page).not.toContain(privateText);
 });

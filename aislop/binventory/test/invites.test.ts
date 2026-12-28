@@ -4,14 +4,16 @@ import * as inviteCodes from '../src/shared/invite-code.js';
 import { SIGNED_OUT } from '../src/shared/printing.js';
 import type { HistoryEvent, Household, InvalidCodes, NewInvite } from '../src/shared/types.js';
 import { inviteAttempts } from '../src/server/invite-attempts.js';
+import { inviteKey, keyInvites } from '../src/server/invites.js';
 import { hash } from '../src/server/sessions.js';
 import { openBrowser, PAGE, SECOND, STRANGER } from './browser.js';
-import { EMAIL, SETTINGS, startApp, type TestApp } from './helpers.js';
+import { EMAIL, MAIN, proofOf, SERVER, SETTINGS, startApp, type TestApp } from './helpers.js';
 import { connectComputer, startPod } from './printing.js';
 
 let running: TestApp;
 let site: ReturnType<TestApp['open']>;
 const root = '/api/household';
+const lookupKey = inviteKey(MAIN.clientSecret, 'lookup');
 const entries = () => running.get<InvalidCodes>(`/api/admin-land/invalid-codes`);
 const people = () => running.get<Household>(root);
 const create = async () => (await (await running.send('POST', `${root}/invites`)).json()) as NewInvite;
@@ -85,8 +87,8 @@ it('keeps the secret out of previews, storage, labels, metrics and history', asy
   expect(code).toMatch(new RegExp(`^[${ID_CHARACTERS}]{9}$`, 'i'));
   expect(link).toBe(`${SETTINGS.publicUrl}/auth/invite#${code.toLowerCase()}`);
   const row = await running.db.first<{ code_hash: string }>('SELECT * FROM invites WHERE id = ?', id);
-  expect(row?.code_hash).toBe(hash(code.toLowerCase()));
-  expect(JSON.stringify(row)).not.toContain(code);
+  expect(row?.code_hash).toBe(proofOf({ id, code }).hashes[0]);
+  for (const secret of [code, hash(code.toLowerCase())]) expect(JSON.stringify(row)).not.toContain(secret);
   for (const path of ['/b8', '/BIN-008', '/bin-k7f3qx']) {
     expect((await site.request(path, { headers: PAGE })).headers.get('location')).toBe(`/auth/sign-in?to=${encodeURIComponent(path)}`);
   }
@@ -134,10 +136,29 @@ it('keeps a newest-first list with the people, dates and outcomes of household i
   const { name, id } = (await people()).people[1]!;
   const history = { total: 5, rows: [...rows, { code: used.code, status: 'used', usedBy: name, link: null }] };
   expect(await running.get(`${root}/invites?limit=8`)).toMatchObject(history);
-  expect((await running.send('DELETE', `${root}/people/${id}`)).status).toBe(204);
-  expect(await running.get(`${root}/invites?limit=8`)).toMatchObject(history);
-  expect((await member.call('GET', `${root}/invites`)).status).toBe(401);
   expect(await (await attempt(old.code)).text()).toContain('demo invited you');
+  expect((await running.send('DELETE', `${root}/people/${id}`)).status).toBe(204);
+  const ended = history.rows.map((row) => (row.status === 'open' ? { ...row, status: 'canceled', link: null } : row));
+  expect(await running.get(`${root}/invites?limit=8`)).toMatchObject({ total: 5, rows: ended });
+  expect((await member.call('GET', `${root}/invites`)).status).toBe(401);
+});
+
+it.each(['removed', 'leaving'])('ends the open invites that somebody %s could read, and lets a new one in', async (how) => {
+  const member = await start((await create()).code, STRANGER);
+  expect((await member.finish()).status).toBe(302);
+  const open = await create();
+  expect(await (await member.call('GET', `${root}/invites?open=1`)).json()).toMatchObject({ rows: [{ code: open.code }], total: 1 });
+  const late = await start(open.code, SECOND);
+  const { id } = (await people()).people[1]!;
+  const gone = how === 'removed' ? await running.send('DELETE', `${root}/people/${id}`) : await member.call('POST', root, { action: 'leave' });
+  expect(gone.status).toBe(204);
+  expect(await (await attempt(open.code)).text()).toContain('This invite was canceled');
+  expect((await late.finish()).status).toBe(403);
+  expect((await people()).people).toHaveLength(1);
+  expect((await people()).invites).toEqual([]);
+  const back = await start((await create()).code, STRANGER);
+  expect((await back.finish()).status).toBe(302);
+  expect((await people()).people).toHaveLength(2);
 });
 
 it('keeps the list readable without revealing a code under another key or in another row', async () => {
@@ -240,6 +261,55 @@ it('requires the same invite number and code when sign-in finishes', async () =>
   expect((await people()).invites).toMatchObject([{ id }]);
 });
 
+it.each(['before', 'during'])('knows a code by its keyed hash too, stored %s the trip to the sign-in service', async (when) => {
+  const invite = await create();
+  const [keyed] = proofOf(invite).hashes;
+  expect(keyed).toMatch(/^v1:[0-9a-f]{64}$/);
+  const store = () => running.db.run('UPDATE invites SET code_hash = ? WHERE id = ?', keyed, invite.id);
+  if (when === 'before') {
+    await store();
+    expect(await (await attempt(invite.code)).text()).toContain('demo invited you');
+  }
+  const guest = await start(invite.code, STRANGER);
+  await store();
+  expect((await guest.finish()).status).toBe(302);
+  expect((await people()).people).toHaveLength(2);
+  for (let tries = 0; tries < 7; tries++) await attempt(invite.code, '192.0.2.9');
+  await attempt('nQt4kq7rx', '192.0.2.8');
+  await expect.poll(async () => (await entries()).codes).toMatchObject([{ code: 'nQt4kq7rx', attempts: 1 }]);
+});
+
+it('keys the hashes of invites that an earlier version stored, whose codes keep working', async () => {
+  const joins = { code: 'SNSNPGVYU', home: 1, sealed: 'Ew1SG_9OcnJJtb_aGM9_Wr8CFr2ZG2ZKmwYtVtEllgtAlFan3w' };
+  const starts = { code: 'DK9VZ5EFB', home: null, sealed: '0aA9qepOX4R37G5BxFzkqpde_03F6HtWm6ay71jYzRUdk-kmTg' };
+  const older = { code: 'QT4KQ7RXN', home: 1, sealed: null };
+  const stored = SERVER ? [joins, starts, older] : [joins, older];
+  const now = Date.now();
+  for (const { code, home, sealed } of stored) {
+    await running.db.run(
+      'INSERT INTO invites (code_hash, created_by, expires_at, household_id, created_at, sealed_code) VALUES (?, 1, ?, ?, ?, ?)',
+      hash(code.toLowerCase()), now + 86400000, home, now, sealed,
+    );
+  }
+  const guest = await start(joins.code, STRANGER);
+  const rows = () => running.db.all<{ code_hash: string }>('SELECT * FROM invites ORDER BY id');
+  await running.db.transaction((tx) => keyInvites(tx, MAIN.clientSecret));
+  const keyed = await rows();
+  expect(keyed.map(({ code_hash }) => code_hash)).toEqual(stored.map(({ code }) => proofOf({ id: 0, code }).hashes[0]));
+  await running.db.transaction((tx) => keyInvites(tx, MAIN.clientSecret));
+  expect(await rows()).toEqual(keyed);
+
+  const link = (code: string) => `${SETTINGS.publicUrl}/auth/invite#${code.toLowerCase()}`;
+  expect(await running.get(`${root}/invites`)).toMatchObject({ rows: [{ code: null, status: 'open' }, { code: joins.code, link: link(joins.code), status: 'open' }] });
+  for (const { code } of [joins, older]) expect(await (await attempt(code)).text()).toContain('demo invited you');
+  if (SERVER) {
+    expect(await running.get('/api/admin-land/invites')).toMatchObject({ invites: [{ code: starts.code, link: link(starts.code), status: 'open' }] });
+    expect(await (await attempt(starts.code)).text()).toContain('Invites for new households are off.');
+  }
+  expect((await guest.finish()).status).toBe(302);
+  expect((await people()).people).toHaveLength(2);
+});
+
 it('disconnects an invited printing computer on removal without waiting for its next status', async () => {
   const member = await start((await create()).code, STRANGER);
   expect((await member.finish()).status).toBe(302);
@@ -300,7 +370,7 @@ it('counts simultaneous misses, groups IPv6 by /64, ignores forged forwarding ch
 });
 
 it('counts repeats after the first 100 new codes from an address in the hour', async () => {
-  const record = inviteAttempts(running.db);
+  const record = inviteAttempts(running.db, lookupKey);
   const now = Date.now();
   const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
   const first = '192.0.2.1';

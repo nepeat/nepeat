@@ -1,3 +1,4 @@
+import { encode } from 'uqr';
 import { writeBarcode, type WriterOptions } from 'zxing-wasm/writer';
 import type { Picture } from '../src/client/scanning/types.js';
 
@@ -36,12 +37,19 @@ export interface Conditions {
 export interface Placed {
   label: Label;
   pose: Pose;
+  cylinder?: {
+    diameterMm: number;
+    moduleMm?: number;
+    turn: number;
+    copies?: number;
+    ecc?: 'L' | 'M' | 'Q' | 'H';
+  };
 }
 
 export const CLEAR: Conditions = { blur: 0.6, motion: 0, white: 215, black: 35, noise: 3 };
 
 /** A phone's main camera at 1920 x 1080 sees about 69 degrees along its long side. */
-const FOCAL_LENGTH = 1400;
+export const FOCAL_LENGTH = 1400;
 const QUIET = 10;
 const BAR_HEIGHT = 0.42;
 
@@ -222,6 +230,60 @@ function paintLabel(light: Float32Array, width: number, height: number, artwork:
   }
 }
 
+async function paintCylinder(light: Float32Array, width: number, height: number, { label, pose, cylinder }: Placed) {
+  const { diameterMm, moduleMm = 0.5, turn, copies = 3, ecc = 'M' } = cylinder!;
+  const radius = diameterMm / (2 * moduleMm);
+  const { across: axis, down, normal } = axesOf(pose);
+  const scale = pose.pixelsPerModule;
+  const qr = label.format === 'QRCode' ? encode(label.text, { ecc, border: 0 }) : undefined;
+  const bars = qr ? undefined : await artworkOf(label);
+  const columns = qr?.size ?? bars!.columns;
+  const step = columns + 4;
+  const band = qr ? step * copies : 16.25 / moduleMm;
+  const half = columns / 2 + QUIET;
+  const extent = Math.ceil((half + 2 * radius) * scale * 1.2);
+  const cx = width / 2 + pose.x;
+  const cy = height / 2 + pose.y;
+  const centre: Vector = [pose.x, pose.y, FOCAL_LENGTH];
+  const along = dot(centre, axis);
+  const side = dot(centre, down);
+  const depth = dot(centre, normal) + radius * scale;
+  const constant = side ** 2 + depth ** 2 - (radius * scale) ** 2;
+  for (let y = Math.max(0, Math.floor(cy - extent)); y <= Math.min(height - 1, cy + extent); y++) {
+    for (let x = Math.max(0, Math.floor(cx - extent)); x <= Math.min(width - 1, cx + extent); x++) {
+      const at = y * width + x;
+      let value = 0;
+      for (let sample = 0; sample < 4; sample++) {
+        const ray: Vector = [x + 0.25 + (sample % 2) / 2 - width / 2, y + 0.25 + (sample >> 1) / 2 - height / 2, FOCAL_LENGTH];
+        const a = dot(ray, down);
+        const b = dot(ray, normal);
+        const projection = a * side + b * depth;
+        const discriminant = projection ** 2 - (a * a + b * b) * constant;
+        if (discriminant < 0) {
+          value += light[at]!;
+          continue;
+        }
+        const reach = constant / (projection + Math.sqrt(discriminant));
+        const u = (reach * dot(ray, axis) - along) / scale;
+        if (Math.abs(u) > half) {
+          value += light[at]!;
+          continue;
+        }
+        const v = radius * (Math.atan2(reach * a - side, depth - reach * b) - turn * RADIANS);
+        if (Math.abs(v) > band / 2) {
+          value += 0.2;
+          continue;
+        }
+        const col = Math.floor(u + columns / 2);
+        const row = Math.floor(((v + band / 2) % step) - 2);
+        const dark = qr ? qr.data[row]?.[col] : bars!.dark[col];
+        if (!dark) value++;
+      }
+      light[at] = value / 4;
+    }
+  }
+}
+
 function smooth(light: Float32Array, width: number, height: number, kernel: Float32Array, isAcross: boolean) {
   const radius = (kernel.length - 1) / 2;
   const source = light.slice();
@@ -263,7 +325,10 @@ export async function render({ width, height, seed, placed, conditions }: Scene)
   const next = random(seed);
   const light = new Float32Array(width * height);
   paintBackground(light, width, height, next);
-  for (const { label, pose } of placed) paintLabel(light, width, height, await artworkOf(label), pose);
+  for (const each of placed) {
+    if (each.cylinder) await paintCylinder(light, width, height, each);
+    else paintLabel(light, width, height, await artworkOf(each.label), each.pose);
+  }
   if (conditions.blur > 0) {
     const kernel = gaussian(conditions.blur);
     smooth(light, width, height, kernel, true);

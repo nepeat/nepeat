@@ -6,7 +6,7 @@ import { MissingPart, needsReload } from '../parts.js';
 import { ReloadButton } from '../ui.js';
 import { createChooser } from './aim.js';
 import { grabFrame } from './pictures.js';
-import { prepareReader, readPicture } from './reader.js';
+import { prepareReader, readFrame } from './reader.js';
 import type { Report, Sighting } from './types.js';
 
 const FRAME_INTERVAL = 50;
@@ -57,17 +57,27 @@ export function Camera({ report, onClose }: CameraProps) {
   const light = useAction();
   const [view, setView] = useState<View>();
   const [hits, setHits] = useState(0);
+  const [trying, setTrying] = useState(false);
 
   useEffect(() => {
     let isStopped = false;
+    let hideHint: number | undefined;
+    const holdStill = () => {
+      if (isStopped) return;
+      setTrying(true);
+      window.clearTimeout(hideHint);
+      hideHint = window.setTimeout(() => setTrying(false), 750);
+    };
     let stream: MediaStream | undefined;
     const stop = () => {
       isStopped = true;
+      window.clearTimeout(hideHint);
       stream?.getTracks().forEach((each) => each.stop());
     };
 
     const watch = async (source: HTMLVideoElement) => {
       const canvas = document.createElement('canvas');
+      const camera = crypto.randomUUID();
       const choose = createChooser();
       let seenAt = 0;
       for (let frame = 1; !isStopped; frame++) {
@@ -75,11 +85,12 @@ export function Camera({ report, onClose }: CameraProps) {
         const picture = grabFrame(source, canvas);
         if (picture) {
           const { width, height } = picture;
-          const sightings = await readPicture(picture, frame % THOROUGH_EVERY === 0);
+          const sightings = await readFrame(picture, frame % THOROUGH_EVERY === 0, holdStill, camera);
           if (isStopped) return;
           const now = performance.now();
           const { picked, isNew } = choose(sightings, width, height, now);
           if (picked) {
+            setTrying(false);
             seenAt = now;
             setView({ width, height, sightings, picked });
           } else if (now - seenAt > KEEP_OUTLINE_FOR) {
@@ -141,6 +152,7 @@ export function Camera({ report, onClose }: CameraProps) {
       <video ref={video} playsInline muted autoPlay hidden={Boolean(problem)} />
       {!problem && <div key={hits} class={`sight ${hits > 0 ? 'sight-hit' : ''}`} />}
       {!problem && view && <Outlines {...view} />}
+      {!problem && trying && !view && !light.error && <span class="camera-hold" role="status">Hold still</span>}
       {!problem && hasLight && (
         <button type="button" class="light" aria-pressed={isLit} disabled={light.busy} onClick={toggleLight}>
           <Icon name="light" label={isLit ? 'Turn the light off' : 'Turn the light on'} />

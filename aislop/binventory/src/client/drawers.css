@@ -1,0 +1,228 @@
+.drawer-front {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 6px 6px;
+  border-radius: 0.42rem;
+  background: #191e21;
+  box-shadow: inset 0 1px #677177, inset 0 -3px #0a0e10, 0 2px 2px #0002;
+}
+
+.drawer-row {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: inherit;
+  min-width: 0;
+  flex: var(--height);
+}
+
+.drawer-face {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.08rem;
+  min-width: 0;
+  min-height: calc(1.35rem + var(--height) * 1.65rem);
+  padding: 0.4rem 0.12rem 0.15rem;
+  border-radius: 0.2rem 0.2rem 0.3rem 0.3rem;
+  background: linear-gradient(170deg, #ffffff24, transparent 80%), light-dark(#c0d1d5, #42585f);
+  box-shadow: inset 0 4px #e1ecf0a1, inset 0 6px 2px #0004, inset 0 -2px #ffffff36;
+  color: var(--ink);
+  line-height: 1.08;
+  font-size: 0.91rem;
+  overflow: hidden;
+}
+
+.drawer-face > span {
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.drawer-hole {
+  color: #aebdc2;
+  background: linear-gradient(#0c1012, #283236);
+  box-shadow: inset 0 2px 4px #0007, inset 0 -1px #68757b66;
+}
+
+.drawer-hole b {
+  font-weight: 500;
+}
+
+.drawer-face.drawer-mark,
+.drawer-face[aria-pressed='true'] {
+  background: var(--label);
+  color: #14181a;
+  opacity: 1;
+}
+
+.drawer-face.drawer-mark:disabled {
+  background: #ffefa9;
+  box-shadow: inset 0 0 0 3px var(--label);
+}
+
+.drawer-face:focus-visible {
+  outline: 2px solid var(--label);
+  outline-offset: 1px;
+}
+
+.drawer-face:disabled:not(.drawer-mark) {
+  opacity: 0.35;
+}
+
+.drawer-front.drawer-sketch {
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 0.2rem;
+}
+
+.drawer-sketch .drawer-face {
+  min-height: 0;
+  padding: 0;
+  border-radius: 1px;
+  box-shadow: inset 0 2px #ffffff50;
+}
+
+.drawer-reach .drawer-sketch {
+  width: 9rem;
+  height: 6rem;
+  flex: none;
+}
+
+.row-picker,
+.drawer-actions {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.row-preview {
+  width: min(100%, 17rem);
+  height: 8.5rem;
+  justify-self: center;
+}
+
+.dialog .form > .row-picker:first-child,
+.dialog .drawer-actions {
+  margin-top: 0.65rem;
+}
+
+.drawer-actions:has(.drawer-front) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.drawer-actions:has(.drawer-front) > :not(button) {
+  grid-column: 1 / -1;
+  margin-block: 0;
+}
+
+.drawer-actions:has(.drawer-front) > .link {
+  grid-column: 2;
+}
+
+.drawer-panel {
+  margin-top: 0.5rem;
+}
+
+@media (max-height: 640px) {
+  .drawer-face {
+    min-height: calc(1.9rem + var(--height) * 0.9rem);
+    padding-block: 0.4rem 0.1rem;
+  }
+
+  main:has(> .drawer-panel) > :is(.title-line, .kind) {
+    display: inline-flex;
+    vertical-align: middle;
+    margin: 0 0.25rem 0 0;
+    font-size: 0.875rem;
+  }
+
+  main:has(> .drawer-panel) > .kind small {
+    flex-basis: auto;
+  }
+
+  .drawer-actions .drawer-front {
+    gap: 2px;
+  }
+}
+
+.row-presets {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.row-presets button {
+  flex: 1;
+  padding-inline: 0.3rem;
+}
+
+.row-fields {
+  display: grid;
+  grid-template-columns: 2.4rem repeat(3, minmax(0, 1fr)) 2.75rem;
+  gap: 0.35rem;
+  align-items: center;
+  text-align: center;
+  font: 600 1rem var(--condensed);
+}
+
+.row-group {
+  display: contents;
+}
+
+.row-group select {
+  padding-inline: 0.45rem;
+  min-width: 0;
+}
+
+.row-group button {
+  padding: 0;
+}
+
+.drawer-actions > .buttons,
+.drawer-actions > .ticks {
+  margin: 0;
+}
+
+.drawer-selected {
+  display: grid;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+
+.drawer-selected small {
+  padding-inline: 0.2rem;
+}
+
+.rack .box:has(.drawer-sketch) {
+  padding: 0.2em;
+  background: #191e21;
+  color: #edf1f1;
+  border-color: #191e21;
+}
+
+.rack .box:has(.drawer-sketch)::before,
+.rack .box:has(.drawer-sketch)::after {
+  display: none;
+}
+
+.box:has(.drawer-sketch) .words {
+  -webkit-line-clamp: 1;
+}
+
+.box .drawer-sketch {
+  flex: 1;
+  min-height: 0;
+  gap: 1px;
+  padding: 0;
+}
+
+.box .drawer-sketch .drawer-row {
+  min-height: 0;
+}

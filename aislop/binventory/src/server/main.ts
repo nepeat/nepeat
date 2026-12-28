@@ -5,6 +5,7 @@ import { keepAssets } from './assets.js';
 import { expireAuthorizations } from './assistant-oauth.js';
 import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
 import { inHousehold, openHouseholds } from './households.js';
+import { keyInvites } from './invites.js';
 import { createMetrics } from './metrics.js';
 import { openDatabase, openFiles } from './open.js';
 import { recoverFiles } from './pending-files.js';
@@ -131,6 +132,12 @@ async function hourlyMaintenance() {
     await db.transaction(expireAuthorizations);
   } catch {
     console.error('Could not expire assistant registrations. Will retry.');
+  }
+  if ('settings' in signIn) {
+    const { clientSecret } = signIn.settings.providers[0]!;
+    await db.transaction((tx) => keyInvites(tx, clientSecret)).catch(() => {
+      console.error('Could not store the codes of earlier invites with a key. Will retry.');
+    });
   }
   if (!stopping) setTimeout(() => void hourlyMaintenance(), 60 * 60 * 1000).unref();
 }

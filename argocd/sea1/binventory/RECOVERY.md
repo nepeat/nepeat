@@ -296,6 +296,21 @@ and verify recovery before retiring any old storage.
 k delete pod recover-db recover-files --ignore-not-found --wait
 ```
 
+## Client secret and open invites
+
+The keys for invite codes are derived from `OIDC_CLIENT_SECRET`. It is in Vault and in
+the app's Secret, not in the database or its backups. The database holds a keyed hash
+of each code and the code itself sealed.
+
+When the secret is changed or lost, invites that are open stop working, and the lists
+show them without a code. Cancel them and make new ones; an invite lasts seven days
+at most. People, logins and sessions stay, and a sign-in under way has to start again.
+Putting the old secret back brings the open codes back.
+
+A database restored from before the keyed hash is brought up to date when the app
+starts, and its open codes work with the secret they were made with or any later one.
+A build below `dev/rollback-floor` does not find keyed codes.
+
 ## Operations
 
 `pg_receivewal` follows the primary via the replication certificate, with no slot.

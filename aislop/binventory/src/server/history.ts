@@ -1,5 +1,6 @@
 import type { Activity } from '../shared/activity.js';
 import { codeOf } from '../shared/codes.js';
+import { pairingName } from '../shared/pairing.js';
 import type { EventDetail, EventType, HistoryEvent, Reference, ThingType } from '../shared/types.js';
 import type { Actor } from './context.js';
 import type { Database, Queries } from './storage.js';
@@ -31,7 +32,9 @@ export async function recordEvent({ db, userId, now, assistant }: Actor<Queries>
 
 /** SQL for what `fullName` says. A level that was taken off no longer knows its shelf. */
 export const fullNameOf = (thing: string) =>
-  `CASE WHEN ${thing}.tier > 0 OR ${thing}.slot IS NOT NULL THEN COALESCE((SELECT s.name || ', ' FROM things s WHERE s.id = ${thing}.parent_id), '') ELSE '' END || ${thing}.name`;
+  `CASE WHEN ${thing}.tier > 0 OR ${thing}.slot IS NOT NULL OR ${thing}.drawer_owner = ${thing}.parent_id THEN
+     COALESCE((SELECT s.name || ', ' FROM things s WHERE s.id = ${thing}.parent_id), '') ELSE '' END ||
+   CASE WHEN ${thing}.drawer_owner = ${thing}.parent_id THEN ${thing}.drawer || ': ' ELSE '' END || ${thing}.name`;
 
 /** SQL for everything that a reference needs, with the start of its column names. */
 export const referenceTo = (thing: string, start: string) =>
@@ -112,5 +115,8 @@ export async function listHistory(
     to: readReference(row, 'to'),
     detail: JSON.parse(row.detail) as EventDetail,
   }));
+  for (const { detail: { attribute } } of events) {
+    if (attribute?.value && pairingName(attribute.name)) attribute.value = '';
+  }
   return { rows: events, total: rows[0]?.total ?? 0 };
 }

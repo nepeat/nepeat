@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ATTRIBUTE_TYPES } from './attributes.js';
-import { isWholeId } from './codes.js';
+import { isWholeId, readAddressed } from './codes.js';
+import { MAX_COLUMNS, MAX_ROWS } from './drawers.js';
 import { MAX_KIND } from './kinds.js';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
 import { MAX_NAME } from './names.js';
@@ -55,10 +56,11 @@ export const attributeName = z.strictObject({ name: line.pipe(z.string().min(1, 
 export const attributeInput = attributeName.extend({ type: z.enum(ATTRIBUTE_TYPES) });
 export const attributeRemoval = z.object({ things: z.number().int().nonnegative() });
 const attributeValue = text.min(1).regex(/^[^\0]+$/);
+const keepAnyway = z.boolean().optional().describe('Only after confirming a pairing code warning with the person.');
 const attributes = z
   .array(z.union([
-    z.object({ id: z.number().int().positive(), value: attributeValue.nullable() }),
-    attributeInput.extend({ value: attributeValue }),
+    z.object({ id: z.number().int().positive(), value: attributeValue.nullable(), keepAnyway }),
+    attributeInput.extend({ value: attributeValue, keepAnyway }),
   ]))
   .max(100)
   .refine((edits) => new Set(edits.map((edit) => 'id' in edit ? edit.id : edit.name)).size === edits.length, 'Give each attribute only once');
@@ -83,6 +85,8 @@ export const MAX_TIERS = 30;
 export const MAX_SHELVES = 20;
 const tiers = z.number().int().min(1, 'A shelf has at least one level').max(MAX_TIERS, `A shelf has at most ${MAX_TIERS} levels`);
 const look = z.enum(LOOKS);
+const doors = z.array(z.strictObject({ from: tiers, to: tiers })).max(MAX_TIERS)
+  .describe('Built-in shelf doors. Each covers levels from–to inclusive, numbered from 1 at the bottom. Use [] for no doors.');
 
 const loginValue = z.string().max(200).regex(/^[^\0\r\n]*$/, 'Use a single line');
 const factoryLogin = z.object({
@@ -121,6 +125,9 @@ export const thingPatch = z
     /** Only for a shelf. More are added on top, and the highest ones go first. */
     tiers,
     look,
+    doors,
+    levels: z.array(z.string().trim().max(32).refine((code) => !!readAddressed(code), 'Give a location code.')).min(1).max(MAX_TIERS)
+      .describe('Convert a location into a shelf. List all its direct child location codes once, bottom to top. The levels cannot be moved separately afterwards.'),
   })
   .partial();
 const layout = z.object({
@@ -134,9 +141,21 @@ export const splitInput = z.object({
   split: layout.nullable(),
   into: z.string().optional(),
 });
+const organizer = z.array(z.strictObject({
+  columns: z.int().min(1).max(MAX_COLUMNS),
+  height: z.int().min(1).max(3),
+})).min(1).max(MAX_ROWS);
+const drawer = z.string().regex(/^[A-Z][1-9]\d?$/, 'Use a drawer position such as B2.');
+export const organizerInput = z.object({
+  version: z.string().length(64),
+  organizer: organizer.nullable(),
+});
 export const thingInput = thingPatch
-  .omit({ version: true, tiers: true, look: true })
-  .extend({ name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(), split: layout.optional() });
+  .omit({ version: true, tiers: true, look: true, doors: true, levels: true })
+  .extend({
+    name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(),
+    split: layout.optional(), organizer: organizer.optional(), drawer: drawer.optional(),
+  });
 /** One or more shelves that are the same, each with all of its tiers. */
 export const shelvesInput = z.object({
   name: name.default(''),
@@ -144,12 +163,16 @@ export const shelvesInput = z.object({
   parent: id.nullable().default(null),
   portable: z.boolean().default(false),
   look: look.default('steel'),
+  doors: doors.optional(),
   tiers,
   count: z.number().int().min(1).max(MAX_SHELVES, `At most ${MAX_SHELVES} shelves at once`).default(1),
 });
 
 export const moveInput = z.object({
   from: id.nullable().optional(),
+  fromDrawer: drawer.nullable().optional(),
+  drawer: drawer.nullable().optional(),
+  swap: id.optional(),
   fromState: z.enum(STATES).optional(),
   to: id.nullable(),
   moveStationary: z.boolean().default(false),
@@ -197,6 +220,7 @@ export type ProductInput = z.input<typeof productInput>;
 export type ProductChoice = z.input<typeof productChoice>;
 export type ThingInput = z.input<typeof thingInput>;
 export type SplitInput = z.input<typeof splitInput>;
+export type OrganizerInput = z.input<typeof organizerInput>;
 export type ThingPatch = z.input<typeof thingPatch>;
 export type ShelvesInput = z.input<typeof shelvesInput>;
 export type MoveInput = z.input<typeof moveInput>;
