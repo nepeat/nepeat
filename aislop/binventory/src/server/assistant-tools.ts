@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  lotChange, moveInput, moveItemsInput, organizerInput, pickInput, quantityInput, restockInput, splitInput, thingInput, thingPatch, undoMoveInput,
+  lotChange, moveInput, moveItemsInput, organizerInput, pickInput, quantityInput, restockInput, shelvesInput, splitInput, thingInput, thingPatch, undoMoveInput,
 } from '../shared/inputs.js';
 import { lotKey } from '../shared/lots.js';
 import { looseDrawers } from '../shared/drawers.js';
@@ -23,7 +23,7 @@ import { listOrdersOf } from './orders.js';
 import { recentPrintJobs } from './printing.js';
 import { search } from './search.js';
 import {
-  arrangeDrawers, createThing, editVersion, getThing, listContents, listPlaces, moveItems, moveThing, namedId, pickThing, restockThing,
+  arrangeDrawers, createShelves, createThing, editVersion, getThing, listContents, listPlaces, listShelves, moveItems, moveThing, namedId, pickThing, restockThing,
   splitBin, splitDetails, undoMove, updateThing,
 } from './things.js';
 import {
@@ -65,14 +65,22 @@ const look = tool('look', 'read', 'Open a code to see its details, contents, sig
   } };
 });
 
-const add = tool('add', 'write', 'Add up to 50 assets, supplies or places together. Defaults to asset. A factory login is write-only at creation. For pairing, pass the full QR text or manual number as a text attribute named Matter code, Zigbee install code or Z-Wave DSK. On a pairing warning ask before setting keepAnyway on that attribute.', z.strictObject({
-  place: code.optional(), things: batch(thingInput.omit({ parent: true }).strict()), ...save,
+const shelf = shelvesInput.omit({ parent: true, count: true, tiers: true }).strict()
+  .extend({ type: z.literal('shelf'), levels: shelvesInput.shape.tiers });
+const add = tool('add', 'write', 'Add up to 50 assets, supplies or places together. Defaults to asset. For a shelf give type shelf, levels and look. A factory login is write-only at creation. For pairing, pass the full QR text or manual number as a text attribute named Matter code, Zigbee install code or Z-Wave DSK. On a pairing warning ask before setting keepAnyway on that attribute.', z.strictObject({
+  place: code.optional(), things: batch(z.union([thingInput.omit({ parent: true }).strict(), shelf])), ...save,
 }), async ({ actor, publicUrl }, { place, things }) => {
   const { db } = actor;
   const parent = place ? await getThing(db, await namedId(db, place)) : null;
-  await noTwins(db, things);
+  await noTwins(db, things.filter((thing) => thing.type !== 'shelf'));
   const added = [];
   for (const thing of things) {
+    if (thing.type === 'shelf') {
+      const ids = await createShelves(actor, { ...thing, tiers: thing.levels, count: 1, parent: parent?.id ?? null });
+      const [rack, ...levels] = await listShelves(db, ids, thing.levels);
+      added.push({ ...entered(rack!, publicUrl), look: rack!.look, doors: rack!.doors, portable: rack!.portable, levels: levels.map(({ code, name }) => ({ code, name })) });
+      continue;
+    }
     const id = await createThing(actor, { ...thing, parent: parent?.id ?? null });
     const result = await getThing(db, id);
     added.push({ ...entered(result, publicUrl), split: result.split });
@@ -108,7 +116,8 @@ const edit = tool('edit', 'write', 'Correct details by code. Use move for places
     const after = await getThing(db, id);
     const values = async (thing: Thing) => {
       const visible = { ...describe(thing, publicUrl), ...(patch.attributes && { attributes: thing === before ? attributes : await thingAttributes(db, thing) }) };
-      return Object.fromEntries(Object.keys(patch).map((field) => [field, visible[field as keyof typeof visible] ?? null]));
+      const fields = patch.look || patch.doors ? { ...patch, look: true, doors: true, portable: true } : patch;
+      return Object.fromEntries(Object.keys(fields).map((field) => [field, visible[field as keyof typeof visible] ?? null]));
     };
     edited.push({ code: after.code, url: `${publicUrl}/${after.code}`, from: await values(before), to: await values(after), ...(loose.length && { loose }) });
   }

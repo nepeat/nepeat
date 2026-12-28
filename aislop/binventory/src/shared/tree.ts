@@ -16,6 +16,7 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
     const { id, code, type, name, elevation, portable, sighting, tier, binColor, slot, split, organizer, drawer } = place;
     path.unshift({
       id, code, type, name, elevation, portable, sighting, tier, ...(binColor && { binColor }), ...(slot && { slot }),
+      ...(place.look === 'built-in' && { look: place.look, doors: place.doors ?? [] }),
       ...(split && { split }), ...(organizer && { organizer }), ...(drawer && { drawer }),
     });
     current = place.parent;
@@ -38,7 +39,7 @@ export function compareThings(a: PathNode, b: PathNode): number {
 }
 
 /** What has to be known about a place to choose its label. One that is not saved yet has no code. */
-export type Labelled = Pick<Thing, 'id' | 'name' | 'type' | 'tier' | 'portable' | 'elevation' | 'binColor' | 'drawer'> & Partial<Pick<Thing, 'code' | 'path'>>;
+export type Labelled = Pick<Thing, 'id' | 'name' | 'type' | 'tier' | 'portable' | 'elevation' | 'binColor' | 'drawer'> & Partial<Pick<Thing, 'code' | 'path' | 'look'>>;
 
 /** A place with the places in it. */
 export interface Nest<Place = Labelled> {

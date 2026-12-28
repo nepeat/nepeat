@@ -10,7 +10,8 @@ export const PLACE_TYPES = ['location', 'bin'] as const;
 export const ITEM_TYPES = ['asset', 'consumable'] as const;
 export const THING_TYPES = [...PLACE_TYPES, ...ITEM_TYPES] as const;
 /** How a shelf is drawn. */
-export const LOOKS = ['steel', 'wire'] as const;
+export const LOOKS = ['steel', 'built-in', 'wire'] as const;
+export type Door = { from: number; to: number };
 export const BIN_COLORS = ['yellow', 'blue', 'red', 'green', 'black', 'stone', 'clear', 'brown', 'white', 'gray', 'orange'] as const;
 export type BinColor = (typeof BIN_COLORS)[number];
 export const LEVELS = ['plenty', 'low', 'out'] as const;
@@ -75,6 +76,8 @@ export interface PathNode {
   sighting: Sighting;
   /** 0 for a shelf, 1 and up for its tiers, counted from the lowest, and null for everything else. */
   tier: number | null;
+  look?: Look | null;
+  doors?: Door[];
   binColor?: BinColor;
   slot?: string;
   split?: Split;

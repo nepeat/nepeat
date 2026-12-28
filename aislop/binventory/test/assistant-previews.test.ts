@@ -58,6 +58,27 @@ async function meanwhile(tool: string, args: object, change: () => Promise<unkno
   return { approved, saved: await assistant(tool, approved) };
 }
 
+it('adds shelves and previews changes to their doors without replacing levels', async () => {
+  const doors = [{ from: 1, to: 2 }, { from: 3, to: 5 }];
+  const args = { place: bin.code, things: [{ type: 'shelf', name: 'Alcove', look: 'built-in', levels: 5, doors }] };
+  const preview = await assistant<Preview>('add', args);
+  expect(preview).toMatchObject({ preview: true, added: [{ doors, look: 'built-in', portable: false }] });
+  const { added } = await assistant<{ added: { code: string; levels: { code: string }[] }[] }>('add', { ...args, ...save(), digest: preview.digest });
+  const { code, levels } = added[0]!;
+  expect(levels).toHaveLength(5);
+  expect(await assistant('look', { code })).toMatchObject({ doors, contents: levels });
+  const edits = [{ code, patch: { look: 'wire', portable: true } }];
+  const stale = await meanwhile('edit', { edits }, () => app.send('PATCH', `/api/things/${code}`, { doors: [] }));
+  expect(stale.saved.error).toContain(CHANGED);
+  expect(await assistant('edit', { edits, ...save() })).toMatchObject({ saved: true });
+  const edit = { edits: [{ code, patch: { look: 'built-in', doors } }] };
+  const before = await assistant<Preview>('edit', edit);
+  expect(before).toMatchObject({ edited: [{ from: { look: 'wire', portable: true }, to: { doors, portable: false } }] });
+  expect((await app.thing(code)).look).toBe('wire');
+  expect(await assistant('edit', { ...edit, ...save(), digest: before.digest })).toMatchObject({ saved: true });
+  expect(await assistant('look', { code })).toMatchObject({ look: 'built-in', doors, contents: levels });
+});
+
 it('saves an edit only over the values that the preview showed', async () => {
   const args = { edits: [{ code: drill.code, patch: { description: 'Blue' } }] };
   const { saved } = await meanwhile('edit', args, () => app.send('PATCH', `/api/things/${drill.code}`, { description: 'Red, repaired today' }));

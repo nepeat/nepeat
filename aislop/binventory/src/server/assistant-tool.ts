@@ -117,6 +117,7 @@ export const describe = (thing: Thing, url: string) => ({
   product: thing.product, oneOffKind: thing.oneOffKind, serialNumber: thing.serialNumber, serialUnknown: thing.serialUnknown,
   identifiers: thing.identifiers, assetTag: thing.assetTag, barcode: thing.barcode, binColor: thing.binColor,
   elevation: thing.elevation, portable: thing.portable, holdsThings: thing.holdsThings, split: thing.split, look: thing.look,
+  doors: thing.doors,
   food: thing.food, lots: thing.lots, purchaseDate: thing.purchaseDate, priceCents: thing.priceCents, currency: thing.currency, seller: thing.seller,
 });
 

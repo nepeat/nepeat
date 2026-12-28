@@ -154,8 +154,181 @@
   min-height: 1.5em;
 }
 
-.choice label .rack-sketch {
-  margin-right: 0.7rem;
+.choice > div:has(.rack-sketch) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.choice label:has(.rack-sketch) > span {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.45rem;
+  height: 100%;
+  padding: 0.65rem 0.2rem;
+  font: 600 1rem var(--condensed);
+}
+
+.door-fields {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.door-fields > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.door-fields label {
+  font-weight: 600;
+}
+
+.door-fields select {
+  width: 5.5rem;
+  min-width: 0;
+}
+
+.door-fields span {
+  flex: 1;
+}
+
+.rack-built-in {
+  --post: 0.85em;
+  --beam: 0.48em;
+  --swing: 0em;
+  --wall: light-dark(#faf8f1, #707069);
+  --wood: light-dark(#c29a72, #916b48);
+  --recess: light-dark(#efe5d6, #302a24);
+  --shade: light-dark(#704a29, #291c12);
+  --grain: repeating-linear-gradient(2deg, transparent 0 0.28em, #512c130c 0.32em, transparent 0.5em);
+  padding: 0.5em calc(0.5em + var(--swing)) 0 0.5em;
+  background: linear-gradient(to right, var(--wall) calc(100% - var(--swing)), transparent 0);
+}
+
+.rack-hinged {
+  --swing: 2.6em;
+}
+
+.rack-built-in::after {
+  height: 0.22em;
+  background: var(--shade);
+}
+
+.rack-built-in > .rack-level {
+  background:
+    linear-gradient(180deg, #27160940, transparent 28%),
+    linear-gradient(90deg, var(--shade), var(--wood) var(--post), transparent var(--post) calc(100% - var(--post)), var(--wood) calc(100% - var(--post)), var(--shade)),
+    var(--recess);
+  box-shadow: inset 0 0 1.6em #47210820;
+}
+
+.rack-built-in > .rack-level::before {
+  inset-inline: 0;
+  background: var(--grain), linear-gradient(var(--wood), light-dark(#efd0a5, #ac8660));
+  opacity: 1;
+}
+
+.rack-built-in > .rack-level::after {
+  background: var(--grain), var(--wood);
+  box-shadow: inset 0 0.09em #ffffff52, inset 0 -0.09em var(--shade);
+}
+
+.rack-built-in > .rack-divider {
+  --beam: 1.15em;
+}
+
+.rack-built-in > .rack-divider::after {
+  background: var(--wall);
+}
+
+.rack-built-in > .rack-level:last-child::after {
+  background: var(--shade);
+}
+
+.rack-built-in > .rack-marked {
+  --recess: color-mix(in srgb, var(--label) 34%, var(--ground));
+  --wood: var(--label);
+}
+
+.rack-door {
+  position: absolute;
+  inset: 0 calc(-1 * var(--swing)) -0.5px auto;
+  width: var(--swing);
+  background:
+    repeating-linear-gradient(91deg, transparent 0 0.4em, #532b1212 0.52em, transparent 0.68em),
+    linear-gradient(90deg, var(--shade), var(--wood) 14%, light-dark(#e4c298, #ba916b) 93%, var(--shade) 94%);
+  clip-path: polygon(0 var(--top, 0%), 100% 0, 100% 100%, 0 calc(100% - var(--bottom, 0%)));
+  pointer-events: none;
+}
+
+.door-top {
+  --top: 0.5em;
+  top: -0.5em;
+}
+
+.door-bottom {
+  --bottom: 0.4em;
+  bottom: calc(var(--beam) - 0.4em);
+}
+
+.door-top::before,
+.door-bottom::after {
+  position: absolute;
+  left: 0;
+  width: 0.88em;
+  height: 0.52em;
+  border-radius: 0 0.12em 0.12em 0;
+  background: linear-gradient(#535256, #eee 40%, #86888b 70%, #31291f);
+  content: '';
+}
+
+.door-top::before {
+  top: 1.3em;
+}
+
+.door-bottom::after {
+  bottom: 1.3em;
+}
+
+.rack-sketch.rack-built-in > .rack-level {
+  min-height: min(5em, calc(11em / var(--rows)));
+  --beam: min(0.38em, calc(3em / var(--rows)));
+}
+
+.rack-sketch.rack-built-in > .rack-divider {
+  --beam: min(0.78em, calc(6em / var(--rows)));
+}
+
+.rack-sketch.rack-built-in .rack-level::before,
+.rack-sketch .rack-door::before,
+.rack-sketch .rack-door::after {
+  display: none;
+}
+
+.rack-sketch .door-top {
+  --top: 0.2em;
+  top: -0.2em;
+}
+
+.rack-sketch .door-bottom {
+  --bottom: 0.15em;
+  bottom: calc(var(--beam) - 0.15em);
+}
+
+.rack-built-in > .rack-level > .rack-free .rack-plate {
+  bottom: calc(var(--beam) - 1rem);
+  max-width: calc(100% - 2.5rem);
+  padding-inline: 0.4rem;
+  background: var(--surface);
+  box-shadow: 0 1px 3px #27160938;
+  --one-line: flex;
+}
+
+.rack-built-in > .rack-level > .rack-empty {
+  background: var(--surface);
+  border-color: var(--quiet);
 }
 
 /* The chosen one stands on the opposite of the page's own ground. */
