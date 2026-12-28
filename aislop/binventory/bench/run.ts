@@ -2,12 +2,12 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { cpus } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { prepareZXingModule } from 'zxing-wasm/reader';
 import type { Picture } from '../src/client/scanning/types.js';
-import { ALTERNATIVES } from './alternatives.js';
 import { buildCases, type Case } from './cases.js';
-import { THIS_MODULE, ZXING } from './decoders.js';
+import { THIS_MODULE, ZXING, type Decoder } from './decoders.js';
 import { createScorer, describeResults } from './suite.js';
 
 const REPEATS = Number(process.argv[2] || 5);
@@ -27,8 +27,20 @@ async function draw(worker: Worker, test: Case): Promise<Picture> {
   return picture;
 }
 
-const [before, ...others] = ALTERNATIVES;
-const decoders = [before!, ZXING, ...others, THIS_MODULE];
+async function readers(): Promise<Decoder[]> {
+  const path = process.argv[4];
+  if (path) {
+    const { readCodes } = await import(pathToFileURL(path).href) as typeof import('../src/client/scanning/read.js');
+    return [
+      { ...THIS_MODULE, name: 'before', read: async (picture) => (await readCodes(picture)).map(({ code }) => code) },
+      THIS_MODULE,
+    ];
+  }
+  const { ALTERNATIVES } = await import('./alternatives.js');
+  const [before, ...others] = ALTERNATIVES;
+  return [before!, ZXING, ...others, THIS_MODULE];
+}
+const decoders = await readers();
 const cases = buildCases(REPEATS, FIRST);
 const { results, add } = createScorer(decoders);
 const warmUp = createScorer(decoders);

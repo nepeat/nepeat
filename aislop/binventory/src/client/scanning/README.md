@@ -33,6 +33,17 @@ without them. A scanner that types cannot send them.
   codes and straightens them, because ZXing reads those only along rows and
   columns. ZXing then reads QR, Data Matrix and Aztec codes from the whole frame.
   Every fourth frame is read thoroughly, which also finds light codes on a dark label.
+- If nothing was read and ZXing reports a failed QR, `pole.ts` looks for three
+  finder marks. It checks the black and white runs (1:1:3:1:1) across and down,
+  then picks one right-angled group. A failed outline can span two adjacent copies
+  or have no area, so it does not say where to sample.
+- On a Pole label the top edge of the QR runs along the cylinder. The marks of a
+  25-module code are 18 modules apart. The reader bends the sampling grid along
+  that edge, leaving the finder rows fixed. A shorter projected edge indicates a
+  steeper view; skew also helps correct a square turned away from the camera.
+  ZXing gets at most two 120 × 120 crops, one for each direction of the bend.
+  Only a valid QR containing a complete inventory address counts. Its corners go
+  back through the same mapping for aiming and drawing the outline.
 - Formats: QR, Data Matrix, Aztec, UPC-A, UPC-E, EAN-13, EAN-8, Code 128 and
   Code 39.
 - `aim.ts` picks the code under the centre, or else the nearest one. A code beside
@@ -79,7 +90,10 @@ cannot start a scan this way. Use the trigger.
 ## Benchmark
 
 The benchmark draws codes as a phone camera would see them, with perspective,
-blur, noise and dim light. The same numbers always give the same pictures.
+blur, noise and dim light. Pole cases intersect camera rays with a cylinder,
+not the approximation the reader uses. Each picture shows either three copies
+of a QR or one full strip of Code 128, so a strip cannot score a QR hit.
+The same numbers always give the same pictures.
 
 ```sh
 pnpm install
@@ -87,6 +101,29 @@ pnpm --dir bench install
 pnpm exec tsx bench/run.ts 3 200    # pictures per condition and code type, first picture number
 pnpm exec vite bench --host         # the same pictures in a browser, for example on a phone
 ```
+
+To compare two versions on the very same pictures, pass the path to a saved
+copy of `read.ts` after the two numbers. Keep its relative imports available
+and use the same installation of zxing-wasm.
+
+### With cylinders
+
+Node 22.24, Xeon (Skylake), three repeats from 200: 777 pictures, including 18
+without codes. Times include empty frames; hit rates count only pictures with
+a target. The machine was shared and busy. These are not phone timings.
+
+| Pictures | Before | With pole retry | Before median / p95 | With retry median / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| All | 562/759 | 643/759 | 27.6 / 121.3 ms | 27.8 / 115.1 ms |
+| Without cylinders | 544/654 | 544/654 | 27.1 / 124.2 ms | 26.6 / 111.7 ms |
+| Pole QR | 9/96 | 90/96 | 29.4 / 84.1 ms | 41.1 / 122.1 ms |
+| Whole pole barcode | 9/9 | 9/9 | | |
+
+Both readers returned the same three wrong retail numbers and no wrong pole
+codes. Five of the six remaining QR misses were at turns of −20° or 30° around
+the pole. Aim at one square, not the space between two.
+
+### Earlier results without cylinders
 
 These results are from 672 pictures on a virtual machine with an Intel Xeon
 (Skylake) processor, under Node 22. They are not from a phone. Work that the

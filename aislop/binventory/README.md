@@ -1560,7 +1560,8 @@ to choose. Scanning the QR address still goes straight to the place.
 
 For the phone's own camera, three smaller QR codes repeat the full address
 around the pole. Aim straight at the nearest square, about 15 cm away, and
-avoid reflections. With a 35-character address they are 25 squares across
+avoid reflections. The app also tries to straighten a square seen from above
+or below. For the barcode, fit both ends in the camera view. With a 35-character address the QR codes are 25 squares across
 at error correction M and 4 dots per square. This leaves less room for damage
 than on the ordinary QR label but keeps the sides from curving out of view.
 
@@ -1581,7 +1582,8 @@ Enter. The list is `ThingPicker` in `src/client/finder.tsx`.
 
 Every page takes codes from the camera, from a scanner that works as a keyboard,
 or from typing. The camera starts only after a tap, and pictures are read on the
-device. On the Move page it stays on until the move is saved, and then closes, because what
+device. On Move, scanning the current place says **No move needed** and leaves
+the camera on. It closes when a move is saved, because what
 comes next is to see where the thing went, or to open it with a tap on its name. While stowing and counting it stays on,
 because many things are scanned in a row. [Scanning](src/client/scanning/README.md) describes the parts, the
 settings for a Zebra handheld and the benchmark.
