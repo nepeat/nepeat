@@ -75,6 +75,9 @@ export function openSqlite(path: string, migrations: string): SqliteDatabase {
       listeners.add(hear);
       return () => listeners.delete(hear);
     },
+    addHousehold: async () => {
+      throw new Error('Several households need PostgreSQL');
+    },
     copyTo: async (target) => {
       await backup(sqlite, target);
     },

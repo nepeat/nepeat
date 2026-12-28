@@ -611,6 +611,9 @@ provider in `dev/` replaces Google.
 
 For a copy that is signed in already, on a free port and with its data in a temporary
 directory, run `pnpm exec tsx dev/local.ts up`, and `down` when done.
+Use `pnpm exec tsx dev/local.ts up --households` for two signed-in addresses on
+one temporary PostgreSQL database. The first has the sample inventory and the
+second starts empty. `pnpm exec tsx dev/local.ts down` removes both.
 
 To run the production image with the test identity provider and a local S3
 server instead:
@@ -697,6 +700,21 @@ column only in a later release than the one that stops using it.
 A version does not start on a database with a migration that it does not know. To
 be able to go back, release the migration first, and what uses it one version later.
 
+Since `0028_households.sql`, PostgreSQL keeps shared tables in `public`, the first
+household in the schema named after the database user and each later one in
+`household_<id>`. Only the first household exists on SQLite. A new migration
+ending in `_shared.sql` runs once in `public`; otherwise it runs in each household,
+including closed ones. The whole migration is one transaction. Keep shared and
+household changes in separate files. Update the lists in `test/crossing-tables.ts`
+and the examples in `test/crossing-calls.ts` for new tables and routes.
+
+`startHousehold` creates empty tables from the first schema's definitions. Add
+any required starting rows or new defaults that call household functions in
+`src/server/add-household.ts`. Requests select a membership before entering
+`inHousehold`; jobs use `openHouseholds` and enter each one explicitly. Database
+work outside a household uses only `public`. Run the two-household checks with
+`pnpm exec tsx dev/check.ts --postgres crossing`.
+
 `0009_ids.sql` gives everything its random ID. On PostgreSQL it only adds: the old key
 (`things.code`) and the columns that refer to it stay, unused, and triggers keep them and
 the IDs the same whichever version writes. So the version before the IDs still runs on the
@@ -745,7 +763,7 @@ serves files itself, after checking the session.
 
 `DATABASE_URL` looks like `postgresql://user:password@host:5432/name`. CloudNativePG
 puts it in the Secret `<cluster>-app` under the key `uri`. The user must own the
-database, or be allowed to create tables in it. The database must use UTF-8, and
+database, or be allowed to create schemas and tables in it. The database must use UTF-8, and
 any locale works.
 
 The connection is not encrypted unless the address asks for it. To encrypt it and

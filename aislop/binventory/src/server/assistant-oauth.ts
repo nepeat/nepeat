@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { assistantInput, type AssistantQuestion } from '../shared/assistants.js';
 import { exchange, parameters } from './assistant-credentials.js';
 import { fail, readBody, type AppEnv } from './context.js';
+import { requireHousehold } from './households.js';
 import { requestAddress, visitor } from './request-address.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
@@ -130,9 +131,9 @@ export function consentRoutes(db: Database, issuer: string) {
         && withoutPort(address) === withoutPort(p.redirect_uri))) return false;
       const now = Date.now();
       await tx.run(
-        `INSERT INTO assistant_authorizations (digest, session_hash, client_id, resource, redirect_uri, challenge, state, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        hash(ticket), c.get('session').id, p.client_id, p.resource, p.redirect_uri, p.code_challenge, p.state ?? null, now + 10 * minute,
+        `INSERT INTO assistant_authorizations (digest, session_hash, client_id, resource, redirect_uri, challenge, state, expires_at, household_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        hash(ticket), c.get('session').id, p.client_id, p.resource, p.redirect_uri, p.code_challenge, p.state ?? null, now + 10 * minute, requireHousehold(),
       );
       return true;
     });
@@ -147,8 +148,8 @@ export function consentRoutes(db: Database, issuer: string) {
     const { ticket } = await readBody(c, question);
     const row = await db.first<Omit<AssistantQuestion, 'person'>>(
       `SELECT c.name, a.redirect_uri AS "redirectUri" FROM assistant_authorizations a JOIN assistant_clients c ON c.id = a.client_id
-       WHERE a.digest = ? AND a.session_hash = ? AND a.access IS NULL AND a.expires_at > ?`,
-      hash(ticket), c.get('session').id, Date.now(),
+       WHERE a.digest = ? AND a.session_hash = ? AND a.access IS NULL AND a.expires_at > ? AND a.household_id = ?`,
+      hash(ticket), c.get('session').id, Date.now(), requireHousehold(),
     );
     if (!row) throw expired();
     return c.json({ ...row, person: c.get('session').userName });
@@ -157,9 +158,9 @@ export function consentRoutes(db: Database, issuer: string) {
     const { ticket, allow } = await readBody(c, decision);
     const code = secret();
     const row = await db.transaction((tx) => {
-      const where = `WHERE digest = ? AND session_hash = ? AND access IS NULL AND expires_at > ? RETURNING redirect_uri, state`;
+      const where = `WHERE digest = ? AND session_hash = ? AND access IS NULL AND expires_at > ? AND household_id = ? RETURNING redirect_uri, state`;
       const now = Date.now();
-      const args = [hash(ticket), c.get('session').id, now];
+      const args = [hash(ticket), c.get('session').id, now, requireHousehold()];
       return tx.first<{ redirect_uri: string; state: string | null }>(
         allow ? `UPDATE assistant_authorizations SET digest = ?, name = ?, access = ?, expires_at = ? ${where}`
           : `DELETE FROM assistant_authorizations ${where}`,

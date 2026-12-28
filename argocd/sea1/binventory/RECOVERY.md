@@ -17,7 +17,7 @@ k() { kubectl -n nepeat-binventory "$@"; }
 k wait pod/recover-db --for=condition=Ready --timeout=15m
 k logs recover-db -c fetch
 k logs recover-db -c postgres | grep -E 'recovery stopping|redo done|archive recovery complete'
-k exec recover-db -- psql -h /work -U postgres -d binventory -c '\dt'
+k exec recover-db -- psql -h /work -U postgres -d binventory -c 'SET search_path = binventory, public' -c '\dt'
 k exec recover-db -- psql -h /work -U postgres -d binventory -c 'select pg_last_wal_replay_lsn(),pg_last_xact_replay_timestamp()'
 ```
 
@@ -35,6 +35,12 @@ in the log, replay position, tables, counts and expected records before acceptin
 Latest means the end of contiguous WAL: a missing segment can truncate replay.
 If recovery fails or stops early, inspect both logs and use another base or target.
 The pod has a two-hour deadline. Delete it before repeating the command.
+
+After migration 0028, check the shared tables in `public` and all schemas in
+`SELECT schemaname, count(*) FROM pg_tables GROUP BY 1 ORDER BY 1`. The first
+household's tables are in `binventory`; later ones are in `household_<id>`.
+Keep the whole database together when restoring. The application's database
+role must have the same name on the replacement cluster.
 
 Run `node aislop/binventory/dev/ship.ts preflight` from the repository root to
 exercise the same gate without a rollout. It requires a ready, streaming WAL receiver

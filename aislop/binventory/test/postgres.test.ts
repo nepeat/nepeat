@@ -2,12 +2,13 @@ import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { inHousehold, inShared, startHousehold } from '../src/server/households.js';
 import { createMetrics } from '../src/server/metrics.js';
 import { openPostgres } from '../src/server/postgres.js';
 import { openSqlite } from '../src/server/sqlite.js';
 import type { Database } from '../src/server/storage.js';
 import { hasUsers } from '../src/server/users.js';
-import { createStorage, SERVER, startApp } from './helpers.js';
+import { createStorage, migrationsBefore, SERVER, startApp } from './helpers.js';
 import { startProxy } from './proxy.js';
 
 const MIGRATIONS = 'migrations/postgres';
@@ -167,6 +168,50 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
     rmSync(join(directory, '0002_second.sql'));
     await expect(open(url, directory).run('SELECT 1')).rejects.toThrow('newer version');
     rmSync(directory, { recursive: true });
+  });
+
+  it('uses a separate lock per household and resolves no inventory without one', async () => {
+    const db = open();
+    await db.run("INSERT INTO users (name, created_at) VALUES ('Demo', 0)");
+    const second = await startHousehold(db, 'Elm', 1);
+    await inShared(async () => {
+      await expect(db.first('SELECT 1 FROM things')).rejects.toMatchObject({ code: '42P01' });
+      await expect(db.run('DELETE FROM things WHERE false')).rejects.toMatchObject({ code: '42P01' });
+    });
+    await db.transaction(async () => {
+      await inHousehold(second, () => db.transaction((tx) => tx.run("INSERT INTO vendors (name, created_at) VALUES ('Sample', 1)")));
+    });
+    expect(await db.all('SELECT name FROM vendors')).toEqual([]);
+    expect(await inHousehold(second, () => db.all('SELECT name FROM vendors'))).toEqual([{ name: 'Sample' }]);
+    expect(await db.all(
+      `SELECT c.conname FROM pg_constraint c JOIN pg_class target ON target.oid = c.confrelid
+       WHERE c.connamespace = 'household_2'::regnamespace AND target.relnamespace = current_user::regnamespace`,
+    )).toEqual([]);
+  });
+
+  it('runs later migrations together, once per home or once in public, including closed homes', async () => {
+    const db = open();
+    await db.run("INSERT INTO users (name, created_at) VALUES ('Demo', 0)");
+    const other = await startHousehold(db, 'Elm', 1);
+    await db.run('UPDATE households SET closed_at = 1 WHERE id = ?', other);
+    const directory = migrationsBefore('9998');
+    try {
+      writeFileSync(join(directory, '9998_sample_shared.sql'), 'CREATE TABLE registry (id integer);');
+      const file = join(directory, '9999_sample.sql');
+      writeFileSync(file, "CREATE TABLE samples (id integer); SELECT 1 / (current_schema() <> 'household_2')::int;");
+      await expect(open(url, directory).run('SELECT 1')).rejects.toThrow('division by zero');
+      expect(await db.first("SELECT to_regclass('registry') AS shared, to_regclass('samples') AS local")).toEqual({ shared: null, local: null });
+      writeFileSync(file, 'CREATE TABLE samples (id integer);');
+      await open(url, directory).run('SELECT 1');
+      expect(await db.all(
+        "SELECT tablename AS name, schemaname = 'public' AS shared FROM pg_tables WHERE tablename IN ('registry', 'samples') ORDER BY 1",
+      )).toEqual([{ name: 'registry', shared: true }, { name: 'samples', shared: false }, { name: 'samples', shared: false }]);
+      expect(await inHousehold(other, () => db.all("SELECT name FROM migrations WHERE name LIKE '999%' ORDER BY name"))).toEqual([
+        { name: '9998_sample_shared.sql' }, { name: '9999_sample.sql' },
+      ]);
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
   });
 
   it('stays alive without its database and carries on when it is back', async () => {

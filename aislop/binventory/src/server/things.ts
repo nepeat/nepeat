@@ -318,7 +318,7 @@ async function requireFreeTag(db: Queries, tag: string, id: string): Promise<voi
 async function newId(db: Queries): Promise<string> {
   for (;;) {
     const id = randomId();
-    if (!(await db.first(`SELECT 1 FROM things t WHERE ${SHORT_ID} = ?`, shortIdOf(id)))) return id;
+    if (!(await db.first('SELECT 1 FROM codes WHERE short_id = ?', shortIdOf(id)))) return id;
   }
 }
 

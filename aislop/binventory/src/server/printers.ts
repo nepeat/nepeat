@@ -6,6 +6,7 @@ import {
 } from '../shared/printers.js';
 import { fail, readBody, type AppEnv } from './context.js';
 import { daemonAdmin } from './daemon-auth.js';
+import { requireHousehold } from './households.js';
 import { isAdmin } from './invites.js';
 import type { Database, Queries } from './storage.js';
 
@@ -27,9 +28,9 @@ export const getPrinters = async (db: Queries, now: number, daemonId?: number): 
     `SELECT p.id, p.name, p.kind, p.connection, p.address, p.port, p.dpi, p.media, p.problem, p.battery,
             p.daemon_id AS "daemonId", p.serial_number AS "serialNumber", p.last_seen_at AS seen,
             CASE WHEN d.key_hash IS NULL AND d.public_key IS NULL THEN 0 ELSE 1 END AS active
-     FROM printers p LEFT JOIN print_daemons d ON d.id = p.daemon_id
+     FROM printers p LEFT JOIN print_daemons d ON d.id = p.daemon_id AND d.household_id = ?
      ${daemonId === undefined ? '' : 'WHERE p.daemon_id = ?'} ORDER BY p.id`,
-    ...(daemonId === undefined ? [] : [daemonId]),
+    requireHousehold(), ...(daemonId === undefined ? [] : [daemonId]),
   );
   return rows.map(({ seen, active, ...target }) => {
     const online = !!active && seen !== null && seen >= now - ONLINE_FOR;
@@ -49,13 +50,15 @@ export async function printerSettings(db: Queries, userId: number, now: number) 
   const daemons = admin ? await db.all<Omit<PrintDaemon, 'online' | 'revoked'> & { revoked: number }>(
     `SELECT id, name, last_seen_at AS "lastSeenAt", auth_method AS method,
             CASE WHEN key_hash IS NULL AND public_key IS NULL THEN 1 ELSE 0 END AS revoked
-     FROM print_daemons ORDER BY name`,
+     FROM print_daemons WHERE household_id = ? ORDER BY name`, requireHousehold(),
   ) : [];
-  const user = await db.first<{ last_printer_id: number | null }>('SELECT last_printer_id FROM users WHERE id = ?', userId);
+  const user = await db.first<{ printer_id: number | null }>(
+    'SELECT printer_id FROM members WHERE user_id = ? AND household_id = ?', userId, requireHousehold(),
+  );
   const printers = await getPrinters(db, now);
   return {
     isAdmin: admin,
-    lastPrinterId: user?.last_printer_id ?? BROWSER_PRINTER,
+    lastPrinterId: user?.printer_id ?? BROWSER_PRINTER,
     printers: admin ? printers : printers.map((p) => ({ ...p, serialNumber: null })),
     daemons: daemons.map((d) => ({
       ...d, revoked: !!d.revoked, online: !d.revoked && d.lastSeenAt !== null && d.lastSeenAt >= now - ONLINE_FOR,
@@ -113,7 +116,7 @@ async function savePrinter(db: Queries, input: z.output<typeof printerInput>) {
     throw fail(400, 'Choose USB and 203 dpi for the SignMaker. Only network Zebras have an IP address.');
   }
   const active = await db.first(
-    'SELECT 1 FROM print_daemons WHERE id = ? AND (key_hash IS NOT NULL OR public_key IS NOT NULL)', daemonId,
+    'SELECT 1 FROM print_daemons WHERE id = ? AND household_id = ? AND (key_hash IS NOT NULL OR public_key IS NOT NULL)', daemonId, requireHousehold(),
   );
   if (!active) throw fail(400, 'Choose a daemon that still has access.');
   if (await db.first('SELECT 1 FROM printers WHERE lower(name) = lower(?) AND id <> ?', name, id ?? 0)) {

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AssistantToken } from '../shared/assistants.js';
 import { fail, type AppEnv } from './context.js';
+import { requireHousehold } from './households.js';
 import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
@@ -8,7 +9,7 @@ import type { Database, Queries } from './storage.js';
 
 export const lifetime = 90 * 86_400_000;
 const REQUESTS_PER_MINUTE = 120;
-const owned = 'resource IS NOT NULL AND login_id IN (SELECT id FROM logins WHERE user_id = ?)';
+const owned = 'household_id = ? AND resource IS NOT NULL AND login_id IN (SELECT id FROM logins WHERE user_id = ?)';
 
 export function assistantRoutes(db: Database) {
   const app = new Hono<AppEnv>();
@@ -16,13 +17,13 @@ export function assistantRoutes(db: Database) {
     `SELECT id, name, access, created_at AS "createdAt", expires_at AS "expiresAt",
             last_used_at AS "lastUsedAt", revoked_at AS "revokedAt"
      FROM assistant_tokens WHERE ${owned} ORDER BY id DESC`,
-    c.get('session').userId,
+    requireHousehold(), c.get('session').userId,
   )));
   app.delete('/:id', async (c) => {
     const id = Number(c.req.param('id'));
     const row = Number.isSafeInteger(id) && await db.transaction((tx) => tx.first(
       `UPDATE assistant_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND ${owned} RETURNING id`,
-      Date.now(), id, c.get('session').userId,
+      Date.now(), id, requireHousehold(), c.get('session').userId,
     ));
     if (!row) throw fail(404, 'That connection does not exist.');
     securityEvent(c.get('session').userId, { event: 'assistant-revoked', assistant: id });
@@ -31,16 +32,17 @@ export function assistantRoutes(db: Database) {
   return app;
 }
 
-export type Assistant = Pick<AssistantToken, 'id' | 'name' | 'access'> & { userId: number; operationKey: string };
+export type Assistant = Pick<AssistantToken, 'id' | 'name' | 'access'> & { userId: number; operationKey: string; household: number };
 const connected = `FROM assistant_tokens a JOIN logins l ON l.id = a.login_id`;
 const valid = `WHERE a.client_id IS NOT NULL AND a.revoked_at IS NULL AND a.expires_at > ?
-  AND NOT EXISTS (SELECT 1 FROM invites i WHERE i.accepted_by = l.user_id AND i.removed_at IS NOT NULL)`;
+  AND EXISTS (SELECT 1 FROM members m JOIN households h ON h.id = m.household_id AND h.closed_at IS NULL
+              WHERE m.household_id = a.household_id AND m.user_id = l.user_id)`;
 export const active = `${connected} JOIN assistant_credentials k ON k.token_id = a.id ${valid}`;
 
 export async function readAssistant(db: Queries, token: string, settings: SignInSettings): Promise<Assistant | null> {
   const now = Date.now();
   const row = await db.first<Assistant & { issuer: string }>(
-    `SELECT a.id, a.name, a.access, a.token_hash AS "operationKey", l.user_id AS "userId", l.issuer ${active}
+    `SELECT a.id, a.name, a.access, a.token_hash AS "operationKey", a.household_id AS household, l.user_id AS "userId", l.issuer ${active}
      AND k.access_hash = ? AND k.expires_at > ? AND a.resource = ?`,
     now, hash(token), now, `${settings.publicUrl}/mcp`,
   );
@@ -48,7 +50,7 @@ export async function readAssistant(db: Queries, token: string, settings: SignIn
 }
 
 export async function requireAssistant(db: Queries, id: number) {
-  if (!await db.first(`SELECT 1 ${connected} ${valid} AND a.id = ?`, Date.now(), id)) throw fail(401, 'This connection is no longer active.');
+  if (!await db.first(`SELECT 1 ${connected} ${valid} AND a.id = ? AND a.household_id = ?`, Date.now(), id, requireHousehold())) throw fail(401, 'This connection is no longer active.');
 }
 
 export async function chargeAssistant(db: Queries, id: number, cost = 1) {

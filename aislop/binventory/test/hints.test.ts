@@ -95,6 +95,7 @@ it('keeps the original observation when a household member edits only the words'
   expect(await (await app.request(path)).bytes()).toEqual(JPEG);
   expect((await app.send('DELETE', `/api${path}`)).status).toBe(404);
   await app.db.run("INSERT INTO users (name, created_at) VALUES ('sam', 0)");
+  await app.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (1, 2, 'member', 0)");
   await approveEmail(app.db, 'sam', 'sam@example.com', MAIN.key);
   const login = await recognizeLogin(app.db, MAIN.key, identityOf('sam@example.com'));
   const cookie = sessionCookie(await createSession(app.db, login!));

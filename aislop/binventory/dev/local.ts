@@ -9,13 +9,14 @@ import { Hono } from 'hono';
 import { createApp } from '../src/server/app.js';
 import { openClaude } from '../src/server/claude.js';
 import { openDirectory } from '../src/server/directory.js';
+import { startHousehold } from '../src/server/households.js';
 import { createMetrics } from '../src/server/metrics.js';
 import { openDatabase } from '../src/server/open.js';
 import { createScriptRunner } from '../src/server/script-runner.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { readDatabaseSettings, type Provider } from '../src/server/settings.js';
 import { createSocketServer } from '../src/server/sockets.js';
-import { createFirstUser, recognizeLogin } from '../src/server/users.js';
+import { approveEmail, createFirstUser, recognizeLogin } from '../src/server/users.js';
 import { createTestClaude, EMPTY_ANSWER, EMPTY_RECEIPT, isAboutReceipt, reply, TEST_KEY } from './claude.js';
 import { createTestIdp, DEMO_ACCOUNTS } from './idp.js';
 import { seed } from './seed.js';
@@ -23,6 +24,7 @@ import { seed } from './seed.js';
 const HELP = `A local copy of the app with invented data.
 
   pnpm exec tsx dev/local.ts up [--postgres]   build it, start it signed in, and print its address
+  pnpm exec tsx dev/local.ts up --households  two signed-in addresses on one PostgreSQL database
   pnpm exec tsx dev/local.ts down              stop it and delete its data
 
 It keeps its data in a temporary directory, in SQLite or in a PostgreSQL container of its own.
@@ -39,6 +41,7 @@ export interface LocalOptions {
   splash?: string;
   /** Every request counts as signed in. */
   signedIn?: boolean;
+  secondHome?: boolean;
   /** How long the pretended Claude thinks, in milliseconds. */
   thinking?: number;
 }
@@ -66,9 +69,15 @@ export async function startLocal(options: LocalOptions) {
   };
 
   const db = openDatabase(readDatabaseSettings(options.env ?? process.env));
-  const email = 'demo@example.com';
-  await createFirstUser(db, { name: 'demo', emails: [email] }, provider.key);
-  await seed(db);
+  const email = options.secondHome ? 'friend@example.com' : 'demo@example.com';
+  if (options.secondHome) {
+    const row = await db.first<{ id: number }>("INSERT INTO users (name, created_at) VALUES ('friend', ?) RETURNING id", Date.now());
+    await startHousehold(db, 'Elm Street', row!.id);
+    await approveEmail(db, 'friend', email, provider.key);
+  } else {
+    await createFirstUser(db, { name: 'demo', emails: [email] }, provider.key);
+    await seed(db);
+  }
 
   const idp = await createTestIdp({
     issuer: provider.issuer,
@@ -176,12 +185,12 @@ function down(): void {
   rmSync(NOTE);
 }
 
-async function up(postgres: boolean): Promise<void> {
+async function up(postgres: boolean, households: boolean): Promise<void> {
   down();
   const directory = mkdtempSync(join(tmpdir(), 'binventory-local-'));
   const [port, databasePort] = [await freePort(), await freePort()];
   const container = postgres ? `binventory-local-${port}` : '';
-  const env: Record<string, string> = { DATA_DIR: directory, LOCAL_PORT: String(port) };
+  const env: Record<string, string> = { DATA_DIR: directory, DATABASE_URL: '', LOCAL_PORT: String(port), LOCAL_HOUSEHOLDS: households ? '2' : '1' };
   if (postgres) {
     execFileSync('docker', ['run', '--detach', '--name', container, '--publish', `127.0.0.1:${databasePort}:5432`, '--tmpfs', '/var/lib/postgresql',
       '--env', 'POSTGRES_PASSWORD=test', 'postgres:18.7'], { stdio: 'ignore' });
@@ -198,8 +207,12 @@ async function up(postgres: boolean): Promise<void> {
   child.unref();
   writeFileSync(NOTE, JSON.stringify({ pid: child.pid, directory, container }));
   for (let tries = 0; tries < 100; tries++) {
-    const address = /http:\S+/.exec(readFileSync(join(directory, 'log'), 'utf8'))?.[0];
-    if (address) return console.log(`${address}  signed in as demo, ${postgres ? env['DATABASE_URL'] : 'SQLite'}, log in ${directory}/log`);
+    const addresses = readFileSync(join(directory, 'log'), 'utf8').match(/^http:\/\/127\.0\.0\.1:\d+$/gm);
+    if (addresses?.length === (households ? 2 : 1)) {
+      console.log(`${addresses[0]}  signed in as demo, ${postgres ? env['DATABASE_URL'] : 'SQLite'}, log in ${directory}/log`);
+      if (households) console.log(`${addresses[1]}  signed in as friend, Elm Street`);
+      return;
+    }
     await new Promise((next) => setTimeout(next, 100));
   }
   console.log(readFileSync(join(directory, 'log'), 'utf8').slice(0, 2000));
@@ -209,11 +222,13 @@ async function up(postgres: boolean): Promise<void> {
 
 if (process.argv[1]?.endsWith('dev/local.ts')) {
   const [what, directory] = process.argv.slice(2);
-  if (what === 'up') await up(process.argv.includes('--postgres'));
+  const households = process.argv.includes('--households');
+  if (what === 'up') await up(households || process.argv.includes('--postgres'), households);
   else if (what === 'down') down();
   else if (what === 'serve') {
     const port = Number(process.env['LOCAL_PORT']);
-    const { url } = await startLocal({ port, files: directory!, site: join(directory!, 'client'), splash: join(directory!, 'splash'), signedIn: true });
-    console.log(url);
+    const options = { files: directory!, site: join(directory!, 'client'), splash: join(directory!, 'splash'), signedIn: true };
+    console.log((await startLocal({ ...options, port })).url);
+    if (process.env['LOCAL_HOUSEHOLDS'] === '2') console.log((await startLocal({ ...options, secondHome: true })).url);
   } else console.log(HELP);
 }

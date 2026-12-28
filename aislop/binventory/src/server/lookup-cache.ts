@@ -1,4 +1,5 @@
 import type { LookupAnswer, LookupOffer } from '../shared/lookup.js';
+import { inShared } from './households.js';
 import { LookupBackoff, type LookupSource } from './lookup-sources.js';
 import type { Database, Queries } from './storage.js';
 
@@ -24,7 +25,7 @@ export async function savedLookup(db: Queries, key: string) {
 }
 
 export async function reserveLookup(db: Database, key: string, refine: boolean) {
-  return db.transaction(async (tx) => {
+  return inShared(() => db.transaction(async (tx) => {
     const saved = await savedLookup(tx, key);
     if (saved.busy || (refine ? !saved.answers || saved.offers : saved.answers && !saved.retry)) return null;
     const now = Date.now();
@@ -35,7 +36,7 @@ export async function reserveLookup(db: Database, key: string, refine: boolean) 
       key, until, now,
     );
     return { ...saved, until };
-  });
+  }));
 }
 
 export async function saveLookup(db: Database, key: string, until: number, answers: LookupAnswer[], offers: LookupOffer[] | null) {
@@ -47,7 +48,7 @@ export async function saveLookup(db: Database, key: string, until: number, answe
 }
 
 async function budget(db: Database, source: LookupSource) {
-  return db.transaction(async (tx) => {
+  return inShared(() => db.transaction(async (tx) => {
     const now = Date.now();
     await tx.run('DELETE FROM lookup_calls WHERE source = ? AND called_at <= ?', source.name, now - DAY);
     if (await tx.first('SELECT 1 FROM lookup_calls WHERE source = ? AND called_at > ?', `pause:${source.name}`, now)) return false;
@@ -57,7 +58,7 @@ async function budget(db: Database, source: LookupSource) {
     if (usage!.calls >= source.daily || (usage!.latest !== null && now - usage!.latest < Math.max(1, source.intervalMs))) return false;
     await tx.run('INSERT INTO lookup_calls (source, called_at) VALUES (?, ?)', source.name, now);
     return true;
-  });
+  }));
 }
 
 export async function askSources(db: Database, sources: LookupSource[], previous: LookupAnswer[] | null) {
@@ -69,10 +70,10 @@ export async function askSources(db: Database, sources: LookupSource[], previous
       return await source.read(AbortSignal.timeout(4500));
     } catch (error) {
       if (error instanceof LookupBackoff) {
-        await db.transaction(async (tx) => {
+        await inShared(() => db.transaction(async (tx) => {
           await tx.run('DELETE FROM lookup_calls WHERE source = ? AND called_at <= ?', `pause:${source.name}`, Date.now());
           await tx.run('INSERT INTO lookup_calls (source, called_at) VALUES (?, ?) ON CONFLICT DO NOTHING', `pause:${source.name}`, error.retryAt);
-        });
+        }));
         return { name: source.name, status: 'limit', facts: [] };
       }
       return { name: source.name, status: 'offline', facts: [] };

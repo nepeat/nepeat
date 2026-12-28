@@ -13,6 +13,8 @@ export interface Database extends Queries {
   announce(page: string): Promise<void>;
   /** Hears what is announced, by this server too, and null when something may have been missed. Returns how to stop. */
   listen(hear: (page: string | null) => void): () => void;
+  /** Makes the empty tables of a new household. */
+  addHousehold(db: Queries, id: number): Promise<void>;
   close(): Promise<void>;
 }
 

@@ -77,6 +77,9 @@ export async function addFile({ db, now }: Actor, store: FileStore, thing: strin
   return storeFile(db, store, upload, `#${shortIdOf(thing)} does not exist`, attachFile(thing, upload, now));
 }
 
+export const hasFile = async (db: Queries, id: string) =>
+  Boolean(await db.first('SELECT 1 FROM files WHERE id = ?1 UNION ALL SELECT 1 FROM place_hints WHERE photo_id = ?1', id));
+
 export async function readFile(db: Queries, store: FileStore, id: string): Promise<Response> {
   const row = await db.first<StoredName>(
     `SELECT name, content_type FROM files WHERE id = ?1

@@ -4,6 +4,7 @@ import * as oidc from 'openid-client';
 import { z } from 'zod';
 import { codeIn } from '../shared/invite-code.js';
 import { fail, readBody, requireSameAccount } from './context.js';
+import { inHousehold, keepHousehold } from './households.js';
 import { inviteAttempts } from './invite-attempts.js';
 import { codeHash } from './invites.js';
 import type { SignInFailure } from './metrics.js';
@@ -213,7 +214,10 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     if ('usedInvite' in login) securityEvent(login.userId, { event: 'invite-used', invite: login.usedInvite });
     if ('added' in login) securityEvent(login.userId, { event: 'login-added' });
     securityEvent(login.userId, { event: 'signed-in' });
-    if (attempt.invite) await db.announce('');
+    if ('household' in login && login.household) {
+      await inHousehold(login.household, () => db.announce(''));
+      keepHousehold(c, login.household);
+    }
     return c.redirect(attempt.returnTo);
   };
 

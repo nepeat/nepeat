@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { FactoryLogin } from '../shared/inputs.js';
 import type { FactoryField } from '../shared/labels.js';
+import { householdId } from './account-storage.js';
 import { api } from './api.js';
 import { useAction, useLoad } from './hooks.js';
 import { Icon } from './icons.js';
@@ -119,7 +120,8 @@ export function useFactoryFields(id?: string) {
   const { open, setOpen } = useDisclosure();
   const [changes, setChanges] = useState<Partial<FactoryLogin>>({});
   const changed = Object.keys(changes).length > 0;
-  const editor = (tag: ComponentChildren, sticker: ComponentChildren) => (
+  const enabled = householdId === undefined || householdId === '1';
+  const editor = (tag: ComponentChildren, sticker: ComponentChildren) => !enabled ? tag : (
     <div class="factory-option">
       {tag}
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -142,5 +144,5 @@ export function useFactoryFields(id?: string) {
       return next;
     });
   };
-  return { editor, changed, hasSaved: Boolean(id), contentOf, decide, patch: changed ? { factoryLogin: changes } : {} };
+  return { editor, enabled, changed, hasSaved: Boolean(id), contentOf, decide, patch: changed ? { factoryLogin: changes } : {} };
 }

@@ -26,6 +26,7 @@ const emailsOf = (account: OwnAccount) => account.logins.map((login) => login.em
 
 async function addPerson(name: string, email: string): Promise<number> {
   await running.db.run('INSERT INTO users (name, created_at) VALUES (?, 0)', name);
+  await running.db.run("INSERT INTO members (household_id, user_id, role, joined_at) SELECT 1, id, 'member', 0 FROM users WHERE name = ?", name);
   await approveEmail(running.db, name, email, MAIN.key);
   return (await recognizeLogin(running.db, MAIN.key, identityOf(email)))!;
 }
@@ -128,6 +129,7 @@ describe('adding a login', () => {
 
   it('does not join users because of an address', async () => {
     await running.db.run("INSERT INTO users (name, created_at) VALUES ('other', 0)");
+    await running.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (1, 2, 'member', 0)");
     await approveEmail(running.db, 'other', SECOND, MAIN.key);
     const browser = await openBrowser(running);
     await browser.signIn();

@@ -5,6 +5,7 @@ import { preparePhoto } from './assistant-photos.js';
 import { changeOnce, fail, readUpload, type Actor } from './context.js';
 import { attachFile, claimFile, listFiles, stageFile } from './files.js';
 import { recordEvent } from './history.js';
+import { requireHousehold } from './households.js';
 import { attachOrderFile, getOrder } from './orders.js';
 import { keyOf } from './pending-files.js';
 import { hash } from './sessions.js';
@@ -29,7 +30,8 @@ export async function offerUpload(actor: Actor, assistant: Assistant, publicUrl:
   });
   if (expiresAt <= Date.now()) throw unavailable();
   // Proxies log addresses, so the secret goes into a header.
-  return { upload, expiresAt, put: `${publicUrl}/mcp/photo`, headers: { Authorization: `Bearer ${ticket(assistant.operationKey, upload)}` } };
+  const put = `${publicUrl}/mcp/photo` + (assistant.household === 1 ? '' : `?household=${assistant.household}`);
+  return { upload, expiresAt, put, headers: { Authorization: `Bearer ${ticket(assistant.operationKey, upload)}` } };
 }
 
 const ticket = (token: string, handle: string) => createHmac('sha256', token).update(handle).digest('base64url');
@@ -39,8 +41,8 @@ export async function putPhoto(c: Context, db: Database, files: FileStore, setti
   const upload = await db.first<{ token_id: number; issuer: string }>(
     `SELECT u.token_id, l.issuer FROM assistant_uploads u JOIN assistant_tokens a ON a.id = u.token_id
      JOIN logins l ON l.id = a.login_id WHERE u.put_hash = ? AND u.expires_at > ? AND u.file_id IS NULL AND a.access = 'change'
-     AND a.resource = ?`,
-    digest, Date.now(), `${settings.publicUrl}/mcp`,
+     AND a.resource = ? AND a.household_id = ?`,
+    digest, Date.now(), `${settings.publicUrl}/mcp`, requireHousehold(),
   );
   if (!upload || !settings.providers.some((provider) => provider.key === upload.issuer)) throw unavailable();
   await requireAssistant(db, upload.token_id);

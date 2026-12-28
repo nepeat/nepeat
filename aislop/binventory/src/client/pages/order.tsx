@@ -4,6 +4,7 @@ import { formatMoney } from '../../shared/money.js';
 import { checkTotal, landedUnitMinor, type Order, type OrderLine } from '../../shared/orders.js';
 import { tagged } from '../../shared/names.js';
 import { describeProduct } from '../../shared/products.js';
+import { inCurrentHousehold } from '../account-storage.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { ThingPicker } from '../finder.js';
@@ -194,7 +195,7 @@ function Files({ order, busy, act }: { order: Order; busy: boolean; act: Act }) 
   return (
     <Section title="Files">
       <FileList
-        files={order.files.map((file) => ({ ...file, address: `/api/orders/${order.id}/files/${file.id}`, caption: file.name }))}
+        files={order.files.map((file) => ({ ...file, address: inCurrentHousehold(`/api/orders/${order.id}/files/${file.id}`), caption: file.name }))}
         busy={busy}
         onDelete={async ({ id, name }) => {
           if (await ask({ question: `Delete ${name}?`, yes: 'Delete' })) void act(() => api.detachFromOrder(order.id, id));

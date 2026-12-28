@@ -61,7 +61,7 @@ export function approveEmail(
   return db.transaction(async (db) => {
     const user = await db.first<{ id: number }>(
       `SELECT id FROM users WHERE lower(name) = ?
-       AND NOT EXISTS (SELECT 1 FROM invites WHERE accepted_by = users.id AND removed_at IS NOT NULL)`,
+       AND EXISTS (SELECT 1 FROM members WHERE user_id = users.id)`,
       userName.toLowerCase(),
     );
     if (!user) throw new Error(`There is no user called ${userName}`);
@@ -143,10 +143,23 @@ export async function loginFor(db: Queries, issuer: string, identity: Identity, 
 export async function resolveSignIn(db: Queries, issuer: string, identity: Identity, invite?: { id: number; codeHash: string }) {
   const now = Date.now();
   const known = await approvedLogin(db, issuer, identity, now);
-  if (known || !invite || !identity.verified) return known;
+  if (!invite || !identity.verified) return known;
   const current = await findInvite(db, invite.codeHash);
   const error = problemWith(current?.id === invite.id ? current : undefined);
-  if (error) return error;
+  if (error) return known ?? error;
+  const join = async (userId: number) => {
+    const accepted = await db.first(
+      `UPDATE invites SET accepted_by = ? WHERE id = ? AND code_hash = ?
+       AND accepted_by IS NULL AND canceled_at IS NULL AND expires_at > ? RETURNING id`,
+      userId, invite.id, invite.codeHash, now,
+    );
+    if (!accepted) throw fail(409, 'That invite is no longer open.');
+  };
+  if (known) {
+    if (await db.first('SELECT 1 FROM members WHERE household_id = ? AND user_id = ?', current!.household_id, known.userId)) return known;
+    await join(known.userId);
+    return { ...known, usedInvite: invite.id, household: current!.household_id };
+  }
   const base = normalizeEmail(identity.email).split('@')[0]!.slice(0, 48) || 'Member';
   for (let suffix = 1; ; suffix++) {
     const name = suffix === 1 ? base : `${base} ${suffix}`;
@@ -155,8 +168,8 @@ export async function resolveSignIn(db: Queries, issuer: string, identity: Ident
       name, now,
     );
     if (!user) continue;
-    await db.run('UPDATE invites SET accepted_by = ? WHERE id = ? AND code_hash = ?', user.id, invite.id, invite.codeHash);
-    return { loginId: await createLogin(db, user.id, issuer, identity, now), userId: user.id, usedInvite: invite.id };
+    await join(user.id);
+    return { loginId: await createLogin(db, user.id, issuer, identity, now), userId: user.id, usedInvite: invite.id, household: current!.household_id };
   }
 }
 
@@ -168,7 +181,7 @@ export function addLogin(
   now = Date.now(),
 ): Promise<'added' | 'known' | 'taken'> {
   return db.transaction(async (db) => {
-    if (await db.first('SELECT 1 FROM invites WHERE accepted_by = ? AND removed_at IS NOT NULL', userId)) {
+    if (!(await db.first('SELECT 1 FROM members WHERE user_id = ?', userId))) {
       throw fail(403, 'You are no longer in this household.');
     }
     const known = await findLogin(db, issuer, identity.subject);
