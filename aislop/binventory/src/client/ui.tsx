@@ -526,6 +526,7 @@ interface Question {
   key: string;
   label: string;
   value: string;
+  crop?: string | undefined;
   note?: string | undefined;
   check?: boolean | undefined;
   /** What a "Yes" would do besides. */
@@ -570,15 +571,18 @@ const Kind = ({ question: { label, value, kind, kinds = [] }, onKind }: { questi
 /** What was found, with a Yes and a No for each value. */
 export const Questions = <T extends Question>({ questions, decisions, onDecide, onKind }: QuestionsProps<T>) => (
   <ul class="proposals" aria-label="Is this right?">
-    {questions.map((question) => {
-      const { key, label, value, note, check, warning, kinds } = question;
+    {questions.map((question, index) => {
+      const { key, label, value, note, check, warning, kinds, crop } = question;
+      const previous = questions[index - 1];
+      const sameStamp = crop && previous?.crop === crop;
       const decision = decisions[key];
       return (
         <li key={key} class={decision ? `decided-${decision}` : undefined}>
+          {crop && !sameStamp && <img src={crop} alt="Date stamp on the package" />}
           <span>
             {kinds && onKind ? <Kind question={question} onKind={(kind) => onKind(question, kind)} /> : <small>{label}</small>}
             <b>{value}</b>
-            {note && <small class={check ? 'needs-check' : undefined}>{note}</small>}
+            {note && !(sameStamp && previous.note === note) && <small class={check ? 'needs-check' : undefined}>{note}</small>}
             {warning && <small class="needs-check">{warning}</small>}
           </span>
           {(['yes', 'no'] as const).map((wanted) => (

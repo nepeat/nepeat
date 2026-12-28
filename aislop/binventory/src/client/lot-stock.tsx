@@ -197,7 +197,12 @@ function LotForm({ action, lots, thing, cancel, finish }: FormProps) {
   );
 }
 
-function PackagePhoto({ lot, food, onChange }: { lot: Lot; food: boolean; onChange: (lot: Lot) => void }) {
+export function PackagePhoto({ lot, food, onChange, submit = 'Stow' }: {
+  lot: Lot;
+  food: boolean;
+  onChange: (lot: Lot) => void;
+  submit?: string;
+}) {
   const label = useLabelPhotos({
     form: 'the lot form',
     photoPrompt: 'Read a package photo',
@@ -210,7 +215,7 @@ function PackagePhoto({ lot, food, onChange }: { lot: Lot; food: boolean; onChan
         onChange(fillPackage(lot, field, wanted ? value : before ?? '', food));
       }
     },
-    submit: 'Stow',
+    submit,
   });
   return label.panel;
 }

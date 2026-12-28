@@ -4,7 +4,9 @@ import WebSocket from 'ws';
 import { tools } from '../src/server/assistant-tools.js';
 import { reserveReading } from '../src/server/claude-usage.js';
 import { openDirectory } from '../src/server/directory.js';
-import { inHousehold, startHousehold } from '../src/server/households.js';
+import { inHousehold, requireHousehold, startHousehold } from '../src/server/households.js';
+import { stripJpeg } from '../src/server/jpeg.js';
+import * as reader from '../src/server/package-reader.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { PAGE_HEADER } from '../src/shared/changes.js';
 import { cleanCode } from '../src/shared/invite-code.js';
@@ -13,6 +15,7 @@ import { APART, OPEN, calls, nobody, type Call } from './crossing-calls.js';
 import { ask, fill, json, newLogin, png, type Home, type Site } from './crossing-data.js';
 import { catalog, separate, shared, snapshot } from './crossing-tables.js';
 import { SERVER, startApp, type TestApp } from './helpers.js';
+import { JPEG, PROGRESSIVE_JPEG } from './photos.js';
 import { startPod } from './printing.js';
 
 let app: TestApp;
@@ -281,6 +284,36 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       await app.db.run('UPDATE users SET is_operator = 1 WHERE id = ?', ours.userId);
       await app.db.run('DELETE FROM members WHERE (household_id, user_id) IN ((?, ?), (?, ?))',
         ours.household, theirs.userId, theirs.household, ours.userId);
+    }
+  });
+
+  it('keeps simultaneous package photos, crops and product matches in their own homes', async () => {
+    const scan = vi.spyOn(reader, 'scanPackage').mockImplementation(async (photo) => {
+      const home = photo.equals(stripJpeg(JPEG)!.bytes) ? ours : theirs;
+      expect(requireHousehold()).toBe(home.household);
+      return {
+        codes: [{ text: '0ABCDE', format: 'Code128', box: { x: 0, y: 0, width: 1, height: 1 } }],
+        extras: [{ field: 'lotNumber', value: home.marker, crop: photo.toString('base64') }],
+      };
+    });
+    const read = async (home: Home, other: Home, photo: Uint8Array<ArrayBuffer>) => {
+      const raw = new FormData();
+      raw.set('request', JSON.stringify({ mode: 'package', codes: [] }));
+      raw.set('photo', new File([photo], 'test.jpg'));
+      const response = await ask(site, home.cookie, 'POST', '/api/labels', undefined, { raw });
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result).toMatchObject({
+        extras: [{ value: home.marker, crop: stripJpeg(photo)!.bytes.toString('base64') }],
+        products: [{ name: `${home.marker} card` }],
+      });
+      expect(JSON.stringify(result)).not.toContain(other.marker);
+    };
+    try {
+      await Promise.all([read(ours, theirs, JPEG), read(theirs, ours, PROGRESSIVE_JPEG)]);
+      expect(scan).toHaveBeenCalledTimes(2);
+    } finally {
+      scan.mockRestore();
     }
   });
 

@@ -13,6 +13,7 @@ import {
 } from '../shared/label-values.js';
 import { FACTORY_FIELDS, isFactoryField, LABEL_FIELDS, type LabelCode, type LabelField } from '../shared/labels.js';
 import { dateLabel, type DateKind } from '../shared/lots.js';
+import { stickerUpc } from '../shared/package-label.js';
 import { productName, productNumbers } from '../shared/products.js';
 import type { FileKind, Product } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
@@ -63,6 +64,7 @@ export interface Proposal {
   field: ConfirmField;
   value: string;
   origin: string;
+  crop?: string;
   check: boolean;
   product?: Product;
   /** What it was taken for, when a person said that it is something else. */
@@ -81,8 +83,10 @@ export interface TakenPhoto {
   keep: boolean;
 }
 
-async function preparePhoto(file: File): Promise<Omit<TakenPhoto, 'preview'>> {
-  const redrawn = await redrawPhoto(await withTrueType(file));
+async function preparePhoto(file: File, packageFirst: boolean): Promise<Omit<TakenPhoto, 'preview'>> {
+  const source = await withTrueType(file);
+  let redrawn = await redrawPhoto(source, packageFirst ? 2500 : undefined);
+  if (packageFirst && redrawn && redrawn.photo.size > 3 * 1024 * 1024) redrawn = await redrawPhoto(source);
   if (!redrawn) throw new Error(`This browser cannot open ${file.name}.`);
   const { photo } = redrawn;
   const name = `${file.name.replace(/\.\w+$/, '')}.jpg`;
@@ -132,6 +136,8 @@ const isRival = (one: Proposal, other: Proposal) =>
   one.key !== other.key && one.field === other.field && (!HAS_MANY.includes(one.field) || isEqual(one, other));
 const asRead = ({ readAs, ...proposal }: Proposal): Proposal => (readAs ? { ...proposal, field: readAs } : proposal);
 
+const isRetail = ({ text, gs1 }: LabelCode) => !gs1 && isProductCode(text);
+
 function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
   const add = (field: ConfirmField, value: string, origin: string, more: Partial<Proposal> = {}): Proposal => ({
     key: `${field} ${comparable(field, value)}`,
@@ -141,7 +147,12 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
     check: false,
     ...more,
   });
-  const retail = !reading.isPrivate && codes.find(({ text, gs1 }) => !gs1 && isProductCode(text));
+  const retail = reading.isPrivate ? [] : codes.filter(isRetail);
+  const stickers = reading.isPrivate || retail.length ? [] : codes.flatMap(({ text, box }) => {
+    const value = stickerUpc(text);
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    return value && x > .1 && x < .9 && y > .1 && y < .9 ? [value] : [];
+  });
   return [
     ...reading.products.map((product) =>
       add('product', productName(product), describeKnown(product), {
@@ -154,8 +165,13 @@ function propose(reading: LabelReading, codes: LabelCode[]): Proposal[] {
       const origin = reading.isPrivate && finding.note ? `${finding.note}.` : describeOrigin(finding);
       return add(finding.field, finding.value, origin, { check: finding.check });
     }),
-    ...(retail ? [add('barcode', retail.text, 'From a barcode.')] : []),
-    ...reading.extras.map(({ field, value, origin }) => add(field, value, origin ?? 'Suggested by Claude.', { check: isPackageField(field) })),
+    ...retail.map(({ text }) => add('barcode', text, 'From a barcode.')),
+    ...stickers.map((value) => add('barcode', value, 'Worked out from a store sticker. Check the original barcode.', { check: true })),
+    ...reading.extras.map(({ field, value, origin, crop }) =>
+      add(field, value, origin ?? (crop || reading.usedClaude === false ? 'From the package.' : 'Suggested by Claude.'), {
+        check: isPackageField(field),
+        ...(field === 'packageDate' && crop?.startsWith('data:image/jpeg;base64,') && { crop }),
+      })),
   ].sort((a, b) => ORDER.indexOf(a.field) - ORDER.indexOf(b.field));
 }
 
@@ -176,7 +192,7 @@ interface LabelPhotosOptions {
   /** Puts a confirmed value into the form, or takes it out again and gives back what was there before. */
   onDecide: (proposal: Proposal, isWanted: boolean) => void;
   submit: string;
-  /** Claude is asked only when one of these is missing. Without them, when anything important is. */
+  /** Read the photo only when one of these is missing from the codes. */
   needs?: readonly ConfirmField[];
 }
 
@@ -189,6 +205,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   const login = options.login?.enabled ? options.login : undefined;
   const readingPackage = needs?.some(isPackageField);
   const fields = login ? [...options.fields, ...FACTORY_FIELDS] : options.fields;
+  const retail = !readingPackage && fields.includes('barcode') && !fields.includes('serialNumber');
+  const packageFirst = readingPackage || retail;
   const contentOf = (field: ConfirmField) =>
     isFactoryField(field) ? login?.contentOf(field) : options.contentOf(field);
   const onDecide = (proposal: Proposal, wanted: boolean) => {
@@ -226,22 +244,24 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   const update = ({ preview }: TakenPhoto, change: Partial<TakenPhoto>) =>
     setPhotos((before) => before.map((each) => (each.preview === preview ? { ...each, ...change } : each)));
 
-  const askClaude = async (all: TakenPhoto[], found: LabelCode[], known: LabelReading, confirmed: ConfirmedLabel['values']) => {
+  const readPhotos = async (all: TakenPhoto[], found: LabelCode[], known: LabelReading, confirmed: ConfirmedLabel['values']) => {
     if (isPrivate || known.isPrivate || readFactoryLabel(found, confirmed)) return;
-    setStage('Asking Claude…');
+    setStage(packageFirst ? 'Reading the package…' : 'Asking Claude…');
     const answer = await api.readLabel(
       readingPackage ? 'package' : known.products.length > 0 ? 'detect' : 'ideas',
       found,
       all.slice(-MAX_PHOTOS).map(({ photo }) => photo),
       confirmed,
+      ...(retail ? [true] : []),
     );
     const first = Math.max(0, all.length - MAX_PHOTOS);
     for (const position of answer.receiptPhotos) {
       const receipt = all[first + position - 1];
       if (receipt) update(receipt, { kind: 'receipt' });
     }
-    setUsedClaude(true);
+    setUsedClaude(usedClaude || (answer.usedClaude ?? !packageFirst));
     if (answer.isPrivate) setPrivate(true);
+    else if (answer.localCodes?.length) setCodes([...found, ...answer.localCodes]);
     setReading(answer);
   };
 
@@ -251,7 +271,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       if (files.length > MAX_PHOTOS) throw new Error(`Choose at most ${MAX_PHOTOS} photos at a time.`);
       setStage('Reading the barcodes…');
       const found = [...codes];
-      for (const code of await decodeAll(files)) {
+      const decoded = await decodeAll(files);
+      for (const code of decoded) {
         if (!found.some(({ text, format }) => text === code.text && format === code.format)) found.push(code);
       }
       setCodes(found);
@@ -263,7 +284,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
         return;
       }
       const prepared: Omit<TakenPhoto, 'preview'>[] = [];
-      for (const file of files) prepared.push(await preparePhoto(file));
+      for (const file of files) prepared.push(await preparePhoto(file, packageFirst));
       const taken = prepared.map((each) => ({ ...each, preview: URL.createObjectURL(each.photo) }));
       const all = [...photos, ...taken];
       setPhotos(all);
@@ -275,15 +296,23 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
         setPrivate(true);
         return;
       }
+      if (packageFirst && reading) setAdded(distinct([...added, ...propose(reading, codes)]));
+      if (retail) {
+        if (!decoded.some(isRetail)) await readPhotos(taken, found, known, said);
+        return;
+      }
       const isCorrected = ({ field, value }: LabelReading['findings'][number]) =>
         settled.some((each) => each.readAs === field && each.field !== field && plainNumber(each.value) === plainNumber(value));
       const isFound = (field: ConfirmField) =>
         known.findings.some((each) => each.field === field && !isCorrected(each)) || known.extras.some((each) => each.field === field);
       const isIncomplete = needs ? !needs.every(isFound) : known.isIncomplete || !isFound('serialNumber');
-      if (isIncomplete && (service ?? (await api.photoService())).host) await askClaude(all, found, known, said);
+      if (!isIncomplete) return;
+      if (readingPackage) await readPhotos(taken, found, known, said);
+      else if ((service ?? (await api.photoService())).host) await readPhotos(all, found, known, said);
     }).finally(() => setPreparing(0));
 
-  const proposals = distinct([...(reading ? propose(reading, codes) : []), ...added, ...settled]).filter(
+  const proposals = distinct([...(reading ? propose(reading, codes) : []), ...added.filter((each) =>
+    each.field !== 'barcode' || !each.check || !codes.some(isRetail)), ...settled]).filter(
     (each) => settled.includes(each) || !settled.some((other) => isEqual(each, other)),
   );
   const hasField = (field: ConfirmField) => fields.includes(field) && contentOf(field) !== null;
@@ -357,7 +386,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       !inTheWayOf(proposal) &&
       !others.some((each) => each.field === 'serialNumber');
     if (isMissing && !isFactoryField(field) && !isPrivate && !usedClaude && service?.host && reading) {
-      void run(() => askClaude(photos, codes, reading, valuesOf([...others.filter(isSaid), corrected])));
+      void run(() => readPhotos(photos, codes, reading, valuesOf([...others.filter(isSaid), corrected])));
     }
   };
 
@@ -372,6 +401,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       proposal,
       key,
       value: display(field, value),
+      crop: proposal.crop,
       note,
       check,
       label: FIELD_NAMES[field],
@@ -429,8 +459,17 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       {options.lookup ? <div class="lookup-actions">{photoButton}{options.lookup}</div> : photoButton}
       <p>
         <small>
-          Barcodes are read on this device.
-          {!isPrivate && service?.host && ` If they are not enough, the photo goes to Claude at ${service.host}.`} You confirm every value.
+          {!isPrivate && packageFirst ? (
+            <>
+              The server checks the {retail ? 'barcode' : 'package'} first.
+              {service?.host && ` If needed, it sends the photo to Claude at ${service.host}.`}
+            </>
+          ) : (
+            <>
+              Barcodes are read on this device.
+              {!isPrivate && service?.host && ` If they are not enough, the photo goes to Claude at ${service.host}.`}
+            </>
+          )} You confirm every value.
           {options.readOnly && ' This photo is not saved.'}
           {!isPrivate && login && service?.host && ' For a login sticker, use Factory login to keep the photo on this device.'}
           {isPrivate && ' No photos from this form will be saved or sent on for another reading.'}
@@ -460,7 +499,11 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
         </Notice>
       )}
       {reading && shown.length === 0 && !busy && !error && (
-        <Notice tone="warn">{isPrivate && login ? 'Include the iLO DNS name and its barcode, or fill in the login by hand.' : 'Nothing was found in that photo.'}</Notice>
+        <Notice tone="warn">
+          {isPrivate && login ? 'Include the iLO DNS name and its barcode, or fill in the login by hand.'
+            : packageFirst && !isPrivate ? `Nothing found. Try a close-up of the ${retail ? 'barcode' : 'stamp'}.`
+            : 'Nothing was found in that photo.'}
+        </Notice>
       )}
       {shown.length > 0 && (
         <Questions
@@ -476,8 +519,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
         </button>
       )}
       {!isPrivate && !busy && reading && service?.host && photos.length > 0 && (
-        <button type="button" class="link" onClick={() => run(() => askClaude(photos, codes, reading, said))}>
-          {usedClaude ? 'Ask Claude again' : 'Something is wrong or missing? Ask Claude'}
+        <button type="button" class="link" onClick={() => run(() => readPhotos(photos, codes, reading, said))}>
+          {packageFirst ? 'Read photos again' : usedClaude ? 'Ask Claude again' : 'Something is wrong or missing? Ask Claude'}
         </button>
       )}
       {guesses.length > 0 && (

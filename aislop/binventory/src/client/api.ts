@@ -316,10 +316,9 @@ export const api = {
   updateProduct: (id: number, input: ProductInput) => send<CountedProduct>('PUT', `/api/products/${id}`, input),
   removeProduct: (id: number, version?: string) => remove(`/api/products/${id}`, version),
   photoService: () => get<PhotoService>('/api/labels'),
-  /** The rules run on the codes. Photos are only for Claude, so without photos it is not asked. */
-  readLabel: (mode: LabelMode, codes: LabelCode[], photos: Blob[] = [], confirmed: ConfirmedLabel['values'] = []) => {
+  readLabel: (mode: LabelMode, codes: LabelCode[], photos: Blob[] = [], confirmed: ConfirmedLabel['values'] = [], retail = false) => {
     const form = new FormData();
-    form.append('request', JSON.stringify({ mode, codes: codes.slice(0, MAX_CODES), confirmed }));
+    form.append('request', JSON.stringify({ mode, codes: codes.slice(0, MAX_CODES), confirmed, ...(retail && { retail }) }));
     for (const photo of photos) form.append('photo', photo, 'photo.jpg');
     return call<LabelReading>('POST', '/api/labels', form);
   },

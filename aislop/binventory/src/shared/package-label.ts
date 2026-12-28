@@ -7,6 +7,13 @@ import { fullYear, type DateKind } from './lots.js';
 const MONTHS = 'january february march april may june july august september october november december'.split(' ');
 const calendarDate = z.iso.date();
 
+export function stickerUpc(text: string): string | null {
+  const digits = /^(?:92|\(92\)|\]C192)00(\d{11})0\d{4}$/.exec(text)?.[1];
+  if (!digits) return null;
+  const sum = [...digits].reduce((total, digit, index) => total + Number(digit) * (index % 2 ? 1 : 3), 0);
+  return digits + ((10 - sum % 10) % 10);
+}
+
 function packageDate(year: string, month: string, day?: string): string | null {
   if (!/^(?:\d{2}|\d{4})$/.test(year)) return null;
   if (year.length === 2) year = String(fullYear(Number(year)));
@@ -16,6 +23,9 @@ function packageDate(year: string, month: string, day?: string): string | null {
   }
   const partial = `${year}-${month.padStart(2, '0')}`;
   const full = `${partial}-${(day ?? '1').padStart(2, '0')}`;
+  const latest = new Date();
+  latest.setUTCFullYear(latest.getUTCFullYear() + 10);
+  if (full > latest.toISOString().slice(0, 10)) return null;
   return calendarDate.safeParse(full).success ? (day === undefined ? partial : full) : null;
 }
 

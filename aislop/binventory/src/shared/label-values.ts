@@ -23,6 +23,8 @@ export interface Extra {
   field: ExtraField;
   value: string;
   origin?: string;
+  crop?: string;
+  place?: { photo: number; box: LabelCode['box'] };
 }
 
 export interface KnownProduct extends Product {
@@ -32,6 +34,9 @@ export interface KnownProduct extends Product {
 
 export interface LabelReading {
   isPrivate?: boolean;
+  usedClaude?: boolean;
+  localCodes?: LabelCode[];
+  locatedCodes?: (LabelCode & { photo: number })[];
   findings: (SourcedFinding & { check: boolean })[];
   extras: Extra[];
   guesses: { code: number; guesses: CodeGuess[] }[];
