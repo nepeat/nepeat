@@ -82,12 +82,16 @@ it('does not interrupt a delivery or lose the next serial number when an update 
   await page.evaluate('dispatchEvent(new Event("online"))');
   await page.locator('.update-mark').click();
   await button('Update binventory').click();
+  await page.getByText('The serial number or bin code you typed would be lost.').waitFor();
   expect(await button('Reload').count()).toBe(0);
+  await button('Reload anyway').waitFor();
   await button('Keep working').click();
   expect(await next.inputValue()).toBe('SAMPLE-10');
   await type('SAMPLE-1002');
   await count('2 of 4 in · 2 left');
-  await page.reload();
+  await page.locator('.update-mark').click();
+  await button('Update binventory').click();
+  await Promise.all([page.waitForEvent('load'), button('Reload').click()]);
   await button('Finish').click();
   await page.locator('.flow-group').filter({ hasText: 'Blue tote' }).getByText('SAMPLE-1002').waitFor();
 });

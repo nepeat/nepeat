@@ -19,6 +19,7 @@ import { FactoryLoginPanel } from '../factory-login.js';
 import { PlaceHint } from '../hints.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
+import { useReloadLoss } from '../reload.js';
 import { ThingIcon } from '../icons.js';
 import { LendButton, LoanPanel } from '../loans.js';
 import { LotStock } from '../lot-stock.js';
@@ -237,7 +238,7 @@ const LEVEL_NAMES: Record<Level, string> = { plenty: 'Plenty', low: 'Low', out: 
 type StockChange = { take: number } | { add: number } | { level: Level; restock: boolean };
 
 function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) {
-  const [amount, setAmount] = useState(1);
+  const [amount, setAmount] = useDraft('stock amount', 1);
   const save = useRepeatedSave('stock');
   const [retry, setRetry] = useDraft<StockChange | null>('stock retry', null);
   const change = (input: StockChange) => act(async () => {
@@ -385,6 +386,7 @@ function Liquidate({ thing, data, busy, act }: { thing: Thing; data: ThingDetail
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [date, setDate] = useState('');
   const [open, setOpen] = useState(thing.state === 'for_sale');
+  useReloadLoss(!isGone(thing.state) && !!(price || date || currency !== DEFAULT_CURRENCY) && 'the sale details you entered');
   const finish = (state: Exclude<State, 'in_use'>) =>
     act(() =>
       api.liquidate(thing.id, { state, priceCents: state === 'sold' ? parsePrice(price, currency) : null, currency, on: date || today() }),

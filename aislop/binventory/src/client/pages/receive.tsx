@@ -11,6 +11,7 @@ import { useFactoryFields } from '../factory-login.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { describeSerial } from '../format.js';
 import { useAction, useDraft, useLive } from '../hooks.js';
+import { useReloadLoss } from '../reload.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
 import { decideLine, linesOf } from '../lines.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
@@ -265,6 +266,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
   const change = (next: Partial<UnitDraft>) => setDraft((before) => ({ ...before, ...next }));
   const login = useFactoryFields();
   const label = useLabelPhotos({
+    form: 'Receive',
     product: draft.product,
     unknownSerial: draft.serialUnknown ? draft.serialNumber : undefined,
     login,
@@ -467,6 +469,7 @@ function Supply({ order, line, into, action, typed, suggested, onName, onDone }:
   const [amount, setAmount] = useDraft('amount', open);
   const [requestId] = useDraft('supply request', crypto.randomUUID());
   const [target, setTarget] = useState<Reference | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
+  useReloadLoss(target?.id !== line.arrivals.find(({ type }) => type === 'consumable')?.id && 'your choice of stock to receive');
   const { busy, error, run } = action;
   const quantity = Math.min(amount, open);
   const receive = (input: Parameters<typeof api.receive>[2]) =>

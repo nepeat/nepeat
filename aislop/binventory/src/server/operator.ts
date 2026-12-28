@@ -89,6 +89,8 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
     return inShared(next);
   });
   app.use(bodyLimit({ maxSize: 4096 }));
+  const build = process.env['COMMIT'] || 'local';
+  app.get('/build', (c) => c.json(build));
   app.get('/', async (c) => c.json(await overview(db)));
   app.get('/people', async (c) => c.json(await people(db)));
   app.get('/invites', async (c) => {

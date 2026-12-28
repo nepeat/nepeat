@@ -2,12 +2,13 @@ import { createContext } from 'preact';
 import { forAccount } from './account-storage.js';
 import { useContext, useState } from 'preact/hooks';
 import { fillIn, RELOADING, useDraft } from './hooks.js';
+import { reloadChanged } from './reload.js';
 
 type Values = Map<string, unknown>;
 
 const KEY = forAccount('unfinished');
 /** What a reload can keep. A photo cannot be written down. */
-const TYPED = ['thing', 'portable', 'where', 'addRequest', 'labels', 'attributes'] as const;
+const TYPED = ['thing', 'portable', 'where', 'addRequest', 'labels', 'attributes', 'printRequests'] as const;
 
 /**
  * The form for a new thing that was left without saving. It is kept until it is saved or the page is loaded again,
@@ -15,7 +16,7 @@ const TYPED = ['thing', 'portable', 'where', 'addRequest', 'labels', 'attributes
  */
 let left = readLeft();
 
-export const hasUnfinishedPhotos = () => ((left?.values.get('photos') as unknown[] | undefined)?.length ?? 0) > 0;
+export const unfinishedPhotoCount = () => (left?.values.get('photos') as unknown[] | undefined)?.length ?? 0;
 
 function readLeft(): { search: string; values: Values } | undefined {
   const kept = sessionStorage.getItem(KEY);
@@ -56,6 +57,7 @@ export function forgetUnfinished() {
   const photos = (left?.values.get('photos') ?? []) as { preview: string }[];
   for (const { preview } of photos) URL.revokeObjectURL(preview);
   left = undefined;
+  reloadChanged();
 }
 
 /** The values from last time if something was filled in, unless the address asks for a certain new thing. */

@@ -7,6 +7,7 @@ import { api, NoConnection } from '../api.js';
 import { ask } from '../dialog.js';
 import { describeStock } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
+import { useReloadLoss } from '../reload.js';
 import { Reach } from '../rack.js';
 import { History, Name, Path, Problem, Stepper, useTitle } from '../ui.js';
 import { useHistory } from './history.js';
@@ -45,6 +46,7 @@ interface Actions {
 function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) {
   const [part, setPart] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  useReloadLoss(part && 'the quantity you chose to throw out');
   return (
     <li class="date-row">
       <a href={`/${item.code}?list=dates`}>
@@ -153,6 +155,8 @@ export function DatesPage({ url }: { url: URL }) {
   const { busy, error: problem, run } = useAction();
   const [undo, setUndo] = useState<{ events: number[]; count: number }>();
   const [retry, setRetry] = useState<() => void>();
+  useReloadLoss(!!retry && 'the option to retry the lot change');
+  useReloadLoss(!!undo && !retry && 'the option to undo the disposal');
   useEffect(() => {
     if (!undo) return;
     const timer = setTimeout(() => setUndo(undefined), 30_000);

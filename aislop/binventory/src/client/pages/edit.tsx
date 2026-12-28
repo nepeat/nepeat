@@ -473,6 +473,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
     />
   );
   const label = useLabelPhotos({
+    form: isNew ? 'Add' : 'Edit',
     lookup: !oneOff && lookup,
     login: draft.offer === 'asset' ? login : undefined,
     ...(oneOff && { needs: ['name'] as const, photoPrompt: 'Add a photo' }),

@@ -8,6 +8,7 @@ import { isTier, type Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { numbersForSearch } from './format.js';
 import { useAction, useLive } from './hooks.js';
+import { useReloadLoss } from './reload.js';
 import { Icon } from './icons.js';
 import { usePaged, usePortion } from './pages.js';
 import { ScanPanel, type CameraShortcut } from './scanner.js';
@@ -165,6 +166,7 @@ export function ThingPicker({
 }: PickerProps) {
   const restored = canTake ? (history.state as { scan?: { text: string; scanned: boolean } } | null)?.scan : undefined;
   const [text, setText] = useState(restored?.text ?? '');
+  useReloadLoss(!canTake && !!text && `your entry in “${label}”`);
   const [alreadyThere, setAlreadyThere] = useState<string>();
   const [answer, setAnswer] = useState<{ text: string; things: Thing[]; scanned: boolean; shelf?: Thing } | undefined>(
     restored?.scanned ? { ...restored, things: [] } : undefined,

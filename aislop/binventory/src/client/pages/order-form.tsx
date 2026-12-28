@@ -6,6 +6,7 @@ import type { Product } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
 import { useAction, useDraft, useLoad } from '../hooks.js';
+import { useReloadLoss } from '../reload.js';
 import { Icon } from '../icons.js';
 import { tell } from '../moved.js';
 import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, toForm, toInput, typeIn, type LineDraft, type OrderForm } from '../order-draft.js';
@@ -35,6 +36,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
   const [receipt, setReceipt] = useState<ReceiptFile>();
   const [reading, setReading] = useState(false);
   const { busy, error, run } = useAction();
+  useReloadLoss(!!(receipt || reading) && !busy && 'the receipt file');
   const change = (next: Partial<OrderForm>) => setForm((before) => ({ ...before, ...next }));
   const save = () =>
     run(async () => {

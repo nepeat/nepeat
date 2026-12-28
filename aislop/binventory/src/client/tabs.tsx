@@ -4,7 +4,7 @@ import { multipleHomes } from './account-storage.js';
 import { BackButton, UpdateButton } from './app-controls.js';
 import { HouseholdList } from './pages/household.js';
 import { Icon, type IconName } from './icons.js';
-import { useLongBar } from './wide/use-wide.js';
+import { useLongBar, useStandalone } from './wide/use-wide.js';
 
 type Entry = readonly [address: string, icon: IconName, label: string];
 
@@ -45,7 +45,8 @@ function newAddress(url: URL): string {
  * The pages of the phone: at the bottom of an upright screen, and at the side where there is little height or
  * much width. Every page without a tab of its own is in a menu at the end.
  */
-export function Tabs({ url, update }: { url: URL; update: (() => void) | undefined }) {
+export function Tabs({ url, update }: { url: URL; update: boolean }) {
+  const installed = useStandalone();
   const [isMenuOpen, setMenuOpen] = useState(false);
   const nav = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -108,7 +109,7 @@ export function Tabs({ url, update }: { url: URL; update: (() => void) | undefin
           <>
             <div class="more-outside" onClick={close} />
             <ul id="more-pages" class="more-pages" onClick={() => setMenuOpen(false)}>
-              {update && <li><UpdateButton onClick={update} /></li>}
+              {(update || installed) && <li><UpdateButton available={update} /></li>}
               {multipleHomes && <li><HouseholdList /></li>}
               {more.map((entry) => {
                 const [address, icon, label] = entry;

@@ -1,11 +1,13 @@
-import { isListOnly, viewOf } from '../shared/addresses.js';
+import type { ComponentChildren } from 'preact';
+import { useContext, useLayoutEffect, useState } from 'preact/hooks';
 import { Dialog } from './dialog.js';
-import { isBusy, reloadPage } from './hooks.js';
+import { reloadPage } from './hooks.js';
 import { Icon } from './icons.js';
-import { hasUnsentLabels } from './printing/new-label.js';
+import { unsentLabels } from './printing/new-label.js';
+import { photoLoss, reloadChanges, reloadRisks, RequestReload } from './reload.js';
 import { canGoBack, goBack } from './router.js';
 import { hasUnsavedTaps } from './tally.js';
-import { hasUnfinishedPhotos } from './unfinished.js';
+import { unfinishedPhotoCount } from './unfinished.js';
 import { useStandalone } from './wide/use-wide.js';
 
 export function BackButton() {
@@ -18,37 +20,70 @@ export function BackButton() {
   );
 }
 
-function reasonToWait() {
-  const view = viewOf(new URL(location.href));
-  if (!isListOnly(view) || view.name === 'queue' || (view.name === 'list' && view.list === 'dates')) {
-    return 'Finish here first. Then update from Find on your phone or Home on your computer.';
-  }
-  if (hasUnfinishedPhotos()) return 'Finish adding the photos in Add first. They would be lost on reload.';
-  if (hasUnsavedTaps()) return 'Wait for Take and Stow to save. If a save failed, try it again first.';
-  if (hasUnsentLabels()) return 'Wait until the labels are sent. If that failed, try it again or forget them first.';
-  if (isBusy()) return 'Something is still being saved. Open this again when it is done.';
-  return null;
+function warning() {
+  const { lost, sent } = reloadRisks();
+  const photos = photoLoss(unfinishedPhotoCount(), 'Add');
+  if (photos) lost.add(photos);
+  if (hasUnsavedTaps()) sent.add('your Take and Stow changes');
+  const labels = unsentLabels();
+  if (labels.sending) sent.add('your labels');
+  if (labels.failed) lost.add('the option to retry unsent labels');
+  const list = new Intl.ListFormat('en');
+  const loss = list.format(lost);
+  const messages = [];
+  if (loss) messages.push(`${loss[0]!.toUpperCase()}${loss.slice(1)} would be lost.`);
+  if (sent.size) messages.push(`If you reload now, ${list.format(sent)} may not arrive.`);
+  return messages.join(' ');
 }
 
-export function UpdateButton({ onClick }: { onClick: () => void }) {
+export function UpdateButton({ available }: { available: boolean }) {
+  const reload = useContext(RequestReload);
   return (
-    <button type="button" class="update" onClick={onClick}>
+    <button type="button" class={available ? 'update' : 'reload'} onClick={() => reload(available)}>
       <Icon name="update" />
-      Update binventory
+      {available ? 'Update binventory' : 'Reload'}
     </button>
   );
 }
 
-export function UpdateDialog({ onClose }: { onClose: () => void }) {
-  const reason = reasonToWait();
+export function Reloads({ children }: { children: ComponentChildren }) {
+  const [asking, setAsking] = useState<'update' | 'reload'>();
+  const request = (update: boolean) => {
+    if (update) setAsking('update');
+    else if (warning()) setAsking('reload');
+    else reloadPage();
+  };
   return (
-    <Dialog title="Update available" onClose={onClose}>
+    <RequestReload.Provider value={request}>
+      {children}
+      {asking && <ReloadDialog update={asking === 'update'} onClose={() => setAsking(undefined)} />}
+    </RequestReload.Provider>
+  );
+}
+
+function ReloadDialog({ update, onClose }: { update: boolean; onClose: () => void }) {
+  const [message, setMessage] = useState(warning);
+  useLayoutEffect(() => {
+    const refresh = () => setMessage(warning());
+    reloadChanges.addEventListener('change', refresh);
+    refresh();
+    return () => reloadChanges.removeEventListener('change', refresh);
+  }, []);
+  const reload = () => {
+    const now = warning();
+    if (now && now !== message) return setMessage(now);
+    reloadPage();
+  };
+  return (
+    <Dialog title={update ? 'Update available' : 'Reload binventory?'} onClose={onClose} focusNothing>
       {(close) => (
         <>
-          <p>{reason ?? 'Reload this page to use the new version of binventory.'}</p>
+          <p aria-live="polite">{message || (update ? 'Reload this page to use the new version of binventory.' : 'Reload this page?')}</p>
           <div class="buttons sticky">
-            <button type="button" onClick={close}>{reason ? 'Keep working' : 'Later'}</button>
-            {!reason && <button type="button" class="primary" onClick={reloadPage}>Reload</button>}
+            <button type="button" onClick={close}>{message ? 'Keep working' : 'Later'}</button>
+            <button key={message ? 'anyway' : 'reload'} type="button" class={message ? 'danger' : 'primary'} onClick={reload}>
+              {message ? 'Reload anyway' : 'Reload'}
+            </button>
           </div>
         </>
       )}

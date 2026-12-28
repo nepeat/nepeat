@@ -3,6 +3,7 @@ import type { StockChanges } from '../shared/inputs.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { messageOf } from './hooks.js';
+import { reloadChanged } from './reload.js';
 
 /** Taps with less than this between them are one change, with one line in the history. */
 export const TOGETHER = 1500;
@@ -28,6 +29,7 @@ export interface Tally {
 const tallies = new Map<string, Tally>();
 const watchers = new Set<() => void>();
 const tell = () => {
+  reloadChanged();
   for (const redraw of watchers) redraw();
 };
 

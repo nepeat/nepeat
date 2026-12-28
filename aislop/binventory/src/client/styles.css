@@ -2589,7 +2589,11 @@ small.kind .icon {
   overscroll-behavior: contain;
 }
 
-.more-pages :is(a, .update) {
+.more-pages .reload {
+  background: none;
+}
+
+.more-pages :is(a, .update, .reload) {
   display: flex;
   justify-content: flex-start;
   width: 100%;

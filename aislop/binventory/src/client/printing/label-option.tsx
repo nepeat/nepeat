@@ -97,9 +97,13 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
       return isTicked(ticks, { ...each, id: idOf(shelf, each.tier!) });
     });
   };
+  const [requests] = useKeptDraft<Record<string, string>>('printRequests', {});
   const print = (added: readonly Thing[]) => {
     const things = shelves ? choose(added) : added;
-    if (things.length > 0 && picker.printer) void printNewLabels(things, length, picker.printer);
+    if (things.length > 0 && picker.printer) {
+      const keys = things.map(({ id }) => requests[id] ??= crypto.randomUUID());
+      void printNewLabels(things, length, picker.printer, keys);
+    }
   };
   return { panel, print: printing ? print : undefined, unavailable: printing && !picker.printer };
 }

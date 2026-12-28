@@ -23,7 +23,8 @@ const update = async () => {
 beforeEach(async () => {
   app = await serveBrowserApp(site, { splash });
   const browser = await openChromium();
-  page = await browser.newPage({ baseURL: app.address, viewport: phone, hasTouch: true });
+  const context = await browser.newContext({ baseURL: app.address, viewport: phone, hasTouch: true });
+  page = await context.newPage();
   await page.addInitScript('Object.defineProperty(navigator, "standalone", { value: true })');
 });
 
@@ -118,14 +119,14 @@ it('goes back through app pages and never past the first one, including a direct
   expect(await button('Back').isDisabled()).toBe(true);
 });
 
-it('offers an update on reconnect but waits for a safe page and an explicit reload, keeping a draft', async () => {
+it('offers an update on reconnect and waits for an explicit reload, keeping a draft', async () => {
   await page.goto('/new');
   const name = page.getByLabel('Name', { exact: true });
   await name.fill('Blue box');
   await rollOut();
   await update();
-  expect(await button('Reload').count()).toBe(0);
-  await button('Keep working').click();
+  await button('Reload').waitFor();
+  await button('Later').click();
   expect(await name.inputValue()).toBe('Blue box');
   await tab('Find').click();
   await update();
@@ -141,18 +142,19 @@ it('offers an update on reconnect but waits for a safe page and an explicit relo
   expect(await button('Update binventory').count()).toBe(0);
 });
 
-it('does not reload over unsaved stock', async () => {
+it('warns about unconfirmed stock and lets the person reload anyway', async () => {
   await app.running.add({ type: 'consumable', name: 'Bolts', quantity: 8 });
   await page.goto('/?q=Bolts');
   await rollOut();
   await page.route('**/pick', (route) => route.abort());
   await page.getByRole('button', { name: /^Take one Bolts/ }).click();
   await update();
-  await page.getByText(/Wait for Take and Stow/).waitFor();
+  await page.getByText(/Take and Stow changes may not arrive/).waitFor();
   expect(await button('Reload').count()).toBe(0);
+  await Promise.all([page.waitForEvent('load'), button('Reload anyway').click()]);
 });
 
-it('waits for a photo and a label that are still on their way from a page that was left', async () => {
+it('warns about a photo and a label still on their way after leaving the page', async () => {
   const box = await app.running.add({ type: 'asset', name: 'Oil lamp' });
   const photo = await photoOf({ width: 600, height: 400, seed: 4, placed: [], conditions: CLEAR });
   const held: (() => void)[] = [];
@@ -165,21 +167,15 @@ it('waits for a photo and a label that are still on their way from a page that w
     await update();
     await page.getByText(reason).waitFor();
     expect(await button('Reload').count()).toBe(0);
-    await button('Keep working').click();
+    await button('Reload anyway').waitFor();
     held.pop()!();
-    const close = page.getByRole('button', { name: /^(Later|Keep working)$/ });
-    await expect.poll(async () => {
-      await update();
-      const answer = await close.innerText();
-      await close.click();
-      return answer;
-    }).toBe('Later');
+    await button('Later').click();
   };
   await page.goto(`/${box.code}`);
   await rollOut();
   await page.getByLabel('Add a photo').setInputFiles(photo);
   await expect.poll(() => held.length).toBe(1);
-  await waitsFor(/still being saved/);
+  await waitsFor(/your file may not arrive/);
   expect((await app.running.detail(box.code)).files).toHaveLength(1);
 
   await tab('Add').click();
@@ -187,10 +183,10 @@ it('waits for a photo and a label that are still on their way from a page that w
   await page.getByLabel('Print its label').check();
   await button('Add').click();
   await expect.poll(() => held.length).toBe(1);
-  await waitsFor(/until the labels are sent/);
+  await waitsFor(/your labels may not arrive/);
 });
 
-it('waits for photos in an unfinished Add, even after leaving the form', async () => {
+it('warns about photos in an unfinished Add, even after leaving the form', async () => {
   await page.goto('/new');
   const photo = await photoOf({ width: 600, height: 400, seed: 3, placed: [], conditions: CLEAR });
   await page.locator('.label-photos input[type=file]').setInputFiles(photo);
@@ -199,11 +195,141 @@ it('waits for photos in an unfinished Add, even after leaving the form', async (
   await tab('Find').click();
   await rollOut();
   await update();
-  await page.getByText(/Finish adding the photos/).waitFor();
+  await page.getByText('The photo in Add would be lost.').waitFor();
   expect(await button('Reload').count()).toBe(0);
   await button('Keep working').click();
   await tab('Add').click();
   expect(await keep.isChecked()).toBe(true);
+  await update();
+  await page.getByText('The photo in Add would be lost.').waitFor();
+  await Promise.all([page.waitForEvent('load'), button('Reload anyway').click()]);
+  await page.getByLabel('Name', { exact: true }).waitFor();
+  expect(await keep.count()).toBe(0);
+});
+
+const reloadFromMore = async () => {
+  await button('More').click();
+  await button('Reload').click();
+};
+
+it('reloads a draft in the installed app without an update, but has no such menu item in a tab', async () => {
+  await page.goto('/new');
+  const name = page.getByLabel('Name', { exact: true });
+  await name.fill('Blue box');
+  await Promise.all([page.waitForEvent('load'), reloadFromMore()]);
+  expect(await name.inputValue()).toBe('Blue box');
+
+  const tab = await page.context().newPage();
+  await tab.goto('/');
+  await tab.getByRole('button', { name: 'More', exact: true }).click();
+  expect(await tab.getByRole('button', { name: 'Reload' }).count()).toBe(0);
+});
+
+it('keeps the Edit draft but not the factory login or photos', async () => {
+  const lamp = await app.running.add({ type: 'asset', name: 'Lamp' });
+  await page.goto(`/${lamp.code}/edit`);
+  const description = page.getByLabel('Description', { exact: true });
+  await description.fill('Reading light');
+  await button('Factory login').click();
+  const host = page.getByLabel('Host name (DNS name)');
+  await host.fill('light.example');
+  const photo = await photoOf({ width: 600, height: 400, seed: 5, placed: [], conditions: CLEAR });
+  await page.locator('.label-photos input[type=file]').setInputFiles(photo);
+  await page.getByLabel('Keep this photo').waitFor();
+  await reloadFromMore();
+  const text = await page.getByRole('dialog').innerText();
+  expect(text).toMatch(/factory login changes/);
+  expect(text).toMatch(/photo in Edit/);
+  expect(text).not.toMatch(/description/i);
+  await Promise.all([page.waitForEvent('load'), button('Reload anyway').click()]);
+  expect(await description.inputValue()).toBe('Reading light');
+  await button('Factory login').click();
+  expect(await host.inputValue()).toBe('');
+  expect(await page.getByLabel('Keep this photo').count()).toBe(0);
+});
+
+it('offers reload during a save and reuses the same key after a lost answer', async () => {
+  await page.goto('/new');
+  await page.getByLabel('Name', { exact: true }).fill('Reading lamp');
+  const arrived = Promise.withResolvers<void>();
+  await page.route('**/api/things', async (route) => {
+    await route.fetch();
+    arrived.resolve();
+  }, { times: 1 });
+  await button('Add').click();
+  await arrived.promise;
+  await reloadFromMore();
+  await page.getByText('If you reload now, your save may not arrive.').waitFor();
+  await Promise.all([page.waitForEvent('load'), button('Reload anyway').click()]);
+  await page.getByText(/Try Add again/).waitFor();
+  await button('Add').click();
+  await page.waitForURL('**/itm-*');
+  expect(await app.running.search('Reading lamp')).toHaveLength(1);
+});
+
+it('keeps a count and warns only about the unsent entry on the count queue', async () => {
+  const bin = await app.running.add({ name: 'Blue box', type: 'bin' });
+  await app.running.add({ name: 'Torch', parent: bin.id });
+  await page.goto('/count');
+  const field = page.getByLabel('Code or name of another bin');
+  await field.fill('Other bin');
+  await rollOut();
+  await update();
+  await page.getByText(/your entry in “Code or name of another bin”/i).waitFor();
+  await button('Keep working').click();
+  await field.fill('');
+  await update();
+  await button('Later').click();
+  await page.goto(`/count/${bin.code}`);
+  const tick = page.getByRole('checkbox', { name: /Torch/ });
+  await tick.check();
+  await update();
+  await Promise.all([page.waitForEvent('load'), button('Reload').click()]);
+  expect(await tick.isChecked()).toBe(true);
+});
+
+it('keeps the order fields and warns only about its receipt file', async () => {
+  await page.goto('/orders/new');
+  const seller = page.getByLabel('Seller', { exact: true });
+  await seller.fill('Sample shop');
+  await page.locator('.label-photos input[type=file]:enabled').setInputFiles({
+    name: 'sample.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invented'),
+  });
+  await page.getByText(/sample.pdf is kept/).waitFor();
+  await reloadFromMore();
+  await page.getByText('The receipt file would be lost.').waitFor();
+  await Promise.all([page.waitForEvent('load'), button('Reload anyway').click()]);
+  expect(await seller.inputValue()).toBe('Sample shop');
+  expect(await page.getByText(/sample.pdf is kept/).count()).toBe(0);
+});
+
+it('warns about unfinished loan details, not the gathered entries on a pick list', async () => {
+  const bag = await app.running.add({ name: 'Bag', type: 'bin' });
+  const item = { id: bag.id, quantity: 1 };
+  await app.running.send('POST', '/api/picks', { target: { name: 'Kit' }, items: [item] });
+  await app.running.send('POST', '/api/picks/1', { kind: 'mark', revision: 1, ...item });
+  await page.goto('/picks/1');
+  await button('Finish (1)').click();
+  await button('Lend to a friend').click();
+  await page.getByLabel('Lend to', { exact: true }).fill('Alice');
+  await reloadFromMore();
+  await page.getByText('The loan details you entered would be lost.').waitFor();
+  await Promise.all([page.waitForEvent('load'), button('Reload anyway').click()]);
+  await button('Finish (1)').waitFor();
+});
+
+it('offers updates in Admin land without opening the household change feed', async () => {
+  const sockets: string[] = [];
+  page.on('websocket', (socket) => sockets.push(socket.url()));
+  await page.goto('/admin-land');
+  await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
+  vi.stubEnv('COMMIT', 'another-build');
+  app.update(site);
+  await page.evaluate('dispatchEvent(new Event("online"))');
+  await button('Update binventory').click();
+  await Promise.all([page.waitForEvent('load'), button('Reload').click()]);
+  expect(new URL(page.url()).pathname).toBe('/admin-land');
+  expect(sockets).toEqual([]);
 });
 
 it('lines up the tabs, their rule and More with the page beside a status strip', async () => {

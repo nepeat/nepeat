@@ -9,7 +9,7 @@ import { activityOf } from '../shared/activity.js';
 import { filterOf, isListOnly, markedAt, viewOf } from '../shared/addresses.js';
 import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
-import { UpdateDialog } from './app-controls.js';
+import { Reloads } from './app-controls.js';
 import { joinCopiedTags } from './copied.js';
 import { HintOutbox, HintPage, HintScanner, HintStatus } from './hint-pass.js';
 import { MovedNotice } from './moved.js';
@@ -131,11 +131,8 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
 
 function App() {
   const [connection, setConnection] = useState<Connection>('online');
-  const [version, setVersion] = useState<'current' | 'available' | 'asking'>('current');
-  const update = version === 'current' ? undefined : () => setVersion('asking');
-  useEffect(() => watchReturns((available) => {
-    setVersion((shown) => available ? (shown === 'current' ? 'available' : shown) : 'current');
-  }, setConnection), []);
+  const [update, setUpdate] = useState(false);
+  useEffect(() => watchReturns(setUpdate, setConnection), []);
   const url = useUrl();
   const layout = useLayout();
   const isWide = layout === 'wide';
@@ -158,7 +155,6 @@ function App() {
             : 'Offline · Stay here. Save when back online.'}
         </div>
       )}
-      {version === 'asking' && <UpdateDialog onClose={() => setVersion('available')} />}
       <PrintCorner key="corner" path={url.pathname}>
         <MovedNotice />
         <HintStatus path={url.pathname} />
@@ -169,12 +165,12 @@ function App() {
 
 const root = document.getElementById('app')!;
 if (document.documentElement.dataset['service']) {
-  render(<ServicePage />, root);
+  render(<Reloads><ServicePage /></Reloads>, root);
 } else if (location.pathname === '/connect') {
   render(<ConnectPage />, root);
 } else {
   resumePrinting();
   resumePicks();
   joinCopiedTags();
-  render(<App />, root);
+  render(<Reloads><App /></Reloads>, root);
 }

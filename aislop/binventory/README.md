@@ -518,11 +518,12 @@ started it: the app does not inherit the browser's local work. On iPhone the pho
 opens a label in the browser; use **Scan** to stay in binventory. **Back** follows the pages
 visited within the app, or goes home from a link opened directly.
 
-On a new build, **Update** appears above **More**, or beside the search on a computer.
-Choose **Update binventory** and then **Reload** when ready. Finish a form or delivery
-first, then update from **Find** or **Home**. Unsent stock changes, photos left in
-**Add**, and photos and labels that are still being sent also wait. An update never
-reloads a page on its own.
+When a new build is available, **Update** appears above **More**, or beside search
+on a computer. Choose **Update binventory** on any page, including Admin land.
+In the installed app, **Reload** is in the same spot even without an update.
+The app never reloads itself to update. If work would be lost or a save might not
+arrive, choose **Keep working** or **Reload anyway**. Check what arrived before
+starting a new save. Retry the same form rather than starting over.
 
 ## On a folding phone and other sizes
 
@@ -538,9 +539,15 @@ Only the space decides, never the device. The widths are for the usual text size
 
 The last tab, **More**, opens a menu with every page that has no tab of its own.
 **Count** is a tab where seven fit, and in the menu elsewhere. **Add** starts in the
-place that is open. A form for something new that was left without saving is still
-filled in on the next visit, until the page is loaded again. The app's own **Reload**
-button keeps what is typed in it, but not its photos.
+place that is open. Return to **Add** to continue an unfinished item, including
+its photos, until the page reloads.
+
+The app’s own **Reload** keeps the fields in Add, Edit, order and single-line
+receiving forms in this tab, for this account and household. It does not keep
+their photos, receipt files or factory login changes. Count ticks, pick list
+marks and the receiving queue (including its photos) stay on this device.
+An unsubmitted serial number or quantity in the receiving queue does not.
+A browser refresh is not the app’s **Reload** and can clear form fields.
 
 Lists and the tree of places always stand in one column, so that they read from top to
 bottom. Where a line has no room for a whole name, its end is cut off and its tag stays.

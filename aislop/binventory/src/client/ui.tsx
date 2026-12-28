@@ -10,7 +10,7 @@ import { isGone, isPart, type HistoryEvent, type PathNode, type Reference, type 
 import { AddToPicks, canAddToPicks } from './add-to-picks.js';
 import { DateBadge, DateHint, dateHint, dateWarning } from './date-hint.js';
 import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, labelNumbers, numbersForSearch, STATE_NAMES, type LabelNumber } from './format.js';
-import { reloadPage } from './hooks.js';
+import { RequestReload, useReloadLoss } from './reload.js';
 import { Icon, ThingIcon } from './icons.js';
 import { needsReload } from './parts.js';
 import { TakeOrStow } from './take-or-stow.js';
@@ -443,11 +443,10 @@ export const Notice = ({ tone, children }: { tone: 'good' | 'warn' | 'bad'; chil
   </div>
 );
 
-export const ReloadButton = () => (
-  <button type="button" onClick={reloadPage}>
-    Reload
-  </button>
-);
+export function ReloadButton() {
+  const reload = useContext(RequestReload);
+  return <button type="button" onClick={() => reload(false)}>Reload</button>;
+}
 
 export function Problem({ text, reveal = false }: { text: string | undefined; reveal?: boolean }) {
   const message = useRef<HTMLParagraphElement>(null);
@@ -714,6 +713,7 @@ export function CodeEntry({ label, button = 'Find', onCode }: CodeEntryProps) {
   const picker = useContext(PickerEntry);
   const [own, setOwn] = useState('');
   const text = picker ? picker.text : own;
+  useReloadLoss(!!own && (button === 'Receive' ? 'the serial number or bin code you typed' : 'the code you typed'));
   return (
     <form
       class="entry"

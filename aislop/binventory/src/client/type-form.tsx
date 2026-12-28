@@ -44,6 +44,7 @@ export function TypeForm({ initial, submit, onSave, onUse, action, note, childre
   const { busy, error, run } = useAction();
   const { products, problem } = useKnownTypes(!!onUse);
   const label = useLabelPhotos({
+    form: 'the type form',
     lookup: <Lookup draft={draft} onApply={(change: Partial<NewProduct>) => setDraft((before) => ({ ...before, ...change }))} onUse={onUse} action={action} />,
     fields: onUse ? ['product', ...FIELDS] : FIELDS,
     contentOf: (field) => {
