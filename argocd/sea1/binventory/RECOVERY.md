@@ -7,12 +7,13 @@ They do not need a working source database or bucket. If rebuilding, keep the ap
 WAL deployment and schedules stopped until cutover, and preserve the original archive.
 Do not regenerate the crypt password. The destination key alone cannot decrypt it.
 
-## Database: latest or a minute in UTC
+## Database: latest, a UTC time or a pre-migration restore point
 
 ```sh
 k() { kubectl -n nepeat-binventory "$@"; }
 ./open-recovery db                    # latest complete base + available WAL
 # Or instead: ./open-recovery db 20261228T120000Z
+# Or use the exact ./open-recovery db <snapshot> command printed by ship.
 k wait pod/recover-db --for=condition=Ready --timeout=15m
 k logs recover-db -c fetch
 k logs recover-db -c postgres | grep -E 'recovery stopping|redo done|archive recovery complete'
@@ -20,14 +21,31 @@ k exec recover-db -- psql -h /work -U postgres -d binventory -c '\dt'
 k exec recover-db -- psql -h /work -U postgres -d binventory -c 'select pg_last_wal_replay_lsn(),pg_last_xact_replay_timestamp()'
 ```
 
-Use a target after a completed base and before a later archived commit. The helper
-chooses the newest completed base no later than the target, verifies both its digest
-and PostgreSQL manifest, fetches WAL and history, and starts a **new** PostgreSQL
-cluster with a Unix socket only. It never joins replication. Check the recovery stop
+For a time, choose one after a completed base and before a later archived commit.
+The helper selects the newest completed base no later than that time. For a migration,
+use the full snapshot name from the private ship log, not its timestamp or `latest`.
+That pins the successful Job pod's base and stops on its timeline at the named
+restore point (the Job name), even if no later transaction committed. Confirm that
+exact name in the PostgreSQL recovery log. Changes after the point are not included.
+
+The helper verifies the base digest and PostgreSQL manifest, fetches WAL and
+history, and starts a **new** PostgreSQL cluster with a Unix socket only.
+It never joins replication. Check the recovery stop
 in the log, replay position, tables, counts and expected records before accepting it.
 Latest means the end of contiguous WAL: a missing segment can truncate replay.
 If recovery fails or stops early, inspect both logs and use another base or target.
 The pod has a two-hour deadline. Delete it before repeating the command.
+
+Run `node aislop/binventory/dev/ship.ts preflight` from the repository root to
+exercise the same gate without a rollout. It requires a ready, streaming WAL receiver
+with an archive timestamp at most ten minutes old and a successful new Job from
+`binventory-base`. It checks the remote completion marker against the downloaded
+base **in the archive pod**, creates a named restore point and switches WAL on
+the primary. It waits for the archive to acknowledge that segment, downloads and
+checks each compressed segment from the base start through the point and checks
+for the marker in the final segment. It rejects timeline changes and ranges over
+64 segments (1 GiB at 16 MiB each). A failed check stops the rollout. This checks
+archive coverage, not a full replay; continue to rehearse isolated restores.
 
 ## Switch file storage
 

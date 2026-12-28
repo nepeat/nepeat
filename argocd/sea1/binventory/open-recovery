@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 target=${2:-latest}
-[[ $target == latest || $target =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || exit 2
+[[ $target == latest || $target =~ ^[0-9]{8}T[0-9]{6}Z$ ||
+   ( ${1:-} == db && $target =~ ^[0-9]{8}T[0-9]{6}Z-binventory-ship-[0-9a-f]{32}-[a-z0-9]{5}$ ) ]] || exit 2
 case ${1:-} in
     db) job=binventory-base ;;
     files) job=binventory-files ;;
-    *) echo "Usage: $0 db|files [latest|YYYYMMDDTHHMMSSZ]" >&2; exit 2 ;;
+    *) echo "Usage: $0 db|files [latest|YYYYMMDDTHHMMSSZ] or $0 db SHIP_SNAPSHOT" >&2; exit 2 ;;
 esac
 k=(kubectl -n nepeat-binventory)
 "${k[@]}" get cronjob "$job" -o json |

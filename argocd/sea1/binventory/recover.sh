@@ -19,7 +19,10 @@ case "$1" in
         ;;
     fetch)
         export PATH=/work:$PATH
-        snapshot db
+        case "$TARGET" in
+            *-binventory-ship-*) printf '%s\n' "$TARGET" > snapshot; cat snapshot ;;
+            *) snapshot db ;;
+        esac
         base="archive:db/$(cat snapshot)"
         rclone copyto "$base/base.tar.gz" base.tar.gz
         rclone cat "$base/complete" > complete
@@ -45,10 +48,17 @@ case "$1" in
             "max_worker_processes = 32" "max_replication_slots = 32" \
             "recovery_target_action = 'promote'" \
             "restore_command = 'if test -f /work/wal/%f.gz; then gzip -dc /work/wal/%f.gz > %p; else test -f /work/wal/%f && cp /work/wal/%f %p; fi'" > postgresql.conf
-        if [ "$TARGET" != latest ]; then
-            instant=$(printf '%s' "$TARGET" | sed -E 's/(....)(..)(..)T(..)(..)(..)Z/\1-\2-\3 \4:\5:\6+00/')
-            printf "recovery_target_time = '%s'\n" "$instant" >> postgresql.conf
-        fi
+        case "$TARGET" in
+            latest) ;;
+            *-binventory-ship-*)
+                pod=${TARGET#*-}
+                printf "recovery_target_name = '%s'\nrecovery_target_timeline = 'current'\n" "${pod%-*}" >> postgresql.conf
+                ;;
+            *)
+                instant=$(printf '%s' "$TARGET" | sed -E 's/(....)(..)(..)T(..)(..)(..)Z/\1-\2-\3 \4:\5:\6+00/')
+                printf "recovery_target_time = '%s'\n" "$instant" >> postgresql.conf
+                ;;
+        esac
         exec postgres -D /work/data
         ;;
     *) exit 2 ;;

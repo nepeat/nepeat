@@ -51,25 +51,24 @@ Publishing an image does not deploy it. The `binventory` workflow pushes
 prints the digest. Put both in `newTag` in `kustomization.yaml` and merge that.
 
 The new pod has to be ready before the old one stops, so the app stays online. If
-the new build adds a file to `migrations/postgres/`, make a backup first:
+the new build adds a file to `migrations/postgres/`, **before merging the pin** run:
 
 ```sh
-kubectl -n nepeat-binventory exec service/binventory-db-rw -c postgres -- \
-  pg_dump --format=custom binventory > binventory.dump
+node aislop/binventory/dev/ship.ts preflight
 ```
+
+This starts a fresh `binventory-base` Job, verifies the off-site base and continuous
+WAL through a named PostgreSQL restore point, and prints the exact recovery command.
+Keep that command privately. Do not proceed on failure. `ship release` runs this gate
+automatically; neither path downloads the database to the workstation.
 
 ## Roll back
 
-`node aislop/binventory/dev/ship.ts rollback sha-<commit>`, or revert the change to `newTag`. An older build refuses to start on a database that
-a newer one has migrated. In that case, also restore the backup. This deletes
-everything that was saved after it:
-
-```sh
-kubectl -n nepeat-binventory exec service/binventory-db-rw -c postgres -- \
-  psql binventory -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public AUTHORIZATION binventory'
-kubectl -n nepeat-binventory exec -i service/binventory-db-rw -c postgres -- \
-  pg_restore --no-owner --role=binventory --dbname=binventory < binventory.dump
-```
+`node aislop/binventory/dev/ship.ts rollback sha-<commit>`, or revert the change to `newTag`.
+An older build refuses to start on a database that a newer one has migrated. In that
+case, stop and follow [Recovery](RECOVERY.md) with the pre-migration command from the
+ship log. Restore into isolation first; do not overwrite the primary. A cutover loses
+writes after the restore point unless they are separately reconciled.
 
 Deleting this folder removes the app but keeps the volume, the bucket and the
 database. Adding the folder again picks them up.
