@@ -6,7 +6,6 @@ import { WebSocket } from 'ws';
 import { z } from 'zod';
 import { nameInput, splitInput } from '../shared/inputs.js';
 import { MAX_NAME } from '../shared/names.js';
-import { drawLabel } from '../shared/picture.js';
 import { printerAddress, SMALL_LENGTH, STICKER_CODE } from '../shared/printers.js';
 import {
   answerInput,
@@ -18,7 +17,7 @@ import {
 } from '../shared/printing.js';
 import { listLimit, readBody, type Actor, type AppEnv } from './context.js';
 import { inHousehold, requireHousehold } from './households.js';
-import { drawingFont, labelCanvas, withLabelFont } from './label-canvas.js';
+import { drawingFont, labelPicture } from './label-canvas.js';
 import {
   answerJobs,
   goodbye,
@@ -154,8 +153,7 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
   app.get('/pairs', async (c) => c.json(await labelPairs(db)));
   app.post('/fold', async (c) => {
     const label = await readBody(c, smallInput);
-    const canvas = labelCanvas();
-    withLabelFont(await drawingFont(files), () => drawLabel(canvas, { ...label, assetTag: '' }, publicUrl, SMALL_LENGTH));
+    const canvas = await labelPicture(await drawingFont(files), { ...label, assetTag: '' }, publicUrl, SMALL_LENGTH);
     return c.json({ png: canvas.toBuffer('image/png').toString('base64') });
   });
   app.get('/socket', upgradeWebSocket((c) => serveComputer(requireHousehold(), (c.get('session') as AppEnv['Variables']['session']).id)));

@@ -85,12 +85,26 @@ const join = (...parts: Uint8Array[]) => {
   return joined;
 };
 
+/** The tape is a little wider than the picture. Black that reaches the side of the picture goes on to the edge of the tape. */
+function barsBeside(picture: Uint8Array, rowBytes: number) {
+  const bars: string[] = [];
+  for (const [x, byte, bit] of [[0, 0, 0x80], [PICTURE_X + PICTURE_WIDTH, rowBytes - 1, 1]] as const) {
+    let from = 0;
+    for (let at = byte, row = 0; at < picture.length + rowBytes; at += rowBytes, row++) {
+      if (at < picture.length && !(picture[at]! & bit)) continue;
+      if (row > from) bars.push(`BAR ${x},${from},${PICTURE_X},${row - from}`);
+      from = row + 1;
+    }
+  }
+  return bars;
+}
+
 /** One label for a TSPL2 printer with 203 dpi, printed as a picture and cut off. */
 export function labelCommands(length: number, picture: Uint8Array): Uint8Array {
   const rowBytes = PICTURE_WIDTH / 8;
   if (picture.length !== pictureBytes(length)) throw new Error('The picture does not have the size of the label');
   const bitmap = `BITMAP ${PICTURE_X},0,${rowBytes},${picture.length / rowBytes},0,`;
-  return join(lines(...setUp(length)), new TextEncoder().encode(bitmap), picture, lines('', 'PRINT 1,1'));
+  return join(lines(...setUp(length), ...barsBeside(picture, rowBytes)), new TextEncoder().encode(bitmap), picture, lines('', 'PRINT 1,1'));
 }
 
 /** A short label without a picture, to see whether the printer prints at all. */
