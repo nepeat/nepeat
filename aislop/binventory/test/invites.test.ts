@@ -14,7 +14,7 @@ let running: TestApp;
 let site: ReturnType<TestApp['open']>;
 const root = '/api/household';
 const lookupKey = inviteKey(MAIN.clientSecret, 'lookup');
-const entries = () => running.get<InvalidCodes>(`/api/admin-land/invalid-codes`);
+const entries = () => running.get<InvalidCodes>(`/api/admin/invalid-codes`);
 const people = () => running.get<Household>(root);
 const create = async () => (await (await running.send('POST', `${root}/invites`)).json()) as NewInvite;
 const cancel = (id: number) => running.send('DELETE', `${root}/invites/${id}`);
@@ -177,10 +177,10 @@ it('keeps invites to start a household out of the household list', async () => {
   if (running.db.kind !== 'postgres') return;
   const own = await create();
   const enabled = running.open({ allowNewHouseholds: true });
-  const start = await (await running.request('/api/admin-land/invites', { method: 'POST' }, enabled)).json() as NewInvite;
+  const start = await (await running.request('/api/admin/invites', { method: 'POST' }, enabled)).json() as NewInvite;
   expect(await running.db.first('SELECT sealed_code, household_id FROM invites WHERE id = ?', start.id))
     .toEqual({ sealed_code: expect.any(String), household_id: null });
-  expect(await running.get('/api/admin-land/invites')).toMatchObject({ invites: [start], total: 1 });
+  expect(await running.get('/api/admin/invites')).toMatchObject({ invites: [start], total: 1 });
   expect(await running.get(`${root}/invites`)).toMatchObject({ rows: [own], total: 1 });
 });
 
@@ -211,7 +211,7 @@ it('lets only one verified newcomer in; removal revokes every login and keeps Hi
   expect((await people()).invites).toEqual([]);
   expect((await cancel(id)).status).toBe(409);
   expect((await running.send('DELETE', `${root}/people/${admin!.id}`)).status).toBe(409);
-  expect((await winner.call('GET', '/api/admin-land/invalid-codes')).status).toBe(404);
+  expect((await winner.call('GET', '/api/admin/invalid-codes')).status).toBe(404);
   for (const [method, path] of [
     ['GET', root], ['POST', `${root}/invites`],
     ['DELETE', `${root}/invites/${id}`], ['DELETE', `${root}/people/${admin!.id}`],
@@ -303,7 +303,7 @@ it('keys the hashes of invites that an earlier version stored, whose codes keep 
   expect(await running.get(`${root}/invites`)).toMatchObject({ rows: [{ code: null, status: 'open' }, { code: joins.code, link: link(joins.code), status: 'open' }] });
   for (const { code } of [joins, older]) expect(await (await attempt(code)).text()).toContain('demo invited you');
   if (SERVER) {
-    expect(await running.get('/api/admin-land/invites')).toMatchObject({ invites: [{ code: starts.code, link: link(starts.code), status: 'open' }] });
+    expect(await running.get('/api/admin/invites')).toMatchObject({ invites: [{ code: starts.code, link: link(starts.code), status: 'open' }] });
     expect(await (await attempt(starts.code)).text()).toContain('Invites for new households are off.');
   }
   expect((await guest.finish()).status).toBe(302);
@@ -418,7 +418,7 @@ it('reuses only the last slot when full and paginates tied timestamps without a 
   await expect.poll(async () => (await entries()).codes.find((c) => c.code === 'new')?.attempts).toBe(2);
   const page = await entries();
   expect(page.codes).toHaveLength(25);
-  const next = await running.get<InvalidCodes>(`/api/admin-land/invalid-codes?before=${page.next}`);
+  const next = await running.get<InvalidCodes>(`/api/admin/invalid-codes?before=${page.next}`);
   const all = [...page.codes, ...next.codes];
   expect(new Set(all.map((entry) => entry.id)).size).toBe(27);
   expect(all.find((entry) => entry.id === 1)).toMatchObject({ code: 'Try1', attempts: 2 });

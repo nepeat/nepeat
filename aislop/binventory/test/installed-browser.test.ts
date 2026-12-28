@@ -347,17 +347,17 @@ it('keeps the print queue and retries an interrupted batch without printing twic
   expect((await readJobs(app.running)).map(({ thing }) => thing.code)).toEqual([bag.code, box.code]);
 });
 
-it('offers updates in Admin land without opening the household change feed', async () => {
+it('offers updates in Admin without opening the household change feed', async () => {
   const sockets: string[] = [];
   page.on('websocket', (socket) => sockets.push(socket.url()));
-  await page.goto('/admin-land');
+  await page.goto('/admin');
   await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
   vi.stubEnv('COMMIT', 'another-build');
   app.update(site);
   await page.evaluate('dispatchEvent(new Event("online"))');
   await button('Update binventory').click();
   await Promise.all([page.waitForEvent('load'), button('Reload').click()]);
-  expect(new URL(page.url()).pathname).toBe('/admin-land');
+  expect(new URL(page.url()).pathname).toBe('/admin');
   expect(sockets).toEqual([]);
 });
 

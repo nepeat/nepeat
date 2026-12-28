@@ -21,7 +21,7 @@ import type {
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { today, type LotChange } from '../shared/lots.js';
-import type { AdminLand, HouseholdAction, ManagedPerson, StartInvites } from '../shared/operator.js';
+import type { AdminOverview, HouseholdAction, ManagedPerson, StartInvites } from '../shared/operator.js';
 import type { HouseholdChange } from '../shared/households.js';
 import { accountId, householdId } from './account-storage.js';
 import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
@@ -179,7 +179,7 @@ const upload = (path: string, file: Blob) =>
 const service = () => document.documentElement.dataset['service']!;
 
 export const api = {
-  service: () => get<AdminLand>(service()),
+  service: () => get<AdminOverview>(service()),
   serviceBuild: () => get<string>(`${service()}/build`),
   servicePeople: () => get<ManagedPerson[]>(`${service()}/people`),
   startInvites: (limit: number) => get<StartInvites>(`${service()}/invites?limit=${limit}`),

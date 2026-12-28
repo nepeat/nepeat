@@ -106,7 +106,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
 
   it('accounts for every route, including the method-independent MCP endpoint', () => {
     const middleware = new Set(['/*', '/mcp/*', '/auth/*', '/api/daemon/*', '/api/print/socket', '/api/changes',
-      '/oauth/*', '/api/*', '/api/print/zebra/*', '/api/print/*', '/api/household/*', '/api/admin-land/*']);
+      '/oauth/*', '/api/*', '/api/print/zebra/*', '/api/print/*', '/api/household/*', '/api/admin/*']);
     const routes = site.routes.filter(({ method, path }) => method !== 'ALL' || !middleware.has(path));
     const covered = [...calls(ours, theirs).map(({ route }) => route), ...OPEN, ...APART];
     expect([...new Set(covered)].sort()).toEqual([...new Set(routes.map(({ method, path }) => `${method} ${path}`))].sort());
@@ -229,7 +229,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
   });
 
   it('allows only operators, never household owners, to see the service or change another home', async () => {
-    const root = '/api/admin-land';
+    const root = '/api/admin';
     const path = root + '/invalid-codes';
     const code = 'Try3Again';
     const previous = await app.get<{ recentMistypes: number }>(root);
@@ -259,12 +259,12 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
         expect(await response.json()).toEqual({ error: 'Not found' });
       }
       const account = await ask(site, theirs.cookie, 'GET', '/api/account');
-      expect(await account.text()).not.toContain('/admin-land');
+      expect(await account.text()).not.toContain('/admin');
       const page = (url: string) => ask(site, theirs.cookie, 'GET', url, undefined, { headers: { accept: 'text/html' } });
       const missing = await page('/nothing-here');
       const body = await missing.text();
       for (const suffix of ['', '/households', '/people', '/invite-codes']) {
-        const response = await page('/admin-land' + suffix);
+        const response = await page('/admin' + suffix);
         expect(response.status).toBe(missing.status);
         expect(await response.text()).toBe(body);
       }
@@ -336,7 +336,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       };
       await check(theirs, false);
       await check(ours, true);
-      expect((await app.send('PUT', `/api/admin-land/homes/${theirs.household}/premium`, { premium: true })).status).toBe(204);
+      expect((await app.send('PUT', `/api/admin/homes/${theirs.household}/premium`, { premium: true })).status).toBe(204);
       await check(theirs, true);
       await app.db.run('DELETE FROM members WHERE household_id = ? AND user_id = ?', theirs.household, ours.userId);
       await check(theirs, true);
@@ -366,7 +366,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     expect((await ask(site, cookie, 'GET', `/api/things/${theirs.bin}`)).status).toBe(200);
     for (const code of ['BIN-001', 'b1', old.id]) expect((await page(cookie, code)).location).toBe(`/${old.code}`);
     expect((await page(cookie, ours.binCode.toUpperCase())).location).toBe(`/${ours.binCode}`);
-    expect((await ask(site, cookie, 'GET', '/api/admin-land/invalid-codes', undefined, { headers: household(ours) })).status).toBe(404);
+    expect((await ask(site, cookie, 'GET', '/api/admin/invalid-codes', undefined, { headers: household(ours) })).status).toBe(404);
     for (const home of [ours, theirs]) {
       const response = await ask(site, cookie, 'GET', `/api/things/${home.bin}`, undefined, { headers: household(home) });
       expect(await response.json()).toMatchObject({ thing: { id: home.bin } });
