@@ -55,7 +55,7 @@ export interface Tools {
   queue: () => Promise<() => void>;
   /** Makes one commit that writes a file on top of another commit, and pushes it as a branch. */
   commit: (base: string, path: string, text: string, message: string, branch: string) => Promise<string>;
-  /** Saves the live database, and gives the number of entries in the dump. */
+  /** Saves the live database, reads the dump back, and gives the number of tables in it. */
   dump: (name: string) => Promise<number>;
 }
 
@@ -300,7 +300,7 @@ export function createShip(tools: Tools, options: Options = {}) {
       say(`would pin ${tag}@${digest.slice(0, 19)}…${fresh.length ? `, with ${fresh.join(', ')} after a dump` : ''}`);
       return;
     }
-    if (fresh.length) say(`dump with ${await tools.dump(tag)} entries saved before ${fresh.join(', ')}`);
+    if (fresh.length) say(`dump with all ${await tools.dump(tag)} tables saved before ${fresh.join(', ')}`);
 
     const base = await master();
     const text = await pinOn(base);
@@ -461,13 +461,13 @@ export function createShip(tools: Tools, options: Options = {}) {
 const STATE = join(process.env['XDG_STATE_HOME'] || join(homedir(), '.local/state'), 'binventory-ship');
 const HTTPS = ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential'];
 
-function realTools(): { tools: Tools; close: () => void } {
+export function realTools(): { tools: Tools; close: () => void } {
   const root = resolve(import.meta.dirname, '../../..');
   const own = mkdtempSync(join(tmpdir(), 'binventory-ship-'));
   const env: NodeJS.ProcessEnv = { ...process.env, GH_PROMPT_DISABLED: '1' };
   const once = (program: string, args: string[], input?: string, cwd = root) =>
     new Promise<string>((done, fail) => {
-      const child = execFile(program, args, { cwd, env, maxBuffer: 1 << 28 }, (error, stdout, stderr) => (error ? fail(new Error(stderr || error.message)) : done(stdout)));
+      const child = execFile(program, args, { cwd, env, maxBuffer: 1 << 28, timeout: 180_000 }, (error, stdout, stderr) => (error ? fail(new Error(stderr || error.message)) : done(stdout)));
       // A program that ends without reading its input is no reason to stop.
       child.stdin?.on('error', () => {}).end(input ?? '');
     });
@@ -541,24 +541,26 @@ function realTools(): { tools: Tools; close: () => void } {
       const folder = process.env['BINVENTORY_DUMPS'] || join(STATE, 'dumps');
       mkdirSync(folder, { recursive: true, mode: 0o700 });
       const file = join(folder, `before-${name}-${new Date().toISOString().slice(0, 16).replace(/\D/g, '')}.dump`);
-      const out = openSync(file, 'wx', 0o600);
       const exec = ['-n', 'nepeat-binventory', 'exec', '-i', 'service/binventory-db-rw', '-c', 'postgres', '--'];
-      await new Promise<void>((done, fail) => {
-        const child = spawn('kubectl', [...exec, 'pg_dump', '--format=custom', 'binventory'], { env, stdio: ['ignore', out, 'inherit'] });
-        child.once('error', fail);
-        child.once('exit', (code) => (code ? fail(new Stop('The dump failed, so nothing was changed')) : done()));
-      }).finally(() => closeSync(out));
-      const entries = await new Promise<number>((done, fail) => {
-        const from = openSync(file, 'r');
-        const child = spawn('kubectl', [...exec, 'pg_restore', '--list'], { env, stdio: [from, 'pipe', 'inherit'] });
-        let text = '';
-        child.stdout!.on('data', (part: Buffer) => (text += part.toString()));
-        child.once('error', fail);
-        child.once('close', (code) => (closeSync(from), code ? fail(new Stop('The dump cannot be read, so nothing was changed')) : done(text.split('\n').filter((line) => /^\d+;/.test(line)).length)));
-      });
-      if (entries < 10) throw new Stop('The dump is empty, so nothing was changed');
+      /** Runs a program in the database pod between files, and gives up on one that hangs. */
+      const inPod = (command: string[], from: number | 'ignore', to: number | 'pipe') =>
+        new Promise<string>((done, fail) => {
+          const child = spawn('kubectl', [...exec, ...command], { env, stdio: [from, to, 'inherit'], timeout: 180_000 });
+          let text = '';
+          child.stdout?.on('data', (part: Buffer) => (text += part.toString()));
+          child.once('error', fail);
+          child.once('close', (code) => (code === 0 ? done(text) : fail(new Stop(`${command[0]} failed or hung, so nothing was changed`))));
+        });
+      const out = openSync(file, 'wx', 0o600);
+      await inPod(['pg_dump', '--format=custom', 'binventory'], 'ignore', out).finally(() => closeSync(out));
+      // It reads the whole dump. One that stops early, such as --list, leaves kubectl waiting for good.
+      const from = openSync(file, 'r');
+      const read = await inPod(['bash', '-c', 'set -o pipefail; pg_restore --file=- | grep -c "^CREATE TABLE"'], from, 'pipe').finally(() => closeSync(from));
+      const live = await run('kubectl', [...exec.filter((arg) => arg !== '-i'), 'psql', 'binventory', '-qAt', '-c', "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'"]);
+      const tables = Number(read);
+      if (!tables || tables !== Number(live)) throw new Stop(`The dump has ${tables} tables and the database ${Number(live)}, so nothing was changed`);
       tools.say(`dump: ${file} (${Math.round(statSync(file).size / 1024)} KiB)`);
-      return entries;
+      return tables;
     },
   };
   return { tools, close: () => rmSync(own, { recursive: true, force: true }) };

@@ -264,6 +264,16 @@ describe('a migration', () => {
     expect(live()).toBe(tag('c'));
   });
 
+  it('does not go live when its dump cannot be read', async () => {
+    const { ship, tools, did, land, live, waiting } = world();
+    land('b', 'tables for later', ['0002_later.sql']);
+    tools.dump = () => Promise.reject(new Stop('The dump has 3 tables and the database 46, so nothing was changed'));
+    expect(await stopOf(ship().release())).toMatchObject({ code: 1 });
+    expect(did).toEqual([]);
+    expect(live()).toBe(tag('a'));
+    expect(waiting()).toBe(0);
+  });
+
   it('cannot be undone with an older image', async () => {
     const { ship, did, land } = world();
     land('b', 'tables for later', ['0002_later.sql']);
