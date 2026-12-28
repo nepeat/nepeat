@@ -117,4 +117,11 @@ it('shows the whole name of the printer on the closed phone once there are two',
     return room - pen.measureText(select.selectedOptions[0].text).width;
   })()`);
   expect(spare).toBeGreaterThanOrEqual(0);
+  const face = page.locator('.printer-value > span');
+  expect(await face.innerText()).toBe('SignMaker · WebUSB');
+  expect(await face.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await printer.selectOption('2');
+  expect(await face.innerText()).toBe('SignMaker · Shed');
+  expect(await face.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  expect(await printer.locator('option:checked').innerText()).toBe('SignMaker · Shed · offline');
 });

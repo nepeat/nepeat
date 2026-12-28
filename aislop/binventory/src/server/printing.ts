@@ -3,6 +3,7 @@ import { BROWSER_PRINTER, pictureBytes, STICKER_CODE, type PrinterTarget } from 
 import { zebraBytes } from '../shared/zpl.js';
 import {
   FRESH_MILLISECONDS,
+  SILENT_TAB,
   type answerInput,
   type FromComputer,
   type JobForComputer,
@@ -189,12 +190,12 @@ export async function readPrinting(db: Queries, userId: number, now = Date.now()
     now,
     now - GONE_AFTER,
   );
-  const computers = await db.all<{ name: string; problem: string | null }>(
-    `SELECT c.name, c.problem, ${referenceTo('t', 'unclear')}
+  const computers = await db.all<{ name: string; problem: string | null; last_seen_at: number }>(
+    `SELECT c.name, c.problem, c.last_seen_at, ${referenceTo('t', 'unclear')}
      FROM print_computers c
      LEFT JOIN things t ON t.id = (SELECT j.thing_id FROM print_jobs j WHERE j.state = 'unclear' AND j.computer = c.id ORDER BY j.id LIMIT 1)
      WHERE c.connection IS NOT NULL AND c.last_seen_at >= ? ORDER BY c.name`,
-    now - READY_WITHIN,
+    now - GONE_AFTER,
   );
   const rows = await db.all<JobRow>(
     `WITH shown AS (
@@ -226,12 +227,14 @@ export async function readPrinting(db: Queries, userId: number, now = Date.now()
     const label = readReference(row, key);
     return label && `It waits for a decision about ${label.code}`;
   };
-  const ready = computers.map((row) => ({ name: row.name, problem: row.problem ?? decisionAbout(row, 'unclear') }));
+  const ready = computers.filter((row) => row.last_seen_at >= now - READY_WITHIN)
+    .map((row) => ({ name: row.name, problem: row.problem ?? decisionAbout(row, 'unclear') }));
   const settings = await printerSettings(db, userId, now);
   for (const printer of settings.printers) {
     if (printer.id === BROWSER_PRINTER) {
       printer.online = ready.length > 0;
-      printer.problem = ready.some(({ problem }) => !problem) ? null : ready[0]?.problem ?? 'No computer is ready to print';
+      printer.problem = ready.some(({ problem }) => !problem) ? null
+        : ready[0]?.problem ?? (computers.length ? SILENT_TAB : 'No computer is ready to print');
     } else {
       const unclear = rows.findLast(({ state, printer_id }) => state === 'unclear' && printer_id === printer.id);
       if (unclear) printer.problem ??= decisionAbout(unclear, 'thing') ?? 'It waits for a decision about a printer sticker';

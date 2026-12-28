@@ -1461,10 +1461,6 @@ html:has(.dialog[open]) {
   align-items: center;
 }
 
-.print-state > .notice:first-child {
-  margin-top: 0.75rem;
-}
-
 .print-parts .choice label > span {
   padding-inline: 0.7rem;
 }
@@ -1536,10 +1532,6 @@ html:has(.dialog[open]) {
 
   .print-parts > .print-state {
     grid-area: 1 / 2;
-  }
-
-  .print-state > .notice:first-child {
-    margin-top: 0;
   }
 
   .print-parts > .choice {

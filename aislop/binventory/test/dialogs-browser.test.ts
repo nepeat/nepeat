@@ -165,7 +165,7 @@ describe.each(EVERYWHERE)('a %s outside, on %s', (how, _, size) => {
     const after: unknown[] = [];
     for (const close of [() => button('Close', print).click(), () => pressOutside(print, how)]) {
       await button('Print').click();
-      await print.getByText('No computer is ready to print.').waitFor();
+      await print.getByText('No computer online.').waitFor();
       await close();
       await isGone(print);
       await expect.poll(() => page.evaluate('history.state')).toBe(null);

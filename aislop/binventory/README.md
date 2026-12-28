@@ -1434,6 +1434,12 @@ Add and Receive starts on the last destination this account sent a job to.
 The preview and the available designs change with the printer. The tape
 length setting stays separate.
 
+The mark beside the selected printer is a check when it can print, a triangle
+when it needs attention or a slashed circle when it is offline. The menu names
+printers that cannot print yet. Labels sent to them wait. One working computer
+is enough for WebUSB. A battery at 20% or below appears under the choice; it
+does not stop printing.
+
 Choose **Scan or enter IP** and scan with the camera, a keyboard scanner, or
 enter a literal IPv4 address. The Zebra screen or a printed sticker can supply
 the address. A USB printer uses `prn-` followed by its number. Only the printer
@@ -1531,8 +1537,9 @@ docker exec binventory node dist/server/label-font.js remove
 
 1. On that computer, open **Print labels**, then **Printer on this computer**.
 2. Choose **Connect the printer** and pick it in Chrome's list. This prints nothing.
-3. Choose **Print what other devices send**. Every page then shows the state of
-   the printer in a corner.
+3. Choose **Print what other devices send**. A check beside the printer under
+   **This computer** shows a good connection. On other pages, a corner message
+   appears while printing or if something needs attention.
 
 **Read the settings** on that page shows what the printer has stored about its
 tape and sensors, as text to copy. It moves no tape and changes nothing. When the

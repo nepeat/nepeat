@@ -14,8 +14,9 @@ import {
   takeJobs,
   useComputer,
 } from '../printing/computer.js';
-import { Computers, Jobs, usePrinting, useSentLabels } from '../printing/jobs.js';
+import { Jobs, usePrinting, useSentLabels } from '../printing/jobs.js';
 import { Printers } from '../printing/printers.js';
+import { PrinterIcon } from '../printing/status.js';
 import type { Result } from '../printing/print.js';
 import { Field, Notice, Problem, Section, useTitle } from '../ui.js';
 
@@ -114,6 +115,7 @@ function ThisComputer() {
   const { busy, error, run } = useAction();
   const [test, setTest] = useState<Result>();
   const isPrinting = printing !== null;
+  const disconnected = settings.takesJobs && !isOnline;
 
   if (!settings.hasPrinter) {
     return (
@@ -130,21 +132,21 @@ function ThisComputer() {
   return (
     <Section title="This computer">
       <Problem text={error} />
-      {isWaitingForTab ? (
-        <Notice tone="warn">
-          Another tab of this browser has the printer. This tab takes over when that one is closed.
-        </Notice>
-      ) : (
-        <Notice tone={problem || (settings.takesJobs && !isOnline) ? 'warn' : 'good'}>
-          <p>
-            <b>{printer ?? 'No printer'}</b>
-          </p>
-          <p>{isPrinting ? `Printing ${printing}` : problem ? `${problem}.` : 'The printer is ready.'}</p>
-          {settings.takesJobs && (
-            <p>{isOnline ? 'Labels sent from other devices print here.' : 'No connection to the server. Trying again.'}</p>
-          )}
-        </Notice>
-      )}
+      <div role="status" class="computer-status">
+        {isWaitingForTab ? (
+          <p>Another tab of this browser has the printer. This tab takes over when that one is closed.</p>
+        ) : (
+          <>
+            <b>
+              <PrinterIcon state={disconnected ? 'offline' : problem || !printer ? 'attention' : 'ready'} />
+              {printer ?? 'No printer'}
+            </b>
+            {isPrinting ? <p>Printing {printing}</p> : problem && <p>{problem}.</p>}
+            {disconnected && <p>No connection to the server. Trying again.</p>}
+            {settings.takesJobs && isOnline && <span class="unseen">Connected for other devices.</span>}
+          </>
+        )}
+      </div>
 
       {problem === PAUSED && !isPrinting && (
         <>
@@ -215,8 +217,6 @@ export function PrinterPage() {
       {sent.link}
       <Problem text={error} />
       {overview && <Printers overview={overview} reload={load} />}
-      {overview && !settings.takesJobs && overview.computers.length > 0 &&
-        <Computers overview={overview} waits="WebUSB labels wait for an open computer." />}
       {canUsePrinter ? (
         <ThisComputer />
       ) : (

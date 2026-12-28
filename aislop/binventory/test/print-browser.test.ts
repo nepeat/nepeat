@@ -81,7 +81,7 @@ async function setUp(onTestFinished: (clean: () => Promise<void>) => void) {
       await page.getByRole('button', { name: 'Connect the printer' }).click();
       await page.getByText('Simulated printer').waitFor();
       await page.getByRole('button', { name: 'Print what other devices send' }).click();
-      await page.getByText('Labels sent from other devices print here.').waitFor();
+      await page.getByText('Connected for other devices.').waitFor();
       return { context, page };
     },
     openPhone: async () => {
@@ -89,7 +89,7 @@ async function setUp(onTestFinished: (clean: () => Promise<void>) => void) {
       await page.goto(`/labels?codes=${bin.code}`);
       return {
         page,
-        status: page.locator('.notice').first(),
+        status: page.locator('.printer-select [role="status"]'),
         job: page.locator('.job').first(),
         send: () => page.getByRole('button', { name: /^Send 1 label/ }).click(),
       };
@@ -414,9 +414,9 @@ describe.concurrent('a label sent from a phone', () => {
   it('prints on the computer that has the printer', async ({ onTestFinished }) => {
     const { running, pod, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
     const phone = await openPhone();
-    await phone.status.getByText('No computer is ready to print.').waitFor();
+    await phone.status.getByText('No computer online.').waitFor();
     const laptop = await openLaptop({ printsFor: 2_500 });
-    await phone.status.getByText('is ready to print.').waitFor();
+    await phone.status.locator('.printer-ready').waitFor();
     await phone.send();
     await phone.job.getByText('Printing on').waitFor();
     await phone.job.getByText('Printed', { exact: true }).waitFor();
@@ -427,10 +427,12 @@ describe.concurrent('a label sent from a phone', () => {
       codes: [{ text: `${pod.address}/${bin.code}`.toUpperCase(), ecLevel: 'H' }],
     });
     await laptop.page.goto('/');
-    await laptop.page.getByText('Label printer: ready').waitFor();
     await phone.page.getByText('75 mm, for small bins').click();
     await phone.send();
+    const corner = laptop.page.locator('.corner a[href="/printer"]');
+    await corner.filter({ hasText: 'Label printer: printing' }).waitFor();
     await untilPrinted(printed, 2);
+    await corner.waitFor({ state: 'detached' });
     expect((await readLabel(printed[1]!)).height).toBe(600);
 
     await running.send('PATCH', `/api/things/${bin.code}`, { name: 'Tarps' });
@@ -559,7 +561,7 @@ describe.concurrent('a label sent from a phone', () => {
     const phone = await openPhone();
     const laptop = await openLaptop();
     await setPrinter(laptop.page, { fault: NO_RIBBON });
-    await phone.status.getByText('There is no ribbon.').waitFor();
+    await phone.status.getByText('No ribbon. Labels will wait.').waitFor();
     await phone.send();
     await settle();
     expect([printed.length, await states()]).toEqual([0, ['waiting']]);
@@ -577,7 +579,7 @@ describe.concurrent('a label sent from a phone', () => {
     await setPrinter(laptop.page, { fault: NO_RIBBON });
     await phone.job.getByText('Failed. There is no ribbon.').waitFor();
     await setPrinter(laptop.page, { fault: 0, printsFor: 300 });
-    await phone.status.getByText('is ready to print.').waitFor();
+    await phone.status.locator('.printer-ready').waitFor();
     await settle();
     expect(printed).toHaveLength(0);
 
@@ -598,6 +600,25 @@ describe.concurrent('adding something', () => {
     (await running.get<Overview>('/api/overview')).places.map(({ name }) => name);
   const until = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000 });
   const drawing = (page: Page) => page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());
+
+  it('updates the printer in an open Add form without submitting or changing the selection', async ({ onTestFinished }) => {
+    const { openLaptop, openContext, states } = await setUp(onTestFinished);
+    const page = await (await openContext(CLOSED)).newPage();
+    await page.goto('/new?as=portable+bin');
+    await nameOf(page).fill('Tripods');
+    await printIt(page).check();
+    const choice = page.getByRole('combobox', { name: 'Printer', exact: true });
+    await page.getByText('No computer online.').waitFor();
+    expect(await choice.inputValue()).toBe('1');
+    const laptop = await openLaptop({ fault: NO_RIBBON });
+    await page.getByText('No ribbon. Labels will wait.').waitFor();
+    await setPrinter(laptop.page, { fault: 0 });
+    await page.locator('.printer-select .printer-ready').waitFor();
+    expect(await page.locator('.printer-hint').count()).toBe(0);
+    expect(await choice.inputValue()).toBe('1');
+    expect(await nameOf(page).inputValue()).toBe('Tripods');
+    expect(await states()).toEqual([]);
+  });
 
   it.for([PHONE, LAPTOP])('rolls random names for a bin, also one that a place has, at $width px', async (viewport, { onTestFinished }) => {
     const app = await setUp(onTestFinished);
@@ -777,14 +798,14 @@ describe.concurrent('the print dialog of a thing', () => {
     await print.focus();
     await page.keyboard.press('Enter');
     await dialog.getByRole('img', { name: `Label for ${bin.code}` }).waitFor();
-    await dialog.getByText('No computer is ready to print. The label will wait for one.').waitFor();
+    await dialog.getByText('No computer online. Labels will wait.').waitFor();
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
     expect([new URL(page.url()).pathname, await isFocused(print)]).toEqual([`/${bin.code}`, true]);
 
     await openLaptop();
     await page.keyboard.press('Enter');
-    await dialog.getByText('is ready to print.').waitFor();
+    await dialog.locator('.printer-ready').waitFor();
     await dialog.getByRole('radio', { name: '100 mm' }).focus();
     await page.keyboard.press('ArrowRight');
     const send = dialog.getByRole('button', { name: 'Send to the printer' });
@@ -1095,7 +1116,7 @@ describe.concurrent('the page for several labels', () => {
     // The page would ask for the status of each label every 250 milliseconds.
     const laptop = await openLaptop({ skipsPausesOf: 250 });
     const { page, button, send } = await openPage();
-    await page.getByText('is ready to print.').waitFor();
+    await page.locator('.printer-ready').waitFor();
     await send();
     await untilPrinted(printed, 5);
     await setPrinter(laptop.page, { printsFor: 20_000 });
@@ -1106,7 +1127,7 @@ describe.concurrent('the page for several labels', () => {
     expect(await page.locator('.job').first().innerText()).toContain('Failed.');
     await settle();
     expect(printed).toHaveLength(5);
-    await page.getByText('cannot print now. There is no ribbon.').waitFor();
+    await page.getByText('No ribbon. Labels will wait.').waitFor();
 
     await setPrinter(laptop.page, { fault: 0, printsFor: 50 });
     await button('Sent: 1 failed').waitFor({ timeout: 60_000 });
@@ -1316,7 +1337,7 @@ describe.concurrent('a computer that prints', () => {
   it('reopens the printer after a USB read fails', async ({ onTestFinished }) => {
     const { openLaptop } = await setUp(onTestFinished);
     const { page } = await openLaptop({ failNextRead: true });
-    await page.getByText('The printer is ready.').waitFor({ timeout: 10_000 });
+    await page.locator('.computer-status .printer-ready').waitFor({ timeout: 10_000 });
   });
 
   it('marks an incomplete USB transfer unclear without waiting for a print', async ({ onTestFinished }) => {
@@ -1375,7 +1396,7 @@ describe.concurrent('a computer that prints', () => {
     await settle();
     expect(printed).toHaveLength(1);
     await laptop.page.close();
-    await second.getByText('Labels sent from other devices print here.').waitFor();
+    await second.getByText('Connected for other devices.').waitFor();
     await phone.send();
     await phone.page.getByRole('button', { name: 'Send again' }).click();
     await untilPrinted(printed, 2);
@@ -1389,7 +1410,7 @@ describe.concurrent('a computer that prints', () => {
     await phone.job.getByText('The printer took the label but did not start printing.').waitFor();
     await phone.status.getByText(`It waits for a decision about ${bin.code}.`).waitFor();
     await phone.job.getByRole('button', { name: 'Forget it' }).click();
-    await phone.status.getByText('is ready to print.').waitFor();
+    await phone.status.locator('.printer-ready').waitFor();
   });
 
   it('notices when the printer does not answer or is unplugged', async ({ onTestFinished }) => {
@@ -1400,7 +1421,7 @@ describe.concurrent('a computer that prints', () => {
     await setPrinter(laptop.page, { isSilent: false, isPluggedIn: false });
     await laptop.page.getByText('The printer is not connected.').waitFor();
     await setPrinter(laptop.page, { isPluggedIn: true });
-    await laptop.page.getByText('The printer is ready.').waitFor();
+    await laptop.page.locator('.computer-status .printer-ready').waitFor();
     expect(printed).toHaveLength(0);
   });
 
@@ -1412,7 +1433,7 @@ describe.concurrent('a computer that prints', () => {
     const page = await (await openContext(LAPTOP, {})).newPage();
     await page.goto('/printer');
     await page.getByRole('button', { name: 'Connect the printer' }).click();
-    await page.getByText('The printer is ready.').waitFor();
+    await page.locator('.computer-status .printer-ready').waitFor();
     await settle();
     expect([printed.length, await states()]).toEqual([0, ['waiting']]);
     await page.getByRole('button', { name: 'Print a test label' }).click();
@@ -1434,7 +1455,7 @@ describe.concurrent('a computer that prints', () => {
     const commands = (await sent()).join('').replaceAll('\x1b!?', '').replaceAll('\x1b!S', '').trimEnd().split('\r\n');
     expect(commands.length).toBeGreaterThan(10);
     for (const command of commands) expect(command).toMatch(/^OUT "[A-Z ]+ = ";(GETSETTING\$\("[A-Z]+","[A-Z]+","[A-Z ]+"\)|"OK")$/);
-    await page.getByText('The printer is ready.').waitFor();
+    await page.locator('.computer-status .printer-ready').waitFor();
     expect(printed).toHaveLength(0);
   });
 
@@ -1482,7 +1503,7 @@ describe.concurrent('a computer that prints', () => {
     await page.getByText('The printer had forgotten it, so this computer set it again.').waitFor();
     await phone.send();
     await untilPrinted(printed, 1);
-    await page.getByText('The printer is ready.').waitFor();
+    await page.locator('.computer-status .printer-ready').waitFor();
     await page.getByRole('button', { name: 'Put back 1500 dots (188 mm)' }).click();
     await page.getByText('The limit is 1500 dots (188 mm).').waitFor();
     expect(await page.getByRole('button', { name: 'Put back' }).count()).toBe(0);
@@ -1499,7 +1520,7 @@ describe.concurrent('a computer that prints', () => {
     const silent = await open({ tellsSettings: false });
     await silent.getByText('This printer does not tell its limit, so it cannot be changed here.').waitFor();
     expect(await silent.getByRole('button', { name: 'Shorten it' }).count()).toBe(0);
-    await silent.getByText('The printer is ready.').waitFor();
+    await silent.locator('.computer-status .printer-ready').waitFor();
 
     const stubborn = await open({ takesFeedLimit: false });
     const shorten = stubborn.getByRole('button', { name: 'Shorten it' });

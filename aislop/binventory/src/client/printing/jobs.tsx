@@ -23,18 +23,27 @@ const LOOK_EVERY = 1_500;
 const REPEAT_WITHIN = 8_000;
 
 /** Asks the server again and again while the page can be seen. */
-function usePrinting(isNeeded: () => boolean = () => true) {
+function usePrinting(enabled = true, isNeeded: () => boolean = () => true) {
   const [overview, setOverview] = useState<PrintOverview>();
   const [error, setError] = useState<string>();
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++request.current;
     try {
-      setOverview(await api.printing());
+      const next = await api.printing();
+      if (request.current !== mine) return;
+      setOverview(next);
       setError(undefined);
     } catch (failure) {
-      setError(messageOf(failure));
+      if (request.current === mine) setError(messageOf(failure));
     }
   }, []);
   useEffect(() => {
+    if (!enabled) {
+      setOverview(undefined);
+      setError(undefined);
+      return;
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     let isActive = true;
     const look = async () => {
@@ -44,27 +53,14 @@ function usePrinting(isNeeded: () => boolean = () => true) {
     void look();
     return () => {
       isActive = false;
+      request.current++;
       clearTimeout(timer);
     };
-  }, []);
+  }, [enabled]);
   return { overview, error, load, setOverview };
 }
 
 export const canPrintNow = (printer: PrinterTarget | undefined) => printer?.online && !printer.problem;
-
-export function Computers({ overview, waits }: { overview: PrintOverview; waits: string }) {
-  const { computers } = overview;
-  if (computers.length === 0) return <Notice tone="warn">No computer is ready to print. {waits}</Notice>;
-  return (
-    <>
-      {computers.map(({ name, problem }) => (
-        <Notice key={name} tone={problem ? 'warn' : 'good'}>
-          {problem ? `${name} cannot print now. ${problem}.` : `${name} is ready to print.`}
-        </Notice>
-      ))}
-    </>
-  );
-}
 
 function describeJob({ state, isOld, problem, computer, createdAt }: PrintJob): string {
   switch (state) {
@@ -436,7 +432,6 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
       <div class="print-parts" ref={top} inert={busy}>
         <div class="print-state">
           <PrinterPicker {...sender.picker} />
-          {overview && printer?.connection === 'browser' && <Computers overview={overview} waits="The label will wait for one." />}
           <Problem text={loadError} />
           <div role="status">
             <ul class="jobs">
@@ -467,16 +462,16 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
 }
 
 function describeComputer({ printing, problem, isOnline, isWaitingForTab }: ReturnType<typeof useComputer>) {
-  if (isWaitingForTab) return 'another tab prints the labels';
+  if (isWaitingForTab) return null;
   if (printing) return `printing ${printing}`;
-  return problem ?? (isOnline ? 'ready' : 'no connection to the server');
+  return problem ?? (isOnline ? null : 'no connection to the server');
 }
 
 /** Stays in the corner of every page: the printer of this computer, and labels sent from here that need someone. */
 export function PrintCorner({ path, children }: { path: string; children?: ComponentChildren }) {
   const computer = useComputer();
   const checked = useRef<number[]>([]);
-  const { overview } = usePrinting(() => {
+  const { overview } = usePrinting(true, () => {
     checked.current = readSent();
     return checked.current.length > 0;
   });
@@ -494,8 +489,7 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
   const target = stuck && overview?.printers.find(({ id }) => id === stuck.printerId);
   const isShownOnPage = (label: NewLabel) => isAbout(label, path.slice(1)) || path.startsWith('/stow');
   const unsent = useNewLabels().find((label) => label.problem && !isShownOnPage(label));
-  const isPrintingHere = computer.settings.takesJobs;
-  const isWell = isPrintingHere && computer.isOnline && !computer.problem;
+  const activity = computer.settings.takesJobs && describeComputer(computer);
   return (
     <div class="corner">
       {stuck && path !== '/labels' && path !== '/printer' && (
@@ -515,9 +509,9 @@ export function PrintCorner({ path, children }: { path: string; children?: Compo
           </a>
         </div>
       )}
-      {isPrintingHere && path !== '/printer' && path !== '/labels' && (
-        <a class={isWell ? 'corner-good' : 'corner-warn'} href="/printer">
-          Label printer: {describeComputer(computer)}
+      {activity && path !== '/printer' && path !== '/labels' && (
+        <a class={computer.printing ? 'corner-good' : 'corner-warn'} href="/printer">
+          Label printer: {activity}
         </a>
       )}
       {children}

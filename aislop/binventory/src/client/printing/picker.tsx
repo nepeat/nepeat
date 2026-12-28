@@ -1,5 +1,5 @@
 import { createPortal } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useId, useRef, useState } from 'preact/hooks';
 import { printerAddress, type PrinterTarget } from '../../shared/printers.js';
 import type { PrintOverview } from '../../shared/printing.js';
 import { Dialog } from '../dialog.js';
@@ -7,6 +7,7 @@ import { Icon } from '../icons.js';
 import { ScanPanel } from '../scanner.js';
 import { Problem } from '../ui.js';
 import { AddPrinter } from './printers.js';
+import { PrinterHint, PrinterIcon, printerState } from './status.js';
 import './picker.css';
 
 interface Options {
@@ -30,6 +31,9 @@ export function usePrinter(overview: PrintOverview | undefined, { initialId, tap
 }
 
 type Picker = ReturnType<typeof usePrinter>;
+
+const printerName = (printer: PrinterTarget) =>
+  printer.address ? `${printer.name} · ${printer.address}` : printer.name;
 
 function ScanPrinter({ overview, choose, tapeOnly, close }: Pick<Picker, 'choose' | 'tapeOnly'> & {
   overview: PrintOverview;
@@ -74,6 +78,7 @@ export function PrinterPicker({ overview, printer, choose, tapeOnly, onScanning 
   onScanning?: (active: boolean) => void;
 }) {
   const [scanning, setScanning] = useState(false);
+  const status = useId();
   const scan = (active: boolean) => {
     setScanning(active);
     onScanning?.(active);
@@ -81,39 +86,49 @@ export function PrinterPicker({ overview, printer, choose, tapeOnly, onScanning 
   if (!overview) return <small role="status">Loading printers…</small>;
   return (
     <div class="printer-picker">
-      <label>
-        <span>Printer</span>
-        <select
-          aria-label="Printer"
-          title={printer?.name}
-          value={String(printer?.id ?? '')}
-          onKeyDown={(event) => {
-            if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey) event.preventDefault();
-          }}
-          onChange={(event) => {
-            const next = overview.printers.find(({ id }) => id === Number(event.currentTarget.value));
-            if (next) choose(next);
-          }}
-        >
-          {!printer && <option value="" disabled>Choose a printer</option>}
-          {overview.printers.map((target) => (
-            <option key={target.id} value={String(target.id)} disabled={tapeOnly && target.media !== 'tape'}>
-              {target.name}{target.address && ` · ${target.address}`}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div class="printer-field">
+        <label for={`${status}-select`}>Printer</label>
+        <div class="printer-select">
+          <select
+            id={`${status}-select`}
+            aria-label="Printer"
+            aria-describedby={status}
+            title={printer && printerName(printer)}
+            value={String(printer?.id ?? '')}
+            onKeyDown={(event) => {
+              if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey) event.preventDefault();
+            }}
+            onChange={(event) => {
+              const next = overview.printers.find(({ id }) => id === Number(event.currentTarget.value));
+              if (next) choose(next);
+            }}
+          >
+            {!printer && <option value="" disabled>Choose a printer</option>}
+            {overview.printers.map((target) => {
+              const state = printerState(target);
+              return (
+                <option key={target.id} value={String(target.id)} disabled={tapeOnly && target.media !== 'tape'}>
+                  {printerName(target)}{state === 'offline' ? ' · offline' : state === 'attention' && ' · needs attention'}
+                </option>
+              );
+            })}
+          </select>
+          <span class="printer-value" aria-hidden="true">
+            <span>{printer ? printerName(printer) : 'Choose a printer'}</span>
+            <Icon name="chevron" />
+          </span>
+          <div id={status} role="status" aria-atomic="true">
+            {printer && <>
+              <PrinterIcon state={printerState(printer)} />
+              <PrinterHint printer={printer} overview={overview} link />
+            </>}
+          </div>
+        </div>
+      </div>
       <button type="button" class="link" onClick={() => scan(true)}>
         <Icon name="scan" />Scan or enter IP
       </button>
       {!printer && <Problem text="Printer not found. Choose another printer." />}
-      {printer && printer.connection !== 'browser' && (
-        <small role="status">
-          {printer.media === '2x1' ? '2 × 1 in' : 'Tape'} · {printer.dpi} dpi
-          {printer.battery !== null && ` · ${printer.battery}% battery`}
-          {' · '}{printer.problem || (printer.online ? 'Ready' : 'Offline. Labels will wait.')}
-        </small>
-      )}
       {scanning && createPortal(
         <Dialog class="printer-scan" title="Choose a printer" focusNothing onClose={() => scan(false)}>
           {(close, finish) => (

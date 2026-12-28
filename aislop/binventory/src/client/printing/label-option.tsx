@@ -11,6 +11,7 @@ import { useLoad, useSaved } from '../hooks.js';
 import { Problem } from '../ui.js';
 import { useKeptDraft } from '../unfinished.js';
 import { isTicked, LabelChoice, type Ticks } from './choice.js';
+import { usePrinting } from './jobs.js';
 import { LabelDesign, useLabelLength } from './label.js';
 import { printNewLabels } from './new-label.js';
 import { PrinterPicker, usePrinter } from './picker.js';
@@ -61,7 +62,7 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
   const isEachLevel = parts.every((part) => isTicked(ticks, part) === isTier(part));
   const [first] = chosen;
   const printing = isWanted && (!shelves || !!first);
-  const { data, error, reload } = useLoad(() => printing ? api.printing() : Promise.resolve(undefined), [printing]);
+  const { overview: data, error, load: reload } = usePrinting(printing);
   const picker = usePrinter(data, { reload });
   const shelf = nests.find((nest) => placesOf(nest).some((part) => part === first))?.place;
   const shown = first && shelf ? { ...thing, tier: first.tier, name: first === shelf ? first.name : `${shelf.name}\n${first.name}` } : thing;
