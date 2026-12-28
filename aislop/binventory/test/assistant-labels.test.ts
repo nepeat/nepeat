@@ -8,6 +8,8 @@ import { labelArgs, labels } from '../src/server/assistant-labels.js';
 import { inTransaction } from '../src/server/context.js';
 import { openDirectory } from '../src/server/directory.js';
 import { takeJob, welcome } from '../src/server/printing.js';
+import { labelPicture } from '../src/server/label-canvas.js';
+import { labelKey } from '../src/shared/codes.js';
 import { labelAddress } from '../src/shared/label.js';
 import { drawLabel, drawZebra, readPicture } from '../src/shared/picture.js';
 import { DOTS_PER_MM, PICTURE_WIDTH } from '../src/shared/printing.js';
@@ -54,7 +56,8 @@ async function read(png: string, length: number) {
   return { codes: hits.map(({ text }) => text), picture: readPicture(canvas), pixels };
 }
 
-it.each([75, 100])('centres one matching name below two readable codes at %i mm', async (length) => {
+it('centres one matching name below two readable codes on a Big label', async () => {
+  const length = 100;
   const bin = await app.add({ type: 'bin', name: 'Dye Bags' });
   const item = await app.add({ type: 'consumable', name: 'dyebags', parent: bin.id });
   const args = { length, labels: [{ code: bin.code, consumable: item.code }] };
@@ -81,16 +84,17 @@ it.each([75, 100])('centres one matching name below two readable codes at %i mm'
   expect((await preview()).pixels.data[divider(296)]).toBe(0);
 });
 
-it.each([30, 75, 100])('queues exactly the dots in the %i mm preview', async (length) => {
+it.each([[30, 'small'], [100, 'big']] as const)('queues exactly the dots in the %i mm preview, also when asked for by its name', async (length, size) => {
   const { code } = await app.add({ name: 'Test lamp', type: 'asset', factoryLogin: { username: 'not-on-label' } });
   const args = { labels: [{ code: code.slice(4) }], length };
   const preview = await run(args);
   expect(await readJobs(app)).toEqual([]);
   expect(JSON.stringify(preview.data)).not.toContain('not-on-label');
   const { codes, picture, pixels } = await read(preview.images![0]!, length);
-  expect(codes).toEqual([labelAddress(SETTINGS.publicUrl, code)]);
+  expect(codes.sort()).toEqual([...(length === 30 ? [code.toUpperCase()] : []), labelAddress(SETTINGS.publicUrl, code)].sort());
   expect((await app.send('PATCH', `/api/things/${code}`, { factoryLogin: null })).ok).toBe(true);
-  const saved = await run({ ...args, digest: preview.data['digest'] }, false);
+  expect(await run({ ...args, length: size })).toEqual({ ...preview, data: { ...preview.data, length: size } });
+  const saved = await run({ ...args, length: size, digest: preview.data['digest'] }, false);
   expect(saved.images).toBeUndefined();
   const station = await welcome(app.db, crypto.randomUUID(), {
     type: 'hello', computer: crypto.randomUUID(), page: crypto.randomUUID(), name: 'Desk', problem: null, holding: [],
@@ -113,26 +117,54 @@ it.each([30, 75, 100])('queues exactly the dots in the %i mm preview', async (le
 });
 
 it.each(['Sponges', 'Stainless Steel Mounting Brackets', 'Bin', 'W'.repeat(200)])(
-  'reads a flat 30 mm label with the entire quiet border inside the tape: %s', async (name) => {
-    const canvas = createCanvas(1, 1);
+  'reads both codes of a Small label, with the bar to its edges and the whole border around the QR: %s', async (name) => {
     const code = 'bin-k7f3qx';
     const site = 'https://inventory.owo.me';
-    drawLabel(canvas, { code, name, assetTag: '' }, site, 30);
-    const pen = canvas.getContext('2d');
-    const dots = pen.getImageData(0, 0, 400, 240).data;
-    const results = await readCodes({ width: 400, height: 240, data: new Uint8ClampedArray(dots) });
-    expect(results.map(({ raw }) => raw)).toEqual([labelAddress(site, code)]);
+    const canvas = await labelPicture(null, { code, name, assetTag: '' }, site, 30);
+    const dots = canvas.getContext('2d').getImageData(0, 0, 400, 240).data;
+    const picture = { width: 400, height: 240, data: new Uint8ClampedArray(dots) } as Parameters<typeof readBarcodes>[0];
+    const codes = await readBarcodes(picture, { formats: ['QRCode', 'Code128'] });
+    expect(codes.map(({ text }) => text).sort()).toEqual([code.toUpperCase(), labelAddress(site, code)]);
+    const found = await readCodes({ width: 400, height: 240, data: new Uint8ClampedArray(dots) });
+    expect(new Set(found.map(({ raw }) => labelKey(raw)))).toEqual(new Set([code]));
     const ink = (x: number, y: number) => dots[(y * 400 + x) * 4] === 0;
-    expect([217, 218, 259, 260, 325, 326, 367, 368].map((x) => ink(x, 58))).toEqual([false, true, true, false, false, true, true, false]);
-    expect([9, 10, 33, 34].map((y) => ink(20, y))).toEqual([false, true, true, false]);
-    if (name === 'Bin') expect(ink(100, 182)).toBe(true);
+    expect([253, 254, 288, 289, 343, 344, 378, 379].map((x) => ink(x, 95))).toEqual([false, true, true, false, false, true, true, false]);
+    expect([0, 41, 42].flatMap((y) => [ink(0, y), ink(399, y)])).toEqual([true, true, true, true, false, false]);
+    const white = Array.from({ length: 42 }, (_, y) => Array.from({ length: 400 }, (_, x) => ink(x, y)).includes(false));
+    expect(Math.abs(white.indexOf(true) - (41 - white.lastIndexOf(true)))).toBeLessThanOrEqual(1);
+    expect([53, 54].map((y) => ink(55, y))).toEqual([true, false]);
+    if (name === 'Bin') expect(ink(100, 194)).toBe(true);
     let outside = 0;
-    for (let y = 0; y < 240; y++) for (let x = 0; x < 400; x++) {
+    for (let y = 42; y < 240; y++) for (let x = 0; x < 400; x++) {
       if (!ink(x, y)) continue;
-      if (x < 10 || x >= 390 || y < 10 || y >= 228) outside++;
-      if (x >= 194 && y >= 34 && (x < 218 || x >= 368 || y < 58 || y >= 208)) outside++;
+      if (y < 54 && (x < 55 || x > 344)) outside++;
+      if (y >= 54 && (x < 7 || x > 378 || y >= 229)) outside++;
+      if (x >= 234 && y >= 54 && (x < 254 || y < 95 || y > 219)) outside++;
     }
     expect(outside).toBe(0);
+  },
+);
+
+it.each(['Soggy Badger\nLevel 1', 'Long jigsaws\nLevel 12', 'High voltage plugs and extension sockets\nLevel 3'])(
+  'draws a line on a Small label as far from the name above as from the one below: %s', async (name) => {
+    const canvas = createCanvas(1, 1);
+    const pen = canvas.getContext('2d');
+    const baselines: number[] = [];
+    const write = pen.fillText.bind(pen);
+    pen.fillText = (text, x, y) => {
+      baselines.push(y);
+      write(text, x, y);
+    };
+    drawLabel(canvas, { code: 'loc-k7f3qx', name, assetTag: '' }, SETTINGS.publicUrl, 30);
+    const { data } = pen.getImageData(0, 0, 230, 240);
+    const dark = (y: number) => Array.from({ length: 230 }, (_, x) => data[4 * (y * 230 + x)]).filter((dot) => dot === 0).length;
+    const rule = Array.from({ length: 180 }, (_, i) => i + 55).find((y) => dark(y) === 207)!;
+    const below = Array.from({ length: 240 - rule - 3 }, (_, i) => i + rule + 3).find(dark)!;
+    const gap = rule - baselines.at(-2)!;
+    expect(gap).toBeGreaterThanOrEqual(6);
+    expect(Math.abs(below - rule - 3 - gap)).toBeLessThanOrEqual(1);
+    const steps = baselines.slice(2, -1).map((y, i) => y - baselines[i + 1]!);
+    expect(new Set(steps).size).toBeLessThanOrEqual(1);
   },
 );
 
@@ -141,14 +173,16 @@ it('keeps the slot map and both names beside the slot’s own QR on a 30 mm labe
   const [left] = (await app.detail(bin.id)).contents;
   const preview = await run({ length: 30, labels: [{ code: left!.code }] });
   const { pixels, codes } = await read(preview.images![0]!, 30);
-  expect(codes).toEqual([labelAddress(SETTINGS.publicUrl, left!.code)]);
+  expect(codes.sort()).toEqual([left!.code.toUpperCase(), labelAddress(SETTINGS.publicUrl, left!.code)].sort());
   const dark = (x: number, y: number) => pixels.data[4 * (y * 400 + x)] === 0;
   const hasInk = (x: number, y: number, w: number, h: number) =>
     Array.from({ length: w * h }, (_, i) => dark(x + i % w, y + Math.floor(i / w))).some(Boolean);
-  expect(hasInk(10, 42, 184, 110)).toBe(true);
-  const start = Array.from({ length: 70 }, (_, i) => i + 10).find((x) => dark(x, 200))!;
-  expect([8, 30, 46].map((dx) => dark(start + dx, 200))).toEqual([true, false, false]);
-  expect(hasInk(80, 174, 114, 54)).toBe(true);
+  const rule = Array.from({ length: 180 }, (_, i) => i + 55).find((y) => Array.from({ length: 207 }, (_, i) => dark(15 + i, y)).every(Boolean))!;
+  expect(hasInk(7, 60, 220, rule - 60)).toBe(true);
+  const row = rule + 40;
+  const start = Array.from({ length: 200 }, (_, i) => i + 7).find((x) => dark(x, row))!;
+  expect([4, 30, 46].map((dx) => dark(start + dx, row))).toEqual([true, false, false]);
+  expect(hasInk(start + 60, rule + 6, 228 - start - 60, 220 - rule)).toBe(true);
 });
 
 it('draws every line at its natural proportions on every tape length and Zebra size', () => {
@@ -167,28 +201,28 @@ it('draws every line at its natural proportions on every tape length and Zebra s
   const bin = { code: 'bin-example', name: 'Cloudy Otter\nLevel 1', assetTag: '' };
   const slotMap = { split: { axis: 'across' as const, cuts: [2] }, position: 'Left', bin: 'Spare parts', name: 'Left' };
   const consumable = { id: 'sample', code: 'itm-v3mh7d', name: 'Red repair clips and fasteners' };
-  for (const length of [30, 75, 100]) {
+  for (const length of [30, 100] as const) {
     drawn.length = 0;
     drawLabel(canvas, bin, site, length);
-    expect(drawn.some(({ text }) => text === bin.code)).toBe(true);
+    expect(drawn.some(({ text }) => text === (length === 30 ? 'BIN-EXAMPLE' : bin.code))).toBe(true);
     if (length === 30) {
       expect(drawn.some(({ text }) => text === 'Level 1')).toBe(true);
       expect(new Set(drawn.slice(1).map(({ font }) => font)).size).toBe(1);
-      const checkBaselines = () => {
-        const lines = drawn.slice(1);
-        expect(lines.length).toBeGreaterThanOrEqual(3);
+      const checkBaselines = (after = 0) => {
+        const lines = drawn.slice(1, drawn.length - after);
+        expect(lines.length).toBeGreaterThanOrEqual(3 - after);
         expect(new Set(lines.slice(1).map(({ y }, i) => y - lines[i]!.y)).size).toBe(1);
       };
-      checkBaselines();
+      checkBaselines(1);
       drawn.length = 0;
       drawLabel(canvas, { ...bin, name: 'High voltage plugs and extension sockets' }, site, length);
       checkBaselines();
       drawn.length = 0;
-      drawLabel(canvas, { ...bin, name: 'Electroencephalography' }, site, length);
+      drawLabel(canvas, { ...bin, name: 'Electroencephalographymachines' }, site, length);
       const lines = drawn.slice(1).map(({ text }) => text);
       expect(lines.length).toBeGreaterThan(1);
       expect(lines.slice(0, -1).every((text) => text.endsWith('-'))).toBe(true);
-      expect(lines.join('').replaceAll('-', '')).toBe('Electroencephalography');
+      expect(lines.join('').replaceAll('-', '')).toBe('Electroencephalographymachines');
     }
     drawLabel(canvas, { ...bin, slotMap }, site, length);
     if (length === 30) continue;
@@ -197,6 +231,38 @@ it('draws every line at its natural proportions on every tape length and Zebra s
     drawLabel(canvas, bin, site, length, new Uint8ClampedArray(100));
   }
   for (const dpi of [203, 300] as const) drawZebra(canvas, bin, site, dpi);
+});
+
+it('writes the whole name of a split bin on a 100 mm label, with the map beside the name of the slot', () => {
+  const canvas = createCanvas(1, 1);
+  const pen = canvas.getContext('2d');
+  const write = pen.fillText.bind(pen);
+  let drawn: { text: string; font: string; x: number; y: number }[] = [];
+  pen.fillText = (text, x, y) => {
+    drawn.push({ text, font: pen.font, x, y });
+    write(text, x, y);
+  };
+  const label = { code: 'bin-example', name: '', assetTag: '' };
+  const split = { axis: 'across' as const, cuts: [2] };
+  for (const bin of ['Hardware tote', 'Smart home dongles and adapters', 'Box of assorted adapters, chargers and spare parts for everything that is no longer in the house']) {
+    drawn = [];
+    drawLabel(canvas, { ...label, slotMap: { split, position: 'Left', name: 'Left', bin } }, 'https://gear.example.org', 100);
+    const [code, ...names] = drawn;
+    const slot = names.pop()!;
+    expect(code!.text).toBe(label.code);
+    expect(names.map(({ text }) => text).join(' ')).toBe(bin);
+    expect(slot.text).toBe('Left');
+    expect(new Set([...names, slot].map(({ font }) => font)).size).toBe(1);
+    expect(new Set(names.map(({ x }) => x))).toEqual(new Set([code!.x]));
+    const dots = pen.getImageData(0, 0, 800, 400).data;
+    const ink = (x: number, y: number) => dots[4 * (Math.round(y) * 800 + Math.round(x))] === 0;
+    const side = slot.x - 8 - code!.x;
+    expect([0.17, 0.5, 0.83].map((part) => ink(code!.x + side * part, slot.y - 12))).toEqual([true, false, false]);
+    let [top, bottom] = [400, 0];
+    for (let at = 0; at < dots.length; at += 4) if (dots[at] === 0) [top, bottom] = [Math.min(top, Math.floor(at / 3200)), Math.floor(at / 3200)];
+    expect(top).toBeGreaterThanOrEqual(36);
+    expect(bottom).toBeLessThan(364);
+  }
 });
 
 it('goes on after a hyphen with a word that is wider than its line, wherever there is room for another', () => {
@@ -213,13 +279,12 @@ it('goes on after a hyphen with a word that is wider than its line, wherever the
   const linesOf = (draw: () => void) => {
     drawn = [];
     draw();
-    return drawn.filter((text) => ![label.code, 'BIN', 'ITEM', 'itm-v3mh7d', 'Clips'].includes(text));
+    return drawn.filter((text) => ![label.code, 'BIN-EXAMPLE', 'BIN', 'ITEM', 'itm-v3mh7d', 'Clips'].includes(text));
   };
   const long = 'Electroencephalographymachines';
   for (const name of [`${long} and spares`, `Two ${long}`]) {
     for (const draw of [
       () => drawLabel(canvas, { ...label, name }, site, 30),
-      () => drawLabel(canvas, { ...label, name }, site, 75),
       () => drawLabel(canvas, { ...label, name }, site, 100),
       () => drawZebra(canvas, { ...label, name }, site, 203),
       () => drawZebra(canvas, { ...label, name }, site, 300),
@@ -230,14 +295,14 @@ it('goes on after a hyphen with a word that is wider than its line, wherever the
     }
   }
   const consumable = { id: 'sample', code: 'itm-v3mh7d', name: 'Clips' };
-  const paired = linesOf(() => drawLabel(canvas, { ...label, name: long, consumable }, site, 75));
+  const paired = linesOf(() => drawLabel(canvas, { ...label, name: long, consumable }, site, 100));
   expect(paired[0]).toMatch(/-$/);
 });
 
 it('reads the pole barcode and both combined codes, and binds the whole batch to the digest', async () => {
   const bin = await app.add({ type: 'bin', name: 'Drawer' });
   const item = await app.add({ type: 'consumable', name: 'Clips', parent: bin.id });
-  const args = { length: 75, labels: [{ code: bin.code, pole: true }, { code: bin.code, consumable: item.code }] };
+  const args = { length: 100, labels: [{ code: bin.code, pole: true }, { code: bin.code, consumable: item.code }] };
   const preview = await run(args);
   const pole = await read(preview.images![0]!, args.length);
   const pair = await read(preview.images![1]!, args.length);
@@ -256,9 +321,9 @@ it('reads the pole barcode and both combined codes, and binds the whole batch to
 it('validates designs and actual bin membership even during preview', async () => {
   const { code } = await app.add({ type: 'bin', name: 'Small box' });
   const item = await app.add({ type: 'consumable', name: 'Pins' });
-  expect(labelArgs.safeParse({ length: 42, labels: [{ code }] }).success).toBe(false);
-  await expect(run({ length: 30, labels: [{ code, pole: true }] })).rejects.toThrow('75 or 100');
-  await expect(run({ length: 30, labels: [{ code, consumable: item.code }] })).rejects.toThrow('75 or 100');
+  for (const length of [42, 75, 'medium']) expect(labelArgs.safeParse({ length, labels: [{ code }] }).success).toBe(false);
+  await expect(run({ length: 30, labels: [{ code, pole: true }] })).rejects.toThrow('big only');
+  await expect(run({ length: 'small', labels: [{ code, consumable: item.code }] })).rejects.toThrow('big only');
   await expect(run({ length: 100, labels: [{ code }, { code, consumable: item.code }] })).rejects.toThrow('not in this bin');
   expect(await readJobs(app)).toEqual([]);
 });

@@ -1,8 +1,8 @@
 import { encode } from 'uqr';
 import { ID_CHARACTERS } from './codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from './label.js';
-import { MINI_LENGTH } from './printers.js';
-import { DOTS_PER_MM, PICTURE_WIDTH, type LabelPair } from './printing.js';
+import { BIG_LENGTH, SMALL_LENGTH } from './printers.js';
+import { DOTS_PER_MM, PICTURE_WIDTH, type LabelLength, type LabelPair } from './printing.js';
 import { slotsOf, type Split } from './slots.js';
 import { isPart, type Reference, type Thing } from './types.js';
 import { zebraWidth } from './zpl.js';
@@ -12,9 +12,17 @@ const MARGIN = 12;
 /** Kept white at both edges of the tape, because the tape may run a little to one side. */
 const EDGE = 24;
 const GAP = 8;
+/** White at both ends of the Big label of a slot. */
+const SLOT_EDGE = 4 * DOTS_PER_MM;
+/** A Small label from the top: the black bar with the code, the bars that hang from it, and the QR code with its border in the corner. */
+const SMALL = { bar: 42, code: 37, bars: 12, qr: 165, qrLeft: 234 };
+/** Between two names. */
+const RULE = 3;
 const PAIR_EDGE = 5 * DOTS_PER_MM;
 const PAIR_HEADING = 38;
 const PAIR_NAME = 60;
+/** On a Big label, so that the code above stays the largest. */
+const LARGEST_NAME = 61;
 export const FONT = '"Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
 /** Height of a capital letter in the label font. */
 const CAPITAL = 0.7;
@@ -149,11 +157,10 @@ function drawCodeAndName(pen: Pen, { width, height }: PictureCanvas, thing: Labe
   const room = width - left - MARGIN - GAP;
   useFont(pen, 700, 139);
   const codeSize = Math.min(139, Math.floor((139 * room) / codeWidth(pen, thing.code)));
-  const largest = Math.min(61, Math.round((width / DOTS_PER_MM) * 0.61));
-  const tagSize = Math.round(largest * 0.75);
+  const tagSize = Math.round(LARGEST_NAME * 0.75);
   const free = height - 2 * EDGE - codeSize * CAPITAL - (thing.assetTag ? tagSize * LINE : 0);
-  const most = Math.min(4, Math.floor((free - largest * 0.6) / (largest * LINE)));
-  const { size: nameSize, lines } = fitName(pen, thing.name, room, largest, most);
+  const most = Math.min(4, Math.floor((free - LARGEST_NAME * 0.6) / (LARGEST_NAME * LINE)));
+  const { size: nameSize, lines } = fitName(pen, thing.name, room, LARGEST_NAME, most);
 
   const total = height - 2 * EDGE - free + nameSize * (0.6 + lines.length * LINE);
   let y = (height - total) / 2 + codeSize * CAPITAL;
@@ -236,17 +243,18 @@ function drawSlotLabel(pen: Pen, code: string, slot: SlotMap, publicUrl: string)
   const { width, height } = pen.canvas;
   const { data, size } = encodeLabel(labelAddress(publicUrl, code));
   const square = Math.min(LARGEST_SQUARE, Math.floor((height - 2 * PAIR_EDGE) / size));
-  const left = width === 100 * DOTS_PER_MM ? 32 : MARGIN;
-  drawSquares(pen, data, left, Math.floor((height - size * square) / 2), square);
-  const start = left + size * square + GAP;
-  const room = width - start - left;
-  const side = width === 100 * DOTS_PER_MM ? 132 : 94;
+  drawSquares(pen, data, SLOT_EDGE, Math.floor((height - size * square) / 2), square);
+  const start = SLOT_EDGE + size * square + GAP;
+  const room = width - start - SLOT_EDGE;
   useFont(pen, 700, 90);
-  useFont(pen, 700, Math.floor(90 * Math.min(1, room / codeWidth(pen, code))));
+  const codeSize = Math.floor(90 * Math.min(1, room / codeWidth(pen, code)));
+  useFont(pen, 700, codeSize);
   const { ascent, total } = heightOf(pen);
-  const top = Math.floor((height - side - 3 * GAP - total) / 2);
+  const names = fitNames(pen, slot, room, height - 2 * PAIR_EDGE - total - 3 * GAP, { largest: LARGEST_NAME, binLines: 6 });
+  const top = Math.floor((height - total - 3 * GAP - names.used) / 2);
+  useFont(pen, 700, codeSize);
   pen.fillText(code, start, top + ascent);
-  drawSlot(pen, slot, start, top + total + 3 * GAP, room, side);
+  drawNames(pen, names, start, top + total + 3 * GAP);
 }
 
 function drawPairCode(pen: Pen, centre: number, width: number, role: 'BIN' | 'SLOT' | 'ITEM', code: string, publicUrl: string) {
@@ -300,15 +308,14 @@ const nameKey = (name: string) => name.replace(/\s/g, '').toLowerCase();
 
 function drawPair(pen: Pen, bin: LabelContent, item: Reference, publicUrl: string) {
   const { width, height } = pen.canvas;
-  const half = Math.min(40 * DOTS_PER_MM, width / 2 - 2 * (MARGIN + GAP));
+  const half = 40 * DOTS_PER_MM;
   const name = bin.slotMap?.name ?? bin.name;
   const shared = nameKey(name) === nameKey(item.name);
   pen.fillRect(width / 2 - 1, PAIR_EDGE, 2, height - 2 * PAIR_EDGE - (shared ? PAIR_NAME + GAP : 0));
   drawPairCode(pen, width / 4, half, bin.slotMap ? 'SLOT' : 'BIN', bin.code, publicUrl);
   drawPairCode(pen, 3 * width / 4, half, 'ITEM', item.code, publicUrl);
   if (shared) {
-    const margin = width === 100 * DOTS_PER_MM ? PAIR_EDGE : MARGIN + GAP;
-    drawPairName(pen, width / 2, width - 2 * margin, name, bin.slotMap, true);
+    drawPairName(pen, width / 2, width - 2 * PAIR_EDGE, name, bin.slotMap, true);
   } else {
     drawPairName(pen, width / 4, half, name, bin.slotMap);
     drawPairName(pen, 3 * width / 4, half, item.name);
@@ -349,8 +356,19 @@ function drawPole(pen: Pen, { code, name }: LabelContent, publicUrl: string, bar
   lines.forEach((line, i) => pen.fillText(line, start, height / 2 + size * 0.32 + (i - (lines.length - 1) / 2) * (size + 1)));
 }
 
-function miniNames(pen: Pen, name: string, slot: SlotMap | undefined, x: number, y: number, width: number, height: number) {
-  const names = (slot ? [slot.bin, slot.name] : name.split('\n', 2)).map((part) => part.trim().replace(/\s+/g, ' '));
+interface Fit {
+  largest?: number;
+  binLines?: number;
+  /** Draws a line between the two names. */
+  isRuled?: boolean;
+}
+
+/** All names at one size, with even lines. The map stands beside the slot's name, or above it where there is no room beside it. */
+function fitNames(
+  pen: Pen, text: string | SlotMap, width: number, height: number, { largest = Math.ceil(height / CAPITAL), binLines = 2, isRuled = false }: Fit = {},
+) {
+  const slot = typeof text === 'string' ? undefined : text;
+  const names = (typeof text === 'string' ? text.split('\n', 2) : [text.bin, text.name]).map((part) => part.trim().replace(/\s+/g, ' '));
   const limit = width - 4;
   const minimum = 22;
   useFont(pen, 700, minimum);
@@ -362,7 +380,9 @@ function miniNames(pen: Pen, name: string, slot: SlotMap | undefined, x: number,
     let complete = true;
     const rows = names.flatMap((part, index) => {
       const map = !!slot && index === 1;
-      const most = (map && beside) || /^Level \d+$/i.test(part) ? 1 : slot ? 2 : names.length > 1 ? 3 : 6;
+      const most = (map && beside) || /^Level \d+$/i.test(part) ? 1
+        : slot ? (map ? 2 : isRuled && beside ? 4 : binLines)
+        : names.length === 1 ? 6 : isRuled && index === 0 ? 5 : 3;
       const room = map && beside ? limit - side - GAP : limit;
       const lines = wrap(pen, part, room, most);
       const words = part.split(' ');
@@ -376,60 +396,75 @@ function miniNames(pen: Pen, name: string, slot: SlotMap | undefined, x: number,
         const iconTop = icon ? Math.round((icon + size * CAPITAL) / 2) : 0;
         const above = Math.max(metrics.actualBoundingBoxAscent, iconTop);
         const below = Math.max(metrics.actualBoundingBoxDescent, icon - iconTop);
-        return { text, above, below, icon, iconTop, width: metrics.width };
+        return { text, above, below, icon, iconTop, width: metrics.width, isSecond: index === 1 };
       });
     });
+    const second = isRuled ? rows.findIndex(({ isSecond }) => isSecond) : -1;
+    // As far from the letters above as from those below, and clear of what hangs down.
+    const gap = Math.ceil(pen.measureText('gjpqy').actualBoundingBoxDescent) + 3;
+    const across = second > 0 ? 2 * gap + RULE + Math.ceil(rows[second]!.above) : 0;
+    const steps = rows.length - (second > 0 ? 2 : 1);
     const above = rows[0]?.above ?? 0;
-    const ends = above + (rows.at(-1)?.below ?? 0);
-    const clearance = Math.max(0, ...rows.slice(1).map((row, i) => rows[i]!.below + row.above));
+    const ends = above + across + (rows.at(-1)?.below ?? 0);
+    const clearance = Math.max(0, ...rows.slice(1).map((row, i) => i + 1 === second ? 0 : rows[i]!.below + row.above));
     const minimumStep = Math.ceil(clearance + size * 0.14);
-    const availableStep = Math.floor((height - ends) / Math.max(1, rows.length - 1));
+    const availableStep = Math.floor((height - ends) / Math.max(1, steps));
     const step = Math.min(availableStep, Math.max(minimumStep, Math.round(size * 1.2)));
-    const baseline = Math.round(y + above + (height - ends - step * (rows.length - 1)) / 2);
-    return { size, rows, step, baseline, fits: complete && ends + minimumStep * (rows.length - 1) <= height };
+    const baselines = rows.map((_, i) => second > 0 && i >= second ? (i - 1) * step + across : i * step);
+    const rule = second > 0 ? baselines[second - 1]! + gap : undefined;
+    return { slot, size, rows, baselines, rule, above, used: ends + step * steps, fits: complete && ends + minimumStep * steps <= height };
   };
   let best = fit(minimum);
-  let largest = Math.ceil(height / CAPITAL);
   while (best.size < largest) {
     const trial = fit(Math.ceil((best.size + largest) / 2));
     if (trial.fits) best = trial;
     else largest = trial.size - 1;
   }
-  const { rows, size, step, baseline } = best;
+  return best;
+}
+
+/** From the top left corner, or centred in a width. */
+function drawNames(pen: Pen, { slot, size, rows, baselines, rule, above }: ReturnType<typeof fitNames>, x: number, y: number, width?: number) {
   useFont(pen, 700, size);
+  if (rule !== undefined && width) pen.fillRect(x + GAP, Math.round(y + above) + rule, width - 2 * GAP, RULE);
   for (const [i, row] of rows.entries()) {
     const space = row.icon && row.text ? GAP : 0;
-    const left = Math.round(x + (width - row.width - row.icon - space) / 2);
-    const line = baseline + i * step;
+    const left = width === undefined ? x : Math.round(x + (width - row.width - row.icon - space) / 2);
+    const line = Math.round(y + above) + baselines[i]!;
     if (row.icon && slot) drawSlotMap(pen, slot, left, line - row.iconTop, row.icon);
     if (row.text) pen.fillText(row.text, left + row.icon + space, line);
   }
 }
 
-function drawMini(pen: Pen, { name, code, slotMap, printerCode }: LabelContent, publicUrl: string) {
+function drawSmall(pen: Pen, { name, code, slotMap, printerCode }: LabelContent, publicUrl: string, bars?: Uint8ClampedArray) {
   const { width, height } = pen.canvas;
-  const start = DOTS_PER_MM + 2;
-  const bar = 24;
-  const top = start + bar;
-  const box = height - DOTS_PER_MM - top;
-  const left = width - DOTS_PER_MM - box;
-  pen.fillRect(start, start, width - 2 * start, bar);
+  const printed = code.toUpperCase();
+  pen.fillRect(0, 0, width, SMALL.bar);
   pen.fillStyle = '#ffffff';
-  useFont(pen, 700, 22);
-  const metrics = pen.measureText(code);
-  pen.fillText(code, Math.round((width - metrics.width) / 2), start + Math.round((bar + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2));
+  useFont(pen, 700, SMALL.code);
+  const metrics = pen.measureText(printed);
+  const baseline = Math.round((SMALL.bar + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
+  pen.fillText(printed, Math.round((width - metrics.width) / 2), baseline);
   pen.fillStyle = '#000000';
-  const qr = encode(printerCode ?? labelAddress(publicUrl, code), { ecc: 'M', border: QUIET_MODULES });
-  const square = Math.floor(box / qr.size);
-  if (square < 3) throw new Error('The address is too long for a 30 mm label.');
-  const inset = Math.floor((box - qr.size * square) / 2);
-  drawSquares(pen, qr.data, left + inset, top + inset, square);
+  const barsLeft = width / 2 - (bars?.length ?? 0);
+  // Ten white modules on both sides, or the bars are of no use.
+  if (barsLeft >= 20) bars?.forEach((pixel, at) => pixel === 0 && pen.fillRect(barsLeft + 2 * at, SMALL.bar, 2, SMALL.bars));
 
-  const room = left + inset - start;
+  const qr = encode(printerCode ?? labelAddress(publicUrl, code), { ecc: 'M', border: QUIET_MODULES });
+  const square = Math.min(5, Math.floor(SMALL.qr / qr.size));
+  if (square < 3) throw new Error('The address is too long for a Small label.');
+  const inset = Math.floor((SMALL.qr - qr.size * square) / 2);
+  drawSquares(pen, qr.data, SMALL.qrLeft + inset, height - SMALL.qr + inset, square);
+
+  const start = GAP - 1;
+  const room = 223;
   if (!slotMap && (!name.trim() || (name === 'Bin' && code.startsWith('bin-')))) {
-    pen.fillRect(start, 182, room - GAP, 3);
+    pen.fillRect(start + GAP, 194, room - 2 * GAP, RULE);
   } else {
-    miniNames(pen, name, slotMap, start, top + GAP, room, height - MARGIN - top - GAP);
+    const top = SMALL.bar + SMALL.bars + GAP;
+    const space = height - MARGIN - top;
+    const names = fitNames(pen, slotMap ?? name, room, space, { isRuled: true });
+    drawNames(pen, names, start, top + (space - names.used) / 2, room);
   }
 }
 
@@ -450,15 +485,15 @@ function blackAndWhite(pen: Pen) {
   pen.putImageData(image, 0, 0);
 }
 
-export const tapeSize = (length: number) => length === MINI_LENGTH
-  ? { width: PICTURE_WIDTH, height: length * DOTS_PER_MM }
-  : { width: length * DOTS_PER_MM, height: PICTURE_WIDTH };
+export const tapeSize = (length: LabelLength) => length === SMALL_LENGTH
+  ? { width: PICTURE_WIDTH, height: SMALL_LENGTH * DOTS_PER_MM }
+  : { width: BIG_LENGTH * DOTS_PER_MM, height: PICTURE_WIDTH };
 
-/** Draws the label as it is read. Every dot is black or white. */
-export function drawLabel(canvas: PictureCanvas, thing: LabelContent, publicUrl: string, length: number, bars?: Uint8ClampedArray) {
+/** Draws the label as it is read. Every dot is black or white. The bars are for a Small label, and make a Big one a Pole label. */
+export function drawLabel(canvas: PictureCanvas, thing: LabelContent, publicUrl: string, length: LabelLength, bars?: Uint8ClampedArray) {
   const { width, height } = tapeSize(length);
   const pen = startPicture(canvas, width, height);
-  if (length === MINI_LENGTH) drawMini(pen, thing, publicUrl);
+  if (length === SMALL_LENGTH) drawSmall(pen, thing, publicUrl, bars);
   else if (bars) drawPole(pen, thing, publicUrl, bars);
   else if (thing.consumable) drawPair(pen, thing, thing.consumable, publicUrl);
   else if (thing.slotMap) drawSlotLabel(pen, thing.code, thing.slotMap, publicUrl);
@@ -508,6 +543,6 @@ function pack(canvas: PictureCanvas, rotate: boolean): string {
   return text;
 }
 
-/** The 30 mm label already reads across the tape. */
+/** The Small label already reads across the tape. */
 export const readPicture = (canvas: PictureCanvas): string => pack(canvas, canvas.width !== PICTURE_WIDTH);
 export const readZebra = (canvas: PictureCanvas): string => pack(canvas, false);

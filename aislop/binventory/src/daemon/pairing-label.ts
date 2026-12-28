@@ -1,10 +1,10 @@
-import { encodeLabel } from '../shared/label.js';
-import { DOTS_PER_MM, PICTURE_WIDTH } from '../shared/printers.js';
+import { encode } from 'uqr';
+import { QUIET_MODULES } from '../shared/label.js';
+import { DOTS_PER_MM, PICTURE_WIDTH, SMALL_LENGTH } from '../shared/printers.js';
 import { labelCommands } from '../shared/tspl.js';
 import { zebraCommands, zebraWidth } from '../shared/zpl.js';
 
 type Pairing = { url: string; code: string; fingerprint: string; expiresAt: number } | { error: string; address: string };
-const TAPE_MM = 75;
 
 const letters: Record<string, number[]> = {
   A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], C: [15, 16, 16, 16, 16, 16, 15],
@@ -48,13 +48,13 @@ function wrap(message: string, columns: number): string[] {
 
 export function pairingLabel(input: Pairing, kind: 'signmaker' | 'zebra', dpi: 203 | 300): Uint8Array {
   const tape = kind === 'signmaker';
-  const width = tape ? TAPE_MM * DOTS_PER_MM : zebraWidth(dpi);
-  const height = tape ? PICTURE_WIDTH : dpi;
+  const width = tape ? PICTURE_WIDTH : zebraWidth(dpi);
+  const height = tape ? SMALL_LENGTH * DOTS_PER_MM : dpi;
   const picture = new Uint8Array(width * height / 8).fill(255);
   const ink = (left: number, top: number, w: number, h: number) => {
     for (let y = top; y < top + h; y++) {
       for (let x = left; x < left + w; x++) {
-        const dot = tape ? (width - 1 - x) * height + y : y * width + x;
+        const dot = y * width + x;
         picture[dot >> 3]! &= ~(0x80 >> (dot & 7));
       }
     }
@@ -82,7 +82,7 @@ export function pairingLabel(input: Pairing, kind: 'signmaker' | 'zebra', dpi: 2
     const address = host.length > columns ? `${host.slice(0, columns - 3)}...` : host;
     text(address, main * 0.83, Math.min(small + 1, Math.floor(room / (6 * address.length))));
   } else {
-    const { data, size } = encodeLabel(input.url);
+    const { data, size } = encode(input.url, { ecc: tape ? 'M' : 'H', border: QUIET_MODULES });
     const square = Math.floor(Math.min(width / 2, main) / size);
     if (!square) throw new Error('The pairing address is too long for this label');
     const left = Math.round((width / 2 - size * square) / 2);
@@ -101,5 +101,5 @@ export function pairingLabel(input: Pairing, kind: 'signmaker' | 'zebra', dpi: 2
   }
   ink(margin, main, width - 2 * margin, small);
   text('Restart for new code', (main + height) / 2, Math.floor(width / 140));
-  return tape ? labelCommands(TAPE_MM, picture) : zebraCommands(dpi, picture);
+  return tape ? labelCommands(SMALL_LENGTH, picture) : zebraCommands(dpi, picture);
 }

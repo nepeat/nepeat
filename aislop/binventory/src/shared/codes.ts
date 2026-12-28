@@ -121,6 +121,9 @@ export function completeCode(raw: string, host?: string): string | null {
   return code.replace('-', '') === label.toUpperCase().replace('-', '') ? code : null;
 }
 
+/** The same for every code on one label: its address, and its code alone. */
+export const labelKey = (raw: string) => completeCode(raw) ?? raw;
+
 export interface PartialCode {
   /** Of an old code. */
   prefix: string;

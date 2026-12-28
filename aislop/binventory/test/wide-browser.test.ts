@@ -426,6 +426,8 @@ describe('a scanner that types, on a wide screen', () => {
     await app.running.add({ name: 'Drill', serialNumber: code });
     await typeLikeScanner(page, `]C0${code}\n`);
     await page.waitForURL(`**/?q=${code}`);
+    // Sooner, it would be the rest of the label that was just scanned.
+    await page.waitForTimeout(1500);
     await typeLikeScanner(page, `HTTPS://GEAR.EXAMPLE.ORG/${code}\n`);
     await page.waitForURL(`**/${bin.code}`);
   });

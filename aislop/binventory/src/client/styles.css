@@ -1484,11 +1484,11 @@ html:has(.dialog[open]) {
   padding-inline: 0.7rem;
 }
 
-:where(.thing-form) .choice:has(.label-length) label > span {
+:where(.thing-form) .choice:has(.label-size) label > span {
   padding-inline: 0.6rem;
 }
 
-.choice:has(.label-length) input {
+.choice:has(.label-size) input {
   width: 0.5rem;
   height: 0.5rem;
   margin: 0.5rem 0 0 0.5rem;
@@ -1516,20 +1516,9 @@ html:has(.dialog[open]) {
   text-overflow: ellipsis;
 }
 
-@media screen and (height <= 40rem) {
-  .choice:has(.label-length) > div {
-    gap: 0.25rem;
-  }
-
-  .choice:has(.label-length) label {
-    flex: auto;
-  }
-
-  .choice:has(.label-length) > div label > span {
-    padding-inline: 0.25rem;
-    font-size: 0.875rem;
-    justify-content: center;
-  }
+.label-size small {
+  color: inherit;
+  opacity: 0.75;
 }
 
 .print-parts .job {
@@ -1588,7 +1577,7 @@ html:has(.dialog[open]) {
 
   .print-parts:has(.share-label) .choice > div {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.2rem;
     font-size: 0.85rem;
   }

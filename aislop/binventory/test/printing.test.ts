@@ -455,6 +455,15 @@ describe('TSPL2', () => {
     expect(commands.subarray(start + picture.length).toString()).toBe('\r\nPRINT 1,1\r\n');
   });
 
+  it('takes black at the sides of the picture on to the edges of the tape, which is 406 dots wide', () => {
+    const picture = new Uint8Array(12_000).fill(0xff).fill(0, 0, 42 * 50);
+    picture[100 * 50] = 0x7f;
+    picture[240 * 50 - 1] = 0xfe;
+    const commands = Buffer.from(labelCommands(30, picture)).toString('latin1');
+    expect(commands).toContain('CLS\r\nBAR 0,0,3,42\r\nBAR 0,100,3,1\r\nBAR 403,0,3,42\r\nBAR 403,239,3,1\r\nBITMAP 3,0,50,240,0,');
+    expect(Buffer.from(labelCommands(30, picture.fill(0xff))).toString('latin1')).not.toContain('BAR');
+  });
+
   it('names every fault in a status byte', () => {
     expect(readStatus(0x00)).toEqual({ isPrinting: false, problem: null });
     expect(readStatus(0x20)).toEqual({ isPrinting: true, problem: null });

@@ -1,4 +1,4 @@
-import { completeCode } from '../../shared/codes.js';
+import { labelKey } from '../../shared/codes.js';
 import type { Point, Sighting } from './types.js';
 
 const HOLD = 300;
@@ -53,30 +53,31 @@ export interface Choice {
 /**
  * Chooses one code from each frame. A code under the centre is taken at once. A
  * code beside the centre has to stay the nearest for a moment, so that a code
- * in the centre that takes longer to read is not passed over.
+ * in the centre that takes longer to read is not passed over. All codes of one
+ * label count as the same one.
  */
 export function createChooser() {
   const taken = new Map<string, number>();
-  let candidate: { code: string; since: number; at: number; frames: number } | undefined;
+  let candidate: { key: string; since: number; at: number; frames: number } | undefined;
 
   return (sightings: Sighting[], width: number, height: number, now: number): Choice => {
     for (const [code, at] of taken) if (now - at > OUT_OF_VIEW_AFTER) taken.delete(code);
     for (const { code } of sightings) {
-      const key = completeCode(code) ?? code;
+      const key = labelKey(code);
       if (taken.has(key)) taken.set(key, now);
     }
 
     const picked = nearestCentre(sightings, width, height);
     if (!picked) return { picked, isNew: false };
-    const { code, format, outline } = picked;
-    if (candidate?.code !== code || now - candidate.at > LOST_AFTER)
-      candidate = { code, since: now, at: now, frames: 0 };
+    const { format, outline } = picked;
+    const key = labelKey(picked.code);
+    if (candidate?.key !== key || now - candidate.at > LOST_AFTER)
+      candidate = { key, since: now, at: now, frames: 0 };
     candidate.at = now;
     candidate.frames++;
 
     const isCertain = SELF_CHECKING.includes(format) || candidate.frames >= 2;
     const isAimedAt = isInside([width / 2, height / 2], outline) || now - candidate.since >= HOLD;
-    const key = completeCode(code) ?? code;
     if (taken.has(key) || !isCertain || !isAimedAt) return { picked, isNew: false };
     taken.set(key, now);
     return { picked, isNew: true };

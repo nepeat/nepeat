@@ -34,7 +34,7 @@ it('preserves the pairing fragment and its case on tape and leaves the offline l
   await prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(readFileSync(path)).buffer }, fireImmediately: true });
   for (const input of [pairing, offline]) {
     const tape = flatLabel(Buffer.from(pairingLabel(input, 'signmaker', 203)));
-    expect(tape.width).toBe(600);
+    expect(tape.width).toBe(240);
     expect(tape.data.includes(0)).toBe(true);
     const codes = await readBarcodes(tape as Parameters<typeof readBarcodes>[0], { formats: ['QRCode'] });
     expect(codes.map(({ text }) => text)).toEqual('url' in input ? [input.url] : []);
