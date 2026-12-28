@@ -172,6 +172,28 @@ describe('scanning with the camera', () => {
     expect((await app.running.detail(lamp.id)).attributes).toMatchObject([{ name: 'Zigbee install code', value: text }]);
   });
 
+  it('keeps what is filled in when the camera sees another kind of code, or none for pairing', async () => {
+    const zigbee = 'HUE:Z:83FED3407A939723A5C639B26916D505C3B5 M:000D6F0000000001 D:001 A:A101';
+    for (const [text, answer] of [[zigbee, 'Zigbee install code is already filled in.'], ['https://example.com/manual', 'That is not a pairing code.']] as const) {
+      const feed = join(directory, 'other.y4m');
+      writeFeed(feed, [{ picture: await draw([place({ format: 'QRCode', text })]), seconds: 1 }]);
+      browser = await launchWithFeed(feed);
+      page = await browser.newPage({ baseURL: app.address, viewport: CLOSED_PHONE });
+      await page.goto('/new?as=asset');
+      const field = (name: string) => page.getByLabel(name, { exact: true });
+      const values = { 'Zigbee install code': '83FED3407A939723A5C639B26916D505C3B5', 'Matter code': '3497-011-2332' };
+      for (const [name, value] of Object.entries(values)) {
+        await field('Add attribute').selectOption({ label: name });
+        await field(name).fill(value);
+      }
+      await page.locator('.pairing-field', { hasText: 'Matter code' }).getByRole('button', { name: 'Scan QR' }).click();
+      await page.getByRole('status').filter({ hasText: answer }).waitFor();
+      for (const [name, value] of Object.entries(values)) expect(await field(name).inputValue()).toBe(value);
+      await page.close();
+      await browser.close();
+    }
+  });
+
   it('shows a hint while the worker tries a failed QR, then clears it on a read', async () => {
     const feed = join(directory, 'damaged.y4m');
     const { picture } = await hostile('QRCode', 'wrinkled', 10);
@@ -184,6 +206,20 @@ describe('scanning with the camera', () => {
     await hint.waitFor({ timeout: 12_000 });
     await page.locator('.outlines .picked').first().waitFor({ timeout: 12_000 });
     expect(await hint.isVisible()).toBe(false);
+  });
+
+  it('reads the next label while the part for damaged ones is still on its way', async () => {
+    const feed = join(directory, 'waiting.y4m');
+    const { picture } = await hostile('QRCode', 'wrinkled', 10);
+    const clear = await render({ width: picture.width, height: picture.height, seed: 11, placed: [qr(app.shelf.code)], conditions: CLEAR });
+    writeFeed(feed, [{ picture, seconds: 4 }, { picture: clear, seconds: 4 }]);
+    browser = await launchWithFeed(feed);
+    page = (await openScanner(browser, app.address, `/stow/${app.bin.code}`)).page;
+    const asked = Promise.withResolvers<void>();
+    await page.route(/recover/, () => asked.resolve());
+    await tapCamera();
+    await asked.promise;
+    await page.locator('.outlines .picked').first().waitFor({ timeout: 12_000 });
   });
 
   it('keeps scanning if the light fails and lets the next tap try again', async () => {

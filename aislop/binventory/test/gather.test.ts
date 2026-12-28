@@ -205,3 +205,14 @@ it('rolls back the whole undo if an old place no longer accepts things', async (
   expect((await app.thing(pen.id)).parent).toBe(target.id);
   expect((await app.detail(pen.id)).history).toHaveLength(2);
 });
+
+it('takes back putting missed drawers into their own organizer', async () => {
+  const rows = [{ columns: 2, height: 1 }];
+  const organizer = await app.add({ name: 'Findings', type: 'bin', organizer: rows });
+  const drawer = await app.add({ name: 'Clasps', type: 'bin', parent: organizer.id, drawer: 'A2' });
+  await app.count(organizer.code, []);
+  const { receipt } = await finish([gathered(await app.thing(drawer.id))], move(organizer));
+  expect(await app.thing(drawer.id)).toMatchObject({ drawer: 'A2', sighting: 'seen' });
+  await undo(receipt);
+  expect(await app.thing(drawer.id)).toMatchObject({ drawer: 'A2', sighting: 'unverified' });
+});

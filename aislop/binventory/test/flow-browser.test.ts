@@ -461,6 +461,40 @@ it('pairs a piece with a matching product in either order, persists review and c
   expect((await saved()).lines.map((line) => line.received)).toEqual([2, 0]);
 });
 
+it('asks which piece a product belongs to when several wait, and never gives it to a later one', async () => {
+  const other = AZ.slice(0, -1) + 'J';
+  const third = AZ.slice(0, -1) + 'K';
+  const fan = await (await app.running.send('POST', '/api/products', { name: 'Fan', partNumbers: ['B0FAN00002'] })).json() as { id: number };
+  const lamp = await (await app.running.send('POST', '/api/products', { name: 'Lamp', partNumbers: ['B0LAMP0001'] })).json() as { id: number };
+  const line = { quantity: 2, unitMinor: null, lineMinor: null };
+  order = await (await app.running.send('POST', '/api/orders', {
+    seller: 'Example shop', orderNumber: 'PO-109', purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null,
+    currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [],
+    lines: [{ ...line, description: 'Lamps', productId: lamp.id }, { ...line, description: 'Fans', productId: fan.id }],
+  })).json() as Order;
+  await page.goto(`/orders/${order.id}`);
+  await button('Receive').click();
+  await page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Blue tote/ }).click();
+  await button('Change bin').waitFor();
+  await typeLikeScanner(page, `${AZ}\n${other}\nB0FAN00002\n`);
+  await page.getByText('2 pieces wait for their product. Which one is B0FAN00002?').waitFor();
+  const card = (label: string) => page.locator('.flow-review').filter({ hasText: label });
+  expect(await button('Confirm and receive').evaluateAll((all) => all.every((each) => each.matches(':disabled')))).toBe(true);
+  await typeLikeScanner(page, `${third}\n`);
+  await card(third).waitFor();
+  expect(await card(third).getByText('B0FAN00002').count()).toBe(0);
+  await typeLikeScanner(page, 'B0FAN00002\n');
+  await card(other).getByRole('button', { name: 'This is B0FAN00002' }).click();
+  await card(other).getByRole('button', { name: 'Confirm and receive' }).click();
+  await expect.poll(async () => (await saved()).lines.map(({ received }) => received)).toEqual([0, 1]);
+  expect(await app.running.scan(other)).toMatchObject([{ product: { id: fan.id } }]);
+  await card(third).getByRole('button', { name: 'Skip' }).click();
+  await type('B0LAMP0001');
+  await card(AZ).getByRole('button', { name: 'Confirm and receive' }).click();
+  await expect.poll(async () => (await saved()).lines.map(({ received }) => received)).toEqual([1, 1]);
+  expect(await app.running.scan(AZ)).toMatchObject([{ product: { id: lamp.id } }]);
+});
+
 it('reviews a serialized GTIN from a local photo against the matching UPC', async () => {
   await start(4, true, 'Network card', [UPC]);
   const file = await photoOf({

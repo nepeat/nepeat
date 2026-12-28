@@ -115,7 +115,9 @@ export async function listHistory(
     to: readReference(row, 'to'),
     detail: JSON.parse(row.detail) as EventDetail,
   }));
-  for (const { detail: { attribute } } of events) {
+  for (const { detail } of events) {
+    const { attribute } = detail;
+    delete detail.used;
     if (attribute?.value && pairingName(attribute.name)) attribute.value = '';
   }
   return { rows: events, total: rows[0]?.total ?? 0 };

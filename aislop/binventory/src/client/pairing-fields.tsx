@@ -29,7 +29,7 @@ function usePairing(value: string) {
 interface FieldProps extends CodeProps {
   offer?: PairingOffer;
   onChange: (text: string) => void;
-  onScan: (text: string, detected: Pairing['name']) => void;
+  onScan: (text: string, detected: Pairing['name'] | undefined) => string | undefined;
   onRemove: () => void;
 }
 
@@ -54,12 +54,13 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
   const [scanning, setScanning] = useCameraSwitch(false, false);
+  const [refusal, setRefusal] = useState<string>();
   const [report] = useDelivery(async (text, frame) => {
     const picked = frame?.find(({ code }) => code === text);
     if (picked && picked.format !== 'QRCode') return;
     const code = await readPairing(text);
     setScanning(false);
-    onScan(text, code?.name ?? name);
+    setRefusal(onScan(text, code?.name));
   });
   const checked = usePairing(value);
   const valid = checked?.code?.name === name;
@@ -90,15 +91,21 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
               aria-invalid={problem}
               aria-describedby={`${id}-status`}
               placeholder="Type or paste code"
-              onInput={(event) => onChange(event.currentTarget.value)}
+              onInput={(event) => {
+                setRefusal(undefined);
+                onChange(event.currentTarget.value);
+              }}
               onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}
             />
-            <button type="button" onClick={() => setScanning(true)}><Icon name="camera" /> Scan QR</button>
+            <button type="button" onClick={() => {
+              setRefusal(undefined);
+              setScanning(true);
+            }}><Icon name="camera" /> Scan QR</button>
           </div>
-          <small id={`${id}-status`} role="status" class={problem ? 'suspect' : valid ? 'valid' : ''}>
-            {problem ? `Check the code. ${pairingHint[name]}` : valid && checked?.code
+          <small id={`${id}-status`} role="status" class={refusal || problem ? 'suspect' : valid ? 'valid' : ''}>
+            {refusal ?? (problem ? `Check the code. ${pairingHint[name]}` : valid && checked?.code
               ? <><Icon name="check" /> {checked.code.grouped}{checked.code.eui && ` · EUI64 ${checked.code.eui}`}</>
-              : 'Household only'}
+              : 'Household only')}
           </small>
           {valid && checked?.code && offer && <Suggestions code={checked.code} offer={offer} />}
         </>

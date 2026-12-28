@@ -33,6 +33,7 @@ function in the module of its subject. What a request may contain is a zod schem
 | Add and edit | `pages/edit`, `product-fields`, `name-field`, `attributes`, `lot-fields` | `things`, `products`, `attributes` | `inputs`, `products` | `add-draft-browser`, `attributes`, `names` |
 | Move, stow, take | `pages/move`, `pages/stow`, `take-or-stow`, `move-question`, `drag` | `things` | `move` | `moves`, `take-or-stow-browser`, `drag-*-browser` |
 | Places, shelves, slots | `pages/places`, `place-tree`, `rack`, `slots`, `split-dialog` | `things` | `tree`, `slots`, `units` | `shelves`, `slots`, `nested-shelves` |
+| Types and vendors | `pages/types`, `type-list`, `type-form`, `wide/type-panes` | `products` | `products` | `products`, `types-browser` |
 | Count | `pages/count`, `tally` | `counts` | `count` | `counts`, `count-camera-browser` |
 | Food, lots and dates | `pages/dates`, `lot-stock`, `lot-fields` | `lots` | `lots` | `lots`, `dates-browser`, `lot-forms-browser` |
 | Orders and receiving | `pages/orders`, `order`, `order-form`, `flow`, `receive`, `receipt-reader` | `orders`, `flow`, `receipt-*`, `return-*` | `orders`, `flow` | `orders`, `flow`, `receipts`, `return-checks` |
@@ -50,7 +51,9 @@ function in the module of its subject. What a request may contain is a zod schem
 Read before you write something new: `ui.tsx` (rows, fields, notices, sections), `dialog.tsx`
 (`Dialog`, `Question`, `ask`), `hooks.ts` (`useLive`, `useAction`, `useDraft`), `icons.tsx`,
 `format.ts`, and on the server `context.ts` (`changeOnce`, `readBody`, `fail`). Colors, spacing
-and buttons are at the top of `src/client/styles.css`.
+and buttons are at the top of `src/client/styles.css`. All of it can be seen at
+`/admin/ux-preview`. A component that others can use gets a block there, in `src/client/ux-preview`,
+or `test/client/ux-preview.test.tsx` fails.
 
 ## Rules
 

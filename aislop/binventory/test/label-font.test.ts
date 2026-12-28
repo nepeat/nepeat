@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openDirectory } from '../src/server/directory.js';
 import { startHousehold } from '../src/server/households.js';
+import { drawingFont } from '../src/server/label-canvas.js';
 import { removeLabelFont, saveLabelFont } from '../src/server/label-font.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import type { FileStore } from '../src/server/storage.js';
@@ -45,6 +46,20 @@ it.skipIf(!SERVER)('keeps the font with the first household', async () => {
   expect((await from(home)).status).toBe(404);
   expect((await from(1)).status).toBe(200);
 });
+
+it('draws without the font when the bucket fails or never answers', async () => {
+  await saveLabelFont(store, FONT);
+  expect(new Uint8Array((await drawingFont(store))!)).toEqual(FONT);
+  expect(await drawingFont({ ...store, get: () => Promise.reject(new Error('down')) })).toBeNull();
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  try {
+    const font = drawingFont({ ...store, get: () => new Promise(() => undefined) });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await font).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+}, 5000);
 
 it('refuses a font of another kind', async () => {
   await expect(saveLabelFont(store, new Uint8Array(Buffer.from('OTTO made up')))).rejects.toThrow('not a WOFF2 file');

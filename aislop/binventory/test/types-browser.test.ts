@@ -1,7 +1,7 @@
 import type { Browser, Locator, Page } from 'playwright-core';
-import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { Order } from '../src/shared/orders.js';
-import type { CountedProduct } from '../src/shared/types.js';
+import type { CountedProduct, Thing } from '../src/shared/types.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 
 const site = inject('site');
@@ -41,39 +41,269 @@ const chosen = () =>
 const noSidewaysScroll = async () =>
   expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
 
+const rows = () => page.locator('.rows-types .row');
+const names = () => page.locator('.rows-types .row-title').allInnerTexts().then((all) => all.filter((name) => !name.startsWith('Name')));
+const vendors = () => page.locator('.vendors a');
+const address = () => page.url().slice(app.address.length);
+
 it('narrows Types by vendor, partial model and part number without opening an edit', async () => {
   await open('/types', 382);
   const filter = page.getByLabel('Filter types');
-  const rows = page.locator('main .lists a');
   await filter.fill('example ex655');
-  expect(await rows.allTextContents()).toEqual([expect.stringContaining('Example AP')]);
+  expect(await rows().allTextContents()).toEqual([expect.stringContaining('Example AP')]);
   await filter.fill('0a-bc');
-  expect(await rows.allTextContents()).toEqual([expect.stringContaining('Network card')]);
+  expect(await rows().allTextContents()).toEqual([expect.stringContaining('Network card')]);
   await filter.fill('Nothing like this');
   await page.getByText('No matching types.').waitFor();
   await filter.press('Escape');
-  await rows.nth(1).waitFor();
+  await vendors().nth(2).waitFor();
   await noSidewaysScroll();
 });
 
 it.each([382, 1400])('keeps the filter of Types after a type was opened, and starts again without it, at %i px', async (width) => {
   await open('/types', width);
   const filter = page.getByLabel('Filter types');
-  const rows = page.locator('main .lists a');
   await filter.pressSequentially('example ex');
-  await expect.poll(() => rows.count()).toBe(1);
-  await rows.click();
-  await page.waitForURL(/\/types\/\d+$/);
+  await expect.poll(() => rows().count()).toBe(1);
+  await rows().click();
+  await page.waitForURL(`**/types/${known.id}?filter=*`);
   await page.goBack();
   await filter.waitFor();
   expect(await filter.inputValue()).toBe('example ex');
-  expect(await rows.allTextContents()).toEqual([expect.stringContaining('Example AP')]);
+  await expect.poll(() => rows().allTextContents()).toEqual([expect.stringContaining('Example AP')]);
   await page.reload();
   await filter.waitFor();
   expect(await filter.inputValue()).toBe('example ex');
   await page.goto('/types');
-  await rows.nth(1).waitFor();
+  await vendors().nth(2).waitFor();
   expect(await filter.inputValue()).toBe('');
+});
+
+describe('the vendors, their types and the open type', () => {
+  let shelf: Thing;
+  beforeEach(async () => {
+    shelf = await app.running.add({ type: 'bin', name: 'Shelf' });
+    await addType({ vendor: 'Example', name: 'Lamp', model: 'L-10', partNumbers: ['B0TEST0001'] });
+    await addType({ vendor: 'Example', name: 'Cable', model: 'L-2', partNumbers: [] });
+    await addType({ vendor: '', name: 'Folding table', model: '', partNumbers: [] });
+    await app.running.add({ name: 'Hallway', product: { id: known.id }, parent: shelf.id, serialNumber: 'A-77' });
+    await app.running.add({ name: 'Spare', product: { id: known.id } });
+  });
+  const heading = (name: string) => page.locator('main h1', { hasText: name });
+  const shownIn = (column: string) => page.locator(`${column} [aria-current]`);
+
+  it('stand next to each other on the desktop, and the address says what is open', async () => {
+    await open('/types', 1600);
+    await rows().first().waitFor();
+    expect(await vendors().allInnerTexts()).toEqual(['All\n5', 'Example\n3', 'Sample\n1', 'No vendor\n1']);
+    expect(await names()).toEqual(['Example AP', 'Example Cable', 'Example Lamp', 'Sample Network card', 'Folding table']);
+
+    await vendors().filter({ hasText: 'Example' }).click();
+    await expect.poll(names).toEqual(['AP', 'Cable', 'Lamp']);
+    expect(address()).toBe('/types?vendor=Example');
+    await rows().filter({ hasText: 'AP' }).click();
+    await heading('Example AP').waitFor();
+    expect(address()).toBe(`/types/${known.id}`);
+    expect(await shownIn('.vendors').innerText()).toContain('Example');
+    expect(await shownIn('.rows-types').innerText()).toContain('AP');
+    const [left, middle, right] = await Promise.all(['.pane-tree', '.pane-list', 'main'].map(async (part) => (await page.locator(part).boundingBox())!));
+    expect([left!.x + left!.width <= middle!.x + 1, middle!.x + middle!.width <= right!.x + 1]).toEqual([true, true]);
+
+    const things = page.locator('main .rows');
+    expect(await things.innerText()).toMatch(/Hallway[^]*Shelf[^]*A-77[^]*Spare/);
+    await page.goBack();
+    await expect.poll(address).toBe('/types?vendor=Example');
+    await page.goForward();
+    await heading('Example AP').waitFor();
+    await page.reload();
+    await heading('Example AP').waitFor();
+    await expect.poll(() => shownIn('.vendors').innerText()).toContain('Example');
+    await vendors().filter({ hasText: 'No vendor' }).click();
+    await expect.poll(names).toEqual(['Folding table']);
+    expect(address()).toBe('/types?vendor=');
+    await vendors().first().click();
+    await rows().filter({ hasText: 'Sample' }).click();
+    await heading('Sample Network card').waitFor();
+    expect(await names()).toHaveLength(5);
+    await button('Close').click();
+    await expect.poll(address).toBe('/types?list=all');
+  });
+
+  it('are reached with the arrow keys and sorted by every column', async () => {
+    await open('/types?vendor=Example', 1600);
+    await rows().first().waitFor();
+    await vendors().filter({ hasText: 'Example' }).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(address).toBe('/types?vendor=Sample');
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(address).toBe('/types?vendor=Example');
+    await button('Sort by Model').click();
+    await expect.poll(names).toEqual(['AP', 'Cable', 'Lamp']);
+    await button('Model, ascending').click();
+    await expect.poll(names).toEqual(['Lamp', 'Cable', 'AP']);
+    await button('Sort by Qty').click();
+    await button('Qty, ascending').click();
+    await expect.poll(async () => (await names())[0]).toBe('AP');
+    await rows().first().click();
+    await heading('Example AP').waitFor();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(address).not.toBe(`/types/${known.id}`);
+    await expect.poll(() => shownIn('.rows-types').innerText()).not.toContain('AP');
+  });
+
+  it('are searched all at once, whatever vendor is open, and an open form stays', async () => {
+    await open('/types?vendor=Sample', 1600);
+    const filter = page.getByLabel('Filter types');
+    await filter.pressSequentially('b0test');
+    await expect.poll(names).toEqual(['Example Lamp']);
+    expect(await shownIn('.vendors').innerText()).toContain('All');
+    await rows().click();
+    await heading('Example Lamp').waitFor();
+    await page.getByRole('link', { name: 'Edit', exact: true }).click();
+    await field('Model').fill('L-11');
+    expect(address()).toMatch(/^\/types\/\d+\/edit\?filter=b0test$/);
+    await filter.fill('table');
+    await expect.poll(names).toEqual(['Folding table']);
+    expect(await field('Model').inputValue()).toBe('L-11');
+    await button('Save').click();
+    await page.locator('.facts').getByText('L-11').waitFor();
+    for (const step of ['/types?filter=b0test', '/types?vendor=Sample']) {
+      while (address() !== step) await page.goBack();
+      await expect.poll(address).toBe(step);
+    }
+  });
+
+  it.each([382, 669])('come one after the other on a phone, at %i px', async (width) => {
+    await open('/types', width);
+    await vendors().filter({ hasText: 'Example' }).click();
+    await heading('Example').waitFor();
+    await expect.poll(names).toEqual(['AP', 'Cable', 'Lamp']);
+    await noSidewaysScroll();
+    if (width === 669) expect(new Set(await rows().evaluateAll((all) => all.map((row) => row.getBoundingClientRect().height)))).toEqual(new Set([44]));
+    await rows().first().click();
+    await heading('Example AP').waitFor();
+    expect(await page.locator('main .rows').innerText()).toMatch(/Hallway[^]*Shelf[^]*A-77[^]*Spare/);
+    await noSidewaysScroll();
+    await page.goBack();
+    await page.goBack();
+    await vendors().first().click();
+    await heading('All types').waitFor();
+    await expect.poll(() => rows().count()).toBe(5);
+  });
+
+  it('keep long names and numbers in their own columns on an open phone', async () => {
+    const long = 'Precision instrument with a name that is much too long for one line of any phone';
+    await addType({ vendor: 'Example', name: long, model: 'MODEL-WITH-A-VERY-LONG-NUMBER-2000', partNumbers: ['900-22001-07', '900-22001-08', '900-22001-09'] });
+    await open('/types?vendor=Example', 669);
+    const row = rows().filter({ hasText: long });
+    const boxes = await row.locator('.row-title, .row-model, .row-parts, .row-stock').evaluateAll((parts) =>
+      parts.map((part) => { const { left, right } = part.getBoundingClientRect(); return { left, right }; }));
+    expect(boxes).toHaveLength(4);
+    expect(boxes.slice(1).every(({ left }, index) => left >= boxes[index]!.right)).toBe(true);
+    await noSidewaysScroll();
+  });
+
+  it('stand in two panes on an open phone on its side', async () => {
+    await open('/types', 951);
+    await vendors().filter({ hasText: 'Example' }).click();
+    const tree = page.getByRole('navigation', { name: 'Types' });
+    expect(await tree.locator('[aria-current]').innerText()).toContain('Example');
+    await page.locator('main .row').first().click();
+    await heading('Example AP').waitFor();
+    const list = page.getByRole('region', { name: 'Example' });
+    expect(await list.locator('[aria-current]').innerText()).toContain('AP');
+    expect(await tree.count()).toBe(0);
+    await noSidewaysScroll();
+    await button('Close').click();
+    await tree.waitFor();
+    expect(address()).toBe('/types?vendor=Example');
+  });
+
+  const counts = () => vendors().allInnerTexts();
+  const edit = async (label: string, value: string) => {
+    await page.getByRole('link', { name: 'Edit', exact: true }).click();
+    await field(label).fill(value);
+    await button('Save').click();
+  };
+
+  it('follow a type to another vendor as soon as that is saved', async () => {
+    await open('/types?vendor=Example', 1600);
+    await rows().filter({ hasText: 'Lamp' }).click();
+    await edit('Vendor', 'Sample');
+    await heading('Sample Lamp').waitFor();
+    await expect.poll(counts).toEqual(['All\n5', 'Example\n2', 'Sample\n2', 'No vendor\n1']);
+    expect(await names()).toEqual(['Lamp', 'Network card']);
+    expect(await shownIn('.vendors').innerText()).toContain('Sample');
+    expect(await shownIn('.rows-types').innerText()).toContain('Lamp');
+    await edit('Vendor', 'Maple');
+    await heading('Maple Lamp').waitFor();
+    await expect.poll(counts).toEqual(['All\n5', 'Example\n2', 'Maple\n1', 'Sample\n1', 'No vendor\n1']);
+    expect(await names()).toEqual(['Lamp']);
+  });
+
+  it('show every type for a vendor that lost its last one, also after going back', async () => {
+    await open('/types?vendor=Sample', 1600);
+    await rows().first().click();
+    await edit('Vendor', 'Example');
+    await expect.poll(counts).toEqual(['All\n5', 'Example\n4', 'No vendor\n1']);
+    while (address() !== '/types?vendor=Sample') await page.goBack();
+    await expect.poll(names).toHaveLength(5);
+    expect(await shownIn('.vendors').innerText()).toContain('All');
+    await page.setViewportSize({ width: 382, height: 580 });
+    await heading('All types').waitFor();
+    expect(await rows().count()).toBe(5);
+  });
+
+  it('move a type in a sorted list when it gets another name', async () => {
+    await open('/types?list=all', 1600);
+    await button('Sort by Name').click();
+    await rows().filter({ hasText: 'Lamp' }).click();
+    await edit('Vendor', 'Zeta');
+    await expect.poll(names).toEqual(['Example AP', 'Example Cable', 'Folding table', 'Sample Network card', 'Zeta Lamp']);
+  });
+
+  it('show what was saved even if the lists cannot be loaded at first', async () => {
+    await open('/types?vendor=Example', 1600);
+    await rows().filter({ hasText: 'Lamp' }).click();
+    await heading('Example Lamp').waitFor();
+    await page.getByRole('link', { name: 'Edit', exact: true }).click();
+    await field('Vendor').fill('Sample');
+    let failures = 0;
+    await page.route('**/api/products', (route) => (failures++ < 2 ? route.fulfill({ status: 503, body: 'no healthy server' }) : route.continue()));
+    await button('Save').click();
+    await heading('Sample Lamp').waitFor();
+    await expect.poll(counts, { timeout: 10_000 }).toEqual(['All\n5', 'Example\n2', 'Sample\n2', 'No vendor\n1']);
+    expect(await names()).toEqual(['Lamp', 'Network card']);
+  });
+
+  it.each([382, 669])('show what was saved on every step of a phone, at %i px', async (width) => {
+    await open('/types', width);
+    await vendors().filter({ hasText: 'Example' }).click();
+    await rows().filter({ hasText: 'Lamp' }).click();
+    await edit('Vendor', 'Sample');
+    await heading('Sample Lamp').waitFor();
+    while (address() !== '/types?vendor=Example') await page.goBack();
+    await expect.poll(names).toEqual(['AP', 'Cable']);
+    await page.goBack();
+    await expect.poll(counts).toEqual(['All\n5', 'Example\n2', 'Sample\n2', 'No vendor\n1']);
+  });
+
+  it('get a new type of the vendor that is open, and lose one that nothing uses', async () => {
+    await open('/types?vendor=Sample', 1600);
+    await page.getByRole('link', { name: 'Add a type' }).click();
+    expect(await field('Vendor').inputValue()).toBe('Sample');
+    await field('Product').fill('Radio');
+    await button('Add').click();
+    await heading('Sample Radio').waitFor();
+    await expect.poll(names).toEqual(['Network card', 'Radio']);
+    expect((await counts())[2]).toBe('Sample\n2');
+    await page.getByRole('link', { name: 'Edit', exact: true }).click();
+    await button('Delete Radio').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect.poll(address).toBe('/types');
+    await expect.poll(names).toHaveLength(5);
+    expect(await counts()).toEqual(['All\n5', 'Example\n3', 'Sample\n1', 'No vendor\n1']);
+  });
 });
 
 it('keeps a stale item edit on screen without undoing a pick on another device', async () => {
@@ -165,7 +395,7 @@ it.each([390, 1400])('opens a type that is there already, or adds one with the s
   await field('Product').fill('exampel ap');
   await match('Open').click();
   await page.waitForURL(`**/types/${known.id}`);
-  expect(await field('Model').inputValue()).toBe('EX-655-RW');
+  await page.locator('.facts').getByText('EX-655-RW').waitFor();
   expect(await page.getByText('Is it one of these').count()).toBe(0);
 
   await page.goto('/types/new');
@@ -175,11 +405,10 @@ it.each([390, 1400])('opens a type that is there already, or adds one with the s
   await page.getByText('You already have a type with the part number EX-655-RW.').waitFor();
   await noSidewaysScroll();
   await button('Add').click();
-  await page.waitForURL('**/types');
-  await page.getByRole('link', { name: 'Example AP ex655rw' }).waitFor();
-  expect(await page.getByRole('link', { name: /Example AP/ }).allTextContents()).toEqual(
-    expect.arrayContaining(['Example AP EX-655-RW, Q1A38A0', 'Example AP ex655rw0']),
-  );
+  await page.locator('.facts').getByText('ex655rw').waitFor();
+  expect(address()).toMatch(/^\/types\/\d+$/);
+  await page.goto('/types?vendor=Example');
+  await expect.poll(async () => (await rows().allTextContents()).sort()).toEqual(['APEX-655-RWQ1A38A0', 'APex655rw0']);
 });
 
 it.each([390, 1400])('finds a type for a line of an order, or adds one, at %i px', async (width) => {

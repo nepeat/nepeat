@@ -1,4 +1,5 @@
 import { asin, pieceLabel, retailKey } from './amazon.js';
+import { byName } from './tree.js';
 import type { Product } from './types.js';
 
 /** What is known about a product: typed by a person, or read from a label or a receipt. */
@@ -46,7 +47,8 @@ function startWith(vendor: string): RegExp | null {
 
 /** The name without the vendor in front of it, however that is written there. */
 export function withoutVendor(name: string, vendor: string): string {
-  const start = startWith(vendor);
+  // Making the expression takes milliseconds, and few names begin with their vendor.
+  const start = plain(name).startsWith(plain(vendor)) ? startWith(vendor) : null;
   return start ? name.replace(start, '') : name;
 }
 
@@ -81,6 +83,33 @@ export const describeProduct = (product: Product) => {
   const [number] = productNumbers(product);
   return number ? `${productName(product)} (${number})` : productName(product);
 };
+
+const byVendor = (a: Pick<Product, 'vendor'>, b: Pick<Product, 'vendor'>) =>
+  Number(!a.vendor) - Number(!b.vendor) || byName.compare(a.vendor, b.vendor);
+
+/** By vendor and then by the name without it. What has no vendor comes last. */
+export function sortTypes<T extends Product>(types: readonly T[]): T[] {
+  const names = new Map(types.map((type) => [type, withoutVendor(type.name, type.vendor)]));
+  return [...types].sort((a, b) => byVendor(a, b) || byName.compare(names.get(a)!, names.get(b)!) || a.id - b.id);
+}
+
+/** Every vendor with how many types it has, in the same order. */
+export function vendorsOf(types: readonly Product[]): { vendor: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const { vendor } of types) counts.set(vendor, (counts.get(vendor) ?? 0) + 1);
+  return [...counts]
+    .map(([vendor, count]) => ({ vendor, count }))
+    .sort(byVendor);
+}
+
+/** The types with every typed word somewhere in the vendor, the name or a number. */
+export function filterTypes<T extends Product>(types: readonly T[], text: string): T[] {
+  const words = (asin(text) ?? text).split(/\s+/).map(plain).filter(Boolean);
+  return types.filter(({ vendor, name, model, partNumbers }) => {
+    const fields = [vendor, name, model, ...partNumbers].map(plain);
+    return words.every((word) => fields.some((field) => field.includes(word)));
+  });
+}
 
 interface Run {
   key: string;

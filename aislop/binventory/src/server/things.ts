@@ -3,11 +3,11 @@ import type { z } from 'zod';
 import { asin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.js';
 import { SCANNED, type AttributeValue } from '../shared/attributes.js';
 import { codeOf, isNamedBy, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
-import { drawerSize, looseDrawers, type DrawerRow } from '../shared/drawers.js';
+import { drawerSize, fitsDrawer, looseDrawers, type DrawerRow } from '../shared/drawers.js';
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { lotStatus, today } from '../shared/lots.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
-import { canMoveTogether, destinationProblem, movedSince, nestedSelection, placementProblem, sourceProblem } from '../shared/move.js';
+import { canMoveTogether, destinationProblem, holderProblem, movedSince, nestedSelection, placementProblem, sourceProblem } from '../shared/move.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
 import { PAGE_SIZE, type Page } from '../shared/pages.js';
 import { splitPlan, type Split } from '../shared/slots.js';
@@ -39,7 +39,7 @@ import type {
   Thing,
   ThingType,
 } from '../shared/types.js';
-import { isBin, isGone, isPart, isPlaceType, isShelf, isTier, LOOKS, sightingOf } from '../shared/types.js';
+import { isBin, isGone, isPart, isPlaceType, isShelf, isTier, isUsedUp, LOOKS, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, readSerial, serialToStore, unitKey } from '../shared/units.js';
 import { saveAttributes, thingAttributes } from './attributes.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
@@ -52,6 +52,7 @@ import { queueRemovals } from './pending-files.js';
 import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.js';
 import type { Queries, SqlValue } from './storage.js';
 import { requirePlace } from './storage-usage.js';
+import { hasSome, usedUpBy } from './used-up.js';
 
 interface ThingRow extends LoanColumns {
   id: string;
@@ -108,18 +109,18 @@ const SELECT_THINGS = `
   SELECT t.*, ${LOAN_COLUMNS}, p.name AS product_name, p.model AS product_model, COALESCE(v.name, '') AS product_vendor,
     CASE WHEN t.slot IS NULL THEN t.bin_color ELSE (SELECT b.bin_color FROM things b WHERE b.id = t.parent_id) END AS color,
     CASE WHEN t.drawer_owner = t.parent_id AND t.name = 'Bin' THEN
-      (SELECT c.name FROM things c WHERE c.parent_id = t.id AND c.removed_at IS NULL ORDER BY c.created_at, c.id LIMIT 1)
+      (SELECT c.name FROM things c WHERE c.parent_id = t.id AND c.removed_at IS NULL AND ${hasSome('c')} ORDER BY c.created_at, c.id LIMIT 1)
     END AS first_inside,
     ${PART_NUMBERS} AS part_numbers,
     (SELECT string_agg(i.value, '\n' ORDER BY i.value) FROM identifiers i WHERE i.thing_id = t.id) AS identifiers,
-    (SELECT COUNT(*) FROM things c WHERE c.parent_id = t.id AND (c.tier IS NULL OR c.tier = 0) AND c.slot IS NULL)
+    (SELECT COUNT(*) FROM things c WHERE c.parent_id = t.id AND (c.tier IS NULL OR c.tier = 0) AND c.slot IS NULL AND ${hasSome('c')})
       + CASE WHEN t.tier = 0 OR t.split IS NOT NULL THEN
                (SELECT COUNT(*) FROM things c JOIN things s ON s.id = c.parent_id
-                WHERE s.parent_id = t.id AND (s.tier > 0 OR s.slot IS NOT NULL))
+                WHERE s.parent_id = t.id AND (s.tier > 0 OR s.slot IS NOT NULL) AND ${hasSome('c')})
              ELSE 0 END AS content_count,
     (SELECT COUNT(*) FROM things c
       WHERE c.parent_id = t.id AND c.portable = 1 AND c.type <> 'location'
-        AND c.state IN ('stored', 'for_sale') AND c.misses < 2
+        AND c.state IN ('stored', 'for_sale') AND c.misses < 2 AND ${hasSome('c')}
         AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = c.id)) AS countable_count
   FROM things t
   ${LOAN_JOINS}
@@ -187,7 +188,7 @@ export async function listPlaces(db: Queries): Promise<Thing[]> {
   const rows = await db.all<ThingRow>(
     `${SELECT_THINGS}
      AND li.thing_id IS NULL
-     AND (t.type IN ('location', 'bin') OR EXISTS (SELECT 1 FROM things c WHERE c.parent_id = t.id))`,
+     AND (t.type IN ('location', 'bin') OR EXISTS (SELECT 1 FROM things c WHERE c.parent_id = t.id AND ${hasSome('c')}))`,
   );
   const places = new Map(rows.map((row) => [row.id, toThing(row)]));
   await markPlaces(db, [...places.values()]);
@@ -262,17 +263,17 @@ export async function namedId(db: Queries, asked: string): Promise<string> {
 }
 
 export const listContents = async (db: Queries, id: string) =>
-  (await findThings(db, 't.parent_id = ?', [id])).sort(compareThings);
+  (await findThings(db, `t.parent_id = ? AND ${hasSome('t')}`, [id])).sort(compareThings);
 
 const LIST_FILTERS: Record<Exclude<List, 'dates'>, string> = {
   low: `t.type = 'consumable' AND t.state = 'stored' AND (t.level IN ('low', 'out') OR t.quantity = 0)
     AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = t.id)`,
-  missing: 't.misses > 0',
+  missing: `t.misses > 0 AND ${hasSome('t')}`,
   to_scan: `t.type = 'asset' AND t.one_off_kind IS NOT NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out')
     AND NOT EXISTS (SELECT 1 FROM thing_attributes v WHERE v.thing_id = t.id AND v.attribute_id = ${SCANNED} AND v.value = 'true')`,
   for_sale: "t.state = 'for_sale'",
   in_use: "t.state = 'in_use'",
-  unplaced: `t.type IN ('asset', 'consumable') AND t.parent_id IS NULL AND t.state IN ('stored', 'for_sale')
+  unplaced: `t.type IN ('asset', 'consumable') AND t.parent_id IS NULL AND t.state IN ('stored', 'for_sale') AND ${hasSome('t')}
     AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = t.id)`,
   gone: "t.state IN ('sold', 'given_away', 'thrown_out')",
 };
@@ -309,6 +310,12 @@ export async function listThings(db: Queries, list: List, day = today(), limit =
     return { rows, total: rows.length };
   }
   return matchingThings(db, LIST_FILTERS[list], [], 't.last_seen_at DESC, t.created_at DESC, t.id DESC', limit);
+}
+
+/** What has this type. What was sold or thrown out comes last. */
+export async function listOfType(db: Queries, product: number, limit = PAGE_SIZE) {
+  await getProduct(db, product);
+  return matchingThings(db, 't.product = ?1', [product], `CASE WHEN ${LIST_FILTERS.gone} THEN 1 ELSE 0 END, ${BY_NAME}`, limit);
 }
 
 export async function countLists(db: Queries, dates: number): Promise<Record<List, number>> {
@@ -538,6 +545,7 @@ const standing = ({ id, code, type, name, elevation, portable, sighting, tier, s
 });
 
 export async function nearbyDrawers(db: Queries, thing: Thing) {
+  if (isUsedUp(thing)) return {};
   const index = [...thing.path, thing].findLastIndex((node) => node.drawer);
   const owner = thing.path[index - 1];
   if (!owner?.organizer) return {};
@@ -550,7 +558,7 @@ const standingOn = (shelves: string[]) => `t.id IN (
   WITH RECURSIVE drawn (id, tier) AS (
     SELECT id, tier FROM things WHERE id IN (${shelves.map(() => '?').join(', ')})
     UNION
-    SELECT c.id, c.tier FROM things c JOIN drawn d ON d.id = c.parent_id WHERE d.tier IS NOT NULL
+    SELECT c.id, c.tier FROM things c JOIN drawn d ON d.id = c.parent_id WHERE d.tier IS NOT NULL AND ${hasSome('c')}
   )
   SELECT id FROM drawn)`;
 
@@ -563,6 +571,7 @@ function shelfAround(path: PathNode[]): PathNode[] {
 
 /** What there is to draw for a thing: itself, the shelves right in it, or the shelf around it. */
 export async function listRacks(db: Queries, thing: Thing, contents: Thing[]): Promise<RackView[]> {
+  if (isUsedUp(thing)) return [];
   const inside = isShelf(thing) ? [thing] : contents.filter(isShelf);
   const shown = (inside.length > 0 ? inside : shelfAround(thing.path)).map(({ id }) => id);
   return drawRacks(db, shown);
@@ -600,6 +609,12 @@ async function removeHints(db: Queries, places: { id: string }[]) {
   return files;
 }
 
+/** What was used up in a place that goes away was last in the place around that. */
+const keepLastPlace = (db: Queries, leaving: { id: string }[], around: string | null) => db.run(
+  `UPDATE things SET parent_id = ? WHERE removed_at IS NULL AND parent_id IN (${leaving.map(() => '?').join(', ')})`,
+  around, ...leaving.map(({ id }) => id),
+);
+
 /** Tiers come and go at the top, so those that stay keep their number and their ID. */
 async function setTiers(actor: Actor<Queries>, shelf: Thing, wanted: number) {
   const { db, now } = actor;
@@ -611,6 +626,7 @@ async function setTiers(actor: Actor<Queries>, shelf: Thing, wanted: number) {
     await db.run('UPDATE things SET removed_at = ?, parent_id = NULL WHERE id = ?', now, id);
     await recordEvent(actor, { type: 'removed', thing: id, from: shelf.id, detail: { tier: tier! } });
   }
+  if (leaving.length) await keepLastPlace(db, leaving, shelf.id);
   for (let tier = tiers.length + 1; tier <= wanted; tier++) {
     const id = (await bringBackPart(actor, shelf.id, tier)) ?? (await addTier(actor, shelf.id, tier));
     await recordEvent(actor, { type: 'added', thing: id, to: shelf.id, detail: { tier } });
@@ -632,7 +648,7 @@ async function bringBackPart({ db, now }: Actor<Queries>, owner: string, positio
 
 export async function splitDetails(db: Queries, bin: Thing, contents: Thing[]) {
   const slotContents = bin.split
-    ? await findThings(db, 't.parent_id IN (SELECT id FROM things WHERE parent_id = ? AND slot IS NOT NULL)', [bin.id])
+    ? await findThings(db, `t.parent_id IN (SELECT id FROM things WHERE parent_id = ? AND slot IS NOT NULL) AND ${hasSome('t')}`, [bin.id])
     : [];
   const places = [...contents, ...slotContents].map(({ id, parent, name, slot, drawer }) => [id, parent, name, slot, drawer]);
   return { slotContents, splitVersion: fingerprint([bin.id, bin.split, bin.organizer, places]) };
@@ -643,8 +659,8 @@ export async function placeDrawer(db: Queries, bin: Thing, parent: string, drawe
   requireAvailable(owner);
   const size = drawerSize(owner.organizer, drawer);
   if (!isBin(bin) || !size) throw fail(409, `Choose a bin and a drawer position in ${tagged(owner)}.`);
-  if (bin.drawerSize && size !== bin.drawerSize) throw fail(409, `${tagged(bin)} does not fit at ${drawer}.`);
-  if (await db.first('SELECT id FROM things WHERE parent_id = ? AND drawer_owner = parent_id AND drawer = ?', parent, drawer)) {
+  if (!fitsDrawer(bin, owner.organizer, drawer)) throw fail(409, `${tagged(bin)} does not fit at ${drawer}.`);
+  if (await db.first('SELECT id FROM things WHERE parent_id = ? AND drawer_owner = parent_id AND drawer = ? AND id <> ?', parent, drawer, bin.id)) {
     throw fail(409, `There is already a drawer at ${drawer}.`);
   }
   await db.run('UPDATE things SET drawer = ?, drawer_owner = ?, drawer_size = ? WHERE id = ?', drawer, parent, size, bin.id);
@@ -662,7 +678,7 @@ export function arrangeDrawers(actor: Actor, id: string, input: z.output<typeof 
     }
     for (const child of looseDrawers(contents, input.organizer)) {
       requireAvailable(child);
-      await db.run('UPDATE things SET drawer = NULL, drawer_owner = NULL WHERE id = ?', child.id);
+      await db.run('UPDATE things SET drawer = NULL, drawer_owner = NULL, drawer_size = NULL WHERE id = ?', child.id);
       await recordEvent(actor, { type: 'moved', thing: child.id, from: id, to: id, detail: { fromDrawer: child.drawer! } });
     }
     await db.run('UPDATE things SET organizer = ? WHERE id = ?', input.organizer && JSON.stringify(input.organizer), id);
@@ -686,6 +702,7 @@ async function applySplit(
     await db.run('UPDATE things SET removed_at = ?, parent_id = NULL WHERE id = ?', now, id);
     await recordEvent(actor, { type: 'removed', thing: id, from: bin.id });
   }
+  if (leaving.length) await keepLastPlace(db, leaving, bin.id);
   const renumbered = keeping.filter(({ slot, position }) => slot.slot !== position);
   // All of them give up their number first, because two slots of a bin never have the same one.
   for (const { slot } of renumbered) await db.run('UPDATE things SET slot = NULL WHERE id = ?', slot.id);
@@ -767,6 +784,14 @@ async function makeLevels(actor: Actor<Queries>, location: Thing, contents: Thin
   }
 }
 
+/** The way back from `makeLevels`, for a shelf that was made by mistake or in the wrong order. */
+async function makeLocations(actor: Actor<Queries>, levels: Thing[]) {
+  for (const { id } of levels) {
+    await actor.db.run("UPDATE things SET type = 'location', tier = NULL WHERE id = ?", id);
+    await recordEvent(actor, { type: 'edited', thing: id });
+  }
+}
+
 export async function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>) {
   let removed: { id: string }[] = [];
   await changeOnce(actor, ['edit', id, patch], async (actor) => {
@@ -787,17 +812,24 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       if (!version) throw fail(409, 'Reopen this location to check the order of its levels.');
       await makeLevels(actor, current, contents, levels);
     }
+    const opened = isShelf(current) && patch.type === 'location';
+    if (opened) {
+      if (tiers !== undefined || patch.look || patch.doors) throw fail(409, 'A location has no levels, look or doors.');
+      if (!version) throw fail(409, 'Reopen this shelf to check its levels.');
+      await makeLocations(actor, contents.filter(isTier));
+    }
     const next = {
       ...current,
       ...rest,
       ...(levels && { type: 'bin' as const, tier: 0, look: patch.look ?? LOOKS[0] }),
+      ...(opened && { tier: null, look: null }),
       name: patch.name || current.name,
       serialNumber: cleanUnitNumber(patch.serialNumber ?? serialToStore(current)),
     };
     if (isPlaceType(next.type) !== isPlaceType(current.type)) {
       throw fail(409, 'A location or bin cannot become an item, or the other way around');
     }
-    if (next.type !== current.type && current.tier !== null) {
+    if (next.type !== current.type && current.tier !== null && !opened) {
       throw fail(409, 'A shelf and its levels cannot become anything else');
     }
     if (next.type !== current.type && (current.slot || current.split)) throw fail(409, 'A split bin and its slots cannot become anything else.');
@@ -877,6 +909,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       tracked.food,
       id,
     );
+    if ((stock.quantity ?? 1) > 0 && stock.level !== 'out') await comeBack(db, current);
     if (color !== (previousBinColor ?? null)) {
       await recordEvent(actor, { type: 'bin_color', thing: id, detail: { binColor: color, ...(previousBinColor && { previousBinColor }) } });
     }
@@ -907,6 +940,7 @@ export async function moveTo(actor: Actor<Queries>, source: Thing, to: string | 
   if (drawer === undefined && source.parent === to) drawer = source.drawer;
   await relocate(actor.db, source.id, to, now);
   if (drawer && to) await placeDrawer(actor.db, source, to, drawer);
+  else if (drawer === null && source.parent === to) await actor.db.run('UPDATE things SET drawer_size = NULL WHERE id = ?', source.id);
   const wasAway = source.parent === null || source.state === 'in_use' || source.sighting !== 'seen';
   await recordEvent({ ...actor, now }, {
     type: !isPlaceType(source.type) && wasAway ? 'stowed' : 'moved',
@@ -1016,7 +1050,7 @@ export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMo
         'UPDATE things SET parent_id = ?, misses = ?, last_seen_at = ?, drawer_size = ? WHERE id = ?',
         to, MISSES[before.sighting], before.lastSeenAt, before.drawerSize ?? null, thing.id,
       );
-      if (fromDrawer && to) await placeDrawer(db, thing, to, fromDrawer);
+      if (fromDrawer && to) await placeDrawer(db, await getThing(db, thing.id), to, fromDrawer);
       await recordEvent(actor, { type: 'moved', thing: thing.id, from: thing.parent, to,
         detail: { ...(thing.drawer && { fromDrawer: thing.drawer }), ...(fromDrawer && { toDrawer: fromDrawer }) } });
     }
@@ -1034,6 +1068,49 @@ export async function requirePresentItem(db: Queries, id: string): Promise<Thing
   requireAvailable(thing);
   if (isGone(thing.state)) throw fail(409, `${tagged(thing)} is already gone`);
   return thing;
+}
+
+/** Puts something that was used up where somebody says, or back into its last place if that still takes things. */
+export async function comeBack(db: Queries, thing: Thing, to?: string): Promise<string | null> {
+  if (!isUsedUp(thing)) {
+    if (to !== undefined && to !== thing.parent) throw fail(409, `There is some of ${tagged(thing)} again. Check where it is before stowing more.`);
+    return thing.parent;
+  }
+  const wanted = to ?? thing.parent;
+  const problem = wanted === null ? null : holderProblem(await getThing(db, wanted));
+  if (to !== undefined && problem) throw fail(409, problem.text);
+  const place = problem ? null : wanted;
+  if (place !== thing.parent) await db.run('UPDATE things SET parent_id = ? WHERE id = ?', place, thing.id);
+  return place;
+}
+
+interface Likeness {
+  name?: string | undefined;
+  barcodes?: string[];
+  /** Whatever came with this line, or with another one for the same, is the same too. */
+  line?: { description: string; product: { id: number } | null } | undefined;
+}
+
+/** Something that is used up and that a new entry would only repeat. */
+export async function usedUpLike(db: Queries, { name, barcodes = [], line }: Likeness): Promise<Thing | undefined> {
+  const values: SqlValue[] = [];
+  const add = (sql: string, ...more: SqlValue[]) => {
+    values.push(...more);
+    return sql;
+  };
+  const known = barcodes.filter(Boolean);
+  const ways = [
+    ...(name ? [add('lower(t.name) = lower(?)', name)] : []),
+    ...(known.length ? [add(`lower(t.barcode) IN (${known.map(() => 'lower(?)').join(', ')})`, ...known)] : []),
+    ...(line ? [add(`EXISTS (SELECT 1 FROM arrivals a JOIN order_lines l ON l.id = a.line
+      WHERE a.thing_id = t.id AND (lower(l.description) = lower(?)${line.product ? ' OR l.product = ?' : ''}))`,
+      line.description, ...(line.product ? [line.product.id] : []))] : []),
+  ];
+  if (!ways.length) return undefined;
+  const [found] = await findThings(db,
+    `t.type = 'consumable' AND t.state = 'stored' AND li.thing_id IS NULL AND NOT ${hasSome('t')} AND (${ways.join(' OR ')})`,
+    values, 't.last_seen_at DESC, t.id');
+  return found;
 }
 
 type Adjustment = { by: number } | { level: Level };
@@ -1068,10 +1145,11 @@ export async function applyPick(actor: Actor<Queries>, thing: Thing, input: z.ou
   const picked = { type: 'picked', thing: thing.id, from: thing.parent } as const;
   if ('take' in input) {
     const left = (await adjustStock(db, thing, { by: -input.take }, now))!;
-    await recordEvent(actor, { ...picked, detail: { take: input.take, left } });
+    await recordEvent(actor, { ...picked, detail: { take: input.take, left, ...(left === 0 && usedUpBy(thing)) } });
   } else if ('level' in input) {
     await adjustStock(db, thing, input, now);
-    await recordEvent(actor, { ...picked, detail: { level: input.level } });
+    if (input.level !== 'out') await comeBack(db, thing);
+    await recordEvent(actor, { ...picked, detail: { level: input.level, ...(input.level === 'out' && usedUpBy(thing)) } });
   } else {
     if (thing.type !== 'asset') throw fail(409, `Only assets can be marked in use. ${tagged(thing)} is a consumable.`);
     await db.run("UPDATE things SET state = 'in_use', misses = 0, last_seen_at = ? WHERE id = ?", now, thing.id);
@@ -1085,7 +1163,8 @@ export const restockThing = (actor: Actor, id: string, input: z.output<typeof re
 export async function addStock(actor: Actor<Queries>, id: string, input: z.output<typeof restockInput>): Promise<void> {
   const { db, now } = actor;
   const thing = await requirePresentItem(db, id);
-  const restocked = { type: 'restocked', thing: id, to: thing.parent } as const;
+  const to = 'level' in input && input.level === 'out' ? thing.parent : await comeBack(db, thing, input.to);
+  const restocked = { type: 'restocked', thing: id, ...(to !== thing.parent && { from: thing.parent }), to } as const;
   if ('add' in input) {
     const left = (await adjustStock(db, thing, { by: input.add }, now))!;
     await recordEvent(actor, { ...restocked, detail: { add: input.add, left } });
@@ -1136,6 +1215,7 @@ export async function markRemoved(actor: Actor<Queries>, thing: Thing) {
     'UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND (tier > 0 OR slot IS NOT NULL)) RETURNING id',
     actor.now, thing.id,
   );
+  await keepLastPlace(actor.db, removed, null);
   await recordEvent(actor, { type: 'removed', thing: thing.id, from: thing.parent });
   return isPlaceType(thing.type) ? removeHints(actor.db, removed) : [];
 }

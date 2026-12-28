@@ -41,6 +41,22 @@ it('keeps each piece label once, separate from product codes and ambiguous pairi
   expect(await groupFlowUnits([code('X00TEST123')])).toEqual([]);
 });
 
+it('keeps the maker number of a box beside its piece label, and says so when it cannot tell whose it is', async () => {
+  const [az, other] = ['AZ:TESTUNIT0123456789ABCDEFGH', 'AZ:TESTUNIT0123456789ABCDEFGJ'];
+  const label = code(az, 40, 60, 0, 'DataMatrix');
+  expect(await groupFlowUnits([label, code('B0TEST1234'), code(FIRST, 100, 100)])).toEqual([
+    { serialNumber: FIRST, identifiers: [az], partNumbers: ['B0TEST1234', '0ABCDE'], review: true },
+  ]);
+  expect(await groupFlowUnits([label, code('CN4007123456', 100, 100)])).toEqual([
+    { serialNumber: 'CN4007123456', identifiers: [az], partNumbers: [], review: true },
+  ]);
+  for (const more of [code(SECOND, 100, 300), code(other, 40, 300, 0, 'DataMatrix')]) {
+    const units = await groupFlowUnits([label, code(FIRST, 100, 100), more]);
+    expect(units.map(({ serialNumber }) => serialNumber)).toEqual(units.map(() => ''));
+    for (const { question } of units) expect(question).toContain('serial numbers too');
+  }
+});
+
 it('groups rotated boxes by their own reading direction, not by the order codes were seen', async () => {
   const photo = [
     code(MAKER_B, 450, 300, 180), code(FIRST, 150, 300, 90), code(MAKER_A, 30, 300, 90),

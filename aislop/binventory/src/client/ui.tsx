@@ -5,8 +5,8 @@ import { isSame } from '../shared/codes.js';
 import { loanLabel } from '../shared/loans.js';
 import { wholeYear } from '../shared/lots.js';
 import type { Problem as Refusal } from '../shared/move.js';
-import { placedName, plainText, splitTags, tagged } from '../shared/names.js';
-import { isGone, isPart, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
+import { nameOfPlace, placedName, plainText, splitTags, tagged } from '../shared/names.js';
+import { isGone, isPart, isUsedUp, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
 import { AddToPicks, canAddToPicks } from './add-to-picks.js';
 import { DateBadge, DateHint, dateHint, dateWarning } from './date-hint.js';
 import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, labelNumbers, numbersForSearch, STATE_NAMES, type LabelNumber } from './format.js';
@@ -16,7 +16,7 @@ import { needsReload } from './parts.js';
 import { TakeOrStow } from './take-or-stow.js';
 import { useTally } from './tally.js';
 import { reveal } from './wide/kept-place.js';
-import type { Heading } from './wide/order.js';
+import type { ThingHeading } from './wide/order.js';
 import { useWide } from './wide/use-wide.js';
 
 /** The code as it stands on a label, for where the two are compared. */
@@ -87,8 +87,9 @@ const PathStep = ({ node }: { node: PathNode }) => (
   </>
 );
 
-export const Path = ({ path, links = false }: { path: PathNode[]; links?: boolean }) => (
-  <ol class="path" aria-label="Where it is">
+export const Path = ({ path, links = false, isLast = false }: { path: PathNode[]; links?: boolean; isLast?: boolean }) => (
+  <ol class="path" aria-label={isLast ? 'Where it was last' : 'Where it is'}>
+    {isLast && <li class="path-last">Last in</li>}
     {path.map((node) => (
       <li key={node.id} class={isPart(node) ? 'path-part' : undefined}>
         {links ? <a href={`/${node.code}`}><PathStep node={node} /></a> : <PathStep node={node} />}
@@ -120,13 +121,17 @@ export function SlotLinks({ contents, action }: { contents: Thing[]; action: 'st
   );
 }
 
+const lastPlace = ({ path }: Thing) => `Last in ${nameOfPlace(path)}`;
+
 const noPlace = (thing: Thing) => {
   if (['sold', 'given_away', 'thrown_out'].includes(thing.state)) return STATE_NAMES[thing.state];
   return isPlace(thing) ? 'On its own' : 'No location recorded';
 };
 
+/** A row has no room for more than the closest place, and that is the one that counts. */
 export const Whereabouts = ({ thing, links = false }: { thing: Thing; links?: boolean }) =>
   thing.loan ? <p class="path loan-label">{loanLabel(thing.loan)}</p> :
+  isUsedUp(thing) && thing.path.length > 0 ? (links ? <Path path={thing.path} links isLast /> : <p class="path"><Names text={lastPlace(thing)} /></p>) :
   thing.path.length > 0 ? <Path path={thing.path} links={links} /> : <p class="path">{noPlace(thing)}</p>;
 
 function Stock({ thing }: { thing: Thing }) {
@@ -142,7 +147,7 @@ export function Badges({ thing, mobility = true, stock = true }: { thing: Thing;
       {stock && <Stock thing={thing} />}
       <DateBadge thing={thing} />
       {thing.state !== 'stored' && <span class="badge">{STATE_NAMES[thing.state]}</span>}
-      {thing.sighting !== 'seen' && (
+      {thing.sighting !== 'seen' && !isUsedUp(thing) && (
         <span class={`badge ${thing.sighting === 'lost' ? 'badge-bad' : 'badge-warn'}`}>
           {thing.sighting === 'lost' ? 'Lost' : 'Unverified'}
         </span>
@@ -153,7 +158,7 @@ export function Badges({ thing, mobility = true, stock = true }: { thing: Thing;
 
 /** Rows of one line with columns on a wide screen. Where that does not fit, they are the rows of the phone. */
 export interface DenseRows {
-  heading?: Heading;
+  heading?: ThingHeading;
   open: (thing: Thing) => string;
   /** The code of the opened thing, from the address. */
   opened?: string | null;
@@ -184,7 +189,7 @@ interface RowProps {
 
 /** The path on one line. When it does not fit, the outer places are left out and the closest one stays. */
 function ShortPath({ thing }: { thing: Thing }) {
-  const names = thing.path.length > 0 ? thing.path.map(describeNode) : [noPlace(thing)];
+  const names = thing.path.length === 0 ? [noPlace(thing)] : isUsedUp(thing) ? [lastPlace(thing)] : thing.path.map(describeNode);
   return (
     <span class="row-path" title={plainText(names.join(' › '))}>
       <span class="unseen">{plainText(names.join(', '))}</span>
@@ -236,7 +241,7 @@ function DenseRow({ thing, showPath, dense, beside, numbers }: DenseRowProps) {
   const hint = dateHint(thing);
   const status = (
     <span class="row-status">
-      {!hint && !loan && !isPlace(thing) && thing.state === 'stored' && thing.sighting === 'seen' && <Stored />}
+      {!hint && !loan && !isPlace(thing) && !isUsedUp(thing) && thing.state === 'stored' && thing.sighting === 'seen' && <Stored />}
       <Badges thing={thing} mobility={false} stock={false} />
       {hint && <a class="date-hint" href={hint.href} aria-label={hint.label}>{hint.text}</a>}
     </span>

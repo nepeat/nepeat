@@ -12,7 +12,8 @@ inside another place: house, basement, metal rack, level 2, plastic tote.
   receipts. **Unknown** beside the serial number says that nobody can find it out, while an empty one is
   only not filled in. It is saved as the word `Unknown` and is never compared or found as a number. Nothing goes into one until **Other things can go inside** is turned on
   for it, such as for a server with cards. It stays on while something is inside.
-- **Consumables** have a quantity, or just plenty, low or out.
+- **Consumables** have a quantity, or just plenty, low or out. One with none left is in no place any more.
+  See [When something is used up](#when-something-is-used-up).
 - **Food** is a counted consumable with lots. Other counted consumables can use the same
   fields with **Track lots and dates**.
 - **Names** are optional. Without one, an asset is called by the vendor and name of its
@@ -279,6 +280,7 @@ nothing is added.
 - **Edit → Shelf** on a location containing only locations turns those places into fixed levels.
   Choose their order before saving. They keep their codes, names, contents and history. A level
   can hold bins or items, not more locations, and cannot be moved separately.
+  **Edit → Location** on a shelf turns it and its levels back into locations, for a mistake or another order.
 - Alone in the history or on its label, a level names its shelf too: `Metal rack 1, Level 2`.
 
 The page of a shelf draws it from the front, with everything where it stands. A box opens the thing, and the free part
@@ -296,8 +298,14 @@ things there are. Where to reach starts at the shelf on the floor and marks the 
 are sharp at any size. The drawing measures its width once and works out from it how large everything on it is: names
 go where a box is too narrow for them, and once the letters of a shelf would be smaller than a pixel, a plain small
 shelf stands in. The server sends what they need as `racks` with the page of a thing, with every shelf that stands on
-one of them, from a single query. For another look, add
-it to `LOOKS` in `src/shared/types.ts` and to `LOOK_NAMES` in the form, and draw it in `rack.css`.
+one of them, from a single query.
+
+Everything stands in one space, seen from the front and slightly from above. The back of a deck is always the same bit
+higher and nearer to the middle, and so are the tops of the boxes, the posts at the back and the open doors. Each level
+is seen from the same height, so the thirtieth looks like the first and no name is covered. Small shelves have the same
+shape without holes, wires, grain and hinges. For another look, add it to `LOOKS` in `src/shared/types.ts` and to
+`LOOK_NAMES` in the form, and draw its back, its deck and its front in `rack.css`. Keep variables out of these
+pictures, because a page can have hundreds of levels.
 
 In the database, a shelf is a bin with 0 in the column `tier`, and each level is a bin inside it with its number. The
 code says tier, because `level` there is how much is left of a consumable. The server keeps the rules, in
@@ -372,6 +380,8 @@ A drawer with nothing recorded inside still has a front. **Show names** lists th
 Tap a drawer to open it, stow or count, move it out, or trade places with another drawer of the same
 size. **Undo** puts both back. The bin, its code and its contents travel together. **Change rows** shows
 which drawers will be loose in the organizer before changing or removing their places. No bins are deleted.
+A drawer that is loose in its organizer goes into any opening again. One that is elsewhere keeps its size
+and goes where that size is, or into any opening of an organizer without that size.
 
 `POST /api/things` takes `organizer` (an array of `{ "columns": 8, "height": 1 }` rows, 1–26 rows,
 1–12 across, heights 1–3), or `drawer` (such as `"B2"`) with the organizer as `parent`. Change rows
@@ -545,6 +555,24 @@ it, such as on Move and Stow, shows the same numbers but has no buttons to chang
 
 `src/client/tally.ts` counts the taps, and `src/client/take-or-stow.tsx` draws the buttons.
 
+## When something is used up
+
+A consumable or a food at zero, or set to out, leaves its place: the list, the number of things, the shelf
+drawing, the drawer, the count, what goes along on a loan and the paired labels. Whatever took the last one makes
+no difference. It is not deleted. Search and a scan find it, say **Out** and which place it was in last, and
+**Running low or out** on Home lists it.
+
+- **Take** says so in a message with **Undo**, which puts back the quantity, the lots and the place.
+- **Stow** asks how many there are now. Its last place is offered first, and while stowing or counting it goes
+  into that bin. A delivery goes back to it too, found by the name, the barcode or an earlier order of the same.
+- It cannot be moved, because there is nothing to move.
+- When its last place is deleted, it has none. When a slot or a level goes away, its last place is the bin or shelf.
+
+In the database it keeps its parent, and `hasSome` in `src/server/used-up.ts` leaves it out wherever something asks
+what is in a place. Use that in every new query about contents. `POST /api/things/:thing/restock` and `/lot` with
+`stow` take `to`, the place ID, only for something that is used up. `/stock/undo` takes `usedAt`, the
+`lastSeenAt` of the answer that said there are none left.
+
 ## If a save loses its answer
 
 Try the same save again without starting over. Adding a thing, type or order,
@@ -596,7 +624,7 @@ Only the space decides, never the device. The widths are for the usual text size
 | --- | --- |
 | Phone held upright | One page, with the tabs at the bottom |
 | 560 pixels wide and at most 480 high, such as a phone on its side | One page, with the tabs at the side. An open camera stays next to the rest |
-| 640 wide and higher than 480, such as an open folding phone held upright | One page. The home page also shows recent activity and what to count next. Places, History, search results, what is in a place and the other lists have one line for each entry |
+| 640 wide and higher than 480, such as an open folding phone held upright | One page. The home page also shows recent activity and what to count next. Places, Types, History, search results, what is in a place and the other lists have one line for each entry |
 | 896 wide, such as an open folding phone on its side | The same pages, with the list or tree next to the opened thing. The two meet in the middle, where the phone bends |
 | 1104 wide | The desktop layout below |
 
@@ -1021,6 +1049,12 @@ their outcomes and mistyped codes. Open invitations can be copied again.
 Invitations to join a household are visible to its members,
 not listed in Admin.
 
+**UX Preview** (`/admin/ux-preview`) shows every part that the pages are made
+of in all its variants, in light and dark: shelves, labels in every size, bins,
+buttons, fields, lists, messages and dialogs. What it shows is invented.
+Nothing on it saves, prints or reads the inventory. On a phone its link is on
+the Dashboard.
+
 Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
 PostgreSQL. Only the operator can make one. The invited person chooses a name
 and country and becomes the owner of a new, empty household after signing in.
@@ -1038,7 +1072,8 @@ operator can reopen it for 14 days. Unused invites and assistant access end.
 If you belong to several households, the current name stays at the top of the
 page. A new device opens a household you own first. Choose another in **More**
 (the sidebar on a wide screen) to use it for this tab and future visits on this
-device. Other tabs keep their household, even on reload. A label or a link to a
+device. Other tabs keep their household, even on reload, and links opened from
+them in a new tab stay in it. A label or a link to a
 thing, order, pick list, type or script opens its household in this tab only.
 A draft or queued save stays with its original household. Come back to that
 household to finish it.
@@ -1248,8 +1283,8 @@ For an asset, a confirmed name becomes the name of its type, and the asset's own
 stays as it was. Anything else has no type, so there it is the name itself.
 
 A vendor and a type are saved together with the asset. A type is a product with a
-name, a model and part numbers, and many assets can share it. The types are listed
-on `/types`. See [Finding the type that is already there](#finding-the-type-that-is-already-there).
+name, a model and part numbers, and many assets can share it. **Types** (`/types`) is built
+like **Places**: the vendors, the types of one, and the chosen type with what there is of it. See [Finding the type that is already there](#finding-the-type-that-is-already-there).
 
 An asset is found by its serial number and by its other numbers, such as a MAC
 address, with or without separators. A part number never stands for one asset. A

@@ -344,7 +344,7 @@ it.each([390, 1400])('says how many things a change of the type renames, and sho
   const { product } = await running.add({ product: RX, parent: shelf.id });
   await running.add({ name: 'RX', product: { id: product!.id }, parent: shelf.id });
   await running.add({ name: 'Hallway', product: { id: product!.id }, parent: shelf.id });
-  await open(`/types/${product!.id}`, width);
+  await open(`/types/${product!.id}/edit`, width);
   const other = await page.context().newPage();
   await other.goto(`/${shelf.code}`);
   const listed = () => other.locator('.rows .row-title .words', { hasText: /RX|Radio|Hallway/ }).allInnerTexts();
@@ -363,7 +363,7 @@ it.each([390, 1400])('says how many things a change of the type renames, and sho
   expect(await note.innerText()).toBe('Saving renames 2 things to “Example Radio”.');
   expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
   await button('Save').click();
-  await page.waitForURL('**/types');
+  await page.waitForURL(`**/types/${product!.id}`);
   await expect.poll(async () => (await listed()).sort()).toEqual(['Example Radio', 'Example Radio', 'Hallway']);
 });
 

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { asin, pieceLabel } from '../../shared/amazon.js';
+import { asin, clearAsin, pieceLabel } from '../../shared/amazon.js';
 import { isProductCode } from '../../shared/label-rules.js';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { knownKind, MAX_KIND, STARTER_KINDS } from '../../shared/kinds.js';
@@ -9,7 +9,7 @@ import { PACKAGE_FIELDS } from '../../shared/label-values.js';
 import { totalOf, type Lot } from '../../shared/lots.js';
 import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, movedSince, moveQuestion } from '../../shared/move.js';
-import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
+import { fromBottom, offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
 import type { Split } from '../../shared/slots.js';
 import type { DrawerRow } from '../../shared/drawers.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
@@ -43,6 +43,7 @@ import { useLabelOption } from '../printing/label-option.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { doorName, RackSketch } from '../rack.js';
 import { navigate } from '../router.js';
+import { stowAgain, usedUpTwin } from '../stow-again.js';
 import { SCANNER_GAP } from '../wide/keys.js';
 import { Choice, DateInput, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
@@ -452,9 +453,11 @@ interface SerialFieldProps {
 function SerialField({ draft, saved, onChange }: SerialFieldProps) {
   const { serialNumber, serialUnknown } = draft;
   const label = useId();
-  const finish = (text: string) => {
+  const typedAt = useRef(-Infinity);
+  /** One in ten numbers has the check digit of a retail barcode, so one that was typed stays where it is. */
+  const finish = (text: string, isScan = false) => {
     const code = cleanScannerCode(text);
-    const assigned = assignScan(code, draft);
+    const assigned = (isScan || pieceLabel(code) || clearAsin(code)) && assignScan(code, draft);
     if (assigned) {
       onChange(assigned);
       return true;
@@ -478,7 +481,10 @@ function SerialField({ draft, saved, onChange }: SerialFieldProps) {
           onInput={(event) => onChange({ serialNumber: event.currentTarget.value })}
           onBlur={(event) => finish(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && finish(event.currentTarget.value)) event.preventDefault();
+            const isScan = event.timeStamp - typedAt.current < SCANNER_GAP;
+            if (event.key.length === 1) typedAt.current = event.timeStamp;
+            if (event.key === 'Tab' && isScan) finish(event.currentTarget.value, isScan);
+            if (event.key === 'Enter' && finish(event.currentTarget.value, isScan)) event.preventDefault();
           }}
         />
       </label>
@@ -971,6 +977,16 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
           const numbers = JSON.stringify([patch.serialNumber, patch.identifiers]);
           if (checked.current !== numbers && !(await isMeantToBeAnother(patch))) return;
           checked.current = numbers;
+          const twin = patch.type === 'consumable' && (await usedUpTwin(patch.name, patch.barcode));
+          if (twin) {
+            const answer = await stowAgain(twin, { into: target ?? undefined, amount: patch.quantity ?? undefined, canAdd: true });
+            if (!answer) return;
+            if (answer !== 'new') {
+              await keepPhotos(answer.id, photos);
+              onAdded([answer]);
+              return;
+            }
+          }
           const created = await api.create({ ...patch, parent: into }, requestId);
           print?.([created]);
           if (!isPlace(created)) {
@@ -1123,7 +1139,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     look: thing.look ?? (convertible ? 'built-in' : 'steel'),
     doors: thing.doors ?? null,
     tiers: convertible ? contents.length : Math.max(1, contents.filter(isTier).length),
-    ...(convertible && { locations: contents.map(({ code, name }) => ({ code, name })) }),
+    ...(convertible && { locations: fromBottom(contents).map(({ code, name }) => ({ code, name })) }),
     binColor: thing.binColor ?? null,
     split: null,
     organizer: null,
@@ -1175,7 +1191,7 @@ export function EditPage({ code }: { code: string }) {
         hasFactoryLogin={data.hasFactoryLogin}
         attributes={data.attributes}
         initial={{ ...draft, version: data.version }}
-        offers={draft.locations ? ['location', 'shelf'] : isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable', 'food'] : ['asset', 'consumable', 'food']}
+        offers={draft.locations || (isShelf(thing) && (!parent || parent.type === 'location')) ? ['location', 'shelf'] : isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable', 'food'] : ['asset', 'consumable', 'food']}
         portable={thing.portable}
         isHolding={thing.contentCount > 0}
         submit="Save"
@@ -1184,6 +1200,11 @@ export function EditPage({ code }: { code: string }) {
             question: `Make ${tagged(thing)} a shelf?`,
             note: 'The locations inside become fixed levels. They can no longer be moved separately.',
             yes: 'Make shelf',
+          }))) return;
+          if (isShelf(thing) && patch.type === 'location' && !(await ask({
+            question: `Make ${tagged(thing)} a location?`,
+            note: `Its levels become locations inside it.${thing.doors?.length ? ' Its doors are not kept.' : ''}`,
+            yes: 'Make location',
           }))) return;
           // Someone may have allowed it elsewhere since this form was opened.
           const saved = await save((key) => api.update(thing.id, holdsThings === thing.holdsThings ? patch : { ...patch, holdsThings }, key));

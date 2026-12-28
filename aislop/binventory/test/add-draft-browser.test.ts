@@ -45,6 +45,38 @@ it('puts a piece label on the asset and Amazon links on its type, then opens the
   await page.waitForURL(`/${lamp.code}`);
 });
 
+it('leaves a typed serial number where it is, also one with a check digit, and sorts only what a scanner reads', async () => {
+  const serial = page.getByLabel('Serial number', { exact: true });
+  const parts = page.getByLabel(/^Part numbers/);
+  const name = page.getByLabel('Name', { exact: true });
+  await page.goto('/new?as=asset');
+  await name.fill('Meter');
+  await serial.fill('12345670');
+  await parts.pressSequentially('012-345-60457');
+  await parts.press('Enter');
+  await parts.pressSequentially('https://www.amazon.com/dp/B0TEST1234?ref=label');
+  await name.click();
+  expect(await serial.inputValue()).toBe('12345670');
+  expect(await parts.inputValue()).toBe('012-345-60457\nB0TEST1234');
+  await button('Add').click();
+  await page.waitForURL(/\/itm-/);
+  const meter = await app.running.newest();
+  expect(meter).toMatchObject({ serialNumber: '12345670', product: { partNumbers: ['012-345-60457', 'B0TEST1234'] } });
+
+  await page.goto(`/${meter.code}/edit`);
+  await serial.click();
+  await page.getByLabel(/^Asset tag/).fill('HOME-01');
+  await button('Save').click();
+  await page.waitForURL(`/${meter.code}`);
+  expect(await app.running.thing(meter.code)).toMatchObject({ serialNumber: '12345670', assetTag: 'HOME-01', product: meter.product });
+
+  await page.goto('/new?as=asset');
+  await serial.click();
+  await typeLikeScanner(page, '087654321095\n');
+  await expect.poll(() => parts.inputValue()).toBe('087654321095');
+  expect(await serial.inputValue()).toBe('');
+});
+
 it('explains an invalid asset price and lets the person correct it', async () => {
   await page.goto('/new?as=asset');
   await page.getByLabel('Name', { exact: true }).fill('Pocket lantern');

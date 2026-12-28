@@ -29,7 +29,7 @@ export const undoFlowInput = z.strictObject({ requestId: z.uuid() });
 
 export type FlowInput = z.input<typeof flowInput>;
 export type FlowResult = {
-  status: 'received' | 'linked' | 'duplicate' | 'existing';
+  status: 'received' | 'restocked' | 'linked' | 'duplicate' | 'existing';
   thing: Reference;
   parent: Reference | null;
   serialNumber: string;

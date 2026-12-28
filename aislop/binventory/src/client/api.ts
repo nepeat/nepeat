@@ -59,7 +59,7 @@ import type {
   Thing,
   ThingDetail,
 } from '../shared/types.js';
-import { sending } from './reload.js';
+import { keepDrafts, sending } from './reload.js';
 
 export const SAVED = 'binventory:saved';
 
@@ -139,7 +139,9 @@ async function request<T>(method: string, path: string, body?: BodyInit, content
   } catch {
     throw new NoConnection(requestId ? 'No connection. Try this save again to check whether it went through.' : 'No connection.');
   }
-  if (response.headers.get('x-binventory-access') === 'ended') {
+  const isEnded = response.headers.get('x-binventory-access') === 'ended';
+  if ((isEnded || response.status === 401) && !isLeaving) keepDrafts();
+  if (isEnded) {
     location.replace(isLeaving ? '/' : response.status === 403 ? `/?ended=1&household=${householdId}` : '/?ended=1');
     return new Promise<never>(() => undefined);
   }
@@ -270,6 +272,7 @@ export const api = {
   pick: (thing: string, input: PickInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/pick`, input, requestId, true),
   saveTaps: (thing: string, changes: StockChanges) => send<Thing>('POST', `/api/things/${thing}/stock`, changes, undefined, true),
   changeLot: (thing: string, input: LotChange, requestId: string) => send<Thing>('POST', `/api/things/${thing}/lot`, input, requestId, true),
+  undoUse: (thing: string, input: { usedAt: number }, requestId: string) => send<Thing>('POST', `/api/things/${thing}/stock/undo`, input, requestId),
   restock: (thing: string, input: RestockInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/restock`, input, requestId, true),
   liquidate: (thing: string, input: LiquidateInput) => send<Thing>('POST', `/api/things/${thing}/liquidate`, input),
   count: (thing: string, input: CountInput) => send<CountResult>('POST', `/api/things/${thing}/count`, input),
@@ -324,6 +327,7 @@ export const api = {
   kinds: () => get<string[]>('/api/kinds'),
   product: (id: number) => get<ProductDetail>(`/api/products/${id}`),
   vendors: () => get<string[]>('/api/vendors'),
+  productThings: (id: number, pages: number) => list<Thing>(`/api/products/${id}/things`, pages),
   addProduct: (input: ProductInput, requestId: string) => send<CountedProduct>('POST', '/api/products', input, requestId),
   updateProduct: (id: number, input: ProductInput) => send<CountedProduct>('PUT', `/api/products/${id}`, input),
   removeProduct: (id: number, version?: string) => remove(`/api/products/${id}`, version),

@@ -1,6 +1,10 @@
 import { createContext } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 
+/** Told before this page is loaded again or left for good. */
+export const RELOADING = 'binventory:reloading';
+export const keepDrafts = () => dispatchEvent(new Event(RELOADING));
+
 export const RequestReload = createContext<(update: boolean) => void>(() => {});
 export const reloadChanges = new EventTarget();
 export const reloadChanged = () => reloadChanges.dispatchEvent(new Event('change'));

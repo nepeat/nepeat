@@ -16,6 +16,9 @@ interface Content {
 
 const Around = createContext<((content: Content | undefined) => void) | undefined>(undefined);
 
+/** True where dialogs are part of the page, as on the one that shows all of them. */
+export const InPage = createContext(false);
+
 /** For everything in a dialog that is filled in or sends something. On a page it does nothing. */
 export function useContent({ isUnsaved, isSending }: Content) {
   const tell = useContext(Around);
@@ -47,8 +50,10 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
   const shownAt = useRef(0);
   const beganOutside = useRef(false);
   const isClosed = useRef(false);
+  const inPage = useContext(InPage);
 
   useEffect(() => {
+    if (inPage) return;
     dialog.current?.showModal();
     shownAt.current = performance.now();
     if (focusNothing) dialog.current?.focus();
@@ -80,7 +85,7 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
     void close();
     return isUnsaved || isSending;
   };
-  const isHoldingBack = content !== undefined;
+  const isHoldingBack = content !== undefined && !inPage;
   useEffect(() => (isHoldingBack ? holdBack(() => onBack.current()) : undefined), [isHoldingBack]);
 
   const isOutside = ({ target, clientX: x, clientY: y }: MouseEvent) => {
@@ -92,6 +97,7 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
     <dialog
       ref={dialog}
       class={`dialog ${look}`}
+      open={inPage || undefined}
       aria-label={plainText(title)}
       tabIndex={-1}
       onClose={tellClosed}

@@ -174,7 +174,7 @@ function LookupPanel({ target, close, finish }: PanelProps) {
       <Problem text={error} />
       {review?.shared && (
         <p>
-          <a href={`/types/${review.shared.id}`} target="_blank" rel="noreferrer">Edit {describeProduct(review.shared)}</a>
+          <a href={`/types/${review.shared.id}/edit`} target="_blank" rel="noreferrer">Edit {describeProduct(review.shared)}</a>
           {' '}in a new tab to change shared details or add a barcode.
         </p>
       )}

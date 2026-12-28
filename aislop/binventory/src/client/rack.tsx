@@ -20,16 +20,27 @@ export const doorName = (doors: Door[], index: number) =>
 
 function front(doors: Door[] = [], level: number, marked = false) {
   const index = doors.findIndex(({ from, to }) => from <= level && level <= to);
-  const door = doors[index];
-  const divider = level > 1 && (door?.from === level || doors.some(({ to }) => to === level - 1));
+  const divider = level > 1 && (doors[index]?.from === level || doors.some(({ to }) => to === level - 1));
   return {
-    name: door && doorName(doors, index),
+    name: doors[index] && doorName(doors, index),
     className: `rack-level ${marked ? 'rack-marked' : ''} ${divider ? 'rack-divider' : ''}`,
-    panel: door && (
-      <i aria-hidden="true" class={`rack-door ${door.to === level ? 'door-top' : ''} ${door.from === level ? 'door-bottom' : ''}`} />
-    ),
   };
 }
+
+/** Each door is one piece beside all of its levels, and hangs on two hinges. */
+const doorsOf = ({ look, doors }: Frame, levels: number, Door: 'li' | 'i') =>
+  look === 'built-in' &&
+  doors?.map(({ from, to }) => (
+    <Door
+      key={`door ${from}`}
+      class={`rack-door ${from > 1 ? 'door-above' : ''}`}
+      style={{ gridRow: `${levels - to + 1} / ${levels - from + 2}` }}
+      aria-hidden="true"
+    >
+      <i class="door-top" />
+      <i class="door-bottom" />
+    </Door>
+  ));
 
 /** How wide a small one with nothing on it is, in the size of its letters. */
 const SKETCH = 13;
@@ -40,10 +51,10 @@ export function RackSketch({ size, levels = 4, ...props }: Frame & { size?: stri
   const count = builtIn ? levels : 4;
   return (
     <span class={`${frameOf(props)} rack-sketch`} style={{ fontSize: size, '--rows': count }} aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => {
-        const { className, panel } = front(builtIn ? props.doors : undefined, count - i);
-        return <i key={i} class={className}>{panel}</i>;
-      })}
+      {Array.from({ length: count }, (_, i) => (
+        <i key={i} class={front(builtIn ? props.doors : undefined, count - i).className} />
+      ))}
+      {doorsOf(props, count, 'i')}
     </span>
   );
 }
@@ -118,10 +129,36 @@ const SEEN_FROM = 1;
 const HALF = 0.5;
 const WIDE = 20;
 
+/** Where the first thing stands, and the room between two of them. */
+const EDGE = { steel: 1.4, wire: 1.05, 'built-in': 0.4 };
+const GAP = 0.35;
+const WIDEST = 9.4;
+
+/** How much of the way to the middle everything is moved at the back of a deck. A box is not as deep as the deck. */
+const BACK = 0.104;
+const BOX = 0.6;
+
+/** The part of the drawing in front of which things stand: a wall is around it, and beside it are the doors. */
+const insideOf = ({ look, doors }: Frame, wide: number) => (look !== 'built-in' ? wide : doors?.length ? (wide - 0.5) * 0.89 : wide - 1);
+
+/** How far the back of each column is moved in from its left and its right side, towards the one point in the middle. */
+function backOf(widths: (number | undefined)[], more: number, wide: number, look: Look) {
+  const free = widths.filter((width) => width === undefined).length;
+  const taken = widths.reduce<number>((sum, width) => sum + (width ?? 0), 0);
+  const room = wide - 2 * EDGE[look] - (widths.length - 1) * GAP - taken - (more ? 2 : 0);
+  const column = Math.min(WIDEST, room / free);
+  let left = EDGE[look];
+  return widths.map((width = column) => {
+    const from = left;
+    left += width + GAP;
+    return [(wide / 2 - from) * BACK, (from + width - wide / 2) * BACK] as const;
+  });
+}
+
 /** What is drawn of a level, and how large the shelves on it are. */
 function layOut({ level, things }: RackView['levels'][number], { wide, em, isNamed }: Size, frame: Frame, marked?: string) {
   const { posts, least, most, ...rest } = isNamed ? NAMED : UNNAMED;
-  if (frame.look === 'built-in') wide -= frame.doors?.length ? 3.6 : 1;
+  wide = insideOf(frame, wide);
   const column = isNamed ? Math.max(rest.column, NAME / em) : rest.column;
   const { columns, more, shelf } = fit(things, Math.max(1, (wide - posts) / column), marked, [least / column, most / column]);
   const width = shelf * column;
@@ -130,7 +167,8 @@ function layOut({ level, things }: RackView['levels'][number], { wide, em, isNam
   const isSeen = size.em >= SEEN_FROM;
   const isHere = (each: OnLevel) => (each.rack && isSeen ? isSame(each.id, marked) : holds(each, marked));
   const isMarked = isHere(level) || things.some(isHere);
-  return { columns, more, shelf: { width, scale, size, isSeen }, isMarked };
+  const back = isNamed ? backOf(columns.map((column) => (hasShelf(column) ? width : undefined)), more, wide, frame.look) : [];
+  return { columns, more, back, shelf: { width, scale, size, isSeen }, isMarked };
 }
 
 type Layout = ReturnType<typeof layOut>;
@@ -172,8 +210,14 @@ interface OnLevelProps extends Pick<DrawingProps, 'marked'> {
   opening: Opening;
 }
 
+/** The top of a box, in units. What it hides of its own side is not drawn. */
+const topOf = ([left, right]: readonly [number, number] = [0, 0]) => ({
+  '--left': Math.max(0, left * BOX).toFixed(2),
+  '--right': Math.max(0, right * BOX).toFixed(2),
+});
+
 /** What stands on a level. */
-function Things({ level, layout: { columns, more, shelf }, size, marked, opening }: OnLevelProps) {
+function Things({ level, layout: { columns, more, back, shelf }, size, marked, opening }: OnLevelProps) {
   const isPage = opening === 'link';
   const [List, Item] = isPage ? (['ul', 'li'] as const) : (['span', 'span'] as const);
   const Box = opening === 'nothing' ? 'i' : 'a';
@@ -181,7 +225,7 @@ function Things({ level, layout: { columns, more, shelf }, size, marked, opening
     opening === 'nothing' ? {} : { href: `/${code}?in=${level.code}`, ...(opening === 'tap' && { tabIndex: -1 }) };
   return (
     <List class="rack-things" {...(isPage && { 'aria-label': `On ${level.name}` })}>
-      {columns.map((column) => {
+      {columns.map((column, index) => {
         const [first] = column;
         if (hasShelf(column)) {
           const look = `rack-on-level ${isAway(first!) ? 'box-away' : ''} ${isSame(first!.id, marked) ? 'box-marked' : ''}`;
@@ -190,12 +234,12 @@ function Things({ level, layout: { columns, more, shelf }, size, marked, opening
               {opening !== 'nothing' && (
                 <a class="rack-free" {...opened(first!)} {...(isPage && { 'aria-label': describeShelf(first!) })} />
               )}
-              <ShelfOnLevel thing={first!} {...shelf} marked={marked} opening={isPage ? 'tap' : opening} isSigned={isPage || size.isNamed} />
+              <ShelfOnLevel thing={first!} {...shelf} back={back[index]} marked={marked} opening={isPage ? 'tap' : opening} isSigned={isPage || size.isNamed} />
             </Item>
           );
         }
         return (
-          <Item key={first!.id} class="rack-column">
+          <Item key={first!.id} class="rack-column" style={size.isNamed ? topOf(back[index]) : undefined}>
             {column.map((thing) => (
               <DrawingHint key={thing.id} place={thing} opening={opening}>
                 <Box
@@ -261,14 +305,23 @@ const describeShelf = (thing: OnLevel) => {
   return [plainText(tagged(thing)), shelf, describeCount(thing.contentCount), ...(thing.rack ? datesOn(thing.rack) : [])].join(', ');
 };
 
-type ShelfOnLevelProps = Layout['shelf'] & Pick<OnLevelProps, 'marked' | 'opening'> & { thing: OnLevel; isSigned: boolean };
+type ShelfOnLevelProps = Layout['shelf'] &
+  Pick<OnLevelProps, 'marked' | 'opening'> & { thing: OnLevel; isSigned: boolean; back?: readonly [number, number] | undefined };
+
+/** How far the back of a shelf beside the middle is moved towards it, in the size of its letters. It stays between the posts in front. */
+const leanOf = ([left, right]: readonly [number, number] = [0, 0], scale: number) =>
+  `${Math.max(-0.7, Math.min(0.7, (left - right) / 4 / scale)).toFixed(2)}em`;
 
 /** A shelf on a level of another one. Where nothing on it could be told apart, a plain one stands in. */
-function ShelfOnLevel({ thing, width, scale, size, isSeen, isSigned, ...rest }: ShelfOnLevelProps) {
+function ShelfOnLevel({ thing, width, scale, size, isSeen, isSigned, back, ...rest }: ShelfOnLevelProps) {
   const { rack, portable } = thing;
   if (!rack || !isSeen) return <RackSketch {...(rack?.shelf ?? { look: 'steel', portable })} levels={rack?.levels.length ?? 4} size={`${width / SKETCH}em`} />;
   return (
-    <span class={`${frameOf(rack.shelf)} ${size.isNamed ? '' : 'rack-small'}`} style={{ fontSize: `${scale}em` }} aria-hidden="true">
+    <span
+      class={`${frameOf(rack.shelf)} ${size.isNamed ? '' : 'rack-small'}`}
+      style={{ fontSize: `${scale}em`, '--lean': leanOf(back, scale) }}
+      aria-hidden="true"
+    >
       <Levels rack={rack} size={size} {...rest} sign={isSigned ? thing : undefined} />
     </span>
   );
@@ -279,10 +332,8 @@ const Levels = ({ rack, size, marked, opening, sign }: DrawingProps & Pick<OnLev
   <>
     {rack.levels.map((each, index) => {
       const layout = layOut(each, size, rack.shelf, marked);
-      const { className, panel } = front(rack.shelf.doors, each.level.tier!, layout.isMarked);
       return (
-        <span key={each.level.id} class={className}>
-          {panel}
+        <span key={each.level.id} class={front(rack.shelf.doors, each.level.tier!, layout.isMarked).className}>
           {sign && index === 0 && (
             <span class="rack-plate">
               <Name of={sign} />
@@ -292,6 +343,7 @@ const Levels = ({ rack, size, marked, opening, sign }: DrawingProps & Pick<OnLev
         </span>
       );
     })}
+    {doorsOf(rack.shelf, rack.levels.length, 'i')}
   </>
 );
 
@@ -308,11 +360,10 @@ export function RackDrawing({ rack: { shelf, levels }, marked }: DrawingProps) {
         levels.map((each) => {
           const { level, things } = each;
           const layout = layOut(each, size, shelf, marked);
-          const { className, name, panel } = front(shelf.doors, level.tier!, layout.isMarked);
+          const { className, name } = front(shelf.doors, level.tier!, layout.isMarked);
           const label = [plainText(tagged(level)), name, describeCount(things.length)].filter(Boolean).join(', ');
           return (
             <li key={level.id} class={className}>
-              {panel}
               <a class="rack-free" href={`/${level.code}`} aria-label={label}>
                 <span class="rack-plate">
                   <Name of={level} />
@@ -329,6 +380,7 @@ export function RackDrawing({ rack: { shelf, levels }, marked }: DrawingProps) {
             </li>
           );
         })}
+      {size && doorsOf(shelf, levels.length, 'li')}
     </ol>
   );
 }

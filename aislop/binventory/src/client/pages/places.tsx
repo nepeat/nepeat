@@ -3,6 +3,7 @@ import { filterAddress, placeAddress } from '../../shared/addresses.js';
 import { isPartOfCode, parsePartialCode } from '../../shared/codes.js';
 import { isPart, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
+import { FilterField } from '../filter-field.js';
 import { describeContents } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
 import { ThingIcon } from '../icons.js';
@@ -16,7 +17,6 @@ import { isPlace, Mobility, Name, Problem, ThingList, useTitle } from '../ui.js'
 const setText = (text: string) => navigate(filterAddress('/places', text), { replace: true });
 
 export function usePlaceFilter(places: Thing[] | undefined, text: string) {
-  const field = useRef<HTMLInputElement>(null);
   const query = text.toLowerCase().trim();
   const part = parsePartialCode(query);
   const words = query.split(/\s+/);
@@ -26,31 +26,7 @@ export function usePlaceFilter(places: Thing[] | undefined, text: string) {
     return words.every((word) => path.includes(word) || place.binColor?.startsWith(word));
   }) : undefined;
   const input = (!!places?.length || text) && (
-    <div class="place-filter">
-      <input
-        ref={field}
-        aria-label="Filter places"
-        placeholder="Name, color or code"
-        value={text}
-        autocomplete="off"
-        spellcheck={false}
-        onInput={(event) => setText(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && text) {
-            event.preventDefault();
-            setText('');
-          }
-        }}
-      />
-      {text && (
-        <button type="button" onClick={() => {
-          setText('');
-          field.current?.focus();
-        }}>
-          Clear
-        </button>
-      )}
-    </div>
+    <FilterField label="Filter places" placeholder="Name, color or code" value={text} onChange={setText} />
   );
   return { input, matches };
 }
@@ -62,7 +38,7 @@ export function PlacesPage({ filter }: { filter: string }) {
   const { input, matches } = usePlaceFilter(data?.places, filter);
   const { error: failure, run } = useAction();
   const [report] = useDelivery((code) => run(async () => {
-    if (!openLabel(code)) navigate((await destinationOf(code, { scanned: true })).address);
+    if (!await openLabel(code)) navigate((await destinationOf(code, { scanned: true })).address);
   }));
   useLayoutEffect(() => listenForScans(report), [report]);
   return (

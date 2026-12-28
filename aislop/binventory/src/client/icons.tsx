@@ -48,6 +48,7 @@ const PATHS = {
 } as const;
 
 export type IconName = keyof typeof PATHS;
+export const ICONS = Object.keys(PATHS) as IconName[];
 
 type ForIcon = Pick<Thing, 'type' | 'tier' | 'portable' | 'oneOffKind' | 'slot' | 'binColor' | 'food'>;
 

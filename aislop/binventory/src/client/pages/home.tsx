@@ -1,4 +1,4 @@
-import { asin, pieceLabel } from '../../shared/amazon.js';
+import { clearAsin, pieceLabel } from '../../shared/amazon.js';
 import { countQueue } from '../../shared/count.js';
 import { fullName } from '../../shared/names.js';
 import type { List, Overview, Thing } from '../../shared/types.js';
@@ -62,7 +62,7 @@ export function HomePage({ query }: { query: string }) {
           {results?.length === 0 && hints.hits?.length === 0 && (
             <div class="empty">
               <p>Nothing matches “{query.trim()}”.</p>
-              <a class="button" href={pieceLabel(query) || asin(query) ? addFromScan(query) : '/new'}>
+              <a class="button" href={pieceLabel(query) || clearAsin(query) ? addFromScan(query) : '/new'}>
                 Add an item
               </a>
             </div>

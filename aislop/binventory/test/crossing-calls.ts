@@ -46,6 +46,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('GET /api/things/:thing/factory-login', `/api/things/${o.asset}/factory-login`),
     on('GET /api/products/:id', `/api/products/${o.product}`),
     on('GET /api/products/:id/manuals', `/api/products/${o.product}/manuals`),
+    on('GET /api/products/:id/things', `/api/products/${o.product}/things`),
     on('GET /api/orders/:id', `/api/orders/${o.order}`),
     on('GET /api/orders/:id/files/:file', `/api/orders/${o.order}/files/${o.orderFile}`),
     on('GET /api/orders/:id/files/:file', `/api/orders/${a.order}/files/${o.orderFile}`),
@@ -77,6 +78,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/things/:thing/move', `/api/things/${o.asset}/move`, { to: a.bin }),
     on('POST /api/things/:thing/move', `/api/things/${a.asset}/move`, { to: o.bin }),
     on('POST /api/things/:thing/move/undo', `/api/things/${o.bin}/move/undo`, { movedAt: 1 }),
+    on('POST /api/things/:thing/stock/undo', `/api/things/${o.food}/stock/undo`, { usedAt: 1 }),
     on('POST /api/moves', '/api/moves', { items: [placed(o.asset, [o.place, o.bin])], to: { id: a.bin, path: [a.place] } }),
     on('POST /api/moves', '/api/moves', { items: [placed(a.asset, [a.place, a.bin])], to: { id: o.bin, path: [o.place] } }),
     on('POST /api/things/:thing/pick', `/api/things/${o.asset}/pick`, { inUse: true }),
@@ -181,7 +183,7 @@ export const OPEN = [
 ];
 /** Tried below in a way of their own. */
 export const APART = [
-  'GET /admin', 'GET /admin/households', 'GET /admin/people', 'GET /admin/invite-codes',
+  'GET /admin', 'GET /admin/households', 'GET /admin/people', 'GET /admin/invite-codes', 'GET /admin/ux-preview',
   'GET /api/admin', 'GET /api/admin/build', 'GET /api/admin/people', 'GET /api/admin/invites',
   'GET /api/admin/invalid-codes', 'POST /api/admin/invites',
   'DELETE /api/admin/invites/:id', 'PUT /api/admin/homes/:id/premium', 'PUT /api/admin/homes/:id',

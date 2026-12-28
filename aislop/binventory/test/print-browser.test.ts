@@ -531,6 +531,25 @@ describe.concurrent('a label sent from a phone', () => {
     expect(custom!.edge).toBeGreaterThanOrEqual(19);
   });
 
+  it('prints in the private font again after it did not arrive once', async ({ onTestFinished }) => {
+    const { running, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
+    const other = '@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-700-italic.woff2';
+    await saveLabelFont(openDirectory(running.directory), new Uint8Array(readFileSync(createRequire(import.meta.url).resolve(other))));
+    await openLaptop();
+    const { page, send } = await openPhone();
+    await page.getByText('75 mm', { exact: true }).click();
+    await send();
+    await untilPrinted(printed, 1);
+    let failed = 0;
+    await page.route('**/api/print/font*', (route) => failed++ ? route.continue() : route.fulfill({ status: 500 }));
+    await page.reload();
+    await page.getByRole('img', { name: `Label for ${bin.code}` }).waitFor();
+    await vi.waitFor(() => expect(failed).toBeGreaterThan(0));
+    await send();
+    await untilPrinted(printed, 2);
+    expect(printed[1]!.equals(printed[0]!)).toBe(true);
+  });
+
   it('waits until a computer is there, and asks first when that took long', async ({ onTestFinished }) => {
     const { running, printed, openLaptop, openPhone } = await setUp(onTestFinished);
     const phone = await openPhone();
@@ -1199,13 +1218,12 @@ describe.concurrent('the page for several labels', () => {
   it('prints in the order of the queue, and a fault in the middle repeats none', { timeout: 120_000 }, async ({ onTestFinished }) => {
     const { pod, levels, printed, codes, openLaptop, openPage } = await setUpBasement(onTestFinished);
     // The page would ask for the status of each label every 250 milliseconds.
-    const laptop = await openLaptop({ skipsPausesOf: 250 });
+    const laptop = await openLaptop({ skipsPausesOf: 250, printsFor: 50, holdsLabel: 6 });
     const { page, button, send } = await openPage();
     await page.locator('.printer-ready').waitFor();
     await send();
-    await untilPrinted(printed, 5);
-    await setPrinter(laptop.page, { printsFor: 20_000 });
-    await settle(1_000);
+    await vi.waitFor(async () => expect(await laptop.page.evaluate('printer.isHolding')).toBe(true), { timeout: 15_000 });
+    await button('Sent: 1 printing, 21 waiting').waitFor();
     await setPrinter(laptop.page, { fault: NO_RIBBON });
     await button('Sent: 1 failed, 21 waiting').waitFor();
     const failed = page.locator('.job', { hasText: 'Failed. There is no ribbon.' });
@@ -1214,9 +1232,8 @@ describe.concurrent('the page for several labels', () => {
     expect(printed).toHaveLength(5);
     await page.getByText('No ribbon. Labels will wait.').waitFor();
 
-    await setPrinter(laptop.page, { fault: 0, printsFor: 50 });
+    await setPrinter(laptop.page, { fault: 0 });
     await button('Sent: 1 failed').waitFor({ timeout: 60_000 });
-    await settle();
     expect(printed).toHaveLength(26);
     await failed.getByRole('button', { name: 'Print it again' }).click();
     await button('Sent: 27 of 27 printed').waitFor();

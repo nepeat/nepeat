@@ -26,6 +26,9 @@ const LINEAR: ReaderOptions = {
 const WHOLE_LINEAR: ReaderOptions = { formats: LINEAR.formats!, textMode: 'Plain' };
 const MOST_STRIPES = 6;
 
+let recovery: typeof import('./recover.js') | undefined;
+const loadRecovery = () => import('./recover.js').then((part) => (recovery = part), () => undefined);
+
 const toSighting = ({ text, format, position, contentType }: ReadResult, locate = (point: Point) => point): Sighting => ({
   code: cleanPictureCode(text, format),
   raw: text,
@@ -83,7 +86,9 @@ export async function readCodes(picture: Picture, isThorough = false, onTrying?:
     const centre = matrixCentre();
     if (history && !centre && !hint) history.length = 0;
     if (hint || centre) {
-      const fallback = await import('./recover.js').catch(() => undefined);
+      const loading = recovery ?? loadRecovery();
+      // The camera goes on with the next picture instead of waiting for the network.
+      const fallback = history ? recovery : await loading;
       const hit = await fallback?.recover(picture, hint, centre, onTrying, history);
       if (hit) sightings.push(toSighting(hit.result, hit.locate));
     }

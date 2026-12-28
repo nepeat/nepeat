@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAddress } from '../shared/addresses.js';
 import { canMoveTogether, destinationProblem, nestedSelection } from '../shared/move.js';
 import { fullName, nameOfPlace } from '../shared/names.js';
-import type { Thing } from '../shared/types.js';
+import { isUsedUp, type Thing } from '../shared/types.js';
 import { AddPicksDialog, canAddToPicks } from './add-to-picks.js';
 import { api, Refused } from './api.js';
 import { Dialog, useContent } from './dialog.js';
@@ -19,7 +19,7 @@ export function SelectItems({ things, total }: { things: Thing[] | undefined; to
   const [moving, setMoving] = useState(false);
   const [picking, setPicking] = useState<Thing[]>();
   const [ticked, setTicked] = useState(new Set<string>());
-  const available = things?.filter((thing) => canMoveTogether(thing) || canAddToPicks(thing));
+  const available = things?.filter((thing) => !isUsedUp(thing) && (canMoveTogether(thing) || canAddToPicks(thing)));
   /** The list to choose from shows everything as it is by now, and without what is no longer in it. */
   const goBack = () => {
     if (selection) setSelection({ ...selection, choices: selection.choices.flatMap(({ id }) => available?.find((thing) => thing.id === id) ?? []) });

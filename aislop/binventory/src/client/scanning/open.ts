@@ -4,6 +4,7 @@ import { settle } from '../../shared/match.js';
 import type { Thing } from '../../shared/types.js';
 import { multipleHomes } from '../account-storage.js';
 import { api } from '../api.js';
+import { openHousehold } from '../app-controls.js';
 
 interface Destination {
   address: string;
@@ -11,11 +12,13 @@ interface Destination {
   shows: 'thing' | 'best' | 'choice' | 'search';
 }
 
-export function openLabel(wanted: string) {
+/** Opens the household of a label that is not from this one. */
+export async function openLabel(wanted: string) {
   if (!multipleHomes) return false;
-  const code = completeCode(wanted, location.host) ?? readId(wanted);
-  if (!code) return false;
-  location.assign(`/${code}`);
+  const printed = completeCode(wanted, location.host);
+  const code = printed ?? readId(wanted);
+  if (!code || (await api.scan(wanted)).length || (!printed && (await api.search(wanted)).length)) return false;
+  await openHousehold(`/${code}`);
   return true;
 }
 

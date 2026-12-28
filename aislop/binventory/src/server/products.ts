@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { containsPieceLabel, isFnsku } from '../shared/amazon.js';
 import type { productInput, thingPatch } from '../shared/inputs.js';
 import { nameFromType, namesFromType } from '../shared/names.js';
-import type { CountedProduct, Product, ProductDetail } from '../shared/types.js';
+import type { CountedProduct, FileInfo, Product, ProductDetail } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
 import type { Database, Queries, SqlValue } from './storage.js';
@@ -53,7 +53,12 @@ export async function getProductDetail(db: Queries, id: number): Promise<Product
     id,
     ...names,
   );
-  return { ...product, named };
+  const photo = await db.first<FileInfo>(
+    `SELECT f.id, f.kind, f.name, f.content_type AS "contentType", f.size FROM files f JOIN things t ON t.id = f.thing_id
+     WHERE t.product = ? AND t.removed_at IS NULL AND f.kind = 'photo' ORDER BY f.created_at, f.id LIMIT 1`,
+    id,
+  );
+  return { ...product, named, ...(photo && { photo }) };
 }
 
 /** Things whose name only said what the type said go on saying that. A name that someone typed stays. */

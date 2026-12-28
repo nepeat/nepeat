@@ -6,17 +6,17 @@ import './standalone.js';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { activityOf } from '../shared/activity.js';
-import { filterOf, isListOnly, markedAt, viewOf } from '../shared/addresses.js';
+import { filterOf, hasListBeside, isListOnly, markedAt, vendorOf, viewOf } from '../shared/addresses.js';
 import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { Reloads } from './app-controls.js';
 import { joinCopiedTags } from './copied.js';
+import { messageOf } from './hooks.js';
 import { HintOutbox, HintPage, HintScanner, HintStatus } from './hint-pass.js';
 import { MovedNotice } from './moved.js';
 import { PickListPage } from './pick-list.js';
 import { PickListsPage } from './pick-lists.js';
 import { resumePicks } from './pick-queue.js';
-import { ServicePage } from './pages/service.js';
 import { HouseholdPage, Households } from './pages/household.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
@@ -39,15 +39,17 @@ import { ScanPage } from './pages/scan.js';
 import { ScriptPage, ScriptsPage } from './pages/scripts.js';
 import { StowPage } from './pages/stow.js';
 import { ThingPage } from './pages/thing.js';
-import { TypePage, TypesPage } from './pages/types.js';
+import { EditTypePage, TypePage, TypesPage } from './pages/types.js';
 import { AttributesPage } from './pages/attributes.js';
 import { resumePrinting } from './printing/computer.js';
 import { PrintCorner } from './printing/jobs.js';
 import { watchReturns, type Connection } from './returns.js';
 import { ReturnChecksPage } from './return-checks.js';
 import { ConnectPage } from './pages/assistants.js';
+import { loadPart } from './parts.js';
 import { restoreTab, useUrl } from './router.js';
 import { Tabs } from './tabs.js';
+import { PendingPage } from './ui.js';
 import { useKeptPlace } from './wide/kept-place.js';
 import { Beside, Desk, DeskEnd, layoutOf, panesOf } from './wide/desk.js';
 import { useLayout } from './wide/use-wide.js';
@@ -113,8 +115,9 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
     case 'attributes':
       return <AttributesPage />;
     case 'types':
-      if (!second) return <TypesPage filter={filterOf(url)} />;
-      return <TypePage key={second} id={second === 'new' ? null : Number(second)} />;
+      if (!second) return <TypesPage url={url} vendor={vendorOf(url)} />;
+      if (second === 'new') return <EditTypePage key="new" id={null} vendor={vendorOf(url) ?? ''} />;
+      return third === 'edit' ? <EditTypePage key={second} id={Number(second)} /> : <TypePage key={second} id={Number(second)} />;
     case 'list': {
       const list = LISTS.find((name) => name === second);
       if (list) return <ListPage key={list} list={list} url={url} />;
@@ -144,7 +147,7 @@ function App() {
   return (
     <div class={isWide ? layoutOf(view) : isPair ? panesOf(view) : undefined}>
       {isWide && <Desk key="desk" url={url} update={update} />}
-      {isPair && 'opened' in view && view.opened && <Beside key="beside" url={url} />}
+      {isPair && hasListBeside(view) && <Beside key="beside" url={url} />}
       {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} offline={connection === 'offline'} />}
       {(isWide || isPair) && <DeskEnd key="end" url={url} />}
       {!isWide && <Tabs key="tabs" url={url} update={update} />}
@@ -165,11 +168,16 @@ function App() {
 }
 
 const root = document.getElementById('app')!;
-const restored = restoreTab();
+const isService = !!document.documentElement.dataset['service'];
+const restored = isService ? undefined : restoreTab();
 if (restored) {
   location.replace(restored);
-} else if (document.documentElement.dataset['service']) {
-  render(<Reloads><ServicePage /></Reloads>, root);
+} else if (isService) {
+  // Only the operator opens these pages, so nobody else loads them.
+  loadPart(() => import('./pages/service.js')).then(
+    ({ ServicePage }) => render(<Reloads><ServicePage /></Reloads>, root),
+    (error: unknown) => render(<PendingPage error={messageOf(error)} />, root),
+  );
 } else if (location.pathname === '/connect') {
   render(<ConnectPage />, root);
 } else {
