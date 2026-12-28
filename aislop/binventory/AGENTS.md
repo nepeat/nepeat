@@ -34,6 +34,7 @@ function in the module of its subject. What a request may contain is a zod schem
 | Move, stow, take | `pages/move`, `pages/stow`, `take-or-stow`, `move-question`, `drag` | `things` | `move` | `moves`, `take-or-stow-browser`, `drag-*-browser` |
 | Places, shelves, slots | `pages/places`, `place-tree`, `rack`, `slots`, `split-dialog` | `things` | `tree`, `slots`, `units` | `shelves`, `slots`, `nested-shelves` |
 | Types and vendors | `pages/types`, `type-list`, `type-form`, `wide/type-panes` | `products` | `products` | `products`, `types-browser` |
+| 3D scans of types | `scan3d/*` | `scans3d`, `scan3d-uploads`, `glb` | `scan3d` | `scans3d`, `scans3d-browser` |
 | Count | `pages/count`, `tally` | `counts` | `count` | `counts`, `count-camera-browser` |
 | Food, lots and dates | `pages/dates`, `lot-stock`, `lot-fields` | `lots` | `lots` | `lots`, `dates-browser`, `lot-forms-browser` |
 | Orders and receiving | `pages/orders`, `order`, `order-form`, `flow`, `receive`, `receipt-reader` | `orders`, `flow`, `receipt-*`, `return-*` | `orders`, `flow` | `orders`, `flow`, `receipts`, `return-checks` |

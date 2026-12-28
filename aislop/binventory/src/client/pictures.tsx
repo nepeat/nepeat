@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Dialog, DOUBLE_TAP } from './dialog.js';
 import { Icon } from './icons.js';
@@ -14,6 +15,8 @@ interface ShownFile {
 
 interface FileListProps<T extends ShownFile> {
   files: readonly T[];
+  /** Stands in front of them. */
+  first?: ComponentChildren;
   busy?: boolean;
   onDelete?: (file: T) => void;
 }
@@ -25,7 +28,7 @@ const openedPicture = () => (history.state as { picture?: string } | null)?.pict
  * Pictures open over the page, and other files in a new tab. The open picture is kept in a history entry of its own,
  * so Back closes it and a reload shows it again.
  */
-export function FileList<T extends ShownFile>({ files, busy, onDelete }: FileListProps<T>) {
+export function FileList<T extends ShownFile>({ files, first, busy, onDelete }: FileListProps<T>) {
   const [opened, setOpened] = useState(openedPicture);
   useEffect(() => {
     const follow = () => setOpened(openedPicture());
@@ -38,10 +41,11 @@ export function FileList<T extends ShownFile>({ files, busy, onDelete }: FileLis
   };
   const pictures = files.filter(isPicture);
   const index = pictures.findIndex(({ id }) => id === opened);
-  if (files.length === 0) return null;
+  if (files.length === 0 && !first) return null;
   return (
     <>
       <ul class="files">
+        {first}
         {files.map((file) => (
           <li key={file.id}>
             <a

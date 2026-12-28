@@ -19,6 +19,8 @@ import { FinishedPicks } from '../pick-finish.js';
 import { OpenPicks } from '../pick-lists.js';
 import { PickStops } from '../pick-stops.js';
 import { FileList } from '../pictures.js';
+import { ChooseScan, RemoveScan } from '../scan3d/adding.js';
+import { ScanTile } from '../scan3d/viewer.js';
 import { Jobs } from '../printing/jobs.js';
 import { CheckedArrivals, ReturnAttention } from '../return-checks.js';
 import { TakeOrStow } from '../take-or-stow.js';
@@ -34,6 +36,7 @@ import {
   server, standing, rackOf, FRAMES, thing, types, usedUp,
 } from './data.js';
 import photo from './photo.svg';
+import { SCAN } from './scan.js';
 
 const things = [drill, server, screws, beans, milk, cables, manual, lent, lentPart, thing('Old monitor', { state: 'for_sale' }), thing('Label maker', { sighting: 'lost' }), usedUp];
 const marks = { heading: (name: string) => name, open: ({ code }: { code: string }) => `/${code}`, opened: server.id, lookInside: ({ code }: { code: string }) => `/${code}` };
@@ -109,6 +112,16 @@ export const Lists = () => (
         { id: 'one', address: photo, name: 'Cable tote', contentType: 'image/svg+xml', caption: 'Photo' }, { id: 'two', address: photo, name: 'Lid', contentType: 'image/svg+xml', caption: 'Photo' },
         { id: 'three', address: photo, name: 'Receipt', contentType: 'application/pdf', caption: 'Receipt' },
       ]} />
+    </Block>
+    <Block name="3D scan of a type">
+      <div class="type-photo">
+        <FileList files={[]} first={(
+          <ScanTile name="Moth & Kettle Soup can" scan={SCAN}>
+            <div class="scan3d-actions"><ChooseScan product={1} name="Moth & Kettle Soup can" scan={SCAN} /><RemoveScan product={1} scan={SCAN} /></div>
+          </ScanTile>
+        )} />
+      </div>
+      <div class="buttons"><ChooseScan product={1} name="Moth & Kettle Soup can" /></div>
     </Block>
     <Block name="Facts"><Facts facts={[['Bought', 'Mar 14, 2025'], ['Price', '$419.00'], ['Seller', 'Example Surplus'], ['Serial number', server.serialNumber]]} /></Block>
     <Block name="More of a list"><More shown={50} total={214} onMore={nothing} /></Block>

@@ -9,12 +9,15 @@ import { PickDetails } from '../pick-stops.js';
 import { PrintDialog } from '../printing/jobs.js';
 import { AddPrinter } from '../printing/printers.js';
 import { Reroute } from '../printing/reroute.js';
+import { AddScanDialog, ScanHeight } from '../scan3d/adding.js';
+import { ScanDialog } from '../scan3d/viewer.js';
 import { SplitDialog } from '../split-dialog.js';
 import { StowAgain } from '../stow-again.js';
 import { NewTypeDialog } from '../type-form.js';
 import { Block, DialogBlock, later, nothing } from './block.js';
 import { basement, beans, cables, car, detailOf, drill, garage, organizer, overview, screws, splitBin, usedUp, usedUpFood } from './data.js';
 import { ENTRIES, PICKS } from './lists.js';
+import { readCan, SCAN } from './scan.js';
 
 const halves = splitBin('Hardware tote', { axis: 'across', cuts: [3] });
 const small = organizer('Small parts', DEFAULT_ROWS, 20);
@@ -41,6 +44,9 @@ export const Dialogs = () => (
     <DialogBlock name="Change a split">{(close) => <SplitDialog data={detailOf(halves.whole, { splitVersion: '1', contents: halves.contents })} refresh={later} onClose={close} />}</DialogBlock>
     <DialogBlock name="Rows of an organizer">{(close) => <OrganizerDialog data={small} refresh={later} onClose={close} />}</DialogBlock>
     <DialogBlock name="Move a drawer">{(close) => <DrawerDestination owner={small.thing} bin={small.contents[4]!} busy={false} move={nothing} cancel={close} />}</DialogBlock>
+    <DialogBlock name="3D scan">{(close) => <ScanDialog name="Moth & Kettle Soup can" scan={SCAN} onClose={close} />}</DialogBlock>
+    <DialogBlock name="Add a 3D scan">{(close) => <AddScanDialog product={1} name="Moth & Kettle Soup can" read={readCan} onClose={close} />}</DialogBlock>
+    <Block name="Height of a 3D scan"><ScanHeight size={SCAN.size} busy={false} onHeight={nothing} close={nothing} /></Block>
     <DialogBlock name="New type">{(close) => <NewTypeDialog initial={TYPE} onChosen={nothing} onClose={close} />}</DialogBlock>
     <DialogBlock name="New item">{(close) => <AddDialog into={basement} offer="asset" onAdded={nothing} onClose={close} />}</DialogBlock>
     <Block name="Finish a pick list"><FinishPicks list={PICKS} close={nothing} /></Block>

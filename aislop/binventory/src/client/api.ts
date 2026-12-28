@@ -251,6 +251,14 @@ export const api = {
     if (photo) form.append('photo', photo, 'photo.jpg');
     return call<void>('POST', `/api/things/${thing}/hint`, form, undefined, { requestId });
   },
+  saveScan: (id: number, { scan, still, replaces }: { scan: Blob; still: Blob; replaces?: string | undefined }, requestId: string) => {
+    const form = new FormData();
+    form.append('scan', scan, 'scan.glb');
+    form.append('still', still, 'scan.webp');
+    form.append('replaces', replaces ?? '');
+    return call<void>('PUT', `/api/products/${id}/scan`, form, undefined, { requestId });
+  },
+  removeScan: (id: number, scan: string) => remove(`/api/products/${id}/scan/${scan}`),
   productManuals: (id: number) => get<Thing[]>(`/api/products/${id}/manuals`),
   setManual: (manual: string, target: { thing: string } | { product: number }, add: boolean, requestId: string) =>
     send<void>(add ? 'PUT' : 'DELETE', '/api/manuals', { manual, ...target }, requestId),

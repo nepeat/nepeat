@@ -36,6 +36,7 @@ import {
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
+import { MAX_STILL_BYTES } from '../shared/scan3d.js';
 import { nestsIn } from '../shared/tree.js';
 import { FILE_KINDS, isBin, isPlaceType, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
@@ -73,6 +74,8 @@ import { deleteFile, dropFiles } from './pending-files.js';
 import { printRoutes } from './print-routes.js';
 import { createProduct, getProductDetail, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
 import { receiptRoutes } from './receipt-routes.js';
+import { removeScan, saveScan } from './scan3d-uploads.js';
+import { scanOf } from './scans3d.js';
 import { scriptRoutes } from './script-routes.js';
 import type { ScriptRunner } from './script-runner.js';
 import { scan, search } from './search.js';
@@ -125,6 +128,9 @@ const CONTENT_SECURITY_POLICY = [
   "base-uri 'none'",
   "frame-ancestors 'none'",
 ].join('; ');
+
+/** Only for the app itself. The viewer of 3D scans takes the textures out of a file and loads them from such an address. */
+const APP_CONNECTIONS = "connect-src 'self' blob:";
 
 const DRAWING = ['/assets/', '/api/print/font', '/api/print/fold'];
 
@@ -267,7 +273,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const homes = await membershipsOf(db, userId);
     const home = homes.find(({ id }) => id === FIRST) ?? homes[0];
     const { origin } = new URL(c.req.url);
-    c.header('content-security-policy', `connect-src ${[`/api${admin}/build`, ...DRAWING].map((path) => origin + path).join(' ')}`);
+    c.header('content-security-policy', `connect-src blob: ${[`/api${admin}/build`, ...DRAWING].map((path) => origin + path).join(' ')}`);
     return c.html(page.replace('<html ', home ? `${service}data-household="${home.id}" ` : service));
   });
 
@@ -310,6 +316,20 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.post('/api/things/:thing/hint', limitAttachments, bodyLimit({ maxSize: MAX_FILE_BYTES + 64 * 1024 }), async (c) => {
     await saveHint(actorFor(c, db), files, await thingParam(c, db), c);
+    return c.body(null, 204);
+  });
+
+  const productParam = (c: Context) => {
+    const product = z.coerce.number().int().positive().safeParse(c.req.param('id'));
+    if (!product.success) throw fail(400, 'Invalid type');
+    return product.data;
+  };
+  const scanLimit = bodyLimit({
+    maxSize: MAX_FILE_BYTES + MAX_STILL_BYTES + 64 * 1024,
+    onError: () => { throw fail(413, 'Files can be at most 15 MB'); },
+  });
+  app.put('/api/products/:id/scan', limitAttachments, scanLimit, async (c) => {
+    await saveScan(actorFor(c, db), files, productParam(c), c);
     return c.body(null, 204);
   });
 
@@ -426,9 +446,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.body(null, 204);
   });
   app.get('/api/products/:id/manuals', async (c) => {
-    const product = z.coerce.number().int().positive().safeParse(c.req.param('id'));
-    if (!product.success) throw fail(400, 'Invalid type');
-    return c.json(await productManuals(db, product.data));
+    return c.json(await productManuals(db, productParam(c)));
+  });
+  app.delete('/api/products/:id/scan/:scan', async (c) => {
+    await removeScan(db, files, productParam(c), c.req.param('scan'));
+    return c.body(null, 204);
   });
   app.get('/api/products', async (c) => c.json(await listProducts(db)));
   app.post('/api/products', async (c) =>
@@ -442,7 +464,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productInput), Date.now())),
   );
   app.delete('/api/products/:id', async (c) => {
-    await removeProduct(db, Number(c.req.param('id')), c.req.query('version'));
+    await dropFiles(db, files, await removeProduct(db, Number(c.req.param('id')), c.req.query('version')));
     return c.body(null, 204);
   });
 
@@ -469,6 +491,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const thing = await getThing(db, id);
     const attachments = await listFiles(db, id);
     const contents = await listContents(db, id);
+    const scan = thing.product && await scanOf(db, thing.product.id);
     const attributes = await thingAttributes(db, thing);
     const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
     const limit = listLimit(c);
@@ -479,6 +502,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       hint: isPlaceType(thing.type) ? await getHint(db, id) : null,
       attributes,
       ...await manualLinks(db, thing),
+      ...(scan && { scan }),
       ...(isBin(thing) && await splitDetails(db, thing, contents)),
       ...await nearbyDrawers(db, thing),
       ...await lendingDetails(db, thing),
@@ -633,7 +657,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const { userId } = c.get('session');
     const operator = await isOperator(db, userId) ? ` data-admin="${admin}"` : '';
     const page = (await c.res.text()).replace('<html ', `<html data-user="${userId}" data-household="${c.get('household').id}"${multiple}${operator} `);
-    c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8' } });
+    c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8', 'content-security-policy': APP_CONNECTIONS } });
     c.res.headers.delete('content-length');
   });
   app.get('*', serveStatic({ root: site }));

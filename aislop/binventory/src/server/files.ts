@@ -5,6 +5,7 @@ import type { FileInfo, FileKind } from '../shared/types.js';
 import { prepareAttachment } from './attachments.js';
 import { fail, type Actor } from './context.js';
 import { dropFiles, keyOf, queueRemovals, reserveFile } from './pending-files.js';
+import { scanFile } from './scans3d.js';
 import type { Database, FileStore, Queries, StoredFile } from './storage.js';
 import { getThing } from './things.js';
 
@@ -78,7 +79,7 @@ export async function addFile({ db, now }: Actor, store: FileStore, thing: strin
 }
 
 export const hasFile = async (db: Queries, id: string) =>
-  Boolean(await db.first('SELECT 1 FROM files WHERE id = ?1 UNION ALL SELECT 1 FROM place_hints WHERE photo_id = ?1', id));
+  Boolean(await db.first('SELECT 1 FROM files WHERE id = ?1 UNION ALL SELECT 1 FROM place_hints WHERE photo_id = ?1', id) ?? await scanFile(db, id));
 
 export async function readFile(db: Queries, store: FileStore, id: string): Promise<Response> {
   const row = await db.first<StoredName>(
@@ -88,7 +89,9 @@ export async function readFile(db: Queries, store: FileStore, id: string): Promi
      WHERE h.photo_id = ?1 AND t.removed_at IS NULL`,
     id,
   );
-  return sendFile(store, id, row);
+  if (row) return sendFile(store, id, row);
+  // Another scan gets another ID, so this one never has to be asked for again.
+  return sendFile(store, id, await scanFile(db, id), 'private, max-age=31536000, immutable');
 }
 
 interface StoredName {
@@ -96,7 +99,7 @@ interface StoredName {
   content_type: string;
 }
 
-export async function sendFile(store: FileStore, id: string, row: StoredName | undefined): Promise<Response> {
+export async function sendFile(store: FileStore, id: string, row: StoredName | undefined, cache = 'private, no-store'): Promise<Response> {
   const file = row && (await store.get(keyOf(id)));
   if (!file) throw fail(404, 'That file does not exist');
   return new Response(file.body, {
@@ -104,7 +107,7 @@ export async function sendFile(store: FileStore, id: string, row: StoredName | u
       'content-type': row.content_type,
       'content-length': String(file.size),
       'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(row.name)}`,
-      'cache-control': 'private, no-store',
+      'cache-control': cache,
     },
   });
 }

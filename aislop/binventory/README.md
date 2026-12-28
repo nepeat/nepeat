@@ -76,6 +76,19 @@ through a type has a link to the type, where it can be unlinked for every copy.
 **Manuals** shows the paper's current recorded place. **Sell or get rid of it**
 points out the papers still in the inventory. It never moves or sells them.
 
+### 3D scans
+
+A type can have one 3D scan, and every thing of that type shows it. In a home with premium,
+**Add 3D scan** on the type takes a GLB, such as one from Scaniverse or KIRI Engine. Give its height in
+centimeters, tip it until it stands, turn it to its best side, then tap **Save**. That side becomes the picture
+among the photos. A tap on the picture opens the scan to turn, zoom and, on an iPhone, stand in the room.
+**Replace** and **Remove** are below it on the type. Without premium, scans that are there stay and can be removed.
+
+The browser shrinks the file before it is sent: at most 200,000 triangles (`src/shared/scan3d.ts`), textures up to
+2048 pixels as WebP, all packed. The original is not kept. Title, author, license, source and copyright stay in
+the file and are shown with the scan. Every other name and note is removed. The server accepts only what the app
+writes itself (`src/server/glb.ts`). A large file may need more memory than a phone has; use a computer then.
+
 ## Food and lot dates
 
 Choose **Food** on Add, New item or Edit. For other supplies, such as hand gel, choose
