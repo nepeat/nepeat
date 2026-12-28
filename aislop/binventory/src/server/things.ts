@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import type { z } from 'zod';
 import { SCANNED, type AttributeValue } from '../shared/attributes.js';
-import { codeOf, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
+import { codeOf, isNamedBy, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
 import { drawerSize, looseDrawers, type DrawerRow } from '../shared/drawers.js';
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { lotStatus, today } from '../shared/lots.js';
@@ -706,6 +706,7 @@ export const editVersion = (thing: Thing, contents: Thing[], attributes: Attribu
   thing.currency, thing.seller, thing.quantity, thing.level,
   ...(isShelf(thing) ? [thing.look, contents.filter(isTier).length] : []),
   ...(thing.doors ? [thing.doors] : []),
+  ...(thing.type === 'location' ? contents.filter((place) => place.type === 'location').map(({ id, name, portable }) => [id, name, portable]) : []),
   ...(thing.binColor && !thing.slot ? [thing.binColor] : []),
   ...(thing.oneOffKind ? [thing.oneOffKind] : []),
   ...(thing.lots ? [thing.food, thing.lots] : []),
@@ -720,21 +721,54 @@ export async function deleteVersion(db: Queries, thing: Thing, files: { id: stri
   return fingerprint([thing, files.map(({ id }) => id).sort(), ...attributes, ...(login ? [login] : []), ...dependents]);
 }
 
+async function makeLevels(actor: Actor<Queries>, location: Thing, contents: Thing[], codes: string[]) {
+  const { db } = actor;
+  const remaining = new Set(contents);
+  const ordered = codes.map((code) => {
+    const address = readAddressed(code)!;
+    const child = contents.find((place) => isNamedBy(address, place));
+    if (!child || child.type !== 'location' || !remaining.delete(child)) {
+      throw fail(409, 'Choose each location directly inside the shelf once, from the bottom up.');
+    }
+    requireAvailable(child);
+    return child;
+  });
+  if (remaining.size) throw fail(409, 'Every place inside must become a level. Move anything else out first.');
+  const nested = await db.first(
+    `SELECT 1 FROM things c JOIN things p ON p.id = c.parent_id
+     WHERE p.parent_id = ? AND c.type = 'location' AND c.removed_at IS NULL LIMIT 1`,
+    location.id,
+  );
+  if (nested) throw fail(409, 'Move the locations inside the new levels out first. A level can hold bins and items, not locations.');
+  for (const [index, child] of ordered.entries()) {
+    await db.run("UPDATE things SET type = 'bin', tier = ?, portable = 0 WHERE id = ?", index + 1, child.id);
+    await recordEvent(actor, { type: 'edited', thing: child.id });
+  }
+}
+
 export async function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>) {
   let removed: { id: string }[] = [];
   await changeOnce(actor, ['edit', id, patch], async (actor) => {
     const { db } = actor;
     const current = await getThing(db, id);
     requireAvailable(current);
-    const { version, product: choice, tiers, factoryLogin, attributes, binColor, lots, food, ...rest } = patch;
+    const { version, product: choice, tiers, levels, factoryLogin, attributes, binColor, lots, food, ...rest } = patch;
     const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
     const contents = version !== undefined || (isShelf(current) && tiers === undefined) ? await listContents(db, id) : [];
     if (version !== undefined && version !== editVersion(current, contents, await thingAttributes(db, current), login)) {
       throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
     }
+    if (levels) {
+      if (current.type !== 'location' || tiers !== undefined || (patch.type && patch.type !== 'bin')) {
+        throw fail(409, 'Only a location can become a shelf from existing levels.');
+      }
+      if (!version) throw fail(409, 'Reopen this location to check the order of its levels.');
+      await makeLevels(actor, current, contents, levels);
+    }
     const next = {
       ...current,
       ...rest,
+      ...(levels && { type: 'bin' as const, tier: 0, look: patch.look ?? LOOKS[0] }),
       name: patch.name || current.name,
       serialNumber: cleanUnitNumber(patch.serialNumber ?? serialToStore(current)),
     };
@@ -749,15 +783,15 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     if (binColor !== undefined && !isBin(next)) throw fail(409, 'Only a bin can have its own color.');
     const previousBinColor = isBin(current) ? current.binColor : undefined;
     const color = isBin(next) && binColor === undefined ? previousBinColor ?? null : binColor ?? null;
-    if ((tiers !== undefined || patch.look !== undefined || patch.doors !== undefined) && !isShelf(current)) throw fail(409, `${tagged(current)} is not a shelf`);
+    if ((tiers !== undefined || patch.look !== undefined || patch.doors !== undefined) && !isShelf(next)) throw fail(409, `${tagged(current)} is not a shelf`);
     if (next.look === 'built-in' && patch.portable) throw fail(409, 'A built-in shelf is stationary.');
     const doors = patch.doors ?? (next.look === 'built-in' ? current.doors : undefined);
-    const layout = doorLayout(doors, next.look, tiers ?? contents.filter(isTier).length);
+    const layout = doorLayout(doors, next.look, levels?.length ?? tiers ?? contents.filter(isTier).length);
     if (next.type === 'location' && current.type === 'bin' && current.parent !== null) {
       const problem = placementProblem(next, await getThing(db, current.parent));
       if (problem) throw fail(409, problem.text);
     }
-    if (next.type === 'bin' && current.type === 'location') {
+    if (!levels && next.type === 'bin' && current.type === 'location') {
       const inside = await db.first("SELECT id FROM things WHERE parent_id = ? AND type = 'location' LIMIT 1", id);
       if (inside) throw fail(409, 'Move the locations out before making this a bin');
     }
@@ -794,11 +828,11 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
-                         quantity = ?, level = ?, holds_things = ?, look = ?, doors = ?, one_off_kind = ?, bin_color = ?, stock_lots = ?, food = ?
+                         quantity = ?, level = ?, holds_things = ?, tier = ?, look = ?, doors = ?, one_off_kind = ?, bin_color = ?, stock_lots = ?, food = ?
        WHERE id = ?`,
       product,
       next.type,
-      isUnnamed ? current.slot ?? await nameFor(db, next.type, product, current.tier) : next.name,
+      isUnnamed ? current.slot ?? await nameFor(db, next.type, product, next.tier) : next.name,
       next.description,
       Number(portable),
       next.elevation,
@@ -812,6 +846,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       stock.quantity,
       stock.level,
       Number(next.type === 'asset' && next.holdsThings),
+      next.tier,
       next.look,
       layout,
       await kindToSave(db, next.oneOffKind, patch.name ?? current.name, next.type, product, id),

@@ -392,6 +392,39 @@ describe('moving', () => {
 });
 
 describe('editing', () => {
+  it('turns the locations inside into ordered levels after confirmation and opens their original addresses', async () => {
+    const shelf = await app.running.add({ type: 'location', name: 'Hutch', parent: basement.id });
+    const high = await app.running.add({ type: 'location', name: 'Art', parent: shelf.id });
+    const low = await app.running.add({ type: 'location', name: 'Tools', parent: shelf.id });
+    await app.running.move(tote.code, low.id);
+    await open(`/${shelf.code}/edit`);
+    await page.getByRole('radio', { name: 'Shelf', exact: true }).check();
+    expect(await page.getByRole('radio', { name: 'Built-in' }).isChecked()).toBe(true);
+    await page.getByRole('combobox', { name: 'Level 1 (bottom)' }).selectOption(low.code);
+    expect(await page.getByRole('combobox', { name: 'Level 2', exact: true }).inputValue()).toBe(high.code);
+    await button('Save').click();
+    await button('Cancel').click();
+    expect((await app.running.thing(shelf.code)).type).toBe('location');
+    await button('Save').click();
+    await button('Make shelf').click();
+    await page.locator('.rack-built-in.rack-full').waitFor();
+    await page.goto(`/${low.code}`);
+    await page.locator('.reach').getByText('Lower door').waitFor();
+    expect(await pathOf(tote)).toEqual(['Basement', 'Hutch', 'Tools']);
+    await button('Print').click();
+    await expect.poll(() => page.getByRole('radio', { name: /^30 mm/ }).isChecked()).toBe(true);
+  });
+
+  it('keeps built-in levels on QR labels when the room uses Pole for its other shelves', async () => {
+    const [inset, bottom, top] = await addShelf(2, 'Inset');
+    await addShelf(2, 'Stand');
+    await app.running.send('PATCH', `/api/things/${inset.code}`, { look: 'built-in' });
+    await open(`/labels?in=${basement.code}`, OPEN);
+    await page.getByRole('combobox', { name: 'Label kind inside Basement' }).selectOption('pole');
+    await expect.poll(() => page.getByRole('img', { name: /^Pole label for/ }).count()).toBe(2);
+    for (const level of [bottom!, top!]) await page.getByRole('img', { name: `Label for ${level.code}`, exact: true }).waitFor();
+  });
+
   it('fits two doors with one tap and keeps them on their levels when resized', async () => {
     const [shelf] = await addShelf(5);
     await open(`/${shelf.code}/edit`);

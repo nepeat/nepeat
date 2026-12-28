@@ -79,6 +79,7 @@ export interface Draft {
   lots: Lot[] | null;
   look: Look;
   doors: Door[] | null;
+  locations?: Pick<Thing, 'name' | 'code'>[];
   /** How many levels a shelf has. */
   tiers: number;
   binColor: BinColor | null;
@@ -266,7 +267,8 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
     ...(oneOff ? { oneOffKind: draft.oneOffKind } : saved?.oneOffKind && { oneOffKind: null }),
   };
   if (draft.offer === 'shelf') return {
-    ...shared, portable, look: draft.look, tiers: draft.tiers, shelves: draft.shelves,
+    ...shared, portable, look: draft.look, shelves: draft.shelves,
+    ...(draft.locations ? { levels: draft.locations.map(({ code }) => code) } : { tiers: draft.tiers }),
     ...(draft.look === 'built-in' && { doors: doorsOf(draft) }),
   };
   if (type === 'location' || type === 'bin') {
@@ -384,11 +386,13 @@ function ShelfFields({ draft, names, isNew, portable, onChange }: ShelfFieldsPro
   });
   return (
     <>
-      <div class="field">
-        <span>How many levels?</span>
-        <Stepper label="levels" most={MAX_TIERS} value={draft.tiers} onChange={resize} />
-        {!isNew && <small>New ones go on top. To take some away, clear the highest ones first.</small>}
-      </div>
+      {!draft.locations && (
+        <div class="field">
+          <span>How many levels?</span>
+          <Stepper label="levels" most={MAX_TIERS} value={draft.tiers} onChange={resize} />
+          {!isNew && <small>New ones go on top. To take some away, clear the highest ones first.</small>}
+        </div>
+      )}
       {isNew && (
         <div class="field">
           <span>How many shelves like this?</span>
@@ -413,6 +417,24 @@ function ShelfFields({ draft, names, isNew, portable, onChange }: ShelfFieldsPro
         onChange={(look) => onChange({ look })}
       />
       {draft.look === 'built-in' && <DoorFields levels={draft.tiers} doors={doors} change={(doors) => onChange({ doors })} />}
+      {draft.locations && (
+        <div class="level-order">
+          {draft.locations.map((place, index, choices) => (
+            <label key={index}>
+              <span>Level {index + 1}{index === 0 && ' (bottom)'}</span>
+              <select value={place.code} onChange={(event) => {
+                const other = choices.findIndex(({ code }) => code === event.currentTarget.value);
+                const locations = [...choices];
+                locations[index] = choices[other]!;
+                locations[other] = place;
+                onChange({ locations });
+              }}>
+                {choices.map(({ code, name }) => <option key={code} value={code}>{name} · {code}</option>)}
+              </select>
+            </label>
+          )).reverse()}
+        </div>
+      )}
     </>
   );
 }
@@ -1048,6 +1070,7 @@ export function AddDialog({ into, offer, words = '', onAdded, onClose }: AddDial
 
 function toDraft(thing: Thing, contents: Thing[]): Draft {
   const offer: Offer = isShelf(thing) ? 'shelf' : thing.oneOffKind ? 'one-off' : thing.food ? 'food' : thing.type;
+  const convertible = thing.type === 'location' && contents.length > 0 && contents.length <= MAX_TIERS && contents.every((child) => child.type === 'location');
   return {
     offer,
     oneOffKind: thing.oneOffKind ?? '',
@@ -1075,9 +1098,10 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     level: thing.level ?? 'plenty',
     trackLots: !!thing.lots,
     lots: thing.lots ?? null,
-    look: thing.look ?? 'steel',
+    look: thing.look ?? (convertible ? 'built-in' : 'steel'),
     doors: thing.doors ?? null,
-    tiers: Math.max(1, contents.filter(isTier).length),
+    tiers: convertible ? contents.length : Math.max(1, contents.filter(isTier).length),
+    ...(convertible && { locations: contents.map(({ code, name }) => ({ code, name })) }),
     binColor: thing.binColor ?? null,
     split: null,
     organizer: null,
@@ -1095,6 +1119,7 @@ export function EditPage({ code }: { code: string }) {
   useTitle(`Edit ${thing ? tagged(thing) : code}`);
   if (!thing) return <PendingPage error={error} />;
 
+  const draft = toDraft(thing, data.contents);
   const parent = thing.path.at(-1);
   const moveTo = (to: Thing | null) =>
     run(async () => {
@@ -1127,12 +1152,17 @@ export function EditPage({ code }: { code: string }) {
         saved={thing}
         hasFactoryLogin={data.hasFactoryLogin}
         attributes={data.attributes}
-        initial={{ ...toDraft(thing, data.contents), version: data.version }}
-        offers={isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable', 'food'] : ['asset', 'consumable', 'food']}
+        initial={{ ...draft, version: data.version }}
+        offers={draft.locations ? ['location', 'shelf'] : isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable', 'food'] : ['asset', 'consumable', 'food']}
         portable={thing.portable}
         isHolding={thing.contentCount > 0}
         submit="Save"
         onSave={async ({ holdsThings, shelves: _, ...patch }, photos, label) => {
+          if (patch.levels && !(await ask({
+            question: `Make ${tagged(thing)} a shelf?`,
+            note: 'The locations inside become fixed levels. They can no longer be moved separately.',
+            yes: 'Make shelf',
+          }))) return;
           // Someone may have allowed it elsewhere since this form was opened.
           const saved = await save((key) => api.update(thing.id, holdsThings === thing.holdsThings ? patch : { ...patch, holdsThings }, key));
           rememberLabel(thing.id, label);

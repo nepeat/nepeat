@@ -58,6 +58,28 @@ async function meanwhile(tool: string, args: object, change: () => Promise<unkno
   return { approved, saved: await assistant(tool, approved) };
 }
 
+it('previews a location conversion, checks the names again, and preserves every code on save and retry', async () => {
+  const shelf = await app.add({ type: 'location', name: 'Window seat' });
+  const children = [];
+  for (let i = 1; i <= 5; i++) children.push(await app.add({ type: 'location', name: `Level ${i}`, parent: shelf.id }));
+  const levels = children.map(({ code }) => code);
+  const doors = [{ from: 1, to: 2 }, { from: 3, to: 5 }];
+  const args = { edits: [{ code: shelf.code, patch: { look: 'built-in', levels, doors } }] };
+  const stale = await meanwhile('edit', args, () => app.send('PATCH', `/api/things/${levels[4]}`, { name: 'Top shelf' }));
+  expect(stale.saved.error).toContain(CHANGED);
+  const preview = await assistant<Preview>('edit', args);
+  expect(preview).toMatchObject({ preview: true, edited: [{
+    from: { type: 'location' },
+    to: { type: 'shelf', look: 'built-in', doors, levels: levels.map((code, i) => ({ number: i + 1, code })) },
+  }] });
+  expect((await app.thing(shelf.code)).type).toBe('location');
+  const approved = { ...args, digest: preview.digest, ...save() };
+  const saved = await assistant('edit', approved);
+  expect(saved.saved).toBe(true);
+  expect(await assistant('edit', approved)).toEqual(saved);
+  expect(await assistant('look', { code: shelf.code })).toMatchObject({ doors, contents: levels.toReversed().map((code) => ({ code })) });
+});
+
 it('adds shelves and previews changes to their doors without replacing levels', async () => {
   const doors = [{ from: 1, to: 2 }, { from: 3, to: 5 }];
   const args = { place: bin.code, things: [{ type: 'shelf', name: 'Alcove', look: 'built-in', levels: 5, doors }] };
