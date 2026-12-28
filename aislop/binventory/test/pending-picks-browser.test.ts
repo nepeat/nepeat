@@ -52,6 +52,21 @@ it('clears a pending destination or partial search without moving anything or lo
   expect((await app.running.thing(tool.code)).parent).toBe(app.shelf.id);
 });
 
+it('looks up the next code at once after a slow lookup was cleared', async () => {
+  const drill = await app.running.add({ name: 'Drill', parent: app.shelf.id });
+  await visitScanner(page, '/scan');
+  const field = page.getByLabel('Code, name or serial');
+  const pending = await hold('**/api/search*', async () => {
+    await field.fill(app.bin.code);
+    await field.press('Enter');
+  });
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await field.fill(drill.code);
+  await field.press('Enter');
+  await page.waitForURL(`**/${drill.code}`);
+  await pending.abort();
+});
+
 it.each(['a scan', 'Allow it'])('discards a pending destination when asked to move something else during %s', async (action) => {
   const drill = await app.running.add({ name: 'Drill', parent: app.shelf.id });
   const pliers = await app.running.add({ name: 'Pliers', parent: app.shelf.id });
