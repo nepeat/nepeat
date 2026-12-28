@@ -4,7 +4,8 @@ import { navigate } from '../router.js';
 const ROWS = '.row, .branch a:not(.date-hint), .history a, .ticks input';
 const LAYOUTS_WITH_A_LIST = '.desk-split, .desk-place, .desk-queue';
 const FOLLOW_AFTER = 90;
-const SCANNER_GAP = 100;
+/** A scanner that types presses Enter sooner than this after the last character. */
+export const SCANNER_GAP = 100;
 const NOT_TYPED_INTO = ['button', 'checkbox', 'file', 'radio', 'reset', 'submit'];
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);

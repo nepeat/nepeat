@@ -38,6 +38,7 @@ import { useLabelOption } from '../printing/label-option.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RackSketch } from '../rack.js';
 import { navigate } from '../router.js';
+import { SCANNER_GAP } from '../wide/keys.js';
 import { Choice, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
 
@@ -503,6 +504,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
     isNew && !oneOff,
   );
   const disabled = busy || label.isReading || (item && extra.defining) || print.unavailable;
+  const typedAt = useRef(-Infinity);
 
   const input = (key: 'quantity' | 'barcode' | 'assetTag' | 'purchaseDate' | 'price' | 'seller' | 'elevation', attributes: Record<string, unknown> = {}) => (
     <input
@@ -535,9 +537,12 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
     <form
       class="form"
       onKeyDown={(event) => {
-        // A scanner presses Enter after the serial number, before anyone has said what this is.
+        // A scanner presses Enter after the serial number, before anyone has said what this is, or whether it is the last one.
         const isInField = event.target instanceof HTMLInputElement && event.target.type !== 'file';
-        if (event.key === 'Enter' && isInField && isNew && !name && !chosen) event.preventDefault();
+        const isScan = event.timeStamp - typedAt.current < SCANNER_GAP;
+        if (event.key.length === 1) typedAt.current = event.timeStamp;
+        if (event.key !== 'Enter' || !isInField || !isNew) return;
+        if ((!name && !chosen) || (last?.product && isScan)) event.preventDefault();
       }}
       onSubmit={(event) => {
         event.preventDefault();

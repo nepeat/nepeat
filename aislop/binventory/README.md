@@ -36,7 +36,8 @@ numbers in them appear. On a narrow one, the numbers wrap instead of being cut o
 
 For several assets of the same type, choose or describe the type on **Add** or **New item**.
 **Add & next** saves this one and keeps just the place and type. Scan or type the next
-serial number. Use **Add** for the last one.
+serial number. The Enter of a scanner does not save it yet, so that its asset tag can follow.
+Use **Add** for the last one.
 
 ## One-offs
 
