@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { keepList, viewOf } from '../shared/addresses.js';
 import { clearAsin, pieceLabel } from '../shared/amazon.js';
 import { privateSearch } from '../shared/pairing.js';
-import { accountId, householdId, multipleHomes, withoutHousehold } from './account-storage.js';
+import { accountId, forAccount, householdId, multipleHomes, withoutHousehold } from './account-storage.js';
 
 export function restoreTab() {
   if (!accountId || !householdId) return;
@@ -29,7 +29,26 @@ const pageUrl = () => multipleHomes ? withoutHousehold(location.href) : new URL(
 const CHANGED = 'binventory:navigate';
 export const LEAVING = 'binventory:leaving';
 
-let privateQuery: { id: string; text: string } | undefined;
+/** The address only has a stand-in for a number that can be a pairing code. This tab keeps the number for a reload. */
+const PRIVATE_SEARCH = forAccount('private-search');
+let privateQuery = readPrivateQuery();
+
+function readPrivateQuery() {
+  const kept = sessionStorage.getItem(PRIVATE_SEARCH);
+  sessionStorage.removeItem(PRIVATE_SEARCH);
+  return kept === null ? undefined : JSON.parse(kept) as { id: string; text: string };
+}
+
+function keepPrivateQuery() {
+  if (!privateQuery || pageUrl().searchParams.get('pairing') !== privateQuery.id) return;
+  sessionStorage.setItem(PRIVATE_SEARCH, JSON.stringify(privateQuery));
+}
+addEventListener('pagehide', keepPrivateQuery);
+// iOS can drop a page in the background without another event.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') keepPrivateQuery();
+  else sessionStorage.removeItem(PRIVATE_SEARCH);
+});
 
 export function searchLink(text: string, path = '/') {
   if (!text) return path;

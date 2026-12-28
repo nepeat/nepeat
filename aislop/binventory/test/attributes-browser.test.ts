@@ -109,6 +109,21 @@ it('offers to add an unknown serial number that is as long as a pairing code', a
   await page.getByRole('link', { name: 'Add an item with this serial number' }).waitFor();
 });
 
+it('keeps a search for a number when the page is loaded again, and still leaves it out of the address', async () => {
+  await app.running.add({ name: 'Corner lamp', serialNumber: '1234567' });
+  for (const width of [382, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await field('Search').fill('1234567');
+    await page.waitForURL('**/?pairing=*');
+    await page.reload();
+    await page.locator('.row', { hasText: 'Corner lamp' }).first().waitFor();
+    expect(await field('Search').inputValue()).toBe('1234567');
+    expect(page.url()).not.toContain('1234567');
+    expect(await page.evaluate('sessionStorage.getItem("private-search")')).toBeNull();
+  }
+});
+
 const define = async (label: string, type: string) => {
   await button('New attribute').click();
   await field('Attribute name').fill(label);
