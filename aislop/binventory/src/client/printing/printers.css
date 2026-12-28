@@ -33,10 +33,17 @@
 }
 
 .printer-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 0.9rem;
+}
+
+.printer-form:not(:has(> .sticky)) {
   margin-bottom: 0.5rem;
+}
+
+.printer-form > .buttons {
+  margin: 0;
 }
 
 .printer-options {

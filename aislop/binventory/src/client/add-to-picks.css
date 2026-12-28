@@ -125,17 +125,3 @@
     justify-self: end;
   }
 }
-
-@container search (min-width: 36rem) {
-  .rows-search .row-counted:has(> .row-picks) > .row:has(.number) {
-    grid-template-columns: max-content var(--result-name) minmax(0, 2fr) fit-content(45%);
-  }
-
-  .rows-search .row-counted:has(> .row-picks) .row-meta:has(.number) {
-    column-gap: 0.3rem;
-  }
-
-  .rows-search .row-counted:has(> .row-picks) .row-meta:has(.number) .badge {
-    font: 600 0.9rem var(--condensed);
-  }
-}

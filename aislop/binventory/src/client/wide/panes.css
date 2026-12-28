@@ -504,6 +504,7 @@
   .lines :is(.row-title, .path li):has(> .named-last) {
     display: flex;
     align-items: center;
+    white-space: pre;
   }
 
   .lines .row-meta {
@@ -554,10 +555,6 @@
     grid-template-columns: 6rem 7.5rem;
   }
 
-  .lines .branch:has(.date-hint) .row-meta {
-    grid-template-columns: auto auto;
-  }
-
   .lines .branch small {
     grid-column: -2;
     justify-self: end;
@@ -567,7 +564,12 @@
 
   .lines .rows {
     display: grid;
-    grid-template-columns: [icon] max-content [name] minmax(0, 5fr) [where] minmax(0, 4fr) [more] fit-content(50%) [open] max-content;
+    grid-template-columns: [icon] max-content [name] minmax(0, 5fr) [where] minmax(0, 4fr) [more] fit-content(50%) [open] max-content [beside];
+  }
+
+  :is(.lines .rows, main .rows-inside) > li {
+    --row-end: 0.35rem;
+    --dates-room: 1.25rem;
   }
 
   .lines .rows > li,
@@ -758,10 +760,64 @@
 /* Only the symbol, as in a path, so that more of the name fits. */
 
 @media screen and (min-width: 40rem) and (width < 56rem) and (height > 30rem), screen and (min-width: 44rem) and (width < 56rem) {
-  .lines .row .mobility,
-  .lines .branch:has(.date-hint) .mobility {
+  .lines .row .mobility {
     gap: 0;
     min-width: 0;
     font-size: 0;
+  }
+}
+
+/* The tree of places. Beside a line, the dates in it would push the columns away, so they stand below the name. */
+
+@media screen and (width < 69rem) {
+  .branch:has(> .date-hint) {
+    --dates-room: 1.4rem;
+    --row-end: 0.6rem;
+
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .pane-tree .branch:has(> .date-hint) {
+    --row-end: 0.4rem;
+  }
+
+  .branch:has(> .date-hint) > a {
+    grid-area: 1 / 2;
+    padding-bottom: calc(var(--row-end) + var(--dates-room));
+  }
+
+  .branch:has(> .date-hint) > a.date-hint {
+    place-self: end start;
+    min-height: 0;
+    padding: 0.4rem 0.5rem var(--row-end) 0;
+    white-space: nowrap;
+  }
+
+  .pane-tree .branch > a.date-hint {
+    margin-left: 2.3rem;
+  }
+
+  .pane-tree .branch:has(> .date-hint) > .fold {
+    padding-bottom: var(--dates-room);
+  }
+}
+
+@media screen and (min-width: 40rem) and (width < 69rem) and (height > 30rem), screen and (min-width: 44rem) and (width < 69rem) {
+  .lines .branch:has(> .date-hint) {
+    --dates-room: 1.25rem;
+    --row-end: 0.35rem;
+  }
+
+  .lines .branch:has(> .date-hint) > a:not(.date-hint) {
+    padding-top: var(--row-end);
+  }
+
+  .lines .branch:has(> .date-hint) > .fold {
+    padding-bottom: var(--dates-room);
+  }
+
+  .lines .branch > a.date-hint {
+    margin-left: 1.55rem;
   }
 }

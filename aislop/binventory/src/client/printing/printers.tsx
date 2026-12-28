@@ -22,6 +22,8 @@ interface Setup {
   address?: string;
   printer?: PrinterTarget;
   onAdded: (printer: PrinterTarget) => void;
+  /** Closes the dialog that it fills. */
+  cancel?: () => void;
 }
 
 export function AddPrinter(props: Setup) {
@@ -43,7 +45,7 @@ export function AddPrinter(props: Setup) {
   );
 }
 
-function PrinterForm({ overview, address, printer, onAdded }: Setup) {
+function PrinterForm({ overview, address, printer, onAdded, cancel }: Setup) {
   const daemons = overview.daemons.filter((d) => !d.revoked);
   const [daemon, setDaemon] = useState(printer?.daemonId ?? daemons[0]?.id);
   const [kind, setKind] = useState(printer?.kind ?? 'zebra');
@@ -56,7 +58,9 @@ function PrinterForm({ overview, address, printer, onAdded }: Setup) {
   const zebra = kind === 'zebra';
   const network = zebra && !usb;
   useContent({ isUnsaved: false, isSending: busy });
-  if (!daemons.length) return <p>Pair a print daemon on the <a href="/printer">Label printer</a> page first.</p>;
+  const leave = cancel && <button type="button" disabled={busy} onClick={cancel}>Cancel</button>;
+  if (!daemons.length) return <><p>Pair a print daemon on the <a href="/printer">Label printer</a> page first.</p>{leave}</>;
+  const save = <button class="primary" disabled={busy}>{printer ? 'Save printer' : 'Add printer'}</button>;
   return (
     <form class="printer-form" onSubmit={(event) => {
       event.preventDefault();
@@ -103,15 +107,16 @@ function PrinterForm({ overview, address, printer, onAdded }: Setup) {
         </Field>
       </>}
       <Problem text={error} />
-      <button class="primary" disabled={busy}>{printer ? 'Save printer' : 'Add printer'}</button>
+      {leave ? <div class="buttons sticky">{leave}{save}</div> : save}
     </form>
   );
 }
 
-function Access({ current, initial, done, reload }: {
+function Access({ current, initial, done, cancel, reload }: {
   current?: PrintDaemon;
   initial?: string;
   done: () => void;
+  cancel: () => void;
   reload: () => void;
 }) {
   const [name, setName] = useState(current?.name ?? '');
@@ -168,9 +173,12 @@ function Access({ current, initial, done, reload }: {
       </Field>}
       {current && <Notice tone="warn">Replacing access for {current.name} disconnects its old login. Its printers stay in place.</Notice>}
       <Problem text={error} />
-      <button class="primary" disabled={busy}>
-        {paired && !info ? 'Check code' : paired ? 'Confirm and pair' : current ? 'Replace with API key' : 'Create API key'}
-      </button>
+      <div class="buttons sticky">
+        <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+        <button class="primary" disabled={busy}>
+          {paired && !info ? 'Check code' : paired ? 'Confirm and pair' : current ? 'Replace with API key' : 'Create API key'}
+        </button>
+      </div>
     </form>
   );
 }
@@ -206,16 +214,13 @@ function Daemons({ overview, reload, initial }: Page & { initial?: string }) {
       {editing && <Dialog title={editing === 'new' ? 'Add print daemon' : 'Replace access'} onClose={() => {
         setEditing(undefined); setCode(undefined);
       }}>
-        {(close, finish) => <>
-          <Access initial={code} current={editing === 'new' ? undefined : editing} done={finish} reload={reload} />
-          <button type="button" class="link" onClick={close}>Close</button>
-        </>}
+        {(close, finish) => <Access initial={code} current={editing === 'new' ? undefined : editing} done={finish} cancel={close} reload={reload} />}
       </Dialog>}
     </Section>
   );
 }
 
-function Sticker({ source, overview, reload, done }: Page & { source: PrinterTarget; done: () => void }) {
+function Sticker({ source, overview, reload, done, cancel }: Page & { source: PrinterTarget; done: () => void; cancel: () => void }) {
   const picker = usePrinter(overview, { reload });
   const { printer } = picker;
   const { data, error: loadError } = useLoad(api.session, []);
@@ -228,11 +233,14 @@ function Sticker({ source, overview, reload, done }: Page & { source: PrinterTar
       <PrinterPicker {...picker} />
       {data && printer && <LabelPicture label={stickerOf(source)} printer={printer} length={SMALL_LENGTH} publicUrl={data.publicUrl} />}
       <Problem text={loadError ?? error} />
-      <button type="button" class="primary" disabled={!printer || !data || busy} onClick={() => run(async () => {
-        await sendSticker(source, printer!, data!.publicUrl, request.current);
-        reload();
-        done();
-      })}>Send sticker</button>
+      <div class="buttons sticky">
+        <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+        <button type="button" class="primary" disabled={!printer || !data || busy} onClick={() => run(async () => {
+          await sendSticker(source, printer!, data!.publicUrl, request.current);
+          reload();
+          done();
+        })}>Send sticker</button>
+      </div>
     </div>
   );
 }
@@ -270,16 +278,12 @@ export function Printers({ overview, reload }: Page) {
       {isAdmin ? <Daemons overview={overview} reload={reload} initial={code ?? undefined} /> :
         code && <Notice tone="warn">Only an owner can pair a print daemon.</Notice>}
       {editing && <Dialog title={editing === 'new' ? 'Add printer' : 'Edit printer'} onClose={() => setEditing(undefined)}>
-        {(close, finish) => <>
-          <AddPrinter printer={editing === 'new' ? undefined : editing} overview={overview} onAdded={() => { reload(); finish(); }} />
-          <button type="button" class="link" onClick={close}>Cancel</button>
-        </>}
+        {(close, finish) => (
+          <AddPrinter printer={editing === 'new' ? undefined : editing} overview={overview} onAdded={() => { reload(); finish(); }} cancel={close} />
+        )}
       </Dialog>}
       {sticker && <Dialog title="Print a printer sticker" onClose={() => setSticker(undefined)}>
-        {(close, finish) => <>
-          <Sticker source={sticker} overview={overview} reload={reload} done={finish} />
-          <button type="button" class="link" onClick={close}>Cancel</button>
-        </>}
+        {(close, finish) => <Sticker source={sticker} overview={overview} reload={reload} done={finish} cancel={close} />}
       </Dialog>}
     </>
   );

@@ -55,11 +55,6 @@ export function ListDialog({ list: current, close }: { list?: PickList; close: (
           <Field label="List name">
             <input required maxLength={100} value={name} placeholder="Bring upstairs" onInput={(event) => setName(event.currentTarget.value)} />
           </Field>
-          <Problem text={error} />
-          <div class="buttons">
-            <button class="primary" disabled={!name.trim() || busy}>{list ? 'Save name' : 'Create list'}</button>
-            <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-          </div>
           {canClose && (
             <button type="button" class="link" disabled={busy} onClick={() => void run(async () => {
               if (!await ask({ question: `Close ${list.name}?`, note: 'Nothing in inventory will change.', yes: 'Close list' })) return;
@@ -67,6 +62,11 @@ export function ListDialog({ list: current, close }: { list?: PickList; close: (
               finish();
             })}>Close list</button>
           )}
+          <Problem text={error} />
+          <div class="buttons sticky">
+            <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+            <button class="primary" disabled={!name.trim() || busy}>{list ? 'Save name' : 'Create list'}</button>
+          </div>
         </form>
       )}
     </Dialog>
