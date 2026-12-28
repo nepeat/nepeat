@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mode=${2:-}
+[[ $# == 2 && ( $mode == --rehearse || $mode == --replacement ) ]] ||
+    { echo "Usage: $0 pod/recover-home-xxxxx --rehearse|--replacement" >&2; exit 2; }
+if [[ ${1:-} != --inside ]]; then
+    [[ $1 =~ ^pod/recover-home-[a-z0-9]{5}$ ]] || exit 2
+    k=(kubectl -n nepeat-binventory)
+    "${k[@]}" get "$1" -o json | jq -e '.metadata.labels."backup.binventory/task" == "recover-household"
+        and .spec.automountServiceAccountToken == false and any(.spec.volumes[]; .name == "work" and .emptyDir)' >/dev/null
+    "${k[@]}" wait "$1" --for=condition=Ready --timeout=15m
+    "${k[@]}" logs "$1" -c fetch | grep -E '^[0-9]{8}T[0-9]{6}Z-|^base.tar.gz: OK|^backup successfully verified' | cut -d- -f1
+    "${k[@]}" logs "$1" -c attachments | grep '^Verified file snapshot:'
+    "${k[@]}" logs "$1" -c postgres | grep -E 'recovery stopping (before|after) commit'
+    tar -C "$(dirname "$0")" -cf - restore-household stage-household rehearse.sql fingerprints.sql |
+        "${k[@]}" exec -i "$1" -c postgres -- bash -ec 'cd /work; tar xf -; exec bash stage-household --inside "$1"' bash "$mode"
+    exit
+fi
+
+umask 077
+[[ $PWD == /work && $HOUSEHOLD =~ ^[1-9][0-9]{0,8}$ && $TARGET =~ ^[0-9]{8}T[0-9]{6}Z$ ]]
+schema=household_$HOUSEHOLD
+prefix=files/$HOUSEHOLD
+if (( HOUSEHOLD == 1 )); then schema=binventory; prefix=files; fi
+export PGTZ=UTC PGOPTIONS='-c log_min_messages=panic -c client_min_messages=error'
+db() { psql -h /work -U postgres -XqAt -v ON_ERROR_STOP=1 -v home="$HOUSEHOLD" -v schema="$schema" "$@"; }
+stage='checking replay'
+exec 2>private.log
+trap 'echo "Stopped while $stage; discard the candidate"' ERR
+db postgres -v target="$TARGET" <<'SQL'
+CREATE TEMP TABLE stop_check (reached boolean NOT NULL CHECK (reached));
+INSERT INTO stop_check SELECT NOT pg_is_in_recovery() AND current_setting('listen_addresses') = ''
+       AND current_setting('recovery_target_time')::timestamptz = to_timestamp(:'target','YYYYMMDD"T"HH24MISS"Z"')
+       AND pg_last_xact_replay_timestamp() <= current_setting('recovery_target_time')::timestamptz
+       AND pg_last_wal_replay_lsn() IS NOT NULL;
+SELECT current_setting('recovery_target_time'), pg_last_wal_replay_lsn(), pg_last_xact_replay_timestamp();
+CREATE DATABASE candidate TEMPLATE template0 OWNER binventory;
+SQL
+
+stage='replaying the same verified base through the end of available WAL'
+mkdir -m 700 later
+tar -xzf base.tar.gz -C later
+rm -f later/postgresql.auto.conf later/standby.signal
+cp data/pg_hba.conf later/
+grep -v '^recovery_target_time' data/postgresql.conf > later/postgresql.conf
+printf "%s\n" "unix_socket_directories = '/work/later'" "shared_buffers = '16MB'" "hot_standby = off" >> later/postgresql.conf
+touch later/recovery.signal
+pg_ctl -s -D /work/later -l /work/later.log -w -t 120 start
+stop() { pg_ctl -s -D /work/later -m fast -w stop; }
+trap stop EXIT
+for ((i=0; i<300; i++)); do
+    pg_isready -h /work/later -U postgres >/dev/null && break
+    sleep 1
+done
+db -h /work/later postgres -v target="$TARGET" <<'SQL'
+CREATE TEMP TABLE end_check (newer boolean NOT NULL CHECK (newer));
+INSERT INTO end_check SELECT NOT pg_is_in_recovery() AND current_setting('listen_addresses') = ''
+       AND pg_last_xact_replay_timestamp() > to_timestamp(:'target','YYYYMMDD"T"HH24MISS"Z"');
+SELECT 'Newer copy', pg_last_wal_replay_lsn(), pg_last_xact_replay_timestamp();
+SQL
+pg_dump -h /work/later -U postgres binventory | db candidate >/dev/null
+stop
+trap - EXIT
+
+mkdir -p "repaired/$prefix"
+db binventory -c "COPY (SELECT * FROM public.codes WHERE household_id = $HOUSEHOLD) TO '/work/point-codes'"
+if [[ $mode == --rehearse ]]; then
+    stage='creating a newer household and simulating the mistake on the candidate'
+    other=$(db candidate -f rehearse.sql)
+    [[ $other =~ ^[1-9][0-9]*$ && $other != "$HOUSEHOLD" ]]
+    mkdir -p "repaired/files/$other"
+    echo newer > "repaired/files/$other/00000000-0000-4000-8000-000000000001"
+    sha256sum "repaired/files/$other/"* > other.sha256
+fi
+stage='recording table counts and checksums'
+db candidate -v group=preserved -f fingerprints.sql > before
+db candidate -c "COPY (SELECT * FROM public.codes WHERE household_id = $HOUSEHOLD) TO '/work/newer-codes'"
+db binventory -v group=donor > expected <<'SQL'
+CREATE TEMP TABLE reserved (LIKE public.codes INCLUDING INDEXES);
+COPY reserved FROM '/work/newer-codes';
+INSERT INTO reserved SELECT * FROM public.codes WHERE household_id = :home ON CONFLICT DO NOTHING;
+\i fingerprints.sql
+SQL
+if [[ $mode == --rehearse ]]; then
+    db candidate -v group=restored -f fingerprints.sql > damaged
+    if cmp -s damaged expected; then echo 'No damage to repair'; exit 1; fi
+fi
+
+stage='checking every referenced attachment against the snapshot'
+db binventory > refs <<'SQL'
+SELECT id, size FROM :"schema".files
+UNION ALL SELECT id, size FROM :"schema".order_files
+UNION ALL SELECT photo_id, size FROM :"schema".place_hints WHERE photo_id IS NOT NULL
+ORDER BY 1;
+SQL
+while IFS='|' read -r key bytes; do
+    [[ $key =~ ^[0-9a-fA-F-]{36}$ && $(stat -c %s "attachments/$key") == "$bytes" && ! -e repaired/$prefix/$key ]]
+    cp -- "attachments/$key" "repaired/$prefix/$key"
+    cmp "attachments/$key" "repaired/$prefix/$key" >/dev/null
+done < refs
+echo "Verified $(wc -l < refs) attachment references, $(awk -F'|' '{n+=$2} END {printf "%.0f", n}' refs) bytes"
+
+stage='restoring the candidate'
+bash restore-household "$HOUSEHOLD" --candidate > restore.log
+stage='comparing table counts and checksums'
+db candidate -v group=restored -f fingerprints.sql > actual
+db candidate -v group=preserved -f fingerprints.sql > after
+cmp expected actual >/dev/null
+cmp before after >/dev/null
+if [[ $mode == --rehearse ]]; then
+    sha256sum "repaired/files/$other/"* | cmp -s other.sha256 -
+    echo "Rehearsal only: newer file unchanged"
+fi
+echo "Counts and SHA-256 match: $(wc -l < actual) restored sets, $(wc -l < after) preserved sets"

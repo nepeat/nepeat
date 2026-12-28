@@ -74,7 +74,8 @@ To raise the floor, first ship and verify the required fix. In a separate PR,
 replace the file's one line with the **full commit ID of the tested image on
 master**, not the PR branch or the rollout commit. Check that `git merge-base
 --is-ancestor <old-floor> <new-floor>` succeeds. After merging, dry-run the
-previous image (must refuse) and the floor once a newer image is live.
+previous image (must refuse). Once a newer image is live, dry-run the oldest
+one with both the required commit and every applied migration.
 
 An older build also refuses to start on a database that a newer one has migrated.
 For a recovery drill follow [Recovery](RECOVERY.md) with the pre-migration command

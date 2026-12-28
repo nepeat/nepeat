@@ -383,7 +383,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     const floor = await git('show', `${tip}:${APP}/dev/rollback-floor`).catch(() => '');
     if (!/^[0-9a-f]{40}$/.test(floor)) throw new Stop('Cannot verify dev/rollback-floor on master. No rollback.');
     if (!(await holds(target, floor)))
-      throw new Stop(`Cannot go back to sha-${short(target)}. The oldest allowed image is sha-${short(floor)}. Choose that version or a later one that includes it.`);
+      throw new Stop(`Cannot go back to sha-${short(target)}. Choose an image that includes sha-${short(floor)} and all applied migrations.`);
     if (!(await holds(live, target))) throw new Stop(`sha-${short(target)} is not an earlier version of sha-${short(live)}.`);
     if (tagIn(await pinOn(tip)) !== `sha-${short(live)}`) throw new Stop('The pinned image changed. Check what is live before going back.');
   }
