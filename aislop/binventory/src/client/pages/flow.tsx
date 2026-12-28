@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
-import { completeCode, isNamedBy, readAddressed } from '../../shared/codes.js';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { completeCode, isNamedBy, readId } from '../../shared/codes.js';
 import { isNvidiaBox } from '../../shared/label-rules.js';
 import { lotLabel, wholeYear, type Lot } from '../../shared/lots.js';
 import { holderProblem } from '../../shared/move.js';
@@ -19,6 +19,8 @@ import { PrinterPicker, usePrinter } from '../printing/picker.js';
 import { chooseBin, found, key, reference, scan, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
+import { useDelivery } from '../scanning/delivery.js';
+import { listenForScans } from '../scanning/keys.js';
 import { Field, Name, Names, Notice, PendingPage, Problem, useTitle } from '../ui.js';
 import { BinColors } from './edit.js';
 import './flow.css';
@@ -64,8 +66,9 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
     await update((flow) => chooseBin(flow, bin));
     setChanging(false);
   };
-  const enter = async (code: string) => {
-    const id = completeCode(code, location.host) ?? readAddressed(code);
+  const enter = async (code: string, binOnly = false) => {
+    const label = completeCode(code, location.host);
+    const id = label ?? readId(code);
     const named = id && overview?.places.find((place) => isNamedBy(id, place));
     if (named && named.type !== 'asset') {
       const issue = holderProblem(named);
@@ -75,6 +78,10 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
       }
       return pick(named);
     }
+    if (binOnly) return update((flow) => {
+      flow.next = null;
+      flow.note = 'Scan a bin label or enter the quantity by hand.';
+    });
     if (id && /^(bin|loc)-/i.test(id)) {
       setChanging(true);
       return update((flow) => { flow.note = 'Choose the new bin before scanning more.'; });
@@ -84,7 +91,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
       setChanging(true);
       return update((flow) => { flow.note = `${code.trim()} is the name of a place. Choose it in the list or scan its label.`; });
     }
-    await update(await scan(order, completeCode(code, location.host) ?? code));
+    await update(await scan(order, label ?? code, flow));
   };
   return (
     <main class="flow">
@@ -225,13 +232,19 @@ function Progress({ order, flow }: Props) {
   );
 }
 
-function Capture({ order, flow, update, enter, paused }: Props & { enter: (text: string) => Promise<void>; paused: boolean }) {
+function Capture({ order, flow, update, enter, paused }: Props & { enter: (text: string, binOnly?: boolean) => Promise<void>; paused: boolean }) {
   const [entered, setEntered] = useState<{ line: number; amount: string }>();
   const [selected, setSelected] = useState(0);
   const [byQuantity, setByQuantity] = useState(false);
   const [batch, setBatch] = useState<{ line: number; lot: Lot }>();
   const lines = order.lines.filter((line) => line.arrivals[0]?.type !== 'asset' && left(line) > 0);
-  const quantity = lines.length > 0 && (byQuantity || order.lines.every((line) => counted(line) || !left(line)));
+  const quantityOnly = order.lines.every((line) => counted(line) || !left(line));
+  const quantity = lines.length > 0 && (byQuantity || quantityOnly);
+  const [report, forget] = useDelivery((code) => enter(code, true));
+  useLayoutEffect(() => {
+    if (!quantity || paused) return void forget();
+    return listenForScans(report);
+  }, [quantity, paused, report, forget]);
   const single = lines.length === 1 ? lines[0] : lines.find((line) => line.id === selected);
   const amount = entered && entered.line === single?.id ? entered.amount : '';
   const valid = Number.isSafeInteger(Number(amount)) && Number(amount) > 0 && single && Number(amount) <= left(single);
@@ -241,10 +254,13 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
       event.preventDefault();
       if (!valid || !single) return;
       setBatch(undefined);
-      void update((state) => submit(state, {
-        ...target(flow, order), line: single.id, key: key(), serial: '', extra: '', quantity: Number(amount),
-        ...(food && { foodLot: { number: food.number.trim(), kind: food.kind, date: wholeYear(food.date) } }),
-      }));
+      void update((state) => {
+        takeNext(state, flow);
+        submit(state, {
+          ...target(flow, order), line: single.id, key: key(), serial: '', extra: '', quantity: Number(amount),
+          ...(food && { foodLot: { number: food.number.trim(), kind: food.kind, date: wholeYear(food.date) } }),
+        });
+      });
       setEntered(undefined);
     }}>
       {lines.length > 1 && <LinePicker lines={lines} line={selected} choose={setSelected} />}
@@ -271,7 +287,7 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
       )}
       <div class="buttons">
         <button class="primary" type="submit" disabled={!valid || !!flow.jobs.length}>Receive quantity</button>
-        {byQuantity && <button type="button" onClick={() => setByQuantity(false)}>Back to scanning</button>}
+        {!quantityOnly && <button type="button" onClick={() => setByQuantity(false)}>Back to scanning</button>}
       </div>
     </form>
   );
@@ -284,7 +300,7 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
         const unit = units.find(({ serialNumber, identifiers }) =>
           isKnown ? unitKey(code) === unitKey(serialNumber) || identifiers.includes(code) : code === `S${serialNumber}`);
         if (!unit) return enter(code);
-        await update((state) => found(state, order, [unit], target(flow, order), takeNext(state)));
+        await update((state) => found(state, order, [unit], target(flow, order), takeNext(state, flow)));
       }} />
       <label class="button flow-photo">
         Photos
@@ -292,7 +308,7 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
           const files = Array.from(event.currentTarget.files ?? []);
           event.currentTarget.value = '';
           void update((state) => {
-            takeNext(state);
+            takeNext(state, flow);
             for (const file of files) state.jobs.push({ kind: 'photo', key: key(), file, ...target(flow, order) });
           });
         }} />

@@ -97,11 +97,11 @@ function contradiction({ product }: OrderLine, parts: string[]) {
 }
 
 /** A part number that was scanned chooses the line of the next unit only. */
-export function takeNext(flow: Flow) {
+export function takeNext(flow: Flow, shown: Flow) {
   const { next } = flow;
   flow.next = null;
   if (next) flow.note = '';
-  return next;
+  return next === shown.next && flow.bin?.id === shown.bin?.id ? next : null;
 }
 
 export function submit(flow: Flow, draft: Draft, link?: string) {
@@ -146,7 +146,7 @@ export function found(flow: Flow, order: Order, units: FlowUnit[], to: Target, s
   }
 }
 
-export async function scan(order: Order, code: string): Promise<Edit> {
+export async function scan(order: Order, code: string, shown: Flow): Promise<Edit> {
   const readings = await builtInRules.read([{ text: code, format: '', box: { x: 0, y: 0, width: 0, height: 0 } }]);
   const values = (field: string) => readings.flatMap((each) => each.field === field ? [each.value] : []);
   const serials = values('serialNumber');
@@ -155,7 +155,7 @@ export async function scan(order: Order, code: string): Promise<Edit> {
   const extra = values('identifier');
   return (flow) => {
     if (!flow.bin) return;
-    const next = takeNext(flow);
+    const next = takeNext(flow, shown);
     if (serials.length === 0 && (matches.length || parts.length || isProductCode(code))) {
       flow.next = matches.length === 1 ? matches[0]!.id : null;
       flow.note = `${matches.length === 1 ? matches[0]!.description : 'That identifies a type, not one unit'}. Scan the serial number.`;
@@ -169,7 +169,7 @@ export async function scan(order: Order, code: string): Promise<Edit> {
     found(flow, order, [{
       serialNumber, identifiers: [...extra, ...serials.slice(1)], partNumbers: parts,
       review: serials.length > 1 || !serialNumber,
-    }], target(flow, order), next);
+    }], target(shown, order), next);
   };
 }
 
