@@ -69,7 +69,7 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
     const onPostgres = await open().all<{ name: string }>(
       `SELECT (table_name || '.' || column_name || CASE is_nullable WHEN 'NO' THEN '' ELSE ' or null' END) COLLATE "C" AS name
        FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name <> 'migrations' ORDER BY 1`,
+       WHERE table_schema IN ('public', current_user) AND table_name <> 'migrations' ORDER BY 1`,
     );
     const names = (rows: { name: string }[]) => rows.map(({ name }) => name);
     expect(names(onPostgres)).toEqual([...names(columns), ...ONLY_HERE].sort());
