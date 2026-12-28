@@ -5,7 +5,7 @@ export const separate = [
   'arrivals', 'assistant_uploads', 'attributes', 'events', 'factory_logins', 'files', 'identifiers',
   'loan_items', 'migrations', 'order_fees', 'order_files', 'order_lines', 'orders', 'part_numbers',
   'pending_files', 'pick_entries', 'pick_finishes', 'pick_lists', 'place_hints', 'print_computers', 'print_jobs',
-  'printers', 'product_manuals', 'products', 'return_checks', 'saved_requests', 'scripts', 'thing_attributes',
+  'printers', 'product_manuals', 'product_scans', 'products', 'return_checks', 'saved_requests', 'scripts', 'thing_attributes',
   'thing_manuals', 'things', 'vendors',
 ];
 

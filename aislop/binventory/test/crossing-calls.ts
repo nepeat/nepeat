@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { SETTINGS } from './helpers.js';
+import { scanForm } from './scan3d.js';
 import { DAY, picture, png, type Home, type Payload } from './crossing-data.js';
 
 export interface Call extends Payload {
@@ -14,7 +15,7 @@ export const nobody = (other: Home): Home => {
   const id = (n: number) => ('n4th' + 'abcdefghjk'[n] + 'g').padEnd(26, 'z');
   return {
     ...other, loginId: NOBODY(17), marker: 'NOBODYHAS', bin: id(0), binCode: 'bin-n4thag', place: id(1), shelf: id(2), asset: id(3), assetCode: 'itm-n4thdg', food: id(4), manual: id(5), lent: id(6), serial: 'NOBODYHAS-SN-1', pairing: '24129507533',
-    file: randomUUID(), hintPhoto: randomUUID(), orderFile: randomUUID(), order: NOBODY(1), line: NOBODY(2), openLine: NOBODY(3), arrival: NOBODY(4), product: NOBODY(5), attribute: NOBODY(6),
+    scan: randomUUID(), scanStill: randomUUID(), file: randomUUID(), hintPhoto: randomUUID(), orderFile: randomUUID(), order: NOBODY(1), line: NOBODY(2), openLine: NOBODY(3), arrival: NOBODY(4), product: NOBODY(5), attribute: NOBODY(6),
     script: NOBODY(7), pick: NOBODY(8), printer: NOBODY(9), station: NOBODY(10), job: NOBODY(11), request: randomUUID(), invite: NOBODY(12), userId: NOBODY(13), event: other.event + 100, loan: NOBODY(15), flowKey: randomUUID(), assistantId: NOBODY(16),
   };
 };
@@ -53,7 +54,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('GET /api/picks/:id', `/api/picks/${o.pick}`),
     on('GET /api/picks/:id/preview', `/api/picks/${o.pick}/preview?revision=1&kind=nothing`),
     on('GET /api/scripts/:id{[0-9]{1,9}}', `/api/scripts/${o.script}`),
-    ...[o.file, o.hintPhoto, o.orderFile].map((id) => on('GET /files/:id', `/files/${id}`)),
+    ...[o.file, o.hintPhoto, o.orderFile, o.scan, o.scanStill].map((id) => on('GET /files/:id', `/files/${id}`)),
     ...[o.assetCode, o.asset, o.serial, `${SETTINGS.publicUrl.toUpperCase()}/${o.binCode.toUpperCase()}`].map((code) => on('GET /api/scan', `/api/scan?code=${encodeURIComponent(code)}`)),
     ...[o.marker, o.serial, o.assetCode, `${o.marker}-host`].map((text) => on('GET /api/search', `/api/search?q=${encodeURIComponent(text)}`)),
     on('GET /api/search', `/api/search?q=server&except=${o.asset}&places`),
@@ -102,6 +103,10 @@ export function calls(a: Home, o: Home): Call[] {
     on('PUT /api/manuals', '/api/manuals', { manual: a.manual, product: o.product }),
     on('DELETE /api/manuals', '/api/manuals', { manual: o.manual, thing: o.asset }),
     on('DELETE /api/manuals', '/api/manuals', { manual: o.manual, product: o.product }),
+    on('PUT /api/products/:id/scan', `/api/products/${o.product}/scan`, undefined, scanForm()),
+    on('PUT /api/products/:id/scan', `/api/products/${a.product}/scan`, undefined, scanForm(undefined, undefined, o.scan)),
+    on('DELETE /api/products/:id/scan/:scan', `/api/products/${o.product}/scan/${o.scan}`),
+    on('DELETE /api/products/:id/scan/:scan', `/api/products/${a.product}/scan/${o.scan}`),
     on('POST /api/products', '/api/products', { name: '' }),
     on('PUT /api/products/:id', `/api/products/${o.product}`, { name: 'Mine' }),
     on('DELETE /api/products/:id', `/api/products/${o.product}`),

@@ -40,7 +40,8 @@ describe.skipIf(!SERVER)('Storage in a second PostgreSQL household', () => {
     const second = await startHousehold(app.db, 'Elm Street', userId);
     home = await fill(app, site, `ORCHARD${second}`, second, userId, loginId);
     await inHousehold(second, async () => {
-      await app.db.run('UPDATE files SET size = ?', limit - 300);
+      await app.db.run('UPDATE files SET size = ?', limit - 400);
+      await app.db.run('UPDATE product_scans SET scan_size = 70, still_size = 30');
       await app.db.run('UPDATE order_files SET size = 200');
       await app.db.run('UPDATE place_hints SET size = 100 WHERE photo_id IS NOT NULL');
       expect(await storedBytes(app.db)).toBe(limit);

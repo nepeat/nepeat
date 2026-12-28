@@ -87,8 +87,19 @@ if [[ $mode == --rehearse ]]; then
 fi
 
 stage='checking every referenced attachment against the snapshot'
-db binventory > refs <<'SQL'
-SELECT id, size FROM :"schema".files
+scans=$(db binventory <<'SQL'
+SELECT to_regclass(format('%I.product_scans', :'schema')) IS NOT NULL;
+SQL
+)
+db binventory -v scans="$scans" > refs <<'SQL'
+\if :scans
+CREATE TEMP VIEW scans AS SELECT scan_id AS id, scan_size AS size FROM :"schema".product_scans
+UNION ALL SELECT still_id, still_size FROM :"schema".product_scans;
+\else
+CREATE TEMP VIEW scans AS SELECT NULL::text AS id, NULL::bigint AS size WHERE false;
+\endif
+SELECT id, size FROM scans
+UNION ALL SELECT id, size FROM :"schema".files
 UNION ALL SELECT id, size FROM :"schema".order_files
 UNION ALL SELECT photo_id, size FROM :"schema".place_hints WHERE photo_id IS NOT NULL
 ORDER BY 1;

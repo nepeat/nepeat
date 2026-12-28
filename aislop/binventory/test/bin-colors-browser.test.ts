@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
 import { BIN_COLORS, type Thing } from '../src/shared/types.js';
-import { openChromium, serveBrowserApp } from './browser-app.js';
+import { drawnLabel, openChromium, serveBrowserApp } from './browser-app.js';
 
 const site = inject('site');
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
@@ -53,13 +53,18 @@ it('sets, changes and clears the color of a stationary split bin, but not of a s
 
 it('keeps the printed picture identical and offers no swatches when adding other kinds', async () => {
   await page.goto('/new?as=bin');
-  const preview = () => page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());
+  const label = () => expect.poll(() => drawnLabel(page));
   await page.getByLabel('Print its label').press('Space');
   await page.getByRole('img', { name: 'Label for bin-example' }).waitFor();
-  const before = await preview();
+  const before = await drawnLabel(page);
   await choose('Red');
   expect(await colors().getByRole('radio', { name: 'Red' }).isChecked()).toBe(true);
-  expect(await preview()).toBe(before);
+  // The color changes nothing that could be waited for, so another name shows that the label was drawn after it.
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('Parts');
+  await label().not.toBe(before);
+  await name.fill('');
+  await label().toBe(before);
   for (const kind of ['Shelf', 'Location', 'Asset', 'Consumable']) {
     await page.getByRole('group', { name: 'What is it?' }).getByText(kind, { exact: true }).tap();
     expect(await colors().count()).toBe(0);

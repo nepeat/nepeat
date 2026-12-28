@@ -86,10 +86,13 @@ it('allows the player only on the pages with the code field', async () => {
   const policy = (response: Response) => response.headers.get('content-security-policy')!;
   const app = policy(await running.request('/', { headers: PAGE }));
   expect(app).not.toContain('frame-src');
+  const opening = "; connect-src 'self' blob:";
+  expect(app.endsWith(opening)).toBe(true);
+  const outside = app.slice(0, -opening.length);
   for (const path of ['/', '/auth/invite']) {
-    expect(policy(await visit(path))).toBe(`${app}; frame-src https://www.youtube-nocookie.com`);
+    expect(policy(await visit(path))).toBe(`${outside}; frame-src https://www.youtube-nocookie.com`);
   }
-  for (const path of ['/account', '/api/session', '/healthz']) expect(policy(await visit(path))).toBe(app);
+  for (const path of ['/account', '/api/session', '/healthz']) expect(policy(await visit(path))).toBe(outside);
 });
 
 it('shows the app at / with a session, and neither answer may be kept', async () => {

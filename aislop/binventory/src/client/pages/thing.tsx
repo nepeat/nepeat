@@ -5,8 +5,9 @@ import { holderProblem } from '../../shared/move.js';
 import { fullName, nameOfPlace, placedName, tagged } from '../../shared/names.js';
 import { PAGE_SIZE } from '../../shared/pages.js';
 import type { ThingOrder } from '../../shared/orders.js';
+import type { Scan3d } from '../../shared/scan3d.js';
 import { CheckSummary, Deadline } from '../return-checks.js';
-import { otherNumbers, withoutVendor } from '../../shared/products.js';
+import { otherNumbers, productName, withoutVendor } from '../../shared/products.js';
 import { openingOf } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail } from '../../shared/types.js';
 import { isGone, isPart, isShelf, isUsedUp, LEVELS } from '../../shared/types.js';
@@ -33,6 +34,7 @@ import { Drawings, drawsShelvesOf, Reach } from '../rack.js';
 import { BinDrawing } from '../slots.js';
 import { SplitDialog } from '../split-dialog.js';
 import { DrawerReach, Drawers, OrganizerDialog } from '../drawers.js';
+import { ScanTile } from '../scan3d/viewer.js';
 import { ScriptOffer } from '../script-offer.js';
 import { stowAgain } from '../stow-again.js';
 import { isUnsaved, tryAgain, useTally } from '../tally.js';
@@ -216,7 +218,9 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {!loan && !isPlace(thing) && data.attributes && <Attributes thing={thing} values={data.attributes} version={data.version} refresh={reload} />}
       {data.hasFactoryLogin && <FactoryLoginPanel key={data.version} id={thing.id} />}
       {!isPlace(thing) && (!loan || data.orders.length > 0) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
-      {!isPlace(thing) && (!loan || data.files.length > 0) && <Files id={thing.id} files={data.files} busy={busy} act={act} />}
+      {!isPlace(thing) && (!loan || data.files.length > 0 || data.scan) && (
+        <Files id={thing.id} files={data.files} scan={data.scan && thing.product && { ...data.scan, name: productName(thing.product) }} busy={busy} act={act} />
+      )}
       {!loan && !isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
       <Section title="History">
         <History events={longHistory ? data.history : recent.rows} about={thing.id} />
@@ -371,11 +375,13 @@ interface FilesProps {
   /** Of the thing. */
   id: string;
   files: FileInfo[];
+  /** Of its type, with the name of that. */
+  scan?: (Scan3d & { name: string }) | null | undefined;
   busy: boolean;
   act: Act;
 }
 
-function Files({ id, files, busy, act }: FilesProps) {
+function Files({ id, files, scan, busy, act }: FilesProps) {
   const attach = (kind: FileKind) => async (event: Event & { currentTarget: HTMLInputElement }) => {
     const input = event.currentTarget;
     const chosen = [...(input.files ?? [])];
@@ -391,6 +397,7 @@ function Files({ id, files, busy, act }: FilesProps) {
     <Section title="Photos and receipts">
       <FileList
         files={files.map((file) => ({ ...file, address: `/files/${file.id}`, caption: file.kind === 'receipt' ? 'Receipt' : 'Photo' }))}
+        first={scan && <ScanTile name={scan.name} scan={scan} />}
         busy={busy}
         onDelete={detach}
       />
