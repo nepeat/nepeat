@@ -37,6 +37,32 @@ it('offers both dates when the print can be either, and says that it is uncertai
   expect(read(stamp('JUN 18 2029', { next: 'JUN 13 2029' }))).toMatchObject([{ value: 'best_by:2029-06-18', origin: 'Read here: “JUN 18 2029”. Check the stamp.' }]);
 });
 
+it('distinguishes clear print from a date with one meaning', () => {
+  const both = read(stamp('03/05/2029', { next: '08/05/2029' }));
+  expect(both.map(({ value }) => value)).toEqual(['best_by:2029-03-05', 'best_by:2029-05-03']);
+  expect(both.every(({ origin }) => origin?.startsWith('Uncertain:'))).toBe(true);
+});
+
+it('does not take a date out of the middle of a number', () => {
+  expect(values(line('LOT 123/01/2029'), stamp('23/01/2029', { before: 'LOT 1' }))).toEqual(['123/01/2029']);
+  expect(values(stamp('25-02-29', { before: 'EXP 20' }))).toEqual([]);
+  expect(values(stamp('23/01/2029', { before: 'LINE 1 ' }))).toEqual(['best_by:2029-01-23']);
+});
+
+it('keeps a neighboring manufacture date out of both the expiration and the lot', () => {
+  const mixed = stamp('2029-12-01', { before: 'EXP ', after: ' MFG 15/02/26', next: '15/02/26', clear: false });
+  expect(values(mixed)).toEqual(['expires:2029-12-01']);
+  expect(values({ ...mixed, after: ' MFG 15 FEB 26', next: '2029-12-07' })).toEqual(['expires:2029-12-01', 'expires:2029-12-07']);
+  expect(values(stamp('APR 16 2028', { below: 'MFG MAY 22 2025' }))).toEqual(['best_by:2028-04-16']);
+  expect(values(stamp('APR 16 2028', { after: ' PACK-42' }))).toEqual(['best_by:2028-04-16', 'PACK-42']);
+});
+
+it('never checks a second reading against the crop or number of an ignored date', () => {
+  const ignored = stamp('JUN 17 2027', { before: 'MFG ', after: ' 06187' });
+  expect(parseScan({ codes: [], lines: [ignored] })).toEqual(blank);
+  expect(parseScan({ codes: [], lines: [stamp('JUN 17 2029', { after: ' 06187' })] }).stamp?.pack).toBe('06187');
+});
+
 it('doubts a date that the packing number of the same stamp speaks against', () => {
   const says = (after: string) => read(stamp('JUN 17 2029', { after }))[0]?.origin?.split(':')[0];
   expect(says(' 06187')).toBe('Read here');

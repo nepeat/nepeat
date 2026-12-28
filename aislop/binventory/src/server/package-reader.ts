@@ -42,6 +42,7 @@ function readings(date: string): string[] {
 
 const kindOf = (before: string) => /EXP/i.test(before) ? 'expires' : /USE\s*BY/i.test(before) ? 'use_by' : 'best_by';
 const isOtherDate = (before: string) => /MFG|MFD|MANUF|PROD|PACK|MADE|SELL/i.test(before);
+const hasOtherDate = (text: string) => isOtherDate(text) && /\d{2}[\s./-]+(?:[a-z]{3}[\s./-]+)?\d{2}/i.test(text);
 
 /** Some cans carry the day after packing as MMDDY, two years before the date. It can speak for or against a date, never give one. */
 const packedOn = (text: string) => /(?:^|\D)((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d)(?!\d)/.exec(text)?.[1];
@@ -59,6 +60,7 @@ export function agreesWithStamp(date: string, pack: string | undefined) {
 
 /** What follows a date is the lot, without the time of day and the number of the line that goes with it. */
 function lotIn(text: string): string | null {
+  if (hasOtherDate(text)) return null;
   const value = clean(text).replace(/^[^A-Z0-9]+/i, '').replace(/ ?\b\d\d:\d\d(?::\d\d)?(?: \d\d?)?(?= |$)/, '').trim();
   return value.length >= 2 && value.length <= 40 && !/^\d{1,2}$/.test(value) ? value : null;
 }
@@ -80,9 +82,12 @@ export function parseScan(raw: unknown): PackageScan {
   const offered = new Map<string, { printed: string; extra: Extra }>();
   let isSure = false;
   let stampLot: string | null = null;
+  let stamp: PackageScan['stamp'];
   for (const [index, { date, next, clear, before, after, below, box: at, crop: picture }] of dates.entries()) {
-    if (isOtherDate(before)) continue;
-    const pack = packedOn(after);
+    if (isOtherDate(before) || (/\d$/.test(before) && /^\d/.test(date))) continue;
+    const otherDate = hasOtherDate(after);
+    const pack = otherDate ? undefined : packedOn(after);
+    if (pack && dates.length === 1) stamp = { pack, crop: `data:image/jpeg;base64,${picture}` };
     const read = (text: string) => readings(text).flatMap((printed) => readPrintedDate(printed, kindOf(before)).map((choice) => ({ printed, choice })))
       .filter(({ choice }) => isNear(choice.value.split(':')[1]!));
     const found = read(date);
@@ -92,7 +97,8 @@ export function parseScan(raw: unknown): PackageScan {
       const day = choice.value.split(':')[1]!;
       return agreesWithStamp(day, pack) && (clear || canCompare(day, pack));
     });
-    for (const { printed, choice } of isSure || (clear && dates.length > 1) ? found : [...found, ...read(next)]) {
+    const skipNext = isSure || (clear && dates.length > 1) || (otherDate && clean(after).includes(clean(next)));
+    for (const { printed, choice } of skipNext ? found : [...found, ...read(next)]) {
       if (offered.has(choice.value)) continue;
       offered.set(choice.value, { printed, extra: { ...choice, place: { photo: 1, box: at }, crop: `data:image/jpeg;base64,${picture}` } });
     }
@@ -101,16 +107,14 @@ export function parseScan(raw: unknown): PackageScan {
   }
   const question = offered.size > 1 ? 'Which date does it mean?' : 'Check the stamp.';
   for (const { printed, extra } of offered.values()) {
-    extras.push({ ...extra, origin: `${isSure ? 'Read here' : 'Uncertain'}: “${printed}”. ${question}` });
+    extras.push({ ...extra, origin: `${isSure && offered.size === 1 ? 'Read here' : 'Uncertain'}: “${printed}”. ${question}` });
   }
   if (stampLot) addLot(stampLot, dates[0]!.box);
-  const packs = dates.flatMap((line) => packedOn(line.after) ?? []);
-  const only = packs.length === 1 && dates.length === 1 ? dates[0] : undefined;
   return {
     codes: codes.filter(({ text }) => isProductCode(text) || containsPieceLabel(text) || stickerUpc(text)).map((code) =>
       code.text.length === 13 && code.text.startsWith('0') ? { ...code, text: code.text.slice(1), format: 'UPCA' } : code),
     extras,
-    ...(only && { stamp: { pack: packs[0]!, crop: `data:image/jpeg;base64,${only.crop}` } }),
+    ...(stamp && { stamp }),
   };
 }
 
