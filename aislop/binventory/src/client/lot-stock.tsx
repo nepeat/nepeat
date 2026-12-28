@@ -111,6 +111,8 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
 
 interface FormProps extends Selection {
   thing: Thing;
+  initialLot?: Lot | undefined;
+  amount?: number | undefined;
   /** Where somebody is stowing. */
   into?: Thing | undefined;
   cancel: () => void;
@@ -118,13 +120,13 @@ interface FormProps extends Selection {
   children?: ComponentChildren;
 }
 
-export function LotForm({ action, lots, thing, into, cancel, finish, children }: FormProps) {
+export function LotForm({ action, lots, thing, into, initialLot, amount: first, cancel, finish, children }: FormProps) {
   const { busy, error, run } = useAction();
   const save = useRepeatedSave(`lot ${thing.id}`);
   const [uncertain, setUncertain] = useState(false);
   const initial = action === 'stow' ? 'new' : '0';
   const [choice, choose] = useState(initial);
-  const [fresh, setFresh] = useState<Lot>(() => newLot(!!thing.food, 0));
+  const [fresh, setFresh] = useState<Lot>(() => initialLot ? { ...initialLot, quantity: 0 } : newLot(!!thing.food, 0));
   const options: [string, string][] = lots.map((lot, i) => [String(i), `${lot.quantity} left · ${lotLabel(lot)}`]);
   if (action === 'stow') options.unshift(['new', 'New lot']);
   // The notice below must not come and go as the field is left, because the button that is pressed would move away.
@@ -132,7 +134,7 @@ export function LotForm({ action, lots, thing, into, cancel, finish, children }:
   const existing = choice === 'new' ? lots.find((lot) => lotKey(lot) === lotKey(added)) : lots[Number(choice)];
   const lot = existing ?? added;
   const status = lotStatus(action === 'stow' ? { ...lot, quantity: 1 } : lot);
-  const start = action === 'count' || action === 'discard' ? String(lot.quantity) : '1';
+  const start = action === 'count' || action === 'discard' ? String(lot.quantity) : String(first || 1);
   const [typed, setTyped] = useState(start);
   const amount = Number(typed);
   const min = action === 'count' ? 0 : 1;

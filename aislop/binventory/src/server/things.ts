@@ -915,6 +915,8 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     }
     if (tracked.lots && tracked.json !== JSON.stringify(current.lots)) {
       await recordEvent(actor, { type: 'counted', thing: id, from: next.parent, detail: { lots: tracked.lots, left: stock.quantity! } });
+    } else if (!actor.assistant && isUsedUp(current) && (stock.quantity !== current.quantity || stock.level !== current.level)) {
+      await recordEvent(actor, { type: 'edited', thing: id });
     }
     await saveIdentifiers(db, id, next.serialNumber, next.identifiers);
     if (factoryLogin !== undefined) await saveFactoryLogin(db, id, next.type, factoryLogin);
@@ -1073,7 +1075,7 @@ export async function requirePresentItem(db: Queries, id: string): Promise<Thing
 /** Puts something that was used up where somebody says, or back into its last place if that still takes things. */
 export async function comeBack(db: Queries, thing: Thing, to?: string): Promise<string | null> {
   if (!isUsedUp(thing)) {
-    if (to !== undefined && to !== thing.parent) throw fail(409, `There is some of ${tagged(thing)} again. Check where it is before stowing more.`);
+    if (to !== undefined) throw fail(409, `There is some of ${tagged(thing)} again. Check where it is before stowing more.`);
     return thing.parent;
   }
   const wanted = to ?? thing.parent;
@@ -1135,9 +1137,15 @@ export async function adjustStock(db: Queries, thing: Thing, change: Adjustment,
   return left;
 }
 
-export function pickThing(actor: Actor, id: string, input: z.output<typeof pickInput>): Promise<void> {
-  return changeOnce(actor, ['pick', id, input], async (actor) =>
-    applyPick(actor, await requirePresentItem(actor.db, id), input));
+export function pickThing(actor: Actor, id: string, input: z.output<typeof pickInput>) {
+  return changeOnce(actor, ['pick', id, input], async (actor) => {
+    const thing = await requirePresentItem(actor.db, id);
+    const empty = 'take' in input ? thing.quantity === 0 : 'level' in input && input.level === 'out' && thing.level === 'out';
+    if (empty && !thing.lots) return 0;
+    await applyPick(actor, thing, input);
+    const used = 'take' in input ? input.take >= thing.quantity! : 'level' in input && input.level === 'out';
+    return used ? Math.max(actor.now, thing.lastSeenAt + 1) : 0;
+  });
 }
 
 export async function applyPick(actor: Actor<Queries>, thing: Thing, input: z.output<typeof pickInput>) {

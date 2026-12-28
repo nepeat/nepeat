@@ -979,7 +979,10 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
           checked.current = numbers;
           const twin = patch.type === 'consumable' && (await usedUpTwin(patch.name, patch.barcode));
           if (twin) {
-            const answer = await stowAgain(twin, { into: target ?? undefined, amount: patch.quantity ?? undefined, canAdd: true });
+            const answer = await stowAgain(twin, {
+              into: target ?? undefined, amount: patch.quantity ?? undefined, canAdd: true,
+              initialLot: patch.lots?.length === 1 ? patch.lots[0] : undefined,
+            });
             if (!answer) return;
             if (answer !== 'new') {
               await keepPhotos(answer.id, photos);

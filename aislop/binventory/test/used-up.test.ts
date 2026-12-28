@@ -10,6 +10,7 @@ import type { LabelPair } from '../src/shared/printing.js';
 import { isUsedUp, type Overview, type Thing } from '../src/shared/types.js';
 import { save, startAssistant } from './assistant.js';
 import { names, startApp, type TestApp } from './helpers.js';
+import { JPEG } from './photos.js';
 
 const LOT: Lot = { number: 'T-1', date: '2031-05', kind: 'best_by', quantity: 3 };
 const DAY = '2031-06-15';
@@ -176,6 +177,67 @@ describe('in the app', () => {
     await expectUsedUp(thing.id, null);
   });
 
+  it('keeps the photo, history and original Undo when another Take arrives at zero', async () => {
+    const thing = await supply();
+    const { id } = await ok<{ id: string }>(app.upload(thing.code, 'image/jpeg', JPEG));
+    const used = await app.act(thing.id, 'pick', { take: 3 });
+    await app.act(thing.id, 'pick', { take: 1 });
+    expect((await app.detail(thing.id)).history.filter(({ type }) => type === 'picked')).toHaveLength(1);
+    expect(await (await app.request(`/files/${id}`)).bytes()).toEqual(JPEG);
+    await ok(undoUse(used));
+    await expectBack(thing.id, bin, { quantity: 3 });
+  });
+
+  it('offers Undo only on the save that emptied the bin, also after a lost answer', async () => {
+    const { id } = await supply();
+    const key = randomUUID();
+    const first = () => ok<Thing>(post(`/api/things/${id}/pick`, { take: 1 }, key));
+    await first();
+    const used = await app.act(id, 'pick', { take: 2 });
+    expect(used).toMatchObject({ usedAt: used.lastSeenAt });
+    const retry = await first();
+    expect(retry.quantity).toBe(0);
+    expect(retry).not.toHaveProperty('usedAt');
+    await ok(undoUse(used));
+    await expectBack(id, bin, { quantity: 2 });
+  });
+
+  it('does not replace a lot Undo with another count of zero', async () => {
+    const { id } = await food();
+    const used = await app.act(id, 'lot', { action: 'take', lot: LOT, amount: 3 });
+    await app.act(id, 'lot', { action: 'count', lot: { ...LOT, quantity: 0 }, amount: 0 });
+    await ok(undoUse(used));
+    await expectBack(id, bin, { quantity: 3, lots: [LOT] });
+  });
+
+  it('does not undo over a newer quantity edited back to zero', async () => {
+    const { id } = await supply();
+    const used = await app.act(id, 'pick', { take: 3 });
+    await edit(id, { quantity: 2 });
+    await edit(id, { quantity: 0 });
+    expect((await undoUse(used)).status).toBe(409);
+    await expectUsedUp(id);
+  });
+
+  it('checks that the old place can still hold stock before undoing a pick list', async () => {
+    const box = await app.add({ type: 'bin', name: 'Lunch box' });
+    const { id } = await supply({ parent: box.id });
+    const undo = await finishPicks(id, 3);
+    const { lendVersion } = await app.detail(box.id);
+    await ok(post(`/api/loans/${box.id}`, { borrower: 'Sam', version: lendVersion }));
+    await expect(undo()).rejects.toThrow('409');
+    expect(await app.thing(id)).toMatchObject({ quantity: 0 });
+    expect((await app.detail(box.id)).contents).toEqual([]);
+  });
+
+  it('counts the same stock found in a bin only once', async () => {
+    const { id } = await supply({ quantity: 0 });
+    const found = () => post(`/api/things/${id}/restock`, { add: 3, to: bin.id });
+    await ok(found());
+    expect((await found()).status).toBe(409);
+    await expectBack(id, bin, { quantity: 3 });
+  });
+
   it('keeps the undo of a disposal and of a pick list working', async () => {
     const jam = await food();
     const events = await ok<number[]>(post('/api/disposals', { day: DAY, entries: [{ id: jam.id, path: jam.path.map(({ id }) => id), lot: LOT, amount: 3 }] }));
@@ -329,6 +391,14 @@ describe('in the app', () => {
     expect(await receive(await buy(), { as: 'consumable', name: 'Tuna treats', parent: bin.id, quantity: 1 })).toMatchObject({ name: 'Tuna treats' });
     await expectUsedUp(thing.id);
     expect(names(await app.search('treats')).toSorted()).toEqual(['Treats', 'Tuna treats']);
+  });
+
+  it('keeps a distinct name entered on a delivery even when the line mentions a familiar barcode', async () => {
+    const thing = await supply({ quantity: 0 });
+    const order = await buy({ description: `Treats ${thing.barcode}` });
+    const added = await receive(order, { as: 'consumable', name: 'Tuna treats', parent: other.id, quantity: 1 });
+    expect(added.name).toBe('Tuna treats');
+    await expectUsedUp(thing.id);
   });
 });
 

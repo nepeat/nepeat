@@ -1,5 +1,6 @@
 import { render, type ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
+import type { Lot } from '../shared/lots.js';
 import { tagged } from '../shared/names.js';
 import { isUsedUp, type Level, type Thing } from '../shared/types.js';
 import { api } from './api.js';
@@ -15,6 +16,7 @@ interface Options {
   into?: Thing | undefined;
   /** How many were typed already. */
   amount?: number | undefined;
+  initialLot?: Lot | undefined;
   /** Offers to add something new that is called the same. */
   canAdd?: boolean;
 }
@@ -67,13 +69,13 @@ export function StowAgain({ thing, canAdd, onAnswer, ...options }: Options & { t
   const answer = useRef<Answer>(undefined);
   return (
     <Dialog title={`Stow ${tagged(thing)}`} focusNothing onClose={() => onAnswer(answer.current)}>
-      {(close, finish) => {
+      {(close, finish, isSending) => {
         const finishWith = (given: Answer) => {
           answer.current = given;
           finish();
         };
         const form = { ...options, thing, cancel: close, finish: finishWith };
-        const other = canAdd && <button type="button" class="link" onClick={() => finishWith('new')}>Add a new one instead</button>;
+        const other = canAdd && <button type="button" class="link" disabled={isSending} onClick={() => finishWith('new')}>Add a new one instead</button>;
         return thing.lots
           ? <LotForm {...form} action="stow" lots={thing.lots}>{other}</LotForm>
           : <SupplyForm {...form}>{other}</SupplyForm>;
