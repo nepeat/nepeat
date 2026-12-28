@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { idInput } from './inputs.js';
-import { LABEL_LENGTHS, MINI_LENGTH, pictureBytes, STICKER_CODE, TAPE_LENGTHS, type PrinterTarget, type PrintDaemon } from './printers.js';
+import { BIG_LENGTH, LABEL_LENGTHS, pictureBytes, SMALL_LENGTH, STICKER_CODE, TAPE_LENGTHS, type PrinterTarget, type PrintDaemon } from './printers.js';
 import type { Reference } from './types.js';
 
 /** Label lengths in mm that the label printer can be asked for. */
 export { LABEL_LENGTHS, DOTS_PER_MM, PICTURE_WIDTH, pictureBytes } from './printers.js';
 export type LabelLength = (typeof LABEL_LENGTHS)[number];
 export const savedLabelLength = (length: number): LabelLength =>
-  length === 42 ? MINI_LENGTH : LABEL_LENGTHS.find((option) => option === length) ?? 100;
+  length === SMALL_LENGTH || length === 42 ? SMALL_LENGTH : BIG_LENGTH;
 
 export interface LabelPair {
   bin: Reference;
@@ -72,7 +72,7 @@ export const sendLabelInput = z
     picture: z.base64(),
   })
   .refine(({ length, consumable, pole, thing }) => (!consumable && !pole) || (length >= 75 && !STICKER_CODE.test(thing)), {
-    message: 'Extra codes need a 75 or 100 mm label',
+    message: 'Pole and shared labels are Big only',
     path: ['length'],
   })
   .refine(({ consumable, pole }) => !(consumable && pole), {

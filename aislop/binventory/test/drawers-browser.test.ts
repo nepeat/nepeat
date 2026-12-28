@@ -93,7 +93,7 @@ it('places a loose bin, opens it with its code, marks the drawer and offers a fl
   expect(new URL(page.url()).pathname).toBe(`/${loose.code}`);
   await page.locator('.drawer-reach .drawer-mark').waitFor();
   await button('Print').tap();
-  await dialog().getByRole('radio', { name: '30 mm', checked: true }).waitFor();
+  await dialog().getByRole('radio', { name: 'Small', checked: true }).waitFor();
   expect(await dialog().locator('.fold-preview').count()).toBe(0);
 });
 

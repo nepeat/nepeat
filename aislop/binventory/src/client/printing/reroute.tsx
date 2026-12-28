@@ -1,4 +1,4 @@
-import type { PrinterTarget } from '../../shared/printers.js';
+import { SMALL_LENGTH, type PrinterTarget } from '../../shared/printers.js';
 import type { PrintJob, PrintOverview } from '../../shared/printing.js';
 import { api } from '../api.js';
 import { useContent } from '../dialog.js';
@@ -25,7 +25,7 @@ export async function reroute(job: PrintJob, printer: PrinterTarget, overview: P
   if (stickerId && !sticker) throw new Error('The printer this sticker was for is gone.');
   const label = sticker ? stickerOf(sticker) : labelOf((await api.detail(job.thing.id)).thing);
   const { publicUrl } = await api.session();
-  const picture = await pictureFor({ printer, label, publicUrl, length: 75 });
+  const picture = await pictureFor({ printer, label, publicUrl, length: SMALL_LENGTH });
   return api.answerJobs({ ...decision, ...picture });
 }
 

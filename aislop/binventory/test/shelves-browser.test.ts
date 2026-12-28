@@ -72,8 +72,8 @@ describe('adding shelves', () => {
     const kind = page.getByRole('combobox', { name: 'Label kind', exact: true });
     await kind.selectOption('pole');
     await page.getByText('Built-in', { exact: true }).click();
-    expect(await page.getByRole('radio', { name: /^30 mm/ }).isChecked()).toBe(true);
-    await page.getByRole('radio', { name: /^75 mm/ }).check();
+    expect(await page.getByRole('radio', { name: /^Small/ }).isChecked()).toBe(true);
+    await page.getByRole('radio', { name: /^Big/ }).check();
     expect(await kind.count()).toBe(0);
     await page.getByRole('img', { name: 'Label for loc-example', exact: true }).waitFor();
     await print.uncheck();
@@ -101,16 +101,15 @@ describe('adding shelves', () => {
     expect(await all.inputValue()).toBe('mixed');
     await button('Choose which labels').click();
     expect(await third.inputValue()).toBe('');
-    await page.getByRole('radio', { name: /^75 mm/ }).check();
     await button('Add').click();
     await page.getByText('The 4 labels wait until a computer').waitFor();
     const { jobs } = await app.running.get<PrintOverview>('/api/print');
     expect(jobs.map(({ thing, pole, length }) => [thing.name, !!pole, length])).toEqual(
-      [1, 3, 4, 5].map((level) => [`Wire stand, Level ${level}`, level !== 3, 75]),
+      [1, 3, 4, 5].map((level) => [`Wire stand, Level ${level}`, level !== 3, 100]),
     );
   });
 
-  it('offers only plain labels on 30 mm tape and a Zebra, even after choosing Pole', async () => {
+  it('offers no Small label beside Pole, and only plain labels on a Zebra', async () => {
     const { id } = await (await app.running.send('POST', '/api/print/daemons', { name: 'Station' })).json() as { id: number };
     await app.running.send('POST', '/api/print/printers', {
       name: 'Cart', kind: 'zebra', connection: 'network', daemonId: id, address: '192.168.1.50', dpi: 203, serialNumber: null,
@@ -124,11 +123,12 @@ describe('adding shelves', () => {
     await button('Choose which labels').click();
     const all = dialog.getByRole('combobox', { name: 'Label kind', exact: true });
     await all.selectOption('pole');
-    await dialog.getByRole('radio', { name: /^30 mm/ }).check();
-    expect(await dialog.locator('.share-label').count()).toBe(0);
-    await dialog.getByRole('radio', { name: /^100 mm/ }).check();
-    expect(await all.inputValue()).toBe('');
+    const small = dialog.getByRole('radio', { name: /^Small/ });
+    expect(await small.count()).toBe(0);
+    await all.selectOption('');
+    await small.check();
     await all.selectOption('pole');
+    expect(await small.count()).toBe(0);
     await dialog.getByRole('combobox', { name: 'Printer', exact: true }).selectOption('2');
     expect(await dialog.locator('.share-label').count()).toBe(0);
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
@@ -412,7 +412,7 @@ describe('editing', () => {
     await page.locator('.reach').getByText('Lower door').waitFor();
     expect(await pathOf(tote)).toEqual(['Basement', 'Hutch', 'Tools']);
     await button('Print').click();
-    await expect.poll(() => page.getByRole('radio', { name: /^30 mm/ }).isChecked()).toBe(true);
+    await expect.poll(() => page.getByRole('radio', { name: /^Small/ }).isChecked()).toBe(true);
   });
 
   it('starts with the levels in the order of their heights, and goes back to locations', async () => {
@@ -530,9 +530,9 @@ describe('the drawing of a shelf', () => {
     await page.goto(`/${first!.code}`);
     await reach.getByText('Lower door').waitFor();
     await page.goto(`/labels?in=${shelf.code}`);
-    const small = page.getByRole('radio', { name: /^30 mm/ });
+    const small = page.getByRole('radio', { name: /^Small/ });
     await expect.poll(() => small.isChecked()).toBe(true);
-    await page.getByRole('radio', { name: /^75 mm/ }).check();
+    await page.getByRole('radio', { name: /^Big/ }).check();
     expect(await page.getByRole('combobox', { name: /Label kind for Level/ }).count()).toBe(0);
   });
 

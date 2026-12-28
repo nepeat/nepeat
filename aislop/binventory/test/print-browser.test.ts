@@ -121,7 +121,7 @@ async function readLabel(label: Buffer) {
 }
 
 describe.concurrent('a label sent from a phone', () => {
-  it.for([75, 100] as const)('draws the slot to scale on a %i mm label with or without stock', async (length, { onTestFinished }) => {
+  it('draws the slot to scale on a Big label with or without stock', async ({ onTestFinished }) => {
     const { running, openContext, printed, openLaptop, pod } = await setUp(onTestFinished);
     const page = await (await openContext(CLOSED)).newPage();
     const split = { axis: 'across' as const, cuts: [2] };
@@ -131,7 +131,6 @@ describe.concurrent('a label sent from a phone', () => {
     await openLaptop();
     const send = async (thing: Thing, partner?: Thing) => {
       await page.goto(`/labels?codes=${thing.code}`);
-      await page.getByRole('radio', { name: new RegExp(`^${length} mm`) }).check();
       if (partner) await page.getByRole('combobox', { name: 'Label kind' }).selectOption(partner.id);
       const count = printed.length;
       await page.getByRole('button', { name: 'Send 1 label to the printer' }).click();
@@ -165,7 +164,7 @@ describe.concurrent('a label sent from a phone', () => {
     expect([10, 30, 50].map((y) => second.data[4 * (row + y * second.width)])).toEqual([255, 255, 0]);
   });
 
-  it.for([75, 100] as const)('reads the Pole QR and barcode at %i mm on a 25 mm tube', async (length, { onTestFinished }) => {
+  it('reads the Pole QR and barcode on a 25 mm tube', async ({ onTestFinished }) => {
     const { running, openContext, openLaptop, printed } = await setUp(onTestFinished);
     const id = 'q6r4pj'.padEnd(26, 'c');
     await running.db.run(
@@ -178,13 +177,15 @@ describe.concurrent('a label sent from a phone', () => {
     await page.goto('/labels?codes=loc-q6r4pj');
     const kind = page.getByRole('combobox', { name: 'Label kind' });
     expect(await kind.inputValue()).toBe('');
-    await page.getByRole('radio', { name: new RegExp(`^${length} mm`) }).check();
+    await page.getByRole('radio', { name: /^Small/ }).check();
     await kind.selectOption('pole');
+    expect(await page.getByRole('group', { name: 'Size' }).getByRole('radio').count()).toBe(1);
+    expect(await page.getByRole('radio', { name: /^Big/ }).isChecked()).toBe(true);
     await page.getByRole('img', { name: 'Pole label for loc-q6r4pj' }).waitFor();
     await page.getByRole('button', { name: /^Send 1 label/ }).click();
-    await page.locator('.job').getByText(`Pole · ${length} mm: Waiting`).waitFor();
+    await page.locator('.job').getByText('Pole: Waiting').waitFor();
     const [job] = await readJobs(running);
-    expect(job).toMatchObject({ pole: true, thing: { id }, length });
+    expect(job).toMatchObject({ pole: true, thing: { id }, length: 100 });
     await running.db.run("UPDATE print_jobs SET state = 'failed', problem = 'Tape' WHERE id = ?", job!.id);
     await page.reload();
     await page.getByRole('button', { name: 'Print it again' }).click();
@@ -204,7 +205,7 @@ describe.concurrent('a label sent from a phone', () => {
     }
   });
 
-  it.for([75, 100] as const)('reads both halves of a %i mm label, also after trimming, bending and glare', async (length, { onTestFinished }) => {
+  it('reads both halves of a shared label, also after trimming, bending and glare', async ({ onTestFinished }) => {
     const { running, openContext, printed, openLaptop } = await setUp(onTestFinished);
     const bin = '7x4j8v'.padEnd(26, 'd');
     const item = 'a5r8pz'.padEnd(26, 'd');
@@ -219,13 +220,13 @@ describe.concurrent('a label sent from a phone', () => {
     await page.goto('/itm-a5r8pz');
     await page.getByRole('button', { name: 'Print', exact: true }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('radio', { name: new RegExp(`^${length} mm`) }).check();
+    await dialog.getByRole('radio', { name: /^Small/ }).check();
     await dialog.getByRole('combobox', { name: 'Label kind' }).selectOption(bin);
     await dialog.getByRole('img', { name: 'Label for bin-7x4j8v and itm-a5r8pz' }).waitFor();
     await dialog.getByRole('button', { name: 'Send, to print later' }).click();
-    await dialog.getByText(`Label of ${length} mm: Waiting`).waitFor();
+    await dialog.getByText('Big label: Waiting').waitFor();
     const [job] = await readJobs(running);
-    expect(job).toMatchObject({ thing: { id: bin }, consumable: { id: item }, length });
+    expect(job).toMatchObject({ thing: { id: bin }, consumable: { id: item }, length: 100 });
     await running.db.run("UPDATE print_jobs SET state = 'failed', problem = 'Tape' WHERE id = ?", job!.id);
     await page.goto('/bin-7x4j8v');
     await page.getByRole('button', { name: 'Print', exact: true }).click();
@@ -235,7 +236,7 @@ describe.concurrent('a label sent from a phone', () => {
     const label = printed[0]!;
     const expected = ['BIN-7X4J8V', 'ITM-A5R8PZ'].map((code) => `${url.toUpperCase()}/${code}`);
     const { height, codes } = await readLabel(label);
-    expect(height).toBe(length * 8);
+    expect(height).toBe(800);
     expect(codes.map(({ text }) => text).sort()).toEqual(expected);
     expect(codes.map(({ ecLevel }) => ecLevel)).toEqual(['H', 'H']);
     const flat = flatLabel(label);
@@ -269,9 +270,16 @@ describe.concurrent('a label sent from a phone', () => {
     await send();
     await job.getByText(/Bolts/).waitFor();
     expect(await job.innerText()).toContain(bin.name);
-    await page.getByRole('radio', { name: /^30 mm/ }).check();
-    expect(await share.count()).toBe(0);
+    const small = page.getByRole('radio', { name: /^Small/ });
+    expect(await small.count()).toBe(0);
+    await share.selectOption('');
+    await small.check();
     await page.getByRole('img', { name: `Label for ${bin.code}`, exact: true }).waitFor();
+    await share.selectOption(second.id);
+    await page.getByRole('img', { name: `Label for ${bin.code} and ${second.code}` }).waitFor();
+    expect(await small.count()).toBe(0);
+    await share.selectOption('');
+    expect(await small.isChecked()).toBe(true);
   });
 
   it('requires a choice for an incomplete or shared code in the label list', async ({ onTestFinished }) => {
@@ -432,13 +440,13 @@ describe.concurrent('a label sent from a phone', () => {
       codes: [{ text: `${pod.address}/${bin.code}`.toUpperCase(), ecLevel: 'H' }],
     });
     await laptop.page.goto('/');
-    await phone.page.getByRole('radio', { name: '75 mm', exact: true }).check();
+    await phone.page.getByRole('radio', { name: /^Small/ }).check();
     await phone.send();
     const corner = laptop.page.locator('.corner a[href="/printer"]');
     await corner.filter({ hasText: 'Label printer: printing' }).waitFor();
     await untilPrinted(printed, 2);
     await corner.waitFor({ state: 'detached' });
-    expect((await readLabel(printed[1]!)).height).toBe(600);
+    expect((await readLabel(printed[1]!)).height).toBe(240);
 
     await running.send('PATCH', `/api/things/${bin.code}`, { name: 'Tarps' });
     await phone.page.reload();
@@ -462,8 +470,8 @@ describe.concurrent('a label sent from a phone', () => {
     for (const [index, { code }] of things.entries()) {
       await page.goto(`/labels?codes=${code}`);
       await page.getByRole('img', { name: `Label for ${code}` }).waitFor();
-      expect(await page.getByRole('radio', { name: '30 mm' }).isChecked()).toBe(true);
-      expect(await page.getByRole('radio', { name: /^42 mm/ }).count()).toBe(0);
+      expect(await page.getByRole('radio', { name: /^Small/ }).isChecked()).toBe(true);
+      expect(await page.getByRole('group', { name: 'Size' }).innerText()).not.toContain('42');
       await send();
       await untilPrinted(printed, index + 1);
       const text = `${pod.address}/${code}`.toUpperCase();
@@ -513,7 +521,6 @@ describe.concurrent('a label sent from a phone', () => {
     const { running, bin, printed, openLaptop, openPhone } = await setUp(onTestFinished);
     await openLaptop();
     const { page, send } = await openPhone();
-    await page.getByText('75 mm', { exact: true }).click();
     await send();
     await untilPrinted(printed, 1);
 
@@ -537,7 +544,6 @@ describe.concurrent('a label sent from a phone', () => {
     await saveLabelFont(openDirectory(running.directory), new Uint8Array(readFileSync(createRequire(import.meta.url).resolve(other))));
     await openLaptop();
     const { page, send } = await openPhone();
-    await page.getByText('75 mm', { exact: true }).click();
     await send();
     await untilPrinted(printed, 1);
     let failed = 0;
@@ -635,11 +641,13 @@ describe.concurrent('adding something', () => {
     await page.goto('/new?as=portable+bin');
     await nameOf(page).fill('Sponges');
     await printIt(page).check();
-    await page.getByRole('combobox', { name: 'Label kind' }).selectOption('pole');
-    await page.getByRole('radio', { name: '30 mm', exact: true }).check();
+    const design = page.getByRole('combobox', { name: 'Label kind' });
+    await design.selectOption('pole');
+    expect(await page.getByRole('radio', { name: /^Small/ }).count()).toBe(0);
+    await design.selectOption('');
+    await page.getByRole('radio', { name: /^Small/ }).check();
     await page.getByRole('img', { name: 'Label for bin-example' }).waitFor();
     expect(await page.getByRole('img', { name: 'Fold at 8 mm' }).count()).toBe(0);
-    expect(await page.getByRole('combobox', { name: 'Label kind' }).count()).toBe(0);
     const size = () => page.locator('canvas').evaluate((node) => [node.getAttribute('width'), node.getAttribute('height')]);
     expect(await size()).toEqual(['400', '240']);
     await save(page);
@@ -811,8 +819,12 @@ describe.concurrent('adding something', () => {
     const steps = [
       () => nameOf(page).fill('Lamp'),
       () => page.getByRole('textbox', { name: 'Asset tag' }).fill('HOME-7'),
-      () => page.getByRole('radio', { name: '75 mm', exact: true }).check(),
-      () => kind(page, 'Consumable').click().then(() => printIt(page).check()),
+      () => page.getByRole('radio', { name: /^Small/ }).check(),
+      async () => {
+        await kind(page, 'Consumable').click();
+        await printIt(page).check();
+        await nameOf(page).fill('Bulbs');
+      },
     ];
     for (const step of steps) {
       await settle(300);
@@ -825,7 +837,7 @@ describe.concurrent('adding something', () => {
     expect([await printIt(page).isChecked(), await page.locator('canvas').count()]).toEqual([false, 0]);
     await page.goto('/new?as=asset');
     await page.getByRole('img', { name: 'Label for itm-example' }).waitFor();
-    expect(await page.getByRole('radio', { name: '75 mm', exact: true }).isChecked()).toBe(true);
+    expect(await page.getByRole('radio', { name: /^Small/ }).isChecked()).toBe(true);
     await kind(page, 'Bin').click();
     expect(await printIt(page).isChecked()).toBe(false);
   });
@@ -835,7 +847,7 @@ describe.concurrent('the print dialog of a thing', () => {
   const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Print the label' });
   const isFocused = (part: Locator) => part.evaluate((node) => node === node.ownerDocument.activeElement);
 
-  it('checks before sending the same label twice but not after changing the length', async ({ onTestFinished }) => {
+  it('checks before sending the same label twice but not after changing the size', async ({ onTestFinished }) => {
     const { bin, openContext, states } = await setUp(onTestFinished);
     const page = await (await openContext(CLOSED)).newPage();
     await page.goto(`/${bin.code}`);
@@ -843,20 +855,20 @@ describe.concurrent('the print dialog of a thing', () => {
     const dialog = dialogOf(page);
     const send = dialog.getByRole('button', { name: 'Send, to print later' });
     await send.click();
-    await dialog.getByText(/100 mm: Waiting/).waitFor();
+    await dialog.getByText(/Big label: Waiting/).waitFor();
     await send.press('Enter');
     const again = page.getByRole('dialog', { name: 'Send another copy?' });
     await again.getByText(/Just sent 1 label/).waitFor();
     await page.keyboard.press('Enter');
     await again.getByRole('button', { name: 'Cancel' }).click();
     expect(await states()).toEqual(['waiting']);
-    await dialog.getByRole('radio', { name: /^75 mm/ }).check();
+    await dialog.getByRole('radio', { name: /^Small/ }).check();
     await send.click();
-    await dialog.getByText(/75 mm: Waiting/).waitFor();
+    await dialog.getByText(/Small label: Waiting/).waitFor();
     expect(await states()).toEqual(['waiting', 'waiting']);
   });
 
-  it('keeps the submitted length selected while a send is in flight', async ({ onTestFinished }) => {
+  it('keeps the submitted size selected while a send is in flight', async ({ onTestFinished }) => {
     const { bin, openContext } = await setUp(onTestFinished);
     const page = await (await openContext(PHONE)).newPage();
     const release = Promise.withResolvers<void>();
@@ -869,14 +881,14 @@ describe.concurrent('the print dialog of a thing', () => {
     const dialog = dialogOf(page);
     await dialog.getByRole('button', { name: 'Send, to print later' }).click();
     await dialog.getByRole('button', { name: 'Sending…' }).waitFor();
-    const shorter = dialog.getByText('75 mm', { exact: true });
-    const box = (await shorter.boundingBox())!;
+    const small = dialog.getByText('Small 30 mm', { exact: true });
+    const box = (await small.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     release.resolve();
-    await dialog.getByText('Label of 100 mm: Waiting').waitFor();
-    expect(await dialog.getByRole('radio', { name: '100 mm' }).isChecked()).toBe(true);
-    await shorter.click();
-    expect(await dialog.getByRole('radio', { name: '75 mm', exact: true }).isChecked()).toBe(true);
+    await dialog.getByText('Big label: Waiting').waitFor();
+    expect(await dialog.getByRole('radio', { name: /^Big/ }).isChecked()).toBe(true);
+    await small.click();
+    expect(await dialog.getByRole('radio', { name: /^Small/ }).isChecked()).toBe(true);
   });
 
   it.for([PHONE, LAPTOP])('prints over the page and leaves it as it was, at $width px', async (viewport, { onTestFinished }) => {
@@ -896,14 +908,14 @@ describe.concurrent('the print dialog of a thing', () => {
     await openLaptop();
     await page.keyboard.press('Enter');
     await dialog.locator('.printer-ready').waitFor();
-    await dialog.getByRole('radio', { name: '100 mm' }).focus();
-    await page.keyboard.press('ArrowRight');
+    await dialog.getByRole('radio', { name: /^Big/ }).focus();
+    await page.keyboard.press('ArrowLeft');
     const send = dialog.getByRole('button', { name: 'Send to the printer' });
     await send.focus();
     await page.keyboard.press('Enter');
-    await dialog.getByText('Label of 75 mm: Printed', { exact: true }).waitFor();
+    await dialog.getByText('Small label: Printed', { exact: true }).waitFor();
     expect(await isFocused(send)).toBe(true);
-    expect(await readLabel(printed[0]!)).toMatchObject({ height: 600, codes: [{ text: `${pod.address}/${bin.code}`.toUpperCase() }] });
+    expect(await readLabel(printed[0]!)).toMatchObject({ height: 240, codes: [{ text: `${pod.address}/${bin.code}`.toUpperCase() }] });
     await dialog.getByRole('button', { name: 'Close' }).click();
     await print.click();
     await dialog.getByRole('img').waitFor();
@@ -928,16 +940,16 @@ describe.concurrent('the print dialog of a thing', () => {
     await dialog.getByText('No connection.').waitFor();
     await page.unroute('**/api/print/jobs');
     await dialog.getByRole('button', { name: 'Send, to print later' }).click();
-    await dialog.getByText('Label of 100 mm: Waiting').waitFor();
+    await dialog.getByText('Big label: Waiting').waitFor();
     expect(await states()).toEqual(['waiting']);
 
     const laptop = await openLaptop({ printsFor: 20_000 });
-    await dialog.getByText('Label of 100 mm: Printing on').waitFor();
+    await dialog.getByText('Big label: Printing on').waitFor();
     await setPrinter(laptop.page, { fault: NO_RIBBON });
-    await dialog.getByText('Label of 100 mm: Failed. There is no ribbon.').waitFor();
+    await dialog.getByText('Big label: Failed. There is no ribbon.').waitFor();
     await setPrinter(laptop.page, { fault: 0, printsFor: 300 });
     await dialog.getByRole('button', { name: 'Print it again' }).click();
-    await dialog.getByText('Label of 100 mm: Printed').waitFor();
+    await dialog.getByText('Big label: Printed').waitFor();
     expect(printed).toHaveLength(1);
   });
 });
@@ -1035,7 +1047,7 @@ describe.concurrent('the page for several labels', () => {
 
     await button('All').click();
     expect(await total()).toEqual(later('35 labels', '3.5 m'));
-    await page.getByText('30 mm').click();
+    await page.getByText('Small 30 mm').click();
     expect(await total()).toEqual(later('35 labels', '1.1 m'));
     await button('None').click();
     await page.getByText('Nothing is chosen.').waitFor();
@@ -1071,7 +1083,7 @@ describe.concurrent('the page for several labels', () => {
       const tabs = viewport === CLOSED ? (await page.locator('.tabs').boundingBox())!.y : viewport.height;
       return y > 0 && y + height <= tabs;
     };
-    const [length, queue, sent] = [page.getByText('Length'), page.locator('.labels'), page.getByRole('heading', { name: 'Sent labels' })];
+    const [length, queue, sent] = [page.getByText('Size', { exact: true }), page.locator('.labels'), page.getByRole('heading', { name: 'Sent labels' })];
     expect(await isInSight()).toBe(true);
     expect(await top(length)).toBeLessThanOrEqual((await top(queue)) + 1);
     expect(await top(queue)).toBeLessThan(await top(sent));
@@ -1343,14 +1355,14 @@ describe.concurrent('the page for several labels', () => {
     }
     await openLaptop({ printsFor: 300 });
     const { page, send } = await openPage(LAPTOP, `/labels?codes=${ids.map((id) => `loc-${id}`).join(',')}`);
-    for (const [round, length] of ['100 mm', '75 mm', '30 mm'].entries()) {
-      await page.getByText(length).click();
+    for (const [round, size] of ['Big 100 mm', 'Small 30 mm'].entries()) {
+      await page.getByText(size).click();
       await send();
       await untilPrinted(printed, (round + 1) * ids.length);
     }
     const edges = await Promise.all(printed.map(async (label) => (await readLabel(label)).edge));
     // 8 dots are a millimetre.
-    for (const [index, edge] of edges.entries()) expect(edge).toBeGreaterThanOrEqual(index < 2 * ids.length ? 19 : 10);
+    for (const [index, edge] of edges.entries()) expect(edge).toBeGreaterThanOrEqual(index < ids.length ? 19 : 10);
   });
 
   it.for([CLOSED, { width: 669, height: 867 }, OPEN_ON_ITS_SIDE, { width: 1104, height: 840 }])(
@@ -1379,12 +1391,15 @@ describe.concurrent('the page for several labels', () => {
       expect(await inside.locator('option:checked').innerText()).toBe('Mixed');
       expect(await poles.count()).toBe(4);
       await inside.selectOption('pole');
-      await page.getByRole('radio', { name: /^75 mm/ }).check();
-      expect(await poles.count()).toBe(5);
-      await page.getByRole('radio', { name: /^30 mm/ }).check();
-      expect(await page.locator('.nests select').count()).toBe(0);
-      await page.getByRole('radio', { name: /^100 mm/ }).check();
-      expect([await inside.inputValue(), await poles.count()]).toEqual(['', 0]);
+      const small = page.getByRole('radio', { name: /^Small/ });
+      expect([await poles.count(), await small.count()]).toEqual([5, 0]);
+      await inside.selectOption('');
+      expect(await poles.count()).toBe(0);
+      await small.check();
+      await first.selectOption('pole');
+      expect([await poles.count(), await small.count()]).toEqual([1, 0]);
+      await box(levels[0]!).uncheck();
+      expect([await poles.count(), await small.isChecked()]).toEqual([0, true]);
     },
   );
 

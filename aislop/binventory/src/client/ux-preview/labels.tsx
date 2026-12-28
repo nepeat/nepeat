@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { pairingLabel } from '../../daemon/pairing-label.js';
-import { DOTS_PER_MM, LABEL_LENGTHS, MINI_LENGTH, PICTURE_WIDTH, pictureBytes, type PrinterTarget } from '../../shared/printers.js';
+import { BIG_LENGTH, DOTS_PER_MM, LABEL_LENGTHS, pictureBytes, sizeName, SMALL_LENGTH, type PrinterTarget } from '../../shared/printers.js';
 import type { LabelLength, LabelPair } from '../../shared/printing.js';
 import { slotsOf, type Split } from '../../shared/slots.js';
 import { nestsIn } from '../../shared/tree.js';
@@ -8,7 +8,7 @@ import type { Thing } from '../../shared/types.js';
 import { zebraWidth } from '../../shared/zpl.js';
 import { LabelChoice, type Ticks } from '../printing/choice.js';
 import { LabelDesign, LabelPicture, previewOf, stickerOf } from '../printing/label.js';
-import type { LabelDesign as Design } from '../printing/picture.js';
+import { tapeSize, type LabelDesign as Design } from '../printing/picture.js';
 import { Queue, useRemoval } from '../printing/queue.js';
 import { Block, Kept } from './block.js';
 import { bin, cables, drill, garage, longName, organizer, PRINTERS, put, rackOf, FRAMES, referTo, screws, server, splitBin, thing } from './data.js';
@@ -26,14 +26,14 @@ interface Size {
   wide: number;
 }
 
-const TAPE: Size[] = [...LABEL_LENGTHS].reverse().map((length) => ({
-  name: `${length} mm`, printer: PRINTERS.tape, length, wide: length === MINI_LENGTH ? PICTURE_WIDTH / DOTS_PER_MM : length,
+const TAPE: Size[] = LABEL_LENGTHS.map((length) => ({
+  name: `${sizeName(length)}, ${length} mm`, printer: PRINTERS.tape, length, wide: tapeSize(length).width / DOTS_PER_MM,
 }));
 const ZEBRA: Size[] = ([203, 300] as const).map((dpi) => ({
   name: `Zebra, ${dpi} dpi`, printer: PRINTERS[dpi], length: 100, wide: (zebraWidth(dpi) / dpi) * MM_PER_INCH,
 }));
 const ALL = [...TAPE, ...ZEBRA];
-const LONG = TAPE.filter(({ length }) => length !== MINI_LENGTH);
+const BIG = TAPE.filter(({ length }) => length === BIG_LENGTH);
 
 const slotOf = (name: string, split: Split, at: number) => {
   const { contents } = splitBin(name, split);
@@ -60,11 +60,11 @@ const KINDS: { name: string; thing: Thing; design?: Design; sizes?: Size[] }[] =
   { name: 'Long name, level', thing: rackOf(FRAMES[0]!, 3, undefined, longName).levels[0]!.level },
   { name: 'Asset tag', thing: server },
   { name: 'Asset tag, long name', thing: thing(longName, { assetTag: 'HOME-0003' }) },
-  { name: 'Pole', thing: cables, design: 'pole', sizes: LONG },
-  { name: 'Pole, long name', thing: bin(longName), design: 'pole', sizes: LONG },
-  { name: 'Shared', thing: cables, design: pairOf(cables, screws), sizes: LONG },
-  { name: 'Shared, split bin', thing: across, design: pairOf(across, screws), sizes: LONG },
-  { name: 'Shared, long names', thing: cables, design: pairOf(bin(longName), thing(longName)), sizes: LONG },
+  { name: 'Pole', thing: cables, design: 'pole', sizes: BIG },
+  { name: 'Pole, long name', thing: bin(longName), design: 'pole', sizes: BIG },
+  { name: 'Shared', thing: cables, design: pairOf(cables, screws), sizes: BIG },
+  { name: 'Shared, split bin', thing: across, design: pairOf(across, screws), sizes: BIG },
+  { name: 'Shared, long names', thing: cables, design: pairOf(bin(longName), thing(longName)), sizes: BIG },
 ];
 
 const Printed = ({ size: { name, printer, length, wide }, ...label }: { size: Size } & ReturnType<typeof previewOf>) => (
@@ -76,14 +76,13 @@ const Printed = ({ size: { name, printer, length, wide }, ...label }: { size: Si
 
 const PAIRING = { url: 'https://binventory.example.com/printer#pair=ABCDEF234567', code: 'ABCDEF234567', fingerprint: 'Xj7P-f_b7x2AR', expiresAt: Date.UTC(2026, 11, 27, 17, 48) };
 const OFFLINE = { error: 'Could not reach the inventory server', address: '192.0.2.17' };
-const STATION_LENGTH = 75;
 
 /** The dots that the commands for a printer carry, one bit each, with a 1 for white. */
 function dotsIn(commands: Uint8Array, isTape: boolean): Uint8Array {
   const text = new TextDecoder('latin1').decode(commands);
   if (isTape) {
     const { index, 0: { length } } = /BITMAP (\d+,){5}/.exec(text)!;
-    return commands.subarray(index + length, index + length + pictureBytes(STATION_LENGTH));
+    return commands.subarray(index + length, index + length + pictureBytes(SMALL_LENGTH));
   }
   const hex = /\^GFA,(?:\d+,){3}([0-9A-F]+)/.exec(text)![1]!;
   return Uint8Array.from(hex.match(/../g)!, (byte) => parseInt(byte, 16) ^ 0xff);
@@ -93,7 +92,7 @@ function dotsIn(commands: Uint8Array, isTape: boolean): Uint8Array {
 function StationLabel({ size: { name, printer, wide }, notice }: { size: Size; notice: Parameters<typeof pairingLabel>[0] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const isTape = printer.media === 'tape';
-  const [width, height] = isTape ? [STATION_LENGTH * DOTS_PER_MM, PICTURE_WIDTH] : [zebraWidth(printer.dpi), printer.dpi];
+  const { width, height } = isTape ? tapeSize(SMALL_LENGTH) : { width: zebraWidth(printer.dpi), height: printer.dpi };
   useEffect(() => {
     const dots = dotsIn(pairingLabel(notice, printer.kind, printer.dpi), isTape);
     const pen = canvas.current?.getContext('2d');
@@ -101,7 +100,7 @@ function StationLabel({ size: { name, printer, wide }, notice }: { size: Size; n
     const picture = pen.createImageData(width, height);
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        const dot = isTape ? (width - 1 - x) * height + y : y * width + x;
+        const dot = y * width + x;
         picture.data.fill(dots[dot >> 3]! & (0x80 >> (dot & 7)) ? 255 : 0, (y * width + x) * 4, (y * width + x) * 4 + 3);
         picture.data[(y * width + x) * 4 + 3] = 255;
       }
@@ -115,7 +114,7 @@ function StationLabel({ size: { name, printer, wide }, notice }: { size: Size; n
     </figure>
   );
 }
-const STATION = [TAPE.find(({ length }) => length === STATION_LENGTH)!, ...ZEBRA];
+const STATION = [TAPE.find(({ length }) => length === SMALL_LENGTH)!, ...ZEBRA];
 
 const places = [cables, across, put(garage, bin('Winter gear', { binColor: 'red' }))[0]!];
 function QueueWithUndo() {
@@ -148,7 +147,7 @@ export const Labels = () => (
     <Block name="Station without a connection" wide>
       <div class="ux-labels">{STATION.map((size) => <StationLabel key={size.name} size={size} notice={OFFLINE} />)}</div>
     </Block>
-    <Block name="Length and preview">
+    <Block name="Size and preview">
       <Kept initial={100 as LabelLength}>
         {(length, setLength) => <LabelDesign printer={PRINTERS.tape} thing={cables} design={undefined} publicUrl={publicUrl} length={length} onLength={setLength} />}
       </Kept>

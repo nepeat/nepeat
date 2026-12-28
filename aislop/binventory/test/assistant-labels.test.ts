@@ -54,7 +54,8 @@ async function read(png: string, length: number) {
   return { codes: hits.map(({ text }) => text), picture: readPicture(canvas), pixels };
 }
 
-it.each([75, 100])('centres one matching name below two readable codes at %i mm', async (length) => {
+it('centres one matching name below two readable codes on a Big label', async () => {
+  const length = 100;
   const bin = await app.add({ type: 'bin', name: 'Dye Bags' });
   const item = await app.add({ type: 'consumable', name: 'dyebags', parent: bin.id });
   const args = { length, labels: [{ code: bin.code, consumable: item.code }] };
@@ -81,7 +82,7 @@ it.each([75, 100])('centres one matching name below two readable codes at %i mm'
   expect((await preview()).pixels.data[divider(296)]).toBe(0);
 });
 
-it.each([30, 75, 100])('queues exactly the dots in the %i mm preview', async (length) => {
+it.each([[30, 'small'], [100, 'big']] as const)('queues exactly the dots in the %i mm preview, also when asked for by its name', async (length, size) => {
   const { code } = await app.add({ name: 'Test lamp', type: 'asset', factoryLogin: { username: 'not-on-label' } });
   const args = { labels: [{ code: code.slice(4) }], length };
   const preview = await run(args);
@@ -90,7 +91,8 @@ it.each([30, 75, 100])('queues exactly the dots in the %i mm preview', async (le
   const { codes, picture, pixels } = await read(preview.images![0]!, length);
   expect(codes).toEqual([labelAddress(SETTINGS.publicUrl, code)]);
   expect((await app.send('PATCH', `/api/things/${code}`, { factoryLogin: null })).ok).toBe(true);
-  const saved = await run({ ...args, digest: preview.data['digest'] }, false);
+  expect(await run({ ...args, length: size })).toEqual({ ...preview, data: { ...preview.data, length: size } });
+  const saved = await run({ ...args, length: size, digest: preview.data['digest'] }, false);
   expect(saved.images).toBeUndefined();
   const station = await welcome(app.db, crypto.randomUUID(), {
     type: 'hello', computer: crypto.randomUUID(), page: crypto.randomUUID(), name: 'Desk', problem: null, holding: [],
@@ -167,7 +169,7 @@ it('draws every line at its natural proportions on every tape length and Zebra s
   const bin = { code: 'bin-example', name: 'Cloudy Otter\nLevel 1', assetTag: '' };
   const slotMap = { split: { axis: 'across' as const, cuts: [2] }, position: 'Left', bin: 'Spare parts', name: 'Left' };
   const consumable = { id: 'sample', code: 'itm-v3mh7d', name: 'Red repair clips and fasteners' };
-  for (const length of [30, 75, 100]) {
+  for (const length of [30, 100] as const) {
     drawn.length = 0;
     drawLabel(canvas, bin, site, length);
     expect(drawn.some(({ text }) => text === bin.code)).toBe(true);
@@ -251,7 +253,6 @@ it('goes on after a hyphen with a word that is wider than its line, wherever the
   for (const name of [`${long} and spares`, `Two ${long}`]) {
     for (const draw of [
       () => drawLabel(canvas, { ...label, name }, site, 30),
-      () => drawLabel(canvas, { ...label, name }, site, 75),
       () => drawLabel(canvas, { ...label, name }, site, 100),
       () => drawZebra(canvas, { ...label, name }, site, 203),
       () => drawZebra(canvas, { ...label, name }, site, 300),
@@ -262,14 +263,14 @@ it('goes on after a hyphen with a word that is wider than its line, wherever the
     }
   }
   const consumable = { id: 'sample', code: 'itm-v3mh7d', name: 'Clips' };
-  const paired = linesOf(() => drawLabel(canvas, { ...label, name: long, consumable }, site, 75));
+  const paired = linesOf(() => drawLabel(canvas, { ...label, name: long, consumable }, site, 100));
   expect(paired[0]).toMatch(/-$/);
 });
 
 it('reads the pole barcode and both combined codes, and binds the whole batch to the digest', async () => {
   const bin = await app.add({ type: 'bin', name: 'Drawer' });
   const item = await app.add({ type: 'consumable', name: 'Clips', parent: bin.id });
-  const args = { length: 75, labels: [{ code: bin.code, pole: true }, { code: bin.code, consumable: item.code }] };
+  const args = { length: 100, labels: [{ code: bin.code, pole: true }, { code: bin.code, consumable: item.code }] };
   const preview = await run(args);
   const pole = await read(preview.images![0]!, args.length);
   const pair = await read(preview.images![1]!, args.length);
@@ -288,9 +289,9 @@ it('reads the pole barcode and both combined codes, and binds the whole batch to
 it('validates designs and actual bin membership even during preview', async () => {
   const { code } = await app.add({ type: 'bin', name: 'Small box' });
   const item = await app.add({ type: 'consumable', name: 'Pins' });
-  expect(labelArgs.safeParse({ length: 42, labels: [{ code }] }).success).toBe(false);
-  await expect(run({ length: 30, labels: [{ code, pole: true }] })).rejects.toThrow('75 or 100');
-  await expect(run({ length: 30, labels: [{ code, consumable: item.code }] })).rejects.toThrow('75 or 100');
+  for (const length of [42, 75, 'medium']) expect(labelArgs.safeParse({ length, labels: [{ code }] }).success).toBe(false);
+  await expect(run({ length: 30, labels: [{ code, pole: true }] })).rejects.toThrow('big only');
+  await expect(run({ length: 'small', labels: [{ code, consumable: item.code }] })).rejects.toThrow('big only');
   await expect(run({ length: 100, labels: [{ code }, { code, consumable: item.code }] })).rejects.toThrow('not in this bin');
   expect(await readJobs(app)).toEqual([]);
 });

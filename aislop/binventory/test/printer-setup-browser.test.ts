@@ -74,7 +74,7 @@ it('scans a new IP, remembers the Zebra, moves its job to tape and prints a stic
   await page.getByLabel('Printer name').fill('Mobile cart');
   await button('Add printer').click();
   await expect.poll(() => printer.inputValue()).toBe('2');
-  expect(await page.getByText('Length', { exact: true }).count()).toBe(0);
+  expect(await page.getByText('Size', { exact: true }).count()).toBe(0);
   await button('Send 1 label, to print later').click();
   await expect.poll(() => readJobs(app)).toMatchObject([{ printerId: 2, length: 25, state: 'waiting' }]);
   await page.reload();
@@ -85,7 +85,7 @@ it('scans a new IP, remembers the Zebra, moves its job to tape and prints a stic
   await page.getByLabel('Printer code or IP address').waitFor();
   await typeLikeScanner(page, 'prn-1\n');
   await button('Send to this printer').click();
-  await expect.poll(() => readJobs(app)).toMatchObject([{ printerId: 1, length: 75, attempt: 2 }]);
+  await expect.poll(() => readJobs(app)).toMatchObject([{ printerId: 1, length: 30, attempt: 2 }]);
   await dialog.waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: 'Manage printers' }).click();
   await page.locator('.printer-row', { hasText: 'Mobile cart' }).getByText('Print sticker').click();
