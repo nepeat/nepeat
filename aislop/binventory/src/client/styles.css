@@ -1516,20 +1516,9 @@ html:has(.dialog[open]) {
   text-overflow: ellipsis;
 }
 
-@media screen and (height <= 40rem) {
-  .choice:has(.label-size) > div {
-    gap: 0.25rem;
-  }
-
-  .choice:has(.label-size) label {
-    flex: auto;
-  }
-
-  .choice:has(.label-size) > div label > span {
-    padding-inline: 0.25rem;
-    font-size: 0.875rem;
-    justify-content: center;
-  }
+.label-size small {
+  color: inherit;
+  opacity: 0.75;
 }
 
 .print-parts .job {
