@@ -20,7 +20,7 @@ it.each(['quantity', 'level'])('can retry the same %s change even when the item 
       await page.getByText('Out', { exact: true }).click();
     }
     await page.getByText(/^No connection/).waitFor();
-    await page.evaluate(() => dispatchEvent(new Event('online')));
+    await page.evaluate('dispatchEvent(new Event("online"))');
     await page.locator('.title-line').getByText('Out', { exact: true }).waitFor();
     const retry = page.getByRole('button', { name: counted ? 'Try again: Take 10' : 'Try again: Out' });
     expect(await retry.isVisible()).toBe(true);
