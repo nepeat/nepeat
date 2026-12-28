@@ -31,12 +31,16 @@ uv pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
 ```
 
 Every 1000 steps it writes `reader.pt`, to go on from with `--start`, and `reader-1000.onnx` and so
-on, so the run can be stopped. The mean of a few late ones reads best:
+on, so the run can be stopped. The mean of a few late ones can read a little better:
 `python mean.py ../../src/reader/stamp.onnx reader-13000.onnx reader-16000.onnx reader-17000.onnx`.
 
-The weights in use took 17,000 steps in four runs. Each went on from the one before, and `draw.py`
-got closer to real stamps in between. They are the mean of the last run at 2000, 5000 and 6000 of
-its 6000 steps. One run from the start with today's drawings has not been tried.
+The weights in use took 32,000 steps. 17,000 in four runs were on drawn lines only. Three runs of
+5000 with `--start`, `--rate 1.2e-3` and `--share .35` or `.4` went on from there with the real
+lines: first ExpDate, then the caps too, and last with other print beside half of them. They are
+the end of the last run. One run from the start with today's program has not been tried.
+
+The published lines end where the date ends. A network that has seen only those loses a date with
+a lot right behind it, so `beside()` in `real.py` writes more print there.
 
 `python draw.py lines.png` shows what the lines look like. `python photos.py FOLDER COUNT FIRST`
 draws whole photos of cans and bags with their dates in `key.json`, to test the reader. Their

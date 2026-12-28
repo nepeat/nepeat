@@ -55,6 +55,13 @@ struct DateRead {
     int from = 0, to = 0;
 };
 
+/** A date without the marks between its parts. "24-JUN-2026" speaks for "24 JUN 2026", not against it. */
+inline std::string bare(const std::string& date) {
+    std::string text;
+    for (char c : date) if (std::isalnum(static_cast<unsigned char>(c))) text += c;
+    return text;
+}
+
 /**
  * Finds the dates that a line can say. Only days that exist in a form that packages have are compared, each at its best
  * place in the line. What stands before and after is free, but costs something, so that "2025" is not taken for "20".
@@ -158,9 +165,7 @@ class DateSearch {
             read = {text, on - other[from] - (top[t] - top[from]), on - other[from], from, t};
         }
         if (score <= NEVER / 2) return;
-        std::string key;
-        for (char c : text) if (c != ' ') key += c;
-        auto& known = found.try_emplace(key, NEVER, DateRead{}).first->second;
+        auto& known = found.try_emplace(bare(text), NEVER, DateRead{}).first->second;
         if (score > known.first) known = {score, read};
         most = std::max(most, score);
     }

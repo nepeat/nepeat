@@ -78,6 +78,8 @@ class Lines(IterableDataset):
             for _ in range(self.batch * 2):
                 if found and rng.random() < self.share:
                     im, text = rng.choice(found)
+                    if rng.random() < .5:
+                        im, text = real.beside(im, text, rng, np_rng)
                     im = real.vary(im, rng, np_rng)
                 else:
                     text = line_text(rng)
