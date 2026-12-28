@@ -6,6 +6,7 @@ import pg from 'pg';
 import { inject } from 'vitest';
 import { createApp, type AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
+import { inShared } from '../src/server/households.js';
 import { createMetrics } from '../src/server/metrics.js';
 import { openDatabase, sqlitePath } from '../src/server/open.js';
 import { createScriptRunner } from '../src/server/script-runner.js';
@@ -112,8 +113,14 @@ export async function startApp() {
   const files = openDirectory(directory);
   const metrics = createMetrics(db, 'abc1234');
   const runner = createScriptRunner();
-  const open = (options: Partial<AppOptions> = {}) =>
-    createApp({ db, files, metrics, runner, site: 'test/site', splash: 'src/splash', signIn: SETTINGS, ...options });
+  const open = (options: Partial<AppOptions> = {}) => {
+    const made = createApp({ db, files, metrics, runner, site: 'test/site', splash: 'src/splash', signIn: SETTINGS, ...options });
+    // A test runs in the first household, and no request may borrow that from it.
+    const { fetch, request } = made;
+    made.fetch = (...values) => inShared(() => fetch(...values));
+    made.request = (...values) => inShared(() => request(...values));
+    return made;
+  };
   const app = open();
   await createFirstUser(db, { name: 'demo', emails: [EMAIL] }, MAIN.key);
   const loginId = (await recognizeLogin(db, MAIN.key, identityOf(EMAIL)))!;
