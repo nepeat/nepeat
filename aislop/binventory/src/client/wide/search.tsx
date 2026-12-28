@@ -8,7 +8,7 @@ import { currentVisit, navigate } from '../router.js';
 import { cleanCode } from '../scanning/codes.js';
 import { useDelivery } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
-import { destinationOf } from '../scanning/open.js';
+import { destinationOf, openLabel } from '../scanning/open.js';
 import { claimFocus } from './keys.js';
 import { bestMatch } from './order.js';
 
@@ -48,7 +48,7 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
     setError(undefined);
     const mine = attempt.current;
     const wanted = scanned ? typed : cleanCode(typed);
-    if (!wanted) return;
+    if (!wanted || openLabel(wanted)) return;
     try {
       const { address, shows } = await destinationOf(wanted, scanned ? { scanned } : { best: bestMatch });
       if (mine !== attempt.current) return;

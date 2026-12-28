@@ -1,5 +1,5 @@
 import { CHANGES_PATH } from '../shared/changes.js';
-import { inCurrentHousehold } from './account-storage.js';
+import { forAccount, inCurrentHousehold } from './account-storage.js';
 import { api, checkSession, PAGE, SAVED } from './api.js';
 
 /** Told to a page that may be out of date: something was saved elsewhere, or the person comes back to it. */
@@ -132,7 +132,7 @@ export function watchReturns(showUpdate: (available: boolean) => void, showConne
   nextDay();
 
   if (typeof BroadcastChannel !== 'undefined') {
-    const otherTabs = new BroadcastChannel(SAVED);
+    const otherTabs = new BroadcastChannel(forAccount(SAVED));
     addEventListener(SAVED, () => otherTabs.postMessage(null));
     otherTabs.addEventListener('message', tell);
   }

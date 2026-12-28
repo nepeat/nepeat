@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import { BackButton, UpdateButton } from '../app-controls.js';
 import { useLive } from '../hooks.js';
 import { Icon, type IconName } from '../icons.js';
+import { HouseholdList } from '../pages/household.js';
 import { LIST_ORDER } from '../pages/home.js';
 import { ListPage, LIST_TITLES } from '../pages/list.js';
 import { Problem } from '../ui.js';
@@ -53,6 +54,7 @@ function Side({ current, overview }: { current: string; overview: Overview | und
         binventory
       </a>
       <nav aria-label="Main">
+        <HouseholdList />
         {NAVIGATION.map(([address, icon, label]) => (
           <a key={address} href={address} aria-current={mark(address)}>
             <Icon name={icon} />

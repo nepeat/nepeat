@@ -107,7 +107,7 @@ export function zebraRoutes(db: Database) {
   const online = (id: number) => Date.now() - (hosts.get(id)?.seenAt ?? 0) < 30_000;
 
   admin.use('*', async (c, next) => {
-    if (!await isAdmin(db, c.get('session').userId)) throw fail(403, 'Only an admin can manage printers.');
+    if (!await isAdmin(db, c.get('session').userId)) throw fail(403, 'Only an owner can manage printers.');
     return next();
   });
 

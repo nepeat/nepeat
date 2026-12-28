@@ -54,7 +54,7 @@ function ScanPrinter({ overview, choose, tapeOnly, close }: Pick<Picker, 'choose
     if (matches.length === 1) return select(matches[0]!);
     if (matches.length > 1) return setError('Several printers use this address. Choose one from the list.');
     if (!address) return setError('No matching printer. Scan its sticker or enter its IP address.');
-    if (!overview.isAdmin) return setError(`No printer at ${address}. Ask an administrator to add it.`);
+    if (!overview.isAdmin) return setError(`No printer at ${address}. Ask a household owner to add it.`);
     setError(undefined);
     setMissing(address);
   };

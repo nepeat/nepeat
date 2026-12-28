@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAt } from '../shared/addresses.js';
+import { multipleHomes } from './account-storage.js';
 import { BackButton, UpdateButton } from './app-controls.js';
+import { HouseholdList } from './pages/household.js';
 import { Icon, type IconName } from './icons.js';
 import { useLongBar } from './wide/use-wide.js';
 
@@ -107,6 +109,7 @@ export function Tabs({ url, update }: { url: URL; update: (() => void) | undefin
             <div class="more-outside" onClick={close} />
             <ul id="more-pages" class="more-pages" onClick={() => setMenuOpen(false)}>
               {update && <li><UpdateButton onClick={update} /></li>}
+              {multipleHomes && <li><HouseholdList /></li>}
               {more.map((entry) => {
                 const [address, icon, label] = entry;
                 return (

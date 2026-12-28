@@ -20,11 +20,12 @@ export function ConnectPage() {
 }
 
 function Consent({ ticket, question }: { ticket: string; question: AssistantQuestion }) {
+  const [household, setHousehold] = useState(question.current);
   const [name, setName] = useState(question.name);
   const [access, setAccess] = useState<AssistantInput['access']>('look');
   const { busy, error, run } = useAction();
   const answer = (allow: AssistantInput | null) => run(async () => {
-    const response = await api.answerAssistant(ticket, allow);
+    const response = await api.answerAssistant(ticket, allow, household);
     location.replace(response.location);
   });
 
@@ -38,6 +39,15 @@ function Consent({ ticket, question }: { ticket: string; question: AssistantQues
           <small>After you allow, access goes to <strong><bdi>{new URL(question.redirectUri).host}</bdi></strong>.</small>
           <code dir="ltr">{question.redirectUri}</code>
         </div>
+        {question.households.length === 1 ? (
+          <p>Household: <bdi><strong>{question.households[0]!.name}</strong></bdi></p>
+        ) : (
+          <Field label="Household">
+            <select value={household} onChange={(event) => setHousehold(Number(event.currentTarget.value))}>
+              {question.households.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label="Name">
           <input maxLength={50} autocomplete="off" value={name} onInput={(event) => setName(event.currentTarget.value)} />
         </Field>

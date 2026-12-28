@@ -202,6 +202,9 @@ export interface Account {
 export type OwnAccount = Account & { currentLogin: number; admin: boolean; service?: string };
 
 export interface Household {
+  country: string;
+  name: string;
+  role: 'owner' | 'member';
   people: { id: number; name: string; admin: boolean; emails: string[] }[];
   invites: { id: number; expiresAt: number }[];
 }
@@ -218,11 +221,13 @@ export interface InvalidCodes {
 }
 
 export interface Session {
+  households?: import('./households.js').Membership[];
   name: string;
   publicUrl: string;
 }
 
 export interface Overview {
+  empty?: boolean;
   loans?: number;
   dates?: { past: number; soon: number };
   returns?: { orders: number; first: string };

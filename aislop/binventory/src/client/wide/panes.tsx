@@ -14,7 +14,7 @@ import { ago } from '../format.js';
 import { SelectItems } from '../item-actions.js';
 import { useLive } from '../hooks.js';
 import { ActivityFilter, activityAddress, useHistory } from '../pages/history.js';
-import { HomeReminders, LIST_ORDER } from '../pages/home.js';
+import { FirstPlace, HomeReminders, LIST_ORDER } from '../pages/home.js';
 import { usePaged } from '../pages.js';
 import { HintResults, useHintSearch } from '../hints.js';
 import { LIST_TITLES } from '../pages/list.js';
@@ -335,7 +335,7 @@ export function HomePane({ overview }: { overview: Overview | undefined }) {
           </Panel>
         )}
         {others.map(panel)}
-        {overview?.places.length === 0 && (
+        {overview?.empty ? <FirstPlace /> : overview?.places.length === 0 && (
           <p class="empty">
             Start with the biggest place, such as your house. <a href="/new?as=location">Add a location</a>
           </p>

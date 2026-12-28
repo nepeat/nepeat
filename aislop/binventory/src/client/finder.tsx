@@ -11,6 +11,7 @@ import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
 import { usePaged, usePortion } from './pages.js';
 import { ScanPanel, type CameraShortcut } from './scanner.js';
+import { openLabel } from './scanning/open.js';
 import { cleanCode } from './scanning/codes.js';
 import type { ScanFlow } from './scanning/delivery.js';
 import { CodeEntry, Names, Notice, PickerEntry, Problem, Section, ThingList, ThingRow } from './ui.js';
@@ -248,6 +249,7 @@ export function ThingPicker({
     });
   const lookUp = (code: string, scanned: boolean, raw = code) =>
     run(async () => {
+      if (canTake && openLabel(raw)) return;
       setAlreadyThere(undefined);
       const things = await unlessCleared(api.search(code, scanned));
       if (!things || !field.current || isPaused.current) return;

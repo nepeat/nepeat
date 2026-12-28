@@ -79,9 +79,9 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
   const back = html`<a href="/">Back to login</a>`;
   const enterInvite = (c: Context) =>
     answer(c, undefined, html`<noscript>Paste your invite link or type the code after the #.</noscript>${field(c)}${back}`);
-  const offerInvite = (c: Context, inviter: string, code: string) =>
+  const offerInvite = (c: Context, inviter: string, household: string, code: string) =>
     answer(c, undefined, html`
-      <section><h2>${inviter} invited you to their household inventory</h2>
+      <section><h2>${inviter} invited you to <bdi>${household}</bdi></h2>
         <p>Join to see and update everything in it.</p></section>
       <form method="post" action="/auth/invite" autocomplete="off">
         <input type="hidden" name="code" value="${code}" />

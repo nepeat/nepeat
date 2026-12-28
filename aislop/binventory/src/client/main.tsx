@@ -17,6 +17,7 @@ import { PickListPage } from './pick-list.js';
 import { PickListsPage } from './pick-lists.js';
 import { resumePicks } from './pick-queue.js';
 import { ServicePage } from './pages/service.js';
+import { HouseholdPage } from './pages/household.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
 import { EditPage, NewPage } from './pages/edit.js';
@@ -96,6 +97,7 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
       return <OrderPage key={id} id={id} link={link} />;
     }
     case 'account':
+      if (second === 'household') return <HouseholdPage />;
       return <AccountPage outcome={url.searchParams.get('login')} />;
     case 'labels':
       return <LabelsPage codes={url.searchParams.get('codes')} around={url.searchParams.get('in')} />;

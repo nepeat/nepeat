@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { readAddressed, readOldCode, shortIdOf } from '../shared/codes.js';
+import type { Membership } from '../shared/households.js';
 import { fail } from './context.js';
 import { COOKIE } from './sessions.js';
 import type { Database, Queries } from './storage.js';
@@ -10,11 +11,7 @@ export const HOUSEHOLD_HEADER = 'x-binventory-household';
 const HOUSEHOLD_COOKIE = '__Host-binventory-household';
 const YEAR = 365 * 24 * 60 * 60;
 
-export interface Membership {
-  id: number;
-  name: string;
-  role: 'owner' | 'member';
-}
+export type { Membership };
 
 export const FIRST = 1;
 const current = new AsyncLocalStorage<number>();
@@ -61,15 +58,21 @@ export async function chooseHousehold(c: Context, db: Queries, own: Membership[]
   const asked = c.req.header(HOUSEHOLD_HEADER) ?? (isPage ? undefined : c.req.query('household'));
   if (asked !== undefined) {
     const found = own.find(({ id }) => String(id) === asked);
-    if (!found) throw fail(403, 'You are not in this household.');
+    if (!found) {
+      c.header('x-binventory-access', 'ended');
+      throw fail(403, 'You are not in this household.');
+    }
     return found;
   }
   const last = own.find(({ id }) => String(id) === getCookie(c, HOUSEHOLD_COOKIE)) ?? own[0];
-  if (!isPage || own.length < 2) return last;
+  if (!isPage) return last;
+  const picked = c.req.query('household');
+  const selected = picked === undefined ? last : own.find(({ id }) => String(id) === picked);
+  if (!selected) return undefined;
   const code = c.req.path.split('/').map(readAddressed).find((text) => text !== null);
-  const coded = code ? await householdOf(db, code) : undefined;
-  const opened = own.find(({ id }) => id === coded) ?? last;
-  if (opened && opened !== last) keepHousehold(c, opened.id);
+  const coded = code && own.length > 1 ? await householdOf(db, code) : undefined;
+  const opened = own.find(({ id }) => id === coded) ?? selected;
+  if (opened !== last || picked !== undefined) keepHousehold(c, opened.id);
   return opened;
 }
 
