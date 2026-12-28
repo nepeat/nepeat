@@ -944,6 +944,13 @@ addresses to their logs. Send the bytes directly, not through MCP. Use the uploa
 or `order`. Photos are turned upright, stripped of location data and reduced
 to at most 2000 pixels on the long side. Unclaimed files expire automatically.
 
+Registering an assistant and getting or renewing its tokens need no sign-in. Each
+network address has 30 such calls a minute, and two are answered at a time for
+everybody together. An assistant that is refused tries again after the time in
+`Retry-After`. Of the registrations that nobody went on to use, the newest 5,000
+are kept. A household can have 20 requests for consent open at a time; each ends
+after ten minutes.
+
 Each connection has 120 units per minute. Each HTTP request costs one, with extra
 units for changes, batch size, uploads, decoding and labels. Allow a minute
 after a rate limit. A batch can add 50 things. A change that takes longer than six

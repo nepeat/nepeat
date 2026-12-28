@@ -65,6 +65,43 @@ const WAITS_ELSEWHERE = /^\/api\/(labels|receipt-reading|lookup|scripts|print\/(
 export const takeTurn = (c: Context, next: () => Promise<void>) =>
   WAITS_ELSEWHERE.test(c.req.path) ? next() : inTurn(next, c.req.method === 'GET' ? undefined : () => c.req.text());
 
+const MINUTE = 60 * 1000;
+const MOST_ADDRESSES = 16_384;
+
+/**
+ * For addresses that answer without a sign-in. What they ask of the database takes connections that every signed-in
+ * request needs too. So all of them together get a few at a time with a short line, and each address so many calls a
+ * minute. Gives null when there is no place.
+ */
+export function limitStrangers({ atOnce, inLine, perMinute }: { atOnce: number; inLine: number; perMinute: number }) {
+  const visits = new Map<string, { until: number; left: number }>();
+  const waiting: (() => void)[] = [];
+  let running = 0;
+  return async <T extends object>(address: string, work: () => Promise<T>): Promise<T | null> => {
+    const now = Date.now();
+    let visit = visits.get(address);
+    if (!visit || visit.until <= now) {
+      visits.delete(address);
+      if (visits.size >= MOST_ADDRESSES) visits.delete(visits.keys().next().value!);
+      visits.set(address, (visit = { until: now + MINUTE, left: perMinute }));
+    }
+    if (!visit.left || waiting.length >= inLine) return null;
+    visit.left--;
+    // Whoever finishes hands over its place.
+    if (running < atOnce) running++;
+    else await new Promise<void>((start) => waiting.push(start));
+    try {
+      return await work();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}
+
+export type StrangerLimit = ReturnType<typeof limitStrangers>;
+
 interface Limit {
   perHour: number;
   busy: string;
