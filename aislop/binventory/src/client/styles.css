@@ -1444,6 +1444,8 @@ ol.path {
 
 .dialog:not(.viewer) {
   inset: var(--inset-top) var(--inset-right) var(--dialog-bottom) var(--inset-left);
+  border-block: var(--dialog-padding) solid var(--ground);
+  padding-block: 0;
 }
 
 .dialog:focus {
@@ -1459,17 +1461,13 @@ ol.path {
   overflow-wrap: anywhere;
 }
 
-.dialog:has(.sticky) {
-  padding-bottom: 0;
-}
-
 .dialog section + form:has(> .sticky) {
   display: contents;
 }
 
 .dialog .sticky {
   bottom: 0;
-  padding-bottom: var(--dialog-padding);
+  padding-bottom: 0;
 }
 
 html:has(.dialog[open]) {
@@ -2581,7 +2579,7 @@ small.kind .icon {
   bottom: calc(100% + 0.5rem);
   display: grid;
   max-height: calc(100dvh - 6rem - var(--inset-bottom) - var(--inset-top));
-  padding: 0.4rem;
+  padding: 0.75rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);

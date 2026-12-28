@@ -16,7 +16,7 @@ async function join(name: string) {
   const cookie = sessionCookie(await createSession(app.db, loginId));
   const site = app.open();
   const call = (input: object) => ask(site, cookie, 'POST', path, input);
-  return { userId, call, read: () => ask(site, cookie, 'GET', path + '/people') };
+  return { userId, call, read: (what = '/people') => ask(site, cookie, 'GET', path + what) };
 }
 
 const change = (input: object) => app.send('POST', path, input);
@@ -45,7 +45,8 @@ it('lets everyone see roles but keeps contact details, pending invites and chang
 
 it('hands over once, cancels the former owner’s invites, and lets them leave', async () => {
   const member = await join('Kim');
-  await app.send('POST', path + '/invites');
+  const { code } = await (await app.send('POST', path + '/invites')).json() as NewInvite;
+  const canceled = { rows: [{ code, status: 'canceled', createdBy: 'demo', link: null }] };
   const headers = { 'idempotency-key': randomUUID(), 'content-type': 'application/json' };
   const handover = () => app.request(path, {
     headers, method: 'POST', body: JSON.stringify({ action: 'handover', person: member.userId }),
@@ -54,8 +55,11 @@ it('hands over once, cancels the former owner’s invites, and lets them leave',
   expect((await handover()).status).toBe(204);
   expect((await app.send('POST', path + '/invites')).status).toBe(403);
   expect(await (await member.read()).json()).toMatchObject({ role: 'owner', invites: [] });
+  expect(await app.get(path + '/invites')).toMatchObject(canceled);
   expect((await change({ action: 'leave' })).status).toBe(204);
   expect((await app.request('/api/session')).status).toBe(403);
+  expect((await app.request(path + '/invites')).status).toBe(403);
+  expect(await (await member.read('/invites')).json()).toMatchObject(canceled);
   expect((await member.read()).status).toBe(200);
 });
 

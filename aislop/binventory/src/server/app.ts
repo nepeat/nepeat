@@ -312,7 +312,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
 
   app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl, households: c.get('memberships') }));
-  app.route('/api/household', householdRoutes(db, publicUrl));
+  app.route('/api/household', householdRoutes(db, publicUrl, providers[0]!.clientSecret));
   app.route('/api/assistants', assistantRoutes(db));
   app.get('/api/account', async (c) => {
     const { userId, loginId } = c.get('session');

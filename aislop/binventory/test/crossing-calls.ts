@@ -59,7 +59,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('GET /api/hints', `/api/hints?q=${o.marker}`),
     ...['', '?disposals=1', '?activity=mine', '?activity=others', `?before=${o.event + 1}`].map((query) => on('GET /api/history', `/api/history${query}`)),
     ...['low', 'missing', 'to_scan', 'for_sale', 'in_use', 'unplaced', 'gone', 'dates'].map((list) => on('GET /api/things', `/api/things?list=${list}`)),
-    ...['account', 'assistants', 'attributes', 'dates', 'household', 'household/people', 'kinds', 'labels', 'loans', 'loans/borrowers', 'orders', 'overview', 'picks', 'print', 'print/font', 'print/pairs',
+    ...['account', 'assistants', 'attributes', 'dates', 'household', 'household/invites', 'household/people', 'kinds', 'labels', 'loans', 'loans/borrowers', 'orders', 'overview', 'picks', 'print', 'print/font', 'print/pairs',
       'print/zebra', 'products', 'return-checks', 'scripts', 'session', 'vendors'].map((name) => on(`GET /api/${name}`, `/api/${name}`)),
     on('POST /api/things', '/api/things', { type: 'asset', name: 'mine', parent: o.bin }),
     on('POST /api/things', '/api/things', { type: 'asset', name: 'mine', product: { id: o.product } }),

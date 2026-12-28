@@ -106,6 +106,7 @@ async function checkEdges(part: Locator) {
       .map((part) => part.getBoundingClientRect())
       .filter(({ width, height }) => width > 1 && height > 1);
     return {
+      ...(panel.scrollTop > 0 && { scrolledTop: panel.clientTop }),
       top: first.top - frame.top,
       left: Math.min(first.left, ...controls.map(({ left }) => left)) - frame.left,
       right: frame.right - Math.max(first.right, ...controls.map(({ right }) => right)),

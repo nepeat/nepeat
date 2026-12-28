@@ -29,8 +29,8 @@ master and the branch parted) and with those of the working tree, both on the se
 working tree. If "do" fails on the pages before, the picture says that it was not there yet.
 
 A sheet has before and after in light, then in dark. Sizes in which nothing changed get none.
-Sheets are listed in sheets.json with a caption. Wide pages, scripts that failed and a "do" that
-failed on the new pages are printed, and the last two are an error.`;
+Sheets are listed in sheets.json with a caption. Wide pages and tight gaps near headings, dialogs
+and menus get warnings. Scripts or a "do" that failed on the new pages are an error.`;
 
 export const SIZES = { closed: [382, 580], open: [669, 867], side: [951, 585], desktop: [1280, 800] } as const;
 type Size = keyof typeof SIZES;
@@ -46,6 +46,37 @@ interface List {
   data?: (tools: { call: (method: string, path: string, body?: unknown) => Promise<unknown>; find: (name: string) => Promise<string> }) => Promise<unknown>;
   shots: Shot[];
 }
+
+const spacing = `(() => {
+  const notes = [];
+  const check = (where, distance) => {
+    if (distance < 7.5) notes.push(where + ': ' + Math.round(distance) + 'px (expected at least 8px)');
+  };
+  for (const header of document.querySelectorAll('.section-head')) {
+    const before = header.previousElementSibling;
+    const after = header.nextElementSibling;
+    const action = header.querySelector(':scope > button');
+    if (before?.matches('small') && before.offsetHeight && header.offsetHeight) {
+      check('above heading', header.getBoundingClientRect().top - before.getBoundingClientRect().bottom);
+    }
+    if (action?.offsetHeight && after?.matches('small, p') && after.offsetHeight) {
+      check('below heading button', after.getBoundingClientRect().top - action.getBoundingClientRect().bottom);
+    }
+  }
+  for (const panel of document.querySelectorAll('.more-pages, dialog.dialog[open]:not(.viewer)')) {
+    const frame = panel.getBoundingClientRect();
+    const name = panel.matches('dialog') ? 'dialog' : 'menu';
+    const controls = [...panel.querySelectorAll('button, a.button, li > a, h2')]
+      .filter(node => !node.closest('.unseen') && node.offsetWidth && node.offsetHeight)
+      .map(node => node.getBoundingClientRect());
+    if (!controls.length) continue;
+    if (!panel.scrollTop) check(name + ' top', Math.min(...controls.map(r => r.top)) - frame.top);
+    if (panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 1) {
+      check(name + ' bottom', frame.bottom - Math.max(...controls.map(r => r.bottom)));
+    }
+  }
+  return notes;
+})()`;
 
 /** The built pages of a commit. The same pages are built once. */
 async function siteOf(commit: string): Promise<string> {
@@ -114,6 +145,7 @@ async function main(args: string[]): Promise<number> {
   const own = args.includes('--webkit') ? await openWebkit() : undefined;
   const browser = own?.browser ?? (await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' })));
   const problems: string[] = [];
+  const tight = new Set<string>();
   const sheets: { file: string; caption: string }[] = [];
   let same = 0;
   try {
@@ -150,6 +182,9 @@ async function main(args: string[]): Promise<number> {
             await page.waitForTimeout(150);
             const wide = (await page.evaluate('document.documentElement.scrollWidth - innerWidth')) as number;
             if (side === 'after' && wide > 0) console.log(`${name}: ${wide} pixels wider than the screen`);
+            if (side === 'after' && theme === 'light') {
+              for (const note of await page.evaluate<string[]>(spacing)) tight.add(`${shot.name} ${size}: ${note}`);
+            }
             pictures.set(`${side} ${name}`, await page.screenshot({ animations: 'disabled', caret: 'hide' }));
           } catch (error) {
             pictures.set(`${side} ${name}`, null);
@@ -197,6 +232,7 @@ async function main(args: string[]): Promise<number> {
   writeFileSync(join(out, 'sheets.json'), JSON.stringify(sheets));
   for (const sheet of sheets) console.log(sheet.file);
   if (same) console.log(`${same} sizes look the same as before`);
+  for (const note of [...tight].slice(0, 8)) console.log(`SPACING ${note}`);
   for (const problem of [...new Set(problems)].slice(0, 6)) console.log(`PROBLEM ${problem}`);
   return problems.length ? 1 : 0;
 }
