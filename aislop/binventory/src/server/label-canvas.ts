@@ -13,13 +13,16 @@ for (const weight of [600, 700]) {
 
 export const labelCanvas = () => createCanvas(1, 1);
 
+const FONT_WITHIN = 3000;
+
+/** Null when there is none or it does not arrive, because a label never waits for its font. */
 export async function drawingFont(files: FileStore) {
-  try {
+  const read = async () => {
     const font = await readLabelFont(files);
     return font && Buffer.from(await font.arrayBuffer());
-  } catch {
-    return null;
-  }
+  };
+  const late = new Promise<null>((resolve) => { setTimeout(resolve, FONT_WITHIN, null).unref(); });
+  return Promise.race([read(), late]).catch(() => null);
 }
 
 export function withLabelFont(font: Buffer | null, draw: () => void) {

@@ -91,14 +91,18 @@ function cut(pen: Pen, text: string, width: number, suffix = '…'): string {
   return letters.slice(0, kept).join('').trimEnd() + suffix;
 }
 
+/** A word that is wider than a line goes on in the next one, after a hyphen. */
 function wrap(pen: Pen, text: string, width: number, most: number): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   while (words.length > 0 && lines.length < most) {
     let line = words.shift()!;
     while (words.length > 0 && pen.measureText(`${line} ${words[0]}`).width <= width) line += ` ${words.shift()}`;
-    if (lines.length === most - 1 && words.length > 0) line += ` ${words.join(' ')}`;
-    lines.push(cut(pen, line, width));
+    const isLast = lines.length === most - 1;
+    if (isLast && words.length > 0) line += ` ${words.join(' ')}`;
+    const part = cut(pen, line, width, isLast ? '…' : '-');
+    if (part !== line && !isLast) words.unshift(line.slice(part.length - 1));
+    lines.push(part);
   }
   return lines;
 }
@@ -180,7 +184,11 @@ function pairedLines(pen: Pen, name: string, width: number, shared: boolean) {
   while (end < letters.length && pen.measureText(letters.slice(0, end + 1).join('')).width <= width) end++;
   const fit = letters.slice(0, end).join('');
   const space = fit.lastIndexOf(' ');
-  const first = letters[end] === ' ' || space < 0 ? fit : fit.slice(0, space);
+  if (letters[end] !== ' ' && space < 0) {
+    const first = cut(pen, text, width, '-');
+    return [first, cut(pen, text.slice(first.length - 1), width)];
+  }
+  const first = letters[end] === ' ' ? fit : fit.slice(0, space);
   return [first, cut(pen, text.slice(first.length).trimStart(), width)];
 }
 
@@ -347,7 +355,7 @@ function miniNames(pen: Pen, name: string, slot: SlotMap | undefined, x: number,
   const minimum = 22;
   useFont(pen, 700, minimum);
   const beside = slot && pen.measureText(slot.name).width + 40 + GAP <= limit;
-  const split = names.map((part) => !part.includes(' ') && pen.measureText(part).width > limit);
+  const long = new Set(names.flatMap((part) => part.split(' ')).filter((word) => pen.measureText(word).width > limit));
   const fit = (size: number) => {
     useFont(pen, 700, size);
     const side = Math.max(36, Math.min(56, Math.round(size * 0.9)));
@@ -357,17 +365,10 @@ function miniNames(pen: Pen, name: string, slot: SlotMap | undefined, x: number,
       const most = (map && beside) || /^Level \d+$/i.test(part) ? 1 : slot ? 2 : names.length > 1 ? 3 : 6;
       const room = map && beside ? limit - side - GAP : limit;
       const lines = wrap(pen, part, room, most);
-      if (split[index] && size <= 32) {
-        lines.length = 0;
-        let rest = part;
-        while (rest && lines.length < most) {
-          const line = cut(pen, rest, room, lines.length === most - 1 ? '…' : '-');
-          lines.push(line);
-          if (line === rest) break;
-          rest = rest.slice(line.length - 1);
-        }
-        if (lines.at(-1) !== rest) complete = false;
-      } else if (lines.join(' ') !== part) complete = false;
+      const words = part.split(' ');
+      const isSplit = size <= 32 && words.some((word) => long.has(word)) &&
+        words.every((word) => long.has(word) || pen.measureText(word).width <= room);
+      if (isSplit ? !part.endsWith(lines.at(-1)!) : lines.join(' ') !== part) complete = false;
       if (map && !beside) lines.unshift('');
       return lines.map((text, i) => {
         const metrics = pen.measureText(text);
