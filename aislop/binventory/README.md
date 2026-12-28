@@ -1518,6 +1518,8 @@ Shared bin and consumable labels stay together and the page says so.
 100 or 75 mm label. Choose the other half by name and tag. The left
 QR opens the bin; the right one opens the consumable for Take or Stow. Aim at the
 half you want. Both keep the full address, four quiet squares and level H correction.
+When the names match apart from capitals and spaces, the bin's name appears
+once, centred under both codes. Otherwise each name stays on its own side.
 The names wrap to two lines, and very long ones end in an ellipsis. The middle
 41 mm of the tape holds everything, so the white edges can be trimmed for a shallow
 bin front. On the 100 mm label, 4 mm can come off each end too.
