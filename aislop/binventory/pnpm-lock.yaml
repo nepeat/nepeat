@@ -246,8 +246,8 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
       pkce-challenge:
-        specifier: ^5.0.2
-        version: 5.0.2
+        specifier: ^6.0.0
+        version: 6.0.2
       preact:
         specifier: ^11.3.0
         version: 11.3.0
@@ -1945,6 +1945,10 @@ packages:
 
   pkce-challenge@5.0.2:
     resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
+    engines: {node: '>=16.20.0'}
+
+  pkce-challenge@6.0.2:
+    resolution: {integrity: sha512-JMnVgiv8G5AvScl8ybEDqFi3+bCmHBEaJgKQsLjl7v0aaZactd3dlHr63+zQYAoa+0DhLKnXKYl2PFKNz4QFAw==}
     engines: {node: '>=16.20.0'}
 
   playwright-core@1.66.1:
@@ -3860,6 +3864,8 @@ snapshots:
   picomatch@4.0.7: {}
 
   pkce-challenge@5.0.2: {}
+
+  pkce-challenge@6.0.2: {}
 
   playwright-core@1.66.1: {}
 
