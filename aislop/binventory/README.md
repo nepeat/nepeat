@@ -948,12 +948,15 @@ script.
 
 Each household has 500 Claude readings per calendar month (UTC). Each call,
 including a script attempt or catalog refinement, counts once when Claude returns
-usage. Barcodes, cached results and typing need no readings. If any owner has
+usage, and also when somebody leaves or it takes too long. Barcodes, cached results
+and typing need no readings. If any owner has
 premium, the first 300 label or receipt readings use Sonnet, then Haiku.
 Scripts and catalog lookups always use Haiku. All other households use Haiku
 and share $10 a month, except that the first household never draws from this pool.
 The app reserves room for calls in progress and bills the reported tokens
-($0.10/$0.50 per million input/output for Haiku; $2/$10 for Sonnet).
+($0.10/$0.50 per million input/output for Haiku, $0.50/$2.50 when more than 100,000
+go in; $2/$10 for Sonnet). A call without an answer is billed with its input and the
+longest reply.
 In the last few cents, it counts input tokens first and caps the reply.
 
 Photos, attachments and uploads in progress share 2 GB per household, unlimited
