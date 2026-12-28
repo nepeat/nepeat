@@ -40,6 +40,26 @@ afterEach(async () => {
   await app.close();
 });
 
+it.each(['', '2028-02-24'])('rolls an untouched sale date over at local midnight but keeps a chosen date (%s)', async (chosen) => {
+  const lamp = await app.running.add({ name: 'Lamp' });
+  await page.goto(`/${lamp.code}`);
+  const summary = page.getByText('Sell or get rid of it', { exact: true });
+  const date = page.locator('.liquidate input[type=date]');
+  await summary.waitFor();
+  if (chosen) {
+    await summary.click();
+    await expect.poll(() => date.inputValue()).toBe('2028-02-29');
+    await date.fill(chosen);
+    await summary.click();
+  }
+  await page.clock.setFixedTime(new Date('2028-03-01T08:00:30Z'));
+  await summary.click();
+  await expect.poll(() => date.inputValue()).toBe(chosen || '2028-03-01');
+  await on('Sold').click();
+  await page.getByText('Sold. If that was a mistake', { exact: false }).waitFor();
+  expect((await app.running.thing(lamp.id)).disposedOn).toBe(chosen || '2028-03-01');
+});
+
 it.for([382, 1104])('keeps Home reminders together and leaves no empty card at %i px', async (width) => {
   await page.setViewportSize({ width, height: 800 });
   await page.goto('/');

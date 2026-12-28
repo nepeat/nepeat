@@ -372,10 +372,11 @@ function Files({ id, files, busy, act }: FilesProps) {
 function Liquidate({ thing, data, busy, act }: { thing: Thing; data: ThingDetail; busy: boolean; act: Act }) {
   const [price, setPrice] = useState('');
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState('');
+  const [open, setOpen] = useState(thing.state === 'for_sale');
   const finish = (state: Exclude<State, 'in_use'>) =>
     act(() =>
-      api.liquidate(thing.id, { state, priceCents: state === 'sold' ? parsePrice(price, currency) : null, currency, on: date }),
+      api.liquidate(thing.id, { state, priceCents: state === 'sold' ? parsePrice(price, currency) : null, currency, on: date || today() }),
     );
 
   if (isGone(thing.state)) {
@@ -386,7 +387,7 @@ function Liquidate({ thing, data, busy, act }: { thing: Thing; data: ThingDetail
     );
   }
   return (
-    <details class="liquidate" open={thing.state === 'for_sale'}>
+    <details class="liquidate" open={thing.state === 'for_sale'} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Sell or get rid of it</summary>
       <ManualReminder links={data} />
       <div class="buttons">
@@ -414,7 +415,7 @@ function Liquidate({ thing, data, busy, act }: { thing: Thing; data: ThingDetail
           <CurrencySelect value={currency} onChange={setCurrency} />
         </div>
         <Field label="Date">
-          <input type="date" value={date} onInput={(event) => setDate(event.currentTarget.value || today())} />
+          <input type="date" value={date || (open ? today() : '')} onInput={(event) => setDate(event.currentTarget.value)} />
         </Field>
       </div>
       <div class="buttons">
