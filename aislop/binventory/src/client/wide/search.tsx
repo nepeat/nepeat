@@ -1,9 +1,6 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isBrowsing, searchAddress } from '../../shared/addresses.js';
-import { completeCode, isPartOfCode, parsePartialCode, readId } from '../../shared/codes.js';
-import { settle } from '../../shared/match.js';
-import { api } from '../api.js';
 import { SEARCH_AFTER } from '../finder.js';
 import { messageOf } from '../hooks.js';
 import { Icon } from '../icons.js';
@@ -11,6 +8,7 @@ import { currentVisit, navigate } from '../router.js';
 import { cleanCode } from '../scanning/codes.js';
 import { useDelivery } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
+import { destinationOf } from '../scanning/open.js';
 import { claimFocus } from './keys.js';
 import { bestMatch } from './order.js';
 
@@ -52,23 +50,11 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
     const wanted = scanned ? typed : cleanCode(typed);
     if (!wanted) return;
     try {
-      const isComplete = completeCode(wanted, location.host) !== null || readId(wanted) !== null;
-      const part = isComplete ? null : parsePartialCode(wanted, { scanned });
-      const exact = part?.isCertain ? [] : await api.scan(wanted);
+      const { address, shows } = await destinationOf(wanted, scanned ? { scanned } : { best: bestMatch });
       if (mine !== attempt.current) return;
-      const matches = exact.length ? [] : await api.search(wanted, scanned);
-      if (mine !== attempt.current) return;
-      const only = part?.isCertain ? settle(wanted, matches, { scanned, host: location.host }) : exact.length === 1 ? exact[0] : null;
-      if (only) {
-        setText('');
-        return navigate(`/${only.code}`);
-      }
-      // A part of a code never opens anything by itself.
-      const isPart = part && (part.isCertain || matches.some((thing) => isPartOfCode(part, thing)));
-      const best = !isPart && (scanned ? matches[0] : bestMatch(matches));
-      setText(wanted);
-      if (best || exact.length > 1) claimFocus();
-      navigate(best ? `/${best.code}?q=${encodeURIComponent(wanted)}` : searchAddress(wanted));
+      setText(shows === 'thing' ? '' : wanted);
+      if (shows === 'best' || shows === 'choice') claimFocus();
+      navigate(address);
     } catch (failure) {
       if (mine === attempt.current) setError(messageOf(failure));
     }

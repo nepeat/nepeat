@@ -565,8 +565,8 @@ become a side bar. The address says which list is shown, as in
 | Escape | Go back to the list, then close the thing |
 
 A USB scanner works without clicking first. A page with a code field takes the
-scan. On the others it opens the thing, except on a form. The layout is in
-`src/client/wide`.
+scan. On the others it opens the thing, except on a form. On a phone or tablet, the
+Places page opens it too. The layout is in `src/client/wide`.
 
 ## Staying current
 
