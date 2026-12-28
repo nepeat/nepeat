@@ -72,7 +72,7 @@ function openAgain() {
   const offer = document.querySelector<HTMLInputElement>('input[type=hidden][name=code]');
   if (temper === 'sad') history.replaceState(null, '', location.pathname);
   if (offer) main.addEventListener('click', (event) => {
-    if ((event.target as Element).closest('a, button')) history.replaceState(null, '', `${location.pathname}#${offer.value}`);
+    if ((event.target as Element).closest('a:not([target]), button')) history.replaceState(null, '', `${location.pathname}#${offer.value}`);
   });
 }
 

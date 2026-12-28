@@ -39,8 +39,29 @@ The pod has a two-hour deadline. Delete it before repeating the command.
 After migration 0028, check the shared tables in `public` and all schemas in
 `SELECT schemaname, count(*) FROM pg_tables GROUP BY 1 ORDER BY 1`. The first
 household's tables are in `binventory`; later ones are in `household_<id>`.
-Keep the whole database together when restoring. The application's database
+Keep the whole database together when restoring it all. The application's database
 role must have the same name on the replacement cluster.
+
+## One household alone
+
+For a mistake in one household, while the others go on. Open the copy as above, from a
+time before the mistake, then give the number of the household:
+
+```sh
+./restore-household 2                 # compares the copy with the live database, changes nothing
+./restore-household 2 --apply         # puts the household back as it was in the copy
+```
+
+It replaces the tables of that household in one transaction, or nothing if a step fails.
+Saves in that household wait meanwhile. Everything that it entered after the copy is
+lost, so ask its owner first. People, their sign-ins, invites, print stations and
+assistant connections are shared and stay as they are now. A copy from before a later
+migration is brought up to date first. Numbers of orders and pick lists that were given
+out since then are not given out again.
+
+Attachments that were deleted since the copy are in the file snapshot (see "Files"),
+under `files/<number>/`, and under `files/` itself for the first household. The app
+answers that a file does not exist until it is copied back to the same key.
 
 Run `node aislop/binventory/dev/ship.ts preflight` from the repository root to
 exercise the same gate without a rollout. It requires a ready, streaming WAL receiver

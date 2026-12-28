@@ -76,21 +76,38 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
       <input class="button" type="submit" value="Check code" />
     </form>`;
   };
+  const about = (c: Context) => answer(c, undefined, html`
+    <section class="about">
+      <h2>About binventory</h2>
+      <p>I’m nepeat. I run this for friends, not as a company.</p>
+      <p>Everyone in your household can see and edit its inventory. My admin page shows names and usage numbers,
+        not your things. Because I run the site, I can still read your inventory, photos and backups.</p>
+      <h2>Reading a label or receipt</h2>
+      <p>When you ask for a reading, binventory sends the photo or document to Anthropic’s Claude.</p>
+      <h2>Backups</h2>
+      <p>I can go back up to 30 days. A restore can lose about the last five minutes of changes.
+        I back up files daily, so recent photos may be missing. Deleted things can stay in backups for up to 32 days.</p>
+      <h2>Leaving</h2>
+      <p>Copy what you want to keep first. There’s no way to download everything at once yet.</p>
+      <p>Go to <b>Account → People and settings → Leave household</b>. If you’re the last owner,
+        hand over ownership or close the household. Closing ends everyone’s access but doesn’t erase the inventory.</p>
+    </section>`);
+  const aboutLink = html`<a href="/about" target="_blank" rel="noreferrer">About binventory</a>`;
   const back = html`<a href="/">Back to login</a>`;
   const enterInvite = (c: Context) =>
     answer(c, undefined, html`<noscript>Paste your invite link or type the code after the #.</noscript>${field(c)}${back}`);
   const offerInvite = (c: Context, inviter: string, household: string, code: string) =>
     answer(c, undefined, html`
-      <section><h2>${inviter} invited you to <bdi>${household}</bdi></h2>
-        <p>Join to see and update everything in it.</p></section>
+      <section class="offer"><h2>${inviter} invited you to <bdi>${household}</bdi></h2>
+        <p>Join to see and update everything in it.</p>${aboutLink}</section>
       <form method="post" action="/auth/invite" autocomplete="off">
         <input type="hidden" name="code" value="${code}" />
         <button name="join" value="1">Login with ${providers[0]!.name}</button>
       </form>${back}`);
   const offerHousehold = (c: Context, inviter: string, code: string) =>
     answer(c, undefined, html`
-      <section><h2>${inviter} invited you to start a household</h2>
-        <p>You’ll be its first owner.</p></section>
+      <section class="offer"><h2>${inviter} invited you to start a household</h2>
+        <p>You’ll be its first owner.</p>${aboutLink}</section>
       <form class="invite start-home" method="post" action="/auth/invite" autocomplete="off">
         <input type="hidden" name="code" value="${code}" />
         <label for="name">Household name</label>
@@ -120,7 +137,7 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
   const sendBack = (c: Context, notice: Notice, { href, text }: { href: string; text: string }) =>
     answer(c, notice, html`<a class="button" href="${href}">${text}</a>`);
 
-  return { files, askToSignIn, sendBack, enterInvite, offerInvite, offerHousehold, refuseInvite };
+  return { files, about, askToSignIn, sendBack, enterInvite, offerInvite, offerHousehold, refuseInvite };
 }
 
 export type Splash = ReturnType<typeof openSplash>;

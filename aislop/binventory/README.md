@@ -829,7 +829,10 @@ form, the label that was confirmed and the script that Claude wrote, but not pho
 ## The page before signing in
 
 Without a session, `/` shows the title, one button for each sign-in service and
-**Have an invite code?**. Apart from `/auth/invite`, other page addresses,
+**Have an invite code?**. **About binventory** (`/about`) opens from both
+types of invitation before signing in and from **Account**. It explains who
+can see the inventory, Claude readings, backups and leaving. Apart from
+`/about` and `/auth/invite`, other page addresses,
 such as one from a label, go straight to the sign-in and then back
 to what was asked for. Signing out ends on `/`.
 
@@ -937,7 +940,9 @@ operator can reopen it for 14 days. Unused invites and assistant access end.
 For people in more than one household, **More** (the sidebar on a wide screen)
 lists them. A switch affects only that tab. Opening or scanning a label opens
 its own household if you belong to it. A draft or queued save stays with its
-original household. Come back to that household to finish it.
+original household. Come back to that household to finish it. A label opens the
+household it belongs to, and so does a link to an order, a pick list, a type or a
+script.
 
 ### Household limits
 

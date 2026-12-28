@@ -64,11 +64,23 @@ automatically; neither path downloads the database to the workstation.
 
 ## Roll back
 
-`node aislop/binventory/dev/ship.ts rollback sha-<commit>`, or revert the change to `newTag`.
-An older build refuses to start on a database that a newer one has migrated. In that
-case, stop and follow [Recovery](RECOVERY.md) with the pre-migration command from the
-ship log. Restore into isolation first; do not overwrite the primary. A cutover loses
-writes after the restore point unless they are separately reconciled.
+Use `node aislop/binventory/dev/ship.ts rollback sha-<commit> --dry-run` from an
+up-to-date checkout, then repeat without `--dry-run`. Do not revert `newTag` by
+hand. Both requested and automatic rollbacks must include the commit in
+`aislop/binventory/dev/rollback-floor` on master. If the check fails, choose
+a newer image or fix forward. Never undo the household migrations.
+
+To raise the floor, first ship and verify the required fix. In a separate PR,
+replace the file's one line with the **full commit ID of the tested image on
+master**, not the PR branch or the rollout commit. Check that `git merge-base
+--is-ancestor <old-floor> <new-floor>` succeeds. After merging, dry-run the
+previous image (must refuse) and the floor once a newer image is live.
+
+An older build also refuses to start on a database that a newer one has migrated.
+For a recovery drill follow [Recovery](RECOVERY.md) with the pre-migration command
+from the ship log. Restore into isolation first; do not overwrite the primary or
+serve a recovered database below the floor. A cutover loses writes after the
+restore point unless they are separately reconciled.
 
 Deleting this folder removes the app but keeps the volume, the bucket and the
 database. Adding the folder again picks them up.

@@ -1,3 +1,4 @@
+import { NUMBERS } from './households.js';
 import type { Queries } from './storage.js';
 
 export async function addHousehold(db: Queries, id: number) {
@@ -35,7 +36,7 @@ export async function addHousehold(db: Queries, id: number) {
   await db.run("INSERT INTO printers (name, kind, connection, dpi, media) VALUES ('SignMaker · WebUSB', 'signmaker', 'browser', 203, 'tape')");
   await db.run(
     "SELECT setval(format('%I.%I', schemaname, sequencename)::regclass, ?) FROM pg_sequences WHERE schemaname = ?",
-    id * 1_000_000, schema,
+    id * NUMBERS, schema,
   );
   await db.run('SET LOCAL search_path = "$user", public');
 }
