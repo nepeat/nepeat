@@ -117,11 +117,11 @@ export const Lists = () => (
       <div class="type-photo">
         <FileList files={[]} first={(
           <ScanTile name="Moth & Kettle Soup can" scan={SCAN}>
-            <div class="scan3d-actions"><ChooseScan product={1} name="Moth & Kettle Soup can" scan={SCAN} /><RemoveScan product={1} scan={SCAN} /></div>
+            <div class="scan3d-actions"><ChooseScan choose={nothing} name="Moth & Kettle Soup can" scan={SCAN} /><RemoveScan product={1} scan={SCAN} /></div>
           </ScanTile>
         )} />
       </div>
-      <div class="buttons"><ChooseScan product={1} name="Moth & Kettle Soup can" /></div>
+      <div class="buttons"><ChooseScan choose={nothing} name="Moth & Kettle Soup can" /></div>
     </Block>
     <Block name="Facts"><Facts facts={[['Bought', 'Mar 14, 2025'], ['Price', '$419.00'], ['Seller', 'Example Surplus'], ['Serial number', server.serialNumber]]} /></Block>
     <Block name="More of a list"><More shown={50} total={214} onMore={nothing} /></Block>

@@ -2,7 +2,7 @@ import { hash } from 'node:crypto';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { MAX_STILL_BYTES, STILL_SIDE } from '../shared/scan3d.js';
-import { changeOnce, fail, type Actor } from './context.js';
+import { changeOnce, fail, fingerprint, savedChange, type Actor } from './context.js';
 import { claimFile, MAX_FILE_BYTES, stageFile } from './files.js';
 import { BadScan, readScan, readWebP } from './glb.js';
 import { dropFiles, queueRemovals } from './pending-files.js';
@@ -45,6 +45,7 @@ export async function saveScan(actor: Actor, store: FileStore, product: number, 
   const { scan, still, replaces } = await readForm(c);
   const { size: [width, height, depth], credit } = inspect(scan, still);
   const operation = ['3D scan', product, replaces, hash('sha256', scan), hash('sha256', still)];
+  if (await savedChange(actor, fingerprint(operation))) return;
   const staged: { id: string }[] = [];
   let old: { id: string }[] = [];
   let isUsed = false;

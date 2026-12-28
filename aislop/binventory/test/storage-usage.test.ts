@@ -9,6 +9,7 @@ import { storedBytes } from '../src/server/storage-usage.js';
 import { ask, fill, newLogin, png, type Home, type Site } from './crossing-data.js';
 import { SERVER, SETTINGS, startApp, type TestApp } from './helpers.js';
 import { JPEG, withMetadata } from './photos.js';
+import { glb, scanForm, webp } from './scan3d.js';
 
 const limit = 2_000_000_000;
 let app: TestApp;
@@ -59,6 +60,23 @@ describe.skipIf(!SERVER)('Storage in a second PostgreSQL household', () => {
       expect(await app.db.all('SELECT * FROM pending_files')).toEqual([]);
       expect((await ask(site, home.cookie, 'DELETE', `/api/files/${home.file}`)).status).toBe(204);
       expect((await upload(path)).status).toBe(201);
+    });
+  });
+
+  it('recognizes a repeated scan save after it used the last bytes', async () => {
+    const path = `/api/products/${home.product}/scan`;
+    const scan = glb();
+    const still = webp();
+    const form = scanForm(scan, still);
+    const save = () => ask(site, home.cookie, 'PUT', path, undefined, form);
+    await app.db.run('UPDATE households SET premium = 1 WHERE id = ?', home.household);
+    expect((await ask(site, home.cookie, 'DELETE', `${path}/${home.scan}`)).status).toBe(204);
+    await inHousehold(home.household, async () => {
+      await app.db.run('UPDATE files SET size = size + 100 - ?', scan.length + still.length);
+      expect((await save()).status).toBe(204);
+      expect(await storedBytes(app.db)).toBe(limit);
+      expect((await save()).status).toBe(204);
+      expect(await storedBytes(app.db)).toBe(limit);
     });
   });
 

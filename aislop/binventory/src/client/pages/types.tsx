@@ -11,7 +11,7 @@ import { usePaged } from '../pages.js';
 import { FileList } from '../pictures.js';
 import type { NewProduct } from '../product-fields.js';
 import { navigate } from '../router.js';
-import { ChooseScan, RemoveScan } from '../scan3d/adding.js';
+import { ChooseScan, RemoveScan, useScanChoice } from '../scan3d/adding.js';
 import { ScanTile } from '../scan3d/viewer.js';
 import { TypeForm } from '../type-form.js';
 import { countTypes, newTypeAddress, NoTypes, openVendor, typesOf, TypeRows, useTypes, Vendors, vendorTitle } from '../type-list.js';
@@ -80,6 +80,7 @@ function VendorPage({ vendor: asked }: { vendor: string | null }) {
 }
 
 export function TypePage({ id }: { id: number }) {
+  const { choose, dialog } = useScanChoice(id);
   const { data: type, error } = useLive(() => api.product(id), [id]);
   const { rows: things, total, more, error: thingsError } = usePaged(`type:${id}`, (pages) => api.productThings(id, pages), false);
   useTitle(type ? productName(type) : 'Type');
@@ -101,7 +102,7 @@ export function TypePage({ id }: { id: number }) {
             first={scan && (
               <ScanTile name={name} scan={scan}>
                 <div class="scan3d-actions">
-                  {canAddScan && <ChooseScan product={id} name={name} scan={scan} />}
+                  {canAddScan && <ChooseScan choose={choose} name={name} scan={scan} />}
                   <RemoveScan product={id} scan={scan} />
                 </div>
               </ScanTile>
@@ -109,7 +110,8 @@ export function TypePage({ id }: { id: number }) {
           />
         </div>
       )}
-      {canAddScan && !scan && <div class="buttons"><ChooseScan product={id} name={name} /></div>}
+      {canAddScan && !scan && <div class="buttons"><ChooseScan choose={choose} name={name} /></div>}
+      {dialog}
       <Facts facts={[['Vendor', vendor && <a href={vendorAddress(vendor)}>{vendor}</a>], ['Model', model], ...numberFacts(type)]} />
       <TypeManuals product={type} />
       <Section title="In the inventory" action={total !== undefined && <small>{total}</small>}>

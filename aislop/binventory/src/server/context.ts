@@ -59,6 +59,17 @@ export function requireSameAccount(c: Context, { userId }: ActiveSession) {
 
 export const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
+export async function savedChange({ db, userId, requestId }: Actor<Queries>, key: string) {
+  if (!requestId) return;
+  const saved = await db.first<{ fingerprint: string; result: string }>(
+    'SELECT fingerprint, result FROM saved_requests WHERE actor = ? AND request_id = ?',
+    userId,
+    requestId,
+  );
+  if (saved && saved.fingerprint !== key) throw fail(409, 'The previous version was saved. Check it before saving anything else.');
+  return saved;
+}
+
 export function changeOnce<T extends string | number | string[] | number[] | Record<string, unknown> | void>(
   actor: Actor,
   operation: readonly unknown[],
@@ -69,15 +80,8 @@ export function changeOnce<T extends string | number | string[] | number[] | Rec
     const { db, userId, requestId } = current;
     if (!requestId) return work(current);
     const key = fingerprint(operation);
-    const saved = await db.first<{ fingerprint: string; result: string }>(
-      'SELECT fingerprint, result FROM saved_requests WHERE actor = ? AND request_id = ?',
-      userId,
-      requestId,
-    );
-    if (saved) {
-      if (saved.fingerprint !== key) throw fail(409, 'The previous version was saved. Check it before saving anything else.');
-      return JSON.parse(saved.result) as T;
-    }
+    const saved = await savedChange(current, key);
+    if (saved) return JSON.parse(saved.result) as T;
     const result = await work(current);
     if (shouldSave && !shouldSave(result)) return result;
     await db.run(

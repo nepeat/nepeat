@@ -22,6 +22,7 @@ interface HeightProps {
 export function ScanHeight({ size, busy, onHeight, close }: HeightProps) {
   const [text, setText] = useState(likely(size[1]));
   const [isWrong, setWrong] = useState(false);
+  if (busy) return null;
   return (
     <form
       noValidate
@@ -35,13 +36,13 @@ export function ScanHeight({ size, busy, onHeight, close }: HeightProps) {
     >
       <label class="field">
         <span>Height in cm</span>
-        <input value={text} inputMode="decimal" autocomplete="off" enterkeyhint="done" disabled={busy} onInput={(event) => setText(event.currentTarget.value)} />
+        <input value={text} inputMode="decimal" autocomplete="off" enterkeyhint="done" onInput={(event) => setText(event.currentTarget.value)} />
         <small>In the file: {describeSize(size)}</small>
       </label>
       <Problem text={isWrong ? `Enter a height from ${LEAST_HEIGHT * 100} to ${MOST_HEIGHT * 100} cm` : undefined} />
       <div class="buttons sticky">
         <button type="button" onClick={close}>Cancel</button>
-        <button type="submit" class="primary" disabled={busy}>Next</button>
+        <button type="submit" class="primary">Next</button>
       </div>
     </form>
   );
@@ -113,9 +114,8 @@ function AddScan({ product, name, read, replaces, close, finish }: AddProps & { 
       <>
         <Problem text={failed ?? work.error} />
         {!failed && (work.busy || !size) && <p role="status">{step}…</p>}
-        {size && !work.busy ? <ScanHeight size={size} busy={work.busy} onHeight={(meters) => void pose(meters)} close={close} /> : (
-          <div class="buttons sticky"><button type="button" onClick={close}>Cancel</button></div>
-        )}
+        {size && <ScanHeight size={size} busy={work.busy} onHeight={(meters) => void pose(meters)} close={close} />}
+        {(!size || work.busy) && <div class="buttons sticky"><button type="button" onClick={close}>Cancel</button></div>}
       </>
     );
   }
@@ -146,25 +146,28 @@ export function AddScanDialog({ onClose, ...rest }: AddProps & { onClose: () => 
   );
 }
 
-/** Takes a GLB for a type and opens the dialog for it. Any file can be chosen, because iPhones do not know the type of a GLB. */
-export function ChooseScan({ product, name, scan }: { product: number; name: string; scan?: Scan3d | undefined }) {
-  const [chosen, setChosen] = useState<{ read: () => Promise<Blob>; replaces: string | undefined }>();
+export function useScanChoice(product: number) {
+  const [chosen, setChosen] = useState<AddProps>();
+  const choose = (file: File, name: string, replaces?: string) => setChosen({ product, name, read: () => Promise.resolve(file), replaces });
+  const dialog = chosen && createPortal(<AddScanDialog {...chosen} onClose={() => setChosen(undefined)} />, document.body);
+  return { choose, dialog };
+}
+
+/** Any file can be chosen, because iPhones do not know the type of a GLB. */
+export function ChooseScan({ choose, name, scan }: { choose: ReturnType<typeof useScanChoice>['choose']; name: string; scan?: Scan3d | undefined }) {
   return (
-    <>
-      <label class={scan ? 'button link' : 'button'}>
-        {scan ? 'Replace' : 'Add 3D scan'}
-        <input
-          type="file"
-          aria-label={scan ? 'Replace the 3D scan' : 'Add 3D scan'}
-          onChange={({ currentTarget }) => {
-            const file = currentTarget.files?.[0];
-            if (file) setChosen({ read: () => Promise.resolve(file), replaces: scan?.id });
-            currentTarget.value = '';
-          }}
-        />
-      </label>
-      {chosen && createPortal(<AddScanDialog product={product} name={name} {...chosen} onClose={() => setChosen(undefined)} />, document.body)}
-    </>
+    <label class={scan ? 'button link' : 'button'}>
+      {scan ? 'Replace' : 'Add 3D scan'}
+      <input
+        type="file"
+        aria-label={scan ? 'Replace the 3D scan' : 'Add 3D scan'}
+        onChange={({ currentTarget }) => {
+          const file = currentTarget.files?.[0];
+          if (file) choose(file, name, scan?.id);
+          currentTarget.value = '';
+        }}
+      />
+    </label>
   );
 }
 
