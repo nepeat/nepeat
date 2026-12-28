@@ -257,6 +257,7 @@ export function CountPage({ code }: { code: string }) {
         <DateHint place={place} />
       </p>
       {place.split ? <SlotLinks contents={data.contents} action="count" /> : <p>Tick or scan what is really in here. Check a bin by its label, without opening it.</p>}
+      {place.organizer && <SlotLinks contents={data.contents} action="count" />}
 
       {listed.length > 0 && (
         <ul class="ticks">

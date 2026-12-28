@@ -8,9 +8,9 @@ import { recordEvent } from './history.js';
 import { requireAvailable } from './loan-items.js';
 import { lend, lendable, undoLoan } from './loans.js';
 import type { Queries } from './storage.js';
-import { applyLiquidation, applyPick, findThings, getThing, MISSES, moveTo } from './things.js';
+import { applyLiquidation, applyPick, findThings, getThing, MISSES, moveTo, placeDrawer } from './things.js';
 
-type Before = Pick<Thing, 'id' | 'parent' | 'state' | 'sighting' | 'lastSeenAt' | 'quantity'>;
+type Before = Pick<Thing, 'id' | 'parent' | 'state' | 'sighting' | 'lastSeenAt' | 'quantity' | 'drawer'>;
 export type GatherReceipt = { kind: GatherAction['kind']; before: Before[]; after: string };
 
 async function revision(db: Queries, things: Thing[], moving: boolean) {
@@ -109,7 +109,7 @@ export async function finishGather(
   const before: Before[] = [];
   for (const { thing, quantity } of planned.changes) {
     const { id, parent, state, sighting, lastSeenAt } = thing;
-    before.push({ id, parent, state, sighting, lastSeenAt, quantity: thing.quantity });
+    before.push({ id, parent, state, sighting, lastSeenAt, quantity: thing.quantity, ...(thing.drawer && { drawer: thing.drawer }) });
     if (action.kind === 'lend') {
       const { borrower, due, note } = action;
       const lot = thing.lots?.find((entry) => entry.quantity >= quantity);
@@ -142,7 +142,7 @@ export async function undoGather(actor: Actor<Queries>, { kind, before, after }:
   const current = new Map(changed.map((thing) => [thing.id, thing]));
   const parents = new Set(before.flatMap(({ parent }) => kind === 'move' && parent ? [parent] : []));
   const places = new Map((await readThings(db, [...parents])).map((thing) => [thing.id, thing]));
-  for (const { id, parent, state, sighting, lastSeenAt, quantity } of before) {
+  for (const { id, parent, state, sighting, lastSeenAt, quantity, drawer } of before) {
     const thing = current.get(id)!;
     if (parent && parent !== thing.parent) {
       const destination = places.get(parent);
@@ -156,7 +156,8 @@ export async function undoGather(actor: Actor<Queries>, { kind, before, after }:
       parent, state, MISSES[sighting], taken ? Math.max(actor.now, thing.lastSeenAt + 1) : lastSeenAt, quantity, id,
     );
     if (kind === 'move' && (parent !== thing.parent || state === thing.state)) {
-      await recordEvent(actor, { type: 'moved', thing: id, from: thing.parent, to: parent });
+      if (drawer && parent) await placeDrawer(db, thing, parent, drawer);
+      await recordEvent(actor, { type: 'moved', thing: id, from: thing.parent, to: parent, detail: drawer ? { toDrawer: drawer } : {} });
     }
     if (taken) {
       await recordEvent(actor, { type: 'restocked', thing: id, to: parent, detail: { add: taken, left: quantity! } });

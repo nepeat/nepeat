@@ -104,7 +104,7 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
   };
   if (!place) return <PendingPage error={loadError && waiting ? `${loadError} Check the bin and scan again.` : loadError} />;
 
-  const put = async (thing: Thing) => finish(await api.move(thing.id, { from: thing.parent, fromState: thing.state, to: place.id }));
+  const put = async (thing: Thing) => finish(await api.move(thing.id, { from: thing.parent, fromDrawer: thing.drawer ?? null, fromState: thing.state, to: place.id }));
   const create = (name: string, scanned?: string) =>
     run(async () =>
       finish(
@@ -141,7 +141,7 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
         <a href="/stow">Change bin</a>
       </p>
       <Whereabouts thing={place} />
-      {data && place.split && <SlotLinks contents={data.contents} action="stow" />}
+      {data && (place.split || place.organizer) && <SlotLinks contents={data.contents} action="stow" />}
       <HolderNotice holder={place} onLevel={(level) => navigate(`/stow/${level.code}`)} />
 
       {!holderProblem(place) && (

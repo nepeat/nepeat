@@ -24,6 +24,18 @@ afterEach(() => close());
 type Preview = { digest: string; preview: boolean; note: string };
 const CHANGED = 'something changed since then';
 
+it('previews drawer moves and shows which drawer becomes loose before removing a row', async () => {
+  const organizer = [{ columns: 8, height: 1 }];
+  const edits = [{ code: bin.code, patch: { organizer } }];
+  expect(await assistant('edit', { edits, ...save() })).toMatchObject({ saved: true });
+  const placement = { codes: [crate.code], to: bin.code, drawer: 'A3' };
+  expect(await assistant('move', { ...placement, ...save() })).toMatchObject({ moved: [{ drawer: 'A3' }] });
+  expect(await assistant('look', { code: bin.code })).toMatchObject({ organizer, contents: [{ drawer: 'A3' }, {}, {}] });
+  const editsAgain = [{ code: bin.code, patch: { organizer: null } }];
+  expect(await assistant('edit', { edits: editsAgain })).toMatchObject({ edited: [{ loose: [{ code: crate.code, drawer: 'A3' }] }] });
+  expect((await app.thing(crate.id)).drawer).toBe('A3');
+});
+
 it('sets pairing codes by name, reads the exact payload and checks edits and duplicates', async () => {
   const value = 'MT:Y.K9042C00KA0648G00';
   const attribute = { name: 'MATTER CODE', type: 'text', value };

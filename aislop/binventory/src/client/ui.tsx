@@ -5,7 +5,7 @@ import { isSame } from '../shared/codes.js';
 import { loanLabel } from '../shared/loans.js';
 import { wholeYear } from '../shared/lots.js';
 import type { Problem as Refusal } from '../shared/move.js';
-import { plainText, splitTags, tagged } from '../shared/names.js';
+import { placedName, plainText, splitTags, tagged } from '../shared/names.js';
 import { isGone, isPart, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
 import { AddToPicks, canAddToPicks } from './add-to-picks.js';
 import { DateBadge, DateHint, dateHint, dateWarning } from './date-hint.js';
@@ -101,6 +101,13 @@ const describeNode = (node: PathNode) =>
   [node.elevation, node.slot && node.name !== node.slot && `${node.slot}:`, tagged(node), node.sighting !== 'seen' && `(${node.sighting})`].filter(Boolean).join(' ');
 
 export function SlotLinks({ contents, action }: { contents: Thing[]; action: 'stow' | 'count' }) {
+  const drawers = contents.filter((thing) => thing.drawer);
+  if (drawers.length) return (
+    <details>
+      <summary>{action === 'stow' ? 'Stow in a drawer' : 'Count a drawer'}</summary>
+      <ThingList things={drawers} showPath={false} open={(bin) => `/${action}/${bin.code}`} />
+    </details>
+  );
   const slots = contents.filter((thing) => thing.slot);
   if (!slots.length) return null;
   return (
@@ -304,7 +311,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
       <span class="row-main">
         <span class="row-title">
           {thing.elevation && <b class="elevation">{thing.elevation}</b>}
-          {showNumbers ? thing.name : <Name of={thing} />}
+          {showNumbers ? placedName(thing) : <Name of={thing} />}
         </span>
         {(showPath || thing.loan) && <Whereabouts thing={thing} />}
         <span class="row-meta">

@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import {
-  lotChange, moveInput, moveItemsInput, pickInput, quantityInput, restockInput, splitInput, thingInput, thingPatch, undoMoveInput,
+  lotChange, moveInput, moveItemsInput, organizerInput, pickInput, quantityInput, restockInput, splitInput, thingInput, thingPatch, undoMoveInput,
 } from '../shared/inputs.js';
 import { lotKey } from '../shared/lots.js';
+import { looseDrawers } from '../shared/drawers.js';
 import { canMoveTogether, partProblem } from '../shared/move.js';
 import { tagged } from '../shared/names.js';
 import { splitPlan } from '../shared/slots.js';
@@ -22,7 +23,7 @@ import { listOrdersOf } from './orders.js';
 import { recentPrintJobs } from './printing.js';
 import { search } from './search.js';
 import {
-  createThing, editVersion, getThing, listContents, listPlaces, moveItems, moveThing, namedId, pickThing, restockThing,
+  arrangeDrawers, createThing, editVersion, getThing, listContents, listPlaces, moveItems, moveThing, namedId, pickThing, restockThing,
   splitBin, splitDetails, undoMove, updateThing,
 } from './things.js';
 import {
@@ -58,8 +59,8 @@ const look = tool('look', 'read', 'Open a code to see its details, contents, sig
     more: contents.length > offset + 25,
     photos: files.slice(0, 25).map(({ id, name, kind }) => ({ name, kind, url: `${publicUrl}/files/${id}` })),
     orders: orders.slice(0, 10).map(({ id, line }) => ({ id, line, url: `${publicUrl}/orders/${id}` })),
-    history: history.map(({ id, type, actor, at, from, to, thing, detail: { take, add, left, level } }) => ({
-      id, type, actor, at: new Date(at).toISOString(), code: thing.code, from: from?.code, to: to?.code, take, add, left, level,
+    history: history.map(({ id, type, actor, at, from, to, thing, detail: { take, add, left, level, fromDrawer, toDrawer } }) => ({
+      id, type, actor, at: new Date(at).toISOString(), code: thing.code, from: from?.code, to: to?.code, fromDrawer, toDrawer, take, add, left, level,
     })),
   } };
 });
@@ -80,6 +81,7 @@ const add = tool('add', 'write', 'Add up to 50 assets, supplies or places togeth
 });
 
 const patch = thingPatch.omit({ factoryLogin: true, version: true, type: true, tiers: true }).strict()
+  .extend({ organizer: organizerInput.shape.organizer.optional().describe('Bin rows top down, height 1–3. Null removes rows. Preview which drawers become loose first.') })
   .refine((fields) => Object.keys(fields).length > 0, 'Give at least one field to change');
 const edit = tool('edit', 'write', 'Correct details by code. Use move for places or stock for incremental counts. Cannot change credentials.', z.strictObject({
   edits: batch(z.strictObject({ code, patch })), ...save,
@@ -91,22 +93,33 @@ const edit = tool('edit', 'write', 'Correct details by code. Use move for places
     const before = await getThing(db, id);
     if (patch.description !== undefined && holdsLogin(before.description)) throw fail(409, `The description of ${before.code} can only be changed in the app.`);
     const attributes = await thingAttributes(db, before);
-    const version = editVersion(before, await listContents(db, id), attributes, await loginRevision(db, id));
-    await updateThing(actor, id, { ...patch, version });
-    await recordEvent(actor, { type: 'edited', thing: id });
+    const contents = await listContents(db, id);
+    const { organizer, ...fields } = patch;
+    if (Object.keys(fields).length) {
+      const version = editVersion(before, contents, attributes, await loginRevision(db, id));
+      await updateThing(actor, id, { ...fields, version });
+      await recordEvent(actor, { type: 'edited', thing: id });
+    }
+    const loose = organizer === undefined ? [] : looseDrawers(contents, organizer).map(({ code, drawer }) => ({ code, drawer }));
+    if (organizer !== undefined) {
+      const { splitVersion } = await splitDetails(db, before, contents);
+      await arrangeDrawers(actor, id, { organizer, version: splitVersion });
+    }
     const after = await getThing(db, id);
     const values = async (thing: Thing) => {
       const visible = { ...describe(thing, publicUrl), ...(patch.attributes && { attributes: thing === before ? attributes : await thingAttributes(db, thing) }) };
       return Object.fromEntries(Object.keys(patch).map((field) => [field, visible[field as keyof typeof visible] ?? null]));
     };
-    edited.push({ code: after.code, url: `${publicUrl}/${after.code}`, from: await values(before), to: await values(after) });
+    edited.push({ code: after.code, url: `${publicUrl}/${after.code}`, from: await values(before), to: await values(after), ...(loose.length && { loose }) });
   }
-  return { data: { edited }, basis: edited.map(({ from }) => from) };
+  return { data: { edited }, basis: edited.map(({ from, loose }) => [from, loose]) };
 });
 
 const move = tool('move', 'write', 'Move or stow codes together. Move a single place to null to stand alone. For a fixed place explicitly allow moveStationary. This records a missing thing as found, so leave it out unless the person has it.', z.strictObject({
   codes: batch(code), to: code.nullable(), moveStationary: moveInput.shape.moveStationary, ...save,
-}), async ({ actor, publicUrl }, { codes, to, moveStationary }) => {
+  drawer: moveInput.shape.drawer.describe('One bin to a position such as B2 in the destination organizer, or null to leave loose.'),
+  swap: code.optional().describe('Trade places with this drawer in the same organizer. Undo either move to undo both.'),
+}), async ({ actor, publicUrl }, { codes, to, moveStationary, drawer, swap }) => {
   const { db } = actor;
   const destination = to ? await getThing(db, await namedId(db, to)) : null;
   const sources = [];
@@ -118,8 +131,11 @@ const move = tool('move', 'write', 'Move or stow codes together. Move a single p
   if (sources.length === 1) {
     const old = sources[0]!;
     if (!old.portable && !moveStationary && !partProblem(old)) throw fail(409, `${tagged(old)} is stationary. Set moveStationary to move it on purpose.`);
-    await moveThing(actor, old.id, moveInput.parse({ from: old.parent, to: destination?.id ?? null, moveStationary }));
+    const other = swap && await getThing(db, await namedId(db, swap));
+    await moveThing(actor, old.id, moveInput.parse({ from: old.parent, to: destination?.id ?? null, moveStationary, drawer, swap: other && other.id }));
+    if (other) sources.push(other);
   } else {
+    if (drawer !== undefined || swap) throw fail(400, 'Choose one bin to put in a drawer position.');
     if (!destination) throw fail(400, 'Choose a destination for the group.');
     const placed = ({ id, path, state, sighting, lastSeenAt }: Thing) => ({ id, path: path.map((p) => p.id), state, sighting, lastSeenAt });
     await moveItems(actor, moveItemsInput.parse({ items: sources.map(placed), to: placed(destination) }));
@@ -128,7 +144,7 @@ const move = tool('move', 'write', 'Move or stow codes together. Move a single p
   for (const old of sources) {
     const thing = await getThing(db, old.id);
     moved.push({ ...summary(thing, publicUrl), ...cleared(old), from: old.path.at(-1)?.code ?? null,
-      ...(isPlaceType(thing.type) && { undo: { code: thing.code, movedAt: thing.lastSeenAt } }) });
+      ...(isPlaceType(thing.type) && (!swap || old === sources[0]) && { undo: { code: thing.code, movedAt: thing.lastSeenAt } }) });
   }
   return { data: { moved }, basis: [destination && situation(destination), sources.map(situation)] };
 });

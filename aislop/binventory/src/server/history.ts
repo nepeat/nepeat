@@ -32,7 +32,9 @@ export async function recordEvent({ db, userId, now, assistant }: Actor<Queries>
 
 /** SQL for what `fullName` says. A level that was taken off no longer knows its shelf. */
 export const fullNameOf = (thing: string) =>
-  `CASE WHEN ${thing}.tier > 0 OR ${thing}.slot IS NOT NULL THEN COALESCE((SELECT s.name || ', ' FROM things s WHERE s.id = ${thing}.parent_id), '') ELSE '' END || ${thing}.name`;
+  `CASE WHEN ${thing}.tier > 0 OR ${thing}.slot IS NOT NULL OR ${thing}.drawer_owner = ${thing}.parent_id THEN
+     COALESCE((SELECT s.name || ', ' FROM things s WHERE s.id = ${thing}.parent_id), '') ELSE '' END ||
+   CASE WHEN ${thing}.drawer_owner = ${thing}.parent_id THEN ${thing}.drawer || ': ' ELSE '' END || ${thing}.name`;
 
 /** SQL for everything that a reference needs, with the start of its column names. */
 export const referenceTo = (thing: string, start: string) =>

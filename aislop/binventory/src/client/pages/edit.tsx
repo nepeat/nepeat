@@ -9,6 +9,7 @@ import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, movedSince, moveQuestion } from '../../shared/move.js';
 import { offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
 import type { Split } from '../../shared/slots.js';
+import type { DrawerRow } from '../../shared/drawers.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
 import { isFactoryField } from '../../shared/labels.js';
 import { defaultName, isDefaultName, MAX_NAME, numberedNames, tagged } from '../../shared/names.js';
@@ -16,6 +17,7 @@ import type { BinColor, Level, Look, Product, Thing } from '../../shared/types.j
 import { BIN_COLORS, isBin, isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { Icon } from '../icons.js';
 import { SplitPicker } from '../slots.js';
+import { DEFAULT_ROWS, RowPicker } from '../drawers.js';
 import { api, PairingWarning } from '../api.js';
 import { hasAttributeDraft, useAttributes, type DraftAttribute } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
@@ -80,6 +82,7 @@ export interface Draft {
   tiers: number;
   binColor: BinColor | null;
   split: Split | null;
+  organizer: DrawerRow[] | null;
   /** How many shelves like this one are added at once. */
   shelves: number;
 }
@@ -114,6 +117,7 @@ const EMPTY: Omit<Draft, 'offer'> = {
   tiers: 4,
   binColor: null,
   split: null,
+  organizer: null,
   shelves: 1,
 };
 
@@ -128,6 +132,7 @@ const isFilledIn = (draft: Draft, preset: Product | null = null) =>
 const OFFER_NAMES: Record<Offer, string> = {
   location: 'Location',
   shelf: 'Shelf',
+  organizer: 'Organizer',
   bin: 'Bin',
   asset: 'Asset',
   'one-off': 'One-off',
@@ -263,7 +268,8 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
     return {
       ...shared, elevation: draft.elevation, portable,
       ...(type === 'bin' && (!saved || isBin(saved)) && draft.binColor !== (saved?.binColor ?? null) && { binColor: draft.binColor }),
-      ...(!saved && type === 'bin' && draft.split && { split: draft.split }),
+      ...(!saved && draft.offer === 'bin' && draft.split && { split: draft.split }),
+      ...(!saved && draft.offer === 'organizer' && { organizer: draft.organizer ?? DEFAULT_ROWS }),
     };
   }
   if (type === 'consumable') {
@@ -288,7 +294,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
 }
 
 /** `shelves` is there only for a shelf, and says how many to add. */
-type NamedPatch = ThingPatch & { name: string; shelves?: number; split?: Split };
+type NamedPatch = ThingPatch & { name: string; shelves?: number; split?: Split; organizer?: DrawerRow[] };
 
 interface FormProps {
   parent?: Thing | null;
@@ -630,7 +636,8 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
 
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
       {!isNew && mobility}
-      {draft.offer === 'bin' && !fixed && (
+      {isNew && draft.offer === 'organizer' && <RowPicker rows={draft.organizer ?? DEFAULT_ROWS} change={(organizer) => setDraft({ ...draft, organizer })} />}
+      {type === 'bin' && !isRack && !fixed && (
         <BinColors value={draft.binColor} onChange={(binColor) => setDraft({ ...draft, binColor })} />
       )}
       {isNew && draft.offer === 'bin' && (draft.split ? (
@@ -1016,6 +1023,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     tiers: Math.max(1, contents.filter(isTier).length),
     binColor: thing.binColor ?? null,
     split: null,
+    organizer: null,
     shelves: 1,
   };
 }

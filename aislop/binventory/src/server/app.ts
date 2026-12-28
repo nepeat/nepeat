@@ -28,6 +28,7 @@ import {
   shelvesInput,
   stockChanges,
   thingInput,
+  organizerInput,
   splitInput,
   thingPatch,
   undoMoveInput,
@@ -91,6 +92,8 @@ import {
   getThing,
   liquidateThing,
   listContents,
+  arrangeDrawers,
+  nearbyDrawers,
   splitBin,
   splitDetails,
   listKinds,
@@ -458,6 +461,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       attributes,
       ...await manualLinks(db, thing),
       ...(isBin(thing) && await splitDetails(db, thing, contents)),
+      ...await nearbyDrawers(db, thing),
       ...await lendingDetails(db, thing),
       version: editVersion(thing, contents, attributes, login),
       deleteVersion: await deleteVersion(db, thing, attachments, attributes, login),
@@ -480,6 +484,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     if (!login) throw fail(404, 'There is no factory login.');
     securityEvent(c.get('session').userId, { event: 'factory-login-opened', thingId });
     return c.json(login);
+  });
+
+  app.post('/api/things/:thing/organizer', async (c) => {
+    await arrangeDrawers(actor(c), await thingParam(c, db), await readBody(c, organizerInput));
+    return c.body(null, 204);
   });
 
   app.post('/api/things/:thing/split', async (c) => {

@@ -20,7 +20,7 @@ import type { LabelContent } from './picture.js';
 const NEVER: Record<ThingType, boolean> = { location: false, bin: false, asset: false, consumable: false };
 const DRAW_AFTER = 150;
 
-type Unsaved = Omit<LabelContent, 'code'> & Pick<Thing, 'type' | 'tier'>;
+type Unsaved = Omit<LabelContent, 'code'> & Pick<Thing, 'type' | 'tier' | 'drawer'>;
 
 export interface NewShelves {
   names: readonly string[];
@@ -43,7 +43,7 @@ const nestsOf = ({ names, tiers, portable }: NewShelves): Nest[] =>
   });
 
 export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, split: boolean, offered: boolean, parent?: Thing | null) {
-  const [wanted, save] = useSaved('print-added', NEVER);
+  const [wanted, save] = useSaved(thing.drawer ? 'print-drawer' : 'print-added', NEVER);
   const [ticks, setTicks] = useKeptDraft<Ticks>('labels', {});
   const [isChoosing, setChoosing] = useState(false);
   const [printBin, setPrintBin] = useState(false);

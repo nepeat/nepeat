@@ -68,7 +68,7 @@ export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'> & {
 };
 export type LabelDesign = LabelPair | 'pole' | undefined;
 
-export type LabelSource = Pick<Thing, 'type' | 'tier' | 'slot' | 'path' | 'name' | 'assetTag' | 'code'>;
+export type LabelSource = Pick<Thing, 'type' | 'tier' | 'slot' | 'path' | 'name' | 'assetTag' | 'code' | 'drawer' | 'drawerSize'>;
 
 export function labelOf(thing: LabelSource, design?: LabelDesign): LabelContent {
   const pair = design && design !== 'pole' ? design : undefined;

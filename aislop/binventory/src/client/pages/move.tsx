@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { settle } from '../../shared/match.js';
 import { loanProblem } from '../../shared/loans.js';
 import { chooseThing, confirmedMove, destinationProblem, movedSince, moveQuestion, reportProblem, startMove, unknownCode, type MoveFlow } from '../../shared/move.js';
-import type { Thing } from '../../shared/types.js';
+import { isBin, type Thing } from '../../shared/types.js';
 import { api, Refused } from '../api.js';
 import { ThingPicker } from '../finder.js';
+import { DrawerDestination } from '../drawers.js';
 import { labelNumbers } from '../format.js';
 import { messageOf, useAction } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
@@ -36,10 +37,10 @@ function Move({ from }: { from: string | null }) {
     revision.current++;
     setFlow(startMove);
   };
-  const save = async (ready: MoveFlow & { step: 'ready' }) => {
+  const save = async (ready: MoveFlow & { step: 'ready' }, drawer?: string | null, swap?: string) => {
     const { source, destination } = ready;
     try {
-      setMoved(await api.move(source.id, confirmedMove(source, destination)));
+      setMoved(await api.move(source.id, { ...confirmedMove(source, destination), drawer, swap }));
       setFlow(startMove);
     } catch (failure) {
       setFlow(reportProblem(ready, { text: messageOf(failure) }));
@@ -62,9 +63,17 @@ function Move({ from }: { from: string | null }) {
     setRestored(back);
     setFlow(back ? startMove : problem);
   });
+  const problemAt = (thing: Thing) => {
+    if (flow.step === 'source') return loanProblem(thing);
+    const problem = destinationProblem(flow.source, thing);
+    return problem?.alreadyThere && isBin(flow.source) && thing.organizer ? null : problem;
+  };
   const choose = async (thing: Thing | null) => {
     // The question is still open, and a scan is no answer to it.
     if (flow.step === 'ready' || picker !== revision.current) return;
+    if (flow.step === 'destination' && thing?.organizer && isBin(flow.source) && !problemAt(thing)) {
+      return setFlow({ step: 'ready', source: flow.source, destination: thing });
+    }
     const next = chooseThing(flow, thing);
     if (next.step === 'ready' && !moveQuestion(next.source, next.destination)) return save(next);
     if (next.step === 'destination' && flow.step === 'source') {
@@ -159,7 +168,11 @@ function Move({ from }: { from: string | null }) {
           )}
         </Notice>
       )}
-      {flow.step === 'ready' && (
+      {flow.step === 'ready' && (flow.destination?.organizer && isBin(flow.source) ? (
+        <DrawerDestination owner={flow.destination} bin={flow.source} busy={busy}
+          move={(drawer, swap) => run(() => save(flow, drawer, swap))}
+          cancel={() => setFlow({ step: 'destination', source: flow.source, problem: null })} />
+      ) : (
         <MoveQuestion
           thing={flow.source}
           to={flow.destination}
@@ -167,7 +180,7 @@ function Move({ from }: { from: string | null }) {
             isYes ? run(() => save(flow)) : setFlow({ step: 'destination', source: flow.source, problem: null })
           }
         />
-      )}
+      ))}
       <div hidden={Boolean(bin)}>
         <ThingPicker
           key={picker}
@@ -178,7 +191,7 @@ function Move({ from }: { from: string | null }) {
           closeCameraAfter={moved}
           chooseAnother="Choose another place"
           label={flow.step === 'source' ? 'Code or name to move' : 'Code or name of the new place'}
-          check={(thing) => (flow.step === 'source' ? loanProblem(thing) : destinationProblem(flow.source, thing))}
+          check={problemAt}
           recheck={recheck}
           onPick={(thing) => run(() => choose(thing))}
         />

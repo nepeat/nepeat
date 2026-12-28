@@ -1,4 +1,5 @@
 import type { AttributeEdit, AttributeValue } from './attributes.js';
+import type { DrawerRow } from './drawers.js';
 import type { Hint } from './hints.js';
 import type { Loan, LoanTerms } from './loans.js';
 import type { Lot } from './lots.js';
@@ -77,6 +78,8 @@ export interface PathNode {
   binColor?: BinColor;
   slot?: string;
   split?: Split;
+  organizer?: DrawerRow[];
+  drawer?: string;
   firstDate?: Lot;
 }
 
@@ -95,6 +98,8 @@ export type CountedProduct = Product & { things: number; version?: string };
 export type ProductDetail = CountedProduct & { named?: { name: string; things: number }[] };
 
 export interface Thing extends PathNode {
+  drawerSize?: string;
+  firstInside?: string;
   loan?: Loan;
   description: string;
   /** The running number from before the IDs, such as BIN-008. It still finds the thing. */
@@ -145,6 +150,10 @@ export interface FileInfo {
 }
 
 export interface EventDetail {
+  fromDrawer?: string;
+  toDrawer?: string;
+  traded?: string;
+  organizer?: DrawerRow[] | null;
   loan?: LoanTerms;
   /** It was inside what the loan is about. The history of everything leaves it out. */
   along?: true;
@@ -172,7 +181,7 @@ export interface EventDetail {
   /** A tier that a shelf got or lost later. */
   tier?: number;
   /** What was known about a location or bin before it was moved, for putting it back. */
-  before?: { sighting: Sighting; lastSeenAt: number };
+  before?: { sighting: Sighting; lastSeenAt: number; drawerSize?: string };
 }
 
 export interface Reference {
@@ -276,6 +285,7 @@ export interface ThingDetail extends ManualLinks {
   attributes: AttributeValue[];
   contents: Thing[];
   slotContents?: Thing[];
+  nearbyDrawers?: Standing[];
   splitVersion?: string;
   files: FileInfo[];
   history: HistoryEvent[];
