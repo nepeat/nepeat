@@ -42,6 +42,17 @@ async function lookup(...args: Parameters<typeof send>) {
   return await response.json() as LookupResult;
 }
 
+it('keeps pairing codes, even unusual saved text, out of catalogs and Claude', async () => {
+  await app.add({ attributes: [{ name: 'Matter Code', type: 'text', value: 'unusual pairing text', keepAnyway: true }] });
+  for (const query of ['Bulb MT:Y.K9042C00KA0648G00', 'Light 3497-011-2332', 'Z:0000000000000001$I:83FED3407A939723A5C639B26916D505C3B5',
+    '51525-35455-41424-34445-31323-33435-21222-32425', 'Box unusual pairing text']) {
+    expect((await send(query)).status).toBe(400);
+    expect((await send(query, true)).status).toBe(400);
+  }
+  expect(request).not.toHaveBeenCalled();
+  expect(ask).not.toHaveBeenCalled();
+});
+
 it('accepts GTIN check digits and converts ISBN-10, including X, to an edition key', () => {
   for (const value of [code, `0${code}`, `00${code}`, '12345670']) expect(productCode(value)?.kind).toBe('gtin');
   for (const value of ['12345678', '023451789110', '9780000000025', '0000000000', '11111111', '02345178X119']) expect(productCode(value)).toBeNull();

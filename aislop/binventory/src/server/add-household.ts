@@ -1,3 +1,4 @@
+import { PAIRING_NAMES } from '../shared/pairing.js';
 import { NUMBERS } from './households.js';
 import type { Queries } from './storage.js';
 
@@ -38,5 +39,8 @@ export async function addHousehold(db: Queries, id: number) {
     "SELECT setval(format('%I.%I', schemaname, sequencename)::regclass, ?) FROM pg_sequences WHERE schemaname = ?",
     id * NUMBERS, schema,
   );
+  for (const name of PAIRING_NAMES) {
+    await db.run("INSERT INTO attributes (name, name_key, type) VALUES (?, ?, 'text')", name, name.toLowerCase());
+  }
   await db.run('SET LOCAL search_path = "$user", public');
 }

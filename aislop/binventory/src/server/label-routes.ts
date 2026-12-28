@@ -26,6 +26,8 @@ import type { CountedProduct, Thing } from '../shared/types.js';
 import { isSameUnitNumber, plainNumber, readHpTag, readMessage, readPpid, readSerialIn, readUbiquiti, unitKey } from '../shared/units.js';
 import { chooseCatalog, likeOthers } from './catalog.js';
 import { ClaudeError, type Claude, type ClaudeFailure, type ClaudeReading } from './claude.js';
+import { containsPairing } from '../shared/pairing.js';
+import { privatePairing } from './attributes.js';
 import { fail, type AppEnv } from './context.js';
 import { stripJpeg } from './jpeg.js';
 import { joinFindings, labelReaders, runReaders } from './label-readers.js';
@@ -237,6 +239,10 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       : null;
     if (local?.login) return c.json(local.login);
     const codes = [...submitted, ...(local?.localCodes ?? [])];
+    const values = [...codes.map(({ text }) => text), ...confirmed.map(({ value }) => value)];
+    if (values.some(containsPairing) || await privatePairing(db, values)) {
+      throw fail(400, 'This looks like a pairing code. Use Add attribute to scan it privately instead.');
+    }
     const pending = local?.pending ?? photos.map((_, index) => index);
     const fields = local?.packageFields;
 

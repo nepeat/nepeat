@@ -64,7 +64,7 @@ const look = tool('look', 'read', 'Open a code to see its details, contents, sig
   } };
 });
 
-const add = tool('add', 'write', 'Add up to 50 assets, supplies or places together. Defaults to asset. A factory login is write-only at creation.', z.strictObject({
+const add = tool('add', 'write', 'Add up to 50 assets, supplies or places together. Defaults to asset. A factory login is write-only at creation. For pairing, pass the full QR text or manual number as a text attribute named Matter code, Zigbee install code or Z-Wave DSK. On a pairing warning ask before setting keepAnyway on that attribute.', z.strictObject({
   place: code.optional(), things: batch(thingInput.omit({ parent: true }).strict()), ...save,
 }), async ({ actor, publicUrl }, { place, things }) => {
   const { db } = actor;

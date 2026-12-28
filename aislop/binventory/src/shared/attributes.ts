@@ -10,5 +10,5 @@ export interface Attribute {
 }
 
 export type AttributeValue = Omit<Attribute, 'things'> & { value: string };
-export type AttributeEdit = Pick<Attribute, 'id'> & { value: string | null };
-export type NewAttributeEdit = Pick<Attribute, 'name' | 'type'> & { value: string };
+export type AttributeEdit = Pick<Attribute, 'id'> & { value: string | null; keepAnyway?: boolean };
+export type NewAttributeEdit = Pick<Attribute, 'name' | 'type'> & { value: string; keepAnyway?: boolean };

@@ -1,0 +1,82 @@
+.pairing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.pairing-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.pairing-line label {
+  font-weight: 600;
+}
+
+.pairing-line input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pairing-line button {
+  flex: none;
+  padding-inline: 0.75rem;
+}
+
+.pairing-field .camera {
+  border-radius: var(--radius);
+}
+
+.pairing-field .camera video {
+  max-height: 42dvh;
+}
+
+.pairing-field .valid {
+  color: var(--good);
+  font-variant-numeric: tabular-nums;
+}
+
+.pairing-field .valid .icon {
+  width: 1rem;
+  height: 1rem;
+  vertical-align: text-bottom;
+}
+
+.pairing-field .suspect {
+  color: var(--warn);
+}
+
+.pairing-field [aria-invalid='true'] {
+  border-color: var(--warn);
+}
+
+.pairing-card strong {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  letter-spacing: 0.025em;
+}
+
+.pairing-card strong,
+.pairing-card code {
+  user-select: all;
+}
+
+.pairing-card svg {
+  width: min(100%, 18rem);
+  justify-self: center;
+  border-radius: var(--radius);
+}
+
+.pairing-card code {
+  color: var(--quiet);
+  font-size: 0.9rem;
+}

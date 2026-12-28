@@ -41,6 +41,13 @@ const square = (code: string, x: number, y: number, size = 100, format = 'QRCode
 });
 
 describe('reading a picture', () => {
+  it('reads a light grey Hue pairing label without changing the QR text', async () => {
+    const text = 'HUE:Z:83FED3407A939723A5C639B26916D505C3B5 M:000D6F0000000001 D:001 A:A101';
+    const placed = [place({ format: 'QRCode', text }, { pixelsPerModule: 5 })];
+    const picture = await render({ width: 640, height: 480, seed: 1, placed, conditions: { ...CLEAR, white: 230, black: 210 } });
+    expect((await readCodes(picture, true)).map(({ raw }) => raw)).toContain(text);
+  });
+
   const LABELS: [Label, string][] = [
     [{ format: 'QRCode', text: 'https://bins.example.com/BIN-012' }, 'https://bins.example.com/BIN-012'],
     [{ format: 'DataMatrix', text: 'SN40071234' }, 'SN40071234'],

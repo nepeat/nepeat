@@ -1,4 +1,5 @@
 import { SCANNED, type Attribute } from '../../shared/attributes.js';
+import { pairingName } from '../../shared/pairing.js';
 import { api } from '../api.js';
 import { ATTRIBUTE_TYPES, DefinitionFields, NEW_ATTRIBUTE, type Definition } from '../attributes.js';
 import { ask, Dialog, useContent } from '../dialog.js';
@@ -78,7 +79,7 @@ export function AttributesPage() {
               <b>{attribute.name}</b>
               <small>{ATTRIBUTE_TYPES[attribute.type]} · {count(attribute.things)}</small>
             </div>
-            {attribute.id === SCANNED ? <small>Built in</small> : (
+            {attribute.id === SCANNED || pairingName(attribute.name) ? <small>Built in</small> : (
               <>
                 <button type="button" disabled={busy} onClick={() => setEditing(attribute)}>Rename</button>
                 <button type="button" disabled={busy} onClick={() => remove(attribute)}>Delete</button>

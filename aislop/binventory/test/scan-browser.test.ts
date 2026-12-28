@@ -147,6 +147,29 @@ describe('the camera stays off until it is asked for', () => {
 });
 
 describe('scanning with the camera', () => {
+  it('recognizes a Hue label from any pairing field and offers only missing unit and product details', async () => {
+    const text = 'HUE:Z:83FED3407A939723A5C639B26916D505C3B5 M:000D6F0000000001 D:001 A:A101';
+    const feed = join(directory, 'hue.y4m');
+    writeFeed(feed, [{ picture: await draw([place({ format: 'QRCode', text })]), seconds: 1 }]);
+    browser = await launchWithFeed(feed);
+    page = await browser.newPage({ baseURL: app.address, viewport: CLOSED_PHONE });
+    await page.goto('/new?as=asset');
+    await page.locator('input[name=name]').fill('Reading light');
+    await page.getByLabel('Add attribute').selectOption({ label: 'Matter code' });
+    await page.getByRole('button', { name: 'Scan QR' }).click();
+    const field = page.getByLabel('Zigbee install code', { exact: true });
+    expect(await field.inputValue()).toBe(text);
+    await page.getByRole('button', { name: 'Add EUI64 as another number' }).click();
+    await page.getByRole('button', { name: 'Use model A101' }).click();
+    expect(await page.getByRole('button', { name: /Add EUI64|Use model/ }).count()).toBe(0);
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('img', { name: 'Pairing QR code' }).waitFor();
+    const lamp = await app.running.newest();
+    expect(lamp.identifiers).toEqual(['000D6F0000000001']);
+    expect(lamp.product?.model).toBe('A101');
+    expect((await app.running.detail(lamp.id)).attributes).toMatchObject([{ name: 'Zigbee install code', value: text }]);
+  });
+
   it('keeps scanning if the light fails and lets the next tap try again', async () => {
     await open('/scan', [{ placed: [], seconds: 1 }]);
     await page.evaluate(`

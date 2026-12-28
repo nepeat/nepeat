@@ -3,6 +3,7 @@ import { completeCode } from '../shared/codes.js';
 import { tagged } from '../shared/names.js';
 import { namedInFull, settle } from '../shared/match.js';
 import { PAGE_SIZE } from '../shared/pages.js';
+import { looksLikePairing } from '../shared/pairing.js';
 import { holderProblem, type Problem as Refusal } from '../shared/move.js';
 import { isTier, type Thing } from '../shared/types.js';
 import { api } from './api.js';
@@ -253,9 +254,10 @@ export function ThingPicker({
     run(async () => {
       if (canTake && openLabel(raw)) return;
       setAlreadyThere(undefined);
-      const things = await unlessCleared(api.search(code, scanned));
+      const pairing = looksLikePairing(code);
+      const things = await unlessCleared(pairing ? api.scan(code) : api.search(code, scanned));
       if (!things || !field.current || isPaused.current) return;
-      const thing = settle(raw, things, { scanned, prefer, host: location.host });
+      const thing = pairing ? (things.length === 1 ? things[0]! : null) : settle(raw, things, { scanned, prefer, host: location.host });
       const current = cleanCode(field.current.value);
       const problem = thing && problemOf(thing);
       const isShelf = thing !== null && problem?.tiers !== undefined;

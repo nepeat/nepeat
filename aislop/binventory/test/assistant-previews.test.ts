@@ -24,6 +24,19 @@ afterEach(() => close());
 type Preview = { digest: string; preview: boolean; note: string };
 const CHANGED = 'something changed since then';
 
+it('sets pairing codes by name, reads the exact payload and checks edits and duplicates', async () => {
+  const value = 'MT:Y.K9042C00KA0648G00';
+  const attribute = { name: 'MATTER CODE', type: 'text', value };
+  const edit = (value: string, keepAnyway = false) => assistant('edit', {
+    edits: [{ code: drill.code, patch: { attributes: [{ ...attribute, value, keepAnyway }] } }], ...save(),
+  });
+  expect((await edit(value)).saved).toBe(true);
+  expect(await assistant('look', { code: drill.code })).toMatchObject({ attributes: [{ name: 'Matter code', value }] });
+  expect((await assistant('add', { things: [{ attributes: [{ ...attribute, value: '34970112332' }] }] })).error).toContain('already');
+  expect((await edit('34970112331')).error).toContain('check');
+  expect((await edit('34970112331', true)).saved).toBe(true);
+});
+
 /** Previews, lets a person do something, and saves with the digest of the preview. */
 async function meanwhile(tool: string, args: object, change: () => Promise<unknown>) {
   const { digest } = await assistant<Preview>(tool, args);

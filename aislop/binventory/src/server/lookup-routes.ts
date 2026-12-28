@@ -1,6 +1,7 @@
 import { HTTPException } from 'hono/http-exception';
 import { Hono } from 'hono';
 import { SCANNED } from '../shared/attributes.js';
+import { pairingName } from '../shared/pairing.js';
 import { labelKey } from '../shared/kinds.js';
 import type { LookupAnswer, LookupOffer, LookupQuery, LookupResult } from '../shared/lookup.js';
 import { listAttributes, validAttribute } from './attributes.js';
@@ -29,7 +30,7 @@ async function combine(db: Database, query: LookupQuery, answers: LookupAnswer[]
     const next = { ...offer };
     if (field === 'attribute' || field === 'packSize') {
       const attribute = field === 'packSize' ? { name: 'Pack size', type: 'text' as const } : offer.attribute;
-      if (!attribute) continue;
+      if (!attribute || pairingName(attribute.name)) continue;
       const key = labelKey(attribute.name);
       const known = definitions.get(key);
       if (!key || known?.id === SCANNED || !validAttribute[known?.type ?? attribute.type].safeParse(value).success) continue;

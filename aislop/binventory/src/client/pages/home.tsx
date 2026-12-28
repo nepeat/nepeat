@@ -10,7 +10,7 @@ import { Icon } from '../icons.js';
 import { SelectItems } from '../item-actions.js';
 import { OpenPicks } from '../pick-lists.js';
 import { ReturnAttention } from '../return-checks.js';
-import { navigate } from '../router.js';
+import { navigate, searchLink } from '../router.js';
 import { History, Names, Problem, Section, ThingList, useTitle } from '../ui.js';
 import { useRoomy } from '../wide/use-wide.js';
 import { useHistory } from './history.js';
@@ -23,7 +23,7 @@ export function HomePage({ query }: { query: string }) {
   const { results, total, more, error } = useSearch(query, { remember: true });
   const hints = useHintSearch(query);
   const setQuery = (text: string) =>
-    navigate(text ? `/?q=${encodeURIComponent(text)}` : '/', { replace: true });
+    navigate(searchLink(text), { replace: true });
 
   return (
     <main class="home">
@@ -53,7 +53,7 @@ export function HomePage({ query }: { query: string }) {
           {results && results.length > 0 && (
             <>
               <SelectItems things={results} total={total} />
-              <ThingList things={results} query={query} canTake open={({ code }) => `/${code}?q=${encodeURIComponent(query.trim())}`} />
+              <ThingList things={results} query={query} canTake open={({ code }) => searchLink(query.trim(), `/${code}`)} />
               {more}
             </>
           )}
