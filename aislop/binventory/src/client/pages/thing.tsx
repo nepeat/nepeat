@@ -248,12 +248,14 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
   if (thing.quantity === null) {
     const order = (level: Level) => LEVELS.indexOf(level);
     return (
-      <Choice
-        label="How much is left?"
-        value={thing.level!}
-        options={LEVELS.map((level) => [level, LEVEL_NAMES[level]] as const)}
-        onChange={(level) => change({ level, restock: order(level) < order(thing.level!) })}
-      />
+      <div inert={busy}>
+        <Choice
+          label="How much is left?"
+          value={thing.level!}
+          options={LEVELS.map((level) => [level, LEVEL_NAMES[level]] as const)}
+          onChange={(level) => change({ level, restock: order(level) < order(thing.level!) })}
+        />
+      </div>
     );
   }
   return (
