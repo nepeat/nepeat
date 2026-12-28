@@ -15,8 +15,13 @@
   margin-top: 0.2rem;
 }
 
-.printer-ready {
-  color: var(--good);
+.computer-status {
+  margin-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+:is(.printer-row, .computer-status) .printer-icon {
+  margin-right: 0.5rem;
 }
 
 .printer-row .buttons {

@@ -10,10 +10,11 @@ import { readPpid, unitKey } from '../../shared/units.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { groupFlowUnits } from '../flow-photos.js';
-import { useLive, useLoad } from '../hooks.js';
+import { useLive } from '../hooks.js';
 import { LotFields, newLot } from '../lot-fields.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { NameField } from '../name-field.js';
+import { usePrinting } from '../printing/jobs.js';
 import { LengthChoice, useLabelLength } from '../printing/label.js';
 import { PrinterPicker, usePrinter } from '../printing/picker.js';
 import { chooseBin, found, key, reference, scan, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
@@ -437,7 +438,7 @@ function Printing({ flow, update, onScanning }: Props & { onScanning: (active: b
   const length = flow.print ?? savedLength;
   const [open, setOpen] = useState(false);
   const active = open || !!flow.print;
-  const { data, error, reload } = useLoad(() => active ? api.printing() : Promise.resolve(undefined), [active]);
+  const { overview: data, error, load: reload } = usePrinting(active);
   const picker = usePrinter(data, {
     reload,
     initialId: flow.printerId ?? (flow.print ? 0 : undefined),

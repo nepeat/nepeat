@@ -154,6 +154,22 @@ describe('sending a label', () => {
 });
 
 describe('a job', () => {
+  it('distinguishes a silent printer tab from a disconnected computer and accepts another working computer', async () => {
+    const printer = async () => (await app.get<PrintOverview>('/api/print')).printers[0];
+    const laptop = await connectComputer(app, first);
+    await soon(printer).toMatchObject({ online: true, problem: null });
+    await app.db.run('UPDATE print_computers SET last_seen_at = last_seen_at - ?', 50_000);
+    expect(await printer()).toMatchObject({ online: false, problem: 'The printer tab is not responding' });
+    expect(await computers()).toEqual([]);
+    await app.db.run('UPDATE print_computers SET last_seen_at = last_seen_at - ?', MINUTE);
+    expect(await printer()).toMatchObject({ online: false, problem: 'No computer is ready to print' });
+    laptop.send({ type: 'status', problem: 'There is no ribbon' });
+    await soon(printer).toMatchObject({ online: true, problem: 'There is no ribbon' });
+    await connectComputer(app, second);
+    await soon(printer).toMatchObject({ online: true, problem: null });
+    expect(await computers()).toHaveLength(2);
+  });
+
   it('goes to one computer only', async () => {
     const laptops = await Promise.all([first, second, first, second].map((pod) => connectComputer(app, pod)));
     for (let round = 0; round < 4; round++) await sendLabel();

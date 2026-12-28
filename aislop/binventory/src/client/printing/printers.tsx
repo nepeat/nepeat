@@ -9,6 +9,7 @@ import { useAction, useLoad } from '../hooks.js';
 import { Field, Notice, Problem, Section } from '../ui.js';
 import { LabelPicture, sendSticker, stickerOf } from './label.js';
 import { PrinterPicker, usePrinter } from './picker.js';
+import { PrinterHint, PrinterIcon, printerState } from './status.js';
 import './printers.css';
 
 interface Page {
@@ -251,13 +252,13 @@ export function Printers({ overview, reload }: Page) {
         {printers.map((p) => (
           <div class="printer-row" key={p.id}>
             <div>
-              <b>{p.name}</b>
+              <b role="status" aria-atomic="true"><PrinterIcon state={printerState(p)} />{p.name}</b>
               <small>
                 {p.media === 'tape' ? '2 in tape' : '2 × 1 in'} · {p.dpi} dpi · {p.address ? `${p.address}:${p.port}` : printerCode(p)}
                 {p.connection === 'usb' && ' · USB'}
                 {p.daemonId && isAdmin && ` · ${daemons.find((d) => d.id === p.daemonId)?.name ?? ''}`}
               </small>
-              <small class={p.problem ? '' : 'printer-ready'}>{p.problem || 'Ready'}{p.battery !== null && ` · ${p.battery}% battery`}</small>
+              <PrinterHint printer={p} overview={overview} />
             </div>
             <div class="buttons">
               {isAdmin && p.connection !== 'browser' && <button type="button" class="link" onClick={() => setEditing(p)}>Edit</button>}

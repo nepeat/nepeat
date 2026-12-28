@@ -550,7 +550,7 @@ describe('opening, closing and turning the phone', () => {
     await button('Print').click();
     const dialog = page.getByRole('dialog', { name: 'Print the label' });
     await dialog.getByRole('img').waitFor();
-    await dialog.getByText('No computer is ready to print.').waitFor();
+    await dialog.getByText('No computer online.').waitFor();
     await field('75 mm, for small bins').check();
     await fold(async () => {
       expect(await field('75 mm, for small bins').isChecked()).toBe(true);

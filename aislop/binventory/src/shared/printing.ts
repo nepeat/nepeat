@@ -45,6 +45,8 @@ export interface PrintComputer {
   problem: string | null;
 }
 
+export const SILENT_TAB = 'The printer tab is not responding';
+
 export interface PrintOverview {
   printers: PrinterTarget[];
   daemons: PrintDaemon[];

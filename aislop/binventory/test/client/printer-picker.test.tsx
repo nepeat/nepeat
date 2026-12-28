@@ -33,7 +33,7 @@ const zebra: PrinterTarget = {
   ...browser, id: 2, name: 'Desk', kind: 'zebra', connection: 'network', daemonId: 1, address: '192.0.2.40',
   port: 9100, dpi: 300, media: '2x1', online: true,
 };
-const mobile: PrinterTarget = { ...zebra, id: 3, name: 'Cart', address: '192.0.2.41', dpi: 203, battery: 58 };
+const mobile: PrinterTarget = { ...zebra, id: 3, name: 'Cart', address: '192.0.2.41', dpi: 203, battery: 15 };
 const overview: PrintOverview = {
   printers: [browser, zebra, mobile], lastPrinterId: zebra.id, daemons: [], isAdmin: false, computers: [], jobs: [],
 };
@@ -78,6 +78,55 @@ function Pick({ data, tapeOnly }: { data?: PrintOverview; tapeOnly?: boolean }) 
 }
 
 describe('choosing a printer', () => {
+  it('announces changes at the selected printer, without a notice or a visible ready line', () => {
+    const show = (printer: PrinterTarget) =>
+      render(<Pick data={{ ...overview, lastPrinterId: browser.id, printers: [printer, zebra] }} />, root);
+    show(browser);
+    const status = root.querySelector('[role="status"]')!;
+    expect(status.id).toBe(select().getAttribute('aria-describedby'));
+    expect(status.getAttribute('aria-atomic')).toBe('true');
+    expect(status.querySelector('.printer-offline')?.textContent).toBe('Offline');
+    expect(status.querySelector('a')?.getAttribute('href')).toBe('/printer');
+    expect(status.querySelector('small')?.textContent).toBe('No computer online. Labels will wait.');
+    expect(select().options[0]!.textContent).toBe('Browser tape · offline');
+    expect(select().options[1]!.textContent).toBe('Desk · 192.0.2.40');
+
+    show({ ...browser, online: true, problem: 'There is no ribbon' });
+    expect(status.querySelector('.printer-attention')?.textContent).toBe('Needs attention');
+    expect(status.querySelector('small')?.textContent).toBe('No ribbon. Labels will wait.');
+    expect(select().options[0]!.textContent).toBe('Browser tape · needs attention');
+
+    show({ ...browser, online: true });
+    expect(status.querySelector('.printer-ready .unseen')?.textContent).toBe('Ready to print');
+    expect(select().options[0]!.textContent).toBe('Browser tape');
+    expect(root.querySelector('small, .notice')).toBeNull();
+    expect(root.querySelector('.printer-value')?.textContent).toBe('Browser tape');
+  });
+
+  it.each([
+    [browser, false, 'The printer tab is not responding', 'attention', 'Wake the printer tab.'],
+    [browser, true, 'The printer is paused', 'attention', 'Printer paused.'],
+    [browser, true, 'Another program on this computer is using the printer', 'attention', 'USB in use on Studio.'],
+    [zebra, false, 'Waiting for the print daemon', 'offline', 'Print station offline.'],
+    [zebra, true, 'Cannot reach this Zebra. Check the address, allowed network and power.', 'offline', 'Zebra offline.'],
+    [zebra, true, 'The printer is out of ribbon', 'attention', 'No ribbon.'],
+  ] as const)('explains %s with status %s / %s', (target, online, problem, state, reason) => {
+    const printer = { ...target, online, problem };
+    render(<Pick data={{ ...overview, lastPrinterId: target.id, printers: [printer], computers: [{ name: 'Studio', problem }] }} />, root);
+    expect(root.querySelector(`.printer-${state}`)).not.toBeNull();
+    expect(root.querySelector('small')?.textContent).toBe(`${reason} Labels will wait.`);
+    if (problem === 'The printer is paused') expect(root.querySelector('a')?.getAttribute('href')).toBe('/printer');
+  });
+
+  it('shows only low battery on a ready Zebra, without changing its readiness', () => {
+    for (const battery of [null, 58, 21, 20, 0]) {
+      render(<Pick data={{ ...overview, printers: [{ ...zebra, battery }] }} />, root);
+      expect(root.querySelector('.printer-ready')).not.toBeNull();
+      expect(root.querySelector('small')?.textContent?.trim()).toBe(battery !== null && battery <= 20 ? `${battery}% battery.` : undefined);
+      expect(root.textContent).not.toMatch(/dpi|2 × 1|will wait/);
+    }
+  });
+
   it('takes the server default once and never falls back to a different printer', async () => {
     render(<Pick />, root);
     expect(select()).toBeNull();
@@ -87,7 +136,7 @@ describe('choosing a printer', () => {
     expect(select().value).toBe('2');
     await type(mobile.address!);
     await expect.poll(() => select().value).toBe('3');
-    expect(root.textContent).toContain('58% battery');
+    expect(root.textContent).toContain('15% battery');
     render(<Pick data={{ ...overview, printers: [browser] }} />, root);
     expect(select().value).toBe('');
     expect(root.textContent).toContain('Printer not found');
@@ -140,7 +189,7 @@ describe('choosing a printer', () => {
     await expect.poll(select).not.toBeNull();
     select().value = '3';
     select().dispatchEvent(new Event('change', { bubbles: true }));
-    await expect.poll(() => root.textContent).toContain('58% battery');
+    await expect.poll(() => root.textContent).toContain('15% battery');
     button('Send').click();
     await expect.poll(() => vi.mocked(api.sendLabel).mock.calls).toHaveLength(2);
     for (const [input] of vi.mocked(api.sendLabel).mock.calls) expect(input).toMatchObject({ printerId: 3, length: 25, picture: 'zebra' });

@@ -8,7 +8,7 @@ import { ThingPicker } from '../finder.js';
 import { countLabels, describeTape } from '../format.js';
 import { useDraft, useLive, useLoad } from '../hooks.js';
 import { isTicked, LabelChoice, turn, type Ticks } from '../printing/choice.js';
-import { canPrintNow, Computers, Jobs, useLabelSender, useSentLabels } from '../printing/jobs.js';
+import { canPrintNow, Jobs, useLabelSender, useSentLabels } from '../printing/jobs.js';
 import { LengthChoice } from '../printing/label.js';
 import { PrinterPicker } from '../printing/picker.js';
 import { Queue, useRemoval } from '../printing/queue.js';
@@ -108,7 +108,6 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
         )}
         <div inert={busy}>
           <PrinterPicker {...sender.picker} />
-          {overview && printer?.connection === 'browser' && <Computers overview={overview} waits="The labels will wait for one." />}
         </div>
       </div>
 
