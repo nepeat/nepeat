@@ -191,6 +191,18 @@ describe('the vendors, their types and the open type', () => {
     await expect.poll(() => rows().count()).toBe(5);
   });
 
+  it('keep long names and numbers in their own columns on an open phone', async () => {
+    const long = 'Precision instrument with a name that is much too long for one line of any phone';
+    await addType({ vendor: 'Example', name: long, model: 'MODEL-WITH-A-VERY-LONG-NUMBER-2000', partNumbers: ['900-22001-07', '900-22001-08', '900-22001-09'] });
+    await open('/types?vendor=Example', 669);
+    const row = rows().filter({ hasText: long });
+    const boxes = await row.locator('.row-title, .row-model, .row-parts, .row-stock').evaluateAll((parts) =>
+      parts.map((part) => { const { left, right } = part.getBoundingClientRect(); return { left, right }; }));
+    expect(boxes).toHaveLength(4);
+    expect(boxes.slice(1).every(({ left }, index) => left >= boxes[index]!.right)).toBe(true);
+    await noSidewaysScroll();
+  });
+
   it('stand in two panes on an open phone on its side', async () => {
     await open('/types', 951);
     await vendors().filter({ hasText: 'Example' }).click();
