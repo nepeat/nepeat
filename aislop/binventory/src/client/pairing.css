@@ -76,10 +76,45 @@
   user-select: all;
 }
 
-.pairing-card svg {
+.pairing-qr {
   width: min(100%, 18rem);
   justify-self: center;
   border-radius: var(--radius);
+}
+
+.matter-label {
+  container-type: inline-size;
+  display: grid;
+  justify-items: center;
+  justify-self: center;
+  width: min(100%, 19rem);
+  padding: 1.45rem 0;
+  border: 0.28rem solid #17191d;
+  border-radius: 1.5rem;
+  background: white;
+  color: #111722;
+  box-shadow: 0 0 0 2px white;
+}
+
+.matter-mark {
+  width: 78%;
+}
+
+.matter-label .pairing-qr {
+  width: 96%;
+}
+
+.matter-label strong {
+  max-width: 92%;
+  color: black;
+  font: 600 9.6cqi/1.15 ui-monospace, monospace;
+  text-align: center;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+.matter-mark + strong {
+  margin-top: 0.8rem;
 }
 
 .pairing-card code {

@@ -135,24 +135,51 @@ function PairingQR({ payload }: { payload: string }) {
   }
   const { data, size } = qr;
   return (
-    <svg role="img" aria-label="Pairing QR code" viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges">
+    <svg class="pairing-qr" role="img" aria-label="Pairing QR code" viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges">
       <rect width={size} height={size} fill="white" />
       <path fill="black" d={data.map((row, y) => row.map((bit, x) => bit ? `M${x},${y}h1v1h-1z` : '').join('')).join('')} />
     </svg>
   );
 }
 
+function MatterLabel({ code }: { code: Pairing }) {
+  return (
+    <div class="matter-label" role="group" aria-label="Matter setup label">
+      <svg class="matter-mark" viewBox="0 0 340 76" aria-hidden="true">
+        {[0, 120, 240].map((angle) => (
+          <path key={angle} transform={`rotate(${angle} 38 43)`} fill="currentColor"
+            d="M15 24 23 19 Q28 22.5 34 23.5 V4 L38 1.7 42 4 V23.5 Q48 22.5 53 19 L61 24 Q38 43 15 24Z" />
+        ))}
+        <g fill="none" stroke="currentColor" stroke-width="4.2">
+          <path d="M111 61V39a13.5 13.5 0 0 1 27 0v22m0-22a13.5 13.5 0 0 1 27 0v22" />
+          <circle cx="195" cy="43" r="17" />
+          <path d="M212 25v36M224 27h46m-38-13v37q0 8 8 8h5m13-45v37q0 8 8 8h5" />
+          <path d="M310 53a17 17 0 1 1 3-10h-34M326 61V39q0-13 13-13" />
+        </g>
+      </svg>
+      {code.payload && <PairingQR payload={code.payload} />}
+      <strong dir="ltr">{code.grouped}</strong>
+    </div>
+  );
+}
+
 export function PairingCard({ name, value }: CodeProps) {
   const checked = usePairing(value);
   const code = checked?.code?.name === name ? checked.code : undefined;
+  const matter = code?.name === 'Matter code';
   return (
     <section class="pairing pairing-card" aria-label={name}>
-      <h2>{name}</h2>
-      {checked && !code && <Notice tone="warn">This code didn’t pass the check.</Notice>}
       <div class="pairing-line">
-        <strong>{code?.grouped ?? value}</strong>
-        <Copy label={name} text={code?.number ?? value} />
+        <h2>{name}</h2>
+        {matter && <Copy label={name} text={code.number} />}
       </div>
+      {checked && !code && <Notice tone="warn">This code didn’t pass the check.</Notice>}
+      {matter ? <MatterLabel code={code} /> : (
+        <div class="pairing-line">
+          <strong>{code?.grouped ?? value}</strong>
+          <Copy label={name} text={code?.number ?? value} />
+        </div>
+      )}
       {code?.eui && (
         <div class="pairing-line">
           <span>EUI64 · {code.eui}</span>
@@ -161,7 +188,7 @@ export function PairingCard({ name, value }: CodeProps) {
       )}
       {code?.payload && (
         <>
-          <PairingQR payload={code.payload} />
+          {!matter && <PairingQR payload={code.payload} />}
           <div class="pairing-line">
             <span>QR text</span>
             <Copy label="QR text" text={code.payload} />

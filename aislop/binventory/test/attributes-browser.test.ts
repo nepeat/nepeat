@@ -60,9 +60,11 @@ it('copies the manual code, draws the saved QR payload exactly and finds both wi
   await field('Code, name or serial').waitFor();
   await typeLikeScanner(page, matter + '\n');
   await page.waitForURL(`**/${lamp.code}`);
-  const qr = page.getByRole('img', { name: 'Pairing QR code' });
-  await qr.evaluate((svg) => svg.scrollIntoView({ block: 'center' }));
-  const picture = await loadImage(await qr.screenshot());
+  const label = page.getByRole('group', { name: 'Matter setup label' });
+  await label.getByRole('img', { name: 'Pairing QR code' }).waitFor();
+  await label.getByText('3497-011-2332').waitFor();
+  await label.evaluate((frame) => frame.scrollIntoView({ block: 'center' }));
+  const picture = await loadImage(await label.screenshot());
   const pen = createCanvas(picture.width, picture.height).getContext('2d');
   pen.drawImage(picture, 0, 0);
   const found = await readBarcodes(pen.getImageData(0, 0, picture.width, picture.height), { formats: ['QRCode'] });
@@ -78,6 +80,19 @@ it('copies the manual code, draws the saved QR payload exactly and finds both wi
     expect(page.url()).not.toContain('34970112332');
   }
   expect(decodeURIComponent(urls.join())).not.toMatch(/34970112332|MT:Y\.K/);
+});
+
+it('frames a manual Matter code without inventing a QR payload or branding other protocols', async () => {
+  const lamp = await app.running.add({ attributes: [
+    { name: 'Matter code', type: 'text', value: '641295075345367145262' },
+    { name: 'Z-Wave DSK', type: 'text', value: '51525-35455-41424-34445-31323-33435-21222-32425' },
+  ] });
+  await page.goto(`/${lamp.code}`);
+  const label = page.getByRole('group', { name: 'Matter setup label' });
+  await label.getByText('6412-950-7534-53671-45262').waitFor();
+  expect(await label.locator('.matter-mark').count()).toBe(1);
+  expect(await page.getByRole('img', { name: 'Pairing QR code' }).count()).toBe(0);
+  expect(await page.getByRole('region', { name: 'Z-Wave DSK' }).locator('.matter-label').count()).toBe(0);
 });
 
 const define = async (label: string, type: string) => {
