@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { canLend, loanLabel, type Loan } from '../shared/loans.js';
 import { lotLabel, wholeYear } from '../shared/lots.js';
@@ -207,7 +208,7 @@ interface LoanProps {
   loan: Loan;
 }
 
-export function LoanPanel({ detail, loan }: LoanProps) {
+export function LoanPanel({ detail, loan, children }: LoanProps & { children: ComponentChildren }) {
   const { thing } = detail;
   const [returning, setReturning] = useState<LoanProps>();
   const { busy, error, run } = useAction();
@@ -239,6 +240,7 @@ export function LoanPanel({ detail, loan }: LoanProps) {
         ) : (
           <a class="button" href={`/${loan.root.code}`}>Return <Name of={loan.root} /></a>
         )}
+        {children}
       </div>
       <Problem text={error} reveal />
       {returning && (
