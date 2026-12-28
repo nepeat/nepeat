@@ -1587,8 +1587,8 @@ shelf itself. When adding a consumable to a bin, you can also print both on one 
 **Label kind** starts at **QR code**. Choose from the list on either thing, or beside
 a ticked name on **Print labels**. The 30 and 42 mm labels have no other kinds.
 
-**30 mm** fits flat on a bin, drawer or shelf. The name sits to the left of the QR
-and short code. A shelf level shows its shelf above its own name. A slot keeps its
+**30 mm** fits flat on a bin, drawer or shelf. The short code is white on a black bar
+above the name and QR. A shelf level shows its shelf above its own name. A slot keeps its
 map and both names. A bin without a name gets a line to write on.
 The QR uses level M correction with four white squares around it. A print station
 that needs an update leaves these labels waiting and can still print the other lengths.
@@ -1750,7 +1750,7 @@ is probably a rebadged TSC TX200.
 | 100 mm, 75 mm | QR code, code, name and asset tag |
 | 100 mm, 75 mm, shared | Bin and consumable, each with a QR code, code and name |
 | 100 mm, 75 mm, Pole | Repeated small QR codes, Code 128 bars, code and name |
-| 30 mm | Name beside the QR and short code across the tape |
+| 30 mm | Short code across the top, name beside the QR |
 | 42 mm | QR code with the code below it |
 
 The 30 mm label and the code on the 42 mm label can use a font that is not in this repository or the

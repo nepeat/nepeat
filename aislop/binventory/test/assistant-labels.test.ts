@@ -123,13 +123,14 @@ it.each(['Sponges', 'Stainless Steel Mounting Brackets', 'Bin', 'W'.repeat(200)]
     const results = await readCodes({ width: 400, height: 240, data: new Uint8ClampedArray(dots) });
     expect(results.map(({ raw }) => raw)).toEqual([labelAddress(site, code)]);
     const ink = (x: number, y: number) => dots[(y * 400 + x) * 4] === 0;
-    expect([217, 218, 259, 260, 325, 326, 367, 368].map((x) => ink(x, 32))).toEqual([false, true, true, false, false, true, true, false]);
-    if (name === 'Bin') expect(ink(100, 166)).toBe(true);
+    expect([217, 218, 259, 260, 325, 326, 367, 368].map((x) => ink(x, 58))).toEqual([false, true, true, false, false, true, true, false]);
+    expect([9, 10, 33, 34].map((y) => ink(20, y))).toEqual([false, true, true, false]);
+    if (name === 'Bin') expect(ink(100, 182)).toBe(true);
     let outside = 0;
     for (let y = 0; y < 240; y++) for (let x = 0; x < 400; x++) {
       if (!ink(x, y)) continue;
-      if (x < 24 || x >= 376 || y < 12 || y >= 228) outside++;
-      if (x >= 194 && y < 206 && (x < 218 || x >= 368 || y < 32 || y >= 182)) outside++;
+      if (x < 10 || x >= 390 || y < 10 || y >= 228) outside++;
+      if (x >= 194 && y >= 34 && (x < 218 || x >= 368 || y < 58 || y >= 208)) outside++;
     }
     expect(outside).toBe(0);
   },
@@ -142,9 +143,9 @@ it('keeps the slot map and both names beside the slot’s own QR on a 30 mm labe
   const { pixels, codes } = await read(preview.images![0]!, 30);
   expect(codes).toEqual([labelAddress(SETTINGS.publicUrl, left!.code)]);
   const dark = (x: number, y: number) => pixels.data[4 * (y * 400 + x)] === 0;
-  expect([85, 125].map((x) => dark(x, 48))).toEqual([true, false]);
-  for (const top of [88, 162]) {
-    const hasText = Array.from({ length: 66 * 170 }, (_, i) => dark(24 + i % 170, top + Math.floor(i / 170)));
+  expect([85, 125].map((x) => dark(x, 70))).toEqual([true, false]);
+  for (const top of [104, 170]) {
+    const hasText = Array.from({ length: 58 * 184 }, (_, i) => dark(10 + i % 184, top + Math.floor(i / 184)));
     expect(hasText).toContain(true);
   }
 });
