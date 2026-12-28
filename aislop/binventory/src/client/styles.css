@@ -1410,9 +1410,11 @@ ol.path {
 }
 
 .dialog {
+  --dialog-padding: 1.25rem;
+  --dialog-bottom: max(var(--inset-bottom), var(--keyboard, 0px));
   width: min(34rem, calc(100vw - 1.5rem - var(--inset-left) - var(--inset-right)));
-  max-height: calc(100dvh - 1.5rem - var(--inset-top) - var(--inset-bottom));
-  padding: 1.25rem 1.25rem var(--keyboard, 0px);
+  max-height: calc(100dvh - 1.5rem - var(--inset-top) - var(--dialog-bottom));
+  padding: var(--dialog-padding);
   border: 0;
   border-radius: var(--radius);
   background: var(--ground);
@@ -1422,7 +1424,7 @@ ol.path {
 }
 
 .dialog:not(.viewer) {
-  inset: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
+  inset: var(--inset-top) var(--inset-right) var(--dialog-bottom) var(--inset-left);
 }
 
 .dialog:focus {
@@ -1438,8 +1440,17 @@ ol.path {
   overflow-wrap: anywhere;
 }
 
+.dialog:has(.sticky) {
+  padding-bottom: 0;
+}
+
+.dialog section + form:has(> .sticky) {
+  display: contents;
+}
+
 .dialog .sticky {
   bottom: 0;
+  padding-bottom: var(--dialog-padding);
 }
 
 html:has(.dialog[open]) {
@@ -2155,7 +2166,10 @@ summary {
   top: 0;
   left: 0;
   z-index: 5;
-  max-width: min(18rem, 100vw - 1rem);
+  max-width: min(18rem, 100vw - 1rem - var(--inset-left) - var(--inset-right));
+  translate:
+    clamp(var(--inset-left) + 8px, var(--carry-x), 100vw - 100% - var(--inset-right) - 8px)
+    clamp(var(--inset-top) + 8px, var(--carry-y), 100dvh - 100% - var(--inset-bottom) - 8px);
   pointer-events: none;
 }
 

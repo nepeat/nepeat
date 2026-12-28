@@ -13,7 +13,6 @@ import { movePlace, tell, useMovedPlaces } from './moved.js';
 import { isPlace, Name, Names } from './ui.js';
 
 const DEEPEST_OPEN = 2;
-const FROM_EDGE = 8;
 const ABOVE_FINGER = 24;
 const BELOW_MOUSE = 14;
 
@@ -60,8 +59,8 @@ function carry(thing: Thing, isTouch: boolean) {
       const { offsetWidth: width, offsetHeight: height } = holder;
       const left = isTouch ? x - width / 2 : x + BELOW_MOUSE;
       const top = isTouch ? y - height - ABOVE_FINGER : y + BELOW_MOUSE;
-      const within = (value: number, size: number, room: number) => Math.max(FROM_EDGE, Math.min(value, room - size - FROM_EDGE));
-      holder.style.translate = `${within(left, width, innerWidth)}px ${within(top, height, innerHeight)}px`;
+      holder.style.setProperty('--carry-x', `${left}px`);
+      holder.style.setProperty('--carry-y', `${top}px`);
     },
     remove: () => {
       render(null, holder);

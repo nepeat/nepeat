@@ -49,6 +49,19 @@ describe('dragging with the mouse', () => {
     ['a desktop with an open place', kitchenPage, DESKTOP],
   ]);
 
+  it('keeps the floating label inside the safe area near the screen edges', async () => {
+    await open('/places', OPEN_PHONE);
+    await page.addStyleTag({ content: ':root { --inset-right: 54px; --inset-bottom: 34px }' });
+    const pointer = await mouse();
+    await lift(pointer, tote);
+    await pointer.move(OPEN_PHONE.width - 1, OPEN_PHONE.height - 1);
+    const label = (await carried().boundingBox())!;
+    expect(label.x + label.width).toBeLessThan(OPEN_PHONE.width - 54);
+    expect(label.y + label.height).toBeLessThan(OPEN_PHONE.height - 34);
+    await page.keyboard.press('Escape');
+    await pointer.up();
+  });
+
   it('stops at Escape, which closes nothing, and outside of the tree', async () => {
     await open(kitchenPage(), DESKTOP);
     const pointer = await mouse();
