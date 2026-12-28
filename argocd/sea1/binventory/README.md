@@ -11,6 +11,14 @@ by Cloudflare. The Traefik policy allows only cloudflared on the HTTPS port;
 the app policy allows only that Traefik on 8080. Do not expose the app port
 directly with this setting enabled.
 
+The `visitor-limit` middleware in `ingress.yaml` counts by the same address. A
+visitor, or an IPv6 /64, can send 1,000 requests at once and gets them back evenly
+over ten seconds; beyond that Traefik answers 429. Each of its instances counts for
+itself. The busiest use measured was 251 requests in ten seconds, by four open
+devices of one household. Traefik answers 404 for a route whose middleware is
+missing, so the middleware is applied first and removed last. To take the limit
+out, revert the change to `ingress.yaml`.
+
 ## Settings in Vault
 
 Every key at `secret/app/binventory` becomes an environment variable. A change
