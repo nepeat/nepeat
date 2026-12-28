@@ -4,10 +4,11 @@ import { daysLeft } from '../shared/lots.js';
 import type { Arrival, Order } from '../shared/orders.js';
 import type { ReturnCheck, ReturnCheckInput, TestResult, TestUnit } from '../shared/return-checks.js';
 import { isGone, type Overview } from '../shared/types.js';
-import { api } from './api.js';
+import { api, NoConnection } from './api.js';
 import { describeSerial, formatDate, STATE_NAMES } from './format.js';
-import { useAction, useLive } from './hooks.js';
+import { useAction, useLive, useRepeatedSave } from './hooks.js';
 import { Icon } from './icons.js';
+import { RETURNED } from './returns.js';
 import { Field, Name, Path, PendingPage, Problem, useTitle } from './ui.js';
 import './return-checks.css';
 
@@ -142,11 +143,17 @@ function ResultButtons({ order, check }: { order: Order; check: ReturnCheck }) {
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState('');
   const { busy, error, run } = useAction();
+  const send = useRepeatedSave(`return check ${check.arrival}`);
   const save = (result: ReturnCheckInput['result']) => run(async () => {
-    await api.setReturnCheck(order.id, {
-      arrival: check.arrival, version: check.version,
-      ...(result === 'problem' ? { result, note } : { result }),
-    });
+    try {
+      await send((key) => api.setReturnCheck(order.id, {
+        arrival: check.arrival, version: check.version,
+        ...(result === 'problem' ? { result, note } : { result }),
+      }, key));
+    } catch (failure) {
+      if (failure instanceof NoConnection) dispatchEvent(new Event(RETURNED));
+      throw failure;
+    }
     setEditing(false);
   });
   return (

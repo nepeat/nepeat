@@ -114,6 +114,36 @@ it('adds a date on request, checks a unit, brings evidence together and clears a
   await noChecks();
 });
 
+it('shows a result that was saved although its answer got lost, and a retry does not contradict it', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Listening room' });
+  const order = await bought(app.running, '2099-01-01');
+  await order.receive(bin.id, 'Willow-A');
+  await page.goto(`/orders/${order.order.id}`);
+  await selected('Untested').waitFor();
+  const keys: string[] = [];
+  let reachable = false;
+  await page.route('**/checks', async (route) => {
+    keys.push(route.request().headers()['idempotency-key']!);
+    if (keys.length === 2) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.route(`**${order.path}`, (route) => (reachable ? route.continue() : route.abort()));
+  await button('Passed').click();
+  await page.getByRole('alert').getByText('No connection').waitFor();
+  reachable = true;
+  await button('Passed').click();
+  await selected('Passed').waitFor();
+  expect(keys[1]).toBe(keys[0]);
+  await button('Problem').click();
+  await page.getByLabel('What went wrong?').fill('Input is silent');
+  await button('Save problem').click();
+  await page.locator('.check-evidence').getByText('Input is silent').waitFor();
+  expect(await page.getByRole('alert').count()).toBe(0);
+  expect(keys).toHaveLength(3);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
 it('explains an offered date, waits for a decision and lets the person change it before saving', async () => {
   await page.route('**/api/labels', (route) => route.fulfill({ json: { host: 'reader.example' } }));
   await page.route('**/api/receipt-reading', (route) => route.fulfill({ json: {

@@ -109,6 +109,21 @@ it('keeps two offline taps distinct and reports a conflict rather than claiming 
   expect((await list()).revision).toBe(4);
 });
 
+it('no longer shows an entry that was removed although the answer got lost', async () => {
+  await makeList();
+  const page = await phone();
+  await page.goto('/picks/1');
+  await page.route('**/api/picks/1', async (route) => {
+    if (route.request().method() === 'GET') return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole('button', { name: /^Display cable/ }).click();
+  await button(page, 'Remove from list').click();
+  await page.getByText('This list is empty.', { exact: false }).waitFor();
+  expect((await list()).entries).toEqual([]);
+});
+
 it('adds a selection, remembers the list and asks before using a quantity across lists', async () => {
   const page = await phone();
   const clips = await app.add({ name: 'Display clips', type: 'consumable', quantity: 8, parent: bin.id });

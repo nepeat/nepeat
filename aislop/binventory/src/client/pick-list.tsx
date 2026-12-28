@@ -13,6 +13,7 @@ import { FinishedPicks, FinishPicks } from './pick-finish.js';
 import { ListDialog } from './pick-lists.js';
 import { dismissMark, queueMark, usePendingMarks } from './pick-queue.js';
 import { PickDetails, PickStops } from './pick-stops.js';
+import { RETURNED } from './returns.js';
 import { ScanPanel } from './scanner.js';
 import { Name, Names, Notice, PendingPage, Problem, ThingList, useTitle } from './ui.js';
 
@@ -154,7 +155,12 @@ export function PickListPage({ id }: { id: number }) {
         <PickDetails entry={details} close={close} mark={mark} readOnly={closed || pending.has(details.id)}
           remove={() => void run(async () => {
             close();
-            await api.changePick(id, { kind: 'remove', id: details.id, revision: details.revision }, crypto.randomUUID());
+            try {
+              await api.changePick(id, { kind: 'remove', id: details.id, revision: details.revision }, crypto.randomUUID());
+            } catch (failure) {
+              dispatchEvent(new Event(RETURNED));
+              throw failure;
+            }
           })} />
       )}
     </main>
