@@ -53,6 +53,21 @@ function localKeys(query: LookupQuery) {
 const privateInput = /(?:@|:\/\/|www\.|[/\\]{2}|(?:\d{1,3}\.){3}\d{1,3}|\b(?:s\/?n|serial|service\s*tag|password|asset\s*(?:tag|id)|imei|mac\s*(?:address|addr)|ssid)\b|\b(?:[\da-f]{2}[:-]){5}[\da-f]{2}\b|\b(?:[\da-f]{4}\.){2}[\da-f]{4}\b|\b(?=[\da-f]*[a-f])[\da-f]{12}\b)/i;
 const privateMessage = 'Use a product barcode or a few product words, not a number of one unit.';
 
+const wordsOf = (text: string) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
+
+/** A place can be called Kitchen or Cables, so one word of a longer question is not taken for its name. */
+async function placeIn(db: Queries, text: string) {
+  const asked = wordsOf(text);
+  const places = await db.all<{ name: string }>(
+    `SELECT DISTINCT name FROM things WHERE type IN ('location', 'bin')
+     AND (COALESCE(tier, 0) = 0 OR name <> 'Level ' || tier) AND (slot IS NULL OR name <> slot)`,
+  );
+  return places.find(({ name }) => {
+    const words = wordsOf(name);
+    return words && (words === asked || (words.includes(' ') && ` ${asked} `.includes(` ${words} `)));
+  });
+}
+
 async function isPrivate(db: Queries, text: string) {
   const key = plainNumber(text);
   if (privateInput.test(text) || readSerialIn(text) || text.split(/\s+/).some((part) => readSerialIn(part) || readCode(part))) return true;
@@ -63,7 +78,6 @@ async function isPrivate(db: Queries, text: string) {
        UNION ALL SELECT plain FROM identifiers
        UNION ALL SELECT id FROM things
        UNION ALL SELECT substr(id, 1, 6) FROM things
-       UNION ALL SELECT name FROM things WHERE type IN ('location', 'bin')
      ) private_values
      WHERE lower(value) IN (?, ?, ?) OR (length(value) >= 5 AND
        strpos(?, replace(replace(replace(lower(value), '-', ''), ':', ''), ' ', '')) > 0)
@@ -112,5 +126,7 @@ export async function readLookup(db: Queries, { query: text, scanned }: z.output
     throw fail(400, 'Check the product barcode or ISBN, or type a few product words.');
   }
   if (await isPrivate(db, text)) throw fail(400, privateMessage);
+  const place = !code && await placeIn(db, text);
+  if (place) throw fail(400, `“${place.name}” is one of your places, and those are never sent. Use other product words.`);
   return { query };
 }

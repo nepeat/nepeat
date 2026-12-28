@@ -62,6 +62,22 @@ it('does not forward scans of unit codes, private text, malformed codes, hidden 
   expect(ask).not.toHaveBeenCalled();
 });
 
+it('looks up product words that a place is called too, but not the name of a place', async () => {
+  for (const name of ['Kitchen', 'Garage', 'Cables', 'Silver heron']) await app.add({ type: 'bin', name });
+  await app.add({ type: 'bin', name: 'Tote', split: { axis: 'across', cuts: [3] } });
+  expect((await app.send('POST', '/api/shelves', { name: 'Rack', tiers: 3 })).ok).toBe(true);
+  for (const query of ['KitchenAid mixer', 'Garage door opener', 'HDMI cables 2 m', 'Bright LED lamp', 'Level 3 charger', 'Silver lamp']) {
+    expect((await send(query)).status, query).toBe(200);
+  }
+  request.mockClear();
+  for (const query of ['garage', 'Silver Heron', 'lamp (silver heron)']) {
+    const refusal = await send(query);
+    expect(refusal.status, query).toBe(400);
+    expect(await refusal.text()).toContain('is one of your places');
+  }
+  expect(request).not.toHaveBeenCalled();
+});
+
 it('does not confuse six-character model numbers with unrelated internal IDs', async () => {
   await lookup('Hill P9Q27B');
   expect(request).toHaveBeenCalled();

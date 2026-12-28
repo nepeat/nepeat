@@ -924,10 +924,12 @@ form; check them there before saving. Cancel leaves the form as it was.
 `POST /api/lookup` takes only `query` (2–120 characters) and `scanned` (a
 boolean). The server checks GTIN-8, UPC-A, EAN-13, GTIN-14 and ISBN checksums.
 It checks saved barcodes, including equivalent zero padding and ISBN-10/13,
-and the household cache before asking catalogs. It rejects invalid scans and
-known unit identifiers. This is a safeguard, not a way to identify every
-private value in free text. No item, person, photo, attribute definitions or
-inventory catalog is sent with the search.
+and the household cache before asking catalogs. It rejects invalid scans,
+known unit identifiers and the names of places. A place called Kitchen does not
+stop "KitchenAid mixer": in a longer question only a name of several words
+counts. This is a safeguard, not a way to identify every private value in free
+text. No item, person, photo, attribute definitions or inventory catalog is sent
+with the search.
 
 On a miss, ordinary code selects the applicable readers and makes at most one
 HTTPS request to each. No redirects, no images, at most 256 KiB and a 4.5 s
