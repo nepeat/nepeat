@@ -8,8 +8,9 @@ import { fail, inTransaction, readBody, requireSameAccount } from './context.js'
 import { FIRST, inHousehold, keepHousehold, startHousehold } from './households.js';
 import { inviteAttempts } from './invite-attempts.js';
 import { codeHash, inviteKey, lookupHashes } from './invites.js';
+import { limitStrangers } from './limit-calls.js';
 import type { SignInFailure } from './metrics.js';
-import { requestAddress } from './request-address.js';
+import { requestAddress, visitor } from './request-address.js';
 import { securityEvent } from './security-events.js';
 import { COOKIE, endSession, hash, isRecent, readSession, startSession } from './sessions.js';
 import { isLoopback, type Provider, type SignInSettings } from './settings.js';
@@ -280,8 +281,20 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     return c.redirect(await begin(c, providers[0]!, '/', null, { id: invite.id, codeHash: codeHash(code) }), 303);
   });
 
+  // Each answer is a question to the sign-in service, and anybody can make one up.
+  const inTurn = limitStrangers({ atOnce: 4, inLine: 40, perMinute: 30 });
   for (const provider of providers) {
-    app.get(provider.callback.replace(/^\/auth/, ''), (c) => finish(c, provider));
+    app.get(provider.callback.replace(/^\/auth/, ''), async (c) => {
+      const answer = await inTurn(visitor(requestAddress(c, settings.trustTraefik)), () => finish(c, provider));
+      if (answer) return answer;
+      onFailure('too_many');
+      c.header('Retry-After', '60');
+      return splash.sendBack(
+        c,
+        { status: 429, reason: 'Too many sign-ins at once', detail: 'The cats need a minute.', temper: 'sleepy' },
+        { href: provider.callback + new URL(c.req.url).search, text: 'Try again' },
+      );
+    });
   }
 
   app.post('/add-login', async (c) => {

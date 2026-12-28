@@ -1077,7 +1077,9 @@ keeps the pre-invite storage keys. This is not isolation from someone who can
 inspect the browser's storage; use separate browser profiles for that.
 
 Six wrong entries stop invite checks until one hour from the first miss. This
-does not limit ordinary sign-in. Each server remembers at most 16,384 hashed
+does not limit ordinary sign-in, where each address can bring 30 answers a minute
+back from the sign-in service, and four are checked at a time for everybody together.
+The same answer can be sent again a minute later. Each server remembers at most 16,384 hashed
 addresses (IPv6 by /64), forgetting the oldest at capacity or all on restart.
 Unknown codes are reduced to nine ASCII letters or digits and grouped without
 regard to case. The admin list shows the first spelling, total and over-limit

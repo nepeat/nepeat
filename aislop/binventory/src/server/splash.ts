@@ -8,7 +8,7 @@ import type { Provider } from './settings.js';
 const CONTENT = '<!--content-->';
 
 export interface Notice {
-  status: 400 | 403 | 409 | 502;
+  status: 400 | 403 | 409 | 429 | 502;
   reason: string;
   detail: string;
   /** How the cats take it. See `Temper` in src/splash/motion.ts. */
