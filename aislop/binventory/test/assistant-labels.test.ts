@@ -9,7 +9,7 @@ import { inTransaction } from '../src/server/context.js';
 import { openDirectory } from '../src/server/directory.js';
 import { takeJob, welcome } from '../src/server/printing.js';
 import { labelAddress } from '../src/shared/label.js';
-import { drawLabel, readPicture } from '../src/shared/picture.js';
+import { drawLabel, drawZebra, readPicture } from '../src/shared/picture.js';
 import { DOTS_PER_MM, PICTURE_WIDTH } from '../src/shared/printing.js';
 import { SETTINGS, startApp, type TestApp } from './helpers.js';
 import { readJobs } from './printing.js';
@@ -143,11 +143,51 @@ it('keeps the slot map and both names beside the slot’s own QR on a 30 mm labe
   const { pixels, codes } = await read(preview.images![0]!, 30);
   expect(codes).toEqual([labelAddress(SETTINGS.publicUrl, left!.code)]);
   const dark = (x: number, y: number) => pixels.data[4 * (y * 400 + x)] === 0;
-  expect([85, 125].map((x) => dark(x, 70))).toEqual([true, false]);
-  for (const top of [104, 170]) {
-    const hasText = Array.from({ length: 58 * 184 }, (_, i) => dark(10 + i % 184, top + Math.floor(i / 184)));
-    expect(hasText).toContain(true);
+  const hasInk = (x: number, y: number, w: number, h: number) =>
+    Array.from({ length: w * h }, (_, i) => dark(x + i % w, y + Math.floor(i / w))).some(Boolean);
+  expect(hasInk(10, 42, 184, 110)).toBe(true);
+  const start = Array.from({ length: 70 }, (_, i) => i + 10).find((x) => dark(x, 200))!;
+  expect([8, 30, 46].map((dx) => dark(start + dx, 200))).toEqual([true, false, false]);
+  expect(hasInk(80, 174, 114, 54)).toBe(true);
+});
+
+it('draws every line at its natural proportions on every tape length and Zebra size', () => {
+  const canvas = createCanvas(1, 1);
+  const pen = canvas.getContext('2d');
+  const write = pen.fillText.bind(pen);
+  const drawn: { text: string; font: string }[] = [];
+  pen.fillText = (text, x, y, maxWidth) => {
+    const transform = pen.getTransform();
+    expect(transform.a).toBe(transform.d);
+    expect(maxWidth).toBeUndefined();
+    drawn.push({ text, font: pen.font });
+    write(text, x, y);
+  };
+  const site = 'https://gear.example.org';
+  const bin = { code: 'bin-example', name: 'Cloudy Otter\nLevel 1', assetTag: '' };
+  const slotMap = { split: { axis: 'across' as const, cuts: [2] }, position: 'Left', bin: 'Spare parts', name: 'Left' };
+  const consumable = { id: 'sample', code: 'itm-v3mh7d', name: 'Red repair clips and fasteners' };
+  for (const length of [30, 75, 100]) {
+    drawn.length = 0;
+    drawLabel(canvas, bin, site, length);
+    expect(drawn.some(({ text }) => text === bin.code)).toBe(true);
+    if (length === 30) {
+      expect(drawn.some(({ text }) => text === 'Level 1')).toBe(true);
+      expect(new Set(drawn.slice(1).map(({ font }) => font)).size).toBe(1);
+      drawn.length = 0;
+      drawLabel(canvas, { ...bin, name: 'Electroencephalography' }, site, length);
+      const lines = drawn.slice(1).map(({ text }) => text);
+      expect(lines.length).toBeGreaterThan(1);
+      expect(lines.slice(0, -1).every((text) => text.endsWith('-'))).toBe(true);
+      expect(lines.join('').replaceAll('-', '')).toBe('Electroencephalography');
+    }
+    drawLabel(canvas, { ...bin, slotMap }, site, length);
+    if (length === 30) continue;
+    drawLabel(canvas, { ...bin, consumable }, site, length);
+    drawLabel(canvas, { ...bin, slotMap, consumable }, site, length);
+    drawLabel(canvas, bin, site, length, new Uint8ClampedArray(100));
   }
+  for (const dpi of [203, 300] as const) drawZebra(canvas, bin, site, dpi);
 });
 
 it('reads the pole barcode and both combined codes, and binds the whole batch to the digest', async () => {
