@@ -30,12 +30,15 @@
 
     ./hardware.nix
     ./boot.nix
+    ./capy-dock.nix
     ./disko.nix
     ./nfs.nix
     ./tftp.nix
     inputs.totalblonder.nixosModules.default
     ./totalblonder-channels.nix
   ];
+
+  services.capy-dock.enable = false;
 
   services.totalblonder.package = import ../../../package/totalblonder.nix {
     inherit (inputs) totalblonder;
