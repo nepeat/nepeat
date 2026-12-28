@@ -172,6 +172,28 @@ describe('scanning with the camera', () => {
     expect((await app.running.detail(lamp.id)).attributes).toMatchObject([{ name: 'Zigbee install code', value: text }]);
   });
 
+  it('keeps what is filled in when the camera sees another kind of code, or none for pairing', async () => {
+    const zigbee = 'HUE:Z:83FED3407A939723A5C639B26916D505C3B5 M:000D6F0000000001 D:001 A:A101';
+    for (const [text, answer] of [[zigbee, 'Zigbee install code is already filled in.'], ['https://example.com/manual', 'That is not a pairing code.']] as const) {
+      const feed = join(directory, 'other.y4m');
+      writeFeed(feed, [{ picture: await draw([place({ format: 'QRCode', text })]), seconds: 1 }]);
+      browser = await launchWithFeed(feed);
+      page = await browser.newPage({ baseURL: app.address, viewport: CLOSED_PHONE });
+      await page.goto('/new?as=asset');
+      const field = (name: string) => page.getByLabel(name, { exact: true });
+      const values = { 'Zigbee install code': '83FED3407A939723A5C639B26916D505C3B5', 'Matter code': '3497-011-2332' };
+      for (const [name, value] of Object.entries(values)) {
+        await field('Add attribute').selectOption({ label: name });
+        await field(name).fill(value);
+      }
+      await page.locator('.pairing-field', { hasText: 'Matter code' }).getByRole('button', { name: 'Scan QR' }).click();
+      await page.getByRole('status').filter({ hasText: answer }).waitFor();
+      for (const [name, value] of Object.entries(values)) expect(await field(name).inputValue()).toBe(value);
+      await page.close();
+      await browser.close();
+    }
+  });
+
   it('shows a hint while the worker tries a failed QR, then clears it on a read', async () => {
     const feed = join(directory, 'damaged.y4m');
     const { picture } = await hostile('QRCode', 'wrinkled', 10);
