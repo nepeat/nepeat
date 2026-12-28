@@ -1,4 +1,5 @@
 import { backup, DatabaseSync } from 'node:sqlite';
+import { requireMember } from './households.js';
 import { randomId } from './ids.js';
 import { pendingMigrations } from './migrations.js';
 import { storable, type Database, type Queries, type SqlValue } from './storage.js';
@@ -62,6 +63,7 @@ export function openSqlite(path: string, migrations: string): SqliteDatabase {
       inTurn(async () => {
         sqlite.exec('BEGIN IMMEDIATE');
         try {
+          await requireMember(queries);
           const result = await work(queries);
           sqlite.exec('COMMIT');
           return result;

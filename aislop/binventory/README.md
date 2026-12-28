@@ -934,7 +934,8 @@ In **Account**, open **People and settings**. Owners can edit the name and
 country, set up printers, invite or remove people and make another person an
 owner. **Hand over ownership** makes you a member instead. Members can leave
 at any time; the last owner must hand over or close the household first.
-Closing requires the exact name. Everyone loses access immediately; the site
+Whatever is still being sent when somebody leaves is not saved. Closing
+requires the exact name. Everyone loses access immediately; the site
 operator can reopen it for 14 days. Unused invites and assistant access end.
 
 For people in more than one household, **More** (the sidebar on a wide screen)

@@ -215,7 +215,9 @@ async function authorize(db: Database, c: Context, url: string) {
     );
     if (!daemon) throw denied();
     const authenticate = async (tx: Queries) => {
-      if (!(await tx.first('SELECT 1 FROM print_daemons WHERE id = ? AND key_hash = ?', daemon.id, keyHash))) throw denied();
+      if (!(await tx.first(
+        'SELECT 1 FROM print_daemons d JOIN households h ON h.id = d.household_id AND h.closed_at IS NULL WHERE d.id = ? AND d.key_hash = ?', daemon.id, keyHash,
+      ))) throw denied();
     };
     return { id: daemon.id, household: daemon.household_id, authenticate };
   }

@@ -49,7 +49,7 @@ import { factoryLogin, loginRevision } from './factory-login.js';
 import { addFile, hasFile, listFiles, MAX_FILE_BYTES, readFile } from './files.js';
 import { getHint, saveHint, searchHints } from './hints.js';
 import { listHistory } from './history.js';
-import { chooseHousehold, FIRST, inHousehold, membershipsOf } from './households.js';
+import { asMember, chooseHousehold, FIRST, inHousehold, membershipsOf } from './households.js';
 import { loanRoutes } from './loan-routes.js';
 import { lendingDetails, loanCount } from './loans.js';
 import { householdRoutes, isAdmin } from './invites.js';
@@ -278,7 +278,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     }
     c.set('memberships', households);
     c.set('household', household);
-    return inHousehold(household.id, next);
+    return asMember(household.id, userId, next);
   });
 
   app.route('/oauth', consentRoutes(db, publicUrl));
