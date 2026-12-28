@@ -43,6 +43,7 @@ import { resumePrinting } from './printing/computer.js';
 import { PrintCorner } from './printing/jobs.js';
 import { watchReturns, type Connection } from './returns.js';
 import { ReturnChecksPage } from './return-checks.js';
+import { ConnectPage } from './pages/assistants.js';
 import { useUrl } from './router.js';
 import { Tabs } from './tabs.js';
 import { useKeptPlace } from './wide/kept-place.js';
@@ -163,7 +164,12 @@ function App() {
   );
 }
 
-resumePrinting();
-resumePicks();
-joinCopiedTags();
-render(<App />, document.getElementById('app')!);
+const root = document.getElementById('app')!;
+if (location.pathname === '/connect') {
+  render(<ConnectPage />, root);
+} else {
+  resumePrinting();
+  resumePicks();
+  joinCopiedTags();
+  render(<App />, root);
+}

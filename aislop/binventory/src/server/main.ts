@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { keepAssets } from './assets.js';
+import { expireAuthorizations } from './assistant-oauth.js';
 import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
 import { createMetrics } from './metrics.js';
 import { openDatabase, openFiles } from './open.js';
@@ -114,12 +115,17 @@ async function waitForDatabase(work: () => Promise<void>) {
 await waitForDatabase(prepareUsers);
 console.log(`the ${db.kind} database is ready`);
 
-async function finishFileChanges() {
+async function hourlyMaintenance() {
   try {
     await recoverFiles(db, metrics.watchFiles(files));
   } catch {
     console.error('Could not check for interrupted attachment changes. Will retry.');
   }
-  if (!stopping) setTimeout(() => void finishFileChanges(), 60 * 60 * 1000).unref();
+  try {
+    await db.transaction(expireAuthorizations);
+  } catch {
+    console.error('Could not expire assistant registrations. Will retry.');
+  }
+  if (!stopping) setTimeout(() => void hourlyMaintenance(), 60 * 60 * 1000).unref();
 }
-void finishFileChanges();
+void hourlyMaintenance();
