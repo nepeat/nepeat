@@ -9,6 +9,10 @@
   overflow-wrap: anywhere;
 }
 
+.section-head + .printer-row {
+  margin-top: 0.75rem;
+}
+
 .printer-row small,
 .fingerprint small {
   display: block;

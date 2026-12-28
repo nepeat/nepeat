@@ -77,6 +77,11 @@
   font-size: 1.05rem;
 }
 
+.loan-list .lists a > .icon:last-child {
+  width: 1rem;
+  color: var(--quiet);
+}
+
 .loan-list .lists a > span:last-of-type {
   font-family: var(--condensed);
   font-size: .95rem;

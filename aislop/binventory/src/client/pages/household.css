@@ -153,6 +153,11 @@
   font-weight: 600;
 }
 
+.household-link .icon:last-child {
+  width: 1rem;
+  color: var(--quiet);
+}
+
 .household-link small,
 .people small {
   display: block;
@@ -248,6 +253,10 @@
 
 .more-pages .household-list {
   max-width: min(16rem, 70vw);
+}
+
+.more-pages li + li > .household-list {
+  margin-top: 0.75rem;
 }
 
 .more-pages .household-list small {

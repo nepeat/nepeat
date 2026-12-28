@@ -66,6 +66,66 @@ it('is one tap from the dashboard, jumps to a section and has both themes', asyn
   expect(failed).toEqual([]);
 });
 
+/** What people noticed as crooked or in the wrong color, as numbers. */
+const MEASURE = `(() => {
+  const all = (parts, inside = document) => [...inside.querySelectorAll(parts)];
+  const block = (name) => all('.ux-block').find((each) => each.querySelector('h3').textContent === name);
+  const box = (each) => each.getBoundingClientRect();
+  const middle = (each) => box(each).top + box(each).height / 2;
+  const color = (each) => getComputedStyle(each).borderTopColor;
+  const uneven = all('.ux-block .notice').filter((each) => !each.closest('.moved') && !each.querySelector(':scope > .name-link')).filter((each) => {
+    const content = document.createRange();
+    content.selectNodeContents(each);
+    const [around, within] = [box(each), box(content)];
+    const gaps = [within.top - around.top, around.bottom - within.bottom, within.left - around.left];
+    return Math.max(...gaps) - Math.min(...gaps) > 3;
+  }).map((each) => each.textContent);
+  const dated = all('li:has(> .date-hint)', block('Find a place'))[0];
+  const other = all('li:not(:has(> .date-hint)) .row > .icon:last-child', block('Find a place'))[0];
+  const [arrow, dates] = [dated.querySelector('.row > .icon:last-child'), dated.querySelector('.date-hint')].map(box);
+  const [kind, date] = all('.lot-date .field', block('Lot')).map((field) => {
+    const input = box(field.querySelector('input, select'));
+    return [box(field.querySelector('span')).top, input.top, input.height].map(Math.round);
+  });
+  const [, zebras, add] = all('.section-head', block('Printers'))[0].children;
+  const treeDates = document.querySelector('.pane-tree .date-hint');
+  const words = document.createRange();
+  if (treeDates) words.selectNodeContents(treeDates);
+  const count = treeDates && document.createRange();
+  count?.selectNodeContents(document.querySelector('.pane-tree .branch small'));
+  const place = block('Found by a number').querySelector('.elevation');
+  return {
+    uneven,
+    corner: all('.ux-corner .corner-bad').map((each) => color(each) === color(document.querySelector('.notice-bad'))),
+    rack: Math.abs(middle(place) - middle(place.nextElementSibling)) < 4 && box(place).right <= box(place.nextElementSibling).left,
+    arrow: [arrow.width > 0, Math.abs(arrow.left - box(other).left) < 1, dates.right < arrow.left],
+    lot: kind.join() === date.join(),
+    heading: box(add).left - box(zebras).right < 24 && box(zebras).left > box(zebras.previousElementSibling).right + 8,
+    tree: !treeDates || [words.getClientRects().length, Math.round(box(words).right - box(count).right)].join() === '1,0',
+    sketch: [...new Set(all('.choice input:checked + span .rack-sketch').map((each) => getComputedStyle(each).colorScheme))],
+  };
+})()`;
+
+it('keeps its lines, gaps and colors in every size and both themes', async () => {
+  await page.goto('/admin/ux-preview');
+  for (const [width, height] of [[382, 580], [669, 867], [951, 585], [1280, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    await drawn();
+    await page.locator('.ux-corner .corner-bad').nth(1).waitFor();
+    expect({ width, ...await page.evaluate<object>(MEASURE) }).toEqual({
+      width, uneven: [], corner: [true, true], rack: true, arrow: [true, true, true], lot: true, heading: true, tree: true, sketch: ['dark'],
+    });
+  }
+  const sketch = () => page.evaluate<{ sketch: string[] }>(MEASURE).then((looks) => looks.sketch);
+  await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  await expect.poll(sketch).toEqual(['light']);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await sketch()).toEqual(['light']);
+  await page.getByRole('button', { name: 'Light', exact: true }).click();
+  await expect.poll(sketch).toEqual(['dark']);
+  expect(failed).toEqual([]);
+}, LONG);
+
 it('reaches nothing real, whatever is pressed', async () => {
   await page.goto('/admin/ux-preview');
   await drawn();

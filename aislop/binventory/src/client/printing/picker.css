@@ -108,7 +108,7 @@
 
 .printer-picker > [role="alert"] {
   flex-basis: 100%;
-  margin-top: 0.25rem;
+  margin-top: 0.75rem;
 }
 
 .job-target {
