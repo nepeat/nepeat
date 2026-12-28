@@ -18,32 +18,32 @@ const executable = '/usr/local/bin/package-reader';
 const installed = existsSync(executable);
 const fraction = z.number().min(0).max(1);
 const box = z.object({ x: fraction, y: fraction, width: fraction, height: fraction });
+const crop = z.string().max(100_000).regex(/^\/9j\/[a-zA-Z0-9+/]*={0,2}$/);
+const words = z.string().max(400);
+/** A date that the reader found, with what stands around it. The next best date is "next", and "clear" says whether it is far behind. */
+const dateLine = z.object({ date: words, next: words, clear: z.boolean(), before: words, after: words, below: words, box, crop });
+const textLine = z.object({ text: words, box });
 const scan = z.object({
   codes: z.array(z.object({ text: z.string().max(20), format: z.string().max(12), box })).max(12),
-  lines: z.array(z.object({
-    text: z.string().max(400),
-    score: z.number().min(0).max(100),
-    pack: z.string().max(80).optional(),
-    again: z.string().max(80).optional(),
-    lot: z.string().max(80).optional(),
-    second: z.string().max(80).optional(),
-    secondScore: z.number().optional(),
-    crop: z.string().max(100_000).regex(/^\/9j\/[a-zA-Z0-9+/]*={0,2}$/),
-    box,
-  })).max(12),
+  lines: z.array(z.union([dateLine, textLine])).max(12),
 });
 
-const caption = /^(best\s*(?:before|[b8]y|if used by)|use\s*by|exp(?:ires?|iration)?|bb)\s*[:.-]?\s*(.+)$/i;
 const lot = /^(?:lot|batch)(?:\s+(?:no\.?|number))?[\s:#.-]*([a-z0-9][a-z0-9./ -]{0,99})$/i;
-const named = /^([a-z]{3,9})[ ./,-]*(\d\d)[ ./,-]*(\d{4}|\d\d)$/i;
-const reversed = /^(\d\d)[ ./,-]*([a-z]{3,9})[ ./,-]*(\d{4})$/i;
-const monthOnly = /^([a-z]{3,9})([ ./,-]*)(20\d\d)$/i;
 const clean = (text: string) => text.trim().replace(/\s+/g, ' ');
-const compact = (text: string) => monthOnly.test(clean(text)) ? clean(text).replace(monthOnly, '$1 $3')
-  : clean(text).replace(named, '$1 $2 $3').replace(reversed, '$1 $2 $3');
+
 /** "JAN2027" can be the month or the 20th of January. With a space in front of the year it is the month. */
-const readings = (text: string) => monthOnly.exec(clean(text))?.[2] === ''
-  ? [compact(text), clean(text).replace(named, '$1 $2 $3')] : [compact(text)];
+function readings(date: string): string[] {
+  const text = clean(date);
+  const [, name, gap, year] = /^([a-z]{3,9})([ ./,-]*)(20\d\d)$/i.exec(text) ?? [];
+  const spaced = text.replace(/^([a-z]{3,9}) ?(\d\d) ?(\d{4}|\d\d)$/i, '$1 $2 $3').replace(/^(\d\d) ?([a-z]{3,9}) ?(\d{4}|\d\d)$/i, '$1 $2 $3');
+  return name ? [`${name} ${year}`, ...(gap ? [] : [spaced])] : [spaced];
+}
+
+const kindOf = (before: string) => /EXP/i.test(before) ? 'expires' : /USE\s*BY/i.test(before) ? 'use_by' : 'best_by';
+const isOtherDate = (before: string) => /MFG|MFD|MANUF|PROD|PACK|MADE|SELL/i.test(before);
+
+/** Some cans carry the day after packing as MMDDY, two years before the date. It can speak against a date, never give one. */
+const packedOn = (text: string) => /(?:^|\D)((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d)(?!\d)/.exec(text)?.[1];
 
 export function agreesWithStamp(date: string, pack: string | undefined) {
   if (!pack || !/^\d{5}$/.test(pack) || date.length !== 10) return true;
@@ -54,55 +54,52 @@ export function agreesWithStamp(date: string, pack: string | undefined) {
   return pack === iso.slice(5, 7) + iso.slice(8, 10) + iso[3];
 }
 
+/** What follows a date is the lot, without the time of day and the number of the line that goes with it. */
+function lotIn(text: string): string | null {
+  const value = clean(text).replace(/^[^A-Z0-9]+/i, '').replace(/ ?\b\d\d:\d\d(?::\d\d)?(?: \d\d?)?(?= |$)/, '').trim();
+  return value.length >= 2 && value.length <= 40 && !/^\d{1,2}$/.test(value) ? value : null;
+}
+
+const isNear = (date: string) => Math.abs(Number(date.slice(0, 4)) - new Date().getFullYear()) <= 10;
+
 export function parseScan(raw: unknown): PackageScan {
   const { codes, lines } = scan.parse(raw);
   const extras: Extra[] = [];
-  const stamps = lines.filter((l) => l.pack && /^\d{5}$/.test(l.pack) && l.lot && /\d/.test(l.lot) && /[a-z]/i.test(l.lot));
-  const stamp = stamps.length === 1 ? stamps[0] : undefined;
+  const addLot = (value: string, at: LabelCode['box']) =>
+    extras.push({ field: 'lotNumber', value, place: { photo: 1, box: at }, origin: 'Read here. Check every character.' });
+  const dates = lines.filter((line) => 'date' in line);
   for (const line of lines) {
-    const place = { photo: 1, box: line.box };
-    const text = clean(line.text);
-    const addLot = (value: string) => extras.push({ field: 'lotNumber', value, place, origin: 'Read here. Check every character.' });
-    const number = lot.exec(text)?.[1];
-    if (number && /\d/.test(number) && line.score >= 45) addLot(number);
-    const match = caption.exec(text);
-    const kind = /^exp/i.test(match?.[1] ?? '') ? 'expires' : /^use/i.test(match?.[1] ?? '') ? 'use_by' : 'best_by';
-    const printed = compact(match?.[2] ?? text);
-    const stamped = stamps.includes(line);
-    const namedDate = named.test(printed) || reversed.test(printed);
-    const insideStamp = lines.some((s) => {
-      if (s.again === undefined || !named.test(compact(s.text))) return false;
-      const x = line.box.x + line.box.width / 2 - s.box.x;
-      const y = line.box.y + line.box.height / 2 - s.box.y;
-      return x >= 0 && y >= 0 && x <= s.box.width && y <= s.box.height;
-    });
-    const choices = match || namedDate ? readings(match?.[2] ?? text).flatMap((each) => readPrintedDate(each, kind)).filter(({ value }) => {
-      const date = value.split(':')[1]!;
-      const year = Number(date.slice(0, 4));
-      return Math.abs(year - new Date().getFullYear()) <= 10 && agreesWithStamp(date, line.pack);
-    }) : [];
-    const repeated = line.again && compact(line.again).toUpperCase() === printed.toUpperCase();
-    if (line.score >= 40 && (line.again !== undefined ? repeated || stamped : match || !insideStamp)) {
-      for (const choice of choices) {
-        const question = choices.length > 1 ? 'Which date does it mean?' : 'Check the stamp.';
-        const origin = `${line.score < 90 || (!match && !stamped) ? 'Uncertain' : 'Read here'}: “${printed}”. ${question}`;
-        extras.push({ ...choice, place, origin, crop: `data:image/jpeg;base64,${line.crop}` });
-      }
-    }
-    if (!line.lot || !line.second) continue;
-    const candidates = [line.lot, line.second].map(clean).filter((s) => /^[A-Z0-9]{2,8} [A-Z0-9][A-Z]$/.test(s) && /\d/.test(s));
-    const verified = candidates.find((value) => lines.some((l) => !l.pack && l.text === value && l.score >= 80));
-    if (verified && stamped) addLot(verified);
-    else if (choices.length && repeated && candidates.length && (line.secondScore ?? 0) >= 50) {
-      const value = candidates.at(-1)!;
-      if (value === line.second && (stamped || candidates.length === 1 || line.lot === line.second)) addLot(value);
-    }
+    if ('date' in line) continue;
+    const number = lot.exec(clean(line.text))?.[1];
+    if (number && /\d/.test(number)) addLot(number, line.box);
   }
+  const hasLot = extras.length > 0;
+  for (const { date, next, clear, before, after, below, box: at, crop: picture } of dates) {
+    if (isOtherDate(before)) continue;
+    const pack = packedOn(after);
+    const read = (text: string) => readings(text).flatMap((printed) => readPrintedDate(printed, kindOf(before)).map((choice) => ({ printed, choice })))
+      .filter(({ choice }) => isNear(choice.value.split(':')[1]!));
+    const found = read(date);
+    if (!found.length) continue;
+    const isSure = clear && dates.length === 1 && found.every(({ choice }) => agreesWithStamp(choice.value.split(':')[1]!, pack));
+    const known = new Set(found.map(({ choice }) => choice.value));
+    const choices = isSure ? found : [...found, ...read(next).filter(({ choice }) => !known.has(choice.value))];
+    for (const { printed, choice } of choices) {
+      const question = choices.length > 1 ? 'Which date does it mean?' : 'Check the stamp.';
+      const origin = `${isSure ? 'Read here' : 'Uncertain'}: “${printed}”. ${question}`;
+      extras.push({ ...choice, place: { photo: 1, box: at }, origin, crop: `data:image/jpeg;base64,${picture}` });
+    }
+    // The round mark that many cans have behind the lot looks like a letter.
+    const number = hasLot ? null : lotIn(below.replace(/ [0O.*:-]\s*$/, '') || after);
+    if (number) addLot(number, at);
+  }
+  const packs = dates.flatMap((line) => packedOn(line.after) ?? []);
+  const only = packs.length === 1 && dates.length === 1 ? dates[0] : undefined;
   return {
     codes: codes.filter(({ text }) => isProductCode(text) || stickerUpc(text)).map((code) =>
       code.text.length === 13 && code.text.startsWith('0') ? { ...code, text: code.text.slice(1), format: 'UPCA' } : code),
     extras,
-    ...(stamp && { stamp: { pack: stamp.pack!, crop: `data:image/jpeg;base64,${stamp.crop}` } }),
+    ...(only && { stamp: { pack: packs[0]!, crop: `data:image/jpeg;base64,${only.crop}` } }),
   };
 }
 

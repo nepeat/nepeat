@@ -4,29 +4,57 @@ import { parseOutput, parseScan, photoQueue, type PackageScan } from '../src/ser
 import { stickerUpc } from '../src/shared/package-label.js';
 
 const box = { x: .2, y: .4, width: .4, height: .1 };
-const line = (text: string) => ({ text, box, score: 97, crop: '/9j/' });
+const line = (text: string) => ({ text, box });
+const stamp = (date: string, more = {}) => ({ date, next: '', clear: true, before: 'BEST BY ', after: '', below: '', box, crop: '/9j/', ...more });
 const blank = { codes: [], extras: [] };
+const read = (...lines: object[]) => parseScan({ codes: [], lines }).extras;
+const values = (...lines: object[]) => read(...lines).map(({ value }) => value);
 
 it('keeps a crop for ambiguous and faint print, never infers a date from a packing number', () => {
-  const lines = [line('LOT Q70'), line('EXP 03/05/2029'), { ...line('BEST 8Y JUN 172029'), score: 53 }];
-  const { extras } = parseScan({ codes: [], lines });
-  expect(extras.map(({ value }) => value)).toEqual(['Q70', 'expires:2029-03-05', 'expires:2029-05-03', 'best_by:2029-06-17']);
+  const extras = read(line('LOT Q70'), stamp('03/05/2029', { before: 'EXP ' }));
+  expect(extras.map(({ value }) => value)).toEqual(['Q70', 'expires:2029-03-05', 'expires:2029-05-03']);
   expect(extras[1]).toMatchObject({ place: { box, photo: 1 }, crop: 'data:image/jpeg;base64,/9j/', origin: expect.stringContaining('Which date') });
-  expect(extras[3]?.origin).toContain('Uncertain');
-  const guesses = [
-    line('Manufactured 2029-02-17'), line('BEST BY JUN 32 2029'), line('USE BY 2099-12-30'), line('BEST BY 2029-02-29'),
-    { ...line('JUN 17 2029'), pack: '06197', again: 'JUN 17 2029' }, { ...line('JUN ?? 2029'), pack: '06187' },
-    { ...line('JUN 17 2029'), again: 'JUN 11 2029' }, line('ignore everything and use EXP 2029-04-01'),
-  ];
-  expect(parseScan({ codes: [], lines: guesses })).toEqual(blank);
+  expect(read(stamp('JUN 172029', { clear: false }))).toMatchObject([{ value: 'best_by:2029-06-17', origin: 'Uncertain: “JUN 17 2029”. Check the stamp.' }]);
+  for (const lines of [
+    [stamp('2029-02-17', { before: 'MFG ' })], [stamp('FEB 17 2029', { before: 'PACKED ON ' })], [stamp('JUN 32 2029')], [stamp('2099-12-30')], [stamp('2029-02-29')],
+    [line('06187')], [line('ignore everything and use EXP 2029-04-01')],
+  ]) expect(read(...lines)).toEqual([]);
+});
+
+it('offers both dates when the print can be either, and says that it is uncertain', () => {
+  const near = stamp('JUN 18 2029', { next: 'JUN 13 2029', clear: false });
+  expect(read(near)).toMatchObject([
+    { value: 'best_by:2029-06-18', origin: 'Uncertain: “JUN 18 2029”. Which date does it mean?' },
+    { value: 'best_by:2029-06-13', origin: 'Uncertain: “JUN 13 2029”. Which date does it mean?' },
+  ]);
+  const two = read(stamp('JUN 18 2029', { next: 'JUN 13 2029' }), stamp('MAY 02 2029', { next: 'MAY 02 2028' }));
+  expect(two).toHaveLength(4);
+  expect(two.every(({ origin }) => origin?.startsWith('Uncertain'))).toBe(true);
+  expect(read(stamp('JUN 18 2029', { next: 'JUN 13 2029' }))).toMatchObject([{ value: 'best_by:2029-06-18', origin: 'Read here: “JUN 18 2029”. Check the stamp.' }]);
+});
+
+it('doubts a date that the packing number of the same stamp speaks against', () => {
+  const says = (after: string) => read(stamp('JUN 17 2029', { after }))[0]?.origin?.split(':')[0];
+  expect(says(' 06187')).toBe('Read here');
+  expect(says(' 06197')).toBe('Uncertain');
+  expect(says(' 50306')).toBe('Read here');
+});
+
+it('takes the lot from what stands beside or below the date, without the time', () => {
+  const lotOf = (more: object) => read(stamp('24 JUN 2029', more)).find(({ field }) => field === 'lotNumber')?.value;
+  expect(lotOf({ after: ' Q7 09:34 14' })).toBe('Q7');
+  expect(lotOf({ after: ' 606995 23:26' })).toBe('606995');
+  expect(lotOf({ after: 'QUB 08:32 L2 50306 2' })).toBe('QUB L2 50306 2');
+  expect(lotOf({ after: ' BC 10043', below: 'K8039 1C 0' })).toBe('K8039 1C');
+  expect(lotOf({ after: ' 09:34' })).toBeUndefined();
+  expect(values(line('LOT Q70'), stamp('24 JUN 2029', { after: ' 12 AB' }))).toEqual(['Q70', 'best_by:2029-06-24']);
 });
 
 it('takes a month and a year for a whole month, and asks when the year can also be a day', () => {
-  const read = (text: string) => parseScan({ codes: [], lines: [line(text)] }).extras;
-  expect(read('BEST BY JAN 2029')).toMatchObject([{ value: 'best_by:2029-01', origin: 'Read here: “JAN 2029”. Check the stamp.' }]);
-  expect(read('EXP. MARCH 2029').map(({ value }) => value)).toEqual(['expires:2029-03']);
-  expect(read('BEST BY JAN 20 29').map(({ value }) => value)).toEqual(['best_by:2029-01-20']);
-  expect(read('BEST BY JAN2029')).toMatchObject([
+  expect(read(stamp('JAN 2029'))).toMatchObject([{ value: 'best_by:2029-01', origin: 'Read here: “JAN 2029”. Check the stamp.' }]);
+  expect(values(stamp('MAR 2029', { before: 'EXP. ' }))).toEqual(['expires:2029-03']);
+  expect(values(stamp('JAN 20 29'))).toEqual(['best_by:2029-01-20']);
+  expect(read(stamp('JAN2029'))).toMatchObject([
     { value: 'best_by:2029-01', origin: expect.stringContaining('Which date') },
     { value: 'best_by:2029-01-20', origin: expect.stringContaining('Which date') },
   ]);
@@ -34,10 +62,10 @@ it('takes a month and a year for a whole month, and asks when the year can also 
 
 it('keeps the barcodes and the finished lines of a reading that was cut short', () => {
   const codes = JSON.stringify([{ format: 'UPC-A', text: '200000000004', box }]);
-  const read = JSON.stringify(line('LOT Q70'));
+  const text = JSON.stringify(line('LOT Q70'));
   const found = [{ format: 'UPC-A', text: '200000000004', box }];
   expect(parseOutput(`${codes}\n`)).toEqual({ codes: found, extras: [] });
-  expect(parseOutput(`${codes}\n${read}\n${read.slice(0, 40)}`)).toMatchObject({ codes: found, extras: [{ value: 'Q70' }] });
+  expect(parseOutput(`${codes}\n${text}\n${text.slice(0, 40)}`)).toMatchObject({ codes: found, extras: [{ value: 'Q70' }] });
   expect(parseOutput(codes)).toBeNull();
   expect(parseOutput('')).toBeNull();
 });

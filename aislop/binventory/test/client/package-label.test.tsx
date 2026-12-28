@@ -89,6 +89,23 @@ it('asks which date the print means, warns before replacing a value, and restore
   expect(values.get('packageDate')).toBe('use_by:2027-01');
 });
 
+it('leaves a date alone that was typed while the photo was being read', async () => {
+  const late = Promise.withResolvers<LabelReading>();
+  vi.spyOn(api, 'readLabel').mockResolvedValueOnce(empty).mockReturnValueOnce(late.promise);
+  const done = photograph();
+  await vi.waitFor(() => expect(api.readLabel).toHaveBeenCalledTimes(2));
+  values.set('packageDate', 'use_by:2029-02-01');
+  late.resolve({ ...empty, extras: readPrintedDate('2029-03-04', 'best_by') });
+  await done;
+  expect(values.get('packageDate')).toBe('use_by:2029-02-01');
+  expect(document.body.textContent).toContain('The form has “Use by Feb 1, 2029”. Yes replaces it.');
+  const button = yes('Package date Best by Mar 4, 2029');
+  await act(() => button.click());
+  expect(values.get('packageDate')).toBe('best_by:2029-03-04');
+  await act(() => button.click());
+  expect(values.get('packageDate')).toBe('use_by:2029-02-01');
+});
+
 it('offers the year first when two digits in front can be one', () => {
   const read = (printed: string) => readPrintedDate(printed, 'best_by').map(({ value }) => value.slice('best_by:'.length));
   vi.useFakeTimers({ now: new Date('2026-12-27T12:00:00Z') });

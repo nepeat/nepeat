@@ -5,54 +5,71 @@ import subprocess
 
 from PIL import Image, ImageDraw, ImageFont
 
+BLUE, RED = "#182445", "#8c1620"
 
-def can(date, lot, angle=0, dim=False):
-    width = 920
+
+def can(*stamps, dim=False):
+    """The bottom of a can. Each stamp is its lines, their color and how far it is turned."""
+    width = 1200
     metal = Image.new("RGB", (width, width))
     draw = ImageDraw.Draw(metal)
     for x in range(width):
-        light = int(191 + 28 * math.sin(x / 91) + 7 * math.sin(x * 1.8))
+        light = int(171 + 28 * math.sin(x / 91) + 7 * math.sin(x * 1.8))
         draw.line((x, 0, x, width), (light, light, light))
     for edge in [9, 15, 42, 45, 80]:
         draw.ellipse((edge, edge, width - edge, width - edge), outline="#757c81", width=4)
-    font = ImageFont.truetype("/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf", 51)
-    mask = Image.new("L", metal.size)
-    pen = ImageDraw.Draw(mask)
-    for y, line in [(400, "BEST BY " + date), (499, "LOT " + lot)]:
-        pen.text((460, y), line, font=font, fill=255, anchor="mm")
-    for y in range(340, 560, 4):
-        for x in range(48, width - 48, 4):
-            if mask.getpixel((x, y)) >= 90:
-                draw.ellipse((x-1, y-1, x+2, y+2), fill="#182445")
-    if dim:
-        metal = metal.point(lambda v: v * .42)
-    return metal.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor="#292625")
+    font = ImageFont.truetype("/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf", 78)
+    for lines, color, angle in stamps:
+        mask, dots = Image.new("L", metal.size), Image.new("L", metal.size)
+        pen, printer = ImageDraw.Draw(mask), ImageDraw.Draw(dots)
+        for row, line in enumerate(lines):
+            pen.text((600 - 24 * len(lines[0]), 520 + 92 * row), line, font=font, fill=255, anchor="lm")
+        for y in range(440, 760, 6):
+            for x in range(40, width - 40, 6):
+                if mask.getpixel((x, y)) >= 110:
+                    printer.ellipse((x - 2, y - 2, x + 2, y + 2), fill=255)
+        metal.paste(color, mask=dots.rotate(angle, resample=Image.Resampling.BICUBIC))
+    return metal.point(lambda v: v * .42) if dim else metal
 
 
 def read(image):
     data = io.BytesIO()
     image.save(data, format="JPEG", quality=85)
     codes, *lines = subprocess.check_output(["package-reader"], input=data.getvalue(), timeout=8).splitlines()
-    return {"codes": json.loads(codes), "lines": list(map(json.loads, lines))}
+    return json.loads(codes), list(map(json.loads, lines))
 
 
-def carton():
-    image = Image.new("L", (700, 330), "white")
+def dates(image):
+    return [line for line in read(image)[1] if "date" in line]
+
+
+def said(line):
+    return line["date"].replace(" ", "")
+
+
+def carton(height=250):
+    image = Image.new("L", (700, height + 80), "white")
     pen = ImageDraw.Draw(image)
     stripes = "101" + "0010011" + "0001101" * 5 + "01010" + "1110010" * 5 + "1011100" + "101"
     for i, bit in enumerate(stripes):
         if bit == "1":
-            pen.rectangle((65 + 6*i, 40, 70 + 6*i, 290), fill="black")
+            pen.rectangle((65 + 6 * i, 40, 70 + 6 * i, 40 + height), fill="black")
     return image
 
 
 if __name__ == "__main__":
     for angle, dim in [(0, False), (157, True)]:
-        result = read(can("JUN 17 2029", "Q124", angle, dim))
-        lines = [line["text"].upper().replace(" ", "") for line in result["lines"]]
-        print(lines)
-        assert any("JUN172029" in line for line in lines)
-        assert any("LOTQ124" in line for line in lines)
-    assert read(carton())["codes"][0]["text"].lstrip("0") == "200000000004"
-    assert not read(Image.new("RGB", (400, 300), "#777"))["lines"]
+        found = dates(can((["JUN 17 2029", "Q124 AK"], BLUE, angle), dim=dim))
+        print(found and {**found[0], "crop": ""})
+        assert said(found[0]) == "JUN172029" and found[0]["clear"]
+        assert found[0]["below"].strip() == "Q124 AK"
+    both = dates(can((["MAR 08 2028"], BLUE, 100), (["OCT 21 2029"], RED, 8)))
+    print([said(line) for line in both])
+    assert "OCT212029" in map(said, both)
+    month = dates(can((["BEST BY", "JAN 2029"], BLUE, 0)))
+    assert said(month[0]) == "JAN2029"
+    assert read(carton())[0][0]["text"].lstrip("0") == "200000000004"
+    aslant = carton(46).transform((700, 260), Image.Transform.AFFINE, (1, 0, 0, -.14, 1, 0), fillcolor="white")
+    assert read(aslant)[0][0]["text"].lstrip("0") == "200000000004"
+    assert not read(Image.new("RGB", (400, 300), "#777"))[1]
     assert subprocess.run(["package-reader"], input=b"not a photo", timeout=8).returncode != 0
