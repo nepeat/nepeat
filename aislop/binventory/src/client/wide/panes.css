@@ -442,7 +442,7 @@
   }
 
   .pane-tree .tree ul {
-    margin-left: 1rem;
+    margin-left: clamp(-2px, 100% - 17rem, 1rem);
   }
 
   .close {
@@ -503,6 +503,10 @@
   }
 
   /* Places. The columns are as wide in every branch, so they stand below each other at any depth. */
+
+  .lines .tree ul {
+    margin-left: clamp(-2px, 100% - 32rem, 1.35rem);
+  }
 
   .lines .tree li {
     border-top: 1px solid var(--line);
