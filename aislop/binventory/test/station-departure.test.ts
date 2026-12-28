@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { inHousehold, startHousehold } from '../src/server/households.js';
-import { SERVER, startApp, type TestApp } from './helpers.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
+import { approveEmail, recognizeLogin } from '../src/server/users.js';
+import { identityOf, MAIN, SERVER, startApp, type TestApp } from './helpers.js';
 
 let app: TestApp;
 beforeEach(async () => { app = await startApp(); });
 afterEach(async () => { await app.close(); });
 
-it.skipIf(!SERVER)('revokes a former owner’s station without deleting the household printer', async () => {
+it.skipIf(!SERVER).each(['leaves', 'is removed'] as const)(
+  'revokes a station when its owner %s without deleting the household printer', async (departure) => {
   const household = await startHousehold(app.db, 'Invented Home', 1);
   await app.db.run("INSERT INTO users (name, created_at) VALUES ('Other Owner', ?) ", Date.now());
   const second = await app.db.first<{ id: number }>("SELECT id FROM users WHERE name = 'Other Owner'");
@@ -28,7 +31,19 @@ it.skipIf(!SERVER)('revokes a former owner’s station without deleting the hous
     method: 'POST', headers: { authorization: `Bearer ${key}`, 'x-requested-with': 'XMLHttpRequest' }, body: '{}',
   });
   expect(await (await poll()).json()).toMatchObject([{ address: '192.0.2.55' }]);
-  expect((await request('/api/household', { action: 'leave' })).status).toBe(204);
+  if (departure === 'leaves') {
+    expect((await request('/api/household', { action: 'leave' })).status).toBe(204);
+  } else {
+    const email = 'other-owner@example.com';
+    await approveEmail(app.db, 'Other Owner', email, MAIN.key);
+    const login = await recognizeLogin(app.db, MAIN.key, identityOf(email));
+    const token = await createSession(app.db, login!);
+    expect((await app.open().request('/api/household/people/1', {
+      method: 'DELETE', headers: {
+        cookie: sessionCookie(token), 'x-binventory-household': String(household), 'x-requested-with': 'XMLHttpRequest',
+      },
+    })).status).toBe(204);
+  }
   expect((await poll()).status).toBe(401);
   expect(await app.db.first('SELECT key_hash, public_key FROM print_daemons WHERE id = ?', id))
     .toEqual({ key_hash: null, public_key: null });
