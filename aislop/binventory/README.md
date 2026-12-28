@@ -338,10 +338,11 @@ newer data, so that nothing moves under the pointer.
 
 ## One photo before the lid goes on
 
-On **Scan**, choose **Scan to leave a photo or note**, then scan a place. Or open
-a bin, slot, shelf, level or location and tap **Photo or note**. Photograph the
-top layer, type or dictate a few words, or do both. **Saw it empty** records
-an observation, not a count. **Save & scan next** opens the scanner again;
+Scan or open a bin, slot, shelf, level or location. Tap **Photo of contents**
+beside **Stow here**, or **Edit hint** if there is already a hint. Photograph
+the top layer, type or dictate a few words, or do both. **Saw it empty**
+records an observation, not a count. **Save & scan next** opens the scanner
+and takes you straight to the next place’s editor when you scan its label.
 **Save** just finishes this place.
 
 **Find** first lists the real things. Below them it shows hints whose words

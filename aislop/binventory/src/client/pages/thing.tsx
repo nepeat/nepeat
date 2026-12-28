@@ -68,6 +68,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const canAdjust = !loan && thing.type === 'consumable' && !isGone(thing.state);
   const contents = data.contents.filter((inside) => !inside.slot && (!isDrawn || !isShelf(inside)));
   const showContents = showInside && holds && (contents.length > 0 || (isPlace(thing) && !isDrawn && !thing.split));
+  const newHint = isPlace(thing) && data.hint === null && <PlaceHint thing={thing} hint={null} />;
 
   return (
     <main>
@@ -87,7 +88,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         {describeType(thing)}
         {!loan && thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
-      {loan ? <LoanPanel key={loan.id} detail={data} loan={loan} /> : <Sighting thing={thing} />}
+      {loan ? <LoanPanel key={loan.id} detail={data} loan={loan}>{newHint}</LoanPanel> : <Sighting thing={thing} />}
       {canAdjust && tally?.problem && tally.sent && (
         <Notice tone="warn">
           {tally.sent.by < 0 ? 'Take' : 'Stow'} {Math.abs(tally.sent.by)}: {tally.problem}{' '}
@@ -119,6 +120,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
               {isPlace(thing) ? 'Stow here' : 'Put something in it'}
             </a>
           )}
+          {newHint}
           {holds && isPlace(thing) && (
             <button type="button" onClick={() => setAdding(true)}>
               New item
@@ -171,7 +173,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         </Notice>
       )}
       {!loan && <AddedLabels on={thing.id} />}
-      {isPlace(thing) && data.hint !== undefined && <PlaceHint thing={thing} hint={data.hint} />}
+      {isPlace(thing) && data.hint && <PlaceHint thing={thing} hint={data.hint} />}
       <ThingManuals data={data} />
 
       {canAdjust && thing.lots && <LotStock thing={thing} busy={busy} />}

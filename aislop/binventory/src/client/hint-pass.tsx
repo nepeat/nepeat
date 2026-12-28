@@ -11,11 +11,6 @@ import { navigate } from './router.js';
 import { requestHintCamera } from './scanning/camera-switch.js';
 import { isPlace, Name, Notice, PendingPage, Problem, Tag, useTitle, Whereabouts } from './ui.js';
 
-export function scanForHints() {
-  requestHintCamera();
-  navigate('/scan/hints', { replace: location.pathname.startsWith('/hint/') });
-}
-
 export function HintScanner() {
   useTitle('Scan for a hint');
   return (
@@ -142,8 +137,10 @@ function Editor({ thing, hint, draft, offline }: { thing: Thing; hint: Hint | nu
       ...current, requestId: crypto.randomUUID(), status: 'pending',
       input: { ...input, base: hint?.revision ?? null, keepPhoto: Boolean(kept), note: input.note.trim() },
     });
-    if (scan) scanForHints();
-    else if (!offline) toPlace();
+    if (scan) {
+      requestHintCamera();
+      navigate('/scan/hints', { replace: true });
+    } else if (!offline) toPlace();
     else navigate('/hints', { replace: true });
   });
   const valid = Boolean(input.note.trim() || input.empty || input.remove || photo || kept);

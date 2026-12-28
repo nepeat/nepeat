@@ -1,5 +1,6 @@
 import type { Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import type { Thing } from '../src/shared/types.js';
 import { openChromium } from './browser-app.js';
 import { JPEG } from './photos.js';
 import { fakeCamera, openScanner, serveScanApp } from './scan-browser-fixture.js';
@@ -21,6 +22,7 @@ afterEach(async () => {
 });
 
 const button = (name: string) => page.getByRole('button', { name, exact: true });
+const newHint = () => page.getByRole('link', { name: 'Photo of contents', exact: true });
 const field = () => page.getByLabel('What’s in here?');
 const photo = async () => {
   await page.locator('.hint-capture input').setInputFiles({ name: 'contents.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(JPEG) });
@@ -28,11 +30,40 @@ const photo = async () => {
 };
 const enter = async () => {
   await page.goto(`/${app.bin.code}`);
-  await page.getByRole('link', { name: 'Photo or note' }).tap();
+  await newHint().tap();
   await field().waitFor();
 };
 const hint = async () => (await app.running.detail(app.bin.id)).hint;
 const saved = () => page.locator('.place-hint .hint-by').waitFor();
+
+it('keeps the first hint with the place actions above the tabs on a closed phone', async () => {
+  const { running, bin } = app;
+  const shelf = await running.send('POST', '/api/shelves', { name: 'Tool rack', tiers: 3 });
+  const [rack, level] = await shelf.json() as [Thing, Thing];
+  const { splitVersion } = await running.detail(bin.id);
+  await running.send('POST', `/api/things/${bin.id}/split`, { split: { axis: 'across', cuts: [3] }, version: splitVersion });
+  const [slot] = (await running.detail(bin.id)).contents;
+  const item = await running.add({ name: 'Drill', parent: slot!.id });
+  const check = async (place: Thing) => {
+    await page.goto(`/${place.code}`);
+    const action = page.locator('.buttons').getByRole('link', { name: 'Photo of contents' });
+    await action.waitFor();
+    await page.evaluate('document.fonts.ready');
+    const { y, height } = (await action.boundingBox())!;
+    const tabs = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y + height).toBeLessThanOrEqual(tabs.y);
+    expect(await action.getAttribute('href')).toBe(`/hint/${place.code}`);
+    expect(await page.locator('.place-hint').count()).toBe(0);
+  };
+  for (const place of [bin, slot!, app.shelf, rack, level]) await check(place);
+  const { lendVersion } = await running.detail(bin.id);
+  expect((await running.send('POST', `/api/loans/${bin.id}`, { borrower: 'Ali', version: lendVersion })).ok).toBe(true);
+  await check(bin);
+  await page.goto(`/${item.code}`);
+  await page.getByRole('heading', { name: item.name }).waitFor();
+  expect(await newHint().count()).toBe(0);
+});
 
 it('opens the camera only on request, and saves and scans again in one tap', async () => {
   await page.context().close();
@@ -40,16 +71,27 @@ it('opens the camera only on request, and saves and scans again in one tap', asy
   ({ page } = await openScanner(browser, app.address, '/scan'));
   const cameras = () => page.evaluate('window.camera.asked');
   expect(await cameras()).toBe(0);
-  await page.getByRole('button', { name: 'Scan to leave a photo or note' }).click();
+  expect(await button('Scan to leave a photo or note').count()).toBe(0);
+  await button('Open camera').click();
   await expect.poll(cameras).toBe(1);
-  await page.getByRole('textbox', { name: 'Code or name of the place' }).fill(app.bin.code);
+  await page.getByRole('textbox', { name: 'Code, name or serial' }).fill(app.bin.code);
   await page.keyboard.press('Enter');
+  await newHint().click();
   await field().fill(note);
   await expect.poll(() => page.evaluate('window.camera.live()')).toBe(0);
   expect(await cameras()).toBe(1);
   await button('Save & scan next').click();
   await expect.poll(cameras).toBe(2);
   await expect.poll(hint).toMatchObject({ note, photo: null });
+  const next = await app.running.add({ type: 'bin', name: 'Spare tools' });
+  await page.getByRole('textbox', { name: 'Code or name of the place' }).fill(next.code);
+  await page.keyboard.press('Enter');
+  await page.waitForURL(`**/hint/${next.code}`);
+  expect(await field().inputValue()).toBe('');
+  await expect.poll(() => page.evaluate('window.camera.live()')).toBe(0);
+  await button('Saw it empty').click();
+  await button('Save & scan next').click();
+  await expect.poll(cameras).toBe(3);
   await page.reload();
   await button('Open camera').waitFor();
   expect(await cameras()).toBe(0);
@@ -165,6 +207,7 @@ it('separates never looked, empty and photo only, and replaces and removes witho
   await button('Saw it empty').tap();
   await button('Save').tap();
   await page.getByText('Looked inside · It was empty').waitFor();
+  expect(await newHint().count()).toBe(0);
   await page.getByRole('link', { name: 'Edit hint' }).tap();
   await photo();
   await button('Save').tap();
@@ -185,6 +228,7 @@ it('separates never looked, empty and photo only, and replaces and removes witho
   expect(await page.getByText('Add an item', { exact: true }).count()).toBe(0);
   await page.locator('.hint-path').tap();
   await button('Remove hint').tap();
-  await page.getByText('No hint yet').waitFor();
+  await newHint().waitFor();
+  expect(await page.locator('.place-hint').count()).toBe(0);
   expect(await hint()).toBeNull();
 });

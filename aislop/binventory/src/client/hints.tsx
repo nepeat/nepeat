@@ -84,9 +84,14 @@ export function PlaceHint({ thing, hint }: { thing: Thing; hint: Hint | null }) 
   const draft = drafts.find((item) => item.thing === thing.id);
   const { busy, run, error } = useAction();
   const [adding, setAdding] = useState(false);
-  const address = `/hint/${thing.code}`;
+  const action = draft?.status === 'pending' ? <a href="/hints">Waiting to send</a> : (
+    <a class="button" href={`/hint/${thing.code}`}>
+      <Icon name="camera" />
+      {draft ? 'Resume hint' : hint ? 'Edit hint' : 'Photo of contents'}
+    </a>
+  );
+  if (!hint) return action;
   const remove = (part: 'photo' | 'note' | 'both') => run(async () => {
-    if (!hint) return;
     await putHint({
       thing: thing.id, code: thing.code, name: thing.name, requestId: crypto.randomUUID(), status: 'pending',
       input: {
@@ -98,35 +103,26 @@ export function PlaceHint({ thing, hint }: { thing: Thing; hint: Hint | null }) 
   return (
     <div class="place-hint">
       <div class="hint-head">
-        {hint ? <h2>Contents hint</h2> : <small>No hint yet</small>}
-        {draft?.status === 'pending' ? <a href="/hints">Waiting to send</a> : (
-          <a class="button" href={address}>
-            <Icon name="camera" />
-            {draft ? 'Resume hint' : hint ? 'Edit hint' : 'Photo or note'}
-          </a>
-        )}
+        <h2>Contents hint</h2>
+        {action}
       </div>
-      {hint && (
-        <>
-          <Observation hint={hint} />
-          <div class="hint-tools">
-            {hint.note && <button type="button" class="link" onClick={() => setAdding(true)}>Add an item here</button>}
-            {ready && !draft && (
+      <Observation hint={hint} />
+      <div class="hint-tools">
+        {hint.note && <button type="button" class="link" onClick={() => setAdding(true)}>Add an item here</button>}
+        {ready && !draft && (
+          <>
+            {hint.photo && hint.note && (
               <>
-                {hint.photo && hint.note && (
-                  <>
-                    <button type="button" class="link" disabled={busy} onClick={() => remove('photo')}>Remove photo</button>
-                    <button type="button" class="link" disabled={busy} onClick={() => remove('note')}>Remove note</button>
-                  </>
-                )}
-                <button type="button" class="link" disabled={busy} onClick={() => remove('both')}>Remove hint</button>
+                <button type="button" class="link" disabled={busy} onClick={() => remove('photo')}>Remove photo</button>
+                <button type="button" class="link" disabled={busy} onClick={() => remove('note')}>Remove note</button>
               </>
             )}
-          </div>
-          <Problem text={error} />
-          {adding && <AddDialog into={thing} words={hint.note} offer="asset" onAdded={() => setAdding(false)} onClose={() => setAdding(false)} />}
-        </>
-      )}
+            <button type="button" class="link" disabled={busy} onClick={() => remove('both')}>Remove hint</button>
+          </>
+        )}
+      </div>
+      <Problem text={error} />
+      {adding && <AddDialog into={thing} words={hint.note} offer="asset" onAdded={() => setAdding(false)} onClose={() => setAdding(false)} />}
     </div>
   );
 }
