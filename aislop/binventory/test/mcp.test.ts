@@ -14,7 +14,7 @@ import { labelAddress } from '../src/shared/label.js';
 import type { NewInvite } from '../src/shared/types.js';
 import { begin, callback, consent, exchange, metadata } from './assistant-login.js';
 import { openBrowser } from './browser.js';
-import { identityOf, MAIN, OTHER, SETTINGS, startApp, type TestApp } from './helpers.js';
+import { identityOf, MAIN, OTHER, proofOf, SETTINGS, startApp, type TestApp } from './helpers.js';
 import { readJobs, startPod, type Pod } from './printing.js';
 
 let app: TestApp;
@@ -102,9 +102,7 @@ it('issues once, keeps only the digest, isolates the session, and checks the iss
 it('denies revoked credentials and a removed household member, including outstanding upload URLs', async () => {
   const site = app.open({ signIn: { ...SETTINGS, publicUrl: pod.address } });
   const invite = await (await app.send('POST', '/api/household/invites')).json() as NewInvite;
-  const login = await app.db.transaction((tx) => loginFor(tx, MAIN.key, identityOf('helper@example.com'), {
-    id: invite.id, codeHash: hash(invite.code.toLowerCase()),
-  }));
+  const login = await app.db.transaction((tx) => loginFor(tx, MAIN.key, identityOf('helper@example.com'), proofOf(invite)));
   if (typeof login !== 'number') throw new Error('Expected a member login');
   const cookie = sessionCookie(await createSession(app.db, login));
   const member = (method: string, path: string, body?: unknown) => site.request(path, {

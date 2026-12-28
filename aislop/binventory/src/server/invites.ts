@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomInt } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomInt } from 'node:crypto';
 import { Hono } from 'hono';
 import { householdChange, type HouseholdChange } from '../shared/households.js';
 import { ID_CHARACTERS } from '../shared/codes.js';
@@ -15,6 +15,16 @@ const PAGE_SIZE = 25;
 
 export const codeHash = (code: string) => hash(code.toLowerCase());
 
+const keyedHash = (key: Buffer, hash: string) => `v1:${createHmac('sha256', key).update(hash).digest('hex')}`;
+
+/** What an invite can be stored under: the hash of its code with the key, or without it. */
+export const lookupHashes = (key: Buffer, hash: string) => [keyedHash(key, hash), hash] as const;
+
+export interface InviteProof {
+  id: number;
+  hashes: readonly [string, string];
+}
+
 export interface Invite {
   id: number;
   inviter: string;
@@ -26,12 +36,12 @@ export interface Invite {
   created_by: number;
 }
 
-export const findInvite = (db: Queries, hash: string) =>
+export const findInvite = (db: Queries, hashes: InviteProof['hashes']) =>
   db.first<Invite>(
     `SELECT i.id, u.name AS inviter, COALESCE(h.name, '') AS household, i.expires_at, i.canceled_at, i.accepted_by, i.household_id, i.created_by
      FROM invites i JOIN users u ON u.id = i.created_by LEFT JOIN households h ON h.id = i.household_id
-     WHERE i.code_hash = ? AND h.closed_at IS NULL`,
-    hash,
+     WHERE i.code_hash IN (?, ?) AND h.closed_at IS NULL`,
+    ...hashes,
   );
 
 export function problemWith(invite: Invite | undefined) {
@@ -45,7 +55,7 @@ export function problemWith(invite: Invite | undefined) {
 export const isAdmin = async (db: Queries, userId: number) =>
   Boolean(await db.first("SELECT 1 FROM members m JOIN households h ON h.id = m.household_id WHERE h.id = ? AND h.closed_at IS NULL AND m.user_id = ? AND m.role = 'owner'", requireHousehold(), userId));
 
-export const inviteKey = (secret: string, scope: 'household' | 'start') =>
+export const inviteKey = (secret: string, scope: 'household' | 'start' | 'lookup') =>
   Buffer.from(hkdfSync('sha256', secret, '', `binventory:${scope}-invites:v1`, 32));
 
 function seal(code: string, key: Buffer, home: number | null) {

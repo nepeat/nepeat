@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { codeHash } from '../src/server/invites.js';
 import type { ScriptOutcome } from '../src/server/script-runner.js';
 import { tryScript } from '../src/server/scripts.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { loginFor } from '../src/server/users.js';
 import { MAX_SCRIPTS } from '../src/shared/scripts.js';
 import type { NewInvite } from '../src/shared/types.js';
-import { identityOf, MAIN, startApp, type TestApp } from './helpers.js';
+import { identityOf, MAIN, proofOf, startApp, type TestApp } from './helpers.js';
 
 const source = 'return null';
 const TRIALS = 4;
@@ -51,7 +50,7 @@ it('keeps a short line for people trying scripts and frees their places afterwar
   for (let index = 0; index < TRIALS; index++) {
     const { id, code } = (await (await app.send('POST', '/api/household/invites')).json()) as NewInvite;
     const identity = identityOf(`reader${index}@example.com`);
-    const login = await app.db.transaction((tx) => loginFor(tx, MAIN.key, identity, { id, codeHash: codeHash(code) }));
+    const login = await app.db.transaction((tx) => loginFor(tx, MAIN.key, identity, proofOf({ id, code })));
     if (typeof login !== 'number') throw new Error('Could not add a reader');
     run.mockReturnValueOnce(finish.promise);
     pending.push(trial(login));

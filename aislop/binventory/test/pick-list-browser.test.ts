@@ -1,12 +1,11 @@
 import type { BrowserContext, Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it, vi } from 'vitest';
-import { codeHash } from '../src/server/invites.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { loginFor } from '../src/server/users.js';
 import type { PickList } from '../src/shared/picks.js';
 import type { NewInvite, Thing } from '../src/shared/types.js';
 import { openChromium } from './browser-app.js';
-import { identityOf, MAIN, startApp, type TestApp } from './helpers.js';
+import { identityOf, MAIN, proofOf, startApp, type TestApp } from './helpers.js';
 import { startPod, type Pod } from './printing.js';
 
 const viewport = { width: 382, height: 580 };
@@ -46,7 +45,7 @@ async function makeList() {
 
 it('shares ticks, who and when, and undo between two household members without reloading', async () => {
   const invite = await (await app.send('POST', '/api/household/invites')).json() as NewInvite;
-  const login = await loginFor(app.db, MAIN.key, identityOf('jo@example.com'), { id: invite.id, codeHash: codeHash(invite.code) });
+  const login = await loginFor(app.db, MAIN.key, identityOf('jo@example.com'), proofOf(invite));
   const one = await phone();
   const two = await phone(Number(login));
   await one.goto('/?q=Display');
