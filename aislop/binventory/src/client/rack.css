@@ -102,13 +102,12 @@
 }
 
 .rack-wire > .rack-level::before {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 9' preserveAspectRatio='none'%3E%3Cpath d='M0 9L5.2 0h89.6L100 9z' fill='%2376848a' fill-opacity='.22'/%3E%3Cg fill='none' stroke='%2376848a'%3E%3Cpath vector-effect='non-scaling-stroke' d='M3.3 9L8.2 0M6.7 9L11.2 0M10 9L14.2 0M13.3 9L17.1 0M16.7 9L20.1 0M20 9L23.1 0M23.3 9L26.1 0M26.7 9L29.1 0M30 9L32.1 0M33.3 9L35.1 0M36.7 9L38.1 0M40 9L41 0M43.3 9L44 0M46.7 9L47 0M50 9L50 0M53.3 9L53 0M56.7 9L56 0M60 9L59 0M63.3 9L61.9 0M66.7 9L64.9 0M70 9L67.9 0M73.3 9L70.9 0M76.7 9L73.9 0M80 9L76.9 0M83.3 9L79.9 0M86.7 9L82.9 0M90 9L85.8 0M93.3 9L88.8 0M96.7 9L91.8 0'/%3E%3Cpath vector-effect='non-scaling-stroke' stroke-width='2.4' d='M0 9L5.2 .6h89.6L100 9M2.6 4.8h94.8'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 100% 100%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 9' preserveAspectRatio='none'%3E%3Cpath d='M0 9L5.2 0h89.6L100 9z' fill='%2376848a' fill-opacity='.22'/%3E%3Cpath d='M.2 9L5.4 0M.5 9L5.7 0M99.8 9L94.6 0M99.5 9L94.3 0M3.6 9L8.4 0M7.1 9L11.6 0M10.7 9L14.8 0M14.3 9L18 0M17.9 9L21.2 0M21.4 9L24.4 0M25 9L27.6 0M28.6 9L30.8 0M32.1 9L34 0M35.7 9L37.2 0M39.3 9L40.4 0M42.9 9L43.6 0M46.4 9L46.8 0M50 9L50 0M53.6 9L53.2 0M57.1 9L56.4 0M60.7 9L59.6 0M64.3 9L62.8 0M67.9 9L66 0M71.4 9L69.2 0M75 9L72.4 0M78.6 9L75.6 0M82.1 9L78.8 0M85.7 9L82 0M89.3 9L85.2 0M92.9 9L88.4 0M96.4 9L91.6 0' stroke='%2376848a' stroke-width='.3'/%3E%3Cpath d='M5.2 0h89.6v1.3H4.5zM2.8 4.3h94.4l.7 1.2H2.1z' fill='%2376848a'/%3E%3C/svg%3E") 0 0 / 100% 100%;
 }
 
 .rack-wire > .rack-level::after {
   background-image:
-    linear-gradient(transparent 85%, #00000059 0),
-    linear-gradient(transparent 85%, #00000059 0),
+    conic-gradient(at 0.6em 85%, transparent 50%, #00000059 0 75%, transparent 0),
     linear-gradient(
       90deg,
       light-dark(#8a979b, #a9b6ba),
@@ -121,19 +120,9 @@
     ),
     linear-gradient(light-dark(#5e6b6f, #dce4e5) 0 0.15em, transparent 0 0.75em, light-dark(#5e6b6f, #dce4e5) 0),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 9' preserveAspectRatio='none'%3E%3Cpath d='M0 8.5l7-8 7 8' fill='none' stroke='%2376848a' stroke-width='1.2'/%3E%3C/svg%3E");
-  background-position:
-    0 100%,
-    100% 100%,
-    0 100%,
-    50% 100%,
-    50% 100%;
-  background-repeat: no-repeat round, no-repeat round, no-repeat, no-repeat, repeat-x;
-  background-size:
-    0.6em 1.15em,
-    0.6em 1.15em,
-    100% 100%,
-    calc(100% - 0.6em) 0.9em,
-    1.4em 0.9em;
+  background-position: 0 0, 0 0, 50% 100%, 50% 100%;
+  background-repeat: repeat round, no-repeat, no-repeat, repeat-x;
+  background-size: calc(100% - 0.6em) 1.15em, 100% 100%, calc(100% - 0.6em) 0.9em, 1.4em 0.9em;
 }
 
 /* Only the ends of the posts stand out above the highest deck. */
@@ -373,11 +362,11 @@
 }
 
 :is(.rack-small, .rack-sketch).rack-wire > .rack-level::after {
-  background-size: 0 0, 0 0, 100% 100%, calc(100% - 0.6em) 0.9em, 0 0;
+  background-size: 0 0, 100% 100%, calc(100% - 0.6em) 0.9em, 0 0;
 }
 
 .rack-sketch.rack-wire > .rack-level::after {
-  background-size: 0 0, 0 0, 100% 100%, calc(100% - 0.6em) 0.9em, 1.4em 0.9em;
+  background-size: 0 0, 100% 100%, calc(100% - 0.6em) 0.9em, 1.4em 0.9em;
 }
 
 :is(.rack-small, .rack-sketch).rack-wire > .rack-level::before {
