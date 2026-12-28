@@ -189,6 +189,19 @@ it.each(['one-off', 'edit'])('does not save without a photo that is still being 
 
 const HP_LABEL: typeof BOX = [['5CG0000ABC,1A2B3UC#ABA,HP EliteBook 640 G9', 0, 0, 'DataMatrix']];
 
+it('does not attach a hidden asset photo when adding a bin instead', async () => {
+  await open('/new?as=asset');
+  await field('Name').fill('Parts drawer');
+  await takePhoto(HP_LABEL);
+  await answer('Yes', 'Name EliteBook 640 G9').waitFor();
+  expect(await field('Keep this photo').isChecked()).toBe(true);
+  await page.getByRole('radio', { name: 'Bin', exact: true }).click();
+  expect(await field('Keep this photo').count()).toBe(0);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.waitForURL(/\/bin-/);
+  expect((await running.detail((await running.newest()).code)).files).toEqual([]);
+});
+
 it('asks about all four values in an HP Data Matrix without sending the photo to Claude', async () => {
   await open('/new?as=asset');
   await takePhoto(HP_LABEL);

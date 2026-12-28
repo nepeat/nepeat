@@ -39,7 +39,7 @@ import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { RackSketch } from '../rack.js';
 import { navigate } from '../router.js';
 import { SCANNER_GAP } from '../wide/keys.js';
-import { Choice, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
+import { Choice, DateInput, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
 
 export interface Draft {
@@ -506,7 +506,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
   const disabled = busy || label.isReading || (item && extra.defining) || print.unavailable;
   const typedAt = useRef(-Infinity);
 
-  const input = (key: 'quantity' | 'barcode' | 'assetTag' | 'purchaseDate' | 'price' | 'seller' | 'elevation', attributes: Record<string, unknown> = {}) => (
+  const input = (key: 'quantity' | 'barcode' | 'assetTag' | 'price' | 'seller' | 'elevation', attributes: Record<string, unknown> = {}) => (
     <input
       type="text"
       autocomplete="off"
@@ -535,7 +535,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
 
   return (
     <form
-      class="form"
+      class="form thing-form"
       onKeyDown={(event) => {
         // A scanner presses Enter after the serial number, before anyone has said what this is, or whether it is the last one.
         const isInField = event.target instanceof HTMLInputElement && event.target.type !== 'file';
@@ -547,13 +547,15 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
       onSubmit={(event) => {
         event.preventDefault();
         if ((item && extra.defining) || print.unavailable) return;
-        const patch = {
-          ...toPatch(draft, portable, saved),
-          ...(type === 'asset' && login.patch),
-          ...(item && extra.patch.length > 0 && { attributes: extra.patch }),
-        };
         const repeat = event.submitter?.getAttribute('value') === 'next';
-        void run(() => onSave(patch, label.photos, label.confirmed, repeat, print.print));
+        void run(async () => {
+          const patch = {
+            ...toPatch(draft, portable, saved),
+            ...(type === 'asset' && login.patch),
+            ...(item && extra.patch.length > 0 && { attributes: extra.patch }),
+          };
+          await onSave(patch, label.photos, label.confirmed, repeat, print.print);
+        });
       }}
     >
       {offers.length > 1 && (
@@ -565,6 +567,7 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
         />
       )}
       {isNew && mobility}
+      {!item && label.photos.some((photo) => photo.keep) && <Notice tone="warn">Saving a place leaves out the item photos.</Notice>}
       {type === 'asset' && saved?.lots && <Notice tone="warn">Saving as an asset removes the quantity, lot numbers and dates.</Notice>}
       {draft.offer === 'consumable' && (
         <div class="ticks">
@@ -656,7 +659,9 @@ function ThingForm({ saved, hasFactoryLogin, attributes = [], initial, offers, p
           <>
             {oneOff && tag}
             <div class="pair">
-              <Field label="Bought on">{input('purchaseDate', { type: 'date' })}</Field>
+              <Field label="Bought on">
+                <DateInput value={draft.purchaseDate} onChange={(purchaseDate) => setDraft({ ...draft, purchaseDate })} />
+              </Field>
               <div class="money">
                 <Field label="Price">{input('price', { inputMode: 'decimal', placeholder: '0.00' })}</Field>
                 <CurrencySelect value={draft.currency} onChange={(currency) => setDraft({ ...draft, currency })} />
@@ -831,8 +836,10 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
           checked.current = numbers;
           const created = await api.create({ ...patch, parent: into }, requestId);
           print?.([created]);
-          rememberLabel(created.id, label);
-          await keepPhotos(created.id, photos);
+          if (!isPlace(created)) {
+            rememberLabel(created.id, label);
+            await keepPhotos(created.id, photos);
+          }
           if (created.oneOffKind || (repeat && created.product)) {
             if (values) {
               for (const photo of photos) URL.revokeObjectURL(photo.preview);
