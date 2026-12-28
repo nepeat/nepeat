@@ -89,6 +89,12 @@ it('scans a new IP, remembers the Zebra, moves its job to tape and prints a stic
   await dialog.waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: 'Manage printers' }).click();
   await page.locator('.printer-row', { hasText: 'Mobile cart' }).getByText('Print sticker').click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const stretched = () => page.locator('dialog .label-preview').evaluate((each) => {
+    const { width, height, clientWidth, clientHeight } = each as unknown as Record<'width' | 'height' | 'clientWidth' | 'clientHeight', number>;
+    return Math.abs((clientWidth * height) / (clientHeight * width) - 1);
+  });
+  await expect.poll(stretched).toBeLessThan(0.03);
   await button('Send sticker').click();
   await expect.poll(async () => (await overview()).jobs[0]).toMatchObject({ stickerId: 2, printerId: 1, state: 'waiting' });
   expect(await app.db.first('SELECT count(*) AS total FROM things')).toEqual({ total: 1 });
