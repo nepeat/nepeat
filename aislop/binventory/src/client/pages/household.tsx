@@ -5,7 +5,8 @@ import type { Household, HouseholdInvite, NewInvite } from '../../shared/types.j
 import { accountId, householdId, setMultipleHomes } from '../account-storage.js';
 import { api, leaveAfter } from '../api.js';
 import { ask, Dialog } from '../dialog.js';
-import { RELOADING, useAction, useLive } from '../hooks.js';
+import { openHousehold } from '../app-controls.js';
+import { useAction, useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { isPlainClick } from '../router.js';
 import { Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
@@ -105,11 +106,7 @@ export function HouseholdList() {
               if (here || !isPlainClick(event)) return;
               event.preventDefault();
               event.stopPropagation();
-              void run(async () => {
-                await api.switchHousehold(id);
-                dispatchEvent(new Event(RELOADING));
-                location.assign(href);
-              });
+              void run(() => openHousehold(href, name, () => api.switchHousehold(id)));
             }}>
             <Icon name={here ? 'check' : 'home'} />
             <bdi>{name}</bdi>

@@ -59,7 +59,7 @@ import type {
   Thing,
   ThingDetail,
 } from '../shared/types.js';
-import { sending } from './reload.js';
+import { keepDrafts, sending } from './reload.js';
 
 export const SAVED = 'binventory:saved';
 
@@ -139,7 +139,9 @@ async function request<T>(method: string, path: string, body?: BodyInit, content
   } catch {
     throw new NoConnection(requestId ? 'No connection. Try this save again to check whether it went through.' : 'No connection.');
   }
-  if (response.headers.get('x-binventory-access') === 'ended') {
+  const isEnded = response.headers.get('x-binventory-access') === 'ended';
+  if ((isEnded || response.status === 401) && !isLeaving) keepDrafts();
+  if (isEnded) {
     location.replace(isLeaving ? '/' : response.status === 403 ? `/?ended=1&household=${householdId}` : '/?ended=1');
     return new Promise<never>(() => undefined);
   }

@@ -252,7 +252,7 @@ export function ThingPicker({
     });
   const lookUp = (code: string, scanned: boolean, raw = code) =>
     run(async () => {
-      if (canTake && openLabel(raw)) return;
+      if (canTake && await unlessCleared(openLabel(raw)) !== false) return;
       setAlreadyThere(undefined);
       const pairing = looksLikePairing(code);
       const things = await unlessCleared(pairing ? api.scan(code) : api.search(code, scanned));
@@ -275,7 +275,7 @@ export function ThingPicker({
         if (isDone) clear();
         return onPick(thing, 'code');
       }
-      if (scanned && things.length === 0 && onUnknownScan) {
+      if (scanned && things.length === 0 && onUnknownScan && completeCode(raw, location.host) === null) {
         if (isDone) clear();
         return onUnknownScan(code);
       }

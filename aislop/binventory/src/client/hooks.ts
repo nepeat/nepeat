@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { NotFound, SAVED } from './api.js';
-import { forAccount } from './account-storage.js';
+import { forAccount, withoutHousehold } from './account-storage.js';
+import { keepDrafts, RELOADING } from './reload.js';
 import { RETURNED } from './returns.js';
 import { currentVisit } from './router.js';
 import { holdPlaces } from './wide/kept-place.js';
@@ -114,12 +115,9 @@ export function useRepeatedSave(name: string) {
   };
 }
 
-/** Told before the app loads itself again. */
-export const RELOADING = 'binventory:reloading';
-
 /** Reloads the page and keeps what is typed in it. */
 export function reloadPage() {
-  dispatchEvent(new Event(RELOADING));
+  keepDrafts();
   location.reload();
 }
 
@@ -132,7 +130,8 @@ export const fillIn = <T>(initial: T, kept: T): T =>
  * was kept, which may be from an older version of the app.
  */
 export function useDraft<T>(name: string, initial: T, read = (kept: T) => fillIn(initial, kept)) {
-  const key = forAccount(`draft:${location.pathname}${location.search}:${name}`);
+  const { pathname, search } = withoutHousehold(location.href);
+  const key = forAccount(`draft:${pathname}${search}:${name}`);
   const [value, setValue] = useState<T>(() => {
     const kept = sessionStorage.getItem(key);
     sessionStorage.removeItem(key);

@@ -116,6 +116,12 @@ it('does not send a pairing label, its photo or a confirmed code to Claude', asy
   expect(claude.requests).toHaveLength(0);
 });
 
+it('reads labels whose serial numbers are as long as a pairing code', async () => {
+  for (const serial of ['35921478613', '010081234567890117251231101234567890']) {
+    expect((await read([serial])).problems).toEqual([]);
+  }
+});
+
 describe('without settings', () => {
   it('is off, and everything else works', async () => {
     expect(await running.get('/api/labels')).toEqual({ host: null });
