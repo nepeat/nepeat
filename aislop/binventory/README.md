@@ -862,8 +862,9 @@ appear in History.
 Enter this site's HTTPS address with `/mcp` at the end in a personal Streamable
 HTTP MCP client. In Capy use **Settings → MCP & plugins → MCP server → Only you**,
 **Sign in** and **Connect**. In Claude use **Connectors → Add → Add custom
-connector** and automatic registration. Sign in to binventory, check the return
-address and choose a name for history. Choose **Look only** or **Look and
+connector** and automatic registration. Sign in to binventory, check the destination
+host and full return address; the assistant supplies its own name, which binventory
+does not verify. Choose a name for history, then **Look only** or **Look and
 change**, then **Allow**.
 
 Each connection acts as you. **Account → Connected assistants** shows access
