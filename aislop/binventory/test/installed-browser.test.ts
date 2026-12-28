@@ -98,6 +98,15 @@ it('limits page zoom only in the installed app and keeps text fields legible', a
   expect(await page.evaluate('getComputedStyle(document.documentElement).touchAction')).toBe('auto');
 });
 
+it('keeps the signed-out installed page at its normal size too', async () => {
+  await app.running.db.run('DELETE FROM sessions');
+  await page.goto('/');
+  await button('Login with Main').waitFor();
+  expect(await page.locator('meta[name="viewport"]').getAttribute('content'))
+    .toContain('maximum-scale=1, user-scalable=no');
+  expect(await page.evaluate('getComputedStyle(document.documentElement).touchAction')).toBe('pan-x pan-y');
+});
+
 it('reads the label on Emma’s bin from both finished icons, even with a home screen mask', async () => {
   const path = createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm');
   const wasmBinary = new Uint8Array(readFileSync(path)).buffer;
