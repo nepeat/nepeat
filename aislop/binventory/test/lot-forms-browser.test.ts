@@ -71,6 +71,29 @@ it('adds food with different printed dates and keeps all the lots through a chan
   await page.getByRole('dialog').waitFor({ state: 'detached' });
 });
 
+it('keeps a remembered day with its own lot when an earlier lot is removed', async () => {
+  const item = await app.running.add({
+    type: 'consumable', name: 'Lemon jam', food: true,
+    lots: [
+      { number: 'LE-1', date: '2028-05-14', kind: 'use_by', quantity: 8 },
+      { number: 'LE-2', date: '2028-05-22', kind: 'use_by', quantity: 3 },
+      { number: 'LE-3', date: '2028-05', kind: 'use_by', quantity: 7 },
+    ],
+  });
+  await page.goto(`/${item.code}/edit`);
+  await field('Month only').check();
+  await field('Month only', 2).check();
+  await button('Remove lot 1').click();
+  await field('Month only').uncheck();
+  await field('Month only', 2).uncheck();
+  await submit('Save');
+  await page.waitForURL(`**/${item.code}`);
+  expect((await app.running.thing(item.id)).lots).toEqual([
+    { number: 'LE-2', date: '2028-05-22', kind: 'use_by', quantity: 3 },
+    { number: 'LE-3', date: '', kind: 'use_by', quantity: 7 },
+  ]);
+});
+
 it('combines matching lots on request, keeping the total and leaving similar printed dates apart', async () => {
   const item = await app.running.add({
     type: 'consumable', name: 'Tea', food: true,

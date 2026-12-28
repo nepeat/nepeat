@@ -110,6 +110,15 @@ interface LotsProps {
 }
 
 export function LotEditor({ lots, food, onChange }: LotsProps) {
+  const [rows, setRows] = useState(() => lots.map(() => crypto.randomUUID()));
+  const add = () => {
+    setRows([...rows, crypto.randomUUID()]);
+    onChange([...lots, newLot(food)]);
+  };
+  const remove = (index: number, next = lots) => {
+    setRows(rows.filter((_, i) => i !== index));
+    onChange(next.filter((_, i) => i !== index));
+  };
   const first = new Map<string, number>();
   return (
     <div class="lot-editor">
@@ -119,10 +128,10 @@ export function LotEditor({ lots, food, onChange }: LotsProps) {
         const same = first.get(key);
         if (same === undefined) first.set(key, index);
         return (
-          <fieldset key={index}>
+          <fieldset key={rows[index]}>
             <legend>Lot {index + 1}</legend>
             {lots.length > 1 && (
-              <button type="button" class="link" aria-label={`Remove lot ${index + 1}`} onClick={() => onChange(lots.filter((_, i) => i !== index))}>
+              <button type="button" class="link" aria-label={`Remove lot ${index + 1}`} onClick={() => remove(index)}>
                 Remove
               </button>
             )}
@@ -133,8 +142,7 @@ export function LotEditor({ lots, food, onChange }: LotsProps) {
             {same !== undefined && (
               <button type="button" class="wide" onClick={(event) => {
                 if (!event.currentTarget.form?.reportValidity()) return;
-                onChange(lots.map((each, i) => i === same ? { ...each, quantity: each.quantity + lot.quantity } : each)
-                  .filter((_, i) => i !== index));
+                remove(index, lots.map((each, i) => i === same ? { ...each, quantity: each.quantity + lot.quantity } : each));
               }}>
                 Combine lots {same + 1} and {index + 1} · {lots[same]!.quantity + lot.quantity} total
               </button>
@@ -144,7 +152,7 @@ export function LotEditor({ lots, food, onChange }: LotsProps) {
       })}
       <div class="lot-total">
         <strong aria-live="polite">Total: {totalOf(lots)}</strong>
-        <button type="button" disabled={lots.length >= 200} onClick={() => onChange([...lots, newLot(food)])}>Add lot</button>
+        <button type="button" disabled={lots.length >= 200} onClick={add}>Add lot</button>
       </div>
     </div>
   );
