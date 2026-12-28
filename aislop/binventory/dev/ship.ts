@@ -23,7 +23,7 @@ time (threads on one computer queue, others are seen by their open pull request)
 newest tested image of master, so it can carry the changes of others that wait. A change that is
 not in the image, such as a test, is merged and not rolled out. A new migration
 goes live alone, before the code that uses it, after a verified off-site base and WAL restore point.
-An image that does not become healthy is taken back, unless it has already changed the database.
+An unhealthy image is taken back unless it changed the database or that crosses dev/rollback-floor.
 
 Exit codes: 0 done, 1 stopped before rollout, 2 live, but look at the output,
 3 not healthy and taken back, 4 not healthy, and a person has to decide.
@@ -378,12 +378,25 @@ export function createShip(tools: Tools, options: Options = {}) {
     }, 5);
   }
 
+  async function checkRollback(target: string, live: string) {
+    const tip = await master();
+    const floor = await git('show', `${tip}:${APP}/dev/rollback-floor`).catch(() => '');
+    if (!/^[0-9a-f]{40}$/.test(floor)) throw new Stop('Cannot verify dev/rollback-floor on master. No rollback.');
+    if (!(await holds(target, floor)))
+      throw new Stop(`Cannot go back to sha-${short(target)}. The oldest allowed image is sha-${short(floor)}. Choose that version or a later one that includes it.`);
+    if (!(await holds(live, target))) throw new Stop(`sha-${short(target)} is not an earlier version of sha-${short(live)}.`);
+    if (tagIn(await pinOn(tip)) !== `sha-${short(live)}`) throw new Stop('The pinned image changed. Check what is live before going back.');
+  }
+
   /** Puts one image on sea1 through a pull request, and checks it. */
-  async function deploy(target: string, live: string, back = false) {
+  async function deploy(target: string, live: string, back?: 'manual' | 'automatic') {
     const tag = `sha-${short(target)}`;
+    if (back) await checkRollback(target, live);
+    const [had, has] = await Promise.all([migrationsAt(live), migrationsAt(target)]);
+    const lost = had.filter((name) => !has.includes(name));
+    if (back === 'manual' && lost.length) throw new Stop(`${tag} does not know ${lost.join(', ')} and would not start. See "Roll back" in argocd/sea1/binventory/README.md.`);
     const before = await counts();
     const digest = await until(2, `${tag} in the registry`, () => tools.digest(tag), 3);
-    const [had, has] = await Promise.all([migrationsAt(live), migrationsAt(target)]);
     const fresh = has.filter((name) => !had.includes(name));
     if (options.dryRun) {
       say(`would pin ${tag}@${digest.slice(0, 19)}…${fresh.length ? `, with ${fresh.join(', ')} after a verified restore point` : ''}`);
@@ -393,14 +406,14 @@ export function createShip(tools: Tools, options: Options = {}) {
 
     const base = await master();
     const text = await pinOn(base);
-    if (!back && tagIn(text) !== `sha-${short(live)}`) throw new Stop(`Somebody pinned ${tagIn(text)} meanwhile. Run it again.`);
+    if (tagIn(text) !== `sha-${short(live)}`) throw new Stop(`Somebody pinned ${tagIn(text)} meanwhile. Run it again.`);
     const carried = (await git('log', '--format=%s', `${live}..${target}`, '--', APP)).split('\n').filter(Boolean);
     const title = back ? `binventory: go back to ${tag} on sea1` : `binventory: roll out ${tag} on sea1`;
     const body = [
-      back ? `The image of ${short(live)} did not become healthy, so this pins the one before it.` : `Pins the tested image of ${target}. Since sha-${short(live)}:`,
+      back ? `Returns to ${tag} from sha-${short(live)}.` : `Pins the tested image of ${target}. Since sha-${short(live)}:`,
       ...(back ? [] : ['', ...carried.map((line) => `- ${line}`)]),
       '',
-      fresh.length ? `New migrations: ${fresh.join(', ')}. Verified an off-site base and WAL through a pre-migration restore point. An image older than ${tag} no longer starts on the database.` : `No new migration. To go back, pin sha-${short(live)} again.`,
+      fresh.length ? `New migrations: ${fresh.join(', ')}. Verified an off-site base and WAL through a pre-migration restore point. An image older than ${tag} no longer starts on the database.` : 'No new migration. Use dev/ship.ts rollback to check and pin an earlier version.',
       '',
       'Opened by dev/ship.ts, which checks the nodes, Ceph, ArgoCD, the site, the log and the counts.',
     ].join('\n');
@@ -417,6 +430,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     // Going back has to work while the cluster is not well.
     const wrong = back ? [] : await problems();
     if (wrong.length) await giveUp(`Not now: ${wrong.join('; ')}.`);
+    if (back) await checkRollback(target, live).catch((error: Error) => giveUp(error.message));
     if (through) await stream(through).catch(() => giveUp('The WAL stream is no longer healthy.'));
     await run('gh', ['pr', 'merge', number, '-R', REPO, '--rebase', '--match-head-commit', head]).catch((error: Error) => giveUp(error.message.trim()));
     await k('-n', 'argocd', 'annotate', 'application', 'nepeat-binventory', 'argocd.argoproj.io/refresh=normal', '--overwrite').catch(() => '');
@@ -447,7 +461,9 @@ export function createShip(tools: Tools, options: Options = {}) {
       const changed = (await counts().catch(() => null))?.migrations !== before.migrations;
       if (back || changed)
         throw new Stop(`${changed ? 'The database was migrated, so an older image cannot start. ' : ''}Nothing was taken back. The pod before it keeps answering if the new one never got ready. See "Roll back" in argocd/sea1/binventory/README.md.`, 4);
-      await deploy(live, target, true);
+      await deploy(live, target, 'automatic').catch((error: Error) => {
+        throw new Stop(`${tag} is not healthy. Automatic rollback stopped: ${error.message}`, 4);
+      });
       throw new Stop(`Taken back to sha-${short(live)}. ${tag} was not healthy: ${what}`, 3);
     }
     say(`live after ${Math.round((now() - start) / 1000)} s, ${answered} of ${answered + missed} requests to /healthz answered on the way`);
@@ -536,10 +552,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     try {
       const live = await running();
       const target = await git('rev-parse', '--verify', `${tag.replace(/^sha-/, '')}^{commit}`);
-      const [had, has] = await Promise.all([migrationsAt(live), migrationsAt(target)]);
-      const lost = had.filter((name) => !has.includes(name));
-      if (lost.length) throw new Stop(`${tag} does not know ${lost.join(', ')} and would not start. See "Roll back" in argocd/sea1/binventory/README.md.`);
-      await deploy(target, live, true);
+      await deploy(target, live, 'manual');
     } finally {
       done();
     }
