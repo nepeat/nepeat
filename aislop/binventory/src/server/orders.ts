@@ -303,10 +303,9 @@ export const unlinkThing = (actor: Actor, order: number, lineId: number, id: str
     await recordEvent(actor, { type: 'picked', thing: id, from: thing.parent, detail: { take, left } });
   });
 
-export async function addOrderFile({ db, now }: Actor, store: FileStore, order: number, upload: Omit<Upload, 'kind'>): Promise<string> {
-  await getOrder(db, order);
-  return storeFile(db, store, upload, 'That order does not exist', (tx, id, size) =>
-    tx.first(
+export const attachOrderFile = (order: number, upload: Pick<Upload, 'name' | 'contentType'>, now: number) =>
+  (tx: Queries, id: string, size: number) =>
+    tx.first<{ id: string }>(
       `INSERT INTO order_files (id, order_id, name, content_type, size, created_at)
        SELECT ?, id, ?, ?, ?, ? FROM orders WHERE id = ? RETURNING id`,
       id,
@@ -315,8 +314,11 @@ export async function addOrderFile({ db, now }: Actor, store: FileStore, order: 
       size,
       now,
       order,
-    ),
-  );
+    );
+
+export async function addOrderFile({ db, now }: Actor, store: FileStore, order: number, upload: Omit<Upload, 'kind'>): Promise<string> {
+  await getOrder(db, order);
+  return storeFile(db, store, upload, 'That order does not exist', attachOrderFile(order, upload, now));
 }
 
 export async function readOrderFile(db: Queries, store: FileStore, order: number, id: string): Promise<Response> {

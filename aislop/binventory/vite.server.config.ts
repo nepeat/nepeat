@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  ssr: { noExternal: true },
+  ssr: { noExternal: true, external: ['@napi-rs/canvas'] },
   build: {
     ssr: true,
     outDir: 'dist/server',
@@ -11,6 +11,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: 'src/server/main.ts',
+        'assistant-photos': 'src/server/assistant-photos.ts',
         backup: 'src/server/backup.ts',
         restore: 'src/server/restore.ts',
         'script-worker': 'src/server/script-worker.ts',

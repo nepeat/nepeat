@@ -1,0 +1,43 @@
+.assistant-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .8rem;
+  margin-top: .8rem;
+}
+
+.assistant-form .field {
+  flex: 1 1 11rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.assistant-form .choice {
+  min-width: 0;
+  margin: 0;
+}
+
+.assistant-token {
+  display: grid;
+  gap: .75rem;
+  margin-top: .8rem;
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.assistant-token code,
+.assistant-setup > code {
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.assistant-token .buttons {
+  margin: 0;
+}
+
+.assistant-token small:empty {
+  display: none;
+}

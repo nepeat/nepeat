@@ -16,6 +16,16 @@ export interface Upload extends StoredFile {
   contentType: string;
 }
 
+export async function stageFile(db: Queries, store: FileStore, file: StoredFile) {
+  const id = randomUUID();
+  await db.run("INSERT INTO pending_files (id, operation, started_at) VALUES (?, 'upload', ?)", id, Date.now());
+  await store.put(keyOf(id), file);
+  return id;
+}
+
+export const claimFile = (db: Queries, id: string) =>
+  db.first("DELETE FROM pending_files WHERE id = ? AND operation = 'upload' RETURNING id", id);
+
 export async function storeFile(
   db: Database,
   store: FileStore,
@@ -28,11 +38,9 @@ export async function storeFile(
   if (upload.size <= 0) throw fail(400, 'The file is empty');
   if (upload.size > MAX_FILE_BYTES) throw fail(413, 'Files can be at most 15 MB');
   const file = await prepareAttachment(upload);
-  const id = randomUUID();
-  await db.run("INSERT INTO pending_files (id, operation, started_at) VALUES (?, 'upload', ?)", id, Date.now());
-  await store.put(keyOf(id), file);
+  const id = await stageFile(db, store, file);
   const added = await db.transaction(async (tx) => {
-    const active = await tx.first("DELETE FROM pending_files WHERE id = ? AND operation = 'upload' RETURNING id", id);
+    const active = await claimFile(tx, id);
     if (active && (await attach(tx, id, file.size))) return true;
     await queueRemovals(tx, [{ id }]);
     return false;
@@ -50,10 +58,9 @@ export const listFiles = (db: Queries, thing: string): Promise<FileInfo[]> =>
     thing,
   );
 
-export async function addFile({ db, now }: Actor, store: FileStore, thing: string, upload: Upload): Promise<string> {
-  await getThing(db, thing);
-  return storeFile(db, store, upload, `#${shortIdOf(thing)} does not exist`, (tx, id, size) =>
-    tx.first(
+export const attachFile = (thing: string, upload: Omit<Upload, 'body' | 'size'>, now: number) =>
+  (tx: Queries, id: string, size: number) =>
+    tx.first<{ id: string }>(
       `INSERT INTO files (id, thing_id, kind, name, content_type, size, created_at)
        SELECT ?, id, ?, ?, ?, ?, ? FROM things WHERE id = ? AND removed_at IS NULL RETURNING id`,
       id,
@@ -63,8 +70,11 @@ export async function addFile({ db, now }: Actor, store: FileStore, thing: strin
       size,
       now,
       thing,
-    ),
-  );
+    );
+
+export async function addFile({ db, now }: Actor, store: FileStore, thing: string, upload: Upload): Promise<string> {
+  await getThing(db, thing);
+  return storeFile(db, store, upload, `#${shortIdOf(thing)} does not exist`, attachFile(thing, upload, now));
 }
 
 export async function readFile(db: Queries, store: FileStore, id: string): Promise<Response> {

@@ -34,6 +34,7 @@ import { SOCKET_PATH } from '../shared/printing.js';
 import { nestsIn } from '../shared/tree.js';
 import { FILE_KINDS, isBin, isPlaceType, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
+import { assistantRoutes } from './assistants.js';
 import { createAttribute, listAttributes, removeAttribute, renameAttribute, thingAttributes } from './attributes.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
 import type { Claude } from './claude.js';
@@ -54,6 +55,7 @@ import { limitAttachments } from './limit-calls.js';
 import { lookupRoutes } from './lookup-routes.js';
 import { changeLot, dateCounts, discard, restore } from './lots.js';
 import { manualLink, manualLinks, productManuals, setManual } from './manuals.js';
+import { mcpRoutes } from './mcp.js';
 import type { Metrics } from './metrics.js';
 import { orderRoutes } from './order-routes.js';
 import { pickRoutes } from './pick-routes.js';
@@ -188,6 +190,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   const { providers, publicUrl } = signIn;
   const { host } = new URL(publicUrl);
+  app.route('/mcp', mcpRoutes(db, files, signIn));
   app.use((c, next) => {
     if (c.req.method === 'POST' && c.req.path === '/auth/invite') {
       const origin = c.req.header('origin');
@@ -255,6 +258,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl }));
   app.route('/api/household', householdRoutes(db, publicUrl));
+  app.route('/api/assistants', assistantRoutes(db));
   app.get('/api/account', async (c) => {
     const { userId, loginId } = c.get('session');
     return c.json<OwnAccount>({

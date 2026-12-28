@@ -1,4 +1,5 @@
 import type { Activity } from '../shared/activity.js';
+import type { AssistantInput, AssistantToken } from '../shared/assistants.js';
 import type {
   CountInput,
   Disposal,
@@ -83,6 +84,7 @@ export async function checkSession(): Promise<void> {
 export class NoConnection extends Error {}
 export class Refused extends Error {}
 export class NotFound extends Refused {}
+export class Conflict extends Refused {}
 
 interface RequestOptions {
   pages?: number;
@@ -127,6 +129,7 @@ async function call<T>(method: string, path: string, body?: BodyInit, contentTyp
   if (response.status === 204) return undefined as T;
   const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
   if (response.status === 404 && json?.error) throw new NotFound(json.error);
+  if (response.status === 409 && json?.error) throw new Conflict(json.error);
   if (response.status >= 400 && response.status < 500 && json?.error) throw new Refused(json.error);
   if (!response.ok || !json) throw new Error(json?.error ?? 'The server did not answer as expected.');
   return json;
@@ -154,6 +157,9 @@ export const api = {
   session: () => get<Session>('/api/session'),
   signOut: () => call<void>('POST', '/auth/sign-out'),
   account: () => get<OwnAccount>('/api/account'),
+  assistants: () => get<AssistantToken[]>('/api/assistants'),
+  createAssistant: (input: AssistantInput, key: string) => send<{ token: string }>('POST', '/api/assistants', input, key),
+  revokeAssistant: (id: number) => remove(`/api/assistants/${id}`),
   household: () => get<Household>('/api/household'),
   invite: () => call<NewInvite>('POST', '/api/household/invites'),
   cancelInvite: (id: number) => remove(`/api/household/invites/${id}`),

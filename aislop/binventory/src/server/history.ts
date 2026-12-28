@@ -13,9 +13,9 @@ interface NewEvent {
   restores?: number;
 }
 
-export async function recordEvent({ db, userId, now }: Actor<Queries>, event: NewEvent): Promise<number> {
+export async function recordEvent({ db, userId, now, assistant }: Actor<Queries>, event: NewEvent): Promise<number> {
   const saved = await db.first<{ id: number }>(
-    'INSERT INTO events (at, actor, type, thing_id, from_id, to_id, detail, restores) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+    'INSERT INTO events (at, actor, type, thing_id, from_id, to_id, detail, restores, assistant) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
     now,
     userId,
     event.type,
@@ -24,6 +24,7 @@ export async function recordEvent({ db, userId, now }: Actor<Queries>, event: Ne
     event.to ?? null,
     JSON.stringify(event.detail ?? {}),
     event.restores ?? null,
+    assistant ?? null,
   );
   return saved!.id;
 }
@@ -74,7 +75,7 @@ const activityWhere: Record<Activity, string> = {
   stock: "AND e.type IN ('picked', 'restocked')",
   counts: "AND e.type IN ('counted', 'found', 'missed')",
   disposal: "AND e.type IN ('discarded', 'restored', 'liquidated', 'removed')",
-  edits: "AND e.type IN ('attribute', 'bin_color')",
+  edits: "AND e.type IN ('attribute', 'bin_color', 'edited', 'attached')",
 };
 
 export async function listHistory(
@@ -82,7 +83,9 @@ export async function listHistory(
   { thing, before = Number.MAX_SAFE_INTEGER, limit = 50, olderPage, hideDisposals, disposals, activity = 'all', userId }: HistoryFilter = {},
 ): Promise<{ rows: HistoryEvent[]; total: number }> {
   const rows = await db.all<EventRow & { total: number }>(
-    `SELECT ${thing ? 'COUNT(*) OVER ()' : '0'} AS total, e.id, e.at, e.type, e.detail, u.name AS actor_name, ${referenceTo('t', 'thing')}, ${referenceTo('f', 'from')}, ${referenceTo('d', 'to')}
+    `SELECT ${thing ? 'COUNT(*) OVER ()' : '0'} AS total, e.id, e.at, e.type, e.detail,
+            u.name || COALESCE(' via ' || e.assistant, '') AS actor_name,
+            ${referenceTo('t', 'thing')}, ${referenceTo('f', 'from')}, ${referenceTo('d', 'to')}
      FROM events e
      JOIN users u ON u.id = e.actor
      JOIN things t ON t.id = e.thing_id

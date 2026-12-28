@@ -19,6 +19,9 @@ export const FILE_KINDS = ['photo', 'receipt'] as const;
 export const LISTS = ['low', 'missing', 'to_scan', 'dates', 'for_sale', 'in_use', 'unplaced', 'gone'] as const;
 export const EVENT_TYPES = [
   'added',
+  'edited',
+  'attached',
+  'queued',
   'attribute',
   'bin_color',
   'stowed',
