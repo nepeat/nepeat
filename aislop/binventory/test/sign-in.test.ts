@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { readSignInSettings } from '../src/server/settings.js';
 import { openBrowser, PAGE, STRANGER } from './browser.js';
-import { EMAIL, startApp, type TestApp } from './helpers.js';
+import { EMAIL, SETTINGS, startApp, type TestApp } from './helpers.js';
 
 const PATHS = ['/', '/index.html', '/BIN-001', '/assets/app.js', '/api/session', '/api/account', '/files/abc'];
 const DAY = 24 * 60 * 60 * 1000;
@@ -229,6 +229,43 @@ describe('OpenID Connect', () => {
       expect(landed.headers.get('location')).toBe('/');
     },
   );
+
+  it('checks 30 answers a minute from an address and refuses more before asking anybody', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { idps, begin, approve, cookies } = await openBrowser(running);
+      const callback = await approve(await begin('/auth/sign-in?to=/BIN-014'));
+      const signInFetch = vi.fn(async (url: string, options: object) => idps[0]!.app.request(url, options));
+      const site = running.open({ signIn: { ...SETTINGS, trustTraefik: true }, signInFetch });
+      const cookie = [...cookies, ['__Host-binventory', 'made-up']].map((pair) => pair.join('=')).join('; ');
+      const answer = (path: string, address = '192.0.2.1') => site.request(path, { headers: { ...PAGE, cookie, 'x-real-ip': address } });
+      const madeUp = callback.replace(/code=[^&]+/, 'code=made-up');
+      const unknown = '/auth/callback?state=unknown&code=made-up';
+      const look = vi.spyOn(running.db, 'first');
+
+      for (let count = 0; count < 29; count++) expect((await answer(madeUp)).status).toBe(403);
+      expect(look).not.toHaveBeenCalled();
+      expect((await answer(unknown)).status).toBe(400);
+      expect(look).toHaveBeenCalledOnce();
+      const asked = signInFetch.mock.calls.length;
+      expect(asked).toBeGreaterThanOrEqual(29);
+
+      expect((await answer(unknown)).status).toBe(429);
+      const refused = await answer(callback);
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get('retry-after')).toBe('60');
+      expect(signInFetch).toHaveBeenCalledTimes(asked);
+      expect(look).toHaveBeenCalledOnce();
+      expect(await running.metrics()).toContain('sign_in_failures_total{reason="too_many"} 2');
+
+      expect((await answer(madeUp, '192.0.2.2')).status).toBe(403);
+      vi.advanceTimersByTime(60_000);
+      const again = /class="button" href="([^"]+)"/.exec(await refused.text())![1]!.replaceAll('&amp;', '&');
+      expect((await answer(again)).headers.get('location')).toBe('/BIN-014');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('ends the session on sign-out', async () => {
     const { signIn, call, visit } = await openBrowser(running);
