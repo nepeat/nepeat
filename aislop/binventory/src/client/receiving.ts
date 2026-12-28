@@ -59,6 +59,8 @@ export interface Flow {
   print: LabelLength | null;
   printerId?: number;
   next: Selection;
+  /** A product that was scanned while several pieces waited for theirs. */
+  loose?: string | undefined;
   jobs: Job[];
   checks: Draft[];
   done: Receipt[];
@@ -74,6 +76,7 @@ export const key = () => crypto.randomUUID();
 export function chooseBin(flow: Flow, bin: Thing) {
   flow.bin = reference(bin);
   flow.next = null;
+  delete flow.loose;
   flow.note = '';
 }
 
@@ -112,7 +115,8 @@ export function takeNext(flow: Flow, shown: Flow) {
   const { next } = flow;
   const visible = next === shown.next && flow.bin?.id === shown.bin?.id;
   flow.next = null;
-  if (next) flow.note = '';
+  if (next || flow.loose) flow.note = '';
+  delete flow.loose;
   return visible ? next : null;
 }
 
@@ -128,13 +132,24 @@ export function submit(flow: Flow, draft: Draft, link?: string) {
 
 const repeated = 'Same piece. Nothing added.';
 
-function selectProduct(flow: Flow, order: Order, product: string, into: Reference, piece?: Draft) {
+const isWaiting = (draft: Draft, into: Reference) =>
+  draft.into.id === into.id && !draft.productCode && !draft.serial && pieceLabel(draft.extra) !== null;
+
+export function selectProduct(flow: Flow, order: Order, product: string, into: Reference, piece?: Draft) {
+  delete flow.loose;
   const lines = productLines(order.lines, product);
   if (!lines.length) {
     flow.note = `No order line matches ${product}.`;
     return;
   }
-  const waiting = piece ?? flow.checks.find((draft) => draft.into.id === into.id && !draft.productCode && !draft.serial && pieceLabel(draft.extra));
+  const pieces = flow.checks.filter((draft) => isWaiting(draft, into));
+  if (!piece && pieces.length > 1 && order.lines.length > 1) {
+    flow.next = null;
+    flow.loose = product;
+    flow.note = `${pieces.length} pieces wait for their product. Which one is ${product}?`;
+    return;
+  }
+  const waiting = piece ?? pieces[0];
   const only = lines.length === 1 ? lines[0] : null;
   if (waiting) {
     waiting.productCode = product;
@@ -171,7 +186,7 @@ export function found(flow: Flow, order: Order, units: FlowUnit[], to: Target, s
       if (piece && !piece.gtin) delete draft.productCode;
     }
     else if (doubt) draft.problem = doubt;
-    else if (review && !piece) draft.problem = question ?? 'Check which numbers belong together.';
+    else if (question || (review && !piece)) draft.problem = question ?? 'Check which numbers belong together.';
     else if (!line && !piece) draft.problem = 'Which line does this belong to?';
     return draft;
   });

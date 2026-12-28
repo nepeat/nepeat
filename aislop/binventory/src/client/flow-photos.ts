@@ -71,7 +71,18 @@ export async function groupFlowUnits(sightings: readonly Sighting[]): Promise<Fl
     if (product) products.set(retailKey(product), product);
   }
   const product = products.size === 1 ? [...products.values()][0] : undefined;
-  if (pieces.size) return [...pieces.values()].map((piece) => labelledPiece(piece, pieces.size === 1 ? product : undefined));
+  if (pieces.size) {
+    const others = sightings.filter((_, index) => !pieceLabel(codes[index]!.text) && !productCode(codes[index]!.text));
+    const units = others.length ? (await groupFlowUnits(others)).filter(({ serialNumber }) => serialNumber) : [];
+    const labelled = [...pieces.values()].map((piece) => labelledPiece(piece, pieces.size === 1 ? product : undefined));
+    const [unit] = units;
+    if (!unit) return labelled;
+    if (labelled.length > 1 || units.length > 1) {
+      return labelled.map((piece) => ({ ...piece, question: 'The photo has serial numbers too. Take one of this box alone to keep its own.' }));
+    }
+    const [{ identifiers, partNumbers }] = labelled as [FlowUnit];
+    return [{ ...unit, identifiers: [...identifiers, ...unit.identifiers], partNumbers: [...new Set([...partNumbers, ...unit.partNumbers])], review: true }];
+  }
   if (product && codes.every(({ text }) => productCode(text))) {
     return [{ serialNumber: '', identifiers: [], partNumbers: [product], review: true }];
   }
