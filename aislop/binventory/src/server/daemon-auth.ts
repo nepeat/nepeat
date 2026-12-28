@@ -75,22 +75,32 @@ async function revoke(tx: Queries, id: number, name?: string) {
   return true;
 }
 
-async function register(tx: Queries, { name, id }: z.output<typeof identity>, keyHash: string | null, publicKey: string | null) {
+async function register(tx: Queries, { name, id }: z.output<typeof identity>, keyHash: string | null, publicKey: string | null, creator: number) {
+  if (!await tx.first(
+    "SELECT 1 FROM members WHERE household_id = ? AND user_id = ? AND role = 'owner'", requireHousehold(), creator,
+  )) throw fail(403, 'Only owners can set up printers.');
   const method = publicKey ? 'paired' : 'key';
   if (id !== undefined) {
     await revoke(tx, id, name);
     await tx.run(
-      'UPDATE print_daemons SET auth_method = ?, key_hash = ?, public_key = ?, last_seen_at = NULL WHERE id = ?',
-      method, keyHash, publicKey, id,
+      'UPDATE print_daemons SET auth_method = ?, key_hash = ?, public_key = ?, created_by = ?, last_seen_at = NULL WHERE id = ?',
+      method, keyHash, publicKey, creator, id,
     );
     return id;
   }
   const daemon = await tx.first<{ id: number }>(
-    `INSERT INTO print_daemons (name, auth_method, key_hash, public_key, household_id) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT DO NOTHING RETURNING id`, name, method, keyHash, publicKey, requireHousehold(),
+    `INSERT INTO print_daemons (name, auth_method, key_hash, public_key, household_id, created_by) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT DO NOTHING RETURNING id`, name, method, keyHash, publicKey, requireHousehold(), creator,
   );
   if (!daemon) throw fail(409, 'That daemon name is taken');
   return daemon.id;
+}
+
+export async function revokeCreatedStations(tx: Queries, person: number) {
+  const stations = await tx.all<{ id: number }>(
+    'SELECT id FROM print_daemons WHERE household_id = ? AND created_by = ?', requireHousehold(), person,
+  );
+  for (const { id } of stations) await revoke(tx, id);
 }
 
 async function pairing(db: Queries, code: string) {
@@ -106,7 +116,7 @@ export function daemonAdmin(db: Database): Hono<AppEnv> {
   app.post('/', async (c) => {
     const input = await readBody(c, identity);
     const key = `bpd_${secret()}`;
-    const id = await db.transaction((tx) => register(tx, input, hash(key), null));
+    const id = await db.transaction((tx) => register(tx, input, hash(key), null, c.get('session').userId));
     securityEvent(c.get('session').userId, { event: input.id ? 'station-key-replaced' : 'station-key-created', station: id });
     c.header('cache-control', 'no-store');
     return c.json({ id, key });
@@ -134,7 +144,7 @@ export function daemonAdmin(db: Database): Hono<AppEnv> {
         throw fail(409, 'That daemon is already paired');
       }
       await tx.run('DELETE FROM daemon_pairings WHERE public_key = ?', pending.publicKey);
-      return register(tx, input, null, pending.publicKey);
+      return register(tx, input, null, pending.publicKey, c.get('session').userId);
     });
     securityEvent(c.get('session').userId, { event: 'station-paired', station: id });
     return c.json({ id });
