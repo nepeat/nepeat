@@ -981,6 +981,15 @@ ol.path {
   margin-top: 0;
 }
 
+.thing-form > .notice {
+  padding: 0.9rem;
+}
+
+.thing-form > .notice > p:last-child {
+  margin-bottom: 0;
+  scroll-margin-bottom: 6rem;
+}
+
 .notice-good {
   border-color: var(--good);
 }

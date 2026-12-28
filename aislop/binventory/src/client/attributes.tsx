@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { formatDate } from './format.js';
 import { useAction, useLive, useRepeatedSave } from './hooks.js';
 import { Icon } from './icons.js';
-import { Choice, Facts, Field, Problem, type Fact } from './ui.js';
+import { Choice, DateInput, Facts, Field, Problem, type Fact } from './ui.js';
 import { useKeptDraft } from './unfinished.js';
 
 export const ATTRIBUTE_TYPES: Record<AttributeType, string> = {
@@ -17,7 +17,6 @@ export const ATTRIBUTE_TYPES: Record<AttributeType, string> = {
 const inputs = {
   text: { type: 'text' },
   number: { type: 'number', step: 'any' },
-  date: { type: 'date' },
 } as const;
 const scannedField: AttributeValue = { id: SCANNED, name: 'Scanned', type: 'boolean', value: 'false' };
 
@@ -99,6 +98,8 @@ function AttributeField({ field: { id, name, type, value }, onChange, onRemove }
     <div class="attribute-field">
       {type === 'boolean' ? (
         <Choice label={name} value={value} options={[['true', 'Yes'], ['false', 'No']]} onChange={onChange} />
+      ) : type === 'date' ? (
+        <Field label={name}><DateInput value={value} onChange={onChange} /></Field>
       ) : (
         <Field label={name}>
           <input

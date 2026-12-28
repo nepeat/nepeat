@@ -20,6 +20,26 @@ afterEach(async () => {
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const tab = (name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true });
 
+it('explains an invalid asset price and lets the person correct it', async () => {
+  await page.goto('/new?as=asset');
+  await page.getByLabel('Name', { exact: true }).fill('Pocket lantern');
+  const price = page.getByLabel('Price', { exact: true });
+  await price.fill('12..50');
+  await button('Add').click();
+  expect(await page.getByRole('alert').allTextContents()).toContain('Enter a valid price, such as 12.50.');
+  await price.click();
+  await price.fill('13..51');
+  await price.press('Enter');
+  const alert = (await page.getByRole('alert').boundingBox())!;
+  expect(alert.y).toBeGreaterThanOrEqual(0);
+  expect(alert.y + alert.height).toBeLessThan((await button('Add').boundingBox())!.y);
+  expect(await app.running.search('lantern')).toEqual([]);
+  await price.fill('12.50');
+  await button('Add').click();
+  await page.waitForURL(/\/itm-/);
+  expect(await app.running.newest()).toMatchObject({ name: 'Pocket lantern', priceCents: 1250 });
+});
+
 async function resumeUnnamedAdd() {
   await page.goto('/new');
   await page.route('**/api/things', async (route) => {

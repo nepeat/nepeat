@@ -3,6 +3,7 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 
 import { isPlaceCode } from '../shared/addresses.js';
 import { isSame } from '../shared/codes.js';
 import { loanLabel } from '../shared/loans.js';
+import { wholeYear } from '../shared/lots.js';
 import type { Problem as Refusal } from '../shared/move.js';
 import { plainText, splitTags, tagged } from '../shared/names.js';
 import { isGone, isPart, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
@@ -472,6 +473,23 @@ export const Section = ({ title, action, children }: { title: string; action?: C
     {children}
   </section>
 );
+
+export function DateInput({ value, onChange }: { value: string; onChange: (date: string) => void }) {
+  const [typed, setTyped] = useState<string>();
+  return (
+    <input
+      type="date"
+      autocomplete="off"
+      value={typed ?? value}
+      onInput={(event) => {
+        const date = event.currentTarget.value;
+        setTyped(date);
+        onChange(wholeYear(date));
+      }}
+      onBlur={() => setTyped(undefined)}
+    />
+  );
+}
 
 export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ComponentChildren }) => (
   <label class="field">

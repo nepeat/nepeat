@@ -28,6 +28,39 @@ const define = async (label: string, type: string) => {
   await button(`Remove ${label}`).waitFor();
 };
 
+it('expands a year typed with two digits in Bought on and date attributes', async () => {
+  await page.goto('/new?as=asset');
+  await name().fill('Lantern');
+  await define('Inspected on', 'Date');
+  for (const label of ['Bought on', 'Inspected on']) {
+    await field(label).focus();
+    await page.keyboard.type('110826');
+    await name().focus();
+    expect(await field(label).inputValue()).toBe('2026-11-08');
+  }
+  await button('Add').click();
+  await page.waitForURL(/\/itm-/);
+  const { thing, attributes } = await app.running.detail((await app.running.newest()).id);
+  expect(thing.purchaseDate).toBe('2026-11-08');
+  expect(attributes).toMatchObject([{ name: 'Inspected on', value: '2026-11-08' }]);
+});
+
+it('leaves saved dates alone when editing other fields', async () => {
+  const date = '0026-11-08';
+  const item = await app.running.add({
+    name: 'Lantern', purchaseDate: date, attributes: [{ name: 'Inspected on', type: 'date', value: date }],
+  });
+  await page.goto(`/${item.code}/edit`);
+  await field('Bought on').focus();
+  await field('Inspected on').focus();
+  await name().fill('Orange lantern');
+  await button('Save').click();
+  await page.waitForURL(`**/${item.code}`);
+  const { thing, attributes } = await app.running.detail(item.id);
+  expect(thing.purchaseDate).toBe(date);
+  expect(attributes).toMatchObject([{ value: date }]);
+});
+
 it('starts every one-off unscanned and updates To scan and History on one tap', async () => {
   await page.goto('/new?as=one-off');
   await field('Kind').fill('Paper');
