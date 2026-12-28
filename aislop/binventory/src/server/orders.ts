@@ -210,6 +210,12 @@ async function requireLine(db: Queries, order: number, id: number): Promise<Orde
   return line;
 }
 
+export function requireArrivalKind(line: OrderLine, kind: Arrival['type']) {
+  if (line.arrivals.some(({ type }) => type !== kind)) {
+    throw fail(409, 'This line already has a different kind of item. Check the order before receiving more.');
+  }
+}
+
 /** Adds what is linked to a line. Nothing can be on two orders, except something that was bought again. */
 export async function arrive({ db, now }: Actor<Queries>, line: OrderLine, thing: string, quantity: number): Promise<number> {
   const open = line.quantity - line.received;
@@ -228,6 +234,7 @@ export const receive = (actor: Actor, order: number, lineId: number, input: z.ou
   changeOnce(actor, ['receive', order, lineId, input], async (actor) => {
     const { db } = actor;
     const line = await requireLine(db, order, lineId);
+    requireArrivalKind(line, input.as === 'restock' ? 'consumable' : input.as);
     if (input.as === 'asset') {
       const chosen = input.product ?? (line.product && { id: line.product.id, partNumbers: [] });
       const id = await addThing(actor, { ...input, product: chosen, type: 'asset' });
@@ -260,6 +267,7 @@ export const linkThing = (actor: Actor, order: number, lineId: number, id: strin
   change(actor, async (actor) => {
     const { db } = actor;
     const line = await requireLine(db, order, lineId);
+    requireArrivalKind(line, 'asset');
     const thing = await getThing(db, id);
     if (thing.type !== 'asset') throw fail(409, `${tagged(thing)} is not an asset`);
     if (await db.first('SELECT 1 FROM arrivals WHERE thing_id = ?', id)) throw fail(409, `${tagged(thing)} already belongs to an order`);

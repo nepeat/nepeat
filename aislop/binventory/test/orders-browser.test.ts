@@ -649,6 +649,25 @@ it('puts what a script calls an asset tag there, and still waits for the serial 
   expect((await app.running.scan(PPID))[0]).toMatchObject({ serialNumber: PPID, assetTag: '8840217365' });
 });
 
+it('follows the kind another device received instead of a stale choice', async () => {
+  const bought = await addOrder(5);
+  const line = bought.lines[0]!.id;
+  await open(`/orders/${bought.id}/receive/${line}?in=${shelf.code}`, 382);
+  await text('A consumable').click();
+  await field('amount').fill('2');
+  const first = await app.running.send('POST', `/api/orders/${bought.id}/lines/${line}/receive`, {
+    as: 'asset', parent: shelf.id, serialNumber: 'FIRST-1',
+  });
+  expect(first.status).toBe(201);
+  await page.evaluate('dispatchEvent(new Event("online"))');
+  await text('1 of 5 arrived').waitFor();
+  expect(await field('amount').count()).toBe(0);
+  await field('Serial number').fill('SECOND-2');
+  await button('Receive').click();
+  await text('2 of 5 arrived').waitFor();
+  expect((await order(bought.id)).lines[0]!.arrivals.map(({ type }) => type)).toEqual(['asset', 'asset']);
+});
+
 it('describes the type once, with the first unit', async () => {
   const bought = await addOrder(2, { productId: null });
   await open(`/orders/${bought.id}/receive/${bought.lines[0]!.id}?in=${shelf.code}`, 390);
