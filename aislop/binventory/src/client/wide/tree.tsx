@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { isSame } from '../../shared/codes.js';
 import { plainText, tagged } from '../../shared/names.js';
-import { isShelf, type Thing } from '../../shared/types.js';
+import type { Thing } from '../../shared/types.js';
 import { ThingIcon } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
 import { Name } from '../ui.js';
@@ -59,7 +59,7 @@ export function Tree({ places, current }: { places: Thing[]; current: string | n
       >
         {(place) => (
           <>
-            {(place.type !== 'bin' || isShelf(place) || place.binColor) && <ThingIcon thing={place} />}
+            <ThingIcon thing={place} />
             {place.elevation && <b class="elevation">{place.elevation}</b>}
             <span title={plainText(tagged(place))}>
               <Name of={place} />

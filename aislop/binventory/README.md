@@ -33,7 +33,7 @@ Something missing becomes unverified, and lost after a second miss.
 Serial numbers and asset tags are shown in full while counting and in search results,
 so that things with the same name can be told apart. A search also shows the other
 number it found, such as a MAC address. On a wide screen, only the columns with
-numbers in them appear. On a narrow one, the numbers wrap instead of being cut off.
+numbers in them appear. On a narrow one, the numbers stand below the name.
 
 Long lists and search results show 300 rows at a time. **Show more** at the end
 says how many are left in the next group. **Select items** and **Select all**
@@ -1030,8 +1030,8 @@ sales or administration are available to assistants.
 
 ### Admin
 
-Only the service operator sees **Admin** under Account. The original account
-starts as operator. Owning a household does not grant access. **Dashboard** links
+Only the service operator sees **Admin**, last in the sidebar or in **More**. The
+original account starts as operator. Owning a household does not grant access. **Dashboard** links
 to household totals, people, monthly Claude use and the shared budget. It flags
 limits at 90% and five or more different mistyped codes in the last 24 hours.
 

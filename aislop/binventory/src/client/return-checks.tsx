@@ -183,8 +183,8 @@ function ResultButtons({ order, check }: { order: Order; check: ReturnCheck }) {
             <input autoFocus required maxLength={300} value={note} onInput={(event) => setNote(event.currentTarget.value)} />
           </Field>
           <div class="buttons">
-            <button type="submit" class="primary" disabled={busy || !note.trim()}>Save problem</button>
             <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="submit" class="primary" disabled={busy || !note.trim()}>Save problem</button>
           </div>
         </form>
       ) : check.result === 'problem' && <Evidence order={order} check={check} />}

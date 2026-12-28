@@ -488,7 +488,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
         <input type="text" autocomplete="off" placeholder={unnamed} value={name} onInput={(event) => onName(event.currentTarget.value)} />
       </Field>
       {login.editor(
-        <Field label="Asset tag" hint="Only if it has its own tag. The label always shows its code.">
+        <Field label="Asset tag" hint="Optional">
           <input
             type="text"
             autocomplete="off"

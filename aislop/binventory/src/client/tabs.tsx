@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAt } from '../shared/addresses.js';
-import { multipleHomes } from './account-storage.js';
+import { adminAddress, multipleHomes } from './account-storage.js';
 import { BackButton, UpdateButton } from './app-controls.js';
 import { HouseholdList } from './pages/household.js';
 import { Icon, type IconName } from './icons.js';
@@ -30,6 +30,7 @@ const OTHERS: readonly Entry[] = [
   ['/scripts', 'scripts', 'Barcode scripts'],
   ['/history', 'history', 'History'],
   ['/account', 'account', 'Account'],
+  ...(adminAddress ? [[adminAddress, 'admin', 'Admin'] as const] : []),
 ];
 
 const isOpen = ([address]: Entry, { pathname }: URL) => pathname === address || (address !== '/' && pathname.startsWith(`${address}/`));
@@ -115,7 +116,7 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
                 const [address, icon, label] = entry;
                 return (
                   <li key={address}>
-                    <a href={address} aria-current={mark(entry)}>
+                    <a href={address} target={address === adminAddress ? '_self' : undefined} aria-current={mark(entry)}>
                       <Icon name={icon} />
                       {label}
                     </a>

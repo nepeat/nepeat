@@ -7,6 +7,7 @@ import { FinishPicks } from '../pick-finish.js';
 import { ListDialog } from '../pick-lists.js';
 import { PickDetails } from '../pick-stops.js';
 import { PrintDialog } from '../printing/jobs.js';
+import { AddPrinter } from '../printing/printers.js';
 import { Reroute } from '../printing/reroute.js';
 import { SplitDialog } from '../split-dialog.js';
 import { StowAgain } from '../stow-again.js';
@@ -29,6 +30,9 @@ export const Dialogs = () => (
     <DialogBlock name="Print a label">{(close) => <PrintDialog thing={cables} onClose={close} />}</DialogBlock>
     <DialogBlock name="Change printer">
       {(close) => <Dialog title="Change printer" focusNothing onClose={close}>{(_, finish) => <Reroute job={overview.jobs[5]!} overview={overview} onChange={nothing} close={finish} />}</Dialog>}
+    </DialogBlock>
+    <DialogBlock name="Add a printer">
+      {(close) => <Dialog title="Add printer" onClose={close}>{(cancel, finish) => <AddPrinter overview={overview} onAdded={finish} cancel={cancel} />}</Dialog>}
     </DialogBlock>
     <DialogBlock name="Add to a pick list">{(close) => <AddPicksDialog things={[screws, drill, beans]} close={close} />}</DialogBlock>
     <DialogBlock name="New pick list">{(close) => <ListDialog close={close} />}</DialogBlock>
