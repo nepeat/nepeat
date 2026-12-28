@@ -81,7 +81,7 @@ it.each([390, 1400])('gives the default name again when the name is emptied, at 
 it('draws the default name on the label', async () => {
   await open('/new?as=asset', 390);
   await page.getByRole('checkbox', { name: 'Print its label' }).check();
-  await page.getByRole('img', { name: 'Label for itm-k7f3qx' }).waitFor();
+  await page.getByRole('img', { name: 'Label for itm-example' }).waitFor();
   const settled = async () => {
     await page.waitForTimeout(500);
     return page.locator('canvas').evaluate((canvas) => (canvas as unknown as { toDataURL(): string }).toDataURL());

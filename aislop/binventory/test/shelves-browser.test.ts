@@ -71,12 +71,12 @@ describe('adding shelves', () => {
     await page.getByRole('checkbox', { name: /^Print 5 labels/ }).check();
     const all = page.getByRole('combobox', { name: 'Label kind', exact: true });
     await all.selectOption('pole');
-    await page.getByRole('img', { name: 'Pole label for loc-k7f3qx' }).waitFor();
+    await page.getByRole('img', { name: 'Pole label for loc-example' }).waitFor();
     await button('Choose which labels').click();
     const third = page.getByRole('combobox', { name: 'Label kind for Level 3' });
     await third.selectOption('');
     expect(await all.inputValue()).toBe('mixed');
-    await page.getByRole('img', { name: 'Label for loc-k7f3qx', exact: true }).waitFor();
+    await page.getByRole('img', { name: 'Label for loc-example', exact: true }).waitFor();
     await page.getByRole('checkbox', { name: 'Level 2' }).uncheck();
     await page.getByRole('link', { name: 'Find', exact: true }).click();
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Add', exact: true }).click();
@@ -181,7 +181,7 @@ describe('adding shelves', () => {
     await button('More shelves').click();
     await button('More shelves').click();
     await dialog.getByRole('checkbox', { name: 'Print 12 labels, one for each level' }).check();
-    await dialog.getByRole('img', { name: 'Label for loc-k7f3qx' }).waitFor();
+    await dialog.getByRole('img', { name: 'Label for loc-example' }).waitFor();
     await button('Choose which labels').click();
     for (const part of await dialog.locator('.nests > ul > li > .nest').all()) {
       const [name, whole] = await Promise.all([part.getByText('Metal rack').boundingBox(), part.locator('.nest-levels').boundingBox()]);

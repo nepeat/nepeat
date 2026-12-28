@@ -70,7 +70,7 @@ it('opens the same note from the invitation and Account without using or sharing
       page.waitForEvent('popup'),
       page.getByRole('link', { name: 'About binventory' }).click(),
     ]);
-    await note.getByRole('heading', { name: 'Leaving' }).waitFor();
+    await note.getByRole('heading', { name: 'About binventory' }).waitFor();
     expect(note.url()).toBe(`${address}/about`);
     expect(await note.evaluate('document.referrer')).toBe('');
     expect(await note.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(382);
@@ -80,8 +80,7 @@ it('opens the same note from the invitation and Account without using or sharing
   };
   await page.goto(`/auth/invite#${code}`);
   const note = await read();
-  expect(note).toContain('Claude');
-  expect(note).toContain('32 days');
+  expect(note).toContain('[TODO WRITE NON SLOPPED ABOUT PAGE]');
   expect(page.url()).toBe(`${address}/auth/invite`);
   expect((await members()).invites).toHaveLength(1);
   await login(page, STRANGER);
@@ -144,6 +143,8 @@ it.skipIf(!SERVER)('starts an empty household from a shared link, not from its p
   const page = await open();
   await page.goto(link);
   await page.getByLabel('Household name').fill('Cedar cottage');
+  expect(await page.locator('.offer p').count()).toBe(0);
+  expect(await page.getByRole('link', { name: 'About binventory' }).getAttribute('href')).toBe('/about');
   await page.getByLabel('Country').fill('Canada');
   expect((await running.db.all('SELECT id FROM households ORDER BY id'))).toHaveLength(1);
   await login(page, STRANGER);
