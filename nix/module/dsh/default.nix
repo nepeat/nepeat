@@ -92,13 +92,19 @@ let
     dependencies = removeAttrs dependencies exclude;
     dsh.profile.bundles = lib.subtractLists exclude bundles;
   };
-  workspace = json "dsh-pnpm-workspace.yaml" {
-    packages = [ "." ];
-    nodeLinker = "hoisted";
-    autoInstallPeers = false;
-    overrides = agentSdkPins;
-    minimumReleaseAgeExclude = lib.attrNames agentSdkPins;
-  };
+  # pnpm and the TUI updater edit individual YAML keys in place.
+  workspace = pkgs.writeText "dsh-pnpm-workspace.yaml" ''
+    packages:
+      - "."
+    nodeLinker: hoisted
+    autoInstallPeers: false
+    overrides:
+    ${lib.concatStringsSep "\n" (lib.mapAttrsToList
+      (name: version: "  ${builtins.toJSON name}: ${builtins.toJSON version}") agentSdkPins)}
+    minimumReleaseAgeExclude:
+    ${lib.concatStringsSep "\n" (map
+      (name: "  - ${builtins.toJSON name}") (lib.attrNames agentSdkPins))}
+  '';
 
   # Every profile: the shared Nexus Auto route.
   globalPatch = patch "dsh-global.patch.yml" [{
@@ -260,7 +266,7 @@ let
     text = ''
       dir="''${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui"
       launcher="$dir/node_modules/${tuiPackage}/bin/dsh-tui.js"
-      export DSH_TUI_UPDATE_LAUNCHER=0
+      export DSH_TUI_UPDATE_ENGINE=0 DSH_TUI_UPDATE_LAUNCHER=0
 
       case "''${1:-}" in
         update)
