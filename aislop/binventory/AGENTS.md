@@ -1,0 +1,74 @@
+# Working on binventory
+
+A home inventory: Preact pages, a Hono server, SQL on PostgreSQL (live) and SQLite. The README is
+long. Do not read it whole: `rg -n '^#' README.md`, then the one section that you change.
+
+## Commands
+
+Each prints its help with `--help`, and little else than what went wrong.
+
+| Command | What it does |
+| --- | --- |
+| `node dev/ship.ts status` | What is live, what waits on master, open pull requests with their files, cluster health |
+| `pnpm exec tsx dev/check.ts [test names]` | Types, lint and the tests of what changed. Name the browser tests of the pages you touched |
+| `pnpm exec tsx dev/shots.ts list.mjs` | Before and after pictures in every size and both themes, with invented data |
+| `pnpm exec tsx dev/local.ts up`, `down` | A signed-in local copy to click through or script against |
+| `node dev/ship.ts <pull request>` | Waits for the checks, merges, rolls out on sea1 and checks it |
+
+Do not run the whole test suite here. The workflow does it in a minute, on both databases. Push
+as soon as `check` is good, and make the pictures while the workflow runs.
+
+## Where things are
+
+A page is `src/client/pages/<name>.tsx`, chosen by the first part of the address in
+`src/client/main.tsx`. A route is in `src/server/app.ts` or in a `*-routes.ts`, and calls a
+function in the module of its subject. What a request may contain is a zod schema in
+`src/shared/inputs.ts` or in the subject's own file in `src/shared`, and the answers are in
+`src/shared/types.ts`. The pages call the server only through `src/client/api.ts`.
+
+| Subject | Pages | Server | Shared | Tests (add `-browser` for pages) |
+| --- | --- | --- | --- | --- |
+| Search and Home | `pages/home`, `finder` | `search`, `assets` | `match` | `matching`, `search-results-browser` |
+| A thing: view, actions, history | `pages/thing`, `item-actions`, `ui` | `things`, `history` | `types`, `names` | `things`, `item-actions-browser` |
+| Add and edit | `pages/edit`, `product-fields`, `name-field`, `attributes`, `lot-fields` | `things`, `products`, `attributes` | `inputs`, `products` | `add-draft-browser`, `attributes`, `names` |
+| Move, stow, take | `pages/move`, `pages/stow`, `take-or-stow`, `move-question`, `drag` | `things` | `move` | `moves`, `take-or-stow-browser`, `drag-*-browser` |
+| Places, shelves, slots | `pages/places`, `place-tree`, `rack`, `slots`, `split-dialog` | `things` | `tree`, `slots`, `units` | `shelves`, `slots`, `nested-shelves` |
+| Count | `pages/count`, `tally` | `counts` | `count` | `counts`, `count-camera-browser` |
+| Food, lots and dates | `pages/dates`, `lot-stock`, `lot-fields` | `lots` | `lots` | `lots`, `dates-browser`, `lot-forms-browser` |
+| Orders and receiving | `pages/orders`, `order`, `order-form`, `flow`, `receive`, `receipt-reader` | `orders`, `flow`, `receipt-*`, `return-*` | `orders`, `flow` | `orders`, `flow`, `receipts`, `return-checks` |
+| Pick lists, lending, manuals, hints | `pick-*`, `loans`, `manuals`, `hint*` | `picks`, `gather`, `loans`, `manuals`, `hints` | same names | same names |
+| Scanning and photos of labels | `pages/scan`, `scanner`, `decoder`, `label-photos` | `label-*`, `claude`, `scripts` | `label-rules`, `label-values` | `scan-browser`, `label-photos`, `scripts` |
+| Product lookup | `lookup`, `lookup-values` | `lookup-*` | `lookup` | `lookup`, `lookup-browser` |
+| Labels and printers | `pages/labels`, `pages/printer`, `printing/*` | `printing`, `printers`, `print-routes`, `zebra-routes` | `label`, `tspl`, `zpl`, `zebra` | `labels`, `printing`, `print-browser`, `zebra-*` |
+| Desktop from 1104 wide | `wide/*` | | `addresses` | `wide-browser`, `controls-browser` |
+| Folding phone, tabs, dialogs | `wide/panes`, `tabs`, `dialog` | | | `fold-browser`, `dialogs-browser` |
+| Sign-in and users | `pages/account`, `pages/household` | `sign-in`, `users`, `invites`, `sessions` | `invite-code` | `sign-in`, `users`, `invites` |
+| Live updates | `returns`, `hooks` | `change-routes`, `postgres` | `changes` | `changes`, `live-browser` |
+| The page before signing in | `src/splash` | `splash` | | `splash`, `daydream` |
+| The print station | `src/daemon` | `daemon`, `daemon-auth` | `zebra` | `daemon-*`, `zebra-*` |
+
+Read before you write something new: `ui.tsx` (rows, fields, notices, sections), `dialog.tsx`
+(`Dialog`, `Question`, `ask`), `hooks.ts` (`useLive`, `useAction`, `useDraft`), `icons.tsx`,
+`format.ts`, and on the server `context.ts` (`changeOnce`, `readBody`, `fail`). Colors, spacing
+and buttons are at the top of `src/client/styles.css`.
+
+## Rules
+
+- A migration needs the same file name in `migrations/sqlite` and `migrations/postgres`, alone in
+  its pull request. It goes live before the code that uses it, and is never changed afterwards.
+- SQL is written for PostgreSQL and runs on both. Parameters are `?`. A list of rows gets an order.
+- Every request that changes something is safe to repeat (`changeOnce`), and what other devices
+  see is announced by itself.
+- Codes and addresses that were printed keep working. Say "level", never "tier".
+- Widths decide, not devices: closed phone 382 x 580, open 669 x 867, on its side 951 x 585,
+  desktop from 1104. Both themes. Nothing sits flush on the edge of a dialog, panel or button row.
+- Everything here is public: tests, pictures and pull requests show invented data only.
+- A setting, a rule or a page that people have to know about gets a line in the README.
+
+## Tests
+
+`startApp()` in `test/helpers.ts` gives a server with an empty database and `add`, `send`, `get`,
+`move`, `act`, `detail`. `serveBrowserApp(inject('site'))` in `test/browser-app.ts` puts it
+behind an address, with `openChromium()` for the browser. Copy the start of a test of the same
+subject. Wait for what should appear, never for a time. A long browser test runs in slices, so no
+test may build on the one before it.
