@@ -1030,8 +1030,8 @@ sales or administration are available to assistants.
 
 ### Admin
 
-Only the service operator sees **Admin** under Account. The original account
-starts as operator. Owning a household does not grant access. **Dashboard** links
+Only the service operator sees **Admin**, last in the sidebar or in **More**. The
+original account starts as operator. Owning a household does not grant access. **Dashboard** links
 to household totals, people, monthly Claude use and the shared budget. It flags
 limits at 90% and five or more different mistyped codes in the last 24 hours.
 

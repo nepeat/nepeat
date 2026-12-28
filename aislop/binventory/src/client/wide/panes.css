@@ -240,6 +240,20 @@
   .more-pages:has(.household-list) li:has(.update, .reload, .household-list) {
     grid-column: 1 / -1;
   }
+
+  /* More than two columns of seven hold. */
+  .more-pages:not(:has(.household-list)):has(> li:nth-child(15)) {
+    grid-template-rows: repeat(5, auto);
+    width: max-content;
+  }
+
+  .more-pages:not(:has(.household-list)):has(> li:nth-child(15)) :is(a, .update, .reload) {
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+    font-family: var(--condensed);
+    font-size: 1.05rem;
+    white-space: normal;
+  }
 }
 
 /* Little height */

@@ -2,6 +2,7 @@ import { useRef } from 'preact/hooks';
 import { activityOf } from '../../shared/activity.js';
 import { hasListBeside, isListOnly, listAddress, placeAt, viewOf, type View } from '../../shared/addresses.js';
 import type { Overview } from '../../shared/types.js';
+import { adminAddress } from '../account-storage.js';
 import { api } from '../api.js';
 import { BackButton, UpdateButton } from '../app-controls.js';
 import { useStandalone } from './use-wide.js';
@@ -32,6 +33,7 @@ const NAVIGATION: readonly (readonly [string, IconName, string])[] = [
   ['/scripts', 'scripts', 'Barcode scripts'],
   ['/history', 'history', 'History'],
   ['/account', 'account', 'Account'],
+  ...(adminAddress ? [[adminAddress, 'admin', 'Admin'] as const] : []),
 ];
 
 /** The columns next to the navigation. */
@@ -58,7 +60,7 @@ function Side({ current, overview }: { current: string; overview: Overview | und
       <nav aria-label="Main">
         <HouseholdList />
         {NAVIGATION.map(([address, icon, label]) => (
-          <a key={address} href={address} aria-current={mark(address)}>
+          <a key={address} href={address} target={address === adminAddress ? '_self' : undefined} aria-current={mark(address)}>
             <Icon name={icon} />
             {label}
           </a>

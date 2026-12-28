@@ -195,6 +195,7 @@ it('keeps Admin separate and can resume even the operator’s only household', a
   await login(page, EMAIL);
   await page.goto('/account');
   expect(await page.getByText('Invalid invite codes').count()).toBe(0);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('link', { name: 'Admin', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Admin', exact: true });
   await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
@@ -252,7 +253,7 @@ it.skipIf(!SERVER)('starts an empty household from a shared link, not from its p
   const owner = await open();
   await owner.goto('/');
   await login(owner, EMAIL);
-  await owner.goto('/account');
+  await owner.getByRole('button', { name: 'More', exact: true }).click();
   await owner.getByRole('link', { name: 'Admin', exact: true }).click();
   await owner.getByRole('link', { name: 'Invite Codes', exact: true }).click();
   await owner.getByRole('button', { name: 'Create invite' }).click();
