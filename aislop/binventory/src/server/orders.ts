@@ -239,7 +239,7 @@ export async function arrive({ db, now }: Actor<Queries>, line: OrderLine, thing
 export function boughtAgain(db: Queries, line: OrderLine, name: string) {
   const { product, description } = line;
   const suggested = [...(product ? [nameFromType(product), product.name] : []), description].map((text) => text.slice(0, MAX_NAME).trim());
-  return usedUpLike(db, { name, barcodes: retailNumbers(line), ...((!name || suggested.includes(name)) && { line }) });
+  return usedUpLike(db, { name, ...((!name || suggested.includes(name)) && { barcodes: retailNumbers(line), line }) });
 }
 
 interface Added {

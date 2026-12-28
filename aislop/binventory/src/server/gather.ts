@@ -8,7 +8,7 @@ import { recordEvent } from './history.js';
 import { requireAvailable } from './loan-items.js';
 import { lend, lendable, undoLoan } from './loans.js';
 import type { Queries } from './storage.js';
-import { applyLiquidation, applyPick, findThings, getThing, MISSES, moveTo, placeDrawer } from './things.js';
+import { applyLiquidation, applyPick, comeBack, findThings, getThing, MISSES, moveTo, placeDrawer } from './things.js';
 
 type Before = Pick<Thing, 'id' | 'parent' | 'state' | 'sighting' | 'lastSeenAt' | 'quantity' | 'drawer'>;
 export type GatherReceipt = { kind: GatherAction['kind']; before: Before[]; after: string };
@@ -151,6 +151,7 @@ export async function undoGather(actor: Actor<Queries>, { kind, before, after }:
       if (problem) throw fail(409, problem.text);
     }
     const taken = quantity !== null && thing.quantity !== null ? quantity - thing.quantity : 0;
+    if (taken && thing.quantity === 0 && parent) await comeBack(db, thing, parent);
     await db.run(
       'UPDATE things SET parent_id = ?, state = ?, misses = ?, last_seen_at = ?, quantity = ? WHERE id = ?',
       parent, state, MISSES[sighting], taken ? Math.max(actor.now, thing.lastSeenAt + 1) : lastSeenAt, quantity, id,

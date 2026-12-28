@@ -136,6 +136,33 @@ it('asks before the form for something new repeats it, with the quantity that wa
   expect(await now()).toMatchObject({ quantity: 6, parent: box.id });
 });
 
+it('keeps the lot from Add and allows only one choice while stowing it', async () => {
+  const rice = await app.running.add({ name: 'Rice', type: 'consumable', parent: tin.id, food: true, lots: [] });
+  await open(`/new?as=food&in=${box.code}`, CLOSED);
+  await page.getByLabel('Name', { exact: true }).fill('Rice');
+  const lot = page.getByRole('group', { name: 'Lot 1', exact: true });
+  await lot.getByLabel('Quantity').fill('8');
+  await lot.getByLabel('Lot number').fill('R7');
+  await lot.getByLabel('Date', { exact: true }).fill('2030-02-01');
+  await button('Add').click();
+  await dialog().getByText('Add a new one instead').waitFor();
+  expect(await dialog().getByLabel('Lot number').inputValue()).toBe('R7');
+  expect(await dialog().getByLabel('Date', { exact: true }).inputValue()).toBe('2030-02-01');
+  const hold = Promise.withResolvers<void>();
+  await page.route(`**/api/things/${rice.id}/lot`, async (route) => {
+    await hold.promise;
+    await route.continue();
+  });
+  try {
+    await button('Stow 8').click();
+    await expect.poll(() => button('Add a new one instead').isDisabled()).toBe(true);
+  } finally {
+    hold.resolve();
+  }
+  await page.waitForURL(`**/${rice.code}`);
+  expect((await app.running.thing(rice.id)).lots).toEqual([{ number: 'R7', date: '2030-02-01', kind: 'best_by', quantity: 8 }]);
+});
+
 it('is not asked for in a count, and is ticked once somebody finds some', async () => {
   await useUp();
   await app.running.add({ name: 'Spoon', parent: tin.id });

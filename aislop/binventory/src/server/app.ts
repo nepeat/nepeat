@@ -38,7 +38,7 @@ import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, DAY_HEADER, LOT_HISTORY_HEADER,
 import { SOCKET_PATH } from '../shared/printing.js';
 import { MAX_STILL_BYTES } from '../shared/scan3d.js';
 import { nestsIn } from '../shared/tree.js';
-import { FILE_KINDS, isBin, isPlaceType, LISTS } from '../shared/types.js';
+import { FILE_KINDS, isBin, isPlaceType, isUsedUp, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import { assistantRoutes } from './assistants.js';
 import { consentRoutes, oauthRoutes } from './assistant-oauth.js';
@@ -565,26 +565,32 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.json(await getThing(db, id));
   });
 
+  const stockAnswer = async (id: string, changedAt: number) => {
+    const thing = await getThing(db, id);
+    return isUsedUp(thing) && thing.lastSeenAt === changedAt ? { ...thing, usedAt: changedAt } : thing;
+  };
+
   app.post('/api/things/:thing/pick', async (c) => {
     const id = await thingParam(c, db);
-    await pickThing(actor(c), id, await readBody(c, pickInput));
-    return c.json(await getThing(db, id));
+    const changedAt = await pickThing(actor(c), id, await readBody(c, pickInput));
+    return c.json(await stockAnswer(id, changedAt));
   });
 
   app.post('/api/things/:thing/lot', async (c) => {
     const id = await thingParam(c, db);
-    await changeLot(actor(c), id, await readBody(c, lotChange));
-    return c.json(await getThing(db, id));
+    const changedAt = await changeLot(actor(c), id, await readBody(c, lotChange));
+    return c.json(await stockAnswer(id, changedAt));
   });
   app.post('/api/things/:thing/stock', async (c) => {
     const id = await thingParam(c, db);
     const current = actor(c);
+    let changedAt = 0;
     for (const { by, key } of await readBody(c, stockChanges)) {
       const action = { ...current, requestId: key };
-      if (by < 0) await pickThing(action, id, { take: -by });
+      if (by < 0) changedAt = await pickThing(action, id, { take: -by }) || changedAt;
       else await restockThing(action, id, { add: by });
     }
-    return c.json(await getThing(db, id));
+    return c.json(await stockAnswer(id, changedAt));
   });
 
   app.post('/api/things/:thing/stock/undo', async (c) => {

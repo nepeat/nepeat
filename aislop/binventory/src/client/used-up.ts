@@ -20,8 +20,8 @@ async function putBack(thing: Thing, key: string) {
 }
 
 /** Says that a change took the last of something, which is gone from the list by then, and takes that change back. */
-export function sayUsedUp(thing: Thing) {
-  if (!isUsedUp(thing)) return;
+export function sayUsedUp(thing: Thing & { usedAt?: number }) {
+  if (!isUsedUp(thing) || thing.usedAt !== thing.lastSeenAt) return;
   const place = nameOfPlace(thing.path);
   tell({
     tone: 'good',

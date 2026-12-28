@@ -583,8 +583,8 @@ no difference. It is not deleted. Search and a scan find it, say **Out** and whi
 
 In the database it keeps its parent, and `hasSome` in `src/server/used-up.ts` leaves it out wherever something asks
 what is in a place. Use that in every new query about contents. `POST /api/things/:thing/restock` and `/lot` with
-`stow` take `to`, the place ID, only for something that is used up. `/stock/undo` takes `usedAt`, the
-`lastSeenAt` of the answer that said there are none left.
+`stow` take `to`, the place ID, only for something that is used up. `/stock/undo` takes `usedAt` from
+the answer that used up the stock. A retry still returns the current stock, but not another change's `usedAt`.
 
 ## If a save loses its answer
 

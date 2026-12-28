@@ -119,7 +119,14 @@ export async function applyLot(
 }
 
 export const changeLot = (actor: Actor, id: string, input: LotChange) =>
-  changeOnce(actor, ['lot', id, input], async (actor) => applyLot(actor, await requirePresentItem(actor.db, id), input));
+  changeOnce(actor, ['lot', id, input], async (actor) => {
+    const thing = await requirePresentItem(actor.db, id);
+    if (input.action === 'count' && !input.amount && !input.lot.quantity && isUsedUp(thing) &&
+        thing.lots?.some((lot) => lotKey(lot) === lotKey(input.lot))) return 0;
+    await applyLot(actor, thing, input);
+    const taken = input.action === 'count' ? input.lot.quantity - input.amount : input.amount;
+    return input.action !== 'stow' && taken === thing.quantity ? Math.max(actor.now, thing.lastSeenAt + 1) : 0;
+  });
 
 /** Takes back what used something up, as if it had not happened. Refused once anything else has happened to it. */
 export const undoUse = (actor: Actor, id: string, input: { usedAt: number }) =>
