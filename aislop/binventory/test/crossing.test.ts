@@ -246,7 +246,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     const check = async () => {
       for (const [method, address, body] of [
         ['GET', root], ['GET', path], ['POST', root + '/invites'], ['DELETE', root + '/invites/' + ours.invite],
-        ['GET', root + '/people'], ['GET', root + '/invites'],
+        ['GET', root + '/build'], ['GET', root + '/people'], ['GET', root + '/invites'],
         ['PUT', root + '/homes/' + ours.household + '/premium', { premium: false }],
         ['PUT', root + '/homes/' + theirs.household + '/premium', { premium: true }],
         ['PUT', root + '/homes/' + ours.household, { action: 'pause' }],

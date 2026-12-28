@@ -5,6 +5,7 @@ import type { LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { countLabels } from '../format.js';
 import { Icon } from '../icons.js';
+import { useReloadLoss } from '../reload.js';
 import { Names } from '../ui.js';
 import { LabelPicture } from './label.js';
 import { labelOf, type LabelDesign } from './picture.js';
@@ -22,6 +23,7 @@ export function useRemoval(things: readonly Thing[], onTick: (things: readonly T
   const [isInUse, setInUse] = useState(false);
   const isEmpty = things.length === 0;
   const gone = removed.filter(({ id }) => !things.some((thing) => thing.id === id));
+  useReloadLoss(gone.length > 0 && 'the option to undo removing labels from the queue');
 
   useEffect(() => {
     if (removed.length === 0 || isEmpty || isInUse) return;

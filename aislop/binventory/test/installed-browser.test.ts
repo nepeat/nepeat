@@ -6,6 +6,7 @@ import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { CLEAR } from '../bench/scene.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 import { photoOf } from './photo.js';
+import { readJobs } from './printing.js';
 
 const site = inject('site');
 const splash = inject('splash');
@@ -175,7 +176,7 @@ it('warns about a photo and a label still on their way after leaving the page', 
   await rollOut();
   await page.getByLabel('Add a photo').setInputFiles(photo);
   await expect.poll(() => held.length).toBe(1);
-  await waitsFor(/your file may not arrive/);
+  await waitsFor(/your photo may not arrive/);
   expect((await app.running.detail(box.code)).files).toHaveLength(1);
 
   await tab('Add').click();
@@ -316,6 +317,34 @@ it('warns about unfinished loan details, not the gathered entries on a pick list
   await page.getByText('The loan details you entered would be lost.').waitFor();
   await Promise.all([page.waitForEvent('load'), button('Reload anyway').click()]);
   await button('Finish (1)').waitFor();
+});
+
+it('keeps the print queue and retries an interrupted batch without printing twice', async () => {
+  const box = await app.running.add({ type: 'bin', name: 'Toolbox' });
+  const bag = await app.running.add({ type: 'bin', name: 'Bag' });
+  await page.goto(`/labels?codes=${box.code},${bag.code}`);
+  await page.getByRole('button', { name: /^Do not print the label of Bag/ }).click();
+  await reloadFromMore();
+  await page.getByText(/undo removing labels from the queue/).waitFor();
+  await button('Keep working').click();
+  await button('Undo').click();
+  const send = page.getByRole('button', { name: /^Send 2 labels/ });
+  const arrived = Promise.withResolvers<void>();
+  await page.route('**/api/print/jobs', async (route) => {
+    if (route.request().postDataJSON().thing !== bag.id) return route.continue();
+    await route.fetch();
+    arrived.resolve();
+  });
+  await send.click();
+  await arrived.promise;
+  await reloadFromMore();
+  await page.getByRole('dialog').waitFor();
+  expect(await page.getByRole('dialog').innerText()).toContain('your labels may not arrive');
+  await Promise.all([page.waitForEvent('load'), button('Reload anyway').click()]);
+  await page.unroute('**/api/print/jobs');
+  await send.click();
+  await send.waitFor();
+  expect((await readJobs(app.running)).map(({ thing }) => thing.code)).toEqual([bag.code, box.code]);
 });
 
 it('offers updates in Admin land without opening the household change feed', async () => {

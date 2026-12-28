@@ -95,7 +95,7 @@ describe.skipIf(!SERVER)('Two households', () => {
     await reload();
     expect(await name.inputValue()).toBe('Red toolbox');
     await switchTo('Elm Street');
-    await page.getByRole('link', { name: 'Add', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Add', exact: true }).click();
     expect(await name.inputValue()).toBe('');
     await name.fill('Green tote');
     await reload();
