@@ -106,6 +106,18 @@ it('keeps the secret out of previews, storage, labels, metrics and history', asy
   expect(await running.get('/api/household')).not.toHaveProperty('code');
 });
 
+it('keeps the first household in step with sign-ins, printer choices and removals', async () => {
+  const membership = () => running.db.all('SELECT user_id, role, printer_id FROM members WHERE household_id = 1 ORDER BY user_id');
+  const owner = { user_id: 1, role: 'owner', printer_id: null };
+  expect(await membership()).toEqual([owner]);
+  const { code } = await create();
+  expect((await (await start(code, STRANGER)).finish()).status).toBe(302);
+  await running.db.run('UPDATE users SET last_printer_id = 1 WHERE id = 2');
+  expect(await membership()).toEqual([owner, { user_id: 2, role: 'member', printer_id: 1 }]);
+  expect((await running.send('DELETE', `${root}/people/2`)).status).toBe(204);
+  expect(await membership()).toEqual([owner]);
+});
+
 it('lets only one verified newcomer in; removal revokes every login and keeps History', async () => {
   const { id, code } = await create();
   const a = await start(code, STRANGER);
