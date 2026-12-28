@@ -61,14 +61,14 @@ async function test(what: string, args: string[], env: Record<string, string>): 
   }
 }
 
-/** A server for the tests of this checkout, which stays until the computer restarts or it is removed. */
+/** A server for the tests, which the next check uses again. It ends by itself after two hours. */
 async function postgres(): Promise<string> {
   const name = 'binventory-check-database';
   const address = async () => /127\.0\.0\.1:\d+/.exec((await run('docker', ['port', name, '5432'])).text)?.[0];
   if (!(await address())) {
     await run('docker', ['rm', '--force', name]);
-    await run('docker', ['run', '--detach', '--name', name, '--publish', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql', '--env', 'POSTGRES_PASSWORD=test',
-      'postgres:18.7', '-c', 'max_connections=400', '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off']);
+    await run('docker', ['run', '--detach', '--rm', '--name', name, '--entrypoint', 'timeout', '--publish', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql', '--env', 'POSTGRES_PASSWORD=test',
+      'postgres:18.7', '7200', 'docker-entrypoint.sh', 'postgres', '-c', 'max_connections=400', '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off']);
     await run('sh', ['-c', `for _ in $(seq 60); do docker exec ${name} pg_isready -h 127.0.0.1 && exit; sleep 0.5; done`]);
   }
   return `postgresql://postgres:test@${await address()}/postgres`;
