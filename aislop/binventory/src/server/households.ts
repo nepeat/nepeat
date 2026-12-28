@@ -48,9 +48,9 @@ async function householdOf(db: Queries, code: string) {
   return (await db.first<{ household_id: number }>('SELECT household_id FROM codes WHERE short_id = ?', shortIdOf(code)))?.household_id;
 }
 
-export async function startHousehold(db: Database, name: string, userId: number, now = Date.now()): Promise<number> {
+export async function startHousehold(db: Database, name: string, userId: number, now = Date.now(), country = 'United States'): Promise<number> {
   return inHousehold(FIRST, () => db.transaction(async (tx) => {
-    const added = await tx.first<{ id: number }>('INSERT INTO households (name, created_at) VALUES (?, ?) RETURNING id', name, now);
+    const added = await tx.first<{ id: number }>('INSERT INTO households (name, created_at, country) VALUES (?, ?, ?) RETURNING id', name, now, country);
     await db.addHousehold(tx, added!.id);
     await tx.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)", added!.id, userId, now);
     return added!.id;

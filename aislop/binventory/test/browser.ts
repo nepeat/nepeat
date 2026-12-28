@@ -6,7 +6,7 @@ export const SECOND = 'demo.second@example.com';
 export const STRANGER = 'stranger@example.com';
 export const PAGE = { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
 
-export async function openBrowser(running: TestApp, providers: Provider[] = [MAIN]) {
+export async function openBrowser(running: TestApp, providers: Provider[] = [MAIN], allowNewHouseholds = false) {
   const idps = await Promise.all(
     providers.map(async (provider) => ({
       provider,
@@ -22,6 +22,7 @@ export async function openBrowser(running: TestApp, providers: Provider[] = [MAI
   const idpAt = (url: string) => idps.find(({ provider }) => new URL(url).host === new URL(provider.issuer).host)!;
   const app = running.open({
     signIn: { ...SETTINGS, providers },
+    allowNewHouseholds,
     signInFetch: async (url, options) => idpAt(url).app.request(url, options as RequestInit),
   });
 
@@ -41,7 +42,7 @@ export async function openBrowser(running: TestApp, providers: Provider[] = [MAI
   const call = (method: string, path: string, body?: unknown) =>
     send(path, {
       method,
-      headers: { 'x-requested-with': 'XMLHttpRequest' },
+      headers: { 'x-requested-with': 'XMLHttpRequest', ...(body !== undefined && { 'content-type': 'application/json' }) },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     });
   const begin = async (path = '/auth/sign-in') => new URL((await visit(path)).headers.get('location')!);

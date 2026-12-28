@@ -59,7 +59,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('GET /api/hints', `/api/hints?q=${o.marker}`),
     ...['', '?disposals=1', '?activity=mine', '?activity=others', `?before=${o.event + 1}`].map((query) => on('GET /api/history', `/api/history${query}`)),
     ...['low', 'missing', 'to_scan', 'for_sale', 'in_use', 'unplaced', 'gone', 'dates'].map((list) => on('GET /api/things', `/api/things?list=${list}`)),
-    ...['account', 'assistants', 'attributes', 'dates', 'household', 'household/invalid-codes', 'kinds', 'labels', 'loans', 'loans/borrowers', 'orders', 'overview', 'picks', 'print', 'print/font', 'print/pairs',
+    ...['account', 'assistants', 'attributes', 'dates', 'household', 'kinds', 'labels', 'loans', 'loans/borrowers', 'orders', 'overview', 'picks', 'print', 'print/font', 'print/pairs',
       'print/zebra', 'products', 'return-checks', 'scripts', 'session', 'vendors'].map((name) => on(`GET /api/${name}`, `/api/${name}`)),
     on('POST /api/things', '/api/things', { type: 'asset', name: 'mine', parent: o.bin }),
     on('POST /api/things', '/api/things', { type: 'asset', name: 'mine', product: { id: o.product } }),
@@ -167,4 +167,9 @@ export const OPEN = [
   'POST /api/daemon/challenge', 'POST /api/daemon/pair', 'POST /api/daemon/token',
 ];
 /** Tried below in a way of their own. */
-export const APART = ['ALL /mcp', 'GET /api/changes', 'GET /api/print/socket', 'POST /api/daemon/poll', 'POST /api/daemon/status', 'POST /api/daemon/result', 'POST /api/daemon/zebra/poll', 'POST /api/daemon/zebra/result', 'PUT /mcp/photo'];
+export const APART = [
+  'GET /admin-land', 'GET /api/admin-land', 'GET /api/admin-land/invalid-codes', 'POST /api/admin-land/invites',
+  'DELETE /api/admin-land/invites/:id', 'PUT /api/admin-land/people/:id', 'PUT /api/admin-land/homes/:id',
+  'ALL /mcp', 'GET /api/changes', 'GET /api/print/socket', 'POST /api/daemon/poll', 'POST /api/daemon/status',
+  'POST /api/daemon/result', 'POST /api/daemon/zebra/poll', 'POST /api/daemon/zebra/result', 'PUT /mcp/photo',
+];

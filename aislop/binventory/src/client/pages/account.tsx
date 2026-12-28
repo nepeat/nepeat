@@ -36,6 +36,7 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
   return (
     <main>
       <h1>{account.name}</h1>
+      {account.service && <a class="button wide" target="_self" href={account.service}>Admin land</a>}
       {notice && <Notice tone="good">{notice}</Notice>}
       <Problem text={actionError} />
       {account.admin && <HouseholdSection />}

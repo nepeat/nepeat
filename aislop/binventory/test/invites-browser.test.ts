@@ -7,7 +7,7 @@ import { createSocketServer } from '../src/server/sockets.js';
 import type { Household, NewInvite } from '../src/shared/types.js';
 import { openChromium } from './browser-app.js';
 import { STRANGER } from './browser.js';
-import { EMAIL, MAIN, startApp, type TestApp } from './helpers.js';
+import { EMAIL, MAIN, SERVER, startApp, type TestApp } from './helpers.js';
 
 let running: TestApp;
 let server: ServerType;
@@ -33,7 +33,7 @@ beforeEach(async () => {
     accounts: [EMAIL, STRANGER].map((email) => ({ email, verified: true })),
   });
   app = running.open({
-    site: inject('site'), splash: inject('splash'), signIn: { publicUrl: address, providers: [provider] },
+    allowNewHouseholds: true, site: inject('site'), splash: inject('splash'), signIn: { publicUrl: address, providers: [provider] },
     signInFetch: async (url, options) => idp.app.request(url, options as RequestInit),
   });
 });
@@ -61,6 +61,51 @@ const login = async (page: Page, email: string) => {
 };
 const issue = async () => (await (await running.send('POST', '/api/household/invites')).json()) as NewInvite;
 const members = () => running.get<Household>('/api/household');
+
+it('keeps Admin land separate and can resume even the operator’s only household', async () => {
+  const page = await open();
+  await page.goto('/');
+  await login(page, EMAIL);
+  await page.goto('/account');
+  expect(await page.getByText('Invalid invite codes').count()).toBe(0);
+  await page.getByRole('link', { name: 'Admin land' }).click();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Pause household' }).click();
+  await page.getByText('Paused', { exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await page.getByText('Active', { exact: true }).waitFor();
+  const premium = page.getByRole('switch', { name: 'Premium for demo' });
+  await premium.click();
+  await expect.poll(() => premium.getAttribute('aria-checked')).toBe('false');
+  await premium.click();
+  await expect.poll(() => premium.getAttribute('aria-checked')).toBe('true');
+  await page.getByRole('button', { name: 'Mistyped invite codes' }).click();
+  await page.getByText('No mistyped codes yet.').waitFor();
+  expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(382);
+});
+
+it.skipIf(!SERVER)('starts an empty household from a shared link, not from its preview', async () => {
+  const owner = await open();
+  await owner.goto('/');
+  await login(owner, EMAIL);
+  await owner.goto('/account');
+  await owner.getByRole('link', { name: 'Admin land' }).click();
+  await owner.getByRole('button', { name: 'Create invite' }).click();
+  const link = await owner.locator('.invite-card span').innerText();
+  const page = await open();
+  await page.goto(link);
+  await page.getByLabel('Household name').fill('Cedar cottage');
+  await page.getByLabel('Country').fill('Canada');
+  expect((await running.db.all('SELECT id FROM households ORDER BY id'))).toHaveLength(1);
+  await login(page, STRANGER);
+  await page.goto('/account');
+  await page.getByRole('heading', { name: 'stranger', exact: true }).waitFor();
+  expect(await page.getByText('Admin land').count()).toBe(0);
+  expect(await running.db.first('SELECT name, country FROM households WHERE id <> 1')).toEqual({ name: 'Cedar cottage', country: 'Canada' });
+  expect(await running.db.first("SELECT role FROM members WHERE household_id <> 1")).toEqual({ role: 'owner' });
+  expect((await members()).people).toHaveLength(1);
+});
 
 it('shares from Account, joins through the test provider, then closes an open page on removal', async () => {
   const owner = await open();

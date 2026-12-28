@@ -8,7 +8,7 @@ import './household.css';
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-function ShareInvite({ invite }: { invite: NewInvite }) {
+export function ShareInvite({ invite }: { invite: NewInvite }) {
   const [feedback, say] = useState('');
   const copy = async (what: string, text: string) => {
     try {
@@ -41,36 +41,10 @@ function ShareInvite({ invite }: { invite: NewInvite }) {
   );
 }
 
-function InvalidEntries() {
-  const [pages, setPages] = useState(['']);
-  const before = pages.at(-1)!;
-  const { data, error, reload } = useLive(() => api.invalidCodes(before), [before]);
-  return (
-    <div>
-      <Problem text={error} />
-      <div class="buttons">
-        <button type="button" onClick={() => pages.length > 1 ? setPages(['']) : reload()}>Refresh</button>
-        {pages.length > 1 && <button type="button" onClick={() => setPages(pages.slice(0, -1))}>Newer</button>}
-        {data?.next && <button type="button" onClick={() => setPages([...pages, data.next!])}>Older</button>}
-      </div>
-      {data && !data.codes.length && <p>No invalid codes yet.</p>}
-      <ul class="logins">
-        {data?.codes.map((entry) => (
-          <li key={entry.id}>
-            <div><b>{entry.code}</b><small>Last tried {when.format(entry.lastAt)}</small></div>
-            <div class="attempts">{entry.attempts} {entry.attempts === 1 ? 'try' : 'tries'}<small>{entry.overLimit} over limit</small></div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 export function HouseholdSection() {
   const { data, error } = useLive(api.household, []);
   const { busy, error: problem, run } = useAction();
   const [created, setCreated] = useState<NewInvite[]>([]);
-  const [showCodes, setShowCodes] = useState(false);
   const remove = async (id: number, name: string) => {
     if (await ask({
       question: `Remove ${name} from the household?`,
@@ -114,10 +88,6 @@ export function HouseholdSection() {
           </li>
         ))}
       </ul>
-      <button type="button" class="link" aria-expanded={showCodes} onClick={() => setShowCodes(!showCodes)}>
-        {showCodes ? 'Hide invalid codes' : 'Invalid invite codes'}
-      </button>
-      {showCodes && <InvalidEntries />}
     </Section>
   );
 }

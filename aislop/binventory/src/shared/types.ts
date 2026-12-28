@@ -199,7 +199,7 @@ export interface Account {
   providers: { id: string; name: string }[];
 }
 
-export type OwnAccount = Account & { currentLogin: number; admin: boolean };
+export type OwnAccount = Account & { currentLogin: number; admin: boolean; service?: string };
 
 export interface Household {
   people: { id: number; name: string; admin: boolean; emails: string[] }[];

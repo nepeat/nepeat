@@ -12,6 +12,8 @@ import type { ConfirmedLabel, Extra, LabelMode } from '../shared/label-values.js
 import type { CodeGuess, LabelCode, LabelField, LabelFinding, SourcedFinding } from '../shared/labels.js';
 import { readPrintedDate } from '../shared/package-label.js';
 import type { Product } from '../shared/types.js';
+import { recordCall } from './claude-usage.js';
+import type { Database } from './storage.js';
 import { CATALOG_RULES, describeCatalog, type Catalog } from './catalog.js';
 
 const DEFAULT_BASE_URL = 'https://api.anthropic.com';
@@ -373,7 +375,7 @@ export interface Claude {
   readLabel(question: LabelQuestion, signal: AbortSignal): Promise<ClaudeReading>;
 }
 
-export function openClaude(settings: ClaudeSettings, answerSeconds?: number): Claude {
+export function openClaude(settings: ClaudeSettings, answerSeconds?: number, db?: Database): Claude {
   const signInSeconds = Math.min(answerSeconds ?? SIGN_IN_SECONDS, SIGN_IN_SECONDS);
   const client = new Anthropic({
     ...signInOptions(settings),
@@ -392,6 +394,7 @@ export function openClaude(settings: ClaudeSettings, answerSeconds?: number): Cl
     const timeout = (answerSeconds ?? seconds) * 1000;
     const deadline = AbortSignal.timeout(timeout);
     try {
+      const started = Date.now();
       const message = await client.messages.create(
         {
           model: about === 'receipt' ? settings.receiptModel : settings.model,
@@ -402,6 +405,7 @@ export function openClaude(settings: ClaudeSettings, answerSeconds?: number): Cl
         },
         { timeout, signal: AbortSignal.any([deadline, signal]) },
       );
+      if (db) await recordCall(db, started, about === 'receipt', message.usage);
       return readJson(message);
     } catch (error) {
       throw explain(error, deadline);

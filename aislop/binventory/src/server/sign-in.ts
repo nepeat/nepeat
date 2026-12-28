@@ -3,8 +3,8 @@ import { deleteCookie, getCookie, getSignedCookie, setSignedCookie } from 'hono/
 import * as oidc from 'openid-client';
 import { z } from 'zod';
 import { codeIn } from '../shared/invite-code.js';
-import { fail, readBody, requireSameAccount } from './context.js';
-import { inHousehold, keepHousehold } from './households.js';
+import { fail, inTransaction, readBody, requireSameAccount } from './context.js';
+import { FIRST, inHousehold, keepHousehold, startHousehold } from './households.js';
 import { inviteAttempts } from './invite-attempts.js';
 import { codeHash } from './invites.js';
 import type { SignInFailure } from './metrics.js';
@@ -20,6 +20,8 @@ const ATTEMPT_COOKIE = '__Host-binventory-attempt-';
 const ATTEMPT_SECONDS = 10 * 60;
 const MOST_ATTEMPTS = 5;
 
+const newHousehold = z.object({ name: z.string().trim().min(1).max(80), country: z.string().trim().min(1).max(80) });
+
 const attemptSchema = z.strictObject({
   provider: z.string(),
   state: z.string(),
@@ -27,7 +29,7 @@ const attemptSchema = z.strictObject({
   verifier: z.string(),
   returnTo: z.string().transform(localPath),
   addToSession: z.string().nullable(),
-  invite: z.object({ id: z.number(), codeHash: z.string() }).optional(),
+  invite: z.object({ id: z.number(), codeHash: z.string(), start: newHousehold.optional() }).optional(),
   expiresAt: z.number(),
 });
 type Attempt = z.infer<typeof attemptSchema>;
@@ -55,13 +57,14 @@ const signInPath = (returnTo: string) => `/auth/sign-in?${new URLSearchParams({ 
 
 interface SignInOptions {
   db: Database;
+  allowNewHouseholds: boolean;
   settings: SignInSettings;
   splash: Splash;
   onFailure(reason: SignInFailure): void;
   fetch?: oidc.CustomFetch | undefined;
 }
 
-export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInOptions): Hono {
+export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailure, fetch }: SignInOptions): Hono {
   const { providers } = settings;
   const checkInvite = inviteAttempts(db);
   const cookieKey = hash(`binventory:attempt:${providers[0]!.clientSecret}`);
@@ -192,11 +195,15 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     }
     if (attempt.addToSession) return finishAdding(c, provider, identity, attempt.addToSession);
 
-    const login = await db.transaction(async (tx) => {
-      const result = await resolveSignIn(tx, provider.key, identity, attempt.invite);
+    const home = attempt.invite?.start;
+    if (home && !allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new households are off.');
+    const complete = () => db.transaction(async (tx) => {
+      const result = await resolveSignIn(tx, provider.key, identity, attempt.invite,
+        home && ((person) => startHousehold(inTransaction(db, tx), home.name, person, Date.now(), home.country)));
       if (result && typeof result !== 'string') await startSession(c, tx, result.loginId);
       return result;
     });
+    const login = await (home ? inHousehold(FIRST, complete) : complete());
     if (typeof login === 'string') return splash.refuseInvite(c, login);
     if (login === null) {
       onFailure('not_allowed');
@@ -262,6 +269,12 @@ export function signInRoutes({ db, settings, splash, onFailure, fetch }: SignInO
     const code = codeIn(input, settings.publicUrl);
     const { invite, error } = await checkInvite(requestAddress(c, settings.trustTraefik), code);
     if (!invite) return splash.refuseInvite(c, error ?? 'That code didn’t work');
+    if (invite.household_id === null) {
+      if (!allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new households are off.');
+      const start = newHousehold.safeParse(body);
+      if (body?.['join'] !== '1' || !start.success) return splash.offerHousehold(c, invite.inviter, code);
+      return c.redirect(await begin(c, providers[0]!, '/', null, { id: invite.id, codeHash: codeHash(code), start: start.data }), 303);
+    }
     if (body?.['join'] !== '1') return splash.offerInvite(c, invite.inviter, code);
     return c.redirect(await begin(c, providers[0]!, '/', null, { id: invite.id, codeHash: codeHash(code) }), 303);
   });

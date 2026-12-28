@@ -12,7 +12,7 @@ import { connectComputer, startPod } from './printing.js';
 let running: TestApp;
 let site: ReturnType<TestApp['open']>;
 const root = '/api/household';
-const entries = () => running.get<InvalidCodes>(`${root}/invalid-codes`);
+const entries = () => running.get<InvalidCodes>(`/api/admin-land/invalid-codes`);
 const people = () => running.get<Household>(root);
 const create = async () => (await (await running.send('POST', `${root}/invites`)).json()) as NewInvite;
 const cancel = (id: number) => running.send('DELETE', `${root}/invites/${id}`);
@@ -133,8 +133,9 @@ it('lets only one verified newcomer in; removal revokes every login and keeps Hi
   expect((await people()).invites).toEqual([]);
   expect((await cancel(id)).status).toBe(409);
   expect((await running.send('DELETE', `${root}/people/${admin!.id}`)).status).toBe(409);
+  expect((await winner.call('GET', '/api/admin-land/invalid-codes')).status).toBe(404);
   for (const [method, path] of [
-    ['GET', root], ['GET', `${root}/invalid-codes`], ['POST', `${root}/invites`],
+    ['GET', root], ['POST', `${root}/invites`],
     ['DELETE', `${root}/invites/${id}`], ['DELETE', `${root}/people/${admin!.id}`],
   ] as const) expect((await winner.call(method, path)).status).toBe(403);
   expect((await winner.call('POST', '/api/things', { type: 'bin', name: 'Lilac bin' })).status).toBe(201);
@@ -290,7 +291,7 @@ it('reuses only the last slot when full and paginates tied timestamps without a 
   await expect.poll(async () => (await entries()).codes.find((c) => c.code === 'new')?.attempts).toBe(2);
   const page = await entries();
   expect(page.codes).toHaveLength(25);
-  const next = await running.get<InvalidCodes>(`${root}/invalid-codes?before=${page.next}`);
+  const next = await running.get<InvalidCodes>(`/api/admin-land/invalid-codes?before=${page.next}`);
   const all = [...page.codes, ...next.codes];
   expect(new Set(all.map((entry) => entry.id)).size).toBe(27);
   expect(all.find((entry) => entry.id === 1)).toMatchObject({ code: 'Try1', attempts: 2 });

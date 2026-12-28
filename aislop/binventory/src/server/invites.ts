@@ -19,13 +19,14 @@ export interface Invite {
   expires_at: number;
   canceled_at: number | null;
   accepted_by: number | null;
-  household_id: number;
+  household_id: number | null;
+  created_by: number;
 }
 
 export const findInvite = (db: Queries, hash: string) =>
   db.first<Invite>(
-    `SELECT i.id, u.name AS inviter, i.expires_at, i.canceled_at, i.accepted_by, i.household_id
-     FROM invites i JOIN users u ON u.id = i.created_by JOIN households h ON h.id = i.household_id
+    `SELECT i.id, u.name AS inviter, i.expires_at, i.canceled_at, i.accepted_by, i.household_id, i.created_by
+     FROM invites i JOIN users u ON u.id = i.created_by LEFT JOIN households h ON h.id = i.household_id
      WHERE i.code_hash = ? AND h.closed_at IS NULL`,
     hash,
   );
@@ -41,14 +42,14 @@ export function problemWith(invite: Invite | undefined) {
 export const isAdmin = async (db: Queries, userId: number) =>
   Boolean(await db.first("SELECT 1 FROM members WHERE household_id = ? AND user_id = ? AND role = 'owner'", requireHousehold(), userId));
 
-async function makeInvite(db: Queries, userId: number, publicUrl: string): Promise<NewInvite> {
+export async function makeInvite(db: Queries, userId: number, publicUrl: string, home: number | null = requireHousehold()): Promise<NewInvite> {
   for (;;) {
     const code = Array.from({ length: 9 }, () => ID_CHARACTERS[randomInt(ID_CHARACTERS.length)]).join('');
     if (await db.first('SELECT 1 FROM invalid_invite_codes WHERE lower(code) = ?', code)) continue;
     const invite = await db.first<{ id: number }>(
       `INSERT INTO invites (code_hash, created_by, expires_at, household_id) VALUES (?, ?, ?, ?)
        ON CONFLICT (code_hash) DO NOTHING RETURNING id`,
-      codeHash(code), userId, Date.now() + WEEK, requireHousehold(),
+      codeHash(code), userId, Date.now() + WEEK, home,
     );
     if (invite) return { id: invite.id, code: code.toUpperCase(), link: `${publicUrl}/auth/invite#${code}` };
   }
@@ -74,7 +75,7 @@ async function household(db: Queries): Promise<Household> {
   };
 }
 
-async function invalidCodes(db: Queries, before: string | undefined): Promise<InvalidCodes> {
+export async function invalidCodes(db: Queries, before: string | undefined): Promise<InvalidCodes> {
   const cursor = before?.split(':').map(Number);
   if (cursor && (cursor.length !== 2 || !cursor.every(Number.isSafeInteger))) throw fail(400, 'Invalid page');
   const codes = await db.all<InvalidCodes['codes'][number]>(
@@ -96,10 +97,6 @@ export function householdRoutes(db: Database, publicUrl: string) {
     return next();
   });
   app.get('/', async (c) => c.json(await household(db)));
-  app.get('/invalid-codes', async (c) => {
-    if (requireHousehold() !== 1 || c.get('session').userId !== 1) return c.json({ codes: [], next: null });
-    return c.json(await invalidCodes(db, c.req.query('before')));
-  });
   app.post('/invites', async (c) => {
     const person = c.get('session').userId;
     const invite = await db.transaction((tx) => makeInvite(tx, person, publicUrl));
