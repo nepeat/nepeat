@@ -1579,6 +1579,8 @@ browser, user password or inventory access.
 2. Alternatively choose **API key**. Store the key shown once in the file
    named by `keyFile`. **Revoke** cuts off access. **Replace access** can
    pair another machine or change methods without replacing printer records.
+   A station paired by an owner loses access if that owner leaves or is removed.
+   Another owner can use **Replace access** to reconnect it without losing printers.
 3. For network printers, list their addresses in `printerNetworks` on the
    station first. The default is USB only. Choose **Add printer** or enter
    an unlisted IP in the picker. Select the
