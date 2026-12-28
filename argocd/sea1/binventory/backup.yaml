@@ -213,6 +213,7 @@ metadata:
   name: binventory-files
 spec:
   schedule: "36 3 * * *"
+  suspend: false
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
@@ -244,8 +245,6 @@ spec:
                 readOnlyRootFilesystem: true
                 capabilities: {drop: [ALL]}
               envFrom:
-                - configMapRef: {name: binventory-bucket}
-                - secretRef: {name: binventory-bucket}
                 - secretRef: {name: binventory-backup}
                 - secretRef: {name: binventory-crypt}
               resources:

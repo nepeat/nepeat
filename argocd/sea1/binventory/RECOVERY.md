@@ -29,6 +29,69 @@ Latest means the end of contiguous WAL: a missing segment can truncate replay.
 If recovery fails or stops early, inspect both logs and use another base or target.
 The pod has a two-hour deadline. Delete it before repeating the command.
 
+## Switch file storage
+
+The private replica is an ordinary app bucket, not an archive. Every five minutes
+`binventory-mirror` compares keys, sizes, ETags and modification times. It checks
+changed objects by reading them back and propagates deletions **last**. R2 uses
+its own encryption at rest. Both the app and daily snapshots read the selected
+primary; the mirror alone needs both buckets and has no archive credentials.
+S3 sets LastModified at write time, so copied static assets can live longer.
+
+Use the following planned switch **in either direction**. Do not just change the
+component on a running system: GitOps updates are not atomic. Pause releases and
+other writers for the duration. Wait for each Git change to sync before continuing.
+
+1. Fence through Git: set `replicas: 0` in `deployment.yaml` and `suspend: true`
+   on `binventory-mirror` and `binventory-files` in `mirror.yaml` and `backup.yaml`.
+   Leave PostgreSQL, WAL, base backups and both buckets alone. Verify both schedules
+   are suspended and there are no remaining app pods or running/queued file Jobs.
+2. Run a final sync from the **old** primary, then check every key, byte, content
+   type and user metadata. Run one Job at a time. A timeout or failure is a stop,
+   not permission to switch. Inspect `k logs job/<name>` and keep writers fenced.
+
+```sh
+k() { kubectl -n nepeat-binventory "$@"; }
+k get cronjob binventory-mirror binventory-files
+k get pods -l app=binventory
+k get jobs
+copy_files() {
+  local job="file-${1}-$(date +%s)"
+  k create job "$job" --from=cronjob/binventory-mirror --dry-run=client -o json |
+    jq --arg mode "$1" 'if $mode == "check" then .spec.template.spec.containers[0].args = ["--check"]
+        elif $mode == "sync" then . else error("expected check or sync") end' |
+    k create -f - &&
+  k wait "job/$job" --for=condition=Complete --timeout=31m &&
+  k logs "job/$job" && k delete "job/$job"
+}
+copy_files sync && copy_files check
+```
+
+3. Only after `Buckets verified`, replace **one** entry under `components` in
+   `kustomization.yaml`: `primary/ceph` → `primary/r2` for Cloudflare, or
+   `primary/r2` → `primary/ceph` to return. Stay fenced. Confirm `PRIMARY` is now
+   `r2` or `ceph` respectively and the app references only the corresponding
+   storage Secret (`binventory-r2` or `binventory-bucket`). Run `copy_files check`
+   again; this mode never writes.
+
+```sh
+k get cronjob binventory-mirror -o json | jq '.spec.jobTemplate.spec.template.spec.containers[0].env'
+k get deploy binventory -o json | jq '.spec.template.spec.containers[0].envFrom'
+copy_files check
+```
+
+4. Restore `replicas: 1` and both `suspend: false` settings through Git. Check
+   readiness, a private file, and a successful scheduled mirror. To undo **after**
+   resuming writes, repeat from step 1 in the opposite direction, not just a revert.
+
+Any failed scheduled mirror or an hour without success alerts. Deleting at least
+20% of the destination or more than 100 objects stops the run before any writes.
+Verify the selected primary and investigate missing data against the last locked
+snapshot. Do not bypass the limit or promote an unverified or partial copy.
+If the primary is lost, keep both schedules and writers stopped, assess the last
+successful copy and snapshot against database references, and recover missing
+files before promotion. Never sync from an empty replacement over a surviving copy.
+
 ## Files: one object or a full snapshot
 
 ```sh

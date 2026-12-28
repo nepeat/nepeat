@@ -4,8 +4,8 @@ metadata:
   name: binventory-backup
 spec:
   podSelector:
-    matchLabels:
-      backup.binventory/archive: "true"
+    matchExpressions:
+      - {key: backup.binventory/task, operator: Exists}
   policyTypes: [Ingress]
   ingress: []
 ---
@@ -15,8 +15,8 @@ metadata:
   name: binventory-backup
 specs:
   - endpointSelector:
-      matchLabels:
-        backup.binventory/archive: "true"
+      matchExpressions:
+        - {key: backup.binventory/task, operator: Exists}
     egress:
       - toEndpoints:
           - matchLabels:
@@ -47,8 +47,8 @@ specs:
               - port: "5432"
                 protocol: TCP
   - endpointSelector:
-      matchLabels:
-        backup.binventory/task: files
+      matchExpressions:
+        - {key: backup.binventory/task, operator: In, values: [files, mirror]}
     egress:
       - toEntities: [host, remote-node, kube-apiserver]
         toPorts:

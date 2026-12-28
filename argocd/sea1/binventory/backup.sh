@@ -58,8 +58,12 @@ case "$1" in
         sha256sum base.tar.gz | rclone rcat "$target/complete"
         ;;
     files)
-        export RCLONE_CONFIG_SOURCE_TYPE=s3 RCLONE_CONFIG_SOURCE_PROVIDER=Ceph
-        export RCLONE_CONFIG_SOURCE_ENDPOINT="http://$BUCKET_HOST:$BUCKET_PORT"
+        export RCLONE_CONFIG_SOURCE_TYPE=s3 RCLONE_CONFIG_SOURCE_NO_CHECK_BUCKET=true
+        if [ "$BUCKET_PORT" = 443 ]; then
+            export RCLONE_CONFIG_SOURCE_PROVIDER=Cloudflare RCLONE_CONFIG_SOURCE_ENDPOINT="https://$BUCKET_HOST"
+        else
+            export RCLONE_CONFIG_SOURCE_PROVIDER=Ceph RCLONE_CONFIG_SOURCE_ENDPOINT="http://$BUCKET_HOST:$BUCKET_PORT"
+        fi
         export RCLONE_CONFIG_SOURCE_REGION="${BUCKET_REGION:-us-east-1}"
         export RCLONE_CONFIG_SOURCE_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID"
         export RCLONE_CONFIG_SOURCE_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY"

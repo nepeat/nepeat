@@ -26,6 +26,11 @@ restarts the app within about a minute.
 Another identity provider or AI service also needs its host in
 `networkpolicy.yaml`.
 
+The `primary/ceph` or `primary/r2` component in `kustomization.yaml` selects the
+app's bucket, snapshot source and mirror direction together. The replica follows
+deletions. [Fence writes and verify the copy](RECOVERY.md#switch-file-storage)
+before changing it. Vault `secret/app/binventory/r2` is for this bucket only.
+
 ## Database
 
 For disaster recovery, a point in time or an individual upload, see [Recovery](RECOVERY.md).

@@ -13,7 +13,13 @@ resources:
   - database-networkpolicy.yaml
   - backup.yaml
   - backup-networkpolicy.yaml
+  - mirror.yaml
+components:
+  - primary/ceph
 configMapGenerator:
+  - name: binventory-mirror-tools
+    files:
+      - mirror.py
   - name: binventory-backup-tools
     files:
       - backup.sh
