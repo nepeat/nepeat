@@ -90,6 +90,7 @@ it('shows where everything is by now when going back after a refusal, and moves 
 
   await page.goto('/list/unplaced');
   for (const name of ['Lamp', 'Lens', 'Level']) await app.running.add({ name });
+  await expect.poll(() => page.locator('.pane-list .row').count()).toBe(3);
   await button('Select items').click();
   await button('Select all 3').click();
   await review(3);
