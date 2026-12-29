@@ -9,6 +9,8 @@ mod picture;
 mod scan;
 mod text;
 
+pub use long::sections;
+
 use anyhow::{Context, Result, bail};
 use image::ImageFormat;
 use oar_ocr::predictors::{DocumentOrientationPredictor, TextDetectionPredictor};

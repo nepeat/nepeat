@@ -5,14 +5,14 @@ use anyhow::{Context, Result};
 use axum::{
     Router,
     body::Bytes,
-    http::{StatusCode, header},
+    http::{HeaderName, StatusCode, header},
     routing::get,
 };
 use std::{fs, path::Path};
 
 /// Only our own scripts run in the page, and it talks to nobody else.
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; \
-                      img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; \
+                      img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; \
                       form-action 'none'; frame-ancestors 'none'";
 /// Where the screens can be opened. They read the rest from the address, also whether there is such a paper.
 const PAGES: [&str; 4] = ["/", "/library", "/unsure", "/papers/{id}"];
@@ -35,6 +35,10 @@ pub(super) fn routes(folder: &Path) -> Result<Router> {
         let headers = [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
             (header::CONTENT_SECURITY_POLICY, POLICY),
+            (
+                HeaderName::from_static("permissions-policy"),
+                "camera=(self), microphone=(), geolocation=(), usb=(), payment=()",
+            ),
         ];
         (headers, index)
     };
