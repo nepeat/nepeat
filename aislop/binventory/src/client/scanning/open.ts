@@ -1,6 +1,6 @@
 import { searchLink } from '../router.js';
 import { completeCode, isPartOfCode, parsePartialCode, readId } from '../../shared/codes.js';
-import { settle } from '../../shared/match.js';
+import { canSuggest, settle } from '../../shared/match.js';
 import type { Thing } from '../../shared/types.js';
 import { multipleHomes } from '../account-storage.js';
 import { api } from '../api.js';
@@ -29,12 +29,13 @@ export async function destinationOf(wanted: string, { scanned = false, best = fi
   const isComplete = completeCode(wanted, location.host) !== null || readId(wanted) !== null;
   const part = isComplete ? null : parsePartialCode(wanted, { scanned });
   const exact = part?.isCertain ? [] : await api.scan(wanted);
-  if (exact.length > 1) return { address: searchLink(wanted.trim()), shows: 'choice' };
+  const address = (path?: string) => searchLink(wanted.trim(), path, scanned && canSuggest(wanted));
+  if (exact.length > 1) return { address: address(), shows: 'choice' };
   const matches = exact.length ? [] : await api.search(wanted, scanned);
   const only = part?.isCertain ? settle(wanted, matches, { scanned, host: location.host }) : exact[0];
   if (only) return { address: `/${only.code}`, shows: 'thing' };
   // A part of a code never opens anything by itself.
   const isPart = part && (part.isCertain || matches.some((thing) => isPartOfCode(part, thing)));
-  const found = isPart ? undefined : best(matches);
-  return found ? { address: searchLink(wanted, `/${found.code}`), shows: 'best' } : { address: searchLink(wanted.trim()), shows: 'search' };
+  const found = isPart ? undefined : best(matches.filter((thing) => !thing.closeMatch));
+  return found ? { address: address(`/${found.code}`), shows: 'best' } : { address: address(), shows: 'search' };
 }

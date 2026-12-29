@@ -72,7 +72,7 @@ export function HintResults({ hits, query, unavailable, more }: ReturnType<typeo
           <li key={thing.id}>
             <a class="hint-path" href={`/${thing.code}?q=${encodeURIComponent(query.trim())}`}>
               <b><Name of={thing} /></b>
-              <Whereabouts thing={thing} />
+              <Whereabouts thing={thing} searchResult />
             </a>
             <Observation hint={hint} search />
           </li>

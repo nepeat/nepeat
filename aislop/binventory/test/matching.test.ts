@@ -15,6 +15,38 @@ const put = (code: string, name: string, { serial = '', tag = '', barcode = '', 
   app.addOld(code, name, { serial_number: serial, asset_tag: tag, barcode, state });
 const codes = async (query: string) => (await app.search(query)).map((thing) => thing.oldCode);
 
+describe('close words in a typed search', () => {
+  it('allows a single missing, extra, changed or swapped letter, and keeps ordinary matches first', async () => {
+    const book = await app.add({ name: 'The Hobbit' });
+    for (const query of ['hobit', 'HOBBBIT', 'hobbix', 'hobibt', 'the hobit']) {
+      expect(await app.search(query)).toMatchObject([{ id: book.id, closeMatch: query.includes(' ') ? 'the hobbit' : 'hobbit' }]);
+    }
+    expect(await app.search('hobet')).toEqual([]);
+    const other = await app.add({ name: 'Hobitron' });
+    expect(await app.search('hobit')).toEqual([other, { ...book, closeMatch: 'hobbit' }]);
+    const same = await app.add({ name: 'Hobit' });
+    expect(await app.search('hobit')).toEqual([same, other]);
+  });
+
+  it('uses type, vendor and place names, not numbers, notes or scans', async () => {
+    const book = await app.add({
+      name: 'Small book', description: 'Triangle', serialNumber: 'Midnight', assetTag: 'Sunshine', barcode: 'Aquarium',
+      identifiers: ['Woodland'], product: { vendor: 'Example', name: 'Hobbit', partNumbers: ['Marigold'] },
+    });
+    const room = await app.add({ type: 'location', name: 'Library' });
+    for (const query of ['examplr', 'hobit', 'small hobit']) expect((await app.search(query))[0]?.id).toBe(book.id);
+    expect(await app.search('libray')).toMatchObject([{ id: room.id, closeMatch: 'library' }]);
+    for (const query of ['boq', 'hobit1', '#hobit', 'midnigt', 'sunshne', 'aquarum', 'woodlnd', 'marigld', 'triagle']) {
+      expect(await app.search(query), query).toEqual([]);
+    }
+    expect(await app.scan('hobit')).toEqual([]);
+    expect(await app.get('/api/search?q=hobit&scanned')).toEqual([]);
+    expect(await (await app.send('POST', '/api/search', { query: 'hobit', scanned: true })).json()).toEqual([]);
+    const tagged = await app.add({ name: 'Reader', assetTag: 'HOBIT' });
+    expect(await app.search('hobit')).toEqual([tagged]);
+  });
+});
+
 describe('part of an old code', () => {
   it.each(['14', '014', '0014', 'bin14', 'BIN14', 'bin 14', 'bin-14', 'bin-01', 'BIN-0', '1', 'BIN-014'])(
     'finds BIN-014 from %s',

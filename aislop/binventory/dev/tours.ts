@@ -29,7 +29,8 @@ export async function data({ call, find }: Tools) {
     organizer: [{ columns: 4, height: 1 }, { columns: 4, height: 1 }, { columns: 2, height: 2 }],
   });
   for (const [place, name] of [['A1', 'Nuts'], ['A2', 'Bolts'], ['B3', 'Washers'], ['C1', 'Clamps']] as const) {
-    await add({ type: 'bin', name, parent: drawer.id, drawer: place });
+    const part = await add({ type: 'bin', name, parent: drawer.id, drawer: place });
+    if (place === 'B3') await add({ name: 'Brass washers', parent: part.id });
   }
   const toolbox = await add({
     type: 'bin', name: 'Electrical kit', parent: garage, binColor: 'yellow',
@@ -299,7 +300,12 @@ export const tours: Record<string, Step[]> = {
     { name: 'ready', path: '/scan', do: (p) => p.getByRole('button', { name: 'Open camera' }).waitFor() },
     { name: 'match', path: '/scan', do: scan },
   ],
-  search: [{ name: 'results', path: '/?q=cable', do: (p) => p.getByRole('link', { name: /Ethernet cable/ }).waitFor() }],
+  search: [
+    { name: 'results', path: '/?q=cable', do: (p) => p.getByRole('link', { name: /Ethernet cable/ }).waitFor() },
+    { name: 'bin', path: '/?q=adapter', do: (p) => p.getByRole('link', { name: /^Asset HDMI adapter/ }).waitFor() },
+    { name: 'drawer', path: '/?q=washers', do: (p) => p.getByRole('link', { name: /Brass washers/ }).waitFor() },
+    { name: 'typo', path: '/?q=adpater', do: (p) => p.getByRole('link', { name: /^Asset HDMI adapter/ }).waitFor() },
+  ],
   history: [
     { name: 'activity', path: '/history', do: (p) => p.locator('.history').getByRole('link', { name: 'Oat bars' }).waitFor() },
     {

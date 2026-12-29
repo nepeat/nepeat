@@ -103,7 +103,50 @@ it('keeps the shelf or bin beside its level or slot on the last visible line of 
       return [...path.querySelectorAll('li')].filter((node) => node.getBoundingClientRect().top >= top - 1)
         .map((node) => node.querySelector('.words')!.textContent);
     });
-    expect(visible).toEqual(thing.path.slice(-2).map((node) => node.name));
+    expect(visible).toEqual(thing.path.slice(1).map((node) => node.name));
+  }
+});
+
+it('shows the room, rack, level, color and drawer without suggesting where along the level to look', async () => {
+  const room = await app.running.add({ type: 'location', name: 'Library' });
+  const rack = await app.running.send('POST', '/api/shelves', { parent: room.id, name: 'West rack', tiers: 5, look: 'built-in' });
+  const level = (await rack.json() as Thing[]).find(({ tier }) => tier === 2)!;
+  const frame = await app.running.add({
+    type: 'bin', name: 'Parts', binColor: 'yellow', parent: level.id,
+    organizer: [{ columns: 3, height: 1 }, { columns: 2, height: 1 }],
+  });
+  const drawer = await app.running.add({ type: 'bin', name: 'Brass', parent: frame.id, drawer: 'B2' });
+  const item = await app.running.add({ name: 'Plated washers', parent: drawer.id });
+  for (const size of [closed, open, side, desk]) {
+    await page.setViewportSize(size);
+    await page.goto('/?q=washres');
+    await page.getByText('Showing results for washers').waitFor();
+    const path = row(item).locator('.search-path');
+    expect((await path.innerText()).replace(/\s+/g, ' ')).toMatch(/Library.*West rack.*Level 2.*yellow.*Parts.*B2.*Brass/);
+    const drawing = path.getByRole('img', { name: 'Level 2 of 5' });
+    expect(await drawing.locator('path').count()).toBe(5);
+    expect(await drawing.locator('rect[fill]').getAttribute('y')).toBe('20');
+    expect(await path.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  await row(item).locator('a.row').click();
+  await page.waitForURL(`**/${item.code}?q=washres`);
+  await page.goto('/?q=washres&scanned');
+  await page.getByText(/^Nothing matches/).waitFor();
+  await page.goto('/?q=network');
+  await row(first).waitFor();
+  expect(await row(first).locator('.shelf-marker').count()).toBe(0);
+});
+
+it('shows close names in the Places and Types filters without guessing at part numbers', async () => {
+  await app.running.add({ name: 'Sleeve', product: { name: 'Binder', vendor: 'Example', partNumbers: ['Spiral'] } });
+  for (const size of [closed, desk]) {
+    await page.setViewportSize(size);
+    await page.goto('/places?filter=pacth');
+    await page.getByText('Showing results for patch').waitFor();
+    await page.goto('/types?filter=exmaple');
+    await page.getByText('Showing results for example').waitFor();
+    await page.getByLabel('Filter types').fill('spirl');
+    await page.getByText('No matching types.').waitFor();
   }
 });
 

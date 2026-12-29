@@ -1,6 +1,6 @@
 import { clearAsin, pieceLabel, retailForms } from '../shared/amazon.js';
 import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
-import { SEARCH_LIMIT } from '../shared/match.js';
+import { canSuggest, correction, SEARCH_LIMIT } from '../shared/match.js';
 import { compartmentAt } from '../shared/cases.js';
 import { placedName } from '../shared/names.js';
 import type { Page } from '../shared/pages.js';
@@ -186,6 +186,9 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
 
   const parts = phrase.split(/[\s,]+/).filter(Boolean);
   const address = parts.some((word) => /^[a-z][1-9]\d?$/.test(word));
+  const close = new Map<string, string>();
+  const suggest = !scanned && !part?.isCertain && phrase.length <= 200 && parts.length <= words.length && canSuggest(query);
+  const placeNames = new Map<string, string>();
   const include = !oneOffs && (places || address) ? async (matches: Set<string>) => {
     const all = await listPlaces(db);
     const pathOf = (place: Thing) => [place, ...place.path].map((node) => `${placedName(node)} ${node.elevation} ${node.compartment ?? ''}`).join(' ').toLowerCase();
@@ -194,6 +197,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
       if (!places && (!place.drawer || !parts.includes(place.drawer.toLowerCase()))) continue;
       const path = pathOf(place);
       if (parts.every((word) => path.includes(word))) matches.add(place.id);
+      else if (suggest && places) placeNames.set(place.id, [...place.path, place].map((node) => node.name).join(' '));
     }
     if (places) return;
     // A compartment has no row of its own, so what lies in it is found by its cell and by the names of the places around it.
@@ -213,13 +217,40 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   } : undefined;
   const legacy = limit === undefined ? `LIMIT CASE WHEN EXISTS (SELECT 1 FROM things WHERE removed_at IS NULL AND lower(one_off_kind) = ${whole})
     THEN (SELECT count(*) FROM things) ELSE ${SEARCH_LIMIT} END` : '';
-  return matchingThings(
+  const addClose = async (matches: Set<string>) => {
+    const [only] = matches;
+    if (only && await db.first(
+      `SELECT t.id FROM things t WHERE t.id = ?1 AND (?2 IN (lower(t.name), lower(t.asset_tag), lower(t.barcode), ${PLAIN_SERIAL})
+        OR EXISTS (SELECT 1 FROM identifiers i WHERE i.thing_id = t.id AND i.plain = ?2)
+        OR EXISTS (SELECT 1 FROM part_numbers n WHERE n.product = t.product AND n.plain = ?2))`, only, phrase,
+    )) return;
+    const candidates = await db.all<{ id: string; names: string }>(
+      `SELECT t.id, t.name || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(t.one_off_kind, '') AS names
+       FROM things t LEFT JOIN products p ON p.id = t.product LEFT JOIN vendors v ON v.id = p.vendor
+       WHERE t.removed_at IS NULL ${oneOffs ? 'AND t.one_off_kind IS NOT NULL' : ''}
+       ORDER BY ${GONE}, lower(t.name), t.created_at, t.id`,
+    );
+    for (const { id, names } of candidates) {
+      if (id === except || matches.has(id)) continue;
+      const corrected = correction(words, placeNames.get(id) ?? names);
+      if (!corrected) continue;
+      close.set(id, corrected);
+      matches.add(id);
+      if (limit === undefined && matches.size >= SEARCH_LIMIT) break;
+    }
+  };
+  const page = await matchingThings(
     db,
     `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}${except ? `t.id <> ?${words.length + 8} AND ` : ''}
      (${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${retail} OR ${hasWords} OR ${exactPairing(whole)})`,
     values,
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,
-    limit ?? Infinity, include, offset, { before: withTexts(db.kind, assistant), from: 'texts' },
+    limit ?? Infinity, include, offset, { before: withTexts(db.kind, assistant), from: 'texts', suggest: suggest ? addClose : undefined },
   );
+  for (const row of page.rows) {
+    const corrected = close.get(row.id);
+    if (corrected) row.closeMatch = corrected;
+  }
+  return page;
 }

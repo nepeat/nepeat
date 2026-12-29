@@ -1,10 +1,12 @@
 import { useMemo } from 'preact/hooks';
 import { vendorAddress } from '../shared/addresses.js';
 import { filterTypes, otherNumbers, productName, sortTypes, vendorsOf, withoutVendor } from '../shared/products.js';
+import { closeNames } from '../shared/match.js';
 import type { CountedProduct } from '../shared/types.js';
 import { api } from './api.js';
 import { useLive } from './hooks.js';
 import { Icon } from './icons.js';
+import { closeHeading } from './ui.js';
 import { useTypeOrder } from './wide/order.js';
 import { useWide } from './wide/use-wide.js';
 
@@ -17,7 +19,10 @@ export function useTypes() {
 
 /** The types of one vendor, or of all for null. A filter looks through all of them. */
 export function typesOf(types: CountedProduct[], vendor: string | null, filter: string): CountedProduct[] {
-  if (filter) return filterTypes(types, filter);
+  if (filter) {
+    const found = filterTypes(types, filter);
+    return found.length ? found : closeNames(types, filter, productName);
+  }
   return vendor === null ? types : types.filter((type) => type.vendor === vendor);
 }
 
@@ -91,7 +96,7 @@ export function TypeRows({ types, withVendor, open, opened }: TypeRowsProps) {
           <span class="row-stock">{heading('Qty')}</span>
         </li>
       )}
-      {rows.map((type) => {
+      {rows.map((type, index) => {
         const name = withVendor ? productName(type) : withoutVendor(type.name, type.vendor);
         const numbers = otherNumbers(type).join(', ');
         const title = <span class="row-title" title={name}>{name}</span>;
@@ -101,7 +106,8 @@ export function TypeRows({ types, withVendor, open, opened }: TypeRowsProps) {
             {numbers && <small class="row-parts" title={numbers}>{numbers}</small>}
           </>
         );
-        return (
+        return [
+          closeHeading(type.closeMatch, rows[index - 1]?.closeMatch),
           <li key={type.id}>
             <a
               class="row"
@@ -113,8 +119,8 @@ export function TypeRows({ types, withVendor, open, opened }: TypeRowsProps) {
               <b class="row-stock">{type.things}</b>
               {!isWide && <Icon name="chevron" />}
             </a>
-          </li>
-        );
+          </li>,
+        ];
       })}
     </ul>
   );

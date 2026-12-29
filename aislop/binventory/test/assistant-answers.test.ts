@@ -22,6 +22,12 @@ afterEach(async () => {
 const found = async (query: string) => (await assistant<{ things: object[] }>('find', { query })).things;
 const refusal = async (tool: string, args: object) => (await assistant(tool, args)).error;
 
+it('marks close words in find and leaves ordinary matches alone', async () => {
+  const item = await app.add({ name: 'The Hobbit' });
+  expect(await found('hobit')).toMatchObject([{ code: item.code, closeMatch: 'hobbit' }]);
+  expect((await found('hobbit'))[0]).not.toHaveProperty('closeMatch');
+});
+
 it('previews product and piece numbers separately, finds both, and receives by an unambiguous product code', async () => {
   const link = `https://www.amazon.com/dp/b0testas02?ref=${'a'.repeat(250)}`;
   const identifiers = ['AZ:TESTUNIT0123456789ABCDEFGH'];

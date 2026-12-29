@@ -20,16 +20,20 @@ import { LIST_TITLES } from './list.js';
 
 export const LIST_ORDER: List[] = ['missing', 'low', 'dates', 'to_scan', 'in_use', 'unplaced', 'for_sale', 'gone'];
 
-export function HomePage({ query }: { query: string }) {
+export function HomePage({ query, scanned = false }: { query: string; scanned?: boolean }) {
   useTitle('Find');
-  const { results, total, more, error } = useSearch(query, { remember: true });
+  const { results, total, more, error } = useSearch(query, { remember: true, scanned });
   const hints = useHintSearch(query);
   const setQuery = (text: string) =>
     navigate(searchLink(text), { replace: true });
 
   return (
     <main class="home">
-      <div class="cat-brand"><h1 class="wordmark">binventory</h1><CatLink /></div>
+      <div class="cat-brand">
+        <h1 class="wordmark">binventory</h1>
+        <CatLink />
+        {query.trim() && <SelectItems things={results} total={total} />}
+      </div>
       <form
         role="search"
         onSubmit={(event) => {
@@ -54,8 +58,7 @@ export function HomePage({ query }: { query: string }) {
         <>
           {results && results.length > 0 && (
             <>
-              <SelectItems things={results} total={total} />
-              <ThingList things={results} query={query} canTake open={({ code }) => searchLink(query.trim(), `/${code}`)} />
+              <ThingList things={results} query={query} canTake open={({ code }) => searchLink(query.trim(), `/${code}`, scanned)} />
               {more}
             </>
           )}

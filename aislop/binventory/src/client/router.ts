@@ -51,9 +51,9 @@ document.addEventListener('visibilitychange', () => {
   else sessionStorage.removeItem(PRIVATE_SEARCH);
 });
 
-export function searchLink(text: string, path = '/') {
+export function searchLink(text: string, path = '/', scanned = false) {
   if (!text) return path;
-  if (!privateSearch(text)) return `${path}?q=${encodeURIComponent(text)}`;
+  if (!privateSearch(text)) return `${path}?q=${encodeURIComponent(text)}${scanned ? '&scanned' : ''}`;
   if (privateQuery?.text !== text) privateQuery = { id: crypto.randomUUID(), text };
   return `${path}?pairing=${privateQuery.id}`;
 }

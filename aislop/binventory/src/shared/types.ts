@@ -82,6 +82,7 @@ export interface PathNode {
   sighting: Sighting;
   /** 0 for a shelf, 1 and up for its tiers, counted from the lowest, and null for everything else. */
   tier: number | null;
+  levelCount?: number;
   look?: Look | null;
   doors?: Door[];
   binColor?: BinColor;
@@ -108,7 +109,7 @@ export interface Product {
   partNumbers: string[];
 }
 
-export type CountedProduct = Product & { things: number; version?: string };
+export type CountedProduct = Product & { things: number; version?: string; closeMatch?: string };
 
 export type ProductDetail = CountedProduct & {
   /** How many of its things have which name, for the names that follow the type. An older server leaves it out. */
@@ -128,6 +129,7 @@ export interface ThingNote {
 }
 
 export interface Thing extends PathNode {
+  closeMatch?: string;
   drawerSize?: string;
   firstInside?: string;
   loan?: Loan;

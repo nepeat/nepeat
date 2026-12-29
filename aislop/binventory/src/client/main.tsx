@@ -66,7 +66,7 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
   const target = readAddressed(second);
   switch (first) {
     case '':
-      return <HomePage query={url.searchParams.get('q') ?? ''} />;
+      return <HomePage query={url.searchParams.get('q') ?? ''} scanned={url.searchParams.has('scanned')} />;
     case 'places':
       return <PlacesPage filter={filterOf(url)} />;
     case 'picks':

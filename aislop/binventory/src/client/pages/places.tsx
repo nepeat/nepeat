@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { filterAddress, placeAddress } from '../../shared/addresses.js';
 import { isPartOfCode, parsePartialCode } from '../../shared/codes.js';
+import { closeNames } from '../../shared/match.js';
 import { placedName } from '../../shared/names.js';
 import { isPart, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
@@ -21,11 +22,13 @@ export function usePlaceFilter(places: Thing[] | undefined, text: string) {
   const query = text.toLowerCase().trim();
   const part = parsePartialCode(query);
   const words = query.split(/\s+/);
-  const matches = query && places ? places.filter((place) => {
+  const found = query && places ? places.filter((place) => {
     if (part && isPartOfCode(part, place)) return true;
     const path = [...place.path, place].map((node) => `${placedName(node)} ${node.elevation} ${node.compartment ?? ''}`).join(' ').toLowerCase();
     return words.every((word) => path.includes(word) || place.binColor?.startsWith(word));
   }) : undefined;
+  const matches = found?.length === 0 && places
+    ? closeNames(places, query, (place) => [...place.path, place].map((node) => node.name).join(' ')) : found;
   const input = (!!places?.length || text) && (
     <FilterField label="Filter places" placeholder="Name, color or code" value={text} onChange={setText} />
   );
@@ -51,7 +54,7 @@ export function PlacesPage({ filter }: { filter: string }) {
       <Problem text={failure ?? error} />
       {matches?.length === 0 && <p class="empty" role="status">No matching places.</p>}
       {matches ? (
-        <ThingList things={matches} open={({ code }) => placeAddress(code)} />
+        <ThingList things={matches} searchResult open={({ code }) => placeAddress(code)} />
       ) : (
         <PlaceTree places={data?.places ?? []} turned={turned.current}>
           {(place) => (
