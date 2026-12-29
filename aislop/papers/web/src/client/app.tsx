@@ -7,7 +7,7 @@ import '@fontsource/libre-franklin/latin-400.css';
 import '@fontsource/libre-franklin/latin-600.css';
 import './styles.css';
 import type { Arrange, Arranged, Card, Catalog, Change, Hit, Link, Paper, Upload } from '../shared/types.js';
-import { api, Refused } from './api.js';
+import { api, Gone, Refused } from './api.js';
 import { ArrangeDialog, type Action } from './arrange.js';
 import { Unsure, type Decisions } from './decisions.js';
 import { messageOf, useLoad, useMedia } from './hooks.js';
@@ -178,6 +178,14 @@ function Desk({ catalog, version, refresh, failed }: {
     return () => window.removeEventListener('popstate', step);
   }, [catalog]);
 
+  const gone = !!selected && !detail?.data && !!detail?.error && !catalog.papers.some(p => p.id === selected.id);
+  useEffect(() => {
+    if (!gone) return;
+    arrange(undefined);
+    select(undefined);
+    setError(before => before ?? detail?.error);
+  }, [gone]);
+
   const opened = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const before = opened.current;
@@ -255,6 +263,11 @@ function Desk({ catalog, version, refresh, failed }: {
     if (first) open(first);
     else select(undefined);
     setNeeded(refresh());
+  }
+  function unarranged(err: unknown) {
+    if (!(err instanceof Refused)) setLast(undefined);
+    setError(messageOf(err));
+    refresh();
   }
   function type(text: string) {
     if (!searching && !query) remember();
@@ -348,7 +361,8 @@ function Desk({ catalog, version, refresh, failed }: {
         open(first);
       } else setArrived(first);
     } catch (err) {
-      setError(messageOf(err));
+      // Its papers were deleted while they were read.
+      if (!(err instanceof Gone)) setError(messageOf(err));
     } finally {
       refresh();
       setJobs(list => list.filter(one => one.job !== id));
@@ -419,7 +433,10 @@ function Desk({ catalog, version, refresh, failed }: {
     {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions}
       passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
-    {action && <ArrangeDialog doc={doc} start={action} papers={catalog.papers} close={() => arrange(undefined)} done={arranged} />}
+    {action && <ArrangeDialog doc={doc} start={action} papers={catalog.papers} error={error} done={arranged} failed={unarranged} close={() => {
+      arrange(undefined);
+      setError(undefined);
+    }} />}
     {!wide && menu}
     {link && <Dialog title={link.name} close={() => showLink(undefined)}>
       <p class="path">{[...link.path, link.model, link.tag].filter(Boolean).join(' › ')}</p>
