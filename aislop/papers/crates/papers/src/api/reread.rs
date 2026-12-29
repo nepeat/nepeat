@@ -1,7 +1,7 @@
 use super::{Failure, GONE, Home, Result, UNAVAILABLE, arrange, catalog, files};
 use crate::{
     records::arranged,
-    wire::{Field, Reread, RereadResult, SONNET, Tagged, VISION_PAGES},
+    wire::{Field, Guess, Reread, RereadResult, SONNET, Tagged, VISION_PAGES},
 };
 use axum::{
     Json,
@@ -12,7 +12,7 @@ use axum::{
 use base64::{Engine, prelude::BASE64_STANDARD};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, types::Json as DbJson};
 use std::time::Duration;
 use tokio::{sync::Semaphore, time::timeout};
 
@@ -195,7 +195,7 @@ impl Job {
         }
     }
 
-    async fn save(&self, request: Reread, tagged: Tagged, text: Vec<String>) -> Result<()> {
+    async fn save(&self, request: Reread, mut tagged: Tagged, text: Vec<String>) -> Result<()> {
         if tagged.by.name != SONNET || text.len() != request.paper.pages.len() {
             return Err(UNAVAILABLE);
         }
@@ -213,6 +213,7 @@ impl Job {
         // The answer is paid for, so a paper that was deleted, split or joined meanwhile has it when it comes back.
         set_state(&mut tx, id, "active").await?;
         let before = catalog::detail(&mut tx, &self.home.name, id).await?;
+        keep_behind(&mut tx, id, &mut tagged).await?;
         sqlx::query(
             "INSERT INTO arranged_tagging(filing_id,finished_at,tagger,version,line_tagging,line_pages)
              SELECT id,now(),$2,$3,tagging,total FROM visible_papers WHERE id=$1
@@ -252,6 +253,36 @@ async fn set_state(db: &mut PgConnection, id: i64, state: &str) -> Result<()> {
         .bind(state)
         .execute(db)
         .await?;
+    Ok(())
+}
+
+/// Sonnet sees the first pages only. What was found behind them stays where it finds nothing, and makes another day or
+/// amount doubtful.
+async fn keep_behind(db: &mut PgConnection, id: i64, tagged: &mut Tagged) -> Result<()> {
+    let behind: Vec<DbJson<Guess>> = sqlx::query_scalar(
+        "SELECT to_jsonb(g) FROM (
+            SELECT * FROM arranged_guesses UNION ALL
+            SELECT p.id,g.field,g.state,g.value,g.place,g.sure FROM visible_papers p JOIN guesses g ON g.tagging_id=p.tagging
+            WHERE NOT EXISTS (SELECT FROM arranged_tagging a WHERE a.filing_id=p.id)
+         ) g WHERE filing_id=$1 AND state='found' AND (place->>'page')::integer>$2",
+    )
+    .bind(id)
+    .bind(VISION_PAGES as i32)
+    .fetch_all(db)
+    .await?;
+    for DbJson(old) in behind {
+        let Some(new) = tagged.guesses.iter_mut().find(|g| g.field == old.field) else {
+            continue;
+        };
+        if new.value.is_none() {
+            *new = old;
+        } else if new.value != old.value
+            && !old.unsure()
+            && matches!(old.field, Field::Date | Field::Due | Field::Ends | Field::Amount)
+        {
+            new.sure = 0.5;
+        }
+    }
     Ok(())
 }
 

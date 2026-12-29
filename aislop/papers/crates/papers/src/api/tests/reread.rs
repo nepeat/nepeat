@@ -301,6 +301,28 @@ async fn no_budget_and_overload_leave_a_try_but_an_unusable_answer_consumes_it()
 }
 
 #[tokio::test]
+async fn what_stands_behind_the_pages_that_sonnet_sees_stays() {
+    let mut scan = Scan::new("vision_behind", 5, vec![200]).await;
+    sqlx::raw_sql(
+        "INSERT INTO guesses SELECT 1,field,'found',value,sure,'{\"page\":4,\"quad\":[[0,0],[1,0],[1,0.1],[0,0.1]]}'
+         FROM (VALUES ('due','2026-12-01',0.9),('ends','2027-11-30',0.5),('amount','USD99.00',0.9)) v(field,value,sure)",
+    )
+    .execute(&scan.pool)
+    .await
+    .unwrap();
+    let before = scan.hands.get("papers/1").await;
+    scan.start(1).await;
+    assert_eq!(scan.pictures().await, 3);
+    let done = scan.finish(1).await;
+    assert_eq!(done["reread"]["state"], "done");
+    for field in ["due", "ends"] {
+        assert_eq!(done["fields"][field], before["fields"][field], "{field}");
+    }
+    assert_eq!(done["amount"], "USD14.88");
+    assert_eq!(done["fields"]["amount"]["unsure"], true);
+}
+
+#[tokio::test]
 async fn a_paid_answer_is_kept_for_a_paper_that_is_in_the_trash_when_it_comes() {
     let mut scan = Scan::new("vision_trash", 1, vec![200]).await;
     let paper = scan.hands.get("papers/1").await;
