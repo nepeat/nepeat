@@ -236,7 +236,19 @@ export function createMock() {
       const ref = entries.get(id)?.pages[Number(number) - 1];
       if (!ref?.source.sample) return missing();
       const { svg, lines } = draw(ref.source.sample, ref.n);
-      return json({ image: btoa(Array.from(new TextEncoder().encode(svg), n => String.fromCharCode(n)).join('')), lines, mime: svgType });
+      const original = searchParams.get('original') === 'true';
+      const photo = original && ref.source.photos?.[ref.n - 1];
+      if (original && !photo) return missing();
+      if (photo) {
+        const angle = 5 * Math.PI / 180;
+        for (const line of lines) for (const point of line.quad) {
+          const x = (point[0]! - .5) * .88 * 850, y = (point[1]! - .5) * .88 * 1100;
+          point[0] = .5 + (x * Math.cos(angle) - y * Math.sin(angle)) / 850;
+          point[1] = .5 + (x * Math.sin(angle) + y * Math.cos(angle)) / 1100;
+        }
+      }
+      const image = new TextEncoder().encode(photo ? await photo.file.text() : svg);
+      return json({ image: btoa(Array.from(image, n => String.fromCharCode(n)).join('')), lines, mime: svgType });
     }
     const download = method === 'GET' && route === 'papers' && operation === 'pages' && extra === 'original';
     if (extra !== undefined && (!download || tail !== undefined)) return missing();

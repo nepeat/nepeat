@@ -16,7 +16,8 @@ use axum::{
     response::IntoResponse,
     routing::{get, post},
 };
-use page_reader::{Quad, Reader};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use page_reader::{Line, Quad, Reader};
 use serde::{Deserialize, Serialize};
 use std::{env, io, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
 use tokio::{
@@ -61,13 +62,41 @@ enum Ask {
 fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
     let answer = match ask {
         Ask::Look => serde_json::to_vec(&reader.look(file)?)?,
-        Ask::Picture(Picture { page, thumb, original }) => {
+        Ask::Picture(Picture {
+            page,
+            thumb,
+            original,
+            layout,
+        }) => {
             ensure!((1..=i32::MAX as u32).contains(&page), "Invalid page");
             let width = if thumb { 500 } else { 1800 };
-            if original {
+            let legacy = match layout.as_deref() {
+                None => false,
+                Some(version) if version == VERSION => false,
+                Some("1" | "2") => true,
+                _ => anyhow::bail!("Unknown page geometry"),
+            };
+            let jpeg = if original || legacy {
                 reader.original_picture(file, page, width)?
             } else {
                 reader.picture(file, page, width)?
+            };
+            if layout.is_some() {
+                let geometry = if original
+                    && (page_reader::media_type(file) != Some("application/pdf") || page_reader::photo_group(file))
+                {
+                    let read = reader.read(file, page..=page)?.pop().context("Missing page")?;
+                    ensure!(read.number == page, "Wrong page");
+                    Geometry::Original(read.lines)
+                } else {
+                    Geometry::Stored
+                };
+                serde_json::to_vec(&Rendered {
+                    image: STANDARD.encode(jpeg),
+                    geometry,
+                })?
+            } else {
+                jpeg
             }
         }
         Ask::Marks { page, quads } => {
@@ -228,6 +257,19 @@ struct Picture {
     thumb: bool,
     #[serde(default)]
     original: bool,
+    layout: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Rendered {
+    pub image: String,
+    pub geometry: Geometry,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) enum Geometry {
+    Stored,
+    Original(Vec<Line>),
 }
 
 #[derive(Deserialize)]
@@ -253,8 +295,13 @@ pub async fn run() -> Result<()> {
         .route(
             "/picture",
             post(move |Query(picture): Query<Picture>, file: Bytes| async move {
+                let media = if picture.layout.is_some() {
+                    "application/json"
+                } else {
+                    "image/jpeg"
+                };
                 let drawn = pictures.ask(Ask::Picture(picture), file).await;
-                drawn.map(|jpeg| ([(CONTENT_TYPE, "image/jpeg")], jpeg))
+                drawn.map(|answer| ([(CONTENT_TYPE, media)], answer))
             }),
         )
         .route(

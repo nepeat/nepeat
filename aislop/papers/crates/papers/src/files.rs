@@ -1,6 +1,6 @@
 //! Where the original files are kept. Each is there once, under the SHA-256 of what is in it, and is never changed.
 
-use crate::setting;
+use crate::{reader::Rendered, setting};
 use anyhow::{Context, Result, ensure};
 use axum::body::Bytes;
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, aws::AmazonS3Builder};
@@ -25,6 +25,20 @@ pub trait Files: Send + Sync {
     /// Keeps a file and returns its SHA-256. The same file again changes nothing, unless the one that is there is damaged.
     async fn put(&self, file: Bytes) -> Result<String>;
     async fn picture(&self, hash: &str, number: u32, thumb: bool, original: bool) -> Result<Bytes> {
+        self.render(hash, number, thumb, original, None).await
+    }
+    async fn layout(&self, hash: &str, number: u32, thumb: bool, original: bool, version: &str) -> Result<Rendered> {
+        let answer = self.render(hash, number, thumb, original, Some(version)).await?;
+        Ok(serde_json::from_slice(&answer)?)
+    }
+    async fn render(
+        &self,
+        hash: &str,
+        number: u32,
+        thumb: bool,
+        original: bool,
+        layout: Option<&str>,
+    ) -> Result<Bytes> {
         static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
         // An open paper asks for ten pages at once. The reader draws one after the other, so the others wait here with
         // nothing in memory, and the file is fetched once for all of them.
@@ -44,6 +58,7 @@ pub trait Files: Send + Sync {
         );
         Ok(HTTP
             .post(url)
+            .query(&[("layout", layout)])
             .timeout(Duration::from_secs(120))
             .body(bytes)
             .send()

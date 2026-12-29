@@ -70,8 +70,8 @@ export function Sheet({ doc, page = 1, places, cover, full, unread = false, orig
     {cover?.pages === 0 ? <span class="missing">Unreadable</span> : art ? <Drawn doc={cover!} /> :
       failed ? <span class="missing">{unread ? 'Not read yet' : 'Page unavailable'}</span> :
         <span class="print" style={{ aspectRatio: ratio, width: full ? '100%' : `${Math.min(1, ratio * 1100 / 850) * 100}%` }}>
-          {match ? original ? <span class="missing">Page hidden</span> : !unread &&
-            <CoveredPage id={doc.id} page={page} full={full} match={match} alt={alt} ratio={setRatio} /> :
+          {match ? !unread &&
+            <CoveredPage id={doc.id} page={page} full={full} original={original} match={match} alt={alt} ratio={setRatio} /> :
             <img src={src} alt={alt} loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
             onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={() => setFailed(true)} />}
           {!original && places?.map((place, i) => <i key={i} class="spot" style={box(place)} />)}
@@ -125,6 +125,8 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   doc: Pick<Paper, 'id' | 'pages' | 'photos'>; start: number; close: () => void; places?: Place[]; ready?: number;
 }) {
   const [{ page, original }, show] = useState({ page: start, original: false });
+  const { match } = useRedaction();
+  const download = match ? 'Download original photo · Not redacted' : 'Download original photo';
   const setPage = (page: number) => show({ page, original: false });
   const photo = doc.photos?.includes(page);
   const tools = photo && <>
@@ -132,8 +134,8 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
       <button aria-pressed={!original} onClick={() => show({ page, original: false })}><Icon name="paper" />Scan</button>
       <button aria-pressed={original} onClick={() => show({ page, original: true })}><Icon name="camera" />Original</button>
     </div>
-    <a class="button" href={api.photo(doc.id, page)} download aria-label="Download original photo" title="Download original photo">
-      <Icon name="drop" /><span>Download original photo</span>
+    <a class="button" href={api.photo(doc.id, page)} download aria-label={download} title={download}>
+      <Icon name="drop" /><span>{match ? 'Not redacted' : 'Download original photo'}</span>
     </a>
   </>;
   return <Dialog title={`Page ${page} of ${doc.pages}`} close={close} look={doc.photos?.length ? 'viewer photo' : 'viewer'} tools={tools}>

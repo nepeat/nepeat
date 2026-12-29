@@ -664,6 +664,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
             format!("/api/v1/papers/{id}/pages/1?size=full"),
             format!("/api/v1/papers/{id}/pages/1/original"),
             format!("/api/v1/papers/{id}/pages/1/layout?size=thumb"),
+            format!("/api/v1/papers/{id}/pages/1/layout?size=full&original=true"),
             format!("/api/v1/papers/{id}/original"),
         ] {
             assert_eq!(

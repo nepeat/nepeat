@@ -24,7 +24,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/redaction` | 200 `{profile, revision, rules, level, gamification, appearance}` for this signed-in person only |
 | PUT `/redaction` | Same fields except `level`. 200 updated settings, 409 on a different login or stale revision |
 | POST `/redaction` | `{level}` from `/unlock/5`, `/unlock/10`, `/unlock/15`, `/unlock/20` or `/unlock/25`. 200 `{before}`. Only raises this person's level |
-| GET `/papers/{id}/pages/{n}/layout?size=full` | Base64 JPEG `image` paired with the page’s `lines` (text, fractional letter edges and normalized quadrilaterals). `size` is `thumb` or `full`. Missing or unusable layout returns 503, never a bare picture. |
+| GET `/papers/{id}/pages/{n}/layout?size=full` | Base64 JPEG `image` paired with the page’s `lines` (text, fractional letter edges and normalized quadrilaterals). `size` is `thumb` or `full`. Add `&original=true` to locate text on the uncropped original photo instead. Old v1/v2 readings retain their original coordinate space. Missing or unusable layout returns 503, never a bare picture. |
 | GET `/admin` | `Admin`: service and queue status, Claude usage in USD, paper counts, sessions and connections |
 | POST `/admin/action` | `AdminEnd` → `{ count: number }`, or `AdminJob` → `AdminEstimate`. Omit `expected` for a preview, send the preview count to start. Omit `id` for all papers on `read` or `tag` only. |
 | GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines and optional `reread` |
