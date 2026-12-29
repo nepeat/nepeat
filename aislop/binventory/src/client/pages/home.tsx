@@ -175,6 +175,9 @@ function Overview() {
         )}
         {data && (
           <ul class="lists">
+            {!!data.suggestions && (
+              <li><a href="/suggestions"><span>Suggestions</span><b>{data.suggestions}</b></a></li>
+            )}
             {LIST_ORDER.filter((list) => list !== 'dates' && data.lists[list] > 0).map((list) => (
               <li key={list}>
                 <a href={`/list/${list}`}>

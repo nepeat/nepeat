@@ -6,6 +6,7 @@ import { fail, readBody } from './context.js';
 import { daemonAuth } from './daemon-auth.js';
 import { getPrinters } from './printers.js';
 import { expireClaims } from './printing.js';
+import { labelPrinted } from './suggestion-state.js';
 import type { Database, Queries } from './storage.js';
 
 const problem = z.string().trim().min(1).max(250).nullable();
@@ -96,7 +97,7 @@ export function daemonRoutes(db: Database, publicUrl: string, trustTraefik?: boo
   });
   app.post('/result', async (c) => {
     const { id, job, attempt, outcome, problem, claim } = await readBody(c, resultInput);
-    await db.transaction(async (tx) => {
+    const retired = await db.transaction(async (tx) => {
       await c.get('authenticate')(tx);
       const owned = await tx.first('SELECT 1 FROM printers WHERE id = ? AND daemon_id = ?', id, c.get('daemonId'));
       if (!owned) throw fail(404, 'Printer not found.');
@@ -111,9 +112,11 @@ export function daemonRoutes(db: Database, publicUrl: string, trustTraefik?: boo
         if (outcome === 'printed') {
           await tx.run("UPDATE print_jobs SET asked_at = ? WHERE printer_id = ? AND state = 'waiting' AND asked_at >= ?",
             now, id, now - FRESH_MILLISECONDS);
+          return labelPrinted(tx, job);
         }
       }
     });
+    if (retired) await db.announce('');
     return c.json({ saved: true });
   });
   return app;

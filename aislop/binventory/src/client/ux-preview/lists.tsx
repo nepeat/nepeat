@@ -5,6 +5,7 @@ import { SelectItems } from '../item-actions.js';
 import { AddToPicks } from '../add-to-picks.js';
 import { FactoryLoginPanel } from '../factory-login.js';
 import { Attribution, HintResults, PlaceHint } from '../hints.js';
+import { Suggestions } from '../suggestions.js';
 import { LendButton, LoanPanel } from '../loans.js';
 import { ManualReminder, ThingManuals, TypeManuals } from '../manuals.js';
 import { More } from '../pages.js';
@@ -142,6 +143,12 @@ export const Cards = () => (
     <Block name="Lent in part, overdue"><LoanPanel detail={detailOf(lentPart)} loan={lentPart.loan!}>{null}</LoanPanel></Block>
     <Block name="Lend"><LendButton detail={detailOf(drill, { lendVersion: '1' })} busy={false} /></Block>
     <Block name="Hint with a photo"><PlaceHint thing={cables} hint={HINT} /></Block>
+    <Block name="Suggestion">
+      <Suggestions rows={[{
+        id: 'example', version: 'example', thing: cables.id, current: cables, source: 'Rack photo',
+        at: Date.now(), kind: 'name', value: 'Network cables',
+      }]} />
+    </Block>
     <Block name="Hint, was empty"><PlaceHint thing={garage} hint={{ ...HINT, photo: null, note: '', empty: true, changed: false }} /></Block>
     <Block name="Who left a hint"><Attribution hint={HINT} /></Block>
     <Block name="No hint yet"><PlaceHint thing={basement} hint={null} /></Block>

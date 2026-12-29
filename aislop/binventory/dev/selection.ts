@@ -1,6 +1,7 @@
 export const pages = /^src\/(client|shared|splash)\//;
 
 export const areas = {
+  suggestions: { tours: ['suggestions'], files: /\/suggestions\b/ },
   cat: { tours: ['cat'], files: /\/cat\b/ },
   browse: { tours: ['home', 'places', 'search'], files: /\/(home|places|finder|place-tree|search|filter-field)\b/ },
   bins: { tours: ['bin', 'drawer', 'toolbox', 'case', 'ammo', 'shelf', 'rack'], files: /\/(drawers|toolbox|case|ammo|thing\.tsx$|rack|slots|compartments|layouts|split-dialog|bin-colors|tree|units)\b/ },

@@ -10,6 +10,7 @@ import { feedLater, type Meal } from './cat.js';
 import type { Membership } from './households.js';
 import type { ActiveSession } from './sessions.js';
 import { requireRoom } from './storage-usage.js';
+import { retireSuggestions } from './suggestion-state.js';
 import type { Database, Queries } from './storage.js';
 
 export type AppEnv = { Variables: { session: ActiveSession; household: Membership; memberships: Membership[] } };
@@ -21,6 +22,7 @@ export interface Actor<Db extends Queries = Database> {
   requestId?: string;
   assistant?: string;
   meal?: Meal;
+  changedThings?: Set<string>;
 }
 
 /** Who brings a meal feeds the cat with it, after everything is saved. */
@@ -28,7 +30,10 @@ export async function change<T>(actor: Actor, work: (actor: Actor<Queries>) => P
   const meal = actor.meal ?? { bites: [], unlisted: 0 };
   const result = await actor.db.transaction(async (db) => {
     await requireRoom(db);
-    return work({ ...actor, db, meal });
+    const changedThings = actor.changedThings ?? new Set<string>();
+    const value = await work({ ...actor, db, meal, changedThings });
+    if (!actor.changedThings) await retireSuggestions(db, changedThings);
+    return value;
   });
   if (!actor.meal) void feedLater(actor, meal);
   return result;

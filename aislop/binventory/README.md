@@ -217,6 +217,12 @@ Use the same `Idempotency-Key` UUID when retrying a save. A changed count or pat
 the whole disposal. Only the person who discarded a lot can undo it, once, with the
 server allowing two minutes for retries.
 
+## Suggestions
+
+Home lists **Suggestions** when there are changes to review. Apply one on the thing itself,
+or tick several in the list. A new label opens **Print labels** for confirmation. **Skip**
+mutes that value for this thing, even in later photos. Use **Undo** to bring it back.
+
 ## Notes
 
 On an asset, supply or place, choose **Add note**. **Critical** puts the note above the details

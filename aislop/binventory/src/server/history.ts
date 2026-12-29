@@ -14,7 +14,8 @@ interface NewEvent {
   restores?: number | 'previous';
 }
 
-export async function recordEvent({ db, userId, now, assistant, meal }: Actor<Queries>, event: NewEvent): Promise<number> {
+export async function recordEvent({ db, userId, now, assistant, meal, changedThings }: Actor<Queries>, event: NewEvent): Promise<number> {
+  changedThings?.add(event.thing);
   const restores = event.restores === 'previous'
     ? (await db.first<{ id: number }>('SELECT id FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', event.thing))?.id
     : event.restores;

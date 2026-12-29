@@ -23,6 +23,7 @@ import { readReference, referenceTo } from './history.js';
 import { requireHousehold } from './households.js';
 import { customPicture, drawingFont } from './label-canvas.js';
 import { getPrinter, printerSettings } from './printers.js';
+import { labelPrinted } from './suggestion-state.js';
 import type { Database, FileStore, Queries } from './storage.js';
 import { getThing } from './things.js';
 import { hasSome } from './used-up.js';
@@ -141,8 +142,9 @@ const ANSWERS = {
 } as const;
 
 /** Leaves out jobs that changed since the person saw them. */
-export function answerJobs(actor: Actor, input: z.output<typeof answerInput>, files: FileStore, publicUrl: string): Promise<void> {
-  return change(actor, async ({ db, now, userId }) => {
+export async function answerJobs(actor: Actor, input: z.output<typeof answerInput>, files: FileStore, publicUrl: string): Promise<void> {
+  let retired = false;
+  await change(actor, async ({ db, now, userId }) => {
     if (input.answer === 'stop') {
       return db.run(
         `UPDATE print_jobs SET state = 'cancelled', picture = '', changed_at = ?
@@ -201,9 +203,11 @@ export function answerJobs(actor: Actor, input: z.output<typeof answerInput>, fi
         state ?? (answer === 'cancel' ? 'waiting' : null),
       );
       if (changed && answer === 'print') lastPrinter = changed.printer_id;
+      if (changed && answer === 'printed' && await labelPrinted(db, id)) retired = true;
     }
     if (lastPrinter) await remember(db, userId, lastPrinter);
   });
+  if (retired) await actor.db.announce('');
 }
 
 interface JobRow {
@@ -449,12 +453,13 @@ export async function takeJob(db: Database, { id, computer, page }: Connection, 
  * Also settles an unclear job, as long as nobody has decided about it. False when a newer connection has taken over. The
  * page sends the result again through that one, so a late copy cannot undo what happened since.
  */
-export const saveResult = (db: Database, { id, computer, page }: Connection, result: Result, now = Date.now()) =>
-  db.transaction(async (db): Promise<boolean> => {
+export async function saveResult(db: Database, { id, computer, page }: Connection, result: Result, now = Date.now()) {
+  let retired = false;
+  const accepted = await db.transaction(async (db): Promise<boolean> => {
     if (!(await db.first('SELECT id FROM print_computers WHERE id = ? AND connection = ?', computer, id))) return false;
-    await db.run(
+    const saved = await db.first(
       `UPDATE print_jobs SET state = ?1, picture = CASE WHEN ?1 = 'printed' THEN '' ELSE picture END, problem = ?2, changed_at = ?3
-       WHERE id = ?4 AND attempt = ?5 AND page = ?6 AND printer_id = 1 AND state IN ('printing', 'unclear')`,
+       WHERE id = ?4 AND attempt = ?5 AND page = ?6 AND printer_id = 1 AND state IN ('printing', 'unclear') RETURNING id`,
       result.outcome === 'returned' ? 'waiting' : result.outcome,
       result.outcome === 'returned' ? null : result.problem,
       now,
@@ -462,5 +467,9 @@ export const saveResult = (db: Database, { id, computer, page }: Connection, res
       result.attempt,
       page,
     );
+    if (saved && result.outcome === 'printed' && await labelPrinted(db, result.job)) retired = true;
     return true;
   });
+  if (retired) await db.announce('');
+  return accepted;
+}

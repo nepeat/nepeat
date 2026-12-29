@@ -69,6 +69,12 @@ function Side({ current, overview }: { current: string; overview: Overview | und
         ))}
       </nav>
       <nav aria-label="Lists">
+        {!!overview?.suggestions && (
+          <a href="/suggestions" aria-current={mark('/suggestions')}>
+            <span>Suggestions</span>
+            <b>{overview.suggestions}</b>
+          </a>
+        )}
         <a href="/loans" aria-current={mark('/loans')}>
           <span>Lent out</span>
           {overview && <b>{overview.loans ?? 0}</b>}

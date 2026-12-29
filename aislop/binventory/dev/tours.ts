@@ -8,13 +8,15 @@ import type { Thing } from '../src/shared/types.js';
 import { setInsets, type Size } from '@aislop/frontend/shots/contact';
 import { drawnLabel } from './drawn-label.js';
 import { rackScene } from './rack-scene.js';
+import type { Proposal, Suggestion, SuggestionChoice } from '../src/shared/suggestions.js';
 
 interface Tools {
   call: (method: string, path: string, body?: unknown) => Promise<unknown>;
   find: (name: string) => Promise<string>;
+  suggest: (rows: Proposal[]) => Promise<void>;
 }
 
-export async function data({ call, find }: Tools) {
+export async function data({ call, find, suggest }: Tools) {
   const add = (input: ThingInput) => call('POST', '/api/things', input) as Promise<Thing>;
   const garage = await find('Garage');
   const drive = await add({
@@ -60,8 +62,18 @@ export async function data({ call, find }: Tools) {
   const form = new FormData();
   form.set('photo', new Blob([new Uint8Array(scene.buffer)], { type: 'image/jpeg' }));
   form.set('input', JSON.stringify(scene.input));
-  await call('POST', `/api/things/${rack!.id}/rack-photo`, form);
+  const { photo } = await call('POST', `/api/things/${rack!.id}/rack-photo`, form) as { photo: string };
+  const picture = (i: number) => ({ photo, box: scene.input.bins[i]!.box });
+  const source = 'Rack photo';
+  const thing = bins[1]!.id;
+  await suggest([
+    { thing: bins[2]!.id, source, kind: 'bin', value: { binColor: 'green' }, picture: picture(2) },
+    { thing, source, kind: 'name', value: 'Drive pulleys', picture: picture(1) },
+    { thing, source, kind: 'label', value: 'code' },
+    { thing, source, kind: 'place', value: levels[1]!.id },
+  ]);
   return {
+    suggested: bins[2]!.code,
     rack: rack!.code, middle: bins[1]!.code, review: rackScene([bins[0]!, bins[3]!, bins[2]!, bins[1]!, bins[4]!], levels).buffer,
     bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
     drawer: drawer.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
@@ -129,7 +141,37 @@ function withCat(mood: Mood, up = false) {
   };
 }
 
+async function localSkip(page: Page) {
+  let skipped: string | undefined;
+  await page.route('**/api/suggestions', async route => {
+    if (route.request().method() === 'POST') {
+      skipped = (route.request().postDataJSON() as SuggestionChoice).items[0]!.id;
+      return route.fulfill({ status: 204 });
+    }
+    const rows = await (await route.fetch()).json() as Suggestion[];
+    await route.fulfill({ json: rows.filter(row => row.id !== skipped) });
+  });
+  await page.route('**/api/overview*', async route => {
+    const overview = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...overview, suggestions: overview.suggestions - Number(!!skipped) } });
+  });
+}
+
 export const tours: Record<string, Step[]> = {
+  suggestions: [
+    { name: 'strip', path: ({ suggested }) => `/${suggested}`, do: (p) => p.getByRole('heading', { name: 'Crimpers' }).first().waitFor() },
+    { name: 'list', path: '/suggestions', do: async (p) => {
+      await p.getByRole('checkbox', { name: /green bin/ }).check();
+      await p.getByRole('checkbox', { name: /Drive pulleys/ }).check();
+      await p.getByRole('button', { name: 'Apply 2' }).waitFor();
+      await p.getByRole('heading', { name: /Crimpers/ }).first().evaluate(el => el.scrollIntoView({ block: 'center' }));
+    } },
+    { name: 'skipped', path: '/suggestions', prepare: localSkip, do: async (p) => {
+      await p.getByRole('button', { name: 'Skip', exact: true }).first().click();
+      await p.getByRole('button', { name: 'Undo' }).waitFor();
+      await p.getByRole('heading', { name: 'Suggestions 3' }).waitFor();
+    } },
+  ],
   cat: [
     { name: 'page', path: '/cat', prepare: withCat('content'), do: (p) => p.locator('.cat-seats').waitFor() },
     { name: 'looks', path: '/cat', prepare: withCat('content'), do: (p) => p.getByRole('switch').scrollIntoViewIfNeeded() },
