@@ -24,6 +24,8 @@ gh pr checks --watch && gh pr merge --rebase --match-head-commit "$(git rev-pars
 ```
 
 A file named by `git diff` is a change of the tables. It decides the way back.
+Numbers may come in any order, but an image has to hold every change that the
+database already has.
 Then watch and check:
 
 ```sh
