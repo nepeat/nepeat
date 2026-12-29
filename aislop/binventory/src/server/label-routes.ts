@@ -5,7 +5,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import { clearAsin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.js';
 import { WRONG_FILE_TYPE } from '../shared/file-types.js';
-import { guessCode, isBoardCode, isCode39, isProductCode, readFactoryLabel } from '../shared/label-rules.js';
+import { builtInRules, guessCode, isBoardCode, isCode39, isProductCode, readFactoryLabel } from '../shared/label-rules.js';
 import {
   isNumberField,
   isPackageField,
@@ -39,6 +39,7 @@ import { listProducts, listVendors } from './products.js';
 import type { ScriptRunner } from './script-runner.js';
 import { scanNumber } from './search.js';
 import type { Database } from './storage.js';
+import { readDevice, uniFiModel } from './unifi.js';
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const LONGEST_SIDE = 2576;
@@ -192,6 +193,21 @@ function checkClaude({ findings }: ClaudeReading, codes: LabelCode[]): SourcedFi
 const valuesOf = (findings: { field: LabelField; value: string }[], field: LabelField) =>
   findings.filter((finding) => finding.field === field).map(({ value }) => value);
 
+function deviceAnswer(answer: ClaudeReading, found: SourcedFinding[]): ClaudeReading {
+  const findings = [...found, ...answer.findings];
+  if (!valuesOf(findings, 'vendor').some((value) => /^(?:Ubiquiti|UniFi)\b/i.test(value))) return answer;
+  const models = valuesOf(findings, 'model').filter(uniFiModel);
+  const serials = new Set(answer.findings.flatMap(({ field, value }) => {
+    const tag = (field === 'serialNumber' || field === 'identifier') && readUbiquiti(value);
+    return tag ? [tag.serialNumber] : [];
+  }));
+  const safe: ClaudeReading['findings'] = [];
+  if (!valuesOf(found, 'vendor').length) safe.push({ field: 'vendor', value: 'Ubiquiti' });
+  if (!valuesOf(found, 'model').length && models.length === 1) safe.push({ field: 'model', value: models[0]! });
+  if (!valuesOf(found, 'serialNumber').length && serials.size === 1) safe.push({ field: 'serialNumber', value: [...serials][0]! });
+  return { findings: safe, extras: [], guesses: [], receiptPhotos: [] };
+}
+
 /** Makes a new vendor and name look like the ones that are there. */
 function rename(reading: ClaudeReading, found: SourcedFinding[], vendors: string[]): ClaudeReading {
   const [vendor = ''] = [...valuesOf(reading.findings, 'vendor'), ...valuesOf(found, 'vendor')];
@@ -244,7 +260,12 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
     const form = await c.req.formData().catch(() => {
       throw fail(400, 'The photos could not be read');
     });
-    const { mode, codes: submitted, confirmed, retail } = readRequest(form);
+    const { mode, codes: input, confirmed, retail } = readRequest(form);
+    const tags = input.flatMap(({ text }) => readUbiquiti(text) ?? []);
+    const submitted = input.map((code) => {
+      const tag = readUbiquiti(code.text);
+      return tag?.setupCode ? { ...code, text: tag.serialNumber } : code;
+    });
     const photos = await readPhotos(form);
     const login = readFactoryLabel(submitted, confirmed);
     if (login) return c.json(login);
@@ -261,11 +282,26 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
     const fields = local?.packageFields;
 
     const [{ findings: found, problems }, products, vendors] = await Promise.all([
-      labelReaders(db, runner).then((readers) => runReaders(readers, codes)),
+      tags.some((tag) => tag.setupCode) ? runReaders([builtInRules], input) : labelReaders(db, runner).then((readers) => runReaders(readers, codes)),
       listProducts(db),
       listVendors(db),
     ]);
     problems.push(...(local?.problems ?? []));
+    const canReadDevice = !local && tags.length <= 1 && (!codes.length || tags.length || codes.every(({ text }) => isProductCode(text)));
+    if (canReadDevice) {
+      for (const photo of photos) {
+        if (c.req.raw.signal.aborted) break;
+        const print = await readDevice(photo, tags[0]?.serialNumber);
+        if (!print) continue;
+        for (const field of ['serialNumber', 'vendor', 'model'] as const) {
+          const value = print[field];
+          if (value && !valuesOf(found, field).includes(value)) {
+            found.push({ field, value, sources: [{ id: 'print', name: 'Printed label' }], codes: [] });
+          }
+        }
+      }
+    }
+    const completeDevice = valuesOf(found, 'vendor').includes('Ubiquiti') && !!valuesOf(found, 'model').length && !!valuesOf(found, 'serialNumber').length;
 
     let usedClaude = false;
     const askClaude = async (claude: Claude) => {
@@ -284,7 +320,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
         usedClaude = true;
         const reading = await claude.readLabel(question, c.req.raw.signal);
         done('ok');
-        return rename(reading, found, vendors);
+        return deviceAnswer(rename(reading, found, vendors), found);
       } catch (error) {
         if (error instanceof HTTPException) usedClaude = false;
         if (!(error instanceof ClaudeError)) throw error;
@@ -294,7 +330,8 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       }
     };
     let answer: ClaudeReading | null = null;
-    if (pending.length && claude && !values.some(containsPieceLabel) && !c.req.raw.signal.aborted) {
+    const privateQR = input.some(({ text, format }) => format === 'QRCode' && readUbiquiti(text));
+    if (pending.length && claude && !privateQR && !completeDevice && !values.some(containsPieceLabel) && !c.req.raw.signal.aborted) {
       try {
         answer = await limited(c.get('session').userId, () => askClaude(claude));
       } catch (error) {
@@ -333,7 +370,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       ...(local && { localCodes: local.localCodes, locatedCodes: local.locatedCodes }),
       findings: findings.map((finding) => ({
         ...finding,
-        check: isNumberField(finding.field) && finding.codes.length === 0 && finding.sources.every(({ id }) => id === 'claude'),
+        check: isNumberField(finding.field) && finding.codes.length === 0 && finding.sources.every(({ id }) => id === 'claude' || id === 'print'),
       })),
       extras,
       guesses:
@@ -350,7 +387,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       problems,
       isIncomplete: mode === 'package' ? missingFields(extras).length > 0
         : retail ? !codes.some(({ gs1, text }) => !gs1 && isProductCode(text))
-        : missing.length > 0 || needsName,
+        : !completeDevice && (missing.length > 0 || needsName),
     });
   });
   return app;

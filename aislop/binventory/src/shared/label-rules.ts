@@ -2,7 +2,7 @@ import { clearAsin, isFnsku, isGtin, pieceLabel } from './amazon.js';
 import { parseScan } from './codes.js';
 import { privateReading, type LabelReading } from './label-values.js';
 import { isFactoryField, type CodeGuess, type LabelCode, type LabelFinding, type LabelReader } from './labels.js';
-import { isUbiquitiMac, plainNumber, readDellLink, readHpTag, readMachineCode, readMessage, readPpid, readUbiquiti, type MachineCode } from './units.js';
+import { readDellLink, readHpTag, readMachineCode, readMessage, readPpid, readUbiquiti, type MachineCode } from './units.js';
 
 const NVIDIA_PART = /^\d{3}-[A-Z0-9]{5}-\d{4}-[A-Z0-9]{3}$/;
 export const isNvidiaPart = (text: string) => NVIDIA_PART.test(text);
@@ -120,10 +120,7 @@ function readOne({ text }: LabelCode, hasMarks: boolean): Found[] {
   }
   const machine = readMachineCode(text);
   if (machine) return readAsMachine(machine);
-  if (isMacAddress(text)) {
-    if (isUbiquitiMac(text)) return readAsUbiquiti(plainNumber(text).toUpperCase(), 'The MAC address is one of theirs');
-    return [{ field: 'identifier', value: text, note: 'MAC address' }];
-  }
+  if (isMacAddress(text)) return [{ field: 'identifier', value: text, note: 'MAC address' }];
   const marked = hasMarks && !isProductCode(text) ? readMarked(text) : null;
   return marked ? [marked] : [];
 }

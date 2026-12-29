@@ -1,14 +1,17 @@
 import { labelKey } from './kinds.js';
 import { containsPieceLabel, pieceLabel } from './amazon.js';
 import { isProductCode } from './label-rules.js';
+import { readUbiquiti } from './units.js';
 
 export const PAIRING_NAMES = ['Matter code', 'Zigbee install code', 'Z-Wave DSK'] as const;
-type PairingName = typeof PAIRING_NAMES[number];
+export const UNIFI = 'UniFi setup code';
+export const PRIVATE_FIELDS = [...PAIRING_NAMES, UNIFI] as const;
+type PairingName = typeof PRIVATE_FIELDS[number];
 const [MATTER, ZIGBEE, ZWAVE] = PAIRING_NAMES;
 
 export function pairingName(name: string) {
   const key = labelKey(name);
-  return PAIRING_NAMES.find((field) => field.toLowerCase() === key);
+  return PRIVATE_FIELDS.find((field) => field.toLowerCase() === key);
 }
 
 export interface Pairing {
@@ -142,15 +145,18 @@ async function zwave(raw: string): Promise<Pairing | undefined> {
   return { name: ZWAVE, number, grouped: number.match(/.{5}/g)!.join('-'), ...(qr && { payload: raw }) };
 }
 
-export async function readPairing(value: string) {
+export async function readPairing(value: string, field?: PairingName): Promise<Pairing | undefined> {
   const raw = value.trim();
   if (!raw) return;
+  const tag = readUbiquiti(raw);
+  if (tag?.setupCode) return { name: UNIFI, number: tag.setupCode, grouped: tag.setupCode, payload: raw };
+  if (field === UNIFI && /^[A-Za-z0-9]{6}$/.test(raw)) return { name: UNIFI, number: raw, grouped: raw };
   return matter(raw) ?? zigbee(raw) ?? await zwave(raw);
 }
 
 export function looksLikePairing(value: string) {
   const text = value.trim();
-  if (pieceLabel(text)) return false;
+  if (pieceLabel(text) || readUbiquiti(text)) return false;
   return /^(?:MT:|HUE:Z:|RB01SG|G\$M:|Z:|(?:EUI-?64|IEEE|MAC|IC|install(?:ation)? code)\s*[:=]|(?:Z-Wave )?DSK:)|\$I:/i.test(text)
     || /^\|?[\da-f]{16}\|/i.test(text)
     || /^(?:\d{11}|\d{21}|\d{40}|90\d{50,}|[\da-f]{16}|[\da-f]{20}|[\da-f]{28}|[\da-f]{32,52})$/i.test(hex(text));
@@ -167,10 +173,11 @@ export function containsPairing(text: string) {
     || !!zigbee(text);
 }
 
-export const privateSearch = (text: string) => containsPieceLabel(text) || looksLikePairing(text)
+export const privateSearch = (text: string) => containsPieceLabel(text) || looksLikePairing(text) || !!readUbiquiti(text)?.setupCode
   || (!isProductCode(text.trim()) && /^(?:\d[\d\s-]{5,}|[\da-f][\da-f\s:-]{11,})$/i.test(text.trim()));
 
 export const pairingHint = {
+  [UNIFI]: 'Use the six characters beside the QR code, with matching case, or the full QR code.',
   [MATTER]: 'Use 11 or 21 digits, including the check digit, or the full MT: code.',
   [ZIGBEE]: 'Check the hex digits and include the last four CRC digits.',
   [ZWAVE]: 'Use eight groups of five digits (00000–65535) or a complete SmartStart QR code.',

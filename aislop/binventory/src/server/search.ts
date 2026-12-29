@@ -9,7 +9,7 @@ import { STICKER_CODE } from '../shared/printers.js';
 import type { Thing } from '../shared/types.js';
 import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Database, Queries } from './storage.js';
-import { PAIRING_KEYS, pairingMatches } from './attributes.js';
+import { PAIRING_KEYS, PRIVATE_KEYS, pairingMatches } from './attributes.js';
 import { findThings, listPlaces, matchingThings, named, SHORT_ID } from './things.js';
 import { hasSome } from './used-up.js';
 
@@ -48,7 +48,7 @@ const withTexts = (kind: Database['kind'], assistant: boolean) => `WITH texts AS
   LEFT JOIN (SELECT product, string_agg(value || ' ' || plain, ' ') AS text FROM part_numbers GROUP BY product) parts ON parts.product = t.product
   LEFT JOIN (SELECT thing_id, string_agg(value || ' ' || plain, ' ') AS text FROM identifiers GROUP BY thing_id) numbers ON numbers.thing_id = t.id
   LEFT JOIN (SELECT x.thing_id, string_agg(x.value, ' ') AS text FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
-             WHERE a.type = 'text' AND a.name_key NOT IN (${PAIRING_KEYS}) GROUP BY x.thing_id) notes ON notes.thing_id = t.id
+             WHERE a.type = 'text' AND a.name_key NOT IN (${PRIVATE_KEYS}) GROUP BY x.thing_id) notes ON notes.thing_id = t.id
   WHERE t.removed_at IS NULL)`;
 /** The name as people see it, such as "sleepy walrus#k7f3qx". */
 const TAGGED = `lower(t.name) || '#' || ${SHORT_ID}`;

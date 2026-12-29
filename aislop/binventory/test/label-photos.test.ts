@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestClaude, EMPTY_ANSWER, refuse, reply, TEST_KEY } from '../dev/claude.js';
 import { ANSWER_SCHEMA, describeClaude, openClaude, readClaudeSettings, type ClaudeSettings } from '../src/server/claude.js';
 import { CALLS_PER_HOUR } from '../src/server/label-routes.js';
+import { canReadPrint } from '../src/server/unifi.js';
+import { uniFiLabel } from './unifi-label.js';
 import type { LabelReading } from '../src/shared/label-values.js';
 import type { LabelCode } from '../src/shared/labels.js';
 import type { CountedProduct } from '../src/shared/types.js';
@@ -321,6 +323,26 @@ describe('reading a photo', () => {
       expect(valuesOf(reading, 'serialNumber')).toEqual([ppid]);
       expect(valuesOf(reading, 'identifier')).toEqual(['NV9901X00001']);
     }
+  });
+
+  it.runIf(canReadPrint)('reads printed UniFi markings before Claude, even with no QR', async () => {
+    for (const qr of [true, false]) {
+      const label = await read(qr ? ['245A4C123456-aBcD12'] : [], { photos: [new Uint8Array(await uniFiLabel(qr))], mode: 'ideas' });
+      expect(valuesOf(label, 'vendor')).toEqual(['Ubiquiti']);
+      expect(valuesOf(label, 'model')).toEqual(['U7-Pro-Wall']);
+      expect(valuesOf(label, 'serialNumber')).toEqual(['245A4C123456']);
+      expect(label.isIncomplete).toBe(false);
+      expect(JSON.stringify(label)).not.toContain('aBcD12');
+    }
+    expect(claude.requests).toHaveLength(0);
+  });
+
+  it('normalizes split MACs after the fallback and discards a setup code even without a barcode', async () => {
+    claude.state.answer = () => reply({ ...EMPTY_ANSWER, vendor: 'Ubiquiti Inc.', model: 'U7-Pro-Wall', serialNumber: 'aBcD12',
+      otherNumbers: [{ value: '245A4C00A B01', meaning: 'MAC ID' }], description: 'aBcD12' });
+    const label = await read([]);
+    expect(valuesOf(label, 'serialNumber')).toEqual(['245A4C00AB01']);
+    expect(JSON.stringify(label)).not.toContain('aBcD12');
   });
 
   it('keeps the MAC address of a Ubiquiti tag as the serial number, and drops its setup code, whatever Claude calls them', async () => {

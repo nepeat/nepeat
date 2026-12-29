@@ -16,6 +16,7 @@ import { fail } from './context.js';
 import { MAX_FILE_BYTES } from './files.js';
 import { requireHousehold } from './households.js';
 import type { StoredFile } from './storage.js';
+import { readPrint } from './unifi.js';
 
 const SIDE = 2000;
 const MAX_PIXELS = 25_000_000;
@@ -36,7 +37,7 @@ export const barcodeArgs = z.strictObject({
 
 type Upload = StoredFile & { contentType: string };
 type Options = z.output<typeof barcodeArgs>;
-type Code = Omit<Sighting, 'outline'> & { identifiers?: string[]; partNumbers?: string[]; fnsku?: boolean };
+type Code = Omit<Sighting, 'outline'> & { identifiers?: string[]; partNumbers?: string[]; fnsku?: boolean; vendor?: string; serialNumber?: string; model?: string };
 type Job = { photo: Upload; scan?: Omit<Options, 'upload'> };
 type Result = Uint8Array<ArrayBuffer> | Code[] | { status: HTTPException['status']; message: string };
 
@@ -89,6 +90,7 @@ async function scanPhoto(image: Image, { crop, angles = [0] }: NonNullable<Job['
     : Buffer.from((await import('zxing-wasm/reader/zxing_reader.wasm?url&inline')).default.split(',')[1]!, 'base64');
   await prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer }, fireImmediately: true });
   const found = new Map<string, Code>();
+  let first: Picture | undefined;
   for (const angle of new Set(angles)) {
     const radians = angle * Math.PI / 180;
     const cos = Math.abs(Math.cos(radians));
@@ -101,8 +103,9 @@ async function scanPhoto(image: Image, { crop, angles = [0] }: NonNullable<Job['
     pen.rotate(radians);
     pen.scale(scale, scale);
     pen.drawImage(image, x, y, width, height, -width / 2, -height / 2, width, height);
-    const pixels = pen.getImageData(0, 0, pen.canvas.width, pen.canvas.height);
-    for (const { outline, ...result } of await readCodes(pixels as Picture, true)) {
+    const pixels = pen.getImageData(0, 0, pen.canvas.width, pen.canvas.height) as Picture;
+    first ??= pixels;
+    for (const { outline, ...result } of await readCodes(pixels, true)) {
       if (!result.code || result.raw.length > 512) continue;
       if (/^WIFI:|password|factory defaults|(?:^|[?;&])(?:pass|pwd)=/i.test(result.raw)) continue;
       const tag = readUbiquiti(result.raw);
@@ -110,9 +113,10 @@ async function scanPhoto(image: Image, { crop, angles = [0] }: NonNullable<Job['
       const label = completeCode(result.raw);
       if (label && found.has(label) && !result.raw.includes('://')) continue;
       const piece = pieceLabel(result.raw);
-      const product = piece?.gtin ?? clearAsin(result.raw) ?? (isGtin(result.code) ? result.code : null);
+      const product = tag ? null : piece?.gtin ?? clearAsin(result.raw) ?? (isGtin(result.code) ? result.code : null);
       found.set(label ?? `${result.format}:${result.raw}`, {
         ...result,
+        ...(tag && { vendor: 'Ubiquiti', serialNumber: tag.serialNumber }),
         code: piece?.identifier ?? product ?? result.code,
         ...(piece && { identifiers: [piece.identifier] }),
         ...(product && { partNumbers: [product] }),
@@ -121,7 +125,15 @@ async function scanPhoto(image: Image, { crop, angles = [0] }: NonNullable<Job['
       if (found.size === MAX_CODES) return [...found.values()];
     }
   }
-  return [...found.values()];
+  const codes = [...found.values()];
+  const devices = codes.filter((code) => code.serialNumber);
+  if (first && (devices.length === 1 || !codes.length || codes.every((code) => code.partNumbers))) {
+    const device = devices[0];
+    const print = await readPrint(first, device?.serialNumber);
+    if (device && print?.model) device.model = print.model;
+    if (!device && print?.serialNumber) codes.push({ ...print, format: 'Text', raw: print.serialNumber, code: print.serialNumber });
+  }
+  return codes;
 }
 
 async function processPhoto({ photo, scan }: Job) {

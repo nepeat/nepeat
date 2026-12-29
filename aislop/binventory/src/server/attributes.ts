@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { clearAsin, containsPieceLabel, isFnsku } from '../shared/amazon.js';
 import { SCANNED, type Attribute, type AttributeEdit, type AttributeValue, type NewAttributeEdit } from '../shared/attributes.js';
 import { labelKey } from '../shared/kinds.js';
-import { PAIRING_NAMES, pairingHint, pairingName, readPairing } from '../shared/pairing.js';
+import { PAIRING_NAMES, PRIVATE_FIELDS, pairingHint, pairingName, readPairing } from '../shared/pairing.js';
+import { readUbiquiti } from '../shared/units.js';
 import { isPlaceType, type Thing } from '../shared/types.js';
 import { change, changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
@@ -37,6 +38,7 @@ async function freeName(db: Queries, name: string, id = 0) {
 }
 
 async function addDefinition(db: Queries, input: Pick<Attribute, 'name' | 'type'>) {
+  if (pairingName(input.name) && input.type !== 'text') throw fail(409, 'Pairing codes must be text.');
   const added = await db.first<{ id: number }>(
     'INSERT INTO attributes (name, name_key, type) VALUES (?, ?, ?) RETURNING id',
     input.name, await freeName(db, input.name), input.type,
@@ -52,6 +54,7 @@ export async function createAttribute(actor: Actor, input: Pick<Attribute, 'name
 export const renameAttribute = (db: Database, id: number, name: string) =>
   db.transaction(async (db) => {
     const current = await customAttribute(db, id);
+    if (pairingName(name)) throw fail(409, 'That name is reserved for a pairing code.');
     await db.run('UPDATE attributes SET name = ?, name_key = ? WHERE id = ?', name, await freeName(db, name, id), id);
     return { ...current, name };
   });
@@ -72,19 +75,20 @@ export const removeAttribute = (actor: Actor, id: number, expected: number) =>
 type Item = Pick<Thing, 'id' | 'type'>;
 
 export const PAIRING_KEYS = PAIRING_NAMES.map((name) => `'${name.toLowerCase()}'`).join(', ');
+export const PRIVATE_KEYS = PRIVATE_FIELDS.map((name) => `'${name.toLowerCase()}'`).join(', ');
 
-export async function pairingMatches(db: Queries, raw: string) {
+export async function pairingMatches(db: Queries, raw: string, field?: ReturnType<typeof pairingName>) {
   const value = raw.trim();
-  const wanted = await readPairing(value);
+  const wanted = await readPairing(value, field);
   const rows = await db.all<{ id: string; value: string }>(
     `SELECT t.id, v.value FROM attributes a JOIN thing_attributes v ON v.attribute_id = a.id
      JOIN things t ON t.id = v.thing_id
-     WHERE t.removed_at IS NULL AND a.name_key IN (${PAIRING_KEYS}) AND (v.value = ? OR a.name_key = ?)
+     WHERE t.removed_at IS NULL AND a.name_key IN (${field ? PRIVATE_KEYS : PAIRING_KEYS}) AND (v.value = ? OR a.name_key = ?)
      ORDER BY t.id`, value, wanted?.name.toLowerCase() ?? '',
   );
   const matches = new Set<string>();
   for (const row of rows) {
-    if (row.value === value || (wanted && (await readPairing(row.value))?.number === wanted.number)) matches.add(row.id);
+    if (row.value === value || (wanted && (await readPairing(row.value, field))?.number === wanted.number)) matches.add(row.id);
   }
   return [...matches];
 }
@@ -93,11 +97,11 @@ export async function privatePairing(db: Queries, texts: string[]) {
   if (!texts.length) return false;
   const saved = await db.all<{ value: string }>(
     `SELECT v.value FROM thing_attributes v JOIN attributes a ON a.id = v.attribute_id
-     WHERE a.name_key IN (${PAIRING_KEYS}) ORDER BY v.thing_id, a.id`,
+     WHERE a.name_key IN (${PRIVATE_KEYS}) ORDER BY v.thing_id, a.id`,
   );
   const normalized = texts.map((text) => text.toLowerCase().replace(/[-:\s]/g, ''));
   return saved.some(({ value }) => {
-    const key = value.toLowerCase().replace(/[-:\s]/g, '');
+    const key = (readUbiquiti(value)?.setupCode ?? value).toLowerCase().replace(/[-:\s]/g, '');
     return normalized.some((text) => text === key || (key.length >= 5 && text.includes(key)));
   });
 }
@@ -154,8 +158,8 @@ export async function saveAttributes(actor: Actor<Queries>, thing: Item, changes
     } else {
       if (!validAttribute[current.type].safeParse(value).success) throw fail(400, `Invalid value for ${current.name}.`);
       if (pairing && !keepAnyway) {
-        if ((await readPairing(value))?.name !== pairing) warnings.push(`${pairing} did not pass the check. ${pairingHint[pairing]}`);
-        if ((await pairingMatches(db, value)).some((other) => other !== thing.id)) warnings.push(`Another thing already has this ${pairing}.`);
+        if ((await readPairing(value, pairing))?.name !== pairing) warnings.push(`${pairing} did not pass the check. ${pairingHint[pairing]}`);
+        if ((await pairingMatches(db, value, pairing)).some((other) => other !== thing.id)) warnings.push(`Another thing already has this ${pairing}.`);
       }
       await db.run(
         `INSERT INTO thing_attributes (thing_id, attribute_id, value) VALUES (?, ?, ?)

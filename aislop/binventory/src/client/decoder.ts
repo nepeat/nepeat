@@ -22,10 +22,13 @@ async function* readPhoto(photo: Blob) {
 }
 
 /** Reads the code nearest the centre of a photo. The photo stays on this device. */
-export async function decode(photo: Blob): Promise<string | null> {
+export async function decode(photo: Blob, report?: (sighting: Sighting) => void): Promise<string | null> {
   for await (const { width, height, sightings } of readPhoto(photo)) {
     const nearest = nearestCentre(sightings, width, height);
-    if (nearest) return nearest.code;
+    if (nearest) {
+      report?.(nearest);
+      return nearest.code;
+    }
   }
   return null;
 }

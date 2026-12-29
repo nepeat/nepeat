@@ -1,5 +1,5 @@
 import { SCANNED, type Attribute, type AttributeEdit, type AttributeType, type AttributeValue, type NewAttributeEdit } from '../shared/attributes.js';
-import { pairingName } from '../shared/pairing.js';
+import { pairingName, UNIFI } from '../shared/pairing.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { formatDate } from './format.js';
@@ -55,9 +55,9 @@ export function DefinitionFields({ draft, onChange, rename }: DefinitionProps) {
 }
 
 interface AddProps {
-  available: Attribute[];
+  available: (Definition & { id?: number })[];
   error: string | undefined;
-  onAdd: (attribute: Attribute) => void;
+  onAdd: (attribute: Definition & { id?: number }) => void;
   onNew: () => void;
 }
 
@@ -70,12 +70,12 @@ function AddAttribute({ available, error, onAdd, onNew }: AddProps) {
             aria-label="Add attribute"
             value=""
             onChange={(event) => {
-              const next = available.find(({ id }) => id === Number(event.currentTarget.value));
+              const next = available.find((field) => String(keyOf(field)) === event.currentTarget.value);
               if (next) onAdd(next);
             }}
           >
             <option value="">Add attribute…</option>
-            {available.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            {available.map((field) => <option key={keyOf(field)} value={keyOf(field)}>{field.name}</option>)}
           </select>
         )}
         <button type="button" onClick={onNew}>
@@ -133,6 +133,8 @@ const keyOf = (field: Definition & { id?: number }) => field.id ?? field.name.to
 export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, enabled: boolean, next: DraftAttribute[] = [], offer?: PairingOffer) {
   const [{ fields, creating }, setDraft] = useKeptDraft<AttributeDraft>('attributes', { fields: [...initialValues, ...next], creating: null });
   const { data: definitions = [], error: problem } = useLive(async () => enabled ? api.attributes() : [], [enabled]);
+  const choices: (Definition & { id?: number })[] = [...definitions];
+  if (!definitions.some(({ name }) => pairingName(name) === UNIFI)) choices.push({ name: UNIFI, type: 'text' });
   const { busy, error, run } = useAction();
   const add = useRepeatedSave('new attribute');
   const before = new Map(initialValues.map((field) => [field.id, field]));
@@ -161,9 +163,9 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
   /** Says why the code was not filled in. */
   const scan = (field: DraftAttribute, value: string, name: string | undefined) => {
     if (!name && field.value.trim()) return 'That is not a pairing code.';
-    const detected = name && definitions.find((candidate) => pairingName(candidate.name) === name);
-    if (!detected || detected.id === field.id) return void change(field, value);
-    if (current.get(detected.id)?.value) return `${name} is already filled in.`;
+    const detected = name && choices.find((candidate) => pairingName(candidate.name) === name);
+    if (!detected || keyOf(detected) === keyOf(field)) return void change(field, value);
+    if (fields.some((other) => pairingName(other.name) === name && other.value)) return `${name} is already filled in.`;
     if (!field.value) current.delete(keyOf(field));
     return void change(detected, value);
   };
@@ -217,9 +219,9 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
         </fieldset>
       ) : (
         <AddAttribute
-          available={definitions.filter(({ id, name }) => !used.has(id) && !used.has(name.toLowerCase()))}
+          available={choices.filter((field) => !used.has(keyOf(field)) && !used.has(field.name.toLowerCase()))}
           error={problem}
-          onAdd={(field) => change(field, before.get(field.id)?.value ?? '')}
+          onAdd={(field) => change(field, (field.id && before.get(field.id)?.value) || '')}
           onNew={() => define(NEW_ATTRIBUTE)}
         />
       )}

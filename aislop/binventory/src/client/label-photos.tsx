@@ -17,7 +17,7 @@ import { dateLabel, type DateKind } from '../shared/lots.js';
 import { stickerUpc } from '../shared/package-label.js';
 import { productName, productNumbers } from '../shared/products.js';
 import type { FileKind, Product } from '../shared/types.js';
-import { plainNumber } from '../shared/units.js';
+import { plainNumber, readUbiquiti } from '../shared/units.js';
 import { api } from './api.js';
 import { decodeAll } from './decoder.js';
 import type { useFactoryFields } from './factory-login.js';
@@ -257,7 +257,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
 
   const readPhotos = async (all: TakenPhoto[], found: LabelCode[], known: LabelReading, confirmed: ConfirmedLabel['values']) => {
     if (isPrivate || known.isPrivate || readFactoryLabel(found, confirmed) || found.some(({ text }) => containsPieceLabel(text))) return;
-    setStage(packageFirst ? 'Reading the package…' : 'Asking Claude…');
+    setStage(packageFirst ? 'Reading the package…' : found.some(({ text }) => readUbiquiti(text)) ? 'Reading the label…' : 'Asking Claude…');
     const answer = await api.readLabel(
       readingPackage ? 'package' : known.products.length > 0 ? 'detect' : 'ideas',
       found,
@@ -320,7 +320,9 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
       const isIncomplete = needs ? !needs.every(isFound) : known.isIncomplete || !isFound('serialNumber');
       if (!isIncomplete) return;
       if (readingPackage) await readPhotos(taken, found, known, said);
-      else if ((service ?? (await api.photoService())).host) await readPhotos(all, found, known, said);
+      else if (!found.length || found.some(({ text }) => readUbiquiti(text) || isProductCode(text)) || (service ?? (await api.photoService())).host) {
+        await readPhotos(all, found, known, said);
+      }
     }).finally(() => setPreparing(0));
 
   const proposals = distinct([...(reading ? propose(reading, codes) : []), ...added.filter((each) =>
@@ -504,7 +506,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
           Yes to {sure.length === shown.length ? `all ${sure.length}` : `the ${sure.length} that need no check`}
         </button>
       )}
-      {!isPrivate && !busy && reading && service?.host && photos.length > 0 && !codes.some(({ text }) => containsPieceLabel(text)) && (
+      {!isPrivate && !busy && reading && service?.host && photos.length > 0 &&
+        !codes.some(({ text, format }) => containsPieceLabel(text) || (format === 'QRCode' && readUbiquiti(text))) && (
         <button type="button" class="link" onClick={() => run(() => readPhotos(photos, codes, reading, said))}>
           {packageFirst ? 'Read photos again' : usedClaude ? 'Ask Claude again' : 'Something is wrong or missing? Ask Claude'}
         </button>

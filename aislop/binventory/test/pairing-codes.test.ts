@@ -63,6 +63,26 @@ it('protects built-ins, finds QR and manual forms in either direction, and warns
   }
 });
 
+it('keeps a UniFi setup code private and finds the device by MAC only', async () => {
+  const name = 'UniFi setup code';
+  const serialNumber = '245A4C00AB01';
+  const pin = 'aBcD12';
+  const value = `${serialNumber}-${pin}`;
+  expect(await readPairing(value)).toEqual({ name, number: pin, grouped: pin, payload: value });
+  expect(await readPairing(pin)).toBeUndefined();
+  expect(await readPairing(pin, name)).toMatchObject({ name, number: pin });
+  const item = await app.add({ serialNumber, attributes: [{ name, type: 'text', value }] });
+  const detail = await app.detail(item.id);
+  expect(detail.attributes).toMatchObject([{ name, value }]);
+  expect(JSON.stringify(detail.history)).not.toContain(pin);
+  expect(await app.search(pin)).toEqual([]);
+  expect(await app.scan(pin)).toEqual([]);
+  expect(await app.scan(value)).toMatchObject([{ id: item.id }]);
+  const duplicate = await app.send('POST', '/api/things', { name: 'Another', attributes: [{ name, type: 'text', value: pin }] });
+  expect(duplicate.status).toBe(422);
+  expect(await duplicate.text()).not.toContain(pin);
+});
+
 it('preserves odd codes on unrelated edits and redacts historical text attributes', async () => {
   const value = '3497-011-2333';
   const attrs = { name: 'Matter Code', type: 'text' as const, value };

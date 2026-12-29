@@ -224,15 +224,17 @@ Removing a field in Edit clears just this item's value. **Attributes** (under
 many items use it. Scanned and the three pairing fields are built in and stay. Deleting a field does not erase
 past entries in History.
 
-For a lamp or another smart device, choose **Matter code**, **Zigbee install code**
-or **Z-Wave DSK**. Type or paste the code, or tap **Scan QR**. The camera recognizes
-all three. A Hue label can also supply the EUI64 as another number of the unit and
+For a lamp or another smart device, choose **Matter code**, **Zigbee install code**,
+**Z-Wave DSK** or **UniFi setup code**. Type or paste the code, or tap **Scan QR**.
+A Hue label can also supply the EUI64 as another number of the unit and
 the model. **Add & next** keeps the field but clears its value for the next device.
 Check a warning before keeping an unusual or duplicate code.
 
 The item's page shows the grouped number and lets you copy it. When you scan
 a full payload it also draws that exact QR code. Scan or search for either form
-to find the item. Anyone with the code can connect while the device is in pairing
+to find the item, except for UniFi: only the MAC in the QR identifies the device.
+The six characters are case-sensitive and not searchable. The UniFi field is
+created on first save. Anyone with the code can connect while the device is in pairing
 mode. Household members and their connected assistants can read it. The code
 is not printed on inventory labels or sent to product or photo services by these
 fields. Use **Scan QR**, not a photo for identification, for private labels.
@@ -1128,6 +1130,8 @@ or `order`. Photos are turned upright, stripped of location data and reduced
 to at most 2000 pixels on the long side. Unclaimed files expire automatically.
 
 `barcodes` separates `partNumbers` for a product from `identifiers` for one piece.
+For UniFi it returns `vendor`, `serialNumber` and, when legible, `model`. A reading
+from print alone has `format: "Text"`. Neither `raw` nor `code` includes the setup code.
 Confirm the readings before saving. `receive` accepts a `productCode` instead of
 `line` when exactly one line matches; a serialized GTIN can supply it directly.
 
@@ -1425,9 +1429,19 @@ separators, and scanning the tag finds the device by it. `readUbiquiti()` in
 
 | Code | Text | Taken for Ubiquiti's when |
 | --- | --- | --- |
-| QR code | `02AB34CD56EF-aBcD12` | the MAC address is in one of their blocks, or the code after it has small letters |
+| QR code | `245A4C123456-aBcD12` | their block, or a locally administered address with lowercase letters in the suffix |
 | QR code on newer devices | `https://qr.ui.com/A1B2/1/02AB34CD56EFK2MDRX0M6` | always |
 | Barcode on older devices, with the year and week | `2152G245A4C00AB01` | the MAC address is in one of their blocks |
+| [Older AP sticker](https://community.ui.com/questions/Unifi-AP-MAC-ID-at-back/2893c513-e8ee-4b56-8c6d-1371333d1bdb) | `2152G245A4C00AB01-aBcD12` | the MAC address is in one of their blocks |
+| [MAC ID on a device or box](https://help.ui.com/hc/en-us/articles/115006745988-UniFi-MAC-IDs-and-Date-Codes) | `245A4C00AB01`, `245A4C00A B01`, `24:5A:4C:00:AB:01` | the MAC address is in one of their blocks |
+
+**Read label photos** also looks for `M/N:` and the MAC in print, including the
+[larger last three characters](https://community.ui.com/questions/Where-do-I-find-the-original-MAC-address-of-my-UDM-Pro/9fdc17b7-c6f9-4dd2-b5e2-f99160ebacdf).
+The QR alone does not tell the model. The server uses Tesseract with English data
+before Claude (included in the image; optional at `/usr/bin/tesseract` for development).
+Recognized UniFi QR photos stay off Claude. For the
+[setup code](https://community.ui.com/questions/U6-extender-adoption-failed/6a20b2ae-0bcb-4284-96e3-7e5e948502e8),
+use **Add attribute → UniFi setup code → Scan QR**.
 
 What follows the MAC address is only for setting the device up, so it is never offered
 as a number. In a photo, a MAC address alone is also the serial number when it is in

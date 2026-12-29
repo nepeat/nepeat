@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { encode } from 'uqr';
 import { pairingHint, readPairing, type Pairing } from '../shared/pairing.js';
-import { plainNumber } from '../shared/units.js';
+import { plainNumber, readUbiquiti } from '../shared/units.js';
 import { Icon } from './icons.js';
 import { useCameraSwitch } from './scanning/camera-switch.js';
 import { Camera } from './scanning/camera.js';
@@ -14,15 +14,15 @@ interface CodeProps {
   value: string;
 }
 
-function usePairing(value: string) {
+function usePairing(value: string, name: Pairing['name']) {
   const [checked, setChecked] = useState<{ value: string; code: Pairing | undefined }>();
   useEffect(() => {
     let current = true;
-    void readPairing(value).then((code) => {
+    void readPairing(value, name).then((code) => {
       if (current) setChecked({ value, code });
     });
     return () => { current = false; };
-  }, [value]);
+  }, [value, name]);
   return checked?.value === value ? checked : undefined;
 }
 
@@ -38,6 +38,7 @@ export interface PairingOffer {
   canSetModel: boolean;
   addIdentifier: (eui: string) => void;
   setModel: (model: string) => void;
+  setDevice?: (serial: string) => void;
 }
 
 function Suggestions({ code: { eui, model }, offer }: { code: Pairing; offer: PairingOffer }) {
@@ -58,11 +59,15 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
   const [report] = useDelivery(async (text, frame) => {
     const picked = frame?.find(({ code }) => code === text);
     if (picked && picked.format !== 'QRCode') return;
-    const code = await readPairing(text);
+    const raw = picked?.raw ?? text;
+    const code = await readPairing(raw);
     setScanning(false);
-    setRefusal(onScan(text, code?.name));
+    const refused = onScan(raw, code?.name);
+    setRefusal(refused);
+    const device = readUbiquiti(raw);
+    if (!refused && device?.setupCode) offer?.setDevice?.(device.serialNumber);
   });
-  const checked = usePairing(value);
+  const checked = usePairing(value, name);
   const valid = checked?.code?.name === name;
   const problem = !!(checked && value.trim() && !valid);
   const status = refusal || (problem ? `Check the code. ${pairingHint[name]}` : valid && checked?.code
@@ -80,7 +85,7 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
       {scanning ? (
         <>
           <Camera report={report} onClose={() => setScanning(false)} />
-          <small>Matter · Zigbee · Z-Wave</small>
+          <small>Matter · Zigbee · Z-Wave · UniFi</small>
         </>
       ) : (
         <>
@@ -174,7 +179,7 @@ function MatterLabel({ code }: { code: Pairing }) {
 }
 
 export function PairingCard({ name, value }: CodeProps) {
-  const checked = usePairing(value);
+  const checked = usePairing(value, name);
   const code = checked?.code?.name === name ? checked.code : undefined;
   const matter = code?.name === 'Matter code';
   return (

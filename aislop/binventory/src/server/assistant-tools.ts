@@ -276,7 +276,7 @@ const split = tool('split', 'write', 'Divide a bin across or deep. Cuts are sixt
 const upload = tool('upload', 'upload', 'Get a place for one photo, for 15 minutes. PUT the JPEG or PNG file from disk to the put address with the headers given. No photo data in tool arguments.', z.strictObject({ key }),
   async ({ upload }) => ({ data: await upload() }));
 
-const scan = tool('barcodes', 'scan', 'Read barcodes locally from an upload. Confirm every value with the person before saving. Put partNumbers on the product and identifiers on the piece. Never look up identifiers or treat FNSKUs as ASINs. Optional crop and rotations.', barcodeArgs,
+const scan = tool('barcodes', 'scan', 'Read barcodes locally from an upload. UniFi markings can also give vendor, model and serialNumber, even from print (Text) without a QR. Confirm every value with the person before saving. Put partNumbers on the product and identifiers on the piece. Never look up identifiers or treat FNSKUs as ASINs. Optional crop and rotations.', barcodeArgs,
   async ({ actor, files, tokenId }, args) => ({
     data: { codes: await barcodes(await uploadedPhoto(actor.db, files, tokenId, args.upload), args) },
   }));

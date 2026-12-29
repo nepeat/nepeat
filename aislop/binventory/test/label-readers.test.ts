@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { runReaders } from '../src/server/label-readers.js';
+import { readMarkings } from '../src/server/unifi.js';
 import { builtInRules, guessCode, isProductCode } from '../src/shared/label-rules.js';
 import type { LabelCode, LabelReader } from '../src/shared/labels.js';
 import { cleanUnitNumber } from '../src/shared/units.js';
@@ -52,6 +53,21 @@ it('reads every tag of Ubiquiti: the MAC address is the serial number, and the s
     ]);
     expect(found.every(({ note, codes }) => note && codes[0] === 0)).toBe(true);
   }
+});
+
+it('joins the last three larger MAC digits and recognizes dated AP labels without guessing a model', async () => {
+  for (const tag of ['245A4C00A B01', 'MAC ID: 245a4c00ab01', '2152G245A4C00AB01-aBcD12']) {
+    expect(await values(tag)).toEqual([['serialNumber', '245A4C00AB01'], ['vendor', 'Ubiquiti']]);
+    expect(cleanUnitNumber(tag)).toBe('245A4C00AB01');
+  }
+  for (const model of ['U7-Pro-Wall', 'USW-Mission-Critical', 'UDM-Pro-Max', 'UVC-G3-INS', 'UAP-AC-LR']) {
+    expect(readMarkings([`M/N: ${model}`, '*2123AB', '245A4C00A B01', 'aBcD12'])).toEqual({ vendor: 'Ubiquiti', model, serialNumber: '245A4C00AB01' });
+  }
+  expect(readMarkings(['Ubiquiti Inc.', 'M/N: UX', '245A4C00A BO1'])).toEqual({ vendor: 'Ubiquiti', model: 'UX' });
+  expect(readMarkings(['M/N: UX', '001122334 455'])).toBeUndefined();
+  expect(readMarkings(['M/N: UX', '245A4C00A B01', '245A4C00A B02'])).toBeUndefined();
+  expect(readMarkings(['M/N: UX', 'M/N: U7-Pro', '245A4C00A B01'])).not.toHaveProperty('model');
+  expect(await values('001122334455-aBcD12')).toEqual([]);
 });
 
 it('does not take other numbers for a tag of Ubiquiti', async () => {
