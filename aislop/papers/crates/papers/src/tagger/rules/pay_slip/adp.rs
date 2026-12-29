@@ -44,10 +44,10 @@ fn tables(paper: &Paper) -> [Vec<Band>; 2] {
         .collect::<Vec<_>>();
     let middle = |place: &Place| (place.quad[0][1] + place.quad[2][1]) / 2.0;
     words.sort_by(|a, b| middle(&a.1).total_cmp(&middle(&b.1)));
-    let two_tables = words
-        .iter()
-        .any(|(text, p, _)| text.eq_ignore_ascii_case("benefits") && p.quad[0][0] > 0.45);
-    let divider = if two_tables { 0.5 } else { 1.0 };
+    let divider = paper
+        .first_page()
+        .find(|l| l.low.contains("benefits") && l.quad[0][0] > 0.45)
+        .map_or(1.0, |l| l.quad[0][0] - 0.005);
     let mut tables = [vec![], vec![]];
     let mut rest = words.as_mut_slice();
     while let Some((_, first, _)) = rest.first() {
@@ -114,6 +114,7 @@ fn employer(paper: &Paper) -> Option<Guess> {
 
 #[derive(Default)]
 struct Columns {
+    rate: Option<f32>,
     hours: Option<f32>,
     current: Option<f32>,
     ytd: Option<f32>,
@@ -124,8 +125,10 @@ impl Columns {
         let current = band.end_of("this period").or_else(|| band.end_of("current"))?;
         let year = band.end_of("to date").or_else(|| band.end_of("ytd"))?;
         let hours = band.end_of("hours").or_else(|| band.end_of("units"));
+        let rate = band.end_of("rate").zip(hours);
         Some(Self {
-            hours: band.end_of("rate").zip(hours).map(|(a, b)| (a + b) / 2.0),
+            rate: rate.map(|(a, b)| a - (b - a)),
+            hours: rate.map(|(a, b)| (a + b) / 2.0),
             current: hours.map(|x| (x + current) / 2.0),
             ytd: Some((current + year) / 2.0),
         })
@@ -143,6 +146,37 @@ struct Figures {
 }
 
 fn figures(band: &Band, columns: &Columns, earnings: bool) -> Option<Figures> {
+    if earnings && let (Some(start), Some(end)) = (columns.hours, columns.current) {
+        let mut hours = band
+            .ends
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, place))| (start..end).contains(&place.quad[1][0]));
+        if let Some((index, (last, _))) = hours.next()
+            && hours.next().is_none()
+            && index > 0
+        {
+            let first = band.ends[index - 1].0 + 1;
+            let digits = &band.text[first..*last];
+            if digits.bytes().all(|c| c.is_ascii_digit()) {
+                let mut text = band.text.clone();
+                text.replace_range(first..*last, &" ".repeat(digits.len()));
+                let mut values = numbers(band, &text, columns, earnings)?;
+                values.hours = Some(format!("{digits}.00"));
+                if digits.len() == 2 && !hours_match(&values, false) {
+                    values.hours = Some(format!("0.{digits}"));
+                    if !hours_match(&values, false) {
+                        values.hours = Some(format!("{digits}.00"));
+                    }
+                }
+                return Some(values);
+            }
+        }
+    }
+    numbers(band, &band.text, columns, earnings)
+}
+
+fn numbers(band: &Band, text: &str, columns: &Columns, earnings: bool) -> Option<Figures> {
     static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
             r"(?:^| )((?:[-–−] *\$?|\$ *[-–−]?)? *([0-9]{1,3}(?:[ ,][0-9]{3})+|[0-9]+)[. ]([0-9]{2,6})\*?)(?:\b|$)",
@@ -151,16 +185,26 @@ fn figures(band: &Band, columns: &Columns, earnings: bool) -> Option<Figures> {
     });
     let mut values = Figures::default();
     let mut end = 0;
-    let mut first = band.text.len();
-    let matches = NUMBER.captures_iter(&band.text).collect::<Vec<_>>();
+    let mut first = text.len();
+    let label = if earnings && let Some(rate) = columns.rate {
+        band.ends
+            .iter()
+            .take_while(|(_, p)| p.quad[1][0] < rate)
+            .last()
+            .map_or(0, |(end, _)| *end)
+    } else {
+        0
+    };
+    let matches = NUMBER.captures_iter(&text[label..]).collect::<Vec<_>>();
     for (i, number) in matches.iter().enumerate() {
         let printed = number.get(1)?;
-        if i > 0 && !band.text[end..printed.start()].trim_matches([' ', '*']).is_empty() {
+        let start = label + printed.start();
+        if i > 0 && !text[end..start].trim_matches([' ', '*']).is_empty() {
             return None;
         }
-        first = first.min(printed.start());
-        end = printed.end();
-        let place = band.place(printed.range());
+        first = first.min(start);
+        end = label + printed.end();
+        let place = band.place(start..end);
         let x = place.quad[1][0];
         let sign = if printed.as_str().contains(['-', '–', '−']) {
             "-"
@@ -192,8 +236,8 @@ fn figures(band: &Band, columns: &Columns, earnings: bool) -> Option<Figures> {
             }
         }
     }
-    values.name = band.text[..first].trim_matches([' ', ':', '*']).to_owned();
-    (!values.name.is_empty() && end > 0 && band.text[end..].trim_matches([' ', '*']).is_empty()).then_some(values)
+    values.name = text[..first].trim_matches([' ', ':', '*']).to_owned();
+    (!values.name.is_empty() && end > 0 && text[end..].trim_matches([' ', '*']).is_empty()).then_some(values)
 }
 
 fn hours_match(values: &Figures, salary: bool) -> bool {
@@ -239,9 +283,16 @@ impl Statement {
         let other = |s: &str| matches!(s, "other" | "other deductions" | "deductions other");
         let separate = bands.iter().any(|band| other(&band.text.to_ascii_lowercase()));
         let mut columns = Columns::default();
-        let mut section = "";
+        let mut section = if benefits && self.net.is_some() && self.check.is_none() {
+            "payments"
+        } else {
+            ""
+        };
         for band in bands {
             let text = band.text.to_ascii_lowercase();
+            if benefits && text.contains("benefits") {
+                section = "benefits";
+            }
             if let Some(header) = Columns::header(band) {
                 if !benefits && band.unsure {
                     self.bad_hours = true;
@@ -249,13 +300,13 @@ impl Statement {
                     self.bad_deductions = true;
                 }
                 columns = header;
-                section = if benefits { "benefits" } else { "earnings" };
+                if !benefits {
+                    section = "earnings";
+                }
                 continue;
             }
             if benefits {
-                if text.contains("benefits") {
-                    section = "benefits";
-                } else if text.starts_with("basis of pay") || text.contains("exemptions/allowances") {
+                if text.starts_with("basis of pay") || text.contains("exemptions/allowances") {
                     break;
                 }
             } else {
@@ -289,7 +340,8 @@ impl Statement {
                 .iter()
                 .any(|label| text.starts_with(label));
             let group = match section {
-                _ if !benefits && payment => "payments",
+                _ if payment && section != "benefits" => "payments",
+                "payments" if self.check.is_none() && text.contains(['-', '–', '−']) => "payments",
                 "deductions" if TAX.is_match(&text) => "statutory",
                 "deductions" => "other",
                 "" | "payments" => continue,
@@ -562,6 +614,56 @@ mod tests {
         assert_eq!(row("Checking 1").current.as_deref(), Some("USD95.10"));
         assert_eq!(row("Savings").current.as_deref(), Some("USD48.20"));
         assert_eq!(row("Net Check").current.as_deref(), Some("USD67.01"));
+    }
+
+    #[test]
+    fn year_to_date_crosses_the_middle_and_payments_continue_above_benefits() {
+        let mut paper = slip();
+        change(&mut paper, "Savings", "Reserve");
+        for line in &mut paper.lines {
+            if line.quad[1][0] == 0.48 {
+                for p in &mut line.quad {
+                    p[0] += 0.06;
+                }
+            } else if matches!(line.text.as_str(), "Reserve" | "-48.20" | "Net Check" | "$67 01") {
+                for p in &mut line.quad {
+                    p[0] += 0.49;
+                    p[1] -= 0.40;
+                }
+            }
+        }
+        let result = parse(&paper).unwrap();
+        assert!(result.paystub.failed.is_empty());
+        let rows = result.paystub.rows;
+        let row = |name| rows.iter().find(|r| r.name == name).unwrap();
+        assert_eq!(row("Reserve").group, "payments");
+        assert_eq!(row("Net Check").group, "payments");
+        assert_eq!(row("Employer Match").group, "benefits");
+        assert_eq!(row("Regular").ytd.as_deref(), Some("USD1034.00"));
+    }
+
+    #[test]
+    fn a_number_in_an_earning_label_is_not_part_of_the_year_to_date() {
+        let mut paper = slip();
+        change(&mut paper, "Holiday", "Shift $3 2");
+        let result = parse(&paper).unwrap();
+        assert!(result.paystub.failed.is_empty());
+        let row = result.paystub.rows.iter().find(|r| r.name == "Shift $3 2").unwrap();
+        assert_eq!(row.ytd.as_deref(), Some("USD82.40"));
+        assert!(row.current.is_none());
+    }
+
+    #[test]
+    fn an_isolated_hours_cell_needs_the_rate_to_confirm_a_missing_point() {
+        let mut paper = slip();
+        change(&mut paper, "20 00", "20");
+        assert!(parse(&paper).unwrap().paystub.failed.is_empty());
+        change(&mut paper, "246 90", "2 47");
+        let result = parse(&paper).unwrap();
+        assert_eq!(result.paystub.failed, ["gross"]);
+        assert_eq!(result.paystub.rows[0].hours.as_deref(), Some("0.20"));
+        change(&mut paper, "2 47", "6 00");
+        assert_eq!(parse(&paper).unwrap().paystub.failed, ["hours", "gross"]);
     }
 
     #[test]
