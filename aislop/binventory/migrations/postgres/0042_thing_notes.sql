@@ -1,0 +1,1 @@
+ALTER TABLE things ADD COLUMN notes TEXT COLLATE pg_c_utf8;
