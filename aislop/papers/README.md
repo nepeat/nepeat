@@ -178,6 +178,12 @@ and `papers again references` again. This replaces guesses without calling Claud
 and arrangements. It skips readings awaiting a retry and papers with corrected kind, amount, due date or bill
 lines. Other corrections, including the date and sender, stay in effect over the new guesses.
 
+Manuals and datasheets also stay in Library when dated. A lone year on a pay slip or tax form is not its issue date.
+Dates keep the printed day, month or year. `papers again dates` previews local checks of the saved pages,
+without calling Claude. It lists paper numbers for missing dates and matching firsts that can be replaced with
+a printed month or year. It lists corrected firsts backed only by a printed month separately, without changing
+them. Run `papers again dates --apply` to save the guesses, then `papers again dates` to check what remains.
+
 Splitting or joining queues each resulting paper for the same tagger, in the new page order. The rules give it
 provisional values immediately. A late answer changes guesses only. It never refuses a correction or an undo that somebody
 makes meanwhile. `papers again` includes active split and joined papers, and waits with them for the new text.

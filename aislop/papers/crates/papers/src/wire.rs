@@ -292,7 +292,7 @@ pub struct Place {
     pub quad: Quad,
 }
 
-/// A date and a due day are `2026-12-29`, an amount is `USD286.40`, and a kind is one of [`KINDS`].
+/// Dates are `2026-12-29`, `2026-12` or `2026`, an amount is `USD286.40`, and a kind is one of [`KINDS`].
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Guess {
     pub field: Field,

@@ -1,4 +1,5 @@
 use super::{Home, INVALID, Result, bills, place};
+use crate::date::{Date, Precision};
 use crate::wire::{Hints, Place, Question, money};
 use axum::{Json, extract::State};
 use chrono::{Datelike, NaiveDate};
@@ -179,7 +180,12 @@ impl When {
         true
     }
 
-    fn matches(&self, day: NaiveDate) -> bool {
+    fn matches(&self, date: impl Into<Date>) -> bool {
+        let date = date.into();
+        if date.precision == Precision::Year && !self.months.is_empty() {
+            return false;
+        }
+        let day = date.first;
         let year = day.year() + i32::from(self.winter && day.month() == 12);
         self.year.is_none_or(|y| year == y) && (self.months.is_empty() || self.months.contains(&day.month()))
     }
@@ -313,7 +319,7 @@ struct Match {
     fields: HashSet<usize>,
     description: bool,
     lines: Vec<Value>,
-    day: Option<NaiveDate>,
+    day: Option<Date>,
     length: i32,
 }
 
@@ -386,7 +392,7 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
     let mut dates = vec![];
     for (id, n, page, field, total) in rows {
         if n == 0 {
-            if let Some(day) = field.and_then(|v| v.parse::<NaiveDate>().ok()) {
+            if let Some(day) = field.and_then(|v| v.parse::<Date>().ok()) {
                 dates.push((id, day));
             }
             continue;
@@ -486,7 +492,10 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
         let off = if hints.is_some() {
             None
         } else if !date_ok {
-            Some(m.day.map_or_else(|| "No date".into(), |d| format!("Dated {d}")))
+            Some(
+                m.day
+                    .map_or_else(|| "No date".into(), |d| format!("Dated {}", d.label())),
+            )
         } else if !missing.is_empty() {
             Some(format!("Missing: {}", missing.join(", ")))
         } else {

@@ -170,6 +170,32 @@ async fn count(pool: &PgPool, table: &'static str) -> i64 {
 }
 
 #[tokio::test]
+async fn listing_an_interval_keeps_the_precision_of_overlapping_dates() {
+    let papers = Papers::new("mcp_periods").await;
+    for date in ["2023", "2023-04", "2023-04-20", "2023-03"] {
+        let guess = crate::wire::Guess {
+            field: crate::wire::Field::Date,
+            state: crate::wire::State::Found,
+            value: Some(date.into()),
+            sure: 1.,
+            place: None,
+        };
+        seed(&papers.pool, date, &[page(1, "Manual")], &[guess]).await;
+    }
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let access = visitor.connect(&session).await.1.access;
+    let list = visitor
+        .call(&access, "list", json!({"from":"2023-04-15","to":"2023-04-25"}))
+        .await
+        .unwrap();
+    let dates: Vec<_> = list["papers"].as_array().unwrap().iter().map(|p| &p["date"]).collect();
+    assert_eq!(dates, ["2023-04-20", "2023-04", "2023"]);
+    let read = visitor.call(&access, "read_paper", json!({"paper":"2"})).await.unwrap();
+    assert_eq!(read["date"], "2023-04");
+}
+
+#[tokio::test]
 async fn an_assistant_finds_postcards_and_reads_the_full_message() {
     let papers = Papers::new("mcp_postcard").await;
     let input = crate::wire::ToTag {

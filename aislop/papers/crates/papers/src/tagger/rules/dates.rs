@@ -1,6 +1,7 @@
 //! Finds dates and says what they are for.
 
 use super::Paper;
+use crate::date::{Date, Precision};
 use crate::wire::Place;
 use chrono::{Datelike, NaiveDate};
 use regex::{Captures, Regex};
@@ -12,8 +13,9 @@ const MONTHS: [&str; 12] = [
 
 type Read = fn(&Captures<'_>) -> Option<NaiveDate>;
 
+const MONTH: &str = r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?";
+
 static FORMS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
-    const MONTH: &str = r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?";
     let forms: [(String, Read); 6] = [
         (
             format!(r"(?i){MONTH}\s*(\d{{1,2}})(?:st|nd|rd|th)?\s*[,.]?\s*(\d{{4}})\b"),
@@ -83,10 +85,36 @@ static NUMBERS: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 struct Found {
-    date: NaiveDate,
+    date: Date,
     /// Another day can be meant as well, and nothing says which.
     ambiguous: bool,
     range: Range<usize>,
+}
+
+fn partial(text: &str) -> Option<Found> {
+    static SHORT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r"(?ix)^\s*(?:(?:(?:invoice|bill|statement|issue|publication|release|print|pay|due)\s+date|date(?:\s+of\s+issue)?|issued|published|revised|printed|revision|edition|payment\s+due|due|pay\s+by|expires|valid\s+until|ends|発行日|発行|日付|日期|支払期限)\s*[:：-]?\s*)?
+            (?P<value>(?:{MONTH}\s*,?\s+|(\d{{1,2}})/)?((?:19|20)\d{{2}})(?:[-/](\d{{1,2}})|\s*年(?:\s*(\d{{1,2}})\s*月)?)?)\s*[.]?\s*$"
+        )).unwrap()
+    });
+    let c = SHORT.captures(text)?;
+    let year = &c[4];
+    let mut months = [2, 3, 5, 6].into_iter().filter_map(|i| c.get(i));
+    let date = if let Some(m) = months.next() {
+        if months.next().is_some() {
+            return None;
+        }
+        let m = month(m.as_str()).or_else(|| m.as_str().parse().ok())?;
+        format!("{year}-{m:02}").parse().ok()?
+    } else {
+        year.parse().ok()?
+    };
+    Some(Found {
+        date,
+        ambiguous: false,
+        range: c.name("value")?.range(),
+    })
 }
 
 /// What the paper says about how it writes dates.
@@ -178,7 +206,11 @@ fn all(text: &str, way: &Way) -> Vec<Found> {
                 .iter()
                 .any(|f| f.range.start < range.end && range.start < f.range.end)
         {
-            found.push(Found { date, ambiguous, range });
+            found.push(Found {
+                date: date.into(),
+                ambiguous,
+                range,
+            });
         }
     };
     for (form, read) in FORMS.iter() {
@@ -188,6 +220,11 @@ fn all(text: &str, way: &Way) -> Vec<Found> {
     }
     for c in NUMBERS.captures_iter(text) {
         add(&c, way.read(&c));
+    }
+    if found.is_empty()
+        && let Some(short) = partial(text)
+    {
+        found.push(short);
     }
     found.sort_by_key(|f| f.range.start);
     found
@@ -201,10 +238,13 @@ const ANY_WAY: Way = Way {
 
 /// Where a day stands whose words before and behind it fit, also when it goes on in the next line. One that can be another
 /// day as well does not count.
-fn locate_where(paper: &Paper, date: NaiveDate, fits: impl Fn(&str, &str) -> bool) -> Option<Place> {
+fn locate_where(paper: &Paper, date: Date, fits: impl Fn(&str, &str) -> bool) -> Option<Place> {
     let way = Way::of(paper);
     paper.lines.iter().enumerate().find_map(|(at, line)| {
-        let next = paper.lines.get(at + 1).filter(|next| next.page == line.page);
+        let next = paper
+            .lines
+            .get(at + 1)
+            .filter(|next| date.precision == Precision::Day && next.page == line.page);
         let text = format!("{} {}", line.text, next.map_or("", |next| &next.text));
         let low = text.to_ascii_lowercase();
         let mut last = 0;
@@ -219,26 +259,26 @@ fn locate_where(paper: &Paper, date: NaiveDate, fits: impl Fn(&str, &str) -> boo
     })
 }
 
-pub(super) fn locate(paper: &Paper, date: NaiveDate) -> Option<Place> {
+pub(super) fn locate(paper: &Paper, date: Date) -> Option<Place> {
     locate_where(paper, date, |_, _| true)
 }
 
 /// Where the day stands on which the paper was made. The words beside it must not say that it is for something else.
-pub(super) fn locate_written(paper: &Paper, date: NaiveDate) -> Option<Place> {
+pub(super) fn locate_written(paper: &Paper, date: Date) -> Option<Place> {
     let other = candidates(paper)
         .iter()
-        .any(|c| c.date != date && c.date <= paper.arrived);
+        .any(|c| c.date != date && c.date.first <= paper.arrived);
     locate_where(paper, date, |before, _| {
         let for_something_else = FOR_SOMETHING_ELSE.iter().chain(&["service date"]).any(|w| {
             // The day of a visit is the day of the paper when no other one is there.
             before.contains(w) && (*w != "visit" || other)
         });
-        date <= paper.arrived && !for_something_else && !FOR_PAYING.iter().any(|w| before.contains(w))
+        date.first <= paper.arrived && !for_something_else && !FOR_PAYING.iter().any(|w| before.contains(w))
     })
 }
 
 /// Where the day stands by which something has to be done. The words around it say so.
-pub(super) fn locate_due(paper: &Paper, date: NaiveDate) -> Option<Place> {
+pub(super) fn locate_due(paper: &Paper, date: Date) -> Option<Place> {
     const UNTIL: [&str; 13] = [
         "by", "before", "until", "till", "through", "deadline", "no later", "within", "respond", "以前", "まで", "前",
         "截止",
@@ -344,7 +384,7 @@ const FOR_PAYING: [&str; 13] = [
 ];
 
 struct Candidate {
-    date: NaiveDate,
+    date: Date,
     /// The words before it in the line, or else beside or above the line.
     before: String,
     alone: bool,
@@ -389,14 +429,14 @@ fn candidates(paper: &Paper) -> Vec<Candidate> {
     out
 }
 
-pub(super) fn effective(paper: &Paper) -> Option<(NaiveDate, f32, Place)> {
+pub(super) fn effective(paper: &Paper) -> Option<(Date, f32, Place)> {
     let mut dates = candidates(paper).into_iter().filter(|c| c.before.contains("effective"));
     let first = dates.next()?;
     let sure = if dates.any(|c| c.date != first.date) { 0.6 } else { 0.95 };
     Some((first.date, first.sure * sure, first.place))
 }
 
-pub(super) fn payroll(paper: &Paper) -> (Option<(NaiveDate, f32, Place)>, Option<String>) {
+pub(super) fn payroll(paper: &Paper) -> (Option<(Date, f32, Place)>, Option<String>) {
     let dates = candidates(paper);
     let named = |labels: &[&str]| {
         let mut matches = dates
@@ -406,7 +446,7 @@ pub(super) fn payroll(paper: &Paper) -> (Option<(NaiveDate, f32, Place)>, Option
         matches.all(|c| c.date == first.date).then_some(first)
     };
     let day = named(&["pay date", "check date", "payment date"])
-        .filter(|c| c.date <= paper.arrived)
+        .filter(|c| c.date.first <= paper.arrived)
         .map(|c| (c.date, c.sure, c.place.clone()));
     let start = named(&["period beginning", "pay period start"]);
     let end = named(&["period ending", "pay period end"]);
@@ -426,11 +466,18 @@ pub(super) fn payroll(paper: &Paper) -> (Option<(NaiveDate, f32, Place)>, Option
 }
 
 /// The date the paper was written.
-pub(super) fn written(paper: &Paper) -> Option<(NaiveDate, f32, Place)> {
+pub(super) fn written(paper: &Paper) -> Option<(Date, f32, Place)> {
     let mut scored: Vec<(f32, Candidate)> = candidates(paper)
         .into_iter()
-        .filter(|c| c.date <= paper.arrived && !FOR_PAYING.iter().any(|w| c.before.contains(w)))
+        .filter(|c| c.date.first <= paper.arrived && !FOR_PAYING.iter().any(|w| c.before.contains(w)))
         .map(|c| {
+            if c.date.precision != Precision::Day {
+                let unrelated = FOR_SOMETHING_ELSE
+                    .iter()
+                    .chain(&["copyright", "©", "tax year", "model", "total"])
+                    .any(|w| !matches!(*w, "revision" | "printed") && c.before.contains(w));
+                return (if unrelated { -1.0 } else { 3.5 }, c);
+            }
             let mut score: f32 = 1.0;
             score += if FOR_THE_PAPER.iter().any(|w| c.before.contains(w)) {
                 2.5
@@ -454,6 +501,12 @@ pub(super) fn written(paper: &Paper) -> Option<(NaiveDate, f32, Place)> {
             (score, c)
         })
         .collect();
+    let precision = scored
+        .iter()
+        .filter(|(score, _)| *score >= 0.0)
+        .map(|(_, c)| c.date.precision)
+        .max()?;
+    scored.retain(|(_, c)| c.date.precision == precision);
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     let (score, best) = scored.first()?;
     if *score < 0.0 {
@@ -466,11 +519,12 @@ pub(super) fn written(paper: &Paper) -> Option<(NaiveDate, f32, Place)> {
 }
 
 /// The day by which something has to be paid.
-pub(super) fn due(paper: &Paper) -> Option<(NaiveDate, f32, Place)> {
+pub(super) fn due(paper: &Paper) -> Option<(Date, f32, Place)> {
     let found = candidates(paper)
         .into_iter()
-        .find(|c| FOR_PAYING.iter().any(|w| c.before.contains(w)))?;
-    let near = (paper.arrived - found.date).num_days().abs() < 400;
+        .filter(|c| FOR_PAYING.iter().any(|w| c.before.contains(w)))
+        .min_by_key(|c| std::cmp::Reverse(c.date.precision))?;
+    let near = (paper.arrived - found.date.first).num_days().abs() < 400;
     Some((
         found.date,
         if near { 0.9 } else { 0.7 } * found.sure.max(0.5),

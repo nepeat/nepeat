@@ -58,7 +58,7 @@ pub(super) fn read(paper: &ToTag, response: &str) -> Result<RereadResult> {
     );
     let by = About {
         name: SONNET.into(),
-        version: "3".into(),
+        version: "4".into(),
     };
     let rules = tagger::answer(paper);
     let mut tagged = interpret_as(by, paper, &rules, &answer)?;

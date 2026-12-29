@@ -6,7 +6,7 @@ import { Correction, editor, type Decisions } from './decisions.js';
 import { useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
-import { label, long, marked, money, monthIndex, monthKey, monthName, pageCount, shelves, short, weekday, yearStep, type Timeline } from './rules.js';
+import { label, long, marked, money, monthIndex, monthKey, monthName, pageCount, periodName, shelves, short, weekday, yearStep, type Timeline } from './rules.js';
 import { Amount, ErrorMessage, type Open, type ShowLink } from './ui.js';
 
 const olderRoom = 7;
@@ -20,9 +20,15 @@ function scale(time: Timeline, today: string, upright: boolean) {
   const start = Math.max(low, (Math.floor(newest / 12) - 2) * 12);
   const older = dated.filter(key => monthIndex(key) < start).reverse();
   const recent: string[] = [];
-  for (let i = start; i <= newest; i++) recent.push(monthKey(i));
+  function addMonth(i: number) {
+    const key = monthKey(i);
+    const year = key.slice(0, 4);
+    if (key.endsWith('-01') && time.months.has(year)) recent.push(year);
+    recent.push(key);
+  }
+  for (let i = start; i <= newest; i++) addMonth(i);
   const resume = newest < now - 29 ? now - 5 : newest + 1;
-  for (let i = resume; i <= high; i++) recent.push(monthKey(i));
+  for (let i = resume; i <= high; i++) addMonth(i);
   const room = older.length ? olderRoom : 0;
   const total = recent.length + room;
   const months = [...older, ...recent];
@@ -67,11 +73,11 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
     const docs = time.months.get(key) ?? [];
     const look = [
       seen === key && !matches && 'seen', matches && docs.some(p => matches.has(p.id)) && 'asked',
-      key > today.slice(0, 7) && time.ahead.some(event => event.date.startsWith(key)) && 'ahead',
+      key.length === 7 && key > today.slice(0, 7) && time.ahead.some(event => event.deadline.startsWith(key)) && 'ahead',
       key === today.slice(0, 7) && 'now',
     ].filter(Boolean).join(' ');
     return <i key={key} class={look} style={{ '--size': `${Math.min(upright ? 62 : 85, docs.length * 14)}%` }}>
-      {upright && <span>{monthName(key).slice(0, 3)}</span>}
+      {upright && <span>{key.length === 4 ? key : monthName(key).slice(0, 3)}</span>}
     </i>;
   }
   const share = (at?.share ?? 0) * 100;
@@ -82,12 +88,12 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
     const asked = matches && older.some(key => time.months.get(key)!.some(p => matches.has(p.id)));
     const active = older.includes(focus);
     return <i class={asked ? 'asked' : active && !matches ? 'seen' : ''} style={{ flex: olderRoom, '--size': '20%' }}>
-      {upright && <span>{active ? `${monthName(focus).slice(0, 3)} ${focus.slice(0, 4)}` : 'Older'}</span>}
+      {upright && <span>{active ? periodName(focus) : 'Older'}</span>}
     </i>;
   }
   return <div class={`strip ${upright ? 'upright' : 'flat'}${step > 1 ? ' sparse' : ''}`} onPointerDown={slide} onPointerMove={slide}
     onLostPointerCapture={() => setAt(undefined)} role="slider" tabIndex={0} aria-label="Month" aria-valuemin={low}
-    aria-valuemax={high} aria-valuenow={monthIndex(focus)} aria-valuetext={`${monthName(focus)} ${focus.slice(0, 4)}`}
+    aria-valuemax={high} aria-valuenow={monthIndex(focus)} aria-valuetext={periodName(focus)}
     aria-orientation={upright ? 'vertical' : 'horizontal'} onKeyDown={e => {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
       e.preventDefault();
@@ -102,7 +108,7 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
       <div class="years">{[...years].map(([year, entries]) => <span key={year} class={named(year) ? '' : 'unnamed'} style={{ flex: weight(entries) }}>
         {named(year) && <b>{year}</b>}
       </span>)}</div>
-      {at !== undefined && <b class="bubble" style={{ left: `${share}%`, translate: `${-share}% 0` }}>{monthName(focus)} {focus.slice(0, 4)}</b>}
+      {at !== undefined && <b class="bubble" style={{ left: `${share}%`, translate: `${-share}% 0` }}>{periodName(focus)}</b>}
     </>}
   </div>;
 }
@@ -150,7 +156,7 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
   }}>
     <button class="over" aria-label={doc.title + (firstHit ? `, page ${firstHit.page}` : '')}
       aria-current={current === doc.id ? 'true' : undefined} onClick={() => open(doc, firstHit)} />
-    {!hit && (first && doc.date ? <Day date={doc.date} small={weekday(doc.date)} /> : <span class="day none" />)}
+    {!hit && (first && doc.date?.length === 10 ? <Day date={doc.date} small={weekday(doc.date)} /> : <span class="day none" />)}
     <Sheet doc={doc} cover={hit && !firstHit ? doc : undefined} page={firstHit?.page} places={firstHit?.places} />
     <div class="words">
       {doc.date && <span class={`date${doc.unsure.includes('date') ? ' rough' : ''}${hit?.off === 'date' ? ' off' : ''}`}>{guess('date', hit ? long(doc.date) : short(doc.date))}</span>}
@@ -201,7 +207,7 @@ function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
   }, [drawn, wide]);
   return <div class="period" ref={ref}>
     {gap > 0 && <div class="gap" style={{ '--gap': `${Math.min(gap, 4) * .6}rem` }} />}
-    <section class="month" data-month={month}><h2>{monthName(month)} <span>{month.slice(0, 4)}</span></h2>
+    <section class="month" data-month={month}><h2>{month.length === 4 ? month : <>{monthName(month)} <span>{month.slice(0, 4)}</span></>}</h2>
       <ul class="cards">{entries}</ul>
     </section>
   </div>;
@@ -225,7 +231,7 @@ export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Ti
       {ahead.length < time.ahead.length && <button class="plain" onClick={() => setAll(true)}>{time.ahead.length - ahead.length} more</button>}
     </h2><ul>{ahead.map(({ doc, kind, date }) =>
       <li key={doc.id + kind}><button class="coming" onClick={() => list.open(doc)}>
-        <Day date={date} small={short(date).slice(0, 3)} /><span>{doc.title}</span>
+        {date.length === 10 ? <Day date={date} small={short(date).slice(0, 3)} /> : <span class="period-date">{long(date)}</span>}<span>{doc.title}</span>
         {kind === 'due' && doc.amount ? <Amount doc={doc} /> : <b>{label(kind)}</b>}
       </button></li>)}</ul></section>}
     {periods.slice(0, past)}

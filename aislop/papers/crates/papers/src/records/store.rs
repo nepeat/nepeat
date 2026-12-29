@@ -13,6 +13,25 @@ pub struct Store {
     pool: PgPool,
 }
 
+#[derive(Default, Debug, PartialEq)]
+pub(super) struct DateChanges {
+    pub months: Vec<i64>,
+    pub years: Vec<i64>,
+    pub corrected: Vec<i64>,
+}
+
+#[derive(FromRow)]
+struct Dated {
+    id: i64,
+    revision: String,
+    reading: i64,
+    tagging: Option<i64>,
+    made: Option<DateTime<Utc>>,
+    arranged: bool,
+    value: Option<String>,
+    corrected: bool,
+}
+
 #[derive(Clone, Debug, FromRow)]
 pub struct Reading {
     pub id: i64,
@@ -640,6 +659,84 @@ impl Store {
             references.push(row.id);
         }
         Ok(references)
+    }
+
+    pub(super) async fn check_dates(&self, currency: &str, apply: bool) -> sqlx::Result<DateChanges> {
+        let papers: Vec<Dated> = sqlx::query_as(
+            "SELECT p.id,p.revision,p.reading,p.tagging,t.made_at AS made,a.filing_id IS NOT NULL AS arranged,
+                    f.value,coalesce(f.corrected,false) AS corrected
+             FROM visible_papers p LEFT JOIN taggings t ON t.id=p.tagging
+             LEFT JOIN arranged_tagging a ON a.filing_id=p.id
+             LEFT JOIN effective_fields f ON f.filing_id=p.id AND f.field='date'
+             WHERE p.ready=p.total AND (a.finished_at IS NOT NULL OR (a.filing_id IS NULL AND NOT t.retry))
+               AND ((f.value IS NULL AND NOT coalesce(f.corrected,false)) OR f.value LIKE '____-__-01')
+             ORDER BY p.id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut changes = DateChanges::default();
+        for p in papers {
+            let input = super::arranged::input(&mut *self.pool.acquire().await?, p.id, currency.to_owned()).await?;
+            let Some(date) = crate::tagger::printed_date(&input) else {
+                continue;
+            };
+            let Some(value) = date.value.as_deref().filter(|s| s.len() < 10 && !date.unsure()) else {
+                continue;
+            };
+            if let Some(old) = &p.value {
+                if !old.starts_with(value) || (value.len() == 4 && !old.ends_with("-01-01")) {
+                    continue;
+                }
+                if p.corrected {
+                    if value.len() == 7 {
+                        changes.corrected.push(p.id);
+                    }
+                    continue;
+                }
+            }
+            if value.len() == 7 {
+                changes.months.push(p.id);
+            } else {
+                changes.years.push(p.id);
+            }
+            if !apply {
+                continue;
+            }
+            if p.arranged {
+                let mut tx = self.pool.begin().await?;
+                let locked = sqlx::query("UPDATE home_papers SET revision=gen_random_uuid()::text WHERE id=$1 AND revision=$2 AND state='active'")
+                    .bind(p.id).bind(p.revision).execute(&mut *tx).await?;
+                if locked.rows_affected() == 1 {
+                    sqlx::query(
+                        "INSERT INTO arranged_guesses(filing_id,field,state,value,place,sure)
+                        VALUES($1,'date','found',$2,$3,$4) ON CONFLICT(filing_id,field) DO UPDATE SET
+                        state='found',value=excluded.value,place=excluded.place,sure=excluded.sure",
+                    )
+                    .bind(p.id)
+                    .bind(value)
+                    .bind(date.place.map(Json))
+                    .bind(date.sure)
+                    .execute(&mut *tx)
+                    .await?;
+                }
+                tx.commit().await?;
+            } else if let (Some(tagging), Some(made)) = (p.tagging, p.made) {
+                let mut guesses = self.guesses_for(tagging).await?;
+                guesses.retain(|g| g.field != Field::Date);
+                guesses.push(date);
+                let tagged = Tagged {
+                    by: About {
+                        name: "printed-date".into(),
+                        version: "1".into(),
+                    },
+                    guesses,
+                    retry: false,
+                    bill: self.bill(tagging).await?,
+                };
+                self.add_guesses(p.reading, &tagged, made).await?;
+            }
+        }
+        Ok(changes)
     }
 
     async fn bill(&self, tagging: i64) -> sqlx::Result<Option<Bill>> {

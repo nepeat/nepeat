@@ -58,6 +58,26 @@ fn receipt() -> Value {
 }
 
 #[test]
+fn printed_precision_wins_over_a_supplied_first_of_the_month_or_a_missing_day() {
+    for (line, reply, expected) in [
+        ("April 2023", "2023-04-01", "2023-04"),
+        ("2023", "2023-01-01", "2023"),
+        ("April 3, 2023", "2023-04", "2023-04-03"),
+        ("2023年4月", "2023-04", "2023-04"),
+    ] {
+        let mut paper = sample();
+        paper.pages[0] = crate::api::tests::page(1, &format!("User manual\n{line}"));
+        let mut answer = receipt();
+        answer["date"] = json!(reply);
+        answer["kind"] = json!("Manual");
+        let guesses = guesses(&paper, &tagger::answer(&paper), &answer).unwrap();
+        let date = guesses.iter().find(|g| g.field == Field::Date).unwrap();
+        assert_eq!(date.value.as_deref(), Some(expected));
+        assert!(!date.unsure() && date.place.is_some());
+    }
+}
+
+#[test]
 fn only_facts_from_the_reading_have_places_and_the_model_cannot_vote() {
     let paper = sample();
     let mut answer = receipt();

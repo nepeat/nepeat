@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
-import { isAmount, isDate, label, pageCount, shown, valueOf } from './rules.js';
+import { isAmount, isDate, label, lastDay, monthName, pageCount, shown, valueOf } from './rules.js';
 import { Focus, Viewer } from './pages.js';
 import { DOUBLE_TAP, isEnter } from './ui.js';
 
@@ -33,6 +33,34 @@ function useJustChanged(value: string | null | undefined) {
   return () => performance.now() - last.current.at <= DOUBLE_TAP;
 }
 
+function DateInput({ edit, draft, change }: { edit: Edit; draft: boolean; change: () => void }) {
+  const [y, m, d] = edit.value?.value?.split('-') ?? [];
+  const [year, setYear] = useState(y ?? '');
+  const [month, setMonth] = useState(m ?? '');
+  const [day, setDay] = useState(d ?? '');
+  const days = month && year.length === 4 ? Number(lastDay(`${year}-${month}`).slice(8)) : 31;
+  const numbers = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1).padStart(2, '0'));
+  return <div class="date-editor"><form class="answers writing date-input" data-draft={draft || undefined} onInput={change} onSubmit={e => {
+    e.preventDefault();
+    if (!edit.busy) edit.choose({ value: [year, month, day].filter(Boolean).join('-'), place: null });
+  }}>
+    <input aria-label="Year" placeholder="Year" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year}
+      onFocus={e => e.currentTarget.select()} onInput={e => setYear(e.currentTarget.value.replace(/\D/g, ''))} />
+    <select aria-label="Month" value={month} onChange={e => {
+      setMonth(e.currentTarget.value);
+      if (!e.currentTarget.value) setDay('');
+    }}>
+      <option value="">Month</option>
+      {numbers(12).map(n => <option key={n} value={n}>{monthName(`2000-${n}`)}</option>)}
+    </select>
+    <select aria-label="Day" disabled={!month} value={day} onChange={e => setDay(e.currentTarget.value)}>
+      <option value="">Day</option>
+      {numbers(Math.max(days, Number(day))).map(n => <option key={n} value={n} disabled={Number(n) > days}>{Number(n)}</option>)}
+    </select>
+    <button class="primary" disabled={edit.busy || Number(day) > days}>Save</button>
+  </form></div>;
+}
+
 export function Answers({ edit, confirm = true, write = false }: { edit: Edit; confirm?: boolean; write?: boolean }) {
   const { field, doc, choose, value, busy } = edit;
   const justChanged = useJustChanged(value?.value);
@@ -46,7 +74,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
   const currency = isAmount(field) ? (value?.value || doc.amount || value?.choices[0]?.value || 'USD').slice(0, 3) : '';
   const [code, setCode] = useState(currency);
   useEffect(() => {
-    if (!editing) return;
+    if (!editing || isDate(field)) return;
     const node = message.current ?? input.current!;
     if (writing) node.focus();
     const keepVisible = () => {
@@ -58,7 +86,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     keepVisible();
     window.addEventListener('resize', keepVisible);
     return () => window.removeEventListener('resize', keepVisible);
-  }, [writing, editing]);
+  }, [writing, editing, field]);
   function changeSign() {
     const node = input.current!;
     const { value, selectionStart, selectionEnd, selectionDirection } = node;
@@ -85,6 +113,10 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     choose({ value: `${code}${units}${digits ? '.' + fraction.padEnd(digits, '0') : ''}`, place: null });
   };
   const choices = value?.choices.filter((c, i, all) => c.value !== value.value && all.findIndex(one => one.value === c.value) === i);
+  if (isDate(field) && value?.unsure && value.value?.length === 10) {
+    const month = value.value.slice(0, 7);
+    if (!choices?.some(c => c.value === month)) choices?.unshift({ value: month, place: value.place });
+  }
   const nullable = isDate(field) || ['message', 'tracking', 'event', 'recipient'].includes(field) || doc.kind === 'Postcard' && field === 'sender';
   return <>
     {(!editing || missing && (!!choices?.length || nullable)) && <div class="answers" role="group" aria-label={label(field)}>
@@ -94,11 +126,12 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
       {nullable && <button disabled={busy} class={confirm ? '' : 'on-surface'} onClick={() => pick(null)}>{shown(field, null)}</button>}
       {!editing && <button class="outlined" disabled={busy} onClick={() => setWriting(true)}><Icon name="edit" />Other</button>}
     </div>}
-    {editing && <div class="answers writing" data-draft={writing || draft || undefined} onInput={() => setDraft(true)}>
+    {editing && isDate(field) && <DateInput edit={edit} draft={writing || draft} change={() => setDraft(true)} />}
+    {editing && !isDate(field) && <div class="answers writing" data-draft={writing || draft || undefined} onInput={() => setDraft(true)}>
       {currency && <input class="currency" aria-label="Currency" required pattern="[A-Z]{3}" maxLength={3} value={code} disabled={field !== 'amount'}
         onInput={e => { input.current?.setCustomValidity(''); setCode(e.currentTarget.value.toUpperCase()); }} />}
       {field === 'message' ? <textarea ref={message} rows={5} required aria-label="Message" defaultValue={value?.value ?? ''} /> :
-      <input ref={input} required {...(isDate(field) ? { type: 'date' as const } : { type: 'text' as const })} inputMode={currency ? 'decimal' : undefined}
+      <input ref={input} required type="text" inputMode={currency ? 'decimal' : undefined}
         pattern={currency ? '-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]{1,3})?' : undefined} aria-label={label(field)}
         defaultValue={value?.value?.slice(currency.length) ?? ''}
         onInput={e => e.currentTarget.setCustomValidity('')}

@@ -18,7 +18,7 @@ const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "5".into(),
+        version: "6".into(),
     }
 }
 
@@ -121,6 +121,16 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             continue;
         }
         let value = value(answer, field)?;
+        if matches!(field, Field::Date | Field::Due)
+            && let Some(guess) = local.filter(|g| !g.unsure())
+            && let Some(printed) = &guess.value
+            && value.as_ref().map_or(printed.len() < 10, |v| {
+                v != printed && (v.starts_with(printed) || printed.starts_with(v))
+            })
+        {
+            guesses.push(guess.clone());
+            continue;
+        }
         let printed = local.and_then(|g| g.value.as_ref());
         let same = local.filter(|_| printed.is_some() && printed == value.as_ref());
         let found = value.as_ref().and_then(|v| page.locate(field, v));
@@ -168,12 +178,17 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             _ => false,
         };
         // Nothing is due before the day the paper was made, and nothing ends on it.
-        let made = answer["date"].as_str();
-        let early = value.as_deref().zip(made).is_some_and(|(day, made)| match field {
-            Field::Due => day < made,
-            Field::Ends => day <= made,
-            _ => false,
-        });
+        let date = |s: &str| s.parse::<crate::date::Date>().ok();
+        let made = answer["date"].as_str().and_then(date);
+        let early = value
+            .as_deref()
+            .and_then(date)
+            .zip(made)
+            .is_some_and(|(day, made)| match field {
+                Field::Due => day.last() < made.first,
+                Field::Ends => day.last() <= made.first,
+                _ => false,
+            });
         guesses.push(Guess {
             field,
             state,

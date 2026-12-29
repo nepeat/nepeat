@@ -65,7 +65,7 @@ export function search(query: string, entries: Entry[]): Results {
     if (!terms.every(term => term.test(text))) continue;
     const kindOk = !kind || kind === paper.kind;
     const month = Number(date?.slice(5, 7));
-    const dateOk = !year || (date?.slice(0, 4) === year && month >= start && month <= end);
+    const dateOk = !year || (date?.slice(0, 4) === year && (start === 1 && end === 12 || month >= start && month <= end));
     const hit: Hit = { id, passages: [], lines: [] };
     if (terms.some(term => term.test(paper.description ?? ''))) hit.inDescription = true;
     if (kindOk && dateOk) results.found.push(hit);

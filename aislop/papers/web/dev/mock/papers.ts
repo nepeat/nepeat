@@ -1,4 +1,5 @@
 import type { Card, Change, Day, Field, Key, Line, Paper, Place, Value } from '../../src/shared/types.js';
+import { lastDay } from '../../src/client/rules.js';
 import { senders } from './artwork.js';
 import { today, type Sample } from './fixtures.js';
 import { draw } from './pages.js';
@@ -45,7 +46,7 @@ const rates = [
 
 export function estimate(paper: Paper) {
   delete paper.estimate;
-  const day = paper.due && paper.due > today ? today : paper.date;
+  const day = paper.due && lastDay(paper.due) >= today ? today : paper.date && lastDay(paper.date);
   if (!day || !paper.amount) return;
   const quote = rates.find(r => paper.amount!.startsWith(r.code) && r.day <= day);
   if (quote) {
@@ -139,8 +140,8 @@ function validValue(key: Key, value: string | null) {
   if (value === null) return key !== 'title' && key !== 'kind';
   if (typeof value !== 'string' || !value.trim()) return false;
   if (key === 'date' || key === 'due' || key === 'ends') {
-    return /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value))
-      && new Date(value).toISOString().slice(0, 10) === value;
+    return /^\d{4}(-\d\d(-\d\d)?)?$/.test(value) && Number.isFinite(Date.parse(value))
+      && new Date(value).toISOString().slice(0, value.length) === value;
   }
   if (key === 'amount' || key.startsWith('line:')) {
     return /^[A-Z]{3}-?\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value.slice(3)));

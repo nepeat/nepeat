@@ -14,6 +14,34 @@ async function asks({ page }: Home, text: string) {
 }
 const written = (home: Home) => home.page.locator('.writing input').last().inputValue();
 
+test('a month can be confirmed in Unsure and changed to just a year or a whole day', async () => {
+  const home = await open({ width: 466, height: 678 });
+  const { page, button } = home;
+  await home.visit('Unsure');
+  for (const title of ['Dental', 'Glasses']) {
+    await asks(home, title);
+    await button('Skip').tap();
+  }
+  await asks(home, 'Windshield');
+  await button('July 2026').tap();
+  await expect.poll(async () => (await home.paper('glass')).date).toBe('2026-07');
+  await home.visit('Timeline');
+  await home.open('glass');
+  for (const date of ['2024', '2024-02-29', '2024-02']) {
+    await page.locator('.facts > div').filter({ hasText: /^Date/ }).locator('.value').click();
+    await button('Other').tap();
+    await page.getByLabel('Year', { exact: true }).fill('2024');
+    const month = page.getByRole('combobox', { name: 'Month' });
+    const day = page.getByRole('combobox', { name: 'Day' });
+    await month.selectOption(date.slice(5, 7));
+    if (date === '2024') expect(await day.isDisabled()).toBe(true);
+    else await day.selectOption(date.slice(8));
+    await button('Save').tap();
+    await expect.poll(async () => (await home.paper('glass')).date).toBe(date);
+    await button('Dismiss').click();
+  }
+});
+
 test.each(['Unsure', 'paper', 'timeline'])('an amount in %s can change sign without leaving the number pad', async where => {
   const home = await open({ between: async (_, path, next) => {
     if (path !== '/catalog') return;
