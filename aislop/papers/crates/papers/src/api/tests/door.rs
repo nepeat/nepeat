@@ -630,13 +630,20 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
     assert_eq!(foreign, ("other".into(), "active".into()));
 }
 
-async fn upload_after_revocation(removed_from_allowlist: bool) {
-    let papers = Papers::new(if removed_from_allowlist {
-        "removed_upload"
-    } else {
-        "revoked_upload"
-    })
-    .await;
+#[derive(Clone, Copy)]
+enum DuringUpload {
+    SignedOut,
+    Removed,
+    Expired,
+}
+
+async fn upload_after_revocation(change: DuringUpload) {
+    let name = match change {
+        DuringUpload::SignedOut => "revoked_upload",
+        DuringUpload::Removed => "removed_upload",
+        DuringUpload::Expired => "expired_upload",
+    };
+    let papers = Papers::new(name).await;
     let pool = papers.pool.clone();
     let visitor = papers.start();
     let session = visitor.sign_in().await;
@@ -659,46 +666,115 @@ async fn upload_after_revocation(removed_from_allowlist: bool) {
     stream.write_all(head.as_bytes()).await.unwrap();
     stream.write_all(&body[..split]).await.unwrap();
     assert_eq!(status(&mut stream).await, None);
-    if removed_from_allowlist {
-        let settings = Settings::read(|name| {
-            Some(match name {
-                "PUBLIC_URL" => visitor.origin.clone(),
-                "OIDC_ISSUER" => visitor.google.issuer().to_owned(),
-                "OIDC_CLIENT_ID" => CLIENT_ID.into(),
-                "OIDC_CLIENT_SECRET" => CLIENT_SECRET.into(),
-                "SIGN_IN_EMAILS" => "other@example.com".into(),
-                _ => return None,
+    match change {
+        DuringUpload::Removed => {
+            let settings = Settings::read(|name| {
+                Some(match name {
+                    "PUBLIC_URL" => visitor.origin.clone(),
+                    "OIDC_ISSUER" => visitor.google.issuer().to_owned(),
+                    "OIDC_CLIENT_ID" => CLIENT_ID.into(),
+                    "OIDC_CLIENT_SECRET" => CLIENT_SECRET.into(),
+                    "SIGN_IN_EMAILS" => "other@example.com".into(),
+                    _ => return None,
+                })
             })
-        })
-        .unwrap();
-        Door::open(pool.clone(), settings, &LOOK).await.unwrap();
-    } else {
-        response(
-            visitor.ask(Method::POST, "/auth/sign-out").header("cookie", &session),
-            204,
-        )
-        .await;
+            .unwrap();
+            Door::open(pool.clone(), settings, &LOOK).await.unwrap();
+        }
+        DuringUpload::SignedOut => {
+            response(
+                visitor.ask(Method::POST, "/auth/sign-out").header("cookie", &session),
+                204,
+            )
+            .await;
+        }
+        DuringUpload::Expired => {
+            sqlx::query("UPDATE sign_in_sessions SET expires_at=now()-interval '1 second'")
+                .execute(&pool)
+                .await
+                .unwrap();
+            response(
+                visitor.ask(Method::GET, "/api/v1/catalog").header("cookie", &session),
+                401,
+            )
+            .await;
+        }
     }
     stream.write_all(&body[split..]).await.unwrap();
     let mut answer = Vec::new();
     stream.read_to_end(&mut answer).await.unwrap();
-    assert!(
-        String::from_utf8_lossy(&answer).starts_with("HTTP/1.1 401"),
-        "{answer:?}"
-    );
+    let expected = if matches!(change, DuringUpload::Expired) {
+        "HTTP/1.1 202"
+    } else {
+        "HTTP/1.1 401"
+    };
+    assert!(String::from_utf8_lossy(&answer).starts_with(expected), "{answer:?}");
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM home_papers")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, i64::from(matches!(change, DuringUpload::Expired)));
+}
+
+#[tokio::test]
+async fn ending_a_session_during_an_upload_prevents_its_commit() {
+    upload_after_revocation(DuringUpload::SignedOut).await;
+}
+
+#[tokio::test]
+async fn removing_an_address_during_an_upload_prevents_its_commit() {
+    upload_after_revocation(DuringUpload::Removed).await;
+}
+
+#[tokio::test]
+async fn a_session_expiring_during_an_upload_keeps_the_paper() {
+    upload_after_revocation(DuringUpload::Expired).await;
+}
+
+#[derive(Default)]
+struct PausedPut {
+    started: Notify,
+    release: Notify,
+}
+
+#[async_trait]
+impl Files for PausedPut {
+    async fn original(&self, _: &str) -> anyhow::Result<Option<Bytes>> {
+        Ok(None)
+    }
+
+    async fn put(&self, _: Bytes) -> anyhow::Result<String> {
+        self.started.notify_one();
+        self.release.notified().await;
+        Ok("one".into())
+    }
+}
+
+#[tokio::test]
+async fn sign_out_does_not_wait_for_a_slow_file_store() {
+    let files = Arc::new(PausedPut::default());
+    let papers = Papers::with_files("slow_storage_signout", files.clone()).await;
+    let pool = papers.pool.clone();
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let file = Part::bytes(include_bytes!("../../../tests/papers/manual.pdf").to_vec()).file_name("manual.pdf");
+    let upload = visitor
+        .ask(Method::POST, "/api/v1/uploads")
+        .header("cookie", &session)
+        .multipart(Form::new().part("file", file));
+    let waiting = tokio::spawn(async move { upload.send().await.unwrap() });
+    files.started.notified().await;
+    let sign_out = visitor.ask(Method::POST, "/auth/sign-out").header("cookie", &session);
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(2), sign_out.send())
+        .await
+        .expect("sign-out must not wait for file storage")
+        .unwrap();
+    assert_eq!(answer.status(), StatusCode::NO_CONTENT);
+    files.release.notify_one();
+    assert_eq!(waiting.await.unwrap().status(), StatusCode::UNAUTHORIZED);
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM home_papers")
         .fetch_one(&pool)
         .await
         .unwrap();
     assert_eq!(count, 0);
-}
-
-#[tokio::test]
-async fn ending_a_session_during_an_upload_prevents_its_commit() {
-    upload_after_revocation(false).await;
-}
-
-#[tokio::test]
-async fn removing_an_address_during_an_upload_prevents_its_commit() {
-    upload_after_revocation(true).await;
 }

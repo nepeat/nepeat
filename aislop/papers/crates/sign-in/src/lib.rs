@@ -71,12 +71,16 @@ impl SignedIn {
         sessions::is_active(&self.door.0.pool, &self.door.0.settings, &self.token).await
     }
 
+    pub async fn is_not_revoked(&self) -> sqlx::Result<bool> {
+        sessions::is_not_revoked(&self.door.0.pool, &self.door.0.settings, &self.token).await
+    }
+
     /// Hold the session until a write commits. A concurrent sign-out or allowlist removal waits
     /// for this transaction; if it already finished, the write is refused.
     pub async fn hold(&self, db: &mut sqlx::PgConnection) -> sqlx::Result<bool> {
         sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM sign_in_sessions s JOIN sign_in_logins l ON l.id=s.login_id
-             WHERE s.token_hash=$1 AND s.expires_at>now() AND l.issuer=$2 AND l.address=ANY($3)
+             WHERE s.token_hash=$1 AND l.issuer=$2 AND l.address=ANY($3)
              FOR SHARE OF s)",
         )
         .bind(sessions::hash(&self.token))

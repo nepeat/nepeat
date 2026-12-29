@@ -100,9 +100,8 @@ pub(super) async fn upload(
             .map_err(|_| UNREADABLE)?;
         assembled.push(file);
     }
-    let mut tx = home.pool.begin().await?;
-    if let Some(Extension(signed)) = signed
-        && !signed.hold(&mut tx).await?
+    if let Some(Extension(signed)) = &signed
+        && !signed.is_not_revoked().await?
     {
         return Err(Failure(StatusCode::UNAUTHORIZED, "Sign in to see papers"));
     }
@@ -116,6 +115,12 @@ pub(super) async fn upload(
         uploaded.push((uploaded.len(), hash, file.name, file.media));
     }
     uploaded.sort_by(|a, b| a.1.cmp(&b.1));
+    let mut tx = home.pool.begin().await?;
+    if let Some(Extension(signed)) = signed
+        && !signed.hold(&mut tx).await?
+    {
+        return Err(Failure(StatusCode::UNAUTHORIZED, "Sign in to see papers"));
+    }
     let job: String = sqlx::query_scalar("INSERT INTO uploads(home) VALUES($1) RETURNING job")
         .bind(&home.name)
         .fetch_one(&mut *tx)
