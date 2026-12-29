@@ -2,8 +2,18 @@
 
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
 use pdfium_render::prelude::*;
-use std::{collections::BTreeMap, io::Cursor};
+use std::{
+    collections::BTreeMap,
+    io::Cursor,
+    sync::{LazyLock, Mutex},
+};
 use text_layer::{Line, searchable};
+
+/// PDFium can be loaded once in a process.
+static PDFIUM: LazyLock<Mutex<Pdfium>> = LazyLock::new(|| {
+    let path = std::env::var("PDFIUM_PATH").expect("PDFIUM_PATH is set");
+    Mutex::new(Pdfium::new(Pdfium::bind_to_library(path).unwrap()))
+});
 
 fn picture(format: ImageFormat, width: u32, height: u32) -> Vec<u8> {
     let mut file = Cursor::new(vec![]);
@@ -14,8 +24,7 @@ fn picture(format: ImageFormat, width: u32, height: u32) -> Vec<u8> {
 
 /// The letters of a page with the middle of each, as parts of the upright page.
 fn letters(pdf: &[u8]) -> Vec<(char, f32, f32)> {
-    let path = std::env::var("PDFIUM_PATH").expect("PDFIUM_PATH is set");
-    let pdfium = Pdfium::new(Pdfium::bind_to_library(path).unwrap());
+    let pdfium = PDFIUM.lock().unwrap_or_else(|e| e.into_inner());
     let pdf = pdfium.load_pdf_from_byte_slice(pdf, None).unwrap();
     let page = pdf.pages().get(0).unwrap();
     let config = PdfRenderConfig::new().set_target_size(10_000, 10_000);
@@ -26,9 +35,18 @@ fn letters(pdf: &[u8]) -> Vec<(char, f32, f32)> {
         let (x, y) = page
             .points_to_pixels((b.left() + b.right()) / 2.0, (b.top() + b.bottom()) / 2.0, &config)
             .ok()?;
-        Some((c.unicode_char()?, x as f32 / 10_000.0, y as f32 / 10_000.0))
+        Some((c.unicode_value() as u16, x as f32 / 10_000.0, y as f32 / 10_000.0))
     });
-    letters.filter(|c| !c.0.is_whitespace()).collect()
+    // PDFium tells the letters in UTF-16, so a rare one takes two places.
+    let letters: Vec<_> = letters.collect();
+    let mut at = 0;
+    let mut out = vec![];
+    for c in char::decode_utf16(letters.iter().map(|l| l.0)).map(Result::unwrap) {
+        out.push((c, letters[at].1, letters[at].2));
+        at += c.len_utf16();
+    }
+    out.retain(|c| !c.0.is_whitespace());
+    out
 }
 
 #[test]
@@ -55,7 +73,7 @@ fn text_in_any_script_is_found_where_it_stands() {
         let pdf = searchable(&picture(format, width, height), &BTreeMap::from([(1, lines())])).unwrap();
         let found = letters(&pdf);
         assert_eq!(found.iter().map(|l| l.0).collect::<String>(), "Total$286.40電気料金𠮷");
-        for (at, x, y) in [(0, 0.13, 0.225), (12, 0.14, 0.85), (15, 0.38, 0.85)] {
+        for (at, x, y) in [(0, 0.13, 0.225), (12, 0.14, 0.85), (15, 0.38, 0.85), (16, 0.46, 0.85)] {
             let (letter, left, top) = found[at];
             assert!(
                 (left - x).abs() < 0.03 && (top - y).abs() < 0.03,

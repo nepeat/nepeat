@@ -1,25 +1,24 @@
 //! Needs an empty PostgreSQL in TEST_DATABASE_URL.
 
-use job_queue::{Outcome, Queue};
-use sqlx::PgPool;
+use job_queue::{Outcome, Queue, SCHEMA};
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::time::Duration;
 
 const LEASE: Duration = Duration::from_secs(60);
 
-/// A schema of its own, so that tests can run beside each other.
-async fn queue(name: &str) -> (Queue, PgPool) {
+/// A database where tables are temporary and seen by this one connection only, so that tests can run beside each other.
+async fn database() -> PgPool {
     let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL names a PostgreSQL for tests");
-    let admin = PgPool::connect(&url).await.unwrap();
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "DROP SCHEMA IF EXISTS {name} CASCADE; CREATE SCHEMA {name}"
-    )))
-    .execute(&admin)
-    .await
-    .unwrap();
     let mark = if url.contains('?') { '&' } else { '?' };
-    let pool = PgPool::connect(&format!("{url}{mark}options=-csearch_path%3D{name}"))
+    PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&format!("{url}{mark}options=-csearch_path%3Dpg_temp"))
         .await
-        .unwrap();
+        .unwrap()
+}
+
+async fn queue() -> (Queue, PgPool) {
+    let pool = database().await;
     (Queue::open(pool.clone()).await.unwrap(), pool)
 }
 
@@ -32,7 +31,7 @@ async fn hurry(pool: &PgPool) {
 
 #[tokio::test]
 async fn a_job_is_there_once_and_goes_to_one_worker() {
-    let (queue, _) = queue("jobs_once").await;
+    let (queue, _) = queue().await;
     queue.add("settle", "7").await.unwrap();
     queue.add("settle", "7").await.unwrap();
     assert!(queue.take(&["read"], LEASE).await.unwrap().is_none());
@@ -44,7 +43,7 @@ async fn a_job_is_there_once_and_goes_to_one_worker() {
 
 #[tokio::test]
 async fn work_that_is_asked_for_during_the_job_is_done_after_it() {
-    let (queue, _) = queue("jobs_again").await;
+    let (queue, _) = queue().await;
     queue.add("settle", "7").await.unwrap();
     let job = queue.take(&["settle"], LEASE).await.unwrap().unwrap();
     queue.add("settle", "7").await.unwrap();
@@ -60,7 +59,7 @@ async fn work_that_is_asked_for_during_the_job_is_done_after_it() {
 
 #[tokio::test]
 async fn an_outage_never_ends_in_giving_up_but_a_failure_does() {
-    let (queue, pool) = queue("jobs_trouble").await;
+    let (queue, pool) = queue().await;
     queue.add("settle", "7").await.unwrap();
     for _ in 0..20 {
         let job = queue
@@ -101,7 +100,7 @@ async fn an_outage_never_ends_in_giving_up_but_a_failure_does() {
 
 #[tokio::test]
 async fn a_job_whose_worker_died_is_taken_by_the_next_and_given_up_when_it_kills_them_all() {
-    let (queue, _) = queue("jobs_dead").await;
+    let (queue, _) = queue().await;
     queue.add("settle", "7").await.unwrap();
     let first = queue.take(&["settle"], Duration::ZERO).await.unwrap().unwrap();
     let second = queue.take(&["settle"], Duration::ZERO).await.unwrap().unwrap();
@@ -117,4 +116,17 @@ async fn a_job_whose_worker_died_is_taken_by_the_next_and_given_up_when_it_kills
     }
     assert!(queue.take(&["settle"], Duration::ZERO).await.unwrap().is_none());
     assert!(queue.troubles().await.unwrap()[0].given_up);
+}
+
+#[tokio::test]
+async fn an_app_can_make_the_table_itself() {
+    let pool = database().await;
+    let queue = Queue::new(pool.clone());
+    assert!(
+        queue.add("settle", "7").await.is_err(),
+        "the queue made a table that nobody asked for"
+    );
+    sqlx::raw_sql(SCHEMA).execute(&pool).await.unwrap();
+    queue.add("settle", "7").await.unwrap();
+    assert!(queue.take(&["settle"], LEASE).await.unwrap().is_some());
 }

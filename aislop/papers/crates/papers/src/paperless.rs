@@ -299,7 +299,7 @@ impl Paperless {
         }
         let ours = custom
             .iter()
-            .filter_map(|(f, v)| Some(json!({ "field": fields.values.get(f)?, "value": v })));
+            .filter_map(|(f, v)| Some(json!({ "field": fields.values.get(f)?, "value": as_paperless_wants(*f, v) })));
         let ours = ours.chain((!dated).then(|| json!({ "field": fields.undated, "value": true })));
         change.insert(
             "custom_fields".into(),
@@ -448,6 +448,15 @@ impl Paperless {
     }
 }
 
+/// Paperless refuses an amount without cents, also in a currency that has none.
+fn as_paperless_wants(field: Field, value: &str) -> String {
+    if field == Field::Amount && !value.contains('.') {
+        format!("{value}.00")
+    } else {
+        value.into()
+    }
+}
+
 async fn body<T: DeserializeOwned>(answer: Response) -> Result<T, Trouble> {
     let text = answer
         .text()
@@ -456,4 +465,20 @@ async fn body<T: DeserializeOwned>(answer: Response) -> Result<T, Trouble> {
     let read =
         serde_json::from_str(&text).with_context(|| format!("in {}", text.chars().take(200).collect::<String>()));
     read.map_err(|error| Trouble::Failed(format!("an answer of Paperless was not understood: {error:#}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_amount_in_yen_goes_to_paperless_with_cents() {
+        for (field, value, sent) in [
+            (Field::Amount, "JPY8642", "JPY8642.00"),
+            (Field::Amount, "USD286.40", "USD286.40"),
+            (Field::Model, "8642", "8642"),
+        ] {
+            assert_eq!(as_paperless_wants(field, value), sent);
+        }
+    }
 }

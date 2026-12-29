@@ -8,7 +8,8 @@ use sqlx::{FromRow, PgPool};
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio::sync::Notify;
 
-const SCHEMA: &str = "
+/// The table of the queue. An app with migrations of its own puts this into one of them and starts with [`Queue::new`].
+pub const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS jobs (
     kind text NOT NULL,
     key text NOT NULL,
@@ -69,12 +70,18 @@ pub struct Trouble {
 }
 
 impl Queue {
-    pub async fn open(pool: PgPool) -> sqlx::Result<Self> {
-        sqlx::raw_sql(SCHEMA).execute(&pool).await?;
-        Ok(Self {
+    /// The queue in a table that is there already.
+    pub fn new(pool: PgPool) -> Self {
+        Self {
             pool,
             added: Arc::default(),
-        })
+        }
+    }
+
+    /// The queue, with its table made when it is missing.
+    pub async fn open(pool: PgPool) -> sqlx::Result<Self> {
+        sqlx::raw_sql(SCHEMA).execute(&pool).await?;
+        Ok(Self::new(pool))
     }
 
     /// Asks for work now, also when it was given up or is waiting for its next try. When the job is running, it runs once
