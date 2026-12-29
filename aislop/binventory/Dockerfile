@@ -19,7 +19,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install --global "$(node -p "require('./package.json').packageManager")" \
   && pnpm install --frozen-lockfile \
   && mkdir /runtime \
-  && cp -RL "$(dirname "$(realpath node_modules/@napi-rs/canvas)")" node_modules/@fontsource node_modules/zxing-wasm /runtime/
+  && cp -RL "$(dirname "$(realpath node_modules/@napi-rs/canvas)")" node_modules/@fontsource node_modules/@fontsource-variable node_modules/zxing-wasm /runtime/
 COPY . .
 ARG COMMIT=unknown
 RUN VITE_BUILD=$COMMIT pnpm run build

@@ -1867,6 +1867,13 @@ docker exec --interactive binventory node dist/server/label-font.js < font.woff2
 docker exec binventory node dist/server/label-font.js remove
 ```
 
+Japanese and Chinese letters come from Noto Sans, for what the label's own font lacks. The server
+draws every label that has one, and reads only the parts of the font that it needs, so no phone
+loads them. A name with kana gets the Japanese form of a character. One without gets the simplified
+Chinese form if it can be simplified Chinese, then the Japanese or the traditional one. Lines end
+between two words, without a hyphen. If no part has a letter, the preview names it and nothing is
+sent. Korean, Cyrillic, Greek and emoji have no font on the server.
+
 1. On that computer, open **Print labels**, then **Printer on this computer**.
 2. Choose **Connect the printer** and pick it in Chrome's list. This prints nothing.
 3. Choose **Print what other devices send**. A check beside the printer under

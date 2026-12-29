@@ -2,6 +2,7 @@ import { encode } from 'uqr';
 import { ID_CHARACTERS } from './codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from './label.js';
 import { BIG_LENGTH, SMALL_LENGTH } from './printers.js';
+import { canPart, isEastern, joined, lettersOf, wordsOf } from './letters.js';
 import { DOTS_PER_MM, PICTURE_WIDTH, type LabelLength, type LabelPair } from './printing.js';
 import { slotsOf, type Split } from './slots.js';
 import { isPart, type Reference, type Thing } from './types.js';
@@ -28,7 +29,8 @@ const RULE = 3;
 const PAIR_EDGE = 5 * DOTS_PER_MM;
 const PAIR_HEADING = 38;
 const PAIR_NAME = 60;
-export const FONT = '"Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
+/** Only the server has the label letters, which are Japanese and Chinese. */
+export const FONT = '"Barlow Semi Condensed", "Label letters", "More label letters", "Arial Narrow", system-ui, sans-serif';
 /** Height of a capital letter in the label font. */
 const CAPITAL = 0.7;
 
@@ -88,11 +90,14 @@ export function labelOf(thing: LabelSource, design?: LabelDesign): LabelContent 
   return { ...label, slotMap: { split: parent.split, position: part.slot, name: part.name, bin: parent.name } };
 }
 
+export const textOf = ({ name, assetTag, consumable, slotMap }: LabelContent) =>
+  [name, assetTag, consumable?.name, slotMap?.bin, slotMap?.name].join('\n');
+
 const useFont = (pen: Pen, weight: number, size: number) => (pen.font = `${weight} ${size}px "Label code", ${FONT}`);
 
 function cut(pen: Pen, text: string, width: number, suffix = '…'): string {
   if (pen.measureText(text).width <= width) return text;
-  const letters = [...text];
+  const letters = lettersOf(text);
   let kept = 0;
   let end = letters.length;
   while (kept + 1 < end) {
@@ -103,21 +108,44 @@ function cut(pen: Pen, text: string, width: number, suffix = '…'): string {
   return letters.slice(0, kept).join('').trimEnd() + suffix;
 }
 
-/** A word that is wider than a line goes on in the next one, after a hyphen. */
+/** The part of a word that fits in a line, and the rest. A hyphen goes only between two Latin letters. */
+function split(pen: Pen, word: string, width: number): [part: string, rest: string] {
+  const part = cut(pen, word, width, '-');
+  if (part === word) return [word, ''];
+  if (isEastern(word)) {
+    const letters = lettersOf(word);
+    let end = 1;
+    while (end < letters.length - 2 && pen.measureText(letters.slice(0, end + 1).join('')).width <= width) end++;
+    for (; end > 0; end--) {
+      const [before, after] = [letters.slice(0, end).join(''), letters.slice(end).join('')];
+      if (canPart(before, after)) return [before, after];
+    }
+  }
+  return [part, word.slice(part.length - 1)];
+}
+
+/** A word that is wider than a line goes on in the next one. */
 function wrap(pen: Pen, text: string, width: number, most: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = wordsOf(text);
   const lines: string[] = [];
   while (words.length > 0 && lines.length < most) {
-    let line = words.shift()!;
-    while (words.length > 0 && pen.measureText(`${line} ${words[0]}`).width <= width) line += ` ${words.shift()}`;
-    const isLast = lines.length === most - 1;
-    if (isLast && words.length > 0) line += ` ${words.join(' ')}`;
-    const part = cut(pen, line, width, isLast ? '…' : '-');
-    if (part !== line && !isLast) words.unshift(line.slice(part.length - 1));
+    let line = words.shift()!.text;
+    while (words.length > 0 && pen.measureText(line + joined(words.slice(0, 1))).width <= width) line += joined(words.splice(0, 1));
+    if (lines.length === most - 1) {
+      lines.push(cut(pen, line + joined(words), width));
+      break;
+    }
+    const [part, rest] = split(pen, line, width);
+    if (rest) words.unshift({ text: rest, gap: '' });
     lines.push(part);
   }
   return lines;
 }
+
+/** Whether the lines have all of the text, with no word that goes on in the next one. */
+const isWhole = (pen: Pen, lines: string[], text: string, width: number) => isEastern(text)
+  ? lines.join('').replaceAll(' ', '') === text.replaceAll(' ', '') && wordsOf(text).every((word) => pen.measureText(word.text).width <= width)
+  : lines.join(' ') === text;
 
 /** Each line of the text gets one at least, and the first one can go on over those that are left. */
 function wrapLines(pen: Pen, text: string, width: number, most: number): string[] {
@@ -146,7 +174,7 @@ function fitName(pen: Pen, text: string, width: number, largest: number, most: n
   for (let size = largest; ; size = Math.max(minimum, size - 2)) {
     useFont(pen, 600, size);
     const lines = wrapLines(pen, text, width, most);
-    if (size === minimum || lines.join(' ') === whole) return { size, lines };
+    if (size === minimum || isWhole(pen, lines, whole, width)) return { size, lines };
   }
 }
 
@@ -157,6 +185,10 @@ function pairedLines(pen: Pen, name: string, width: number, shared: boolean) {
   for (const size of sizes) {
     useFont(pen, 700, size);
     if (pen.measureText(text).width <= width) return [text];
+  }
+  if (isEastern(text)) {
+    useFont(pen, 700, 26);
+    return wrap(pen, text, width, 2);
   }
   const letters = [...text];
   let end = 1;
@@ -331,7 +363,11 @@ function fitNames(
   const names = (typeof text === 'string' ? text.split(/\n(?=[^\n]*$)/) : [text.bin, text.name]).map((part) => part.trim().replace(/\s+/g, ' '));
   useFont(pen, 700, smallest);
   const beside = slot && pen.measureText(slot.name).width + 1.8 * smallest + GAP <= width;
-  const long = new Set(names.flatMap((part) => part.split(' ')).filter((word) => pen.measureText(word).width > width));
+  const words = names.flatMap(wordsOf).map(({ text }) => text);
+  const long = new Set(words.filter((word) => !isEastern(word) && pen.measureText(word).width > width));
+  // Those can go on anywhere, so one of them does not make all letters small.
+  useFont(pen, 700, splitAt * 0.75);
+  for (const word of words) if (isEastern(word) && pen.measureText(word).width > width) long.add(word);
   const fit = (size: number, limit = most) => {
     useFont(pen, 700, size);
     const side = Math.max(36, Math.round(size * 0.9));
@@ -343,10 +379,10 @@ function fitNames(
       const room = map && beside ? width - side - space : width;
       const allowed = (map && beside) || /^Level \d+$/i.test(part) ? 1 : index === 0 ? most - others : slot ? most - 4 : 3;
       const lines = wrap(pen, part, room, Math.min(limit, allowed));
-      const words = part.split(' ');
+      const words = wordsOf(part).map(({ text }) => text);
       const isSplit = size <= splitAt && words.some((word) => long.has(word)) &&
         words.every((word) => long.has(word) || pen.measureText(word).width <= room);
-      if (isSplit ? !part.endsWith(lines.at(-1)!) : lines.join(' ') !== part) complete = false;
+      if (isSplit ? !part.endsWith(lines.at(-1)!) : !isWhole(pen, lines, part, room)) complete = false;
       if (map && !beside) lines.unshift('');
       return lines.map((text, i) => {
         const metrics = pen.measureText(text);
