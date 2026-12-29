@@ -10,7 +10,7 @@ mod site;
 mod uploads;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use crate::files::Files;
 use axum::{

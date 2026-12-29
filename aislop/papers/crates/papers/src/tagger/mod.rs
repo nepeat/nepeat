@@ -12,6 +12,7 @@ use anyhow::Result;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
+    http::HeaderMap,
     routing::{get, post},
 };
 use claude_budget::{Client, Unusable};
@@ -58,7 +59,18 @@ pub(crate) fn routes(client: Option<Client>) -> Router {
     let by = if client.is_some() { haiku::about() } else { about() };
     Router::new()
         .route("/healthz", get(move || async move { Json(by) }))
-        .route("/tag", post(classify))
+        .route(
+            "/tag",
+            post(
+                |State(client): State<Option<Client>>, headers: HeaderMap, paper: Json<ToTag>| async move {
+                    let client = match headers.get("X-Papers-Tag-Request") {
+                        Some(key) => client.map(|c| c.once(key.to_str().unwrap_or_default().to_owned())),
+                        None => client,
+                    };
+                    classify(State(client), paper).await
+                },
+            ),
+        )
         .layer(DefaultBodyLimit::max(64 << 20))
         .with_state(client.clone())
         .merge(search::routes(client))

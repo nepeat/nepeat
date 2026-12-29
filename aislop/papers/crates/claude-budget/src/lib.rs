@@ -49,6 +49,7 @@ pub struct Client {
     base: Url,
     auth: Auth,
     cents: u32,
+    request_id: Option<String>,
     away: Arc<Mutex<Away>>,
 }
 
@@ -109,6 +110,7 @@ impl Client {
             base,
             auth,
             cents,
+            request_id: None,
             away: Arc::default(),
         })
     }
@@ -121,6 +123,11 @@ impl Client {
             away: Arc::default(),
             ..self.clone()
         }
+    }
+
+    pub fn once(mut self, request_id: String) -> Self {
+        self.request_id = Some(request_id);
+        self
     }
 
     /// Whether Claude gave no answer lately, for a minute after the first time and up to an hour after more. Whoever can do
@@ -148,10 +155,10 @@ impl Client {
     }
 
     async fn send(&self, system: &str, user: &str, max_tokens: u32) -> Result<String> {
-        let ticket = Reservation::reserve(&self.pool, self.cents, max_tokens).await?;
+        let ticket = Reservation::reserve(&self.pool, self.cents, max_tokens, self.request_id.as_deref()).await?;
         let sign_in = self.auth.messages(&self.http, &self.base);
         let Ok(Ok(request)) = tokio::time::timeout(Duration::from_secs(5), sign_in).await else {
-            ticket.settle(0, 0).await?;
+            ticket.cancel().await?;
             bail!("Claude sign-in failed");
         };
         let sent = request
@@ -168,7 +175,7 @@ impl Client {
             Ok(response) => response,
             Err(error) => {
                 if error.is_builder() || error.is_connect() {
-                    ticket.settle(0, 0).await?;
+                    ticket.cancel().await?;
                 }
                 bail!(if error.is_timeout() {
                     "Claude timed out"
@@ -181,7 +188,7 @@ impl Client {
         if !status.is_success() {
             // Requests that were turned away before the model saw them, also because it has too much to do (529).
             if matches!(status.as_u16(), 400..=404 | 409 | 413 | 422 | 429 | 529) {
-                ticket.settle(0, 0).await?;
+                ticket.cancel().await?;
             }
             if status.as_u16() == 401 {
                 self.auth.forget().await;

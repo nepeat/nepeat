@@ -45,8 +45,7 @@ impl Records {
                 home_currency: self.home_currency.clone(),
                 again: previous.is_some(),
             };
-            let sent = self.http.post(format!("{}/tag", self.tagger)).json(&first).send().await;
-            let tagged: Tagged = understood("the tagger", sent).await?;
+            let tagged = self.tag(&first, None).await?;
             if !tagged.retry || previous.is_none() {
                 self.store.add_guesses(reading.id, &tagged, begun).await?;
             }
@@ -57,6 +56,14 @@ impl Records {
             }
         }
         Ok(Outcome::Done)
+    }
+
+    pub(super) async fn tag(&self, paper: &ToTag, request: Option<&str>) -> Result<Tagged, Trouble> {
+        let mut send = self.http.post(format!("{}/tag", self.tagger)).json(paper);
+        if let Some(id) = request {
+            send = send.header("X-Papers-Tag-Request", id);
+        }
+        understood("the tagger", send.send().await).await
     }
 
     /// Reads the next pages of a long file and then lets others go first.

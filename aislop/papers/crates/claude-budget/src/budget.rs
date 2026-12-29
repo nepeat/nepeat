@@ -13,7 +13,7 @@ pub async fn init(pool: &PgPool) -> Result<()> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('claude_budget'))")
         .execute(&mut *tx)
         .await?;
-    sqlx::query(include_str!("schema.sql")).execute(&mut *tx).await?;
+    sqlx::raw_sql(include_str!("schema.sql")).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -22,12 +22,25 @@ pub struct Reservation<'a> {
     pool: &'a PgPool,
     month: NaiveDate,
     amount: i64,
+    request_id: Option<&'a str>,
 }
 
 impl<'a> Reservation<'a> {
-    pub async fn reserve(pool: &'a PgPool, cents: u32, max_tokens: u32) -> Result<Self> {
+    pub async fn reserve(pool: &'a PgPool, cents: u32, max_tokens: u32, request_id: Option<&'a str>) -> Result<Self> {
         let amount = cost(MAX_INPUT, max_tokens);
         let limit = i64::from(cents) * 10_000_000;
+        let mut tx = pool.begin().await?;
+        if let Some(id) = request_id {
+            let claim =
+                sqlx::query("INSERT INTO claude_requests(request_id) VALUES($1::text::uuid) ON CONFLICT DO NOTHING")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
+            ensure!(
+                claim.rows_affected() == 1,
+                super::Unusable("This request was already reserved")
+            );
+        }
         let month = sqlx::query_scalar(
             "INSERT INTO claude_budget (utc_month, nanodollars)
              SELECT date_trunc('month', now() AT TIME ZONE 'UTC')::date, $1::bigint WHERE $1 <= $2
@@ -38,10 +51,28 @@ impl<'a> Reservation<'a> {
         )
         .bind(amount)
         .bind(limit)
-        .fetch_optional(pool)
+        .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(|| anyhow::anyhow!("Claude monthly budget exhausted"))?;
-        Ok(Self { pool, month, amount })
+        tx.commit().await?;
+        Ok(Self {
+            pool,
+            month,
+            amount,
+            request_id,
+        })
+    }
+
+    pub async fn cancel(self) -> Result<()> {
+        let (pool, key) = (self.pool, self.request_id);
+        self.settle(0, 0).await?;
+        if let Some(id) = key {
+            sqlx::query("DELETE FROM claude_requests WHERE request_id=$1::text::uuid")
+                .bind(id)
+                .execute(pool)
+                .await?;
+        }
+        Ok(())
     }
 
     pub async fn settle(self, input: u32, output: u32) -> Result<()> {

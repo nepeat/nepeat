@@ -1024,6 +1024,17 @@ async fn hands(pool: &PgPool) -> Hands {
     }
 }
 
+pub(crate) async fn stack_to_split(pool: &PgPool) -> String {
+    seed(
+        pool,
+        "original",
+        &[page(1, "First"), page(2, "Second"), page(3, "Third")],
+        &[],
+    )
+    .await;
+    hands(pool).await.api
+}
+
 #[tokio::test]
 async fn a_file_can_come_again_after_its_paper_was_deleted_split_or_joined() {
     let pool = database("comes_back").await;
@@ -1112,6 +1123,24 @@ async fn an_answer_that_comes_late_does_not_stop_an_undo() {
     answer().await;
     hands.arrange(json!({"action":"restore","paper":paper})).await;
     assert_eq!(deleted[0]["title"], "Late");
+}
+
+#[tokio::test]
+async fn a_split_queues_each_output_once_and_not_the_source() {
+    let pool = database("queued_split").await;
+    let hands = hands(&pool).await;
+    seed(&pool, "one", &[page(1, "First"), page(2, "Second")], &[]).await;
+    let split = json!({"action":"split","paper":hands.revision(&json!("1")).await,"starts":[2],"keep":1});
+    let parts = hands.arrange(split.clone()).await;
+    response(hands.client.post(format!("{}/arrange", hands.api)).json(&split), 409).await;
+    let jobs: Vec<String> = sqlx::query_scalar("SELECT key FROM jobs WHERE kind='arranged' ORDER BY key")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(jobs, ["2", "3"]);
+    for card in parts["papers"].as_array().unwrap() {
+        assert_ne!(card["title"], "Untitled");
+    }
 }
 
 #[tokio::test]
