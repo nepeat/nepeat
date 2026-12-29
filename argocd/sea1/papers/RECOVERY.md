@@ -97,7 +97,8 @@ Other modes, each creating a separate pod:
 ```
 
 Use UTC. Choose a database target after a completed base and before a later
-archived transaction. Check the stopping point in the PostgreSQL log. The
+archived transaction. With a target after the last change the pod fails with
+`recovery ended before configured recovery target was reached`: use `latest`. Check the stopping point in the PostgreSQL log. The
 optional second time is the file cutoff; by default it follows the database
 target. Only completed snapshots are selected. `db` omits the files step and
 `verify`; `files` leaves the checked snapshot in `/work/files` in the
