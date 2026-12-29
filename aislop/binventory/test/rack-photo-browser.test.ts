@@ -1,0 +1,76 @@
+import type { Page } from 'playwright-core';
+import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import { rackScene } from '../dev/rack-scene.js';
+import type { Thing } from '../src/shared/types.js';
+import { openChromium, serveBrowserApp } from './browser-app.js';
+
+let app: Awaited<ReturnType<typeof serveBrowserApp>>;
+let page: Page;
+const site = inject('site');
+beforeEach(async () => {
+  app = await serveBrowserApp(site);
+  page = await (await openChromium()).newPage({ baseURL: app.address, viewport: { width: 382, height: 580 }, hasTouch: true });
+});
+afterEach(async () => {
+  await page?.close();
+  await app?.close();
+});
+
+it('reads a photo, reviews a move, finds the lit bin from search and undoes everything', async () => {
+  const { running } = app;
+  const [rack, top, bottom] = await (await running.send('POST', '/api/shelves', { name: 'Workshop', tiers: 2 })).json() as [Thing, Thing, Thing];
+  const bins = [];
+  for (const [index, name] of ['Wire spools', 'Pulleys', 'Crimpers', 'Heat shrink', 'Bench leads', 'Fasteners'].entries()) {
+    bins.push(await running.add({ type: 'bin', name, parent: index < 2 ? top.id : bottom.id }));
+  }
+  const scene = rackScene(bins.slice(0, 5), [top, bottom]);
+  await page.goto(`/${rack.code}`);
+  await page.getByRole('button', { name: 'Take rack photo' }).tap();
+  await page.getByRole('button', { name: 'Camera', exact: true }).waitFor();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Upload photo' }).tap()]);
+  await chooser.setFiles({ name: 'rack.jpg', mimeType: 'image/jpeg', buffer: scene.buffer });
+  const dialog = page.locator('.rack-photo-dialog');
+  await expect.poll(() => dialog.innerText(), { timeout: 5000 }).toContain('5 found · 1 to move · 1 not seen');
+  expect(await dialog.innerText()).toContain('Fasteners');
+  expect((await running.thing(bins[2]!.id)).parent).toBe(bottom.id);
+  await dialog.getByRole('button', { name: 'Save & move 1' }).tap();
+  await expect.poll(() => page.locator('.rack-full .rack-placed .box').count()).toBe(5);
+  expect((await running.thing(bins[2]!.id)).parent).toBe(top.id);
+  await page.goto('/?q=crimpers');
+  await page.getByRole('link', { name: /Crimpers/ }).first().tap();
+  await page.getByRole('button', { name: /Show on rack/ }).tap();
+  const selected = dialog.locator('polygon.lit');
+  await selected.waitFor();
+  expect(await selected.getAttribute('aria-label')).toContain('Crimpers');
+  await dialog.getByRole('button', { name: /Wire spools/ }).tap();
+  await dialog.getByRole('link', { name: /Open Wire spools/ }).tap();
+  await page.getByRole('heading', { name: 'Wire spools' }).waitFor();
+  await page.goto(`/${rack.code}`);
+  await page.getByRole('button', { name: 'Undo last photo' }).tap();
+  await page.getByRole('button', { name: 'Undo', exact: true }).tap();
+  await expect.poll(() => page.locator('.rack-roll').count()).toBe(0);
+  expect((await running.thing(bins[2]!.id)).parent).toBe(bottom.id);
+});
+
+it('asks for the level without a place label and moves a whole bin only on confirmation', async () => {
+  const { running } = app;
+  const make = async (name: string) => (await (await running.send('POST', '/api/shelves', { name, tiers: 1 })).json()) as [Thing, Thing];
+  const [, old] = await make('Outbuilding');
+  const [rack, level] = await make('Studio');
+  const box = await running.add({ type: 'bin', name: 'Lens box', parent: old.id });
+  const lens = await running.add({ type: 'asset', name: 'Macro', parent: box.id });
+  const scene = rackScene([box], [level], false);
+  await page.goto(`/${rack.code}`);
+  await page.locator('.rack-tools input[type=file]').first().setInputFiles({ name: 'one.jpg', mimeType: 'image/jpeg', buffer: scene.buffer });
+  const dialog = page.locator('.rack-photo-dialog');
+  const choice = dialog.getByLabel('Which level is this?');
+  expect(await choice.inputValue()).toBe('');
+  expect(await choice.locator('option').nth(1).innerText()).toContain('Studio');
+  await choice.selectOption(level.id);
+  await dialog.getByText(/→ Studio, Level 1/).waitFor();
+  expect(await dialog.innerText()).toContain('Outbuilding');
+  expect((await running.thing(box.id)).parent).toBe(old.id);
+  await dialog.getByRole('button', { name: 'Save & move 1' }).tap();
+  await page.locator('.rack-roll').waitFor();
+  expect((await running.thing(lens.id)).path.map(({ id }) => id)).toEqual([rack.id, level.id, box.id]);
+});

@@ -100,9 +100,17 @@
   justify-content: start;
 }
 
-.photo-row small {
-  grid-column: 1 / -1;
-  color: var(--warn);
+.photo-row > p {
+  margin: 0;
+}
+
+.photo-row > p + p {
+  margin-top: 0.5rem;
+}
+
+.rack-review summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
 }
 
 .photo-footer {

@@ -7,6 +7,7 @@ import type { OrderDraft } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
 import { setInsets, type Size } from '@aislop/frontend/shots/contact';
 import { drawnLabel } from './drawn-label.js';
+import { rackScene } from './rack-scene.js';
 
 interface Tools {
   call: (method: string, path: string, body?: unknown) => Promise<unknown>;
@@ -50,7 +51,18 @@ export async function data({ call, find }: Tools) {
     ],
   });
   const bin = (id: string) => codeOf({ id, type: 'bin' });
+  const [rack, ...levels] = await call('POST', '/api/shelves', { name: 'Workshop rack', parent: garage, tiers: 2 }) as Thing[];
+  const bins = [];
+  for (const [i, name] of ['Wire spools', 'Pulleys', 'Crimpers', 'Heat shrink', 'Bench leads', 'Fasteners'].entries()) {
+    bins.push(await add({ type: 'bin', name, parent: levels[Math.floor(i / 3)]!.id }));
+  }
+  const scene = rackScene(bins, levels);
+  const form = new FormData();
+  form.set('photo', new Blob([new Uint8Array(scene.buffer)], { type: 'image/jpeg' }));
+  form.set('input', JSON.stringify(scene.input));
+  await call('POST', `/api/things/${rack!.id}/rack-photo`, form);
   return {
+    rack: rack!.code, review: rackScene([bins[0]!, bins[3]!, bins[2]!, bins[1]!, bins[4]!], levels).buffer,
     bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
     drawer: drawer.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
     pantry: bin(pantry), food: food.code, date: date(60),
@@ -227,6 +239,26 @@ export const tours: Record<string, Step[]> = {
   ],
   case: [{ name: 'compartments', path: (d) => `/${d.case}`, do: (p) => p.getByRole('button', { name: /^A1: .*Glass/ }).waitFor() }],
   shelf: [{ name: 'levels', path: ({ shelf }) => `/${shelf}`, do: (p) => p.getByRole('list', { name: 'Tower from the front' }).waitFor() }],
+  rack: [
+    { name: 'drawing', path: ({ rack }) => `/${rack}`, do: async (p) => {
+      await p.locator('.rack-full .box').first().scrollIntoViewIfNeeded();
+      await p.locator('.rack-full').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    } },
+    { name: 'review', path: ({ rack }) => `/${rack}`, do: async (p, { review }) => {
+      await p.locator('.rack-full .box').first().waitFor();
+      const input = p.locator('.rack-tools input[type=file]').first();
+      if (!await input.count()) return;
+      await input.setInputFiles({ name: 'workshop.jpg', mimeType: 'image/jpeg', buffer: review });
+      await p.locator('.rack-review .primary').waitFor();
+    } },
+    { name: 'found', path: '/?q=crimpers', do: async (p) => {
+      await p.getByRole('link', { name: /Crimpers/ }).first().click();
+      await p.getByRole('heading', { name: 'Crimpers' }).first().waitFor();
+      if (!await p.locator('.photo-target').count()) return;
+      await p.locator('.photo-target').click();
+      await p.locator('.rack-review polygon.lit').waitFor();
+    } },
+  ],
   types: [
     { name: 'vendor', path: '/types?vendor=Example', do: (p) => p.getByRole('link', { name: /Network card/ }).waitFor() },
     {

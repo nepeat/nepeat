@@ -62,8 +62,9 @@ Both sides use the current server. A list's data({ call, find }) can supply path
     const app = await startLocal({ env: { DATA_DIR: files }, files, site, splash, signedIn: true, thinking: 0 });
     try {
       const call = async (method: string, path: string, body?: unknown) => {
-        const headers = { 'x-requested-with': 'XMLHttpRequest', 'content-type': 'application/json' };
-        const response = await fetch(app.url + path, { method, headers, body: JSON.stringify(body) });
+        const headers = { 'x-requested-with': 'XMLHttpRequest', ...(body instanceof FormData
+          ? { 'idempotency-key': crypto.randomUUID() } : { 'content-type': 'application/json' }) };
+        const response = await fetch(app.url + path, { method, headers, body: body instanceof FormData ? body : JSON.stringify(body) });
         if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
         return response.json().catch(() => null) as Promise<unknown>;
       };
