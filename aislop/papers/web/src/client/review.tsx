@@ -13,12 +13,13 @@ interface Row {
   skipped: boolean;
 }
 
-function review({ papers, queue }: Catalog) {
+function review({ papers, queue }: Catalog, current?: Row) {
   const cards = new Map(papers.map(card => [card.id, card]));
   const rows: Row[] = [];
   const byId = new Map<string, Row>();
   function add(card: Card, key: Key, skipped: boolean) {
-    const row = { id: card.id, card, key, skipped };
+    const asked = current?.id === card.id && card.unsure.includes(current.key) ? current.key : key;
+    const row = { id: card.id, card, key: asked, skipped };
     rows.push(row);
     byId.set(card.id, row);
   }
@@ -45,12 +46,12 @@ function following(previous: Review, row: Row, current: Review) {
 }
 
 export function useReview(catalog: Catalog, reviewing: boolean, version: number, needed: number) {
-  const list = useMemo(() => review(catalog), [catalog]);
   const [selection, select] = useState<{ id?: string; at: number }>();
   const [open, show] = useState(false);
   const columns = useMedia('(min-width: 40rem) and (min-height: 31rem), (min-width: 56rem)');
-  const cursor = useRef<{ list: Review; row?: Row; selection?: typeof selection; needed: number }>({ list, needed });
-  const before = cursor.current;
+  const cursor = useRef<{ list: Review; row?: Row; selection?: typeof selection; needed: number } | undefined>(undefined);
+  const list = useMemo(() => review(catalog, cursor.current?.row), [catalog]);
+  const before = cursor.current ?? { list, needed };
   const old = before.row;
   const pick = (id?: string, at = version) => {
     show(false);
@@ -69,7 +70,7 @@ export function useReview(catalog: Catalog, reviewing: boolean, version: number,
     }
     cursor.current = { list: row && row === old ? before.list : list, row, selection, needed };
   }
-  const question = cursor.current.row;
+  const question = cursor.current?.row;
   const next = question?.skipped ? () => pick(following(list, question, list)?.id) : undefined;
   const menu = !columns && !!list.rows.length && <button class="review-menu" aria-label="Unsure papers" aria-haspopup="dialog"
     onClick={() => show(true)}><Icon name="menu" /></button>;

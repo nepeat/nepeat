@@ -78,6 +78,26 @@ test('one paper with two questions counts once and moves on to the following pap
   await question(page).filter({ hasText: 'Dental' }).waitFor();
 });
 
+test('a new question before the current one does not replace it', async () => {
+  const home = await open({ width: 669, height: 867 });
+  const { page } = home;
+  await home.visit('Unsure');
+  await question(page).waitFor();
+  home.between = async (_, path, next) => {
+    if (path !== '/catalog') return;
+    const catalog: Catalog = await (await next()).json();
+    catalog.queue.unshift({ id: 'vet', key: 'date' });
+    const card = catalog.papers.find(p => p.id === 'vet')!;
+    card.unsure.unshift('date');
+    card.title = 'Updated title';
+    return Response.json(catalog);
+  };
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.locator('.review-list').getByText('Updated title').waitFor();
+  expect(await page.locator('.review-list [aria-current]').innerText()).toContain('Sender');
+  expect(await page.locator('.value-asked').innerText()).toContain('Sender');
+});
+
 test('scrolling 5,000 papers keeps only nearby rows mounted and reveals the selection after a turn', async () => {
   const papers: Card[] = Array.from({ length: 5000 }, (_, i) => ({
     id: `bill${i}`, title: `Water bill ${i}`, kind: 'Bill', date: new Date(Date.UTC(2026, 11, 28 - i)).toISOString().slice(0, 10),
