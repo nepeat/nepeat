@@ -108,7 +108,8 @@ function Desk({ catalog, version, refresh, failed }: {
   const [scanStarts, setScanStarts] = useState<number[]>([]);
   const [drag, setDrag] = useState(false);
   const [jobs, setJobs] = useState<Upload[]>([]);
-  const [arrived, setArrived] = useState<Card>();
+  const [arrival, setArrived] = useState<Card>();
+  const arrived = arrival && (catalog.papers.find(p => p.id === arrival.id) ?? arrival);
   const [sending, setSending] = useState(false);
   const [query, setQuery] = useState('');
   const [settled, settle] = useState('');
@@ -138,6 +139,15 @@ function Desk({ catalog, version, refresh, failed }: {
   const done = useRef(0);
   if (!busy) done.current = needed;
   const stale = failed ?? (detail?.data && detail.error);
+
+  useEffect(() => {
+    if (!batch?.ids.length) return;
+    const timers = [2000, 6000, 20_000, 75_000].map(delay => setTimeout(() => {
+      if (document.visibilityState !== 'visible' || document.querySelector('.writing, .choices, .fix, dialog[open]')) return;
+      if (!search.current?.value) refresh();
+    }, delay));
+    return () => timers.forEach(clearTimeout);
+  }, [batch]);
 
   useEffect(() => {
     const timer = setTimeout(() => settle(query.trim()), 400);
