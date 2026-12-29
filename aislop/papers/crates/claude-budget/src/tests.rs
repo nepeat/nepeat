@@ -249,3 +249,57 @@ async fn concurrent_workers_cannot_spend_more_than_the_monthly_limit() {
         .await
         .unwrap();
 }
+
+async fn later(seconds: u64) {
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(seconds)).await;
+    tokio::time::resume();
+}
+
+#[tokio::test]
+async fn no_answer_costs_nothing_when_it_was_turned_away_and_is_no_useless_answer() {
+    let app = Router::new().route(
+        "/v1/messages",
+        post(|Json(body): Json<Value>| async move {
+            let user = body["messages"][0]["content"].as_str().unwrap();
+            match user.parse() {
+                Ok(status) => (StatusCode::from_u16(status).unwrap(), "private text".to_owned()),
+                Err(_) => (StatusCode::OK, answer(user, "{}").to_string()),
+            }
+        }),
+    );
+    let pool = database("pg_temp", 1).await;
+    let client = Client::for_test(pool.clone(), &serve(app).await).await.unwrap();
+    for reason in ["refusal", "max_tokens"] {
+        assert!(client.ask("task", reason, 20).await.unwrap_err().is::<Unusable>());
+        assert!(!client.is_away());
+    }
+    let paid = spent(&pool).await;
+    // A minute, two, four, and at most an hour.
+    for (status, pause) in [
+        (529, 60),
+        (402, 120),
+        (409, 240),
+        (429, 480),
+        (529, 960),
+        (529, 1920),
+        (529, 3600),
+        (529, 3600),
+    ] {
+        assert!(!client.is_away());
+        assert!(
+            !client
+                .ask("task", &status.to_string(), 20)
+                .await
+                .unwrap_err()
+                .is::<Unusable>()
+        );
+        later(pause - 5).await;
+        assert!(client.is_away(), "{status}");
+        later(10).await;
+    }
+    assert_eq!(spent(&pool).await, paid);
+    client.ask("task", "529", 20).await.unwrap_err();
+    client.ask("task", "end_turn", 20).await.unwrap();
+    assert!(!client.is_away());
+}
