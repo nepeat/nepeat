@@ -92,6 +92,14 @@ pub struct Tagged {
     pub bill: Option<Bill>,
 }
 
+impl Tagged {
+    pub fn is_postcard(&self) -> bool {
+        self.guesses
+            .iter()
+            .any(|g| g.field == Field::Kind && g.value.as_deref() == Some("Postcard"))
+    }
+}
+
 /// The lines of a bill or a receipt. Amounts count the currency's smallest unit: 2840 is USD 28.40, and 570 is JPY 570.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Bill {
@@ -184,6 +192,10 @@ pub enum Field {
     Title,
     Kind,
     Sender,
+    Recipient,
+    Message,
+    Tracking,
+    Event,
     Date,
     Amount,
     Due,
@@ -195,10 +207,18 @@ pub enum Field {
 }
 
 impl Field {
-    pub const ALL: [Field; 11] = [
+    pub fn postal(self) -> bool {
+        matches!(self, Field::Recipient | Field::Message | Field::Tracking | Field::Event)
+    }
+
+    pub const ALL: [Field; 15] = [
         Field::Title,
         Field::Kind,
         Field::Sender,
+        Field::Recipient,
+        Field::Message,
+        Field::Tracking,
+        Field::Event,
         Field::Date,
         Field::Amount,
         Field::Due,
@@ -214,6 +234,10 @@ impl Field {
             Field::Title => "title",
             Field::Kind => "kind",
             Field::Sender => "sender",
+            Field::Recipient => "recipient",
+            Field::Message => "message",
+            Field::Tracking => "tracking",
+            Field::Event => "event",
             Field::Date => "date",
             Field::Amount => "amount",
             Field::Due => "due",
@@ -304,7 +328,7 @@ pub fn parse_money(value: &str) -> Option<(&str, i64)> {
     Some((currency, sign * minor))
 }
 
-pub const KINDS: [&str; 12] = [
+pub const KINDS: [&str; 13] = [
     "Bill",
     "Receipt",
     "Statement",
@@ -315,6 +339,7 @@ pub const KINDS: [&str; 12] = [
     "Certificate",
     "Report",
     "Note",
+    "Postcard",
     "Manual",
     "Datasheet",
 ];

@@ -18,6 +18,7 @@ oar-ocr = { version = "=0.12.0", default-features = false, features = ["simd"] }
 # load-dynamic: libonnxruntime.so is opened at run time (ORT_DYLIB_PATH), as in emmanet-rt.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic"] }
 pdfium-render = { version = "0.9.8", default-features = false, features = ["image_025", "pdfium_latest", "thread_safe"] }
+rxing = { version = "0.9.4", default-features = false, features = ["datamatrix", "multi_barcode_readers", "encoding_rs"] }
 serde.workspace = true
 serde_json.workspace = true
 

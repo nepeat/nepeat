@@ -146,6 +146,38 @@ async fn count(pool: &PgPool, table: &'static str) -> i64 {
 }
 
 #[tokio::test]
+async fn an_assistant_finds_postcards_and_reads_the_full_message() {
+    let papers = Papers::new("mcp_postcard").await;
+    let input = crate::wire::ToTag {
+        pages: vec![page(
+            1,
+            "Chaos Post\n40C3\n88MOONBEAM0000TEST99\nTo: Mira DECT 1234\nFrom: Robin\nMessage: Hi\nSee you there!",
+        )],
+        total: 1,
+        arrived: "2026-12-29".parse().unwrap(),
+        home_currency: "USD".into(),
+        again: false,
+    };
+    let guesses = crate::tagger::answer(&input).guesses;
+    seed(&papers.pool, "card", &[page(1, "Photo")], &guesses).await;
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let access = visitor.connect(&session).await.1.access;
+    let call = |tool, arguments| visitor.call(&access, tool, arguments);
+    let listed = call("list", json!({"kind":"Postcard"})).await.unwrap();
+    assert_eq!(listed["papers"][0]["recipient"], "Mira DECT 1234");
+    assert_eq!(listed["papers"][0]["sender"], "Robin");
+    let read = call("read_paper", json!({"paper":"1"})).await.unwrap();
+    assert_eq!(read["message"], "Hi\nSee you there!");
+    assert_eq!(read["tracking"], "88MOONBEAM0000TEST99");
+    assert_eq!(read["event"], "40C3");
+    for query in ["postcards", "88MOONBEAM0000TEST99", "Mira", "40C3"] {
+        let hits = call("search", json!({"query":query})).await.unwrap();
+        assert_eq!(hits["papers"][0]["id"], "1", "{query}: {hits}");
+    }
+}
+
+#[tokio::test]
 async fn an_assistant_finds_and_reads_the_papers_of_this_home() {
     let papers = Papers::new("mcp_read").await;
     let bill = "Dental cleaning\nTotal 286.40";

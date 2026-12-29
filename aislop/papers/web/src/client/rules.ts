@@ -30,7 +30,7 @@ export type Timeline = ReturnType<typeof timeline>;
 export function shelves(papers: Card[]) {
   const makers = new Map<string, number>();
   const groups = new Map<string, { name: string; thing?: Card['thing']; papers: Card[] }>();
-  const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes' };
+  const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards' };
   const undated = papers.filter(p => !p.date);
   for (const doc of undated) {
     const maker = doc.maker || doc.sender;

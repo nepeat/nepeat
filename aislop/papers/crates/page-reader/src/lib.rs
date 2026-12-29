@@ -2,6 +2,7 @@
 //!
 //! A PDF page that has a good text layer is not read from its picture: its own text is exact and costs nothing.
 
+mod matrix;
 mod picture;
 mod text;
 
@@ -125,7 +126,13 @@ impl Reader {
         for n in *numbers.start()..=last {
             let page = page(&pdf, n)?;
             let page = if text::has_good_text(&page, pages)? {
-                text::read(n, &page)?
+                let mut read = text::read(n, &page)?;
+                if matrix::is_label(&read.lines)
+                    && let Ok(picture) = render(&page, picture::DOTS_PER_POINT, picture::LONGEST_SIDE)
+                {
+                    matrix::append(&mut read.lines, &picture);
+                }
+                read
             } else {
                 let size = (page.width().value, page.height().value);
                 let picture = render(&page, picture::DOTS_PER_POINT, picture::LONGEST_SIDE)?;

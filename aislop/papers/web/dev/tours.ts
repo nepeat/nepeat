@@ -1,4 +1,6 @@
 import type { Page } from 'playwright-core';
+import { readFileSync } from 'node:fs';
+import { loadImage, createCanvas } from '@napi-rs/canvas';
 import type { Step } from '../../../binventory/dev/contact.js';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -17,6 +19,30 @@ async function search(page: Page, text: string) {
   const field = page.getByRole('searchbox');
   await field.fill(text);
   await field.press('Enter');
+}
+
+async function postcard(page: Page) {
+  const front = createCanvas(960, 600);
+  const picture = await loadImage(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600">
+    <rect width="960" height="600" fill="#1c2452"/><circle cx="708" cy="221" r="159" fill="#ffca87"/>
+    <path d="M0 370L160 220 310 403 407 312 570 450 778 280 960 426V600H0Z" fill="#ed7359"/>
+    <path d="M0 410Q390 300 960 538V600H0Z" fill="#b94766"/>
+    <path d="M0 588Q580 500 960 384V600H0Z" fill="#43346d"/>
+    <path d="M60 56l7 26 25 8-25 7-7 26-7-26-25-7 25-8zM460 175l6 18 18 5-18 6-6 18-5-18-18-6 18-5z" fill="white"/>
+  </svg>`));
+  const ctx = front.getContext('2d');
+  ctx.drawImage(picture, 0, 0);
+  ctx.fillStyle = '#fff6ed';
+  ctx.font = 'bold 58px sans-serif';
+  ctx.fillText('MOONBEAM', 114, 112);
+  await button(page, page.viewportSize()!.width >= 1104 ? 'Add' : 'Scan').click();
+  await page.locator('input[multiple]').setInputFiles([
+    { name: 'chaos-post.png', mimeType: 'image/png', buffer: readFileSync(new URL('./mock/chaos-post.png', import.meta.url)) },
+    { name: 'moonbeam.png', mimeType: 'image/png', buffer: front.toBuffer('image/png') },
+  ]);
+  await page.locator('dialog .main').click();
+  await page.locator('.paper .leaves img').nth(1).waitFor();
+  await page.locator('.facts').evaluate(node => node.scrollIntoView({ block: 'center' }));
 }
 
 async function manual(page: Page) {
@@ -149,6 +175,7 @@ export const tours: Record<string, Step[]> = {
       await page.locator('.paper .spot').first().waitFor();
     }),
   ],
+  postcard: [step('label', postcard)],
   receipt: [
     step('groceries', receipt),
     step('amount', async page => {
@@ -178,6 +205,7 @@ export const areas = {
   connect: { tours: ['connections'], files: /\/connections\b/ },
   organize: { tours: ['arrange'], files: /\/arrange\b/ },
   review: { tours: ['unsure', 'receipt'], files: /\/(decisions|bill|amount)\b/ },
+  postal: { tours: ['postcard'], files: /chaos-post|\/(paper|decisions)\b/ },
   papers: { tours: ['reader', 'receipt'], files: /\/(paper|pages|artwork)\b/ },
 };
 

@@ -31,6 +31,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 
 **What the client relies on.** A 4xx means that nothing was changed. After a 5xx, a broken connection or 20 seconds without an answer (uploads have no limit) it takes the outcome as unknown, loads again and shows what the server has. So an upload can arrive twice: the same files in the same order must return the same papers, assembled photos included. A new `revision` only follows a new value or decision, not reading progress. Search returns the best hits, not thousands. The catalog is loaded after each decision, so compress it.
 
+**Postcards.** Optional reading and correction keys: `recipient` (including a DECT number), `message` (multiline text), `event`, `tracking`. `sender` is FROM. Only detail includes the full message. An unsent postcard can have none of these.
+
 **Money.** ISO code immediately followed by signed decimal in major units (`USD28.40`, `EUR-2.00`, `JPY570`). `amount` is the total; lines are extended amounts in that currency, adjustments included once, no subtotal. An inferred amount is a guess marked unsure. Empty lines mean total only. Optional estimate is USD at USD/unit on `day`, last available rate on or before the paper date (store it), or today for a bill still due. No invented fallback rate.
 
 ## Arranging papers

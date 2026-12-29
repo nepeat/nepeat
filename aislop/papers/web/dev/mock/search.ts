@@ -11,7 +11,7 @@ const synonyms = new Map(Object.entries({
   washer: ['washer', 'washing machine'], electricity: ['power', 'electricity'], teeth: ['teeth', 'dental', 'dentist'],
   coffee: ['espresso', 'coffee'], heating: ['heating', 'boiler'], clean: ['clean', 'cleaning'], descale: ['descale', 'descaling'],
 }));
-const kinds = ['Letter', 'Bill', 'Receipt', 'Contract', 'Statement', 'Certificate', 'Warranty', 'Note', 'Manual', 'Datasheet', 'Recipe'];
+const kinds = ['Letter', 'Bill', 'Receipt', 'Contract', 'Statement', 'Certificate', 'Warranty', 'Note', 'Manual', 'Datasheet', 'Recipe', 'Postcard'];
 const months = 'January February March April May June July August September October November December'.split(' ');
 const seasons = new Map([['spring', 3], ['summer', 6], ['fall', 9], ['autumn', 9]]);
 
@@ -54,7 +54,7 @@ export function search(query: string, entries: Entry[]): Results {
   for (const { paper, pages } of ranked) {
     const { id, title, sender, maker, model, summary, date, amount, thing, lines } = paper;
     const sources = [...new Set(pages.map(p => p.source))];
-    const about = [title, sender, maker, model, paper.kind, thing?.name, thing?.model, thing?.tag,
+    const about = [title, sender, paper.recipient, paper.tracking, paper.event, paper.message, maker, model, paper.kind, thing?.name, thing?.model, thing?.tag,
       ...sources.map(s => s.title)].join(' ');
     const inside = pages.flatMap(({ source: { sample }, n }, index) => {
       const match = sample?.inside?.find(p => p.page === n);

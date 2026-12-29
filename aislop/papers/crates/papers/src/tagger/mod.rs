@@ -22,7 +22,7 @@ pub(crate) use rules::tag;
 pub fn about() -> About {
     About {
         name: "rules".into(),
-        version: "5".into(),
+        version: "6".into(),
     }
 }
 
@@ -52,10 +52,14 @@ pub fn seen(paper: &ToTag, answer: &Tagged) -> u32 {
 async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<ToTag>) -> Json<Tagged> {
     paper.pages.truncate(crate::records::TAGGED_PAGES as usize);
     let mut rules = answer(&paper);
+    if rules::postcard::is_chaos(&paper) {
+        return Json(rules);
+    }
     if let Some(client) = client {
         rules.retry = true;
         if !client.is_away() {
             match haiku::tag(&client, &paper, &rules).await {
+                Ok(tagged) if rules.is_postcard() && !tagged.is_postcard() => rules.retry = false,
                 Ok(tagged) => return Json(tagged),
                 Err(error) => {
                     // None of these errors quotes the paper, the answer or a token.

@@ -342,6 +342,8 @@ pub(crate) fn check(field: Field, value: &str) -> Result<(), &'static str> {
         Field::Amount => parse_money(value).is_some(),
         Field::Kind => KINDS.contains(&value),
         Field::Summary | Field::Words => value.len() <= 2000,
+        Field::Message => value.len() <= 32000,
+        Field::Recipient => value.len() <= 1000,
         _ => value.chars().count() <= 127,
     };
     fine.then_some(()).ok_or("the value has not the form this field needs")

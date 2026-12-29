@@ -239,6 +239,23 @@ Failed searches do not make tagging pause.
 The tagger has no sign-in of its own: whoever reaches its port can spend the budget. Let only the API and the records
 service reach it.
 
+## Postcards and tracking slips
+
+`Postcard` does not need a date, stamp, sender or recipient. On a handwritten or blank card with no readable clue,
+set Kind to Postcard and fill in any missing sender, recipient and message by hand. The message is a transcription;
+it keeps its line breaks. Search also finds the recipient, event and tracking number. They are returned with a paper
+over MCP. The full message is in `read_paper`, not the list.
+
+Chaos Post labels are handled locally, including when a model is configured. The reader looks for a Data Matrix
+on a branded page and keeps the printed text too. It accepts an 18–24 character alphanumeric tracking number,
+bare or in a tracking URL. It never follows the URL. If the print disagrees, the decoded number wins with a question
+mark. Print alone is also for review. No delivery status or event is inferred from a number.
+
+The tagger follows the direction of the text to separate TO and FROM columns, even on a sideways photo. It also
+recognizes stacked labels, German An/Von, a ruled separator or a gap above the message, and explicitly named
+receipts. Stamps, handwriting and unclear boundaries can still need correction. Try `papers read` on
+`crates/page-reader/tests/chaos-post.pdf` or `web/dev/mock/chaos-post.png` with the settings under Test.
+
 ## After an improvement
 
 Raise the changed version in `reader.rs`, `tagger/mod.rs` or `tagger/haiku.rs`, and then:

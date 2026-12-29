@@ -12,18 +12,21 @@ import type { Open, ShowLink } from './ui.js';
 
 function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const [active, setActive] = useState<Field>();
-  const fields: Field[] = ['sender', 'date', 'kind', 'maker', 'model', 'due', 'ends', 'amount'];
+  const fields: Field[] = ['sender', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends', 'amount'];
   return <>
     <dl class="facts">{fields.map(field => {
       const value = doc.fields[field];
-      if ((!value?.value && !value?.unsure) || (field === 'amount' && doc.lines?.length)) return null;
+      const writable = doc.kind === 'Postcard' && ['sender', 'recipient', 'message'].includes(field);
+      if ((!value?.value && !value?.unsure && !writable && field !== 'kind') || (field === 'amount' && doc.lines?.length)) return null;
       return <div key={field} class={active === field ? 'open' : ''}>
         <dt>{label(field)}</dt>
         <dd><button class="value" aria-expanded={active === field} onClick={() => setActive(active === field ? undefined : field)}>
-          {value.state === 'missing' ? 'Unknown' : shown(field, value.value)}
-          {value.unsure && <b class="unsure">?</b>}<Icon name="edit" />
+          <span>{value?.value ? shown(field, value.value) : value?.unsure ? 'Unknown' : field === 'kind' ? doc.kind : 'Add'}</span>
+          {value?.unsure && <b class="unsure">?</b>}<Icon name="edit" />
         </button></dd>
-        {active === field && <dd class="choices"><Correction edit={editor(doc, field, decisions)} /></dd>}
+        {active === field && <dd class="choices">{value?.value || value?.unsure
+          ? <Correction edit={editor(doc, field, decisions)} />
+          : <Answers edit={editor(doc, field, decisions)} write />}</dd>}
       </div>;
     })}</dl>
     {!doc.date && !doc.fields.date?.unsure && (active === 'date' ?

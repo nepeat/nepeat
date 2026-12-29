@@ -44,7 +44,7 @@ impl Tagger {
         }
         let exact: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM visible_papers p JOIN effective_fields f ON f.filing_id=p.id
-             WHERE p.home=$1 AND CASE WHEN f.field IN ('sender','maker','model')
+             WHERE p.home=$1 AND CASE WHEN f.field IN ('sender','maker','model','tracking','recipient','event')
              THEN strpos(' ' || lower(f.value COLLATE pg_c_utf8) || ' ', ' ' || lower($2::text COLLATE pg_c_utf8) || ' ') > 0
              ELSE f.field='title' AND lower(f.value COLLATE pg_c_utf8) = lower($2::text COLLATE pg_c_utf8) END)",
         )
@@ -254,6 +254,7 @@ fn related(word: &str) -> &'static [&'static str] {
         "bill" => &["invoice", "balance", "due"],
         "paid" | "pay" => &["payment", "purchase", "receipt"],
         "receipt" => &["purchase", "sales", "invoice"],
+        "postcard" | "postcards" => &["postcard", "postkarte", "hagaki"],
         "warranty" => &["guarantee", "coverage"],
         "manual" => &["guide", "instructions", "handbook"],
         "home" => &["residential", "property", "house"],
@@ -386,7 +387,7 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
         let weight = match field.as_deref() {
             Some("summary" | "text") => 1.25,
             Some("kind") => 1.55,
-            Some("title" | "sender" | "model" | "maker") => 2.2,
+            Some("title" | "sender" | "recipient" | "tracking" | "event" | "model" | "maker") => 2.2,
             Some(_) => 1.5,
             None => 1.,
         } * if n < words.len() { 1.0 } else { 0.62 };

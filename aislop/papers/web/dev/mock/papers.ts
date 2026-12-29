@@ -35,7 +35,7 @@ export function card({ fields, lines, chapters, revision, sources, description, 
   return rest;
 }
 
-const fields: Field[] = ['title', 'sender', 'kind', 'summary', 'maker', 'model', 'date', 'due', 'ends', 'amount'];
+const fields: Field[] = ['title', 'sender', 'recipient', 'tracking', 'event', 'message', 'kind', 'summary', 'maker', 'model', 'date', 'due', 'ends', 'amount'];
 const rates = [
   { code: 'EUR', day: today, rate: 1.091 },
   { code: 'EUR', day: '2026-10-17', rate: 1.084 },
@@ -70,6 +70,12 @@ function detail(base: Card): Paper {
 }
 
 export function uploadPaper(id: string, title: string, pages: number) {
+  if (title === 'chaos-post') return detail({
+    id, title: 'Chaos Post postcard', pages, ready: 1, kind: 'Postcard', date: null, plain: false, unsure: [],
+    sender: 'Robin Assembly Moonbeam', recipient: 'Mira Test DECT 1234', tracking: '88MOONBEAM0000TEST99',
+    message: 'Meet me by the moon rover at sunset.\nI will bring the spare stars.',
+    summary: 'Postcard from Robin Assembly Moonbeam to Mira Test DECT 1234.',
+  });
   return detail({ id, title, pages, ready: 1, kind: 'Document', date: today, plain: false, unsure: ['date'] });
 }
 

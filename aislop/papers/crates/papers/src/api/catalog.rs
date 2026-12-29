@@ -56,7 +56,9 @@ impl Row {
             if ask {
                 unsure.push(key.to_owned());
             }
-            if let Some(value) = &f.value {
+            if let Some(value) = &f.value
+                && (detail || f.field != Field::Message)
+            {
                 card[key] = json!(value);
             }
             if detail {

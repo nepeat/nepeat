@@ -71,6 +71,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .facts dd:has(> .value) { padding: 0; }
 .value { justify-content: flex-start; width: 100%; min-height: 2.75rem; padding: 0.3rem 0; border-radius: 0; background: none; font: inherit; text-align: left; }
 .value .icon { width: 1rem; height: 1rem; margin-left: auto; color: var(--quiet); }
+.value span, .value-asked b { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .sheet { position: relative; display: block; width: 100%; aspect-ratio: 850 / 1100; border-radius: 0.2rem; background: var(--paper); color: var(--paper-ink); box-shadow: 0 0 0 1px rgb(20 24 26 / 0.12), 0 0.15rem 0.5rem rgb(20 24 26 / 0.16); overflow: hidden; }
 .sheet svg { display: block; width: 100%; height: 100%; }
@@ -206,6 +207,8 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .answers .outlined { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
 .answers.writing { flex-wrap: nowrap; }
 .answers.writing input { min-width: 0; }
+.answers.writing:has(textarea) { flex-direction: column; }
+.answers.writing textarea { width: 100%; padding: 0.75rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; resize: vertical; }
 .answers.writing button { flex: none; white-space: nowrap; }
 .answers.writing .sign { width: 2.75rem; padding: 0; font-size: 1.4rem; }
 
