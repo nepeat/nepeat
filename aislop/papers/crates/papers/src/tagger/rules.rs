@@ -235,14 +235,24 @@ impl Paper {
                     let words: Vec<String> = words.filter(|w| !w.is_empty()).collect();
                     (1..=wanted.len()).any(|n| words.windows(n).any(|some| some.concat() == wanted))
                 };
-                let in_a_line = self.lines.iter().find(|line| has(&line.text)).map(|line| {
-                    let at = line.low.find(&lower);
-                    at.map_or_else(|| line.whole(), |at| line.place(at..at + value.len()))
-                });
+                // A sender has a line of its own or begins one. In the middle of a sentence it is only spoken of.
+                let fits = |line: &Line| {
+                    field != Field::Sender
+                        || line.text.chars().count() <= 60
+                        || letters(&line.text).starts_with(&wanted)
+                };
+                let in_a_line = self
+                    .lines
+                    .iter()
+                    .find(|line| fits(line) && has(&line.text))
+                    .map(|line| {
+                        let at = line.low.find(&lower);
+                        at.map_or_else(|| line.whole(), |at| line.place(at..at + value.len()))
+                    });
                 in_a_line.or_else(|| {
                     // A name can go on in the next cell or line.
-                    let mut two = self.lines.windows(2);
-                    two.find(|l| l[0].page == l[1].page && has(&format!("{} {}", l[0].text, l[1].text)))
+                    let mut two = self.lines.windows(2).filter(|l| l[0].page == l[1].page && fits(&l[0]));
+                    two.find(|l| !has(&l[1].text) && has(&format!("{} {}", l[0].text, l[1].text)))
                         .map(|l| l[0].whole())
                 })
             }
