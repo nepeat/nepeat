@@ -1,4 +1,4 @@
-use super::{GONE, Home, INVALID, Result, place, rates};
+use super::{GONE, Home, INVALID, Result, bills, place, rates};
 use crate::wire::{Field, Place, SURE};
 use axum::{
     Json,
@@ -20,6 +20,8 @@ struct Row {
     plain: bool,
     #[sqlx(json)]
     fields: Vec<Reading>,
+    #[sqlx(json)]
+    lines: Vec<bills::Line>,
 }
 
 #[derive(Deserialize)]
@@ -46,7 +48,7 @@ impl Row {
             let key = f.field.name();
             let ask = f.sure < SURE || f.state == "missing";
             if ask {
-                unsure.push(key);
+                unsure.push(key.to_owned());
             }
             if let Some(value) = &f.value {
                 card[key] = json!(value);
@@ -64,6 +66,7 @@ impl Row {
                 });
             }
         }
+        bills::add(&mut card, &self.lines, detail, &mut unsure);
         card["unsure"] = json!(unsure);
         if detail {
             card["revision"] = json!(self.revision);
@@ -78,13 +81,18 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
         "SELECT p.id, p.revision, p.skipped, p.total,
             p.ready,
             coalesce(r.plain, false) AS plain,
-            coalesce(f.fields, '[]') AS fields
+            coalesce(f.fields, '[]') AS fields, coalesce(b.lines,'[]') AS lines
          FROM visible_papers p JOIN readings r ON r.id = p.reading
          LEFT JOIN (
             SELECT filing_id, jsonb_agg(to_jsonb(f) ORDER BY field) AS fields
             FROM effective_fields f WHERE $1::bigint[] IS NULL OR filing_id = ANY($1)
             GROUP BY filing_id
          ) f ON f.filing_id = p.id
+         LEFT JOIN (
+            SELECT filing_id, jsonb_agg(to_jsonb(l) ORDER BY page,number,line_id) AS lines
+            FROM visible_bill_lines l WHERE home=$2 AND ($1 IS NULL OR filing_id=ANY($1))
+            GROUP BY filing_id
+         ) b ON b.filing_id=p.id
          WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1)) ORDER BY p.id DESC",
     )
     .bind(ids)
