@@ -298,6 +298,41 @@ async fn a_new_version_of_the_reader_starts_from_the_first_page() {
 }
 
 #[tokio::test]
+async fn an_unreadable_file_stops_alerting_only_when_every_home_deleted_it() {
+    let (records, _) = start().await;
+    let pool = records.store.pool();
+    put_in(&records, "broken:1").await;
+    sqlx::query("UPDATE jobs SET tries=5,given_up=true,error='cannot read'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let gauge = || async {
+        let response = metrics(State(records.clone())).await.unwrap().into_response();
+        let body = axum::body::to_bytes(response.into_body(), 1024).await.unwrap();
+        String::from_utf8(body.to_vec()).unwrap()
+    };
+    assert!(gauge().await.ends_with("papers_jobs_given_up 1\n"));
+    sqlx::query(
+        "INSERT INTO home_papers(home,paper_id,name,media_type,state) VALUES
+        ('a',1,'broken.pdf','application/pdf','deleted'), ('b',1,'other.pdf','application/pdf','active')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(gauge().await.ends_with("papers_jobs_given_up 1\n"));
+    sqlx::query("UPDATE home_papers SET state='deleted' WHERE home='b'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(gauge().await.ends_with("papers_jobs_given_up 0\n"));
+    sqlx::query("UPDATE home_papers SET state='active' WHERE home='a'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(gauge().await.ends_with("papers_jobs_given_up 1\n"));
+}
+
+#[tokio::test]
 async fn a_long_file_that_was_given_up_is_read_when_somebody_asks_again() {
     let (records, world) = start().await;
     let paper = put_in(&records, "minutes:20").await;

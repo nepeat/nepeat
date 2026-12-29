@@ -1036,6 +1036,56 @@ pub(crate) async fn stack_to_split(pool: &PgPool) -> String {
 }
 
 #[tokio::test]
+async fn an_unreadable_file_can_be_found_deleted_restored_and_sent_again() {
+    let pool = database("unreadable").await;
+    let screen = hands(&pool).await;
+    let send = || {
+        let file = Part::bytes(b"%PDF-1.5 truncated".as_slice()).file_name("broken.pdf");
+        let form = Form::new().part("file", file);
+        response(
+            screen.client.post(format!("{}/uploads", screen.api)).multipart(form),
+            202,
+        )
+    };
+    let upload = send().await;
+    assert!(screen.shown().await.is_empty());
+    sqlx::query("UPDATE jobs SET tries=2,error='reader refused the file'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = json!("1");
+    assert_eq!(screen.shown().await, [json!("1")]);
+    let failed = screen
+        .get(&format!("uploads/{}", upload["job"].as_str().unwrap()))
+        .await;
+    assert_eq!(failed["state"], "failed");
+    sqlx::query("UPDATE jobs SET tries=5,given_up=true")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let paper = screen.get("papers/1").await;
+    assert_eq!(paper["title"], "broken.pdf");
+    assert_eq!(paper["pages"], 0);
+    let delete = || async {
+        screen
+            .arrange(json!({"action":"delete","paper":screen.revision(&id).await}))
+            .await
+    };
+    let deleted = delete().await;
+    assert!(screen.shown().await.is_empty());
+    assert_eq!(screen.get("deleted").await[0]["title"], "broken.pdf");
+    screen.undo(&deleted, 204).await;
+    assert_eq!(screen.shown().await, [json!("1")]);
+    delete().await;
+    assert_eq!(send().await["state"], "waiting");
+    let state: String = sqlx::query_scalar("SELECT state FROM home_papers")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(state, "active");
+}
+
+#[tokio::test]
 async fn a_file_can_come_again_after_its_paper_was_deleted_split_or_joined() {
     let pool = database("comes_back").await;
     let hands = hands(&pool).await;

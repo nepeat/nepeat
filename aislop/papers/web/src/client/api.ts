@@ -34,13 +34,20 @@ function leave() {
 }
 
 let checking = false;
+let pendingPicture: string | undefined;
 /** A picture only says that it failed. This asks whether that was because the session has ended. */
 export async function checkPicture(src: string) {
-  if (checking || !src.startsWith(location.origin + base)) return;
+  if (left || !src.startsWith(location.origin + base)) return;
+  pendingPicture = src;
+  if (checking) return;
   checking = true;
-  const answer = await transport.request(src, { method: 'HEAD' }).catch(() => undefined);
+  while (pendingPicture && !left) {
+    const picture = pendingPicture;
+    pendingPicture = undefined;
+    const answer = await transport.request(picture, { method: 'HEAD', signal: AbortSignal.timeout(ANSWER_WITHIN) }).catch(() => undefined);
+    if (answer?.status === 401) leave();
+  }
   checking = false;
-  if (answer?.status === 401) leave();
 }
 
 /** The server has said no, so nothing was changed. After any other error a change may still have arrived. */

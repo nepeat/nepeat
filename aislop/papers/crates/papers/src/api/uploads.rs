@@ -193,7 +193,7 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
         }
         let card = find(file.id);
         papers.extend(card);
-        if card.is_some_and(|c| c["ready"] == c["pages"]) {
+        if card.is_some_and(|c| c["pages"] != 0 && c["ready"] == c["pages"]) {
             // It has no title before the tagger has answered. When that is off, the paper is there all the same.
             pending |= !file.tagged && file.fresh;
         } else if file.refused {

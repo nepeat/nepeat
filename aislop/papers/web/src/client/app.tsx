@@ -106,6 +106,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const select = (selected?: Selection) => go(before => ({ view: before.view, selected }));
   const [link, showLink] = useState<Link>();
   const [scan, setScan] = useState<File[]>();
+  const [scanError, setScanError] = useState<string>();
   const [scanStarts, setScanStarts] = useState<number[]>([]);
   const [drag, setDrag] = useState(false);
   const [jobs, setJobs] = useState<Upload[]>([]);
@@ -351,6 +352,7 @@ function Desk({ catalog, version, refresh, failed }: {
   };
   async function take(files: File[], starts: number[]) {
     setScan(undefined);
+    setScanError(undefined);
     setSending(true);
     setError(undefined);
     let job: Upload;
@@ -360,7 +362,7 @@ function Desk({ catalog, version, refresh, failed }: {
     } catch (err) {
       setScanStarts(starts);
       setScan(files);
-      setError(messageOf(err));
+      setScanError(messageOf(err));
       return;
     } finally {
       setSending(false);
@@ -473,10 +475,13 @@ function Desk({ catalog, version, refresh, failed }: {
       <ul class="rows">{catalog.papers.filter(p => p.thing?.tag === link.tag || p.original?.tag === link.tag).map(p =>
         <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" />{p.title}</button></li>)}</ul>
     </Dialog>}
-    {scan && <Scan initialStarts={scanStarts} files={scan} set={setScan} wide={wide} error={error} upload={take} close={() => {
+    {scan && <Scan initialStarts={scanStarts} files={scan} wide={wide} error={scanError} upload={take} set={files => {
+      setScan(files);
+      setScanError(undefined);
+    }} close={() => {
       setScan(undefined);
       setScanStarts([]);
-      setError(undefined);
+      setScanError(undefined);
     }} />}
     {drag && <div class="drop"><span><Icon name="drop" />Add</span></div>}
     <div class="corner" aria-live="polite">

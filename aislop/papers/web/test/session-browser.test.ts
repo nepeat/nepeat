@@ -87,6 +87,43 @@ test('a picture that fails because the session has ended is enough, and any othe
   await signedOut(home);
 });
 
+test('after reconnecting, a failed page can be seen without closing the paper', async () => {
+  const home = await prepare();
+  const { page } = home;
+  home.between = (_, path) => path.includes('/pages/') ? failure(503) : undefined;
+  await home.open('vet');
+  const first = page.locator('.paper .leaves button').first();
+  await first.getByText('Page unavailable').waitFor();
+  home.between = undefined;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await first.locator('img').waitFor();
+  await expect.poll(() => first.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+});
+
+test('an expired session is noticed while an earlier picture check is still waiting', async () => {
+  const home = await prepare();
+  const { page } = home;
+  let release!: (response: Response) => void;
+  const first = new Promise<Response>(resolve => { release = resolve; });
+  let checks = 0;
+  home.between = (method, path) => {
+    if (!path.startsWith('/papers/test/pages/')) return;
+    if (method === 'HEAD' && ++checks === 1) return first;
+    return ended();
+  };
+  const picture = (n: number) => page.evaluate(number => new Promise<void>(resolve => {
+    const img = document.createElement('img');
+    img.onerror = () => resolve();
+    document.body.append(img);
+    img.src = `/api/v1/papers/test/pages/${number}?size=thumb`;
+  }), n);
+  await picture(1);
+  await expect.poll(() => checks).toBe(1);
+  await picture(2);
+  release(failure(503));
+  await signedOut(home);
+});
+
 test('what somebody searches for is not in an address', async () => {
   const request = transport.request;
   const asked = vi.fn(async () => Response.json({ understood: '', words: [], found: [], almost: [] }));
