@@ -155,9 +155,10 @@ function Stock({ thing }: { thing: Thing }) {
   return stock && <span class={`badge ${short ? 'badge-warn' : ''}`}>{stock}</span>;
 }
 
-export function Badges({ thing, mobility = true, stock = true }: { thing: Thing; mobility?: boolean; stock?: boolean }) {
+export function Badges({ thing, mobility = true, stock = true, notes = true }: { thing: Thing; mobility?: boolean; stock?: boolean; notes?: boolean }) {
   return (
     <>
+      {notes && thing.notes?.some((note) => note.critical) && <span class="badge badge-bad">Critical</span>}
       {mobility && isPlace(thing) && !isPart(thing) && <Mobility portable={thing.portable} />}
       {stock && <Stock thing={thing} />}
       <DateBadge thing={thing} />
@@ -256,7 +257,7 @@ function DenseRow({ thing, showPath, dense, beside, numbers }: DenseRowProps) {
   const hint = dateHint(thing);
   const status = (
     <span class="row-status">
-      {!hint && !loan && !isPlace(thing) && !isUsedUp(thing) && thing.state === 'stored' && thing.sighting === 'seen' && <Stored />}
+      {!hint && !loan && !thing.notes?.some((note) => note.critical) && !isPlace(thing) && !isUsedUp(thing) && thing.state === 'stored' && thing.sighting === 'seen' && <Stored />}
       <Badges thing={thing} mobility={false} stock={false} />
       {hint && <a class="date-hint" href={hint.href} aria-label={hint.label}>{hint.text}</a>}
     </span>

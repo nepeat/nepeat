@@ -1185,6 +1185,47 @@ ol.path {
   border-color: var(--bad);
 }
 
+.thing-note {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.8rem 0;
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.thing-note header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.thing-note p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.critical-note {
+  border: 2px solid var(--bad);
+  background: color-mix(in srgb, var(--bad) 8%, var(--surface));
+}
+
+.critical-note strong {
+  color: var(--bad);
+}
+
+.note-form .ticks {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.note-form textarea {
+  display: block;
+}
+
 .notice .path {
   color: inherit;
 }

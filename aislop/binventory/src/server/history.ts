@@ -124,6 +124,7 @@ export async function listHistory(
     const { attribute } = detail;
     delete detail.used;
     delete detail.out;
+    delete detail.previousNote;
     if (attribute?.value && pairingName(attribute.name)) attribute.value = '';
   }
   return { rows: events, total: rows[0]?.total ?? 0 };

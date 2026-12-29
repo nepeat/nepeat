@@ -113,6 +113,26 @@ const factoryLogin = z.object({
 });
 export type FactoryLogin = z.output<typeof factoryLogin>;
 
+const noteText = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\0]+$/)
+  .refine((value) => !/ilo factory defaults,/i.test(value), 'Keep factory logins in the factory login fields.');
+const noteFields = {
+  text: noteText(4000),
+  critical: z.boolean().default(false),
+  ai: z.boolean().default(false),
+  model: noteText(200).regex(/^[^\r\n]+$/).optional(),
+};
+const hasModel = ({ ai, model }: { ai: boolean; model?: string | undefined }) => ai === Boolean(model);
+const modelRule = 'Give the model when AI is checked, and only then.';
+export const MAX_NOTES = 25;
+const notes = z.array(z.strictObject(noteFields).refine(hasModel, modelRule)).max(MAX_NOTES).optional();
+const noteId = z.int().positive();
+export const noteChange = z.union([
+  z.strictObject({ ...noteFields, id: noteId.optional() }).refine(hasModel, modelRule),
+  z.strictObject({ id: noteId, remove: z.literal(true) }),
+  z.strictObject({ undo: noteId }),
+]);
+export type NoteChange = z.input<typeof noteChange>;
+
 export const thingPatch = z
   .object({
     version: z.string().length(64),
@@ -190,6 +210,7 @@ export const organizerInput = z.object({
 export const thingInput = thingPatch
   .omit({ version: true, tiers: true, look: true, doors: true, levels: true })
   .extend({
+    notes,
     name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(),
     split: layout.optional(), organizer: organizer.optional(), drawer: drawer.optional(),
     toolbox: newToolbox.optional(), grid: grid.optional(), compartment: cell.optional().describe('Where it lies in the case that it goes into, such as B4.'),
@@ -198,6 +219,7 @@ export const thingInput = thingPatch
 export const shelvesInput = z.object({
   name: name.default(''),
   description: text.default(''),
+  notes,
   parent: id.nullable().default(null),
   portable: z.boolean().default(false),
   look: look.default('steel'),

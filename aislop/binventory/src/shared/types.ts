@@ -119,11 +119,20 @@ export type ProductDetail = CountedProduct & {
   canAddScan?: true;
 };
 
+export interface ThingNote {
+  id: number;
+  text: string;
+  critical: boolean;
+  ai: boolean;
+  model?: string | undefined;
+}
+
 export interface Thing extends PathNode {
   drawerSize?: string;
   firstInside?: string;
   loan?: Loan;
   description: string;
+  notes?: ThingNote[];
   /** The running number from before the IDs, such as BIN-008. It still finds the thing. */
   oldCode: string | null;
   parent: string | null;
@@ -172,6 +181,8 @@ export interface FileInfo {
 }
 
 export interface EventDetail {
+  noteChange?: 'added' | 'edited' | 'removed' | 'undone';
+  previousNote?: { index: number; note: ThingNote };
   fromDrawer?: string;
   toDrawer?: string;
   fromCompartment?: string;

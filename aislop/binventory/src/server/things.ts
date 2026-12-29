@@ -9,6 +9,7 @@ import { CASE_SIZE, fitsFrame, isFrame, looseIn, sizeAt, type DrawerRow } from '
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { lotStatus, today } from '../shared/lots.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
+import { MAX_NOTES, type noteChange } from '../shared/inputs.js';
 import { canMoveTogether, destinationProblem, holderProblem, movedSince, nestedSelection, placementProblem, sourceProblem } from '../shared/move.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
 import { PAGE_SIZE, type Page } from '../shared/pages.js';
@@ -40,6 +41,7 @@ import type {
   Standing,
   State,
   Thing,
+  ThingNote,
   ThingType,
 } from '../shared/types.js';
 import { isBin, isGone, isPart, isPlaceType, isShelf, isTier, isUsedUp, LOOKS, sightingOf } from '../shared/types.js';
@@ -63,6 +65,7 @@ interface ThingRow extends LoanColumns {
   type: ThingType;
   name: string;
   description: string;
+  notes: string | null;
   parent_id: string | null;
   portable: number;
   elevation: string;
@@ -151,6 +154,7 @@ const toThing = (row: ThingRow, compartment = compartmentOf(row)): Thing => ({
   type: row.type,
   name: row.name,
   description: row.description,
+  ...(row.notes && { notes: JSON.parse(row.notes) as ThingNote[] }),
   parent: row.parent_id,
   path: [],
   portable: row.portable === 1,
@@ -512,7 +516,59 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   if (input.toolbox) await addCases(actor, id, input.toolbox);
   if (input.attributes) await saveAttributes(actor, { id, type }, input.attributes);
   if (input.split) await applySplit(actor, { id }, [], [], input.split);
+  if (input.notes?.length) await addNotes(actor, id, input.notes);
   return id;
+}
+
+async function storeNotes(db: Queries, id: string, notes: ThingNote[]) {
+  await db.run('UPDATE things SET notes = ? WHERE id = ?', notes.length ? JSON.stringify(notes) : null, id);
+}
+
+async function addNotes(actor: Actor<Queries>, id: string, initial: Omit<ThingNote, 'id'>[]) {
+  const notes = [];
+  for (const note of initial) {
+    const event = await recordEvent(actor, { type: 'edited', thing: id, detail: { noteChange: 'added' } });
+    notes.push({ ...note, id: event });
+  }
+  await storeNotes(actor.db, id, notes);
+}
+
+export function changeNote(actor: Actor, id: string, input: z.output<typeof noteChange>) {
+  return changeOnce(actor, ['note', id, input], async (current) => {
+    const { db } = current;
+    const thing = await getThing(db, id);
+    requireAvailable(thing);
+    const notes = thing.notes ?? [];
+    if ('undo' in input) {
+      const last = await db.first<{ id: number; detail: string }>(
+        'SELECT id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id,
+      );
+      const { noteChange, previousNote } = JSON.parse(last?.detail ?? '{}') as EventDetail;
+      if (last?.id !== input.undo || !noteChange || noteChange === 'undone') {
+        throw fail(409, 'Something else happened since that note changed.');
+      }
+      const event = await recordEvent(current, { type: 'edited', thing: id, detail: { noteChange: 'undone' }, restores: last.id });
+      const restored = notes.filter((note) => note.id !== last.id);
+      if (previousNote) restored.splice(previousNote.index, 0, { ...previousNote.note, id: event });
+      await storeNotes(db, id, restored);
+      return event;
+    }
+    const index = notes.findIndex((note) => note.id === input.id);
+    const previous = notes[index];
+    if (input.id && !previous) throw fail(409, 'This note changed. Open it again to see the latest version.');
+    if (!previous && notes.length >= MAX_NOTES) throw fail(409, `A thing can have up to ${MAX_NOTES} notes.`);
+    const event = await recordEvent(current, {
+      type: 'edited', thing: id,
+      detail: {
+        noteChange: 'remove' in input ? 'removed' : previous ? 'edited' : 'added',
+        ...(previous && { previousNote: { index, note: previous } }),
+      },
+    });
+    if ('remove' in input) notes.splice(index, 1);
+    else notes.splice(previous ? index : notes.length, previous ? 1 : 0, { ...input, id: event });
+    await storeNotes(db, id, notes);
+    return event;
+  });
 }
 
 async function addCases(actor: Actor<Queries>, parent: string, { slots, grid = DEFAULT_GRID, cases }: NonNullable<z.output<typeof thingInput>['toolbox']>) {
@@ -572,6 +628,7 @@ export const createShelves = (actor: Actor, input: z.output<typeof shelvesInput>
       const shelf = await addPart(actor, { name: each, description, parent, portable, look, doors, tier: 0 });
       for (let tier = 1; tier <= tiers; tier++) await addTier(actor, shelf, tier);
       await recordEvent(actor, { type: 'added', thing: shelf, to: parent });
+      if (input.notes?.length) await addNotes(actor, shelf, input.notes);
       ids.push(shelf);
     }
     return ids;
@@ -839,7 +896,7 @@ export const editVersion = (thing: Thing, contents: Thing[], attributes: Attribu
 
 export async function deleteVersion(db: Queries, thing: Thing, files: { id: string }[], attributes: AttributeValue[], login?: string) {
   const dependents = isShelf(thing) || thing.split
-    ? await db.all('SELECT id, tier, slot, name, description, elevation, last_counted_at FROM things WHERE parent_id = ? AND (tier > 0 OR slot IS NOT NULL) ORDER BY id', thing.id)
+    ? await db.all('SELECT id, tier, slot, name, description, notes, elevation, last_counted_at FROM things WHERE parent_id = ? AND (tier > 0 OR slot IS NOT NULL) ORDER BY id', thing.id)
     : isPlaceType(thing.type) ? [] : await db.all('SELECT id, line, quantity FROM arrivals WHERE thing_id = ? ORDER BY id', thing.id);
   return fingerprint([thing, files.map(({ id }) => id).sort(), ...attributes, ...(login ? [login] : []), ...dependents]);
 }

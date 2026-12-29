@@ -22,6 +22,7 @@ import {
   liquidateInput,
   moveInput,
   moveItemsInput,
+  noteChange,
   pickInput,
   productInput,
   productUpdate,
@@ -90,6 +91,7 @@ import { requireOwnSocket } from './sockets.js';
 import { openSplash } from './splash.js';
 import { DatabaseUnavailable, type Database, type FileStore } from './storage.js';
 import {
+  changeNote,
   countLists,
   createShelves,
   createThing,
@@ -541,6 +543,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.post('/api/things/:thing/split', async (c) => {
     await dropFiles(db, files, await splitBin(actor(c), await thingParam(c, db), await readBody(c, splitInput)));
+    return c.body(null, 204);
+  });
+
+  app.post('/api/things/:thing/note', async (c) => {
+    await changeNote(actor(c), await thingParam(c, db), await readBody(c, noteChange));
     return c.body(null, 204);
   });
 
