@@ -199,6 +199,15 @@ test('viewers wait for page geometry and only uncover one hit temporarily', asyn
   await page.locator('.viewer .parting').waitFor({ state: 'detached' });
   expect(await cover.isVisible()).toBe(true);
   expect(home.log.some(request => request.endsWith('/layout?size=full'))).toBe(true);
+  const scan = await cover.getAttribute('style');
+  await home.button('Original').click();
+  await page.locator('.viewer img[alt^="Original"]').waitFor();
+  expect(await cover.getAttribute('style')).not.toBe(scan);
+  expect(await page.locator('.viewer a[download]').innerText()).toContain('Not redacted');
+  expect(home.log.some(request => request.endsWith('/layout?size=full&original=true'))).toBe(true);
+  await page.locator('.versions button').first().click();
+  await page.locator('.viewer img[alt="Page 1"]').waitFor();
+  expect(await cover.getAttribute('style')).toEqual(scan);
 });
 
 test('appearance and duration follow the person, not the active device switch', async () => {

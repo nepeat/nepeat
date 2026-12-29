@@ -137,6 +137,29 @@ impl Files for Local {
         }
         Ok(if thumb { "small".into() } else { "large".into() })
     }
+    async fn layout(
+        &self,
+        hash: &str,
+        number: u32,
+        thumb: bool,
+        original: bool,
+        version: &str,
+    ) -> anyhow::Result<crate::reader::Rendered> {
+        use crate::reader::{Geometry, Rendered};
+        Ok(Rendered {
+            image: if hash == "one" {
+                use base64::{Engine, prelude::BASE64_STANDARD};
+                BASE64_STANDARD.encode(self.picture(hash, number, thumb, original).await?)
+            } else {
+                format!("{hash}:{number}:{thumb}:{original}:{version}")
+            },
+            geometry: if original && hash == "camera" {
+                Geometry::Original(page(1, "      Uncropped").lines)
+            } else {
+                Geometry::Stored
+            },
+        })
+    }
     async fn put(&self, content: Bytes) -> anyhow::Result<String> {
         if content.starts_with(b"%PDF-bad") {
             anyhow::bail!("private error");
@@ -544,6 +567,12 @@ async fn redaction_uses_the_visible_source_page_and_never_a_picture_without_layo
     let pool = database("redaction_pages").await;
     let back = page(2, "Café 電力");
     seed(&pool, "one", &[page(1, "Front"), back.clone()], &[]).await;
+    sqlx::query(
+        "INSERT INTO photo_files(filing_id,number,sha256,name,media_type) VALUES(1,2,'camera','back.png','image/png')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let h = hands(&pool).await;
     let paper = h.revision(&json!("1")).await;
     let split = h
@@ -556,6 +585,12 @@ async fn redaction_uses_the_visible_source_page_and_never_a_picture_without_layo
     assert_eq!(
         serde_json::from_value::<Vec<Line>>(scan["lines"].clone()).unwrap(),
         back.lines
+    );
+    let original = h.get(&format!("{path}?size=full&original=true")).await;
+    assert_eq!(original["image"], "camera:1:false:true:1");
+    assert_eq!(
+        serde_json::from_value::<Vec<Line>>(original["lines"].clone()).unwrap(),
+        page(1, "      Uncropped").lines
     );
     let get = |path: &str| h.client.get(format!("{}/{path}", h.api));
     response(get("papers/1/pages/2/layout?size=full"), 404).await;

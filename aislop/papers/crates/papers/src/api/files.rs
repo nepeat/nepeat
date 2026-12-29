@@ -1,4 +1,5 @@
 use super::{GONE, Home, Result, UNAVAILABLE};
+use crate::reader::{Geometry, Rendered};
 use axum::{
     Json,
     body::Bytes,
@@ -6,7 +7,6 @@ use axum::{
     http::header,
     response::{IntoResponse, Response},
 };
-use base64::{Engine, prelude::BASE64_STANDARD};
 use page_reader::{Line, Page};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
@@ -113,38 +113,58 @@ pub(super) struct Layout {
     lines: Vec<Line>,
 }
 
+#[derive(sqlx::FromRow)]
+struct Source {
+    hash: String,
+    photo: Option<String>,
+    source_page: i32,
+    version: String,
+    layout: Option<sqlx::types::Json<Page>>,
+}
+
 pub(super) async fn layout(
     State(home): State<Home>,
     Path((id, number)): Path<(i64, i32)>,
     Query(query): Query<Picture>,
     signed: Option<Extension<SignedIn>>,
 ) -> Result<Json<Layout>> {
-    let (hash, source, page): (String, i32, Option<sqlx::types::Json<Page>>) = sqlx::query_as(
-        "SELECT f.sha256,v.source_page,p.layout
-         FROM visible_pages v JOIN home_papers h ON h.id=v.source_id JOIN papers f ON f.id=h.paper_id
+    let source: Source = sqlx::query_as(
+        "SELECT f.sha256 AS hash,photo.sha256 AS photo,v.source_page,r.version,p.layout
+         FROM visible_pages v JOIN readings r ON r.id=v.reading JOIN papers f ON f.id=r.paper_id
+         LEFT JOIN visible_photos photo ON $4 AND photo.home=v.home AND photo.id=v.id AND photo.number=v.number
          LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
-         WHERE v.id=$1 AND v.number=$2 AND v.home=$3",
+         WHERE v.id=$1 AND v.number=$2 AND v.home=$3 AND (NOT $4 OR photo.sha256 IS NOT NULL)",
     )
     .bind(id)
     .bind(number)
     .bind(&home.name)
+    .bind(query.original)
     .fetch_optional(&home.pool)
     .await?
     .ok_or(GONE)?;
-    let page = page.ok_or(UNAVAILABLE)?.0;
-    if page.number != source as u32 || page.lines.is_empty() || !page.lines.iter().all(usable) {
+    let page = source.layout.ok_or(UNAVAILABLE)?.0;
+    if page.number != source.source_page as u32 {
         return Err(UNAVAILABLE);
     }
-    let bytes = home
+    let (hash, number) = match source.photo {
+        Some(hash) => (hash, 1),
+        None => (source.hash, page.number),
+    };
+    let thumb = matches!(query.size, Size::Thumb);
+    let Rendered { image, geometry } = home
         .files
-        .picture(&hash, page.number, matches!(query.size, Size::Thumb), false)
+        .layout(&hash, number, thumb, query.original, &source.version)
         .await
         .map_err(|_| UNAVAILABLE)?;
     check_session(signed).await?;
-    Ok(Json(Layout {
-        image: BASE64_STANDARD.encode(bytes),
-        lines: page.lines,
-    }))
+    let lines = match geometry {
+        Geometry::Stored => page.lines,
+        Geometry::Original(lines) => lines,
+    };
+    if image.is_empty() || lines.is_empty() || !lines.iter().all(usable) {
+        return Err(UNAVAILABLE);
+    }
+    Ok(Json(Layout { image, lines }))
 }
 
 fn usable(line: &Line) -> bool {
