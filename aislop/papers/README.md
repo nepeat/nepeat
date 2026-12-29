@@ -161,7 +161,8 @@ Rate sheets, price lists, standards, public guides, blank forms and worked examp
 `Reference`, even with an effective date. A worked total is not a purchase. To recheck active papers using
 only their saved text, run `papers again references`, review the paper numbers, then `papers again references --apply`
 and `papers again references` again. This replaces guesses without calling Claude, including on finished rereads
-and arrangements. It skips papers with corrections to fields or lines and readings still awaiting a retry.
+and arrangements. It skips readings awaiting a retry and papers with corrected kind, amount, due date or bill
+lines. Other corrections, including the date and sender, stay in effect over the new guesses.
 
 Splitting or joining queues each resulting paper for the same tagger, in the new page order. The rules give it
 provisional values immediately. A late answer changes guesses only. It never refuses a correction or an undo that somebody
