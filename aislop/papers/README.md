@@ -158,10 +158,10 @@ breakdown. It also checks skipped papers and updates the amount and summary on S
 an unsure amount. It leaves corrections alone and skips papers with corrected kind, amount, summary or lines.
 
 Rate sheets, price lists, standards, public guides, blank forms and worked examples belong in Library as
-`Reference`, even with an effective date. A worked total is not a purchase. To recheck active originals using
+`Reference`, even with an effective date. A worked total is not a purchase. To recheck active papers using
 only their saved text, run `papers again references`, review the paper numbers, then `papers again references --apply`
-and `papers again references` again. This appends new guesses without calling Claude. Corrections to the paper or
-its lines, pending retries, and separate readings of arranged papers are left alone.
+and `papers again references` again. This replaces guesses without calling Claude, including on finished rereads
+and arrangements. It skips papers with corrections to fields or lines and readings still awaiting a retry.
 
 Splitting or joining queues each resulting paper for the same tagger, in the new page order. The rules give it
 provisional values immediately. A late answer changes guesses only. It never refuses a correction or an undo that somebody

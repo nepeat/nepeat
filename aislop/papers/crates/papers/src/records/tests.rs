@@ -450,7 +450,7 @@ async fn what_is_to_be_done_again_has_its_job_and_is_a_problem_until_it_is_done(
 async fn reference_preview_is_repeatable_and_skips_corrections() {
     let store = Store::open(&database().await).await.unwrap();
     Queue::open(store.pool()).await.unwrap();
-    for name in ["rates", "corrected", "line", "bill"] {
+    for name in ["rates", "corrected", "line", "bill", "reread"] {
         let id = store.take_in(name).await.unwrap();
         let filing: i64 = sqlx::query_scalar(
             "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('test',$1,'example.pdf','application/pdf') RETURNING id",
@@ -485,7 +485,20 @@ async fn reference_preview_is_repeatable_and_skips_corrections() {
         let now = store.now().await.unwrap();
         let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
         store.add_guesses(reading, &tagged, now).await.unwrap();
-        if name == "corrected" {
+        if name == "reread" {
+            sqlx::query(
+                "INSERT INTO arranged_tagging(filing_id,tagger,version,finished_at,line_tagging,line_pages)
+                 SELECT $1,$2,'1',now(),tagging,total FROM visible_papers WHERE id=$1",
+            )
+            .bind(filing)
+            .bind(crate::wire::SONNET)
+            .execute(&store.pool())
+            .await
+            .unwrap();
+            arranged::save_fields(&mut store.pool().acquire().await.unwrap(), filing, tagged)
+                .await
+                .unwrap();
+        } else if name == "corrected" {
             store.correct(id, "test", "amount", None, None).await.unwrap();
         } else if name == "line" {
             sqlx::query(
@@ -495,10 +508,15 @@ async fn reference_preview_is_repeatable_and_skips_corrections() {
             ).bind(filing).bind(id).execute(&store.pool()).await.unwrap();
         }
     }
-    assert_eq!(store.check_references("USD", false).await.unwrap(), [1]);
+    assert_eq!(store.check_references("USD", false).await.unwrap(), [1, 5]);
     assert!(store.guesses(1).await.unwrap().unwrap().2.is_some());
-    assert_eq!(store.check_references("USD", true).await.unwrap(), [1]);
+    assert_eq!(store.check_references("USD", true).await.unwrap(), [1, 5]);
     assert!(store.check_references("USD", false).await.unwrap().is_empty());
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM visible_bill_lines WHERE filing_id IN (1,5)")
+        .fetch_one(&store.pool())
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
     let (_, guesses, bill) = store.guesses(1).await.unwrap().unwrap();
     assert!(bill.is_none());
     assert!(!guesses.iter().any(|g| matches!(g.field, Field::Due | Field::Amount)));

@@ -18,7 +18,7 @@ const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "4".into(),
+        version: "5".into(),
     }
 }
 
