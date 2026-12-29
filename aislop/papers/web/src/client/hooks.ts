@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Gone } from './api.js';
+import { Gone, Refused } from './api.js';
 
 export const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+export async function poll<T>(load: () => Promise<T>) {
+  for (let wait = 1000; ; wait = Math.min(2 * wait, 15000)) {
+    await new Promise(resolve => setTimeout(resolve, wait));
+    try {
+      return await load();
+    } catch (err) {
+      if (err instanceof Refused) throw err;
+    }
+  }
+}
 
 export function useMedia(query: string) {
   const [matches, set] = useState(() => matchMedia(query).matches);

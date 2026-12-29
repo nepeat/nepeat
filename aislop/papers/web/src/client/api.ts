@@ -1,4 +1,4 @@
-import type { Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Paper, Query, Results, Seen, Upload } from '../shared/types.js';
+import type { Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Paper, Query, Reread, Results, Seen, Upload } from '../shared/types.js';
 
 const base = '/api/v1';
 const paper = (id: string) => `/papers/${encodeURIComponent(id)}`;
@@ -85,6 +85,7 @@ function post<T>(path: string, body?: Change | Query | Seen | Arrange) {
 export const api = {
   catalog: () => request<Catalog>('/catalog'),
   detail: (id: string) => request<Paper>(paper(id)),
+  reread: (id: string) => post<Reread>(`${paper(id)}/reread`),
   original: (id: string) => `${base}${paper(id)}/original`,
   search: (q: string) => post<Results>('/search', { q }),
   change: (id: string, change: Change) => post<Changed>(`${paper(id)}/changes`, change),

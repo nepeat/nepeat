@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Card, Field, Hit, Link, Paper } from '../shared/types.js';
 import { api } from './api.js';
@@ -50,8 +51,9 @@ function related(doc: Paper, papers: Card[]) {
     .sort((a, b) => distance(a) - distance(b)).slice(0, 5).sort((a, b) => b.date!.localeCompare(a.date!));
 }
 
-export function PaperView({ doc, papers, wide, passage, close, open, showLink, decisions, arrange, batch }: {
+export function PaperView({ doc, papers, wide, passage, close, open, showLink, decisions, arrange, batch, reread }: {
   doc: Paper; papers: Card[]; wide: boolean; passage?: Hit['passages'][number]; close: () => void;
+  reread: ComponentChildren;
   open: Open; showLink: ShowLink; decisions: Decisions;
   arrange: (action: Action) => void; batch?: { ids: string[]; scan: boolean };
 }) {
@@ -87,9 +89,10 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   return <main class={`paper${doc.date ? '' : ' book'}`} ref={box} tabIndex={-1} aria-label={doc.title}>
     <div class="top">
       <button aria-label="Back" onClick={close}><Icon name={wide ? 'close' : 'back'} /></button>
+      {!wide && reread}
       <button class="more" aria-label="Paper actions" disabled={decisions.busy} onClick={() => arrange('menu')}><Icon name="more" /></button>
     </div>
-    {wide && title}
+    {wide && <>{title}{reread}</>}
     <div class="leaves" ref={strip} onScroll={() => {
       const node = strip.current!;
       setAt(node.scrollLeft > 0 && node.scrollWidth - node.clientWidth - node.scrollLeft <= 1 ?

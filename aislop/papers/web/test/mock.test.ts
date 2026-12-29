@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { createMock } from '../dev/mock/index.js';
 import type { Catalog, Changed, Paper, Results, Upload } from '../src/shared/types.js';
 
@@ -53,6 +53,28 @@ test('catalog has shelves, dated companions, editions and no page text', async (
   const file = await get('/papers/vet/original');
   expect(file.headers.get('content-type')).toBe('image/svg+xml');
   expect(await file.text()).toContain('Mossfoot Veterinary');
+});
+
+test('a repeated Sonnet request returns the same run, even after it finishes', async () => {
+  const { catalog, detail, post } = home();
+  const ask = async () => {
+    const response = await post('/papers/vet/reread');
+    expect(response.status).toBe(202);
+    return response.json();
+  };
+  vi.useFakeTimers();
+  try {
+    const running = await ask();
+    expect(running.state).toBe('running');
+    expect(await ask()).toEqual(running);
+    await vi.runAllTimersAsync();
+    const done = (await detail('vet')).reread;
+    expect(done).toMatchObject({ state: 'done', used: true });
+    expect(await ask()).toEqual(done);
+    expect((await catalog()).papers.some(p => 'reread' in p)).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('search interprets dates, explains near misses, and only marks interior matches', async () => {

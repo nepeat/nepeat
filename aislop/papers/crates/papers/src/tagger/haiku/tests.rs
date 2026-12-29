@@ -1,5 +1,8 @@
 use super::*;
-use crate::{tagger, wire::SURE};
+use crate::{
+    tagger,
+    wire::{Reread, RereadResult, SURE},
+};
 use axum::{Json, Router, extract::State as AppState, routing::post};
 use page_reader::{Page, Source};
 use sqlx::PgPool;
@@ -629,4 +632,241 @@ async fn a_useless_answer_is_not_paid_for_without_an_end_and_an_outage_delays_on
         assert!(tagged.retry && tagged.by == tagger::about());
     }
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+}
+
+#[test]
+fn pictures_do_not_verify_their_own_transcript_or_move_items_to_quantity_rows() {
+    let mut reply = receipt();
+    reply["amount"] = json!("USD2.98");
+    reply["bill"] = json!({"currency":"USD","total":"2.98","total_row":6,"lines":[
+        {"row":5,"kind":"item","name":"Tea","quantity":"2","unit_price":"1.49","amount":"2.98"}
+    ]});
+    reply["text"] = json!(["2 @ 1.49\nTea 2.98\nTotal $2.98\n2026-10-01"]);
+    for (quantity, supported) in [("2 @ 1.49", true), ("3 @ 1.49", false)] {
+        let (paper, _) = with(&[
+            "Town Market",
+            "Receipt 2026-10-01",
+            quantity,
+            "3",
+            "Tea $2.98",
+            "Total $2.98",
+        ]);
+        let RereadResult::Answer { tagged, .. } = vision::read(&paper, &reply.to_string()).unwrap() else {
+            panic!()
+        };
+        let bill = tagged.bill.unwrap();
+        let line = &bill.lines[0];
+        assert_eq!(line.quantity.as_deref(), Some("2"));
+        assert_eq!((line.unit_price, line.amount), (Some(149), 298));
+        assert_eq!(line.place.quad, paper.pages[0].lines[4].quad);
+        assert_eq!(line.amount_place.quad[0][1], paper.pages[0].lines[4].quad[0][1]);
+        assert_eq!(bill.sure, supported);
+    }
+    let (paper, _) = with(&[
+        "Town Market",
+        "Receipt 2026-10-02",
+        "3 @ 1.49",
+        "3",
+        "Tea $4.47",
+        "Total $4.47",
+    ]);
+    let RereadResult::Answer { tagged, .. } = vision::read(&paper, &reply.to_string()).unwrap() else {
+        panic!()
+    };
+    assert!(tagged.bill.unwrap().unsure());
+    for field in [Field::Amount, Field::Date] {
+        let guess = tagged.guesses.iter().find(|g| g.field == field).unwrap();
+        assert!(guess.unsure() && guess.place.is_none());
+    }
+    for invalid in [json!([]), json!(["\u{0}"]), json!(["one", "two"])] {
+        reply["text"] = invalid;
+        assert!(vision::read(&paper, &reply.to_string()).is_err());
+    }
+    assert!(vision::read(&paper, "false").is_err());
+}
+
+#[test]
+fn a_picture_can_have_bills_even_when_ocr_has_no_rows_for_them() {
+    let mut answer = receipt();
+    answer["text"] = json!(["Town Market\nTea $2.00\nMilk $3.00\nTotal $5.00"]);
+    answer["bill"]["lines"][0]["row"] = Value::Null;
+    answer["bill"]["total_row"] = Value::Null;
+    let read = |paper: &ToTag, answer: &Value| {
+        let RereadResult::Answer { tagged, .. } = vision::read(paper, &answer.to_string()).unwrap() else {
+            panic!()
+        };
+        tagged
+    };
+    let (empty, _) = with(&[]);
+    let tagged = read(&empty, &answer);
+    assert!(
+        tagged
+            .guesses
+            .iter()
+            .find(|g| g.field == Field::Amount)
+            .unwrap()
+            .unsure()
+    );
+    let bill = tagged.bill.unwrap();
+    assert!(bill.unsure() && bill.adds_up());
+    assert_eq!(bill.lines.len(), 2);
+    assert_eq!(bill.lines[0].amount, 200);
+    assert_eq!(bill.lines[1].amount, 300);
+    assert_eq!(bill.total.unwrap().amount, 500);
+    let (mut long, _) = with(&[&"x".repeat(6000)]);
+    long.total = 2;
+    let mut second = sample().pages.remove(0);
+    second.number = 2;
+    long.pages.push(second);
+    answer["text"] = json!(["", "Milk $3.00"]);
+    answer["bill"]["lines"][1]["row"] = json!(5);
+    answer["bill"]["lines"][1]["page"] = json!(2);
+    answer["bill"]["total_page"] = json!(2);
+    let bill = read(&long, &answer).bill.unwrap();
+    assert!(bill.unsure());
+    assert_eq!(bill.lines[1].amount_place.page, 2);
+    assert_eq!(bill.lines[1].amount_place.quad, [[0.; 2]; 4]);
+    assert_eq!(bill.total.unwrap().place.page, 2);
+    let mut wrong = receipt();
+    wrong["text"] = json!([""]);
+    wrong["bill"]["lines"][1]["amount"] = json!("3.01");
+    let paper = sample();
+    let local = tagger::answer(&paper);
+    let amount = |tagged: &Tagged| {
+        tagged
+            .guesses
+            .iter()
+            .find(|g| g.field == Field::Amount)
+            .unwrap()
+            .unsure()
+    };
+    assert!(!amount(&local));
+    assert!(!amount(&interpret(&paper, &local, &wrong).unwrap()));
+    let tagged = read(&paper, &wrong);
+    assert!(amount(&tagged));
+    assert_eq!(tagged.bill.unwrap().difference, Some(1));
+}
+
+fn jpeg(w: u32, h: u32) -> String {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let mut bytes = std::io::Cursor::new(vec![]);
+    image::DynamicImage::new_luma8(w, h)
+        .write_to(&mut bytes, image::ImageFormat::Jpeg)
+        .unwrap();
+    STANDARD.encode(bytes.into_inner())
+}
+
+#[tokio::test]
+async fn reread_checks_pages_sends_the_pictures_and_distinguishes_no_answer_from_a_paid_one() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let serve = async |app: Router| {
+        let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", socket.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+        url
+    };
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let app = Router::new().route("/v1/messages", post(move |Json(body): Json<Value>| async move {
+        assert_eq!(body["model"], "claude-sonnet-5-6");
+        let blocks = body["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(blocks.len(), 4);
+        for (i, block) in blocks[..3].iter().enumerate() {
+            assert_eq!(block, &json!({"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":jpeg(20+i as u32, 30)}}));
+        }
+        let user: Value = serde_json::from_str(blocks[3]["text"].as_str().unwrap()).unwrap();
+        assert!(user["paper"].as_str().unwrap().contains("3: Tea $2.00"));
+        let mut response = receipt();
+        response["text"] = json!(["","Milk",""]);
+        let (reason, text) = match count.fetch_add(1, Ordering::SeqCst) {
+            0 => ("end_turn", response.to_string()),
+            1 => ("refusal", "private refusal".to_owned()),
+            2 => ("end_turn", "private invalid JSON".to_owned()),
+            3 => ("end_turn", json!({"private":true}).to_string()),
+            4 => return Err(axum::http::StatusCode::from_u16(529).unwrap()),
+            _ => panic!("unexpected send"),
+        };
+        Ok(Json(json!({"stop_reason":reason,"usage":{"input_tokens":100,"output_tokens":80},
+            "content":[{"type":"text","text":text}]})))
+    }));
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    sqlx::query("SET search_path TO pg_temp").execute(&db).await.unwrap();
+    let client = Client::for_test(db.clone(), &serve(app).await).await.unwrap();
+    let tagger = serve(tagger::routes(Some(client))).await;
+    let http = reqwest::Client::new();
+    let post = async |url: &str, body: &Value| {
+        let response = http.post(format!("{url}/reread")).json(body).send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        response.json::<RereadResult>().await.unwrap()
+    };
+    let id = async || {
+        sqlx::query_scalar::<_, String>("SELECT gen_random_uuid()::text")
+            .fetch_one(&db)
+            .await
+            .unwrap()
+    };
+    let mut paper = sample();
+    for number in 2..=3 {
+        let mut page = paper.pages[0].clone();
+        page.lines.clear();
+        page.number = number;
+        paper.pages.push(page);
+    }
+    paper.total = 4;
+    let mut req = Reread {
+        paper,
+        images: vec![jpeg(20, 30), jpeg(21, 30), jpeg(22, 30)],
+        request_id: id().await,
+    };
+    let fail = |result, charged| {
+        let RereadResult::Failed { used, error } = result else {
+            panic!()
+        };
+        assert_eq!(used, charged);
+        assert!(!error.contains("private"));
+        error
+    };
+    let local = serve(tagger::routes(None)).await;
+    assert!(fail(post(&local, &json!(req)).await, false).contains("configured"));
+    fail(post(&tagger, &json!({})).await, false);
+    for bad in [
+        json!([]),
+        json!(vec!["broken"; 3]),
+        json!([jpeg(1569, 10), jpeg(20, 30), jpeg(20, 30)]),
+        json!([jpeg(1100, 1100), jpeg(20, 30), jpeg(20, 30)]),
+    ] {
+        let mut body = json!(req);
+        body["images"] = bad;
+        fail(post(&tagger, &body).await, false);
+    }
+    req.paper.pages.swap(0, 1);
+    fail(post(&tagger, &json!(req)).await, false);
+    req.paper.pages.swap(0, 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    let RereadResult::Answer { tagged, text } = post(&tagger, &json!(req)).await else {
+        panic!()
+    };
+    assert_eq!(tagged.by.name, "claude-sonnet-5-6");
+    assert_eq!(tagger::seen(&req.paper, &tagged), 3);
+    assert_eq!(text, ["", "Milk", ""]);
+    assert!(fail(post(&tagger, &json!(req)).await, true).contains("already"));
+    for charged in [true, true, true, false] {
+        req.request_id = id().await;
+        fail(post(&tagger, &json!(req)).await, charged);
+    }
+    assert!(fail(post(&tagger, &json!(req)).await, true).contains("already"));
+    sqlx::query("UPDATE claude_budget SET nanodollars=5000000000")
+        .execute(&db)
+        .await
+        .unwrap();
+    req.request_id = id().await;
+    assert!(fail(post(&tagger, &json!(req)).await, false).contains("budget"));
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
 }

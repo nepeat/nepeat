@@ -370,8 +370,10 @@ impl Way {
                 let id = id(&paper)?;
                 let Json(paper) = catalog::paper(State(home.clone()), Path(id)).await?;
                 let mut out = short(&paper);
-                if let Some(description) = paper.get("description") {
-                    out["description"] = description.clone();
+                for key in ["description", "reread"] {
+                    if let Some(value) = paper.get(key) {
+                        out[key] = value.clone();
+                    }
                 }
                 let lines = paper["lines"].as_array().into_iter().flatten().map(|line| {
                     json!({"name":line["name"],"kind":line["kind"],"quantity":line["quantity"],"amount":line["amount"]["value"]})
@@ -432,8 +434,9 @@ impl Way {
     }
 
     async fn pages(&self, id: i64, from: i32, to: i32) -> Result<Vec<Value>> {
-        let rows: Vec<(i32, String)> = sqlx::query_as(
-            "SELECT v.number, p.text FROM visible_pages v JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+        let rows: Vec<(i32, String, Option<String>)> = sqlx::query_as(
+            "SELECT v.number, p.text, r.text FROM visible_pages v JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+             LEFT JOIN reread_text r ON r.filing_id=v.id AND r.number=v.number
              WHERE v.id=$1 AND v.home=$2 AND v.number BETWEEN $3 AND $4 ORDER BY v.number",
         )
         .bind(id)
@@ -444,12 +447,17 @@ impl Way {
         .await?;
         let mut room = MOST_TEXT;
         let mut pages = vec![];
-        for (page, text) in rows {
-            let shown: String = text.chars().take(room).collect();
-            room -= shown.chars().count();
-            let mut one = json!({"page":page,"text":shown});
-            if shown.len() < text.len() {
-                one["cut"] = json!(true);
+        for (page, text, repair) in rows {
+            let mut one = json!({"page":page});
+            for (key, value) in [("sonnet", repair), ("text", Some(text))] {
+                if let Some(value) = value {
+                    let shown: String = value.chars().take(room).collect();
+                    room -= shown.chars().count();
+                    if shown.len() < value.len() {
+                        one["cut"] = json!(true);
+                    }
+                    one[key] = json!(shown);
+                }
             }
             pages.push(one);
         }

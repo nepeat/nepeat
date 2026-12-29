@@ -16,7 +16,7 @@ flowchart LR
 | --- | --- |
 | `papers records` | Takes a file in, keeps it once, and has it read and tagged by jobs that survive a restart. Keeps every reading, guess and correction with the version that made it. |
 | `papers reader` | A file goes in, lines of text with their place on the page come out. PP-OCRv6 small on ONNX Runtime. A PDF page with a good text layer is not read again. It keeps nothing. |
-| `papers tagger` | Guesses and itemized bills from the first five pages. Claude Haiku 5.5 when configured, otherwise local rules. Only the spending ledger is kept by this service. |
+| `papers tagger` | Guesses and itemized bills from the first five pages. Claude Haiku 5.5 when configured, otherwise local rules. On request, Sonnet 5.6 reads the first three page pictures. Only the spending ledger is kept by this service. |
 
 The services speak plain HTTP, and [`wire.rs`](crates/papers/src/wire.rs) is all of it. Another reader or tagger only has
 to answer `/healthz` and `/look` with `/read`, or `/tag`. Originals go through [`files.rs`](crates/papers/src/files.rs),
@@ -128,6 +128,18 @@ Without credentials, tagging is local. Setting up Claude sends **every paper**, 
 papers, as up to 6,000 characters of numbered text from the first five pages, plus `HOME_CURRENCY`. Not the file
 itself.
 
+**Read again with Sonnet** on a paper or in Unsure sends Claude the first three pages at most, in their current order,
+as JPEGs with numbered text. It uses the same pictures as the screen, reduced to at most 1,568 pixels on a side and
+1.15 megapixels each. This covers the heading and usually the bill without paying for an entire book. Only a person
+can start it. The assistant's `read_paper` shows the result and any extra text under `sonnet` beside the original OCR.
+
+One answer per paper and model, including an incomplete answer or refusal. A busy service or an empty budget does not
+use the try. After an interruption the same request ID protects against paying again if the tagger already sent it.
+The charge counts against the same monthly limit as Haiku. A split or join makes new papers with new tries; undo
+and restore bring the previous paper and its try back. Extra search text follows its page without replacing the OCR
+or inventing highlight positions. The fields and bill use the same checks against the original reading and rules.
+Corrections still win. A confirmed total keeps its breakdown. A later automatic tagging does not replace this reading.
+
 The [versioned prompt](crates/papers/src/tagger/haiku.txt) treats the paper as untrusted data. The model has no
 tools. Its confidence is not requested or used. The tagger checks names, dates and amounts against the reading and the
 words beside them (a due day is not the day of the letter, and the one it is sent to is not its sender), keeps locations
@@ -180,7 +192,7 @@ is unknown, the full reservation counts until next month. Set a limit in Claude 
 
 ### Workload identity on sea1
 
-1. In Claude Console create a workspace for papers and a service account with access to Haiku in that workspace.
+1. In Claude Console create a workspace for papers and a service account with access to Haiku and Sonnet in that workspace.
    Reuse the cluster's existing Kubernetes OIDC provider. Create a federation rule for audience
    `https://api.anthropic.com` and subject `system:serviceaccount:nepeat-papers:papers-tagger`, scoped to that account
    and workspace. Do not reuse another application's rule or create a static key.

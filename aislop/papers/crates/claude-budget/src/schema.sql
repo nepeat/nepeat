@@ -8,3 +8,5 @@ CREATE TABLE IF NOT EXISTS claude_requests (
     sends integer NOT NULL DEFAULT 1,
     sent_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE claude_requests ADD COLUMN IF NOT EXISTS single_send boolean NOT NULL DEFAULT false;

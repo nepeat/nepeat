@@ -1,4 +1,4 @@
-//! A text-only Messages client. All workers using one PostgreSQL schema share one UTC monthly limit.
+//! A Messages client. All workers using one PostgreSQL schema share one UTC monthly limit.
 //! A reservation counts in full until the provider reports usage or definitively rejects the request.
 
 mod auth;
@@ -20,6 +20,66 @@ use std::{
 use tokio::time::Instant;
 
 pub const MODEL: &str = "claude-haiku-5-5";
+pub const SONNET: &str = "claude-sonnet-5-6";
+
+#[derive(Clone, Copy)]
+enum Request<'a> {
+    Haiku { id: Option<&'a str>, max_tokens: u32 },
+    Sonnet { id: &'a str, images: &'a [String] },
+}
+
+impl Request<'_> {
+    fn max_tokens(self) -> u32 {
+        match self {
+            Self::Haiku { max_tokens, .. } => max_tokens,
+            Self::Sonnet { .. } => 8192,
+        }
+    }
+
+    fn body(self, system: &str, user: &str) -> Value {
+        let mut body = json!({"system":system, "max_tokens":self.max_tokens()});
+        let content = match self {
+            Self::Haiku { .. } => {
+                body["model"] = json!(MODEL);
+                body["thinking"] = json!({"type":"disabled"});
+                json!(user)
+            }
+            Self::Sonnet { images, .. } => {
+                body["model"] = json!(SONNET);
+                body["output_config"] = json!({"effort":"low"});
+                let mut blocks = Vec::with_capacity(images.len() + 1);
+                for image in images {
+                    blocks.push(
+                        json!({"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":image}}),
+                    );
+                }
+                blocks.push(json!({"type":"text","text":user}));
+                Value::Array(blocks)
+            }
+        };
+        body["messages"] = json!([{"role":"user","content":content}]);
+        body
+    }
+}
+
+#[derive(Debug)]
+pub enum Unavailable {
+    Budget,
+    SignIn,
+    Busy,
+}
+
+impl fmt::Display for Unavailable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Budget => "Claude monthly budget exhausted",
+            Self::SignIn => "Claude sign-in failed",
+            Self::Busy => "Claude is busy",
+        })
+    }
+}
+
+impl Error for Unavailable {}
 
 /// Claude answered and that was paid for, but the answer is of no use. Asking the same again costs the same again.
 #[derive(Debug)]
@@ -33,8 +93,7 @@ impl fmt::Display for Unusable {
 
 impl Error for Unusable {}
 
-/// This request was sent before, and that may have been paid for. An hour later it can be sent once more, unless that is
-/// over too.
+/// This request was sent before. Unless `over`, Haiku can be asked once more after an hour.
 #[derive(Debug)]
 pub struct Sent {
     pub over: bool,
@@ -43,7 +102,7 @@ pub struct Sent {
 impl fmt::Display for Sent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(if self.over {
-            "This request was sent twice"
+            "This request cannot be sent again"
         } else {
             "This request was sent within the last hour"
         })
@@ -119,7 +178,6 @@ impl Client {
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
             .connect_timeout(Duration::from_secs(5))
-            // The longest answers of the tagger have 4,096 tokens.
             .timeout(Duration::from_secs(30))
             .build()?;
         budget::init(&pool).await?;
@@ -162,7 +220,11 @@ impl Client {
     pub async fn ask(&self, system: &str, user: &str, max_tokens: u32) -> Result<String> {
         ensure!(max_tokens > 0, "Claude needs a positive output limit");
         ensure!(system.len() + user.len() <= 96_000, "Claude prompt too large");
-        let answer = self.send(system, user, max_tokens).await;
+        let request = Request::Haiku {
+            id: self.request_id.as_deref(),
+            max_tokens,
+        };
+        let answer = self.send(system, user, request).await;
         if answer.as_ref().is_err_and(|error| error.is::<Sent>()) {
             // Nobody asked Claude, so this does not say whether it is there.
             return answer;
@@ -178,23 +240,25 @@ impl Client {
         answer
     }
 
-    async fn send(&self, system: &str, user: &str, max_tokens: u32) -> Result<String> {
-        let ticket = Reservation::reserve(&self.pool, self.cents, max_tokens, self.request_id.as_deref()).await?;
+    /// Ask Sonnet once per request ID, without changing the automatic Haiku workers' backoff.
+    pub async fn vision(&self, id: &str, system: &str, user: &str, images: &[String]) -> Result<String> {
+        ensure!((1..=3).contains(&images.len()), "Invalid image count");
+        ensure!(system.len() + user.len() <= 44_000, "Claude prompt too large");
+        self.send(system, user, Request::Sonnet { id, images }).await
+    }
+
+    async fn exchange<'a>(&'a self, system: &str, user: &str, model: Request<'a>) -> Result<(Reservation<'a>, Value)> {
+        let ticket = Reservation::reserve(&self.pool, self.cents, model).await?;
         let sign_in = self.auth.messages(&self.http, &self.base);
         let Ok(Ok(request)) = tokio::time::timeout(Duration::from_secs(5), sign_in).await else {
             ticket.cancel().await?;
-            bail!("Claude sign-in failed");
+            bail!(Unavailable::SignIn);
         };
-        let sent = request
-            .json(&json!({
-                "model": MODEL,
-                "max_tokens": max_tokens,
-                "thinking": {"type": "disabled"},
-                "system": system,
-                "messages": [{"role": "user", "content": user}]
-            }))
-            .send()
-            .await;
+        let request = match model {
+            Request::Sonnet { .. } => request.timeout(Duration::from_secs(150)),
+            Request::Haiku { .. } => request,
+        };
+        let sent = request.json(&model.body(system, user)).send().await;
         let response = match sent {
             Ok(response) => response,
             Err(error) => {
@@ -217,18 +281,48 @@ impl Client {
             if status.as_u16() == 401 {
                 self.auth.forget().await;
             }
+            match status.as_u16() {
+                401 | 403 => bail!(Unavailable::SignIn),
+                429 | 529 => bail!(Unavailable::Busy),
+                _ => {}
+            }
             bail!("Claude returned HTTP {}", status.as_u16());
         }
-        let message: Value = read_json(response).await?;
-        let usage = Usage::deserialize(&message["usage"]).map_err(|_| anyhow!("Invalid Claude usage"))?;
-        ticket.settle(usage.input_tokens, usage.output_tokens).await?;
+        Ok((ticket, read_json(response).await?))
+    }
+
+    async fn send(&self, system: &str, user: &str, model: Request<'_>) -> Result<String> {
+        let exchange = self.exchange(system, user, model);
+        let (ticket, message) = match model {
+            Request::Sonnet { .. } => tokio::time::timeout(Duration::from_secs(170), exchange)
+                .await
+                .map_err(|_| anyhow!("Claude timed out"))??,
+            Request::Haiku { .. } => exchange.await?,
+        };
+        let usage = Usage::deserialize(&message["usage"]).map_err(|_| {
+            if message["stop_reason"].is_string() || message["type"] == "message" {
+                anyhow!(Unusable("Invalid Claude usage"))
+            } else {
+                anyhow!("Invalid Claude response")
+            }
+        })?;
+        let settle = ticket.settle(usage.input_tokens, usage.output_tokens);
+        match model {
+            Request::Sonnet { .. } => tokio::time::timeout(Duration::from_secs(10), settle)
+                .await
+                .map_err(|_| Unusable("Claude usage settlement timed out"))?,
+            Request::Haiku { .. } => settle.await,
+        }
+        .map_err(|_| Unusable("Could not settle Claude usage"))?;
         ensure!(message["stop_reason"] != "refusal", Unusable("Claude refused"));
         ensure!(
             message["stop_reason"] == "end_turn",
             Unusable("Incomplete Claude answer")
         );
-        let block = &message["content"][0];
-        ensure!(block["type"] == "text", Unusable("Expected Claude text"));
+        let block = message["content"]
+            .as_array()
+            .and_then(|blocks| blocks.iter().find(|block| block["type"] == "text"))
+            .ok_or(Unusable("Expected Claude text"))?;
         let text = block["text"].as_str().ok_or(Unusable("Missing Claude text"))?;
         let text = text.trim();
         let text = text

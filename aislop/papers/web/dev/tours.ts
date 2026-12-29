@@ -75,6 +75,16 @@ async function description(page: Page, save: boolean) {
   });
 }
 
+async function unsure(page: Page) {
+  await page.locator('nav button').filter({ hasText: 'Unsure' }).click();
+  await page.locator('.check .spot-pick').last().waitFor();
+}
+
+async function dental(page: Page) {
+  await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
+  await page.locator('.paper h1').waitFor();
+}
+
 async function actions(page: Page) {
   await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
   await button(page, 'Paper actions').click();
@@ -116,10 +126,26 @@ export const tours: Record<string, Step[]> = {
     });
     await page.locator('dialog .main').waitFor();
   })],
-  unsure: [step('question', async page => {
-    await page.locator('nav button').filter({ hasText: 'Unsure' }).click();
-    await page.locator('.check .spot-pick').last().waitFor();
-  })],
+  unsure: [step('question', unsure)],
+  reread: [
+    step('paper', dental),
+    step('result', async page => {
+      await dental(page);
+      const read = button(page, 'Read again with Sonnet');
+      if (await read.count()) {
+        await read.click();
+        await page.locator('.paper .result').waitFor();
+      }
+    }),
+    step('next', async page => {
+      await unsure(page);
+      const read = button(page, 'Read again with Sonnet');
+      if (await read.count()) {
+        await read.click();
+        await page.locator('.reread-notice').waitFor();
+      }
+    }),
+  ],
   search: [
     step('letter', async page => {
       await search(page, 'the letter about the car from spring');
@@ -204,7 +230,7 @@ export const areas = {
   capture: { tours: ['add'], files: /\/(scan|uploads)\b/ },
   connect: { tours: ['connections'], files: /\/connections\b/ },
   organize: { tours: ['arrange'], files: /\/arrange\b/ },
-  review: { tours: ['unsure', 'receipt'], files: /\/(decisions|bill|amount)\b/ },
+  review: { tours: ['unsure', 'receipt', 'reread'], files: /\/(decisions|bill|amount|reread)\b/ },
   postal: { tours: ['postcard'], files: /chaos-post|\/(paper|decisions)\b/ },
   papers: { tours: ['reader', 'receipt'], files: /\/(paper|pages|artwork)\b/ },
 };

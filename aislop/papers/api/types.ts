@@ -65,10 +65,18 @@ export interface Line {
   quantity?: string;
   amount: Value;
 }
+export interface Reread {
+  state: 'running' | 'done' | 'failed';
+  used: boolean;
+  day: Day;
+  error?: string;
+  changes?: string[];
+}
 export interface Paper extends Card {
   revision: string;
   description?: string;
   fields: Partial<Record<Field, Value>>;
+  reread?: Reread;
   lines?: Line[];
   chapters?: { name: string; page: number }[];
   sources?: { id: string; name: string }[];

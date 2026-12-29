@@ -1,4 +1,4 @@
-import type { Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Query, Seen, Upload } from '../../src/shared/types.js';
+import type { Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Query, Reread, Seen, Upload } from '../../src/shared/types.js';
 import { arrange, validStarts, type Plan } from './arrange.js';
 import { samples, today } from './fixtures.js';
 import { draw } from './pages.js';
@@ -28,6 +28,7 @@ function read<T>(body: RequestInit['body']): T | undefined {
 export function createMock() {
   const entries = new Map<string, Entry>();
   const jobs = new Map<string, Awaited<ReturnType<typeof prepare>>>();
+  const rereads = new Map<string, Reread>();
   const undos = new Map<string, Plan>();
   const connections: Connection[] = [
     { id: '2', name: 'catbot', made: `${today}T09:00:00Z`, used: `${today}T18:00:00Z` },
@@ -115,6 +116,32 @@ export function createMock() {
     return typeof source === 'string' ? `data:${svgType},${encodeURIComponent(source)}` : source?.uri ?? '';
   }
 
+  function reread(id: string) {
+    const entry = entries.get(id);
+    if (!entry || entry.deleted) return missing();
+    if (!entry.paper.pages || entry.paper.ready !== entry.paper.pages) return invalid();
+    const previous = rereads.get(id);
+    if (previous && (previous.state === 'running' || previous.used)) return json(previous, 202);
+    const result: Reread = { state: 'running', used: false, day: day() };
+    rereads.set(id, result);
+    setTimeout(() => {
+      const paper = entries.get(id)?.paper;
+      const sender = paper?.fields.sender;
+      const alternative = sender?.choices[0];
+      const changes: string[] = [];
+      if (paper && sender?.unsure && !sender.corrected && alternative) {
+        sender.choices = [];
+        Object.assign(sender, alternative, { sure: .99, unsure: false });
+        paper.sender = alternative.value;
+        paper.unsure = paper.unsure.filter(key => key !== 'sender');
+        paper.revision = `r${++serial}`;
+        changes.push(`Sender: ${paper.sender}`);
+      }
+      rereads.set(id, { state: 'done', day: day(), used: true, changes });
+    }, 1250);
+    return json(result, 202);
+  }
+
   function change(entry: Entry, edit: Change) {
     if (typeof edit.revision !== 'string') return invalid();
     if (edit.revision !== entry.paper.revision) return stale();
@@ -198,7 +225,7 @@ export function createMock() {
       }
       const entry = entries.get(id);
       if (number) return missing();
-      if (!operation && entry && !entry.deleted) return json(entry.paper);
+      if (!operation && entry && !entry.deleted) return json({ ...entry.paper, reread: rereads.get(id) });
       if (operation === 'original') {
         const file = original(id);
         if (!file) return missing();
@@ -229,6 +256,7 @@ export function createMock() {
         seen = Math.max(seen, watermark);
         return empty();
       }
+      if (route === 'papers' && id && operation === 'reread' && !number) return init.body ? invalid() : reread(id);
       if (route === 'papers' && id && operation === 'changes' && !number) {
         const entry = entries.get(id);
         if (!entry || entry.deleted) return missing();

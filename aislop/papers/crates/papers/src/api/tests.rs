@@ -2,6 +2,7 @@ mod bills;
 mod descriptions;
 mod door;
 mod file_in;
+mod reread;
 use super::*;
 use crate::{records::text as records_text, tagger, wire::ToTag};
 use async_trait::async_trait;
