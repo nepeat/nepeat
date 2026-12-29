@@ -75,6 +75,15 @@ impl Auth {
     }
 }
 
+impl Auth {
+    /// The access token was refused before its time was over. The next request signs in anew.
+    pub async fn forget(&self) {
+        if let Self::Federation(federation) = self {
+            federation.cache.lock().await.take();
+        }
+    }
+}
+
 impl Federation {
     async fn token(&self, http: &reqwest::Client, base: &Url) -> Result<String> {
         let mut cache = self.cache.lock().await;
