@@ -62,7 +62,7 @@ export async function data({ call, find }: Tools) {
   form.set('input', JSON.stringify(scene.input));
   await call('POST', `/api/things/${rack!.id}/rack-photo`, form);
   return {
-    rack: rack!.code, review: rackScene([bins[0]!, bins[3]!, bins[2]!, bins[1]!, bins[4]!], levels).buffer,
+    rack: rack!.code, middle: bins[1]!.code, review: rackScene([bins[0]!, bins[3]!, bins[2]!, bins[1]!, bins[4]!], levels).buffer,
     bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
     drawer: drawer.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
     pantry: bin(pantry), food: food.code, date: date(60),
@@ -257,6 +257,24 @@ export const tours: Record<string, Step[]> = {
       if (!await p.locator('.photo-target').count()) return;
       await p.locator('.photo-target').click();
       await p.locator('.rack-review polygon.lit').waitFor();
+    } },
+    { name: 'live', path: ({ middle }) => `/${middle}`, do: async (p) => {
+      await p.locator('.photo-target img').waitFor();
+      const find = p.locator('.rack-tools').getByRole('button', { name: 'Find', exact: true });
+      if (!await find.count()) return;
+      await p.evaluate(`navigator.mediaDevices.getUserMedia = async () => {
+        const source = document.querySelector('.photo-target img');
+        await source.decode();
+        const canvas = Object.assign(document.createElement('canvas'), { width: 1800, height: 1260 });
+        const stream = canvas.captureStream();
+        const pen = canvas.getContext('2d');
+        pen.drawImage(source, 0, 0);
+        pen.fillStyle = '#caa672';
+        pen.fillRect(743, 284, 320, 147);
+        return stream;
+      }`);
+      await find.click();
+      await p.locator('.live-rack polygon.lit').waitFor();
     } },
   ],
   types: [
