@@ -11,10 +11,13 @@ interface NewEvent {
   from?: string | null;
   to?: string | null;
   detail?: EventDetail;
-  restores?: number;
+  restores?: number | 'previous';
 }
 
 export async function recordEvent({ db, userId, now, assistant }: Actor<Queries>, event: NewEvent): Promise<number> {
+  const restores = event.restores === 'previous'
+    ? (await db.first<{ id: number }>('SELECT id FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', event.thing))?.id
+    : event.restores;
   const saved = await db.first<{ id: number }>(
     'INSERT INTO events (at, actor, type, thing_id, from_id, to_id, detail, restores, assistant) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
     now,
@@ -24,7 +27,7 @@ export async function recordEvent({ db, userId, now, assistant }: Actor<Queries>
     event.from ?? null,
     event.to ?? null,
     JSON.stringify(event.detail ?? {}),
-    event.restores ?? null,
+    restores ?? null,
     assistant ?? null,
   );
   return saved!.id;

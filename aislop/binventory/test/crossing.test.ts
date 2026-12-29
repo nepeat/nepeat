@@ -426,6 +426,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       pick: [{ target: { name: 'mine' }, items: [{ code: assetCode }], ...save() }, { list: theirs.pick, change: { kind: 'rename', revision: 1, name: 'x' }, ...save() }],
       labels: [{ labels: [{ code: assetCode }], length: 30 }],
       jobs: [{ jobs: [theirs.job] }],
+      pace: [{ timeZone: 'UTC' }],
     };
     expect([...Object.keys(uses), 'upload'].sort()).toEqual(tools.map(({ spec }) => spec.name).sort());
     const contents = watch(theirs);
@@ -436,7 +437,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
         const answer = await tool(ours, name, args);
         expect(revealed(JSON.stringify(answer), theirs, JSON.stringify(args)), name).toEqual([]);
         if (name === 'jobs') expect(answer).toEqual({ jobs: [] });
-        if (['find', 'jobs'].includes(name) || !Object.keys(args).length) expect(answer.error, name).toBeUndefined();
+        if (['find', 'jobs', 'pace'].includes(name) || !Object.keys(args).length) expect(answer.error, name).toBeUndefined();
         else expect(answer.error, name).toBeTruthy();
         expect(await contents(), name).toEqual(before);
       }

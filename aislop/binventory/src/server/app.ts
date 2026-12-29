@@ -55,6 +55,7 @@ import { factoryLogin, loginRevision } from './factory-login.js';
 import { addFile, hasFile, listFiles, MAX_FILE_BYTES, readFile } from './files.js';
 import { getHint, saveHint, searchHints } from './hints.js';
 import { listHistory } from './history.js';
+import { pace } from './pace.js';
 import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, membershipsOf } from './households.js';
 import { loanRoutes } from './loan-routes.js';
 import { lendingDetails, loanCount } from './loans.js';
@@ -409,6 +410,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
   app.get('/api/hints', async (c) => listResponse(c, await searchHints(db, c.req.query('q') ?? '', listLimit(c))));
 
+  app.get('/api/pace', async (c) => c.json(await pace(actor(c), c.req.query('timeZone') ?? 'UTC')));
   const historySupport = (c: Context) => ({
     olderPage: Boolean(c.req.header(PAGE_HEADER) && !c.req.header(ATTRIBUTE_HISTORY_HEADER)),
     hideDisposals: Boolean(c.req.header(PAGE_HEADER) && !c.req.header(LOT_HISTORY_HEADER)),

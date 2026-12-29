@@ -22,6 +22,7 @@ import { getHint } from './hints.js';
 import { listHistory, recordEvent } from './history.js';
 import { changeLot } from './lots.js';
 import { listOrdersOf } from './orders.js';
+import { pace } from './pace.js';
 import { recentPrintJobs } from './printing.js';
 import { search } from './search.js';
 import {
@@ -286,4 +287,12 @@ const jobs = tool('jobs', 'read', 'Check recent label job states by number. Wait
     data: { jobs: (await recentPrintJobs(actor.db, actor.now)).filter(({ id }) => jobs.includes(id)).map(({ id, state }) => ({ id, state })) },
   }));
 
-export const tools = [find, look, add, edit, move, undo, stock, split, upload, scan, attach, ...orderTools, ...pickTools, print, jobs];
+const report = tool('pace', 'read',
+  'Household pace today or on day, latest session (active if still going), all days and best median over 20+ minutes. Count each thing once per session when added, received, stocked, taken, counted, found, moved or disposed. Edits and label requests keep time; linked undos cancel. Gaps over 20 minutes split sessions. Things/hour and takt (median seconds between first touches) require 3 distinct seconds; batches count but give one timestamp. Confirmed labels by request time, null beyond 7 days. Times in ISO UTC.',
+  z.strictObject({ timeZone: z.string().min(1).max(100).describe('Viewer’s IANA time zone, e.g. America/Los_Angeles.'), day: z.iso.date().optional() }),
+  async ({ actor }, { timeZone, day }) => {
+    const { recent: _recent, ...data } = await pace(actor, timeZone, day);
+    return { data };
+  });
+
+export const tools = [find, look, report, add, edit, move, undo, stock, split, upload, scan, attach, ...orderTools, ...pickTools, print, jobs];

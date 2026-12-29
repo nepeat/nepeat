@@ -1,4 +1,5 @@
 import type { Activity } from '../shared/activity.js';
+import type { PaceReport } from '../shared/pace.js';
 import { privateSearch } from '../shared/pairing.js';
 import type { AssistantInput, AssistantQuestion, AssistantToken } from '../shared/assistants.js';
 import type {
@@ -229,6 +230,7 @@ export const api = {
     ? send<Thing[]>('POST', '/api/search', { query: code, exact: true })
     : get<Thing[]>(`/api/scan?code=${encodeURIComponent(code)}`),
   list: (name: List, pages = 1) => list<Thing>(`/api/things?list=${name}`, pages),
+  pace: () => get<PaceReport>(`/api/pace?${new URLSearchParams({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })}`),
   history: (before?: number, activity: Activity = 'all') => {
     const params = new URLSearchParams();
     if (before) params.set('before', String(before));

@@ -90,7 +90,11 @@ it('issues once, keeps only the digest, isolates the session, and checks the iss
   expect((await disabled.request('/mcp', { headers })).status).toBe(401);
   const client = await connect(token);
   const { tools } = await client.listTools();
-  expect(tools.map((tool) => tool.name).sort()).toEqual(['find', 'jobs', 'look', 'orders', 'picks']);
+  expect(tools.map((tool) => tool.name).sort()).toEqual(['find', 'jobs', 'look', 'orders', 'pace', 'picks']);
+  expect((await call(client, 'pace', { timeZone: 'Europe/Berlin', day: '2025-05-01' })).data).toMatchObject({
+    day: '2025-05-01', daily: { things: 0, perHour: null }, latest: null, best: null,
+  });
+  await call(client, 'pace', { timeZone: 'not/a/zone' }, true);
   await call(client, 'add', { ...save(), things: [{ name: 'Not saved' }] }, true);
   await call(client, 'upload', { key: randomUUID() }, true);
   expect((await tokens())[0]?.lastUsedAt).toBeGreaterThan(0);
@@ -432,7 +436,7 @@ it('adds, finds, corrects, splits, moves and undoes without exposing a factory l
   const client = await connect(await issue());
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name).sort()).toEqual([
-    'add', 'attach', 'barcodes', 'edit', 'find', 'jobs', 'labels', 'look', 'move', 'order', 'orders', 'pick', 'picks', 'receive', 'split', 'stock', 'undo', 'upload',
+    'add', 'attach', 'barcodes', 'edit', 'find', 'jobs', 'labels', 'look', 'move', 'order', 'orders', 'pace', 'pick', 'picks', 'receive', 'split', 'stock', 'undo', 'upload',
   ]);
   const room = await app.add({ type: 'location', name: 'Store' });
   const bin = await app.add({ type: 'bin', name: 'Box', parent: room.id });
