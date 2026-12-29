@@ -10,6 +10,7 @@
     ".github/workflows/**",
     "aislop/binventory/*",
     "aislop/binventory/dev/**",
+    "aislop/papers/**",
     "argocd/sea1/**"
   ],
   "kubernetes": {
@@ -33,8 +34,10 @@
   ],
   "packageRules": [
     {
-      "description": "binventory's own image: its rollouts pin it by hand, and the preview tag exists only locally",
+      "description": "Rollouts pin the tested apps by hand; the preview tags exist only locally",
       "matchPackageNames": [
+        "ghcr.io/nepeat/nepeat/papers",
+        "papers",
         "ghcr.io/nepeat/nepeat/binventory",
         "binventory"
       ],

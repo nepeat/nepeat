@@ -87,6 +87,20 @@ The last one puts papers in, switches every part off once, and stops the records
 
 `papers read FILE` shows what is read and guessed on one file. All papers in `crates/papers/tests/papers` are invented.
 
+## The release image
+
+The Compose integration test builds `papers` and exercises it with one
+service down at a time. `sh dev/check-image.sh` starts that same image
+on a fresh database and checks monitoring, the production client and
+unauthenticated access. When `web/` is present its frozen pnpm build goes
+into `/srv/papers`; only `papers api` serves `PAPERS_WEB`, after its own
+routes. Do not point this at anything other than public static assets.
+Only the Vite output is served, never the development API.
+
+After both jobs pass on a push to master, CI publishes that image as
+`ghcr.io/nepeat/nepeat/papers:sha-<full commit>`. Pull requests and manual
+runs cannot publish. There is no moving tag. Publishing is not a rollout.
+
 ## On an NVIDIA card
 
 Build with `--build-arg FEATURES=cuda` and put the GPU build of ONNX Runtime in place of `libonnxruntime.so`. The reader

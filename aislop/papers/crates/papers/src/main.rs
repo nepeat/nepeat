@@ -46,6 +46,12 @@ fn setting(name: &str) -> Result<String> {
 }
 
 async fn serve(app: Router) -> Result<()> {
+    let app = match (env::args().nth(1).as_deref(), env::var_os("PAPERS_WEB")) {
+        (Some("api"), Some(folder)) if !folder.is_empty() => {
+            app.fallback_service(tower_http::services::ServeDir::new(folder))
+        }
+        _ => app,
+    };
     let listen = env::var("PAPERS_LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let socket = tokio::net::TcpListener::bind(&listen)
         .await
