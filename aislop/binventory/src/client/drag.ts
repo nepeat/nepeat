@@ -34,10 +34,15 @@ interface Press {
   isTouch: boolean;
   start: Point;
   at: Point;
-  state: 'waiting' | 'lifted' | 'refused';
+  state: 'waiting' | 'held' | 'dragging' | 'refused';
 }
 
 const pointOf = ({ clientX, clientY }: PointerEvent): Point => ({ x: clientX, y: clientY });
+
+function sourceAt(tree: HTMLElement, { x, y }: Point) {
+  const link = document.elementFromPoint(x, y)?.closest('.branch > a:not(.date-hint)');
+  return link && tree.contains(link) ? link.parentElement?.dataset['place'] : undefined;
+}
 
 function spotAt(tree: HTMLElement, { x, y }: Point): Spot {
   const hit = document.elementFromPoint(x, y);
@@ -81,8 +86,9 @@ export function watchDrags(tree: HTMLElement, handlers: DragHandlers): () => voi
   let hold: ReturnType<typeof setTimeout> | undefined;
   let frame = 0;
 
+  const lifted = () => press?.state === 'held' || press?.state === 'dragging';
   const end = (spot?: Spot) => {
-    const wasLifted = press?.state === 'lifted';
+    const wasLifted = lifted();
     press = undefined;
     clearTimeout(hold);
     cancelAnimationFrame(frame);
@@ -114,42 +120,59 @@ export function watchDrags(tree: HTMLElement, handlers: DragHandlers): () => voi
 
   const lift = () => {
     if (!press) return;
-    press.state = handlers.onLift(press.code, press.isTouch) ? 'lifted' : 'refused';
-    if (press.isTouch) navigator.vibrate?.(30);
     addEventListener('click', swallow, { capture: true });
     addEventListener('pointerdown', () => removeEventListener('click', swallow, { capture: true }), { capture: true, once: true });
-    if (press.state === 'lifted') follow();
+    if (sourceAt(tree, press.isTouch ? press.at : press.start) !== press.code) return end();
+    if (press.isTouch) navigator.vibrate?.(30);
+    if (!handlers.onLift(press.code, press.isTouch)) {
+      press.state = 'refused';
+    } else if (press.isTouch) {
+      press.state = 'held';
+      press.start = press.at;
+      handlers.onMove(press.at, press.code);
+    } else {
+      press.state = 'dragging';
+      follow();
+    }
   };
 
   const move = (event: PointerEvent) => {
     if (event.pointerId !== press?.id) return;
     press.at = pointOf(event);
     if (!press.isTouch && event.buttons === 0) return end();
-    if (press.state !== 'waiting') return;
+    if (press.state !== 'waiting' && press.state !== 'held') return;
     const distance = Math.hypot(press.at.x - press.start.x, press.at.y - press.start.y);
-    if (!press.isTouch && distance > PULL) lift();
-    if (press?.isTouch && distance > STEADY) end();
+    if (!press.isTouch) {
+      if (distance > PULL) lift();
+    } else if (distance > STEADY) {
+      if (press.state === 'waiting') return end();
+      press.state = 'dragging';
+      follow();
+    }
   };
 
   const start = (event: PointerEvent) => {
-    // A second finger zooms.
-    if (press) return press.state === 'waiting' ? end() : undefined;
-    const row = (event.target as Element).closest('.branch > a:not(.date-hint)')?.parentElement;
-    if (!row?.dataset['place'] || !event.isPrimary || event.button !== 0 || event.ctrlKey) return;
+    if (!event.isPrimary || event.button !== 0 || event.ctrlKey) return;
     const at = pointOf(event);
-    press = { id: event.pointerId, code: row.dataset['place'], isTouch: event.pointerType !== 'mouse', start: at, at, state: 'waiting' };
+    const code = sourceAt(tree, at);
+    if (!code) return;
+    press = { id: event.pointerId, code, isTouch: event.pointerType !== 'mouse', start: at, at, state: 'waiting' };
     if (press.isTouch) hold = setTimeout(lift, HOLD);
 
     pressing = new AbortController();
     const { signal } = pressing;
+    addEventListener('pointerdown', () => end(), { signal, capture: true });
     addEventListener('pointermove', move, { signal });
-    addEventListener('pointerup', (event) => event.pointerId === press?.id && end(spotAt(tree, pointOf(event))), { signal });
+    addEventListener('pointerup', (event) => {
+      if (event.pointerId === press?.id) end(press.state === 'dragging' ? spotAt(tree, pointOf(event)) : undefined);
+    }, { signal });
     addEventListener('pointercancel', (event) => event.pointerId === press?.id && end(), { signal });
+    addEventListener('lostpointercapture', (event) => event.pointerId === press?.id && end(), { signal });
     addEventListener('blur', () => end(), { signal });
     addEventListener(
       'keydown',
       (event) => {
-        if (event.key !== 'Escape' || press?.state !== 'lifted') return;
+        if (event.key !== 'Escape' || !lifted()) return;
         event.preventDefault();
         event.stopPropagation();
         end();
@@ -164,7 +187,7 @@ export function watchDrags(tree: HTMLElement, handlers: DragHandlers): () => voi
   tree.addEventListener('dragstart', (event) => event.preventDefault(), { signal });
   tree.addEventListener('contextmenu', (event) => press?.isTouch && event.preventDefault(), { signal });
   // Safari scrolls on unless it knew about this listener before the finger came down.
-  tree.addEventListener('touchmove', (event) => press?.state === 'lifted' && event.preventDefault(), { signal, passive: false });
+  tree.addEventListener('touchmove', (event) => lifted() && event.preventDefault(), { signal, passive: false });
   return () => {
     end();
     watching.abort();
