@@ -149,11 +149,13 @@ every bill, receipt and non-payroll statement. They are marked sure when each na
 much each come to the amount, and all lines come to the printed total. A local breakdown that adds up must agree.
 
 Pay slips are statements from the employer, dated on pay day. Their amount is this period's net pay, not a purchase
-total. It stays unsure unless the printed net matches gross less taxes and deductions or the direct deposit. For
-earnings statements with separate cents and a zero remaining check, all checking and savings deposits must sum to net.
+total. It stays unsure unless the printed net matches gross less taxes and deductions or the payments. On earnings
+statements with separate cents, the checking and savings deposits plus the net check must sum to net pay. A sample
+check cannot prove payment. A model's amount alone stays a question.
 `papers again pay-slips` counts the results of these checks on existing single-page statements without calling
 Claude. With `--apply` it appends guesses for pay slips, replacing only the amount, summary and mistaken purchase
-breakdown. It leaves corrections alone and skips papers with corrected kind, amount, summary or lines.
+breakdown. It also checks skipped papers and updates the amount and summary on Sonnet rereads when it can prove
+an unsure amount. It leaves corrections alone and skips papers with corrected kind, amount, summary or lines.
 
 Splitting or joining queues each resulting paper for the same tagger, in the new page order. The rules give it
 provisional values immediately. A late answer changes guesses only. It never refuses a correction or an undo that somebody
