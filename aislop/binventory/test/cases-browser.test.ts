@@ -41,8 +41,9 @@ it('adds an ammo case on a phone and changes it back without losing its color or
   const code = new URL(page.url()).pathname.slice(1);
   expect(await app.running.thing(code)).toMatchObject({ binLook: 'ammo', binColor: 'blue' });
   await page.goto(`/${code}/edit`);
-  expect(await page.getByRole('radio', { name: 'Ammo case' }).isChecked()).toBe(true);
-  await page.getByText('Plain bin', { exact: true }).tap();
+  const ammo = page.getByRole('checkbox', { name: 'Ammo case' });
+  expect(await ammo.isChecked()).toBe(true);
+  await ammo.tap();
   await button('Save').tap();
   await page.locator('.kind').waitFor();
   expect(await page.locator('.ammo-case').count()).toBe(0);

@@ -131,7 +131,14 @@ export const tours: Record<string, Step[]> = {
   ammo: [
     { name: 'front', path: ({ ammo }) => `/${ammo}`, do: (p) => p.getByRole('heading', { name: 'Adapters', exact: true }).first().waitFor() },
     { name: 'shelf', path: ({ stand }) => `/${stand}`, do: (p) => p.getByRole('list', { name: 'Project shelf from the front' }).first().waitFor() },
-    { name: 'choice', path: ({ ammo }) => `/${ammo}/edit`, do: (p) => p.getByText('Bin color', { exact: true }).waitFor() },
+    {
+      name: 'choice', path: ({ ammo }) => `/${ammo}/edit`,
+      async do(page) {
+        const colors = page.getByText('Bin color', { exact: true });
+        await colors.waitFor();
+        await colors.evaluate((legend) => legend.scrollIntoView({ block: 'center' }));
+      },
+    },
   ],
   case: [{ name: 'compartments', path: (d) => `/${d.case}`, do: (p) => p.getByRole('button', { name: /^A1: .*Glass/ }).waitFor() }],
   shelf: [{ name: 'levels', path: ({ shelf }) => `/${shelf}`, do: (p) => p.getByRole('list', { name: 'Tower from the front' }).waitFor() }],

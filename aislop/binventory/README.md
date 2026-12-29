@@ -335,10 +335,10 @@ an asset in an IT rack, which sorts it.
 
 ## Bin looks
 
-Choose **Ammo case** under **Bin look** on **Add → Bin** or **Edit**. This changes the drawing,
+Check **Ammo case** on **Add → Bin** or **Edit**. This changes the drawing,
 not the code or contents. Search for `ammo case` to find them. Splitting the bin or giving it
 drawers, slots or compartments replaces this look. On `add` or `edit`, use `"binLook": "ammo"`
-for a bin with one open space, or `"binLook": null` to return to **Plain bin**.
+for a bin with one open space, or `"binLook": null` to return to a plain bin.
 
 ## Bin colors
 
