@@ -17,6 +17,7 @@ const TABS: readonly Entry[] = [
   [NEW, 'add', 'Add'],
   ['/move', 'move', 'Move'],
 ];
+const RAIL_TABS = [...TABS, COUNT];
 const STOW: Entry = ['/stow', 'stow', 'Stow'];
 const OTHERS: readonly Entry[] = [
   ['/orders', 'orders', 'Orders'],
@@ -42,6 +43,53 @@ function newAddress(url: URL): string {
   return place ? `${NEW}?in=${place}` : NEW;
 }
 
+function useInsetRail(installed: boolean) {
+  const [active, setActive] = useState(false);
+  useLayoutEffect(() => {
+    if (!installed) return;
+    const root = document.documentElement;
+    const probe = document.createElement('div');
+    probe.className = 'rail-probe';
+    document.body.append(probe);
+    let timer: number;
+    const read = (settled: boolean) => {
+      const { width: left, height: right } = probe.getBoundingClientRect();
+      const width = Math.max(left, right);
+      if (width >= 78 && width <= 90 && Math.min(left, right) === 0) {
+        root.dataset['insetTabs'] = left ? 'left' : 'right';
+        root.style.setProperty('--rail', `${width}px`);
+        setActive(true);
+      } else if (settled) {
+        delete root.dataset['insetTabs'];
+        root.style.removeProperty('--rail');
+        setActive(false);
+      }
+    };
+    const update = () => {
+      read(false);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => read(true), 180);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(probe);
+    window.addEventListener('resize', update);
+    window.addEventListener('pageshow', update);
+    screen.orientation?.addEventListener('change', update);
+    update();
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      probe.remove();
+      window.removeEventListener('resize', update);
+      window.removeEventListener('pageshow', update);
+      screen.orientation?.removeEventListener('change', update);
+      delete root.dataset['insetTabs'];
+      root.style.removeProperty('--rail');
+    };
+  }, [installed]);
+  return active;
+}
+
 /**
  * The pages of the phone: at the bottom of an upright screen, and at the side where there is little height or
  * much width. Every page without a tab of its own is in a menu at the end.
@@ -51,8 +99,9 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
   const [isMenuOpen, setMenuOpen] = useState(false);
   const nav = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const isLong = useLongBar();
-  const tabs = isLong ? [...TABS, COUNT] : TABS;
+  const inset = useInsetRail(installed);
+  const isLong = useLongBar() || inset;
+  const tabs = isLong ? RAIL_TABS : TABS;
   const more = isLong ? [STOW, ...OTHERS] : [STOW, COUNT, ...OTHERS];
   const mark = (entry: Entry) => (isOpen(entry, url) ? 'page' : undefined);
 

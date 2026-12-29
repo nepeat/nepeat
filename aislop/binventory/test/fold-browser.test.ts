@@ -443,6 +443,32 @@ describe('the menu with the other pages', () => {
   });
 });
 
+it('keeps the live camera, count buttons and stow form beside the installed tabs', async () => {
+  page = await browser.newPage({ baseURL: app.address, viewport: { width: 466, height: 678 } });
+  await page.addInitScript('Object.defineProperty(navigator, "standalone", { value: true })');
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { right: 84, bottom: 34 } });
+  await page.goto('/scan');
+  await button('Open camera').click();
+  await page.locator('video').waitFor();
+  const video = await box(page.locator('video'));
+  expect(video.x + video.width).toBeLessThan(382);
+  expect(video.y + video.height).toBeLessThan(644);
+  await page.goto(`/count/${app.bin.code}`);
+  const compare = await box(button(/^Compare/));
+  expect(compare.y + compare.height).toBeGreaterThan(580);
+  expect(compare.y + compare.height).toBeLessThanOrEqual(644);
+  const camera = await box(page.locator('.count-camera'));
+  expect(camera.x + camera.width).toBeLessThan(382);
+  await page.setViewportSize({ width: 678, height: 466 });
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 84, bottom: 34 } });
+  await page.goto(`/stow/${app.bin.code}`);
+  expect((await box(field('What are you putting in?'))).x).toBeGreaterThan(84);
+  await button('New item').click();
+  const dialog = page.getByRole('dialog', { name: 'New item' });
+  expect((await box(dialog)).x).toBeGreaterThan(84);
+});
+
 it.each([
   ['closed', CLOSED],
   ['closed on its side', CLOSED_ON_ITS_SIDE],

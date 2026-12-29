@@ -47,7 +47,7 @@ function in the module of its subject. What a request may contain is a zod schem
 | Product lookup | `lookup`, `lookup-values` | `lookup-*` | `lookup` | `lookup`, `lookup-browser` |
 | Labels and printers | `pages/labels`, `pages/printer`, `printing/*` | `printing`, `printers`, `print-routes`, `zebra-routes` | `label`, `picture`, `letters`, `tspl`, `zpl`, `zebra` | `labels`, `label-letters`, `printing`, `print-browser`, `zebra-*` |
 | Desktop from 1104 wide | `wide/*` | | `addresses` | `wide-browser`, `controls-browser` |
-| Folding phone, tabs, dialogs | `wide/panes`, `tabs`, `dialog` | | | `fold-browser`, `dialogs-browser` |
+| Folding phone, tabs, dialogs | `wide/panes`, `wide/inset-tabs`, `safe-area`, `tabs`, `dialog` | | | `installed-browser`, `fold-browser`, `dialogs-browser` |
 | Sign-in and users | `pages/account`, `pages/household` | `sign-in`, `users`, `invites`, `sessions` | `invite-code` | `sign-in`, `users`, `invites` |
 | Live updates | `returns`, `hooks` | `change-routes`, `postgres` | `changes` | `changes`, `live-browser` |
 | The page before signing in | `src/splash` | `splash` | | `splash`, `daydream` |

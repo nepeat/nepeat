@@ -5,10 +5,23 @@ import type { Browser, Page } from 'playwright-core';
 
 export const SIZES = {
   closed: [382, 580], landscape: [594, 368], open: [669, 867], side: [951, 585],
-  split: [385, 571], installed: [408, 594], desktop: [1280, 800], wide: [1600, 900],
+  split: [385, 571], installed: [466, 678], 'installed-landscape': [678, 466], 'installed-side': [951, 669],
+  desktop: [1280, 800], wide: [1600, 900],
 } as const;
 export type Size = keyof typeof SIZES;
 export const devices = Object.keys(SIZES) as Size[];
+const installed: Partial<Record<Size, { left: number; right: number }>> = {
+  installed: { left: 0, right: 84 },
+  'installed-landscape': { left: 84, right: 0 },
+  'installed-side': { left: 0, right: 84 },
+};
+
+export async function setInsets(page: Page, insets: { top?: number; right?: number; bottom?: number; left?: number }) {
+  if (page.context().browser()?.browserType().name() !== 'chromium') return;
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
+}
+
 export interface Step {
   name: string;
   path: string;
@@ -39,8 +52,10 @@ export async function capture(browser: Browser, url: string, steps: Step[], chec
       });
       try {
         context.setDefaultTimeout(7000);
-        if (size === 'installed') await context.addInitScript(`Object.defineProperty(navigator, 'standalone', { value: true })`);
+        const strip = installed[size];
+        if (strip) await context.addInitScript(`Object.defineProperty(navigator, 'standalone', { value: true })`);
         const page = await context.newPage();
+        if (strip) await setInsets(page, { ...strip, bottom: 34 });
         page.on('pageerror', (error) => errors.add(`${name}: ${error.message}`));
         await page.clock.setFixedTime(now);
         await step.prepare?.(page);

@@ -679,6 +679,10 @@ starting a new save. Retry the same form rather than starting over.
 
 Only the space decides, never the device. The widths are for the usual text size.
 
+In the installed app, a wide camera inset on one side holds the tabs, clear of the clock and
+camera. They follow the inset when the phone turns. With the keyboard up, scroll the column
+to reach the other tabs. Without that inset, the usual layout below applies.
+
 | Window | What it looks like |
 | --- | --- |
 | Phone held upright | One page, with the tabs at the bottom |
