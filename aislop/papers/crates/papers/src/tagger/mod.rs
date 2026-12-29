@@ -6,7 +6,7 @@ mod search;
 
 use crate::{
     serve,
-    wire::{About, SONNET, Tagged, ToTag, VISION_PAGES},
+    wire::{About, Bill, SONNET, Tagged, ToTag, VISION_PAGES},
 };
 use anyhow::Result;
 use axum::{
@@ -23,8 +23,25 @@ pub(crate) use rules::{printed_date, tag};
 pub fn about() -> About {
     About {
         name: "rules".into(),
-        version: "10".into(),
+        version: "11".into(),
     }
+}
+
+pub(crate) fn repair_discounts(paper: &ToTag, mut bill: Bill) -> Option<Bill> {
+    let total = i128::from(bill.total.as_ref()?.amount);
+    let sum = |bill: &Bill| bill.lines.iter().map(|l| i128::from(l.amount)).sum::<i128>();
+    if sum(&bill) == total {
+        return None;
+    }
+    let notes = rules::Paper::new(paper).explanations();
+    bill.lines.retain(|l| !notes.includes(l.place.page, l.place.quad[0]));
+    if notes.unsure || bill.lines.is_empty() || sum(&bill) != total {
+        return None;
+    }
+    bill.difference = Some(0);
+    bill.unread.clear();
+    bill.sure = false;
+    Some(bill)
 }
 
 pub(crate) fn pay_slip(paper: &ToTag) -> Option<(Vec<crate::wire::Guess>, crate::wire::Paystub)> {

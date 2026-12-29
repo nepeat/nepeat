@@ -450,6 +450,17 @@ pub async fn references(apply: bool) -> Result<()> {
     Ok(())
 }
 
+pub async fn discounts(apply: bool) -> Result<()> {
+    let store = Store::open(&setting("DATABASE_URL")?).await?;
+    let papers = store.check_discounts(&home_currency()?, apply).await?;
+    for id in &papers {
+        println!("paper {id}");
+    }
+    let action = if apply { "saved" } else { "would save" };
+    println!("{action} {} bills", papers.len());
+    Ok(())
+}
+
 pub async fn dates(apply: bool) -> Result<()> {
     let store = Store::open(&setting("DATABASE_URL")?).await?;
     let changes = store.check_dates(&home_currency()?, apply).await?;

@@ -236,6 +236,10 @@ and `papers again references` again. This replaces guesses without calling Claud
 and arrangements. It skips readings awaiting a retry and papers with corrected kind, amount, due date or bill
 lines. Other corrections, including the date and sender, stay in effect over the new guesses.
 
+Run `papers again discounts`, review the paper numbers, then run `papers again discounts --apply` and preview
+again. Using saved readings only, this removes explanatory prices and savings if the remaining lines now match
+the unchanged total. It skips bills that already add up and papers with a corrected amount or line.
+
 Manuals and datasheets also stay in Library when dated. A lone year on a pay slip or tax form is not its issue date.
 Dates keep the printed day, month or year. `papers again dates` previews local checks of the saved pages,
 without calling Claude. It lists paper numbers for missing dates and matching firsts that can be replaced with

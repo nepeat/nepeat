@@ -88,7 +88,7 @@ pub(super) fn read(
     if rules.paystub.is_some() || !matches!(answer["kind"].as_str(), Some("Bill" | "Receipt" | "Statement")) {
         return Ok(None);
     }
-    let data = Breakdown::deserialize(&answer["bill"])?;
+    let mut data = Breakdown::deserialize(&answer["bill"])?;
     let code = data.currency.as_deref().unwrap_or("XXX");
     ensure!(
         code.len() == 3 && code.bytes().all(|b| b.is_ascii_uppercase()),
@@ -113,10 +113,19 @@ pub(super) fn read(
         quad: [[0., 0.], [1., 0.], [1., 1.], [0., 1.]],
     };
     let page = super::Paper::new(paper);
+    let notes = page.explanations();
+    data.lines.retain(|item| {
+        let name = item.name.to_ascii_lowercase();
+        !name.starts_with("additional savings")
+            && !name.starts_with("you saved")
+            && !item.row.and_then(row).is_some_and(|(number, cells)| {
+                (!pictures || item.page.is_none_or(|p| p == number)) && notes.includes(number, cells[0].quad[0])
+            })
+    });
     let whole = is_whole(code);
     let taken: Vec<usize> = data.lines.iter().filter_map(|item| item.row).collect();
     let mut lines = Vec::new();
-    let mut verified = data.currency.is_some();
+    let mut verified = data.currency.is_some() && !notes.unsure;
     let mut previous = 0;
     let mut sum = 0i128;
     for item in data.lines {
