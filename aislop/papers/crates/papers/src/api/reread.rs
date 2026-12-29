@@ -213,6 +213,15 @@ impl Job {
         // The answer is paid for, so a paper that was deleted, split or joined meanwhile has it when it comes back.
         set_state(&mut tx, id, "active").await?;
         let before = catalog::detail(&mut tx, &self.home.name, id).await?;
+        sqlx::query(
+            "INSERT INTO reread_choices(filing_id,field,value,place)
+             SELECT filing_id,field,guessed,guessed_place FROM effective_fields
+             WHERE filing_id=$1 AND guessed IS NOT NULL AND field NOT IN ('words','summary')
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
         keep_behind(&mut tx, id, &mut tagged).await?;
         sqlx::query(
             "INSERT INTO arranged_tagging(filing_id,finished_at,tagger,version,line_tagging,line_pages)
@@ -292,7 +301,8 @@ fn keep_lines(before: &Value, tagged: &Tagged) -> bool {
         return false;
     };
     let currency = tagged.bill.as_ref().and_then(|b| b.currency.as_deref());
-    before["fields"]["amount"]["corrected"] == true
+    tagged.bill.is_none()
+        || before["fields"]["amount"]["corrected"] == true
         || lines.iter().any(|line| {
             let amount = &line["amount"];
             amount["corrected"] == true && amount["value"].as_str().and_then(|v| v.get(..3)) != currency

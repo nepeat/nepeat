@@ -208,6 +208,30 @@ async fn two_taps_cost_once_and_a_decision_during_the_scan_wins() {
 }
 
 #[tokio::test]
+async fn earlier_choices_survive_a_different_or_empty_reading() {
+    let mut scan = Scan::new("choices", 1, vec![200]).await;
+    sqlx::query(
+        "INSERT INTO guesses VALUES
+            (1,'amount','found','USD13.88',0.5,NULL),
+            (1,'due','found','2026-12-08',0.5,'{\"page\":1,\"quad\":[[0,0],[1,0],[1,0.1],[0,0.1]]}')",
+    )
+    .execute(&scan.pool)
+    .await
+    .unwrap();
+    scan.start(1).await;
+    scan.pictures().await;
+    let done = scan.finish(1).await;
+    assert_eq!(done["reread"]["state"], "done", "{done}");
+    assert_eq!(done["amount"], "USD14.88");
+    assert_eq!(
+        done["fields"]["amount"]["choices"],
+        json!([{"value":"USD13.88","place":null}])
+    );
+    assert_eq!(done["fields"]["due"]["choices"][0]["value"], "2026-12-08");
+    assert_eq!(done["fields"]["due"]["choices"][0]["place"]["page"], 1);
+}
+
+#[tokio::test]
 async fn a_confirmed_total_keeps_the_accepted_breakdown() {
     let mut scan = Scan::new("vision_confirmed", 1, vec![200]).await;
     sqlx::raw_sql(
