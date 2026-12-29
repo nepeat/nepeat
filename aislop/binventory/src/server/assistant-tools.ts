@@ -104,6 +104,7 @@ const patch = thingPatch.omit({ factoryLogin: true, version: true, type: true, t
     grid: organizerInput.shape.grid.describe('The compartments of a case, all of them each time. Nothing in it moves, and what loses its compartment is loose in the case.'),
   })
   .refine(({ organizer, toolbox, grid }) => [organizer, toolbox, grid].filter((each) => each !== undefined).length < 2, 'Change rows, slots or compartments one at a time.')
+  .refine(({ binLook, organizer, toolbox, grid }) => binLook === undefined || [organizer, toolbox, grid].every((each) => each === undefined), 'Change the bin look separately from its layout.')
   .refine((fields) => Object.keys(fields).length > 0, 'Give at least one field to change');
 const edit = tool('edit', 'write', 'Correct details by code. To convert a location to a shelf, set levels to the child codes from bottom up, with look and optional doors. Use move for places or stock for incremental counts. Cannot change credentials.', z.strictObject({
   edits: batch(z.strictObject({ code, patch })), ...save,
@@ -133,7 +134,8 @@ const edit = tool('edit', 'write', 'Correct details by code. To convert a locati
     const after = await getThing(db, id);
     const values = async (thing: Thing) => {
       const visible = { ...describe(thing, publicUrl), ...(patch.attributes && { attributes: thing === before ? attributes : await thingAttributes(db, thing) }) };
-      const keys = patch.look || patch.doors || patch.levels ? { ...patch, look: true, doors: true, portable: true } : patch;
+      const keys = patch.look || patch.doors || patch.levels ? { ...patch, look: true, doors: true, portable: true }
+        : before.binLook !== after.binLook ? { ...patch, binLook: true } : patch;
       const values = Object.fromEntries(Object.keys(keys).map((field) => [field, visible[field as keyof typeof visible] ?? null]));
       if (!patch.levels) return values;
       const places = thing === before ? contents : (await listContents(db, id)).reverse();

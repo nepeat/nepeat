@@ -90,6 +90,7 @@ export const summary = (thing: Thing, url: string) => ({
     ? { place: null, path: [], usedUp: true, lastPlace: thing.path.at(-1)?.code ?? null, lastPath: thing.path.map(placedName) }
     : { place: thing.path.at(-1)?.code ?? null, path: stepsTo(thing) }),
   drawer: thing.drawer, drawerSize: thing.drawerSize, organizer: thing.organizer, toolbox: thing.toolbox, grid: thing.grid, compartment: thing.compartment,
+  binLook: thing.binLook,
   state: thing.state, slot: thing.slot, quantity: thing.quantity ?? undefined, level: thing.level ?? undefined,
   inside: thing.contentCount || undefined,
   ...(thing.loan && { lent: {

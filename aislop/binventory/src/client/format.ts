@@ -92,12 +92,12 @@ export function numbersForSearch(query: string) {
 
 const TYPE_NAMES = { location: 'Location', bin: 'Bin', asset: 'Asset', consumable: 'Consumable' } as const;
 
-export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'slot' | 'binColor' | 'food' | 'organizer' | 'toolbox' | 'grid' | 'drawerSize'>): string {
+export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'slot' | 'binColor' | 'binLook' | 'food' | 'organizer' | 'toolbox' | 'grid' | 'drawerSize'>): string {
   if (thing.food) return 'Food';
   if (thing.oneOffKind) return thing.oneOffKind;
   if (thing.slot) return `Slot of a bin · ${thing.slot}` + (thing.binColor ? ` · ${thing.binColor}` : '');
   if (isTier(thing)) return 'Level of a shelf';
-  const name = isShelf(thing) ? 'Shelf' : thing.organizer ? 'Organizer' : thing.toolbox ? 'Toolbox' : thing.grid ? 'Case' : thing.drawerSize ? 'Drawer' : TYPE_NAMES[thing.type];
+  const name = isShelf(thing) ? 'Shelf' : thing.binLook === 'ammo' ? 'Ammo case' : thing.organizer ? 'Organizer' : thing.toolbox ? 'Toolbox' : thing.grid ? 'Case' : thing.drawerSize ? 'Drawer' : TYPE_NAMES[thing.type];
   return isPlaceType(thing.type) ? [name, thing.portable ? 'portable' : 'stationary', thing.binColor].filter(Boolean).join(', ') : name;
 }
 

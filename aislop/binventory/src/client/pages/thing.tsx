@@ -12,6 +12,7 @@ import { openingOf } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail } from '../../shared/types.js';
 import { isGone, isPart, isShelf, isUsedUp, LEVELS } from '../../shared/types.js';
 import { AddToPicks } from '../add-to-picks.js';
+import { AmmoCase } from '../ammo.js';
 import { api, Refused } from '../api.js';
 import { Attributes } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
@@ -118,6 +119,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         <Stock thing={thing} busy={busy || Boolean(tally && isUnsaved(tally))} act={act} />
       )}
       {showInside && isFrame(thing) && <Drawers data={data} refresh={reload} marked={marked} />}
+      {showInside && thing.binLook === 'ammo' && <AmmoCase bin={thing} />}
       {showInside && thing.grid && <Compartments data={data} refresh={reload} marked={marked} />}
       {!loan && !isOut && <DrawerReach {...data} />}
       {!drawBin && reach}

@@ -18,7 +18,7 @@ import type { BinColor, Door, Level, Look, Product, Thing } from '../../shared/t
 import { BIN_COLORS, isBin, isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { Icon } from '../icons.js';
 import { SplitPicker } from '../slots.js';
-import { DEFAULT_LAYOUTS, LayoutPicker, NewCases, type BinLayout } from '../layouts.js';
+import { BinLooks, DEFAULT_LAYOUTS, LayoutPicker, NewCases, type BinLayout } from '../layouts.js';
 import { DEFAULT_GRID, type Grid } from '../../shared/cases.js';
 import { api, PairingWarning } from '../api.js';
 import { hasAttributeDraft, useAttributes, type DraftAttribute } from '../attributes.js';
@@ -87,6 +87,7 @@ export interface Draft {
   /** How many levels a shelf has. */
   tiers: number;
   binColor: BinColor | null;
+  binLook: 'ammo' | null;
   split: Split | null;
   /** The places in a new organizer, toolbox or case. */
   layout: BinLayout | null;
@@ -127,6 +128,7 @@ const EMPTY: Omit<Draft, 'offer'> = {
   doors: null,
   tiers: 4,
   binColor: null,
+  binLook: null,
   split: null,
   layout: null,
   caseGrid: null,
@@ -296,6 +298,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
     return {
       ...shared, elevation: draft.elevation, portable,
       ...(type === 'bin' && (!saved || isBin(saved)) && draft.binColor !== (saved?.binColor ?? null) && { binColor: draft.binColor }),
+      ...(draft.offer === 'bin' && draft.binLook !== (saved?.binLook ?? null) && { binLook: draft.binLook }),
       ...(!saved && draft.offer === 'bin' && draft.split && { split: draft.split }),
       ...(!saved && draft.offer === 'organizer' && placesOf(draft)),
     };
@@ -752,6 +755,9 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
       {!isNew && mobility}
       {layout && <LayoutPicker layout={layout} binColor={draft.binColor} change={(layout) => setDraft({ ...draft, layout })} canTurn />}
+      {draft.offer === 'bin' && !fixed && !draft.split && !saved?.split && !saved?.organizer && !saved?.toolbox && !saved?.grid && (
+        <BinLooks value={draft.binLook} binColor={draft.binColor} change={(binLook) => setDraft({ ...draft, binLook })} />
+      )}
       {type === 'bin' && !isRack && !fixed && (
         <BinColors value={draft.binColor} onChange={(binColor) => setDraft({ ...draft, binColor })} />
       )}
@@ -761,7 +767,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
           change={({ names = draft.caseNames, grid = draft.caseGrid }) => setDraft({ ...draft, caseNames: names, caseGrid: grid })}
         />
       )}
-      {isNew && draft.offer === 'bin' && (draft.split ? (
+      {isNew && draft.offer === 'bin' && !draft.binLook && (draft.split ? (
         <SplitPicker value={draft.split} color={draft.binColor} onChange={(split) => setDraft({ ...draft, split })} />
       ) : (
         <button type="button" class="wide" onClick={() => setDraft({ ...draft, split: { axis: 'across', cuts: [3] } })}>Split bin</button>
@@ -1184,6 +1190,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     tiers: convertible ? contents.length : Math.max(1, contents.filter(isTier).length),
     ...(convertible && { locations: fromBottom(contents).map(({ code, name }) => ({ code, name })) }),
     binColor: thing.binColor ?? null,
+    binLook: thing.binLook ?? null,
     split: null,
     layout: null,
     caseGrid: null,

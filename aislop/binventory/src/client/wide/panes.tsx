@@ -10,6 +10,7 @@ import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
 import { isGone, isShelf, isTier, isUsedUp, type List, type Overview, type Thing } from '../../shared/types.js';
 import { BinDrawing } from '../slots.js';
+import { AmmoCase } from '../ammo.js';
 import { Compartments } from '../compartments.js';
 import { Drawers } from '../drawers.js';
 import { isFrame } from '../../shared/drawers.js';
@@ -221,6 +222,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
     >
       <Problem text={error} />
       {place && <Drawings thing={place} racks={data.racks} marked={marked ?? opened ?? undefined} />}
+      {place?.binLook === 'ammo' && <AmmoCase bin={place} />}
       {data && place?.split && <BinDrawing bin={place} contents={data.contents} inside={data.slotContents ?? []} marked={marked ?? opened ?? undefined} dense={dense} />}
       {data && place && isFrame(place) && <Drawers key={code} data={data} marked={marked ?? opened ?? undefined} refresh={reload} />}
       {data && place?.grid && <Compartments key={code} data={data} marked={marked ?? opened ?? undefined} refresh={reload} />}

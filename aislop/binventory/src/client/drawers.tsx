@@ -249,6 +249,7 @@ function LayoutForm({ data, refresh, finish }: PanelProps & { finish: () => void
   return (
     <div class="form">
       {isKept && <LayoutPicker layout={layout} binColor={data.thing.binColor} change={setLayout} canTurn={!previous} />}
+      {data.thing.binLook && <Notice tone="warn">This layout replaces the ammo case drawing.</Notice>}
       {previous && !(grid && data.thing.drawer) && (
         <button type="button" class="link" onClick={() => setKept(!isKept)}>{isKept ? `Remove all ${places}` : `Keep ${places}`}</button>
       )}

@@ -30,6 +30,42 @@ const toolbox = async () => {
   return { box, screws: screws!, fuses: fuses! };
 };
 
+it('adds an ammo case on a phone and changes it back without losing its color or code', async () => {
+  await page.goto('/new');
+  await page.getByText('Bin', { exact: true }).tap();
+  await page.getByText('Ammo case', { exact: true }).tap();
+  await page.getByText('Blue', { exact: true }).tap();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Field kit');
+  await button('Add').tap();
+  await page.locator('.ammo-case[data-bin-color="blue"]').waitFor();
+  const code = new URL(page.url()).pathname.slice(1);
+  expect(await app.running.thing(code)).toMatchObject({ binLook: 'ammo', binColor: 'blue' });
+  await page.goto(`/${code}/edit`);
+  expect(await page.getByRole('radio', { name: 'Ammo case' }).isChecked()).toBe(true);
+  await page.getByText('Plain bin', { exact: true }).tap();
+  await button('Save').tap();
+  await page.locator('.kind').waitFor();
+  expect(await page.locator('.ammo-case').count()).toBe(0);
+  const plain = await app.running.thing(code);
+  expect(plain.binLook).toBeUndefined();
+  expect(plain.binColor).toBe('blue');
+});
+
+it('keeps the name and code on the front of the case on a shelf', async () => {
+  const response = await app.running.send('POST', '/api/shelves', { name: 'Parts', tiers: 2 });
+  const [shelf, level] = await response.json() as Thing[];
+  const bin = await app.running.add({ type: 'bin', parent: level!.id, binLook: 'ammo', name: 'Power adapters', binColor: 'black' });
+  await page.goto(`/${shelf!.code}`);
+  const box = page.locator('.rack-full .box:has(> .ammo)');
+  await box.waitFor();
+  expect(await box.locator('.words').innerText()).toBe(bin.name);
+  const face = (await box.locator('.ammo').boundingBox())!;
+  const tag = (await box.locator('.name-tag').boundingBox())!;
+  expect(tag.y + tag.height).toBeLessThanOrEqual(face.y + face.height);
+  await box.tap();
+  await page.locator('.ammo-case[data-bin-color="black"]').waitFor();
+});
+
 it('adds a toolbox with four named cases, all in sight on a closed phone, and opens one with a tap', async () => {
   await page.goto('/new');
   await page.getByText('Organizer', { exact: true }).tap();

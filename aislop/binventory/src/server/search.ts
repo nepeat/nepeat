@@ -23,6 +23,7 @@ const haystack = (kind: Database['kind'], assistant: boolean) => `lower(COALESCE
   || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
   || ' ' || COALESCE(t.one_off_kind, '')
   || ' ' || COALESCE('bin ' || t.bin_color, '')
+  || CASE WHEN t.bin_look = 'ammo' THEN ' ammo case' ELSE '' END
   || CASE WHEN t.food = 1 THEN ' food' ELSE '' END
   || ' ' || COALESCE(CASE WHEN t.stock_lots IS NOT NULL THEN (SELECT string_agg((value ->> 'number') || ' ' || (value ->> 'date'), ' ')
                        FROM ${kind === 'sqlite' ? 'json_each(t.stock_lots)' : 'json_array_elements(t.stock_lots::json)'}) END, '')

@@ -3,6 +3,8 @@ import type { DrawerRow } from '../shared/drawers.js';
 import { MAX_NAME } from '../shared/names.js';
 import type { BinColor, Thing } from '../shared/types.js';
 import { CaseDrawing, CaseSketch } from './case.js';
+import { AmmoSketch } from './ammo.js';
+import { Icon } from './icons.js';
 import { DEFAULT_ROWS, DrawerSketch, RowPicker } from './drawers.js';
 import { ToolboxSketch } from './toolbox.js';
 import { Choice, Stepper } from './ui.js';
@@ -21,6 +23,20 @@ export const layoutOf = ({ organizer, toolbox, grid }: Pick<Thing, LayoutKind>):
   organizer ? { organizer } : toolbox ? { toolbox } : grid ? { grid } : undefined;
 
 type Color = { binColor?: BinColor | null | undefined };
+
+export const BinLooks = ({ value, binColor, change }: Color & { value: 'ammo' | null; change: (look: 'ammo' | null) => void }) => (
+  <div class="bin-looks">
+    <Choice
+      label="Bin look"
+      value={value ?? 'plain'}
+      options={[
+        ['plain', <><Icon name="bin" binColor={binColor ?? undefined} />Plain bin</>],
+        ['ammo', <><AmmoSketch binColor={binColor} />Ammo case</>],
+      ]}
+      onChange={(look) => change(look === 'ammo' ? look : null)}
+    />
+  </div>
+);
 
 const upTo = (most: number) => Array.from({ length: most }, (_, index) => <option key={index}>{index + 1}</option>);
 

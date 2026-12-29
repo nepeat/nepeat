@@ -7,6 +7,7 @@ import { describeCount } from './format.js';
 import { Icon } from './icons.js';
 import { SplitSketch } from './slots.js';
 import { CaseSketch } from './case.js';
+import { AmmoSketch } from './ammo.js';
 import { DrawerSketch } from './drawers.js';
 import { ToolboxSketch } from './toolbox.js';
 import { Name, Names, Section } from './ui.js';
@@ -253,10 +254,12 @@ function Things({ level, layout: { columns, more, back, shelf }, size, marked, o
                   {size.isNamed && (
                     <span class="box-name" title={[plainText(tagged(thing)), thing.binColor].filter(Boolean).join(', ')}>
                       <Name of={thing} />
-                      {thing.binColor && <span class="unseen">, {thing.binColor} bin</span>}
+                      {thing.binLook ? <span class="unseen">, {thing.binColor} ammo case</span>
+                        : thing.binColor && <span class="unseen">, {thing.binColor} bin</span>}
                     </span>
                   )}
                   {thing.organizer && <DrawerSketch rows={thing.organizer} />}
+                  {thing.binLook === 'ammo' && <AmmoSketch binColor={thing.binColor} />}
                   {thing.toolbox && <ToolboxSketch toolbox={thing.toolbox} binColor={thing.binColor} />}
                   {thing.grid && <CaseSketch grid={thing.grid} binColor={thing.binColor} />}
                   {thing.split && (
@@ -455,7 +458,7 @@ export function Reach({ thing, rack }: { thing: Thing; rack: RackView }) {
           <Name of={shelves.at(-1)!} />
         </small>
         {door && <small>{door === 'Door' ? 'Behind the door' : door}</small>}
-        {box.binColor && <small>{box.binColor} bin</small>}
+        {box.binLook ? <small>{box.binColor} ammo case</small> : box.binColor && <small>{box.binColor} bin</small>}
         <span class="unseen">{datesOn(rack).join(', ')}</span>
         {shelves.length > 1 && (
           <small>

@@ -85,6 +85,7 @@ export interface PathNode {
   look?: Look | null;
   doors?: Door[];
   binColor?: BinColor;
+  binLook?: 'ammo';
   slot?: string;
   split?: Split;
   organizer?: DrawerRow[];

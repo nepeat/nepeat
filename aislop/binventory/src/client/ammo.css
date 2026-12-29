@@ -1,0 +1,93 @@
+.ammo {
+  display: block;
+  width: 100%;
+  fill: var(--plastic, #53584b);
+  filter: drop-shadow(0 1px 1px #0003);
+}
+
+.ammo[data-bin-color='gray'] {
+  fill: color-mix(in srgb, var(--plastic) 50%, #565735);
+}
+
+.ammo-case {
+  position: relative;
+  width: min(100%, 19rem);
+  margin: 0.8rem auto;
+  color: var(--plastic-ink, white);
+}
+
+.ammo-front {
+  position: absolute;
+  inset: 41% 21% 6% 9%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.3rem;
+  text-align: center;
+  font: 600 1.25rem/1.1 var(--condensed);
+}
+
+.ammo-front .named {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.ammo-front .words {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ammo-front :is(small, .name-tag), .rack .box:has(> .ammo) .name-tag {
+  color: inherit;
+}
+
+.rack .box:has(> .ammo) {
+  padding: calc(1.7 * var(--unit)) 17% calc(0.2 * var(--unit)) 8%;
+  box-shadow: none;
+  color: var(--plastic-ink, white);
+}
+
+.rack .box:has(> .ammo)::before {
+  content: none;
+}
+
+.box > .ammo {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  z-index: -1;
+}
+
+.rack-small .box-marked:has(> .ammo) {
+  outline: 2px solid var(--label);
+}
+
+.bin-looks .choice > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.bin-looks .choice label > span {
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.45rem;
+  height: 100%;
+}
+
+.bin-looks .ammo, .bin-looks .icon {
+  width: 3rem;
+  height: 2.1rem;
+}
+
+.bin-looks .ammo-grip, .rack-full .box > .ammo .ammo-grip {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1px;
+}
+
+.bin-looks .choice input:checked + span .icon {
+  stroke: currentColor;
+}
