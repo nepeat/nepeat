@@ -22,6 +22,9 @@ Commands on the records, with DATABASE_URL:
   measure                  how often each version guessed what a person said
   sign-out                 signs everybody out everywhere and ends all connections, for example after a phone was lost
 
+Command with the settings of the api, for papers from another archive:
+  file-in FILE...          sends files one by one, each when the one before is read and tagged
+
 Command on one file:
   read FILE                show the text and the guesses";
 
@@ -42,6 +45,7 @@ async fn main() -> Result<()> {
         ["again", what @ ("reading" | "tagging")] => records::again(what).await,
         ["measure"] => records::measure().await,
         ["sign-out"] => api::sign_out().await,
+        ["file-in", ref files @ ..] if !files.is_empty() => api::file_in(files).await,
         ["read", file] => read(file),
         _ => bail!("{HELP}"),
     }

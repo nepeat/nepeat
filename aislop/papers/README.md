@@ -55,6 +55,14 @@ wrong ones can come to the total too. A line keeps its `id` when the paper is re
 A bare `$` means the currency in `HOME_CURRENCY` (USD), and `03/04` is the day as it is written there, unless the paper points
 to another country: with a currency code, an address, a tax like GST, or its language. A paper that points to two is unsure.
 
+## Papers from another archive
+
+`papers file-in FILE...` sends files the way the screens do, with the same checks, and needs the settings of `papers api`. It
+runs without a sign-in, because whoever can start it has the database already, and opens no port. Each file waits until the
+one before is read and tagged, so papers that somebody adds meanwhile are not held up. The log has the number of each paper
+and the SHA-256 of its file, and no names. A file that was there already stays one paper, so a run that broke off can be
+started again.
+
 ## Signing in
 
 `papers api` is closed to everybody until it knows who may come in. [`sign-in`](crates/sign-in) is its door: Google says

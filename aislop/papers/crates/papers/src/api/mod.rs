@@ -2,6 +2,7 @@ mod arrange;
 mod bills;
 mod catalog;
 mod decisions;
+mod file_in;
 mod files;
 mod mcp;
 mod photos;
@@ -12,6 +13,8 @@ mod uploads;
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+pub use file_in::file_in;
 
 use crate::files::Files;
 use axum::{
@@ -66,6 +69,27 @@ struct Home {
 }
 
 impl Home {
+    async fn open() -> anyhow::Result<Self> {
+        let store = crate::records::store::Store::open(&crate::setting("DATABASE_URL")?).await?;
+        let pool = store.pool();
+        job_queue::Queue::open(pool.clone()).await?;
+        let home = Self {
+            name: env::var("PAPERS_HOME").unwrap_or_else(|_| "home".into()),
+            pool,
+            files: crate::files::open()?,
+            zone: env::var("PAPERS_ZONE").unwrap_or_else(|_| "America/Los_Angeles".into()),
+            local: env::var("PAPERS_LOCAL").as_deref() == Ok("1"),
+            tagger: crate::setting("TAGGER_URL")
+                .ok()
+                .map(|url| search::Tagger::new(&url))
+                .transpose()?,
+        };
+        home.today()
+            .await
+            .map_err(|_| anyhow::anyhow!("cannot read today's date in PAPERS_ZONE"))?;
+        Ok(home)
+    }
+
     async fn today(&self) -> Result<NaiveDate> {
         Ok(sqlx::query_scalar("SELECT (now() AT TIME ZONE $1)::date")
             .bind(&self.zone)
@@ -75,26 +99,8 @@ impl Home {
 }
 
 pub async fn run() -> anyhow::Result<()> {
-    let store = crate::records::store::Store::open(&crate::setting("DATABASE_URL")?).await?;
-    let pool = store.pool();
-    job_queue::Queue::open(pool.clone()).await?;
-    let name = env::var("PAPERS_HOME").unwrap_or_else(|_| "home".into());
-    let files = crate::files::open()?;
-    let home = Home {
-        name,
-        pool,
-        files,
-        zone: env::var("PAPERS_ZONE").unwrap_or_else(|_| "America/Los_Angeles".into()),
-        local: env::var("PAPERS_LOCAL").as_deref() == Ok("1"),
-        tagger: crate::setting("TAGGER_URL")
-            .ok()
-            .map(|url| search::Tagger::new(&url))
-            .transpose()?,
-    };
+    let home = Home::open().await?;
     crate::home_currency()?;
-    home.today()
-        .await
-        .map_err(|_| anyhow::anyhow!("cannot read today's date in PAPERS_ZONE"))?;
     tokio::spawn(rates::refresh(home.pool.clone()));
     // Also with half of the settings, so that a slip cannot open a server that others can reach.
     anyhow::ensure!(
