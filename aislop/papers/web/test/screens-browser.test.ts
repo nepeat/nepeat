@@ -10,6 +10,18 @@ const card = (over: Partial<Card>): Card =>
 const withCards = (...papers: Card[]) => async (_: string, path: string, next: () => Promise<Response>) =>
   path === '/catalog' ? Response.json({ ...await (await next()).json(), papers, queue: [] }) : undefined;
 
+test('near matches alone are headed Closest, not No such paper', async () => {
+  const { page } = await open();
+  const search = page.getByRole('searchbox');
+  await search.fill('vet 2010');
+  await page.locator('.results [data-id="vet"]').waitFor();
+  expect(await page.locator('.results h2').allTextContents()).toEqual(['Closest']);
+  expect(await page.getByText('No such paper').count()).toBe(0);
+  await search.fill('nonexistent');
+  await page.getByText('No such paper').waitFor();
+  expect(await page.getByText('Closest').count()).toBe(0);
+});
+
 test.each(sizes)('the upload notice does not cover Yes or Skip in Unsure (%i × %i)', async (width, height) => {
   const home = await open({ width, height });
   const { page, button } = home;

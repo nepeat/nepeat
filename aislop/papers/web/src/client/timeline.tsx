@@ -241,6 +241,7 @@ export function Found({ catalog, results, clear, ...list }: ListProps & { catalo
       return doc && <Entry key={hit.id} {...list} doc={doc} hit={hit} words={results.words} />;
     })}</ul>
   </section>;
+  if (!results.found.length && results.almost.length) return group('Closest', results.almost);
   return <>
     {group(results.understood, results.found)}
     {!results.found.length && <div class="nothing"><h2>No such paper</h2><button onClick={clear}>Show all</button></div>}

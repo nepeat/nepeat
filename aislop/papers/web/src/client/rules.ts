@@ -54,7 +54,7 @@ export function shelves(papers: Card[]) {
 export function searchState(input: string, settled: string, results?: Results) {
   if (!input.trim()) return 'idle';
   if (input.trim() !== settled || !results) return 'typing';
-  return results.found.length ? 'found' : 'empty';
+  return results.found.length || results.almost.length ? 'found' : 'empty';
 }
 
 export const isDate = (key: Key) => ['date', 'due', 'ends'].includes(key);
