@@ -520,6 +520,54 @@ async fn a_paper_that_never_gets_an_answer_is_tried_ever_more_seldom() {
 }
 
 #[tokio::test]
+async fn lines_are_a_question_when_a_person_says_another_total() {
+    let (records, _) = start().await;
+    let id = put_in(&records, "bill:1").await;
+    work(&records).await;
+    let place = Place {
+        page: 1,
+        quad: [[0.1, 0.2], [0.9, 0.2], [0.9, 0.22], [0.1, 0.22]],
+    };
+    let tagged = Tagged {
+        by: about("tagger", 1),
+        guesses: vec![title("Dinner")],
+        retry: false,
+        bill: Some(Bill {
+            currency: Some("EUR".into()),
+            lines: vec![BillLine {
+                id: None,
+                kind: LineKind::Item,
+                name: "Soup".into(),
+                quantity: None,
+                unit_price: None,
+                amount: 1800,
+                place: place.clone(),
+                amount_place: place.clone(),
+            }],
+            total: Some(Printed { amount: 1800, place }),
+            difference: Some(0),
+            unread: vec![],
+            sure: true,
+        }),
+    };
+    let store = &records.store;
+    let reading = store.reading(id, true).await.unwrap().unwrap().id;
+    store
+        .add_guesses(reading, &tagged, store.now().await.unwrap())
+        .await
+        .unwrap();
+    for (said, unsure) in [(None, false), (Some("EUR18.00"), false), (Some("EUR21.00"), true)] {
+        if said.is_some() {
+            store.correct(id, HOME, "amount", said, None).await.unwrap();
+        }
+        let shown = paper(State(records.clone()), Path(id)).await.ok().unwrap();
+        let shown = axum::body::to_bytes(shown.into_body(), 65536).await.unwrap();
+        let shown: Value = serde_json::from_slice(&shown).unwrap();
+        assert_eq!(shown["bill"]["unsure"], unsure, "{said:?}");
+    }
+}
+
+#[tokio::test]
 async fn the_lines_of_a_bill_are_kept_as_they_were_read() {
     let (records, world) = start().await;
     let paper = put_in(&records, "bill:1").await;
