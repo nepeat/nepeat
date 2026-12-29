@@ -108,8 +108,8 @@ fn read(text: &str, found: &regex::Captures<'_>) -> Option<Money> {
     let bracket = minus.is_some_and(|m| m.as_str() == "(");
     let tail = found.name("tail").filter(|t| match t.as_str() {
         ")" => bracket,
-        // "$5.00-$9.00" is from one to the other.
-        "-" => text[t.end()..].trim().is_empty(),
+        // "$5.00-$9.00" is from one to the other, and "¥18,400-" closes the amount on a Japanese receipt.
+        "-" => text[t.end()..].trim().is_empty() && !sign.or(after).is_some_and(|s| matches!(s.as_str(), "¥" | "円")),
         _ => true,
     });
     if bracket && tail.is_none() {
@@ -202,6 +202,18 @@ const NOT_THESE: [&str; 17] = [
     "小計",
     "discount",
     "credit",
+];
+
+/// What only some of the lines come to.
+pub(super) const SUMS_OF_PARTS: [&str; 8] = [
+    "subtotal",
+    "pagetotal",
+    "totalthispage",
+    "carriedforward",
+    "broughtforward",
+    "zwischensumme",
+    "小計",
+    "小计",
 ];
 
 pub(super) fn total(paper: &Paper) -> Option<Guess> {

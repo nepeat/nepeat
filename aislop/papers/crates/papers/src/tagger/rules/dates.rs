@@ -199,13 +199,55 @@ const ANY_WAY: Way = Way {
     arrived: NaiveDate::from_ymd_opt(2050, 1, 1).expect("a day"),
 };
 
-pub(super) fn locate(paper: &Paper, date: NaiveDate) -> Option<Place> {
+/// Where a day stands whose words before and behind it fit, also when it goes on in the next line. One that can be another
+/// day as well does not count.
+fn locate_where(paper: &Paper, date: NaiveDate, fits: impl Fn(&str, &str) -> bool) -> Option<Place> {
     let way = Way::of(paper);
-    paper.lines.iter().find_map(|line| {
-        all(&line.text, &way)
-            .into_iter()
-            .find(|d| d.date == date)
-            .map(|d| line.place(d.range))
+    paper.lines.iter().enumerate().find_map(|(at, line)| {
+        let next = paper.lines.get(at + 1).filter(|next| next.page == line.page);
+        let text = format!("{} {}", line.text, next.map_or("", |next| &next.text));
+        let low = text.to_ascii_lowercase();
+        let mut last = 0;
+        let mut found = all(&text, &way).into_iter().filter(|d| d.range.start < line.text.len());
+        found.find_map(|d| {
+            let before = words_before(paper, at, &low[last..d.range.start]);
+            last = d.range.end;
+            let behind: String = low[d.range.end..].chars().take(6).collect();
+            (d.date == date && !d.ambiguous && fits(&before, &behind))
+                .then(|| line.place(d.range.start..d.range.end.min(line.text.len())))
+        })
+    })
+}
+
+pub(super) fn locate(paper: &Paper, date: NaiveDate) -> Option<Place> {
+    locate_where(paper, date, |_, _| true)
+}
+
+/// Where the day stands on which the paper was made. The words beside it must not say that it is for something else.
+pub(super) fn locate_written(paper: &Paper, date: NaiveDate) -> Option<Place> {
+    let other = candidates(paper)
+        .iter()
+        .any(|c| c.date != date && c.date <= paper.arrived);
+    locate_where(paper, date, |before, _| {
+        let for_something_else = FOR_SOMETHING_ELSE.iter().chain(&["service date"]).any(|w| {
+            // The day of a visit is the day of the paper when no other one is there.
+            before.contains(w) && (*w != "visit" || other)
+        });
+        date <= paper.arrived && !for_something_else && !FOR_PAYING.iter().any(|w| before.contains(w))
+    })
+}
+
+/// Where the day stands by which something has to be done. The words around it say so.
+pub(super) fn locate_due(paper: &Paper, date: NaiveDate) -> Option<Place> {
+    const UNTIL: [&str; 13] = [
+        "by", "before", "until", "till", "through", "deadline", "no later", "within", "respond", "以前", "まで", "前",
+        "截止",
+    ];
+    locate_where(paper, date, |before, behind| {
+        FOR_PAYING
+            .iter()
+            .chain(&UNTIL)
+            .any(|w| before.contains(w) || behind.contains(w))
     })
 }
 
@@ -313,24 +355,24 @@ struct Candidate {
     place: Place,
 }
 
+/// The words right before a date say what it is, not those at the start of a long sentence. Without any it is the label.
+fn words_before(paper: &Paper, at: usize, own: &str) -> String {
+    let own = own.trim();
+    if own.is_empty() {
+        return paper.label(at);
+    }
+    let long = own.chars().count().saturating_sub(28);
+    own.chars().skip(long).collect()
+}
+
 fn candidates(paper: &Paper) -> Vec<Candidate> {
     let mut out = vec![];
     let way = Way::of(paper);
     for (at, line) in paper.lines.iter().enumerate() {
         let mut last = 0;
         for Found { date, ambiguous, range } in all(&line.text, &way) {
-            let own = line.low.get(last..range.start).unwrap_or_default().trim().to_owned();
+            let before = words_before(paper, at, line.low.get(last..range.start).unwrap_or_default());
             last = range.end;
-            // The words right before the date say what it is, not those at the start of a long sentence.
-            let near: String = own
-                .chars()
-                .rev()
-                .take(28)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
-            let before = if own.is_empty() { paper.label(at) } else { near };
             out.push(Candidate {
                 date,
                 before,
