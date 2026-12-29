@@ -65,7 +65,9 @@ itself is tried five times and then listed as given up. A file with more than ei
 later in parts, behind the letters.
 
 **Not covered:** a paper that Paperless is just taking in when Paperless itself dies. The file stays in its scratch volume
-and `/problems` names it after 35 minutes, but nobody puts it in again.
+and `/problems` names it after 35 minutes, but nobody puts it in again. And a value that somebody changes in Paperless in
+the same instant in which we write one there: Paperless has no way to write only when nothing changed, so we look right
+before it, and what comes in between is lost.
 
 ## After an improvement
 

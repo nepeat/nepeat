@@ -267,13 +267,14 @@ impl Paperless {
         })
     }
 
-    /// Writes the values, and takes away those that are nothing. The others stay as they are.
+    /// Writes the values, and takes away those that are nothing. The others stay as they are. Returns nothing, and writes
+    /// nothing, when the document is not the same any more.
     pub async fn write(
         &self,
         id: i32,
         document: &Document,
         values: &BTreeMap<Field, Option<String>>,
-    ) -> Result<Document, Trouble> {
+    ) -> Result<Option<Document>, Trouble> {
         let fields = self.fields().await?;
         let mut change = serde_json::Map::new();
         let mut custom: BTreeMap<Field, String> = document.values.iter().map(|(f, v)| (*f, v.clone())).collect();
@@ -305,10 +306,15 @@ impl Paperless {
             "custom_fields".into(),
             document.others.iter().cloned().chain(ours).collect(),
         );
+        // Paperless takes every change, also one that was made from an old state. So this looks as late as it can.
+        let now: Listed = self.get(&format!("documents/{id}/?fields=id,modified")).await?;
+        if now.modified != document.modified {
+            return Ok(None);
+        }
         let answer = self
             .ask(Method::PATCH, &format!("documents/{id}/"), |r| r.json(&change))
             .await?;
-        self.understand(body(answer).await?).await
+        self.understand(body(answer).await?).await.map(Some)
     }
 
     pub async fn write_text(&self, id: i32, text: &str) -> Result<(), Trouble> {
