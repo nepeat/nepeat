@@ -461,7 +461,7 @@ async fn an_assistant_can_request_one_long_page_and_see_when_it_was_kept_as_page
     let unsure = Router::new().route("/stitch", post(|| async { StatusCode::UNPROCESSABLE_ENTITY }));
     let reader = search_tests::listen(unsure).await;
     let upload = offer["upload"].as_str().unwrap();
-    uploads::long_page::join(&pool, files.as_ref(), &Client::new(), &reader, upload)
+    uploads::parts::make(&pool, files.as_ref(), Some((&Client::new(), &reader)), upload)
         .await
         .unwrap();
     assert_eq!(status().await.unwrap()["joined"], false);

@@ -9,7 +9,7 @@ import '@fontsource/libre-franklin/latin-400.css';
 import '@fontsource/libre-franklin/latin-600.css';
 import './styles.css';
 import type { Arrange, Arranged, Card, Catalog, Change, Hit, Link, Paper, Upload } from '../shared/types.js';
-import { api, Gone, Refused } from './api.js';
+import { api, Gone, Refused, uploadIsTooLarge } from './api.js';
 import { Dashboard } from './admin.js';
 import { ArrangeDialog, type Action } from './arrange.js';
 import { Connections } from './connections.js';
@@ -21,7 +21,7 @@ import { useReread } from './reread.js';
 import { useReview } from './review.js';
 import { searchState, timeline } from './rules.js';
 import { Scan } from './scan.js';
-import { fitPaper, longParts, uploadParts } from './uploads.js';
+import { isLarge, photoParts, uploadParts } from './uploads.js';
 import { Dates, Found, Library, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
 import './arrange.css';
@@ -113,7 +113,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const [arrival, setArrived] = useState<Card>();
   const arrived = arrival && (catalog.papers.find(p => p.id === arrival.id) ?? arrival);
   const [sending, setSending] = useState<{ current: number; total: number }>();
-  const scanBatch = useRef<{ accepted: Promise<Card[]>[]; retry?: { originals: File[]; prepared: File[] } }>({ accepted: [] });
+  const scanBatch = useRef<{ accepted: Promise<Card[]>[]; begun?: { files: File[]; long: boolean; sent: number; job?: string } }>({ accepted: [] });
   const [query, setQuery] = useState('');
   const [focused, focus] = useState(false);
   const [settled, settle] = useState('');
@@ -408,33 +408,43 @@ function Desk({ catalog, version, refresh, failed }: {
     setScan(undefined);
     setScanError(undefined);
     setError(undefined);
-    const parts = long ? [] : uploadParts(files, starts);
+    const papers = (long ? [{ files, starts: [] }] : uploadParts(files, starts))
+      .map(paper => ({ ...paper, parts: long || isLarge(paper.files) ? photoParts(paper.files) : undefined }));
+    const total = papers.reduce((sum, { parts }) => sum + (parts?.length ?? 1), 0);
     const scan = scanBatch.current;
+    let current = 0;
     let sent = 0;
     try {
-      if (long) {
-        const photos = longParts(files);
-        let job: Upload | undefined;
-        for (const [i, part] of photos.entries()) {
-          setSending({ current: i + 1, total: photos.length });
-          job = await api.uploadLong(part, i + 1 < photos.length, job?.job);
+      for (const paper of papers) {
+        let job!: Upload;
+        if (paper.parts) {
+          if (uploadIsTooLarge(paper.files)) throw new Error('This paper is over 95 MB. Remove photos or start a new letter.');
+          const before = scan.begun;
+          const goesOn = before?.long === long && before.files.length === paper.files.length && before.files.every((f, n) => f === paper.files[n]);
+          const begun: NonNullable<typeof before> = scan.begun = goesOn ? before : { files: paper.files, long, sent: 0 };
+          let first = 1;
+          for (const [i, photos] of paper.parts.entries()) {
+            current++;
+            if (i >= begun.sent) {
+              setSending({ current, total });
+              job = await api.uploadPhotos(photos, { long, first, more: i + 1 < paper.parts.length, job: begun.job });
+              begun.job = job.job;
+              begun.sent = i + 1;
+            }
+            first += photos.length;
+          }
+          scan.begun = undefined;
+        } else {
+          setSending({ current: ++current, total });
+          job = await api.upload(paper.files, paper.starts);
         }
-        scan.accepted.push(follow(job!));
-      }
-      for (const [i, part] of parts.entries()) {
-        setSending({ current: i + 1, total: parts.length });
-        const retry = scan.retry;
-        const prepared = retry && retry.originals.length === part.files.length && retry.originals.every((f, n) => f === part.files[n])
-          ? retry.prepared : await fitPaper(part.files).catch(() => part.files);
-        scan.retry = { originals: part.files, prepared };
-        const job = await api.upload(prepared, part.starts, part.files);
-        scan.retry = undefined;
-        sent += part.files.length;
+        sent += paper.files.length;
         scan.accepted.push(follow(job));
       }
       setScanStarts([]);
       setLongPage(false);
     } catch (err) {
+      if (err instanceof Gone) scan.begun = undefined;
       setScanStarts(starts.filter(n => n > sent + 1).map(n => n - sent));
       setScan(files.slice(sent));
       const message = messageOf(err);

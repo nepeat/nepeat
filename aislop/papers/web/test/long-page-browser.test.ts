@@ -134,8 +134,8 @@ sending('a long page over 30 MB is sent in parts of one upload, with its photos 
   await page.locator('.long-page [role=alert]').waitFor();
   expect(await page.locator('.thumbnails button').count()).toBe(3);
   await button('Add 1 page').click();
-  await expect.poll(() => requests.length, { timeout: 30_000 }).toBe(4);
-  const parts = requests.slice(2);
+  await expect.poll(() => requests.length, { timeout: 30_000 }).toBe(3);
+  const parts = [requests[0]!, requests[2]!];
   expect(parts.map(body => [body.get('more'), body.has('job'), body.getAll('file').map(f => (f as File).name)])).toEqual([
     ['true', false, ['bottom.png', 'top.png']], ['false', true, ['middle.png']],
   ]);

@@ -213,11 +213,12 @@ export function createMock() {
     }
     if (files.reduce((size, file) => size + file.size, 0) > 128 * 1024 * 1024) return error(413, 'Upload too large');
     const job = String(body.get('job') ?? `job-${++serial}`);
-    if (long) {
+    if (long || body.has('more')) {
       const more = body.get('more') === 'true';
+      if (jobs.has(job)) return json({ job, state: 'waiting', papers: [] } satisfies Upload, 202);
       if (body.has('job') && !parts.has(job)) return missing();
-      files.unshift(...parts.get(job) ?? []);
-      if (files.length > 10 || files.length < 2 && !more) return invalid();
+      files.unshift(...(parts.get(job) ?? []).slice(0, Number(body.get('first') ?? 1) - 1));
+      if (long && files.length > 10 || files.length < 2 && !more) return invalid();
       parts.delete(job);
       if (more) {
         parts.set(job, files);
