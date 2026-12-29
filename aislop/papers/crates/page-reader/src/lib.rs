@@ -146,8 +146,14 @@ impl Reader {
             let prediction = self.turn.predict_refs(&[image]).ok()?;
             Some(prediction.orientations.first()?.first()?.class_id)
         };
-        let turn = direction(&page)
-            .filter(|&turn| turn > 0 && direction(&image::imageops::rotate180(&page)) == Some((turn + 2) % 4))
+        let scale = (page.width().max(page.height()) as f32 / 1000.).max(1.);
+        let small = image::imageops::thumbnail(
+            &page,
+            ((page.width() as f32 / scale) as u32).max(1),
+            ((page.height() as f32 / scale) as u32).max(1),
+        );
+        let turn = direction(&small)
+            .filter(|&turn| turn > 0 && direction(&image::imageops::rotate180(&small)) == Some((turn + 2) % 4))
             .unwrap_or(0);
         let page = match turn {
             1 => image::imageops::rotate270(&page),
