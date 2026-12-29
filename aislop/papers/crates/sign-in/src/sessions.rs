@@ -75,15 +75,19 @@ pub(crate) async fn prepare(pool: &PgPool, settings: &Settings) -> sqlx::Result<
 }
 
 /// The list counts on every request, so taking somebody off it ends their sessions.
-pub(crate) async fn is_active(pool: &PgPool, settings: &Settings, token: &str) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM sign_in_sessions s JOIN sign_in_logins l ON l.id = s.login_id
-         WHERE s.token_hash = $1 AND s.expires_at > now() AND l.issuer = $2 AND l.address = ANY($3))",
+pub(crate) async fn active_login(
+    pool: &PgPool,
+    settings: &Settings,
+    token: &str,
+) -> sqlx::Result<Option<(i64, String)>> {
+    sqlx::query_as(
+        "SELECT l.id, l.address FROM sign_in_sessions s JOIN sign_in_logins l ON l.id = s.login_id
+         WHERE s.token_hash = $1 AND s.expires_at > now() AND l.issuer = $2 AND l.address = ANY($3)",
     )
     .bind(hash(token))
     .bind(&settings.issuer)
     .bind(&settings.people)
-    .fetch_one(pool)
+    .fetch_optional(pool)
     .await
 }
 
