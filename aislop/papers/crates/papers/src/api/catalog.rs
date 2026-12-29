@@ -36,6 +36,8 @@ struct Reading {
     corrected: bool,
     guessed: Option<String>,
     guessed_place: Option<Place>,
+    previous: Option<String>,
+    previous_place: Option<Place>,
 }
 
 impl Row {
@@ -67,6 +69,12 @@ impl Row {
                     && f.guessed != f.value
                 {
                     choices.push(json!({"value":guess, "place":f.guessed_place.as_ref().map(place)}));
+                }
+                if let Some(old) = &f.previous
+                    && f.previous != f.value
+                    && f.previous != f.guessed
+                {
+                    choices.push(json!({"value":old, "place":f.previous_place.as_ref().map(place)}));
                 }
                 fields[key] = json!({
                     "state": f.state, "value":f.value, "place":f.place.as_ref().map(place),
@@ -107,7 +115,12 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
          FROM visible_papers p JOIN readings r ON r.id = p.reading
          LEFT JOIN (
             SELECT filing_id, jsonb_agg(to_jsonb(f) ORDER BY field) AS fields
-            FROM effective_fields f WHERE $1::bigint[] IS NULL OR filing_id = ANY($1)
+            FROM (
+                SELECT e.*, c.value AS previous, c.place AS previous_place
+                FROM effective_fields e LEFT JOIN reread_choices c
+                  ON $1::bigint[] IS NOT NULL AND c.filing_id=e.filing_id AND c.field=e.field
+                WHERE $1 IS NULL OR e.filing_id = ANY($1)
+            ) f
             GROUP BY filing_id
          ) f ON f.filing_id = p.id
          WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1))
