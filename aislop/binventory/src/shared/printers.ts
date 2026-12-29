@@ -25,6 +25,7 @@ export interface PrintDaemon {
 
 export interface PrinterInput {
   id?: number;
+  version?: string;
   name: string;
   kind: PrinterTarget['kind'];
   connection: 'usb' | 'network';
@@ -33,6 +34,9 @@ export interface PrinterInput {
   dpi: PrinterTarget['dpi'];
   serialNumber: string | null;
 }
+
+export const printerVersion = ({ name, kind, connection, daemonId, address, dpi, serialNumber }: PrinterTarget) =>
+  JSON.stringify([name, kind, connection, daemonId, address, dpi, serialNumber]);
 
 export const BROWSER_PRINTER = 1;
 export const PRINTER_PORT = 9100;

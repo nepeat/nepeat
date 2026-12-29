@@ -13,6 +13,36 @@ afterEach(async () => {
   await app?.close();
 });
 
+it('refreshes household changes when returning to Admin', async () => {
+  await page.goto('/admin/households');
+  const toggle = page.getByRole('switch', { name: 'Premium for Home' });
+  expect(await toggle.getAttribute('aria-checked')).toBe('true');
+  await app.running.db.run('UPDATE households SET premium = 0 WHERE id = 1');
+  await page.evaluate("window.dispatchEvent(new Event('focus'))");
+  await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('false');
+});
+
+it('only advances once while the older codes are loading', async () => {
+  const hold = Promise.withResolvers<void>();
+  await page.route('**/invalid-codes*', async (route) => {
+    const older = route.request().url().includes('before=');
+    if (older) await hold.promise;
+    const codes = [{ id: 1, code: older ? 'OLDER' : 'LATEST', lastAt: 1, attempts: 1, overLimit: 0 }];
+    await route.fulfill({ json: { codes, next: older ? null : 'next' } });
+  });
+  await page.goto('/admin/invite-codes');
+  const older = page.getByRole('button', { name: 'Older', exact: true });
+  try {
+    await older.click();
+    await older.evaluate('node => node.click()');
+  } finally {
+    hold.resolve();
+  }
+  await page.getByText('OLDER', { exact: true }).first().waitFor();
+  await page.getByRole('button', { name: 'Newer', exact: true }).click();
+  await expect.poll(() => page.getByRole('button', { name: 'Newer', exact: true }).count()).toBe(0);
+});
+
 it.each([
   ['closed', 382, 580, '.ux-menu'],
   ['closed on its side', 594, 368, '.ux-menu'],

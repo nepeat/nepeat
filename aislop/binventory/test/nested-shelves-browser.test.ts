@@ -96,6 +96,17 @@ it('opens a box on the nested shelf, and the shelf itself from anywhere else on 
   }
 });
 
+it('opens the nested shelf when tapping the number of extra bins', async () => {
+  const tower = await addShelf('Tower', rack[4]!, 3);
+  for (let i = 0; i < 10; i++) await app.running.add({ type: 'bin', name: `Yarn ${i}`, parent: tower[2]!.id });
+  await open(`/${rack[0].code}`);
+  const more = nested().locator('b.rack-more');
+  await more.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await place(more);
+  await page.touchscreen.tap(x + width / 2, y + height / 2);
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/${tower[0].code}`);
+});
+
 it('is one entry with a short description for the keyboard and a screen reader', async () => {
   const tower = await addShelf('Tower', rack[4]!, 10);
   for (const level of tower.slice(1)) await app.running.add({ type: 'bin', name: 'Yarn', parent: level.id });

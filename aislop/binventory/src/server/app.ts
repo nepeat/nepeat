@@ -24,6 +24,7 @@ import {
   moveItemsInput,
   pickInput,
   productInput,
+  productUpdate,
   restockInput,
   shelvesInput,
   stockChanges,
@@ -461,7 +462,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     listResponse(c, await listOfType(db, Number(c.req.param('id')), listLimit(c))),
   );
   app.put('/api/products/:id', async (c) =>
-    c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productInput), Date.now())),
+    c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productUpdate), Date.now())),
   );
   app.delete('/api/products/:id', async (c) => {
     await dropFiles(db, files, await removeProduct(db, Number(c.req.param('id')), c.req.query('version')));

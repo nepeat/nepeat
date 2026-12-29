@@ -63,6 +63,7 @@ export function TypeForm({ initial, submit, onSave, onUse, action, note, childre
   return (
     <form
       class="form"
+      inert={busy}
       onSubmit={(event) => {
         event.preventDefault();
         const { typeName: name, vendor, model, partNumbers } = draft;

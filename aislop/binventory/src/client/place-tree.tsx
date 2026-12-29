@@ -243,6 +243,8 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
   }, []);
 
   const { source, spot, opened } = drag.current ?? {};
+  const isOpen = (id: string, depth: number) => opened?.has(id) || (turned.get(id) ?? depth < DEEPEST_OPEN);
+  const folded = tabStop && find(places, tabStop)?.path.find(({ id }, depth) => !isOpen(id, depth));
   const markOf = (place: Thing | null) => {
     if (!source) return undefined;
     if (destinationProblem(source, place)) return 'refused';
@@ -276,7 +278,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
             depth={0}
             inside={inside}
             dates={dates}
-            isOpen={(id, depth) => opened?.has(id) || (turned.get(id) ?? depth < DEEPEST_OPEN)}
+            isOpen={isOpen}
             onTurn={(id, open) => {
               turned.set(id, open);
               redraw((count) => count + 1);
@@ -284,7 +286,7 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
             markOf={markOf}
             lifted={source?.id}
             landed={landed}
-            tabStop={tabStop}
+            tabStop={folded ? folded.id : tabStop}
             link={link}
             line={line}
           />

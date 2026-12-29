@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { takeCode } from '../pairing.js';
-import { printerCode, SMALL_LENGTH, type PrintDaemon, type PrinterTarget } from '../../shared/printers.js';
+import { printerCode, printerVersion, SMALL_LENGTH, type PrintDaemon, type PrinterTarget } from '../../shared/printers.js';
 import type { PrintOverview } from '../../shared/printing.js';
 import { api } from '../api.js';
 import { ask, Dialog, useContent } from '../dialog.js';
@@ -47,6 +47,7 @@ export function AddPrinter(props: Setup) {
 
 function PrinterForm({ overview, address, printer, onAdded, cancel }: Setup) {
   const daemons = overview.daemons.filter((d) => !d.revoked);
+  const [version] = useState(() => printer && printerVersion(printer));
   const [daemon, setDaemon] = useState(printer?.daemonId ?? daemons[0]?.id);
   const [kind, setKind] = useState(printer?.kind ?? 'zebra');
   const [usb, setUsb] = useState(printer?.connection === 'usb');
@@ -65,7 +66,7 @@ function PrinterForm({ overview, address, printer, onAdded, cancel }: Setup) {
     <form class="printer-form" onSubmit={(event) => {
       event.preventDefault();
       void run(async () => onAdded(await api.savePrinter({
-        name, kind, id: printer?.id, connection: network ? 'network' : 'usb', daemonId: daemon!,
+        name, kind, id: printer?.id, ...(version && { version }), connection: network ? 'network' : 'usb', daemonId: daemon!,
         address: network ? ip : null, dpi: zebra ? dpi : 203, serialNumber: zebra ? serial.trim() || null : null,
       })));
     }}>

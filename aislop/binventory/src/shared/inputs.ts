@@ -78,6 +78,9 @@ export const productInput = z.object({
   /** Adds another one when there is one with this vendor, name and model already. The forms show that one first. */
   another: z.boolean().default(false),
 });
+export const productUpdate = productInput.extend({
+  partNumbers: z.array(retail.pipe(line)).transform((values) => values.filter(Boolean)).default([]),
+});
 /** With an id, the part numbers are added to that product and the rest is ignored. */
 const productChoice = z.union([
   z.object({ id: z.number().int().positive(), partNumbers }),

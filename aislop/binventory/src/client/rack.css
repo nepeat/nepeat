@@ -813,6 +813,7 @@
   height: calc(2.45 * var(--unit));
   padding: 0 0.15rem;
   font-size: 0.7rem;
+  pointer-events: none;
 }
 
 /* The room above and below keeps it clear of the tabs when it is scrolled into view. */
