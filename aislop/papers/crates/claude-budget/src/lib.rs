@@ -173,6 +173,9 @@ impl Client {
             if matches!(status.as_u16(), 400..=404 | 409 | 413 | 422 | 429 | 529) {
                 ticket.settle(0, 0).await?;
             }
+            if status.as_u16() == 401 {
+                self.auth.forget().await;
+            }
             bail!("Claude returned HTTP {}", status.as_u16());
         }
         let message: Value = read_json(response).await?;

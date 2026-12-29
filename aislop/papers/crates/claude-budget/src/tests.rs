@@ -303,3 +303,41 @@ async fn no_answer_costs_nothing_when_it_was_turned_away_and_is_no_useless_answe
     client.ask("task", "end_turn", 20).await.unwrap();
     assert!(!client.is_away());
 }
+
+#[tokio::test]
+async fn an_access_token_that_was_refused_is_not_used_again() {
+    let exchanges = Arc::new(AtomicUsize::new(0));
+    let count = exchanges.clone();
+    let app = Router::new()
+        .route(
+            "/v1/oauth/token",
+            post(move || async move {
+                let number = count.fetch_add(1, Ordering::SeqCst);
+                Json(json!({"access_token": format!("mock-{number}"), "expires_in": 3600, "token_type": "Bearer"}))
+            }),
+        )
+        .route(
+            "/v1/messages",
+            post(|headers: HeaderMap| async move {
+                match headers["authorization"].to_str().unwrap() {
+                    "Bearer mock-0" => Err(StatusCode::UNAUTHORIZED),
+                    _ => Ok(Json(answer("end_turn", "{}"))),
+                }
+            }),
+        );
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), "identity").unwrap();
+    let auth = Auth::configured(|name| match name {
+        "ANTHROPIC_FEDERATION_RULE_ID" | "ANTHROPIC_ORGANIZATION_ID" => Some("mock".into()),
+        "ANTHROPIC_IDENTITY_TOKEN_FILE" => file.path().to_str().map(str::to_owned),
+        _ => None,
+    });
+    let pool = database("pg_temp", 1).await;
+    let client = Client::open(pool, &serve(app).await, auth.unwrap().unwrap(), DEFAULT_CENTS)
+        .await
+        .unwrap();
+    assert!(client.ask("task", "first", 20).await.is_err());
+    client.ask("task", "second", 20).await.unwrap();
+    client.ask("task", "third", 20).await.unwrap();
+    assert_eq!(exchanges.load(Ordering::SeqCst), 2);
+}

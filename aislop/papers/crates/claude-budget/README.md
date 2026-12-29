@@ -18,7 +18,8 @@ Clones share a short-lived access token and refresh it from the file before
 expiry. Alternatively, `ANTHROPIC_API_KEY` takes precedence. `ANTHROPIC_BASE_URL`
 defaults to `https://api.anthropic.com`; use only trusted HTTPS endpoints
 or loopback HTTP for tests. Sign-in has a 5-second deadline, Messages 30 seconds,
-which is enough for 4,096 output tokens.
+which is enough for 4,096 output tokens. An access token that is refused is
+dropped, and the next call signs in again.
 
 An answer that was paid for and is of no use (a refusal, cut short, no JSON) is
 the error `Unusable`. After any other error `client.is_away()` is true for a
