@@ -216,6 +216,11 @@ pub(crate) fn decode(file: &[u8]) -> Result<RgbImage> {
         .into_decoder()
         .context("opening the picture")?;
     let (width, height) = decoder.dimensions();
+    let long = crate::long::marked(file);
+    if long {
+        use crate::scan::strip::{MAX_HEIGHT, WIDTH};
+        ensure!(width == WIDTH && height <= MAX_HEIGHT, "Invalid long scan size");
+    }
     ensure!(
         decoder.total_bytes() <= MOST_BYTES,
         "the picture is too large, with {width} by {height} points"
@@ -224,7 +229,7 @@ pub(crate) fn decode(file: &[u8]) -> Result<RgbImage> {
     let mut picture = DynamicImage::from_decoder(decoder).context("opening the picture")?;
     picture.apply_orientation(turn);
     let longest = picture.width().max(picture.height());
-    if longest > LONGEST_SIDE {
+    if !long && longest > LONGEST_SIDE {
         picture = match picture {
             DynamicImage::ImageRgb8(picture) => shrink(&picture, LONGEST_SIDE).into(),
             other => other.resize(LONGEST_SIDE, LONGEST_SIDE, FilterType::Triangle),

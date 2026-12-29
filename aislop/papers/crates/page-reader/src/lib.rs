@@ -3,6 +3,7 @@
 //! A PDF page that has a good text layer is not read from its picture: its own text is exact and costs nothing.
 
 mod front;
+mod long;
 mod matrix;
 mod picture;
 mod scan;
@@ -83,6 +84,10 @@ pub struct Reader {
 }
 
 impl Reader {
+    pub fn stitch(&self, photos: &[&[u8]]) -> Result<Vec<u8>> {
+        long::stitch(photos)
+    }
+
     /// `models` holds `det.onnx`, `rec.onnx`, `dict.txt` and `turn.onnx`. ONNX Runtime comes from `ORT_DYLIB_PATH`.
     pub fn open(models: &Path, pdfium: &Path, threads: usize) -> Result<Self> {
         let bindings =
@@ -246,6 +251,9 @@ impl Reader {
     }
 
     fn read_pages(&self, file: &[u8], numbers: RangeInclusive<u32>, scans: bool) -> Result<Vec<Page>> {
+        if long::marked(file) {
+            return Ok(vec![long::read(&self.ocr, picture::decode(file)?)?]);
+        }
         if !is_pdf(file) {
             let picture = picture::decode(file)?;
             if scans {
@@ -328,15 +336,16 @@ impl Reader {
         } else {
             picture::decode(file)?
         };
-        let picture = if scans {
+        let picture = if scans && !long::marked(file) {
             self.scan(&picture).map_or(picture, |(page, _, _)| page)
         } else {
             picture
         };
         let draw = |&width: &u32| {
-            let scale = (width as f32 / picture.width() as f32)
-                .min(3. * width as f32 / picture.height() as f32)
-                .min(1.);
+            let mut scale = (width as f32 / picture.width() as f32).min(1.);
+            if !long::marked(file) || width <= 500 {
+                scale = scale.min(3. * width as f32 / picture.height() as f32);
+            }
             jpeg(image::imageops::thumbnail(
                 &picture,
                 ((picture.width() as f32 * scale) as u32).max(1),

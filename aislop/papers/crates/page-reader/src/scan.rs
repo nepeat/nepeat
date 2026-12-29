@@ -7,6 +7,8 @@ use image::{GrayImage, Rgb, RgbImage, imageops};
 use rayon::iter::ParallelIterator;
 use std::ops::{Add, Mul, Sub};
 
+pub(crate) mod strip;
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Point(f32, f32);
 
