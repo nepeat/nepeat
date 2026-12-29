@@ -49,6 +49,9 @@ pub(super) fn routes(folder: &Path) -> Result<Router> {
     for path in PAGES {
         site = site.route(path, get(page.clone()));
     }
+    for level in [5, 10, 15, 20, 25] {
+        site = site.route(&format!("/unlock/{level}"), get(page.clone()));
+    }
     let assets = folder.join("assets");
     for entry in fs::read_dir(&assets).with_context(|| format!("reading {}", assets.display()))? {
         let path = entry?.path();

@@ -1,3 +1,4 @@
+import { useRedaction } from './cover.js';
 import { useRef, useState } from 'preact/hooks';
 import type { Arrange, Arranged, Card, Deleted, Paper, Revision, SourcePage } from '../shared/types.js';
 import { api } from './api.js';
@@ -16,9 +17,10 @@ function revision({ id, revision }: Revision) {
 }
 
 function Preview({ doc, page }: { doc: Card; page: number }) {
+  const { hide } = useRedaction();
   const [show, set] = useState(false);
   return <>
-    <button class="plain preview-page" aria-label={`View ${doc.title}, page ${page}`} onClick={() => set(true)}>
+    <button class="plain preview-page" aria-label={`View ${hide(doc.title, true)}, page ${page}`} onClick={() => set(true)}>
       <Sheet doc={doc} page={page} />
     </button>
     {show && <Viewer doc={doc} start={page} close={() => set(false)} />}
@@ -26,6 +28,7 @@ function Preview({ doc, page }: { doc: Card; page: number }) {
 }
 
 function Split({ doc, submit, busy }: Controls & { doc: Paper }) {
+  const { hide } = useRedaction();
   const [starts, setStarts] = useState<number[]>([]);
   const [keep, setKeep] = useState(1);
   const unplaced = [...Object.values(doc.fields), ...doc.lines?.map(line => line.amount) ?? []]
@@ -37,7 +40,7 @@ function Split({ doc, submit, busy }: Controls & { doc: Paper }) {
   const parts = [1, ...starts];
   return <>
     <div class="scroll">
-      <h3>{doc.title}</h3>
+      <h3>{hide(doc.title)}</h3>
       <ol class="rows cut-pages">{Array.from({ length: doc.pages }, (_, i) => {
         const n = i + 1;
         const number = parts.indexOf(n) + 1;
@@ -67,6 +70,7 @@ function Split({ doc, submit, busy }: Controls & { doc: Paper }) {
 const pagesOf = (doc: Paper) => Array.from({ length: doc.pages }, (_, i) => ({ id: doc.id, page: i + 1 }));
 
 function Order({ a, b, change, submit, busy }: Controls & { a: Paper; b: Paper; change: () => void }) {
+  const { hide } = useRedaction();
   const [order, setOrder] = useState<SourcePage[]>(() => [...pagesOf(a), ...pagesOf(b)]);
   const [primary, setPrimary] = useState(a.id);
   const conflict = Object.entries(a.fields).some(([key, first]) => {
@@ -83,8 +87,8 @@ function Order({ a, b, change, submit, busy }: Controls & { a: Paper; b: Paper; 
   const switched = order[0]!.id === b.id;
   return <>
     <div class="join-pair">
-      <div><b>A</b><span>{a.title}</span></div>
-      <div><b>B</b><span>{b.title}</span><button class="plain" onClick={change}>Change</button></div>
+      <div><b>A</b><span>{hide(a.title)}</span></div>
+      <div><b>B</b><span>{hide(b.title)}</span><button class="plain" onClick={change}>Change</button></div>
     </div>
     <div class="scroll">
       <div class="order-head"><h3>Page order</h3>
@@ -116,6 +120,8 @@ function Order({ a, b, change, submit, busy }: Controls & { a: Paper; b: Paper; 
 }
 
 function Join({ doc, papers, tries, ...controls }: Controls & { doc: Paper; papers: Card[]; tries: number }) {
+  const [focused, focus] = useState(false);
+  const { hide } = useRedaction();
   const [query, setQuery] = useState('');
   const [id, choose] = useState<string>();
   const other = useLoad(id, tries, api.detail);
@@ -123,15 +129,16 @@ function Join({ doc, papers, tries, ...controls }: Controls & { doc: Paper; pape
     [p.title, p.sender, p.maker, p.date, p.kind].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   if (other?.data) return <Order a={doc} b={other.data} change={() => choose(undefined)} {...controls} />;
   return <>
-    <div class="join-pair"><div><b>A</b><span>{doc.title}</span></div></div>
-    <input aria-label="Find the other paper" type="search" value={query} placeholder="Find the other paper" onInput={e => setQuery(e.currentTarget.value)} />
-    {other?.error && <p role="alert">{other.error}</p>}
+    <div class="join-pair"><div><b>A</b><span>{hide(doc.title)}</span></div></div>
+    <input aria-label="Find the other paper" type="search" value={focused ? query : hide(query, true)} placeholder="Find the other paper"
+      onFocus={() => focus(true)} onBlur={() => focus(false)} onInput={e => setQuery(e.currentTarget.value)} />
+    {other?.error && <p role="alert">{hide(other.error)}</p>}
     <div class="scroll">
       {!hits.length && <p>No matching papers</p>}
       <ul class="rows match">{hits.map(p => <li key={p.id}>
         <button class="row" onClick={() => choose(p.id)} disabled={!!id && !other}>
           <Sheet doc={p} cover={p} />
-          <span class="row-main"><span class="row-title">{p.title}</span><small>{[p.date && long(p.date), pageCount(p.pages)].filter(Boolean).join(' · ')}</small></span>
+          <span class="row-main"><span class="row-title">{hide(p.title)}</span><small>{[p.date && long(p.date), pageCount(p.pages)].filter(Boolean).join(' · ')}</small></span>
           <Icon name="chevron" />
         </button>
       </li>)}</ul>
@@ -140,6 +147,7 @@ function Join({ doc, papers, tries, ...controls }: Controls & { doc: Paper; pape
 }
 
 function Trash({ submit, busy, tries }: Controls & { tries: number }) {
+  const { hide } = useRedaction();
   const [version, set] = useState(0);
   const data = useLoad('deleted', version + tries, api.deleted);
   if (!data) return <p role="status">Loading…</p>;
@@ -147,7 +155,7 @@ function Trash({ submit, busy, tries }: Controls & { tries: number }) {
   return <div class="scroll">
     {!data.data.length ? <p>No deleted papers</p> : <ul class="rows">{data.data.map((item: Deleted) =>
       <li class="row" key={item.id}>
-        <span class="row-main"><span class="row-title">{item.title}</span><small>{pageCount(item.pages)} · Restore before {long(item.expires)}</small></span>
+        <span class="row-main"><span class="row-title">{hide(item.title)}</span><small>{pageCount(item.pages)} · Restore before {long(item.expires)}</small></span>
         <button disabled={busy} onClick={() => submit({ action: 'restore', paper: revision(item) })}>Restore</button>
       </li>)}</ul>}
   </div>;
@@ -158,6 +166,7 @@ export function ArrangeDialog({ start, doc, papers, close, done, failed, error }
   start: Action; doc?: Paper; papers: Card[]; close: () => void; done: (change: Arrange, result: Arranged) => void;
   failed: (err: unknown) => void; error?: string;
 }) {
+  const { hide } = useRedaction();
   const [action, set] = useState(start);
   const [busy, setBusy] = useState(false);
   // After an error the papers may be others than those shown, so each try starts from what the server has.
@@ -177,7 +186,7 @@ export function ArrangeDialog({ start, doc, papers, close, done, failed, error }
     },
   };
   return <Dialog title={names[action]} look={`arrange ${action}`} close={() => { if (!busy) close(); }}>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{hide(error)}</p>}
     {doc && action === 'menu' && <div class="scroll"><ul class="rows">
       {doc.pages > 1 && <li><button class="row" disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
       {doc.pages > 0 && papers.length > 1 && <li><button class="row" disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}

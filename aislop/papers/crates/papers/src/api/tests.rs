@@ -540,6 +540,36 @@ async fn grouped_photos_keep_their_bytes_and_follow_their_pages() {
 }
 
 #[tokio::test]
+async fn redaction_uses_the_visible_source_page_and_never_a_picture_without_layout() {
+    let pool = database("redaction_pages").await;
+    let back = page(2, "Café 電力");
+    seed(&pool, "one", &[page(1, "Front"), back.clone()], &[]).await;
+    let h = hands(&pool).await;
+    let paper = h.revision(&json!("1")).await;
+    let split = h
+        .arrange(json!({"action":"split","paper":paper,"starts":[2],"keep":1}))
+        .await;
+    let id = split["papers"][1]["id"].as_str().unwrap();
+    let path = format!("papers/{id}/pages/1/layout");
+    let scan = h.get(&format!("{path}?size=thumb")).await;
+    assert_eq!(scan["image"], "c21hbGw=");
+    assert_eq!(
+        serde_json::from_value::<Vec<Line>>(scan["lines"].clone()).unwrap(),
+        back.lines
+    );
+    let get = |path: &str| h.client.get(format!("{}/{path}", h.api));
+    response(get("papers/1/pages/2/layout?size=full"), 404).await;
+    for change in [
+        "UPDATE pages SET layout=jsonb_set(layout,'{lines,0,edges}','[0,1]') WHERE number=2",
+        "DELETE FROM pages WHERE number=2",
+    ] {
+        sqlx::query(change).execute(&pool).await.unwrap();
+        let failure = response(get(&format!("{path}?size=full")), 503).await;
+        assert!(failure.get("image").is_none() && failure.get("lines").is_none());
+    }
+}
+
+#[tokio::test]
 async fn arrangements_follow_pages_and_undo_as_one_decision() {
     let pool = database("arrange").await;
     let home = Home {

@@ -1,3 +1,4 @@
+import { useRedaction } from './cover.js';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Card, Field, Hit, Link, Paper } from '../shared/types.js';
@@ -12,6 +13,7 @@ import { label, long, pageCount, shelves, short, shown } from './rules.js';
 import type { Open, ShowLink } from './ui.js';
 
 function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
+  const { hide } = useRedaction();
   const [active, setActive] = useState<Field>();
   const fields: Field[] = ['sender', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends', 'amount'];
   return <>
@@ -22,7 +24,7 @@ function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
       return <div key={field} class={active === field ? 'open' : ''}>
         <dt>{label(field)}</dt>
         <dd><button class="value" aria-expanded={active === field} onClick={() => setActive(active === field ? undefined : field)}>
-          <span>{value?.value ? shown(field, value.value) : value?.unsure ? 'Unknown' : field === 'kind' ? doc.kind : 'Add'}</span>
+          <span>{value?.value ? hide(shown(field, value.value)) : value?.unsure ? 'Unknown' : field === 'kind' ? hide(doc.kind) : 'Add'}</span>
           {value?.unsure && <b class="unsure">?</b>}<Icon name="edit" />
         </button></dd>
         {active === field && <dd class="choices">{value?.value || value?.unsure
@@ -37,9 +39,10 @@ function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
 }
 
 function Linked({ link, icon, showLink }: { link: Link; icon: 'asset' | 'bin'; showLink: ShowLink }) {
+  const { hide } = useRedaction();
   return <li><button class="row" onClick={() => showLink(link)}><Icon name={icon} />
-    <span class="row-main"><span class="row-title">{link.name} <span class="name-tag">{link.tag}</span></span>
-      <span class="path">{[...link.path, link.model].filter(Boolean).join(' › ')}</span></span>
+    <span class="row-main"><span class="row-title">{hide(link.name)} <span class="name-tag">{hide(link.tag)}</span></span>
+      <span class="path">{hide([...link.path, link.model].filter(Boolean).join(' › '))}</span></span>
     <Icon name="chevron" />
   </button></li>;
 }
@@ -57,6 +60,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   open: Open; showLink: ShowLink; decisions: Decisions;
   arrange: (action: Action) => void; batch?: { ids: string[]; scan: boolean };
 }) {
+  const { hide, match } = useRedaction();
   const box = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const [edition, setEdition] = useState(0);
@@ -82,11 +86,11 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     box.current!.scrollTop = 0;
     go(edition ? 1 : passage?.page ?? 1);
   }, [edition, passage, wide]);
-  const title = pages === 0 ? <h1>{doc.title}</h1> : <h1><button class="plain heading" onClick={() => setEditing(editing === 'title' ? undefined : 'title')}>
-    {doc.title}{doc.fields.title?.unsure && <b class="unsure">?</b>}
+  const title = pages === 0 ? <h1>{hide(doc.title)}</h1> : <h1><button class="plain heading" onClick={() => setEditing(editing === 'title' ? undefined : 'title')}>
+    {hide(doc.title)}{doc.fields.title?.unsure && <b class="unsure">?</b>}
   </button></h1>;
   const marks = !edition ? passage?.places : undefined;
-  return <main class={`paper${doc.date ? '' : ' book'}`} ref={box} tabIndex={-1} aria-label={doc.title}>
+  return <main class={`paper${doc.date ? '' : ' book'}`} ref={box} tabIndex={-1} aria-label={hide(doc.title, true)}>
     <div class="top">
       <button aria-label="Back" onClick={close}><Icon name={wide ? 'close' : 'back'} /></button>
       {!wide && reread}
@@ -117,10 +121,10 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     </div>}
     {!doc.date && doc.thing && <ul class="rows"><Linked link={doc.thing} icon="asset" showLink={showLink} /></ul>}
     {doc.editions && <div class="editions" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
-      <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}>{one.name}</button>)}</div>}
+      <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}>{hide(one.name)}</button>)}</div>}
     <Price doc={doc} />
     {(doc.summary || doc.fields.summary?.unsure) && <button class="plain summary" onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
-      <span>Summary</span>{doc.summary}{doc.fields.summary?.unsure && <b class="unsure">?</b>}
+      <span>Summary</span>{hide(doc.summary)}{doc.fields.summary?.unsure && <b class="unsure">?</b>}
     </button>}
     {editing && <div class="choices" key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>}
     <Description doc={doc} decisions={decisions} />
@@ -128,23 +132,23 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {pages === 0 ? <p>Could not read this file</p> : <Facts key={decisions.done} doc={doc} decisions={decisions} />}
     {!edition && !!doc.chapters?.length && <><h2>Contents</h2><ul class="rows">{doc.chapters.map(({ name, page }) =>
       <li key={name}><button class="row" onClick={() => { go(page); box.current!.scrollTop = 0; }}>
-        <span class="row-main">{name}</span><b class="start">{page}</b>
+        <span class="row-main">{hide(name)}</span><b class="start">{page}</b>
       </button></li>)}</ul></>}
-    <h2>Original</h2>
+    <h2>Original{match && <small> · Not redacted</small>}</h2>
     <ul class="rows">
       {doc.original && <Linked link={doc.original} icon="bin" showLink={showLink} />}
       {doc.date && doc.thing && <Linked link={doc.thing} icon="asset" showLink={showLink} />}
       {doc.sources?.length ? doc.sources.map(source =>
-        <li key={source.id}><a class="row" href={api.original(source.id)} download><Icon name="drop" />{source.name}</a></li>) :
+        <li key={source.id}><a class="row" href={api.original(source.id)} download><Icon name="drop" />{hide(source.name)}</a></li>) :
         <li><a class="row" href={api.original(current.id)} download><Icon name="drop" />Download original</a></li>}
     </ul>
-    {doc.through && <p class="path through">Added by {doc.through}</p>}
+    {doc.through && <p class="path through">Added by {hide(doc.through)}</p>}
     {beside.some(p => p.id !== doc.id) && <><h2>{doc.date ? 'Around that time' : 'Beside it'}</h2>
       <ul class="rows">{beside.map(p => <li key={p.id}>
         <button class="row" aria-current={p.id === doc.id ? 'true' : undefined} onClick={() => open(p)}>
-          {doc.date && p.date ? <b>{short(p.date)}</b> : <Sheet doc={p} cover={p} />}
-          <span class="row-main"><span class="row-title one">{p.title}</span>
-            {!doc.date && <small>{p.date ? long(p.date) : pageCount(p.pages)}</small>}</span>
+          {doc.date && p.date ? <b>{hide(short(p.date))}</b> : <Sheet doc={p} cover={p} />}
+          <span class="row-main"><span class="row-title one">{hide(p.title)}</span>
+            {!doc.date && <small>{p.date ? hide(long(p.date)) : pageCount(p.pages)}</small>}</span>
         </button>
       </li>)}</ul></>}
     {viewing && <Viewer doc={edition ? current : doc} ready={ready} start={viewing} places={marks} close={() => setViewing(undefined)} />}

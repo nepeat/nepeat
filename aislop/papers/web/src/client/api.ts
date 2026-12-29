@@ -1,4 +1,6 @@
 import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Paper, Query, Reread, Results, Seen, Upload } from '../shared/types.js';
+import type { Layout } from './covered-page.js';
+import type { Settings } from './settings.js';
 
 const base = '/api/v1';
 const paper = (id: string) => `/papers/${encodeURIComponent(id)}`;
@@ -22,6 +24,7 @@ let left = false;
 function leaveOnce() {
   if (left) return;
   left = true;
+  try { localStorage.removeItem('papers.rules'); } catch { return transport.leave(); }
   transport.leave();
 }
 
@@ -84,6 +87,15 @@ function post<T>(path: string, body?: Change | Query | Seen | Arrange | AdminJob
 }
 
 export const api = {
+  leaving: () => left,
+  redaction: () => request<Settings>('/redaction'),
+  unlock: (level: number) => request<{ before: number }>('/redaction', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }),
+  }),
+  saveRedaction: (settings: Settings) => request<Settings>('/redaction', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings),
+  }),
+  layout: (path: string) => request<Layout>(`/papers/${path}`),
   catalog: () => request<Catalog>('/catalog'),
   admin: () => request<Admin>('/admin'),
   adminJob: (job: AdminJob) => post<AdminEstimate>('/admin/action', job),

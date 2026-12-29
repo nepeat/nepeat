@@ -61,6 +61,7 @@ export interface Catalog {
   through: string;
 }
 export interface Admin {
+  profile?: string;
   services: Record<string, boolean>;
   queue: { waiting: number; running: number; givenUp: number; oldest: number | null };
   failed: { id: string; stage: string; retrying: boolean }[];

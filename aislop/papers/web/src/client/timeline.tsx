@@ -1,3 +1,4 @@
+import { useRedaction } from './cover.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TargetedPointerEvent } from 'preact';
 import type { Card, Catalog, Hit, Key, Link, Results } from '../shared/types.js';
@@ -116,7 +117,10 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
 const Day = ({ date, small }: { date: string; small: string }) => <span class="day"><b>{Number(date.slice(8))}</b><small>{small}</small></span>;
 
 function Passage({ text = '', words }: { text?: string; words: string[] }) {
-  return <>{marked(text, words).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part)}</>;
+  const { hide } = useRedaction();
+  const safe = hide(text);
+  if (typeof safe !== 'string') return <>{safe}</>;
+  return <>{marked(safe, words).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part)}</>;
 }
 
 interface ListProps {
@@ -129,6 +133,7 @@ interface ListProps {
 function Entry({ doc, open, first, current, decisions, version, hit, words = [] }: ListProps & {
   doc: Card; first?: boolean; hit?: Hit; words?: string[];
 }) {
+  const { hide } = useRedaction();
   const [fix, setFix] = useState<Key>();
   const ref = useRef<HTMLLIElement>(null);
   const [right, setRight] = useState(false);
@@ -140,12 +145,12 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
   const firstHit = hit?.passages[0];
   const look = ['entry', hit && 'found', fix && 'fixing', right && 'right', current === doc.id && 'current'].filter(Boolean).join(' ');
   function guess(key: Key, text: string) {
-    if (!doc.unsure.includes(key)) return text;
-    return <button class="guess" aria-label={`${text}, not certain`} aria-expanded={fix === key} onClick={() => {
+    if (!doc.unsure.includes(key)) return hide(text);
+    return <button class="guess" aria-label={`${hide(text, true)}, not certain`} aria-expanded={fix === key} onClick={() => {
       const node = ref.current!;
       setRight(node.getBoundingClientRect().left + 370 > node.closest('.time')!.getBoundingClientRect().right);
       setFix(fix === key ? undefined : key);
-    }}>{text}<b>?</b></button>;
+    }}>{hide(text)}<b>?</b></button>;
   }
   const extra = doc.unsure.find(key => !key.startsWith('line:') && !(key === 'sender' && doc.sender || key === 'date' && doc.date || key === 'kind' && doc.kind));
   return <li class={look} ref={ref} data-id={doc.id} onKeyDown={e => {
@@ -154,7 +159,7 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
     ref.current!.querySelector<HTMLElement>('.guess[aria-expanded="true"]')?.focus();
     setFix(undefined);
   }}>
-    <button class="over" aria-label={doc.title + (firstHit ? `, page ${firstHit.page}` : '')}
+    <button class="over" aria-label={hide(doc.title, true) + (firstHit ? `, page ${firstHit.page}` : '')}
       aria-current={current === doc.id ? 'true' : undefined} onClick={() => open(doc, firstHit)} />
     {!hit && (first && doc.date?.length === 10 ? <Day date={doc.date} small={weekday(doc.date)} /> : <span class="day none" />)}
     <Sheet doc={doc} cover={hit && !firstHit ? doc : undefined} page={firstHit?.page} places={firstHit?.places} />
@@ -162,20 +167,20 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
       {doc.date && <span class={`date${doc.unsure.includes('date') ? ' rough' : ''}${hit?.off === 'date' ? ' off' : ''}`}>{guess('date', hit ? long(doc.date) : short(doc.date))}</span>}
       {firstHit && <span class="page-found">Page {firstHit.page}</span>}
       {hit?.inDescription && <span class="page-found">Description</span>}
-      <h3>{doc.title}</h3>
+      <h3>{hide(doc.title)}</h3>
       <div class="meta">
         {doc.sender && <span>{guess('sender', doc.sender)}</span>}<span class={hit?.off === 'kind' ? 'off' : ''}>{guess('kind', doc.kind)}</span>
         {extra && guess(extra, label(extra))}
       </div>
       {!fix && <Amount doc={doc} />}
       {hit ? <>
-        {hit.off && !['date', 'kind'].includes(hit.off) && <small class="off">{hit.off}</small>}
+        {hit.off && !['date', 'kind'].includes(hit.off) && <small class="off">{hide(hit.off)}</small>}
         {hit.lines.length ? <ul class="passage bought">{hit.lines.map((line, i) =>
-          <li key={i}><span><Passage text={line.name} words={words} /></span><b>{money(line.amount)}</b></li>)}</ul> :
+          <li key={i}><span><Passage text={line.name} words={words} /></span><b>{hide(money(line.amount))}</b></li>)}</ul> :
           <p class="passage"><Passage text={firstHit?.text ?? doc.summary} words={words} /></p>}
         {hit.passages.length > 1 && <div class="also">{hit.passages.slice(1, 4).map(p =>
           <button key={p.page} onClick={() => open(doc, p)}>Page {p.page}</button>)}</div>}
-      </> : !fix && <p class={`gist${doc.amount ? ' brief' : ''}`}>{doc.summary}</p>}
+      </> : !fix && <p class={`gist${doc.amount ? ' brief' : ''}`}>{hide(doc.summary)}</p>}
     </div>
     {fix && <div class="fix">
       <button class="plain dismiss" aria-label="Cancel" onClick={() => setFix(undefined)}><Icon name="close" /></button>
@@ -189,6 +194,7 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
 function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
   month: string; papers: Card[]; gap: number; wide: boolean; asked: boolean;
 }) {
+  const { hide } = useRedaction();
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const current = papers.some(doc => doc.id === list.current) ? list.current : undefined;
@@ -207,7 +213,7 @@ function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
   }, [drawn, wide]);
   return <div class="period" ref={ref}>
     {gap > 0 && <div class="gap" style={{ '--gap': `${Math.min(gap, 4) * .6}rem` }} />}
-    <section class="month" data-month={month}><h2>{month.length === 4 ? month : <>{monthName(month)} <span>{month.slice(0, 4)}</span></>}</h2>
+    <section class="month" data-month={month}><h2>{month.length === 4 ? hide(month) : <>{hide(monthName(month))} <span>{hide(month.slice(0, 4))}</span></>}</h2>
       <ul class="cards">{entries}</ul>
     </section>
   </div>;
@@ -215,6 +221,7 @@ function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
 
 /** Draw the target and the month above it before scrolling. Months below cannot shift the target. */
 export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Timeline; today: string; wide: boolean; at?: string }) {
+  const { hide } = useRedaction();
   const [all, setAll] = useState(false);
   const small = useMedia('(width < 35rem)');
   const ahead = small && !all ? time.ahead.slice(-2) : time.ahead;
@@ -231,7 +238,7 @@ export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Ti
       {ahead.length < time.ahead.length && <button class="plain" onClick={() => setAll(true)}>{time.ahead.length - ahead.length} more</button>}
     </h2><ul>{ahead.map(({ doc, kind, date }) =>
       <li key={doc.id + kind}><button class="coming" onClick={() => list.open(doc)}>
-        {date.length === 10 ? <Day date={date} small={short(date).slice(0, 3)} /> : <span class="period-date">{long(date)}</span>}<span>{doc.title}</span>
+        {date.length === 10 ? <Day date={date} small={short(date).slice(0, 3)} /> : <span class="period-date">{hide(long(date))}</span>}<span>{hide(doc.title)}</span>
         {kind === 'due' && doc.amount ? <Amount doc={doc} /> : <b>{label(kind)}</b>}
       </button></li>)}</ul></section>}
     {periods.slice(0, past)}
@@ -241,6 +248,7 @@ export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Ti
 }
 
 export function Found({ catalog, results, clear, ...list }: ListProps & { catalog: Catalog; results: Results; clear: () => void }) {
+  const { hide } = useRedaction();
   const byId = new Map(catalog.papers.map(doc => [doc.id, doc]));
   const group = (title: string, hits: Hit[]) => <section class="results">
     <h2>{title}</h2><ul>{hits.map(hit => {
@@ -250,7 +258,7 @@ export function Found({ catalog, results, clear, ...list }: ListProps & { catalo
   </section>;
   if (!results.found.length && results.almost.length) return group('Closest', results.almost);
   return <>
-    {group(results.understood, results.found)}
+    {group(hide(results.understood, true), results.found)}
     {!results.found.length && <div class="nothing"><h2>No such paper</h2><button onClick={clear}>Show all</button></div>}
     {!!results.almost.length && group('Almost', results.almost)}
   </>;
@@ -259,20 +267,21 @@ export function Found({ catalog, results, clear, ...list }: ListProps & { catalo
 export function Library({ catalog, open, current, showLink }: {
   catalog: Catalog; open: Open; current?: string; showLink: ShowLink;
 }) {
+  const { hide } = useRedaction();
   function heading(thing: Link) {
-    return <><button class="plain" onClick={() => showLink(thing)}><Icon name="asset" />{thing.name}</button><span class="path">{thing.model}</span></>;
+    return <><button class="plain" onClick={() => showLink(thing)}><Icon name="asset" />{hide(thing.name)}</button><span class="path">{hide(thing.model)}</span></>;
   }
   return <div class="library"><div class="shelves">
     {shelves(catalog.papers).map(({ name, thing, papers }) =>
       <section class="shelf-row" key={thing?.tag ?? name}>
-        <h2>{thing ? heading(thing) : name}</h2>
+        <h2>{thing ? heading(thing) : hide(name)}</h2>
         <ul class="covers">{papers.map(doc => <li key={doc.id} data-id={doc.id}
           class={['cover', doc.editions?.length && 'several', current === doc.id && 'current'].filter(Boolean).join(' ')}>
-          <button class="over" aria-label={doc.title} onClick={() => open(doc)} />
+          <button class="over" aria-label={hide(doc.title, true)} onClick={() => open(doc)} />
           <Sheet doc={doc} cover={doc} />
-          <b>{doc.short ?? doc.title}</b>
+          <b>{hide(doc.short ?? doc.title)}</b>
           {doc.ready < doc.pages ? <><small>{doc.ready} of {doc.pages}</small><progress max={doc.pages} value={doc.ready} aria-label="Reading" /></> :
-            <small>{doc.date ? long(doc.date) : pageCount(doc.pages)}{doc.editions && `, ${doc.editions.length} editions`}</small>}
+            <small>{doc.date ? hide(long(doc.date)) : pageCount(doc.pages)}{doc.editions && `, ${doc.editions.length} editions`}</small>}
         </li>)}</ul>
       </section>)}
   </div></div>;

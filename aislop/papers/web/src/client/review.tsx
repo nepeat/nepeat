@@ -1,3 +1,4 @@
+import { useRedaction } from './cover.js';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Card, Catalog, Key } from '../shared/types.js';
 import { useMedia } from './hooks.js';
@@ -83,6 +84,7 @@ const height = 80;
 const heading = 36;
 
 function ReviewList({ list: { rows, count }, current, pick }: { list: Review; current?: Row; pick: (id: string) => void }) {
+  const { hide } = useRedaction();
   const scroller = useRef<HTMLElement>(null);
   const [range, setRange] = useState<[number, number]>([0, 16]);
   const index = current ? rows.indexOf(current) : -1;
@@ -117,10 +119,10 @@ function ReviewList({ list: { rows, count }, current, pick }: { list: Review; cu
       {count < rows.length && <h2 style={{ top: `${count * height}px`, height: `${heading}px` }}>Skipped</h2>}
       {rows.slice(...range).map(({ id, card, key }, offset) =>
         <button key={id} style={{ top: `${top(range[0] + offset)}px`, height: `${height}px` }}
-          aria-current={id === current?.id ? 'true' : undefined} aria-label={`${card.title}, ${label(key)}`}
+          aria-current={id === current?.id ? 'true' : undefined} aria-label={`${hide(card.title, true)}, ${label(key)}`}
           onClick={() => pick(id)}>
           <Sheet doc={card} cover={card} />
-          <span><b>{card.title}</b><small>{label(key)}</small></span>
+          <span><b>{hide(card.title)}</b><small>{label(key)}</small></span>
         </button>)}
     </div>
   </aside>;

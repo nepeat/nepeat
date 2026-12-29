@@ -148,6 +148,41 @@ async function enterDate(page: Page, value: string) {
   if (month) await page.getByRole('combobox', { name: 'Day' }).selectOption(day ?? '');
 }
 
+async function redaction(page: Page, show: 'settings' | 'receipt' | 'page' | 'looks' | 'rules') {
+  const phone = page.viewportSize()!.width < 1104;
+  if (phone) await button(page, 'Library').click();
+  const settings = button(page, 'Settings');
+  const available = await settings.count();
+  if (available) {
+    await page.locator('.account input').check();
+    await settings.click();
+    if (show === 'rules') return button(page, 'Add rule').waitFor();
+    if (show === 'looks') {
+      await page.locator('.appearance').click();
+      await page.locator('.tuning canvas').last().waitFor();
+      return;
+    }
+    await button(page, 'Add rule').click();
+    await button(page, 'Regular expression').click();
+    await page.getByLabel('Regular expression', { exact: true }).fill('Groceries|Fennimore Market|Oat milk|Rye bread|4410');
+    await page.getByLabel('Test line').fill('Groceries for 2');
+    if (show === 'settings') return;
+    await button(page, 'Save').click();
+    await button(page, 'Add rule').waitFor();
+    await button(page, 'Close').click();
+  } else if (show === 'settings' || show === 'looks' || show === 'rules') {
+    await button(page, 'Connections').scrollIntoViewIfNeeded();
+    return;
+  }
+  if (phone) await button(page, 'Timeline').click();
+  await receipt(page);
+  if (available) await page.locator('.leaves .dust').first().waitFor();
+  if (show === 'page') {
+    await page.locator('.leaves button').first().click();
+    await page.locator('.viewer img').waitFor();
+  }
+}
+
 export const tours: Record<string, Step[]> = {
   admin: [
     step('menu', async page => {
@@ -193,6 +228,13 @@ export const tours: Record<string, Step[]> = {
       }
       await page.locator('[data-month="2023-04"]').evaluate(node => node.scrollIntoView({ block: 'start' }));
     }),
+  ],
+  redaction: [
+    step('rules', page => redaction(page, 'rules')),
+    step('looks', page => redaction(page, 'looks')),
+    step('settings', page => redaction(page, 'settings')),
+    step('receipt', page => redaction(page, 'receipt')),
+    step('page', page => redaction(page, 'page')),
   ],
   description: [
     step('write', page => description(page, false)),
@@ -337,6 +379,7 @@ export const tours: Record<string, Step[]> = {
 export const areas = {
   administration: { tours: ['admin'], files: /\/admin\b/ },
   descriptions: { tours: ['description'], files: /\/description\b/ },
+  privacy: { tours: ['redaction'], files: /\/(settings|cover|covered-page|matches)\b/ },
   browse: { tours: ['timeline', 'library', 'search'], files: /\/(timeline|search|strip|library)\b/ },
   capture: { tours: ['add'], files: /\/(scan|uploads)\b/ },
   connect: { tours: ['connections'], files: /\/connections\b/ },

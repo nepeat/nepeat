@@ -1,3 +1,4 @@
+import { useRedaction } from './cover.js';
 import type { ComponentChildren, TargetedMouseEvent } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from './icons.js';
@@ -50,10 +51,12 @@ export const isEnter = (e: KeyboardEvent) => e.key === 'Enter' && !e.isComposing
 export const estimate = ({ estimate }: Card) => estimate && about(estimate.usd);
 
 export function Amount({ doc }: { doc: Card }) {
+  const { hide } = useRedaction();
   if (!doc.amount) return null;
-  return <span class="amount"><b>{money(doc.amount)}</b>{doc.estimate && <small>{estimate(doc)}</small>}</span>;
+  return <span class="amount"><b>{hide(money(doc.amount))}</b>{doc.estimate && <small>{hide(estimate(doc))}</small>}</span>;
 }
 
 export function ErrorMessage({ error, retry }: { error: string; retry: () => void }) {
-  return <div role="alert" class="nothing"><p>{error}</p><button onClick={retry}>Try again</button></div>;
+  const { hide } = useRedaction();
+  return <div role="alert" class="nothing"><p>{hide(error)}</p><button onClick={retry}>Try again</button></div>;
 }

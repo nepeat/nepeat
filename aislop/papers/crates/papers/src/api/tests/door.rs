@@ -27,6 +27,7 @@ const IN_FRONT: [&str; 11] = [
     "/oauth/token",
 ];
 const DEMO: &str = "demo@example.com";
+const OTHER: &str = "second@example.com";
 
 struct Papers {
     app: Router,
@@ -47,7 +48,7 @@ impl Papers {
 
     async fn with_admins(name: &str, files: Arc<dyn Files>, admins: Option<&str>) -> Self {
         let pool = database(name).await;
-        let google = Google::start("127.0.0.1:0", &[DEMO]).await.unwrap();
+        let google = Google::start("127.0.0.1:0", &[DEMO, OTHER]).await.unwrap();
         let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", socket.local_addr().unwrap());
         let settings = Settings::read(|name| {
@@ -56,7 +57,7 @@ impl Papers {
                 "OIDC_ISSUER" => google.issuer(),
                 "OIDC_CLIENT_ID" => CLIENT_ID,
                 "OIDC_CLIENT_SECRET" => CLIENT_SECRET,
-                "SIGN_IN_EMAILS" => DEMO,
+                "SIGN_IN_EMAILS" => "demo@example.com,second@example.com",
                 "SIGN_IN_ADMINS" => admins?,
                 _ => return None,
             };
@@ -172,6 +173,10 @@ impl Visitor {
 
     /// From the page that asks for it, and back to what was asked for.
     async fn sign_in_to(&self, to: &str) -> String {
+        self.sign_in_as(to, DEMO).await
+    }
+
+    async fn sign_in_as(&self, to: &str, account: &str) -> String {
         let page = self
             .ask(Method::GET, to)
             .header("accept", "text/html")
@@ -193,7 +198,7 @@ impl Visitor {
             .next()
             .unwrap()
             .to_owned();
-        let google = format!("{}&account={DEMO}", begun.headers()["location"].to_str().unwrap());
+        let google = format!("{}&account={account}", begun.headers()["location"].to_str().unwrap());
         let approved = self.client.get(google).send().await.unwrap();
         let back = approved.headers()["location"].to_str().unwrap().to_owned();
         let landed = self.client.get(back).header("cookie", attempt).send().await.unwrap();
@@ -227,6 +232,54 @@ impl Visitor {
         }
         open
     }
+}
+
+#[tokio::test]
+async fn redaction_follows_the_login_not_the_home_or_session() {
+    let visitor = Papers::new("redaction").await.start();
+    let first = visitor.sign_in_to("/unlock/15").await;
+    let second = visitor.sign_in_as("/", OTHER).await;
+    let ask = |method, cookie: &str| visitor.ask(method, "/api/v1/redaction").header("cookie", cookie);
+    let mut edit = response(ask(Method::GET, &first), 200).await;
+    assert!(edit["rules"].is_null());
+    assert_eq!(edit["gamification"], true);
+    assert_eq!(edit["level"], 0);
+    edit.as_object_mut().unwrap().remove("level");
+    edit["rules"] = json!([{"kind":"name","text":"Morgan Example","label":"Post","enabled":true}]);
+    edit["appearance"] = json!({"look":"Paws","amount":80,"speed":130,"blur":7,"back":2});
+    response(ask(Method::PUT, &first).json(&edit), 400).await;
+    for (level, before) in [(15, 0), (15, 15), (5, 15)] {
+        let unlock = ask(Method::POST, &first).json(&json!({"level":level}));
+        assert_eq!(response(unlock, 200).await["before"], before);
+    }
+    response(ask(Method::POST, &first).json(&json!({"level":7})), 404).await;
+    let unknown = visitor.ask(Method::GET, "/unlock/7").header("cookie", &first);
+    assert_eq!(unknown.send().await.unwrap().status(), StatusCode::NOT_FOUND);
+    let saved = response(ask(Method::PUT, &first).json(&edit), 200).await;
+    assert_eq!(saved["revision"], 1);
+    assert_eq!(saved["appearance"], edit["appearance"]);
+    assert_eq!(saved["level"], 15);
+    response(ask(Method::PUT, &first).json(&edit), 409).await;
+    let again = visitor.sign_in().await;
+    assert_eq!(response(ask(Method::GET, &again), 200).await, saved);
+    let fresh = response(ask(Method::GET, &second), 200).await;
+    assert_ne!(fresh["profile"], saved["profile"]);
+    assert!(fresh["rules"].is_null());
+    assert_eq!(fresh["level"], 0);
+    response(ask(Method::PUT, &second).json(&edit), 409).await;
+    let mut removed = saved;
+    removed.as_object_mut().unwrap().remove("level");
+    removed["rules"] = json!([]);
+    response(ask(Method::PUT, &first).json(&removed), 200).await;
+    assert_eq!(response(ask(Method::GET, &again), 200).await["rules"], json!([]));
+    edit["profile"] = fresh["profile"].clone();
+    edit["gamification"] = json!(false);
+    response(ask(Method::PUT, &second).json(&edit), 200).await;
+    edit["revision"] = json!(1);
+    edit["gamification"] = json!(true);
+    response(ask(Method::PUT, &second).json(&edit), 400).await;
+    edit["appearance"]["look"] = json!("Plain blur");
+    response(ask(Method::PUT, &second).json(&edit), 200).await;
 }
 
 /// Asks the router itself, so that a route is found wherever it was added.
@@ -348,6 +401,7 @@ async fn links_end_with_the_session_and_nothing_is_kept() {
         "/api/v1/papers/1/original",
         "/api/v1/papers/1/pages/1?size=thumb",
         "/api/v1/papers/1/pages/1?size=full",
+        "/api/v1/papers/1/pages/1/layout?size=full",
         "/api/v1/uploads/job",
     ];
     for link in links {
@@ -544,11 +598,13 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
         "/api/v1/admin",
         "/api/v1/admin/action",
         "/api/v1/catalog",
+        "/api/v1/redaction",
         "/api/v1/arrange",
         "/api/v1/deleted",
         "/api/v1/papers/{id}",
         "/api/v1/papers/{id}/pages/{number}",
         "/api/v1/papers/{id}/pages/{number}/original",
+        "/api/v1/papers/{id}/pages/{number}/layout",
         "/api/v1/papers/{id}/original",
         "/api/v1/search",
         "/api/v1/seen",
@@ -582,6 +638,10 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
         404,
     )
     .await;
+    let settings = response(ask(Method::GET, "/api/v1/redaction"), 200).await;
+    assert!(settings["rules"].is_null());
+    let foreign = json!({"profile":"999999","revision":0,"rules":[],"gamification":true});
+    response(ask(Method::PUT, "/api/v1/redaction").json(&foreign), 409).await;
     for _ in 0..16 {
         for (index, id) in [2, 999_999].into_iter().enumerate() {
             let start = Instant::now();
@@ -603,6 +663,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
             format!("/api/v1/papers/{id}/pages/1?size=thumb"),
             format!("/api/v1/papers/{id}/pages/1?size=full"),
             format!("/api/v1/papers/{id}/pages/1/original"),
+            format!("/api/v1/papers/{id}/pages/1/layout?size=thumb"),
             format!("/api/v1/papers/{id}/original"),
         ] {
             assert_eq!(
