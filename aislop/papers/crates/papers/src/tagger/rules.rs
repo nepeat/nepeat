@@ -1,0 +1,752 @@
+//! The first tagger: words that stand beside values on household papers in English, Japanese and Chinese.
+//! It is quick, needs no model, and knows of each value where it stands.
+
+mod dates;
+mod money;
+
+use crate::wire::{Field, Guess, Place, State, ToTag};
+use chrono::NaiveDate;
+use page_reader::Quad;
+use regex::Regex;
+use std::sync::LazyLock;
+
+/// A line of the paper. Its text has a normal letter for each full-width one, so letters keep their number.
+pub(super) struct Line {
+    text: String,
+    low: String,
+    page: u32,
+    row: u32,
+    quad: Quad,
+    edges: Vec<f32>,
+    /// In points of a page that is as wide as a sheet of letter paper, or in what stands for them.
+    size: f32,
+    sure: f32,
+}
+
+impl Line {
+    fn top(&self) -> f32 {
+        self.quad[0][1]
+    }
+
+    /// Where the letters from one byte to another stand.
+    fn place(&self, bytes: std::ops::Range<usize>) -> Place {
+        let edge = |byte: usize| {
+            let letter = self.text[..byte].chars().count();
+            self.edges.get(letter).copied().unwrap_or(1.0)
+        };
+        let (from, to) = (edge(bytes.start), edge(bytes.end));
+        let [a, b, c, d] = self.quad;
+        let between = |p: [f32; 2], q: [f32; 2], t: f32| [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+        Place {
+            page: self.page,
+            quad: [
+                between(a, b, from),
+                between(a, b, to),
+                between(d, c, to),
+                between(d, c, from),
+            ],
+        }
+    }
+
+    fn whole(&self) -> Place {
+        Place {
+            page: self.page,
+            quad: self.quad,
+        }
+    }
+}
+
+struct Paper {
+    lines: Vec<Line>,
+    total: u32,
+    arrived: NaiveDate,
+}
+
+impl Paper {
+    fn new(from: &ToTag) -> Self {
+        let mut lines = vec![];
+        for page in &from.pages {
+            for line in &page.lines {
+                let text: String = line
+                    .text
+                    .chars()
+                    .map(|c| match c {
+                        '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xfee0).unwrap_or(c),
+                        '\u{3000}' | '\u{a0}' => ' ',
+                        c => c,
+                    })
+                    .collect();
+                lines.push(Line {
+                    low: text.to_ascii_lowercase(),
+                    text,
+                    page: page.number,
+                    row: line.row,
+                    quad: line.quad,
+                    edges: line.edges.clone(),
+                    size: height(line.quad, page.height / page.width.max(1.0)) * 612.0,
+                    sure: line.sure,
+                });
+            }
+        }
+        Self {
+            lines,
+            total: from.total,
+            arrived: from.arrived,
+        }
+    }
+
+    /// What stands to the left of the line in the same row, the nearest last, and else the line above it.
+    fn label(&self, at: usize) -> String {
+        let line = &self.lines[at];
+        let beside: Vec<&str> = self
+            .lines
+            .iter()
+            .filter(|l| l.page == line.page && l.row == line.row && l.quad[1][0] <= line.quad[0][0] + 0.01)
+            .map(|l| l.low.as_str())
+            .collect();
+        if !beside.is_empty() {
+            return beside.join(" ");
+        }
+        let above = self.lines.iter().filter(|l| {
+            l.page == line.page
+                && l.top() < line.top()
+                && line.top() - l.top() < 0.035
+                && l.quad[0][0] < line.quad[1][0]
+                && l.quad[1][0] > line.quad[0][0]
+        });
+        above
+            .max_by(|a, b| a.top().total_cmp(&b.top()))
+            .map(|l| l.low.clone())
+            .unwrap_or_default()
+    }
+
+    fn has(&self, words: &str) -> usize {
+        self.lines.iter().filter(|l| l.low.contains(words)).count()
+    }
+
+    fn first_page(&self) -> impl Iterator<Item = &Line> {
+        let first = self.lines.first().map_or(1, |l| l.page);
+        self.lines.iter().filter(move |l| l.page == first)
+    }
+}
+
+fn height(quad: Quad, ratio: f32) -> f32 {
+    let (x, y) = (quad[3][0] - quad[0][0], (quad[3][1] - quad[0][1]) * ratio);
+    (x * x + y * y).sqrt()
+}
+
+pub(crate) fn tag(from: &ToTag) -> Vec<Guess> {
+    let paper = Paper::new(from);
+    let (kind, kind_sure, kind_place) = kind(&paper);
+    let thing = matches!(kind, "Manual" | "Datasheet");
+    let mut guesses = vec![found(Field::Kind, kind.into(), kind_sure, kind_place)];
+    let sender = sender(&paper);
+    let heading = heading(&paper, sender.as_ref());
+    let model = model(&paper, thing);
+    let name = sender.as_ref().map(|s| tidy(&s.value));
+
+    if thing {
+        guesses.push(Guess {
+            field: Field::Date,
+            state: State::None,
+            value: None,
+            sure: kind_sure,
+            place: None,
+        });
+        guesses.extend(sender.map(|s| found(Field::Maker, tidy(&s.value), s.sure * 0.9, s.place)));
+    } else {
+        guesses.push(sender.map_or_else(
+            || absent(Field::Sender, kind != "Note"),
+            |s| found(Field::Sender, tidy(&s.value), s.sure, s.place),
+        ));
+        guesses.push(dates::written(&paper).map_or_else(
+            // A tax form is for a year and a note is for nobody.
+            || absent(Field::Date, !matches!(kind, "Note" | "Tax form")),
+            |(date, sure, place)| found(Field::Date, date.to_string(), sure, Some(place)),
+        ));
+    }
+    if thing || kind == "Warranty" {
+        guesses.extend(model.clone());
+    }
+    let amount = matches!(kind, "Bill" | "Receipt" | "Statement" | "Tax form")
+        .then(|| money::total(&paper))
+        .flatten();
+    guesses.extend(amount.clone());
+    let due = (!matches!(kind, "Receipt" | "Manual" | "Datasheet"))
+        .then(|| dates::due(&paper))
+        .flatten();
+    guesses.extend(
+        due.clone()
+            .map(|(date, sure, place)| found(Field::Due, date.to_string(), sure, Some(place))),
+    );
+
+    let model = model.and_then(|m| m.value);
+    let (title, title_sure, title_place) = match (&heading, &name) {
+        (Some(h), Some(name)) if h.generic => (format!("{}, {name}", h.value), 0.7, h.place.clone()),
+        (Some(h), _) => (h.value.clone(), h.sure, h.place.clone()),
+        (None, Some(name)) => (format!("{kind}, {name}"), 0.5, None),
+        (None, None) => (kind.to_owned(), 0.3, None),
+    };
+    let summary = summary(
+        kind,
+        &title,
+        name.as_deref(),
+        model.as_deref(),
+        amount.as_ref(),
+        due.as_ref().map(|d| d.0),
+    );
+    guesses.push(found(Field::Title, title, title_sure, title_place));
+    guesses.push(found(Field::Summary, summary, title_sure.min(kind_sure), None));
+    guesses
+}
+
+fn found(field: Field, value: String, sure: f32, place: Option<Place>) -> Guess {
+    Guess {
+        field,
+        state: State::Found,
+        value: Some(value),
+        sure: (sure.clamp(0.0, 1.0) * 100.0).round() / 100.0,
+        place,
+    }
+}
+
+fn absent(field: Field, expected: bool) -> Guess {
+    let state = if expected { State::Missing } else { State::None };
+    Guess {
+        field,
+        state,
+        value: None,
+        sure: if expected { 0.5 } else { 0.8 },
+        place: None,
+    }
+}
+
+/// Words that say the kind, and how much they say. A heading says more than a sentence.
+const KIND_WORDS: &[(&str, &str, f32)] = &[
+    ("Bill", "invoice", 3.0),
+    ("Bill", "bill", 1.5),
+    ("Bill", "amount due", 2.0),
+    ("Bill", "total due", 2.0),
+    ("Bill", "balance due", 2.0),
+    ("Bill", "please pay", 1.5),
+    ("Bill", "pay by", 1.5),
+    ("Bill", "citation", 2.0),
+    ("Bill", "請求書", 3.0),
+    ("Bill", "支払期限", 2.0),
+    ("Bill", "账单", 3.0),
+    ("Bill", "應繳", 2.0),
+    ("Bill", "应缴", 2.0),
+    ("Receipt", "receipt", 3.0),
+    ("Receipt", "change", 0.5),
+    ("Receipt", "subtotal", 1.0),
+    ("Receipt", "visa", 1.0),
+    ("Receipt", "cash", 1.0),
+    ("Receipt", "approved", 1.0),
+    ("Receipt", "clerk", 1.5),
+    ("Receipt", "sale", 0.7),
+    ("Receipt", "paid", 0.7),
+    ("Receipt", "returns within", 1.0),
+    ("Receipt", "領収", 3.5),
+    ("Receipt", "收据", 3.0),
+    ("Receipt", "发票", 2.0),
+    ("Receipt", "お釣り", 2.0),
+    ("Statement", "statement", 3.0),
+    ("Statement", "explanation of benefits", 4.0),
+    ("Statement", "this is not a bill", 4.0),
+    ("Statement", "opening balance", 2.0),
+    ("Statement", "closing balance", 2.0),
+    ("Statement", "ending balance", 2.0),
+    ("Statement", "account summary", 2.0),
+    ("Statement", "对账单", 3.0),
+    ("Statement", "明細書", 2.5),
+    ("Letter", "dear ", 3.0),
+    ("Letter", "sincerely", 2.0),
+    ("Letter", "notice", 1.5),
+    ("Letter", "regards", 1.5),
+    ("Letter", "お知らせ", 3.0),
+    ("Letter", "拝啓", 3.0),
+    ("Letter", "申し上げます", 1.5),
+    ("Letter", "親愛的", 3.0),
+    ("Letter", "尊敬的", 3.0),
+    ("Letter", "通知", 2.0),
+    ("Letter", "敬上", 1.5),
+    ("Letter", "敬祝", 1.5),
+    ("Contract", "agreement", 3.0),
+    ("Contract", "contract", 2.5),
+    ("Contract", "lease", 2.5),
+    ("Contract", "policy", 1.0),
+    ("Contract", "between", 0.5),
+    ("Contract", "terms", 0.7),
+    ("Contract", "契約書", 4.0),
+    ("Contract", "合同", 4.0),
+    ("Contract", "甲方", 1.5),
+    ("Contract", "the parties", 1.5),
+    ("Tax form", "form 10", 5.0),
+    ("Tax form", "form w-", 5.0),
+    ("Tax form", "internal revenue service", 2.0),
+    ("Tax form", "calendar year", 2.0),
+    ("Tax form", "omb no", 2.0),
+    ("Tax form", "wage and tax", 4.0),
+    ("Tax form", "源泉徴収", 5.0),
+    ("Tax form", "tax return", 1.0),
+    ("Warranty", "warranty", 4.0),
+    ("Warranty", "guarantee", 2.0),
+    ("Warranty", "保証書", 5.0),
+    ("Warranty", "保修", 3.5),
+    ("Certificate", "certificate", 4.0),
+    ("Certificate", "registration", 2.5),
+    ("Certificate", "permit", 2.5),
+    ("Certificate", "certifies", 2.0),
+    ("Certificate", "member id", 1.0),
+    ("Certificate", "証明書", 4.0),
+    ("Certificate", "证书", 4.0),
+    ("Certificate", "valid until", 1.0),
+    ("Certificate", "vaccination", 1.5),
+    ("Report", "report", 2.5),
+    ("Report", "results", 2.0),
+    ("Report", "inspection", 2.0),
+    ("Report", "reference range", 3.0),
+    ("Report", "prescription", 2.0),
+    ("Report", "findings", 1.5),
+    ("Report", "体检", 4.0),
+    ("Report", "検査結果", 4.0),
+    ("Report", "参考范围", 3.0),
+    ("Report", "transcript", 3.0),
+    ("Manual", "user manual", 6.0),
+    ("Manual", "owner's manual", 6.0),
+    ("Manual", "instruction manual", 6.0),
+    ("Manual", "user guide", 6.0),
+    ("Manual", "quick guide", 6.0),
+    ("Manual", "quick start", 6.0),
+    ("Manual", "instruction book", 6.0),
+    ("Manual", "installation guide", 6.0),
+    ("Manual", "operating instructions", 6.0),
+    ("Manual", "assembly", 2.5),
+    ("Manual", "table of contents", 2.0),
+    ("Manual", "safety instructions", 2.0),
+    ("Manual", "troubleshooting", 2.5),
+    ("Manual", "read this manual", 3.0),
+    ("Manual", "取扱説明書", 6.0),
+    ("Manual", "说明书", 6.0),
+    ("Manual", "使用手册", 6.0),
+    ("Manual", "guide to", 2.0),
+    ("Manual", "ingredients", 2.0),
+    ("Datasheet", "datasheet", 6.0),
+    ("Datasheet", "data sheet", 6.0),
+    ("Datasheet", "technical data", 3.0),
+    ("Datasheet", "electrical characteristics", 4.0),
+    ("Datasheet", "absolute maximum", 4.0),
+    ("Datasheet", "データシート", 6.0),
+    ("Datasheet", "规格书", 6.0),
+];
+
+fn kind(paper: &Paper) -> (&'static str, f32, Option<Place>) {
+    let usual = usual_size(paper);
+    let mut scores: Vec<(&str, f32, Option<Place>, f32)> = vec![];
+    for &(kind, word, weight) in KIND_WORDS {
+        // Only the first few times count, or a long text about bills would become one.
+        for line in paper.lines.iter().filter(|l| l.low.contains(word)).take(2) {
+            let big =
+                line.size > usual * 1.25 || (line.text.chars().count() < 40 && line.top() < 0.25 && line.page == 1);
+            let score = weight * if big { 2.0 } else { 0.6 };
+            let at = line.low.find(word).unwrap_or(0);
+            let place = line.place(at..at + word.len());
+            match scores.iter_mut().find(|s| s.0 == kind) {
+                Some(s) => {
+                    s.1 += score;
+                    if score > s.3 {
+                        (s.2, s.3) = (Some(place), score);
+                    }
+                }
+                None => scores.push((kind, score, Some(place), score)),
+            }
+        }
+    }
+    if paper.total > 12 {
+        for s in &mut scores {
+            if matches!(s.0, "Manual" | "Datasheet") {
+                s.1 *= 1.5;
+            }
+        }
+    }
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let words: usize = paper.lines.iter().map(|l| l.text.split_whitespace().count()).sum();
+    let second = scores.get(1).map_or(0.0, |s| s.1);
+    match scores.into_iter().next() {
+        Some((kind, score, place, _)) if score >= 1.5 => {
+            // A clear winner with a strong word is worth much, two equal ones are a coin toss.
+            let strength = (score / 6.0).min(1.0);
+            let lead = (score - second) / score;
+            (kind, 0.4 + 0.3 * strength + 0.28 * lead * strength, place)
+        }
+        _ if words < 60 => ("Note", 0.6, None),
+        _ => ("Letter", 0.4, None),
+    }
+}
+
+/// The size of most of the text.
+fn usual_size(paper: &Paper) -> f32 {
+    let mut sizes: Vec<(f32, usize)> = paper.lines.iter().map(|l| (l.size, l.text.chars().count())).collect();
+    sizes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let half = sizes.iter().map(|s| s.1).sum::<usize>() / 2;
+    let mut seen = 0;
+    sizes
+        .iter()
+        .find(|s| {
+            seen += s.1;
+            seen >= half
+        })
+        .map_or(10.0, |s| s.0)
+}
+
+struct Name {
+    value: String,
+    sure: f32,
+    place: Option<Place>,
+}
+
+static COMPANY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\b(inc|llc|ltd|corp|co|company|bank|credit union|insurance|utilities|energy|power|water|clinic|hospital|veterinary|dental|dentist|pharmacy|labs?|office|department|agency|city of|county|state|university|college|school|services?|billing|group|center|centre|motors|auto|repair|property|properties|management|mobile|wireless|internet|cable|plan|health|store|shop|market|hardware|appliances|society|association|registry|rescue|studio|hotel|airlines?|storage|training|tolls?|legal|law|partners|solutions|systems|electric|gas|telecom|foundation|authority)\b|株式会社|有限会社|会社|銀行|病院|クリニック|市役所|区役所|ホテル|有限公司|公司|医院|中心|银行|商行|大学|協会|事務所|文具店|商店|店$",
+    )
+    .expect("a valid pattern")
+});
+static ON_BEHALF: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:invoice for|on behalf of|for services (?:by|of|provided by)|services by|because|provided by|billing for)\s+((?:[A-Z][\w.&'-]*\s?){2,5}?)(?:,| took| -|\.|$)")
+        .expect("a valid pattern")
+});
+static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^\d+\s+\w+|\bp\.?\s?o\.? box\b|\b[A-Z]{2}\s+\d{5}\b|〒|\(\d{3}\)|\d{3}-\d{4}|電話|电话|客服|^\d|^no\b|page \d|@|https?:|www\.")
+        .expect("a valid pattern")
+});
+static NAME_BOX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:\w{1,2}\s+)?(?:payer|filer|employer|lender|recipient's/lender|issuer|insurer)\b")
+        .expect("a valid pattern")
+});
+
+fn sender(paper: &Paper) -> Option<Name> {
+    let usual = usual_size(paper);
+    // A tax office's form is sent by the bank or the employer that filled it in.
+    let mut boxes: Vec<(usize, &Line)> = paper
+        .lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| NAME_BOX.is_match(&l.low) && (l.low.contains("name") || l.low.contains("provider")))
+        .collect();
+    // On an insurer's form the employer is only mentioned.
+    boxes.sort_by_key(|(_, l)| l.low.contains("employer"));
+    if let Some(&(at, label)) = boxes.first() {
+        let next = paper.lines.iter().skip(at + 1).find(|l| {
+            l.top() > label.top()
+                && l.quad[0][0] < label.quad[1][0]
+                && (l.quad[0][0] - label.quad[0][0]).abs() < 0.08
+                && l.text.len() > 3
+        });
+        if let Some(line) = next {
+            return Some(Name {
+                value: line.text.trim().into(),
+                sure: 0.8,
+                place: Some(line.whole()),
+            });
+        }
+    }
+    for line in &paper.lines {
+        if let Some(found) = ON_BEHALF.captures(&line.text).and_then(|c| c.get(1))
+            && COMPANY.is_match(found.as_str())
+        {
+            let value = found.as_str().trim_end().to_owned();
+            let end = found.start() + value.len();
+            return Some(Name {
+                value,
+                sure: 0.75,
+                place: Some(line.place(found.start()..end)),
+            });
+        }
+    }
+    let mut best: Option<(f32, Name)> = None;
+    for line in paper.first_page() {
+        let text = line.text.trim();
+        // "Stowaway Storage · 2 Cannery Road" and "Alderfinch Property, 3 Juniper Court" begin with the name.
+        let mut head = text
+            .split(['·', '|'])
+            .next()
+            .unwrap_or(text)
+            .trim()
+            .trim_end_matches(['-', ',']);
+        if let Some((first, _)) = head.split_once(", ")
+            && COMPANY.is_match(first)
+        {
+            head = first;
+        }
+        let low = head.to_ascii_lowercase();
+        if !(2..=60).contains(&head.chars().count())
+            || ADDRESS.is_match(head)
+            || is_heading_word(&low)
+            || dates::any(head)
+        {
+            continue;
+        }
+        let company = COMPANY.is_match(head);
+        let times = paper.has(&low);
+        let mut score = 0.0;
+        score += if company { 2.0 } else { 0.0 };
+        score += if line.top() < 0.12 {
+            1.5
+        } else if line.top() < 0.25 {
+            0.7
+        } else {
+            0.0
+        };
+        score += ((line.size / usual - 1.0) * 2.0).clamp(0.0, 1.6);
+        score += if times > 1 { 1.2 } else { 0.0 };
+        score -= if head.ends_with(['.', ':', '。']) { 2.0 } else { 0.0 };
+        score -= if low.starts_with("dear") || head.contains('様') || head.contains("女士") || head.contains("小姐")
+        {
+            4.0
+        } else {
+            0.0
+        };
+        score -= if head.split_whitespace().count() > 7 { 1.5 } else { 0.0 };
+        if best.as_ref().is_none_or(|b| score > b.0) {
+            let sure = (0.25 + score * 0.13).min(0.93) * line.sure.max(0.6);
+            best = Some((
+                score,
+                Name {
+                    value: head.into(),
+                    sure,
+                    place: Some(line.place(0..line.text.find(head).unwrap_or(0) + head.len())),
+                },
+            ));
+        }
+    }
+    best.filter(|b| b.0 >= 1.5).map(|b| b.1)
+}
+
+/// Words that head a paper and are no name. "Billing" may well be part of one.
+fn is_heading_word(low: &str) -> bool {
+    const WORDS: [&str; 17] = [
+        "invoice",
+        "receipt",
+        "statement",
+        "bill",
+        "notice",
+        "certificate",
+        "agreement",
+        "warranty",
+        "report",
+        "form",
+        "estimate",
+        "explanation",
+        "manual",
+        "guide",
+        "datasheet",
+        "summary",
+        "contents",
+    ];
+    const PARTS: [&str; 18] = [
+        "data sheet",
+        "policy no",
+        "account no",
+        "領収書",
+        "請求書",
+        "領 収 書",
+        "お知らせ",
+        "契約書",
+        "保証書",
+        "説明書",
+        "账单",
+        "合同",
+        "保修卡",
+        "通知",
+        "报告",
+        "说明书",
+        "收据",
+        "minutes of",
+    ];
+    low.split(|c: char| !c.is_alphanumeric())
+        .any(|word| WORDS.contains(&word))
+        || PARTS.iter().any(|p| low.contains(p))
+}
+
+struct Heading {
+    value: String,
+    sure: f32,
+    place: Option<Place>,
+    /// It only says the kind, such as "Invoice".
+    generic: bool,
+}
+
+const ENDINGS: [&str; 8] = [
+    "sincerely",
+    "best regards",
+    "kind regards",
+    "regards",
+    "yours",
+    "thank you",
+    "敬具",
+    "此致",
+];
+
+fn heading(paper: &Paper, sender: Option<&Name>) -> Option<Heading> {
+    static SUBJECT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)^(?:subject|re|about|主旨|件名)\s*[::]\s*(.{4,})").expect("a valid pattern"));
+    for line in paper.first_page() {
+        if let Some(found) = SUBJECT.captures(&line.text).and_then(|c| c.get(1)) {
+            let place = Some(line.place(found.range()));
+            return Some(Heading {
+                value: found.as_str().trim().into(),
+                sure: 0.85,
+                place,
+                generic: false,
+            });
+        }
+    }
+    let usual = usual_size(paper);
+    let from = sender.map(|s| s.value.to_ascii_lowercase()).unwrap_or_default();
+    let mut best: Option<(f32, &Line)> = None;
+    // Below the greeting at the end stands a signature, which is often bigger than the subject.
+    let end = paper
+        .first_page()
+        .find(|l| ENDINGS.iter().any(|e| l.low.starts_with(e)))
+        .map_or(0.6, Line::top);
+    for line in paper.first_page().filter(|l| l.top() < end.min(0.6)) {
+        let letterhead = line.top() < 0.16 && COMPANY.is_match(&line.text) && !is_heading_word(&line.low);
+        if letterhead {
+            continue;
+        }
+        let count = line.text.trim().chars().count();
+        if !(4..=90).contains(&count)
+            || line.low.contains(&from) && !from.is_empty()
+            || ADDRESS.is_match(line.text.trim())
+            || dates::only(&line.text)
+        {
+            continue;
+        }
+        let mut score = (line.size / usual - 1.0).clamp(0.0, 1.2) * 2.0;
+        score += if is_heading_word(&line.low) && count < 50 {
+            0.8
+        } else {
+            0.0
+        };
+        score -= if line.text.trim().ends_with(['.', '。', ':']) {
+            1.0
+        } else {
+            0.0
+        };
+        score -= if line.low.starts_with("dear") || line.text.contains('様') {
+            3.0
+        } else {
+            0.0
+        };
+        if best.is_none_or(|b| score > b.0) {
+            best = Some((score, line));
+        }
+    }
+    let (score, line) = best.filter(|b| b.0 > 0.25)?;
+    let value = line.text.trim().to_owned();
+    let generic = is_heading_word(&line.low) && value.split_whitespace().count() <= 3 && value.is_ascii();
+    Some(Heading {
+        value: tidy(&value),
+        sure: (0.55 + score * 0.12).min(0.85),
+        place: Some(line.whole()),
+        generic,
+    })
+}
+
+fn model(paper: &Paper, thing: bool) -> Option<Guess> {
+    static LABEL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)(?:\bmodel(?: (?:no\.?|number|name))?|型番|型号|型號|品番)\s*[::.]?\s*([A-Z0-9][\w/.+-]*(?: ?[\w/.+-]*\d[\w/.+-]*)?)?")
+            .expect("a valid pattern")
+    });
+    static CODE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b[A-Z][A-Za-z]{0,7}[- ]?\d[A-Z0-9/-]*\b").expect("a valid pattern"));
+    for (at, line) in paper.lines.iter().enumerate() {
+        let Some(found) = LABEL.captures(&line.text) else {
+            continue;
+        };
+        if let Some(value) = found
+            .get(1)
+            .filter(|v| v.as_str().contains(|c: char| c.is_ascii_digit()))
+        {
+            return Some(found_model(value.as_str(), 0.88, line.place(value.range())));
+        }
+        let beside = paper
+            .lines
+            .get(at + 1)
+            .filter(|l| l.page == line.page && l.row == line.row && line.text.chars().count() < 16);
+        if let Some(next) = beside {
+            let value = next.text.split(',').next().unwrap_or(&next.text).trim();
+            return Some(found_model(
+                value,
+                0.85,
+                next.place(0..next.text.find(value).unwrap_or(0) + value.len()),
+            ));
+        }
+    }
+    // The biggest line of a manual with something like a type number in it.
+    let titled = paper
+        .first_page()
+        .filter(|l| CODE.is_match(&l.text))
+        .max_by(|a, b| a.size.total_cmp(&b.size));
+    let (line, code) = titled.filter(|_| thing).and_then(|l| Some((l, CODE.find(&l.text)?)))?;
+    Some(found_model(code.as_str(), 0.6, line.place(code.range())))
+}
+
+fn found_model(value: &str, sure: f32, place: Place) -> Guess {
+    found(
+        Field::Model,
+        value.trim_end_matches(['.', ',']).into(),
+        sure,
+        Some(place),
+    )
+}
+
+/// A name in capitals is written the usual way.
+fn tidy(name: &str) -> String {
+    let letters = name.chars().filter(char::is_ascii_alphabetic).count();
+    if letters < 5 || name.chars().any(|c| c.is_ascii_lowercase()) {
+        return name.trim().into();
+    }
+    name.split_whitespace()
+        .map(|word| {
+            let mut letters = word.chars();
+            letters.next().map_or(String::new(), |first| {
+                format!("{first}{}", letters.as_str().to_ascii_lowercase())
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn summary(
+    kind: &str,
+    title: &str,
+    name: Option<&str>,
+    model: Option<&str>,
+    amount: Option<&Guess>,
+    due: Option<NaiveDate>,
+) -> String {
+    let mut out = kind.to_owned();
+    if matches!(kind, "Manual" | "Datasheet") {
+        let thing: Vec<&str> = [name, model].into_iter().flatten().collect();
+        if thing.is_empty() {
+            out += &format!(": {title}")
+        } else {
+            out += &format!(" for {}", thing.join(" "))
+        }
+        return out + ".";
+    }
+    if let Some(name) = name {
+        out += &format!(" from {name}");
+    }
+    if !title.contains(kind) && Some(title) != name {
+        out += &format!(": {title}");
+    }
+    if let Some(amount) = amount.and_then(|a| a.value.as_deref()) {
+        out += &format!(", {} {}", &amount[..3], &amount[3..]);
+    }
+    if let Some(due) = due {
+        out += &format!(", due {}", due.format("%B %-d, %Y"));
+    }
+    out + "."
+}

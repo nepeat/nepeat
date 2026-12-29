@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "papers-paperless-plugin"
+version = "1.0.0"
+description = "Has Paperless-ngx get the text of a paper from the papers service"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+# Paperless brings httpx and Pillow along.
+dependencies = []
+
+[project.entry-points."paperless_ngx.parsers"]
+papers = "papers_paperless.parser:PapersParser"
+
+[tool.setuptools]
+packages = ["papers_paperless"]

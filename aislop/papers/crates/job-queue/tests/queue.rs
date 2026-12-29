@@ -1,0 +1,120 @@
+//! Needs an empty PostgreSQL in TEST_DATABASE_URL.
+
+use job_queue::{Outcome, Queue};
+use sqlx::PgPool;
+use std::time::Duration;
+
+const LEASE: Duration = Duration::from_secs(60);
+
+/// A schema of its own, so that tests can run beside each other.
+async fn queue(name: &str) -> (Queue, PgPool) {
+    let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL names a PostgreSQL for tests");
+    let admin = PgPool::connect(&url).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "DROP SCHEMA IF EXISTS {name} CASCADE; CREATE SCHEMA {name}"
+    )))
+    .execute(&admin)
+    .await
+    .unwrap();
+    let mark = if url.contains('?') { '&' } else { '?' };
+    let pool = PgPool::connect(&format!("{url}{mark}options=-csearch_path%3D{name}"))
+        .await
+        .unwrap();
+    (Queue::open(pool.clone()).await.unwrap(), pool)
+}
+
+async fn hurry(pool: &PgPool) {
+    sqlx::query("UPDATE jobs SET due_at = now()")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_job_is_there_once_and_goes_to_one_worker() {
+    let (queue, _) = queue("jobs_once").await;
+    queue.add("settle", "7").await.unwrap();
+    queue.add("settle", "7").await.unwrap();
+    assert!(queue.take(&["read"], LEASE).await.unwrap().is_none());
+    let job = queue.take(&["settle"], LEASE).await.unwrap().unwrap();
+    assert!(queue.take(&["settle"], LEASE).await.unwrap().is_none());
+    queue.finish(&job, Outcome::Done).await.unwrap();
+    assert!(queue.take(&["settle"], LEASE).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn work_that_is_asked_for_during_the_job_is_done_after_it() {
+    let (queue, _) = queue("jobs_again").await;
+    queue.add("settle", "7").await.unwrap();
+    let job = queue.take(&["settle"], LEASE).await.unwrap().unwrap();
+    queue.add("settle", "7").await.unwrap();
+    queue.finish(&job, Outcome::Done).await.unwrap();
+    let job = queue
+        .take(&["settle"], LEASE)
+        .await
+        .unwrap()
+        .expect("the job runs once more");
+    queue.finish(&job, Outcome::Done).await.unwrap();
+    assert!(queue.take(&["settle"], LEASE).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn an_outage_never_ends_in_giving_up_but_a_failure_does() {
+    let (queue, pool) = queue("jobs_trouble").await;
+    queue.add("settle", "7").await.unwrap();
+    for _ in 0..20 {
+        let job = queue
+            .take(&["settle"], LEASE)
+            .await
+            .unwrap()
+            .expect("the job is still tried");
+        queue
+            .finish(&job, Outcome::Outage("the reader is off".into()))
+            .await
+            .unwrap();
+        hurry(&pool).await;
+    }
+    for _ in 0..5 {
+        let job = queue
+            .take(&["settle"], LEASE)
+            .await
+            .unwrap()
+            .expect("the job is still tried");
+        queue
+            .finish(&job, Outcome::Failed("the file is broken".into()))
+            .await
+            .unwrap();
+        hurry(&pool).await;
+    }
+    assert!(queue.take(&["settle"], LEASE).await.unwrap().is_none());
+    let troubles = queue.troubles().await.unwrap();
+    assert_eq!(
+        (troubles.len(), troubles[0].given_up, troubles[0].error.as_str()),
+        (1, true, "the file is broken")
+    );
+    // A search does not bring it back, a person does.
+    queue.ensure("settle", "7").await.unwrap();
+    assert!(queue.take(&["settle"], LEASE).await.unwrap().is_none());
+    queue.add("settle", "7").await.unwrap();
+    assert_eq!(queue.take(&["settle"], LEASE).await.unwrap().unwrap().tries, 1);
+}
+
+#[tokio::test]
+async fn a_job_whose_worker_died_is_taken_by_the_next_and_given_up_when_it_kills_them_all() {
+    let (queue, _) = queue("jobs_dead").await;
+    queue.add("settle", "7").await.unwrap();
+    let first = queue.take(&["settle"], Duration::ZERO).await.unwrap().unwrap();
+    let second = queue.take(&["settle"], Duration::ZERO).await.unwrap().unwrap();
+    assert_eq!(second.tries, 2);
+    // The first one was only slow. What it reports does not count any more.
+    queue.finish(&first, Outcome::Done).await.unwrap();
+    for _ in 0..3 {
+        queue
+            .take(&["settle"], Duration::ZERO)
+            .await
+            .unwrap()
+            .expect("five tries");
+    }
+    assert!(queue.take(&["settle"], Duration::ZERO).await.unwrap().is_none());
+    assert!(queue.troubles().await.unwrap()[0].given_up);
+}
