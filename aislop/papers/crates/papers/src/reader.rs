@@ -54,6 +54,7 @@ fn number<T: std::str::FromStr>(name: &str) -> Option<T> {
 #[derive(Debug, Deserialize, Serialize)]
 enum Ask {
     Look,
+    Stitch,
     Read { from: u32, to: u32 },
     Picture(Picture),
     Marks { page: u32, quads: Vec<Quad> },
@@ -61,6 +62,20 @@ enum Ask {
 
 fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
     let answer = match ask {
+        Ask::Stitch => {
+            let mut photos = Vec::new();
+            let mut rest = file;
+            while !rest.is_empty() {
+                ensure!(photos.len() < 10, "Too many photos");
+                let (size, bytes) = rest.split_first_chunk::<4>().context("Missing photo length")?;
+                let (photo, next) = bytes
+                    .split_at_checked(u32::from_le_bytes(*size) as usize)
+                    .context("Truncated photo")?;
+                photos.push(photo);
+                rest = next;
+            }
+            reader.stitch(&photos)?
+        }
         Ask::Look => serde_json::to_vec(&reader.look(file)?)?,
         Ask::Picture(Picture {
             page,
@@ -288,6 +303,18 @@ pub async fn run() -> Result<()> {
     let json = |answer: Vec<u8>| ([(CONTENT_TYPE, "application/json")], answer).into_response();
     let app = Router::new()
         .route("/healthz", get(|| async { Json(about()) }))
+        .route(
+            "/stitch",
+            post({
+                let pictures = pictures.clone();
+                move |file: Bytes| async move {
+                    pictures
+                        .ask(Ask::Stitch, file)
+                        .await
+                        .map(|jpeg| ([(CONTENT_TYPE, "image/jpeg")], jpeg))
+                }
+            }),
+        )
         .route(
             "/picture",
             post(move |Query(picture): Query<Picture>, file: Bytes| async move {
