@@ -13,11 +13,12 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
     visited.add(current);
     const place = places.get(current);
     if (!place) break;
-    const { id, code, type, name, elevation, portable, sighting, tier, binColor, slot, split, organizer, drawer } = place;
+    const { id, code, type, name, elevation, portable, sighting, tier, binColor, slot, split, organizer, drawer, toolbox, grid, compartment } = place;
     path.unshift({
       id, code, type, name, elevation, portable, sighting, tier, ...(binColor && { binColor }), ...(slot && { slot }),
       ...(place.look === 'built-in' && { look: place.look, doors: place.doors ?? [] }),
       ...(split && { split }), ...(organizer && { organizer }), ...(drawer && { drawer }),
+      ...(toolbox && { toolbox }), ...(grid && { grid }), ...(compartment && { compartment }),
     });
     current = place.parent;
   }
@@ -32,6 +33,7 @@ const position = (elevation: string) => Number(/\d+/.exec(elevation)?.[0] ?? Num
 export function compareThings(a: PathNode, b: PathNode): number {
   if (a.drawer || b.drawer) return a.drawer && b.drawer ? byName.compare(a.drawer, b.drawer) : a.drawer ? -1 : 1;
   if (a.slot || b.slot) return slotOrder(a.slot) - slotOrder(b.slot);
+  if (a.compartment !== b.compartment) return a.compartment && b.compartment ? byName.compare(a.compartment, b.compartment) : a.compartment ? -1 : 1;
   if (isTier(a) && isTier(b) && a.tier !== b.tier) return b.tier! - a.tier!;
   const [first, second] = [position(a.elevation), position(b.elevation)];
   if (first !== second && !Number.isNaN(first - second)) return second - first;
@@ -78,7 +80,10 @@ export function movePlaces(places: Thing[], moves: ReadonlyMap<string, string | 
       const owner = found && isPart(found) ? moved.get(found.parent!) : undefined;
       if (owner) owner.contentCount += change;
     }
-    if (place.parent !== parent) delete place.drawer;
+    if (place.parent !== parent) {
+      delete place.drawer;
+      delete place.compartment;
+    }
     place.parent = parent;
   }
   return [...moved.values()].map((place) => ({ ...place, path: pathTo(moved, place.parent) })).sort(compareThings);
@@ -106,8 +111,8 @@ const OPENINGS: ReadonlyMap<string, { offer: Offer; portable: boolean }> = new M
 export const readOpening = (name: string | null) => OPENINGS.get(name ?? '');
 
 /** The name of what the form opens with, to add another thing like this one. */
-export const openingOf = (thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'food' | 'organizer'>) => {
-  if (thing.organizer) return 'organizer';
+export const openingOf = (thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'food' | 'organizer' | 'toolbox' | 'grid'>) => {
+  if (thing.organizer || thing.toolbox || thing.grid) return 'organizer';
   if (thing.oneOffKind) return 'one-off';
   if (thing.food) return 'food';
   if (isShelf(thing)) return 'shelf';
