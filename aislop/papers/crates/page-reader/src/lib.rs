@@ -11,7 +11,7 @@ mod text;
 
 pub use long::sections;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use image::ImageFormat;
 use oar_ocr::predictors::{DocumentOrientationPredictor, TextDetectionPredictor};
 use pdfium_render::prelude::*;
@@ -86,8 +86,28 @@ pub struct Reader {
 }
 
 impl Reader {
+    /// One long page from photos in any order. An error when they do not certainly show one.
     pub fn stitch(&self, photos: &[&[u8]]) -> Result<Vec<u8>> {
-        long::stitch(photos)
+        let strips: Vec<_> = photos.iter().map(|photo| self.strip(photo)).collect::<Result<_>>()?;
+        self.join(&strips.iter().map(Vec::as_slice).collect::<Vec<_>>())
+    }
+
+    /// The flat strip that one of the photos shows, for `join`.
+    pub fn strip(&self, photo: &[u8]) -> Result<Vec<u8>> {
+        let photo = picture::decode(photo)?;
+        let words = self.words_on(&photo).context("Looking for words")?;
+        let mut strip = scan::strip::flatten(&photo, &words).context("Missing paper edges")?;
+        drop(photo);
+        if self.turn_of(&strip) == 2 {
+            image::imageops::rotate180_in_place(&mut strip);
+        }
+        long::Strip::new(&self.ocr, strip)?.write()
+    }
+
+    pub fn join(&self, strips: &[&[u8]]) -> Result<Vec<u8>> {
+        ensure!((2..=10).contains(&strips.len()), "Expected two to ten photos");
+        let strips: Vec<_> = strips.iter().map(|s| long::Strip::parse(s)).collect::<Result<_>>()?;
+        long::write(&long::join(&strips).context("No clear overlap")?)
     }
 
     /// `models` holds `det.onnx`, `rec.onnx`, `dict.txt` and `turn.onnx`. ONNX Runtime comes from `ORT_DYLIB_PATH`.
@@ -148,20 +168,7 @@ impl Reader {
         if !self.has_all_words(photo, &projection)? {
             return None;
         }
-        // The model sometimes takes a page for one that is upside down. It has to say the same of the page turned over.
-        let direction = |image: &image::RgbImage| {
-            let prediction = self.turn.predict_refs(&[image]).ok()?;
-            Some(prediction.orientations.first()?.first()?.class_id)
-        };
-        let scale = (page.width().max(page.height()) as f32 / 1000.).max(1.);
-        let small = image::imageops::thumbnail(
-            &page,
-            ((page.width() as f32 / scale) as u32).max(1),
-            ((page.height() as f32 / scale) as u32).max(1),
-        );
-        let turn = direction(&small)
-            .filter(|&turn| turn > 0 && direction(&image::imageops::rotate180(&small)) == Some((turn + 2) % 4))
-            .unwrap_or(0);
+        let turn = self.turn_of(&page);
         let page = match turn {
             1 => image::imageops::rotate270(&page),
             2 => image::imageops::rotate180(&page),
@@ -171,23 +178,43 @@ impl Reader {
         Some((page, projection, turn))
     }
 
-    /// Whether no words lie outside, apart from a few such as a name on the table.
-    fn has_all_words(&self, photo: &image::RgbImage, projection: &scan::Projection) -> Option<bool> {
+    /// In quarters. The model sometimes takes a page for one that is upside down. It has to say the same of the page
+    /// turned over.
+    fn turn_of(&self, page: &image::RgbImage) -> usize {
+        let direction = |image: &image::RgbImage| {
+            let prediction = self.turn.predict_refs(&[image]).ok()?;
+            Some(prediction.orientations.first()?.first()?.class_id)
+        };
+        let scale = (page.width().max(page.height()) as f32 / 1000.).max(1.);
+        let small = image::imageops::thumbnail(
+            page,
+            ((page.width() as f32 / scale) as u32).max(1),
+            ((page.height() as f32 / scale) as u32).max(1),
+        );
+        direction(&small)
+            .filter(|&turn| turn > 0 && direction(&image::imageops::rotate180(&small)) == Some((turn + 2) % 4))
+            .unwrap_or(0)
+    }
+
+    /// The corners of every line of words.
+    fn words_on(&self, photo: &image::RgbImage) -> Option<Vec<Vec<[f32; 2]>>> {
         let scale = (photo.width().max(photo.height()) as f32 / 960.).max(1.);
         let size = |side: u32| (side as f32 / scale).round() as u32;
         let small = image::imageops::thumbnail(photo, size(photo.width()), size(photo.height()));
         let found = self.words.predict_refs(&[&small]).ok()?.detections.pop()?;
+        let corners =
+            |points: &[oar_ocr::processors::Point]| points.iter().map(|p| [p.x * scale, p.y * scale]).collect();
+        Some(found.iter().map(|words| corners(&words.bbox.points)).collect())
+    }
+
+    /// Whether no words lie outside, apart from a few such as a name on the table.
+    fn has_all_words(&self, photo: &image::RgbImage, projection: &scan::Projection) -> Option<bool> {
         let (mut inside, mut outside, mut lines) = (0., 0., 0);
-        for words in &found {
-            let points = &words.bbox.points;
+        for points in self.words_on(photo)? {
             let count = points.len() as f32;
-            let sum = points.iter().fold((0., 0.), |(x, y), p| (x + p.x, y + p.y));
-            let area = (0..points.len())
-                .map(|i| (points[i], points[(i + 1) % points.len()]))
-                .map(|(a, b)| a.x * b.y - b.x * a.y)
-                .sum::<f32>()
-                .abs();
-            if projection.encloses(sum.0 / count * scale, sum.1 / count * scale) {
+            let sum = points.iter().fold([0., 0.], |sum, p| [sum[0] + p[0], sum[1] + p[1]]);
+            let area = scan::area(&points);
+            if projection.encloses(sum[0] / count, sum[1] / count) {
                 inside += area;
             } else {
                 outside += area;

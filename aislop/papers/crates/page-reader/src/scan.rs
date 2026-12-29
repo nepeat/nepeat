@@ -372,6 +372,13 @@ fn encloses(outline: &[Point], p: Point) -> bool {
     outline.iter().zip(next).filter(crosses).count() % 2 == 1
 }
 
+/// Of what lies between these corners.
+pub(crate) fn area(corners: &[[f32; 2]]) -> f32 {
+    let next = corners.iter().cycle().skip(1);
+    let twice = corners.iter().zip(next).map(|(a, b)| a[0] * b[1] - b[0] * a[1]);
+    twice.sum::<f32>().abs() / 2.
+}
+
 struct Sheet {
     corners: [Point; 4],
     curves: [[Point; STEPS + 1]; 4],

@@ -1,11 +1,8 @@
-use super::{Point, at, candidates, light};
+use super::{Point, area, at, candidates, light};
 use image::{GrayImage, RgbImage, imageops};
 
 pub(crate) const WIDTH: u32 = 1344;
 pub(crate) const MAX_HEIGHT: u32 = 24_000;
-const SCALE: usize = 7;
-const BAND: usize = 24;
-const LANES: usize = 3;
 
 struct Side {
     middle: f32,
@@ -100,7 +97,9 @@ fn tilt(proof: &GrayImage, left: &Side, right: &Side) -> Vec<f32> {
     angles
 }
 
-fn flatten(photo: &RgbImage) -> Option<RgbImage> {
+/// The strip of paper between the two long sides, with `words` as the corners of every line of words on the photo.
+/// Nothing when words lie beside it, which could be a column of the page.
+pub(crate) fn flatten(photo: &RgbImage, words: &[Vec<[f32; 2]>]) -> Option<RgbImage> {
     let scale = photo.width().max(photo.height()) as f32 / 720.;
     let w = (photo.width() as f32 / scale).round() as u32;
     let h = (photo.height() as f32 / scale).round() as u32;
@@ -132,8 +131,28 @@ fn flatten(photo: &RgbImage) -> Option<RgbImage> {
         }
         0.
     };
-    let mut y = edge(false);
-    let end = h - edge(true);
+    let (mut inside, mut outside, mut beside) = (0., 0., 0);
+    let (mut first, mut last) = (h, 0f32);
+    for line in words {
+        let points: Vec<_> = line.iter().map(|p| Point(p[0] / scale, p[1] / scale)).collect();
+        let middle = points.iter().fold(Point(0., 0.), |a, &p| a + p) * (1. / points.len() as f32);
+        let t = middle.1 / h;
+        if (left.x(t)..right.x(t)).contains(&middle.0) {
+            inside += area(line);
+            first = points.iter().map(|p| p.1).fold(first, f32::min);
+            last = points.iter().map(|p| p.1).fold(last, f32::max);
+        } else {
+            outside += area(line);
+            beside += 1;
+        }
+    }
+    if beside > 1 && outside > 0.05 * inside {
+        return None;
+    }
+    // A dark bar or the end of a shadow looks like the end of the paper, but words go on behind it.
+    let (top, bottom) = (edge(false), h - edge(true));
+    let mut y = if first < top { 0. } else { top };
+    let end = if last > bottom { h } else { bottom };
     let mut rows = vec![];
     let angles = tilt(&proof, &left, &right);
     while y < end && rows.len() < 5 * WIDTH as usize {
@@ -158,187 +177,5 @@ fn flatten(photo: &RgbImage) -> Option<RgbImage> {
         .unwrap()
     });
     light(&mut page);
-    Some(page)
-}
-
-pub(crate) struct Strip {
-    image: RgbImage,
-    ink: Vec<[u64; LANES]>,
-}
-
-impl Strip {
-    pub(crate) fn fingerprint(&self) -> &[[u64; LANES]] {
-        &self.ink
-    }
-    pub(crate) fn new(photo: &RgbImage) -> Option<Self> {
-        let image = flatten(photo)?;
-        let small = imageops::grayscale(&imageops::thumbnail(&image, 192, image.height() / SCALE as u32));
-        let ink = small
-            .rows()
-            .map(|row| {
-                let mut lanes = [0; LANES];
-                for (x, p) in row.enumerate() {
-                    if p[0] < 211 {
-                        lanes[x / 64] |= 1 << (x % 64);
-                    }
-                }
-                lanes
-            })
-            .collect();
-        Some(Self { image, ink })
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Match {
-    delta: i32,
-    start: usize,
-    end: usize,
-}
-
-fn overlap(a: &Strip, b: &Strip) -> Option<Match> {
-    let mut votes = Vec::new();
-    let mask = (1u64 << 48) - 1;
-    for i in (0..=a.ink.len() - BAND).step_by(BAND / 2) {
-        for lane in 0..LANES {
-            let patch: [u64; BAND] = std::array::from_fn(|k| (a.ink[i + k][lane] >> 8) & mask);
-            let count = patch.iter().map(|p| p.count_ones()).sum::<u32>();
-            if !(65..600).contains(&count) {
-                continue;
-            }
-            let mut scores = vec![0.; b.ink.len() - BAND + 1];
-            for (j, score) in scores.iter_mut().enumerate() {
-                for shift in 2..=14 {
-                    let mut hits = 0;
-                    let mut total = count;
-                    for (k, row) in patch.iter().enumerate() {
-                        let bits = (b.ink[j + k][lane] >> shift) & mask;
-                        hits += (bits & row).count_ones();
-                        total += bits.count_ones();
-                    }
-                    *score = f32::max(*score, 2. * hits as f32 / total as f32);
-                }
-            }
-            let (j, &best) = scores.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))?;
-            if best > 0.64
-                && !scores
-                    .iter()
-                    .enumerate()
-                    .any(|(k, &s)| k.abs_diff(j) > 5 && s > best - 0.045)
-            {
-                votes.push((i as i32 - j as i32, i, lane));
-            }
-        }
-    }
-    let support = |offset: i32| votes.iter().filter(move |&&(v, _, _)| v.abs_diff(offset) <= 4);
-    let &(offset, _, _) = votes.iter().max_by_key(|v| support(v.0).count())?;
-    let matches: Vec<_> = support(offset).collect();
-    let (first, last) = (matches.first()?, matches.last()?);
-    let span = (a.ink.len() - offset.max(0) as usize).min(b.ink.len() - (-offset).max(0) as usize);
-    let rival = votes
-        .iter()
-        .filter(|v| v.0.abs_diff(offset) > 8)
-        .map(|v| support(v.0).count())
-        .max()
-        .unwrap_or(0);
-    if matches.len() < 5
-        || matches.len() <= 2 * rival
-        || last.1 - first.1 < 36.max(span / 2)
-        || matches.iter().all(|m| m.2 == first.2)
-    {
-        return None;
-    }
-    let mut shifts: Vec<_> = matches.iter().map(|m| m.0).collect();
-    shifts.sort_unstable();
-    let delta = shifts[shifts.len() / 2];
-    let origin = delta.max(0) as usize;
-    Some(Match {
-        delta,
-        start: (first.1 + BAND / 2).saturating_sub(origin),
-        end: (last.1 + BAND / 2).saturating_sub(origin),
-    })
-}
-
-fn cut(a: &Strip, b: &Strip, found: Match) -> Option<(u32, u32)> {
-    let offset = found.delta.unsigned_abs() as usize;
-    let length = (a.ink.len() - offset).min(b.ink.len());
-    let density = |s: &Strip, i: usize| {
-        s.ink[i - 1..=i + 1]
-            .iter()
-            .map(|[a, b, c]| (a >> 7).count_ones() + b.count_ones() + (c << 7).count_ones())
-            .sum::<u32>()
-    };
-    let mut best = None;
-    for j in 18.max(found.start)..found.end.min(length.saturating_sub(18)) {
-        for i in offset + j - 2..=offset + j + 2 {
-            let ink = density(a, i) + density(b, j);
-            let score = ink * 4 + i.abs_diff(offset + j) as u32 * 3 + j.abs_diff(length / 2) as u32 / 5;
-            if ink < 18 && best.is_none_or(|(s, _, _)| score < s) {
-                best = Some((score, i, j));
-            }
-        }
-    }
-    let (_, i, j) = best?;
-    Some(((i * SCALE + 3) as u32, (j * SCALE + 3) as u32))
-}
-
-pub(crate) fn join(strips: &[Strip]) -> Option<RgbImage> {
-    let n = strips.len();
-    let mut after = vec![vec![None; n]; n];
-    for i in 0..n {
-        for j in i + 1..n {
-            if let Some(found) = overlap(&strips[i], &strips[j]) {
-                let delta = found.delta;
-                let (a, b) = if delta > 0 { (i, j) } else { (j, i) };
-                let offset = delta.unsigned_abs() as usize;
-                if offset < 18 || offset + strips[b].ink.len() < strips[a].ink.len() + 18 {
-                    return None;
-                }
-                after[a][b] = Some(found);
-            }
-        }
-    }
-    let mut left: Vec<_> = (0..n).collect();
-    let mut pieces = vec![];
-    let mut start = 0;
-    let mut height = 0;
-    while !left.is_empty() {
-        let mut heads = left
-            .iter()
-            .copied()
-            .filter(|&i| left.iter().all(|&j| after[j][i].is_none()));
-        let i = heads.next()?;
-        if heads.next().is_some() {
-            return None;
-        }
-        left.retain(|&j| j != i);
-        let a = &strips[i];
-        let (end, next) = if left.is_empty() {
-            (a.image.height(), 0)
-        } else {
-            let &j = left.iter().find(|&&j| left.iter().all(|&k| after[k][j].is_none()))?;
-            cut(a, &strips[j], after[i][j]?)?
-        };
-        if end <= start {
-            return None;
-        }
-        pieces.push((&a.image, start, end));
-        height += end - start;
-        start = next;
-    }
-    if height > MAX_HEIGHT {
-        return None;
-    }
-    let mut page = RgbImage::new(WIDTH, height);
-    let mut y = 0;
-    for (image, start, end) in pieces {
-        imageops::replace(
-            &mut page,
-            &imageops::crop_imm(image, 0, start, WIDTH, end - start).to_image(),
-            0,
-            y,
-        );
-        y += i64::from(end - start);
-    }
     Some(page)
 }
