@@ -86,8 +86,11 @@ every bill, receipt and statement. They are marked sure when each name and amoun
 much each come to the amount, and all lines come to the printed total. A local breakdown that adds up must agree.
 
 On timeout, refusal, invalid output, rate limit or exhausted budget, the rules supply the values. `tagger.retry` in
-the records response means the same job will try again after a minute and then hourly without repeating OCR or
-overwriting corrections.
+the records response means the same job will try again after a minute, after an hour and then ever more seldom, at most a
+day apart, without repeating OCR or overwriting corrections. An answer that was paid for and is of no use is asked for
+once more and no further. While Claude gives no answer, the papers after the first one do not wait for it: the pause
+grows from a minute to an hour. Earlier guesses of Claude stay until it gives new ones. The tagger's log says why an
+answer is missing, without a word of the paper.
 
 All tagger replicas use the same PostgreSQL database (`DATABASE_URL`) and `CLAUDE_MONTHLY_BUDGET_CENTS` (500 by
 default, UTC calendar months, across all workers). Give them permission to create the `claude_budget` table. Each

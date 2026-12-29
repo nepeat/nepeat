@@ -13,7 +13,7 @@ use axum::{
     extract::{DefaultBodyLimit, State},
     routing::{get, post},
 };
-use claude_budget::Client;
+use claude_budget::{Client, Unusable};
 
 pub(crate) use rules::tag;
 
@@ -38,10 +38,17 @@ async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<To
     paper.pages.truncate(crate::records::TAGGED_PAGES as usize);
     let mut rules = answer(&paper);
     if let Some(client) = client {
-        if let Ok(tagged) = haiku::tag(&client, &paper, &rules).await {
-            return Json(tagged);
-        }
         rules.retry = true;
+        if !client.is_away() {
+            match haiku::tag(&client, &paper, &rules).await {
+                Ok(tagged) => return Json(tagged),
+                Err(error) => {
+                    // None of these errors quotes the paper, the answer or a token.
+                    eprintln!("claude: {error}");
+                    rules.retry = !(paper.again && error.is::<Unusable>());
+                }
+            }
+        }
     }
     Json(rules)
 }

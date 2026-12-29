@@ -39,6 +39,9 @@ pub struct ToTag {
     /// What a bare "$" or "¥" means when the paper does not say where it is from. It also tells how days are written there.
     #[serde(default = "dollars")]
     pub home_currency: String,
+    /// It was sent before and has guesses for the time being. Then an answer that is of no use is the last one.
+    #[serde(default)]
+    pub again: bool,
 }
 
 pub fn dollars() -> String {
