@@ -2,6 +2,7 @@
 //!
 //! A PDF page that has a good text layer is not read from its picture: its own text is exact and costs nothing.
 
+mod front;
 mod matrix;
 mod picture;
 mod scan;
@@ -9,7 +10,7 @@ mod text;
 
 use anyhow::{Context, Result, bail};
 use image::ImageFormat;
-use oar_ocr::predictors::DocumentOrientationPredictor;
+use oar_ocr::predictors::{DocumentOrientationPredictor, TextDetectionPredictor};
 use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{io::Cursor, ops::RangeInclusive, path::Path};
@@ -77,6 +78,8 @@ pub struct Reader {
     pdfium: Pdfium,
     ocr: picture::Ocr,
     turn: DocumentOrientationPredictor,
+    front: front::Front,
+    words: TextDetectionPredictor,
 }
 
 impl Reader {
@@ -91,6 +94,10 @@ impl Reader {
                 .with_ort_config(picture::Ocr::session(threads))
                 .score_threshold(0.6)
                 .build(models.join("turn.onnx"))?,
+            front: front::Front::open(&models.join("front.onnx"), threads)?,
+            words: TextDetectionPredictor::builder()
+                .with_ort_config(picture::Ocr::session(threads))
+                .build(models.join("det.onnx"))?,
         })
     }
 
@@ -130,18 +137,18 @@ impl Reader {
     }
 
     fn scan(&self, photo: &image::RgbImage) -> Option<(image::RgbImage, scan::Projection, usize)> {
-        let (page, projection) = scan::scan(photo)?;
+        let (page, projection) = scan::scan(photo, |proof| self.front.see(proof).ok())?;
+        if !self.has_all_words(photo, &projection)? {
+            return None;
+        }
+        // The model sometimes takes a page for one that is upside down. It has to say the same of the page turned over.
         let direction = |image: &image::RgbImage| {
             let prediction = self.turn.predict_refs(&[image]).ok()?;
-            let result = prediction.orientations.first()?.first()?;
-            Some((result.class_id, result.score))
+            Some(prediction.orientations.first()?.first()?.class_id)
         };
         let turn = direction(&page)
-            .or_else(|| {
-                let header = image::imageops::crop_imm(&page, 0, 0, page.width(), page.height() / 2).to_image();
-                direction(&header).filter(|(_, confidence)| *confidence >= 0.8)
-            })
-            .map_or(0, |(id, _)| id);
+            .filter(|&turn| turn > 0 && direction(&image::imageops::rotate180(&page)) == Some((turn + 2) % 4))
+            .unwrap_or(0);
         let page = match turn {
             1 => image::imageops::rotate270(&page),
             2 => image::imageops::rotate180(&page),
@@ -149,6 +156,32 @@ impl Reader {
             _ => page,
         };
         Some((page, projection, turn))
+    }
+
+    /// Whether no words lie outside, apart from a few such as a name on the table.
+    fn has_all_words(&self, photo: &image::RgbImage, projection: &scan::Projection) -> Option<bool> {
+        let scale = (photo.width().max(photo.height()) as f32 / 960.).max(1.);
+        let size = |side: u32| (side as f32 / scale).round() as u32;
+        let small = image::imageops::thumbnail(photo, size(photo.width()), size(photo.height()));
+        let found = self.words.predict_refs(&[&small]).ok()?.detections.pop()?;
+        let (mut inside, mut outside, mut lines) = (0., 0., 0);
+        for words in &found {
+            let points = &words.bbox.points;
+            let count = points.len() as f32;
+            let sum = points.iter().fold((0., 0.), |(x, y), p| (x + p.x, y + p.y));
+            let area = (0..points.len())
+                .map(|i| (points[i], points[(i + 1) % points.len()]))
+                .map(|(a, b)| a.x * b.y - b.x * a.y)
+                .sum::<f32>()
+                .abs();
+            if projection.encloses(sum.0 / count * scale, sum.1 / count * scale) {
+                inside += area;
+            } else {
+                outside += area;
+                lines += 1;
+            }
+        }
+        Some(lines < 2 || outside < 0.05 * inside)
     }
 
     fn read_photo(&self, number: u32, photo: image::RgbImage) -> Result<Page> {

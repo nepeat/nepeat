@@ -70,17 +70,20 @@ also for one page of a group or of a rearranged paper. Downloading a whole group
 browser that makes a smaller JPEG for that PDF also sends the source photo. A letter that cannot fit with its originals
 in a 95 MB request must be split rather than silently losing them.
 
-The reader does this after filing, and draws the same view on demand. It checks all four edges on a 720-pixel proof,
-follows bends along them and projects the page in one pass. It keeps a narrow margin and leaves an uncertain photo
-uncut. It uses the existing local orientation classifier and estimates illumination from the lighter pixels near each
-point, skipping that adjustment for color pictures. It doesn't fill in missing print. A fold with no effect on the
-visible outline, a hard shadow or a bright reflection can remain. Ordinary PDFs bypass this path.
+The reader does this after filing, and draws the same view on demand. On a 720-pixel proof it looks for the edges of the
+paper, follows bends along them and projects the page in one pass, with a narrow margin. An edge counts when the light
+shows it, or when U²-Net (small, Apache 2.0, 4.6 MB, on this machine) sees the paper end there and the light does not
+contradict. Where a paper leaves the photo, the photo's border takes the place of the edge. The photo stays whole when
+the model sees paper outside, or when more than a few words lie there, as with two papers in one photo. It estimates
+illumination from the lighter pixels near each point, and leaves color prints and dark cards as they are. It doesn't
+fill in missing print. A fold with no effect on the visible outline, a hard shadow or a bright reflection can remain.
+Ordinary PDFs bypass this path.
 
 The reader compares the text on the scan with the text inside the page on the original, favoring the original on a
 close call. It maps the locations into the scan before tagging. Neither the scan nor the extra reading is sent to a new
 service. Only one reading goes to the configured tagger as before.
 
-After migration `0011` and once all readers are on version 2, run `papers again photos` once with the records settings.
+After migration `0011` and once all readers are on version 3, run `papers again photos` once with the records settings.
 It recovers old grouped photos, then queues old photo readings and affected arrangements, not scanner PDFs. Normal
 tagging costs apply. A JPEG embedded in an old group comes back unchanged; if only the pixels survived, the recovered
 file is a PNG. A browser reduction made before this release cannot be undone. For a rollback keep the migration in
