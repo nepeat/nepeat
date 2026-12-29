@@ -40,6 +40,13 @@ specs:
   - endpointSelector:
       matchLabels: {app: papers-records}
     ingress:
+      # The admin dashboard asks whether it runs. Everything else stays closed to the API.
+      - fromEndpoints:
+          - matchLabels: {app: papers-api}
+        toPorts:
+          - ports: [{port: "8080", protocol: TCP}]
+            rules:
+              http: [{method: GET, path: /healthz}]
       - fromEndpoints:
           - matchLabels:
               io.kubernetes.pod.namespace: victoriametrics
@@ -72,6 +79,9 @@ specs:
       - *database
       - *ceph
       - *workers
+      - toEndpoints:
+          - matchLabels: {app: papers-records}
+        toPorts: *http
       - toFQDNs:
           - matchName: accounts.google.com
           - matchName: oauth2.googleapis.com

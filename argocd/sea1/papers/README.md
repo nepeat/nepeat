@@ -83,7 +83,7 @@ start leaves papers online.
    | Path | Fields |
    |---|---|
    | `app/papers` | `PAPERS_KEY`: a fresh 32-byte random value encoded as hex for the internal records API |
-   | `app/papers/google` | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` for a Google Web application with redirect `https://papers.owo.me/auth/callback`; `SIGN_IN_EMAILS`: comma-separated verified household accounts |
+   | `app/papers/google` | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` for a Google Web application with redirect `https://papers.owo.me/auth/callback`; `SIGN_IN_EMAILS`: comma-separated verified household accounts; `SIGN_IN_ADMINS`: optional comma-separated subset for `/admin` |
    | `app/papers/claude` | `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_FEDERATION_RULE_ID` |
 
    No local access mode or API key is imported. The API does not start without
@@ -112,8 +112,8 @@ Traffic on the service network:
 | Caller | Allowed destinations |
 |---|---|
 | Traefik | API HTTP 8080 only |
-| API | Reader, tagger for search, database, Ceph originals, Google sign-in and ECB rates |
-| Records | Reader, tagger, database and Ceph originals; no public API route or Service |
+| API | Reader, tagger, records health check, database, Ceph originals, Google sign-in and ECB rates |
+| Records | Reader, tagger, database and Ceph originals; internal Service only. The API has no records key. |
 | Reader | No outgoing connections |
 | Tagger | Database for the spending ledger and Claude HTTPS |
 | vmagent | Records `/metrics` on 8080, WAL on 9090 and CNPG on 9187 |
@@ -121,7 +121,8 @@ Traffic on the service network:
 
 App Services map 80 to 8080. Database clients verify the CNPG CA and
 hostname on 5432. Internal HTTP and the host-network Ceph gateway on 7480
-are not TLS hops. Policy restricts identities and ports, not HTTP paths.
+are not TLS hops. Policy restricts identities and ports, and for
+the API's way to records also the request: only `GET /healthz`.
 The tagger, records and API share the database owner; this is not isolation
 between SQL schemas. Protect the namespace, Vault readers and Git write access.
 

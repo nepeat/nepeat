@@ -25,6 +25,15 @@ spec:
   ports:
     - {name: http, port: 80, targetPort: http}
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: papers-records
+spec:
+  selector: {app: papers-records}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
 apiVersion: operator.victoriametrics.com/v1beta1
 kind: VMPodScrape
 metadata:

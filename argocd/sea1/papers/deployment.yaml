@@ -25,6 +25,8 @@ spec:
               value: http://papers-reader
             - name: TAGGER_URL
               value: http://papers-tagger
+            - name: RECORDS_URL
+              value: http://papers-records
             - name: BUCKET_REGION
               value: us-east-1
             - name: PAPERS_ZONE
