@@ -108,7 +108,7 @@ export const describeThing = (thing: Thing) =>
     describeStock(thing),
     thing.state !== 'stored' && STATE_NAMES[thing.state],
     thing.sighting !== 'seen' && !isUsedUp(thing) && thing.sighting,
-    thing.loan ? loanLabel(thing.loan) : thing.path.length > 0 && `${isUsedUp(thing) ? 'last in' : 'in'} ${thing.path.map(tagged).join(', ')}`,
+    thing.loan ? loanLabel(thing.loan) : thing.path.length > 0 && `${isUsedUp(thing) ? 'last in' : 'in'} ${[...thing.path.map(tagged), ...(thing.compartment ? [thing.compartment] : [])].join(', ')}`,
   ]
     .filter(Boolean)
     .join(', ');

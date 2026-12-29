@@ -45,7 +45,7 @@ export const fromBottom = <Place extends PathNode>(places: readonly Place[]): Pl
   [...places].sort((a, b) => position(a.elevation) - position(b.elevation) || compareThings(a, b));
 
 /** What has to be known about a place to choose its label. One that is not saved yet has no code. */
-export type Labelled = Pick<Thing, 'id' | 'name' | 'type' | 'tier' | 'portable' | 'elevation' | 'binColor' | 'drawer'> & Partial<Pick<Thing, 'code' | 'path' | 'look'>>;
+export type Labelled = Pick<Thing, 'id' | 'name' | 'type' | 'tier' | 'portable' | 'elevation' | 'binColor' | 'drawer'> & Partial<Pick<Thing, 'code' | 'path' | 'look' | 'toolbox' | 'grid'>>;
 
 /** A place with the places in it. */
 export interface Nest<Place = Labelled> {

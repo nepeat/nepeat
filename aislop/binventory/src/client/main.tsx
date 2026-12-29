@@ -78,7 +78,7 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
     case 'move':
       return <MovePage from={url.searchParams.get('from')} />;
     case 'stow':
-      return <StowPage code={target} />;
+      return <StowPage code={target} compartment={url.searchParams.get('compartment')} />;
     case 'count':
       return target ? <CountPage key={target} code={target} /> : <CountQueuePage />;
     case 'new':

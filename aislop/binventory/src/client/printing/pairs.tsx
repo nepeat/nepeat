@@ -26,7 +26,7 @@ function byThing(pairs: LabelPair[]) {
   return choices;
 }
 
-type Subject = Pick<Labelled, 'id' | 'type' | 'tier' | 'path' | 'look'> & Pick<Thing, 'drawer' | 'drawerSize'>;
+type Subject = Pick<Labelled, 'id' | 'type' | 'tier' | 'path' | 'look' | 'toolbox' | 'grid'> & Pick<Thing, 'drawer' | 'drawerSize'>;
 const builtIn = (part: Subject) => part.look === 'built-in' || (isTier(part) && part.path?.at(-1)?.look === 'built-in');
 type Options = { onCombine?: ((id: string) => void) | undefined; adding?: Reference & Pick<Thing, 'type' | 'path'> };
 type Target = { id?: string; name?: string | undefined; inside?: string | undefined };
@@ -34,7 +34,7 @@ type Target = { id?: string; name?: string | undefined; inside?: string | undefi
 export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding }: Options) {
   const regular = useLabelLength();
   const small = useState<LabelLength>(SMALL_LENGTH);
-  const [chosen, setLength] = things.length && things.every((bin) => bin.drawer || bin.drawerSize || builtIn(bin)) ? small : regular;
+  const [chosen, setLength] = things.length && things.every((bin) => bin.drawer || bin.drawerSize || bin.toolbox || bin.grid || builtIn(bin)) ? small : regular;
   const [selected, select] = useKeptDraft<Record<string, string>>('paired-labels', {});
   const [defaults, setDefaults] = useKeptDraft<Record<string, string>>('label-kinds-inside', {});
   const [preview, show] = useState<string>();
