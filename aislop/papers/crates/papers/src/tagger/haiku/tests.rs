@@ -274,3 +274,64 @@ fn nothing_is_asked_when_there_is_nothing_to_find() {
     assert!(!missing(&["MODEM RETURNED", "NO CHARGE"], "Receipt", Field::Amount));
     assert!(missing(&["TEA 2.00", "TAX 0.20"], "Receipt", Field::Amount));
 }
+
+#[test]
+fn the_name_of_a_line_must_stand_beside_its_amount() {
+    let (paper, rules) = with(&[
+        "RECEIPT",
+        "Chicken thigh $11.63",
+        "2.91 lb @ 3.998/lb",
+        "Bicycle, moss green",
+        "Frame no. 26-417",
+        "$90.00",
+        "Water 1,310 gal $12.10",
+        "Coupon -$2.00",
+        "Total $111.73",
+    ]);
+    let good = json!([
+        {"row":2,"kind":"item","name":"Chicken thigh","quantity":"2.91","unit_price":"3.998","amount":"11.63"},
+        {"row":6,"kind":"item","name":"Bicycle, moss green","amount":"90.00"},
+        {"row":7,"kind":"item","name":"Water","quantity":"1,310 gal","amount":"12.10"},
+        {"row":8,"kind":"discount","name":"Coupon","quantity":"2","unit_price":"1.00","amount":"-2.00"},
+    ]);
+    let read = |change: &dyn Fn(&mut Value)| {
+        let mut answer = letter();
+        (answer["kind"], answer["amount"]) = (json!("Receipt"), json!("USD111.73"));
+        answer["bill"] = json!({"currency":"USD","total":"111.73","total_row":9,"lines":good});
+        change(&mut answer);
+        interpret(&paper, &rules, &answer).unwrap()
+    };
+    assert!(!read(&|_| ()).bill.unwrap().unsure());
+    type Change = fn(&mut Value);
+    let wrong: [Change; 5] = [
+        |a| {
+            let name = a["bill"]["lines"][0]["name"].take();
+            a["bill"]["lines"][0]["name"] = a["bill"]["lines"][2]["name"].take();
+            a["bill"]["lines"][2]["name"] = name;
+        },
+        |a| a["bill"]["lines"][1]["name"] = json!("Yearly service plan"),
+        |a| a["bill"]["lines"][0]["unit_price"] = json!("3.99"),
+        |a| a["bill"]["lines"][2]["row"] = json!(6),
+        // One line that is called the total.
+        |a| {
+            let line = a["bill"]["lines"][1].take();
+            a["bill"] = json!({"currency":"USD","total":"90.00","total_row":6,"lines":[line]});
+            a["amount"] = json!("USD90.00");
+        },
+    ];
+    for (number, wrong) in wrong.iter().enumerate() {
+        assert!(read(wrong).bill.unwrap().unsure(), "{number}");
+    }
+    let amount = |tagged: &Tagged| {
+        tagged
+            .guesses
+            .iter()
+            .find(|g| g.field == Field::Amount)
+            .unwrap()
+            .unsure()
+    };
+    assert!(amount(&read(wrong.last().unwrap())));
+    // Half a breakdown costs the breakdown and not the rest.
+    let half = read(&|a| a["bill"]["lines"][1]["row"] = json!(70));
+    assert!(half.bill.is_none() && !amount(&half));
+}
