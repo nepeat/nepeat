@@ -32,7 +32,7 @@ test('the card shows net and gross; only detail has the grouped rows', async () 
   }
   await page.locator('.facts > div').filter({ hasText: /^Date/ }).locator('.value').click();
   await button('Other').click();
-  await page.locator('input[type=date]').fill('2026-12-17');
+  await page.getByRole('combobox', { name: 'Day' }).selectOption('17');
   await button('Save').click();
   await button('Dismiss').click();
   expect((await home.paper('pay')).date).toBe('2026-12-17');
