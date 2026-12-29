@@ -106,6 +106,24 @@ fn a_chaos_post_label_keeps_the_print_and_locates_the_data_matrix() {
 }
 
 #[test]
+fn a_faded_data_matrix_is_read() {
+    let reader = reader();
+    let jpeg = reader.picture(include_bytes!("chaos-post.pdf"), 1, 1680).unwrap();
+    let mut scan = image::load_from_memory(&jpeg).unwrap().into_rgb8();
+    let mut random = 1u32;
+    for (x, y) in (65..410).flat_map(|x| (60..405).map(move |y| (x, y))) {
+        random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        if random >> 24 < 64 {
+            scan.put_pixel(x, y, image::Rgb([255; 3]));
+        }
+    }
+    let mut file = Cursor::new(vec![]);
+    scan.write_to(&mut file, ImageFormat::Png).unwrap();
+    let page = reader.read(file.get_ref(), 1..=1).unwrap().remove(0);
+    line(&page, "Data Matrix: 88MOONBEAM0000TEST99");
+}
+
+#[test]
 fn the_same_matrix_on_its_own_is_not_a_chaos_post_label() {
     let reader = reader();
     let jpeg = reader.picture(include_bytes!("chaos-post.pdf"), 1, 1680).unwrap();

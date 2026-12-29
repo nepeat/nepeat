@@ -1,6 +1,12 @@
 use crate::{Line, picture};
-use image::RgbImage;
-use rxing::{BarcodeFormat, helpers::detect_multiple_in_luma};
+use image::{GrayImage, RgbImage, imageops};
+use rxing::{
+    BarcodeFormat, BinaryBitmap, DecodeHints, Luma8LuminanceSource, RXingResult,
+    common::GlobalHistogramBinarizer,
+    datamatrix::DataMatrixReader,
+    helpers::detect_multiple_in_luma,
+    multi::{GenericMultipleBarcodeReader, MultipleBarcodeReader},
+};
 
 pub(crate) fn is_label(lines: &[Line]) -> bool {
     let mut chaos = false;
@@ -21,8 +27,9 @@ pub(crate) fn is_label(lines: &[Line]) -> bool {
 }
 
 fn tracking(payload: &str) -> Option<&str> {
-    let payload = payload
-        .strip_prefix("https://office.c3post.de/tracking/")
+    let payload = ["track/", "tracking/"]
+        .iter()
+        .find_map(|path| payload.strip_prefix("https://office.c3post.de/")?.strip_prefix(path))
         .unwrap_or(payload);
     ((18..=24).contains(&payload.len())
         && payload.bytes().all(|c| c.is_ascii_alphanumeric())
@@ -31,17 +38,37 @@ fn tracking(payload: &str) -> Option<&str> {
     .then_some(payload)
 }
 
+fn is_tracking(symbol: &RXingResult) -> bool {
+    *symbol.getBarcodeFormat() == BarcodeFormat::DATA_MATRIX && tracking(symbol.getText()).is_some()
+}
+
+/// Faded print has gaps inside its squares. A blur closes them, and one threshold for the picture leaves them closed.
+fn faded(luma: &GrayImage) -> Vec<RXingResult> {
+    let (width, height) = luma.dimensions();
+    let soft = imageops::blur(luma, width.max(height) as f32 / 1000.0).into_raw();
+    let Ok(source) = Luma8LuminanceSource::new(soft, width, height) else {
+        return vec![];
+    };
+    let hints = DecodeHints {
+        TryHarder: Some(true),
+        ..Default::default()
+    };
+    GenericMultipleBarcodeReader::new(DataMatrixReader)
+        .decode_multiple_with_hints(&mut BinaryBitmap::new(GlobalHistogramBinarizer::new(source)), &hints)
+        .unwrap_or_default()
+}
+
 pub(crate) fn append(lines: &mut Vec<Line>, picture: &RgbImage) {
     let (width, height) = picture.dimensions();
-    let luma = image::imageops::grayscale(picture).into_raw();
-    let Ok(symbols) = detect_multiple_in_luma(luma, width, height) else {
-        return;
-    };
+    let luma = imageops::grayscale(picture);
+    let mut symbols = detect_multiple_in_luma(luma.as_raw().clone(), width, height).unwrap_or_default();
+    symbols.retain(is_tracking);
+    if symbols.is_empty() {
+        symbols = faded(&luma);
+        symbols.retain(is_tracking);
+    }
     let mut row = lines.iter().map(|l| l.row).max().unwrap_or(0);
     for symbol in symbols {
-        if *symbol.getBarcodeFormat() != BarcodeFormat::DATA_MATRIX {
-            continue;
-        }
         let Some(code) = tracking(symbol.getText()) else {
             continue;
         };
@@ -70,10 +97,9 @@ mod tests {
     fn only_tracking_numbers_are_kept() {
         let code = "88MOONBEAM0000TEST99";
         assert_eq!(tracking(code), Some(code));
-        assert_eq!(
-            tracking(&format!("https://office.c3post.de/tracking/{code}")),
-            Some(code)
-        );
+        for path in ["track", "tracking"] {
+            assert_eq!(tracking(&format!("https://office.c3post.de/{path}/{code}")), Some(code));
+        }
         for other in [
             "Mira Test",
             "https://example.org",
