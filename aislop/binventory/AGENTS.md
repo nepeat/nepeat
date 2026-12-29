@@ -61,6 +61,8 @@ or `test/client/ux-preview.test.tsx` fails.
 - A migration needs the same file name in `migrations/sqlite` and `migrations/postgres`, alone in
   its pull request. It goes live before the code that uses it, and is never changed afterwards.
 - SQL is written for PostgreSQL and runs on both. Parameters are `?`. A list of rows gets an order.
+- PostgreSQL keeps a plan for each different text of a query. A value goes into a parameter, never into
+  the text, and a list is `IN (?, ?)` without numbers, which becomes one parameter there.
 - Every request that changes something is safe to repeat (`changeOnce`), and what other devices
   see is announced by itself.
 - Codes and addresses that were printed keep working. Say "level", never "tier".
