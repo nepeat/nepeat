@@ -88,23 +88,40 @@ fn apart(line: &BillLine, (place, amount): (&Place, &Place)) -> Option<f32> {
 }
 
 /// The number of each line. One that an earlier tagging found at the same place keeps its number.
-async fn line_ids(connection: &mut PgConnection, reading: i64, lines: &[BillLine]) -> sqlx::Result<Vec<i64>> {
-    // The lock is for another tagging of the same paper that ends at the same time.
-    let paper: i64 = sqlx::query_scalar(
-        "SELECT p.id FROM papers p JOIN readings r ON r.paper_id = p.id WHERE r.id = $1 FOR UPDATE OF p",
+async fn line_ids(connection: &mut PgConnection, tagging: i64, lines: &[BillLine]) -> sqlx::Result<Vec<i64>> {
+    let pages: Vec<_> = lines.iter().map(|l| l.amount_place.page as i32).collect();
+    let sources: Vec<(i64, i32)> = sqlx::query_as(
+        "SELECT coalesce(r.paper_id,s.paper_id),coalesce(p.source_page,u.page)
+         FROM taggings t CROSS JOIN unnest($2::integer[]) WITH ORDINALITY u(page,n)
+         LEFT JOIN readings r ON r.id=t.reading_id
+         LEFT JOIN paper_pages p ON p.filing_id=t.filing_id AND p.number=u.page
+         LEFT JOIN home_papers s ON s.id=p.source_id
+         WHERE t.id=$1 ORDER BY u.n",
     )
-    .bind(reading)
-    .fetch_one(&mut *connection)
+    .bind(tagging)
+    .bind(pages)
+    .fetch_all(&mut *connection)
     .await?;
-    let mut known: Vec<(i64, Json<Place>, Json<Place>)> =
-        sqlx::query_as("SELECT id, place, amount_place FROM lines WHERE paper_id = $1 ORDER BY id")
+    let mut papers: Vec<_> = sources.iter().map(|s| s.0).collect();
+    papers.sort_unstable();
+    papers.dedup();
+    for paper in &papers {
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
             .bind(paper)
+            .execute(&mut *connection)
+            .await?;
+    }
+    let mut known: Vec<(i64, i64, Json<Place>, Json<Place>)> =
+        sqlx::query_as("SELECT id, paper_id, place, amount_place FROM lines WHERE paper_id = ANY($1) ORDER BY id")
+            .bind(papers)
             .fetch_all(&mut *connection)
             .await?;
     let mut ids = vec![];
-    for line in lines {
-        let same = known.iter().enumerate();
-        let same = same.filter_map(|(at, (_, place, amount))| Some((at, apart(line, (place, amount))?)));
+    for (mut line, (paper, page)) in lines.iter().cloned().zip(sources) {
+        line.place.page = page as u32;
+        line.amount_place.page = page as u32;
+        let same = known.iter().enumerate().filter(|(_, row)| row.1 == paper);
+        let same = same.filter_map(|(at, (_, _, place, amount))| Some((at, apart(&line, (place, amount))?)));
         let id = match same.min_by(|a, b| a.1.total_cmp(&b.1)) {
             Some((at, _)) => known.remove(at).0,
             None => {
@@ -119,6 +136,41 @@ async fn line_ids(connection: &mut PgConnection, reading: i64, lines: &[BillLine
         ids.push(id);
     }
     Ok(ids)
+}
+
+pub(super) async fn save_bill(db: &mut PgConnection, tagging: i64, bill: &Bill) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO bills (tagging_id, currency, total, total_place, difference, unread, sure) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(tagging)
+    .bind(&bill.currency)
+    .bind(bill.total.as_ref().map(|t| t.amount))
+    .bind(bill.total.as_ref().map(|t| Json(&t.place)))
+    .bind(bill.difference)
+    .bind(Json(&bill.unread))
+    .bind(bill.sure)
+    .execute(&mut *db)
+    .await?;
+    let ids = line_ids(db, tagging, &bill.lines).await?;
+    for ((number, line), id) in (1..).zip(&bill.lines).zip(ids) {
+        sqlx::query(
+            "INSERT INTO bill_lines (tagging_id, number, line_id, kind, name, quantity, unit_price, amount, place, amount_place)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(tagging)
+        .bind(number)
+        .bind(id)
+        .bind(line.kind.name())
+        .bind(line.name.replace('\0', ""))
+        .bind(&line.quantity)
+        .bind(line.unit_price)
+        .bind(line.amount)
+        .bind(Json(&line.place))
+        .bind(Json(&line.amount_place))
+        .execute(&mut *db)
+        .await?;
+    }
+    Ok(())
 }
 
 type SaidRow = (String, Option<String>, Option<Json<Place>>);
@@ -385,37 +437,7 @@ impl Store {
             .await?;
         }
         if let Some(bill) = &tagged.bill {
-            sqlx::query(
-                "INSERT INTO bills (tagging_id, currency, total, total_place, difference, unread, sure) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-            )
-            .bind(tagging)
-            .bind(&bill.currency)
-            .bind(bill.total.as_ref().map(|t| t.amount))
-            .bind(bill.total.as_ref().map(|t| Json(&t.place)))
-            .bind(bill.difference)
-            .bind(Json(&bill.unread))
-            .bind(bill.sure)
-            .execute(&mut *all)
-            .await?;
-            let ids = line_ids(&mut all, reading, &bill.lines).await?;
-            for ((number, line), id) in (1..).zip(&bill.lines).zip(ids) {
-                sqlx::query(
-                    "INSERT INTO bill_lines (tagging_id, number, line_id, kind, name, quantity, unit_price, amount, place, amount_place)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-                )
-                .bind(tagging)
-                .bind(number)
-                .bind(id)
-                .bind(line.kind.name())
-                .bind(line.name.replace('\0', ""))
-                .bind(&line.quantity)
-                .bind(line.unit_price)
-                .bind(line.amount)
-                .bind(Json(&line.place))
-                .bind(Json(&line.amount_place))
-                .execute(&mut *all)
-                .await?;
-            }
+            save_bill(&mut all, tagging, bill).await?;
         }
         all.commit().await
     }

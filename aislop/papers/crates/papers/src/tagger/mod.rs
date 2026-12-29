@@ -36,6 +36,15 @@ pub fn answer(paper: &ToTag) -> Tagged {
     }
 }
 
+/// How many pages of the paper this answer is about.
+pub fn seen(paper: &ToTag, answer: &Tagged) -> u32 {
+    if answer.by.name == about().name {
+        paper.pages.len() as u32
+    } else {
+        haiku::seen(paper)
+    }
+}
+
 async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<ToTag>) -> Json<Tagged> {
     paper.pages.truncate(crate::records::TAGGED_PAGES as usize);
     let mut rules = answer(&paper);
