@@ -310,6 +310,8 @@ it('puts a food with its lots back, and one kept as plenty, low or out', async (
   await dialog().getByText('Last place').waitFor();
   await dialog().getByRole('button', { name: 'Stow 1' }).click();
   await expect.poll(async () => (await app.running.thing(jam.id)).quantity).toBe(1);
+  // The dialog goes back by itself when its answer is there, and that would stop the next page.
+  await expect.poll(() => page.evaluate('history.state?.isOnTop ?? false')).toBe(false);
   await page.goto(`/${foil.code}`);
   await page.getByText('Out', { exact: true }).click();
   await message().getByText('is used up').waitFor();
