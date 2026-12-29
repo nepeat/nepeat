@@ -78,6 +78,16 @@ it('knows what packages print before a date in the languages of the reader', () 
   for (const caption of ['MADE IN ITALY ', 'FABRIQUE EN FRANCE ', 'P: ', 'PD: ', 'F:']) expect(says(caption), caption).toEqual(['Uncertain']);
 });
 
+it('is sure of a date that begins with the year only with a caption for it', () => {
+  const says = (date: string, more = {}) => read(stamp(date, { before: '', ...more })).map(({ origin }) => origin?.split(':')[0]);
+  for (const date of ['2029.06.17', '2029-06-17', '2029/06/17']) {
+    expect(says(date), date).toEqual(['Uncertain']);
+    expect(says(date, { before: 'EXP ' }), date).toEqual(['Read here']);
+    expect(says(date, { captioned: true }), date).toEqual(['Read here']);
+  }
+  expect(says('17.06.2029')).toEqual(['Read here']);
+});
+
 it('never checks a second reading against the crop or number of an ignored date', () => {
   const ignored = stamp('JUN 17 2027', { before: 'MFG ', after: ' 06187' });
   expect(parseScan({ codes: [], lines: [ignored] })).toEqual(blank);
