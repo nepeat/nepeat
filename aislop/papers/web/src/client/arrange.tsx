@@ -1,7 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import type { Arrange, Arranged, Card, Deleted, Paper, Revision, SourcePage } from '../shared/types.js';
 import { api } from './api.js';
-import { messageOf, useLoad } from './hooks.js';
+import { useLoad } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet, Viewer } from './pages.js';
 import { long, pageCount } from './rules.js';
@@ -114,10 +114,10 @@ function Order({ a, b, change, submit, busy }: Controls & { a: Paper; b: Paper; 
   </>;
 }
 
-function Join({ doc, papers, ...controls }: Controls & { doc: Paper; papers: Card[] }) {
+function Join({ doc, papers, tries, ...controls }: Controls & { doc: Paper; papers: Card[]; tries: number }) {
   const [query, setQuery] = useState('');
   const [id, choose] = useState<string>();
-  const other = useLoad(id, 0, api.detail);
+  const other = useLoad(id, tries, api.detail);
   const hits = papers.filter(p => p.id !== doc.id && p.pages > 0 && p.ready === p.pages &&
     [p.title, p.sender, p.maker, p.date, p.kind].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   if (other?.data) return <Order a={doc} b={other.data} change={() => choose(undefined)} {...controls} />;
@@ -138,9 +138,9 @@ function Join({ doc, papers, ...controls }: Controls & { doc: Paper; papers: Car
   </>;
 }
 
-function Trash({ submit, busy }: Controls) {
+function Trash({ submit, busy, tries }: Controls & { tries: number }) {
   const [version, set] = useState(0);
-  const data = useLoad('deleted', version, api.deleted);
+  const data = useLoad('deleted', version + tries, api.deleted);
   if (!data) return <p role="status">Loading…</p>;
   if (!data.data) return <ErrorMessage error={data.error!} retry={() => set(version + 1)} />;
   return <div class="scroll">
@@ -153,22 +153,24 @@ function Trash({ submit, busy }: Controls) {
 }
 
 const names = { menu: 'Paper', split: 'Split', join: 'Join', deleted: 'Deleted' };
-export function ArrangeDialog({ start, doc, papers, close, done }: {
+export function ArrangeDialog({ start, doc, papers, close, done, failed, error }: {
   start: Action; doc?: Paper; papers: Card[]; close: () => void; done: (change: Arrange, result: Arranged) => void;
+  failed: (err: unknown) => void; error?: string;
 }) {
   const [action, set] = useState(start);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  // After an error the papers may be others than those shown, so each try starts from what the server has.
+  const [tries, setTries] = useState(0);
   const controls: Controls = {
     busy,
     async submit(change) {
       if (busy) return;
       setBusy(true);
-      setError('');
       try {
         done(change, await api.arrange(change));
       } catch (err) {
-        setError(messageOf(err));
+        failed(err);
+        setTries(tries + 1);
         setBusy(false);
       }
     },
@@ -181,7 +183,7 @@ export function ArrangeDialog({ start, doc, papers, close, done }: {
       <li><button class="row danger" disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
     </ul></div>}
     {doc && action === 'split' && <Split doc={doc} {...controls} />}
-    {doc && action === 'join' && <Join doc={doc} papers={papers} {...controls} />}
-    {action === 'deleted' && <Trash {...controls} />}
+    {doc && action === 'join' && <Join doc={doc} papers={papers} tries={tries} {...controls} />}
+    {action === 'deleted' && <Trash tries={tries} {...controls} />}
   </Dialog>;
 }

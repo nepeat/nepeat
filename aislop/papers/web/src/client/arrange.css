@@ -31,7 +31,7 @@
 .cut-pages .preview-page { width: clamp(4rem, 15dvh, 7.5rem); }
 .keep { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; width: 100%; font-size: 0.9rem; }
 .keep select { color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 0.5rem; font: 600 1rem var(--condensed); }
-.join-pair { display: grid; gap: 0.4rem; }
+.join-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
 .join-pair > div, .order-head { display: flex; align-items: center; gap: 0.65rem; }
 .join-pair b { flex: none; display: grid; place-content: center; background: var(--ink); color: var(--surface); border-radius: 0.3rem; width: 1.6rem; height: 1.6rem; font: 700 1rem var(--condensed); }
 .join-pair span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
