@@ -57,6 +57,7 @@ import { daemonRoutes } from './daemon.js';
 import { factoryLogin, loginRevision } from './factory-login.js';
 import { addFile, hasFile, listFiles, MAX_FILE_BYTES, readFile } from './files.js';
 import { getHint, saveHint, searchHints } from './hints.js';
+import { chooseSuggestions, suggestionChoice, suggestionCount, suggestions } from './suggestions.js';
 import { listHistory } from './history.js';
 import { pace } from './pace.js';
 import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, membershipsOf } from './households.js';
@@ -413,6 +414,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       empty: !(await db.first('SELECT 1 FROM things LIMIT 1')),
       ...(c.req.query('home') === undefined ? { places: await listPlaces(db) } : await nextToCount(db)), lists: await countLists(db, dates.past), dates,
       ...await returnAttention(db, day), loans: await loanCount(db),
+      suggestions: await suggestionCount(db),
     });
   });
   app.get('/api/search', async (c) =>
@@ -431,6 +433,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return listResponse(c, await search(db, query, { ...options, host, limit: listLimit(c) }));
   });
   app.get('/api/hints', async (c) => listResponse(c, await searchHints(db, c.req.query('q') ?? '', listLimit(c))));
+  app.get('/api/suggestions', async (c) => c.json(await suggestions(db)));
+  app.post('/api/suggestions', async (c) => {
+    await chooseSuggestions(actor(c), await readBody(c, suggestionChoice));
+    return c.body(null, 204);
+  });
 
   app.get('/api/pace', async (c) => c.json(await pace(actor(c), c.req.query('timeZone') ?? 'UTC')));
   const historySupport = (c: Context) => ({
@@ -538,6 +545,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       now,
       thing,
       hint: isPlaceType(thing.type) ? await getHint(db, id) : null,
+      suggestions: await suggestions(db, 's.thing_id = ?', [id]),
       attributes,
       ...await manualLinks(db, thing),
       ...(scan && { scan }),

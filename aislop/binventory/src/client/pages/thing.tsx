@@ -20,6 +20,7 @@ import { DateHint } from '../date-hint.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { FactoryLoginPanel } from '../factory-login.js';
 import { PlaceHint } from '../hints.js';
+import { Suggestions } from '../suggestions.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
@@ -132,6 +133,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         {!loan && !isOut && thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
       {loan ? <LoanPanel key={loan.id} detail={data} loan={loan}>{newHint}</LoanPanel> : !isOut && <Sighting thing={thing} />}
+      {!loan && !isOut && !!data.suggestions?.length && <Suggestions rows={data.suggestions} />}
       {canAdjust && tally?.problem && tally.sent && (
         <Notice tone="warn">
           {tally.sent.by < 0 ? 'Take' : 'Stow'} {Math.abs(tally.sent.by)}: {tally.problem}{' '}

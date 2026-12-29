@@ -965,6 +965,7 @@ async function makeLocations(actor: Actor<Queries>, levels: Thing[]) {
 export async function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>) {
   let removed: { id: string }[] = [];
   await changeOnce(actor, ['edit', id, patch], async (actor) => {
+    actor.changedThings?.add(id);
     const { db } = actor;
     const current = await getThing(db, id);
     requireAvailable(current);

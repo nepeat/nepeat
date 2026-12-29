@@ -28,6 +28,7 @@ import { HomePage } from './pages/home.js';
 import { LabelsPage } from './pages/labels.js';
 import { ListPage } from './pages/list.js';
 import { LoansPage } from './pages/loans.js';
+import { SuggestionsPage } from './suggestions.js';
 import { MovePage } from './pages/move.js';
 import { OrderFormPage } from './pages/order-form.js';
 import { OrderPage } from './pages/order.js';
@@ -118,6 +119,8 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
       return <PacePage />;
     case 'loans':
       return <LoansPage />;
+    case 'suggestions':
+      return <SuggestionsPage />;
     case 'attributes':
       return <AttributesPage />;
     case 'types':

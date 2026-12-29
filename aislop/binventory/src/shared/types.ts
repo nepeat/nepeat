@@ -2,6 +2,7 @@ import type { AttributeEdit, AttributeValue } from './attributes.js';
 import type { Grid, Toolbox } from './cases.js';
 import type { DrawerRow } from './drawers.js';
 import type { Hint } from './hints.js';
+import type { Suggestion } from './suggestions.js';
 import type { Loan, LoanTerms } from './loans.js';
 import type { Lot } from './lots.js';
 import type { ThingOrder } from './orders.js';
@@ -292,6 +293,7 @@ export interface Session {
 }
 
 export interface Overview {
+  suggestions?: number;
   empty?: boolean;
   loans?: number;
   dates?: { past: number; soon: number };
@@ -323,6 +325,7 @@ export interface ManualLinks {
 }
 
 export interface ThingDetail extends ManualLinks {
+  suggestions?: Suggestion[];
   /** Of its type. */
   scan?: Scan3d;
   lendVersion?: string;

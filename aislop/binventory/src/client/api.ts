@@ -34,6 +34,7 @@ import type { LookupResult } from '../shared/lookup.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
 import type { HintInput, HintMatch } from '../shared/hints.js';
 import type { RackCorrection, RackInput } from '../shared/rack-photo.js';
+import type { Suggestion, SuggestionChoice } from '../shared/suggestions.js';
 import type { GatherAction, GatherPreview } from '../shared/gather.js';
 import type { PickAddition, PickChange, PickList, PickSummary } from '../shared/picks.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
@@ -224,6 +225,8 @@ export const api = {
   overview: () => get<Overview>('/api/overview'),
   /** The same with only the next places to count, because all of them are a lot. */
   home: () => get<Overview>('/api/overview?home'),
+  suggestions: () => get<Suggestion[]>('/api/suggestions'),
+  chooseSuggestions: (choice: SuggestionChoice, key: string) => send<void>('POST', '/api/suggestions', choice, key),
   lookup: (query: string, scanned: boolean, refine: boolean, signal: AbortSignal) =>
     call<LookupResult>('POST', refine ? '/api/lookup/refine' : '/api/lookup', JSON.stringify({ query, scanned }), 'application/json', { signal }),
   pickLists: () => get<PickSummary[]>('/api/picks'),

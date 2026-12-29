@@ -3,6 +3,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { run } from '@aislop/frontend/shots/run';
 import { build } from 'vite';
 import { startLocal } from './local.js';
+import { propose } from '../src/server/suggestions.js';
+import type { Proposal } from '../src/shared/suggestions.js';
 import { areas, pages } from './selection.js';
 import { data, tours } from './tours.js';
 
@@ -73,7 +75,12 @@ Both sides use the current server. A list's data({ call, find }) can supply path
         if (!thing) throw new Error(`Nothing is called ${name}`);
         return thing.id;
       };
-      const input = await list.data?.({ call, find });
+      const suggest = async (rows: Proposal[]) => {
+        if (list.shots.some(shot => shot.name.startsWith('suggestions.'))) {
+          await app.db.transaction(db => propose({ db, userId: 1, now: Date.now() - 300_000 }, rows));
+        }
+      };
+      const input = await list.data?.({ call, find, suggest });
       await call('PUT', '/api/cat/visit', {});
       return {
         url: app.url,
