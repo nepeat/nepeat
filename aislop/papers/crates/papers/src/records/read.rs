@@ -10,9 +10,12 @@ use job_queue::Outcome;
 use page_reader::Look;
 use reqwest::Response;
 use serde::de::DeserializeOwned;
+use std::time::Duration;
 
 /// The most text pages in one call to the reader.
 const PAGES_AT_ONCE: u32 = 100;
+
+const MINUTE: Duration = Duration::from_secs(60);
 
 impl Records {
     pub(super) async fn understand(&self, paper: i64) -> Result<Outcome, Trouble> {
@@ -33,13 +36,14 @@ impl Records {
             return Ok(Outcome::Done);
         };
         let previous = self.store.tagging_needs_retry(reading.id).await?;
-        if previous != Some(false) {
+        if !matches!(previous, Some((false, _))) {
             let begun = self.store.now().await?;
             let first = ToTag {
                 pages: self.store.pages(reading.id, TAGGED_PAGES).await?,
                 total: reading.total,
                 arrived: self.store.arrived(paper).await?,
                 home_currency: self.home_currency.clone(),
+                again: previous.is_some(),
             };
             let sent = self.http.post(format!("{}/tag", self.tagger)).json(&first).send().await;
             let tagged: Tagged = understood("the tagger", sent).await?;
@@ -47,8 +51,9 @@ impl Records {
                 self.store.add_guesses(reading.id, &tagged, begun).await?;
             }
             if tagged.retry {
-                let delay = if previous.is_none() { 60 } else { 3600 };
-                return Ok(Outcome::Later(std::time::Duration::from_secs(delay)));
+                // After a minute, then after an hour, and then ever more seldom: what goes wrong each time may cost each time.
+                let delay = previous.map_or(MINUTE, |(_, waited)| waited.clamp(60 * MINUTE, 24 * 60 * MINUTE));
+                return Ok(Outcome::Later(delay));
             }
         }
         Ok(Outcome::Done)

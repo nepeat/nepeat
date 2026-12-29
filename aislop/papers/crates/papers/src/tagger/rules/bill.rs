@@ -643,6 +643,7 @@ mod tests {
             total: 1,
             arrived: "2026-12-29".parse().unwrap(),
             home_currency: "USD".into(),
+            again: false,
         }))
         .map(|(bill, _)| bill)
     }

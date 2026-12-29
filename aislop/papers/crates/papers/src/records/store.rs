@@ -342,14 +342,16 @@ impl Store {
         Ok(page.map(|p| p.0))
     }
 
-    pub async fn tagging_needs_retry(&self, reading: i64) -> sqlx::Result<Option<bool>> {
-        sqlx::query_scalar(
-            "SELECT t.retry FROM taggings t JOIN readings r ON r.id = t.reading_id JOIN papers p ON p.id = r.paper_id
+    /// Whether the newest guesses that are not out of date are for the time being only, and how old they are.
+    pub async fn tagging_needs_retry(&self, reading: i64) -> sqlx::Result<Option<(bool, Duration)>> {
+        let newest: Option<(bool, f64)> = sqlx::query_as(
+            "SELECT t.retry, extract(epoch FROM clock_timestamp() - t.made_at)::float8 FROM taggings t JOIN readings r ON r.id = t.reading_id JOIN papers p ON p.id = r.paper_id
              WHERE r.id = $1 AND t.made_at >= p.tag_after ORDER BY t.made_at DESC, t.id DESC LIMIT 1",
         )
         .bind(reading)
         .fetch_optional(&self.pool)
-        .await
+        .await?;
+        Ok(newest.map(|(retry, age)| (retry, Duration::from_secs_f64(age.max(0.0)))))
     }
 
     pub async fn add_guesses(&self, reading: i64, tagged: &Tagged, begun: DateTime<Utc>) -> sqlx::Result<()> {

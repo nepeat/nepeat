@@ -945,6 +945,7 @@ mod tests {
             total: 1,
             arrived: "2026-12-29".parse().unwrap(),
             home_currency: "USD".into(),
+            again: false,
         });
         let guess = guesses.into_iter().find(|g| g.field == field).expect("a guess");
         (guess.value.clone(), !guess.unsure())
@@ -1026,6 +1027,7 @@ mod tests {
             pages,
             arrived: "2026-12-29".parse().unwrap(),
             home_currency: "USD".into(),
+            again: false,
         });
         let amount = guesses.into_iter().find(|g| g.field == Field::Amount);
         (bill, amount.map(|g| (g.value.clone().unwrap(), !g.unsure())))

@@ -4,7 +4,7 @@ use crate::{
     wire::{About, Field, Guess, State, Tagged, ToTag, money, parse_money},
 };
 use anyhow::{Context, Result, ensure};
-use claude_budget::{Client, MODEL};
+use claude_budget::{Client, MODEL, Unusable};
 use page_reader::Line;
 use serde_json::{Value, json};
 
@@ -158,5 +158,8 @@ fn interpret(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
 
 pub(super) async fn tag(client: &Client, paper: &ToTag, rules: &Tagged) -> Result<Tagged> {
     let answer = client.ask(SYSTEM.trim(), &input(paper), 4096).await?;
-    interpret(paper, rules, &serde_json::from_str(&answer)?)
+    // Why it does not fit may quote the paper.
+    let read = serde_json::from_str(&answer).map_err(anyhow::Error::from);
+    let read = read.and_then(|answer| interpret(paper, rules, &answer));
+    read.map_err(|_| Unusable("Claude's answer does not fit the paper").into())
 }

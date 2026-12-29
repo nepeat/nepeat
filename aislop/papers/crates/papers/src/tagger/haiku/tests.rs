@@ -38,6 +38,7 @@ fn sample() -> ToTag {
         total: 1,
         arrived: "2026-12-18".parse().unwrap(),
         home_currency: "USD".into(),
+        again: false,
     }
 }
 
@@ -339,4 +340,45 @@ fn the_name_of_a_line_must_stand_beside_its_amount() {
     // Half a breakdown costs the breakdown and not the rest.
     let half = read(&|a| a["bill"]["lines"][1]["row"] = json!(70));
     assert!(half.bill.is_none() && !amount(&half));
+}
+
+#[tokio::test]
+async fn a_useless_answer_is_not_paid_for_without_an_end_and_an_outage_delays_one_paper() {
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = calls.clone();
+    let app = Router::new().route(
+        "/v1/messages",
+        post(move |Json(req): Json<Value>| async move {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let data: Value = serde_json::from_str(req["messages"][0]["content"].as_str().unwrap()).unwrap();
+            if data["home_currency"] == "EUR" {
+                return Err(axum::http::StatusCode::BAD_GATEWAY);
+            }
+            Ok(Json(
+                json!({"stop_reason":"refusal","usage":{"input_tokens":1200,"output_tokens":3},"content":[]}),
+            ))
+        }),
+    );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", socket.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    let db = PgPool::connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let client = Client::for_test(db, &url).await.unwrap();
+    let ask = |home: &str, again| {
+        let mut paper = sample();
+        (paper.home_currency, paper.again) = (home.into(), again);
+        tagger::classify(AppState(Some(client.clone())), Json(paper))
+    };
+    // A refusal can be an accident once.
+    assert!(ask("USD", false).await.0.retry);
+    assert!(!ask("USD", true).await.0.retry);
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+    // The second paper gets the guesses of the rules without a word to Claude.
+    for _ in 0..2 {
+        let tagged = ask("EUR", true).await.0;
+        assert!(tagged.retry && tagged.by == tagger::about());
+    }
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
 }

@@ -24,6 +24,8 @@ struct World {
     /// The reader answers without any page.
     empty: bool,
     fallback: bool,
+    /// Whether the tagger was told that it is not the first time, in order.
+    again: Vec<bool>,
 }
 
 type Made = Arc<Mutex<World>>;
@@ -150,6 +152,7 @@ async fn start() -> (Shared, Made) {
         .route(
             "/tag",
             post(|State(world): State<Made>, Json(paper): Json<ToTag>| async move {
+                world.lock().unwrap().again.push(paper.again);
                 if world.lock().unwrap().fallback {
                     let mut tagged = crate::tagger::answer(&paper);
                     tagged.retry = true;
@@ -465,6 +468,32 @@ async fn temporary_guesses_are_replaced_without_losing_the_correction() {
     assert_eq!(result["tagger"]["retry"], false);
     assert_eq!(result["values"][0]["value"], "Vet");
     assert_eq!(result["values"][0]["guessed"], "Title of letter by 1");
+}
+
+#[tokio::test]
+async fn a_paper_that_never_gets_an_answer_is_tried_ever_more_seldom() {
+    let (records, world) = start().await;
+    world.lock().unwrap().fallback = true;
+    put_in(&records, "letter:1").await;
+    let pool = records.store.pool();
+    for (waited, minutes) in [(0, 1), (1, 60), (61, 61), (300, 300), (60_000, 1440)] {
+        sqlx::query("UPDATE taggings SET made_at = now() - make_interval(mins => $1)")
+            .bind(waited)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE jobs SET due_at = now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(work(&records).await, 1);
+        let next: f64 = sqlx::query_scalar("SELECT (extract(epoch FROM due_at - now()) / 60)::float8 FROM jobs")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!((next - f64::from(minutes)).abs() < 0.5, "{next} and not {minutes}");
+    }
+    assert_eq!(world.lock().unwrap().again, [false, true, true, true, true]);
 }
 
 #[tokio::test]

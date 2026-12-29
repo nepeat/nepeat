@@ -89,6 +89,7 @@ fn read(file: &str) -> Result<()> {
         total: look.pages,
         arrived: chrono::Local::now().date_naive(),
         home_currency: home_currency()?,
+        again: false,
     };
     let tagged = tagger::answer(&paper);
     let text: BTreeMap<u32, String> = pages.iter().map(|p| (p.number, records::text(p))).collect();
