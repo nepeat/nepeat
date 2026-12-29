@@ -82,7 +82,7 @@ pub(super) async fn search(
         if question.worth_asking()
             && let Ok(Some(more)) = tokio::time::timeout(Duration::from_secs(1), tagger.better(&home, question)).await
         {
-            refine::combine(&mut local, more);
+            local = refine::combine(local, more);
         }
     }
     Ok(Json(local))
