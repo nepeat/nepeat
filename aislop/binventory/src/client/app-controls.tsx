@@ -10,8 +10,8 @@ import { hasUnsavedTaps } from './tally.js';
 import { unfinishedPhotoCount } from './unfinished.js';
 import { useStandalone } from './wide/use-wide.js';
 
-export function BackButton() {
-  if (!useStandalone()) return null;
+export function BackButton({ rail = false }: { rail?: boolean }) {
+  if (!useStandalone() && !rail) return null;
   return (
     <button type="button" class="back" disabled={!canGoBack()} onClick={goBack}>
       <Icon name="back" />

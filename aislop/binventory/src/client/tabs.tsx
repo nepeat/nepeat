@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAt } from '../shared/addresses.js';
 import { adminAddress, multipleHomes } from './account-storage.js';
 import { BackButton, UpdateButton } from './app-controls.js';
+import { useRail } from './duo.js';
 import { HouseholdList } from './pages/household.js';
 import { Icon, type IconName } from './icons.js';
 import { useLongBar, useStandalone } from './wide/use-wide.js';
@@ -10,12 +11,13 @@ type Entry = readonly [address: string, icon: IconName, label: string];
 
 const NEW = '/new';
 const COUNT: Entry = ['/count', 'count', 'Count'];
+const ADD: Entry = [NEW, 'add', 'Add'];
+const MOVE: Entry = ['/move', 'move', 'Move'];
+const SCAN: Entry = ['/scan', 'scan', 'Scan'];
+const FIND: Entry = ['/', 'find', 'Find'];
+const PLACES: Entry = ['/places', 'places', 'Places'];
 const TABS: readonly Entry[] = [
-  ['/', 'find', 'Find'],
-  ['/places', 'places', 'Places'],
-  ['/scan', 'scan', 'Scan'],
-  [NEW, 'add', 'Add'],
-  ['/move', 'move', 'Move'],
+  FIND, PLACES, SCAN, ADD, MOVE,
 ];
 const STOW: Entry = ['/stow', 'stow', 'Stow'];
 const OTHERS: readonly Entry[] = [
@@ -52,8 +54,10 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
   const nav = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const isLong = useLongBar();
-  const tabs = isLong ? [...TABS, COUNT] : TABS;
-  const more = isLong ? [STOW, ...OTHERS] : [STOW, COUNT, ...OTHERS];
+  const rail = useRail();
+  const tabs = rail === 'safari' ? [ADD, SCAN, FIND, PLACES]
+    : rail ? [ADD, SCAN, FIND, PLACES, MOVE, COUNT] : isLong ? [...TABS, COUNT] : TABS;
+  const more = [STOW, ...[MOVE, COUNT].filter((entry) => !tabs.includes(entry)), ...OTHERS];
   const mark = (entry: Entry) => (isOpen(entry, url) ? 'page' : undefined);
 
   const close = () => {
@@ -83,7 +87,7 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
         if (next && !nav.current?.contains(next)) setMenuOpen(false);
       }}
     >
-      <BackButton />
+      <BackButton rail={!!rail && rail !== 'safari'} />
       {tabs.map((entry) => {
         const [address, icon, label] = entry;
         return (

@@ -1,0 +1,219 @@
+:root {
+  --raw-top: env(safe-area-inset-top, 0px);
+  --raw-right: env(safe-area-inset-right, 0px);
+  --raw-bottom: env(safe-area-inset-bottom, 0px);
+  --raw-left: env(safe-area-inset-left, 0px);
+}
+
+:root[data-turned] {
+  --inset-top: 0px;
+}
+
+.trial-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  padding: max(8px, var(--inset-top)) 12px 0;
+  color: var(--quiet);
+  font: 600 11px/1 var(--condensed);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trial-tools strong {
+  font-size: 13px;
+}
+
+.trial-tools div {
+  display: flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+
+.trial-tools button {
+  min-height: 28px;
+  width: 30px;
+  padding: 0;
+  border-radius: 7px;
+  background: none;
+  font-size: 14px;
+}
+
+.trial-tools [aria-pressed=true] {
+  background: light-dark(#08645f, #54daca);
+  color: light-dark(white, #0b2424);
+}
+
+@media (width < 560px) {
+  .trial-tools {
+    padding-inline: 16px;
+  }
+
+  .trial-tools span {
+    flex-basis: 100%;
+    font-size: min(11px, 2.7vw);
+  }
+}
+
+@media screen {
+  :root[data-rail] {
+    --rail: 0px;
+    --left: 0px;
+    --right: 0px;
+    --rail-end: calc(8px + var(--inset-bottom));
+  }
+
+  :root[data-rail=page] {
+    --rail: 56px;
+  }
+
+  :root[data-rail=page][data-pose=cover] {
+    --rail: 48px;
+  }
+
+  :root[data-edge=left] {
+    --left: var(--rail);
+  }
+
+  :root[data-edge=right] {
+    --right: var(--rail);
+  }
+
+  [data-rail] :is(#app > div, #trial) {
+    padding-inline: var(--left) var(--right);
+  }
+
+  [data-rail] main {
+    padding-bottom: max(1.5rem + var(--inset-bottom), var(--keyboard, 0px));
+  }
+
+  [data-rail] .panes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-rail] main .sticky {
+    bottom: 0;
+    padding-bottom: calc(0.6rem + var(--inset-bottom));
+  }
+
+  [data-rail] .corner {
+    right: calc(1rem + var(--right));
+    bottom: calc(1rem + var(--inset-bottom));
+    max-width: min(24rem, 100vw - var(--rail) - 2rem);
+  }
+
+  [data-rail] .tabs {
+    inset: 0 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    width: var(--rail);
+    padding: 8px 0 var(--rail-end);
+    background: var(--ground);
+    border: 0;
+    box-shadow: inset 1px 0 var(--line);
+  }
+
+  [data-edge=left] .tabs {
+    right: auto;
+    left: 0;
+    box-shadow: inset -1px 0 var(--line);
+  }
+
+  [data-rail] .tabs::before {
+    display: none;
+  }
+
+  [data-rail] .tabs > :is(a, .back, .more) {
+    display: flex;
+    flex: 1 1 0;
+    width: min(100% - 4px, 56px);
+    min-height: 44px;
+    max-height: 56px;
+  }
+
+  [data-rail] .tabs > a[href="/"] {
+    margin-top: auto;
+  }
+
+  [data-rail] .tabs > :is(a, .back),
+  [data-rail] .more > button {
+    justify-content: center;
+    gap: 1px;
+    padding: 0;
+    border: none;
+    border-radius: 12px;
+    font: 600 13px/1.1 var(--condensed);
+  }
+
+  [data-rail] .tabs > a[aria-current],
+  [data-rail] .more > button:is([aria-current], [aria-expanded=true]) {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  [data-rail] .tabs > a[href^="/new"] {
+    color: #14181a;
+    background: var(--label);
+  }
+
+  [data-rail] .tabs .more-pages {
+    position: fixed;
+    inset: auto calc(var(--right) + 8px) var(--rail-end) auto;
+    max-width: calc(100vw - var(--rail) - 16px);
+    max-height: calc(100dvh - var(--rail-end) - 8px);
+  }
+
+  [data-edge=left] .tabs .more-pages {
+    right: auto;
+    left: calc(var(--left) + 8px);
+  }
+
+  :root:is([data-rail=zone], [data-rail=safari]) {
+    width: calc(100vw + var(--zone));
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+    touch-action: pan-y pinch-zoom;
+  }
+
+  :is([data-rail=zone], [data-rail=safari]) body {
+    width: 100vw;
+  }
+
+  [data-rail=zone][data-edge=left] body {
+    margin-left: var(--zone);
+  }
+
+  :is([data-rail=zone], [data-rail=safari]) .tabs {
+    position: absolute;
+    inset: var(--travel, 0px) auto auto 100vw;
+    width: var(--zone);
+    height: 100dvh;
+    box-shadow: none;
+    background: none;
+  }
+
+  [data-rail=zone][data-edge=left] .tabs {
+    left: 0;
+  }
+
+  [data-rail=zone][data-pose=cover] .tabs {
+    padding-top: 174px;
+  }
+
+  [data-rail=zone][data-pose=open] .tabs {
+    padding-top: 92px;
+  }
+
+  [data-rail=safari] .tabs {
+    top: calc(var(--travel, 0px) + 290px);
+    height: 244px;
+    padding: 0 12px 0 0;
+  }
+
+  [data-rail=safari] .tabs > :is(a, .more) {
+    width: 48px;
+  }
+}

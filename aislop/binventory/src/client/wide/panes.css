@@ -349,7 +349,9 @@
   .home {
     max-width: none;
   }
+}
 
+@media screen and (min-width: 53rem) and (width < 69rem) {
   .alone-list > main {
     max-width: none;
   }
@@ -362,7 +364,7 @@
     grid-template-columns: calc(50vw - var(--rail) - 2rem) minmax(0, 1fr);
   }
 
-  .labels-choice {
+  .alone-page .labels-choice {
     top: var(--inset-top);
     max-height: calc(100dvh - var(--inset-top) - var(--inset-bottom));
   }
@@ -480,7 +482,7 @@
     margin-left: clamp(-2px, 100% - 17rem, 1rem);
   }
 
-  .close {
+  .panes > .close {
     z-index: 1;
     grid-column: 2;
     justify-self: end;

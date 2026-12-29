@@ -670,6 +670,10 @@ starting a new save. Retry the same form rather than starting over.
 
 ## On a folding phone and other sizes
 
+On the **bin trial** branch, A puts the tabs beside the camera strip, B tries the strip itself
+using the measurements from [safe-edges](https://github.com/arfct/safe-edges), and C keeps the
+bottom bar on the cover. If B is blank or does not respond, tap A at the top of the page.
+
 Only the space decides, never the device. The widths are for the usual text size.
 
 | Window | What it looks like |

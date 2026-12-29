@@ -54,6 +54,8 @@ import { useKeptPlace } from './wide/kept-place.js';
 import { Beside, Desk, DeskEnd, layoutOf, panesOf } from './wide/desk.js';
 import { useLayout } from './wide/use-wide.js';
 import './wide/panes.css';
+import { Trial } from './duo.js';
+import './duo.css';
 
 function Page({ url, showInside, offline }: { url: URL; showInside: boolean; offline: boolean }) {
   const [first = '', second = '', third = '', fourth = ''] = url.pathname.split('/').filter(Boolean);
@@ -168,6 +170,7 @@ function App() {
 }
 
 const root = document.getElementById('app')!;
+render(<Trial />, document.getElementById('trial')!);
 const isService = !!document.documentElement.dataset['service'];
 const restored = isService ? undefined : restoreTab();
 if (restored) {

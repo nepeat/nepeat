@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 512 512" fill="#14181a">
   <title>Emma in BIN-EMMA</title>
-  <rect width="512" height="512" fill="#ffd21f"/>
+  <rect width="512" height="512" fill="#54daca"/>
   <g transform="translate(0 -4) scale(1 1.07)">
     <path d="M122 232L106 201L121 202L111 181L129 179L136 101Q138 79 159 90L217 121Q256 110 295 121L353 90Q374 79 376 101L383 179L401 181L391 202L406 201L390 232Z"/>
     <path fill="#fffaf3" d="M143 230L132 211L146 213L137 192L147 190L154 110L216 142Q256 130 296 142L358 110L365 190L375 192L366 213L380 211L369 230Z"/>

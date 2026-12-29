@@ -123,7 +123,7 @@ export async function startLocal(options: LocalOptions) {
     metrics: createMetrics(db),
     runner,
     splash: options.splash ?? 'dist/splash',
-    signIn: { publicUrl, providers: [provider] },
+    signIn: { publicUrl: process.env['LOCAL_PREVIEW_ORIGIN'] || publicUrl, providers: [provider] },
     signInFetch: async (url: string, init?: object) => idp.app.request(url, init as RequestInit),
     claude,
   };
