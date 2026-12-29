@@ -155,7 +155,7 @@ fn tools() -> Value {
         ),
         tool(
             "list",
-            "Lists papers by their date, newest first, 25 at a time. All filters are optional.",
+            "Lists papers by their date (YYYY-MM-DD, YYYY-MM or YYYY), newest first, 25 at a time. Date filters include overlapping months and years. All filters are optional.",
             true,
             &[],
             json!({
@@ -348,13 +348,17 @@ impl Way {
                         .as_str()
                         .is_some_and(|value| value.to_lowercase().contains(wanted))
                 };
-                let day = |card: &Value| card["date"].as_str().and_then(|day| day.parse::<NaiveDate>().ok());
+                let day = |card: &Value| {
+                    card["date"]
+                        .as_str()
+                        .and_then(|day| day.parse::<crate::date::Date>().ok())
+                };
                 let mut cards = catalog::every(home).await?;
                 cards.retain(|card| {
                     kind.as_ref().is_none_or(|kind| card["kind"] == **kind)
                         && sender.as_ref().is_none_or(|sender| has(card, "sender", sender))
-                        && from.is_none_or(|from| day(card).is_some_and(|day| day >= from))
-                        && to.is_none_or(|to| day(card).is_some_and(|day| day <= to))
+                        && from.is_none_or(|from| day(card).is_some_and(|day| day.last() >= from))
+                        && to.is_none_or(|to| day(card).is_some_and(|day| day.first <= to))
                 });
                 cards.sort_by_key(|card| std::cmp::Reverse(day(card)));
                 let (shown, mut out) = part(&cards, page, LISTED);

@@ -101,6 +101,7 @@ pub(super) async fn refresh(pool: PgPool) {
 pub(super) async fn estimate(db: &mut PgConnection, cards: &mut [Value], today: NaiveDate) -> Result<()> {
     let mut ids = vec![];
     let mut dates = vec![];
+    let mut earliest = vec![];
     let mut currencies = vec![];
     let mut live = vec![];
     let mut targets = vec![];
@@ -112,13 +113,19 @@ pub(super) async fn estimate(db: &mut PgConnection, cards: &mut [Value], today: 
         if currency == "USD" || !amount.is_finite() {
             continue;
         }
-        let date = |key: &str| card[key].as_str()?.parse::<NaiveDate>().ok();
-        let due = date("due").is_some_and(|day| day >= today);
-        let Some(day) = (if due { Some(today) } else { date("date") }) else {
+        let date = |key: &str| card[key].as_str()?.parse::<crate::date::Date>().ok();
+        let due = date("due").is_some_and(|day| day.last() >= today);
+        let Some(period) = (if due { Some(today.into()) } else { date("date") }) else {
             continue;
         };
+        let day = period.last().min(today).max(period.first);
         ids.push(card["id"].as_str().unwrap().parse::<i64>().unwrap());
         dates.push(day);
+        earliest.push(if period.first == period.last() {
+            None
+        } else {
+            Some(period.first)
+        });
         currencies.push(currency.to_owned());
         live.push(due);
         targets.push((card, amount));
@@ -126,13 +133,14 @@ pub(super) async fn estimate(db: &mut PgConnection, cards: &mut [Value], today: 
     if ids.is_empty() {
         return Ok(());
     }
-    let found: Vec<(i64,NaiveDate,f64)> = sqlx::query_as(
+    let found: Vec<(i64, NaiveDate, f64)> = sqlx::query_as(
         "WITH wanted AS (
-            SELECT * FROM unnest($1::bigint[], $2::date[], $3::text[], $4::boolean[]) WITH ORDINALITY
-            AS w(filing_id, dated, currency, live, n)
+            SELECT * FROM unnest($1::bigint[], $2::date[], $3::text[], $4::boolean[], $5::date[]) WITH ORDINALITY
+            AS w(filing_id, dated, currency, live, earliest, n)
          ), available AS (
             SELECT w.*, r.day, r.rate FROM wanted w
-            CROSS JOIN LATERAL (SELECT day,rate FROM rates WHERE currency=w.currency AND day<=w.dated AND day>w.dated-10 ORDER BY day DESC LIMIT 1) r
+            CROSS JOIN LATERAL (SELECT day,rate FROM rates WHERE currency=w.currency AND day<=w.dated
+                AND day>=coalesce(w.earliest,w.dated-9) ORDER BY day DESC LIMIT 1) r
          ), saved AS (
             INSERT INTO estimates(filing_id,currency,dated,day,rate)
             SELECT filing_id,currency,dated,day,rate FROM available WHERE NOT live
@@ -140,8 +148,16 @@ pub(super) async fn estimate(db: &mut PgConnection, cards: &mut [Value], today: 
          )
          SELECT w.n, coalesce(e.day,a.day), coalesce(e.rate,a.rate) FROM wanted w
          LEFT JOIN estimates e ON NOT w.live AND e.filing_id=w.filing_id AND e.dated=w.dated AND e.currency=w.currency
-         LEFT JOIN available a ON a.n=w.n WHERE e.rate IS NOT NULL OR a.rate IS NOT NULL"
-    ).bind(ids).bind(dates).bind(currencies).bind(live).fetch_all(db).await?;
+            AND (w.earliest IS NULL OR e.day>=w.earliest)
+         LEFT JOIN available a ON a.n=w.n WHERE e.rate IS NOT NULL OR a.rate IS NOT NULL",
+    )
+    .bind(ids)
+    .bind(dates)
+    .bind(currencies)
+    .bind(live)
+    .bind(earliest)
+    .fetch_all(db)
+    .await?;
     for (n, day, rate) in found {
         let (card, amount) = &mut targets[n as usize - 1];
         card["estimate"] = json!({"day":day, "rate":rate, "usd":*amount*rate});

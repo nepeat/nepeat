@@ -1,6 +1,6 @@
 use super::Match;
+use crate::date::Date;
 use crate::wire::Hints;
-use chrono::NaiveDate;
 use serde_json::Value;
 use sqlx::PgPool;
 use std::collections::HashMap;
@@ -27,9 +27,9 @@ impl Hints {
                     .senders
                     .iter()
                     .any(|s| value.to_lowercase().contains(&s.to_lowercase())),
-                "date" if self.from.is_some() || self.to.is_some() => value
-                    .parse::<NaiveDate>()
-                    .is_ok_and(|d| self.from.is_none_or(|from| d >= from) && self.to.is_none_or(|to| d <= to)),
+                "date" if self.from.is_some() || self.to.is_some() => value.parse::<Date>().is_ok_and(|d| {
+                    self.from.is_none_or(|from| d.last() >= from) && self.to.is_none_or(|to| d.first <= to)
+                }),
                 _ => false,
             };
             if matched {

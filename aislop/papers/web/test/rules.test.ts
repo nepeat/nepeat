@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { about, difference, marked, searchState, shelves, timeline, yearStep } from '../src/client/rules.js';
+import { about, difference, lastDay, long, marked, searchState, shelves, timeline, yearStep } from '../src/client/rules.js';
 import type { Card, Catalog, Line, Results } from '../src/shared/types.js';
 
 const paper = (id: string, date: string | null, overrides: Partial<Card> = {}): Card => ({
@@ -21,6 +21,17 @@ test('months and days descend, only the next six months appear above today', () 
   expect(months.get('2026-12')?.map(p => p.id)).toEqual(['new', 'middle']);
   expect(ahead.map(x => x.date)).toEqual(['2027-06-02', '2027-01-01', '2026-12-31']);
   expect(ahead.slice(-2).map(x => x.kind)).toEqual(['due', 'ends']);
+});
+
+test('months follow their days and years follow their months without adding a day to a label', () => {
+  const { months, ahead } = timeline({ ...home, papers: [
+    paper('year', '2023', { due: '2026' }), paper('month', '2023-04', { ends: '2027-02' }),
+    paper('day', '2023-04-01', { due: '2026-12' }), paper('prior', '2022-12-31', { ends: '2026-11' }),
+  ] });
+  expect([...months.keys()]).toEqual(['2023-04', '2023', '2022-12']);
+  expect(months.get('2023-04')?.map(p => p.id)).toEqual(['day', 'month']);
+  expect(ahead.map(e => long(e.date))).toEqual(['February 2027', '2026', 'December 2026']);
+  expect(lastDay('2024-02')).toBe('2024-02-29');
 });
 
 test('an undated paper is shelved by thing, repeated maker or kind; a receipt shares its thing', () => {

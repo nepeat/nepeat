@@ -81,9 +81,6 @@ fn checked(field: Field, value: &str) -> Result<String> {
         return checked(Field::Title, value);
     }
     records::check(field, value).map_err(|_| INVALID)?;
-    if matches!(field, Field::Date | Field::Due) && value.len() != 10 {
-        return Err(INVALID);
-    }
     Ok(value.to_owned())
 }
 

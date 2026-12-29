@@ -663,6 +663,52 @@ async fn homes_share_only_the_file_and_its_reading() {
 }
 
 #[tokio::test]
+async fn corrections_search_and_rates_keep_the_printed_period() {
+    let pool = database("periods").await;
+    let home = hands(&pool).await;
+    for (i, date) in ["2023", "2023-04", "2023-04-01"].into_iter().enumerate() {
+        let id = seed(&pool, &i.to_string(), &[page(1, "Letter")], &[]).await;
+        let path = format!("papers/{id}");
+        let revision = home.get(&path).await["revision"].clone();
+        let change = json!({"action":"correct","key":"date","value":date,"place":null,"revision":revision});
+        response(
+            home.client.post(format!("{}/{path}/changes", home.api)).json(&change),
+            200,
+        )
+        .await;
+        assert_eq!(home.get(&path).await["date"], date);
+    }
+    for (q, want) in [
+        ("april 2023", vec!["3", "2"]),
+        ("2023", vec!["3", "2", "1"]),
+        ("january 2023", vec![]),
+    ] {
+        let hits = response(question(&home.api, q), 200).await;
+        let ids: Vec<_> = hits["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, want, "{q}");
+    }
+    sqlx::query("INSERT INTO rates(currency,day,rate) VALUES('EUR','2023-04-28',1.1),('EUR','2023-05-01',1.2)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut cards = [json!({"id":"2","date":"2023-04","amount":"EUR10.00"})];
+    rates::estimate(
+        &mut pool.acquire().await.unwrap(),
+        &mut cards,
+        "2023-05-02".parse().unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(cards[0]["estimate"]["day"], "2023-04-28");
+    assert_eq!(cards[0]["date"], "2023-04");
+}
+
+#[tokio::test]
 async fn rates_follow_the_due_day_but_not_a_later_publication() {
     let pool = database("rates").await;
     seed(&pool, "bill", &[page(1, "Invoice")], &[]).await;

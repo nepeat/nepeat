@@ -123,6 +123,25 @@ async function split(page: Page) {
 
 const step = (name: string, show: (page: Page) => Promise<void>): Step => ({ name, path: '/', do: show });
 
+async function dateQuestion(page: Page) {
+  await unsure(page);
+  for (const title of ['Dental', 'Glasses']) {
+    await page.locator('.asking h2').filter({ hasText: title }).waitFor();
+    await page.waitForTimeout(400);
+    await button(page, 'Skip').click();
+  }
+  await page.locator('.asking h2').filter({ hasText: 'Windshield' }).waitFor();
+}
+
+async function enterDate(page: Page, value: string) {
+  const legacy = page.locator('input[type=date]');
+  if (await legacy.count()) return legacy.fill(`${value}-01-01`.slice(0, 10));
+  const [year, month, day] = value.split('-');
+  await page.getByLabel('Year', { exact: true }).fill(year!);
+  await page.getByRole('combobox', { name: 'Month' }).selectOption(month ?? '');
+  if (month) await page.getByRole('combobox', { name: 'Day' }).selectOption(day ?? '');
+}
+
 export const tours: Record<string, Step[]> = {
   admin: [
     step('menu', async page => {
@@ -148,6 +167,27 @@ export const tours: Record<string, Step[]> = {
       }
     } },
   ],
+  dates: [
+    step('question', dateQuestion),
+    step('correction', async page => {
+      await dateQuestion(page);
+      await button(page, 'Other').click();
+      await enterDate(page, '2026-07');
+    }),
+    step('periods', async page => {
+      for (const [id, date] of [['opened', '2023-04'], ['carsale', '2023']] as const) {
+        await open(page, id);
+        await page.locator('.facts > div').filter({ hasText: /^Date/ }).locator('.value').click();
+        await button(page, 'Other').click();
+        await enterDate(page, date);
+        await button(page, 'Save').click();
+        await button(page, 'Dismiss').click();
+        await button(page, 'Back').click();
+        await button(page, 'Timeline').click();
+      }
+      await page.locator('[data-month="2023-04"]').evaluate(node => node.scrollIntoView({ block: 'start' }));
+    }),
+  ],
   description: [
     step('write', page => description(page, false)),
     step('read', page => description(page, true)),
@@ -158,7 +198,7 @@ export const tours: Record<string, Step[]> = {
       await open(page, 'opened');
       await page.locator('.facts > div').filter({ hasText: /^Date/ }).locator('.value').click();
       await button(page, 'Other').click();
-      await page.locator('input[type=date]').fill('1962-04-03');
+      await enterDate(page, '1962-04-03');
       await button(page, 'Save').click();
       await button(page, 'Dismiss').click();
       await button(page, 'Back').click();

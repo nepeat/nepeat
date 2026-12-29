@@ -338,7 +338,7 @@ async fn correct(
 
 pub(crate) fn check(field: Field, value: &str) -> Result<(), &'static str> {
     let fine = match field {
-        Field::Date | Field::Due | Field::Ends => value.len() == 10 && value.parse::<chrono::NaiveDate>().is_ok(),
+        Field::Date | Field::Due | Field::Ends => value.parse::<crate::date::Date>().is_ok(),
         Field::Amount => parse_money(value).is_some(),
         Field::Kind => KINDS.contains(&value),
         Field::Summary | Field::Words => value.len() <= 2000,
@@ -401,6 +401,23 @@ pub async fn references(apply: bool) -> Result<()> {
     }
     let action = if apply { "saved" } else { "would save" };
     println!("{action} {} references", papers.len());
+    Ok(())
+}
+
+pub async fn dates(apply: bool) -> Result<()> {
+    let store = Store::open(&setting("DATABASE_URL")?).await?;
+    let changes = store.check_dates(&home_currency()?, apply).await?;
+    let action = if apply { "saved" } else { "would save" };
+    for (label, ids) in [
+        (format!("{action} months"), changes.months),
+        (format!("{action} years"), changes.years),
+        (
+            "unchanged corrections on the first with only a month printed".into(),
+            changes.corrected,
+        ),
+    ] {
+        println!("{label}: {} papers {ids:?}", ids.len());
+    }
     Ok(())
 }
 

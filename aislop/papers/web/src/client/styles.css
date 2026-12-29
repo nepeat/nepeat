@@ -175,6 +175,8 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .ahead .day b, .ahead .day small { color: var(--quiet); }
 .coming { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; justify-content: stretch; gap: 0.7rem; width: 100%; min-height: 2.9rem; padding: 0.1rem 0; border-radius: 0; background: none; font: inherit; text-align: left; }
 .coming .day { align-self: center; padding: 0.15rem 0; }
+.coming:has(.period-date) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.period-date { max-width: 6rem; font: 600 1rem/1.1 var(--condensed); color: var(--quiet); }
 .coming > span { overflow: hidden; text-wrap: balance; }
 .coming > .amount { white-space: nowrap; }
 .coming > b { font: 600 1.05rem/1.2 var(--condensed); }
@@ -205,6 +207,13 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .answers .outlined { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
 .answers.writing { flex-wrap: nowrap; }
 .answers.writing input { min-width: 0; }
+.answers.date-input { display: grid; grid-template-columns: 4.6rem minmax(6rem, 1fr) 4rem auto; gap: 0.4rem; }
+.date-input input, .date-input select { min-width: 0; min-height: 2.8rem; padding: 0.4rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; font: 500 1.1rem var(--condensed); }
+.date-editor { container-type: inline-size; }
+@container (width < 21rem) {
+  .answers.date-input { grid-template-columns: 4.6rem minmax(0, 1fr) 4rem; }
+  .date-input button { grid-column: 1 / -1; }
+}
 .answers.writing:has(textarea) { flex-direction: column; }
 .answers.writing textarea { width: 100%; padding: 0.75rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; resize: vertical; }
 .answers.writing button { flex: none; white-space: nowrap; }

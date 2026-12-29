@@ -559,6 +559,98 @@ async fn reference_preview_is_repeatable_and_skips_corrections() {
 }
 
 #[tokio::test]
+async fn printed_dates_can_be_previewed_saved_and_previewed_again() {
+    let store = Store::open(&database().await).await.unwrap();
+    Queue::open(store.pool()).await.unwrap();
+    for (i, (text, old, corrected)) in [
+        ("April 2023", "2023-04-01", false),
+        ("2023", "2023-01-01", false),
+        ("04/2023", "2023-04-01", true),
+        ("April 1, 2023", "2023-04-01", false),
+        ("March 2023", "2023-04-01", false),
+        ("2023年4月", "2023-04-01", true),
+        ("2023年4月", "2023-04-01", false),
+        ("April 2023", "2023-04-01", false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = store.take_in(&i.to_string()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('test',$1,'manual.pdf','application/pdf')",
+        )
+        .bind(id)
+        .execute(&store.pool())
+        .await
+        .unwrap();
+        let mut read = made_up(&World::default(), "file:1", 1..=1);
+        read.pages[0] = crate::api::tests::page(1, text);
+        let now = store.now().await.unwrap();
+        let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
+        let tagged = Tagged {
+            by: about("prior", 1),
+            guesses: vec![
+                title("Saved title"),
+                Guess {
+                    field: Field::Date,
+                    ..title(old)
+                },
+            ],
+            bill: None,
+            retry: false,
+        };
+        store.add_guesses(reading, &tagged, now).await.unwrap();
+        if corrected {
+            store
+                .correct(id, "test", "date", (id != 6).then_some(old), None)
+                .await
+                .unwrap();
+        }
+    }
+    sqlx::raw_sql(
+        "INSERT INTO arranged_tagging(filing_id,finished_at) VALUES(7,now());
+         INSERT INTO arranged_guesses(filing_id,field,state,value,sure) VALUES(7,'date','found','2023-04-01',0.5);
+         UPDATE guesses SET value=NULL,state='none' WHERE tagging_id=8 AND field='date'",
+    )
+    .execute(&store.pool())
+    .await
+    .unwrap();
+    let before = store::DateChanges {
+        months: vec![1, 7, 8],
+        years: vec![2],
+        corrected: vec![3],
+    };
+    assert_eq!(store.check_dates("USD", false).await.unwrap(), before);
+    assert_eq!(store.check_dates("USD", true).await.unwrap(), before);
+    assert_eq!(
+        store.check_dates("USD", false).await.unwrap(),
+        store::DateChanges {
+            corrected: vec![3],
+            ..Default::default()
+        }
+    );
+    let dates: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT value FROM effective_fields WHERE field='date' ORDER BY filing_id")
+            .fetch_all(&store.pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        dates,
+        [
+            "2023-04",
+            "2023",
+            "2023-04-01",
+            "2023-04-01",
+            "2023-04-01",
+            "",
+            "2023-04",
+            "2023-04"
+        ]
+        .map(|s| (!s.is_empty()).then(|| s.to_owned()))
+    );
+}
+
+#[tokio::test]
 async fn pay_slips_can_be_checked_once_without_a_model_or_changing_corrections() {
     let store = Store::open(&database().await).await.unwrap();
     Queue::open(store.pool()).await.unwrap();

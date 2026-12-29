@@ -285,6 +285,11 @@ fn height(quad: Quad, ratio: f32) -> f32 {
     (x * x + y * y).sqrt()
 }
 
+pub(crate) fn printed_date(from: &ToTag) -> Option<Guess> {
+    let (date, sure, place) = dates::written(&Paper::new(from))?;
+    Some(found(Field::Date, date.to_string(), sure, Some(place)))
+}
+
 pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>) {
     let paper = Paper::new(from);
     if let Some(slip) = pay_slip::read(&paper) {
@@ -313,24 +318,16 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>) {
     let model = model(&paper, thing);
     let name = sender.as_ref().map(|s| tidy(&s.value));
 
+    guesses.push(dates::written(&paper).map_or_else(
+        || absent(Field::Date, !thing && !matches!(kind, "Note" | "Tax form")),
+        |(date, sure, place)| found(Field::Date, date.to_string(), sure, Some(place)),
+    ));
     if thing {
-        guesses.push(Guess {
-            field: Field::Date,
-            state: State::None,
-            value: None,
-            sure: kind_sure,
-            place: None,
-        });
         guesses.extend(sender.map(|s| found(Field::Maker, tidy(&s.value), s.sure * 0.9, s.place)));
     } else {
         guesses.push(sender.map_or_else(
             || absent(Field::Sender, kind != "Note"),
             |s| found(Field::Sender, tidy(&s.value), s.sure, s.place),
-        ));
-        guesses.push(dates::written(&paper).map_or_else(
-            // A tax form is for a year and a note is for nobody.
-            || absent(Field::Date, !matches!(kind, "Note" | "Tax form")),
-            |(date, sure, place)| found(Field::Date, date.to_string(), sure, Some(place)),
         ));
     }
     if thing || kind == "Warranty" {
@@ -913,7 +910,7 @@ fn summary(
     name: Option<&str>,
     model: Option<&str>,
     amount: Option<&Guess>,
-    due: Option<NaiveDate>,
+    due: Option<crate::date::Date>,
 ) -> String {
     let mut out = kind.to_owned();
     if matches!(kind, "Manual" | "Datasheet") {
@@ -935,7 +932,7 @@ fn summary(
         out += &format!(", {} {}", &amount[..3], &amount[3..]);
     }
     if let Some(due) = due {
-        out += &format!(", due {}", due.format("%B %-d, %Y"));
+        out += &format!(", due {}", due.label());
     }
     out + "."
 }
@@ -973,6 +970,46 @@ mod tests {
         });
         let guess = guesses.into_iter().find(|g| g.field == field).expect("a guess");
         (guess.value.clone(), !guess.unsure())
+    }
+
+    #[test]
+    fn dates_keep_only_the_precision_on_the_page() {
+        for (heading, printed, expected) in [
+            ("User manual", "April 2023", "2023-04"),
+            ("User manual", "April, 2023", "2023-04"),
+            ("User manual", "04/2023", "2023-04"),
+            ("User manual", "2023年4月", "2023-04"),
+            ("User manual", "2023", "2023"),
+            ("User manual", "Published: Apr. 2023", "2023-04"),
+            ("Letter", "Date: 2023", "2023"),
+            ("Statement", "Statement date: 2023-04", "2023-04"),
+            ("Letter", "April 1, 2023", "2023-04-01"),
+            ("Letter", "April 14, 2023", "2023-04-14"),
+            ("Letter", "1 April 2023", "2023-04-01"),
+            ("Letter", "2023年4月1日", "2023-04-01"),
+            ("Letter", "2023-04-01", "2023-04-01"),
+            ("Letter", "04/18/2023", "2023-04-18"),
+            ("April 2023", "Date: 2023-04-12", "2023-04-12"),
+            ("2023", "Date: April 1, 2023", "2023-04-01"),
+        ] {
+            let got = guess(Field::Date, &[heading, printed]);
+            assert_eq!(got, (Some(expected.into()), true), "{printed}");
+        }
+        for other in [
+            "© 2023",
+            "Model 2023",
+            "Tax year: 2023",
+            "13/2023",
+            "02/29/2023",
+            "Total $2023",
+            "Due April 2023",
+        ] {
+            assert_eq!(guess(Field::Date, &["User manual", other]).0, None, "{other}");
+        }
+        assert_eq!(
+            guess(Field::Due, &["Invoice", "Due: April 2027"]),
+            (Some("2027-04".into()), true)
+        );
     }
 
     #[test]

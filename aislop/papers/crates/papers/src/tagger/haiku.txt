@@ -9,7 +9,7 @@ Only for Postcard add recipient (TO including any DECT number), message (verbati
 date: when the paper itself was made: letter, bill or statement date, purchase day on a receipt or warranty, issue or signature day. Not a deadline, birthday, period boundary, or a service or visit day if the paper has its own date. Manuals, recipes, cards and yearly tax forms often have none.
 due: printed deadline to pay or act.
 ends: printed expiration or last day of coverage, membership, lease or warranty, not the end of a billing period.
-Use YYYY-MM-DD strings only for full printed dates; a year alone is not a date.
+For date, due and ends keep the precision printed: YYYY-MM-DD for a day, YYYY-MM for a month (April 2023, 04/2023 or 2023年4月), YYYY for a year alone. Never supply a missing day or month. Prefer the full date for the same event. Use a manual's publication date, even just a year. Ignore copyright, model and tax years.
 amount: printed total paid or owed, not a subtotal, balance of savings or individual charge. A string with ISO currency and signed decimal, no spaces or grouping, e.g. "USD28.40", "EUR-2.00", "JPY570". Use home_currency for an ambiguous symbol only if nothing specifies otherwise.
 maker: manufacturer of the main product.
 model: model name or number of that product, not a serial number.

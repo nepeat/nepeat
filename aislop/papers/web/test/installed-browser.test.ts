@@ -118,6 +118,20 @@ test('pages, sticky actions, viewer, camera and Unsure stay within the remaining
   }
 });
 
+test('the closed phone keeps the date and Save above the keyboard', async () => {
+  const { page, turn, open, button } = await phone();
+  await turn(closed);
+  await open('glass');
+  await page.locator('.facts > div').filter({ hasText: /^Date/ }).locator('.value').click();
+  await button('Other').tap();
+  await page.getByLabel('Year', { exact: true }).focus();
+  await visible(page, 335);
+  await expect.poll(async () => {
+    const rect = await box(page, '.date-input');
+    return [rect.left >= 16, rect.right <= 366, rect.top >= 12, rect.bottom <= 323];
+  }).toEqual([true, true, true, true]);
+});
+
 test('description and Save stay padded above the keyboard in every pose', async () => {
   const { page, turn, open, button } = await phone();
   await turn(closed);

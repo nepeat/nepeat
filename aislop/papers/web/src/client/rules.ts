@@ -4,10 +4,18 @@ const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long' });
 const dayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 export const monthName = (key: string) => monthFormat.format(new Date(`${key}-01T12:00`));
 export const weekday = (day: Day) => dayFormat.format(new Date(`${day}T12:00`));
-export const short = (day: Day) => `${monthName(day.slice(0, 7)).slice(0, 3)} ${Number(day.slice(8))}`;
-export const long = (day: Day) => `${short(day)}, ${day.slice(0, 4)}`;
+export const periodName = (key: string) => key.length === 4 ? key : `${monthName(key)} ${key.slice(0, 4)}`;
+export const short = (day: Day) => day.length < 10 ? periodName(day) : `${monthName(day.slice(0, 7)).slice(0, 3)} ${Number(day.slice(8))}`;
+export const long = (day: Day) => day.length < 10 ? periodName(day) : `${short(day)}, ${day.slice(0, 4)}`;
+export function lastDay(date: string) {
+  if (date.length === 4) return `${date}-12-31`;
+  if (date.length === 10) return date;
+  const day = new Date(`${date}-01T00:00:00Z`);
+  day.setUTCMonth(day.getUTCMonth() + 1, 0);
+  return day.toISOString().slice(0, 10);
+}
 export const pageCount = (n: number) => n === 1 ? '1 page' : `${n} pages`;
-export const monthIndex = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+export const monthIndex = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7) || 1) - 1;
 export const monthKey = (n: number) => `${String(Math.floor(n / 12)).padStart(4, '0')}-${String(n % 12 + 1).padStart(2, '0')}`;
 
 export function timeline({ today, papers }: Catalog) {
@@ -20,8 +28,10 @@ export function timeline({ today, papers }: Catalog) {
   }
   const ahead = papers.flatMap(doc => (['due', 'ends'] as const).flatMap(kind => {
     const date = doc[kind];
-    return date && date > today && monthIndex(date) <= monthIndex(today) + 6 ? [{ doc, date, kind }] : [];
-  })).sort((a, b) => b.date.localeCompare(a.date));
+    if (!date) return [];
+    const deadline = lastDay(date);
+    return deadline > today && monthIndex(deadline) <= monthIndex(today) + 6 ? [{ doc, date, deadline, kind }] : [];
+  })).sort((a, b) => b.deadline.localeCompare(a.deadline));
   return { months, ahead };
 }
 
@@ -31,7 +41,7 @@ export function shelves(papers: Card[]) {
   const makers = new Map<string, number>();
   const groups = new Map<string, { name: string; thing?: Card['thing']; papers: Card[] }>();
   const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards' };
-  const onShelf = (p: Card) => !p.date || p.kind === 'Reference';
+  const onShelf = (p: Card) => !p.date || ['Manual', 'Datasheet', 'Reference'].includes(p.kind);
   const library = papers.filter(onShelf);
   for (const doc of library) {
     const maker = doc.maker || doc.sender;
