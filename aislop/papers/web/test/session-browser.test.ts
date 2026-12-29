@@ -88,9 +88,8 @@ test('a picture that fails because the session has ended is enough, and any othe
 });
 
 test('after reconnecting, a failed page can be seen without closing the paper', async () => {
-  const home = await prepare();
+  const home = await prepare({ between: (_, path) => path.startsWith('/papers/vet/pages/') ? failure(503) : undefined });
   const { page } = home;
-  home.between = (_, path) => path.includes('/pages/') ? failure(503) : undefined;
   await home.open('vet');
   const first = page.locator('.paper .leaves button').first();
   await first.getByText('Page unavailable').waitFor();
