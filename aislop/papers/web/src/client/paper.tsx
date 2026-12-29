@@ -123,7 +123,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     </div>}
     {!doc.date && doc.thing && <ul class="rows"><Linked link={doc.thing} icon="asset" showLink={showLink} /></ul>}
     {doc.editions && <div class="editions" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
-      <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}>{hide(one.name)}</button>)}</div>}
+      <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}><span>{hide(one.name)}</span></button>)}</div>}
     {doc.kind === 'Paystub' ? <Paystub key={`pay:${decisions.done}`} doc={doc} decisions={decisions} /> : <Price doc={doc} />}
     {(doc.summary || doc.fields.summary?.unsure) && <button class="plain summary" onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
       <span>Summary</span>{hide(doc.summary)}{doc.fields.summary?.unsure && <b class="unsure">?</b>}
@@ -141,7 +141,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
       {doc.original && <Linked link={doc.original} icon="bin" showLink={showLink} />}
       {doc.date && doc.thing && <Linked link={doc.thing} icon="asset" showLink={showLink} />}
       {doc.sources?.length ? doc.sources.map(source =>
-        <li key={source.id}><a class="row" href={api.original(source.id)} download><Icon name="drop" />{hide(source.name)}</a></li>) :
+        <li key={source.id}><a class="row" href={api.original(source.id)} download><Icon name="drop" /><span>{hide(source.name)}</span></a></li>) :
         <li><a class="row" href={api.original(current.id)} download><Icon name="drop" />Download original</a></li>}
     </ul>
     {doc.through && <p class="path through">Added by {hide(doc.through)}</p>}

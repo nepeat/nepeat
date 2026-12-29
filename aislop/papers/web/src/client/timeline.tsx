@@ -150,7 +150,7 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
       const node = ref.current!;
       setRight(node.getBoundingClientRect().left + 370 > node.closest('.time')!.getBoundingClientRect().right);
       setFix(fix === key ? undefined : key);
-    }}>{hide(text)}<b>?</b></button>;
+    }}><span>{hide(text)}</span><b>?</b></button>;
   }
   const extra = doc.unsure.find(key => !key.startsWith('line:') && !(key === 'sender' && doc.sender || key === 'date' && doc.date || key === 'kind' && doc.kind));
   return <li class={look} ref={ref} data-id={doc.id} onKeyDown={e => {

@@ -354,3 +354,61 @@ test('no matched text in the history, in the list of papers to join or for the p
   // Chrome offers to save any other hidden field as a password, whatever it says about autocomplete.
   expect(await page.locator('.settings input[type=password]:not([autocomplete=one-time-code])').count()).toBe(0);
 });
+
+test('a paystub covers its rows, figures and period, and corrects the real gross', async () => {
+  const sent: string[] = [];
+  const home = await open({ between: async (method, path, next, body) => {
+    if (method === 'POST' && typeof body === 'string') sent.push(body);
+    if (path === '/redaction') return Response.json({ ...saved, rules: [...saved.rules,
+      { kind: 'pattern', text: String.raw`\d+\.\d+|[a-z]{3} \d+ – \d+, \d{4}`, label: '', enabled: true }] });
+    if (path === '/papers/pay' && method === 'GET') {
+      const doc = await (await next()).json();
+      for (const row of doc.paystub.rows) row.name = `${row.name} for ${name}`;
+      doc.paystub.failed = [`Payment to ${name}`];
+      return Response.json(doc);
+    }
+  } });
+  const { page, button } = home;
+  await home.visit('Library');
+  await page.locator('.account input').check();
+  await home.visit('Timeline');
+  await home.open('pay');
+  await page.locator('.paystub .dust').first().waitFor();
+  await protectedPage(page);
+  for (const place of ['.paystub', '[data-id=pay] .amount']) {
+    const text = await page.locator(place).first().innerText();
+    expect(text).not.toMatch(/\d\.\d|, 2026/);
+  }
+  await page.locator('.pay-total button').first().click();
+  await button('Other').click();
+  await button('Show original to edit').click();
+  expect(await page.getByRole('textbox', { name: 'Gross' }).inputValue()).toBe('2332.75');
+  await button('Save').click();
+  await page.locator('.undo').waitFor();
+  expect(sent.some(body => body.includes('"value":"USD2332.75"'))).toBe(true);
+  await protectedPage(page);
+});
+
+test('a partly covered name stays one text beside its icon or mark', async () => {
+  const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ ...saved,
+    rules: [{ kind: 'pattern', text: String.raw`\b(billing|[a-z]{2,4})\b`, label: '', enabled: true }] }) : undefined });
+  const { page, button } = home;
+  const torn = () => page.evaluate(() => [...document.querySelectorAll('.dust')].map(cover => cover.parentElement!)
+    .filter(node => /flex|grid/.test(getComputedStyle(node).display) &&
+      [...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent!.trim()))
+    .map(node => node.outerHTML));
+  await home.visit('Library');
+  await page.locator('.account input').check();
+  await page.locator('.shelf-row h2 button').first().click();
+  await page.locator('dialog .dust').first().waitFor();
+  expect(await torn()).toEqual([]);
+  await button('Close').click();
+  await home.visit('Timeline');
+  await page.locator('.guess .dust').first().waitFor();
+  expect(await torn()).toEqual([]);
+  for (const id of ['w-manual', 'vet', 'pay']) {
+    await page.goto(new URL(`/papers/${id}`, page.url()).href);
+    await page.locator('.paper .dust').first().waitFor();
+    expect(await torn()).toEqual([]);
+  }
+});

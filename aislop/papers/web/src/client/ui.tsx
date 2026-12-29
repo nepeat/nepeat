@@ -53,8 +53,8 @@ export const estimate = ({ estimate }: Card) => estimate && about(estimate.usd);
 export function Amount({ doc }: { doc: Card }) {
   const { hide } = useRedaction();
   if (doc.kind === 'Paystub' && (doc.amount || doc.gross)) return <span class="amount">
-    {doc.amount && <b>Net {money(doc.amount)}</b>}
-    {doc.gross && <small>Gross {money(doc.gross)}{doc.unsure.indexOf('gross') > 0 && <> <i class="mark-unsure">?</i></>}</small>}
+    {doc.amount && <b>Net {hide(money(doc.amount))}</b>}
+    {doc.gross && <small>Gross {hide(money(doc.gross))}{doc.unsure.indexOf('gross') > 0 && <> <i class="mark-unsure">?</i></>}</small>}
   </span>;
   if (!doc.amount) return null;
   return <span class="amount"><b>{hide(money(doc.amount))}</b>{doc.estimate && <small>{hide(estimate(doc))}</small>}</span>;
