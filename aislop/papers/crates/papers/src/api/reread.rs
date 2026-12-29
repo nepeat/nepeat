@@ -83,22 +83,59 @@ pub(super) struct Job {
     pub(super) started: DateTime<Utc>,
 }
 
-fn jpeg(bytes: Bytes) -> Option<String> {
-    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg).ok()?;
+fn jpeg(image: &image::RgbImage) -> Option<String> {
     let (w, h) = (image.width(), image.height());
     let scale = (1_150_000. / (f64::from(w) * f64::from(h)))
         .sqrt()
         .min(1568. / f64::from(w.max(h)));
-    if scale >= 1. {
-        return Some(BASE64_STANDARD.encode(bytes));
-    }
-    let side = |n: u32| ((scale * f64::from(n)) as u32).max(1);
-    let image = image.thumbnail_exact(side(w), side(h));
+    let side = |n: u32| ((scale.min(1.) * f64::from(n)) as u32).max(1);
+    let image = image::imageops::thumbnail(image, side(w), side(h));
     let mut bytes = vec![];
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 90)
         .encode_image(&image)
         .ok()?;
     Some(BASE64_STANDARD.encode(bytes))
+}
+
+fn pictures(bytes: Bytes, single: bool) -> Option<Vec<String>> {
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg)
+        .ok()?
+        .into_rgb8();
+    let (w, h) = image.dimensions();
+    if w.max(h) <= 1568 && w * h <= 1_150_000 {
+        return Some(vec![BASE64_STANDARD.encode(bytes)]);
+    }
+    if !single || h <= 2 * w {
+        return Some(vec![jpeg(&image)?]);
+    }
+    let count = h.div_ceil(2 * w).min(VISION_PAGES);
+    page_reader::sections(&image, count)
+        .into_iter()
+        .map(|band| {
+            let part = image::imageops::crop_imm(&image, 0, band.start, w, band.len() as u32).to_image();
+            jpeg(&part)
+        })
+        .collect()
+}
+
+#[test]
+fn one_long_scan_keeps_three_legible_sections_in_order_within_the_picture_budget() {
+    let image = image::RgbImage::from_fn(600, 3600, |_, y| image::Rgb([50 + (y / 1200) as u8 * 70; 3]));
+    let mut data = vec![];
+    image::codecs::jpeg::JpegEncoder::new(&mut data)
+        .encode_image(&image)
+        .unwrap();
+    let parts = pictures(data.clone().into(), true).unwrap();
+    assert_eq!(parts.len(), 3);
+    for (i, data) in parts.iter().enumerate() {
+        let part = image::load_from_memory(&BASE64_STANDARD.decode(data).unwrap())
+            .unwrap()
+            .into_rgb8();
+        assert_eq!(part.width(), 600);
+        assert!(part.height() <= 1568 && part.height() * part.width() <= 1_150_000);
+        assert!(part.get_pixel(300, 600)[0].abs_diff(50 + i as u8 * 70) < 3);
+    }
+    assert_eq!(pictures(data.into(), false).unwrap().len(), 1);
 }
 
 impl Job {
@@ -119,8 +156,9 @@ impl Job {
             let bytes = files::picture(&self.home, self.id, page.number as i32, false, false)
                 .await
                 .map_err(|_| "Couldn’t load the page picture.")?;
-            images.push(
-                tokio::task::spawn_blocking(move || jpeg(bytes))
+            let single = paper.total == 1;
+            images.extend(
+                tokio::task::spawn_blocking(move || pictures(bytes, single))
                     .await
                     .ok()
                     .flatten()
