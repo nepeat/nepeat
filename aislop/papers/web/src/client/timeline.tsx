@@ -1,0 +1,198 @@
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { TargetedPointerEvent } from 'preact';
+import type { Card, Catalog, Hit, Key, Link, Results } from '../shared/types.js';
+import { api } from './api.js';
+import { Correction, editor, type Decisions } from './decisions.js';
+import { useLoad, useMedia } from './hooks.js';
+import { Icon } from './icons.js';
+import { Sheet } from './pages.js';
+import { label, long, money, monthIndex, monthKey, monthName, pageCount, shelves, short, weekday, type Timeline } from './rules.js';
+import { Amount, ErrorMessage, type Open, type ShowLink } from './ui.js';
+
+export function Strip({ time, today, upright, seen, matches, travel }: {
+  time: Timeline; today: string; upright: boolean; seen: string; matches?: Set<string>; travel: (key: string) => void;
+}) {
+  const [at, setAt] = useState<number>();
+  const now = monthIndex(today);
+  const counts = [...time.months.keys()].map(monthIndex);
+  const low = Math.min(now - 29, ...counts);
+  const high = Math.max(now + 6, ...counts);
+  const total = high - low + 1;
+  const keys = Array.from({ length: total }, (_, i) => monthKey(upright ? high - i : low + i));
+  const years = new Map<string, string[]>();
+  for (const key of keys) {
+    const year = key.slice(0, 4);
+    if (!years.has(year)) years.set(year, []);
+    years.get(year)!.push(key);
+  }
+  function slide(e: TargetedPointerEvent<HTMLDivElement>) {
+    const node = e.currentTarget;
+    if (e.type === 'pointerdown') node.setPointerCapture(e.pointerId);
+    else if (!node.hasPointerCapture(e.pointerId)) return;
+    const rect = node.getBoundingClientRect();
+    const share = upright ? (e.clientY - rect.top) / rect.height : (e.clientX - rect.left) / rect.width;
+    const index = Math.max(0, Math.min(total - 1, Math.floor(share * total)));
+    setAt(index);
+    if (index !== at) travel(keys[index]!);
+  }
+  function month(key: string) {
+    const docs = time.months.get(key) ?? [];
+    const look = [
+      seen === key && !matches && 'seen', matches && docs.some(p => matches.has(p.id)) && 'asked',
+      key > today.slice(0, 7) && time.ahead.some(event => event.date.startsWith(key)) && 'ahead',
+      key === today.slice(0, 7) && 'now',
+    ].filter(Boolean).join(' ');
+    return <i key={key} class={look} style={{ '--size': `${Math.min(upright ? 62 : 85, docs.length * 14)}%` }}>
+      {upright && <span>{monthName(key).slice(0, 3)}</span>}
+    </i>;
+  }
+  const share = ((at ?? 0) + .5) / total * 100;
+  const focus = at === undefined ? seen || today.slice(0, 7) : keys[at]!;
+  return <div class={`strip ${upright ? 'upright' : 'flat'}`} onPointerDown={slide} onPointerMove={slide}
+    onLostPointerCapture={() => setAt(undefined)} role="slider" tabIndex={0} aria-label="Month" aria-valuemin={low}
+    aria-valuemax={high} aria-valuenow={monthIndex(focus)} aria-valuetext={`${monthName(focus)} ${focus.slice(0, 4)}`}
+    aria-orientation={upright ? 'vertical' : 'horizontal'} onKeyDown={e => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      const dir = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 1;
+      travel(monthKey(Math.min(high, Math.max(low, monthIndex(focus) + dir))));
+    }}>
+    {upright ? [...years].map(([year, entries]) => <div key={year} class="year" style={{ flex: entries.length }}>
+      <b>{year}</b><div class="bars">{entries.map(month)}</div>
+    </div>) : <>
+      <div class="bars">{keys.map(month)}</div>
+      <div class="years">{[...years].map(([year, entries]) => <span key={year} style={{ flex: entries.length }}>{year}</span>)}</div>
+      {at !== undefined && <b class="bubble" style={{ left: `${share}%`, translate: `${-share}% 0` }}>{monthName(focus)} {focus.slice(0, 4)}</b>}
+    </>}
+  </div>;
+}
+
+const Day = ({ date, small }: { date: string; small: string }) => <span class="day"><b>{Number(date.slice(8))}</b><small>{small}</small></span>;
+
+function Passage({ text, words }: { text?: string; words: string[] }) {
+  const terms = words.map(w => w.toLocaleLowerCase());
+  return <>{text?.split(/([\p{L}\p{N}]+)/u).map((word, i) => terms.includes(word.toLocaleLowerCase()) ? <mark key={i}>{word}</mark> : word)}</>;
+}
+
+interface ListProps {
+  open: Open;
+  current?: string;
+  decisions: Decisions;
+  version: number;
+}
+
+function Entry({ doc, open, first, current, decisions, version, hit, words = [] }: ListProps & {
+  doc: Card; first?: boolean; hit?: Hit; words?: string[];
+}) {
+  const [fix, setFix] = useState<Key>();
+  const ref = useRef<HTMLLIElement>(null);
+  const [right, setRight] = useState(false);
+  const detail = useLoad(fix ? doc.id : undefined, version, api.detail);
+  useLayoutEffect(() => { setFix(undefined); }, [version]);
+  useLayoutEffect(() => {
+    if (fix) ref.current?.scrollIntoView({ block: 'nearest' });
+  }, [fix, detail]);
+  const firstHit = hit?.passages[0];
+  const look = ['entry', hit && 'found', fix && 'fixing', right && 'right', current === doc.id && 'current'].filter(Boolean).join(' ');
+  function guess(key: Key, text: string) {
+    if (!doc.unsure.includes(key)) return text;
+    return <button class="guess" aria-label={`${text}, not certain`} aria-expanded={fix === key} onClick={() => {
+      const node = ref.current!;
+      setRight(node.getBoundingClientRect().left + 370 > node.closest('.time')!.getBoundingClientRect().right);
+      setFix(fix === key ? undefined : key);
+    }}>{text}<b>?</b></button>;
+  }
+  const extra = doc.unsure.find(key => !key.startsWith('line:') && !(key === 'sender' && doc.sender || key === 'date' && doc.date || key === 'kind' && doc.kind));
+  return <li class={look} ref={ref} data-id={doc.id} onKeyDown={e => { if (e.key === 'Escape') setFix(undefined); }}>
+    <button class="over" aria-label={doc.title + (firstHit ? `, page ${firstHit.page}` : '')}
+      aria-current={current === doc.id ? 'true' : undefined} onClick={() => open(doc, firstHit)} />
+    {!hit && (first && doc.date ? <Day date={doc.date} small={weekday(doc.date)} /> : <span class="day none" />)}
+    <Sheet doc={doc} cover={hit && !firstHit ? doc : undefined} page={firstHit?.page} places={firstHit?.places} />
+    <div class="words">
+      {doc.date && <span class={`date${doc.unsure.includes('date') ? ' rough' : ''}${hit?.off === 'date' ? ' off' : ''}`}>{guess('date', hit ? long(doc.date) : short(doc.date))}</span>}
+      {firstHit && <span class="page-found">Page {firstHit.page}</span>}
+      <h3>{doc.title}</h3>
+      <div class="meta">
+        {doc.sender && <span>{guess('sender', doc.sender)}</span>}<span class={hit?.off === 'kind' ? 'off' : ''}>{guess('kind', doc.kind)}</span>
+        {extra && guess(extra, label(extra))}
+      </div>
+      {!fix && <Amount doc={doc} />}
+      {hit ? <>
+        {hit.off && !['date', 'kind'].includes(hit.off) && <small class="off">{hit.off}</small>}
+        {hit.lines.length ? <ul class="passage bought">{hit.lines.map((line, i) =>
+          <li key={i}><span><Passage text={line.name} words={words} /></span><b>{money(line.amount)}</b></li>)}</ul> :
+          <p class="passage"><Passage text={firstHit?.text ?? doc.summary} words={words} /></p>}
+        {hit.passages.length > 1 && <div class="also">{hit.passages.slice(1, 4).map(p =>
+          <button key={p.page} onClick={() => open(doc, p)}>Page {p.page}</button>)}</div>}
+      </> : !fix && <p class={`gist${doc.amount ? ' brief' : ''}`}>{doc.summary}</p>}
+    </div>
+    {fix && <div class="fix">
+      <button class="plain dismiss" aria-label="Cancel" onClick={() => setFix(undefined)}><Icon name="close" /></button>
+      {detail?.data && <Correction key={fix} edit={editor(detail.data, fix, decisions)} />}
+      {detail?.error && <ErrorMessage error={detail.error} retry={() => setFix(undefined)} />}
+    </div>}
+  </li>;
+}
+
+export function Dates({ time, today, ...list }: ListProps & { time: Timeline; today: string }) {
+  const [all, setAll] = useState(false);
+  const small = useMedia('(width < 35rem)');
+  const ahead = small && !all ? time.ahead.slice(-2) : time.ahead;
+  const months = [...time.months];
+  return <>
+    {ahead.length > 0 && <section class="month ahead"><h2>Ahead
+      {ahead.length < time.ahead.length && <button class="plain" onClick={() => setAll(true)}>{time.ahead.length - ahead.length} more</button>}
+    </h2><ul>{ahead.map(({ doc, kind, date }) =>
+      <li key={doc.id + kind}><button class="coming" onClick={() => list.open(doc)}>
+        <Day date={date} small={short(date).slice(0, 3)} /><span>{doc.title}</span>
+        {kind === 'due' && doc.amount ? <Amount doc={doc} /> : <b>{label(kind)}</b>}
+      </button></li>)}</ul></section>}
+    <div class="today"><i /><b>Today</b><span>{weekday(today)}, {short(today)}</span></div>
+    {months.map(([month, papers], i) => {
+      const gap = i ? monthIndex(months[i - 1]![0]) - monthIndex(month) - 1 : 0;
+      return <div key={month} class="period">
+        {gap > 0 && <div class="gap" style={{ '--gap': `${Math.min(gap, 4) * .6}rem` }} />}
+        <section class="month" data-month={month}><h2>{monthName(month)} <span>{month.slice(0, 4)}</span></h2>
+          <ul class="cards">{papers.map((doc, n) => <Entry key={doc.id} {...list} doc={doc} first={papers[n - 1]?.date !== doc.date} />)}</ul>
+        </section>
+      </div>;
+    })}
+  </>;
+}
+
+export function Found({ catalog, results, clear, ...list }: ListProps & { catalog: Catalog; results: Results; clear: () => void }) {
+  const byId = new Map(catalog.papers.map(doc => [doc.id, doc]));
+  const group = (title: string, hits: Hit[]) => <section class="results">
+    <h2>{title}</h2><ul>{hits.map(hit => {
+      const doc = byId.get(hit.id);
+      return doc && <Entry key={hit.id} {...list} doc={doc} hit={hit} words={results.words} />;
+    })}</ul>
+  </section>;
+  return <>
+    {group(results.understood, results.found)}
+    {!results.found.length && <div class="nothing"><h2>No such paper</h2><button onClick={clear}>Show all</button></div>}
+    {!!results.almost.length && group('Almost', results.almost)}
+  </>;
+}
+
+export function Library({ catalog, open, current, showLink }: {
+  catalog: Catalog; open: Open; current?: string; showLink: ShowLink;
+}) {
+  function heading(thing: Link) {
+    return <><button class="plain" onClick={() => showLink(thing)}><Icon name="asset" />{thing.name}</button><span class="path">{thing.model}</span></>;
+  }
+  return <div class="library"><div class="shelves">
+    {shelves(catalog.papers).map(({ name, thing, papers }) =>
+      <section class="shelf-row" key={thing?.tag ?? name}>
+        <h2>{thing ? heading(thing) : name}</h2>
+        <ul class="covers">{papers.map(doc => <li key={doc.id} data-id={doc.id}
+          class={['cover', doc.editions?.length && 'several', current === doc.id && 'current'].filter(Boolean).join(' ')}>
+          <button class="over" aria-label={doc.title} onClick={() => open(doc)} />
+          <Sheet doc={doc} cover={doc} />
+          <b>{doc.short ?? doc.title}</b>
+          {doc.ready < doc.pages ? <><small>{doc.ready} of {doc.pages}</small><progress max={doc.pages} value={doc.ready} aria-label="Reading" /></> :
+            <small>{doc.date ? long(doc.date) : pageCount(doc.pages)}{doc.editions && `, ${doc.editions.length} editions`}</small>}
+        </li>)}</ul>
+      </section>)}
+  </div></div>;
+}

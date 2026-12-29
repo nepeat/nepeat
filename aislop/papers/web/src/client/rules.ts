@@ -1,0 +1,87 @@
+import type { Card, Catalog, Day, Key, Line, Money, Paper, Results, Value } from '../shared/types.js';
+
+export const monthName = (key: string) => new Date(`${key}-01T12:00`).toLocaleString('en-US', { month: 'long' });
+export const weekday = (day: Day) => new Date(`${day}T12:00`).toLocaleString('en-US', { weekday: 'short' });
+export const short = (day: Day) => `${monthName(day.slice(0, 7)).slice(0, 3)} ${Number(day.slice(8))}`;
+export const long = (day: Day) => `${short(day)}, ${day.slice(0, 4)}`;
+export const pageCount = (n: number) => n === 1 ? '1 page' : `${n} pages`;
+export const monthIndex = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+export const monthKey = (n: number) => `${String(Math.floor(n / 12)).padStart(4, '0')}-${String(n % 12 + 1).padStart(2, '0')}`;
+
+export function timeline({ today, papers }: Catalog) {
+  const dated = papers.filter((p): p is Card & { date: Day } => !!p.date).sort((a, b) => b.date.localeCompare(a.date));
+  const months = new Map<string, typeof dated>();
+  for (const p of dated) {
+    const key = p.date.slice(0, 7);
+    if (!months.has(key)) months.set(key, []);
+    months.get(key)!.push(p);
+  }
+  const ahead = papers.flatMap(doc => (['due', 'ends'] as const).flatMap(kind => {
+    const date = doc[kind];
+    return date && date > today && monthIndex(date) <= monthIndex(today) + 6 ? [{ doc, date, kind }] : [];
+  })).sort((a, b) => b.date.localeCompare(a.date));
+  return { months, ahead };
+}
+
+export type Timeline = ReturnType<typeof timeline>;
+
+export function shelves(papers: Card[]) {
+  const makers = new Map<string, number>();
+  const groups = new Map<string, { name: string; thing?: Card['thing']; papers: Card[] }>();
+  const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes' };
+  const undated = papers.filter(p => !p.date);
+  for (const doc of undated) {
+    const maker = doc.maker || doc.sender;
+    if (!doc.thing && maker) makers.set(maker, (makers.get(maker) ?? 0) + 1);
+  }
+  for (const doc of undated) {
+    const maker = doc.maker || doc.sender;
+    const byMaker = maker && makers.get(maker)! > 1;
+    const name = doc.thing?.name ?? (byMaker ? maker : kinds[doc.kind] ?? doc.kind);
+    const key = doc.thing ? `thing:${doc.thing.tag}` : byMaker ? `maker:${maker}` : `kind:${doc.kind}`;
+    if (!groups.has(key)) groups.set(key, { name, thing: doc.thing, papers: [] });
+    groups.get(key)!.papers.push(doc);
+  }
+  for (const shelf of groups.values()) {
+    shelf.papers.sort((a, b) => b.pages - a.pages);
+    if (shelf.thing) shelf.papers.push(...papers.filter(p => p.date && p.thing?.tag === shelf.thing?.tag));
+  }
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function searchState(input: string, settled: string, results?: Results) {
+  if (!input.trim()) return 'idle';
+  if (input.trim() !== settled || !results) return 'typing';
+  return results.found.length ? 'found' : 'empty';
+}
+
+export const isDate = (key: Key) => ['date', 'due', 'ends'].includes(key);
+export const isAmount = (key: Key) => key === 'amount' || key.startsWith('line:');
+export const label = (key: Key) => isAmount(key) ? 'Amount' : key[0]!.toUpperCase() + key.slice(1);
+export const valueOf = (p: Paper, key: Key): Value | undefined =>
+  key.startsWith('line:') ? p.lines?.find(line => line.key === key)?.amount : p.fields[key as keyof Paper['fields']];
+
+export function money(amount: Money, symbol = true) {
+  const currency = amount.slice(0, 3);
+  const style = symbol ? 'currency' : 'decimal';
+  const precision = amount.split('.')[1]?.length ?? 0;
+  return Number(amount.slice(3)).toLocaleString('en-US', { style, currency, minimumFractionDigits: precision, maximumFractionDigits: precision });
+}
+
+export function difference(total: Money, lines: Line[]) {
+  if (!lines.length || lines.some(line => !line.amount.value || line.amount.value.slice(0, 3) !== total.slice(0, 3))) return null;
+  const precision = Math.max(...[total, ...lines.map(l => l.amount.value!)].map(m => m.split('.')[1]?.length ?? 0));
+  const units = (m: Money) => {
+    const [whole, fraction = ''] = m.slice(3).split('.');
+    return BigInt(whole + fraction.padEnd(precision, '0'));
+  };
+  const diff = lines.reduce((rest, line) => rest - units(line.amount.value!), units(total));
+  if (!diff) return null;
+  const digits = (diff < 0 ? -diff : diff).toString().padStart(precision + 1, '0');
+  return total.slice(0, 3) + (diff < 0 ? '-' : '') + (precision ? `${digits.slice(0, -precision)}.${digits.slice(-precision)}` : digits);
+}
+
+export function shown(key: Key, value: string | null) {
+  if (!value) return `No ${label(key).toLowerCase()}`;
+  return isDate(key) ? long(value) : isAmount(key) ? money(value) : value;
+}

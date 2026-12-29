@@ -1,0 +1,87 @@
+import type { Hit, Results } from '../../src/shared/types.js';
+import { today } from './fixtures.js';
+import { draw } from './pages.js';
+import type { Entry } from './papers.js';
+
+const ignored = new Set(('the a an about from of that this for my our in on at to one with last some thing ' +
+  'was it is and when we got i me paper papers how do does can where').split(' '));
+const synonyms = new Map(Object.entries({
+  car: ['car', 'hatchback', 'vehicle'], vet: ['vet', 'veterinary'], cat: ['cat', 'biscuit'],
+  taxes: ['tax', 'taxes'], landlord: ['landlord', 'alderfinch'], bank: ['bank', 'credit union'],
+  washer: ['washer', 'washing machine'], electricity: ['power', 'electricity'], teeth: ['teeth', 'dental', 'dentist'],
+  coffee: ['espresso', 'coffee'], heating: ['heating', 'boiler'], clean: ['clean', 'cleaning'], descale: ['descale', 'descaling'],
+}));
+const kinds = ['Letter', 'Bill', 'Receipt', 'Contract', 'Statement', 'Certificate', 'Warranty', 'Note', 'Manual', 'Datasheet', 'Recipe'];
+const months = 'January February March April May June July August September October November December'.split(' ');
+const seasons = new Map([['spring', 3], ['summer', 6], ['fall', 9], ['autumn', 9]]);
+
+function interpret(query: string) {
+  let kind: string | undefined;
+  let year: string | undefined;
+  let period: string | undefined;
+  let start = 1, end = 12;
+  const words: string[] = [];
+  for (const token of query.toLowerCase().match(/[\p{L}\p{N}]+(?:[.-][\p{L}\p{N}]+)*/gu) ?? []) {
+    if (ignored.has(token)) continue;
+    const type = token === 'invoice' ? 'Bill' : kinds.find(name => name.toLowerCase() === token.replace(/s$/, ''));
+    const month = token.length >= 3 ? months.findIndex(name => name.toLowerCase().startsWith(token)) : -1;
+    const season = seasons.get(token);
+    if (type) kind = type;
+    else if (season) {
+      start = season;
+      end = season + 2;
+      period = token[0]!.toUpperCase() + token.slice(1);
+    } else if (month >= 0) {
+      start = end = month + 1;
+      period = months[month];
+    } else if (/^20\d\d$/.test(token)) year = token;
+    else words.push(token);
+  }
+  if (period) year ??= today.slice(0, 4);
+  const understood = [kind, words.join(' '), [period, year].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const terms = words.map(word => {
+    const forms = (synonyms.get(word) ?? [word]).map(form => form.replaceAll('.', '\\.'));
+    return new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${forms.join('|')})${word.length < 4 ? '(?![\\p{L}\\p{N}])' : ''}`, 'iu');
+  });
+  return { understood, terms, words, year, start, end, kind };
+}
+
+export function search(query: string, entries: Entry[]): Results {
+  const { understood, terms, words, year, start, end, kind } = interpret(query);
+  const results: Results = { understood, words, found: [], almost: [] };
+  if (!understood) return results;
+  const ranked = entries.sort((a, b) => (b.paper.date ?? 'z').localeCompare(a.paper.date ?? 'z'));
+  for (const { paper, sample } of ranked) {
+    const { id, title, sender, maker, model, summary, date, amount, thing, lines } = paper;
+    const about = [title, sender, maker, model, paper.kind, thing?.name, thing?.model, thing?.tag].join(' ');
+    const inside = sample?.inside ?? [];
+    const text = [about, summary, amount, sample?.words, ...inside.map(p => `${p.head} ${p.text}`),
+      ...(lines ?? []).map(l => `${l.name} ${l.amount.value}`)].join(' ');
+    if (!terms.every(term => term.test(text))) continue;
+    const kindOk = !kind || kind === paper.kind;
+    const month = Number(date?.slice(5, 7));
+    const dateOk = !year || (date?.slice(0, 4) === year && month >= start && month <= end);
+    const hit: Hit = { id, passages: [], lines: [] };
+    if (kindOk && dateOk) results.found.push(hit);
+    else if (kindOk !== dateOk && terms.length) {
+      hit.off = kindOk ? 'date' : 'kind';
+      results.almost.push(hit);
+    } else continue;
+
+    const wanted = terms.filter(term => !term.test(about));
+    if (sample && wanted.length) {
+      hit.passages = inside.map(p => ({
+        ...p, score: wanted.reduce((sum, t) => sum + (t.test(p.head) ? 2 : t.test(p.text) ? 1 : 0), 0),
+      })).filter(p => p.score).sort((a, b) => b.score - a.score || a.page - b.page).map(({ page, text }) => ({
+        page, text, places: draw(sample, page).spots.filter(s => s.key === 'inside').map(s => s.place),
+      }));
+    }
+    for (const line of lines ?? []) {
+      const value = line.amount.value;
+      if (value && wanted.length && wanted.every(term => term.test(`${line.name} ${value}`))) {
+        hit.lines.push({ name: line.name, amount: value });
+      }
+    }
+  }
+  return results;
+}

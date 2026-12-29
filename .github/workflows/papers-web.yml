@@ -1,0 +1,47 @@
+name: papers web
+
+on:
+  pull_request:
+    paths:
+      - "aislop/papers/web/**"
+      - ".github/workflows/papers-web.yml"
+  push:
+    branches: [master]
+    paths:
+      - "aislop/papers/web/**"
+      - ".github/workflows/papers-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: papers-web-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: aislop/papers/web
+
+jobs:
+  test:
+    name: Lint, test and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: aislop/papers/web
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global --no-audit --no-fund "$(node -p "require('./package.json').packageManager")"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm test
+      - run: pnpm run build
+      - run: pnpm run demo
+      - run: pnpm run shots
+        env:
+          CHROME: /usr/bin/google-chrome

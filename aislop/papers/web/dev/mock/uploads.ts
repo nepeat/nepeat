@@ -1,0 +1,68 @@
+import type { Upload } from '../../src/shared/types.js';
+import { demoPdfs } from './fixtures.js';
+import { svg } from './pages.js';
+import { card, samplePaper, uploadPaper, type Entry } from './papers.js';
+
+export const pdfPage = svg(`<rect x="70" y="65" width="710" height="235" fill="#e3eceb"/>
+  <g font-family="sans-serif" fill="#1d5c63">
+    <text x="110" y="175" font-size="54" font-weight="bold">PDF</text>
+    <text x="110" y="245" font-size="30">Demo preview · original available</text>
+  </g>`);
+
+export function attachment(file: File) {
+  const name = file.name.replace(/[/\\\u0000-\u001F\u007F]/g, '_').replace(/^\.+/, '_') || 'paper';
+  const fallback = name.replace(/[^a-zA-Z0-9._ -]/g, '_');
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16)}`);
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+}
+
+async function photo(file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let uri = `data:${file.type};base64,`;
+  const batch = 3 * 8192;
+  for (let i = 0; i < bytes.length; i += batch) uri += btoa(String.fromCharCode(...bytes.subarray(i, i + batch)));
+  return { uri, file };
+}
+
+function group(files: File[]) {
+  const batches: File[][] = [];
+  for (const file of files) {
+    const previous = batches.at(-1);
+    if (file.type !== 'application/pdf' && previous && previous[0]!.type !== 'application/pdf') previous.push(file);
+    else batches.push([file]);
+  }
+  return batches;
+}
+
+async function assemble(files: File[], id: string): Promise<Entry> {
+  const first = files[0]!;
+  const pdf = first.type === 'application/pdf';
+  const sample = pdf ? demoPdfs.get(first.name) : undefined;
+  const title = first.name.replace(/\.(pdf|jpe?g|png)$/i, '').trim() || 'Scan';
+  const paper = sample ? samplePaper({ ...sample, id }) : uploadPaper(id, title, files.length);
+  const photos = pdf ? undefined : await Promise.all(files.map(photo));
+  let original = first;
+  if (photos && photos.length > 1) {
+    const content = photos.map(({ uri }, i) =>
+      `<image width="850" height="1100" y="${i * 1100}" href="${uri}"/>`).join('');
+    original = new File([svg(content, photos.length)], `${title}.svg`, { type: 'image/svg+xml' });
+  }
+  return { paper, sample, photos, original, arrived: 0, skipped: false };
+}
+
+export async function prepare(job: string, files: File[], publish: (entry: Entry) => void) {
+  const entries = await Promise.all(group(files).map((batch, i) => assemble(batch, `${job}-${i}`)));
+  let step = 0;
+  const started = Date.now();
+  return (poll = false): Upload | undefined => {
+    const next = Math.min(3, Math.max(step + Number(poll), Math.floor((Date.now() - started) / 1000)));
+    if (next !== step) {
+      if (!step) entries.forEach(publish);
+      step = next;
+      for (const { paper } of entries) {
+        paper.ready = step === 3 ? paper.pages : step === 1 ? 1 : Math.ceil(paper.pages * .61);
+      }
+    }
+    if (poll) return { job, state: step === 3 ? 'done' : 'reading', papers: entries.map(entry => card(entry.paper)) };
+  };
+}
