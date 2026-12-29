@@ -1,3 +1,4 @@
+mod arrange;
 mod catalog;
 mod decisions;
 mod files;
@@ -54,6 +55,7 @@ pub async fn run() -> anyhow::Result<()> {
         zone: env::var("PAPERS_ZONE").unwrap_or_else(|_| "America/Los_Angeles".into()),
         local: env::var("PAPERS_LOCAL").as_deref() == Ok("1"),
     };
+    crate::home_currency()?;
     home.today()
         .await
         .map_err(|_| anyhow::anyhow!("cannot read today's date in PAPERS_ZONE"))?;
@@ -69,6 +71,8 @@ pub async fn run() -> anyhow::Result<()> {
 fn routes(home: Home) -> Router {
     Router::new()
         .route("/catalog", get(catalog::catalog))
+        .route("/arrange", post(arrange::arrange))
+        .route("/deleted", get(arrange::deleted))
         .route("/papers/{id}", get(catalog::paper))
         .route("/papers/{id}/pages/{number}", get(files::page))
         .route("/papers/{id}/original", get(files::original))
