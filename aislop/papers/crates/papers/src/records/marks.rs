@@ -41,6 +41,9 @@ impl Records {
                 UNION ALL SELECT 'arranged_guesses.place',g.filing_id,0,g.field,p.source_page,g.place FROM arranged_guesses g
                 JOIN paper_pages p ON p.filing_id=g.filing_id AND p.number=(g.place->>'page')::integer
                 JOIN home_papers s ON s.id=p.source_id WHERE s.paper_id=$1
+                UNION ALL SELECT 'reread_choices.place',g.filing_id,0,g.field,p.source_page,g.place FROM reread_choices g
+                JOIN paper_pages p ON p.filing_id=g.filing_id AND p.number=(g.place->>'page')::integer
+                JOIN home_papers s ON s.id=p.source_id WHERE s.paper_id=$1
              )
              SELECT kind,id,number,field,page,place->'quad' AS quad FROM found
              WHERE place->'quad' IS NOT NULL AND EXISTS (
@@ -85,7 +88,7 @@ pub(super) async fn save(db: &mut PgConnection, marks: &[Mark]) -> sqlx::Result<
         };
         let which = match table {
             "bill_lines" => "tagging_id=$2 AND number=$3 AND $4=''",
-            "arranged_guesses" => "filing_id=$2 AND $3=0 AND field=$4",
+            "arranged_guesses" | "reread_choices" => "filing_id=$2 AND $3=0 AND field=$4",
             _ => "id=$2 AND $3=0 AND $4=''",
         };
         // What somebody changed meanwhile stays as it is.

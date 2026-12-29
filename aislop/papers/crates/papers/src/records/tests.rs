@@ -873,6 +873,12 @@ async fn what_stands_on_a_photo_moves_along_to_its_scan() {
     let pool = records.store.pool();
     let hash = records.files.put(Bytes::from_static(b"a photo")).await.unwrap();
     let id = records.store.take_in(&hash).await.unwrap();
+    sqlx::query("INSERT INTO home_papers(home,paper_id,name,media_type) VALUES($2,$1,'one.jpg','image/jpeg')")
+        .bind(id)
+        .bind(HOME)
+        .execute(&pool)
+        .await
+        .unwrap();
     let at = |x: f32, y: f32| Place {
         page: 1,
         quad: [[x, y], [x + 0.2, y], [x + 0.2, y + 0.02], [x, y + 0.02]],
@@ -919,6 +925,11 @@ async fn what_stands_on_a_photo_moves_along_to_its_scan() {
             .await
             .unwrap();
     }
+    sqlx::query("INSERT INTO reread_choices SELECT id,'date','2026-12-29',$1 FROM home_papers")
+        .bind(sqlx::types::Json(at(0.4, 0.4)))
+        .execute(&pool)
+        .await
+        .unwrap();
     let (scan, now) = read(3).await;
     records.reader = "http://127.0.0.1:1".into();
     assert!(records.moved(id, scan).await.is_err());
@@ -947,16 +958,33 @@ async fn what_stands_on_a_photo_moves_along_to_its_scan() {
         "SELECT round((place->'quad'->0->>1)::numeric,2)::double precision FROM (
             SELECT 1 AS n,place FROM corrections WHERE field='title'
             UNION ALL SELECT 2,place FROM corrections WHERE field='sender'
-            UNION ALL SELECT 3,place FROM lines UNION ALL SELECT 4,amount_place FROM lines) x ORDER BY n",
+            UNION ALL SELECT 3,place FROM lines UNION ALL SELECT 4,amount_place FROM lines
+            UNION ALL SELECT 5,place FROM reread_choices) x ORDER BY n",
     )
     .fetch_all(&pool)
     .await
     .unwrap();
     assert_eq!(
         left,
-        [Some(0.15), None, Some(0.25), Some(0.25)],
+        [Some(0.15), None, Some(0.25), Some(0.25), Some(0.2)],
         "and the line is still one line"
     );
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT table_name||'.'||column_name FROM information_schema.columns JOIN information_schema.tables t USING(table_schema,table_name)
+         WHERE table_schema=current_schema() AND table_type='BASE TABLE' AND column_name LIKE '%place' ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    // Guesses come with each reading, and the place of a total is not shown.
+    let stay = ["bills.total_place", "guesses.place"];
+    for table in tables.iter().filter(|table| !stay.contains(&table.as_str())) {
+        assert!(
+            include_str!("marks.rs").contains(&format!("'{table}'")),
+            "{table} has to move along too"
+        );
+    }
+    assert!(tables.len() > stay.len());
     let values = records.store.corrections(id, HOME).await.unwrap();
     assert_eq!(values[&Field::Sender].value.as_deref(), Some("Mine"));
 }
