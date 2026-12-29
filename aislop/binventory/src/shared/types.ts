@@ -198,6 +198,8 @@ export interface EventDetail {
   before?: { sighting: Sighting; lastSeenAt: number; drawerSize?: string };
   /** What there was before the last of it went, for putting it back. */
   used?: Pick<Thing, 'quantity' | 'level' | 'lots' | 'sighting'>;
+  /** How it was while there was none, for taking back the lots that were stowed at once. */
+  out?: Pick<Thing, 'parent' | 'quantity' | 'level' | 'food' | 'lots' | 'sighting'>;
 }
 
 export interface Reference {

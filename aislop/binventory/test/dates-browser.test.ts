@@ -234,6 +234,18 @@ it('opens a closed branch’s lots without including a different place or offeri
   expect(await page.locator('.date-row').count()).toBe(4);
 });
 
+it('links a dated item to the shelf inside its bin, not a rack outside it', async () => {
+  const [inner, top] = await (await app.running.send('POST', '/api/shelves', {
+    name: 'Tea rack', tiers: 2, parent: food.parent,
+  })).json() as [Thing, Thing];
+  const tea = await app.running.add({ type: 'consumable', name: 'Tea', parent: top.id, lots: [
+    { number: 'T5', date: '2027-02', kind: 'best_by', quantity: 1 },
+  ] });
+  await page.goto('/list/dates');
+  const reach = page.locator('.date-place').filter({ has: page.getByText('Lot T5', { exact: true }) }).locator('.reach');
+  expect(await reach.getAttribute('href')).toBe(`/${inner.code}?at=${tea.code}`);
+});
+
 it('marks only the lots in that section on each Lot dates sketch, even for mixed stock', async () => {
   await app.running.add({
     type: 'consumable', name: 'Olives', parent: food.path.at(-2)!.id,

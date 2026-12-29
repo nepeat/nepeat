@@ -1,11 +1,12 @@
 import { render, type ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
-import type { Lot } from '../shared/lots.js';
+import { totalOf, wholeYear, type Lot } from '../shared/lots.js';
 import { tagged } from '../shared/names.js';
 import { isUsedUp, type Level, type Thing } from '../shared/types.js';
-import { api } from './api.js';
+import { api, NoConnection } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { useAction, useRepeatedSave } from './hooks.js';
+import { LotEditor } from './lot-fields.js';
 import { LotForm } from './lot-stock.js';
 import { followTop } from './router.js';
 import { useStowPlace } from './stow-place.js';
@@ -16,28 +17,35 @@ interface Options {
   into?: Thing | undefined;
   /** How many were typed already. */
   amount?: number | undefined;
-  initialLot?: Lot | undefined;
+  level?: Level | undefined;
+  /** Were typed already, with a number or a date. All of them are stowed at once, also if it had no lots before. */
+  lots?: Lot[] | undefined;
+  food?: boolean | undefined;
+  /** What the lots are now, for adding a new one instead. */
+  onLots?: (lots: Lot[]) => void;
   /** Offers to add something new that is called the same. */
   canAdd?: boolean;
 }
 
-interface FormProps extends Omit<Options, 'canAdd'> {
+interface FormProps extends Pick<Options, 'into' | 'amount' | 'level'> {
   thing: Thing;
   cancel: () => void;
   finish: (saved: Thing) => void;
   children: ComponentChildren;
 }
 
-function SupplyForm({ thing, into, amount: first = 1, cancel, finish, children }: FormProps) {
+function SupplyForm({ thing, into, amount: typed, level: typedLevel, cancel, finish, children }: FormProps) {
   const { busy, error, run } = useAction();
   const save = useRepeatedSave(`stow ${thing.id}`);
-  const [amount, setAmount] = useState(Math.max(1, first));
-  const [level, setLevel] = useState<Exclude<Level, 'out'>>('plenty');
+  const first = typed || 1;
+  const firstLevel = typedLevel === 'low' ? 'low' : 'plenty';
+  const [amount, setAmount] = useState(first);
+  const [level, setLevel] = useState<Exclude<Level, 'out'>>(firstLevel);
   const { field, to, isChoosing, isChanged } = useStowPlace(thing, into);
-  const isCounted = thing.quantity !== null;
-  useContent({ isUnsaved: isChanged || amount !== Math.max(1, first) || level !== 'plenty', isSending: busy });
+  const isCounted = thing.quantity !== null || !!typed;
+  useContent({ isUnsaved: isChanged || amount !== first || level !== firstLevel, isSending: busy });
   const submit = () => run(async () =>
-    finish(await save((key) => api.restock(thing.id, { ...(isCounted ? { add: amount } : { level }), ...(to && { to }) }, key))));
+    finish(await save((key) => api.restock(thing.id, { ...(isCounted ? { add: amount, counted: true } : { level }), ...(to && { to }) }, key))));
   return (
     <div class="form">
       <div inert={busy}>
@@ -63,10 +71,64 @@ function SupplyForm({ thing, into, amount: first = 1, cancel, finish, children }
   );
 }
 
+interface LotsProps extends Omit<FormProps, 'amount' | 'level'> {
+  lots: Lot[];
+  food: boolean;
+  onLots: (lots: Lot[]) => void;
+}
+
+function LotsForm({ thing, into, lots, food, onLots, cancel, finish, children }: LotsProps) {
+  const { busy, error, run } = useAction();
+  const save = useRepeatedSave(`lots ${thing.id}`);
+  const [uncertain, setUncertain] = useState(false);
+  const [typed] = useState(lots);
+  const { field, to, isChoosing, isChanged } = useStowPlace(thing, into);
+  const total = totalOf(lots);
+  useContent({ isUnsaved: isChanged || lots !== typed, isSending: busy });
+  const submit = () => run(async () => {
+    const tidy = lots.map((lot) => ({ ...lot, number: lot.number.trim(), date: wholeYear(lot.date) }));
+    try {
+      finish(await save((key) => api.restockLots(thing.id, { food, lots: tidy, ...(to && { to }) }, key)));
+    } catch (failure) {
+      // It may have arrived, so only the same can be sent again.
+      setUncertain(failure instanceof NoConnection);
+      throw failure;
+    }
+  });
+  return (
+    <div class="form">
+      <div inert={busy || uncertain}>{field}</div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (total > 0 && !isChoosing) void submit();
+        }}
+      >
+        <div inert={busy || uncertain}>
+          <LotEditor lots={lots} food={food} warns onChange={onLots} />
+        </div>
+        <Problem text={error} reveal />
+        {children}
+        <div class="sticky buttons">
+          <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+          <button type="submit" class="primary" disabled={total < 1 || busy || isChoosing}>
+            {error ? 'Try again' : `Stow ${total}`}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 type Answer = Thing | 'new' | undefined;
 
-export function StowAgain({ thing, canAdd, onAnswer, ...options }: Options & { thing: Thing; onAnswer: (answer: Answer) => void }) {
+export function StowAgain({ thing, canAdd, lots: typed, food = false, onLots, onAnswer, ...options }: Options & { thing: Thing; onAnswer: (answer: Answer) => void }) {
   const answer = useRef<Answer>(undefined);
+  const [lots, setLots] = useState(typed);
+  const change = (next: Lot[]) => {
+    setLots(next);
+    onLots?.(next);
+  };
   return (
     <Dialog title={`Stow ${tagged(thing)}`} focusNothing onClose={() => onAnswer(answer.current)}>
       {(close, finish, isSending) => {
@@ -76,6 +138,7 @@ export function StowAgain({ thing, canAdd, onAnswer, ...options }: Options & { t
         };
         const form = { ...options, thing, cancel: close, finish: finishWith };
         const other = canAdd && <button type="button" class="link" disabled={isSending} onClick={() => finishWith('new')}>Add a new one instead</button>;
+        if (lots) return <LotsForm {...form} lots={lots} food={food || !!thing.food} onLots={change}>{other}</LotsForm>;
         return thing.lots
           ? <LotForm {...form} action="stow" lots={thing.lots}>{other}</LotForm>
           : <SupplyForm {...form}>{other}</SupplyForm>;

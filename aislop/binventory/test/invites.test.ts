@@ -51,6 +51,14 @@ async function start(code: string, email: string) {
   return { ...browser, callback, finish: () => browser.visit(callback) };
 }
 
+it.each([' ', '%20'])('reads a pasted invite link grouped with "%s" before the end of the message', async (space) => {
+  const { code } = await create();
+  const link = `${SETTINGS.publicUrl}/auth/invite#${code.match(/.../g)!.join(space)}`;
+  const message = `Household inventory ${link} until Sunday`;
+  expect(inviteCodes.codeIn(message, SETTINGS.publicUrl)).toBe(code);
+  expect(await (await attempt(message)).text()).toContain('demo invited you');
+});
+
 it('logs successful account changes by number, without credentials or extra History entries', async () => {
   const log = vi.spyOn(console, 'info').mockImplementation(() => {});
   const unused = await create();

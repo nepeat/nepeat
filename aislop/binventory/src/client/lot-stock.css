@@ -30,11 +30,11 @@
   display: block;
 }
 
-.lot-stock .lot-past {
+:is(.lot-stock, .lot-editor) .lot-past {
   color: var(--bad);
 }
 
-.lot-stock .lot-soon {
+:is(.lot-stock, .lot-editor) .lot-soon {
   color: var(--warn);
 }
 

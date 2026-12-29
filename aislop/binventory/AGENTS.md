@@ -41,7 +41,7 @@ function in the module of its subject. What a request may contain is a zod schem
 | Pick lists, lending, manuals, hints | `pick-*`, `loans`, `manuals`, `hint*` | `picks`, `gather`, `loans`, `manuals`, `hints` | same names | same names |
 | Scanning and photos of labels | `pages/scan`, `scanner`, `decoder`, `label-photos` | `label-*`, `claude`, `scripts` | `label-rules`, `label-values` | `scan-browser`, `label-photos`, `scripts` |
 | Product lookup | `lookup`, `lookup-values` | `lookup-*` | `lookup` | `lookup`, `lookup-browser` |
-| Labels and printers | `pages/labels`, `pages/printer`, `printing/*` | `printing`, `printers`, `print-routes`, `zebra-routes` | `label`, `tspl`, `zpl`, `zebra` | `labels`, `printing`, `print-browser`, `zebra-*` |
+| Labels and printers | `pages/labels`, `pages/printer`, `printing/*` | `printing`, `printers`, `print-routes`, `zebra-routes` | `label`, `picture`, `letters`, `tspl`, `zpl`, `zebra` | `labels`, `label-letters`, `printing`, `print-browser`, `zebra-*` |
 | Desktop from 1104 wide | `wide/*` | | `addresses` | `wide-browser`, `controls-browser` |
 | Folding phone, tabs, dialogs | `wide/panes`, `tabs`, `dialog` | | | `fold-browser`, `dialogs-browser` |
 | Sign-in and users | `pages/account`, `pages/household` | `sign-in`, `users`, `invites`, `sessions` | `invite-code` | `sign-in`, `users`, `invites` |

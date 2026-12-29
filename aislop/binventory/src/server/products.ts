@@ -39,9 +39,14 @@ export async function getProduct(db: Queries, id: number, version?: string): Pro
   const [product] = Number.isSafeInteger(id) ? await selectProducts(db, 'p.id = ?', id) : [];
   if (!product) throw fail(404, 'That type does not exist');
   const scan = await scanOf(db, id);
-  const current = fingerprint([product.name, product.model, product.vendor, product.partNumbers, ...(scan ? [scan.id] : [])]);
+  const names = namesFromType(product);
+  const named = product.things ? await db.all<NonNullable<ProductDetail['named']>[number]>(
+    `SELECT name, COUNT(*) AS things FROM things WHERE ${followsType(names)} GROUP BY name ORDER BY name`,
+    id, ...names,
+  ) : [];
+  const current = fingerprint([product.name, product.model, product.vendor, product.partNumbers, ...(scan ? [scan.id] : []), ...named]);
   if (version !== undefined && current !== version) throw fail(409, 'This type changed. Open it again to see the latest version.');
-  return { ...product, version: current, ...(scan && { scan }) };
+  return { ...product, named, version: current, ...(scan && { scan }) };
 }
 
 const followsType = (names: string[]) =>
@@ -49,18 +54,12 @@ const followsType = (names: string[]) =>
 
 export async function getProductDetail(db: Queries, id: number): Promise<ProductDetail> {
   const product = await getProduct(db, id);
-  const names = namesFromType(product);
-  const named = await db.all<NonNullable<ProductDetail['named']>[number]>(
-    `SELECT name, COUNT(*) AS things FROM things WHERE ${followsType(names)} GROUP BY name ORDER BY name`,
-    id,
-    ...names,
-  );
   const photo = await db.first<FileInfo>(
     `SELECT f.id, f.kind, f.name, f.content_type AS "contentType", f.size FROM files f JOIN things t ON t.id = f.thing_id
      WHERE t.product = ? AND t.removed_at IS NULL AND f.kind = 'photo' ORDER BY f.created_at, f.id LIMIT 1`,
     id,
   );
-  return { ...product, named, ...(photo && { photo }), ...(await canAddScans(db) && { canAddScan: true }) };
+  return { ...product, ...(photo && { photo }), ...(await canAddScans(db) && { canAddScan: true }) };
 }
 
 /** Things whose name only said what the type said go on saying that. A name that someone typed stays. */
@@ -128,13 +127,14 @@ export async function createProduct(actor: Actor, input: Input): Promise<Counted
 export const updateProduct = (db: Database, id: number, input: Input, now: number): Promise<CountedProduct> =>
   db.transaction(async (db) => {
     const before = await getProduct(db, id, input.version);
+    if (input.partNumbers.length > Math.max(30, before.partNumbers.length)) throw fail(400, 'Keep at most 30 part numbers on this type.');
     const vendor = await vendorId(db, input.vendor, now);
     await db.run('UPDATE products SET vendor = ?, name = ?, model = ? WHERE id = ?', vendor, input.name, input.model, id);
     await db.run('DELETE FROM part_numbers WHERE product = ?', id);
     await addPartNumbers(db, id, input.partNumbers);
-    const after = await getProduct(db, id);
-    await renameThings(db, before, after);
-    return after;
+    const [after] = await selectProducts(db, 'p.id = ?', id);
+    await renameThings(db, before, after!);
+    return getProduct(db, id);
   });
 
 export const removeProduct = (db: Database, id: number, version?: string): Promise<{ id: string }[]> =>

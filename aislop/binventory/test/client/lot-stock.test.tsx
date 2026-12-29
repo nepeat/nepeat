@@ -133,4 +133,7 @@ it('distinguishes the quantity changed from the new total in history', () => {
   const count = describeEvent({ ...event, type: 'counted', detail: { lots: [first, next], left: 5 } });
   expect(count).toContain(`2 × ${lotLabel(first)}`);
   expect(count).toContain(`3 × ${lotLabel(next)}`);
+  for (const [type, verb] of [['restocked', 'Added'], ['picked', 'Took']] as const) {
+    expect(describeEvent({ ...event, type, detail: { lots: [first, next], left: 9 } })).toContain(`${verb} 5 in all; 2 × ${lotLabel(first)}; 3 × ${lotLabel(next)}`);
+  }
 });

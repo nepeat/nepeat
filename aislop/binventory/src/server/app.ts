@@ -17,13 +17,14 @@ import {
   attributeRemoval,
   countInput,
   disposal,
-  lotChange,
+  lotInput,
   restoration,
   liquidateInput,
   moveInput,
   moveItemsInput,
   pickInput,
   productInput,
+  productUpdate,
   restockInput,
   shelvesInput,
   stockChanges,
@@ -32,6 +33,7 @@ import {
   splitInput,
   thingPatch,
   undoMoveInput,
+  undoRestockInput,
   undoUseInput,
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
@@ -61,7 +63,7 @@ import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
 import { limitAttachments, takeTurn } from './limit-calls.js';
 import { lookupRoutes } from './lookup-routes.js';
-import { changeLot, dateCounts, discard, restore, undoUse } from './lots.js';
+import { changeLot, dateCounts, discard, restockLots, restore, undoRestock, undoUse } from './lots.js';
 import { manualLink, manualLinks, productManuals, setManual } from './manuals.js';
 import { mcpRoutes } from './mcp.js';
 import type { Metrics } from './metrics.js';
@@ -461,7 +463,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     listResponse(c, await listOfType(db, Number(c.req.param('id')), listLimit(c))),
   );
   app.put('/api/products/:id', async (c) =>
-    c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productInput), Date.now())),
+    c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productUpdate), Date.now())),
   );
   app.delete('/api/products/:id', async (c) => {
     await dropFiles(db, files, await removeProduct(db, Number(c.req.param('id')), c.req.query('version')));
@@ -578,8 +580,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.post('/api/things/:thing/lot', async (c) => {
     const id = await thingParam(c, db);
-    const changedAt = await changeLot(actor(c), id, await readBody(c, lotChange));
-    return c.json(await stockAnswer(id, changedAt));
+    const input = await readBody(c, lotInput);
+    if (input.action !== 'restock') return c.json(await stockAnswer(id, await changeLot(actor(c), id, input)));
+    const stowedAt = await restockLots(actor(c), id, input);
+    const thing = await getThing(db, id);
+    return c.json(thing.lastSeenAt === stowedAt ? { ...thing, stowedAt } : thing);
   });
   app.post('/api/things/:thing/stock', async (c) => {
     const id = await thingParam(c, db);
@@ -595,7 +600,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.post('/api/things/:thing/stock/undo', async (c) => {
     const id = await thingParam(c, db);
-    await undoUse(actor(c), id, await readBody(c, undoUseInput));
+    const input = await readBody(c, z.union([undoUseInput, undoRestockInput]));
+    await ('usedAt' in input ? undoUse(actor(c), id, input) : undoRestock(actor(c), id, input));
     return c.json(await getThing(db, id));
   });
 

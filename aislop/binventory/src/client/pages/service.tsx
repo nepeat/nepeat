@@ -8,6 +8,7 @@ import { ago } from '../format.js';
 import { useAction, useLive, useLoad } from '../hooks.js';
 import { Icon, type IconName } from '../icons.js';
 import { loadPart } from '../parts.js';
+import { RETURNED } from '../returns.js';
 import { useUrl } from '../router.js';
 import { Problem, Section, useTitle } from '../ui.js';
 import { useWide } from '../wide/use-wide.js';
@@ -45,14 +46,21 @@ function ServiceUpdate() {
       if (document.hidden) return;
       void api.serviceBuild().then((build) => setAvailable(build !== (import.meta.env.VITE_BUILD || 'local'))).catch(() => undefined);
     };
+    const refresh = () => {
+      if (document.hidden) return;
+      check();
+      dispatchEvent(new Event(RETURNED));
+    };
     check();
     const timer = setInterval(check, 60_000);
-    addEventListener('online', check);
-    document.addEventListener('visibilitychange', check);
+    addEventListener('online', refresh);
+    addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
     return () => {
       clearInterval(timer);
-      removeEventListener('online', check);
-      document.removeEventListener('visibilitychange', check);
+      removeEventListener('online', refresh);
+      removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
     };
   }, []);
   return <UpdateButton available={available} />;
@@ -193,7 +201,7 @@ function People() {
 function InvalidEntries() {
   const [pages, setPages] = useState(['']);
   const before = pages.at(-1)!;
-  const { data, error } = useLive(() => api.invalidCodes(before), [before]);
+  const { data, error } = useLive(async () => ({ ...await api.invalidCodes(before), before }), [before]);
   return (
     <Section title="Mistyped invite codes">
       <Problem text={error} />
@@ -208,7 +216,7 @@ function InvalidEntries() {
       </ul>}
       {(pages.length > 1 || data?.next) && <div class="buttons">
         {pages.length > 1 && <button type="button" onClick={() => setPages(pages.slice(0, -1))}>Newer</button>}
-        {data?.next && <button type="button" onClick={() => setPages([...pages, data.next!])}>Older</button>}
+        {data?.next && <button type="button" disabled={before !== data.before} onClick={() => setPages([...pages, data.next!])}>Older</button>}
       </div>}
     </Section>
   );

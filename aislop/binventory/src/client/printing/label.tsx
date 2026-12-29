@@ -1,14 +1,15 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { isEastern } from '../../shared/letters.js';
 import { BIG_LENGTH, printerCode, sizeName, SMALL_LENGTH, type PrinterTarget } from '../../shared/printers.js';
 import { LABEL_LENGTHS, savedLabelLength, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { zebraWidth } from '../../shared/zpl.js';
-import { api } from '../api.js';
+import { api, Refused } from '../api.js';
 import { forAccount } from '../account-storage.js';
 import { useSaved } from '../hooks.js';
 import { Choice, Problem } from '../ui.js';
-import { drawLabel, drawZebra, labelOf, loadFonts, readPicture, readZebra, tapeSize, type LabelContent, type LabelDesign as Design, type LabelSource } from './picture.js';
+import { drawLabel, drawZebra, labelOf, loadFonts, readPicture, readZebra, tapeSize, textOf, type LabelContent, type LabelDesign as Design, type LabelSource } from './picture.js';
 
 const SENT = forAccount('sent-labels');
 let fallback: number[] | undefined;
@@ -86,35 +87,46 @@ interface PictureProps {
   pole?: boolean;
 }
 
-async function prepareLabel({ printer, label, length, publicUrl, pole }: PictureProps) {
-  if (printer.kind === 'zebra') {
-    if (pole || label.consumable) throw new Error('This label needs a tape printer.');
-    await loadFonts();
-    const bars = await (await import('./bars.js')).barsOf(label.code);
-    return (canvas: HTMLCanvasElement) => drawZebra(canvas, label, publicUrl, printer.dpi, bars);
-  }
-  if (length === SMALL_LENGTH) {
-    const { png } = await api.smallLabel(label);
-    const image = new Image();
-    image.src = `data:image/png;base64,${png}`;
-    await image.decode();
-    return (canvas: HTMLCanvasElement) => {
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
-      canvas.getContext('2d')!.drawImage(image, 0, 0);
-    };
-  }
+const isSmall = ({ printer, length }: Pick<PictureProps, 'printer' | 'length'>) => printer.kind !== 'zebra' && length === SMALL_LENGTH;
+
+/** Only the server has the font for Japanese and Chinese, which has several megabytes. */
+async function drawnByServer({ printer, label, length, pole }: PictureProps) {
+  const { png } = await api.labelPicture(label, printer.kind === 'zebra' ? { dpi: printer.dpi } : { length, pole });
+  if (png === null) return;
+  const image = new Image();
+  image.src = `data:image/png;base64,${png}`;
+  await image.decode();
+  return (canvas: HTMLCanvasElement) => {
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+  };
+}
+
+async function prepareLabel(options: PictureProps): Promise<{ draw: (canvas: HTMLCanvasElement) => void; isServed: boolean }> {
+  const { printer, label, length, publicUrl, pole } = options;
+  const zebra = printer.kind === 'zebra';
+  if (zebra && (pole || label.consumable)) throw new Error('This label needs a tape printer.');
+  const served = isSmall(options) || isEastern(textOf(label)) ? await drawnByServer(options) : undefined;
+  if (served) return { draw: served, isServed: true };
   await loadFonts();
   const bars = label.consumable ? undefined : await (await import('./bars.js')).barsOf(label.code);
-  return (canvas: HTMLCanvasElement) => drawLabel(canvas, label, publicUrl, length, bars, pole);
+  return {
+    draw: (canvas) => zebra ? drawZebra(canvas, label, publicUrl, printer.dpi, bars) : drawLabel(canvas, label, publicUrl, length, bars, pole),
+    isServed: false,
+  };
 }
+
+const pictureIn = (canvas: HTMLCanvasElement, { printer, length }: PictureProps) => printer.kind === 'zebra'
+  ? { length: 25 as const, picture: readZebra(canvas) }
+  : { length, picture: readPicture(canvas) };
 
 function pictureKey({ printer, label, publicUrl, length, pole = false }: PictureProps) {
   const { code, name, assetTag, consumable, slotMap, printerCode } = label;
   return JSON.stringify([printer.kind, printer.dpi, length, pole, publicUrl, code, name, assetTag, consumable?.code, consumable?.name, slotMap, printerCode]);
 }
 
-const previews = new Map<string, { ready: Promise<string | undefined>; show: (whole: HTMLCanvasElement) => void }>();
+const previews = new Map<string, { ready: Promise<ReturnType<typeof pictureIn> | undefined>; show: (whole: HTMLCanvasElement) => void }>();
 
 /** The label as the printer gets it. */
 export function LabelPicture({ printer, label, publicUrl, length, scale = 1, pole = false }: PictureProps) {
@@ -134,13 +146,13 @@ export function LabelPicture({ printer, label, publicUrl, length, scale = 1, pol
       shown.getContext('2d')!.drawImage(whole, 0, 0, shown.width, shown.height);
       setError(undefined);
     };
-    const ready = prepareLabel(options).then((draw) => {
+    const ready = prepareLabel(options).then(({ draw, isServed }) => {
       const whole = document.createElement('canvas');
       draw(whole);
       show(whole);
-      return !zebra && length === SMALL_LENGTH ? readPicture(whole) : undefined;
-    }).catch(() => {
-      if (isCurrent) setError('Could not draw the label. Reload and try again.');
+      return isServed ? pictureIn(whole, options) : undefined;
+    }).catch((failure) => {
+      if (isCurrent) setError(failure instanceof Refused ? `${failure.message}.` : 'Could not draw the label. Reload and try again.');
       return undefined;
     });
     const preview = { ready, show };
@@ -181,13 +193,11 @@ interface SendOptions {
 export async function pictureFor(options: PictureProps) {
   const preview = previews.get(pictureKey(options));
   const picture = await preview?.ready;
-  if (picture) return { length: SMALL_LENGTH, picture } as const;
+  if (picture) return picture;
   const canvas = document.createElement('canvas');
-  const draw = await prepareLabel(options);
-  draw(canvas);
+  (await prepareLabel(options)).draw(canvas);
   preview?.show(canvas);
-  if (options.printer.kind === 'zebra') return { length: 25 as const, picture: readZebra(canvas) };
-  return { length: options.length, picture: readPicture(canvas) };
+  return pictureIn(canvas, options);
 }
 
 async function send(thing: string, label: LabelContent, { printer, publicUrl, length, request, design }: SendOptions) {

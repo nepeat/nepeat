@@ -272,6 +272,89 @@ describe('in the app', () => {
     }
   });
 
+  const LOTS: Lot[] = [{ ...LOT, number: 'T-2', date: '2031-02-01' }, { ...LOT, quantity: 5 }, { ...LOT, number: '', date: '', quantity: 2 }];
+  const restock = (id: string, more: object = {}, key?: string) => post(`/api/things/${id}/lot`, { action: 'restock', food: true, lots: LOTS, to: other.id, ...more }, key);
+  const undoRestock = (id: string, stowedAt: number, key?: string) => post(`/api/things/${id}/stock/undo`, { stowedAt }, key);
+
+  it.each<[string, () => Promise<Thing>]>([
+    ['with lots', () => app.add({ type: 'consumable', food: true, name: 'Treats', parent: bin.id, lots: [{ ...LOT, quantity: 0 }] })],
+    ['with only a quantity', () => supply({ quantity: 0 })],
+    ['that was plenty, low or out', () => supply({ quantity: null, level: 'out' })],
+  ])('takes several lots at once into something %s, and one Undo takes them all back', async (_, add) => {
+    const before = await add();
+    const key = randomUUID();
+    const stowed = await ok<Thing & { stowedAt: number }>(restock(before.id, {}, key));
+    expect(stowed).toMatchObject({ quantity: 10, level: null, food: true, lots: LOTS, stowedAt: stowed.lastSeenAt });
+    await expectBack(before.id, other, { quantity: 10, lots: LOTS });
+    expect(await ok(restock(before.id, {}, key))).toEqual(stowed);
+    const { history } = await app.detail(before.id);
+    expect(history[0]).toMatchObject({ type: 'restocked', from: { id: bin.id }, to: { id: other.id }, detail: { lots: LOTS, add: 10, left: 10 } });
+    expect(history[0]!.detail).not.toHaveProperty('out');
+    expect(history).toHaveLength(2);
+
+    const undoKey = randomUUID();
+    await ok(undoRestock(before.id, stowed.stowedAt, undoKey));
+    await ok(undoRestock(before.id, stowed.stowedAt, undoKey));
+    const { lastSeenAt: _seen, ...rest } = before;
+    expect(await app.thing(before.id)).toMatchObject(rest);
+    expect((await app.thing(before.id)).lots).toEqual(before.lots);
+    await expectUsedUp(before.id);
+    expect((await app.detail(before.id)).history).toHaveLength(3);
+    expect((await undoRestock(before.id, stowed.stowedAt)).status).toBe(409);
+  });
+
+  it('adds lots that are the same together', async () => {
+    const { id } = await supply({ quantity: 0 });
+    await ok(restock(id, { lots: [LOT, { ...LOT, quantity: 4 }] }));
+    await expectBack(id, other, { quantity: 7, lots: [{ ...LOT, quantity: 7 }] });
+  });
+
+  it('stows all of the lots or none', async () => {
+    const thing = await app.add({ type: 'consumable', food: true, name: 'Treats', parent: bin.id, lots: [] });
+    const refused = async (more: object, status: number) => {
+      expect((await restock(thing.id, more)).status).toBe(status);
+      expect(await app.thing(thing.id)).toEqual(thing);
+    };
+    await refused({ lots: [LOT, { ...LOT, date: '2031-13' }] }, 400);
+    await refused({ lots: [{ ...LOT, quantity: 0 }] }, 400);
+    await refused({ lots: [LOT, { ...LOT, number: 'T-2', quantity: 999_999 }] }, 409);
+    await refused({ to: thing.id }, 409);
+    await app.act(thing.id, 'lot', { action: 'stow', lot: { ...LOT, quantity: 0 }, amount: 1 });
+    expect((await restock(thing.id)).status).toBe(409);
+    expect((await restock(thing.id, { to: undefined })).status).toBe(409);
+    expect((await app.thing(thing.id)).quantity).toBe(1);
+  });
+
+  it('does not take lots back once something else has happened to them', async () => {
+    const { id } = await supply({ quantity: 0 });
+    const stow = async (key?: string) => ok<Thing & { stowedAt?: number }>(restock(id, {}, key));
+    const key = randomUUID();
+    const { stowedAt } = await stow(key);
+    await edit(id, { food: false, lots: null, quantity: 10 });
+    expect((await undoRestock(id, stowedAt!)).status).toBe(409);
+    await app.act(id, 'pick', { take: 10 });
+    const next = await stow();
+    await app.act(id, 'lot', { action: 'take', lot: LOTS[0], amount: 1 });
+    expect((await undoRestock(id, next.stowedAt!)).status).toBe(409);
+    expect(await stow(key)).not.toHaveProperty('stowedAt');
+    expect((await app.thing(id)).quantity).toBe(9);
+  });
+
+  it('takes lots back out when the last place is gone', async () => {
+    const { id } = await supply({ quantity: 0 });
+    const { lastSeenAt } = await ok<Thing>(restock(id));
+    expect((await app.request(`/api/things/${bin.id}`, { method: 'DELETE' })).status).toBe(204);
+    await ok(undoRestock(id, lastSeenAt));
+    await expectUsedUp(id, null);
+  });
+
+  it('gets a quantity instead of plenty, low or out only when that is asked for', async () => {
+    const { id } = await supply({ quantity: null, level: 'out' });
+    expect((await app.send('POST', `/api/things/${id}/restock`, { add: 6 })).status).toBe(409);
+    await app.act(id, 'restock', { add: 6, counted: true, to: other.id });
+    await expectBack(id, other, { quantity: 6, level: null });
+  });
+
   it('comes back by an edit too, and goes nowhere that cannot hold it', async () => {
     const thing = await supply({ quantity: 0 });
     await expectUsedUp(thing.id);

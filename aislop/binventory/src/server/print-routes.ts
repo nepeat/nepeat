@@ -6,7 +6,7 @@ import { WebSocket } from 'ws';
 import { z } from 'zod';
 import { nameInput, splitInput } from '../shared/inputs.js';
 import { MAX_NAME } from '../shared/names.js';
-import { printerAddress, SMALL_LENGTH, STICKER_CODE } from '../shared/printers.js';
+import { LABEL_LENGTHS, printerAddress, SMALL_LENGTH, STICKER_CODE } from '../shared/printers.js';
 import {
   answerInput,
   fromComputer,
@@ -17,7 +17,7 @@ import {
 } from '../shared/printing.js';
 import { listLimit, readBody, type Actor, type AppEnv } from './context.js';
 import { inHousehold, requireHousehold } from './households.js';
-import { drawingFont, labelPicture } from './label-canvas.js';
+import { drawingFont, drawPicture } from './label-canvas.js';
 import {
   answerJobs,
   goodbye,
@@ -40,13 +40,20 @@ const LOOK_EVERY = 1000;
 const REPLACED = 4002;
 
 const printerCode = z.string().refine((text) => STICKER_CODE.test(text) || printerAddress(text) === text);
-const smallInput = z.strictObject({
-  code: z.union([z.string().regex(/^(bin|loc|itm)-[a-z0-9]{6,7}$/i), printerCode]),
+const thingCode = z.string().regex(/^(bin|loc|itm)-[a-z0-9]{6,7}$/i);
+/** Pages from before 2026-12-29 ask only for a Small label and leave out what else can be on one. */
+const pictureInput = z.strictObject({
+  code: z.union([thingCode, printerCode]),
   printerCode: printerCode.optional(),
   name: z.string().max(2 * MAX_NAME + 1),
+  assetTag: z.string().max(MAX_NAME).default(''),
+  consumable: z.strictObject({ code: thingCode, name: nameInput }).optional(),
   slotMap: z.strictObject({
     split: splitInput.shape.split.unwrap(), position: nameInput, bin: nameInput, name: nameInput,
   }).optional(),
+  length: z.literal(LABEL_LENGTHS).default(SMALL_LENGTH),
+  pole: z.boolean().default(false),
+  dpi: z.literal([203, 300]).optional(),
 });
 
 export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
@@ -152,8 +159,12 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
   app.get('/', async (c) => c.json(await readPrinting(db, c.get('session').userId, listLimit(c))));
   app.get('/pairs', async (c) => c.json(await labelPairs(db)));
   app.post('/fold', async (c) => {
-    const label = await readBody(c, smallInput);
-    const canvas = await labelPicture(await drawingFont(files), { ...label, assetTag: '' }, publicUrl, SMALL_LENGTH);
+    const { length, pole, dpi, consumable, ...label } = await readBody(c, pictureInput);
+    const { canvas, isIncomplete } = await drawPicture(
+      await drawingFont(files), { ...label, consumable: consumable && { ...consumable, id: consumable.code } }, publicUrl, { length, pole, dpi },
+    );
+    // A browser has more fonts, for what is not Japanese or Chinese. The Small label is only drawn here.
+    if (isIncomplete && (dpi || length !== SMALL_LENGTH)) return c.json({ png: null });
     return c.json({ png: canvas.toBuffer('image/png').toString('base64') });
   });
   app.get('/socket', upgradeWebSocket((c) => serveComputer(requireHousehold(), (c.get('session') as AppEnv['Variables']['session']).id)));

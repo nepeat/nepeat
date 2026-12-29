@@ -114,6 +114,25 @@ it('adds a date on request, checks a unit, brings evidence together and clears a
   await noChecks();
 });
 
+it('keeps a problem note through a second tap and a result saved elsewhere', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Listening room' });
+  const order = await bought(app.running, '2099-01-01');
+  await order.receive(bin.id, 'Willow-A');
+  await page.goto(`/orders/${order.order.id}`);
+  await button('Problem').click();
+  const field = page.getByLabel('What went wrong?');
+  await field.fill('Left input is silent');
+  await button('Problem').click();
+  expect(await field.inputValue()).toBe('Left input is silent');
+  expect((await order.mark('passed')).ok).toBe(true);
+  await page.evaluate("window.dispatchEvent(new Event('binventory:returned'))");
+  await selected('Passed').waitFor();
+  expect(await field.inputValue()).toBe('Left input is silent');
+  await button('Save problem').click();
+  await page.getByText(/This check changed/).waitFor();
+  expect((await order.read()).checks![0]!.result).toBe('passed');
+});
+
 it('shows a result that was saved although its answer got lost, and a retry does not contradict it', async () => {
   const bin = await app.running.add({ type: 'bin', name: 'Listening room' });
   const order = await bought(app.running, '2099-01-01');

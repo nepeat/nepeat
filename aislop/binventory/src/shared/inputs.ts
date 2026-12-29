@@ -4,6 +4,7 @@ import { ATTRIBUTE_TYPES } from './attributes.js';
 import { isWholeId, readAddressed } from './codes.js';
 import { MAX_COLUMNS, MAX_ROWS } from './drawers.js';
 import { MAX_KIND } from './kinds.js';
+import { totalOf } from './lots.js';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
 import { MAX_NAME } from './names.js';
 import { BIN_COLORS, GONE_STATES, LEVELS, LOOKS, STATES, THING_TYPES } from './types.js';
@@ -43,6 +44,14 @@ export const lotChange = z.strictObject({
   amount: quantity,
   to: id.optional(),
 }).refine(({ action, amount }) => action === 'count' || amount > 0, 'Enter at least one.');
+/** All of the lots are added, or none. Only for something that is used up, also when it did not have lots before. */
+const lotRestock = z.strictObject({
+  action: z.literal('restock'),
+  food: z.boolean(),
+  lots: z.array(lot).max(200).refine((lots) => totalOf(lots) > 0, 'Enter at least one.'),
+  to: id.optional(),
+});
+export const lotInput = z.discriminatedUnion('action', [lotChange, lotRestock]);
 export const disposal = z.strictObject({
   day: date,
   entries: z.array(z.strictObject({ id, path: z.array(id), lot, amount: quantity.min(1) })).min(1).max(2000),
@@ -77,6 +86,9 @@ export const productInput = z.object({
   partNumbers,
   /** Adds another one when there is one with this vendor, name and model already. The forms show that one first. */
   another: z.boolean().default(false),
+});
+export const productUpdate = productInput.extend({
+  partNumbers: z.array(retail.pipe(line)).transform((values) => values.filter(Boolean)).default([]),
 });
 /** With an id, the part numbers are added to that product and the rest is ignored. */
 const productChoice = z.union([
@@ -188,13 +200,18 @@ export const pickInput = z.union([
   z.object({ level: z.enum(LEVELS) }),
   z.object({ inUse: z.literal(true) }),
 ]);
-/** `to` is only for something that was used up. Without it, that goes back into its last place. */
+/**
+ * `to` is only for something that was used up. Without it, that goes back into its last place. With `counted` it gets a
+ * quantity, also when it was only plenty, low or out before.
+ */
 export const restockInput = z.union([
-  z.object({ add: quantity.min(1), to: id.optional() }),
+  z.object({ add: quantity.min(1), to: id.optional(), counted: z.literal(true).optional() }),
   z.object({ level: z.enum(LEVELS), to: id.optional() }),
 ]);
 /** Names what used it up by its time, which is when the thing was last seen according to the answer to that. */
 export const undoUseInput = z.object({ usedAt: z.number().int().positive() });
+/** Names the lots that brought it back in the same way. */
+export const undoRestockInput = z.object({ stowedAt: z.number().int().positive() });
 export const stockChanges = z.array(z.object({
   by: z.number().int().refine((by) => quantity.min(1).safeParse(Math.abs(by)).success),
   key: z.uuid(),

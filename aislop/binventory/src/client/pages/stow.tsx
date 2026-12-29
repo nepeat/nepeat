@@ -68,6 +68,7 @@ function StowStartPage({ onPick }: { onPick: (place: Thing, waiting: WaitingScan
           into={null}
           offer="asset"
           onAdded={(things) => setAdded((before) => [...things, ...before])}
+          onUndone={({ id }) => setAdded((before) => before.filter((thing) => thing.id !== id))}
           onClose={() => setAdding(false)}
         />
       )}
@@ -242,7 +243,7 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
           </ul>
         </>
       )}
-      {isAdding && <AddDialog into={place} offer={type} onAdded={(things) => finish(...things)} onClose={() => setAdding(false)} />}
+      {isAdding && <AddDialog into={place} offer={type} onAdded={(things) => finish(...things)} onUndone={({ id }) => setStowed((list) => list.filter((thing) => thing.id !== id))} onClose={() => setAdding(false)} />}
     </main>
   );
 }

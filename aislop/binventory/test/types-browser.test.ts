@@ -46,6 +46,29 @@ const names = () => page.locator('.rows-types .row-title').allInnerTexts().then(
 const vendors = () => page.locator('.vendors a');
 const address = () => page.url().slice(app.address.length);
 
+it('keeps a pending save from accepting more edits or taking over another page', async () => {
+  await open(`/types/${known.id}/edit`, 382);
+  const hold = Promise.withResolvers<void>();
+  const saved = Promise.withResolvers<void>();
+  await page.route(`**/api/products/${known.id}`, async (route) => {
+    await hold.promise;
+    await route.continue();
+    saved.resolve();
+  });
+  await field('Model').fill('EX-1');
+  try {
+    await button('Save').click();
+    expect(await field('Model').evaluate((input) => !!input.closest('[inert]'))).toBe(true);
+    await page.getByRole('link', { name: 'Places', exact: true }).first().click();
+    await page.waitForURL('**/places');
+  } finally {
+    hold.resolve();
+  }
+  await saved.promise;
+  await expect.poll(async () => (await types()).find(({ id }) => id === known.id)?.model).toBe('EX-1');
+  expect(address()).toBe('/places');
+});
+
 it('narrows Types by vendor, partial model and part number without opening an edit', async () => {
   await open('/types', 382);
   const filter = page.getByLabel('Filter types');
