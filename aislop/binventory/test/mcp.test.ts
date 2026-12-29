@@ -473,6 +473,18 @@ it('adds, finds, corrects, splits, moves and undoes without exposing a factory l
   expect((await app.thing(code)).state).toBe('stored');
 });
 
+it('reads and changes the household label default without printing', async () => {
+  const client = await connect(await issue());
+  const setting = async () => (await call(client, 'labels', {})).data['defaultItemLabel'];
+  const change = { setDefault: 'id' };
+  const { data } = await call(client, 'labels', change);
+  expect(await setting()).toBe('serial');
+  await call(client, 'labels', { ...change, length: 'small', labels: [{ code: 'itm-example' }] }, true);
+  await call(client, 'labels', { ...change, ...save(), digest: data['digest'] });
+  expect(await setting()).toBe('id');
+  expect(await app.get('/api/print')).toMatchObject({ defaultItemLabel: 'id', jobs: [] });
+});
+
 it('draws, scans and attaches an uploaded image, enters an order with a receipt and queues only the approved label once', async () => {
   const bin = await app.add({ type: 'bin', name: 'Drawer' });
   const client = await connect(await issue());

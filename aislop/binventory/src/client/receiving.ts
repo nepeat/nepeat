@@ -309,10 +309,10 @@ async function perform(job: Job, order: Order): Promise<Edit> {
         flow.note = 'Receipt undone.';
       };
     case 'print': {
-      const [{ thing }, { publicUrl }, { printers }] = await Promise.all([api.detail(job.thing.id), api.session(), api.printing()]);
+      const [{ thing }, { publicUrl }, { printers, defaultItemLabel }] = await Promise.all([api.detail(job.thing.id), api.session(), api.printing()]);
       const printer = printers.find(({ id }) => id === job.printerId);
       if (!printer) throw new Error('Printer not found. Choose another under Labels, then try again.');
-      await sendLabel(thing, { printer, publicUrl, length: job.length, request: job.key });
+      await sendLabel(thing, { printer, publicUrl, length: job.length, request: job.key, itemLabel: defaultItemLabel });
       return (flow) => { flow.note = `Label sent for ${tagged(job.thing)} to ${printer.name}.`; };
     }
     case 'save': {

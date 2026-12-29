@@ -23,7 +23,7 @@ export async function reroute(job: PrintJob, printer: PrinterTarget, overview: P
   }
   const sticker = overview.printers.find(({ id }) => id === stickerId);
   if (stickerId && !sticker) throw new Error('The printer this sticker was for is gone.');
-  const label = sticker ? stickerOf(sticker) : labelOf((await api.detail(job.thing.id)).thing);
+  const label = sticker ? stickerOf(sticker) : { ...labelOf((await api.detail(job.thing.id)).thing), labelSerial: job.labelSerial };
   const { publicUrl } = await api.session();
   const picture = await pictureFor({ printer, label, publicUrl, length: SMALL_LENGTH });
   return api.answerJobs({ ...decision, ...picture });

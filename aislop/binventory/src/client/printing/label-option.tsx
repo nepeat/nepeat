@@ -21,7 +21,7 @@ import type { LabelContent } from './picture.js';
 const NEVER: Record<ThingType, boolean> = { location: false, bin: false, asset: false, consumable: false };
 const DRAW_AFTER = 150;
 
-type Unsaved = Omit<LabelContent, 'code'> & Pick<Thing, 'type' | 'tier' | 'drawer' | 'grid'>;
+type Unsaved = Omit<LabelContent, 'code'> & Pick<Thing, 'type' | 'tier' | 'drawer' | 'grid'> & Partial<Pick<Thing, 'serialNumber'>>;
 
 export interface NewShelves {
   names: readonly string[];
@@ -99,7 +99,7 @@ export function useLabelOption(thing: Unsaved, several: NewShelves | NewToolbox 
           {(!error || data) && <PrinterPicker {...picker} />}
           {error && <><Problem text={error} /><button type="button" onClick={reload}>Try again</button></>}
           {printer && (
-            <LabelDesign printer={printer} thing={{ ...example, ...text }} design={design} publicUrl={session?.publicUrl} length={length} onLength={setLength} bigOnly={bigOnly}>
+            <LabelDesign printer={printer} thing={{ ...example, ...text }} design={design} publicUrl={session?.publicUrl} length={length} onLength={setLength} bigOnly={bigOnly} itemLabel={data?.defaultItemLabel}>
               {several ? bulk?.(undefined, parts) : share(example.id)}
             </LabelDesign>
           )}
@@ -124,7 +124,7 @@ export function useLabelOption(thing: Unsaved, several: NewShelves | NewToolbox 
       const request = requests[thing.id] ??= crypto.randomUUID();
       return [{ thing, request, design: designFor(part?.id ?? example.id, thing) }];
     });
-    if (labels.length && printer) void sendNewLabel(batchOf(labels, printer, length));
+    if (labels.length && printer) void sendNewLabel(batchOf(labels, printer, length, {}, data?.defaultItemLabel));
   };
   return { panel, print: printing ? print : undefined, unavailable: printing && (!printer || designs.invalid) };
 }

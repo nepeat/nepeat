@@ -35,7 +35,7 @@ import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '
 import { PAGES_HEADER, type Page } from '../shared/pages.js';
 import type { ReturnCheckInput, ReturnOrder } from '../shared/return-checks.js';
 import type { LabelContent } from '../shared/picture.js';
-import type { AnswerInput, LabelLength, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
+import type { AnswerInput, ItemLabel, LabelLength, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { PrinterInput, PrinterTarget } from '../shared/printers.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
 import { MAX_CODES, type ConfirmedLabel, type LabelMode, type LabelReading, type PhotoService } from '../shared/label-values.js';
@@ -319,6 +319,7 @@ export const api = {
     return call<OrderDraft>('POST', '/api/receipt-reading', form);
   },
   printing: (pages?: number) => pages ? paged<PrintOverview>('/api/print', pages) : get<PrintOverview>('/api/print'),
+  setItemLabel: (value: ItemLabel) => send<void>('PUT', '/api/print/item-label', { value }, crypto.randomUUID()),
   savePrinter: (input: PrinterInput) => send<PrinterTarget>('POST', '/api/print/printers', input),
   makeDaemon: (name: string, id?: number) => send<{ id: number; key: string }>('POST', '/api/print/daemons', { name, id }),
   checkPairing: (code: string) => send<{ fingerprint: string; expiresAt: number }>('POST', '/api/print/daemons/pairing', { code }),
@@ -327,9 +328,9 @@ export const api = {
   revokeDaemon: (id: number) => remove(`/api/print/daemons/${id}`),
   labelPairs: () => get<LabelPair[]>('/api/print/pairs'),
   /** Null if the label is better drawn here, with the fonts of this device. */
-  labelPicture: ({ code, name, assetTag, consumable, slotMap, printerCode }: LabelContent, size: { length?: LabelLength; pole?: boolean; dpi?: number }) =>
+  labelPicture: ({ code, name, assetTag, consumable, slotMap, printerCode, labelSerial }: LabelContent, size: { length?: LabelLength; pole?: boolean; dpi?: number }) =>
     send<{ png: string | null }>('POST', '/api/print/fold', {
-      code, name, assetTag, slotMap, printerCode, ...size, consumable: consumable && { code: consumable.code, name: consumable.name },
+      code, name, assetTag, slotMap, printerCode, labelSerial, ...size, consumable: consumable && { code: consumable.code, name: consumable.name },
     }),
   sendLabel: (input: SendLabelInput) => send<{ id: number }>('POST', '/api/print/jobs', input),
   answerJobs: (input: AnswerInput) => send<PrintOverview>('POST', '/api/print/answers', input),

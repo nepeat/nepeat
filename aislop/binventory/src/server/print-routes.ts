@@ -10,12 +10,14 @@ import { LABEL_LENGTHS, printerAddress, SMALL_LENGTH, STICKER_CODE } from '../sh
 import {
   answerInput,
   fromComputer,
+  itemLabel,
+  labelSerial,
   sendLabelInput,
   SIGNED_OUT,
   type FromComputer,
   type ToComputer,
 } from '../shared/printing.js';
-import { listLimit, readBody, type Actor, type AppEnv } from './context.js';
+import { actorFor, changeOnce, listLimit, readBody, type Actor, type AppEnv } from './context.js';
 import { inHousehold, requireHousehold } from './households.js';
 import { drawingFont, drawPicture } from './label-canvas.js';
 import {
@@ -26,6 +28,7 @@ import {
   reportStatus,
   saveResult,
   sendLabel,
+  setItemLabel,
   takeJob,
   welcome,
   type Connection,
@@ -45,6 +48,7 @@ const thingCode = z.string().regex(/^(bin|loc|itm)-[a-z0-9]{6,7}$/i);
 const pictureInput = z.strictObject({
   code: z.union([thingCode, printerCode]),
   printerCode: printerCode.optional(),
+  labelSerial,
   name: z.string().max(2 * MAX_NAME + 1),
   assetTag: z.string().max(MAX_NAME).default(''),
   consumable: z.strictObject({ code: thingCode, name: nameInput }).optional(),
@@ -158,6 +162,11 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
   const app = new Hono<AppEnv>();
   app.get('/', async (c) => c.json(await readPrinting(db, c.get('session').userId, listLimit(c))));
   app.get('/pairs', async (c) => c.json(await labelPairs(db)));
+  app.put('/item-label', async (c) => {
+    const { value } = await readBody(c, z.strictObject({ value: itemLabel }));
+    await changeOnce(actorFor(c, db), ['item-label', value], ({ db }) => setItemLabel(db, value));
+    return c.body(null, 204);
+  });
   app.post('/fold', async (c) => {
     const { length, pole, dpi, consumable, ...label } = await readBody(c, pictureInput);
     const { canvas, isIncomplete } = await drawPicture(

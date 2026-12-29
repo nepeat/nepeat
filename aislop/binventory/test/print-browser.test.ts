@@ -115,6 +115,35 @@ async function readLabel(label: Buffer) {
 }
 
 describe.concurrent('a label sent from a phone', () => {
+  it('uses the household setting in the item dialog and queue, with independent overrides', async ({ onTestFinished }) => {
+    const { running, openContext } = await setUp(onTestFinished);
+    const serialNumber = 'Test1234567890aBcD';
+    const item = await running.add({ name: 'Pocket SSD', serialNumber });
+    const page = await (await openContext(CLOSED)).newPage();
+    const radio = (name: string) => page.getByRole('radio', { name, exact: true });
+    await page.goto('/printer');
+    const saved = page.waitForResponse((response) => response.url().includes('/api/print/item-label'));
+    await radio('ID').check();
+    expect((await saved).status()).toBe(204);
+    await page.goto(`/${item.code}`);
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    await radio('ID').waitFor();
+    expect(await radio('ID').isChecked()).toBe(true);
+    const before = await drawnLabel(page);
+    await radio('Serial number').check();
+    await expect.poll(() => drawnLabel(page)).not.toBe(before);
+    await page.getByRole('button', { name: 'Send, to print later' }).click();
+    await expect.poll(() => readJobs(running)).toMatchObject([{ labelSerial: serialNumber }]);
+    await page.goto(`/labels?codes=${item.code}`);
+    await page.getByRole('radio', { name: /^Small/ }).check();
+    expect(await radio('ID').isChecked()).toBe(true);
+    const id = await drawnLabel(page);
+    await radio('Serial number').check();
+    await expect.poll(() => drawnLabel(page)).not.toBe(id);
+    await page.getByRole('button', { name: /^Send 1 label/ }).click();
+    await expect.poll(() => readJobs(running)).toMatchObject([{ labelSerial: serialNumber }, { labelSerial: serialNumber }]);
+  });
+
   it('draws the slot to scale on a Big label with or without stock', async ({ onTestFinished }) => {
     const { running, openContext, printed, openLaptop, pod } = await setUp(onTestFinished);
     const page = await (await openContext(CLOSED)).newPage();

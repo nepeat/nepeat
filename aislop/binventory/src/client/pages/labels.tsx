@@ -114,6 +114,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
 
       <div class="labels-choice" inert={busy}>
         {printer?.media === 'tape' && <SizeChoice length={length} onLength={setLength} bigOnly={sender.bigOnly} />}
+        {printer && sender.choice}
         <Problem text={sender.pairError} />
         {nests.length > 0 && (
           <LabelChoice
@@ -154,7 +155,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
           ) : things.length > 0 && !printer ? (
             <p class="empty">Choose a printer to preview the labels.</p>
           ) : things.length > 0 && publicUrl && printer ? (
-            <Queue printer={printer} things={things} publicUrl={publicUrl} length={length} designFor={sender.designFor} disabled={busy} removal={removal} />
+            <Queue printer={printer} things={things} publicUrl={publicUrl} length={length} itemLabel={sender.itemLabel} designFor={sender.designFor} disabled={busy} removal={removal} />
           ) : (
             <p class="empty">{listed.length > 0 ? 'Nothing is chosen.' : 'Choose what to label.'}</p>
           )}
