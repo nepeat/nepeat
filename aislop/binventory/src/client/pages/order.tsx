@@ -12,6 +12,7 @@ import { describeSerial, formatDate } from '../format.js';
 import { useAction, useLive, useLoad } from '../hooks.js';
 import { prepareReceipt } from '../receipt-reader.js';
 import { CheckedArrivals, Deadline } from '../return-checks.js';
+import { PhotoButton } from '../photo-button.js';
 import { FileList } from '../pictures.js';
 import { navigate } from '../router.js';
 import { Arrived, Facts, Name, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
@@ -202,26 +203,14 @@ function Files({ order, busy, act }: { order: Order; busy: boolean; act: Act }) 
         }}
       />
       <div class="buttons">
-        <label class="button">
+        <PhotoButton multiple pdf disabled={busy} onFiles={(chosen) => act(async () => {
+          for (const file of chosen) {
+            const receipt = await prepareReceipt(file);
+            await api.attachToOrder(order.id, receipt.name, receipt.file);
+          }
+        })}>
           Add a file
-          <input
-            type="file"
-            accept="image/*,application/pdf"
-            multiple
-            disabled={busy}
-            onChange={async (event) => {
-              const input = event.currentTarget;
-              const chosen = [...(input.files ?? [])];
-              await act(async () => {
-                for (const file of chosen) {
-                  const receipt = await prepareReceipt(file);
-                  await api.attachToOrder(order.id, receipt.name, receipt.file);
-                }
-              });
-              input.value = '';
-            }}
-          />
-        </label>
+        </PhotoButton>
       </div>
     </Section>
   );

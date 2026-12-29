@@ -4,6 +4,7 @@ import type { Product } from '../shared/types.js';
 import { api } from './api.js';
 import { useAction, useLoad } from './hooks.js';
 import { currencyInUse, findIn, settleCurrency, type Found, type OrderForm } from './order-draft.js';
+import { PhotoButton } from './photo-button.js';
 import { redrawPhoto } from './photos.js';
 import { Notice, Problem, Questions, type Decision } from './ui.js';
 
@@ -84,19 +85,9 @@ export function ReceiptReader({ form, products, onChange, onFile, onReading, sav
 
   return (
     <div class="label-photos">
-      <label class={`button ${busy ? 'button-busy' : ''}`}>
-        {busy ? 'Reading the receipt…' : name ? 'Choose another file' : 'Choose a PDF or take a photo'}
-        <input
-          type="file"
-          accept="image/*,application/pdf"
-          disabled={busy || saving || !service}
-          onChange={(event) => {
-            const [file] = event.currentTarget.files ?? [];
-            event.currentTarget.value = '';
-            if (file) void read(file);
-          }}
-        />
-      </label>
+      <PhotoButton pdf disabled={busy || saving || !service} onFiles={([file]) => read(file)}>
+        {busy ? 'Reading the receipt…' : name ? 'Choose another file' : 'Add a PDF or photo'}
+      </PhotoButton>
       <p>
         <small>
           {service?.host

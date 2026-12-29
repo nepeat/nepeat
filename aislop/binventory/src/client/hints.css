@@ -122,7 +122,7 @@
   background: #111516;
 }
 
-.hint-capture img ~ :where(.button, button) {
+.hint-capture img ~ button {
   position: absolute;
   bottom: 0.5rem;
   right: 0.5rem;
@@ -133,7 +133,7 @@
   background: rgb(10 15 17 / 85%);
 }
 
-.hint-capture img ~ button {
+.hint-capture img ~ button:not(.button) {
   top: 0.5rem;
   bottom: auto;
   width: 2.75rem;

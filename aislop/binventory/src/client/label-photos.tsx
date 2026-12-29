@@ -26,6 +26,7 @@ import { photoLoss, useReloadLoss } from './reload.js';
 import { usePortion } from './pages.js';
 import { tell } from './moved.js';
 import { needsReload } from './parts.js';
+import { PhotoButton } from './photo-button.js';
 import { redrawPhoto } from './photos.js';
 import { Notice, Problem, Questions, ThingRow, type Decision } from './ui.js';
 import { Kept, useKept } from './unfinished.js';
@@ -447,31 +448,15 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   };
 
   const sticker = (
-    <label class="button wide">
+    <PhotoButton class="wide" disabled={busy} onFiles={(files) => read(files, true)}>
       Read a sticker without Claude
-      <input type="file" accept="image/*" disabled={busy} onChange={(event) => {
-        const file = event.currentTarget.files?.[0];
-        event.currentTarget.value = '';
-        if (file) void read([file], true);
-      }} />
-    </label>
+    </PhotoButton>
   );
 
   const photoButton = (
-    <label class={`button ${busy ? 'button-busy' : ''}`}>
-      {busy ? stage : photos.length > 0 ? 'Add another photo' : options.photoPrompt ?? 'Take a photo of the labels'}
-      <input
-        type="file"
-        accept="image/*"
-        multiple
-        disabled={busy}
-        onChange={(event) => {
-          const files = [...(event.currentTarget.files ?? [])];
-          event.currentTarget.value = '';
-          if (files.length > 0) void read(files);
-        }}
-      />
-    </label>
+    <PhotoButton multiple disabled={busy} onFiles={read}>
+      {busy ? stage : photos.length > 0 ? 'Add another photo' : options.photoPrompt ?? 'Add a photo of the labels'}
+    </PhotoButton>
   );
   const panel = (
     <div class="label-photos" ref={panelRef}>

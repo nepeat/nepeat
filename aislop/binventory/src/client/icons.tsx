@@ -20,6 +20,7 @@ const PATHS = {
   places: 'M12 3v5M5 13v-2h14v2M12 8v5M2.5 13h5v6h-5zM9.5 13h5v6h-5zM16.5 13h5v6h-5z',
   scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7.5 8.5v7M10.5 8.5v7M13.5 8.5v7M16.5 8.5v7',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3zM8 13a4 4 0 1 0 8 0 4 4 0 0 0-8 0',
+  upload: 'M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6',
   move: 'M3 12h13M11 6l6 6-6 6M21 4v16',
   lend: 'M4 8h16l-4-4M20 16H4l4 4',
   count: 'M9 6h12M9 12h12M9 18h12M3 6l1.5 1.5L7 4.5M3 12l1.5 1.5L7 10.5M3 18l1.5 1.5L7 16.5',

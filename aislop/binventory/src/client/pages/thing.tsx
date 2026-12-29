@@ -27,6 +27,7 @@ import { LendButton, LoanPanel } from '../loans.js';
 import { LotStock } from '../lot-stock.js';
 import { ManualReminder, ThingManuals } from '../manuals.js';
 import { More, useListPosition, usePageCount, usePortion } from '../pages.js';
+import { PhotoButton } from '../photo-button.js';
 import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
@@ -385,14 +386,9 @@ interface FilesProps {
 }
 
 function Files({ id, files, scan, busy, act }: FilesProps) {
-  const attach = (kind: FileKind) => async (event: Event & { currentTarget: HTMLInputElement }) => {
-    const input = event.currentTarget;
-    const chosen = [...(input.files ?? [])];
-    await act(async () => {
-      for (const file of chosen) await api.attach(id, kind, file.name, await shrinkPhoto(file));
-    });
-    input.value = '';
-  };
+  const attach = (kind: FileKind) => (chosen: File[]) => act(async () => {
+    for (const file of chosen) await api.attach(id, kind, file.name, await shrinkPhoto(file));
+  });
   const detach = async (file: FileInfo) => {
     if (await ask({ question: `Delete ${file.name}?`, yes: 'Delete' })) void act(() => api.detach(file.id));
   };
@@ -405,14 +401,8 @@ function Files({ id, files, scan, busy, act }: FilesProps) {
         onDelete={detach}
       />
       <div class="buttons">
-        <label class="button">
-          Add a photo
-          <input type="file" accept="image/*" multiple disabled={busy} onChange={attach('photo')} />
-        </label>
-        <label class="button">
-          Add a receipt
-          <input type="file" accept="image/*,application/pdf" multiple disabled={busy} onChange={attach('receipt')} />
-        </label>
+        <PhotoButton multiple disabled={busy} onFiles={attach('photo')}>Add a photo</PhotoButton>
+        <PhotoButton multiple pdf disabled={busy} onFiles={attach('receipt')}>Add a receipt</PhotoButton>
       </div>
     </Section>
   );

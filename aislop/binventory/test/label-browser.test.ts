@@ -662,7 +662,7 @@ it('does not receive something without its photo while that is still being read'
   await page.getByText('The photo is still being read.').waitFor();
   expect(await running.search('EXN7K2M40193')).toEqual([]);
   read.resolve();
-  await page.getByText('Take a photo').or(page.getByText('Add another photo')).first().waitFor();
+  await page.getByText('Add a photo of the labels').or(page.getByText('Add another photo')).first().waitFor();
   await receive.click();
   await page.getByText('Everything on this line has arrived.').waitFor();
   expect((await running.detail((await running.newest()).code)).files).toHaveLength(1);
