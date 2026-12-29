@@ -26,6 +26,26 @@ afterEach(async () => {
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const dialog = () => page.getByRole('dialog');
 
+it('adds one critical note to selected rows and undoes them together on a phone', async () => {
+  await page.setViewportSize({ width: 382, height: 580 });
+  await page.goto('/?q=Radio');
+  await button('Select items').click();
+  await button('Select all 3').click();
+  await dialog().getByRole('checkbox', { name: /Lab-Demo-2/ }).uncheck();
+  await dialog().getByRole('button', { name: 'Add note' }).click();
+  await dialog().getByLabel('Note', { exact: true }).fill('Inspect first');
+  await dialog().getByLabel('Critical').check();
+  expect(await dialog().getByLabel('Model').count()).toBe(0);
+  await button('Save note').click();
+  await page.getByText('Added note to 2 items.').waitFor();
+  const notes = () => Promise.all(units.map(async ({ id }) => (await app.running.thing(id)).notes));
+  const warning = [{ text: 'Inspect first', critical: true, ai: false, id: expect.any(Number) }];
+  expect(await notes()).toEqual([warning, undefined, warning]);
+  await button('Undo').click();
+  await page.getByText('Note undone.').waitFor();
+  expect(await notes()).toEqual([undefined, undefined, undefined]);
+});
+
 it('chooses units by label in desktop search and waits for a decision after a partial code', async () => {
   await page.goto('/?q=Radio');
   await button('Select items').click();

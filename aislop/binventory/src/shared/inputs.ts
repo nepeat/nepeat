@@ -124,8 +124,18 @@ const noteFields = {
 const hasModel = ({ ai, model }: { ai: boolean; model?: string | undefined }) => ai === Boolean(model);
 const modelRule = 'Give the model when AI is checked, and only then.';
 export const MAX_NOTES = 25;
-const notes = z.array(z.strictObject(noteFields).refine(hasModel, modelRule)).max(MAX_NOTES).optional();
+const newNote = z.strictObject(noteFields).refine(hasModel, modelRule);
+const notes = z.array(newNote).max(MAX_NOTES).optional();
 const noteId = z.int().positive();
+export const noteItemsInput = z.union([
+  z.strictObject({
+    items: z.array(id).min(1).max(2000).refine((items) => new Set(items).size === items.length, 'Choose each item once.'),
+    note: newNote,
+  }),
+  z.strictObject({ undo: z.array(z.strictObject({ id, event: noteId })).min(1).max(2000) }),
+]);
+export type NoteItemsInput = z.input<typeof noteItemsInput>;
+export type UndoNotes = Extract<NoteItemsInput, { undo: unknown }>;
 export const noteChange = z.union([
   z.strictObject({ ...noteFields, id: noteId.optional() }).refine(hasModel, modelRule),
   z.strictObject({ id: noteId, remove: z.literal(true) }),

@@ -38,6 +38,7 @@ import { fillPackage, LotEditor, newLot, packageValue } from '../lot-fields.js';
 import { ThingManuals } from '../manuals.js';
 import { MoveQuestion } from '../move-question.js';
 import { NameField } from '../name-field.js';
+import { completeNote, NewNote, noteOf, type NoteDraft } from '../notes.js';
 import { cleanScannerCode } from '../scanning/codes.js';
 import { useLabelOption } from '../printing/label-option.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
@@ -51,6 +52,7 @@ import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinis
 
 export interface Draft {
   version?: string;
+  note?: NoteDraft | undefined;
   offer: Offer;
   oneOffKind: string;
   name: string;
@@ -325,7 +327,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
 }
 
 /** `shelves` is there only for a shelf, and says how many to add. */
-type NamedPatch = ThingPatch & { name: string; shelves?: number; split?: Split } & Pick<ThingInput, 'organizer' | 'toolbox' | 'grid'>;
+type NamedPatch = ThingPatch & { name: string; shelves?: number; split?: Split; notes?: NoteDraft[] } & Pick<ThingInput, 'organizer' | 'toolbox' | 'grid'>;
 
 interface FormProps {
   parent?: Thing | null;
@@ -618,7 +620,8 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
     onDecide: (proposal, isWanted) => setDraft((before) => applyProposal(before, proposal, isWanted)),
     submit,
   });
-  useContent({ isUnsaved: login.changed || label.hasPhotos || isFilledIn(draft, initial.product) || extra.changed, isSending: busy || extra.busy });
+  const changedNote = !!draft.note && draft.note !== initial.note;
+  useContent({ isUnsaved: login.changed || label.hasPhotos || isFilledIn(draft, initial.product) || changedNote || extra.changed, isSending: busy || extra.busy });
   const chosen = draft.offer === 'asset' ? typeOf(draft) : null;
   const isRack = draft.offer === 'shelf';
   const fixed = saved !== undefined && isPart(saved);
@@ -640,7 +643,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
     isNew && !oneOff,
     parent,
   );
-  const disabled = busy || label.isReading || (item && extra.defining) || print.unavailable;
+  const disabled = busy || label.isReading || (item && extra.defining) || print.unavailable || (!!draft.note && !completeNote(draft.note));
   const typedAt = useRef(-Infinity);
 
   const input = (key: 'quantity' | 'barcode' | 'assetTag' | 'price' | 'seller' | 'elevation', attributes: Record<string, unknown> = {}) => (
@@ -690,6 +693,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
         void run(async () => {
           const patch = {
             ...toPatch(draft, portable, saved),
+            ...(isNew && draft.note && { notes: [noteOf(draft.note)] }),
             ...(type === 'asset' && login.patch),
             ...(item && extra.patch.length > 0 && { attributes: extra.patch }),
           };
@@ -746,6 +750,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
           }))
         }
       />
+      {isNew && <NewNote note={draft.note} change={(note) => setDraft({ ...draft, note })} />}
       {oneOff && (
         <div class="kind-and-scan">
           <KindField value={draft.oneOffKind} saved={saved?.oneOffKind} onChange={(oneOffKind) => setDraft((before) => ({ ...before, oneOffKind }))} />
@@ -914,6 +919,7 @@ function assignScan(code: string, { identifiers, partNumbers }: Pick<Draft, 'ide
 
 interface AddProps {
   parent: Thing | null;
+  firstNote?: NoteDraft | undefined;
   /** Where it goes in the case that the parent is. */
   compartment?: string | undefined;
   words?: string;
@@ -929,10 +935,11 @@ interface AddProps {
   children?: ComponentChildren;
 }
 
-function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, serialNumber = '', words = '', onAdded, onUndone, onRepeat, children }: AddProps) {
+function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, serialNumber = '', words = '', firstNote, onAdded, onUndone, onRepeat, children }: AddProps) {
   const values = useContext(Kept);
   const [pending, setPending] = useKeptDraft<string | null>('addRequest', null);
   const [last, setLast] = useState<Thing>();
+  const [nextNote, setNextNote] = useState(firstNote);
   const [nextFields, setNextFields] = useState<DraftAttribute[]>([]);
   const form = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -952,6 +959,7 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
   const opening = readOpening(offer);
   const wanted = opening && offers.includes(opening.offer) ? opening.offer : 'asset';
   const portable = opening?.offer === wanted && opening.portable !== OFFERS[wanted].portable ? opening.portable : null;
+  const blank = { ...EMPTY, note: nextNote };
 
   return (
     <div ref={form}>
@@ -990,11 +998,11 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
         parent={target}
         last={last}
         nextFields={nextFields}
-        initial={last?.oneOffKind ? { ...EMPTY, offer: 'one-off', oneOffKind: last.oneOffKind }
-          : last && nextFields.length ? { ...EMPTY, offer: last.type === 'consumable' ? 'consumable' : 'asset', name: last.name, product: last.product }
-          : last?.product ? { ...EMPTY, offer: 'asset', product: last.product }
+        initial={last?.oneOffKind ? { ...blank, offer: 'one-off', oneOffKind: last.oneOffKind }
+          : last && nextFields.length ? { ...blank, offer: last.type === 'consumable' ? 'consumable' : 'asset', name: last.name, product: last.product }
+          : last?.product ? { ...blank, offer: 'asset', product: last.product }
             : withOffer({
-              ...EMPTY, serialNumber, ...assignScan(serialNumber, EMPTY), name: words.split('\n')[0]!.slice(0, MAX_NAME),
+              ...blank, serialNumber, ...assignScan(serialNumber, EMPTY), name: words.split('\n')[0]!.slice(0, MAX_NAME),
               description: words.length > MAX_NAME || words.includes('\n') ? words : '',
             }, wanted)}
         offers={offers}
@@ -1007,7 +1015,7 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
           const into = target?.id ?? null;
           if (shelves !== undefined) {
             const { name, description = '', portable = false, look = 'steel', tiers = 1 } = patch;
-            const input = { name, description, portable, look, tiers, count: shelves, parent: into, ...(patch.doors && { doors: patch.doors }) };
+            const input = { name, description, portable, look, tiers, notes: patch.notes, count: shelves, parent: into, ...(patch.doors && { doors: patch.doors }) };
             const added = await api.createShelves(input, requestId);
             print?.(added);
             onAdded(added.filter(isShelf));
@@ -1021,7 +1029,7 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
             const { lots, quantity, level, food } = patch;
             const isDescribed = lots?.some(({ number, date }) => number.trim() || date);
             const answer = await stowAgain(twin, {
-              into: target ?? undefined, level: level ?? undefined, canAdd: true,
+              into: target ?? undefined, level: level ?? undefined, canAdd: true, hasNewNote: !!patch.notes,
               // A food starts with one that nobody typed.
               amount: lots && quantity === 1 ? undefined : quantity ?? undefined,
               ...(lots && isDescribed && { lots, food, onLots: (lots) => { patch = { ...patch, lots, quantity: totalOf(lots) }; } }),
@@ -1042,6 +1050,7 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
             await keepPhotos(created.id, photos);
           }
           if (created.oneOffKind || repeat) {
+            setNextNote(patch.notes?.[0]);
             setNextFields(repeat ?? []);
             if (values) {
               for (const photo of photos) URL.revokeObjectURL(photo.preview);
@@ -1069,7 +1078,7 @@ const isWorthKeeping = (values: ReadonlyMap<string, unknown>) => {
   const draft = values.get('thing') as Draft | undefined;
   const photos = (values.get('photos') ?? []) as TakenPhoto[];
   const preset = values.get('preset') as Product | undefined;
-  return values.get('addRequest') != null || photos.length > 0 || hasAttributeDraft(values) || (draft !== undefined && isFilledIn(draft, preset));
+  return values.get('addRequest') != null || photos.length > 0 || hasAttributeDraft(values) || !!draft?.note || (draft !== undefined && isFilledIn(draft, preset));
 };
 
 /** Pressing another tab by mistake loses nothing. The next visit goes on with what was filled in. */
@@ -1113,14 +1122,14 @@ export function NewPage({ parent, offer, scanned }: { parent: string | null; off
   );
 }
 
-interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded' | 'onUndone' | 'words' | 'compartment'> {
+interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded' | 'onUndone' | 'words' | 'compartment' | 'firstNote'> {
   /** Where the new thing goes, or null to leave that to the person. */
   into: Thing | null;
   onClose: () => void;
 }
 
 /** Adds a thing without leaving the page. */
-export function AddDialog({ into, compartment, offer, words = '', onAdded, onUndone, onClose }: AddDialogProps) {
+export function AddDialog({ into, compartment, offer, words = '', firstNote, onAdded, onUndone, onClose }: AddDialogProps) {
   const form = useRef<HTMLDivElement>(null);
   const [repeating, setRepeating] = useState(false);
   useEffect(() => {
@@ -1134,6 +1143,7 @@ export function AddDialog({ into, compartment, offer, words = '', onAdded, onUnd
             parent={into}
             compartment={compartment}
             words={words}
+            firstNote={firstNote}
             isPlaceSettled={into !== null}
             offer={offer}
             onRepeat={(thing) => {

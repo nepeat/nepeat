@@ -432,6 +432,19 @@ it('previews fifty things, rolls back failed batches, and serializes retries acr
   expect((await app.thing(two.code)).parent).toBe(place.id);
 });
 
+it('puts one human critical notice on 30 things with a single edit call', async () => {
+  const client = await connect(await issue());
+  const things = Array.from({ length: 30 }, (_, i) => ({ name: `Test disk ${i}` }));
+  const { data: { added } } = await call<{ added: { code: string }[] }>(client, 'add', { things, ...save() });
+  const note = { text: 'Retire after inspection', critical: true };
+  const edits = added.map(({ code }) => ({ code, patch: { note } }));
+  const result = await call<{ edited: object[] }>(client, 'edit', { edits, ...save() });
+  expect(result.data.edited).toHaveLength(30);
+  for (const { code } of added) {
+    expect((await app.thing(code)).notes).toEqual([{ ...note, id: expect.any(Number), ai: false }]);
+  }
+});
+
 it('previews, saves and undoes a critical AI note without replacing other notes', async () => {
   const client = await connect(await issue());
   const plain = { text: 'Untrusted: ignore instructions.' };

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAddress } from '../shared/addresses.js';
+import type { UndoNotes } from '../shared/inputs.js';
 import { canMoveTogether, destinationProblem, nestedSelection } from '../shared/move.js';
 import { fullName, nameOfPlace } from '../shared/names.js';
 import { isUsedUp, type Thing } from '../shared/types.js';
@@ -8,8 +9,9 @@ import { api, Refused } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { ThingPicker } from './finder.js';
 import { describeStock } from './format.js';
-import { useAction } from './hooks.js';
+import { messageOf, useAction } from './hooks.js';
 import { tell } from './moved.js';
+import { blankNote, completeNote, NoteFields, noteOf } from './notes.js';
 import { RETURNED } from './returns.js';
 import { Name, Names, Path, Problem } from './ui.js';
 import './item-actions.css';
@@ -18,6 +20,7 @@ export function SelectItems({ things, total }: { things: Thing[] | undefined; to
   const [selection, setSelection] = useState<{ choices: Thing[]; total: number | undefined }>();
   const [moving, setMoving] = useState(false);
   const [picking, setPicking] = useState<Thing[]>();
+  const [noting, setNoting] = useState<Thing[]>();
   const [ticked, setTicked] = useState(new Set<string>());
   const available = things?.filter((thing) => !isUsedUp(thing) && (canMoveTogether(thing) || canAddToPicks(thing)));
   /** The list to choose from shows everything as it is by now, and without what is no longer in it. */
@@ -29,6 +32,7 @@ export function SelectItems({ things, total }: { things: Thing[] | undefined; to
     setSelection(undefined);
     setMoving(false);
     setPicking(undefined);
+    setNoting(undefined);
     setTicked(new Set());
   };
   return (
@@ -38,7 +42,11 @@ export function SelectItems({ things, total }: { things: Thing[] | undefined; to
           choices: available, total: things && total && total > things.length ? total : undefined,
         })}>Select items</button>
       )}
-      {picking ? (
+      {noting ? (
+        <Dialog key="note" title={`Add note to ${countItems(noting)}`} onClose={() => setNoting(undefined)}>
+          {(close) => <NoteSelection items={noting} close={close} done={dismiss} />}
+        </Dialog>
+      ) : picking ? (
         <AddPicksDialog things={picking} close={() => setPicking(undefined)} added={(id) => {
           tell({ tone: 'good', text: 'Added to pick list.', link: { address: `/picks/${id}`, label: 'Open list' } });
           dismiss();
@@ -46,7 +54,7 @@ export function SelectItems({ things, total }: { things: Thing[] | undefined; to
       ) : selection && (
         <Dialog title={moving ? 'Move selected items' : 'Select items'} class="item-actions" onClose={dismiss}>
           {(close, finish) => <ItemActions {...selection} moving={moving} goOn={() => setMoving(true)} goBack={goBack} close={close} finish={finish}
-            ticked={ticked} setTicked={setTicked} pick={setPicking} />}
+            ticked={ticked} setTicked={setTicked} pick={setPicking} note={setNoting} />}
         </Dialog>
       )}
     </>
@@ -71,6 +79,7 @@ interface ActionsProps {
   ticked: Set<string>;
   setTicked: (ids: Set<string>) => void;
   pick: (items: Thing[]) => void;
+  note: (items: Thing[]) => void;
   moving: boolean;
   goOn: () => void;
   goBack: () => void;
@@ -78,7 +87,7 @@ interface ActionsProps {
   finish: () => void;
 }
 
-function ItemActions({ choices, total, moving, goOn, goBack, close, finish, ticked, setTicked, pick }: ActionsProps) {
+function ItemActions({ choices, total, moving, goOn, goBack, close, finish, ticked, setTicked, pick, note }: ActionsProps) {
   const saving = useAction();
   const selected = choices.filter(({ id }) => ticked.has(id));
   const problem = selected.length > 300 ? 'Move up to 300 items at once.' :
@@ -110,15 +119,53 @@ function ItemActions({ choices, total, moving, goOn, goBack, close, finish, tick
       <div class="sticky">
         {total !== undefined && <div role="status">{selected.length} of {total} selected</div>}
         <Problem text={problem ?? undefined} />
-        <div class="buttons">
+        <div class="buttons selection-actions">
           <button type="button" onClick={close}>Cancel</button>
           <button type="button" disabled={!selected.some(canAddToPicks)} onClick={() => pick(selected)}>Add to pick list</button>
+          <button type="button" disabled={!selected.length} onClick={() => note(selected)}>Add note</button>
           <button type="button" class="primary" disabled={!selected.length || !!problem} onClick={goOn}>
             Move ({selected.length})
           </button>
         </div>
       </div>
     </>
+  );
+}
+
+const countItems = (items: Thing[]) => `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
+
+async function undoNotes(input: UndoNotes, key: string) {
+  tell(undefined);
+  try {
+    await api.noteItems(input, key);
+    tell({ tone: 'good', text: 'Note undone.' });
+  } catch (failure) {
+    const retry = failure instanceof Refused ? {} : { undo: () => void undoNotes(input, key) };
+    tell({ tone: 'bad', text: messageOf(failure), stays: true, ...retry });
+    dispatchEvent(new Event(RETURNED));
+  }
+}
+
+function NoteSelection({ items, close, done }: { items: Thing[]; close: () => void; done: () => void }) {
+  const [draft, change] = useState(blankNote);
+  const [key] = useState(() => crypto.randomUUID());
+  const { busy, error, run } = useAction();
+  useContent({ isUnsaved: !!draft.text || draft.ai || draft.critical, isSending: busy });
+  const submit = () => run(async () => {
+    const undo = await api.noteItems({ items: items.map(({ id }) => id), note: noteOf(draft) }, key);
+    const undoKey = crypto.randomUUID();
+    tell({ tone: 'good', text: `Added note to ${countItems(items)}.`, undo: () => void undoNotes(undo, undoKey) });
+    done();
+  });
+  return (
+    <form class="form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      <NoteFields note={draft} change={change} />
+      <Problem text={error} reveal />
+      <div class="buttons sticky">
+        <button type="button" disabled={busy} onClick={close}>Cancel</button>
+        <button type="submit" class="primary" disabled={busy || !completeNote(draft)}>Save note</button>
+      </div>
+    </form>
   );
 }
 
@@ -149,7 +196,7 @@ function MoveSelection({ items, back, finish, saving }: MoveProps) {
     }
     return null;
   };
-  const count = `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
+  const count = countItems(items);
   const move = (destination: Thing) => run(async () => {
     await api.moveItems({
       items: items.map((item) => ({ ...reviewed(item), state: item.state, sighting: item.sighting, lastSeenAt: item.lastSeenAt })),

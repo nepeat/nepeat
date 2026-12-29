@@ -9,6 +9,32 @@ afterEach(async () => { await app.close(); });
 const warning = { text: 'Quarantine batch B14', critical: true, ai: true, model: 'example/inspector-2' };
 const change = async (id: string, body: object) => (await app.send('POST', `/api/things/${id}/note`, body)).status;
 
+it('appends a note once per selected item and undoes the whole set or none of it', async () => {
+  const a = await app.add({ name: 'Drive A', notes: [warning] });
+  const b = await app.add({ name: 'Drive B' });
+  const note = { text: 'Recycle', critical: true };
+  const submit = (input: unknown, key: string = crypto.randomUUID()) => app.request('/api/notes', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(input),
+  });
+  expect((await submit({ items: [a.id, a.id], note })).status).toBe(400);
+  const input = { items: [a.id, b.id], note };
+  const key = crypto.randomUUID();
+  const saved = await (await submit(input, key)).json();
+  expect(await (await submit(input, key)).json()).toEqual(saved);
+  expect((await app.thing(a.id)).notes).toMatchObject([warning, { ...note, ai: false }]);
+  expect((await app.thing(b.id)).notes).toMatchObject([{ ...note, ai: false }]);
+  const undo = crypto.randomUUID();
+  expect((await submit(saved, undo)).status).toBe(200);
+  expect((await submit(saved, undo)).status).toBe(200);
+  expect((await app.thing(a.id)).notes).toEqual(a.notes);
+  expect((await app.thing(b.id)).notes).toBeUndefined();
+  const again = await (await submit(input)).json();
+  expect(await change(b.id, { text: 'Later' })).toBe(204);
+  expect((await submit(again)).status).toBe(409);
+  expect((await app.thing(a.id)).notes).toMatchObject([warning, note]);
+  expect((await app.thing(b.id)).notes).toMatchObject([note, { text: 'Later' }]);
+});
+
 it('keeps other notes and the description, refuses stale or foreign IDs, and undoes only the latest change', async () => {
   const drive = await app.add({ name: 'Spare drive', description: 'Blue cover', notes: [{ text: 'Spare cable' }, warning] });
   const bin = await app.add({ type: 'bin', name: 'Spare parts' });
