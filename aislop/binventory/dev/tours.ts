@@ -4,6 +4,7 @@ import { codeOf } from '../src/shared/codes.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import type { OrderDraft } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
+import type { Size } from './contact.js';
 import { drawnLabel } from './drawn-label.js';
 
 interface Tools {
@@ -51,6 +52,7 @@ interface Step {
   name: string;
   path: string | ((data: Data) => string);
   prepare?: (page: Page) => Promise<void>;
+  sizes?: Size[];
   do: (page: Page, data: Data) => Promise<unknown>;
   crop?: string;
 }
@@ -100,6 +102,15 @@ export const tours: Record<string, Step[]> = {
   places: [{ name: 'tree', path: '/places', do: (p) => p.locator('.tree').getByText('House', { exact: true }).waitFor() }],
   bin: [
     { name: 'overview', path: ({ bin }) => `/${bin}`, do: (p) => p.getByRole('heading', { name: 'Cable tote' }).first().waitFor() },
+    {
+      name: 'rotation', path: ({ bin }) => `/${bin}`, sizes: ['open', 'side'],
+      async prepare(page) {
+        if (page.context().browser()?.browserType().name() !== 'chromium') return;
+        const session = await page.context().newCDPSession(page);
+        await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 82 } });
+      },
+      do: (p) => p.getByRole('heading', { name: 'Cable tote' }).first().waitFor(),
+    },
     {
       name: 'contents', path: ({ bin }) => `/${bin}`,
       do: (p) => p.locator('a.row', { hasText: 'Ethernet cable' }).scrollIntoViewIfNeeded(),

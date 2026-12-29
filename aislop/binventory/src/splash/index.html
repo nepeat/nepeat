@@ -16,6 +16,8 @@
     <link rel="icon" href="/icon.svg?v=emma" type="image/svg+xml" />
     <title>inventory</title>
     <style>
+      @import '../client/safe-area.css';
+
       @font-face {
         font-family: 'Barlow Semi Condensed';
         font-weight: 700;
@@ -50,8 +52,8 @@
         place-items: center;
         min-height: 100dvh;
         margin: 0;
-        padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
-          max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+        padding: max(1rem, var(--device-top)) max(1rem, var(--inset-right))
+          max(1rem, var(--device-bottom)) max(1rem, var(--inset-left));
         color: var(--ink);
         font: 700 1.25rem/1.2 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
         -webkit-tap-highlight-color: transparent;
