@@ -41,18 +41,21 @@ function explain(error: unknown): unknown {
   return error;
 }
 
-/** A list becomes one parameter, because otherwise each length of it is another query with its own plan. */
+/**
+ * A list becomes one parameter, because otherwise each length of it is another query with its own plan. That would
+ * change the numbers of the others, so a query that numbers any of them keeps its lists.
+ */
 function writeQuery(sql: string, given: SqlValue[]) {
   const from = given.map(storable);
-  const values: (SqlValue | SqlValue[])[] = [];
   let used = 0;
-  const text = sql.replace(/(?<!NOT )\bIN \((\?(?:, ?\?)*)\)|\?(\d*)/g, (_, list: string | undefined, number: string) => {
-    if (number) return `$${number}`;
+  if (/\?\d/.test(sql)) return { text: sql.replace(/\?(\d*)/g, (_, number: string) => `$${number || ++used}`), values: from };
+  const values: (SqlValue | SqlValue[])[] = [];
+  const text = sql.replace(/(?<!NOT )\bIN \((\?(?:, ?\?)*)\)|\?/g, (_, list: string | undefined) => {
     if (!list) return `$${values.push(from[used++]!)}`;
     const { length } = list.split(',');
     return `= ANY($${values.push(from.slice(used, (used += length)))})`;
   });
-  return { text, values: used ? values : from };
+  return { text, values };
 }
 
 /** The queries that a connection has a plan for, and how many migrations there were before the first of them. */
