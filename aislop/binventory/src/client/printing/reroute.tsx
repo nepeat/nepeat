@@ -18,7 +18,7 @@ export async function reroute(job: PrintJob, printer: PrinterTarget, overview: P
   const compatible = previous
     ? printer.kind === previous.kind && printer.dpi === previous.dpi
     : job.length !== 25 && printer.media === 'tape';
-  if (needsTape(job) || compatible) {
+  if (job.custom || needsTape(job) || compatible) {
     return api.answerJobs(decision);
   }
   const sticker = overview.printers.find(({ id }) => id === stickerId);

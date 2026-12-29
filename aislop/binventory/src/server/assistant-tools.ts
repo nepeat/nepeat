@@ -279,7 +279,7 @@ const attach = tool('attach', 'write', 'Attach uploaded photos to things or rece
   return { data: { attached }, basis: attached };
 });
 
-const print = tool('labels', 'write', 'Draw labels with length small (30 mm) or big (100 mm). Pole and paired are big only. itemLabel overrides the printed text; serial falls back to ID. No arguments reads the household default; setDefault alone changes it. Inspect previews. Only with permission, resend with digest, save and key to print or save a setting.', labelArgs.extend(save),
+const print = tool('labels', 'write', 'Give labels or custom {heading,text,qr?} with length small or big. Custom takes copies (1–20). recent:true lists prints; reprint:[job IDs] redraws in the original sizes. Custom and reprint take printerId (default 1, tape; Zebra uses 2×1). Pole and paired are big only. itemLabel serial falls back to ID. No arguments reads the default; setDefault alone changes it. Inspect previews. Only with permission, resend with digest, save and key.', labelArgs.extend(save),
   async ({ actor, files, publicUrl }, args) => labels(actor, files, publicUrl, args, !args.save));
 
 const jobs = tool('jobs', 'read', 'Check recent label job states by number. Waiting means not printed yet, as while the computer at the printer is off. Do not resend a waiting or unclear job.', z.strictObject({ jobs: batch(id) }),

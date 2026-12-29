@@ -1,7 +1,12 @@
 import type { z } from 'zod';
 import { BROWSER_PRINTER, pictureBytes, printerCode, STICKER_CODE, type PrinterTarget } from '../shared/printers.js';
 import { zebraBytes } from '../shared/zpl.js';
+import { readPicture, readZebra } from '../shared/picture.js';
 import {
+  customLabel,
+  savedLabelLength,
+  type CustomLabel,
+  type PrintedLabel,
   FRESH_MILLISECONDS,
   SILENT_TAB,
   type answerInput,
@@ -16,8 +21,9 @@ import {
 import { change, fail, type Actor } from './context.js';
 import { readReference, referenceTo } from './history.js';
 import { requireHousehold } from './households.js';
+import { customPicture, drawingFont } from './label-canvas.js';
 import { getPrinter, printerSettings } from './printers.js';
-import type { Database, Queries } from './storage.js';
+import type { Database, FileStore, Queries } from './storage.js';
 import { getThing } from './things.js';
 import { hasSome } from './used-up.js';
 
@@ -63,7 +69,10 @@ export async function setItemLabel(db: Queries, value: ItemLabel) {
   await db.run('UPDATE households SET item_label = ? WHERE id = ?', value, requireHousehold());
 }
 
-export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>): Promise<{ id: number }> {
+type InventoryJob = z.output<typeof sendLabelInput>;
+type CustomJob = Pick<InventoryJob, 'request' | 'printerId' | 'picture' | 'length'> & { custom: CustomLabel };
+
+export function sendLabel(actor: Actor, input: InventoryJob | CustomJob): Promise<{ id: number }> {
   return change(actor, async ({ db, userId, now }) => {
     const previous = await db.first<{ id: number; sent_by: number }>('SELECT id, sent_by FROM print_jobs WHERE request = ?', input.request);
     if (previous) {
@@ -75,31 +84,33 @@ export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>):
     }
     const printer = await getPrinter(db, input.printerId ?? BROWSER_PRINTER);
     checkPicture(printer, input.length, input.picture);
-    const sticker = STICKER_CODE.test(input.thing) ? Number(input.thing.slice(4)) : null;
+    const source = 'thing' in input ? input : undefined;
+    const sticker = source && STICKER_CODE.test(source.thing) ? Number(source.thing.slice(4)) : null;
     if (sticker) {
-      const source = await getPrinter(db, sticker);
-      if (input.stickerCode !== undefined && input.stickerCode !== printerCode(source)) {
+      const target = await getPrinter(db, sticker);
+      if (source?.stickerCode !== undefined && source.stickerCode !== printerCode(target)) {
         throw fail(409, 'The printer address changed. Check the sticker and try again.');
       }
-    } else if (input.consumable) {
-      const pair = await db.first(`SELECT 1 ${PAIRS} AND b.id = ? AND i.id = ?`, input.thing, input.consumable);
+    } else if (source?.consumable) {
+      const pair = await db.first(`SELECT 1 ${PAIRS} AND b.id = ? AND i.id = ?`, source.thing, source.consumable);
       if (!pair) throw fail(409, 'That consumable is not in this bin. Choose the label again.');
-    } else await getThing(db, input.thing);
+    } else if (source) await getThing(db, source.thing);
     await db.run("DELETE FROM print_jobs WHERE state IN ('printed', 'cancelled') AND changed_at < ?", now - PRINT_HISTORY);
     await db.run(
-      `INSERT INTO print_jobs (request, thing_id, consumable_id, pole, length, picture, sent_by, created_at, asked_at, changed_at, printer_id, sticker_id, label_serial)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8, ?9, ?10, ?11)`,
+      `INSERT INTO print_jobs (request, thing_id, consumable_id, pole, length, picture, sent_by, created_at, asked_at, changed_at, printer_id, sticker_id, label_serial, custom_label)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8, ?9, ?10, ?11, ?12)`,
       input.request,
-      sticker ? null : input.thing,
-      input.consumable ?? null,
-      input.pole ? 1 : 0,
+      sticker ? null : source?.thing ?? null,
+      source?.consumable ?? null,
+      source?.pole ? 1 : 0,
       input.length,
       input.picture,
       userId,
       now,
       printer.id,
       sticker,
-      input.labelSerial ?? null,
+      source?.labelSerial ?? null,
+      'custom' in input ? JSON.stringify(input.custom) : null,
     );
     if (!actor.assistant) await remember(db, userId, printer.id);
     return (await db.first<{ id: number }>('SELECT id FROM print_jobs WHERE request = ?', input.request))!;
@@ -126,7 +137,7 @@ const ANSWERS = {
 } as const;
 
 /** Leaves out jobs that changed since the person saw them. */
-export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): Promise<void> {
+export function answerJobs(actor: Actor, input: z.output<typeof answerInput>, files: FileStore, publicUrl: string): Promise<void> {
   return change(actor, async ({ db, now, userId }) => {
     if (input.answer === 'stop') {
       return db.run(
@@ -142,18 +153,25 @@ export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): P
     if (input.printerId !== undefined) {
       if (answer !== 'print' || jobs.length !== 1) throw fail(400, 'Move one label at a time.');
       const { id, state, attempt } = jobs[0]!;
-      const job = await db.first<{ length: number; picture: string; pole: number; consumable_id: string | null }>(
-        `SELECT length, picture, pole, consumable_id FROM print_jobs
+      const job = await db.first<{ length: number; picture: string; pole: number; consumable_id: string | null; custom_label: string | null }>(
+        `SELECT length, picture, pole, consumable_id, custom_label FROM print_jobs
          WHERE id = ? AND attempt = ? AND state = ? AND state IN ('waiting', 'failed', 'unclear')`,
         id, attempt, state ?? null,
       );
       if (!job) throw fail(409, 'This job changed. Check the queue before trying again.');
       const printer = await getPrinter(db, input.printerId);
-      const length = input.length ?? job.length;
+      let length = input.length ?? job.length;
       if ((job.pole || job.consumable_id) && (length !== job.length || input.picture !== undefined)) {
         throw fail(400, 'Keep this label on tape of the same length.');
       }
-      const picture = input.picture ?? job.picture;
+      let picture = input.picture ?? job.picture;
+      if (job.custom_label) {
+        const zebra = printer.kind === 'zebra';
+        const tape = job.length === 25 ? 30 : savedLabelLength(job.length);
+        const canvas = await customPicture(await drawingFont(files), customOf(job.custom_label), publicUrl, tape, zebra ? printer.dpi : undefined);
+        length = zebra ? 25 : tape;
+        picture = zebra ? readZebra(canvas) : readPicture(canvas);
+      }
       checkPicture(printer, length, picture);
       await db.run(
         `UPDATE print_jobs SET printer_id = ?, length = ?, picture = ?, attempt = attempt + 1, state = 'waiting',
@@ -186,6 +204,7 @@ export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): P
 
 interface JobRow {
   id: number;
+  custom_label: string | null;
   label_serial: string | null;
   printer_id: number;
   sticker_id: number | null;
@@ -201,6 +220,27 @@ interface JobRow {
   computer_name: string | null;
 }
 
+const customOf = (value: string) => customLabel.parse(JSON.parse(value));
+const customName = ({ heading, text }: CustomLabel) => `${heading} · ${text}`;
+
+export async function printedLabels(db: Queries, now: number, ids?: number[]): Promise<PrintedLabel[]> {
+  const rows = await db.all<Pick<JobRow, 'id' | 'printer_id' | 'length' | 'custom_label' | 'pole' | 'sticker_id' | 'sticker_name' | 'label_serial'> &
+    { changed_at: number; removed: number }>(
+    `SELECT j.id, j.changed_at, j.printer_id, j.length, j.custom_label, j.pole, j.label_serial, j.sticker_id, s.name AS sticker_name,
+            ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')},
+            CASE WHEN t.removed_at IS NOT NULL OR i.removed_at IS NOT NULL THEN 1 ELSE 0 END AS removed
+     FROM print_jobs j LEFT JOIN things t ON t.id = j.thing_id LEFT JOIN things i ON i.id = j.consumable_id
+     LEFT JOIN printers s ON s.id = j.sticker_id
+     WHERE j.state = 'printed' AND j.changed_at >= ? ${ids ? `AND j.id IN (${ids.map(() => '?').join(', ')})` : ''}
+     ORDER BY j.changed_at DESC, j.id DESC LIMIT 50`, now - PRINT_HISTORY, ...ids ?? [],
+  );
+  return rows.map((row) => ({
+    id: row.id, printedAt: row.changed_at, printerId: row.printer_id, length: row.length, removed: !!row.removed,
+    thing: readReference(row, 'thing'), consumable: readReference(row, 'item'), stickerId: row.sticker_id, stickerName: row.sticker_name,
+    pole: !!row.pole, serial: !!row.label_serial, custom: row.custom_label ? customOf(row.custom_label) : null,
+  }));
+}
+
 export const recentPrintJobs = (db: Queries, now: number, limit = SHOWN_JOBS) => db.all<JobRow & { total: number }>(
     `WITH shown AS (
        SELECT id, COUNT(*) OVER () AS total FROM print_jobs
@@ -209,7 +249,7 @@ export const recentPrintJobs = (db: Queries, now: number, limit = SHOWN_JOBS) =>
        LIMIT ?
      )
      SELECT j.id, j.printer_id, j.sticker_id, s.name AS sticker_name, j.attempt, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}, j.pole, j.length, j.state, j.problem, u.name AS sent_by_name,
-            j.created_at, j.asked_at, j.label_serial, c.name AS computer_name, shown.total
+            j.created_at, j.asked_at, j.label_serial, j.custom_label, c.name AS computer_name, shown.total
      FROM print_jobs j
      JOIN shown ON shown.id = j.id
      LEFT JOIN things t ON t.id = j.thing_id
@@ -232,9 +272,10 @@ export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JO
     now - GONE_AFTER,
   );
   const computers = await db.all<{ name: string; problem: string | null; last_seen_at: number }>(
-    `SELECT c.name, c.problem, c.last_seen_at, ${referenceTo('t', 'unclear')}
+    `SELECT c.name, c.problem, c.last_seen_at, j.custom_label, ${referenceTo('t', 'unclear')}
      FROM print_computers c
-     LEFT JOIN things t ON t.id = (SELECT j.thing_id FROM print_jobs j WHERE j.state = 'unclear' AND j.computer = c.id ORDER BY j.id LIMIT 1)
+     LEFT JOIN print_jobs j ON j.id = (SELECT p.id FROM print_jobs p WHERE p.state = 'unclear' AND p.computer = c.id ORDER BY p.id LIMIT 1)
+     LEFT JOIN things t ON t.id = j.thing_id
      WHERE c.connection IS NOT NULL AND c.last_seen_at >= ? ORDER BY c.name`,
     now - GONE_AFTER,
   );
@@ -247,6 +288,7 @@ export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JO
       )
     : [];
   const decisionAbout = (row: object, key: string) => {
+    if ('custom_label' in row && typeof row.custom_label === 'string') return `It waits for a decision about ${customOf(row.custom_label).heading}`;
     const label = readReference(row, key);
     return label && `It waits for a decision about ${label.code}`;
   };
@@ -277,7 +319,7 @@ export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JO
       attempt: row.attempt,
       printerId: row.printer_id,
       ...(row.sticker_id && { stickerId: row.sticker_id }),
-      thing: readReference(row, 'thing') ?? { id: `prn-${row.sticker_id}`, code: `prn-${row.sticker_id}`, name: row.sticker_name! },
+      ...jobSubject(row),
       consumable: readReference(row, 'item') ?? undefined,
       ...(row.pole === 1 && { pole: true }),
       length: row.length,
@@ -289,6 +331,14 @@ export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JO
       computer: row.computer_name ?? settings.printers.find((p) => p.id === row.printer_id)?.name ?? null,
     })),
   };
+}
+
+function jobSubject(row: JobRow) {
+  if (row.custom_label) {
+    const custom = customOf(row.custom_label);
+    return { custom, thing: { id: `custom-${row.id}`, code: '', name: customName(custom) } };
+  }
+  return { thing: readReference(row, 'thing') ?? { id: `prn-${row.sticker_id}`, code: `prn-${row.sticker_id}`, name: row.sticker_name! } };
 }
 
 export const expireClaims = (db: Queries, now: number) => db.run(
@@ -367,8 +417,8 @@ export async function takeJob(db: Database, { id, computer, page }: Connection, 
       id,
     );
     if (!isFree) return null;
-    const row = await db.first<Omit<JobForComputer, 'code'> & { sticker_id: number | null }>(
-      `SELECT j.id AS job, j.attempt, j.length, j.picture, j.sticker_id, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}
+    const row = await db.first<Omit<JobForComputer, 'code'> & { sticker_id: number | null; custom_label: string | null }>(
+      `SELECT j.id AS job, j.attempt, j.length, j.picture, j.sticker_id, j.custom_label, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}
        FROM print_jobs j LEFT JOIN things t ON t.id = j.thing_id
        LEFT JOIN things i ON i.id = j.consumable_id
        WHERE j.id = (SELECT id FROM print_jobs WHERE ${isWaiting} ORDER BY id LIMIT 1)`,
@@ -385,7 +435,7 @@ export async function takeJob(db: Database, { id, computer, page }: Connection, 
     );
     // The rest of a long batch does not get old while it is being printed.
     await db.run(`UPDATE print_jobs SET asked_at = ? WHERE ${isWaiting}`, now, oldest);
-    const code = readReference(row, 'thing')?.code ?? `prn-${row.sticker_id}`;
+    const code = row.custom_label ? customName(customOf(row.custom_label)) : readReference(row, 'thing')?.code ?? `prn-${row.sticker_id}`;
     const item = readReference(row, 'item');
     return { job, attempt, length, picture, code: item ? `${code} + ${item.code}` : code };
   });

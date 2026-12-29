@@ -8,10 +8,11 @@ import type { Thing } from '../../shared/types.js';
 import { zebraWidth } from '../../shared/zpl.js';
 import { LabelChoice, type Ticks } from '../printing/choice.js';
 import { ItemLabelChoice, LabelDesign, LabelPicture, previewOf, stickerOf } from '../printing/label.js';
+import { MoreLabels } from '../printing/more-labels.js';
 import { tapeSize, type LabelDesign as Design } from '../printing/picture.js';
 import { Queue, useRemoval } from '../printing/queue.js';
 import { Block, Kept } from './block.js';
-import { bin, cables, drill, garage, longName, organizer, PRINTERS, put, rackOf, FRAMES, referTo, screws, server, splitBin, thing } from './data.js';
+import { bin, cables, drill, garage, longName, organizer, overview, PRINTERS, put, rackOf, FRAMES, referTo, screws, server, splitBin, thing } from './data.js';
 import { DEFAULT_ROWS } from '../drawers.js';
 import { useState } from 'preact/hooks';
 
@@ -138,6 +139,11 @@ const nests = nestsIn([rack.shelf, ...rack.levels.map(({ level }) => level), ...
 
 export const Labels = () => (
   <>
+    <Block name="Custom label" wide>
+      <MoreLabels mode="custom" printer={PRINTERS.tape} overview={overview} action={{ busy: false, error: undefined, run: async () => {} }}>
+        {null}
+      </MoreLabels>
+    </Block>
     {KINDS.map(({ name, thing, design, sizes = ALL }) => (
       <Block key={name} name={name} wide>
         <div class="ux-labels">{sizes.map((size) => <Printed key={size.name} size={size} {...previewOf(thing, design)} />)}</div>

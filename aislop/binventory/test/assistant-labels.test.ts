@@ -9,7 +9,7 @@ import { inTransaction } from '../src/server/context.js';
 import { openDirectory } from '../src/server/directory.js';
 import { takeJob, welcome } from '../src/server/printing.js';
 import { labelPicture } from '../src/server/label-canvas.js';
-import { labelKey } from '../src/shared/codes.js';
+import { labelKey, parseScan } from '../src/shared/codes.js';
 import { labelAddress } from '../src/shared/label.js';
 import { drawLabel, drawZebra, labelHeading, labelOf, readPicture } from '../src/shared/picture.js';
 import { DOTS_PER_MM, PICTURE_WIDTH } from '../src/shared/printing.js';
@@ -55,6 +55,49 @@ async function read(png: string, length: number) {
   const hits = await readBarcodes(pixels, { formats: ['QRCode', 'Code128'] });
   return { codes: hits.map(({ text }) => text), picture: readPicture(canvas), pixels };
 }
+
+it.each([30, 100] as const)('keeps custom %i mm text separate from any inventory code and reprints the same pixels', async (length) => {
+  const custom = { heading: '工具', text: 'Tür · ねじ', qr: 'https://example.org/bin-k7f3qx' };
+  const input = { custom, copies: 2, length };
+  const preview = await run(input);
+  expect(await readJobs(app)).toEqual([]);
+  const { codes, picture } = await read(preview.images![0]!, length);
+  expect(codes).toEqual([`${custom.qr}#custom`]);
+  expect(parseScan(codes[0]!, 'example.org')).toEqual({ text: codes[0] });
+  const digest = preview.data['digest'];
+  await expect(run({ ...input, copies: 1, digest }, false)).rejects.toThrow('changed');
+  await run({ ...input, digest }, false);
+  expect(await app.db.all('SELECT id FROM things')).toEqual([]);
+  expect(await readJobs(app)).toMatchObject([{ custom }, { custom }]);
+  expect(await app.db.all('SELECT picture FROM print_jobs ORDER BY id')).toEqual([{ picture }, { picture }]);
+  await app.db.run("UPDATE print_jobs SET state = 'printed', picture = ''");
+  const recent = await run({ recent: true });
+  expect(recent.data['recent']).toMatchObject([{ id: 2, custom, length }, { id: 1, custom, length }]);
+  expect((await run({ reprint: [2] })).images).toEqual(preview.images);
+  const plain = await run({ custom: { heading: 'bin-k7f3qx', text: 'itm-v3mh7d' }, length });
+  expect((await read(plain.images![0]!, length)).codes).toEqual([]);
+});
+
+it('refuses to cut any heading, body, or QR code and rolls back a stale reprint', async () => {
+  const custom = { heading: 'Parts', text: 'Brass' };
+  for (const overflow of [{ heading: 'W'.repeat(75) }, { text: 'W'.repeat(400) }, { qr: 'a'.repeat(400) }]) {
+    await expect(run({ length: 'small', custom: { ...custom, ...overflow } })).rejects.toThrow('too long');
+  }
+  const item = await app.add({ name: 'Old lamp' });
+  const args = { length: 'big', labels: [{ code: item.code }] };
+  const first = await run(args);
+  const { data } = await run({ ...args, digest: first.data['digest'] }, false);
+  await app.db.run("UPDATE print_jobs SET state = 'printed', picture = ''");
+  await app.send('PATCH', `/api/things/${item.code}`, { name: 'New lamp' });
+  const again = await run({ reprint: data['jobs'] });
+  expect(again.images).not.toEqual(first.images);
+  expect(again.images).toEqual((await run(args)).images);
+  const { deleteVersion } = await app.detail(item.code);
+  expect((await app.send('DELETE', `/api/things/${item.code}?version=${deleteVersion}`)).status).toBe(204);
+  expect((await run({ recent: true })).data['recent']).toMatchObject([{ removed: true }]);
+  await expect(run({ reprint: data['jobs'], digest: again.data['digest'] }, false)).rejects.toThrow('removed');
+  expect(await readJobs(app)).toHaveLength(1);
+});
 
 it.each([30, 100] as const)('changes only the heading on a %i mm item label and keeps both scan codes', async (length) => {
   const serialNumber = 'Demo456789aBcD';

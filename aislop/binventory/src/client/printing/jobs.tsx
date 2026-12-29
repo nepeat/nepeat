@@ -111,7 +111,7 @@ interface JobProps {
   isAlone?: boolean;
 }
 
-const JobName = ({ job }: { job: PrintJob }) => job.stickerId ? <>Printer sticker · {job.thing.name}</> : (
+const JobName = ({ job }: { job: PrintJob }) => job.custom ? <>Custom · {job.thing.name}</> : job.stickerId ? <>Printer sticker · {job.thing.name}</> : (
   <>
     <Name of={job.thing} />
     {job.consumable && <> + <Name of={job.consumable} /></>}

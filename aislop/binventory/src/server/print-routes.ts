@@ -9,6 +9,8 @@ import { MAX_NAME } from '../shared/names.js';
 import { LABEL_LENGTHS, printerAddress, SMALL_LENGTH, STICKER_CODE } from '../shared/printers.js';
 import {
   answerInput,
+  customBatch,
+  printBatch,
   fromComputer,
   itemLabel,
   labelSerial,
@@ -17,13 +19,15 @@ import {
   type FromComputer,
   type ToComputer,
 } from '../shared/printing.js';
-import { actorFor, changeOnce, listLimit, readBody, type Actor, type AppEnv } from './context.js';
+import { actorFor, changeOnce, inTransaction, listLimit, readBody, type Actor, type AppEnv } from './context.js';
 import { inHousehold, requireHousehold } from './households.js';
 import { drawingFont, drawPicture } from './label-canvas.js';
+import { prepareBatch } from './label-batch.js';
 import {
   answerJobs,
   goodbye,
   labelPairs,
+  printedLabels,
   readPrinting,
   reportStatus,
   saveResult,
@@ -162,13 +166,19 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
   const app = new Hono<AppEnv>();
   app.get('/', async (c) => c.json(await readPrinting(db, c.get('session').userId, listLimit(c))));
   app.get('/pairs', async (c) => c.json(await labelPairs(db)));
+  app.get('/recent', async (c) => c.json(await printedLabels(db, Date.now())));
   app.put('/item-label', async (c) => {
     const { value } = await readBody(c, z.strictObject({ value: itemLabel }));
     await changeOnce(actorFor(c, db), ['item-label', value], ({ db }) => setItemLabel(db, value));
     return c.body(null, 204);
   });
   app.post('/fold', async (c) => {
-    const { length, pole, dpi, consumable, ...label } = await readBody(c, pictureInput);
+    const input = await readBody(c, z.union([pictureInput, customBatch]));
+    if ('custom' in input) {
+      const batch = await prepareBatch(actorFor(c, db), await drawingFont(files), publicUrl, input);
+      return c.json({ png: batch.images()[0], digest: batch.digest });
+    }
+    const { length, pole, dpi, consumable, ...label } = input;
     const { canvas, isIncomplete } = await drawPicture(
       await drawingFont(files), { ...label, consumable: consumable && { ...consumable, id: consumable.code } }, publicUrl, { length, pole, dpi },
     );
@@ -179,13 +189,23 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
   app.get('/socket', upgradeWebSocket((c) => serveComputer(requireHousehold(), (c.get('session') as AppEnv['Variables']['session']).id)));
 
   const actor = (userId: number): Actor => ({ db, userId, now: Date.now() });
+  app.post('/batch', async (c) => {
+    const input = await readBody(c, printBatch);
+    const font = await drawingFont(files);
+    const jobs = await changeOnce(actorFor(c, db), ['print', input], async (current) => {
+      const batch = await prepareBatch({ ...current, db: inTransaction(db, current.db) }, font, publicUrl, input);
+      return batch.queue('digest' in input ? input.digest : undefined);
+    });
+    offerJobs(requireHousehold());
+    return c.json(jobs, 201);
+  });
   app.post('/jobs', async (c) => {
     const sent = await sendLabel(actor(c.get('session').userId), await readBody(c, sendLabelInput));
     offerJobs(requireHousehold());
     return c.json(sent, 201);
   });
   app.post('/answers', async (c) => {
-    await answerJobs(actor(c.get('session').userId), await readBody(c, answerInput));
+    await answerJobs(actor(c.get('session').userId), await readBody(c, answerInput), files, publicUrl);
     offerJobs(requireHousehold());
     return c.json(await readPrinting(db, c.get('session').userId));
   });

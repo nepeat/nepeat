@@ -36,7 +36,7 @@ import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '
 import { PAGES_HEADER, type Page } from '../shared/pages.js';
 import type { ReturnCheckInput, ReturnOrder } from '../shared/return-checks.js';
 import type { LabelContent } from '../shared/picture.js';
-import type { AnswerInput, ItemLabel, LabelLength, LabelPair, PrintOverview, SendLabelInput } from '../shared/printing.js';
+import type { AnswerInput, CustomBatch, ItemLabel, LabelLength, LabelPair, PrintBatch, PrintedLabel, PrintOverview, SendLabelInput } from '../shared/printing.js';
 import type { PrinterInput, PrinterTarget } from '../shared/printers.js';
 import type { ConfirmedInput, Script, ScriptInput, ScriptProposal, Trial, TrialInput } from '../shared/scripts.js';
 import { MAX_CODES, type ConfirmedLabel, type LabelMode, type LabelReading, type PhotoService } from '../shared/label-values.js';
@@ -329,6 +329,9 @@ export const api = {
     send<{ id: number }>('POST', '/api/print/daemons/pair', { code, fingerprint, name, id }),
   revokeDaemon: (id: number) => remove(`/api/print/daemons/${id}`),
   labelPairs: () => get<LabelPair[]>('/api/print/pairs'),
+  recentLabels: () => get<PrintedLabel[]>('/api/print/recent'),
+  customPreview: (input: CustomBatch) => send<{ png: string; digest: string }>('POST', '/api/print/fold', input),
+  printBatch: (input: PrintBatch, key: string) => send<number[]>('POST', '/api/print/batch', input, key),
   /** Null if the label is better drawn here, with the fonts of this device. */
   labelPicture: ({ code, name, assetTag, consumable, slotMap, printerCode, labelSerial }: LabelContent, size: { length?: LabelLength; pole?: boolean; dpi?: number }) =>
     send<{ png: string | null }>('POST', '/api/print/fold', {
