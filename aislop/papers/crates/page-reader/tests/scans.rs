@@ -23,9 +23,15 @@ fn scan_text_and_view_agree_and_a_scanner_pdf_is_unchanged() {
     let title = page
         .lines
         .iter()
+        .find(|line| line.text.contains("Cedarline Billing"))
+        .unwrap();
+    assert!((0.05..0.12).contains(&title.quad[0][1]) && (0.07..0.14).contains(&title.quad[0][0]));
+    let supplier = page
+        .lines
+        .iter()
         .find(|line| line.text.contains("Mossfoot Veterinary"))
         .unwrap();
-    assert!(title.quad[0][1] < 0.2 && title.quad[0][0] < 0.2);
+    assert!((0.24..0.30).contains(&supplier.quad[0][1]));
     assert!(page.lines.iter().any(|line| line.text.contains("$286.40")));
 
     let pdf = include_bytes!("../../papers/tests/papers/long-scan.pdf");
