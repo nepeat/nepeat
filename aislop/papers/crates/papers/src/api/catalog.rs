@@ -18,6 +18,7 @@ struct Row {
     total: i32,
     ready: i64,
     plain: bool,
+    unreadable: Option<String>,
     #[sqlx(json)]
     fields: Vec<Reading>,
     #[sqlx(skip)]
@@ -42,6 +43,10 @@ impl Row {
             "id":self.id.to_string(),"pages":self.total,"ready":self.ready,"plain":self.plain,
             "title":"Untitled","date":null,"kind":"Paper"
         });
+        if let Some(name) = &self.unreadable {
+            card["title"] = json!(name);
+            card["kind"] = json!("Unreadable");
+        }
         let mut unsure = vec![];
         let mut fields = json!({});
         for f in &self.fields {
@@ -90,7 +95,7 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
     let mut rows: Vec<Row> = sqlx::query_as(
         "SELECT p.id, p.revision, p.skipped, p.total,
             p.ready,
-            coalesce(r.plain, false) AS plain,
+            coalesce(r.plain, false) AS plain, NULL::text AS unreadable,
             coalesce(f.fields, '[]') AS fields
          FROM visible_papers p JOIN readings r ON r.id = p.reading
          LEFT JOIN (
@@ -98,7 +103,15 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
             FROM effective_fields f WHERE $1::bigint[] IS NULL OR filing_id = ANY($1)
             GROUP BY filing_id
          ) f ON f.filing_id = p.id
-         WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1)) ORDER BY p.id DESC",
+         WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1))
+         UNION ALL
+         SELECT h.id,h.revision,true,0,0::bigint,false,h.name,'[]'::jsonb
+         FROM home_papers h
+         WHERE h.home=$2 AND h.state='active' AND ($1 IS NULL OR h.id=ANY($1))
+            AND EXISTS (SELECT FROM jobs WHERE kind IN ('paper','long') AND key=h.paper_id::text
+                        AND (given_up OR tries>1 AND error IS NOT NULL))
+            AND NOT EXISTS (SELECT FROM visible_papers WHERE id=h.id)
+         ORDER BY id DESC",
     )
     .bind(ids)
     .bind(home)
@@ -109,6 +122,11 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
         row.lines = lines.remove(&row.id).unwrap_or_default();
     }
     Ok(rows)
+}
+
+pub(super) async fn title(db: &mut PgConnection, home: &str, id: i64) -> Result<String> {
+    let row = rows(db, home, Some(&[id])).await?.pop().ok_or(GONE)?;
+    Ok(row.card(false)["title"].as_str().ok_or(GONE)?.to_owned())
 }
 
 pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<Value>> {

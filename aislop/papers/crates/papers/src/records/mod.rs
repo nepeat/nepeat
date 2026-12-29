@@ -149,10 +149,15 @@ pub async fn run() -> Result<()> {
 }
 
 async fn metrics(State(records): State<Shared>) -> Result<impl IntoResponse, StatusCode> {
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE given_up")
-        .fetch_one(&records.store.pool())
-        .await
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM jobs j WHERE given_up AND NOT EXISTS (
+            SELECT FROM home_papers h WHERE j.kind IN ('paper','long') AND h.paper_id::text=j.key
+            GROUP BY h.paper_id HAVING bool_and(h.state='deleted')
+         )",
+    )
+    .fetch_one(&records.store.pool())
+    .await
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     Ok((
         [(axum::http::header::CONTENT_TYPE, "text/plain; version=0.0.4")],
         format!("# TYPE papers_jobs_given_up gauge\npapers_jobs_given_up {count}\n"),

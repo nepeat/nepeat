@@ -179,7 +179,7 @@ export function ArrangeDialog({ start, doc, papers, close, done, failed, error }
     {error && <p role="alert">{error}</p>}
     {doc && action === 'menu' && <div class="scroll"><ul class="rows">
       {doc.pages > 1 && <li><button class="row" disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
-      {papers.length > 1 && <li><button class="row" disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}
+      {doc.pages > 0 && papers.length > 1 && <li><button class="row" disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}
       <li><button class="row danger" disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
     </ul></div>}
     {doc && action === 'split' && <Split doc={doc} {...controls} />}

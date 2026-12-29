@@ -36,12 +36,32 @@ export function Sheet({ doc, page = 1, places, cover, full, unread = false }: {
   doc: Pick<Card, 'id'>; page?: number; places?: Place[]; cover?: Card; full?: boolean; unread?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  const sheet = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => setFailed(false), [unread]);
+  useLayoutEffect(() => {
+    if (!failed) return;
+    const retry = () => setFailed(false);
+    let away = false;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) away = true;
+        else if (away) retry();
+      }
+    });
+    observer.observe(sheet.current!);
+    window.addEventListener('online', retry);
+    window.addEventListener('focus', retry);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('online', retry);
+      window.removeEventListener('focus', retry);
+    };
+  }, [failed]);
   const [ratio, setRatio] = useState(850 / 1100);
   const art = cover?.plain && ['Manual', 'Datasheet'].includes(cover.kind);
   const src = art ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb');
-  return <span class={`sheet${full ? ' full' : ''}`}>
-    {art ? drawn(cover!) :
+  return <span ref={sheet} class={`sheet${full ? ' full' : ''}`}>
+    {cover?.pages === 0 ? <span class="missing">Unreadable</span> : art ? drawn(cover!) :
       failed ? <span class="missing">{unread ? 'Not read yet' : 'Page unavailable'}</span> :
         <span class="print" style={{ aspectRatio: ratio, width: full ? '100%' : `${Math.min(1, ratio * 1100 / 850) * 100}%` }}>
           <img src={src} alt="" loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}

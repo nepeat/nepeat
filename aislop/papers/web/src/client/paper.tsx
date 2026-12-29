@@ -76,7 +76,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     box.current!.scrollTop = 0;
     go(edition ? 1 : passage?.page ?? 1);
   }, [edition, passage, wide]);
-  const title = <h1><button class="plain heading" onClick={() => setEditing(editing === 'title' ? undefined : 'title')}>
+  const title = pages === 0 ? <h1>{doc.title}</h1> : <h1><button class="plain heading" onClick={() => setEditing(editing === 'title' ? undefined : 'title')}>
     {doc.title}{doc.fields.title?.unsure && <b class="unsure">?</b>}
   </button></h1>;
   const marks = !edition ? passage?.places : undefined;
@@ -117,7 +117,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     </button>}
     {editing && <div class="choices" key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>}
     <Bill key={`bill:${decisions.done}`} doc={doc} decisions={decisions} />
-    <Facts key={decisions.done} doc={doc} decisions={decisions} />
+    {pages === 0 ? <p>Could not read this file</p> : <Facts key={decisions.done} doc={doc} decisions={decisions} />}
     {!edition && !!doc.chapters?.length && <><h2>Contents</h2><ul class="rows">{doc.chapters.map(({ name, page }) =>
       <li key={name}><button class="row" onClick={() => { go(page); box.current!.scrollTop = 0; }}>
         <span class="row-main">{name}</span><b class="start">{page}</b>

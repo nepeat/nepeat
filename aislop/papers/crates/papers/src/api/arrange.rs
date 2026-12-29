@@ -148,13 +148,12 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
         .await?;
     let mut active = vec![];
     if kind == "delete" {
-        let changed=sqlx::query(
-            "UPDATE home_papers SET deleted_title=coalesce((SELECT value FROM effective_fields
-             WHERE filing_id=$1 AND field='title'),'Untitled') WHERE id=$1 AND EXISTS(SELECT FROM visible_papers WHERE id=$1)"
-        ).bind(ids[0]).execute(&mut *tx).await?;
-        if changed.rows_affected() != 1 {
-            return Err(GONE);
-        }
+        let title = catalog::title(&mut tx, &home.name, ids[0]).await?;
+        sqlx::query("UPDATE home_papers SET deleted_title=$2 WHERE id=$1")
+            .bind(ids[0])
+            .bind(title)
+            .execute(&mut *tx)
+            .await?;
     }
     for (pages, keep) in outputs {
         let id = derive(&mut tx, &home.name, &ids, &pages, keep, skipped).await?;
@@ -276,9 +275,12 @@ pub(super) async fn bring_back(db: &mut PgConnection, filing: i64) -> Result<()>
             SELECT source_id,source_page FROM paper_pages own WHERE filing_id=$1 AND NOT EXISTS (
                 SELECT FROM paper_pages p JOIN home_papers h ON h.id=p.filing_id
                 WHERE h.state='active' AND p.source_id=own.source_id AND p.source_page=own.source_page)
-         ), back AS (
+         ), by_page AS (
             SELECT DISTINCT ON (source_page) p.filing_id FROM missing JOIN paper_pages p USING(source_id,source_page)
             JOIN home_papers h ON h.id=p.filing_id WHERE h.state='deleted' ORDER BY source_page,h.deleted_at DESC
+         ), back AS (
+            SELECT filing_id FROM by_page
+            UNION ALL SELECT $1 WHERE NOT EXISTS (SELECT FROM paper_pages WHERE filing_id=$1)
          )
          UPDATE home_papers SET state='active',revision=gen_random_uuid()::text,decision=NULL,
             deleted_title=NULL,deleted_on=NULL,deleted_at=NULL
