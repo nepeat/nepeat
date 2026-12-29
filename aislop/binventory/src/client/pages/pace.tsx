@@ -83,8 +83,8 @@ export function PacePage() {
           <Summary title="Today" value={data.daily} />
           <Summary title="All days" value={data.all} />
           {data.best && <div class="pace-best">
-            <div class="pace-line"><strong>★ Best takt · 20+ min</strong><time dateTime={data.best.start}>{when(data.best)}</time></div>
-            <div class="pace-line"><b>{takt(data.best)} median</b><small>{data.best.things} things · {duration(data.best.seconds)} · {data.best.perHour} / hr</small></div>
+            <div class="pace-line"><strong>★ Best rate · 20+ min</strong><time dateTime={data.best.start}>{when(data.best)}</time></div>
+            <div class="pace-line"><b>{data.best.perHour} / hr</b><small>{data.best.things} things · {duration(data.best.seconds)} · {takt(data.best)} median</small></div>
           </div>}
         </div>
       </>}

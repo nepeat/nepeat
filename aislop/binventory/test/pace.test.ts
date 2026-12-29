@@ -47,6 +47,16 @@ it('splits time but not things at midnight and measures the median between disti
   expect(next.all).toMatchObject({ things: 9, seconds: 2220, perHour: 10, medianSeconds: 180 });
 });
 
+it('ranks by throughput rather than median and keeps short or batch-heavy runs out of the record', async () => {
+  for (const [i, minutes] of [0, 1, 2, 20, 45, 50, 55, 60, 65, 90, 90, 90, 90, 90, 100, 110, 140, 142, 144].entries()) {
+    await add(`Thread ${i}`, minutes);
+  }
+  const report = await pace(actor(145), zone);
+  expect(report.recent.map((run) => run.perHour)).toEqual([12, 15, 21, 45]);
+  expect(report.recent[0]?.medianSeconds).toBe(60);
+  expect(report.best).toMatchObject({ perHour: 15, medianSeconds: 300, seconds: 1200, things: 5 });
+});
+
 it('ignores undone moves and counts only confirmed labels, never requests or expired history', async () => {
   const bin = await app.add({ name: 'Crate', type: 'bin', portable: true });
   const place = await app.add({ name: 'Hall', type: 'location' });
