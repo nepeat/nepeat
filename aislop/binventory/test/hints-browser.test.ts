@@ -158,7 +158,7 @@ it('shows a dated hint below real things without changing their list or suggesti
   await photo();
   await field().fill(note);
   const clear = await button('Clear photo').boundingBox();
-  const retake = await page.locator('.hint-capture label').boundingBox();
+  const retake = await button('Replace photo').boundingBox();
   expect(clear!.y + clear!.height).toBeLessThan(retake!.y);
   await button('Save').tap();
   await saved();

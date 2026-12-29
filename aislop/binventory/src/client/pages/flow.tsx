@@ -17,6 +17,7 @@ import { useReloadLoss } from '../reload.js';
 import { LotFields, newLot } from '../lot-fields.js';
 import { PackagePhoto } from '../lot-stock.js';
 import { Icon, ThingIcon } from '../icons.js';
+import { PhotoButton } from '../photo-button.js';
 import { NameField } from '../name-field.js';
 import { usePrinting } from '../printing/jobs.js';
 import { SizeChoice, useLabelLength } from '../printing/label.js';
@@ -327,17 +328,12 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
         if (!unit) return enter(code);
         await update((state) => found(state, order, [unit], target(flow, order), takeNext(state, flow)));
       }} />
-      <label class="button flow-photo">
+      <PhotoButton class="flow-photo" multiple inputLabel="Photos of labels" onFiles={(files) => update((state) => {
+        const next = takeNext(state, flow);
+        files.forEach((file, index) => state.jobs.push({ kind: 'photo', key: key(), file, next: index ? null : next, ...target(flow, order) }));
+      })}>
         Photos
-        <input type="file" multiple accept="image/*" aria-label="Photos of labels" onChange={(event) => {
-          const files = Array.from(event.currentTarget.files ?? []);
-          event.currentTarget.value = '';
-          void update((state) => {
-            const next = takeNext(state, flow);
-            files.forEach((file, index) => state.jobs.push({ kind: 'photo', key: key(), file, next: index ? null : next, ...target(flow, order) }));
-          });
-        }} />
-      </label>
+      </PhotoButton>
       {lines.length > 0 && <button type="button" class="link" onClick={() => setByQuantity(true)}>Receive by quantity</button>}
     </div>
   );

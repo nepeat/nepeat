@@ -472,6 +472,9 @@ records an observation, not a count. **Save & scan next** opens the scanner
 and takes you straight to the next place’s editor when you scan its label.
 **Save** just finishes this place.
 
+**Add a photo** offers **Camera** and **Upload photo**, here and wherever you add
+photos. On a computer without a camera it opens the file chooser directly.
+
 **Find** first lists the real things. Below them it shows hints whose words
 match, with the current path to the place. Tap the picture to zoom. A hint
 never adds, moves or confirms anything and never changes stock, dates, lists
@@ -1306,7 +1309,7 @@ without first resolving the share-alike obligations and other providers' terms.
 
 ## Adding things from a photo of their labels
 
-**Take a photo of the labels** on the add and edit pages reads every barcode on
+**Add a photo of the labels** on the add and edit pages reads every barcode on
 the device, and suggests the serial number, asset tag, part numbers and vendor. The person
 answers Yes or No to each value. Nothing reaches the form that the person did not accept, and
 nothing is saved before the form is.

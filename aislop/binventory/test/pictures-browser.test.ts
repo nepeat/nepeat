@@ -93,6 +93,69 @@ async function openPicture(name = 'front.jpg') {
 const thingPage = () => `/${drill.code}`;
 const orderPage = () => `/orders/${order.id}`;
 
+describe('choosing a photo', () => {
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const choose = async (name: string) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(name)]);
+    const input = chooser.element();
+    return { chooser, accept: await input.getAttribute('accept'), capture: await input.getAttribute('capture'), multiple: chooser.isMultiple() };
+  };
+  const added = async () => (await app.running.detail(drill.code)).files.slice(3);
+
+  it('separates a single camera shot from a batch of uploads, even for receipts', async () => {
+    await open(thingPage());
+    await press('Add a receipt');
+    const camera = await choose('Camera');
+    expect(camera).toMatchObject({ accept: 'image/*', capture: 'environment', multiple: false });
+    const photo = { name: 'top.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(label) };
+    await camera.chooser.setFiles(photo);
+    await expect.poll(added).toMatchObject([{ kind: 'receipt', name: 'top.jpg' }]);
+    await press('Add a receipt');
+    const upload = await choose('Upload photo');
+    expect(upload).toMatchObject({ accept: 'image/*,application/pdf', capture: null, multiple: true });
+    await upload.chooser.setFiles([photo, { name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }]);
+    await expect.poll(added).toHaveLength(3);
+  });
+
+  it('returns to the same form on dismissal and keeps single-file receipt reading', async () => {
+    await open(thingPage());
+    await page.goto('/orders/new');
+    await press('Add a PDF or photo');
+    const picker = page.getByRole('dialog', { name: 'Add a photo or PDF' });
+    await picker.waitFor();
+    await page.keyboard.press('Escape');
+    await picker.waitFor({ state: 'detached' });
+    await press('Add a PDF or photo');
+    const upload = await choose('Upload photo');
+    expect(upload).toMatchObject({ accept: 'image/*,application/pdf', capture: null, multiple: false });
+    await picker.waitFor({ state: 'detached' });
+  });
+
+  it('opens files directly on a desktop without a camera', async () => {
+    await open(thingPage(), DESKTOP);
+    await page.addInitScript({ content: 'navigator.mediaDevices.enumerateDevices = async () => [];' });
+    await page.reload();
+    const upload = await choose('Add a photo');
+    expect(upload).toMatchObject({ accept: 'image/*', capture: null, multiple: true });
+    expect(await page.getByRole('dialog').count()).toBe(0);
+  });
+
+  it('takes a still on a desktop with a webcam and stops the camera', async () => {
+    const desktop = await openChromium(['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']);
+    context = await desktop.newContext({ baseURL: app.address, viewport: DESKTOP });
+    page = await context.newPage();
+    await page.goto(thingPage());
+    await page.locator('button[aria-haspopup=dialog]').filter({ hasText: 'Add a photo' }).click();
+    await press('Camera');
+    const video = page.locator('.photo-picker video');
+    await expect.poll(() => video.evaluate((node: { videoWidth: number }) => node.videoWidth)).toBeGreaterThan(0);
+    const track = await video.evaluateHandle((node: { srcObject: { getVideoTracks(): { readyState: string }[] } }) => node.srcObject.getVideoTracks()[0]!);
+    await press('Take a photo');
+    await expect.poll(added).toMatchObject([{ kind: 'photo', contentType: 'image/jpeg' }]);
+    expect(await track.evaluate((camera) => camera.readyState)).toBe('ended');
+  });
+});
+
 /** Fingers as the browser sees them, so it could also scroll or zoom the page. */
 async function fingers() {
   const session = await context.newCDPSession(page);

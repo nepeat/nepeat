@@ -7,6 +7,7 @@ import { forgetHint, putHint, retryHints, useHintQueue, type HintDraft } from '.
 import { Attribution } from './hints.js';
 import { messageOf, useAction, useLoad } from './hooks.js';
 import { Icon } from './icons.js';
+import { PhotoButton } from './photo-button.js';
 import { navigate } from './router.js';
 import { requestHintCamera } from './scanning/camera-switch.js';
 import { isPlace, Name, Notice, PendingPage, Problem, Tag, useTitle, Whereabouts } from './ui.js';
@@ -156,18 +157,9 @@ function Editor({ thing, hint, draft, offline }: { thing: Thing; hint: Hint | nu
       <Problem text={storageError ?? error ?? current.error} />
       <div class="hint-capture">
         {src && <img src={src} alt="Contents preview" />}
-        <label class="button">
-          <Icon name="camera" />
-          {src ? 'Retake' : 'Take a photo'}
-          <input
-            type="file" accept="image/*" capture="environment" disabled={busy}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              if (file) change({ keepPhoto: false, note: input.note === hint?.note ? '' : input.note }, file);
-              event.currentTarget.value = '';
-            }}
-          />
-        </label>
+        <PhotoButton icon disabled={busy} onFiles={([file]) => change({ keepPhoto: false, note: input.note === hint?.note ? '' : input.note }, file)}>
+          {src ? 'Replace photo' : 'Add a photo'}
+        </PhotoButton>
         {src && (
           <button type="button" aria-label="Clear photo" disabled={busy} onClick={() => change({ keepPhoto: false }, null)}>
             <Icon name="close" />

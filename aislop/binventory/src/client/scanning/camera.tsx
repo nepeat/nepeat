@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { decode } from '../decoder.js';
 import { useAction } from '../hooks.js';
 import { Icon } from '../icons.js';
+import { PhotoButton } from '../photo-button.js';
 import { MissingPart, needsReload } from '../parts.js';
 import { ReloadButton } from '../ui.js';
 import { createChooser } from './aim.js';
@@ -171,15 +172,7 @@ export function Camera({ report, onClose }: CameraProps) {
       {problem && !needsReload(problem) && (
         <div class="camera-problem" role="alert">
           <p>{problem} You can type the code, or take a photo of it.</p>
-          <label class="button">
-            Take a photo
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={(event) => readPhoto(event.currentTarget.files?.[0])}
-            />
-          </label>
+          <PhotoButton onFiles={([file]) => readPhoto(file)}>Add a photo</PhotoButton>
         </div>
       )}
     </div>

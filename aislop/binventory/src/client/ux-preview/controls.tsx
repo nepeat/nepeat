@@ -3,6 +3,7 @@ import { Attributes, DefinitionFields, type Definition } from '../attributes.js'
 import { Reloads, UpdateButton } from '../app-controls.js';
 import { CurrencySelect } from '../currency.js';
 import { Icon } from '../icons.js';
+import { PhotoButton } from '../photo-button.js';
 import { BorrowerField } from '../loans.js';
 import { Lookup } from '../lookup.js';
 import { LotEditor, LotFields } from '../lot-fields.js';
@@ -50,7 +51,7 @@ export const Buttons = () => (
     <Block name="Whole width"><button type="button" class="wide">Change action</button><button type="button" class="wide primary">Save</button></Block>
     <Block name="Pair at the end of a form"><div class="buttons sticky"><button type="button">Cancel</button><button type="button" class="primary">Save</button></div></Block>
     <Block name="Only an icon"><div class="buttons"><button type="button" aria-label="Close"><Icon name="close" /></button><button type="button" aria-label="Scan"><Icon name="scan" /></button></div></Block>
-    <Block name="File"><div class="buttons"><label class="button"><Icon name="camera" />Take a photo<input type="file" accept="image/*" /></label></div></Block>
+    <Block name="File"><div class="buttons"><PhotoButton icon onFiles={nothing}>Add a photo</PhotoButton></div></Block>
     <Block name="Reload and update"><Reloads><div class="buttons"><UpdateButton available={false} /><UpdateButton available /></div></Reloads></Block>
     <Block name="Look up"><div class="buttons"><Lookup draft={EMPTY_TYPE} onApply={nothing} /></div></Block>
   </>
