@@ -113,7 +113,7 @@ much each come to the amount, and all lines come to the printed total. A local b
 
 Splitting or joining queues each resulting paper for the same tagger, in the new page order. The rules give it
 provisional values immediately. A late answer changes guesses only. It never refuses a correction or an undo that somebody
-makes meanwhile. `papers again tagging` includes active split and joined papers.
+makes meanwhile. `papers again` includes active split and joined papers, and waits with them for the new text.
 
 For these jobs the tagger reserves a random request ID with the budget. All retries use the same ID, and one that is known
 to have cost nothing does not count. When a reply gets lost, or a paid answer is of no use, the same request is sent once

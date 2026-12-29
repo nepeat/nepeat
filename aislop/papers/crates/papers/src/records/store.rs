@@ -568,21 +568,17 @@ impl Store {
         for paper in &papers {
             ask_in(&mut all, *paper).await?;
         }
-        let mut count = papers.len();
-        if !readings {
-            let arranged: Vec<i64> = sqlx::query_scalar(
-                "UPDATE arranged_tagging a SET request_id=gen_random_uuid()::text,retry_since=NULL,finished_at=NULL
-                 FROM home_papers h WHERE h.id=a.filing_id AND h.state='active' RETURNING a.filing_id",
-            )
-            .fetch_all(&mut *all)
-            .await?;
-            for filing in &arranged {
-                Queue::add_in(&mut all, super::ARRANGED, &filing.to_string()).await?;
-            }
-            count += arranged.len();
+        let arranged: Vec<i64> = sqlx::query_scalar(
+            "UPDATE arranged_tagging a SET request_id=gen_random_uuid()::text,retry_since=NULL,finished_at=NULL
+             FROM home_papers h WHERE h.id=a.filing_id AND h.state='active' RETURNING a.filing_id",
+        )
+        .fetch_all(&mut *all)
+        .await?;
+        for filing in &arranged {
+            Queue::add_in(&mut all, super::ARRANGED, &filing.to_string()).await?;
         }
         all.commit().await?;
-        Ok(count)
+        Ok(papers.len() + arranged.len())
     }
 
     pub async fn measure(&self, sure: f32) -> sqlx::Result<Vec<Measured>> {
