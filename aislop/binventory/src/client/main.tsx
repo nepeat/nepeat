@@ -3,7 +3,7 @@ import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './styles.css';
 import './standalone.js';
-import { render } from 'preact';
+import { render, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { activityOf } from '../shared/activity.js';
 import { filterOf, hasListBeside, isListOnly, markedAt, vendorOf, viewOf } from '../shared/addresses.js';
@@ -11,7 +11,8 @@ import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { Reloads } from './app-controls.js';
 import { joinCopiedTags } from './copied.js';
-import { messageOf } from './hooks.js';
+import { messageOf, useLoad } from './hooks.js';
+import { CatNews, Pet, useCat } from './cat.js';
 import { HintOutbox, HintPage, HintScanner, HintStatus } from './hint-pass.js';
 import { MovedNotice } from './moved.js';
 import { PickListPage } from './pick-list.js';
@@ -111,6 +112,8 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
       return second ? <ScriptPage key={url.pathname + url.search} id={Number(second) || null} thing={url.searchParams.get('for')} /> : <ScriptsPage />;
     case 'history':
       return <HistoryPage activity={activityOf(url.searchParams.get('activity'))} />;
+    case 'cat':
+      return <CatPage />;
     case 'pace':
       return <PacePage />;
     case 'loans':
@@ -134,6 +137,16 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
       </p>
     </main>
   );
+}
+
+function CatPage() {
+  const { data, error } = useLoad(() => loadPart(() => import('./pages/cat.js')), []);
+  return data ? <data.CatPage /> : <PendingPage error={error} />;
+}
+
+function WithCat({ children }: { children: ComponentChildren }) {
+  const state = useCat();
+  return <Pet.Provider value={state}><CatNews />{children}</Pet.Provider>;
 }
 
 function App() {
@@ -187,5 +200,5 @@ if (restored) {
   resumePrinting();
   resumePicks();
   joinCopiedTags();
-  render(<Reloads><Households><App /></Households></Reloads>, root);
+  render(<Reloads><Households><WithCat><App /></WithCat></Households></Reloads>, root);
 }

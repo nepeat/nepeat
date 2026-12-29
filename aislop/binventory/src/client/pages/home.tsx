@@ -3,6 +3,7 @@ import { countQueue } from '../../shared/count.js';
 import { fullName } from '../../shared/names.js';
 import type { List, Overview, Thing } from '../../shared/types.js';
 import { api } from '../api.js';
+import { CatLink } from '../cat.js';
 import { useSearch } from '../finder.js';
 import { ago } from '../format.js';
 import { HintResults, useHintSearch } from '../hints.js';
@@ -28,7 +29,7 @@ export function HomePage({ query }: { query: string }) {
 
   return (
     <main class="home">
-      <h1 class="wordmark">binventory</h1>
+      <div class="cat-brand"><h1 class="wordmark">binventory</h1><CatLink /></div>
       <form
         role="search"
         onSubmit={(event) => {

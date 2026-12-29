@@ -3,6 +3,7 @@ import { shortIdOf } from '../shared/codes.js';
 import { isAttachmentType } from '../shared/file-types.js';
 import type { FileInfo, FileKind } from '../shared/types.js';
 import { prepareAttachment } from './attachments.js';
+import { feed } from './cat.js';
 import { fail, type Actor } from './context.js';
 import { dropFiles, keyOf, queueRemovals, reserveFile } from './pending-files.js';
 import { scanFile } from './scans3d.js';
@@ -73,9 +74,14 @@ export const attachFile = (thing: string, upload: Omit<Upload, 'body' | 'size'>,
       thing,
     );
 
-export async function addFile({ db, now }: Actor, store: FileStore, thing: string, upload: Upload): Promise<string> {
+export async function addFile(actor: Actor, store: FileStore, thing: string, upload: Upload): Promise<string> {
+  const { db, now } = actor;
   await getThing(db, thing);
-  return storeFile(db, store, upload, `#${shortIdOf(thing)} does not exist`, attachFile(thing, upload, now));
+  return storeFile(db, store, upload, `#${shortIdOf(thing)} does not exist`, async (tx, id, size) => {
+    const added = await attachFile(thing, upload, now)(tx, id, size);
+    if (added && upload.kind === 'photo') await feed({ ...actor, db: tx }, { bites: ['attached'] });
+    return added;
+  });
 }
 
 export const hasFile = async (db: Queries, id: string) =>

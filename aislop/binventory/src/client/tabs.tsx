@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAt } from '../shared/addresses.js';
 import { adminAddress, multipleHomes } from './account-storage.js';
 import { BackButton, UpdateButton } from './app-controls.js';
+import { Snack } from './cat.js';
 import { HouseholdList } from './pages/household.js';
 import { Icon, type IconName } from './icons.js';
 import { useLayout, useLongBar, useStandalone } from './wide/use-wide.js';
@@ -138,7 +139,7 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
         const [address, icon, label] = entry;
         return (
           <a key={address} href={address === NEW ? newAddress(url) : address} aria-current={mark(entry)}>
-            <Icon name={icon} />
+            {address === '/' ? <Snack><Icon name={icon} /></Snack> : <Icon name={icon} />}
             {label}
           </a>
         );

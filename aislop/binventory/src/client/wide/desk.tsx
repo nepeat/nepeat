@@ -10,6 +10,7 @@ import { useLive } from '../hooks.js';
 import { Icon, type IconName } from '../icons.js';
 import { CurrentHousehold, HouseholdList } from '../pages/household.js';
 import { LIST_ORDER } from '../pages/home.js';
+import { CatLink } from '../cat.js';
 import { ListPage, LIST_TITLES } from '../pages/list.js';
 import { Problem } from '../ui.js';
 import { closeOpened, useKeys } from './keys.js';
@@ -54,9 +55,10 @@ function Side({ current, overview }: { current: string; overview: Overview | und
   const mark = (address: string) => (address === current ? 'page' : undefined);
   return (
     <aside class="side">
-      <a class="wordmark" href="/">
-        binventory
-      </a>
+      <div class="cat-brand">
+        <a class="wordmark" href="/">binventory</a>
+        <CatLink />
+      </div>
       <nav aria-label="Main">
         <HouseholdList />
         {NAVIGATION.map(([address, icon, label]) => (

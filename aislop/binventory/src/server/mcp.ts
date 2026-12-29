@@ -10,6 +10,7 @@ import { chargeAssistant, readAssistant, requireAssistant, type Assistant } from
 import { explainArguments, type Answer, type Task, type ToolContext } from './assistant-tool.js';
 import { tools } from './assistant-tools.js';
 import { offerUpload, putPhoto } from './assistant-uploads.js';
+import { feed, type Meal } from './cat.js';
 import { changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
 import { inHousehold } from './households.js';
 import { inTurn } from './limit-calls.js';
@@ -64,9 +65,10 @@ async function runChange(actor: Actor, context: ToolContext, task: Task, name: s
   let result: Answer | undefined;
   const digest = createHmac('sha256', operationKey).update(JSON.stringify(task.args)).digest('hex');
   try {
-    const saved = await changeOnce(task.save ? actor : { ...actor, requestId: undefined }, ['assistant', name, digest], async ({ db }) => {
+    const meal: Meal = { bites: [] };
+    const saved = await changeOnce({ ...actor, meal, requestId: task.save ? actor.requestId : undefined }, ['assistant', name, digest], async ({ db }) => {
       await requireAssistant(db, context.tokenId);
-      const current = { ...actor, db: inTransaction(actor.db, limited(db)), requestId: undefined };
+      const current = { ...actor, meal, db: inTransaction(actor.db, limited(db)), requestId: undefined };
       const answer = await task.run({ ...context, actor: current });
       const seen = answer.data.digest ?? fingerprint([name, { ...task.args, save: undefined, key: undefined, digest: undefined }, answer.basis]);
       if (task.args.digest && task.args.digest !== seen) throw fail(409, 'This is not what the preview showed, because something changed since then. Preview it again.');
@@ -75,9 +77,11 @@ async function runChange(actor: Actor, context: ToolContext, task: Task, name: s
         result = { ...answer, data: { preview: true, note, digest: seen, ...answer.data } };
         throw preview;
       }
-      return { saved: true, ...answer.data };
+      const { cat, up } = await feed(current, meal);
+      return { saved: true, ...answer.data, ...(cat && { cat: { mood: cat.mood, level: cat.level, up } }) };
     });
     await actor.db.announce('');
+    if (saved.cat && !await actor.db.first('SELECT 1 FROM users WHERE id = ? AND gamification = 1', actor.userId)) delete saved.cat;
     return { data: saved };
   } catch (error) {
     if (error === preview && result) return result;

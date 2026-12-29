@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { PAGE_HEADER } from '../shared/changes.js';
 import { OUTDATED } from '../shared/inputs.js';
 import { PAGE_SIZE, PAGES_HEADER, type Page } from '../shared/pages.js';
+import { feed, type Meal } from './cat.js';
 import type { Membership } from './households.js';
 import type { ActiveSession } from './sessions.js';
 import { requireRoom } from './storage-usage.js';
@@ -19,12 +20,18 @@ export interface Actor<Db extends Queries = Database> {
   now: number;
   requestId?: string;
   assistant?: string;
+  meal?: Meal;
 }
 
 export const change = <T>(actor: Actor, work: (actor: Actor<Queries>) => Promise<T>): Promise<T> =>
   actor.db.transaction(async (db) => {
     await requireRoom(db);
-    return work({ ...actor, db });
+    if (actor.meal) return work({ ...actor, db });
+    const meal: Meal = { bites: [] };
+    const current = { ...actor, db, meal };
+    const result = await work(current);
+    if (meal.bites.length) await feed(current, meal);
+    return result;
   });
 
 export function inTransaction(db: Database, tx: Queries): Database {

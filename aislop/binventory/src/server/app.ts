@@ -48,6 +48,7 @@ import { assistantRoutes } from './assistants.js';
 import { consentRoutes, oauthRoutes } from './assistant-oauth.js';
 import { createAttribute, listAttributes, removeAttribute, renameAttribute, thingAttributes } from './attributes.js';
 import { announceChanges, changeRoutes } from './change-routes.js';
+import { catChange, changeCat, feed, readCat } from './cat.js';
 import type { Claude } from './claude.js';
 import { actorFor, fail, listLimit, listResponse, readBody, readUpload, requireSameAccount, type AppEnv } from './context.js';
 import { recordCount } from './counts.js';
@@ -358,6 +359,18 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.route('/api/loans', loanRoutes(db));
 
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
+  app.get('/api/cat', async (c) => c.json({ cat: await readCat(actor(c), signIn.papersUrl) }));
+  app.post('/api/cat/visit', async (c) => {
+    await readBody(c, z.strictObject({}));
+    const current = actor(c);
+    const { cat, snack, up } = await db.transaction((tx) => feed({ ...current, db: tx }, { bites: [] }, true, signIn.papersUrl));
+    if (snack) await db.announce(c.req.header(PAGE_HEADER) ?? '');
+    return c.json({ cat, snack, up });
+  });
+  app.put('/api/cat', async (c) => {
+    await changeCat(actor(c), await readBody(c, catChange));
+    return c.body(null, 204);
+  });
 
   app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl, households: c.get('memberships') }));
   app.put('/api/session/household/:id', (c) => {

@@ -23,7 +23,7 @@ export const announceChanges =
     await next();
     const isRead = c.req.method === 'GET' || c.req.method === 'HEAD';
     // Before the answer, because a server that stops waits only for open requests.
-    if (!isRead && (c.res.ok || SAVES_IN_PARTS.test(c.req.path)) && !SAVES_NOTHING.test(c.req.path)) await db.announce(c.req.header(PAGE_HEADER) ?? '');
+    if (!isRead && c.req.path !== '/api/cat/visit' && (c.res.ok || SAVES_IN_PARTS.test(c.req.path)) && !SAVES_NOTHING.test(c.req.path)) await db.announce(c.req.header(PAGE_HEADER) ?? '');
   };
 
 export function changeRoutes(db: Database) {
