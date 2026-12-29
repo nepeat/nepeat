@@ -581,6 +581,61 @@ async fn pay_slips_can_be_checked_once_without_a_model_or_changing_corrections()
 }
 
 #[tokio::test]
+async fn a_second_pay_slip_check_reaches_skipped_and_reread_papers() {
+    let store = Store::open(&database().await).await.unwrap();
+    let pool = store.pool();
+    Queue::open(pool.clone()).await.unwrap();
+    let id = store.take_in("slip").await.unwrap();
+    sqlx::query(
+        "INSERT INTO home_papers(home,paper_id,name,media_type,skipped)
+         VALUES('first',$1,'example.pdf','application/pdf',true),('second',$1,'example.pdf','application/pdf',true)",
+    )
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut read = made_up(&World::default(), "file:1", 1..=1);
+    read.pages[0] = crate::api::tests::page(
+        1,
+        "Pay Stub\nThis Period Year to Date\nGross Pay $125 00\nNet Pay $100 00\nNet Check $100 00\n$100.00",
+    );
+    let now = store.now().await.unwrap();
+    let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
+    let mut prior = crate::tagger::answer(&ToTag {
+        pages: read.pages,
+        total: 1,
+        arrived: now.date_naive(),
+        home_currency: "USD".into(),
+        again: false,
+    });
+    prior.by = about("pay-slip", 1);
+    let amount = prior.guesses.iter_mut().find(|g| g.field == Field::Amount).unwrap();
+    amount.state = Found::Missing;
+    amount.value = None;
+    amount.sure = 0.5;
+    store.add_guesses(reading, &prior, now).await.unwrap();
+    sqlx::query("INSERT INTO arranged_tagging(filing_id,tagger,version,finished_at) VALUES(2,$1,'1',now())")
+        .bind(crate::wire::SONNET)
+        .execute(&pool)
+        .await
+        .unwrap();
+    arranged::save_fields(&mut pool.acquire().await.unwrap(), 2, prior)
+        .await
+        .unwrap();
+    assert_eq!(store.check_pay_slips("USD", false).await.unwrap(), (2, 2));
+    assert_eq!(store.check_pay_slips("USD", true).await.unwrap(), (2, 2));
+    assert_eq!(store.check_pay_slips("USD", false).await.unwrap(), (0, 0));
+    let proved: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM effective_fields e JOIN home_papers h ON e.filing_id=h.id
+         WHERE h.skipped AND field='amount' AND value='USD100.00' AND sure>=0.8 AND NOT corrected",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(proved, 2);
+}
+
+#[tokio::test]
 async fn a_correction_outlives_new_guesses_and_the_same_file_coming_again() {
     let (records, _) = start().await;
     let paper = put_in(&records, "bill:1").await;

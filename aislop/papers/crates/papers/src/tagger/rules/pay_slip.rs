@@ -39,6 +39,23 @@ pub(in crate::tagger) fn matches(paper: &Paper) -> bool {
     recognized(&rows(paper))
 }
 
+pub(crate) fn merge(guesses: &mut Vec<Guess>, slip: impl Iterator<Item = Guess>) {
+    for local in slip {
+        if local.field == Field::Title || local.field == Field::Sender && local.unsure() {
+            continue;
+        }
+        let Some(guess) = guesses.iter_mut().find(|g| g.field == local.field) else {
+            guesses.push(local);
+            continue;
+        };
+        if local.value.is_none() && guess.value.is_some() {
+            guess.sure = 0.5;
+        } else {
+            *guess = local;
+        }
+    }
+}
+
 fn recognized(rows: &[Row<'_>]) -> bool {
     let heading = rows.iter().any(|r| {
         matches!(
@@ -66,29 +83,60 @@ fn cents(text: &str) -> Option<i64> {
     text.replace(['$', ',', '.', ' '], "").parse().ok()
 }
 
+fn check_matches(rows: &[Row<'_>], check: i64) -> bool {
+    static SAMPLE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:sample|specimen|non[ -]?negotiable|not (?:a check|negotiable)|void)\b").unwrap()
+    });
+    if rows
+        .iter()
+        .any(|r| SAMPLE.is_match(&r.text) && !r.text.starts_with("void after "))
+    {
+        return false;
+    }
+    rows.iter()
+        .skip_while(|r| r.after("net check").is_none())
+        .skip(1)
+        .flat_map(|r| r.text.split_whitespace())
+        .filter(|s| s.starts_with('$') && s.contains('.'))
+        .all(|s| dollars(s) == Some(check))
+}
+
 fn advice(rows: &[Row<'_>], value: &str) -> Option<(i64, bool)> {
-    static PRINTED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\$[0-9]{1,3}(?: [0-9]{3})* [0-9]{2}$").unwrap());
+    static PRINTED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(\$[0-9]{1,3}(?: [0-9]{3})* [0-9]{2})(?: \$?[0-9]{1,3}(?: [0-9]{3})* [0-9]{2})?$").unwrap()
+    });
     static ACCOUNT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^(?:checking|savings) (?:[a-z0-9*]+ ){1,2}-([0-9]{1,3}(?: [0-9]{3})* [0-9]{2})$").unwrap()
     });
-    if !PRINTED.is_match(value)
-        || !rows
-            .iter()
-            .any(|r| r.text.starts_with("deposited to the account of ") && r.text.ends_with(" amount"))
-        || !rows.iter().any(|r| r.text.contains("this period year to date"))
-        || single(rows, &["gross pay"]).is_none()
-    {
-        return None;
-    }
-    let net = cents(value)?;
+    single(rows, &["gross pay"])?;
+    let table = rows
+        .iter()
+        .any(|r| r.text.contains("this period year to date") || columns(r));
+    let current = |s: &str| {
+        let printed = PRINTED.captures(s)?;
+        (table || &printed[1] == s).then(|| cents(&printed[1]))?
+    };
+    let net = current(value)?;
+    let header = rows
+        .iter()
+        .any(|r| r.text.starts_with("deposited to the account of ") && r.text.ends_with(" amount"));
     let deposits = rows
         .iter()
         .filter(|r| r.after("checking").is_some() || r.after("savings").is_some());
     let sum = deposits
         .map(|r| cents(&ACCOUNT.captures(&r.text)?[1]))
         .try_fold(0i64, |sum, item| sum.checked_add(item?));
-    let paid = single(rows, &["net check"]).is_some_and(|(_, check)| check == "$0 00");
-    Some((net, net > 0 && sum == Some(net) && paid))
+    let paid = single(rows, &["net check"]).and_then(|(_, check)| current(check));
+    let proved = sum.zip(paid).is_some_and(|(deposits, check)| {
+        (if deposits > 0 { header && table } else { !header })
+            && deposits.checked_add(check) == Some(net)
+            && (check == 0 || check_matches(rows, check))
+    });
+    let annual = !table
+        && rows
+            .iter()
+            .any(|r| r.text.contains("year to date") || r.text.contains("ytd"));
+    Some((net, net > 0 && proved && !annual))
 }
 
 fn dollars(text: &str) -> Option<i64> {

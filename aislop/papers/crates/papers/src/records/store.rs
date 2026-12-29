@@ -486,45 +486,84 @@ impl Store {
     }
 
     pub(super) async fn check_pay_slips(&self, currency: &str, apply: bool) -> sqlx::Result<(usize, usize)> {
-        let candidates: Vec<(i64, i64, DateTime<Utc>, DateTime<Utc>)> = sqlx::query_as(
-            "SELECT r.id, t.id, p.arrived_at, t.made_at
+        #[derive(FromRow)]
+        struct Candidate {
+            reading: i64,
+            tagging: i64,
+            arrived: chrono::NaiveDate,
+            made_at: DateTime<Utc>,
+            filing_id: Option<i64>,
+        }
+        let candidates: Vec<Candidate> = sqlx::query_as(
+            "SELECT DISTINCT r.id AS reading, t.id AS tagging, p.arrived_at::date AS arrived, t.made_at, a.filing_id
              FROM papers p JOIN source_readings r ON r.paper_id=p.id
              JOIN latest_taggings l ON l.reading_id=r.id JOIN taggings t ON t.id=l.id
-             JOIN guesses g ON g.tagging_id=t.id AND g.field='kind' AND g.value='Statement'
-             WHERE r.total=1 AND NOT t.retry AND t.tagger<>'pay-slip'
-               AND EXISTS (SELECT FROM home_papers h WHERE h.paper_id=p.id AND h.state='active')
+             JOIN home_papers h ON h.paper_id=p.id AND h.state='active'
+             LEFT JOIN arranged_tagging a ON a.filing_id=h.id
+             JOIN effective_fields g ON g.filing_id=h.id AND g.field='kind' AND g.value='Statement'
+             WHERE r.total=1 AND NOT t.retry
+               AND (a.filing_id IS NULL AND t.tagger<>'pay-slip'
+                 OR (a.tagger=$1 OR a.filing_id IS NULL AND t.tagger='pay-slip' AND t.version='1')
+                    AND EXISTS (SELECT FROM effective_fields e WHERE e.filing_id=h.id AND e.field='amount' AND e.sure<$2))
                AND NOT EXISTS (SELECT FROM current_corrections c WHERE c.paper_id=p.id AND c.field IN ('kind','amount','summary'))
                AND NOT EXISTS (SELECT FROM lines b JOIN current_line_corrections c ON c.line_id=b.id WHERE b.paper_id=p.id)"
-        ).fetch_all(&self.pool).await?;
+        ).bind(crate::wire::SONNET).bind(crate::wire::SURE).fetch_all(&self.pool).await?;
         let (mut slips, mut proved) = (0, 0);
-        for (reading, tagging, arrived, made) in candidates {
+        for candidate in candidates {
             let paper = ToTag {
-                pages: self.pages(reading, 1).await?,
+                pages: self.pages(candidate.reading, 1).await?,
                 total: 1,
-                arrived: arrived.date_naive(),
+                arrived: candidate.arrived,
                 home_currency: currency.to_owned(),
                 again: false,
             };
             let Some(slip) = crate::tagger::pay_slip(&paper) else {
                 continue;
             };
+            let sure = slip.iter().any(|g| g.field == Field::Amount && !g.unsure());
+            if candidate.filing_id.is_some() && !sure {
+                continue;
+            }
             slips += 1;
-            proved += usize::from(slip.iter().any(|g| g.field == Field::Amount && !g.unsure()));
+            proved += usize::from(sure);
             if apply {
-                let mut guesses = self.guesses_for(tagging).await?;
-                let replace = |g: &Guess| matches!(g.field, Field::Amount | Field::Summary);
-                guesses.retain(|g| !replace(g));
-                guesses.extend(slip.into_iter().filter(replace));
+                let updates = slip
+                    .into_iter()
+                    .filter(|g| matches!(g.field, Field::Amount | Field::Summary));
+                if let Some(id) = candidate.filing_id {
+                    let mut tx = self.pool.begin().await?;
+                    sqlx::query("UPDATE home_papers SET revision=gen_random_uuid()::text WHERE id=$1")
+                        .bind(id)
+                        .execute(&mut *tx)
+                        .await?;
+                    for g in updates {
+                        sqlx::query(
+                            "UPDATE arranged_guesses SET state='found', value=$3, place=$4, sure=$5
+                             WHERE filing_id=$1 AND field=$2",
+                        )
+                        .bind(id)
+                        .bind(g.field.name())
+                        .bind(g.value)
+                        .bind(g.place.map(Json))
+                        .bind(g.sure)
+                        .execute(&mut *tx)
+                        .await?;
+                    }
+                    tx.commit().await?;
+                    continue;
+                }
+                let mut guesses = self.guesses_for(candidate.tagging).await?;
+                crate::tagger::merge_pay_slip(&mut guesses, updates);
                 let tagged = Tagged {
                     by: About {
                         name: "pay-slip".into(),
-                        version: "1".into(),
+                        version: "2".into(),
                     },
                     guesses,
                     retry: false,
                     bill: None,
                 };
-                self.add_guesses(reading, &tagged, made).await?;
+                self.add_guesses(candidate.reading, &tagged, candidate.made_at).await?;
             }
         }
         Ok((slips, proved))

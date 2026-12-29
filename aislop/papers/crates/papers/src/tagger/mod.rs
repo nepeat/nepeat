@@ -17,6 +17,7 @@ use axum::{
 };
 use claude_budget::{Client, Sent, Unusable};
 
+pub(crate) use rules::pay_slip::merge as merge_pay_slip;
 pub(crate) use rules::tag;
 
 pub fn about() -> About {

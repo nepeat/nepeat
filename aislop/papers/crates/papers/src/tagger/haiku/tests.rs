@@ -369,6 +369,73 @@ fn a_pay_slip_is_not_a_bill_and_the_deposits_can_be_split() {
 }
 
 #[test]
+fn a_pay_slip_can_pay_by_check_or_by_deposit_and_check_together() {
+    let rows = [
+        "Rate Hours This Period Year to Date",
+        "Gross Pay $2 320 00 $9 280 00",
+        "Net Pay $1 720 35 $6 881 40",
+        "Net Check $1 720 35",
+    ];
+    let deposit = "Deposited to the account of Account number Transit Amount";
+    for (check, more, proved) in [
+        (rows[3], vec![], true),
+        (rows[3], vec!["Pay to the order of Cam River $1720.35"], true),
+        (
+            "Net Check $520 35",
+            vec![deposit, "Checking Main 1 -1 200 00", "$520.35"],
+            true,
+        ),
+        ("Net Check $520 34", vec![deposit, "Checking Main 1 -1 200 00"], false),
+        ("Net Check $6 881 40", vec!["$6881.40"], false),
+        (rows[3], vec!["$1720.36"], false),
+        (rows[3], vec!["SAMPLE CHECK", "$1720.35"], false),
+        (rows[3], vec!["NON-NEGOTIABLE"], false),
+        (rows[3], vec!["Checking Main 1 -1 200 00"], false),
+    ] {
+        let mut slip = rows[..3].to_vec();
+        slip.push(check);
+        slip.extend(more);
+        let (local, checked) = pay_slip(&slip, "USD6881.40");
+        for answer in [local, checked] {
+            let amount = answer.guesses.iter().find(|g| g.field == Field::Amount).unwrap();
+            assert_eq!(amount.value.as_deref(), Some("USD1720.35"));
+            assert_eq!(!amount.unsure(), proved, "{slip:?}");
+        }
+    }
+}
+
+#[test]
+fn a_pay_slip_without_net_pay_keeps_the_readers_answers_as_questions() {
+    let (paper, _) = with(&["Pay Stub", "Gross Pay $2 320 00", "Net Check $1 720 35", "$1720.35"]);
+    let local = tagger::answer(&paper);
+    let mut answer = letter();
+    answer["kind"] = json!("Statement");
+    answer["text"] = json!([""]);
+    answer["date"] = json!("2026-03-20");
+    answer["amount"] = json!("USD1720.35");
+    answer["sender"] = json!("Juniper Toy Works");
+    let RereadResult::Answer { tagged, .. } = vision::read(&paper, &answer.to_string()).unwrap() else {
+        panic!()
+    };
+    for t in [*tagged, interpret(&paper, &local, &answer).unwrap()] {
+        for field in [Field::Date, Field::Amount, Field::Sender] {
+            let g = t.guesses.iter().find(|g| g.field == field).unwrap();
+            assert_eq!(g.value.as_deref(), answer[field.name()].as_str());
+            assert!(g.unsure());
+        }
+    }
+    let empty = interpret(&paper, &local, &letter()).unwrap();
+    assert!(
+        empty
+            .guesses
+            .iter()
+            .find(|g| g.field == Field::Amount)
+            .unwrap()
+            .unsure()
+    );
+}
+
+#[test]
 fn a_signed_table_subtracts_only_this_period_and_never_skips_a_row() {
     let (mut paper, _) = with(&[
         "Earnings Statement",

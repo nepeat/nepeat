@@ -187,14 +187,7 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
         });
     }
     if rules::pay_slip::matches(&page) {
-        for field in &rules.guesses {
-            if field.field == Field::Title || field.field == Field::Sender && field.unsure() {
-                continue;
-            }
-            if let Some(guess) = guesses.iter_mut().find(|g| g.field == field.field) {
-                *guess = field.clone();
-            }
-        }
+        rules::pay_slip::merge(&mut guesses, rules.guesses.iter().cloned());
     }
     Ok(guesses)
 }

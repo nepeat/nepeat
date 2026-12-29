@@ -127,7 +127,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const next = reviewing ? catalog.queue[0] : undefined;
   const asked = useRef({ question: next, needed });
   // Whoever is writing an answer keeps the question until it is saved, also when another answer settles it meanwhile.
-  const writing = reviewing && asked.current.needed === needed && document.querySelector('.check .writing') &&
+  const writing = reviewing && asked.current.needed === needed && document.querySelector('.check [data-draft]') &&
     catalog.papers.some(p => p.id === asked.current.question?.id);
   if (!writing) asked.current = { question: next, needed: version < needed ? asked.current.needed : needed };
   const { question } = asked.current;

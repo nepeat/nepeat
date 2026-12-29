@@ -38,6 +38,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 
 **Postcards.** Optional reading and correction keys: `recipient` (including a DECT number), `message` (multiline text), `event`, `tracking`. `sender` is FROM. Only detail includes the full message. An unsent postcard can have none of these.
 
+After a reread keep earlier guesses and their page locations in `choices` when they differ from the current value. Keep the earlier bill lines if no bill was found. A missing value opens an empty editor without focusing it. An untouched editor does not hold a resolved question open.
+
 **Money.** ISO code immediately followed by signed decimal in major units (`USD28.40`, `EUR-2.00`, `JPY570`). `amount` is the total; lines are extended amounts in that currency, adjustments included once, no subtotal. An inferred amount is a guess marked unsure. Empty lines mean total only. Optional estimate is USD at USD/unit on `day`, last available rate on or before the paper date (store it), or today for a bill still due. No invented fallback rate.
 
 ## Arranging papers

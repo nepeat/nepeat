@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import { loadImage, createCanvas } from '@napi-rs/canvas';
 import type { Step } from '../../../binventory/dev/contact.js';
+import type { Catalog, Paper } from '../src/shared/types.js';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const ready = (page: Page) => page.locator('.today').waitFor();
@@ -80,6 +81,28 @@ async function unsure(page: Page) {
   await page.locator('.check .spot-pick').last().waitFor();
 }
 
+async function missingAmount(page: Page) {
+  await page.addInitScript(() => {
+    const json = Response.json;
+    Response.json = (body, init) => {
+      if (body?.queue) {
+        const catalog = body as Catalog;
+        catalog.queue[0] = { id: 'vet', key: 'amount' };
+        catalog.papers.find(p => p.id === 'vet')!.unsure = ['amount'];
+      } else if (body?.id === 'vet' && body.fields) {
+        const paper = body as Paper;
+        const { value, place } = paper.fields.amount!;
+        paper.fields.amount = { state: 'missing', value: null, sure: 0, corrected: false, unsure: true, place: null,
+          choices: [{ value: value!, place }] };
+        paper.unsure = ['amount'];
+        paper.reread = { state: 'done', day: '2026-12-28', used: true, changes: ['Title', 'Sender', 'Search text'] };
+        delete paper.amount;
+      }
+      return json(body, init);
+    };
+  });
+}
+
 async function dental(page: Page) {
   await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
   await page.locator('.paper h1').waitFor();
@@ -128,6 +151,7 @@ export const tours: Record<string, Step[]> = {
   })],
   unsure: [step('question', unsure)],
   reread: [
+    { name: 'missing', path: '/unsure', prepare: missingAmount, do: page => page.locator('.check .result').waitFor() },
     step('paper', dental),
     step('result', async page => {
       await dental(page);

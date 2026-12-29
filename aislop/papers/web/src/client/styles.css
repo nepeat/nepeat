@@ -257,6 +257,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .value-asked b { display: flex; flex: 1; align-items: center; justify-content: space-between; min-width: 0; font: 700 1.3rem/1.2 var(--condensed); }
 .decide { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; }
 .decide .main { min-height: 3.4rem; font-size: 1.4rem; font-weight: 700; }
+.decide .main:only-child { grid-column: 1 / -1; }
 .decide .main .icon { stroke-width: 2.6; }
 .check-done { place-content: center; justify-items: center; grid-template-rows: auto; gap: 1rem; }
 
@@ -546,7 +547,9 @@ body:has(dialog[open]) { overflow: hidden; }
   .cards .fix { width: min(22rem, (100vw - var(--rail)) * 2 / 3 - 1rem); }
   .head .wordmark { display: none; }
   .check:not(.check-done) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr); }
+  .check:has(.asking .currency) { grid-template-columns: minmax(0, 1fr) min(19rem, 68%); }
   .check-side { display: flex; flex-direction: column; gap: 0.6rem; overflow-y: auto; }
+  .check-side:has(.currency), .asking:has(.currency) { gap: 0.4rem; }
   .check-page { height: 100%; }
   .check-head { flex: none; }
   .asking { flex: none; container-type: inline-size; }
