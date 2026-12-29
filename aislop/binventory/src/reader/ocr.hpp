@@ -109,6 +109,8 @@ inline std::vector<Frame> joined(const std::vector<Frame>& boxes) {
 }
 
 inline std::vector<Frame> detectText(Network& detector, const Image& im) {
+    // How sure the detector has to be of a point, as it was published.
+    constexpr float LEAST = .20f;
     // A square photo gets no more pixels than another one, for the memory that this takes.
     double scale = std::min(1280. / std::max(im.w, im.h), std::sqrt(1280. * 960 / (double(im.w) * im.h)));
     int w = std::max(32, int(round(im.w * scale / 32)) * 32), h = std::max(32, int(round(im.h * scale / 32)) * 32);
@@ -117,7 +119,7 @@ inline std::vector<Frame> detectText(Network& detector, const Image& im) {
     std::vector<Frame> boxes;
     std::vector<bool> seen(w * h);
     for (int i = 0; i < w * h; i++) {
-        if (seen[i] || p[i] < .30f) continue;
+        if (seen[i] || p[i] < LEAST) continue;
         std::vector<Point> group{{i % w, i / w}};
         seen[i] = true;
         for (size_t j = 0; j < group.size(); j++) {
@@ -125,7 +127,7 @@ inline std::vector<Frame> detectText(Network& detector, const Image& im) {
             for (int v = std::max(0, y - 1); v <= std::min(h - 1, y + 1); v++) {
                 for (int u = std::max(0, x - 1); u <= std::min(w - 1, x + 1); u++) {
                     int pos = v * w + u;
-                    if (seen[pos] || p[pos] < .30f) continue;
+                    if (seen[pos] || p[pos] < LEAST) continue;
                     seen[pos] = true;
                     group.push_back({u, v});
                 }

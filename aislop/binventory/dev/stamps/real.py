@@ -25,15 +25,20 @@ def load(folder, split="train"):
             continue
         im = cv2.imread(str(Path(folder, row["file"])))
         if im is not None and im.shape[0] >= 14 and im.shape[1] >= 24:
-            lines.append((cv2.cvtColor(im, cv2.COLOR_BGR2RGB), text))
+            im = cv2.cvtColor(im, cv2.COLOR_BGR2RGB)
+            lines.append((kept(im) if split == "train" else im, text))
     return lines
+
+
+def kept(im):
+    """A line as large as it is of use, so that ten thousand of them fit into the memory."""
+    scale = 3 * HEIGHT / im.shape[0]
+    return cv2.resize(im, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else im
 
 
 def vary(im, rng, np_rng):
     """The same line as another photo or another cut-out would have it."""
-    if im.shape[0] > 3 * HEIGHT:
-        scale = 3 * HEIGHT / im.shape[0]
-        im = cv2.resize(im, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    im = kept(im)
     h, w = im.shape[:2]
     pad = h // 2
     im = cv2.copyMakeBorder(im, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
@@ -57,6 +62,10 @@ def vary(im, rng, np_rng):
     if rng.random() < .3:
         shade = cv2.resize(np_rng.random((2, 4), np.float32), (wide, tall), interpolation=cv2.INTER_CUBIC)
         im = im * (1 + (shade[..., None] - .5) * rng.uniform(.2, 1.2))
+    if rng.random() < .15:
+        x, y, long, high, angle = rng.uniform(0, wide), rng.uniform(0, tall), rng.uniform(.3, 2.5) * tall, rng.uniform(.08, .5) * tall, rng.uniform(0, 180)
+        light = cv2.ellipse(np.zeros((tall, wide), np.float32), ((x, y), (long, high), angle), 1, -1)
+        im = im + cv2.GaussianBlur(light, (0, 0), rng.uniform(.03, .25) * tall)[..., None] * rng.uniform(.2, 1.1)
     if rng.random() < .35:
         im = cv2.GaussianBlur(im, (0, 0), rng.uniform(.3, 1.6) * tall / 64)
     low = max(12, int(HEIGHT * rng.uniform(.6, 1.6)))

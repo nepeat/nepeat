@@ -96,6 +96,11 @@ if __name__ == "__main__":
     month = dates(can((["BEST BY", "JAN 2029"], BLUE, 0)))
     assert said(month[0]) == "JAN2029" and not month[0]["clear"]
     assert read(carton())[0][0]["text"].lstrip("0") == "200000000004"
+    # Days that do not exist, and an hour that looks like a year, are no dates.
+    for trap in ["2029-02-30", "JUN 31 2029", "02.02. 28:17 M0"]:
+        traps = dates(captioned(trap, "Q124"))
+        print(trap, [(said(line), line["clear"]) for line in traps])
+        assert not any(line["clear"] for line in traps)
     aslant = carton(46).transform((700, 260), Image.Transform.AFFINE, (1, 0, 0, -.14, 1, 0), fillcolor="white")
     assert read(aslant)[0][0]["text"].lstrip("0") == "200000000004"
     assert not read(Image.new("RGB", (400, 300), "#777"))[1]

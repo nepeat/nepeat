@@ -1,3 +1,4 @@
+#include "finder.hpp"
 #include "stamp.hpp"
 
 #include <ZXing/ReadBarcode.h>
@@ -100,6 +101,8 @@ struct Line {
     Dates dates;
     /** Found by its color, as on a can. */
     bool isInk = false;
+    /** Read a second time with more around it. */
+    bool isLonger = false;
 
     double fit() const { return dates.empty() ? NEVER : dates[0].second.fit; }
     double odds() const { return dates.empty() ? NEVER : dates[0].second.odds; }
@@ -132,8 +135,12 @@ struct Stamp {
     /** How much worse the next best date is. */
     double gap = 0;
     std::string next;
-    /** How many cut-outs were asked. */
-    int looks = 0;
+    /** How many cut-outs were asked, and how many say the date letter by letter. */
+    int looks = 0, written = 0;
+    /** False for a date that may lack a digit at its ends. */
+    bool isWhole = true;
+    /** How sure the network that finds dates is of this place, and of one right beside it that could not be read. */
+    double seen = 0, beside = 0;
 
     std::string before() const { return look ? look->steps.text(0, date.from) : ""; }
 
@@ -142,17 +149,22 @@ struct Stamp {
         auto text = before();
         bool isCaptioned = false;
         for (auto word : {"BY", "BEST", "EXP", "USE", "BEFORE"}) isCaptioned |= text.find(word) != std::string::npos;
-        return date.odds + std::min(gap, 5.) + (isCaptioned ? 4 : 0);
+        return date.odds + std::min(gap, 5.) + (isCaptioned ? 4 : 0) + 10 * seen;
     }
 };
 
 class PackageText {
     static constexpr double WORTH_A_LOOK = -9, WORTH_SAYING = -6, LIKELY = -10, OTHER_LIKELY = -4, CLEAR_FIT = -3, CLEAR_GAP = 5;
     /** Seconds of processor time after which nothing new is begun, well before the limit that ends the program. */
-    static constexpr double LATEST = 4;
-    Network& letters;
+    static constexpr double LATEST = 3.4, LATEST_LINE = 2.7, LATEST_INK = 2.1;
+    /** The first reads every line. The second reads better and takes twenty times as long, so it gets the lines that may have a date. */
+    Network &letters, &expert;
     const Photos& photos;
     int year;
+    /** Where the network that finds dates saw one. */
+    std::vector<Place> places;
+    /** Everything that looks like print, also what no network of ours can read. */
+    std::vector<Frame> print;
     /** Stamps point at their lines, so these must not move. */
     std::deque<Line> lines;
     std::vector<Stamp> found;
@@ -160,8 +172,9 @@ class PackageText {
     std::map<int, int> votes;
     /** What each line says when it is cut out a little differently, so that it is asked only once. */
     std::map<const Line*, std::vector<Look>> looks;
+    std::map<const Line*, Stamp> settled;
     /** Letters on cans are narrow. Cut out wider, their dots come apart, and an 8 is no 0. */
-    static constexpr Way WIDER[]{{0, 1.15}, {.12, 1.15}, {.24, 1.3}};
+    static constexpr Way WAYS[]{{0, 1}, {.12, 1.15}, {.24, 1.3}};
 
     static std::string plain(std::string text) {
         std::erase(text, ' ');
@@ -212,9 +225,9 @@ class PackageText {
         auto& all = looks[line];
         if (!all.empty()) return all;
         all.push_back({line->steps, line->frame.w, datesIn(line->steps)});
-        for (Way way : WIDER) {
-            if (all[0].dates.empty() || spent() > LATEST) break;
-            auto steps = readLine(letters, photos, line->frame, way);
+        for (Way way : WAYS) {
+            if ((all[0].dates.empty() && !line->isLonger) || spent() > LATEST) break;
+            auto steps = readLine(expert, photos, line->frame, way);
             auto dates = datesIn(steps);
             all.push_back({std::move(steps), line->frame.w + line->frame.h * way.grow, std::move(dates)});
         }
@@ -224,8 +237,8 @@ class PackageText {
     /** For a line without a date, the cut-out that says what most of them say, by how sure each is. */
     Look surest(const Line& line) const {
         std::vector<Look> all{{line.steps, line.frame.w, {}}};
-        for (Way way : WIDER) {
-            if (spent() < LATEST) all.push_back({readLine(letters, photos, line.frame, way), line.frame.w + line.frame.h * way.grow, {}});
+        for (Way way : WAYS) {
+            if (spent() < LATEST) all.push_back({readLine(expert, photos, line.frame, way), line.frame.w + line.frame.h * way.grow, {}});
         }
         std::map<std::string, double> votes;
         for (const auto& each : all) votes[plain(each.steps.text())] += std::exp(each.steps.odds());
@@ -235,6 +248,11 @@ class PackageText {
     }
 
     Stamp settle(const Line* line) {
+        auto known = settled.find(line);
+        return known != settled.end() ? known->second : settled[line] = ask(line);
+    }
+
+    Stamp ask(const Line* line) {
         std::vector<const Look*> all;
         for (const auto& each : look(line)) if (!each.dates.empty() && each.dates[0].second.fit > WORTH_A_LOOK - 3) all.push_back(&each);
         if (all.empty()) return {line, nullptr, {}, 0, ""};
@@ -263,45 +281,119 @@ class PackageText {
         for (auto each : all) {
             for (const auto& [score, read] : each->dates) {
                 bool isIt = bare(read.text) == bare(ranked[0].second.text);
+                if (isIt) stamp.written += isWritten(read.text, each->steps.text());
                 if (isIt && (!stamp.look || each->steps.odds() > stamp.look->steps.odds())) stamp.look = each, stamp.date = read;
             }
         }
         stamp.date.fit = ranked[0].first;
         stamp.date.odds = odds;
-        if (ranked.size() > 1) stamp.gap = ranked[0].first - ranked[1].first, stamp.next = ranked[1].second.text;
+        auto other = std::find_if(ranked.begin(), ranked.end(), [&](const auto& each) { return !isPartOf(each.second.text, ranked[0].second.text); });
+        if (other != ranked.end()) stamp.gap = ranked[0].first - other->first, stamp.next = other->second.text;
+        bool isShort = DateSearch::isShort(stamp.date.text), isAtEnd = stamp.date.from < 4 || stamp.date.to > stamp.look->steps.count - 4;
+        if (line->isLonger) stamp.isWhole = !isShort || isWritten(stamp.date.text, stamp.look->steps.text(), true);
+        else if (isShort || isAtEnd) {
+            // The line may have been found too short, and lack a digit or two. So it is read again, longer at both ends.
+            stamp.isWhole = false;
+            if (spent() > LATEST) return stamp;
+            Line longer{line->frame, {}, "", {}, line->isInk, true};
+            longer.frame.w += 4 * longer.frame.h;
+            longer.steps = readLine(letters, photos, longer.frame);
+            longer.text = longer.steps.text();
+            lines.push_back(std::move(longer));
+            auto again = settle(&lines.back());
+            if (again.look && again.date.fit > stamp.date.fit - 1.5) return again;
+            stamp.isWhole = !isShort;
+        }
         return stamp;
+    }
+
+    /** A place where a date was seen, with the room around it that a line has. */
+    static Frame around(const Place& place) {
+        auto frame = place.frame;
+        // It is seldom off by more than a third, and a line that is too long is read as well as one that fits.
+        frame.w = 1.4 * frame.w + 1.2 * frame.h, frame.h *= 1.28;
+        return frame;
+    }
+
+    /** Whether a line goes over a place where a date was seen. */
+    static bool isAt(const Frame& frame, const Place& place) {
+        double c = cos(frame.angle), s = sin(frame.angle), dx = place.frame.x - frame.x, dy = place.frame.y - frame.y;
+        return std::abs(dx * c + dy * s) < frame.w / 2 && std::abs(dy * c - dx * s) < .6 * std::max(frame.h, place.frame.h) && frame.h < 3 * place.frame.h;
+    }
+
+    /** Whether something is part of the same stamp: the next line or two, or the same line further on. */
+    static bool isBeside(const Frame& line, const Frame& other) {
+        double c = cos(line.angle), s = sin(line.angle), dx = other.x - line.x, dy = other.y - line.y;
+        double right = std::abs(dx * c + dy * s), down = std::abs(dy * c - dx * s);
+        return std::abs(sin(other.angle - line.angle)) < .25 && other.h < 1.8 * line.h && line.h < 1.8 * other.h && down < 3.5 * line.h && right < (line.w + other.w) / 2 + 4 * line.h;
+    }
+
+    /** Whether a place where a date was seen has been read, and says something else. */
+    bool isOtherText(const Place& place) const {
+        return std::any_of(lines.begin(), lines.end(), [&](const Line& line) { return isAt(line.frame, place) && line.steps.confidence() > -.2 && line.fit() < CLEAR_FIT; });
+    }
+
+    /** Whether there is print right before a date that came out as nothing: a caption in letters that the networks do not know. */
+    bool hasUnreadCaption(const Stamp& stamp, const std::string& caption) const {
+        if (std::count_if(caption.begin(), caption.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)); }) > 2 || caption.find("BY") != std::string::npos) return false;
+        const auto& line = stamp.line->frame;
+        double step = stamp.look->wide / stamp.look->steps.count, begin = stamp.date.from * step - stamp.look->wide / 2;
+        double c = cos(line.angle), s = sin(line.angle);
+        return std::any_of(print.begin(), print.end(), [&](const Frame& other) {
+            double dx = other.x - line.x, dy = other.y - line.y, right = dx * c + dy * s, down = dy * c - dx * s;
+            double from = right - other.w / 2, to = right + other.w / 2;
+            return std::abs(sin(other.angle - line.angle)) < .15 && std::abs(down) < .6 * line.h && other.h > .4 * line.h && from < begin - 4 * line.h && to > begin - 2 * line.h;
+        });
+    }
+
+    /** Small print that was misread can hold a date too, but not where one was seen. */
+    double worthOf(const Line& line) const {
+        double seen = 0;
+        for (const auto& place : places) if (isAt(line.frame, place)) seen = std::max(seen, place.sure);
+        return line.odds() + 20 * seen;
     }
 
     /** The places on the photo that have a date, the clearest first. */
     std::vector<Stamp> stamps() {
         std::vector<const Line*> order;
-        for (const auto& line : lines) if (line.fit() > WORTH_A_LOOK) order.push_back(&line);
-        std::sort(order.begin(), order.end(), [](auto a, auto b) { return a->odds() > b->odds(); });
-        std::vector<std::vector<const Line*>> places;
+        std::map<const Line*, double> worth;
+        for (const auto& line : lines) {
+            if (line.fit() <= WORTH_A_LOOK) continue;
+            order.push_back(&line);
+            worth[&line] = worthOf(line);
+        }
+        std::sort(order.begin(), order.end(), [&](auto a, auto b) { return worth[a] > worth[b]; });
+        std::vector<std::vector<const Line*>> near;
         for (auto line : order) {
-            auto known = std::find_if(places.begin(), places.end(), [&](const auto& place) {
+            auto known = std::find_if(near.begin(), near.end(), [&](const auto& place) {
                 auto [right, down] = place[0]->to(line->frame.x, line->frame.y);
                 return place[0]->isAlong(*line) && std::abs(down) < .5 && std::abs(right) < (place[0]->frame.w + line->frame.w) / 2 / place[0]->frame.h;
             });
-            // Next to a date that fits well, a bad one is only other print.
-            if (known == places.end() && places.size() < 3 && (places.empty() || line->odds() > places[0][0]->odds() - 8)) places.push_back({line});
-            else if (known != places.end() && known->size() < 2 && line->odds() > known->front()->odds() - 3) known->push_back(line);
+            // Next to a date that fits well, a bad one is only other print. Two that were both spelled are two dates.
+            bool isDate = near.empty() || worth[line] > worth[near[0][0]] - 8 || (line->fit() > CLEAR_FIT && line->odds() > OTHER_LIKELY && isWritten(line->dates[0].second.text, line->text));
+            if (known == near.end() && near.size() < 3 && isDate) near.push_back({line});
+            else if (known != near.end() && known->size() < 2 && worth[line] > worth[known->front()] - 3) known->push_back(line);
         }
         std::vector<Stamp> all;
-        for (const auto& place : places) {
+        for (const auto& place : near) {
             auto best = settle(place[0]);
             if (place.size() > 1) {
                 auto other = settle(place[1]);
-                if (other.worth() > best.worth()) std::swap(best, other);
+                if (other.look && isPartOf(best.date.text, other.date.text) && other.written >= best.written) std::swap(best, other);
+                else if (other.worth() > best.worth() && !(other.look && isPartOf(other.date.text, best.date.text))) std::swap(best, other);
                 // The other says something else, and that speaks against this one as much as the other is sure of it.
-                if (other.gap > 0 && bare(other.date.text) != bare(best.date.text)) best.gap = std::max(0., best.gap - other.gap), best.next = other.date.text;
+                if (other.gap > 0 && !isPartOf(other.date.text, best.date.text)) best.gap = std::max(0., best.gap - other.gap), best.next = other.date.text;
+            }
+            for (const auto& seen : places) {
+                if (isAt(best.line->frame, seen)) best.seen = std::max(best.seen, seen.sure);
+                else if (isBeside(best.line->frame, seen.frame) && !isOtherText(seen)) best.beside = std::max(best.beside, seen.sure);
             }
             all.push_back(std::move(best));
         }
         std::sort(all.begin(), all.end(), [](const Stamp& a, const Stamp& b) { return a.worth() > b.worth(); });
         // The same date again, somewhere else on the package, is no other date.
         for (size_t i = 1; i < all.size();) {
-            bool isKnown = std::any_of(all.begin(), all.begin() + i, [&](const Stamp& other) { return bare(other.date.text) == bare(all[i].date.text); });
+            bool isKnown = std::any_of(all.begin(), all.begin() + i, [&](const Stamp& other) { return isPartOf(all[i].date.text, other.date.text); });
             if (isKnown) all.erase(all.begin() + i);
             else i++;
         }
@@ -309,15 +401,42 @@ class PackageText {
     }
 
     static bool isClear(const Stamp& stamp) {
-        // Two digits can be lost: "FEB 10 20" is more likely "FEB 10 2029" than a day in 2020, and "JUN 2029" can be "JUN 11 2029".
+        // Two digits can be lost: "FEB 10 20" is more likely "FEB 10 2029" than a day in 2020, and "JUN 2029" can be "JUN 11 2029" where a hole was.
         const auto& text = stamp.date.text;
-        bool isCut = (text.ends_with("20") && !text.ends_with("2020")) || DateSearch::isMonthOnly(text);
-        return stamp.date.fit > CLEAR_FIT && stamp.gap > CLEAR_GAP && stamp.looks > 2 && !isCut;
+        bool isCut = (text.ends_with("20") && !text.ends_with("2020")) || DateSearch::isMonthOnly(text) || DateSearch::isLoose(text) || !stamp.isWhole;
+        return stamp.date.fit > CLEAR_FIT && stamp.gap > CLEAR_GAP && stamp.looks > 2 && stamp.written > 1 && !isCut;
     }
 
     bool isDone() {
-        found = stamps();
-        return !found.empty() && isClear(found[0]);
+        // The second network takes its time, so on the way it is only asked about the best date that the first one spelled.
+        const Line* best = nullptr;
+        for (const auto& line : lines) {
+            bool isLikely = line.fit() > CLEAR_FIT && isWritten(line.dates[0].second.text, line.text);
+            if (isLikely && (!best || worthOf(line) > worthOf(*best))) best = &line;
+        }
+        return best && isClear(settle(best));
+    }
+
+    /** What stands before a date on the same line, also when only the date was found. It says whether the date is the right one. */
+    std::string caption(const Stamp& stamp) {
+        constexpr double REACH = 13;
+        if (spent() > LATEST) return stamp.before();
+        const Line& line = *stamp.line;
+        auto text = stamp.before();
+        auto hasWord = [](const std::string& text) { return std::count_if(text.begin(), text.end(), [](char c) { return c >= 'A' && c <= 'Z'; }) > 2; };
+        if (line.isInk || hasWord(text)) return text;
+        double step = stamp.look->wide / stamp.look->steps.count, begin = stamp.date.from * step - stamp.look->wide / 2;
+        // From well before the date to its end, along the curve of the line.
+        double from = begin - REACH * line.frame.h, to = stamp.date.to * step - stamp.look->wide / 2 + .3 * line.frame.h;
+        double u = (from + to) / 2, v = line.frame.bend * u * u, c = cos(line.frame.angle), s = sin(line.frame.angle);
+        Frame longer = line.frame;
+        longer.x += u * c - v * s, longer.y += u * s + v * c, longer.w = to - from, longer.angle += std::atan(2 * line.frame.bend * u);
+        auto steps = readLine(expert, photos, longer);
+        for (const auto& [score, read] : datesIn(steps)) {
+            auto more = steps.text(0, read.from);
+            if (bare(read.text) == bare(stamp.date.text) && hasWord(more)) return more + ' ';
+        }
+        return text;
     }
 
     /** What stands behind a date on the same line, also when it was found as a piece of its own. */
@@ -401,42 +520,72 @@ class PackageText {
         return gray > all * .7;
     }
 
-    void readInk() {
+    void readInk(bool isKnown) {
         auto colors = inks(photos);
         for (auto [level, reach] : {std::pair{.11f, 4}, {.11f, 9}, {.2f, 9}}) {
             bool isNew = false;
             for (const auto& ink : colors) {
                 int count = 0;
                 for (const auto& group : groups(ink.amount, level, reach)) {
-                    if (++count > 3 || spent() > 2.8) break;
+                    if (++count > 3 || spent() > LATEST_INK) break;
                     for (const auto& frame : stampLines(group, ink.scale)) isNew |= add(frame, true);
                 }
             }
-            // A can that was stamped twice has two dates, so both colors are looked at before one is sure.
-            if (isNew && isDone()) return;
+            // A can that was stamped twice has two dates, so both colors are looked at before one is sure. One that was
+            // seen before any ink says nothing about the other.
+            if (isNew && !isKnown && isDone()) return;
+            isKnown = false;
         }
     }
 
     void readPrint(Network& detector, const Image& gray) {
+        std::vector<std::pair<double, Frame>> frames;
         for (const auto& frame : detectText(detector, gray)) {
-            if (spent() > 3.2) break;
+            double sure = 0;
+            print.push_back(frame);
+            for (const auto& place : places) if (isAt(frame, place)) sure = std::max(sure, place.sure);
+            frames.push_back({sure, frame});
+        }
+        for (const auto& place : places) frames.push_back({place.sure * .99, around(place)});
+        // Where a date was seen comes first, for a photo with more print than there is time to read.
+        std::stable_sort(frames.begin(), frames.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        double latest = LATEST_LINE;
+        bool isFirst = true;
+        for (const auto& [sure, frame] : frames) {
+            // Once the date is clear, the other lines are only for the lot.
+            if (!sure && isFirst) latest = isDone() ? LATEST_INK : LATEST_LINE, isFirst = false;
+            if (spent() > latest) break;
             add(frame, false);
         }
-        found = stamps();
     }
 
 public:
-    PackageText(Network& letters, const Photos& photos, int year) : letters(letters), photos(photos), year(year) {}
+    PackageText(Network& letters, Network& expert, const Photos& photos, int year) : letters(letters), expert(expert), photos(photos), year(year) {}
 
-    void read(Network& detector, const Image& gray) {
-        if (isMetal()) readInk();
-        if (found.empty() || !isClear(found[0])) readPrint(detector, gray);
+    /** Each network is let go as soon as it is done, for the memory that it takes. */
+    void read(std::optional<Network>& detector, std::optional<Network>& finder, const Image& gray) {
+        places = findDates(*finder, photos);
+        finder.reset();
+        bool isBare = isMetal();
+        for (const auto& place : places) add(around(place), isBare);
+        // Gray paper looks like bare metal, but on paper the place of the date is seen well.
+        bool isKnown = isDone(), isSeen = !places.empty() && places[0].sure > .4;
+        if (isBare && (isKnown || !isSeen)) readInk(isKnown);
+        if (spent() < (isDone() ? LATEST_INK : LATEST_LINE)) readPrint(*detector, gray);
+        if (isBare && isSeen && !isKnown && !isDone()) readInk(false);
+        detector.reset();
+        found = stamps();
         for (const auto& stamp : found) {
+            // What nobody can spell is only worth a question if nothing else comes close.
+            if (!stamp.written && (stamp.gap < 2 || stamp.date.fit < CLEAR_FIT || DateSearch::isLoose(stamp.date.text))) continue;
             // The date of another package in the photo is a reason to doubt this one. Other print that is a little like a date is none.
             if (stamp.date.fit < WORTH_SAYING || stamp.date.odds < (&stamp == &found[0] ? LIKELY : OTHER_LIKELY)) continue;
             const auto& line = *stamp.line;
-            tell({{"date", stamp.date.text}, {"next", stamp.next}, {"clear", isClear(stamp)}, {"fit", stamp.date.fit}, {"gap", stamp.gap},
-                  {"before", stamp.before()}, {"after", after(stamp)}, {"below", line.isInk ? below(stamp) : ""},
+            auto before = caption(stamp);
+            bool isAlone = stamp.beside < .15 && !hasUnreadCaption(stamp, before);
+            tell({{"date", stamp.date.text}, {"next", stamp.next}, {"clear", isClear(stamp) && isAlone}, {"fit", stamp.date.fit}, {"gap", stamp.gap},
+                  {"looks", stamp.looks}, {"written", stamp.written}, {"seen", stamp.seen}, {"beside", stamp.beside}, {"alone", isAlone},
+                  {"before", before}, {"after", after(stamp)}, {"below", line.isInk ? below(stamp) : ""},
                   {"box", line.frame.straight().box(gray)}, {"crop", preview(line.frame.straight().cut(gray, 4, 440))}});
         }
         for (const Line* line : lots()) {
@@ -453,10 +602,12 @@ int main(int argc, char**) {
     nice(15);
     bool retail = argc > 1;
     Ort::Env env(ORT_LOGGING_LEVEL_FATAL, "reader");
-    std::optional<Network> reader, detector;
+    std::optional<Network> reader, expert, detector, finder;
     if (!retail) {
         reader.emplace(env, "/opt/ocr/stamp.onnx", "y");
-        detector.emplace(env, "/opt/ocr/det.onnx", "sigmoid_0.tmp_0");
+        expert.emplace(env, "/opt/ocr/expert.onnx", "y");
+        detector.emplace(env, "/opt/ocr/det.onnx", "fetch_name_0");
+        finder.emplace(env, "/opt/ocr/finder.onnx", "y");
     }
     sandbox();
     constexpr int cap = 3 * 1024 * 1024;
@@ -477,6 +628,6 @@ int main(int argc, char**) {
         gray.pixels[i] = (rgb[i * 3] + 2 * rgb[i * 3 + 1] + rgb[i * 3 + 2]) / 4;
     tell(codes(gray, rgb));
     if (!retail) {
-        PackageText(*reader, Photos({w, h, std::move(rgb)}), 1970 + std::time(nullptr) / 31556952).read(*detector, gray);
+        PackageText(*reader, *expert, Photos({w, h, std::move(rgb)}), 1970 + std::time(nullptr) / 31556952).read(detector, finder, gray);
     }
 }
