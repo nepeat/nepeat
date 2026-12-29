@@ -104,6 +104,7 @@ pub(super) async fn upload(State(home): State<Home>, mut form: Multipart) -> Res
         .bind(media)
         .fetch_one(&mut *tx)
         .await?;
+        super::arrange::bring_back(&mut tx, filing).await?;
         crate::records::store::ask_in(&mut tx, paper).await?;
         sqlx::query("INSERT INTO upload_parts(job,position,filing_id) VALUES($1,$2,$3)")
             .bind(&job)
@@ -126,12 +127,16 @@ struct Sent {
     /// Nobody has looked at it yet, or the first look goes on.
     fresh: bool,
     tagged: bool,
+    /// The papers that its pages went to, when it was split or joined since.
+    parts: Option<Vec<i64>>,
 }
 
 pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) -> Result<Json<Value>> {
     let sent: Vec<Sent> = sqlx::query_as(
         "SELECT h.id, h.name, coalesce(j.refused,false) AS refused, coalesce(j.taken,false) AS taken, coalesce(j.fresh,false) AS fresh,
-            EXISTS (SELECT FROM visible_papers v WHERE v.id=h.id AND v.tagging IS NOT NULL) AS tagged
+            EXISTS (SELECT FROM visible_papers v WHERE v.id=h.id AND v.tagging IS NOT NULL) AS tagged,
+            CASE WHEN h.state<>'active' THEN ARRAY(SELECT v.id FROM visible_pages v WHERE v.home=h.home AND v.source_id=h.id
+                GROUP BY v.id ORDER BY min(v.source_page),v.id) END AS parts
          FROM uploads u JOIN upload_parts part USING(job) JOIN home_papers h ON part.filing_id=h.id AND h.home=u.home
          LEFT JOIN LATERAL (
             SELECT bool_or(given_up OR tries>1 AND error IS NOT NULL AND taken_until IS NULL) AS refused,
@@ -147,14 +152,27 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
     if sent.is_empty() {
         return Err(GONE);
     }
-    let ids: Vec<_> = sent.iter().map(|s| s.id).collect();
+    let shown = |file: &Sent| file.parts.clone().unwrap_or_else(|| vec![file.id]);
+    let ids: Vec<_> = sent.iter().flat_map(shown).collect();
     let cards = catalog::cards(&home, &ids, false).await?;
     let mut papers = vec![];
     let mut refused = vec![];
     let mut pending = false;
     for file in &sent {
-        let id = file.id.to_string();
-        let card = cards.iter().find(|c| c["id"] == id);
+        let find = |id: i64| {
+            let id = id.to_string();
+            cards.iter().find(|c| c["id"] == id)
+        };
+        if let Some(parts) = &file.parts {
+            for card in parts.iter().filter_map(|id| find(*id)) {
+                // Two of the files can be in one paper since.
+                if !papers.contains(&card) {
+                    papers.push(card);
+                }
+            }
+            continue;
+        }
+        let card = find(file.id);
         papers.extend(card);
         if card.is_some_and(|c| c["ready"] == c["pages"]) {
             // It has no title before the tagger has answered. When that is off, the paper is there all the same.
