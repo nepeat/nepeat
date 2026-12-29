@@ -15,7 +15,7 @@ const HELP = `Merge a binventory pull request and roll it out on sea1.
   node dev/ship.ts rollback <sha-tag>        go back to an image that ran before
 
   --detach        run in the background, and read it with: node dev/ship.ts follow <pull request|release>
-  --no-pictures   the interface looks the same, so the pull request needs no picture
+  --no-pictures   a fork's interface looks the same, so it needs no manual picture
   --dry-run       show the plan without merging, creating a backup or deploying
 
 It never skips a check. It merges only the commit whose checks passed, rolls out one image at a
@@ -78,6 +78,7 @@ interface File {
   status: string;
 }
 interface Pull {
+  isCrossRepository: boolean;
   state: string;
   isDraft: boolean;
   headRefOid: string;
@@ -188,7 +189,8 @@ export function createShip(tools: Tools, options: Options = {}) {
   /** Waits until every check of a commit has passed. */
   async function checked(sha: string, needed: string[], minutes = 15) {
     await until(minutes, `the checks of ${short(sha)}`, async () => {
-      const { check_runs: checks } = await json<{ check_runs: Check[] }>('gh', ['api', `repos/${REPO}/commits/${sha}/check-runs?per_page=100`]);
+      const { check_runs } = await json<{ check_runs: Check[] }>('gh', ['api', `repos/${REPO}/commits/${sha}/check-runs?per_page=100`]);
+      const checks = check_runs.filter(({ name }) => !/^Binventory pictures \((check|draw|publish)\)$/.test(name));
       const bad = checks.filter(({ status, conclusion }) => status === 'completed' && !['success', 'skipped', 'neutral'].includes(conclusion!));
       const own = bad.filter(({ name }) => name !== TESTED);
       if (own.length || (bad.length && checks.every(({ status }) => status === 'completed'))) {
@@ -202,13 +204,13 @@ export function createShip(tools: Tools, options: Options = {}) {
 
   /** Waits for a pull request and merges it. Gives its last commit on master, or null if nothing in it reaches the image. */
   async function merge(number: number): Promise<string | null> {
-    const view = () => json<Pull>('gh', ['pr', 'view', String(number), '-R', REPO, '--json', 'state,isDraft,headRefOid,baseRefName,title,body,mergeCommit']);
+    const view = () => json<Pull>('gh', ['pr', 'view', String(number), '-R', REPO, '--json', 'state,isDraft,isCrossRepository,headRefOid,baseRefName,title,body,mergeCommit']);
     let pull = await view();
     const files = await json<File[]>('gh', ['api', '--paginate', `repos/${REPO}/pulls/${number}/files?per_page=100`]);
     const built = files.some(({ filename }) => IN_IMAGE.test(filename));
     if (pull.state === 'MERGED') return built ? pull.mergeCommit!.oid : null;
     if (pull.state !== 'OPEN' || pull.isDraft || (pull.baseRefName !== 'master' && !options.dryRun)) throw new Stop(`#${number} is not an open, ready pull request for master`);
-    const problem = objection(files, pull.body, options.noPictures);
+    const problem = objection(files, pull.body, options.noPictures || !pull.isCrossRepository);
     if (problem) throw new Stop(problem);
     const sha = pull.headRefOid;
     const tests = files.some(({ filename }) => filename.startsWith(`${APP}/`) || filename === WORKFLOW);

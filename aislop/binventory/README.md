@@ -791,6 +791,20 @@ pnpm test
 fails, and `pnpm exec tsx dev/shots.ts` makes pictures of it before and after. Both explain
 themselves with `--help`.
 
+From this directory, run `pnpm exec tsx dev/shots.ts toolbox search`, or give it a local path
+such as `/places`. With no arguments it picks areas from the diff. `dist/shots/sheets.json` lists
+the overview and one WebP sheet per changed step. Open a sheet at full size for the original
+pixels. `unchanged.txt` names omitted devices and themes. Use `--demo` for current pages only.
+
+Same-repository pull requests get one updated comment. Override the automatic selection on
+one line, for example `Tours: bins, orders.receipt; devices: closed,wide` or
+`Tours: stow.dates; crop: dialog[open]`. The part after each semicolon is optional. Use `; demo`
+for a gallery without a comparison. The workflow checks all tours separately; a broken tour
+does not block merging. Forks get checks and a short-lived artifact, not a write token.
+GitHub serves the sheets from a parentless commit, kept under `refs/binventory-pictures/NUMBER`
+instead of a branch or tag. Ordinary clones do not fetch it. Each update replaces the reference;
+closing removes it. The URLs in old comments are not permanent storage.
+
 These tools and `dev/local.ts` start PostgreSQL and WebKit in Docker. On a computer without
 Docker they use what is installed, on Debian and Ubuntu with:
 
