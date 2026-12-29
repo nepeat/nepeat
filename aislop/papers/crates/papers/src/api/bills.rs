@@ -78,30 +78,54 @@ impl Line {
     }
 }
 
-pub(super) fn add(card: &mut Value, lines: &[Line], detail: bool, questions: &mut Vec<String>) {
+/// The line that makes the others not come to the total: one that is too many, or one with the wrong sign. Nothing when more
+/// than one could be it.
+fn reason(lines: &[Line], amounts: &[Option<i128>], total: i128) -> Option<usize> {
+    let more = amounts.iter().copied().sum::<Option<i128>>()? - total;
+    let mut found = (0..lines.len()).filter(|&i| {
+        let amount = amounts[i].unwrap_or_default();
+        amount != 0 && !lines[i].corrected && (amount == more || 2 * amount == more)
+    });
+    found.next().filter(|_| found.next().is_none())
+}
+
+/// Adds the lines to a paper, and to its questions what a person has to decide about them. Lines that come to the total are
+/// one question, which is the total: whoever says yes to it means all of them. `said`: a person has given the total.
+pub(super) fn add(card: &mut Value, lines: &[Line], detail: bool, said: bool, questions: &mut Vec<String>) {
     if lines.is_empty() {
         return;
     }
     let values: Vec<_> = lines.iter().map(Line::value).collect();
-    let agrees = card["amount"]
-        .as_str()
-        .and_then(parse_money)
-        .is_some_and(|(currency, total)| {
-            let amounts = values.iter().map(|v| {
-                let (code, minor) = parse_money(v.as_deref()?)?;
-                (currency == code).then_some(i128::from(minor))
-            });
-            amounts.sum::<Option<i128>>() == Some(i128::from(total))
-        });
+    let total = card["amount"].as_str().and_then(parse_money);
+    let amounts: Vec<_> = values
+        .iter()
+        .map(|value| {
+            let (code, minor) = parse_money(value.as_deref()?)?;
+            total
+                .is_some_and(|(currency, _)| currency == code)
+                .then_some(i128::from(minor))
+        })
+        .collect();
+    let total = total.map(|(_, minor)| i128::from(minor));
+    let agrees = total.is_some() && amounts.iter().copied().sum::<Option<i128>>() == total;
+    let key = |line: &Line| format!("line:{}", line.line_id);
+    if agrees {
+        let amount = "amount".to_owned();
+        if !said && lines.iter().any(|line| !line.corrected && !line.sure) && !questions.contains(&amount) {
+            questions.push(amount);
+        }
+    } else if let Some(line) = total.and_then(|total| reason(lines, &amounts, total)) {
+        questions.push(key(&lines[line]));
+    }
     let mut shown = vec![];
     for (line, value) in lines.iter().zip(values) {
-        let key = format!("line:{}", line.line_id);
-        let unsure = (!line.corrected && (!agrees || !line.sure)) || (line.value.is_some() && value.is_none());
-        if detail {
-            shown.push(line.shown(&key, value.as_deref(), unsure));
+        // What a person said about this line does not fit the currency any more.
+        let lost = line.value.is_some() && value.is_none();
+        if lost {
+            questions.push(key(line));
         }
-        if unsure {
-            questions.push(key);
+        if detail {
+            shown.push(line.shown(&key(line), value.as_deref(), lost || !agrees && !line.corrected));
         }
     }
     if detail {

@@ -66,7 +66,17 @@ impl Row {
                 });
             }
         }
-        bills::add(&mut card, &self.lines, detail, &mut unsure);
+        let said = |f: &Reading| f.field == Field::Amount && f.corrected;
+        bills::add(
+            &mut card,
+            &self.lines,
+            detail,
+            self.fields.iter().any(said),
+            &mut unsure,
+        );
+        if detail && unsure.iter().any(|key| key == "amount") {
+            fields["amount"]["unsure"] = json!(true);
+        }
         card["unsure"] = json!(unsure);
         if detail {
             card["revision"] = json!(self.revision);
