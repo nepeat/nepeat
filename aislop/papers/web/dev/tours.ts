@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import { loadImage, createCanvas } from '@napi-rs/canvas';
-import type { Step } from '../../../binventory/dev/contact.js';
+import type { Step } from '@aislop/frontend/shots/contact';
 import type { Catalog, Paper } from '../src/shared/types.js';
 import { receiptPhotos } from './receipt.js';
 
@@ -455,19 +455,10 @@ export const areas = {
   capture: { tours: ['add', 'long'], files: /\/(scan|uploads|long-page)\b/ },
   connect: { tours: ['connections'], files: /\/connections\b/ },
   organize: { tours: ['arrange'], files: /\/arrange\b/ },
-  review: { tours: ['unsure', 'receipt', 'reread'], files: /\/(decisions|bill|amount|reread|review)\b/ },
+  review: { tours: ['unsure', 'receipt', 'reread', 'dates'], files: /\/(decisions|bill|amount|reread|review)\b/ },
   postal: { tours: ['postcard'], files: /chaos-post|\/(paper|decisions)\b/ },
   payroll: { tours: ['paystub'], files: /\/paystub\b/ },
   papers: { tours: ['reader', 'receipt'], files: /\/(paper|pages|artwork)\b/ },
 };
 
-export function affected(files: string[]) {
-  const found = new Set<string>();
-  for (const path of files) {
-    if (!/^(src\/|dev\/(mock\/|standalone\.)|vite\.config\.)/.test(path)) continue;
-    const matches = Object.entries(areas).filter(([, area]) => area.files.test(path));
-    if (!matches.length) return ['all'];
-    for (const [name] of matches) found.add(name);
-  }
-  return [...found];
-}
+export const pages = /^(src\/|dev\/(mock\/|standalone\.)|vite\.config\.)/;

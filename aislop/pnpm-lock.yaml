@@ -212,9 +212,6 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.24.0
         version: 1.25.0(zod@4.6.7)
-      '@codemirror/commands':
-        specifier: ^6.11.2
-        version: 6.11.2
       '@codemirror/lang-javascript':
         specifier: ^6.2.5
         version: 6.2.5
@@ -381,6 +378,16 @@ importers:
       preact:
         specifier: ^11.3.0
         version: 11.3.0
+    devDependencies:
+      '@napi-rs/canvas':
+        specifier: ^1.2.1
+        version: 1.2.1
+      '@types/node':
+        specifier: ^24.19.5
+        version: 24.19.5
+      playwright-core:
+        specifier: 1.66.1
+        version: 1.66.1
 
   papers/web:
     dependencies:

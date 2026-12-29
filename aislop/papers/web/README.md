@@ -55,7 +55,7 @@ The `*-browser` tests need Chromium or Chrome (`pnpm exec playwright-core instal
 
 ## Pull request pictures
 
-`pnpm run shots` (or `pnpm exec tsx dev/shots.ts`) compares the invented demo at the branch point with the working tree. It chooses areas from the diff. `.data/shots/` contains the overview, one full-resolution sheet per changed step and `unchanged.txt`. Both themes and eight devices run by default.
+`pnpm run shots` (or `pnpm exec tsx dev/shots.ts`) compares the invented demo at the branch point with the working tree. It chooses areas from the diff. `.data/shots/` contains the overview, one full-resolution sheet per changed step and `unchanged.txt`. Both themes and ten devices run by default. The runner, devices and sheets live in `../../frontend/shots/`. A shared change selects both apps. `--webkit` uses installed WebKit or the matching Playwright image in Docker.
 
 ```sh
 pnpm run shots browse receipt.hotel
@@ -66,4 +66,4 @@ pnpm run shots --help
 
 On a pull request, GitHub updates one comment. Override the selection with a line such as `Tours: reader.page, receipt.hotel; devices: closed,desktop; crop: .paper`. The fields after semicolons are optional; `; demo` shows the current screens only. Forks get an artifact instead of a comment.
 
-Add steps and file matches in `dev/tours.ts`. `dev/pictures.ts` serves each page its own offline demo, never a real server. The renderer, options and GitHub publisher are shared with `../../binventory/dev`; include that directory in sparse checkouts. Only the dependencies here are needed.
+Add steps and file matches in `dev/tours.ts`. `dev/shots.ts` serves each page its own offline demo, never a real server. Include `aislop/frontend` and `aislop/papers/web` in a sparse checkout; the workspace files come with them. `dev/exercise.ts` holds the separate offline and HTTP smoke tests run by `pnpm run shots --exercise`.

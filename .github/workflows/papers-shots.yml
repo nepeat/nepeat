@@ -11,6 +11,7 @@ on:
       - "aislop/papers/web/src/**"
       - "aislop/papers/web/dev/**"
       - ".github/workflows/papers-shots.yml"
+      - ".github/workflows/frontend-shots.yml"
 
 permissions: {}
 
@@ -19,6 +20,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: ./.github/workflows/binventory-shots.yml
+    uses: ./.github/workflows/frontend-shots.yml
     with:
-      papers: true
+      app: Papers
+      directory: aislop/papers/web

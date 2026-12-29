@@ -5,7 +5,7 @@ import type { Cat, Mood } from '../src/shared/cat.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import type { OrderDraft } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
-import { setInsets, type Size } from './contact.js';
+import { setInsets, type Size } from '@aislop/frontend/shots/contact';
 import { drawnLabel } from './drawn-label.js';
 
 interface Tools {

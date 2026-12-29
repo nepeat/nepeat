@@ -3,7 +3,7 @@ import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startDatabase } from './database.js';
-import { changedSince, parting } from './master.js';
+import { changedSince, parting } from '@aislop/frontend/shots/git';
 
 const HELP = `A quick check of what changed. The workflow runs everything, so this only has to find what is likely.
 

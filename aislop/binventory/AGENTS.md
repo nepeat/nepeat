@@ -23,8 +23,8 @@ Do not run the whole test suite here. The workflow does it in a minute, on both 
 as soon as `check` is good. The pictures workflow posts a single comment on same-repository pull
 requests. Add `Tours: toolbox, search; devices: closed,open` to override it. `--help` lists the steps.
 Add a step with a visible ready condition in `dev/tours.ts`, and map a new tour to an area in
-`dev/selection.ts`. `dev/shots.ts` runs the app, `dev/contact.ts` draws the sheets, and
-`dev/post-shots.ts` publishes them. The picture jobs are advisory; `ship` does not wait for them.
+`dev/selection.ts`. `dev/shots.ts` starts this app. `../frontend/shots/` holds the runner,
+contact sheet and publisher shared with papers. The picture jobs are advisory; `ship` does not wait for them.
 
 ## Where things are
 

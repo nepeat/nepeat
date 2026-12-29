@@ -1,6 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
-import { chromium, type Browser } from 'playwright-core';
+import { launchChromium as launch } from '@aislop/frontend/shots/browser';
+import type { Browser } from 'playwright-core';
 import type { AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
@@ -8,7 +9,7 @@ import { createSocketServer } from '../src/server/sockets.js';
 import { SETTINGS, startApp } from './helpers.js';
 
 export async function launchChromium(args: string[] = []): Promise<Browser> {
-  const browser = await chromium.launch({ args }).catch(() => chromium.launch({ args, channel: 'chrome' }));
+  const browser = await launch(args);
   // Less than a test may take, so that the error says which step hangs.
   return browser.on('context', (context) => context.setDefaultTimeout(20_000));
 }
