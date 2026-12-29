@@ -134,9 +134,8 @@ export function Camera({ report, onClose }: CameraProps) {
   const readPhoto = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const code = await decode(file);
-      if (code) report([code]);
-      else setProblem('No code was found in that photo.');
+      const code = await decode(file, (hit) => report([hit.code], [hit]));
+      if (!code) setProblem('No code was found in that photo.');
     } catch (error) {
       setProblem(error instanceof MissingPart ? error.message : 'No code was found in that photo.');
     }

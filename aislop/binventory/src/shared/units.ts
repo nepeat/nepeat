@@ -40,7 +40,8 @@ const UBIQUITI_QR = /^([0-9A-F]{12})-([0-9A-Za-z]{6})$/;
 /** The QR code on newer devices: the kind of device, its MAC address and the code for adopting it. */
 const UBIQUITI_LINK = /^https:\/\/qr\.ui\.com\/[0-9A-F]{4}\/1\/([0-9A-F]{12})([0-9A-Z]{9})$/i;
 /** The barcode on older devices: the year and week, a letter and the MAC address. */
-const UBIQUITI_BARCODE = /^\d{4}[A-Z] ?([0-9A-F]{12})$/;
+const UBIQUITI_BARCODE = /^\d{4}[A-Z] ?([0-9A-F]{12})(?:-([0-9A-Za-z]{6}))?$/;
+const UBIQUITI_MAC = /^(?:MAC(?: ID)?\s*[:#]?\s*)?([0-9A-F]{9}\s*[0-9A-F]{3}|(?:[0-9A-F]{2}:){5}[0-9A-F]{2}|(?:[0-9A-F]{2}-){5}[0-9A-F]{2})$/i;
 
 export interface UbiquitiTag {
   /** The MAC address without separators, which is what the devices report as their serial number. */
@@ -52,11 +53,12 @@ export interface UbiquitiTag {
 export function readUbiquiti(text: string): UbiquitiTag | null {
   const tag = text.trim();
   const link = UBIQUITI_LINK.exec(tag);
-  const [, mac, setupCode = null] = link ?? UBIQUITI_QR.exec(tag) ?? UBIQUITI_BARCODE.exec(tag) ?? [];
+  const qr = UBIQUITI_QR.exec(tag);
+  const [, mac, setupCode = null] = link ?? qr ?? UBIQUITI_BARCODE.exec(tag) ?? UBIQUITI_MAC.exec(tag) ?? [];
   if (!mac) return null;
-  // Other serial numbers can have these forms by chance, but not with a MAC address of theirs or a code in small letters.
-  const isTheirs = link !== null || isUbiquitiMac(mac) || /[a-z]/.test(setupCode ?? '');
-  return isTheirs ? { serialNumber: mac.toUpperCase(), setupCode } : null;
+  const local = (parseInt(mac.slice(0, 2), 16) & 3) === 2;
+  if (!link && !isUbiquitiMac(mac) && !(local && qr && /[a-z]/.test(setupCode!))) return null;
+  return { serialNumber: plainNumber(mac).toUpperCase(), setupCode };
 }
 
 /** Seven digits and capitals. Dell leaves out the vowels, so no word is taken for one. */

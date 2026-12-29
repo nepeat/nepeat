@@ -26,7 +26,7 @@ RUN VITE_BUILD=$COMMIT pnpm run build
 
 FROM node:24-alpine
 WORKDIR /app
-RUN apk add --no-cache libseccomp libturbojpeg zxing-cpp onnxruntime libcrypto3
+RUN apk add --no-cache libseccomp libturbojpeg zxing-cpp onnxruntime libcrypto3 tesseract-ocr tesseract-ocr-data-eng
 COPY --from=reader /opt/ocr /opt/ocr
 COPY --from=reader /usr/local/bin/package-reader /usr/local/bin/
 ENV NODE_ENV=production \

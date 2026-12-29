@@ -149,6 +149,21 @@ describe('the camera stays off until it is asked for', () => {
 });
 
 describe('scanning with the camera', () => {
+  it('takes only the UniFi MAC to Add, and keeps the whole QR in a pairing field on request', async () => {
+    const text = '245A4C00AB01-aBcD12';
+    await open('/scan', [{ placed: [place({ format: 'QRCode', text })], seconds: 1 }]);
+    await tapCamera();
+    await page.getByText('Add it as an item').click();
+    const field = (label: string) => page.getByLabel(label, { exact: true });
+    expect(await field('Serial number').inputValue()).toBe('245A4C00AB01');
+    expect(await field('Vendor').inputValue()).toBe('Ubiquiti');
+    expect(await field('Model').inputValue()).toBe('');
+    expect(page.url()).not.toContain('aBcD12');
+    await field('Add attribute').selectOption({ label: 'Matter code' });
+    await page.getByRole('button', { name: 'Scan QR' }).click();
+    expect(await field('UniFi setup code').inputValue()).toBe(text);
+  });
+
   it('recognizes a Hue label from any pairing field and offers only missing unit and product details', async () => {
     const text = 'HUE:Z:83FED3407A939723A5C639B26916D505C3B5 M:000D6F0000000001 D:001 A:A101';
     const feed = join(directory, 'hue.y4m');

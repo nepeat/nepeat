@@ -31,7 +31,7 @@ import { fillIn, useAction, useLoad, useRepeatedSave } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import type { ConfirmedLabel } from '../../shared/label-values.js';
-import { cleanUnitNumber, isUnitNumberOf, readSerial, readSerialIn, serialToStore } from '../../shared/units.js';
+import { cleanUnitNumber, isUnitNumberOf, readSerial, readSerialIn, readUbiquiti, serialToStore } from '../../shared/units.js';
 import { decideLine, linesOf } from '../lines.js';
 import { Lookup } from '../lookup.js';
 import { fillPackage, LotEditor, newLot, packageValue } from '../lot-fields.js';
@@ -478,7 +478,7 @@ function SerialField({ draft, saved, onChange }: SerialFieldProps) {
   /** One in ten numbers has the check digit of a retail barcode, so one that was typed stays where it is. */
   const finish = (text: string, isScan = false) => {
     const code = cleanScannerCode(text);
-    const assigned = (isScan || pieceLabel(code) || clearAsin(code)) && assignScan(code, draft);
+    const assigned = (isScan || pieceLabel(code) || clearAsin(code) || readUbiquiti(code)) && assignScan(code, draft);
     if (assigned) {
       onChange(assigned);
       return true;
@@ -594,6 +594,11 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
     canSetModel: !draft.product && !draft.model.trim(),
     addIdentifier: (eui) => setDraft({ ...draft, identifiers: decideLine(draft.identifiers, eui, '', true) }),
     setModel: (model) => setDraft({ ...draft, model }),
+    setDevice: (serialNumber) => setDraft((current) => ({
+      ...current,
+      ...(!current.serialNumber && !current.serialUnknown && { serialNumber }),
+      ...(!current.product && !current.vendor.trim() && { vendor: 'Ubiquiti' }),
+    })),
   } : undefined);
   const pairing = item && extra.fields.some(({ name }) => pairingName(name));
   const accepted = useRef<string>(undefined);
@@ -901,7 +906,9 @@ async function isMeantToBeAnother({ serialNumber, identifiers = [] }: ThingPatch
   return true;
 }
 
-function assignScan(code: string, { identifiers, partNumbers }: Pick<Draft, 'identifiers' | 'partNumbers'>) {
+function assignScan(code: string, { identifiers, partNumbers, product: chosen, vendor }: Pick<Draft, 'identifiers' | 'partNumbers' | 'product' | 'vendor'>) {
+  const tag = readUbiquiti(code);
+  if (tag) return { serialNumber: tag.serialNumber, ...(!chosen && !vendor.trim() && { vendor: 'Ubiquiti' }) };
   const label = pieceLabel(code);
   const product = label?.gtin ?? (isProductCode(code) ? asin(code) ?? code : null);
   if (!label && !product) return null;

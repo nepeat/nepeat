@@ -2,6 +2,8 @@ import { crc32 } from 'node:zlib';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { expect, it } from 'vitest';
 import { barcodeArgs, barcodes, preparePhoto } from '../src/server/assistant-photos.js';
+import { canReadPrint } from '../src/server/unifi.js';
+import { uniFiLabel } from './unifi-label.js';
 import { encodeLabel } from '../src/shared/label.js';
 import { HEIC, withMetadata } from './photos.js';
 
@@ -97,6 +99,16 @@ it('distinguishes product numbers from stock and piece labels in a scan', async 
     { format: 'QRCode', code: 'B0TESTAS01', raw: link, partNumbers: ['B0TESTAS01'] },
     { format: 'QRCode', code: 'X00TEST123', raw: 'X00TEST123', fnsku: true },
   ]));
+});
+
+it('reports the UniFi serial without returning the setup code in either barcode field', async () => {
+  for (const qr of canReadPrint ? [true, false] : [true]) {
+    const codes = await barcodes(upload(await uniFiLabel(qr)), { upload: 'photo' });
+    expect(codes).toEqual([{
+      format: qr ? 'QRCode' : 'Text', code: '245A4C123456', raw: '245A4C123456', vendor: 'Ubiquiti', serialNumber: '245A4C123456',
+      ...(canReadPrint && { model: 'U7-Pro-Wall' }),
+    }]);
+  }
 });
 
 it('reports a label of the app once, also with several codes on it', async () => {
