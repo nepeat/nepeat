@@ -233,7 +233,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
               New item
             </button>
           </div>
-          {!unknown && <NewNote key={stowed[0]?.id} label="Note for new items" note={note} change={setNote} />}
+          {!unknown && <NewNote key={stowed[0]?.id} label="Note for new entries" note={note} change={setNote} />}
           <ThingPicker
             camera
             clearable

@@ -41,7 +41,7 @@ interface NewNoteProps {
   label?: string;
 }
 
-export function NewNote({ note, change, label = 'Add note' }: NewNoteProps) {
+export function NewNote({ note, change, label = 'Write note' }: NewNoteProps) {
   const [editing, setEditing] = useState(!!note && !completeNote(note));
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

@@ -167,7 +167,7 @@ it('keeps a human critical note on successive units until it is cleared', async 
   const serial = page.getByLabel('Serial number', { exact: true });
   const text = 'Retire after inspection';
   await page.getByLabel('Product', { exact: false }).first().fill('Test disk');
-  await button('Add note').click();
+  await button('Write note').click();
   await page.getByLabel('Note', { exact: true }).fill(text);
   await page.getByLabel('Critical').check();
   expect(await page.locator('.note-form').getByLabel('Model').count()).toBe(0);
@@ -194,7 +194,7 @@ it('carries the note through new scans in Stow, without a model', async () => {
     await page.getByRole('button', { name: /^Add something with the serial number/ }).click();
     await page.getByLabel('What is it?', { exact: true }).fill('Spare drive');
     if (number === 'LAB-01') {
-      await button('Add note').click();
+      await button('Write note').click();
       await page.getByLabel('Note', { exact: true }).fill(text);
       await page.getByLabel('Critical').check();
     } else await page.locator('.carried-note').getByText(text).waitFor();
