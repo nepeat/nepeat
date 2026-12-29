@@ -688,6 +688,26 @@ async fn a_paper_that_is_read_again_keeps_its_title_until_the_new_reading_has_on
 }
 
 #[tokio::test]
+async fn a_currency_without_rates_has_no_estimate_from_years_before() {
+    let pool = database("gap").await;
+    seed(&pool, "bill", &[page(1, "Reikningur")], &[]).await;
+    let xml = r#"<Envelope><Cube><Cube time="2008-12-09"><Cube currency="USD" rate="1.29"/><Cube currency="ISK" rate="290"/></Cube><Cube time="2012-05-02"><Cube currency="USD" rate="1.31"/></Cube></Cube></Envelope>"#;
+    rates::import(&pool, xml).await.unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    let card = |date: &str, amount: &str| json!({"id":"1","date":date,"amount":amount});
+    let mut cards = [
+        card("2008-12-14", "ISK5000"),
+        card("2012-05-03", "ISK5000"),
+        card("2012-05-05", "EUR10.00"),
+    ];
+    rates::estimate(&mut db, &mut cards, "2026-12-28".parse().unwrap())
+        .await
+        .unwrap();
+    let days: Vec<_> = cards.iter().map(|c| c["estimate"]["day"].as_str()).collect();
+    assert_eq!(days, [Some("2008-12-09"), None, Some("2012-05-02")]);
+}
+
+#[tokio::test]
 #[ignore = "Needs the invented corpus in PAPERS_CORPUS and a disposable TEST_DATABASE_URL"]
 async fn measure_search() -> anyhow::Result<()> {
     let pool = database("measure").await;

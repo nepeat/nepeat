@@ -132,7 +132,7 @@ pub(super) async fn estimate(db: &mut PgConnection, cards: &mut [Value], today: 
             AS w(filing_id, dated, currency, live, n)
          ), available AS (
             SELECT w.*, r.day, r.rate FROM wanted w
-            CROSS JOIN LATERAL (SELECT day,rate FROM rates WHERE currency=w.currency AND day<=w.dated ORDER BY day DESC LIMIT 1) r
+            CROSS JOIN LATERAL (SELECT day,rate FROM rates WHERE currency=w.currency AND day<=w.dated AND day>w.dated-10 ORDER BY day DESC LIMIT 1) r
          ), saved AS (
             INSERT INTO estimates(filing_id,currency,dated,day,rate)
             SELECT filing_id,currency,dated,day,rate FROM available WHERE NOT live
