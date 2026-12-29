@@ -59,6 +59,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   useLayoutEffect(() => { if (!wide) box.current!.focus({ preventScroll: true }); }, []);
   const current = doc.editions?.[edition] ?? doc;
   const pages = current.pages;
+  const ready = edition ? pages : doc.ready;
   const beside = related(doc, papers);
   function step() {
     const first = strip.current!.children[0] as HTMLElement;
@@ -86,7 +87,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
         pages : Math.min(pages, 1 + Math.round(node.scrollLeft / step())));
     }}>
       {Array.from({ length: pages }, (_, i) => <button key={`${current.id}:${i}`} aria-label={`Page ${i + 1}`} onClick={() => setViewing(i + 1)}>
-        {Math.abs(at - i - 1) < 5 ? <Sheet doc={current} page={i + 1} places={marks?.filter(place => place.page === i + 1)} /> : <span class="sheet" />}
+        {Math.abs(at - i - 1) < 5 ? <Sheet doc={current} page={i + 1} unread={i >= ready} places={marks?.filter(place => place.page === i + 1)} /> : <span class="sheet" />}
       </button>)}
     </div>
     {pages > 6 && <div class="turn">
@@ -122,6 +123,6 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
             {!doc.date && <small>{p.date ? long(p.date) : pageCount(p.pages)}</small>}</span>
         </button>
       </li>)}</ul></>}
-    {viewing && <Viewer doc={current} start={viewing} places={marks} close={() => setViewing(undefined)} />}
+    {viewing && <Viewer doc={current} ready={ready} start={viewing} places={marks} close={() => setViewing(undefined)} />}
   </main>;
 }

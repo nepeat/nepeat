@@ -31,16 +31,18 @@ function box({ box: [x, y, width, height] }: Place) {
   return { left: `${100 * x}%`, top: `${100 * y}%`, width: `${100 * width}%`, height: `${100 * height}%` };
 }
 
-export function Sheet({ doc, page = 1, places, cover, full }: {
-  doc: Pick<Card, 'id'>; page?: number; places?: Place[]; cover?: Card; full?: boolean;
+/** `unread`: the server has not come to this page. It asks for it again once that changes. */
+export function Sheet({ doc, page = 1, places, cover, full, unread = false }: {
+  doc: Pick<Card, 'id'>; page?: number; places?: Place[]; cover?: Card; full?: boolean; unread?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  useLayoutEffect(() => setFailed(false), [unread]);
   const [ratio, setRatio] = useState(850 / 1100);
   const art = cover?.plain && ['Manual', 'Datasheet'].includes(cover.kind);
   const src = art ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb');
   return <span class={`sheet${full ? ' full' : ''}`}>
     {art ? drawn(cover!) :
-      failed ? <span class="missing">Page unavailable</span> :
+      failed ? <span class="missing">{unread ? 'Not read yet' : 'Page unavailable'}</span> :
         <span class="print" style={{ aspectRatio: ratio, width: full ? '100%' : `${Math.min(1, ratio * 1100 / 850) * 100}%` }}>
           <img src={src} alt="" loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
             onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={() => setFailed(true)} />
@@ -89,12 +91,12 @@ export function Focus({ doc, value, all, choose }: {
   </div>;
 }
 
-export function Viewer({ doc, start, close, places }: {
-  doc: Pick<Card, 'id' | 'pages'>; start: number; close: () => void; places?: Place[];
+export function Viewer({ doc, start, close, places, ready = doc.pages }: {
+  doc: Pick<Card, 'id' | 'pages'>; start: number; close: () => void; places?: Place[]; ready?: number;
 }) {
   const [page, setPage] = useState(start);
   return <Dialog title={`Page ${page} of ${doc.pages}`} close={close} look="viewer">
-    <div class="preview" key={page}><Sheet doc={doc} page={page} full places={places?.filter(p => p.page === page)} /></div>
+    <div class="preview" key={page}><Sheet doc={doc} page={page} full unread={page > ready} places={places?.filter(p => p.page === page)} /></div>
     {doc.pages > 1 && <div class="turn">
       <button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
       <input type="range" aria-label="Go to page" min="1" max={doc.pages} value={page} onInput={e => setPage(+e.currentTarget.value)} />
