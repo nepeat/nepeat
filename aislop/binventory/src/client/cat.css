@@ -1,4 +1,4 @@
-.cat-brand, .cat-link, .cat-check, .cat-news {
+.cat-brand, .cat-link, .cat-check, .cat-news > div {
   display: flex;
   align-items: center;
   gap: 0.65rem;
@@ -59,28 +59,26 @@
   accent-color: var(--ink);
 }
 
+/* Over the page, so that nothing moves under a finger, and every tap goes to what is below. */
 .cat-news {
-  justify-content: center;
-  flex-wrap: wrap;
+  position: fixed;
+  z-index: 4;
+  inset: var(--inset-top) 0 auto;
+  pointer-events: none;
+}
+
+.cat-news > div {
+  width: fit-content;
+  margin: 0.4rem 1rem;
+  padding: 0.3rem 0.9rem 0.3rem 0.6rem;
+  border-radius: var(--radius);
   background: var(--label);
   color: #14181a;
-  padding: max(0.35rem, var(--device-top)) 1rem 0.35rem;
   font: 600 1.1rem var(--condensed);
 }
 
 .cat-news .emma {
   width: 2.5rem;
-}
-
-.current-home + .cat-news {
-  margin-top: var(--home-bar, 2.35rem);
-  padding-top: 0.35rem;
-}
-
-@media screen and (min-width: 69rem) {
-  #app:has(> .cat-news) .desk {
-    height: calc(100dvh - 2.95rem);
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

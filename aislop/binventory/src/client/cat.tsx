@@ -204,11 +204,13 @@ export function CatLink() {
 export function CatNews() {
   const { cat, up } = useContext(Pet);
   if (!cat || !up) return null;
-  const look = cat.papers && reward(cat.level);
+  const look = reward(cat.level);
   return <div class="cat-news" role="status">
-    <Emma {...cat} eating />
-    <b>Level {cat.level}!</b>
-    {look && look[0] === cat.level && <a href={`${cat.papers}/unlock/${look[0]}`} target="_blank" rel="noreferrer">{look[1]} for papers ↗</a>}
+    <div>
+      <Emma {...cat} eating />
+      <b>Level {cat.level}!</b>
+      {look && look[0] === cat.level && look[1]}
+    </div>
   </div>;
 }
 
