@@ -319,7 +319,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const open: Open = (doc, passage) => {
     showLink(undefined);
     setArrived(undefined);
-    select({ id: doc.id, passage });
+    select({ id: doc.id, passage: passage && { ...passage, text: '' } });
   };
   async function save(doc: Paper, change: Change, message: string) {
     if (busy) return;

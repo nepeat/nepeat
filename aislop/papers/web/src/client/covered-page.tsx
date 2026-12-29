@@ -40,7 +40,8 @@ export function covers(lines: Layout['lines'], match: Match) {
     for (let i = first; i < spans.length && spans[i]!.start < to; i++) {
       const { start, end, replacement } = spans[i]!;
       const l = edges[positions.get(start - from) ?? 0] ?? 0;
-      const r = edges[positions.get(end - from) ?? scalar] ?? 1;
+      // The reader puts the end of a word too early, so the space after it is covered too.
+      const r = edges[(positions.get(end - from) ?? scalar) + (text[end - from] === ' ' ? 1 : 0)] ?? 1;
       const corners = r > l ? [between(a, b, l), between(a, b, r), between(d, c, r), between(d, c, l)] : [a, b, c, d];
       const points = corners.map((point, i) => expand(point, corners[(i + 1) % 4]!, corners[(i + 3) % 4]!));
       const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
@@ -69,7 +70,18 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio }: {
     return () => observer.disconnect();
   }, [near]);
   const key = `${encodeURIComponent(id)}/pages/${page}/layout?size=${full ? 'full' : 'thumb'}${original ? '&original=true' : ''}`;
-  const answer = useLoad(near ? key : undefined, 0, api.layout);
+  const [tries, retry] = useState(0);
+  const answer = useLoad(near ? key : undefined, tries, api.layout);
+  useEffect(() => {
+    if (!answer?.error) return;
+    const again = () => retry(n => n + 1);
+    window.addEventListener('online', again);
+    window.addEventListener('focus', again);
+    return () => {
+      window.removeEventListener('online', again);
+      window.removeEventListener('focus', again);
+    };
+  }, [answer]);
   const layout = answer?.data;
   const bars = useMemo(() => layout && covers(layout.lines, match), [layout, match]);
   if (!layout?.lines.some(l => l.text.trim())) return <span ref={slot} class="missing">{answer ? 'Page hidden' : '…'}</span>;

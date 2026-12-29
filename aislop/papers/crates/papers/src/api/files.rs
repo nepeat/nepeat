@@ -158,13 +158,24 @@ pub(super) async fn layout(
         .map_err(|_| UNAVAILABLE)?;
     check_session(signed).await?;
     let lines = match geometry {
-        Geometry::Stored => page.lines,
+        Geometry::Stored => {
+            // A PDF can have text outside of its page, which no picture shows.
+            let is_text = page.source == page_reader::Source::Text;
+            let shown = |line: &Line| !is_text || !is_outside(line);
+            page.lines.into_iter().filter(shown).collect()
+        }
         Geometry::Original(lines) => lines,
     };
     if image.is_empty() || lines.is_empty() || !lines.iter().all(usable) {
         return Err(UNAVAILABLE);
     }
     Ok(Json(Layout { image, lines }))
+}
+
+/// Places are kept inside the page, so that what is outside has no width or no height left.
+fn is_outside(line: &Line) -> bool {
+    let [start, _, end, _] = line.quad;
+    start[0] == end[0] || start[1] == end[1]
 }
 
 fn usable(line: &Line) -> bool {

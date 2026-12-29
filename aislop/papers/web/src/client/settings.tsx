@@ -245,7 +245,7 @@ function RuleEditor({ rule, update, submit, cancel, existing, busy }: {
   const hits = useMemo(() => error || !sample ? [] : compile([rule])(sample), [rule, sample, error]);
   const all = hits.length && hits.reduce((count, hit) => count + hit.end - hit.start, 0) === sample.length;
   const input = { ...(visible ? { type: 'text' as const } : { type: 'password' as const }),
-    autoComplete: 'off', spellcheck: false, autoCapitalize: 'off' } as const;
+    autoComplete: 'one-time-code', spellcheck: false, autoCapitalize: 'off' } as const;
   return <>
     <div class="preference"><h3>{existing ? 'Edit rule' : 'New rule'}</h3>
       <button class="plain" onClick={() => show(!visible)}>{visible ? 'Hide fields' : 'Show fields'}</button></div>

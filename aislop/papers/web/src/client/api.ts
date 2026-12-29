@@ -59,6 +59,8 @@ export class Refused extends Error {}
 export class Gone extends Refused {}
 
 const ANSWER_WITHIN = 20_000;
+/** As long as the server waits for a picture. Pages of photos are drawn one after the other. */
+const PICTURE_WITHIN = 120_000;
 
 const request = <T>(path: string, init?: RequestInit) => ask<T>(base + path, init);
 
@@ -95,7 +97,7 @@ export const api = {
   saveRedaction: (settings: Settings) => request<Settings>('/redaction', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings),
   }),
-  layout: (path: string) => request<Layout>(`/papers/${path}`),
+  layout: (path: string) => request<Layout>(`/papers/${path}`, { signal: AbortSignal.timeout(PICTURE_WITHIN) }),
   catalog: () => request<Catalog>('/catalog'),
   admin: () => request<Admin>('/admin'),
   adminJob: (job: AdminJob) => post<AdminEstimate>('/admin/action', job),

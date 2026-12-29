@@ -16,6 +16,18 @@ test('a request that is never answered ends with an error', async () => {
   expect(asked.mock.calls[0]![0]).toBeLessThanOrEqual(30_000);
 });
 
+test('a covered page has as long as the server takes to draw it', async () => {
+  const asked = vi.spyOn(AbortSignal, 'timeout');
+  let signal: AbortSignal | null | undefined;
+  transport.request = async (_, init) => {
+    signal = init?.signal;
+    return Response.json({ image: '', lines: [] });
+  };
+  await api.layout('1/pages/1/layout?size=thumb');
+  const times = asked.mock.calls.map(([time]) => time);
+  expect(signal).toBe(asked.mock.results[times.indexOf(120_000)]!.value);
+});
+
 test('an error says whether the server refused or may have done it', async () => {
   answer(() => Response.json({ error: 'This paper has changed' }, { status: 409 }));
   await expect(api.undo('a')).rejects.toThrow(Refused);

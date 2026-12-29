@@ -70,12 +70,8 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
         }) => {
             ensure!((1..=i32::MAX as u32).contains(&page), "Invalid page");
             let width = if thumb { 500 } else { 1800 };
-            let legacy = match layout.as_deref() {
-                None => false,
-                Some(version) if version == VERSION => false,
-                Some("1" | "2") => true,
-                _ => anyhow::bail!("Unknown page geometry"),
-            };
+            // Before there were scans, places were kept on the photo.
+            let legacy = matches!(layout.as_deref(), Some("1" | "2"));
             let jpeg = if original || legacy {
                 reader.original_picture(file, page, width)?
             } else {
