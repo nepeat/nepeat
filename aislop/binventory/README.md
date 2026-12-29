@@ -785,6 +785,16 @@ pnpm test
 fails, and `pnpm exec tsx dev/shots.ts` makes pictures of it before and after. Both explain
 themselves with `--help`.
 
+These tools and `dev/local.ts` start PostgreSQL and WebKit in Docker. On a computer without
+Docker they use what is installed, on Debian and Ubuntu with:
+
+```sh
+sudo apt-get install -y postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+sudo apt-get install -y postgresql-18
+pnpm exec playwright-core install --with-deps webkit
+```
+
 `pnpm run lint` runs `pnpm typecheck` (TypeScript 7), then ESLint. The linter
 uses Microsoft's side-by-side TypeScript 6 API until typescript-eslint supports 7.
 Start with the recommended rules from ESLint and typescript-eslint. Check for

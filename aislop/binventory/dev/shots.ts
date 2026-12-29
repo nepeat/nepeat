@@ -5,7 +5,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, webkit, type Browser, type Page } from 'playwright-core';
 import { build } from 'vite';
-import { freePort, startLocal } from './local.js';
+import { freePort } from './database.js';
+import { startLocal } from './local.js';
 import { git, parting } from './master.js';
 
 const HELP = `Pictures of a change, before and after, side by side, with invented data.
@@ -103,8 +104,10 @@ async function siteOf(commit: string): Promise<string> {
   return site;
 }
 
-/** Safari's engine, from Playwright's image, because it needs libraries that few computers have. */
+/** Safari's engine, if it is installed, or else from Playwright's image, because it needs libraries that few computers have. */
 async function openWebkit(): Promise<{ browser: Browser; stop: () => void }> {
+  const installed = await webkit.launch().catch(() => undefined);
+  if (installed) return { browser: installed, stop: () => {} };
   const port = await freePort();
   const name = `binventory-webkit-${port}`;
   const { version } = (await import('playwright-core/package.json', { with: { type: 'json' } })).default;
@@ -114,7 +117,7 @@ async function openWebkit(): Promise<{ browser: Browser; stop: () => void }> {
   const stop = () => void spawn('docker', ['kill', name], { stdio: 'ignore' });
   await new Promise((done, fail) => {
     server.stdout.on('data', (part: Buffer) => part.toString().includes('Listening') && done(null));
-    server.once('exit', () => fail(new Error('Playwright did not start in Docker')));
+    server.once('exit', () => fail(new Error('WebKit is not installed here, and Playwright did not start in Docker')));
   });
   return { browser: await webkit.connect(`ws://127.0.0.1:${port}/`), stop };
 }

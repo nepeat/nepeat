@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { startDatabase } from './database.js';
 import { changedSince, parting } from './master.js';
 
 const HELP = `A quick check of what changed. The workflow runs everything, so this only has to find what is likely.
@@ -11,7 +12,8 @@ const HELP = `A quick check of what changed. The workflow runs everything, so th
 Runs the type checks, ESLint on the changed files, the tests without a browser that use a changed
 file, the changed tests, and each named one: "lots" is test/lots.test.ts and "orders-browser" is
 test/orders-browser.test.ts. A change to the pages needs the names of the browser tests that open
-them. --postgres uses a PostgreSQL container of its own instead of SQLite. Prints what failed.`;
+them. --postgres uses PostgreSQL instead of SQLite, in a container or, without Docker, the one
+installed on this computer. It runs for two hours, for the next checks. Prints what failed.`;
 
 const bin = (name: string) => `node_modules/.bin/${name}`;
 
@@ -61,19 +63,6 @@ async function test(what: string, args: string[], env: Record<string, string>): 
   }
 }
 
-/** A server for the tests, which the next check uses again. It ends by itself after two hours. */
-async function postgres(): Promise<string> {
-  const name = 'binventory-check-database';
-  const address = async () => /127\.0\.0\.1:\d+/.exec((await run('docker', ['port', name, '5432'])).text)?.[0];
-  if (!(await address())) {
-    await run('docker', ['rm', '--force', name]);
-    await run('docker', ['run', '--detach', '--rm', '--name', name, '--entrypoint', 'timeout', '--publish', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql', '--env', 'POSTGRES_PASSWORD=test',
-      'postgres:18.7', '7200', 'docker-entrypoint.sh', 'postgres', '-c', 'max_connections=400', '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off']);
-    await run('sh', ['-c', `for _ in $(seq 60); do docker exec ${name} pg_isready -h 127.0.0.1 && exit; sleep 0.5; done`]);
-  }
-  return `postgresql://postgres:test@${await address()}/postgres`;
-}
-
 async function main(args: string[]): Promise<number> {
   if (args.includes('--help')) {
     console.log(HELP);
@@ -91,7 +80,7 @@ async function main(args: string[]): Promise<number> {
   const isBrowser = (file: string) => file.endsWith('-browser.test.ts');
   const used = code.filter((file) => file.startsWith('src/') || (file.startsWith('test/') && !isBrowser(file)) || file.startsWith('dev/'));
   const moved = changed.some((file) => file.startsWith('migrations/'));
-  const env: Record<string, string> = args.includes('--postgres') ? { TEST_DATABASE_URL: await postgres() } : {};
+  const env: Record<string, string> = args.includes('--postgres') ? { TEST_DATABASE_URL: await startDatabase('binventory-check-database', 7200) } : {};
   const browser = files.filter(isBrowser);
   const plain = [...used, ...files.filter((file) => !isBrowser(file)), ...(moved ? ['test/database.test.ts'] : [])];
 
