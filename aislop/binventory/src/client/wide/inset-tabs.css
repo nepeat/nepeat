@@ -1,0 +1,177 @@
+.rail-probe {
+  position: fixed;
+  inset: 0 auto auto 0;
+  visibility: hidden;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+
+@media screen and (width < 69rem) and (26rem <= height < 744px) {
+  .rail-probe {
+    width: env(safe-area-inset-left, 0px);
+    height: env(safe-area-inset-right, 0px);
+  }
+}
+
+@media screen {
+  .inner-scroll #app > div > main {
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :root[data-inset-tabs] {
+    --rail-left: 0px;
+    --rail-right: var(--rail);
+    --rail-top: 106px;
+    --rail-bottom: calc(8px + var(--device-bottom));
+    --pill-inset: 4px;
+  }
+
+  :root[data-inset-tabs=left] {
+    --rail-left: var(--rail);
+    --rail-right: 0px;
+  }
+
+  @media (width < 35rem) {
+    :root[data-inset-tabs] {
+      --rail-top: 170px;
+    }
+  }
+
+  @media (height <= 30rem) {
+    :root[data-inset-tabs] {
+      --pill-inset: 3px;
+    }
+
+    :root[data-inset-tabs=left] {
+      --rail-top: 72px;
+      --rail-bottom: max(8px, var(--device-bottom));
+    }
+
+    :root[data-inset-tabs=right] {
+      --rail-top: 8px;
+      --rail-bottom: 72px;
+    }
+  }
+
+  [data-inset-tabs] #app > div {
+    width: var(--cover-width, auto);
+    padding-inline: var(--rail-left) var(--rail-right);
+  }
+
+  [data-inset-tabs] #app > .current-home,
+  [data-inset-tabs] .connection-note {
+    inset-inline: var(--rail-left) var(--rail-right);
+    padding-inline: 1rem;
+  }
+
+  [data-inset-tabs] main {
+    padding-inline: 1rem;
+    padding-bottom: max(1.5rem + var(--inset-bottom), var(--keyboard, 0px));
+  }
+
+  [data-inset-tabs] .panes {
+    grid-template-columns: calc(var(--cover-width, 100vw) / 2 - var(--rail-left)) minmax(0, 1fr);
+  }
+
+  [data-inset-tabs] .alone-page > .labels-page {
+    grid-template-columns: calc(50vw - var(--rail-left) - 2rem) minmax(0, 1fr);
+  }
+
+  [data-inset-tabs] .panes-work > .pane {
+    padding-right: 1rem;
+  }
+
+  [data-inset-tabs] .panes > .close {
+    margin-right: 0.75rem;
+  }
+
+  [data-inset-tabs] .sticky:not(dialog *) {
+    bottom: 0;
+    padding-bottom: calc(0.6rem + var(--inset-bottom));
+  }
+
+  [data-inset-tabs] .corner {
+    right: calc(1rem + var(--rail-right));
+    bottom: calc(1rem + var(--inset-bottom));
+  }
+
+  [data-inset-tabs] .matches {
+    scroll-margin-bottom: 1rem;
+  }
+
+  [data-inset-tabs] .tabs {
+    --end: max(var(--rail-bottom), var(--keyboard, 0px));
+    inset: var(--rail-top) 14px var(--end) auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    width: calc(var(--rail) - 14px);
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--ground);
+    border: none;
+    box-shadow: none;
+  }
+
+  [data-inset-tabs=left] .tabs {
+    right: auto;
+    left: 14px;
+  }
+
+  @container style(--keyboard) and (not style(--keyboard: 0px)) {
+    [data-inset-tabs] .tabs {
+      max-height: round(down, 100dvh - var(--rail-top) - var(--end), 44px);
+    }
+  }
+
+  [data-inset-tabs] .tabs::before {
+    display: none;
+  }
+
+  [data-inset-tabs] .tabs > :is(a, .back, .more) {
+    display: flex;
+    flex: 1 1 0;
+    width: calc(100% - 12px);
+    min-height: 44px;
+    max-height: none;
+  }
+
+  [data-inset-tabs] .tabs > :is(a, .back),
+  [data-inset-tabs] .more > button {
+    position: relative;
+    isolation: isolate;
+    justify-content: center;
+    gap: 3px;
+    padding: 0;
+    border: none;
+    border-radius: 0.75rem;
+    font: 600 0.8125rem/1.1 var(--condensed);
+  }
+
+  [data-inset-tabs] .tabs > a[aria-current]::before,
+  [data-inset-tabs] .more > button:is([aria-current], [aria-expanded=true])::before {
+    position: absolute;
+    inset: var(--pill-inset) 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    content: '';
+  }
+
+  [data-inset-tabs] .tabs .more-pages {
+    position: fixed;
+    inset: auto calc(var(--rail-right) + 8px) calc(var(--inset-bottom) + 8px) auto;
+    max-width: calc(100vw - var(--rail) - 16px);
+    max-height: calc(100dvh - var(--inset-bottom) - var(--inset-top) - 16px);
+  }
+
+  [data-inset-tabs=left] .tabs .more-pages {
+    right: auto;
+    left: calc(var(--rail-left) + 8px);
+  }
+}

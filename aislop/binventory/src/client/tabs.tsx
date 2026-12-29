@@ -2,23 +2,23 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAt } from '../shared/addresses.js';
 import { adminAddress, multipleHomes } from './account-storage.js';
 import { BackButton, UpdateButton } from './app-controls.js';
-import { useRail } from './duo.js';
+import { useTrial } from './duo.js';
 import { HouseholdList } from './pages/household.js';
 import { Icon, type IconName } from './icons.js';
-import { useLongBar, useStandalone } from './wide/use-wide.js';
+import { useLayout, useLongBar, useStandalone } from './wide/use-wide.js';
 
 type Entry = readonly [address: string, icon: IconName, label: string];
 
 const NEW = '/new';
 const COUNT: Entry = ['/count', 'count', 'Count'];
-const ADD: Entry = [NEW, 'add', 'Add'];
-const MOVE: Entry = ['/move', 'move', 'Move'];
-const SCAN: Entry = ['/scan', 'scan', 'Scan'];
-const FIND: Entry = ['/', 'find', 'Find'];
-const PLACES: Entry = ['/places', 'places', 'Places'];
 const TABS: readonly Entry[] = [
-  FIND, PLACES, SCAN, ADD, MOVE,
+  ['/', 'find', 'Find'],
+  ['/places', 'places', 'Places'],
+  ['/scan', 'scan', 'Scan'],
+  [NEW, 'add', 'Add'],
+  ['/move', 'move', 'Move'],
 ];
+const RAIL_TABS = [...TABS, COUNT];
 const STOW: Entry = ['/stow', 'stow', 'Stow'];
 const OTHERS: readonly Entry[] = [
   ['/orders', 'orders', 'Orders'],
@@ -44,6 +44,53 @@ function newAddress(url: URL): string {
   return place ? `${NEW}?in=${place}` : NEW;
 }
 
+function useInsetRail(installed: boolean) {
+  const [active, setActive] = useState(false);
+  useLayoutEffect(() => {
+    if (!installed) return;
+    const root = document.documentElement;
+    const probe = document.createElement('div');
+    probe.className = 'rail-probe';
+    document.body.append(probe);
+    let timer: number;
+    const read = (settled: boolean) => {
+      const { width: left, height: right } = probe.getBoundingClientRect();
+      const width = Math.max(left, right);
+      if (width >= 78 && width <= 90 && Math.min(left, right) === 0) {
+        root.dataset['insetTabs'] = left ? 'left' : 'right';
+        root.style.setProperty('--rail', `${width}px`);
+        setActive(true);
+      } else if (settled) {
+        delete root.dataset['insetTabs'];
+        root.style.removeProperty('--rail');
+        setActive(false);
+      }
+    };
+    const update = () => {
+      read(false);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => read(true), 180);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(probe);
+    window.addEventListener('resize', update);
+    window.addEventListener('pageshow', update);
+    screen.orientation?.addEventListener('change', update);
+    update();
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      probe.remove();
+      window.removeEventListener('resize', update);
+      window.removeEventListener('pageshow', update);
+      screen.orientation?.removeEventListener('change', update);
+      delete root.dataset['insetTabs'];
+      root.style.removeProperty('--rail');
+    };
+  }, [installed]);
+  return active;
+}
+
 /**
  * The pages of the phone: at the bottom of an upright screen, and at the side where there is little height or
  * much width. Every page without a tab of its own is in a menu at the end.
@@ -53,10 +100,12 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
   const [isMenuOpen, setMenuOpen] = useState(false);
   const nav = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const isLong = useLongBar();
-  const rail = useRail();
-  const tabs = rail ? [ADD, SCAN, FIND, PLACES, MOVE, COUNT] : isLong ? [...TABS, COUNT] : TABS;
-  const more = rail || isLong ? [STOW, ...OTHERS] : [STOW, COUNT, ...OTHERS];
+  const variant = useTrial();
+  const inset = useInsetRail(installed && variant === 'B');
+  const layout = useLayout();
+  const isLong = useLongBar() && (!inset || layout === 'pair');
+  const tabs = isLong ? RAIL_TABS : TABS;
+  const more = isLong ? [STOW, ...OTHERS] : [STOW, COUNT, ...OTHERS];
   const mark = (entry: Entry) => (isOpen(entry, url) ? 'page' : undefined);
 
   const close = () => {
@@ -86,7 +135,7 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
         if (next && !nav.current?.contains(next)) setMenuOpen(false);
       }}
     >
-      <BackButton rail={!!rail} />
+      <BackButton />
       {tabs.map((entry) => {
         const [address, icon, label] = entry;
         return (

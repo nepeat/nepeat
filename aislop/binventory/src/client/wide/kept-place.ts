@@ -4,6 +4,20 @@ const pageOf = () => document.querySelector('main');
 /** The desktop scrolls the page itself, the other layouts scroll the window. */
 export const scrollerOf = (page: Element) => (/auto|scroll/.test(getComputedStyle(page).overflowY) ? page : document.scrollingElement!);
 
+function keepTabsInView(viewport: VisualViewport) {
+  const root = document.documentElement;
+  const inside = root.classList.contains('inner-scroll');
+  const broken = viewport.height <= 0;
+  if (inside === broken || !root.classList.contains('standalone')) return;
+  if (inside && (viewport.height < innerHeight - 1 || viewport.scale !== 1)) return;
+  const page = pageOf();
+  if (!page) return;
+  const top = scrollerOf(page).scrollTop;
+  root.classList.toggle('inner-scroll', broken);
+  if (broken) scrollTo(0, 0);
+  scrollerOf(page).scrollTop = top;
+}
+
 /** Where the screen ends, or the tabs at the bottom of it begin. */
 export function floorOfPage(): number {
   const tabs = document.querySelector('.tabs')?.getBoundingClientRect();
@@ -16,7 +30,7 @@ export function reveal(part: Element) {
   const dialog = part.closest('dialog');
   const buttons = (dialog ?? part.closest('main'))?.querySelector('.sticky')?.getBoundingClientRect();
   const covered = buttons && left < buttons.right && right > buttons.left && top < buttons.bottom && bottom > buttons.top;
-  const viewport = window.visualViewport;
+  const viewport = window.visualViewport && window.visualViewport.height > 0 ? window.visualViewport : null;
   const start = viewport?.offsetTop ?? 0;
   const end = Math.min(start + (viewport?.height ?? innerHeight), dialog ? innerHeight : floorOfPage());
   if (top >= start && bottom <= end && !covered) return;
@@ -128,15 +142,24 @@ export function useKeptPlace() {
     };
     const keyboard = () => {
       const viewport = window.visualViewport;
-      const hidden = viewport?.scale === 1 ? Math.max(0, innerHeight - viewport.height) : 0;
-      document.documentElement.style.setProperty('--keyboard', `${hidden}px`);
+      const root = document.documentElement;
+      if (viewport) keepTabsInView(viewport);
+      const editing = document.activeElement?.matches('input, select, textarea, [contenteditable]');
+      const canCover = !root.hasAttribute('data-inset-tabs') || editing;
+      const hidden = canCover && viewport?.scale === 1 && viewport.height > 0 ? Math.max(0, innerHeight - viewport.height) : 0;
+      root.style.setProperty('--keyboard', `${hidden}px`);
       focused();
+    };
+    const turned = () => {
+      if (document.documentElement.style.getPropertyValue('--cover-width')) return;
+      if (document.documentElement.classList.contains('standalone')) keyboard();
+      resize();
     };
     document.addEventListener('scroll', note, { capture: true, passive: true });
     document.addEventListener('focusin', entered);
     document.addEventListener('keydown', tab);
     window.visualViewport?.addEventListener('resize', keyboard);
-    addEventListener('resize', resize);
+    addEventListener('resize', turned);
     return () => {
       document.removeEventListener('scroll', note, { capture: true });
       cancelAnimationFrame(frame);
@@ -144,7 +167,7 @@ export function useKeptPlace() {
       document.removeEventListener('keydown', tab);
       window.visualViewport?.removeEventListener('resize', keyboard);
       document.documentElement.style.removeProperty('--keyboard');
-      removeEventListener('resize', resize);
+      removeEventListener('resize', turned);
     };
   }, []);
 }

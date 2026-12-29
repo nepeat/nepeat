@@ -12,6 +12,18 @@
   padding-inline: var(--inset-left) var(--inset-right);
 }
 
+.inner-scroll body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.inner-scroll #app > div,
+.inner-scroll #app > div > main {
+  height: 100%;
+}
+
 .trial-tools {
   display: flex;
   flex-wrap: wrap;
@@ -152,14 +164,10 @@
     max-height: 56px;
   }
 
-  [data-rail] .tabs > a[href="/"] {
-    margin-top: auto;
-  }
-
   [data-rail] .tabs > :is(a, .back),
   [data-rail] .more > button {
     justify-content: center;
-    gap: 1px;
+    gap: 3px;
     padding: 0;
     border: none;
     border-radius: 12px;
@@ -170,11 +178,6 @@
   [data-rail] .more > button:is([aria-current], [aria-expanded=true]) {
     background: var(--surface);
     box-shadow: inset 0 0 0 1px var(--line);
-  }
-
-  [data-rail] .tabs > a[href^="/new"] {
-    color: #14181a;
-    background: var(--label);
   }
 
   [data-rail] .tabs .more-pages {
@@ -189,43 +192,4 @@
     left: calc(var(--left) + 8px);
   }
 
-  [data-rail=zone] .tabs {
-    --rail-top: 106px;
-    --rail-bottom: max(var(--rail-end), var(--keyboard, 0px));
-    top: var(--rail-top);
-    bottom: var(--rail-bottom);
-    padding-block: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    box-shadow: none;
-  }
-
-  @container style(--keyboard) and (not style(--keyboard: 0px)) {
-    [data-rail=zone] .tabs {
-      max-height: round(down, 100dvh - var(--rail-top) - var(--rail-bottom), 44px);
-    }
-  }
-
-  [data-rail=zone] .tabs > :is(a, .back, .more) {
-    max-height: none;
-    width: 60px;
-  }
-
-  @media (width < 560px) {
-    [data-rail=zone] .tabs {
-      --rail-top: 170px;
-    }
-  }
-
-  @media (height <= 480px) {
-    [data-rail=zone][data-edge=left] .tabs {
-      --rail-top: 72px;
-      --rail-bottom: max(8px, var(--inset-bottom), var(--keyboard, 0px));
-    }
-
-    [data-rail=zone][data-edge=right] .tabs {
-      --rail-top: 8px;
-      --rail-bottom: max(72px, var(--keyboard, 0px));
-    }
-  }
 }

@@ -20,8 +20,8 @@ function measure() {
   return { edge, zone, stats };
 }
 
-export function useRail() {
-  const read = () => root.dataset['rail'];
+export function useTrial() {
+  const read = () => root.dataset['trial'];
   const [rail, setRail] = useState(read);
   useLayoutEffect(() => {
     const update = () => setRail(read());
@@ -63,7 +63,8 @@ export function Trial() {
   }, []);
 
   useLayoutEffect(() => {
-    if (rail) {
+    root.dataset['trial'] = variant;
+    if (rail === 'page') {
       root.dataset['rail'] = rail;
       root.dataset['edge'] = edge || 'right';
       root.style.setProperty('--zone', `${zone}px`);
@@ -73,7 +74,7 @@ export function Trial() {
       root.style.removeProperty('--zone');
     }
     window.dispatchEvent(new Event(change));
-  }, [rail, edge, zone]);
+  }, [rail, edge, zone, variant]);
 
   if (!duo) return null;
   const mode = rail === 'zone' ? 'In inset' : rail ? 'In page' : 'Original';
