@@ -450,7 +450,7 @@ async fn what_is_to_be_done_again_has_its_job_and_is_a_problem_until_it_is_done(
 async fn reference_preview_is_repeatable_and_skips_corrections() {
     let store = Store::open(&database().await).await.unwrap();
     Queue::open(store.pool()).await.unwrap();
-    for name in ["rates", "corrected", "line", "bill", "reread"] {
+    for name in ["rates", "corrected", "line", "bill", "reread", "kind", "due"] {
         let id = store.take_in(name).await.unwrap();
         let filing: i64 = sqlx::query_scalar(
             "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('test',$1,'example.pdf','application/pdf') RETURNING id",
@@ -485,6 +485,11 @@ async fn reference_preview_is_repeatable_and_skips_corrections() {
         let now = store.now().await.unwrap();
         let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
         store.add_guesses(reading, &tagged, now).await.unwrap();
+        if matches!(name, "rates" | "reread") {
+            for (field, value) in [("date", "2026-04-12"), ("sender", "Birchbank Electric")] {
+                store.correct(id, "test", field, Some(value), None).await.unwrap();
+            }
+        }
         if name == "reread" {
             sqlx::query(
                 "INSERT INTO arranged_tagging(filing_id,tagger,version,finished_at,line_tagging,line_pages)
@@ -500,6 +505,9 @@ async fn reference_preview_is_repeatable_and_skips_corrections() {
                 .unwrap();
         } else if name == "corrected" {
             store.correct(id, "test", "amount", None, None).await.unwrap();
+        } else if matches!(name, "kind" | "due") {
+            let value = if name == "kind" { "Bill" } else { "2027-01-02" };
+            store.correct(id, "test", name, Some(value), None).await.unwrap();
         } else if name == "line" {
             sqlx::query(
                 "WITH d AS (INSERT INTO decisions(filing_id,previous,skipped_before) VALUES($1,'before',false) RETURNING token)
@@ -517,6 +525,24 @@ async fn reference_preview_is_repeatable_and_skips_corrections() {
         .await
         .unwrap();
     assert_eq!(left, 0);
+    for filing in [1_i64, 5] {
+        let visible: Vec<(String, String, bool)> = sqlx::query_as(
+            "SELECT field,value,corrected FROM effective_fields
+             WHERE filing_id=$1 AND field IN ('date','sender','kind','amount','due') ORDER BY field",
+        )
+        .bind(filing)
+        .fetch_all(&store.pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            visible,
+            [
+                ("date".into(), "2026-04-12".into(), true),
+                ("kind".into(), "Reference".into(), false),
+                ("sender".into(), "Birchbank Electric".into(), true),
+            ]
+        );
+    }
     let (_, guesses, bill) = store.guesses(1).await.unwrap().unwrap();
     assert!(bill.is_none());
     assert!(!guesses.iter().any(|g| matches!(g.field, Field::Due | Field::Amount)));
@@ -527,7 +553,7 @@ async fn reference_preview_is_repeatable_and_skips_corrections() {
                 .any(|g| g.field == field && g.value.as_deref() == Some(value))
         );
     }
-    for id in 2..=4 {
+    for id in [2, 3, 4, 6, 7] {
         assert!(store.guesses(id).await.unwrap().unwrap().2.is_some());
     }
 }

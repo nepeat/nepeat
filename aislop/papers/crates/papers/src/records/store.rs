@@ -584,7 +584,8 @@ impl Store {
              LEFT JOIN taggings t ON a.filing_id IS NULL AND t.id=v.tagging
              JOIN effective_fields g ON g.filing_id=v.id AND g.field='kind' AND g.value NOT IN ('Reference','Postcard')
              WHERE (a.finished_at IS NOT NULL OR NOT t.retry AND t.tagger<>'pay-slip')
-               AND NOT EXISTS (SELECT FROM current_corrections c WHERE c.filing_id=v.id OR c.paper_id=h.paper_id)
+               AND NOT EXISTS (SELECT FROM current_corrections c WHERE (c.filing_id=v.id OR c.paper_id=h.paper_id)
+                               AND c.field IN ('kind','amount','due'))
                AND NOT EXISTS (SELECT FROM visible_bill_lines b WHERE b.filing_id=v.id AND b.corrected)
                AND NOT EXISTS (SELECT FROM lines b JOIN current_line_corrections c ON c.line_id=b.id WHERE b.paper_id=h.paper_id)
              ORDER BY v.reading,a.filing_id,v.id",
