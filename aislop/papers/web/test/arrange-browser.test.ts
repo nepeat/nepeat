@@ -23,6 +23,21 @@ const lose = (home: Home) => {
   };
 };
 
+test('a late tag replaces the provisional title without reopening the split paper', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await start(home, 'vet', 'Split');
+  await button('Start a paper at page 2').click();
+  await submit(home);
+  await page.getByText('Split into 2 papers').waitFor();
+  await page.locator('.paper .parts').waitFor();
+  const id = new URL(page.url()).pathname.split('/').pop()!;
+  await page.waitForTimeout(500);
+  await home.elsewhere(id, { key: 'title', value: 'Settled title' });
+  await page.locator('.paper h1').filter({ hasText: 'Settled title' }).waitFor();
+  expect(await button('Undo').isVisible()).toBe(true);
+});
+
 test('after a lost answer to a split, Undo does not take back the decision before it', async () => {
   const home = await open();
   const { page, button } = home;
