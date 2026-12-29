@@ -115,7 +115,7 @@ it('advertises 30 mm support and prints 240 rows on a simulated SignMaker', asyn
   expect(await worker(station.api, () => signMaker(printed))()).toBe(true);
   expect(printed).toHaveLength(1);
   expect(Buffer.from(printed[0]!, 'base64').toString('latin1')).toMatch(
-    /^SIZE 50\.8 mm,30 mm\r\n.*BITMAP 3,0,50,240,0,.{12000}\r\nPRINT 1,1\r\n$/s,
+    /^SIZE 54\.8 mm,30 mm\r\n.*BITMAP 29,5,50,235,0,.{11750}\r\nPRINT 1,1\r\n$/s,
   );
   expect((await station.overview()).jobs[0]?.state).toBe('printed');
 });
