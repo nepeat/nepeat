@@ -737,7 +737,7 @@
   opacity: 0.55;
 }
 
-.box-marked {
+.rack-placed .box-marked {
   outline: 3px solid var(--label);
   outline-offset: 2px;
 }
@@ -945,7 +945,7 @@
   clip-path: none;
 }
 
-.rack-small .box-marked {
+.rack-small .rack-placed .box-marked {
   outline: 0;
   --box: var(--label);
   --box-edge: color-mix(in srgb, var(--label) 75%, #6b4a10);
@@ -1003,7 +1003,7 @@ span.box-pointer {
   translate: -50% 0;
 }
 
-.rack-small .box-marked[data-bin-color] {
+.rack-small .rack-placed .box-marked[data-bin-color] {
   outline: 2px solid var(--label);
   outline-offset: 0;
 }
