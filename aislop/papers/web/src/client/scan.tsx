@@ -4,20 +4,11 @@ import { Dialog } from './ui.js';
 import { Icon } from './icons.js';
 import { uploadIsTooLarge } from './api.js';
 import { pdf } from './uploads.js';
+import { LongPage, Preview } from './long-page.js';
 
-function Preview({ file }: { file: File }) {
-  const [src, set] = useState<string>();
-  useEffect(() => {
-    if (!file.type.startsWith('image/')) return set(undefined);
-    const url = URL.createObjectURL(file);
-    set(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  return src ? <img src={src} alt="" /> : <Icon name="paper" />;
-}
-
-export function Scan({ close, upload, files, set, wide, error, initialStarts }: {
-  close: () => void; error?: string; initialStarts: number[]; upload: (files: File[], starts: number[]) => void; files: File[]; set: (files: File[]) => void; wide: boolean;
+export function Scan({ close, upload, files, set, wide, error, initialStarts, long, setLong }: {
+  close: () => void; error?: string; initialStarts: number[]; upload: (files: File[], starts: number[], long?: boolean) => void;
+  files: File[]; set: (files: File[]) => void; wide: boolean; long: boolean; setLong: (long: boolean) => void;
 }) {
   const { hide, match } = useRedaction();
   const camera = useRef<HTMLInputElement>(null);
@@ -41,7 +32,15 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
     set([...files, ...Array.from(input.files ?? [])]);
     input.value = '';
   };
-  return <Dialog title={wide ? 'Add' : 'Scan'} close={() => files.length ? setLeaving(!leaving) : close()} look="scan">
+  const leave = () => files.length ? setLeaving(!leaving) : close();
+  const discard = leaving && <div class="answers" role="group" aria-label="Discard">
+    <button onClick={() => setLeaving(false)}>Keep</button>
+    <button class="primary" onClick={close}>Discard {files.length === 1 ? '1 file' : `${files.length} files`}</button>
+  </div>;
+  if (long) return <LongPage files={files} set={set} back={() => setLong(false)} close={leave} discard={discard}
+    error={error} upload={() => upload(files, [], true)} wide={wide} />;
+  const canJoin = !marks.length && files.length <= 10 && !files.some(pdf);
+  return <Dialog title={wide ? 'Add' : 'Scan'} close={leave} look="scan">
     <input hidden type="file" accept="image/jpeg,image/png" capture="environment" ref={camera} onChange={e => add(e.currentTarget)} />
     <input hidden type="file" accept="image/jpeg,image/png,application/pdf" multiple ref={picker} onChange={e => add(e.currentTarget)} />
     <ul class="rows" ref={list}>{files.map((file, i) => <li key={i}>
@@ -58,11 +57,11 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
     {tooLarge && <p role="alert">Remove the PDF over 95 MB to continue.</p>}
     {!leaving && !!files.length && !pdf(files.at(-1)!) && <button class="letter-break" aria-pressed={pending}
       onClick={() => mark(pending ? starts : [...starts, files.length + 1])}>{pending ? 'New letter · Cancel' : 'Next letter'}</button>}
-    {leaving ? <div class="answers" role="group" aria-label="Discard">
-      <button onClick={() => setLeaving(false)}>Keep</button>
-      <button class="primary" onClick={close}>Discard {files.length === 1 ? '1 file' : `${files.length} files`}</button>
-    </div> : <div class="answers">
+    {discard || <div class="answers">
       {!wide && <button onClick={() => camera.current?.click()}><Icon name="camera" />{files.length && !pending ? 'Next page' : 'Photo'}</button>}
+      {canJoin && <button onClick={() => setLong(true)}><Icon name="join" />
+        {files.length === 1 ? 'More of this page' : files.length ? 'One long page' : 'Long page'}
+      </button>}
       <button onClick={() => picker.current?.click()}><Icon name="paper" />PDF or photos</button>
       {!!files.length && <button class="main" disabled={pending || tooLarge} onClick={() => upload(files, starts)}><Icon name="check" />Add</button>}
     </div>}

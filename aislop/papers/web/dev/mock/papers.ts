@@ -12,6 +12,7 @@ interface Source {
   sample?: Sample;
   original?: File;
   photos?: { uri: string; file: File }[];
+  joined?: { uri: string; file: File };
 }
 
 export interface Entry {

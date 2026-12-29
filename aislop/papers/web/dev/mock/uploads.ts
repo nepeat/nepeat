@@ -34,12 +34,12 @@ function group(files: File[], starts: number[]) {
   return batches;
 }
 
-async function assemble(files: File[], id: string): Promise<Entry> {
+async function assemble(files: File[], id: string, long: boolean): Promise<Entry> {
   const first = files[0]!;
   const pdf = first.type === 'application/pdf';
   const sample = pdf ? demoPdfs.get(first.name) : undefined;
   const title = first.name.replace(/\.(pdf|jpe?g|png)$/i, '').trim() || 'Scan';
-  const paper = sample ? samplePaper({ ...sample, id }) : uploadPaper(id, title, files.length);
+  const paper = sample ? samplePaper({ ...sample, id }) : uploadPaper(id, title, long ? 1 : files.length);
   const photos = pdf ? undefined : await Promise.all(files.map(photo));
   let original = first;
   if (photos && photos.length > 1) {
@@ -47,11 +47,13 @@ async function assemble(files: File[], id: string): Promise<Entry> {
       `<image width="850" height="1100" y="${i * 1100}" href="${uri}"/>`).join('');
     original = new File([svg(content, photos.length)], `${title}.svg`, { type: 'image/svg+xml' });
   }
-  return filed(paper, sample, original, photos);
+  const entry = filed(paper, sample, original, photos);
+  if (long) entry.pages[0]!.source.joined = await photo(original);
+  return entry;
 }
 
-export async function prepare(job: string, files: File[], starts: number[], publish: (entry: Entry) => void, lookup: (id: string) => Entry | undefined) {
-  const pending = await Promise.all(group(files, starts).map((batch, i) => assemble(batch, `${job}-${i}`)));
+export async function prepare(job: string, files: File[], starts: number[], publish: (entry: Entry) => void, lookup: (id: string) => Entry | undefined, long = false) {
+  const pending = await Promise.all(group(files, starts).map((batch, i) => assemble(batch, `${job}-${i}`, long)));
   const ids = pending.map(entry => entry.paper.id);
   let step = 0;
   const started = Date.now();
@@ -64,6 +66,6 @@ export async function prepare(job: string, files: File[], starts: number[], publ
     for (const { paper } of entries) {
       paper.ready = step === 3 ? paper.pages : step === 1 ? 1 : Math.ceil(paper.pages * .61);
     }
-    if (poll) return { job, state: step === 3 ? 'done' : 'reading', papers: entries.filter(e => !e.deleted).map(entry => card(entry.paper)) };
+    if (poll) return { job, joined: long || undefined, state: step === 3 ? 'done' : 'reading', papers: entries.filter(e => !e.deleted).map(entry => card(entry.paper)) };
   };
 }

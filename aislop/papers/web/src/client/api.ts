@@ -116,11 +116,12 @@ export const api = {
   seen: (through: string) => post<void>('/seen', { through }),
   deleted: () => request<Deleted[]>('/deleted'),
   arrange: (body: Arrange) => post<Arranged>('/arrange', body),
-  upload(files: File[], starts: number[] = [], originals = files) {
+  upload(files: File[], starts: number[] = [], originals = files, longPage = false) {
     if (uploadIsTooLarge(originals)) return Promise.reject(new Refused('This upload exceeds 95 MB'));
     if (uploadIsTooLarge([...files, ...originals.filter((file, i) => file !== files[i])])) files = originals;
     const body = new FormData();
-    if (starts.length) body.append('starts', JSON.stringify(starts));
+    if (longPage) body.append('long_page', 'true');
+    else if (starts.length) body.append('starts', JSON.stringify(starts));
     for (const [i, file] of files.entries()) {
       body.append('file', file);
       if (file !== originals[i]) body.append('original', originals[i]!);

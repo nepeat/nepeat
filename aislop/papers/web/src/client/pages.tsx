@@ -64,7 +64,7 @@ export function Sheet({ doc, page = 1, places, cover, full, unread = false, orig
   }, [failed]);
   const [ratio, setRatio] = useState(850 / 1100);
   const art = cover?.plain && ['Manual', 'Datasheet'].includes(cover.kind);
-  const alt = full ? `${original ? 'Original photo, page' : 'Page'} ${page}` : '';
+  const alt = full ? `${original ? 'Original photo' : 'Page'} ${page}` : '';
   const src = art || match ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb', original);
   return <span ref={sheet} class={`sheet${full ? ' full' : ''}`} style={full ? { '--ratio': ratio } : undefined}>
     {cover?.pages === 0 ? <span class="missing">Unreadable</span> : art ? <Drawn doc={cover!} /> :
@@ -122,31 +122,38 @@ export function Focus({ doc, value, all, choose }: {
 }
 
 export function Viewer({ doc, start, close, places, ready = doc.pages }: {
-  doc: Pick<Paper, 'id' | 'pages' | 'photos'>; start: number; close: () => void; places?: Place[]; ready?: number;
+  doc: Pick<Paper, 'id' | 'pages' | 'photos' | 'joined' | 'photoPages'>; start: number; close: () => void; places?: Place[]; ready?: number;
 }) {
-  const [{ page, original }, show] = useState({ page: start, original: false });
   const { match } = useRedaction();
   const download = match ? 'Download original photo · Not redacted' : 'Download original photo';
-  const setPage = (page: number) => show({ page, original: false });
-  const photo = doc.photos?.includes(page);
-  const tools = photo && <>
+  const [{ page, original }, show] = useState({ page: start, original: 0 });
+  const photos = doc.photos?.filter((n, i) => (doc.photoPages?.[i] ?? (doc.joined ? 1 : n)) === page) ?? [];
+  const multiple = photos.length > 1;
+  const index = photos[original - 1] ?? photos[0];
+  const tools = index && <>
     <div class="versions" role="group" aria-label="Page view">
-      <button aria-pressed={!original} onClick={() => show({ page, original: false })}><Icon name="paper" />Scan</button>
-      <button aria-pressed={original} onClick={() => show({ page, original: true })}><Icon name="camera" />Original</button>
+      <button aria-pressed={!original} onClick={() => show({ page, original: 0 })}><Icon name="paper" />Scan</button>
+      <button aria-pressed={!!original} onClick={() => show({ page, original: original || 1 })}><Icon name="camera" />
+        {multiple ? `Photos (${photos.length})` : 'Original'}
+      </button>
     </div>
-    <a class="button" href={api.photo(doc.id, page)} download aria-label={download} title={download}>
+    {(!multiple || !!original) && <a class="button" href={api.photo(doc.id, index)} download aria-label={download} title={download}>
       <Icon name="drop" /><span>{match ? 'Not redacted' : 'Download original photo'}</span>
-    </a>
+    </a>}
   </>;
-  return <Dialog title={`Page ${page} of ${doc.pages}`} close={close} look={doc.photos?.length ? 'viewer photo' : 'viewer'} tools={tools}>
-    <div class={photo ? 'preview fit' : 'preview'} key={page}>
-      <Sheet key={original ? 'photo' : 'scan'} doc={doc} page={page} full original={photo && original}
+  const browsing = multiple && !!original;
+  const at = browsing ? original : page;
+  const total = browsing ? photos.length : doc.pages;
+  const turn = (n: number) => show(browsing ? { page, original: n } : { page: n, original: 0 });
+  return <Dialog title={browsing ? `${at} / ${total}` : `Page ${page} of ${doc.pages}`} close={close} look={doc.photos?.length ? 'viewer photo' : 'viewer'} tools={tools}>
+    <div class={index && (!multiple || original) ? 'preview fit' : 'preview'} key={`${page}:${original}`}>
+      <Sheet doc={doc} page={original && index ? index : page} full original={!!original}
         unread={page > ready} places={places?.filter(p => p.page === page)} />
     </div>
-    {doc.pages > 1 && <div class="turn">
-      <button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-      <input type="range" aria-label="Go to page" min="1" max={doc.pages} value={page} onInput={e => setPage(+e.currentTarget.value)} />
-      <button disabled={page === doc.pages} onClick={() => setPage(page + 1)}>Next</button>
+    {total > 1 && <div class="turn">
+      <button disabled={at === 1} onClick={() => turn(at - 1)}>Previous</button>
+      <input type="range" aria-label={browsing ? 'Go to photo' : 'Go to page'} min="1" max={total} value={at} onInput={e => turn(+e.currentTarget.value)} />
+      <button disabled={at === total} onClick={() => turn(at + 1)}>Next</button>
     </div>}
   </Dialog>;
 }
