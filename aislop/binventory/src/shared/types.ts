@@ -130,6 +130,7 @@ export interface ThingNote {
 }
 
 export interface Thing extends PathNode {
+  rackMark?: Pick<Spot, 'left' | 'width' | 'stack'>;
   closeMatch?: string;
   drawerSize?: string;
   firstInside?: string;

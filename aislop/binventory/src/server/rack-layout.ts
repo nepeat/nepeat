@@ -1,5 +1,5 @@
-import type { RackInput } from '../shared/rack-photo.js';
-import type { RackView } from '../shared/types.js';
+import type { RackInput, Spot } from '../shared/rack-photo.js';
+import { isTier, type RackView, type Thing } from '../shared/types.js';
 import type { Queries } from './storage.js';
 
 interface Row {
@@ -17,16 +17,47 @@ export async function placeBins(db: Queries, views: RackView[]) {
     for (const { things } of rack.levels) for (const bin of things) if (bin.rack) visit(bin.rack);
   }
   views.forEach(visit);
-  if (!racks.size) return;
+  const bins = [...racks.values()].flatMap(({ levels }) => levels.flatMap(({ level, things }) =>
+    things.map((bin) => ({ level: level.id, bin }))));
+  const { photos, spots } = await layout(db, [...racks.keys()], new Map(bins.map(({ level, bin }) => [bin.id, level])));
+  for (const { rack, photo, at, anchors } of photos) {
+    (racks.get(rack)!.photos ??= []).push({ photo, at, anchors });
+  }
+  for (const { bin } of bins) {
+    const spot = spots.get(bin.id);
+    if (spot) bin.spot = spot;
+  }
+}
+
+export async function markResults(db: Queries, results: Thing[]) {
+  const racks = new Set<string>();
+  const bins = new Map<string, string>();
+  const targets = new Map<Thing, string>();
+  for (const thing of results) {
+    const path = [...thing.path, thing];
+    const i = path.findLastIndex(isTier);
+    if (i < 1 || i + 1 >= path.length) continue;
+    const bin = path[i + 1]!.id;
+    racks.add(path[i - 1]!.id);
+    bins.set(bin, path[i]!.id);
+    targets.set(thing, bin);
+  }
+  const { spots } = await layout(db, [...racks], bins);
+  for (const [thing, bin] of targets) {
+    const spot = spots.get(bin);
+    if (spot) thing.rackMark = { left: spot.left, width: spot.width, stack: spot.stack };
+  }
+}
+
+async function layout(db: Queries, racks: string[], bins: Map<string, string>) {
+  const spots = new Map<string, Spot>();
+  if (!racks.length) return { photos: [], spots };
   const photos = await db.all<Row>(
     `SELECT f.thing_id AS rack, f.id AS photo, f.created_at AS at, p.layout, p.through_event
      FROM files f JOIN rack_photos p ON p.photo_id = f.id
-     WHERE f.thing_id IN (${[...racks].map(() => '?').join(', ')}) ORDER BY p.id DESC`,
-    ...racks.keys(),
+     WHERE f.thing_id IN (${racks.map(() => '?').join(', ')}) ORDER BY p.id DESC`, ...racks,
   );
-  if (!photos.length) return;
-  const bins = new Map([...racks.values()].flatMap(({ levels }) => levels.flatMap(({ level, things }) =>
-    things.map((bin) => [bin.id, { level: level.id, bin }] as const))));
+  if (!photos.length) return { photos: [], spots };
   const moves = new Map<string, number>();
   if (bins.size) {
     const changed = await db.all<{ thing_id: string; last_move: number }>(
@@ -37,15 +68,14 @@ export async function placeBins(db: Queries, views: RackView[]) {
     );
     for (const row of changed) moves.set(row.thing_id, row.last_move);
   }
-  for (const { rack, photo, at, layout, through_event } of photos) {
-    const view = racks.get(rack)!;
+  const views = photos.map(({ rack, photo, at, layout, through_event }) => {
     const input = JSON.parse(layout) as RackInput;
-    (view.photos ??= []).push({ photo, at, anchors: input.anchors });
     for (const { id, level, box, label, left, width, stack, code } of input.bins) {
-      const current = bins.get(id);
-      if (current?.level === level && !current.bin.spot && (moves.get(id) ?? 0) <= through_event) {
-        current.bin.spot = { id, level, box, label, left, width, stack, code, photo, at };
+      if (bins.get(id) === level && !spots.has(id) && (moves.get(id) ?? 0) <= through_event) {
+        spots.set(id, { id, level, box, label, left, width, stack, code, photo, at });
       }
     }
-  }
+    return { rack, photo, at, anchors: input.anchors };
+  });
+  return { photos: views, spots };
 }

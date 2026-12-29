@@ -143,15 +143,20 @@ const noPlace = (thing: Thing) => {
   return isPlace(thing) ? 'On its own' : 'No location recorded';
 };
 
-function ShelfMarker({ shelf, level }: { shelf: PathNode; level: number }) {
+function ShelfMarker({ shelf, level, spot }: { shelf: PathNode; level: number; spot: Thing['rackMark'] }) {
   const count = shelf.levelCount;
   if (!count || level > count) return null;
   const builtIn = shelf.look === 'built-in';
   const step = Math.min(9, 30 / count);
   const height = step * count;
+  const y = 2 + (count - level) * step;
+  const width = spot && Math.max(3, 20 * spot.width);
+  const thickness = Math.min(step, Math.max(1.5, step * .42));
   return (
     <svg class="shelf-marker" role="img" aria-label={`Level ${level} of ${count}`} viewBox={`0 0 24 ${height + 4}`}>
-      <rect x="2" width="20" y={2 + (count - level) * step} height={step} fill="var(--label)" />
+      <rect x="2" width="20" y={y} height={step} fill="var(--label)" opacity={spot ? .22 : 1} />
+      {spot && width && <rect class="shelf-spot" x={2 + Math.min(20 - width, 20 * spot.left)} width={width}
+        y={y + (step - thickness) * (1 - (spot.stack ?? 0))} height={thickness} fill="var(--label)" />}
       <g stroke="currentColor" fill="none">
         {builtIn ? <rect x="1" y="1" width="22" height={height + 2} stroke-width="2" /> :
           <path d={`M2 0v${height + 4}M22 0v${height + 4}`} stroke-width="2" />}
@@ -179,7 +184,7 @@ function SearchPath({ thing }: { thing: Thing }) {
   const title = [...thing.path.map(describeNode), compartment].filter(Boolean).join(' › ');
   return (
     <span class="path search-path" title={plainText(title)}>
-      {shelf && level && <ShelfMarker shelf={shelf} level={level.tier!} />}
+      {shelf && level && <ShelfMarker shelf={shelf} level={level.tier!} spot={thing.rackMark} />}
       <span class="directions">
         {lines.map((line, index) => (
           <ol key={index}>

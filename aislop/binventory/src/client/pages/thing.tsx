@@ -146,7 +146,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {showInside && thing.grid && <Compartments data={data} refresh={reload} marked={marked} />}
       {!loan && !isOut && <DrawerReach {...data} />}
       {!drawBin && reach}
-      {!loan && data.racks?.[0] && (isRack || reach) && <RackPhotos key={thing.id} rack={data.racks[0]} thing={thing} marked={marked} />}
+      {!loan && data.racks?.[0] && reach && <RackPhotos key={thing.id} rack={data.racks[0]} thing={thing} marked={marked} />}
       {thing.description && <p class="description">{thing.description}</p>}
       {notes(false)}
       <Problem text={error} reveal />
@@ -237,6 +237,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
 
       {drawBin && <BinDrawing bin={thing} contents={data.contents} inside={data.slotContents ?? []} marked={marked} />}
       {showInside && <Drawings thing={thing} racks={data.racks} marked={marked} />}
+      {!loan && isRack && data.racks?.[0] && <RackPhotos key={thing.id} rack={data.racks[0]} thing={thing} marked={marked} />}
       {showContents && (
         <Section
           title={isRack ? 'Levels' : thing.toolbox ? 'Top compartment' : thing.split || thing.organizer ? 'Loose in the bin' : 'Inside'}

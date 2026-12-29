@@ -37,6 +37,7 @@ it('reads a photo, reviews a move, finds the lit bin from search and undoes ever
   await expect.poll(() => page.locator('.rack-full .rack-placed .box').count()).toBe(5);
   expect((await running.thing(bins[2]!.id)).parent).toBe(top.id);
   await page.goto('/?q=crimpers');
+  await page.locator('.shelf-marker .shelf-spot').first().waitFor();
   await page.getByRole('link', { name: /Crimpers/ }).first().tap();
   await page.getByRole('button', { name: /Show on rack/ }).tap();
   const selected = dialog.locator('polygon.lit');

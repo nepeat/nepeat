@@ -10,6 +10,7 @@ import type { Thing } from '../shared/types.js';
 import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Database, Queries } from './storage.js';
 import { PAIRING_KEYS, PRIVATE_KEYS, pairingMatches } from './attributes.js';
+import { markResults } from './rack-layout.js';
 import { findThings, listPlaces, matchingThings, named, SHORT_ID } from './things.js';
 import { hasSome } from './used-up.js';
 
@@ -248,6 +249,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,
     limit ?? Infinity, include, offset, { before: withTexts(db.kind, assistant), from: 'texts', suggest: suggest ? addClose : undefined },
   );
+  if (!assistant) await markResults(db, page.rows);
   for (const row of page.rows) {
     const corrected = close.get(row.id);
     if (corrected) row.closeMatch = corrected;
