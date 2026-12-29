@@ -56,6 +56,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const [viewing, setViewing] = useState<number>();
   const [editing, setEditing] = useState<'title' | 'summary'>();
   useLayoutEffect(() => setEditing(undefined), [decisions.done]);
+  useLayoutEffect(() => { if (!wide) box.current!.focus({ preventScroll: true }); }, []);
   const current = doc.editions?.[edition] ?? doc;
   const pages = current.pages;
   const beside = related(doc, papers);
@@ -76,7 +77,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {doc.title}{doc.fields.title?.unsure && <b class="unsure">?</b>}
   </button></h1>;
   const marks = !edition ? passage?.places : undefined;
-  return <main class={`paper${doc.date ? '' : ' book'}`} ref={box}>
+  return <main class={`paper${doc.date ? '' : ' book'}`} ref={box} tabIndex={-1} aria-label={doc.title}>
     <div class="top"><button aria-label="Back" onClick={close}><Icon name={wide ? 'close' : 'back'} /></button></div>
     {wide && title}
     <div class="leaves" ref={strip} onScroll={() => {

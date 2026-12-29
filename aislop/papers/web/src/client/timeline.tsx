@@ -104,7 +104,12 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
     }}>{text}<b>?</b></button>;
   }
   const extra = doc.unsure.find(key => !key.startsWith('line:') && !(key === 'sender' && doc.sender || key === 'date' && doc.date || key === 'kind' && doc.kind));
-  return <li class={look} ref={ref} data-id={doc.id} onKeyDown={e => { if (e.key === 'Escape') setFix(undefined); }}>
+  return <li class={look} ref={ref} data-id={doc.id} onKeyDown={e => {
+    if (e.key !== 'Escape' || !fix || e.isComposing) return;
+    e.stopPropagation();
+    ref.current!.querySelector<HTMLElement>('.guess[aria-expanded="true"]')?.focus();
+    setFix(undefined);
+  }}>
     <button class="over" aria-label={doc.title + (firstHit ? `, page ${firstHit.page}` : '')}
       aria-current={current === doc.id ? 'true' : undefined} onClick={() => open(doc, firstHit)} />
     {!hit && (first && doc.date ? <Day date={doc.date} small={weekday(doc.date)} /> : <span class="day none" />)}

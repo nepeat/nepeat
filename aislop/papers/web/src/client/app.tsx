@@ -142,6 +142,15 @@ function Desk({ catalog, version, refresh, failed }: {
     entries.find(entry => entry.offsetParent)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selected, wide, catalog]);
 
+  const opened = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const before = opened.current;
+    opened.current = selected?.id;
+    if (selected || !before || document.activeElement !== document.body) return;
+    const cards = [...list.current!.querySelectorAll<HTMLElement>(`[data-id="${CSS.escape(before)}"] > .over`)];
+    cards.find(card => card.offsetParent)?.focus({ preventScroll: true });
+  }, [selected]);
+
   useEffect(() => {
     const watch = () => {
       if (view !== 'time' || searching) return;

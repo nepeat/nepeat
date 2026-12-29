@@ -242,6 +242,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .check-done { place-content: center; justify-items: center; grid-template-rows: auto; gap: 1rem; }
 
 .paper { position: fixed; inset: 0 0 var(--bar) var(--rail); z-index: 5; padding: max(0.75rem, var(--inset-top)) var(--end) calc(var(--foot) + 1.25rem) var(--start); background: var(--ground); overflow-y: auto; overscroll-behavior: contain; }
+.paper:focus-visible { outline: none; }
 .paper > .top { display: flex; align-items: center; min-height: 2.2rem; margin-bottom: 0.6rem; }
 .top button { min-width: 2.75rem; padding: 0; }
 .paper .leaves { margin: 0 calc(-1 * var(--end)) 0 calc(-1 * var(--start)); padding: 0.2rem var(--end) 0.8rem var(--start); scroll-padding-inline: var(--start) var(--end); --leaf: 12rem; }
