@@ -22,7 +22,7 @@ export function uploadParts(files: File[], starts: number[]) {
 
 async function smaller(file: File, fraction: number, quality: number) {
   const canvas = document.createElement('canvas');
-  const photo = await createImageBitmap(file);
+  const photo = await createImageBitmap(file, { imageOrientation: 'from-image' });
   try {
     const floor = 3000 / Math.max(photo.width, photo.height);
     const canvasLimit = 16_000_000 / (photo.width * photo.height);

@@ -101,6 +101,41 @@ sending('an oversized photo letter stays together, shrinks only as needed and re
   expect((await home.catalog()).papers.filter(p => p.title === 'front')).toMatchObject([{ pages: 2 }]);
 });
 
+test.each([6, 3])('resizing a JPEG with EXIF orientation %i keeps the page upright', async orientation => {
+  const home = await open();
+  const { createCanvas } = await import('@napi-rs/canvas');
+  const source = createCanvas(4000, 2400);
+  const context = source.getContext('2d');
+  context.fillStyle = 'white';
+  context.fillRect(0, 0, 4000, 2400);
+  context.fillStyle = 'black';
+  context.fillRect(orientation === 6 ? 0 : 3600, 2000, 400, 400);
+  const jpeg = source.toBuffer('image/jpeg');
+  const exif = Buffer.from(`ffe1002245786966000049492a0008000000010012010300010000000${orientation}00000000000000`, 'hex');
+  const buffer = Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]);
+  await fileSizes(home, { 'letter.jpeg': 60_000_000 });
+  await choose(home, [{ name: 'letter.jpeg', mimeType: 'image/jpeg', buffer }]);
+  const result = await home.page.evaluate(async () => {
+    const file = await new Promise<File>(resolve => {
+      const send = window.fetch;
+      window.fetch = (url, init) => {
+        if (!(init?.body instanceof FormData)) return send(url, init);
+        resolve(init.body.get('file') as File);
+        return Promise.reject(new Error('Intercepted upload'));
+      };
+      document.querySelector<HTMLButtonElement>('.scan .main')!.click();
+    });
+    const image = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const topLeft = context.getImageData(50, 50, 1, 1).data[0];
+    return { width: image.width, height: image.height, topLeft };
+  });
+  expect([result.width, result.height]).toEqual(orientation === 6 ? [1800, 3000] : [3000, 1800]);
+  expect(result.topLeft).toBeLessThan(10);
+});
+
 test('an unreadable original in the library offers download and delete but no page or editing', async () => {
   const card = { id: 'broken', title: 'broken.pdf', pages: 0, ready: 0, kind: 'Unreadable', date: null, unsure: [] };
   const home = await open({ between: async (_, path, next) => {
