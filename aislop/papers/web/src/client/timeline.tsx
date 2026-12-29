@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TargetedPointerEvent } from 'preact';
 import type { Card, Catalog, Hit, Key, Link, Results } from '../shared/types.js';
 import { api } from './api.js';
@@ -146,7 +146,12 @@ function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
-  const drawn = near || asked || papers.some(doc => doc.id === list.current);
+  const current = papers.some(doc => doc.id === list.current) ? list.current : undefined;
+  const drawn = near || asked || !!current;
+  // The same entries again are not drawn again, which counts when the strip passes a hundred months.
+  const entries = useMemo(() => papers.map((doc, n) => drawn ?
+    <Entry key={doc.id} {...list} current={current} doc={doc} first={papers[n - 1]?.date !== doc.date} /> :
+    <li key={doc.id} class="entry later" data-id={doc.id} />), [papers, drawn, current, list.decisions, list.version]);
   useEffect(() => {
     if (drawn) return setNear(true);
     const observer = new IntersectionObserver(entries => {
@@ -158,8 +163,7 @@ function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
   return <div class="period" ref={ref}>
     {gap > 0 && <div class="gap" style={{ '--gap': `${Math.min(gap, 4) * .6}rem` }} />}
     <section class="month" data-month={month}><h2>{monthName(month)} <span>{month.slice(0, 4)}</span></h2>
-      <ul class="cards">{papers.map((doc, n) => drawn ?
-        <Entry key={doc.id} {...list} doc={doc} first={papers[n - 1]?.date !== doc.date} /> : <li key={doc.id} class="entry later" data-id={doc.id} />)}</ul>
+      <ul class="cards">{entries}</ul>
     </section>
   </div>;
 }
@@ -175,7 +179,7 @@ export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Ti
   const periods = months.map(([month, papers], i) => {
     const gap = i && i !== past ? monthIndex(months[i - 1]![0]) - monthIndex(month) - 1 : 0;
     return <Period key={month} {...list} month={month} papers={papers} gap={gap} wide={wide}
-      asked={goal >= 0 && Math.abs(i - goal) <= 2} />;
+      asked={goal >= 0 && Math.abs(i - goal) <= 1} />;
   });
   return <>
     {ahead.length > 0 && <section class="month ahead"><h2>Ahead

@@ -21,6 +21,7 @@ type View = 'time' | 'library' | 'unsure';
 /** Where the browser's Back returns to. It stays when the page is loaded again. */
 type Spot = { view: View; selected?: Selection };
 const spot = () => (history.state as { papers?: Spot } | null)?.papers;
+
 /** Asks until the server answers. A phone that was locked for a while has lost a question or two. */
 async function progress(job: string) {
   for (let wait = 1000; ; wait = Math.min(2 * wait, 15000)) {
