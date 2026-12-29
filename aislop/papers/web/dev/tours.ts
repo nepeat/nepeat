@@ -108,6 +108,12 @@ async function dental(page: Page) {
   await page.locator('.paper h1').waitFor();
 }
 
+async function scan(page: Page) {
+  await receipt(page);
+  await button(page, 'Page 1').click();
+  await page.locator('.viewer img').waitFor();
+}
+
 async function actions(page: Page) {
   await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
   await button(page, 'Paper actions').click();
@@ -302,6 +308,12 @@ export const tours: Record<string, Step[]> = {
   postcard: [step('label', postcard)],
   receipt: [
     step('groceries', receipt),
+    step('scan', scan),
+    step('original', async page => {
+      await scan(page);
+      const original = button(page, 'Original');
+      if (await original.count()) await original.click();
+    }),
     step('amount', async page => {
       await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
       await page.locator('.bill .line').filter({ hasText: 'Total' }).click();

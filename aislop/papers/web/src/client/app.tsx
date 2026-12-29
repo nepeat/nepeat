@@ -408,9 +408,9 @@ function Desk({ catalog, version, refresh, failed }: {
         setSending({ current: i + 1, total: parts.length });
         const retry = scan.retry;
         const prepared = retry && retry.originals.length === part.files.length && retry.originals.every((f, n) => f === part.files[n])
-          ? retry.prepared : await fitPaper(part.files);
+          ? retry.prepared : await fitPaper(part.files).catch(() => part.files);
         scan.retry = { originals: part.files, prepared };
-        const job = await api.upload(prepared, part.starts);
+        const job = await api.upload(prepared, part.starts, part.files);
         scan.retry = undefined;
         sent += part.files.length;
         scan.accepted.push(follow(job));

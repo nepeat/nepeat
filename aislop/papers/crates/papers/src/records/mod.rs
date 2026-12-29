@@ -380,7 +380,21 @@ pub fn text(page: &Page) -> String {
 pub async fn again(what: &str) -> Result<()> {
     let store = Store::open(&setting("DATABASE_URL")?).await?;
     Queue::open(store.pool()).await?;
-    let papers = store.outdate(what == "reading").await?;
+    let papers = if what == "photos" {
+        let reader: crate::wire::About = reqwest::get(format!("{}/healthz", setting("READER_URL")?))
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        anyhow::ensure!(
+            reader == crate::reader::about(),
+            "Upgrade the reader before re-reading photos"
+        );
+        let photos = crate::api::photos::backfill(&store.pool(), files::open()?.as_ref()).await?;
+        store.outdate_photos(&photos).await?
+    } else {
+        store.outdate(what == "reading").await?
+    };
     println!("{papers} papers will be done again by the records service");
     Ok(())
 }

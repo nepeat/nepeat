@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Card, Choice, Place, Value } from '../shared/types.js';
-import { transport } from './api.js';
-import { FIGURES } from './icons.js';
+import type { Card, Choice, Paper, Place, Value } from '../shared/types.js';
+import { api, transport } from './api.js';
+import { FIGURES, Icon } from './icons.js';
 import { Dialog } from './ui.js';
 
 const colors = ['#1d5c63', '#a4461c', '#3b3f8f', '#2c6a3f', '#8a2b3f', '#5b4a8a', '#7a5200', '#1f5f94',
@@ -32,8 +32,9 @@ function box({ box: [x, y, width, height] }: Place) {
 }
 
 /** `unread`: the server has not come to this page. It asks for it again once that changes. */
-export function Sheet({ doc, page = 1, places, cover, full, unread = false }: {
+export function Sheet({ doc, page = 1, places, cover, full, unread = false, original = false }: {
   doc: Pick<Card, 'id'>; page?: number; places?: Place[]; cover?: Card; full?: boolean; unread?: boolean;
+  original?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const sheet = useRef<HTMLSpanElement>(null);
@@ -59,14 +60,14 @@ export function Sheet({ doc, page = 1, places, cover, full, unread = false }: {
   }, [failed]);
   const [ratio, setRatio] = useState(850 / 1100);
   const art = cover?.plain && ['Manual', 'Datasheet'].includes(cover.kind);
-  const src = art ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb');
-  return <span ref={sheet} class={`sheet${full ? ' full' : ''}`}>
+  const src = art ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb', original);
+  return <span ref={sheet} class={`sheet${full ? ' full' : ''}`} style={full ? { '--ratio': ratio } : undefined}>
     {cover?.pages === 0 ? <span class="missing">Unreadable</span> : art ? drawn(cover!) :
       failed ? <span class="missing">{unread ? 'Not read yet' : 'Page unavailable'}</span> :
         <span class="print" style={{ aspectRatio: ratio, width: full ? '100%' : `${Math.min(1, ratio * 1100 / 850) * 100}%` }}>
-          <img src={src} alt="" loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
+          <img src={src} alt={full ? `${original ? 'Original photo, page' : 'Page'} ${page}` : ''} loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
             onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={() => setFailed(true)} />
-          {places?.map((place, i) => <i key={i} class="spot" style={box(place)} />)}
+          {!original && places?.map((place, i) => <i key={i} class="spot" style={box(place)} />)}
         </span>}
     {cover && cover.ready < cover.pages && <i class="reading" />}
   </span>;
@@ -112,11 +113,25 @@ export function Focus({ doc, value, all, choose }: {
 }
 
 export function Viewer({ doc, start, close, places, ready = doc.pages }: {
-  doc: Pick<Card, 'id' | 'pages'>; start: number; close: () => void; places?: Place[]; ready?: number;
+  doc: Pick<Paper, 'id' | 'pages' | 'photos'>; start: number; close: () => void; places?: Place[]; ready?: number;
 }) {
-  const [page, setPage] = useState(start);
-  return <Dialog title={`Page ${page} of ${doc.pages}`} close={close} look="viewer">
-    <div class="preview" key={page}><Sheet doc={doc} page={page} full unread={page > ready} places={places?.filter(p => p.page === page)} /></div>
+  const [{ page, original }, show] = useState({ page: start, original: false });
+  const setPage = (page: number) => show({ page, original: false });
+  const photo = doc.photos?.includes(page);
+  const tools = photo && <>
+    <div class="versions" role="group" aria-label="Page view">
+      <button aria-pressed={!original} onClick={() => show({ page, original: false })}><Icon name="paper" />Scan</button>
+      <button aria-pressed={original} onClick={() => show({ page, original: true })}><Icon name="camera" />Original</button>
+    </div>
+    <a class="button" href={api.photo(doc.id, page)} download aria-label="Download original photo" title="Download original photo">
+      <Icon name="drop" /><span>Download original photo</span>
+    </a>
+  </>;
+  return <Dialog title={`Page ${page} of ${doc.pages}`} close={close} look={doc.photos?.length ? 'viewer photo' : 'viewer'} tools={tools}>
+    <div class={photo ? 'preview fit' : 'preview'} key={page}>
+      <Sheet key={original ? 'photo' : 'scan'} doc={doc} page={page} full original={photo && original}
+        unread={page > ready} places={places?.filter(p => p.page === page)} />
+    </div>
     {doc.pages > 1 && <div class="turn">
       <button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
       <input type="range" aria-label="Go to page" min="1" max={doc.pages} value={page} onInput={e => setPage(+e.currentTarget.value)} />

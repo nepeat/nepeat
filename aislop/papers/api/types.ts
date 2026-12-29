@@ -113,6 +113,7 @@ export interface Paper extends Card {
   description?: string;
   fields: Partial<Record<Field, Value>>;
   reread?: Reread;
+  photos?: number[];
   lines?: Line[];
   chapters?: { name: string; page: number }[];
   sources?: { id: string; name: string }[];

@@ -27,12 +27,12 @@ use tokio::{
 };
 
 /// Raise it with every change that may give another text for the same file.
-const VERSION: &str = "2";
+const VERSION: &str = "3";
 /// The first argument that makes this program the second process.
 pub const PROCESS: &str = "reader-process";
 const LONGEST_START: Duration = Duration::from_secs(120);
 
-fn about() -> About {
+pub(crate) fn about() -> About {
     About {
         name: "pp-ocrv6-small".into(),
         version: VERSION.into(),
@@ -54,21 +54,26 @@ fn number<T: std::str::FromStr>(name: &str) -> Option<T> {
 enum Ask {
     Look,
     Read { from: u32, to: u32 },
-    Picture { page: u32, thumb: bool },
+    Picture(Picture),
 }
 
 fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
     let answer = match ask {
         Ask::Look => serde_json::to_vec(&reader.look(file)?)?,
-        Ask::Picture { page, thumb } => {
+        Ask::Picture(Picture { page, thumb, original }) => {
             ensure!((1..=i32::MAX as u32).contains(&page), "Invalid page");
-            reader.picture(file, page, if thumb { 500 } else { 1800 })?
+            let width = if thumb { 500 } else { 1800 };
+            if original {
+                reader.original_picture(file, page, width)?
+            } else {
+                reader.picture(file, page, width)?
+            }
         }
         Ask::Read { from, to } => serde_json::to_vec(&Read {
             by: about(),
             total: reader.count(file)?,
             plain: from <= 1 && reader.plain(file).unwrap_or(false),
-            pages: reader.read(file, from.max(1)..=to)?,
+            pages: reader.read_scans(file, from.max(1)..=to)?,
         })?,
     };
     Ok(answer)
@@ -212,10 +217,12 @@ struct Pages {
     to: u32,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct Picture {
     page: u32,
     thumb: bool,
+    #[serde(default)]
+    original: bool,
 }
 
 pub async fn run() -> Result<()> {
@@ -234,12 +241,10 @@ pub async fn run() -> Result<()> {
         .route("/healthz", get(|| async { Json(about()) }))
         .route(
             "/picture",
-            post(
-                move |Query(Picture { page, thumb }): Query<Picture>, file: Bytes| async move {
-                    let drawn = pictures.ask(Ask::Picture { page, thumb }, file).await;
-                    drawn.map(|jpeg| ([(CONTENT_TYPE, "image/jpeg")], jpeg))
-                },
-            ),
+            post(move |Query(picture): Query<Picture>, file: Bytes| async move {
+                let drawn = pictures.ask(Ask::Picture(picture), file).await;
+                drawn.map(|jpeg| ([(CONTENT_TYPE, "image/jpeg")], jpeg))
+            }),
         )
         .route(
             "/look",

@@ -1,9 +1,94 @@
-use anyhow::{Result, bail, ensure};
-use image::{ExtendedColorType, ImageDecoder, ImageFormat, metadata::Orientation};
+use crate::files::Files;
+use anyhow::{Context, Result, bail, ensure};
+use image::{ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, metadata::Orientation};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
+use sqlx::PgPool;
 use std::io::Cursor;
 
 const LONG_SIDE: f32 = 842.0;
+
+pub(crate) async fn backfill(pool: &PgPool, files: &dyn Files) -> Result<Vec<i64>> {
+    let candidates: Vec<(i64, String, bool)> = sqlx::query_as(
+        "SELECT p.id,p.sha256,r.version IN ('1','2') AND r.started_at>=p.read_after
+         FROM papers p JOIN source_readings s ON s.paper_id=p.id JOIN readings r ON r.id=s.id
+         WHERE (p.look IS NULL OR jsonb_array_length(p.look->'pictures')=r.total)
+           AND ((r.version IN ('1','2') AND r.started_at>=p.read_after) OR EXISTS (
+             SELECT FROM home_papers h WHERE h.paper_id=p.id AND h.name='scan.pdf'
+             AND NOT EXISTS (SELECT FROM photo_files f WHERE f.filing_id=h.id)
+           )) ORDER BY p.id",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut read = vec![];
+    for (id, hash, stale) in candidates {
+        let file = files.original(&hash).await?.context("Missing original")?;
+        match page_reader::media_type(&file) {
+            Some("application/pdf") if page_reader::photo_group(&file) => {
+                recover(pool, files, id, &file)
+                    .await
+                    .with_context(|| format!("Recovering photos of paper {id}"))?;
+            }
+            Some("image/jpeg" | "image/png" | "image/webp") => {}
+            _ => continue,
+        }
+        if stale {
+            read.push(id);
+        }
+    }
+    Ok(read)
+}
+
+async fn recover(pool: &PgPool, files: &dyn Files, id: i64, file: &[u8]) -> Result<()> {
+    let pdf = Document::load_mem_with_options(file, lopdf::LoadOptions::with_max_decompressed_size(8 << 20))?;
+    let mut photos = vec![];
+    for (number, page) in pdf.get_pages() {
+        let picture = pdf
+            .get_dictionary(page)?
+            .get(b"Resources")?
+            .as_dict()?
+            .get(b"XObject")?
+            .as_dict()?
+            .get(b"Picture")?
+            .as_reference()?;
+        let stream = pdf.get_object(picture)?.as_stream()?;
+        let (content, extension, media) =
+            if stream.dict.get(b"Filter").and_then(Object::as_name).ok() == Some(b"DCTDecode") {
+                ensure!(
+                    page_reader::media_type(&stream.content) == Some("image/jpeg"),
+                    "Invalid JPEG"
+                );
+                (stream.content.clone(), "jpg", "image/jpeg")
+            } else {
+                let dimension = |key| u32::try_from(stream.dict.get(key)?.as_i64()?).context("Invalid image size");
+                let (w, h) = (dimension(b"Width")?, dimension(b"Height")?);
+                ensure!(u64::from(w) * u64::from(h) <= 40_000_000, "Picture too large");
+                let size = (w * h * 3) as usize;
+                let rgb = stream.get_plain_content_with_limit(size)?;
+                ensure!(rgb.len() == size, "Invalid RGB picture");
+                let mut png = vec![];
+                image::codecs::png::PngEncoder::new(&mut png).write_image(&rgb, w, h, ExtendedColorType::Rgb8)?;
+                (png, "png", "image/png")
+            };
+        let hash = files.put(content.into()).await?;
+        photos.push((number as i32, hash, format!("recovered-{number}.{extension}"), media));
+    }
+    let mut tx = pool.begin().await?;
+    for (number, hash, name, media) in photos {
+        sqlx::query(
+            "INSERT INTO photo_files(filing_id,number,sha256,name,media_type,recovered)
+             SELECT id,$2,$3,$4,$5,true FROM home_papers WHERE paper_id=$1 ON CONFLICT DO NOTHING",
+        )
+        .bind(id)
+        .bind(number)
+        .bind(hash)
+        .bind(name)
+        .bind(media)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
 
 pub fn from_pictures(files: &[&[u8]]) -> Result<Vec<u8>> {
     let mut out = vec![];

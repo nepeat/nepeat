@@ -191,6 +191,15 @@ pub(super) async fn paper(State(home): State<Home>, Path(id): Path<i64>) -> Resu
     if !sources.is_empty() {
         paper["sources"] = json!(sources);
     }
+    let photos: Vec<i32> =
+        sqlx::query_scalar("SELECT number FROM visible_photos WHERE home=$1 AND id=$2 ORDER BY number")
+            .bind(&home.name)
+            .bind(id)
+            .fetch_all(&home.pool)
+            .await?;
+    if !photos.is_empty() {
+        paper["photos"] = json!(photos);
+    }
     let through: Option<Option<String>> = sqlx::query_scalar(
         "SELECT u.through FROM uploads u JOIN upload_parts p USING(job) WHERE u.home=$1 AND p.filing_id=$2
          ORDER BY u.created,u.job LIMIT 1",

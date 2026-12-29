@@ -22,13 +22,17 @@ const SEARCH_SIDE: u32 = 2000;
 pub(crate) struct Ocr(OAROCR);
 
 impl Ocr {
-    pub(crate) fn open(models: &Path, threads: usize) -> Result<Self> {
-        let model = |name: &str| models.join(name);
+    pub(crate) fn session(threads: usize) -> OrtSessionConfig {
         // An NVIDIA card when the program was built for one and finds it, and otherwise the processor.
         let mut session = OrtSessionConfig::auto();
         session.intra_threads = Some(threads);
         // Waiting threads would otherwise burn a processor each, which other programs on the machine need.
         session.session_config_entries = Some([("session.intra_op.allow_spinning".into(), "0".into())].into());
+        session
+    }
+
+    pub(crate) fn open(models: &Path, threads: usize) -> Result<Self> {
+        let model = |name: &str| models.join(name);
         // The values of PaddleOCR's own pipeline, except for the longest side.
         let search = serde_json::from_value(json!({
             "score_threshold": 0.3, "box_threshold": 0.6, "unclip_ratio": 1.5, "max_candidates": 3000,
@@ -40,7 +44,7 @@ impl Ocr {
             .page_orientation(PageOrientation::Standard)
             .reading_order(ReadingOrder::TextColumns)
             .return_word_box(true)
-            .ort_session(session)
+            .ort_session(Self::session(threads))
             .build()
             .with_context(|| format!("loading the models from {}", models.display()))?;
         Ok(Self(ocr))

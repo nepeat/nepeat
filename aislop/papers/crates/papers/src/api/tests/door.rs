@@ -122,7 +122,7 @@ impl Files for PausedFile {
         ))))
     }
 
-    async fn picture(&self, _: &str, _: u32, _: bool) -> anyhow::Result<Bytes> {
+    async fn picture(&self, _: &str, _: u32, _: bool, _: bool) -> anyhow::Result<Bytes> {
         self.original("").await.map(Option::unwrap)
     }
 
@@ -548,6 +548,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
         "/api/v1/deleted",
         "/api/v1/papers/{id}",
         "/api/v1/papers/{id}/pages/{number}",
+        "/api/v1/papers/{id}/pages/{number}/original",
         "/api/v1/papers/{id}/original",
         "/api/v1/search",
         "/api/v1/seen",
@@ -601,6 +602,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
             format!("/api/v1/papers/{id}"),
             format!("/api/v1/papers/{id}/pages/1?size=thumb"),
             format!("/api/v1/papers/{id}/pages/1?size=full"),
+            format!("/api/v1/papers/{id}/pages/1/original"),
             format!("/api/v1/papers/{id}/original"),
         ] {
             assert_eq!(

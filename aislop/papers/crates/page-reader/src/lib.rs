@@ -4,10 +4,12 @@
 
 mod matrix;
 mod picture;
+mod scan;
 mod text;
 
 use anyhow::{Context, Result, bail};
 use image::ImageFormat;
+use oar_ocr::predictors::DocumentOrientationPredictor;
 use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{io::Cursor, ops::RangeInclusive, path::Path};
@@ -74,6 +76,7 @@ const LETTERS_AT_ONCE: usize = 300_000;
 pub struct Reader {
     pdfium: Pdfium,
     ocr: picture::Ocr,
+    turn: DocumentOrientationPredictor,
 }
 
 impl Reader {
@@ -84,6 +87,9 @@ impl Reader {
         Ok(Self {
             pdfium: Pdfium::new(bindings),
             ocr: picture::Ocr::open(models, threads)?,
+            turn: DocumentOrientationPredictor::builder()
+                .with_ort_config(picture::Ocr::session(threads))
+                .build(models.join("turn.onnx"))?,
         })
     }
 
@@ -114,18 +120,76 @@ impl Reader {
 
     /// Reads these pages. It gives only the first of them when they hold very much text.
     pub fn read(&self, file: &[u8], numbers: RangeInclusive<u32>) -> Result<Vec<Page>> {
+        self.read_pages(file, numbers, false)
+    }
+
+    /// Read in the coordinates of `picture`, rather than those of the source file.
+    pub fn read_scans(&self, file: &[u8], numbers: RangeInclusive<u32>) -> Result<Vec<Page>> {
+        self.read_pages(file, numbers, true)
+    }
+
+    fn scan(&self, photo: &image::RgbImage) -> Option<(image::RgbImage, scan::Projection, usize)> {
+        let (page, projection) = scan::scan(photo)?;
+        let direction = |image: &image::RgbImage| {
+            let prediction = self.turn.predict_refs(&[image]).ok()?;
+            let result = prediction.orientations.first()?.first()?;
+            Some((result.class_id, result.score))
+        };
+        let turn = direction(&page)
+            .or_else(|| {
+                let header = image::imageops::crop_imm(&page, 0, 0, page.width(), page.height() / 2).to_image();
+                direction(&header).filter(|(_, confidence)| *confidence >= 0.8)
+            })
+            .map_or(0, |(id, _)| id);
+        let page = match turn {
+            1 => image::imageops::rotate270(&page),
+            2 => image::imageops::rotate180(&page),
+            3 => image::imageops::rotate90(&page),
+            _ => page,
+        };
+        Some((page, projection, turn))
+    }
+
+    fn read_photo(&self, number: u32, photo: image::RgbImage) -> Result<Page> {
+        let Some((scan, projection, turn)) = self.scan(&photo) else {
+            return self.ocr.read(number, photo, None);
+        };
+        let mut original = match self.ocr.read(number, photo, None) {
+            Ok(page) => page,
+            Err(_) => return self.ocr.read(number, scan, None),
+        };
+        projection.locate(&mut original, turn);
+        let score = |page: &Page| {
+            page.lines
+                .iter()
+                .map(|line| line.text.chars().filter(|c| c.is_alphanumeric()).count() as f32 * line.sure.powi(3))
+                .sum::<f32>()
+        };
+        match self.ocr.read(number, scan, None) {
+            Ok(page) if score(&page) > score(&original) * 1.03 => Ok(page),
+            _ => Ok(original),
+        }
+    }
+
+    fn read_pages(&self, file: &[u8], numbers: RangeInclusive<u32>, scans: bool) -> Result<Vec<Page>> {
         if !is_pdf(file) {
             let picture = picture::decode(file)?;
+            if scans {
+                return Ok(vec![self.read_photo(1, picture)?]);
+            }
             return Ok(vec![self.ocr.read(1, picture, None)?]);
         }
         let pdf = self.pdf(file)?;
+        let photos = scans && photo_group(file);
         let pages = pdf.pages().len() as u32;
         let last = pages.min(*numbers.end());
         let mut read = vec![];
         let mut letters = 0;
         for n in *numbers.start()..=last {
             let page = page(&pdf, n)?;
-            let page = if text::has_good_text(&page, pages)? {
+            let page = if photos {
+                self.read_photo(n, photo_page(&page)?)?
+            } else if text::has_good_text(&page, pages)? {
                 let mut read = text::read(n, &page)?;
                 if matrix::is_label(&read.lines)
                     && let Ok(picture) = render(&page, picture::DOTS_PER_POINT, picture::LONGEST_SIDE)
@@ -163,12 +227,30 @@ impl Reader {
     }
 
     pub fn picture(&self, file: &[u8], number: u32, width: u32) -> Result<Vec<u8>> {
-        let picture = if is_pdf(file) {
+        self.draw(file, number, width, true)
+    }
+
+    pub fn original_picture(&self, file: &[u8], number: u32, width: u32) -> Result<Vec<u8>> {
+        self.draw(file, number, width, false)
+    }
+
+    fn draw(&self, file: &[u8], number: u32, width: u32, scans: bool) -> Result<Vec<u8>> {
+        let picture = if is_pdf(file) && !(scans && photo_group(file)) {
             let pdf = self.pdf(file)?;
             let page = page(&pdf, number)?;
             render(&page, width as f32 / page.width().value, width * 3)?
         } else {
-            let picture = picture::decode(file)?;
+            let picture = if is_pdf(file) {
+                let pdf = self.pdf(file)?;
+                photo_page(&page(&pdf, number)?)?
+            } else {
+                picture::decode(file)?
+            };
+            let picture = if scans {
+                self.scan(&picture).map_or(picture, |(page, _, _)| page)
+            } else {
+                picture
+            };
             let scale = (width as f32 / picture.width() as f32)
                 .min(3. * width as f32 / picture.height() as f32)
                 .min(1.);
@@ -195,6 +277,17 @@ impl Reader {
         }
         Ok(pdf)
     }
+}
+
+/// The draw command of the app's multi-photo PDFs, including those made before scans.
+pub fn photo_group(file: &[u8]) -> bool {
+    const DRAW: &[u8] = b" cm /Picture Do Q\n\nendstream";
+    file.starts_with(b"%PDF-1.7\n%\xbb\xad\xc0\xde\n")
+        && file.windows(DRAW.len()).filter(|s| *s == DRAW).nth(1).is_some()
+}
+
+fn photo_page(page: &PdfPage<'_>) -> Result<image::RgbImage> {
+    render(page, picture::DOTS_PER_POINT, picture::LONGEST_SIDE)
 }
 
 fn is_pdf(file: &[u8]) -> bool {

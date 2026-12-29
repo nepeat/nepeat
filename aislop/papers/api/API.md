@@ -4,7 +4,13 @@ Run `papers api` on its own listener beside `records`, `reader` and `tagger`. Co
 
 The API and records services use the same `DATABASE_URL`, `READER_URL` and file settings. For a local directory, create `PAPERS_FOLDER` before starting both services. For an S3-compatible claim, set `BUCKET_HOST`, `BUCKET_PORT` (443 for HTTPS, otherwise HTTP), `BUCKET_NAME`, `BUCKET_REGION` (default `us-east-1`), `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The bucket must support conditional create (`If-None-Match: *`). An original is published only when complete. The same content is stored once, and the same home gets its existing card back. After a paper was split or joined, that is every card with a page of the file. A paper in Deleted comes back with its corrections when its file comes again, also after the 30 days. Uploading identical bytes into another home shares the reading, not the filename or any decision.
 
-File batches are limited to 95 MB (95,000,000 bytes) including the form. Use optional `starts` (a text field containing a JSON array) to mark new letters between photos. Numbers are one-based, strictly increasing, from 2 through the file count. A PDF always stands alone. A single photo keeps its bytes; a group becomes one PDF. The batch keeps input order even if a later paper is ready first. All files are kept or none: a store that is off answers 503, and the sender still has them. A job fails when a file was refused twice by the reader, and its error names the file.
+File batches are limited to 95 MB (95,000,000 bytes) including the form. Use optional `starts` (a text field containing a JSON array) to mark new letters between photos. Numbers are one-based, strictly increasing, from 2 through the file count. A PDF always stands alone. Each photo keeps its original bytes; a group also becomes one PDF. The batch keeps input order even if a later paper is ready first. All files are kept or none: a store that is off answers 503, and the sender still has them. A job fails when a file was refused twice by the reader, and its error names the file.
+
+**Photos.** `Paper.photos` lists one-based photo pages in the current order, also after a split or join. Omit it for ordinary PDFs. Show search and field locations on the scan, not the original photo. MCP `page_picture` returns the scan; `original_file` with a `page` from `read_paper.photos` gives a ticket for that photo instead of the whole document.
+
+In browser uploads an `original` photo field immediately following a reduced JPEG `file` supplies the unchanged bytes for viewing and download. It does not count as another page. A group uses the JPEG in its assembled PDF. A single photo keeps only the original. The 95 MB limit includes both.
+
+After upgrading all readers, `papers again photos` with the records service's settings re-reads pre-scan photos and refreshes affected active arrangements. The usual tagging costs apply. It checks the stored bytes, not just the name `scan.pdf`. It leaves ordinary PDFs and corrections alone. For old groups that kept only a PDF, it recovers embedded JPEGs unchanged. Where the old file kept only pixels it names the recovered image `recovered-N.png`; the original encoding, transparency and metadata are unavailable. Uploading the same group again replaces these recovered copies with the actual files.
 
 `cargo test --workspace --locked` needs `TEST_DATABASE_URL` and the reader models. It writes `target/answers.ts` and `target/arrangements.ts` from real HTTP responses and the screen types (`web/src/shared/types.ts` when present, otherwise the copy here). Check with `npm exec --yes --package typescript@5.9.3 -- tsc --noEmit --strict target/answers.ts target/arrangements.ts`. The optional `measure_search` test uses an invented corpus in `PAPERS_CORPUS` with `key.json`, `questions.json`, `filler.json` and `pages/<file>.p<n>.txt`. Use a disposable database.
 
@@ -20,14 +26,15 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines and optional `reread` |
 | POST `/papers/{id}/reread` without body | 202 `Reread`: start a Sonnet scan of a complete paper or return the current run or used try. Poll detail until `done` or `failed`. Only `failed` with `used: false` allows another try. |
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |
-| GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 image, upright, uncropped, same aspect ratio; page numbers start at 1 |
+| GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 JPEG of the page as read. Add `&original=true` for the uncropped photo. Page numbers start at 1 |
+| GET `/papers/{id}/pages/{n}/original` | 200 photo attachment with its filename and media type, or 404 for a non-photo page |
 | POST `/search` with `Query` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
 | POST `/seen` with `Seen` | 204, acknowledge through that watermark only |
 | POST `/papers/{id}/changes` with `Change` | 200 `Changed` |
 | POST `/arrange` with `Arrange` | 200 `Arranged`: undo token and resulting active cards in order (empty for delete) |
 | GET `/deleted` | 200 `Deleted[]`, restorable papers only, newest deletion first |
 | POST `/undo/{token}` without body | 204, restore the prior decision (including unconfirmed guesses and queue membership). Again 204 without a change when it is undone already |
-| POST `/uploads` multipart, repeated `file` fields (one or more, JPEG, PNG or PDF) in capture order | 202 `Upload`; one job per batch. Keep each PDF intact; group consecutive photos into papers on the server |
+| POST `/uploads` multipart, repeated `file` fields (one or more, JPEG, PNG, WebP or PDF) in capture order | 202 `Upload`; one job per batch. Keep each PDF intact; group consecutive photos into papers on the server |
 | GET `/uploads/{job}` | 200 `Upload`; poll once a second to done (at least one card) or failed (error required). `papers` includes every card available so far in input order, including successes on partial failure |
 | GET `/auth/connections` (not under `/api/v1`) | 200 `Connection[]`, the assistants that a person of this home has connected |
 | POST `/auth/connections/{id}/end` | 204; 404 when it has ended |

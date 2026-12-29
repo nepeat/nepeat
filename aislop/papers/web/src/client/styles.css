@@ -527,6 +527,29 @@ body:has(dialog[open]) { overflow: hidden; }
 .viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(60rem, 100% - 1.5rem); }
 .viewer .preview { min-height: 0; overflow: auto; }
 .viewer .turn { margin: 1rem 0 0; }
+.viewer.photo { height: 100dvh; max-width: 44rem; container-type: inline-size; }
+.viewer.photo .turn button { min-height: max(var(--control), 2.75rem); }
+.viewer .fit { container-type: size; display: grid; place-items: center; }
+.viewer .fit .sheet { max-width: calc(100cqh * var(--ratio)); }
+.viewer.photo .dialog-head { gap: 0.5rem; }
+.viewer.photo .dialog-head h2 { margin: 0 auto 0 0; }
+.versions { display: flex; flex: none; border-radius: var(--radius); background: var(--surface); }
+.versions button { padding: 0.5rem 0.8rem; }
+.versions button[aria-pressed='true'] { background: var(--ink); }
+.versions button[aria-pressed='false'] { background: none; }
+.versions button:focus-visible { z-index: 1; }
+.viewer.photo a.button { flex: none; min-width: 2.75rem; min-height: 2.75rem; padding: 0.5rem 0.8rem; }
+@container (max-width: 36rem) {
+  .viewer.photo .dialog-head h2 { font-size: 1.05rem; }
+  .versions button { padding-inline: 0.55rem; }
+  .versions .icon, .viewer.photo a.button span { display: none; }
+  .viewer.photo a.button { padding: 0; }
+}
+@container (max-width: 19rem) {
+  .viewer.photo .dialog-head { display: grid; grid-template-columns: 1fr auto; }
+  .viewer.photo .dialog-head > button { grid-area: 1 / 2; }
+  .versions button { flex: 1; }
+}
 .corner { display: grid; gap: 0.5rem; }
 .corner > div { flex-wrap: wrap; max-height: 28dvh; overflow: auto; }
 .corner span { flex: 1; min-width: 0; }

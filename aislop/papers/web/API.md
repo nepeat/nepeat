@@ -11,10 +11,12 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen flag and its watermark |
 | GET `/admin` | `Admin`: service and queue status, Claude usage in USD, paper counts, sessions and connections |
 | POST `/admin/action` | `AdminEnd` → `{ count: number }`, or `AdminJob` → `AdminEstimate`. Omit `expected` for a preview, send the preview count to start. Omit `id` for all papers on `read` or `tag` only. |
-| GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines, optional `reread` |
+| GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines, optional `reread` and `photos` |
 | POST `/papers/{id}/reread` without body | 202 `Reread`: ask Sonnet to read the paper again |
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |
-| GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 image, upright, uncropped, same aspect ratio; page numbers start at 1 |
+| GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 page image (the scan for a photo); page numbers start at 1 |
+| GET `/papers/{id}/pages/{n}?size=full&original=true` | 200 original photo for viewing |
+| GET `/papers/{id}/pages/{n}/original` | 200 unaltered photo file, with original Content-Type and attachment headers as for the whole paper |
 | POST `/search` with `Query` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
 | POST `/seen` with `Seen` | 204, acknowledge through that watermark only |
 | POST `/papers/{id}/changes` with `Change` | 200 `Changed` |
@@ -37,6 +39,10 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 **Read again.** Only for complete papers (`ready` = `pages` > 0), once per paper per model. Repeating the POST during a run or after a used try returns 202 with the current `Reread` without starting another. Only detail carries `reread`. While `state` is `running`, poll detail once a second, including after reopening a paper. Refresh the catalog, detail and active search when it settles. `day` is a `YYYY-MM-DD` day. For `done`, `changes` lists short labels to display as given (e.g. `Title`, `Date: 2026-11-08?`, `Amount: USD14.88`, `Bill lines`, `Search text`); absent or empty means nothing changed. For `failed`, show `error` and allow another try only if `used` is false. A reread changes guesses, never corrections.
 
 **Unsure.** Count distinct paper IDs in `queue`, in first-question order. Highlight the count for `unseen`. Cards with nonempty `unsure` and no question in `queue` are skipped; show those after the queue, uncounted. After resolving a question advance to the following paper, wrapping to the start of the queue. A paper with other questions stays in the list.
+
+**Photo pages.** `photos` on a paper detail lists the one-based page numbers with an original photo, including single photos and groups. After splitting or joining, use the resulting paper's ID and page numbers, not its sources. Omit `photos` when there are none. Text locations refer to the scan, never to the original photo.
+
+After a reduced JPEG `file` send its unchanged photo as `original`. This adds no page and does not change `starts`. If both do not fit in 95 MB, send the original as `file` without reducing it.
 
 **Decisions.** `box` = left, top, width, height as fractions of the displayed page. Sure is 0–1. `found` has a value; `missing` expects one, `none` does not. Absent fields have no reading. Accept by sending the current value and place; manual entries have null place. Null value explicitly means none. Skip removes the paper from the queue, not the question from the card. Reject stale revisions and undo that would overwrite a newer decision. Re-fetch catalog, open detail and active search after writes.
 

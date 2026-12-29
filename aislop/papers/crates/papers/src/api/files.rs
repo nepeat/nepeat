@@ -27,7 +27,7 @@ pub(super) async fn original(
     Path(id): Path<i64>,
     signed: Option<Extension<SignedIn>>,
 ) -> Result<Response> {
-    let (hash, name, media): (String, String, String) = sqlx::query_as(
+    let file = sqlx::query_as(
         "SELECT p.sha256,h.name,h.media_type FROM home_papers h JOIN papers p ON p.id=h.paper_id
          WHERE h.id=$1 AND h.home=$2 AND (h.state='active' OR EXISTS (
              SELECT FROM visible_pages v WHERE v.source_id=h.id AND v.home=h.home))",
@@ -37,6 +37,30 @@ pub(super) async fn original(
     .fetch_optional(&home.pool)
     .await?
     .ok_or(GONE)?;
+    download(&home, file, signed).await
+}
+
+pub(super) async fn photo(
+    State(home): State<Home>,
+    Path((id, number)): Path<(i64, i32)>,
+    signed: Option<Extension<SignedIn>>,
+) -> Result<Response> {
+    let file =
+        sqlx::query_as("SELECT sha256,name,media_type FROM visible_photos WHERE id=$1 AND number=$2 AND home=$3")
+            .bind(id)
+            .bind(number)
+            .bind(&home.name)
+            .fetch_optional(&home.pool)
+            .await?
+            .ok_or(GONE)?;
+    download(&home, file, signed).await
+}
+
+async fn download(
+    home: &Home,
+    (hash, name, media): (String, String, String),
+    signed: Option<Extension<SignedIn>>,
+) -> Result<Response> {
     let content = home.files.original(&hash).await.map_err(|_| UNAVAILABLE)?.ok_or(GONE)?;
     if let Some(Extension(signed)) = signed
         && !signed.is_active().await?
@@ -83,6 +107,8 @@ enum Size {
 #[derive(Deserialize)]
 pub(super) struct Picture {
     size: Size,
+    #[serde(default)]
+    original: bool,
 }
 
 pub(super) async fn page(
@@ -91,7 +117,7 @@ pub(super) async fn page(
     Query(query): Query<Picture>,
     signed: Option<Extension<SignedIn>>,
 ) -> Result<Response> {
-    let bytes = picture(&home, id, number, matches!(query.size, Size::Thumb)).await?;
+    let bytes = picture(&home, id, number, matches!(query.size, Size::Thumb), query.original).await?;
     if let Some(Extension(signed)) = signed
         && !signed.is_active().await?
     {
@@ -103,19 +129,22 @@ pub(super) async fn page(
     Ok(([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response())
 }
 
-pub(super) async fn picture(home: &Home, id: i64, number: i32, thumb: bool) -> Result<Bytes> {
-    let (hash,source): (String,i32) = sqlx::query_as(
-        "SELECT f.sha256,v.source_page FROM visible_pages v JOIN home_papers h ON h.id=v.source_id JOIN papers f ON f.id=h.paper_id
+pub(super) async fn picture(home: &Home, id: i64, number: i32, thumb: bool, original: bool) -> Result<Bytes> {
+    let (hash, source): (String, i32) = sqlx::query_as(
+        "SELECT coalesce(photo.sha256,f.sha256),CASE WHEN photo.sha256 IS NULL THEN v.source_page ELSE 1 END
+         FROM visible_pages v JOIN home_papers h ON h.id=v.source_id JOIN papers f ON f.id=h.paper_id
+         LEFT JOIN photo_files photo ON $4 AND photo.filing_id=h.id AND photo.number=v.source_page
          WHERE v.id=$1 AND v.number=$2 AND v.home=$3",
     )
     .bind(id)
     .bind(number)
     .bind(&home.name)
+    .bind(original)
     .fetch_optional(&home.pool)
     .await?
     .ok_or(GONE)?;
     home.files
-        .picture(&hash, source as u32, thumb)
+        .picture(&hash, source as u32, thumb, original)
         .await
         .map_err(|_| UNAVAILABLE)
 }
