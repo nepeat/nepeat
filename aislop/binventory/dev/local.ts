@@ -1,7 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
@@ -18,6 +17,7 @@ import { readDatabaseSettings, type Provider } from '../src/server/settings.js';
 import { createSocketServer } from '../src/server/sockets.js';
 import { approveEmail, createFirstUser, recognizeLogin } from '../src/server/users.js';
 import { createTestClaude, EMPTY_ANSWER, EMPTY_RECEIPT, isAboutReceipt, reply, TEST_KEY } from './claude.js';
+import { freePort, startDatabase, stopDatabase } from './database.js';
 import { createTestIdp, DEMO_ACCOUNTS } from './idp.js';
 import { seed } from './seed.js';
 
@@ -27,7 +27,8 @@ const HELP = `A local copy of the app with invented data.
   pnpm exec tsx dev/local.ts up --households  two signed-in addresses on one PostgreSQL database
   pnpm exec tsx dev/local.ts down              stop it and delete its data
 
-It keeps its data in a temporary directory, in SQLite or in a PostgreSQL container of its own.
+It keeps its data in a temporary directory, in SQLite, or in a PostgreSQL of its own: in a
+container or, without Docker, the one installed on this computer.
 Claude and Google are replaced by the ones in dev/. pnpm dev is the same with a sign-in page.`;
 
 export interface LocalOptions {
@@ -45,15 +46,6 @@ export interface LocalOptions {
   /** How long the pretended Claude thinks, in milliseconds. */
   thinking?: number;
 }
-
-export const freePort = () =>
-  new Promise<number>((done, fail) => {
-    const server = createServer().once('error', fail);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => done(port));
-    });
-  });
 
 export async function startLocal(options: LocalOptions) {
   const port = options.port || (await freePort());
@@ -176,11 +168,11 @@ const NOTE = '.data/local.json';
 
 function down(): void {
   if (!existsSync(NOTE)) return;
-  const { pid, directory, container } = JSON.parse(readFileSync(NOTE, 'utf8')) as { pid: number; directory: string; container: string };
+  const { pid, directory, database } = JSON.parse(readFileSync(NOTE, 'utf8')) as { pid: number; directory: string; database: string };
   try {
     process.kill(pid);
   } catch {}
-  if (container) execFileSync('docker', ['rm', '--force', container], { stdio: 'ignore' });
+  if (database) stopDatabase(database);
   rmSync(directory, { recursive: true, force: true });
   rmSync(NOTE);
 }
@@ -188,16 +180,10 @@ function down(): void {
 async function up(postgres: boolean, households: boolean): Promise<void> {
   down();
   const directory = mkdtempSync(join(tmpdir(), 'binventory-local-'));
-  const [port, databasePort] = [await freePort(), await freePort()];
-  const container = postgres ? `binventory-local-${port}` : '';
+  const port = await freePort();
+  const database = postgres ? `binventory-local-${port}` : '';
   const env: Record<string, string> = { DATA_DIR: directory, DATABASE_URL: '', LOCAL_PORT: String(port), LOCAL_HOUSEHOLDS: households ? '2' : '1' };
-  if (postgres) {
-    execFileSync('docker', ['run', '--detach', '--name', container, '--publish', `127.0.0.1:${databasePort}:5432`, '--tmpfs', '/var/lib/postgresql',
-      '--env', 'POSTGRES_PASSWORD=test', 'postgres:18.7'], { stdio: 'ignore' });
-    env['DATABASE_URL'] = `postgresql://postgres:test@127.0.0.1:${databasePort}/postgres`;
-    // Its first start is only for itself, and does not listen on the network.
-    execFileSync('sh', ['-c', `for _ in $(seq 60); do docker exec ${container} pg_isready -h 127.0.0.1 && exit; sleep 0.5; done; exit 1`], { stdio: 'ignore' });
-  }
+  if (database) env['DATABASE_URL'] = await startDatabase(database);
   const vite = (...args: string[]) => execFileSync('node_modules/.bin/vite', ['build', '--logLevel', 'error', ...args]);
   vite('--outDir', join(directory, 'client'));
   vite('--config', 'vite.splash.config.ts', '--outDir', join(directory, 'splash'));
@@ -205,7 +191,7 @@ async function up(postgres: boolean, households: boolean): Promise<void> {
   const log = openSync(join(directory, 'log'), 'w');
   const child = spawn('node_modules/.bin/tsx', ['dev/local.ts', 'serve', directory], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, ...env } });
   child.unref();
-  writeFileSync(NOTE, JSON.stringify({ pid: child.pid, directory, container }));
+  writeFileSync(NOTE, JSON.stringify({ pid: child.pid, directory, database }));
   for (let tries = 0; tries < 100; tries++) {
     const addresses = readFileSync(join(directory, 'log'), 'utf8').match(/^http:\/\/127\.0\.0\.1:\d+$/gm);
     if (addresses?.length === (households ? 2 : 1)) {
