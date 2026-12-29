@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: papers-api
+spec:
+  selector: {app: papers-api}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: papers-reader
+spec:
+  selector: {app: papers-reader}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: papers-tagger
+spec:
+  selector: {app: papers-tagger}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: papers-records
+spec:
+  selector:
+    matchLabels: {app: papers-records}
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics

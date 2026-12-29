@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+usage() {
+    echo "Usage: $0 NAMESPACE db|files|both [latest|YYYYMMDDTHHMMSSZ] [FILE_CUTOFF]" >&2
+    exit 2
+}
+[[ $# -ge 2 && $# -le 4 && ( $# -lt 4 || $2 == both ) ]] || usage
+[[ $2 == db || $2 == files || $2 == both ]] || usage
+target=${3:-latest}
+files=${4:-$target}
+for cutoff in "$target" "$files"; do
+    [[ $cutoff == latest || $cutoff =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || usage
+done
+k=(kubectl --context "${KUBE_CONTEXT:?Set KUBE_CONTEXT to the recovery cluster}" -n "$1")
+"${k[@]}" get cronjob papers-base -o json |
+    jq --arg kind "$2" --arg target "$target" --arg files "$files" '
+    .spec.jobTemplate.spec.template.spec as $job |
+    [{name:"tools",mountPath:"/tools"},{name:"work",mountPath:"/work"}] as $mounts |
+    ($job.containers[0] + {volumeMounts:$mounts}) as $client |
+    ($job.initContainers[0] + {volumeMounts:$mounts,env:[{name:"TARGET",value:$target}]}) as $pg |
+    {
+      apiVersion:"v1", kind:"Pod",
+      metadata:{generateName:"papers-recover-", labels:{"backup.papers/task":"recover"}},
+      spec:{
+        restartPolicy:"Never", activeDeadlineSeconds:7200, automountServiceAccountToken:false,
+        securityContext:$job.securityContext,
+        volumes:[($job.volumes[]|select(.name=="tools")), {name:"work",emptyDir:{sizeLimit:"40Gi"}}],
+        initContainers:[], containers:[]
+      }
+    } |
+    if $kind != "files" then
+      .spec.initContainers = [
+        ($client | del(.envFrom) | .command=["cp","/usr/local/bin/rclone","/etc/ssl/certs/ca-certificates.crt","/work/"]),
+        ($pg + {name:"fetch",command:["sh","/tools/recover.sh","fetch"],envFrom:$client.envFrom}
+          | .env += [{name:"SSL_CERT_FILE",value:"/work/ca-certificates.crt"}])
+      ] |
+      .spec.containers = [$pg + {
+        name:"postgres",command:["sh","/tools/recover.sh","postgres"],
+        readinessProbe:{exec:{command:["sh","-c","psql -h /work -U postgres -Atc \"select not pg_is_in_recovery()\" | grep -qx t"]},periodSeconds:2}
+      }]
+    else
+      .spec.containers = [($client | del(.envFrom) | .name="inspect" | .command=["sleep","7200"])]
+    end |
+    if $kind != "db" then
+      .spec.initContainers += [$client + {
+        name:"files",command:["sh","/tools/recover.sh","files"],env:[{name:"TARGET",value:$files}]
+      }]
+    else . end' |
+    "${k[@]}" create -f - -o name

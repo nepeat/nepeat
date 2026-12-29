@@ -1,0 +1,257 @@
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: papers-backup
+spec:
+  vaultAuthRef: papers
+  type: kv-v2
+  mount: secret
+  path: app/papers/backup
+  destination:
+    create: true
+    name: papers-backup
+    transformation: {excludeRaw: true}
+  refreshAfter: 1m
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: papers-crypt
+spec:
+  vaultAuthRef: papers
+  type: kv-v2
+  mount: secret
+  path: app/papers/crypt
+  destination:
+    create: true
+    name: papers-crypt
+    transformation: {excludeRaw: true}
+  refreshAfter: 1m
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: papers-wal-spool
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  storageClassName: ceph-rbd-xfs
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: papers-wal
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      backup.papers/task: wal
+  template:
+    metadata:
+      labels:
+        backup.papers/task: wal
+        backup.papers/replication: "true"
+      annotations:
+        reloader.stakater.com/auto: "true"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: receive
+          image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+          command: [sh, /tools/backup.sh, receive]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: tools, mountPath: /tools}
+            - {name: spool, mountPath: /spool}
+            - {name: tls, mountPath: /tls, readOnly: true}
+        - name: archive
+          image: &rclone rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+          command: [sh, /tools/backup.sh, archive]
+          securityContext: *restricted
+          envFrom:
+            - secretRef: {name: papers-backup}
+            - secretRef: {name: papers-crypt}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: tools, mountPath: /tools}
+            - {name: spool, mountPath: /spool}
+            - {name: status, mountPath: /status}
+        - name: metrics
+          image: *rclone
+          command: [rclone, serve, http, /status, --config, /dev/null, --addr, ":9090", --dir-cache-time, 0s, --poll-interval, 0s]
+          securityContext: *restricted
+          ports:
+            - {name: metrics, containerPort: 9090}
+          resources:
+            requests: {cpu: 5m, memory: 32Mi}
+            limits: {memory: 96Mi}
+          volumeMounts:
+            - {name: status, mountPath: /status, readOnly: true}
+      volumes:
+        - name: tools
+          configMap: {name: papers-backup-tools}
+        - name: spool
+          persistentVolumeClaim: {claimName: papers-wal-spool}
+        - name: status
+          emptyDir: {}
+        - name: tls
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: papers-db-ca
+                  items: [{key: ca.crt, path: ca.crt}]
+              - secret:
+                  name: papers-db-replication
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: papers-wal
+spec:
+  selector:
+    matchLabels:
+      backup.papers/task: wal
+  podMetricsEndpoints:
+    - port: metrics
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: papers-base
+spec:
+  schedule: "5 4 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            backup.papers/task: base
+            backup.papers/replication: "true"
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: base
+              image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+              command: [sh, /tools/backup.sh, base]
+              securityContext: &restricted
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi, ephemeral-storage: 256Mi}
+                limits: {memory: 256Mi}
+              volumeMounts:
+                - {name: tools, mountPath: /tools}
+                - {name: work, mountPath: /work}
+                - {name: tls, mountPath: /tls, readOnly: true}
+          containers:
+            - name: upload
+              image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command: [sh, /tools/backup.sh, database]
+              securityContext: *restricted
+              envFrom:
+                - secretRef: {name: papers-backup}
+                - secretRef: {name: papers-crypt}
+              resources:
+                requests: {cpu: 30m, memory: 64Mi}
+                limits: {memory: 384Mi}
+              volumeMounts:
+                - {name: tools, mountPath: /tools}
+                - {name: work, mountPath: /work, readOnly: true}
+          volumes:
+            - name: tools
+              configMap: {name: papers-backup-tools}
+            - name: work
+              emptyDir: {sizeLimit: 32Gi}
+            - name: tls
+              projected:
+                defaultMode: 0440
+                sources:
+                  - secret:
+                      name: papers-db-ca
+                      items: [{key: ca.crt, path: ca.crt}]
+                  - secret:
+                      name: papers-db-replication
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: papers-files
+spec:
+  schedule: "6 4 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            backup.papers/task: files
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: files
+              image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command: [sh, /tools/backup.sh, files]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              envFrom:
+                - secretRef: {name: papers-backup}
+                - secretRef: {name: papers-crypt}
+                - configMapRef: {name: papers-bucket}
+                - secretRef: {name: papers-bucket}
+              resources:
+                requests: {cpu: 50m, memory: 96Mi}
+                limits: {memory: 512Mi}
+              volumeMounts:
+                - {name: tools, mountPath: /tools}
+          volumes:
+            - name: tools
+              configMap: {name: papers-backup-tools}
