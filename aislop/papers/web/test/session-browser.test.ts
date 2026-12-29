@@ -80,7 +80,10 @@ test('a picture that fails because the session has ended is enough, and any othe
   await expect.poll(() => home.log.filter(line => line.startsWith('HEAD ')).length).toBeGreaterThan(0);
   expect(await page.locator('.library').count()).toBe(1);
   home.between = pictures(ended);
-  await page.locator('.shelves').evaluate(node => node.lastElementChild!.scrollIntoView());
+  await page.evaluate(() => document.querySelector('.shelves')?.lastElementChild?.scrollIntoView())
+    .catch(error => {
+      if (!/navigation|execution context was destroyed/i.test(String(error))) throw error;
+    });
   await signedOut(home);
 });
 
