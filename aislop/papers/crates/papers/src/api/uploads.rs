@@ -109,7 +109,7 @@ pub(super) async fn upload(State(home): State<Home>, mut form: Multipart) -> Res
             .bind(media)
             .fetch_one(&mut *tx)
             .await?;
-            job_queue::Queue::add_in(&mut tx, crate::records::PAPER, &paper.to_string()).await?;
+            crate::records::store::ask_in(&mut tx, paper).await?;
             Some(id)
         } else {
             None

@@ -27,7 +27,7 @@ BEGIN
     IF TG_TABLE_NAME = 'home_papers' THEN
         INSERT INTO paper_pages
             SELECT NEW.id, n, NEW.id, n FROM generate_series(1, (
-                SELECT total FROM readings WHERE paper_id=NEW.paper_id AND NOT abandoned ORDER BY id DESC LIMIT 1
+                SELECT total FROM readings WHERE paper_id=NEW.paper_id AND NOT abandoned ORDER BY started_at DESC,id DESC LIMIT 1
             )) n;
     ELSE
         INSERT INTO paper_pages SELECT h.id, n, h.id, n FROM home_papers h
@@ -80,7 +80,10 @@ CREATE TRIGGER new_correction AFTER INSERT ON corrections FOR EACH ROW EXECUTE F
 CREATE VIEW source_readings AS
 SELECT DISTINCT ON (paper_id) paper_id, id, plain FROM readings r WHERE NOT abandoned AND
     EXISTS (SELECT FROM pages WHERE reading_id = r.id AND number = 1)
-ORDER BY paper_id,id DESC;
+ORDER BY paper_id,started_at DESC,id DESC;
+
+CREATE VIEW latest_taggings AS
+SELECT DISTINCT ON (reading_id) reading_id,id FROM taggings ORDER BY reading_id,made_at DESC,id DESC;
 
 CREATE VIEW visible_pages AS
 SELECT h.id, h.home, p.number, p.source_id, p.source_page, r.id AS reading
@@ -94,7 +97,7 @@ FROM home_papers d JOIN (
     SELECT v.id, max(v.reading) FILTER (WHERE v.number=1) AS reading, count(*)::integer AS total, count(p.number) AS ready
     FROM visible_pages v LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page GROUP BY v.id
 ) n ON n.id=d.id
-LEFT JOIN (SELECT reading_id, max(id) AS id FROM taggings GROUP BY reading_id) t ON t.reading_id=n.reading;
+LEFT JOIN latest_taggings t ON t.reading_id=n.reading;
 
 CREATE VIEW effective_fields AS
 SELECT coalesce(c.filing_id, g.filing_id) AS filing_id, coalesce(c.field, g.field) AS field,
