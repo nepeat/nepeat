@@ -5,6 +5,7 @@ import type { Hint } from './hints.js';
 import type { Loan, LoanTerms } from './loans.js';
 import type { Lot } from './lots.js';
 import type { ThingOrder } from './orders.js';
+import type { RackPhoto, Spot } from './rack-photo.js';
 import type { Scan3d } from './scan3d.js';
 import type { Split } from './slots.js';
 
@@ -304,10 +305,11 @@ export interface Overview {
 export type Standing = PathNode & Pick<Thing, 'state' | 'contentCount' | 'directDates'>;
 
 /** Something on a level. A shelf there comes with its own levels, so that it can be drawn too. An older server leaves them out. */
-export type OnLevel = Standing & { rack?: RackView };
+export type OnLevel = Standing & { rack?: RackView; spot?: Spot };
 
 /** A shelf as it stands there, with the highest level first. */
 export interface RackView {
+  photos?: RackPhoto[];
   shelf: Standing & { look: Look };
   levels: { level: Standing; things: OnLevel[] }[];
 }

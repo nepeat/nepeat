@@ -100,6 +100,8 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/things/:thing/count', `/api/things/${a.bin}/count`, { startedAt: Date.now() + 5000, seen: [o.asset] }),
     on('POST /api/things/:thing/files', `/api/things/${o.asset}/files?kind=photo`, undefined, pixel),
     on('POST /api/things/:thing/hint', `/api/things/${o.bin}/hint`, undefined, hint()),
+    on('POST /api/things/:thing/rack-photo', `/api/things/${o.shelf}/rack-photo`, undefined, hint()),
+    on('POST /api/things/:thing/rack-photo/undo', `/api/things/${o.shelf}/rack-photo/undo`, { photo: o.file }, key()),
     on('DELETE /api/files/:id', `/api/files/${o.file}`),
     on('DELETE /api/files/:id', `/api/files/${o.orderFile}`),
     on('POST /api/disposals', '/api/disposals', { day: DAY, entries: [{ id: o.food, path: [o.place, o.bin], lot, amount: 1 }] }),

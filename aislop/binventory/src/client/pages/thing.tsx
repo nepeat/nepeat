@@ -35,6 +35,7 @@ import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
 import { AddedLabels, PrintDialog } from '../printing/jobs.js';
 import { Drawings, drawsShelvesOf, Reach } from '../rack.js';
+import { RackPhotos } from '../rack-photo.js';
 import { BinDrawing } from '../slots.js';
 import { SplitDialog } from '../split-dialog.js';
 import { changeName, DrawerReach, Drawers, OrganizerDialog } from '../drawers.js';
@@ -145,6 +146,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {showInside && thing.grid && <Compartments data={data} refresh={reload} marked={marked} />}
       {!loan && !isOut && <DrawerReach {...data} />}
       {!drawBin && reach}
+      {!loan && data.racks?.[0] && (isRack || reach) && <RackPhotos key={thing.id} rack={data.racks[0]} thing={thing} marked={marked} />}
       {thing.description && <p class="description">{thing.description}</p>}
       {notes(false)}
       <Problem text={error} reveal />

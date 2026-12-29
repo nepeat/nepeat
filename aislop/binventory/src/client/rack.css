@@ -520,16 +520,59 @@
   font-size: var(--unit);
 }
 
-.rack-things {
+.rack-load {
   position: relative;
   z-index: 2;
-  display: flex;
-  align-items: flex-end;
+  display: grid;
   flex: 1;
+  gap: 0.7em;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  pointer-events: none;
+}
+
+.rack-unknown {
+  display: grid;
+  gap: 0.35em;
+  padding-block: 0.35em;
+  border: 1px dashed var(--faint);
+  border-radius: 0.45em;
+  background: color-mix(in srgb, var(--surface) 65%, transparent);
+}
+
+.rack-note {
+  color: var(--quiet);
+  font: 600 0.8rem/1 var(--condensed);
+  text-align: center;
+}
+
+.rack-things {
+  isolation: isolate;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
   gap: calc(0.35 * var(--unit));
   min-width: 0;
   padding: 0 calc(0.4 * var(--unit));
-  pointer-events: none;
+}
+
+.rack-placed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rack-placed > * {
+  grid-column: 1;
+  padding-inline: 0.16em;
+}
+
+.rack-placed > .rack-column .box:has(> .box-name):not(:has(> .ammo)) {
+  padding-inline: 0.25em;
+}
+
+.rack-placed > .rack-column .name-tag {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .rack-column {
@@ -817,8 +860,12 @@
 }
 
 /* The room above and below keeps it clear of the tabs when it is scrolled into view. */
-.rack-marked {
+.rack-marked,
+.box-marked {
   scroll-margin-block: 7rem;
+}
+
+.rack-marked {
   background-color: color-mix(in srgb, var(--label) 26%, transparent);
 }
 
@@ -927,10 +974,6 @@
 }
 
 .box-pointer {
-  display: none;
-}
-
-.rack:has([data-bin-color]) .box-pointer {
   position: absolute;
   display: block;
   top: 0;
@@ -940,6 +983,24 @@
   z-index: 1;
   fill: var(--label);
   filter: drop-shadow(0 0 1px white);
+}
+
+span.box-pointer {
+  display: grid;
+  place-content: center;
+  width: 1.25em;
+  height: 1.25em;
+  border: 1px solid #14181a;
+  border-radius: 50%;
+  background: var(--label);
+  color: #14181a;
+  font: bold 1em/1 var(--condensed);
+  translate: -50% var(--pointer, -35%);
+}
+
+.rack-small span.box-pointer {
+  font-size: 2em;
+  translate: -50% 0;
 }
 
 .rack-small .box-marked[data-bin-color] {

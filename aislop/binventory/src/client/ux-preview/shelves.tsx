@@ -1,5 +1,6 @@
 import type { Look } from '../../shared/types.js';
 import { Drawings, Racks, RackDrawing, RackSketch, Reach } from '../rack.js';
+import { RackPhotos } from '../rack-photo.js';
 import { Choice } from '../ui.js';
 import { Block, Kept } from './block.js';
 import { beans, bin, doorsOf, FRAMES, FULL, garage, milk, put, rackOf, standing, supply, thing } from './data.js';
@@ -46,6 +47,7 @@ export const Shelves = () => (
       </Block>
     ))}
     <Block name="Empty"><RackDrawing rack={rackOf(steel, 4, () => [])} /></Block>
+    <Block name="Rack photo"><RackPhotos rack={marked} thing={marked.shelf} /></Block>
     <Block name="Full"><RackDrawing rack={rackOf(steel, 4, FULL)} /></Block>
     <Block name="Marked level"><RackDrawing rack={marked} marked={marked.levels[1]!.level.id} /></Block>
     <Block name="Marked bin"><RackDrawing rack={marked} marked={chosen.id} /></Block>

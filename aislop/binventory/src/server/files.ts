@@ -28,6 +28,17 @@ export async function stageFile(db: Database, store: FileStore, file: StoredFile
 export const claimFile = (db: Queries, id: string) =>
   db.first("DELETE FROM pending_files WHERE id = ? AND operation = 'upload' RETURNING id", id);
 
+/** Whether they were attached is asked again, because a commit can go through although its answer is lost. */
+export async function discard(db: Database, store: FileStore, files: { id: string }[]) {
+  const unused = await db.transaction(async (tx) => {
+    const left = [];
+    for (const { id } of files) if (await claimFile(tx, id)) left.push({ id });
+    await queueRemovals(tx, left);
+    return left;
+  }).catch(() => []);
+  await dropFiles(db, store, unused);
+}
+
 export async function storeFile(
   db: Database,
   store: FileStore,

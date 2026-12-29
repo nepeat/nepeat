@@ -33,6 +33,7 @@ import type { Attribute, AttributeType } from '../shared/attributes.js';
 import type { LookupResult } from '../shared/lookup.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
 import type { HintInput, HintMatch } from '../shared/hints.js';
+import type { RackInput } from '../shared/rack-photo.js';
 import type { GatherAction, GatherPreview } from '../shared/gather.js';
 import type { PickAddition, PickChange, PickList, PickSummary } from '../shared/picks.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
@@ -258,6 +259,14 @@ export const api = {
   restore: (events: number[], requestId: string) => send<void>('POST', '/api/disposals/undo', { events }, requestId),
   detail: (thing: string, pages?: number) => pages ? paged<ThingDetail>(`/api/things/${thing}`, pages) : get<ThingDetail>(`/api/things/${thing}`),
   hints: (query: string, pages: number) => list<HintMatch>(`/api/hints?q=${encodeURIComponent(query)}`, pages),
+  saveRack: (rack: string, input: RackInput, photo: Blob, requestId: string) => {
+    const form = new FormData();
+    form.set('input', JSON.stringify(input));
+    form.set('photo', photo, 'rack.jpg');
+    return call<{ photo: string }>('POST', `/api/things/${rack}/rack-photo`, form, undefined, { requestId });
+  },
+  undoRack: (rack: string, photo: string, requestId: string) =>
+    send<void>('POST', `/api/things/${rack}/rack-photo/undo`, { photo }, requestId),
   saveHint: (thing: string, input: HintInput, photo: Blob | undefined, requestId: string) => {
     const form = new FormData();
     form.append('input', JSON.stringify(input));
