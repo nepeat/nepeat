@@ -318,5 +318,10 @@ export const tours: Record<string, Step[]> = {
       do: (p) => p.locator('.pace-best').waitFor(),
     },
   ],
-  admin: [{ name: 'households', path: '/admin/households', do: (p) => p.getByRole('switch', { name: 'Premium for Home' }).waitFor() }],
+  admin: [{ name: 'households', path: '/admin/households', do: (p) => p.getByRole('switch', { name: 'Premium for Home' }).waitFor() },
+    { name: 'game', path: '/admin/ux-preview/game', do: (p) => p.getByRole('button', { name: 'New look' }).waitFor() },
+    { name: 'game-level', path: '/admin/ux-preview/game', do: async (p) => {
+      await p.getByRole('button', { name: 'New look' }).click();
+      await p.getByText('Page of the cat').scrollIntoViewIfNeeded();
+    } }],
 };

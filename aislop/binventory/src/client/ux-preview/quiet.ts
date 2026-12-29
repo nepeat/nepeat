@@ -68,7 +68,7 @@ const getUserMedia = async () => {
 };
 
 /** The links of the page itself. Every other one belongs to what is shown, and leads nowhere. */
-const OWN = '.ux-jump, .service-phone > nav, .service-desk > .side';
+const OWN = '.ux-jump, .ux-preview > .service-line, .service-phone > nav, .service-desk > .side';
 
 function stay(event: Event) {
   const link = event.target instanceof Element && event.target.closest('a[href]');

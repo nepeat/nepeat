@@ -277,7 +277,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     if (!await isOperator(db, userId)) return next();
     const page = await readPage(join(site, 'index.html'), 'utf8');
     const service = `<html data-user="${userId}" data-service="/api${admin}" data-admin="${admin}" `;
-    if (c.req.path !== adminPages.preview) return c.html(page.replace('<html ', service));
+    if (c.req.path !== adminPages.preview && c.req.path !== adminPages.game) return c.html(page.replace('<html ', service));
     // The browser lets it reach nothing that is real, except how a label is drawn, which takes the font of the household.
     const homes = await membershipsOf(db, userId);
     const home = homes.find(({ id }) => id === FIRST) ?? homes[0];

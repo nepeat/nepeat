@@ -12,6 +12,7 @@ import { letScroll, quieten } from './quiet.js';
 import { Scanning } from './scanning.js';
 import { Shelves } from './shelves.js';
 import { Dates, Status } from './status.js';
+import { Theme } from './theme.js';
 import './ux-preview.css';
 
 quieten();
@@ -25,22 +26,7 @@ const SECTIONS = Object.entries({ Shelves, Labels, Bins, Buttons, Fields, Status
   };
 });
 const PAUSE = 30;
-const THEMES = ['light', 'dark'] as const;
 const reload = () => location.reload();
-
-function Theme() {
-  const [theme, setTheme] = useState<(typeof THEMES)[number]>(() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  useEffect(() => {
-    document.documentElement.dataset['theme'] = theme;
-  }, [theme]);
-  return (
-    <div class="ux-theme" role="group" aria-label="Theme">
-      {THEMES.map((each) => (
-        <button key={each} type="button" aria-pressed={each === theme} onClick={() => setTheme(each)}>{each === 'light' ? 'Light' : 'Dark'}</button>
-      ))}
-    </div>
-  );
-}
 
 /** Every element of the app in its variants, with invented data. */
 export function UxPreview({ children }: { children: ComponentChildren }) {

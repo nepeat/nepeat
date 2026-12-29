@@ -1202,7 +1202,8 @@ not listed in Admin.
 of in all its variants, in light and dark: shelves, labels in every size, bins,
 buttons, fields, lists, messages and dialogs. What it shows is invented.
 Nothing on it saves, prints or reads the inventory. On a phone its link is on
-the Dashboard.
+the Dashboard. **Game**, a page below it, sets off everything that the household cat does,
+with a cat of its own.
 
 Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
 PostgreSQL. Only the operator can make one. The invited person chooses a name

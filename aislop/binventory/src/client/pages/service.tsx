@@ -69,13 +69,14 @@ function ServiceUpdate() {
 export function ServicePage() {
   const { pathname } = useUrl();
   const wide = useWide();
-  const title = pages.find(([href]) => href === pathname)![2];
+  const isGame = pathname === adminPages.game;
+  const title = isGame ? 'Game' : pages.find(([href]) => href === pathname)![2];
   useTitle(`${title} · Admin`);
-  const isPreview = pathname === adminPages.preview;
+  const isPreview = isGame || pathname === adminPages.preview;
   // The preview is cut off from everything real, so it always begins and ends with a page of its own.
   const targetOf = (href: string) => isPreview || href === adminPages.preview ? '_self' : undefined;
   // On a phone the bar is full, so the way to the preview is on the dashboard.
-  const isOpen = (href: string) => pathname === href || (!wide && isPreview && href === adminPages.dashboard);
+  const isOpen = (href: string) => pathname === href || (isPreview && href === (wide ? adminPages.preview : adminPages.dashboard));
   const nav = (
     <nav aria-label="Admin">
       {pages.filter(([href]) => wide || href !== adminPages.preview).map(([href, icon, label]) => (
@@ -91,6 +92,7 @@ export function ServicePage() {
       <div>{!wide && <strong class="service-label">Admin</strong>}<h1>{title}</h1></div>
       <div class="service-tools">
         {!wide && pathname === adminPages.dashboard && <a href={adminPages.preview} target="_self">UX Preview</a>}
+        {isPreview && <a href={isGame ? adminPages.preview : adminPages.game} target="_self">{isGame ? 'UX Preview' : 'Game'}</a>}
         <ServiceUpdate />
       </div>
     </div>
@@ -98,7 +100,7 @@ export function ServicePage() {
   return (
     <div class={wide ? 'desk service-desk' : 'service-phone'}>
       {wide && <aside class="side"><strong class="wordmark">Admin</strong>{nav}</aside>}
-      {isPreview ? <Preview>{head}</Preview> : (
+      {isPreview ? <Preview isGame={isGame}>{head}</Preview> : (
         <main class="service" key={pathname}>
           {head}
           {pathname === adminPages.invites ? <InviteCodes />
@@ -111,11 +113,12 @@ export function ServicePage() {
   );
 }
 
-const loadPreview = () => loadPart(() => import('../ux-preview/page.js'));
+const loadPreview = () => loadPart(() => import('../ux-preview/page.js')).then(({ UxPreview }) => ({ Content: UxPreview }));
+const loadGame = () => loadPart(() => import('../ux-preview/game.js')).then(({ Game }) => ({ Content: Game }));
 
-function Preview({ children }: { children: ComponentChildren }) {
-  const { data, error } = useLoad(loadPreview, []);
-  if (data) return <data.UxPreview>{children}</data.UxPreview>;
+function Preview({ isGame, children }: { isGame: boolean; children: ComponentChildren }) {
+  const { data, error } = useLoad(isGame ? loadGame : loadPreview, []);
+  if (data) return <data.Content>{children}</data.Content>;
   return <main class="service">{children}{error ? <Problem text={error} /> : <p role="status">Loading…</p>}</main>;
 }
 
