@@ -25,7 +25,8 @@ WITH terms AS MATERIALIZED (
 ), visible AS MATERIALIZED (
     SELECT v.id, t.tagging, v.total
     FROM (SELECT id,max(reading) FILTER (WHERE number=1) AS reading,count(*)::integer AS total FROM ordered GROUP BY id) v
-    LEFT JOIN (SELECT reading_id,id AS tagging FROM latest_taggings) t ON t.reading_id=v.reading
+    JOIN home_papers h ON h.id=v.id
+    LEFT JOIN (SELECT reading_id,max(id) AS tagging FROM taggings GROUP BY reading_id) t ON t.reading_id=v.reading AND h.paper_id IS NOT NULL
 )
 SELECT p.id, m.term, v.number, NULL AS field, p.total FROM matches m
 JOIN ordered v ON v.reading=m.reading_id AND v.source_page=m.number JOIN visible p ON p.id=v.id
@@ -35,7 +36,13 @@ WHERE NOT EXISTS (SELECT FROM current_corrections c WHERE c.filing_id=p.id AND c
 UNION ALL
 SELECT p.id, t.term, 0, c.field, p.total FROM corrected t JOIN current_corrections c ON c.id=t.id JOIN visible p ON p.id=c.filing_id
 UNION ALL
-SELECT p.id, 0, 0, CASE WHEN c.id IS NULL THEN g.value ELSE c.value END, p.total FROM visible p
+SELECT p.id,n::integer,0,a.field,p.total FROM arranged_guesses a JOIN visible p ON p.id=a.filing_id
+JOIN unnest($1::text[]) WITH ORDINALITY AS words(word,n) ON
+    CASE WHEN $2[n] THEN holds(a.value,word) ELSE searchable_words(a.value) @@ plainto_tsquery('english',word) END
+WHERE NOT EXISTS (SELECT FROM current_corrections c WHERE c.filing_id=p.id AND c.field=a.field)
+UNION ALL
+SELECT p.id, 0, 0, CASE WHEN c.id IS NULL THEN coalesce(a.value,g.value) ELSE c.value END, p.total FROM visible p
 LEFT JOIN guesses g ON g.tagging_id=p.tagging AND g.field='date'
+LEFT JOIN arranged_guesses a ON a.filing_id=p.id AND a.field='date'
 LEFT JOIN current_corrections c ON c.filing_id=p.id AND c.field='date'
 WHERE $4

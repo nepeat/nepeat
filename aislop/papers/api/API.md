@@ -6,7 +6,7 @@ The API and records services use the same `DATABASE_URL`, `READER_URL` and file 
 
 File batches are limited to 128 MiB including the form. Use optional `starts` (a text field containing a JSON array) to mark new letters between photos. Numbers are one-based, strictly increasing, from 2 through the file count. A PDF always stands alone. A single photo keeps its bytes; a group becomes one PDF. The batch keeps input order even if a later paper is ready first.
 
-`cargo test --workspace --locked` needs `TEST_DATABASE_URL` and the reader models. It writes `target/answers.ts` from real HTTP responses and the screen types (`web/src/shared/types.ts` when present, otherwise the copy here). Check with `npm exec --yes --package typescript@5.9.3 -- tsc --noEmit --strict target/answers.ts`. The optional `measure_search` test uses an invented corpus in `PAPERS_CORPUS` with `key.json`, `questions.json`, `filler.json` and `pages/<file>.p<n>.txt`. Use a disposable database.
+`cargo test --workspace --locked` needs `TEST_DATABASE_URL` and the reader models. It writes `target/answers.ts` and `target/arrangements.ts` from real HTTP responses and the screen types (`web/src/shared/types.ts` when present, otherwise the copy here). Check with `npm exec --yes --package typescript@5.9.3 -- tsc --noEmit --strict target/answers.ts target/arrangements.ts`. The optional `measure_search` test uses an invented corpus in `PAPERS_CORPUS` with `key.json`, `questions.json`, `filler.json` and `pages/<file>.p<n>.txt`. Use a disposable database.
 
 **2026-12-29 update:** ordered multi-file uploads with multiple results (`papers`), original download, optional detail lines and chapters. Omit `ends`, `lines`, `editions` and `chapters` until available.
 
@@ -21,6 +21,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/search?q=…` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
 | POST `/seen` with `Seen` | 204, acknowledge through that watermark only |
 | POST `/papers/{id}/changes` with `Change` | 200 `Changed` |
+| POST `/arrange` with `Arrange` | 200 `Arranged`: undo token and resulting active cards in order (empty for delete) |
+| GET `/deleted` | 200 `Deleted[]`, restorable papers only, newest deletion first |
 | POST `/undo/{token}` without body | 204, restore the prior decision (including unconfirmed guesses and queue membership) |
 | POST `/uploads` multipart, repeated `file` fields (one or more, JPEG, PNG or PDF) in capture order | 202 `Upload`; one job per batch. Keep each PDF intact; group consecutive photos into papers on the server |
 | GET `/uploads/{job}` | 200 `Upload`; poll once a second to done (at least one card) or failed (error required). `papers` includes every card available so far in input order, including successes on partial failure |
@@ -30,3 +32,14 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 **Decisions.** `box` = left, top, width, height as fractions of the displayed page. Sure is 0–1. `found` has a value; `missing` expects one, `none` does not. Absent fields have no reading. Accept by sending the current value and place; manual entries have null place. Null value explicitly means none. Skip removes the paper permanently from the queue, not the question from the card. Reject stale revisions and undo that would overwrite a newer decision. Re-fetch catalog, open detail and active search after writes.
 
 **Money.** ISO code immediately followed by signed decimal in major units (`USD28.40`, `EUR-2.00`, `JPY570`). `amount` is the total; lines are extended amounts in that currency, adjustments included once, no subtotal. An inferred amount is a guess marked unsure. Empty lines mean total only. Optional estimate is USD at USD/unit on `day`, last available rate on or before the paper date (store it), or today for a bill still due. No invented fallback rate.
+
+## Arranging papers
+
+- **Next letter:** optional multipart text field `starts`, a JSON array of strictly increasing **one-based file numbers** at which another letter starts, excluding 1. `[3]` with five photos means pages 1–2 and 3–5. A PDF always stands alone. Reject out-of-range starts; default `[]`.
+- **Split:** `paper` identifies the input and revision. `starts` is a nonempty list of strictly increasing **one-based page numbers** from 2 through the last page; `[3,6]` creates three papers. `keep` is the one-based output number that inherits corrections without a page. Located corrections follow their pages, with page numbers remapped.
+- **Join:** two distinct input revisions, `order` contains every page of each exactly once, in desired order (`{id,page}` uses the old ID and one-based page). The first listed paper in `papers` wins conflicting corrected fields; retain both histories, never replace a correction with a guess. Page order does not change precedence.
+- **Originals:** keep source bytes immutable. On derived papers, return `sources` in page order, one `{id,name}` per contributing original. Each is downloadable via `/papers/{id}/original` even if its source card was superseded. Do not show superseded cards in Deleted. Search, highlights and Unsure refer to the new papers and their new page numbers.
+- **Delete / restore:** remove from all active views. Keep the paper with corrections for 30 days. `expires` is the first local day it cannot be restored. Restore with the revision from `/deleted`. A source still used by another paper must not be purged.
+- **Atomicity:** validate all revisions, membership and page numbers before changing anything. Use the existing `POST /undo/{token}` to reverse the entire action, restoring identities, corrections and review state. Return 409 rather than overwriting a subsequent edit to any affected paper; expired restores and undo after expiry cannot revive removed data. Refresh lists and detail after a change.
+
+Only fully read papers can be split or joined. A derived paper has no newly encoded original: download its sources. The restoration deadline is enforced on reads, restore and undo. Expiry does not destroy stored bytes or history.

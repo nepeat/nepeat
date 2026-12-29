@@ -106,7 +106,20 @@ pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<
 }
 
 pub(super) async fn paper(State(home): State<Home>, Path(id): Path<i64>) -> Result<Json<Value>> {
-    cards(&home, &[id], true).await?.pop().map(Json).ok_or(GONE)
+    let mut paper = cards(&home, &[id], true).await?.pop().ok_or(GONE)?;
+    let sources: Vec<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object('id',s.id::text,'name',s.name)
+         FROM visible_pages v JOIN home_papers s ON v.source_id=s.id
+         WHERE v.home=$1 AND v.id=$2 AND v.source_id<>v.id GROUP BY s.id ORDER BY min(v.number)",
+    )
+    .bind(&home.name)
+    .bind(id)
+    .fetch_all(&home.pool)
+    .await?;
+    if !sources.is_empty() {
+        paper["sources"] = json!(sources);
+    }
+    Ok(Json(paper))
 }
 
 pub(super) async fn catalog(State(home): State<Home>) -> Result<Json<Value>> {

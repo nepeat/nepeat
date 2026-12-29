@@ -1,0 +1,300 @@
+use super::{GONE, Home, INVALID, Result, UNAVAILABLE, catalog, decisions::STALE};
+use crate::{records::TAGGED_PAGES, tagger, wire::ToTag};
+use axum::{Json, extract::State};
+use chrono::NaiveDate;
+use page_reader::Page;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::{PgConnection, types::Json as DbJson};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Deserialize)]
+pub(super) struct Revision {
+    id: String,
+    revision: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct SourcePage {
+    id: String,
+    page: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
+pub(super) enum Arrange {
+    Split {
+        paper: Revision,
+        starts: Vec<usize>,
+        keep: usize,
+    },
+    Join {
+        papers: [Revision; 2],
+        order: Vec<SourcePage>,
+    },
+    Delete {
+        paper: Revision,
+    },
+    Restore {
+        paper: Revision,
+    },
+}
+
+pub(super) async fn deleted(State(home): State<Home>) -> Result<Json<Value>> {
+    let list: Vec<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object('id',h.id::text,'revision',revision,'title',deleted_title,'deleted',deleted_on,
+            'expires',deleted_on+30,'pages',(SELECT count(*) FROM paper_pages WHERE filing_id=h.id))
+         FROM home_papers h WHERE home=$1 AND state='deleted' AND deleted_on+30>$2 ORDER BY deleted_at DESC,id DESC",
+    )
+    .bind(&home.name)
+    .bind(home.today().await?)
+    .fetch_all(&home.pool)
+    .await?;
+    Ok(Json(json!(list)))
+}
+
+type PageRef = (i64, i32);
+
+pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange>) -> Result<Json<Value>> {
+    let today = home.today().await?;
+    let (kind, inputs): (&str, &[Revision]) = match &action {
+        Arrange::Split { paper, .. } => ("split", std::slice::from_ref(paper)),
+        Arrange::Join { papers, .. } => ("join", papers),
+        Arrange::Delete { paper } => ("delete", std::slice::from_ref(paper)),
+        Arrange::Restore { paper } => ("restore", std::slice::from_ref(paper)),
+    };
+    let ids: Vec<i64> = inputs
+        .iter()
+        .map(|p| p.id.parse().map_err(|_| INVALID))
+        .collect::<Result<_>>()?;
+    if ids.len() == 2 && ids[0] == ids[1] {
+        return Err(INVALID);
+    }
+    let mut tx = home.pool.begin().await?;
+    let locked: Vec<(i64, String, String, Option<NaiveDate>, bool)> = sqlx::query_as(
+        "SELECT id,revision,state,deleted_on,skipped FROM home_papers
+         WHERE home=$1 AND id=ANY($2) ORDER BY id FOR UPDATE",
+    )
+    .bind(&home.name)
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    if locked.len() != ids.len() {
+        return Err(GONE);
+    }
+    for (id, revision, state, deleted, _) in &locked {
+        let input = &inputs[ids.iter().position(|i| i == id).unwrap()];
+        if input.revision != *revision {
+            return Err(STALE);
+        }
+        if kind == "restore" {
+            if state != "deleted" || deleted.is_none_or(|d| (today - d).num_days() >= 30) {
+                return Err(GONE);
+            }
+        } else if state != "active" {
+            return Err(STALE);
+        }
+    }
+    let skipped = locked.iter().all(|row| row.4);
+    let mut outputs: Vec<(Vec<PageRef>, bool)> = vec![];
+    if matches!(kind, "join" | "split") {
+        let counts: Vec<(i64, i32, i64)> = sqlx::query_as("SELECT id,total,ready FROM visible_papers WHERE id=ANY($1)")
+            .bind(&ids)
+            .fetch_all(&mut *tx)
+            .await?;
+        if counts.len() != ids.len() || counts.iter().any(|(_, n, ready)| i64::from(*n) != *ready) {
+            return Err(STALE);
+        }
+        let pages: Vec<_> = counts
+            .iter()
+            .flat_map(|&(id, total, _)| (1..=total).map(move |n| (id, n)))
+            .collect();
+        match action {
+            Arrange::Split { starts, keep, .. } => {
+                if starts.is_empty() || !(1..=starts.len() + 1).contains(&keep) {
+                    return Err(INVALID);
+                }
+                let mut from = 1;
+                for end in starts.into_iter().chain([pages.len() + 1]) {
+                    if end <= from || end > pages.len() + 1 {
+                        return Err(INVALID);
+                    }
+                    outputs.push((pages[from - 1..end - 1].to_vec(), outputs.len() + 1 == keep));
+                    from = end;
+                }
+            }
+            Arrange::Join { order, .. } => {
+                let mut unused: BTreeSet<_> = pages.into_iter().collect();
+                let mut joined = vec![];
+                for page in order {
+                    let key = (page.id.parse().map_err(|_| INVALID)?, page.page);
+                    if !unused.remove(&key) {
+                        return Err(INVALID);
+                    }
+                    joined.push(key);
+                }
+                if !unused.is_empty() {
+                    return Err(INVALID);
+                }
+                outputs.push((joined, true));
+            }
+            _ => unreachable!(),
+        }
+    }
+    let token: String = sqlx::query_scalar("INSERT INTO arrangements(home,action) VALUES($1,$2) RETURNING token")
+        .bind(&home.name)
+        .bind(kind)
+        .fetch_one(&mut *tx)
+        .await?;
+    let mut active = vec![];
+    if kind == "delete" {
+        let changed=sqlx::query(
+            "UPDATE home_papers SET deleted_title=coalesce((SELECT value FROM effective_fields
+             WHERE filing_id=$1 AND field='title'),'Untitled') WHERE id=$1 AND EXISTS(SELECT FROM visible_papers WHERE id=$1)"
+        ).bind(ids[0]).execute(&mut *tx).await?;
+        if changed.rows_affected() != 1 {
+            return Err(GONE);
+        }
+    }
+    for (pages, keep) in outputs {
+        let id = derive(&mut tx, &home.name, &ids, &pages, keep, skipped, today).await?;
+        sqlx::query(
+            "INSERT INTO arranged_papers(token,filing_id,revision,prior_state)
+            SELECT $1,id,revision,'superseded' FROM home_papers WHERE id=$2",
+        )
+        .bind(&token)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        active.push(id);
+    }
+    let state = match kind {
+        "restore" => {
+            active.push(ids[0]);
+            "active"
+        }
+        "delete" => "deleted",
+        _ => "superseded",
+    };
+    sqlx::query(
+        "WITH prior AS MATERIALIZED (SELECT id,state,deleted_on,deleted_at FROM home_papers WHERE id=ANY($1)),
+         changed AS (UPDATE home_papers SET state=$2,revision=gen_random_uuid()::text,decision=NULL,
+            deleted_on=CASE WHEN $2='deleted' THEN $3::date END,
+            deleted_at=CASE WHEN $2='deleted' THEN clock_timestamp() END
+            WHERE id=ANY($1) RETURNING id,revision)
+         INSERT INTO arranged_papers SELECT $4,id,revision,state,deleted_on,deleted_at FROM prior JOIN changed USING(id)"
+    ).bind(&ids).bind(state).bind(today).bind(&token).execute(&mut *tx).await?;
+    tx.commit().await?;
+    let mut cards = catalog::cards(&home, &active, false).await?;
+    let positions: BTreeMap<_, _> = active.iter().enumerate().map(|(i, id)| (id.to_string(), i)).collect();
+    cards.sort_by_key(|c| positions[c["id"].as_str().unwrap()]);
+    Ok(Json(json!({"undo":token,"papers":cards})))
+}
+
+async fn derive(
+    db: &mut PgConnection,
+    home: &str,
+    inputs: &[i64],
+    pages: &[PageRef],
+    keep: bool,
+    skipped: bool,
+    today: NaiveDate,
+) -> Result<i64> {
+    let id:i64=sqlx::query_scalar(
+        "INSERT INTO home_papers(home,name,media_type,skipped) VALUES($1,'paper.pdf','application/pdf',$2) RETURNING id"
+    ).bind(home).bind(skipped).fetch_one(&mut *db).await?;
+    let (old, numbers): (Vec<_>, Vec<_>) = pages.iter().copied().unzip();
+    let copied=sqlx::query(
+        "INSERT INTO paper_pages(filing_id,number,source_id,source_page)
+         SELECT $1,u.n,p.source_id,p.source_page FROM unnest($2::bigint[],$3::int[]) WITH ORDINALITY u(filing_id,number,n)
+         JOIN paper_pages p USING(filing_id,number)"
+    ).bind(id).bind(&old).bind(&numbers).execute(&mut *db).await?;
+    if copied.rows_affected() != pages.len() as u64 {
+        return Err(STALE);
+    }
+    sqlx::query(
+        "INSERT INTO corrections(derived_id,home,field,value,place)
+         SELECT DISTINCT ON (c.field) $1,$2,c.field,c.value,
+            CASE WHEN c.place IS NOT NULL THEN jsonb_set(c.place,'{page}',to_jsonb(u.n)) END
+         FROM current_corrections c
+         LEFT JOIN unnest($3::bigint[],$4::int[]) WITH ORDINALITY u(filing_id,number,n)
+            ON u.filing_id=c.filing_id AND (c.place->>'page')::integer=u.number
+         WHERE c.filing_id=ANY($5) AND ((c.place IS NULL AND $6) OR u.n IS NOT NULL)
+         ORDER BY c.field,array_position($5,c.filing_id)",
+    )
+    .bind(id)
+    .bind(home)
+    .bind(old)
+    .bind(numbers)
+    .bind(inputs)
+    .bind(keep)
+    .execute(&mut *db)
+    .await?;
+    let layouts:Vec<(i32,DbJson<Page>)>=sqlx::query_as(
+        "SELECT v.number,p.layout FROM visible_pages v JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+         WHERE v.id=$1 ORDER BY v.number LIMIT $2"
+    ).bind(id).bind(TAGGED_PAGES as i32).fetch_all(&mut *db).await?;
+    let source = ToTag {
+        total: pages.len() as u32,
+        arrived: today,
+        home_currency: crate::home_currency().map_err(|_| UNAVAILABLE)?,
+        again: false,
+        pages: layouts
+            .into_iter()
+            .map(|(n, DbJson(mut p))| {
+                p.number = n as u32;
+                p
+            })
+            .collect(),
+    };
+    for g in tagger::answer(&source).guesses {
+        sqlx::query("INSERT INTO arranged_guesses(filing_id,field,state,value,place,sure) VALUES($1,$2,$3,$4,$5,$6)")
+            .bind(id)
+            .bind(g.field.name())
+            .bind(json!(g.state).as_str().unwrap())
+            .bind(g.value)
+            .bind(g.place.map(DbJson))
+            .bind(g.sure)
+            .execute(&mut *db)
+            .await?;
+    }
+    Ok(id)
+}
+
+pub(super) async fn undo(home: &Home, token: &str) -> Result<bool> {
+    let today = home.today().await?;
+    let mut tx = home.pool.begin().await?;
+    let found = sqlx::query("SELECT FROM arrangements WHERE token=$1 AND home=$2 AND reverses IS NULL FOR UPDATE")
+        .bind(token)
+        .bind(&home.name)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if found.is_none() {
+        return Ok(false);
+    }
+    let rows: Vec<(bool, bool)> = sqlx::query_as(
+        "SELECT p.revision=a.revision,coalesce(coalesce(p.deleted_on,a.prior_deleted)+30<=$2,false)
+         FROM arranged_papers a JOIN home_papers p ON p.id=a.filing_id WHERE a.token=$1 ORDER BY p.id FOR UPDATE OF p",
+    )
+    .bind(token)
+    .bind(today)
+    .fetch_all(&mut *tx)
+    .await?;
+    if rows.is_empty() || rows.iter().any(|&(current, expired)| !current || expired) {
+        return Err(STALE);
+    }
+    sqlx::query("INSERT INTO arrangements(home,action,reverses) VALUES($1,'undo',$2)")
+        .bind(&home.name)
+        .bind(token)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE home_papers p SET state=a.prior_state, deleted_on=a.prior_deleted, deleted_at=a.prior_deleted_at,
+        revision=gen_random_uuid()::text,decision=NULL FROM arranged_papers a WHERE a.filing_id=p.id AND a.token=$1",
+    )
+    .bind(token)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}

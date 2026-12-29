@@ -63,7 +63,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- --deny warnings
       - run: sh dev/fetch.sh models
       - run: cargo test --workspace --locked
-      - run: npm exec --yes --package typescript@5.9.3 -- tsc --noEmit --strict target/answers.ts
+      - run: npm exec --yes --package typescript@5.9.3 -- tsc --noEmit --strict target/answers.ts target/arrangements.ts
 
   parts:
     name: Build and test the image with each part off

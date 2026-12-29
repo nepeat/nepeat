@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::types::Json as DbJson;
 
-const STALE: Failure = Failure(StatusCode::CONFLICT, "This paper has changed");
+pub(super) const STALE: Failure = Failure(StatusCode::CONFLICT, "This paper has changed");
 
 #[derive(Deserialize)]
 pub(super) struct Change {
@@ -97,9 +97,9 @@ pub(super) async fn change(
         .bind(&home.name)
         .execute(&mut *tx)
         .await?;
-    let (revision, skipped, total, paper): (String, bool, i32, i64) = sqlx::query_as(
+    let (revision, skipped, total, paper): (String, bool, i32, Option<i64>) = sqlx::query_as(
         "SELECT d.revision, d.skipped, v.total, d.paper_id FROM home_papers d JOIN visible_papers v ON v.id=d.id
-         WHERE d.id=$1 AND d.home=$2 FOR UPDATE OF d",
+         WHERE d.id=$1 AND d.home=$2 AND d.state='active' FOR UPDATE OF d",
     )
     .bind(id)
     .bind(&home.name)
@@ -119,14 +119,15 @@ pub(super) async fn change(
             let value = value.map(|v| checked(key, &v)).transpose()?;
             let place = place.map(|p| p.checked(total)).transpose()?;
             let correction: i64 = sqlx::query_scalar(
-                "INSERT INTO corrections(paper_id, field, value, place, home)
-                 VALUES($1,$2,$3,$4,$5) RETURNING id",
+                "INSERT INTO corrections(paper_id, field, value, place, home, derived_id)
+                 VALUES($1,$2,$3,$4,$5,$6) RETURNING id",
             )
             .bind(paper)
             .bind(key.name())
             .bind(value)
             .bind(place.map(DbJson))
             .bind(&home.name)
+            .bind(paper.is_none().then_some(id))
             .fetch_one(&mut *tx)
             .await?;
             Some(correction)
@@ -153,9 +154,12 @@ pub(super) async fn change(
 }
 
 pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) -> Result<StatusCode> {
+    if super::arrange::undo(&home, &token).await? {
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let mut tx = home.pool.begin().await?;
     let (id, skipped): (i64, bool) = sqlx::query_as(
-        "SELECT d.id, x.skipped_before FROM decisions x JOIN visible_papers d ON d.id=x.filing_id
+        "SELECT d.id, x.skipped_before FROM decisions x JOIN home_papers d ON d.id=x.filing_id
             WHERE x.token=$1 AND d.home=$2",
     )
     .bind(&token)
@@ -165,7 +169,7 @@ pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) ->
     .ok_or(GONE)?;
     let next: String = sqlx::query_scalar(
         "INSERT INTO decisions(filing_id, skipped_before, previous, reverses)
-         SELECT id, skipped, revision, $2 FROM home_papers WHERE id=$1 AND decision=$2
+         SELECT id, skipped, revision, $2 FROM home_papers WHERE id=$1 AND decision=$2 AND state='active'
          FOR UPDATE ON CONFLICT DO NOTHING RETURNING revision",
     )
     .bind(id)

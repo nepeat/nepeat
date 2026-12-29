@@ -166,7 +166,7 @@ async fn response(req: reqwest::RequestBuilder, status: u16) -> Value {
     value
 }
 
-fn contract(samples: &[(&str, &Value)]) {
+fn contract(file: &str, samples: &[(&str, &Value)]) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let web = root.join("web/src/shared/types.ts");
     let types = if web.exists() { web } else { root.join("api/types.ts") };
@@ -175,7 +175,7 @@ fn contract(samples: &[(&str, &Value)]) {
         source.push_str(&format!("\n({value} satisfies {name});\n"));
     }
     fs::create_dir_all(root.join("target")).unwrap();
-    fs::write(root.join("target/answers.ts"), source).unwrap();
+    fs::write(root.join("target").join(file), source).unwrap();
 }
 
 #[tokio::test]
@@ -193,6 +193,7 @@ async fn screen_requests() {
     let client = Client::new();
     for path in [
         "catalog",
+        "deleted",
         "papers/1",
         "papers/1/pages/1?size=thumb",
         "papers/1/original",
@@ -201,7 +202,7 @@ async fn screen_requests() {
     ] {
         response(client.get(format!("{closed}/{path}")), 401).await;
     }
-    for path in ["seen", "papers/1/changes", "undo/x", "uploads"] {
+    for path in ["seen", "papers/1/changes", "undo/x", "uploads", "arrange"] {
         response(client.post(format!("{closed}/{path}")), 401).await;
     }
     let api = serve(home.clone(), true).await;
@@ -413,20 +414,172 @@ async fn screen_requests() {
     let submitted = files.0.lock().unwrap();
     assert!(submitted[0].starts_with(b"%PDF"));
     assert_eq!(submitted[1].as_ref(), include_bytes!("../../tests/papers/manual.pdf"));
-    contract(&[
-        ("Catalog", &catalog),
-        ("Paper", &paper),
-        ("Paper", &edited),
-        ("Results", &results),
-        ("Results", &almost),
-        ("Upload", &uploads[0]),
-        ("Upload", &uploads[1]),
-        ("Change", &change),
-        ("Change", &skip),
-        ("Changed", &changed),
-        ("Seen", &seen),
-        ("Failure", &failure),
-    ]);
+    contract(
+        "answers.ts",
+        &[
+            ("Catalog", &catalog),
+            ("Paper", &paper),
+            ("Paper", &edited),
+            ("Results", &results),
+            ("Results", &almost),
+            ("Upload", &uploads[0]),
+            ("Upload", &uploads[1]),
+            ("Change", &change),
+            ("Change", &skip),
+            ("Changed", &changed),
+            ("Seen", &seen),
+            ("Failure", &failure),
+        ],
+    );
+}
+
+#[tokio::test]
+async fn arrangements_follow_pages_and_undo_as_one_decision() {
+    let pool = database("arrange").await;
+    let home = Home {
+        name: "test".into(),
+        pool: pool.clone(),
+        zone: "America/Los_Angeles".into(),
+        local: true,
+        files: Arc::new(Local::default()),
+    };
+    let today = home.today().await.unwrap();
+    let api = serve(home, true).await;
+    let client = Client::new();
+    let get = |path: &str| client.get(format!("{api}/{path}"));
+    let post = |path: &str| client.post(format!("{api}/{path}"));
+    let arrange = |body: &Value| post("arrange").json(body);
+    let undo = |event: &Value| post(&format!("undo/{}", event["undo"].as_str().unwrap()));
+    let revision = |p: &Value| json!({"id":p["id"],"revision":p["revision"]});
+    let guess: crate::wire::Guess = serde_json::from_value(json!({
+        "field":"date","state":"missing","value":null,"place":null,"sure":0.1
+    }))
+    .unwrap();
+    seed(
+        &pool,
+        "one",
+        &[page(1, "First"), page(2, "Second"), page(3, "Crystal")],
+        &[guess],
+    )
+    .await;
+    seed(&pool, "two", &[page(1, "Quartz")], &[]).await;
+    let correct = |id: &str, p: &Value, key: &str, value: &str, place: Value| {
+        post(&format!("papers/{id}/changes")).json(&json!({
+            "revision":p["revision"],"action":"correct","key":key,"value":value,"place":place
+        }))
+    };
+    let first = response(get("papers/1"), 200).await;
+    response(correct("1", &first, "title", "First title", Value::Null), 200).await;
+    let titled = response(get("papers/1"), 200).await;
+    response(
+        correct(
+            "1",
+            &titled,
+            "sender",
+            "Writer",
+            json!({"page":3,"box":[0.2,0.1,0.4,0.05]}),
+        ),
+        200,
+    )
+    .await;
+    let one = response(get("papers/1"), 200).await;
+    let second = response(get("papers/2"), 200).await;
+    response(correct("2", &second, "title", "Other title", Value::Null), 200).await;
+    let two = response(get("papers/2"), 200).await;
+    let before = response(get("catalog"), 200).await;
+    let split = json!({"action":"split","paper":revision(&one),"starts":[2],"keep":1});
+    for starts in [json!([]), json!([1]), json!([3, 2]), json!([4])] {
+        let mut invalid = split.clone();
+        invalid["starts"] = starts;
+        response(arrange(&invalid), 400).await;
+    }
+    assert_eq!(response(get("papers/1"), 200).await, one);
+    let parts = response(arrange(&split), 200).await;
+    response(arrange(&split), 409).await;
+    assert_eq!(parts["papers"][0]["pages"], 1);
+    assert_eq!(parts["papers"][0]["title"], "First title");
+    assert_eq!(parts["papers"][1]["pages"], 2);
+    assert_eq!(parts["papers"][1]["sender"], "Writer");
+    response(get("papers/1"), 404).await;
+    response(get("papers/1/pages/1?size=full"), 404).await;
+    assert_eq!(get("papers/1/original").send().await.unwrap().status(), 200);
+    assert_eq!(response(get("deleted"), 200).await, json!([]));
+    let last = parts["papers"][1]["id"].as_str().unwrap();
+    let derived = response(get(&format!("papers/{last}")), 200).await;
+    assert_eq!(derived["fields"]["sender"]["place"]["page"], 2);
+    assert_eq!(derived["sources"][0]["id"], "1");
+    let hit = response(get("search?q=crystal"), 200).await;
+    assert_eq!(hit["found"][0]["id"], last);
+    assert_eq!(hit["found"][0]["passages"][0]["page"], 2);
+    response(undo(&parts), 204).await;
+    response(undo(&parts), 409).await;
+    assert_eq!(response(get("catalog"), 200).await["queue"], before["queue"]);
+    let restored = response(get("papers/1"), 200).await;
+    assert_eq!(restored["fields"], one["fields"]);
+    let temporary = response(arrange(&json!({"action":"delete","paper":revision(&restored)})), 200).await;
+    response(undo(&temporary), 204).await;
+    let restored = response(get("papers/1"), 200).await;
+    assert_eq!(restored["fields"], one["fields"]);
+    let join = json!({"action":"join","papers":[revision(&restored),revision(&two)],
+        "order":[{"id":"2","page":1},{"id":"1","page":3},{"id":"1","page":1},{"id":"1","page":2}]});
+    let mut duplicate = join.clone();
+    duplicate["order"][3]["page"] = json!(1);
+    response(arrange(&duplicate), 400).await;
+    let joined = response(arrange(&join), 200).await;
+    let id = joined["papers"][0]["id"].as_str().unwrap();
+    let detail = response(get(&format!("papers/{id}")), 200).await;
+    assert_eq!(detail["title"], "First title");
+    assert_eq!(detail["fields"]["sender"]["place"]["page"], 2);
+    assert_eq!(detail["sources"][0]["id"], "2");
+    assert_eq!(detail["sources"][1]["id"], "1");
+    response(correct(id, &detail, "title", "Joint record", Value::Null), 200).await;
+    response(undo(&joined), 409).await;
+    let edited = response(get(&format!("papers/{id}")), 200).await;
+    let delete = json!({"action":"delete","paper":revision(&edited)});
+    let removed = response(arrange(&delete), 200).await;
+    assert_eq!(removed["papers"], json!([]));
+    let deleted = response(get("deleted"), 200).await;
+    assert_eq!(deleted[0]["title"], "Joint record");
+    assert_eq!(deleted[0]["expires"], json!(today + chrono::Duration::days(30)));
+    assert_eq!(response(get("catalog"), 200).await["papers"], json!([]));
+    assert_eq!(response(get("search?q=crystal"), 200).await["found"], json!([]));
+    response(get("papers/1/original"), 404).await;
+    let restore = json!({"action":"restore","paper":revision(&deleted[0])});
+    let back = response(arrange(&restore), 200).await;
+    assert_eq!(back["papers"][0]["id"], id);
+    response(undo(&removed), 409).await;
+    response(undo(&back), 204).await;
+    let expired = response(get("deleted"), 200).await;
+    sqlx::query("UPDATE home_papers SET deleted_on=deleted_on-30 WHERE state='deleted'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(response(get("deleted"), 200).await, json!([]));
+    response(arrange(&json!({"action":"restore","paper":revision(&expired[0])})), 404).await;
+    seed(&pool, "three", &[page(1, "Late")], &[]).await;
+    let third = response(get("papers/3"), 404).await;
+    assert!(third["error"].is_string());
+    let late = response(get("catalog"), 200).await;
+    let late_id = late["papers"][0]["id"].as_str().unwrap();
+    let late = response(get(&format!("papers/{late_id}")), 200).await;
+    let deletion = response(arrange(&json!({"action":"delete","paper":revision(&late)})), 200).await;
+    sqlx::query("UPDATE home_papers SET deleted_on=deleted_on-30 WHERE state='deleted'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    response(undo(&deletion), 409).await;
+    assert_eq!(response(get("catalog"), 200).await["papers"], json!([]));
+    let contract_samples = [
+        ("Paper", &detail),
+        ("Arrange", &split),
+        ("Arrange", &join),
+        ("Arrange", &delete),
+        ("Arrange", &restore),
+        ("Arranged", &parts),
+        ("Arranged", &removed),
+        ("Deleted[]", &deleted),
+    ];
+    contract("arrangements.ts", &contract_samples);
 }
 
 #[tokio::test]

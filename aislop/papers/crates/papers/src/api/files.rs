@@ -23,7 +23,8 @@ pub(super) fn filename(name: &str) -> String {
 pub(super) async fn original(State(home): State<Home>, Path(id): Path<i64>) -> Result<Response> {
     let (hash, name, media): (String, String, String) = sqlx::query_as(
         "SELECT p.sha256,h.name,h.media_type FROM home_papers h JOIN papers p ON p.id=h.paper_id
-         WHERE h.id=$1 AND h.home=$2",
+         WHERE h.id=$1 AND h.home=$2 AND (h.state='active' OR EXISTS (
+             SELECT FROM visible_pages v WHERE v.source_id=h.id AND v.home=h.home))",
     )
     .bind(id)
     .bind(&home.name)
