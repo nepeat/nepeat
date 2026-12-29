@@ -29,7 +29,28 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
   const input = useRef<HTMLInputElement>(null);
   const currency = isAmount(field) ? (value?.value || doc.amount || 'USD').slice(0, 3) : '';
   const [code, setCode] = useState(currency);
-  useEffect(() => { if (writing) input.current?.focus(); }, [writing]);
+  useEffect(() => {
+    if (!writing) return;
+    const node = input.current!;
+    node.focus();
+    const keepVisible = () => {
+      if (node !== document.activeElement || innerHeight >= 420) return;
+      const panel = node.closest('.fix');
+      const target = panel && panel.clientHeight + 80 < innerHeight ? panel : node;
+      target.scrollIntoView({ block: 'center' });
+    };
+    keepVisible();
+    window.addEventListener('resize', keepVisible);
+    return () => window.removeEventListener('resize', keepVisible);
+  }, [writing]);
+  function changeSign() {
+    const node = input.current!;
+    const { value, selectionStart, selectionEnd, selectionDirection } = node;
+    const shift = value.startsWith('-') ? -1 : 1;
+    node.value = shift < 0 ? value.slice(1) : `-${value}`;
+    node.focus();
+    node.setSelectionRange(Math.max(0, selectionStart! + shift), Math.max(0, selectionEnd! + shift), selectionDirection!);
+  }
   const save = () => {
     const node = input.current!;
     const wrong = [...node.parentElement!.querySelectorAll('input')].find(field => !field.checkValidity());
@@ -54,6 +75,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
       defaultValue={value?.value?.slice(currency.length) ?? ''}
       onInput={e => e.currentTarget.setCustomValidity('')}
       onKeyDown={e => { if (isEnter(e)) { e.stopPropagation(); save(); } }} />
+    {currency && <button class="sign" aria-label="Change sign" onPointerDown={e => e.preventDefault()} onClick={changeSign}>±</button>}
     <button class="primary" onClick={save} disabled={busy}>Save</button>
   </div>;
   return <div class="answers" role="group" aria-label={label(field)}>

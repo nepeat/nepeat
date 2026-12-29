@@ -120,6 +120,21 @@ test('a paper dated later than today stands above today, and one from 1962 leave
   }
 });
 
+test.each([sizes[0], sizes[4]])('a lone old paper gets one tappable end and leaves most of the strip for recent months (%i × %i)', async (width, height) => {
+  const { page } = await open({ width, height, between: withCards(card({}), card({ id: 'old', date: '1962-04-03' })) });
+  const upright = width >= 1104;
+  const strip = page.locator('.strip');
+  const box = (await strip.boundingBox())!;
+  const year = strip.getByText('1962', { exact: true });
+  const size = (await year.locator('..').boundingBox())!;
+  const fraction = upright ? size.height / box.height : size.width / box.width;
+  expect(fraction).toBeGreaterThan(.08);
+  expect(fraction).toBeLessThan(.25);
+  if (upright) await year.click();
+  else await year.tap();
+  await expect.poll(() => page.locator('[data-month="1962-04"]').evaluate(node => node.getBoundingClientRect().top)).toBeLessThan(height);
+});
+
 test('the bar and the pages keep clear of the edges of an iPhone', async () => {
   const { page, visit } = await open();
   await page.evaluate(() => {

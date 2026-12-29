@@ -16,14 +16,17 @@ export function useMedia(query: string) {
 
 /** Keeps what it has when loading it again fails. `version` in the result is that of the data. */
 export function useLoad<T>(key: string | undefined, version: number, load: (key: string) => Promise<T>) {
-  const [state, set] = useState<{ key: string; version: number; data?: T; error?: string }>();
+  const [state, set] = useState<{ key: string; version: number; data?: T; error?: string; gone?: boolean }>();
   useEffect(() => {
-    if (!key) return;
+    if (!key) {
+      set(undefined);
+      return;
+    }
     let active = true;
     void load(key).then(
       data => active && set({ key, version, data }),
       error => active && set(before => before?.data !== undefined && before.key === key && !(error instanceof Gone) ?
-        { ...before, error: messageOf(error) } : { key, version, error: messageOf(error) }),
+        { ...before, error: messageOf(error) } : { key, version, error: messageOf(error), gone: error instanceof Gone }),
     );
     return () => { active = false; };
   }, [key, version, load]);
