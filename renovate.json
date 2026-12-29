@@ -8,6 +8,9 @@
   ],
   "includePaths": [
     ".github/workflows/**",
+    "aislop/package.json",
+    "aislop/pnpm-{workspace,lock}.yaml",
+    "aislop/frontend/package.json",
     "aislop/binventory/*",
     "aislop/binventory/dev/**",
     "aislop/papers/**",
