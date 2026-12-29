@@ -364,6 +364,12 @@ async fn every_page_has_an_address_that_signing_in_leads_back_to() {
             .await
             .unwrap();
         assert_eq!(answer.headers()["content-type"], "text/html; charset=utf-8");
+        assert!(
+            answer.headers()["permissions-policy"]
+                .to_str()
+                .unwrap()
+                .contains("camera=(self)")
+        );
         assert_eq!(answer.headers()["cache-control"], "private, no-store");
         assert_eq!(answer.text().await.unwrap(), "private page", "{page}");
     }

@@ -85,7 +85,7 @@ fn tilt(proof: &GrayImage, left: &Side, right: &Side) -> Vec<f32> {
                 let angle = slope + i as f32 / 200.;
                 let mut rows = [0u32; 1024];
                 for &(x, y) in &points {
-                    rows[(100. + y - angle * x).round() as usize] += 1;
+                    rows[((100. + y - angle * x).round() as usize).min(1023)] += 1;
                 }
                 let score: u32 = rows.windows(2).map(|r| (r[0] + r[1]).pow(2)).sum();
                 score.saturating_sub(score / 1000 * (i * i) as u32)
@@ -167,6 +167,9 @@ pub(crate) struct Strip {
 }
 
 impl Strip {
+    pub(crate) fn fingerprint(&self) -> &[[u64; LANES]] {
+        &self.ink
+    }
     pub(crate) fn new(photo: &RgbImage) -> Option<Self> {
         let image = flatten(photo)?;
         let small = imageops::grayscale(&imageops::thumbnail(&image, 192, image.height() / SCALE as u32));
@@ -208,9 +211,9 @@ fn overlap(a: &Strip, b: &Strip) -> Option<Match> {
                 for shift in 2..=14 {
                     let mut hits = 0;
                     let mut total = count;
-                    for k in 0..BAND {
+                    for (k, row) in patch.iter().enumerate() {
                         let bits = (b.ink[j + k][lane] >> shift) & mask;
-                        hits += (bits & patch[k]).count_ones();
+                        hits += (bits & row).count_ones();
                         total += bits.count_ones();
                     }
                     *score = f32::max(*score, 2. * hits as f32 / total as f32);
@@ -231,9 +234,16 @@ fn overlap(a: &Strip, b: &Strip) -> Option<Match> {
     let &(offset, _, _) = votes.iter().max_by_key(|v| support(v.0).count())?;
     let matches: Vec<_> = support(offset).collect();
     let (first, last) = (matches.first()?, matches.last()?);
+    let span = (a.ink.len() - offset.max(0) as usize).min(b.ink.len() - (-offset).max(0) as usize);
+    let rival = votes
+        .iter()
+        .filter(|v| v.0.abs_diff(offset) > 8)
+        .map(|v| support(v.0).count())
+        .max()
+        .unwrap_or(0);
     if matches.len() < 5
-        || matches.len() * 3 < votes.len() * 2
-        || last.1 - first.1 < 36
+        || matches.len() <= 2 * rival
+        || last.1 - first.1 < 36.max(span / 2)
         || matches.iter().all(|m| m.2 == first.2)
     {
         return None;
@@ -255,8 +265,7 @@ fn cut(a: &Strip, b: &Strip, found: Match) -> Option<(u32, u32)> {
     let density = |s: &Strip, i: usize| {
         s.ink[i - 1..=i + 1]
             .iter()
-            .flatten()
-            .map(|p| (p & 0x0fff_ffff_ffff_fff0).count_ones())
+            .map(|[a, b, c]| (a >> 7).count_ones() + b.count_ones() + (c << 7).count_ones())
             .sum::<u32>()
     };
     let mut best = None;
@@ -264,7 +273,7 @@ fn cut(a: &Strip, b: &Strip, found: Match) -> Option<(u32, u32)> {
         for i in offset + j - 2..=offset + j + 2 {
             let ink = density(a, i) + density(b, j);
             let score = ink * 4 + i.abs_diff(offset + j) as u32 * 3 + j.abs_diff(length / 2) as u32 / 5;
-            if ink < 44 && best.is_none_or(|(s, _, _)| score < s) {
+            if ink < 18 && best.is_none_or(|(s, _, _)| score < s) {
                 best = Some((score, i, j));
             }
         }
