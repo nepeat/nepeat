@@ -75,6 +75,7 @@ and how an assistant introduces itself (`/.well-known/oauth-…`, `/oauth/regist
 | `PUBLIC_URL` | Where people open it, such as `https://papers.example.com`, without a path |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | A client of the type **Web application** in the Google Cloud console, with the redirect URI `PUBLIC_URL/auth/callback` |
 | `SIGN_IN_EMAILS` | The addresses of the Google accounts that may come in, with commas between them |
+| `SIGN_IN_ADMINS` | Optional comma-separated addresses from `SIGN_IN_EMAILS` that can open `/admin`. Empty by default. |
 | `TRUST_TRAEFIK` | `1` behind a proxy that replaces `X-Real-IP`, and only if nothing else reaches the port. Without it, all visitors behind a proxy share the limits for tries. |
 | `PAPERS_WEB` | The folder with the screens, `web/dist` after `pnpm run build`. The image has them and sets this. |
 
@@ -88,6 +89,19 @@ the port, and does not start together with `PUBLIC_URL`. Use it for invented pap
 
 To try it without Google, run `cargo run --package sign-in --example stand_in` and give `papers api` what it prints. Then
 `http://localhost:8080` is a good `PUBLIC_URL`, because browsers keep the cookies there without https.
+
+## Administration
+
+The Admin link appears after Connections. It needs a signed-in browser session, even in local mode.
+The API checks `RECORDS_URL`, `READER_URL` and `TAGGER_URL` at `/healthz`. The queue and collection counts
+cover the installation; only this home's failed paper numbers and actions are available. Read and tag run
+the normal workers, not a Sonnet reread. The preview is the maximum for one Haiku send per job. A retry
+can cost extra, always subject to the shared limit. Changes to a person's answers are not part of these jobs.
+
+Set `CLAUDE_MONTHLY_BUDGET_CENTS` on the tagger and API together and restart both to change the limit.
+Usage is grouped by UTC reservation date. Unsettled requests stay held. Earlier totals cannot be broken
+down by day or use. Older originals may have no recorded byte count or source. Refused sign-ins count
+unlisted or unverified accounts since this API process started, not failed network requests.
 
 ## Assistants
 

@@ -331,7 +331,8 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 
 .library { container-type: inline-size; }
 .account { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
-.account button { color: var(--quiet); }
+.account :is(button, a) { color: var(--quiet); }
+.account a { padding: 0; }
 .trash-link + .account { margin-top: 1.5rem; }
 .connection button { min-width: 2.75rem; min-height: 2.75rem; }
 .through { margin-top: 0.6rem; }

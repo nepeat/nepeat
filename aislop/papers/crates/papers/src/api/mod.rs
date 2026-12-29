@@ -1,3 +1,4 @@
+mod admin;
 mod arrange;
 mod bills;
 mod catalog;
@@ -134,6 +135,7 @@ async fn app(home: Home, site: Router, settings: std::result::Result<Settings, V
     let app = match settings {
         _ if is_local => sign_in::harden(inside, false),
         Ok(settings) => {
+            claude_budget::init(&pool).await?;
             let door = Door::open(pool, settings, &LOOK).await?;
             let (programs, tickets) = mcp::routes(home, door.clone(), places);
             door.connect(inside, &mcp::GRANT, programs, tickets)
@@ -150,6 +152,7 @@ async fn app(home: Home, site: Router, settings: std::result::Result<Settings, V
 
 fn routes(home: Home, places: Arc<Semaphore>) -> Router {
     Router::new()
+        .merge(admin::routes())
         .route("/catalog", get(catalog::catalog))
         .route("/arrange", post(arrange::arrange))
         .route("/deleted", get(arrange::deleted))

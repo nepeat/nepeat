@@ -8,6 +8,7 @@ import '@fontsource/libre-franklin/latin-600.css';
 import './styles.css';
 import type { Arrange, Arranged, Card, Catalog, Change, Hit, Link, Paper, Upload } from '../shared/types.js';
 import { api, Gone, Refused } from './api.js';
+import { Dashboard } from './admin.js';
 import { ArrangeDialog, type Action } from './arrange.js';
 import { Connections } from './connections.js';
 import { Unsure, type Decisions } from './decisions.js';
@@ -459,7 +460,11 @@ function Desk({ catalog, version, refresh, failed }: {
     setError(undefined);
     void api.signOut().catch(err => setError(messageOf(err)));
   }}>Sign out</button>;
-  const account = <div class="account"><button class="plain" onClick={() => setConnecting(true)}>Connections</button>{signOut}</div>;
+  const account = <div class="account">
+    <button class="plain" onClick={() => setConnecting(true)}>Connections</button>
+    {catalog.admin && <a class="button plain" href={location.protocol === 'file:' ? '?admin' : '/admin'}>Admin</a>}
+    {signOut}
+  </div>;
   const title = <span class="wordmark">papers</span>;
   const back = () => select(undefined);
   const doc = detail?.data;
@@ -545,5 +550,6 @@ function Desk({ catalog, version, refresh, failed }: {
 
 export function mount() {
   watchInsets();
-  render(<App />, document.getElementById('app')!);
+  const admin = location.protocol === 'file:' ? location.search === '?admin' : location.pathname === '/admin';
+  render(admin ? <Dashboard /> : <App />, document.getElementById('app')!);
 }

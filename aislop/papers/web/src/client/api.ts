@@ -1,4 +1,4 @@
-import type { Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Paper, Query, Reread, Results, Seen, Upload } from '../shared/types.js';
+import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Paper, Query, Reread, Results, Seen, Upload } from '../shared/types.js';
 
 const base = '/api/v1';
 const paper = (id: string) => `/papers/${encodeURIComponent(id)}`;
@@ -74,7 +74,7 @@ async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json().catch(err => { throw new Error(err instanceof SyntaxError ? 'Unexpected answer' : 'No connection'); });
 }
 
-function post<T>(path: string, body?: Change | Query | Seen | Arrange) {
+function post<T>(path: string, body?: Change | Query | Seen | Arrange | AdminJob | AdminEnd) {
   return request<T>(path, {
     method: 'POST',
     headers: body && { 'Content-Type': 'application/json' },
@@ -84,6 +84,13 @@ function post<T>(path: string, body?: Change | Query | Seen | Arrange) {
 
 export const api = {
   catalog: () => request<Catalog>('/catalog'),
+  admin: () => request<Admin>('/admin'),
+  adminJob: (job: AdminJob) => post<AdminEstimate>('/admin/action', job),
+  async adminEnd(end: AdminEnd, current = false) {
+    const result = await post<{ count: number }>('/admin/action', end);
+    if (current) leave();
+    return result;
+  },
   detail: (id: string) => request<Paper>(paper(id)),
   reread: (id: string) => post<Reread>(`${paper(id)}/reread`),
   original: (id: string) => `${base}${paper(id)}/original`,

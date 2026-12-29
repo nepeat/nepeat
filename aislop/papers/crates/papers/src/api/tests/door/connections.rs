@@ -7,6 +7,30 @@ const VERIFIER: &str = "a-verifier-that-is-long-enough-for-the-protocol";
 const BACK: &str = "https://chat.example.com/back";
 const MANUAL: &[u8] = include_bytes!("../../../../tests/papers/manual.pdf");
 
+#[tokio::test]
+async fn admin_can_end_a_connection_but_its_token_is_never_admin() {
+    let visitor = Papers::with_admins("admin_connection", Arc::new(Local::default()), Some(DEMO))
+        .await
+        .start();
+    let session = visitor.sign_in().await;
+    let (program, Tokens { access, refresh }) = visitor.connect(&session).await;
+    response(visitor.ask(Method::GET, "/api/v1/admin").bearer_auth(&access), 401).await;
+    let panel = response(
+        visitor.ask(Method::GET, "/api/v1/admin").header("cookie", &session),
+        200,
+    )
+    .await;
+    let connection = &panel["people"][0]["connections"][0];
+    assert_eq!(connection["name"], "catbot");
+    let end = visitor
+        .ask(Method::POST, "/api/v1/admin/action")
+        .header("cookie", &session)
+        .json(&json!({"action":"connection","id":connection["id"]}));
+    assert_eq!(response(end, 200).await["count"], 1);
+    response(visitor.mcp(&access, "ping", json!({})), 401).await;
+    response(visitor.refresh(&program, &refresh), 400).await;
+}
+
 fn challenge() -> String {
     BASE64.encode(Sha256::digest(VERIFIER))
 }

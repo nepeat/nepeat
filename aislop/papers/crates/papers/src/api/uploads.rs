@@ -22,10 +22,14 @@ pub(super) const SLOW: Failure = Failure(StatusCode::SERVICE_UNAVAILABLE, "The u
 pub(super) enum Sender {
     /// Everybody, when there is no door.
     Anybody,
+    FileIn,
     Person(SignedIn),
     /// With the number that the upload gets.
     Program(Connection, String),
 }
+
+#[derive(Clone)]
+pub(super) struct FileIn;
 
 impl Sender {
     fn gone(&self) -> Failure {
@@ -38,7 +42,7 @@ impl Sender {
 
     async fn check(&self) -> Result<()> {
         let is_there = match self {
-            Self::Anybody => true,
+            Self::Anybody | Self::FileIn => true,
             Self::Person(signed) => signed.is_not_revoked().await?,
             Self::Program(connection, _) => connection.is_active().await?,
         };
@@ -47,7 +51,7 @@ impl Sender {
 
     async fn hold(&self, db: &mut PgConnection) -> Result<()> {
         let is_there = match self {
-            Self::Anybody => true,
+            Self::Anybody | Self::FileIn => true,
             Self::Person(signed) => signed.hold(db).await?,
             Self::Program(connection, _) => connection.hold(db).await?,
         };
@@ -92,9 +96,14 @@ pub(super) async fn few_at_once(places: State<Arc<Semaphore>>, request: Request,
 pub(super) async fn upload(
     State(home): State<Home>,
     signed: Option<Extension<SignedIn>>,
+    file_in: Option<Extension<FileIn>>,
     form: Multipart,
 ) -> Result<(StatusCode, Json<Value>)> {
-    let sender = signed.map_or(Sender::Anybody, |Extension(signed)| Sender::Person(signed));
+    let sender = match (signed, file_in) {
+        (Some(Extension(person)), _) => Sender::Person(person),
+        (None, Some(_)) => Sender::FileIn,
+        _ => Sender::Anybody,
+    };
     let job = take(&home, form, &sender).await?;
     Ok((StatusCode::ACCEPTED, status(State(home), Path(job)).await?))
 }
@@ -155,12 +164,13 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
     let bytes: usize = assembled.iter().map(|file| file.content.len()).sum();
     let mut uploaded = vec![];
     for file in assembled {
+        let size = file.content.len() as i64;
         // Whoever sends photos forgets them once they are taken. So all of them are kept, or the whole batch is refused.
         let hash = home.files.put(file.content).await.map_err(|error| {
             eprintln!("the file store: {error:#}");
             UNAVAILABLE
         })?;
-        uploaded.push((uploaded.len(), hash, file.name, file.media));
+        uploaded.push((uploaded.len(), hash, file.name, file.media, size));
     }
     uploaded.sort_by(|a, b| a.1.cmp(&b.1));
     let mut tx = home.pool.begin().await?;
@@ -184,21 +194,28 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
             .execute(&mut *tx)
             .await?;
     }
-    for (i, hash, name, media) in uploaded {
+    let origin = match sender {
+        Sender::Program(..) => "Assistant",
+        Sender::FileIn => "File-in",
+        _ => "Screen",
+    };
+    for (i, hash, name, media, size) in uploaded {
         let paper: i64 = sqlx::query_scalar(
-            "INSERT INTO papers(sha256) VALUES($1) ON CONFLICT(sha256) DO UPDATE SET sha256=excluded.sha256 RETURNING id",
+            "INSERT INTO papers(sha256,bytes) VALUES($1,$2) ON CONFLICT(sha256) DO UPDATE SET bytes=excluded.bytes RETURNING id",
         )
         .bind(hash)
+        .bind(size)
         .fetch_one(&mut *tx)
         .await?;
         let filing: i64 = sqlx::query_scalar(
-            "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES($1,$2,$3,$4)
+            "INSERT INTO home_papers(home,paper_id,name,media_type,origin) VALUES($1,$2,$3,$4,$5)
              ON CONFLICT(home,paper_id) DO UPDATE SET home=excluded.home RETURNING id",
         )
         .bind(&home.name)
         .bind(paper)
         .bind(name)
         .bind(media)
+        .bind(origin)
         .fetch_one(&mut *tx)
         .await?;
         super::arrange::bring_back(&mut tx, filing).await?;

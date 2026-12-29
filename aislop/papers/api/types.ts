@@ -52,12 +52,48 @@ export interface Card {
   short?: string;
 }
 export interface Catalog {
+  admin?: boolean;
+  profile?: string;
   today: Day;
   papers: Card[];
   queue: { id: string; key: Key }[];
   unseen: boolean;
   through: string;
 }
+export interface Admin {
+  services: Record<string, boolean>;
+  queue: { waiting: number; running: number; givenUp: number; oldest: number | null };
+  failed: { id: string; stage: string; retrying: boolean }[];
+  budget: {
+    month: string;
+    limit: number;
+    used: number;
+    held: number;
+    refused: number;
+    days: { date: Day; tag: number; search: number; sonnet: number; held: number; refused: number }[];
+  };
+  papers: {
+    count: number;
+    pages: number;
+    bytes: number;
+    unknownBytes: number;
+    kind: Record<string, number>;
+    year: Record<string, number>;
+    source: Record<string, number>;
+    questions: Record<string, number>;
+    accuracy: { by: string; field: string; right: number; corrected: number }[];
+  };
+  people: {
+    email: string;
+    admin: boolean;
+    sessions: { id: string; start: string; expires: string; current: boolean }[];
+    connections: { id: string; name: string; used: string }[];
+  }[];
+  refused: number;
+}
+export type AdminJob = ({ action: 'retry'; id: string } | { action: 'read' | 'tag'; id?: string }) & { expected?: number };
+export interface AdminEstimate { count: number; usd: number }
+export interface AdminEnd { action: 'session' | 'connection'; id: string }
 export interface Line {
   key: `line:${string}`;
   kind: 'item' | 'discount' | 'shipping' | 'tax' | 'fee';

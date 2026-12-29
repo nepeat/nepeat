@@ -700,7 +700,7 @@ impl Door {
 }
 
 /// Its name stays, for what came in through it.
-async fn finish(db: &mut PgConnection, connection: i64) -> sqlx::Result<()> {
+pub(crate) async fn finish(db: &mut PgConnection, connection: i64) -> sqlx::Result<()> {
     sqlx::query("UPDATE sign_in_connections SET ended_at = now() WHERE id = $1")
         .bind(connection)
         .execute(&mut *db)

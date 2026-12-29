@@ -1,4 +1,5 @@
-import type { Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Query, Reread, Seen, Upload } from '../../src/shared/types.js';
+import type { AdminEnd, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Query, Reread, Seen, Upload } from '../../src/shared/types.js';
+import { createAdmin } from './admin.js';
 import { arrange, validStarts, type Plan } from './arrange.js';
 import { samples, today } from './fixtures.js';
 import { draw } from './pages.js';
@@ -34,6 +35,7 @@ export function createMock() {
     { id: '2', name: 'catbot', made: `${today}T09:00:00Z`, used: `${today}T18:00:00Z` },
     { id: '1', name: 'Assistant on the laptop', made: '2026-11-03T09:00:00Z', used: '2026-11-20T18:00:00Z' },
   ];
+  const admin = createAdmin(connections);
   let seen = 0, arrivals = 1, serial = 0;
   for (const doc of samples) {
     entries.set(doc.id, { ...filed(samplePaper(doc), doc), arrived: arrivals, rank: ++serial });
@@ -86,7 +88,7 @@ export function createMock() {
     const list = active();
     const queue = list.flatMap(({ paper, skipped }) => paper.unsure.filter(key => !skipped.has(key)).map(key => ({ id: paper.id, key })));
     return {
-      today: day(), papers: list.map(e => card(e.paper)), queue,
+      admin: true, today: day(), papers: list.map(e => card(e.paper)), queue,
       unseen: queue.some(({ id }) => entries.get(id)!.arrived > seen), through: `seen-${arrivals}`,
     };
   }
@@ -210,6 +212,7 @@ export function createMock() {
     }
     for (const advance of jobs.values()) advance();
     if (method === 'GET') {
+      if (route === 'admin' && !id) return json(admin.data);
       if (route === 'catalog' && !id) return json(catalog());
       if (route === 'deleted' && !id) return json(deleted());
       if (route === 'search' && !id) return json(search(searchParams.get('q') ?? '', active()));
@@ -233,6 +236,14 @@ export function createMock() {
       }
     }
     if (method === 'POST') {
+      if (route === 'admin' && id === 'action' && !operation) {
+        const body = read<AdminJob | AdminEnd>(init.body);
+        if (!body) return invalid();
+        const result = admin.act(body, key => entries.has(key) && !entries.get(key)!.deleted);
+        if (result === 400) return invalid();
+        if (result === 404) return missing();
+        return result === 409 ? error(409, 'Paper count changed') : json(result);
+      }
       if (route === 'uploads' && !id) return upload(init.body);
       if (route === 'arrange' && !id) {
         const edit = read<Arrange>(init.body);

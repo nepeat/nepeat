@@ -9,6 +9,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | Request | Response |
 | --- | --- |
 | GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen dot and its watermark |
+| GET `/admin` | `Admin`: service and queue status, Claude usage in USD, paper counts, sessions and connections |
+| POST `/admin/action` | `AdminEnd` → `{ count: number }`, or `AdminJob` → `AdminEstimate`. Omit `expected` for a preview, send the preview count to start. Omit `id` for all papers on `read` or `tag` only. |
 | GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines, optional `reread` |
 | POST `/papers/{id}/reread` without body | 202 `Reread`: ask Sonnet to read the paper again |
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |

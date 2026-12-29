@@ -9,6 +9,7 @@ use tokio::{
     sync::Notify,
 };
 
+mod admin;
 mod connections;
 
 /// What somebody without a session gets an answer from. Everything else has to be behind the door.
@@ -41,6 +42,10 @@ impl Papers {
     }
 
     async fn with_files(name: &str, files: Arc<dyn Files>) -> Self {
+        Self::with_admins(name, files, None).await
+    }
+
+    async fn with_admins(name: &str, files: Arc<dyn Files>, admins: Option<&str>) -> Self {
         let pool = database(name).await;
         let google = Google::start("127.0.0.1:0", &[DEMO]).await.unwrap();
         let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -52,6 +57,7 @@ impl Papers {
                 "OIDC_CLIENT_ID" => CLIENT_ID,
                 "OIDC_CLIENT_SECRET" => CLIENT_SECRET,
                 "SIGN_IN_EMAILS" => DEMO,
+                "SIGN_IN_ADMINS" => admins?,
                 _ => return None,
             };
             Some(value.to_owned())
@@ -535,6 +541,8 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
             .await
             .unwrap();
     let known: BTreeSet<String> = [
+        "/api/v1/admin",
+        "/api/v1/admin/action",
         "/api/v1/catalog",
         "/api/v1/arrange",
         "/api/v1/deleted",
@@ -567,6 +575,12 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
             .header("cookie", &session)
     };
     let mut timings = [Vec::new(), Vec::new()];
+    response(ask(Method::GET, "/api/v1/admin"), 404).await;
+    response(
+        ask(Method::POST, "/api/v1/admin/action").json(&json!({"action":"read","id":"2","expected":1})),
+        404,
+    )
+    .await;
     for _ in 0..16 {
         for (index, id) in [2, 999_999].into_iter().enumerate() {
             let start = Instant::now();
