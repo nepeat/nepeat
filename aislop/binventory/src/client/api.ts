@@ -358,7 +358,7 @@ export const api = {
   photoService: () => get<PhotoService>('/api/labels'),
   readLabel: (mode: LabelMode, codes: LabelCode[], photos: Blob[] = [], confirmed: ConfirmedLabel['values'] = [], retail = false) => {
     const form = new FormData();
-    form.append('request', JSON.stringify({ mode, codes: codes.slice(0, MAX_CODES), confirmed, ...(retail && { retail }) }));
+    form.append('request', JSON.stringify({ mode, codes: codes.slice(0, MAX_CODES), confirmed, ...(retail && { retail }), barcodesRead: true }));
     for (const photo of photos) form.append('photo', photo, 'photo.jpg');
     return call<LabelReading>('POST', '/api/labels', form);
   },

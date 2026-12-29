@@ -39,7 +39,8 @@ import { listProducts, listVendors } from './products.js';
 import type { ScriptRunner } from './script-runner.js';
 import { scanNumber } from './search.js';
 import type { Database } from './storage.js';
-import { readDevice, uniFiModel } from './unifi.js';
+import { readDevice } from './device-photos.js';
+import { uniFiModel } from './unifi.js';
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const LONGEST_SIDE = 2576;
@@ -61,6 +62,7 @@ const codeText = z.string().min(1).max(4000);
 const labelRequest = z.object({
   mode: z.enum(['detect', 'ideas', 'package']),
   retail: z.boolean().default(false),
+  barcodesRead: z.boolean().default(false),
   codes: z
     .array(
       z.object({
@@ -193,9 +195,11 @@ function checkClaude({ findings }: ClaudeReading, codes: LabelCode[]): SourcedFi
 const valuesOf = (findings: { field: LabelField; value: string }[], field: LabelField) =>
   findings.filter((finding) => finding.field === field).map(({ value }) => value);
 
+const isUniFi = (vendor: string) => /^(?:Ubiquiti|UniFi)\b/i.test(vendor);
+
 function deviceAnswer(answer: ClaudeReading, found: SourcedFinding[]): ClaudeReading {
   const findings = [...found, ...answer.findings];
-  if (!valuesOf(findings, 'vendor').some((value) => /^(?:Ubiquiti|UniFi)\b/i.test(value))) return answer;
+  if (!valuesOf(findings, 'vendor').some(isUniFi)) return answer;
   const models = valuesOf(findings, 'model').filter(uniFiModel);
   const serials = new Set(answer.findings.flatMap(({ field, value }) => {
     const tag = (field === 'serialNumber' || field === 'identifier') && readUbiquiti(value);
@@ -260,7 +264,7 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
     const form = await c.req.formData().catch(() => {
       throw fail(400, 'The photos could not be read');
     });
-    const { mode, codes: input, confirmed, retail } = readRequest(form);
+    const { mode, codes: input, confirmed, retail, barcodesRead } = readRequest(form);
     const tags = input.flatMap(({ text }) => readUbiquiti(text) ?? []);
     const submitted = input.map((code) => {
       const tag = readUbiquiti(code.text);
@@ -287,22 +291,15 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       listVendors(db),
     ]);
     problems.push(...(local?.problems ?? []));
-    const canReadDevice = !local && tags.length <= 1 && (!codes.length || tags.length || codes.every(({ text }) => isProductCode(text)));
-    if (canReadDevice) {
-      for (const photo of photos) {
-        if (c.req.raw.signal.aborted) break;
-        const print = await readDevice(photo, tags[0]?.serialNumber);
-        if (!print) continue;
-        for (const field of ['serialNumber', 'vendor', 'model'] as const) {
-          const value = print[field];
-          if (value && !valuesOf(found, field).includes(value)) {
-            found.push({ field, value, sources: [{ id: 'print', name: 'Printed label' }], codes: [] });
-          }
-        }
-      }
-    }
-    const completeDevice = valuesOf(found, 'vendor').includes('Ubiquiti') && !!valuesOf(found, 'model').length && !!valuesOf(found, 'serialNumber').length;
-
+    const stopPrint = new AbortController();
+    const stopClaude = new AbortController();
+    const request = c.req.raw.signal;
+    const canReadDevice = !local && photos.length > 0 && (tags.length === 1 || codes.every(({ text }) => isProductCode(text)));
+    const printed = canReadDevice
+      ? readDevice(photos, AbortSignal.any([request, stopPrint.signal]), tags[0]?.serialNumber)
+      : Promise.resolve(undefined);
+    const privateQR = input.some(({ text, format }) => format === 'QRCode' && readUbiquiti(text));
+    const canAsk = pending.length && claude && !privateQR && !values.some(containsPieceLabel) && !request.aborted;
     let usedClaude = false;
     const askClaude = async (claude: Claude) => {
       const [vendor] = valuesOf(found, 'vendor');
@@ -318,10 +315,11 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
           : { codes, found: found.filter((each) => !isCorrected(each)), confirmed };
         const question = { photos: pending.map((index) => photos[index]!), ...context, mode, catalog, ...(fields && { packageFields: fields }) };
         usedClaude = true;
-        const reading = await claude.readLabel(question, c.req.raw.signal);
+        const reading = await claude.readLabel(question, AbortSignal.any([request, stopClaude.signal]));
         done('ok');
-        return deviceAnswer(rename(reading, found, vendors), found);
+        return rename(reading, found, vendors);
       } catch (error) {
+        if (stopClaude.signal.aborted) return null;
         if (error instanceof HTTPException) usedClaude = false;
         if (!(error instanceof ClaudeError)) throw error;
         done(error.reason);
@@ -330,10 +328,29 @@ export function labelRoutes({ db, runner, claude, metrics, host }: LabelOptions)
       }
     };
     let answer: ClaudeReading | null = null;
-    const privateQR = input.some(({ text, format }) => format === 'QRCode' && readUbiquiti(text));
-    if (pending.length && claude && !privateQR && !completeDevice && !values.some(containsPieceLabel) && !c.req.raw.signal.aborted) {
+    const ask = () => limited(c.get('session').userId, () => askClaude(claude!));
+    const parallel = canAsk && canReadDevice && barcodesRead && !tags.length;
+    const remote = parallel ? ask().then((reading) => ({ reading }), (error: unknown) => ({ error })) : null;
+    const first = remote && await Promise.race([remote, printed.then(() => null)]);
+    const vendor = first && 'reading' in first && first.reading && valuesOf(first.reading.findings, 'vendor')[0];
+    if (vendor && !isUniFi(vendor)) stopPrint.abort();
+    const print = stopPrint.signal.aborted ? undefined : await printed;
+    if (print) {
+      for (const field of ['serialNumber', 'vendor', 'model'] as const) {
+        const value = print[field];
+        if (value && !valuesOf(found, field).includes(value)) {
+          found.push({ field, value, sources: [{ id: 'print', name: 'Printed label' }], codes: [] });
+        }
+      }
+    }
+    const completeDevice = !!print?.serialNumber && !!print.model;
+    if (completeDevice) {
+      stopClaude.abort();
+    } else if (canAsk && !request.aborted) {
       try {
-        answer = await limited(c.get('session').userId, () => askClaude(claude));
+        const result = remote ? await remote : { reading: await ask() };
+        if ('error' in result) throw result.error;
+        if (result.reading) answer = deviceAnswer(result.reading, found);
       } catch (error) {
         if (!local || (!local.extras.length && !local.locatedCodes.length)) throw error;
         if (error instanceof HTTPException && error.status === 403) throw error;
