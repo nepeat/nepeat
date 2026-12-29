@@ -165,7 +165,7 @@ export const tours: Record<string, Step[]> = {
       name: 'note', path: '/new?as=asset',
       async do(page) {
         await page.getByLabel('Name', { exact: true }).fill('Spare drive');
-        await page.getByRole('button', { name: 'Add note', exact: true }).click();
+        await page.getByRole('button', { name: 'Write note', exact: true }).click();
         await page.getByLabel('Note', { exact: true }).fill('Failed test. Set aside for recycling.');
         await page.getByLabel('Critical').check();
         await page.locator('.note-form').evaluate((box) => box.scrollIntoView({ block: 'center' }));

@@ -209,7 +209,7 @@ and marks the thing in lists. Check **AI** and give the model name if AI made th
 Choose **Edit note** to change or remove it. The last note change can be undone until something
 else happens to the thing. Notes are searchable and belong to that one thing, not its product type.
 
-Use **Add note** while adding an item or naming a new scan in **Stow**. The note stays visible
+Use **Write note** while adding an item or naming a new scan in **Stow**. The note stays visible
 for the next unit until you choose **Clear note**. It does not apply to existing items you move.
 For items already in a list, choose **Select items**, tick the rows and choose **Add note**.
 **Undo** takes it off all those items together, unless something else happened to one of them.
