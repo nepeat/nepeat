@@ -1,0 +1,373 @@
+//! The records with a real PostgreSQL in TEST_DATABASE_URL, and with a reader, a tagger and files that are made up here.
+
+use super::*;
+use crate::wire::{About, Read, Tagged, ToTag};
+use axum::extract::Query;
+use page_reader::{Line, Look, Source};
+use sqlx::PgPool;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicU32, Ordering},
+};
+
+/// A file is written as "name:pages", and each of its pages says the name and the version of the reader.
+#[derive(Default)]
+struct World {
+    files: BTreeMap<String, Bytes>,
+    off: bool,
+    version: u32,
+    looks: usize,
+}
+
+type Made = Arc<Mutex<World>>;
+
+#[async_trait::async_trait]
+impl Files for Mutex<World> {
+    async fn original(&self, sha256: &str) -> Result<Option<Bytes>> {
+        let world = self.lock().unwrap();
+        anyhow::ensure!(!world.off, "it is off");
+        Ok(world.files.get(sha256).cloned())
+    }
+
+    async fn put(&self, file: Bytes) -> Result<String> {
+        let mut world = self.lock().unwrap();
+        anyhow::ensure!(!world.off, "it is off");
+        let name = files::sha256(&file);
+        world.files.insert(name.clone(), file);
+        Ok(name)
+    }
+}
+
+fn pages(file: &str) -> u32 {
+    file.split(':').nth(1).unwrap().parse().unwrap()
+}
+
+fn made_up(world: &World, file: &str, numbers: std::ops::RangeInclusive<u32>) -> Read {
+    let page = |number| Page {
+        number,
+        width: 600.0,
+        height: 800.0,
+        source: Source::Text,
+        lines: vec![Line {
+            text: format!("{} by {}", file.split(':').next().unwrap(), world.version),
+            sure: 1.0,
+            quad: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.13], [0.1, 0.13]],
+            row: 1,
+            edges: vec![],
+        }],
+    };
+    Read {
+        by: about("reader", world.version),
+        total: pages(file),
+        pages: numbers.map(page).collect(),
+    }
+}
+
+fn about(name: &str, version: u32) -> About {
+    About {
+        name: name.into(),
+        version: version.to_string(),
+    }
+}
+
+fn title(value: &str) -> Guess {
+    Guess {
+        field: Field::Title,
+        state: Found::Found,
+        value: Some(value.into()),
+        sure: 0.9,
+        place: None,
+    }
+}
+
+async fn database() -> String {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL names a PostgreSQL for tests");
+    let name = format!(
+        "records_{}_{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    );
+    let pool = PgPool::connect(&url).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {name}")))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mark = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{mark}options=-csearch_path%3D{name}")
+}
+
+async fn start() -> (Shared, Made) {
+    let world: Made = Arc::new(Mutex::new(World {
+        version: 1,
+        ..World::default()
+    }));
+    let app = Router::new()
+        .route(
+            "/look",
+            post(|State(world): State<Made>, file: String| async move {
+                world.lock().unwrap().looks += 1;
+                let pages = pages(&file);
+                Json(Look {
+                    pages,
+                    pictures: (1..=pages).collect(),
+                })
+            }),
+        )
+        .route(
+            "/read",
+            post(
+                |State(world): State<Made>, Query(asked): Query<BTreeMap<String, u32>>, file: String| async move {
+                    Json(made_up(&world.lock().unwrap(), &file, asked["from"]..=asked["to"]))
+                },
+            ),
+        )
+        .route(
+            "/tag",
+            post(|Json(paper): Json<ToTag>| async move {
+                let guesses = vec![title(&format!("Title of {}", paper.pages[0].lines[0].text))];
+                Json(Tagged {
+                    by: about("tagger", 1),
+                    guesses,
+                })
+            }),
+        )
+        .with_state(world.clone());
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", socket.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    let store = Store::open(&database().await).await.unwrap();
+    let records = Records {
+        queue: Queue::open(store.pool()).await.unwrap(),
+        store,
+        files: world.clone(),
+        http: reqwest::Client::new(),
+        reader: url.clone(),
+        tagger: url,
+        key: String::new(),
+        file: tokio::sync::Mutex::default(),
+    };
+    (Arc::new(records), world)
+}
+
+/// Puts a file in the way a request does.
+async fn put_in(records: &Shared, file: &str) -> i64 {
+    let name = records.files.put(Bytes::from(file.to_owned())).await.unwrap();
+    records.store.take_in(&name).await.unwrap()
+}
+
+/// Works on everything that is waiting, and returns how many jobs that were.
+async fn work(records: &Records) -> usize {
+    let mut done = 0;
+    while let Some(job) = records
+        .queue
+        .take(&[PAPER, LONG], Duration::from_secs(60))
+        .await
+        .unwrap()
+    {
+        let paper = job.key.parse().unwrap();
+        let outcome = match job.kind.as_str() {
+            LONG => records.read_a_part(paper).await,
+            _ => records.understand(paper).await.map(|()| Outcome::Done),
+        };
+        let outcome = outcome.unwrap_or_else(|trouble| match trouble {
+            Trouble::Outage(text) => Outcome::Outage(text),
+            Trouble::Failed(text) => Outcome::Failed(text),
+        });
+        records.queue.finish(&job, outcome).await.unwrap();
+        done += 1;
+        assert!(done < 60, "the work never ends");
+    }
+    done
+}
+
+async fn texts(records: &Records, paper: i64) -> Vec<String> {
+    let reading = records.store.reading(paper, true).await.unwrap();
+    let reading = reading.expect("a finished reading");
+    let pages = records.store.pages(reading.id, u32::MAX).await.unwrap();
+    pages.iter().map(text).collect()
+}
+
+/// How many papers are unread, and how many are untagged.
+async fn unfinished(records: &Records) -> (usize, usize) {
+    let (unread, untagged) = records.store.unfinished().await.unwrap();
+    (unread.len(), untagged.len())
+}
+
+async fn told(records: &Records, paper: i64) -> Option<String> {
+    let (_, mut guesses) = records.store.guesses(paper).await.unwrap()?;
+    guesses.remove(0).value
+}
+
+#[tokio::test]
+async fn a_long_file_is_looked_through_once_and_read_to_its_end() {
+    let (records, world) = start().await;
+    let paper = put_in(&records, "minutes:30").await;
+    work(&records).await;
+    assert_eq!(texts(&records, paper).await, vec!["minutes by 1"; 30]);
+    assert_eq!(told(&records, paper).await.as_deref(), Some("Title of minutes by 1"));
+    assert_eq!(world.lock().unwrap().looks, 1);
+    assert_eq!(unfinished(&records).await, (0, 0));
+}
+
+#[tokio::test]
+async fn two_long_files_keep_their_own_pages() {
+    let (records, _) = start().await;
+    let (first, second) = (put_in(&records, "first:20").await, put_in(&records, "second:11").await);
+    // The parts of both take turns.
+    work(&records).await;
+    assert_eq!(texts(&records, first).await, vec!["first by 1"; 20]);
+    assert_eq!(texts(&records, second).await, vec!["second by 1"; 11]);
+}
+
+#[tokio::test]
+async fn a_new_version_of_the_reader_starts_from_the_first_page() {
+    let (records, world) = start().await;
+    let paper = put_in(&records, "minutes:20").await;
+    records.read_a_part(paper).await.unwrap();
+    world.lock().unwrap().version = 2;
+    work(&records).await;
+    assert_eq!(texts(&records, paper).await, vec!["minutes by 2"; 20]);
+    let reading = records.store.reading(paper, true).await.unwrap().unwrap();
+    assert_eq!(reading.version, "2");
+}
+
+#[tokio::test]
+async fn pages_that_do_not_go_on_end_the_reading() {
+    let (records, world) = start().await;
+    let paper = put_in(&records, "a:9").await;
+    let store = &records.store;
+    let now = store.now().await.unwrap();
+    let add = async |reading, file: &str, numbers| {
+        let read = made_up(&world.lock().unwrap(), file, numbers);
+        store.add_pages(paper, reading, &read, now).await.unwrap()
+    };
+    let reading = add(None, "a:9", 1..=4).await;
+    assert_eq!(add(reading, "a:9", 6..=9).await, None, "page 5 is missing");
+    let reading = add(None, "a:9", 1..=4).await;
+    assert_eq!(add(reading, "a:7", 5..=7).await, None, "a file of another length");
+    assert!(store.reading(paper, false).await.unwrap().is_none());
+    let reading = add(None, "a:9", 1..=4).await;
+    // A worker that was slow brings the same pages once more.
+    assert_eq!(add(reading, "a:9", 1..=4).await, reading);
+    assert_eq!(add(reading, "a:9", 5..=9).await, reading);
+    assert_eq!(store.reading(paper, true).await.unwrap().map(|r| r.id), reading);
+}
+
+#[tokio::test]
+async fn guesses_for_an_older_reading_do_not_hide_newer_ones() {
+    let (records, world) = start().await;
+    let paper = put_in(&records, "a:1").await;
+    let store = &records.store;
+    let now = store.now().await.unwrap();
+    let read = made_up(&world.lock().unwrap(), "a:1", 1..=1);
+    let old = store.add_pages(paper, None, &read, now).await.unwrap().unwrap();
+    let new = store.add_pages(paper, None, &read, now).await.unwrap().unwrap();
+    for (reading, name) in [(new, "new"), (old, "old")] {
+        let tagged = Tagged {
+            by: about("tagger", 1),
+            guesses: vec![title(name)],
+        };
+        store.add_guesses(reading, &tagged, now).await.unwrap();
+    }
+    assert_eq!(told(&records, paper).await.as_deref(), Some("new"));
+}
+
+#[tokio::test]
+async fn what_is_to_be_done_again_has_its_job_and_is_a_problem_until_it_is_done() {
+    let (records, world) = start().await;
+    let paper = put_in(&records, "bill:1").await;
+    assert_eq!(unfinished(&records).await, (1, 1));
+    work(&records).await;
+    assert_eq!((unfinished(&records).await, work(&records).await), ((0, 0), 0));
+    let before = records.store.now().await.unwrap();
+    records.store.outdate(false).await.unwrap();
+    assert_eq!(unfinished(&records).await, (0, 1));
+    records.store.outdate(true).await.unwrap();
+    assert_eq!(unfinished(&records).await, (1, 1));
+    // A reading that began before is late and does not count.
+    let late = made_up(&world.lock().unwrap(), "bill:1", 1..=1);
+    records.store.add_pages(paper, None, &late, before).await.unwrap();
+    assert_eq!(unfinished(&records).await, (1, 1));
+    assert!(work(&records).await > 0);
+    assert_eq!(unfinished(&records).await, (0, 0));
+}
+
+#[tokio::test]
+async fn a_correction_outlives_new_guesses_and_the_same_file_coming_again() {
+    let (records, _) = start().await;
+    let paper = put_in(&records, "bill:1").await;
+    work(&records).await;
+    records
+        .store
+        .correct(paper, HOME, "title", Some("Vet"), None)
+        .await
+        .unwrap();
+    records
+        .store
+        .correct(paper, "another", "title", Some("Not ours"), None)
+        .await
+        .unwrap();
+    assert_eq!(put_in(&records, "bill:1").await, paper);
+    records.store.outdate(true).await.unwrap();
+    work(&records).await;
+    let said = records.store.corrections(paper, HOME).await.unwrap();
+    assert_eq!(said[&Field::Title].value.as_deref(), Some("Vet"));
+}
+
+#[tokio::test]
+async fn the_same_file_can_come_twice_at_once() {
+    let (records, _) = start().await;
+    let pool = records.store.pool();
+    let mut first = pool.begin().await.unwrap();
+    let id: i64 = sqlx::query_scalar("INSERT INTO papers (sha256) VALUES ('same') RETURNING id")
+        .fetch_one(&mut *first)
+        .await
+        .unwrap();
+    let second = tokio::spawn(async move { records.store.take_in("same").await });
+    // The second one waits for the first.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!second.is_finished());
+    first.commit().await.unwrap();
+    assert_eq!(second.await.unwrap().unwrap(), id);
+}
+
+#[tokio::test]
+async fn a_store_that_is_off_is_waited_for_and_a_lost_or_damaged_file_is_told() {
+    let (records, world) = start().await;
+    let paper = put_in(&records, "bill:1").await;
+    world.lock().unwrap().off = true;
+    assert!(matches!(records.understand(paper).await, Err(Trouble::Outage(_))));
+    {
+        let mut world = world.lock().unwrap();
+        world.off = false;
+        *world.files.values_mut().next().unwrap() = Bytes::from("bill:2");
+    }
+    assert!(matches!(records.understand(paper).await, Err(Trouble::Failed(why)) if why.contains("damaged")));
+    world.lock().unwrap().files.clear();
+    assert!(
+        matches!(records.understand(paper).await, Err(Trouble::Failed(why)) if why.contains("not in the file store"))
+    );
+}
+
+#[test]
+fn a_correction_needs_the_form_of_its_field() {
+    for (field, value) in [
+        (Field::Date, "2026-12-17"),
+        (Field::Amount, "USD286.40"),
+        (Field::Amount, "JPY8642"),
+        (Field::Kind, "Manual"),
+        (Field::Sender, "みなと市役所"),
+    ] {
+        assert_eq!(check(field, value), Ok(()), "{value}");
+    }
+    for (field, value) in [
+        (Field::Date, "12/17/2026"),
+        (Field::Amount, "$286.40"),
+        (Field::Amount, "USD286.4"),
+        (Field::Amount, "USD"),
+        (Field::Kind, "Bil"),
+    ] {
+        assert!(check(field, value).is_err(), "{value}");
+    }
+}

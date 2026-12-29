@@ -63,8 +63,8 @@ jobs:
       - run: sh dev/fetch.sh models
       - run: cargo test --workspace --locked
 
-  paperless:
-    name: Test with Paperless
+  parts:
+    name: Test with each part off
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -75,6 +75,6 @@ jobs:
           path: |
             ~/.cargo/registry
             aislop/papers/target
-          key: papers-paperless-${{ env.RUST_VERSION }}-${{ hashFiles('aislop/papers/Cargo.lock') }}
-      # Paperless in the pinned version with our plugin, a paper of each kind, and every part switched off once.
-      - run: cargo test --package papers --test paperless --locked -- --ignored --nocapture
+          key: papers-parts-${{ env.RUST_VERSION }}-${{ hashFiles('aislop/papers/Cargo.lock') }}
+      # The whole compose project, a paper of each kind, and every part switched off once.
+      - run: cargo test --package papers --test parts --locked -- --ignored --nocapture

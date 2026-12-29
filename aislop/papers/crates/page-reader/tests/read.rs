@@ -94,8 +94,14 @@ fn a_scan_is_read_page_by_page_and_a_broken_file_is_refused() {
     assert_eq!(reader().look(&scan).unwrap().pictures.len(), 14);
     let pages = reader().read(&scan, 13..=13).unwrap();
     line(&pages[0], "Mark 1443 was read aloud");
-    let small = image::load_from_memory(&reader().thumbnail(&scan, 500).unwrap()).unwrap();
-    assert_eq!(small.width(), 500);
     assert!(reader().look(b"%PDF-1.7 and nothing else").is_err());
     assert!(reader().read(b"no picture at all", 1..=1).is_err());
+}
+
+#[test]
+fn a_file_is_known_by_its_first_bytes() {
+    for (name, kind) in [("manual.pdf", "application/pdf"), ("vet-bill.jpg", "image/jpeg")] {
+        assert_eq!(page_reader::media_type(&paper(name)), Some(kind));
+    }
+    assert_eq!(page_reader::media_type(b"Dear Robin,"), None);
 }

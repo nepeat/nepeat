@@ -1,4 +1,4 @@
-mod paperless;
+mod files;
 mod reader;
 mod records;
 mod tagger;
@@ -13,14 +13,14 @@ const HELP: &str = "papers SERVICE or COMMAND
 Services, each listening on PAPERS_LISTEN:
   reader                   file in, text and places out
   tagger                   text in, guesses out
-  records                  keeps everything and talks to Paperless
+  records                  takes papers in, has them read and tagged, and keeps everything
 
 Commands on the records, with DATABASE_URL:
   again reading|tagging    read or tag all papers again, after an improvement
   measure                  how often each version guessed what a person said
 
 Command on one file:
-  read FILE [OUT.pdf]      show the text and the guesses, and write the searchable PDF";
+  read FILE                show the text and the guesses";
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -31,8 +31,7 @@ async fn main() -> Result<()> {
         ["records"] => records::run().await,
         ["again", what @ ("reading" | "tagging")] => records::again(what).await,
         ["measure"] => records::measure().await,
-        ["read", file] => read(file, None),
-        ["read", file, out] => read(file, Some(out)),
+        ["read", file] => read(file),
         _ => bail!("{HELP}"),
     }
 }
@@ -60,7 +59,7 @@ async fn serve(app: Router) -> Result<()> {
     Ok(())
 }
 
-fn read(file: &str, out: Option<&str>) -> Result<()> {
+fn read(file: &str) -> Result<()> {
     let file = std::fs::read(Path::new(file)).with_context(|| format!("reading {file}"))?;
     let reader = reader::open()?;
     let look = reader.look(&file)?;
@@ -77,8 +76,5 @@ fn read(file: &str, out: Option<&str>) -> Result<()> {
             "look": look, "text": text, "guesses": tagger::answer(&paper).guesses,
         }))?
     );
-    if let Some(out) = out {
-        std::fs::write(out, records::searchable(&file, &pages)?).with_context(|| format!("writing {out}"))?;
-    }
     Ok(())
 }

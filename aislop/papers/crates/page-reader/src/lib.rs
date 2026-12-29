@@ -6,9 +6,10 @@ mod picture;
 mod text;
 
 use anyhow::{Context, Result, bail};
+use image::ImageFormat;
 use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::{io::Cursor, ops::RangeInclusive, path::Path};
+use std::{ops::RangeInclusive, path::Path};
 
 /// Four corners in reading direction (top left, top right, bottom right, bottom left), as parts of the page's width and height.
 pub type Quad = [[f32; 2]; 4];
@@ -53,8 +54,16 @@ pub struct Look {
     pub pictures: Vec<u32>,
 }
 
-/// The files this reader takes.
-pub const MEDIA_TYPES: [&str; 4] = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+/// What kind of file it is, by its first bytes. Nothing for one that this reader does not take.
+pub fn media_type(file: &[u8]) -> Option<&'static str> {
+    if is_pdf(file) {
+        return Some("application/pdf");
+    }
+    match image::guess_format(file).ok()? {
+        format @ (ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP) => Some(format.to_mime_type()),
+        _ => None,
+    }
+}
 
 pub struct Reader {
     pdfium: Pdfium,
@@ -110,22 +119,6 @@ impl Reader {
                 )
             })
             .collect()
-    }
-
-    /// The first page as a small JPEG.
-    pub fn thumbnail(&self, file: &[u8], width: u32) -> Result<Vec<u8>> {
-        let picture = if is_pdf(file) {
-            let pdf = self.pdf(file)?;
-            let page = page(&pdf, 1)?;
-            render(&page, width as f32 / page.width().value, width * 3)?
-        } else {
-            let picture = picture::decode(file)?;
-            let height = (u64::from(picture.height()) * u64::from(width)).div_ceil(u64::from(picture.width().max(1)));
-            image::imageops::thumbnail(&picture, width, height.clamp(1, u64::from(width) * 3) as u32)
-        };
-        let mut out = Cursor::new(Vec::new());
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&picture)?;
-        Ok(out.into_inner())
     }
 
     fn pdf<'a>(&'a self, file: &'a [u8]) -> Result<PdfDocument<'a>> {

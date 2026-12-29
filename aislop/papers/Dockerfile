@@ -17,6 +17,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates curl && rm -r /var/lib/apt/lists/*
+# A volume for the originals takes over who owns this folder.
+RUN install --directory --owner 65534 --group 65534 /files /files/originals
 COPY --from=parts /parts /opt/papers
 COPY --from=build /papers /usr/local/bin/papers
 ENV MODELS_PATH=/opt/papers PDFIUM_PATH=/opt/papers/libpdfium.so ORT_DYLIB_PATH=/opt/papers/libonnxruntime.so \

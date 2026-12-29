@@ -2,7 +2,7 @@
 
 use crate::{
     serve, setting,
-    wire::{About, Read},
+    wire::{About, LARGEST_FILE, Read},
 };
 use anyhow::Result;
 use axum::{
@@ -12,7 +12,6 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use base64::{Engine, prelude::BASE64_STANDARD};
 use page_reader::{Look, Reader};
 use serde::Deserialize;
 use std::{
@@ -21,7 +20,6 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-const THUMBNAIL_WIDTH: u32 = 500;
 /// Raise it with every change that may give another text for the same file.
 const VERSION: &str = "1";
 
@@ -56,7 +54,7 @@ pub async fn run() -> Result<()> {
         .route("/healthz", get(|| async { Json(about()) }))
         .route("/look", post(look))
         .route("/read", post(read))
-        .layer(DefaultBodyLimit::max(crate::records::LARGEST_FILE))
+        .layer(DefaultBodyLimit::max(LARGEST_FILE))
         .with_state(reader);
     serve(app).await
 }
@@ -70,15 +68,10 @@ async fn look(State(reader): State<Shared>, file: Bytes) -> Result<Json<Look>, R
 async fn read(State(reader): State<Shared>, Query(pages): Query<Pages>, file: Bytes) -> Result<Json<Read>, Refused> {
     let answer = blocking(reader, move |reader| {
         let total = reader.look(&file)?.pages;
-        let thumbnail = match pages.from {
-            ..=1 => Some(BASE64_STANDARD.encode(reader.thumbnail(&file, THUMBNAIL_WIDTH)?)),
-            _ => None,
-        };
         Ok(Read {
             by: about(),
             total,
             pages: reader.read(&file, pages.from.max(1)..=pages.to)?,
-            thumbnail,
         })
     });
     answer.await.map(Json)
