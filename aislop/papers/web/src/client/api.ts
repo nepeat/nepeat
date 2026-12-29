@@ -1,4 +1,4 @@
-import type { Arrange, Arranged, Catalog, Change, Changed, Deleted, Failure, Paper, Query, Results, Seen, Upload } from '../shared/types.js';
+import type { Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Paper, Query, Results, Seen, Upload } from '../shared/types.js';
 
 const base = '/api/v1';
 const paper = (id: string) => `/papers/${encodeURIComponent(id)}`;
@@ -56,9 +56,11 @@ export class Gone extends Refused {}
 
 const ANSWER_WITHIN = 20_000;
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+const request = <T>(path: string, init?: RequestInit) => ask<T>(base + path, init);
+
+async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   const signal = init?.body instanceof FormData ? undefined : AbortSignal.timeout(ANSWER_WITHIN);
-  const response = await transport.request(base + path, { signal, ...init }).catch(() => { throw new Error('No connection'); });
+  const response = await transport.request(path, { signal, ...init }).catch(() => { throw new Error('No connection'); });
   if (response.status === 401) {
     leave();
     return new Promise<never>(() => {});
@@ -98,6 +100,8 @@ export const api = {
     return request<Upload>('/uploads', { method: 'POST', body });
   },
   progress: (job: string) => request<Upload>(`/uploads/${encodeURIComponent(job)}`),
+  connections: () => ask<Connection[]>('/auth/connections'),
+  disconnect: (id: string) => ask<void>(`/auth/connections/${encodeURIComponent(id)}/end`, { method: 'POST' }),
   async signOut() {
     const answer = await transport.request('/auth/sign-out', { method: 'POST' }).catch(() => undefined);
     if (answer?.status !== 204) throw new Error('Could not sign out');

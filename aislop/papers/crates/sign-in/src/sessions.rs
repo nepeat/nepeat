@@ -1,4 +1,4 @@
-use crate::{Settings, provider::Identity, settings::normal};
+use crate::{Settings, programs, provider::Identity, settings::normal};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD as BASE64};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -32,8 +32,16 @@ pub(crate) struct Admitted {
     pub login: i64,
 }
 
-pub(crate) fn hash(token: &str) -> Vec<u8> {
+/// What is kept of a secret. It is long and random, so nobody can find it by trying.
+pub fn hash(token: &str) -> Vec<u8> {
     Sha256::digest(token).to_vec()
+}
+
+/// A new one, in the 43 letters that a token has.
+pub fn secret() -> String {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes).expect("random bytes from the system");
+    BASE64.encode(bytes)
 }
 
 /// What a token looks like, so that nothing else reaches the database.
@@ -46,6 +54,15 @@ pub(crate) fn is_token(value: &str) -> bool {
 
 pub(crate) async fn prepare(pool: &PgPool, settings: &Settings) -> sqlx::Result<()> {
     sqlx::raw_sql(SCHEMA).execute(pool).await?;
+    sqlx::raw_sql(programs::SCHEMA).execute(pool).await?;
+    sqlx::query(
+        "UPDATE sign_in_connections c SET ended_at = now() FROM sign_in_logins l
+         WHERE l.id = c.login_id AND c.ended_at IS NULL AND NOT (l.issuer = $1 AND l.address = ANY($2))",
+    )
+    .bind(&settings.issuer)
+    .bind(&settings.people)
+    .execute(pool)
+    .await?;
     sqlx::query(
         "DELETE FROM sign_in_sessions s USING sign_in_logins l
          WHERE l.id = s.login_id AND NOT (l.issuer = $1 AND l.address = ANY($2))",
@@ -124,9 +141,7 @@ pub(crate) async fn admit(
             }
         }
     };
-    let mut token = [0; 32];
-    getrandom::fill(&mut token).map_err(|error| sqlx::Error::Io(error.into()))?;
-    let token = BASE64.encode(token);
+    let token = secret();
     sqlx::query("DELETE FROM sign_in_sessions WHERE expires_at <= now() OR token_hash = $1")
         .bind(before.map(hash))
         .execute(&mut *tx)
@@ -151,9 +166,14 @@ pub(crate) async fn end(pool: &PgPool, token: &str) -> sqlx::Result<Option<i64>>
         .await
 }
 
-/// Signs everybody out everywhere, for example after a phone was lost. Returns how many sessions there were.
+/// Signs everybody out everywhere, for example after a phone was lost, and ends what was connected from there. Returns how
+/// many sessions there were.
 pub async fn end_all(pool: &PgPool) -> sqlx::Result<u64> {
     sqlx::raw_sql(SCHEMA).execute(pool).await?;
+    sqlx::raw_sql(programs::SCHEMA).execute(pool).await?;
+    sqlx::raw_sql("UPDATE sign_in_connections SET ended_at = now() WHERE ended_at IS NULL; DELETE FROM sign_in_tokens")
+        .execute(pool)
+        .await?;
     Ok(sqlx::query("DELETE FROM sign_in_sessions")
         .execute(pool)
         .await?

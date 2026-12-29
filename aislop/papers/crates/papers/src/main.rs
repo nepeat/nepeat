@@ -20,7 +20,7 @@ Services, each listening on PAPERS_LISTEN:
 Commands on the records, with DATABASE_URL:
   again reading|tagging    read or tag all papers again, after an improvement
   measure                  how often each version guessed what a person said
-  sign-out                 signs everybody out everywhere, for example after a phone was lost
+  sign-out                 signs everybody out everywhere and ends all connections, for example after a phone was lost
 
 Command on one file:
   read FILE                show the text and the guesses";

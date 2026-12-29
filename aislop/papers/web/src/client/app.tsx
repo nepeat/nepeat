@@ -9,6 +9,7 @@ import './styles.css';
 import type { Arrange, Arranged, Card, Catalog, Change, Hit, Link, Paper, Upload } from '../shared/types.js';
 import { api, Gone, Refused } from './api.js';
 import { ArrangeDialog, type Action } from './arrange.js';
+import { Connections } from './connections.js';
 import { Unsure, type Decisions } from './decisions.js';
 import { messageOf, useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
@@ -124,6 +125,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const [needed, setNeeded] = useState(0);
   const [last, setLast] = useState<{ undo: string; message: string; view: View; before?: Selection | null }>();
   const [action, arrange] = useState<Action>();
+  const [connecting, setConnecting] = useState(false);
   const [batch, setBatch] = useState<{ ids: string[]; scan: boolean }>();
   const [error, setError] = useState<string>();
   const head = useRef<HTMLElement>(null);
@@ -461,11 +463,12 @@ function Desk({ catalog, version, refresh, failed }: {
     setError(undefined);
     void api.signOut().catch(err => setError(messageOf(err)));
   }}>Sign out</button>;
+  const account = <div class="account"><button class="plain" onClick={() => setConnecting(true)}>Connections</button>{signOut}</div>;
   const title = <span class="wordmark">papers</span>;
   const back = () => select(undefined);
   const doc = detail?.data;
   return <div class={`desk${selected ? ' split' : ''}`}>
-    {wide && <aside class="side">{title}{menu}{strip}{signOut}</aside>}
+    {wide && <aside class="side">{title}{menu}{strip}{account}</aside>}
     <header ref={head} class="head" inert={covered}>
       {!wide && title}
       <div class="search" role="search"><Icon name="find" />
@@ -484,7 +487,7 @@ function Desk({ catalog, version, refresh, failed }: {
           lists.found : view === 'library' && <>
             {lists.library}
             <button class="plain trash-link" onClick={() => arrange('deleted')}><Icon name="restore" />Deleted</button>
-            {!wide && signOut}
+            {!wide && account}
           </>}
       <div hidden={searching || view === 'library'}>{lists.dates}</div>
     </main>
@@ -510,6 +513,7 @@ function Desk({ catalog, version, refresh, failed }: {
       <ul class="rows">{catalog.papers.filter(p => p.thing?.tag === link.tag || p.original?.tag === link.tag).map(p =>
         <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" />{p.title}</button></li>)}</ul>
     </Dialog>}
+    {connecting && <Connections close={() => setConnecting(false)} />}
     {scan && <Scan initialStarts={scanStarts} files={scan} wide={wide} error={scanError} upload={take} set={files => {
       setScan(files);
       setScanError(undefined);

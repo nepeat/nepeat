@@ -67,6 +67,8 @@ export interface Paper extends Card {
   lines?: Line[];
   chapters?: { name: string; page: number }[];
   sources?: { id: string; name: string }[];
+  /** The connection that it came in through first. */
+  through?: string;
 }
 export interface Revision { id: string; revision: string }
 export interface SourcePage { id: string; page: number }
@@ -106,4 +108,6 @@ export interface Upload {
   papers: Card[];
   error?: string;
 }
+/** From `/auth/connections`. The times are ISO 8601. */
+export interface Connection { id: string; name: string; made: string; used: string }
 export interface Failure { error: string }

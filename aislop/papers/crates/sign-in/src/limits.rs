@@ -14,6 +14,7 @@ const MOST_VISITORS: usize = 16_384;
 pub(crate) enum Visitor {
     V4([u8; 4]),
     V6([u16; 4]),
+    Program(i64),
     Unknown,
 }
 

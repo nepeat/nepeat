@@ -74,6 +74,11 @@ export const tours: Record<string, Step[]> = {
     }),
     step('manual', manual),
   ],
+  connections: [step('list', async page => {
+    if (page.viewportSize()!.width < 1104) await button(page, 'Library').click();
+    await button(page, 'Connections').click();
+    await button(page, 'End catbot').waitFor();
+  })],
   library: [step('shelves', async page => {
     await button(page, 'Library').click();
     await page.locator('.drawn').first().waitFor();
@@ -136,6 +141,7 @@ export const tours: Record<string, Step[]> = {
 export const areas = {
   browse: { tours: ['timeline', 'library', 'search'], files: /\/(timeline|search|strip|library)\b/ },
   capture: { tours: ['add'], files: /\/(scan|uploads)\b/ },
+  connect: { tours: ['connections'], files: /\/connections\b/ },
   organize: { tours: ['arrange'], files: /\/arrange\b/ },
   review: { tours: ['unsure', 'receipt'], files: /\/(decisions|bill|amount)\b/ },
   papers: { tours: ['reader', 'receipt'], files: /\/(paper|pages|artwork)\b/ },

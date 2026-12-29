@@ -8,7 +8,8 @@ use url::Url;
 
 /// How long somebody may take at the provider.
 pub(crate) const SECONDS: i64 = 10 * 60;
-const LONGEST_PATH: usize = 1024;
+/// Enough for a program that asks for a yes with a long state of its own. The cookie of an attempt still fits into 4096 bytes.
+const LONGEST_PATH: usize = 2048;
 
 /// A sign-in that is under way. The browser keeps it, sealed, so that nobody can fill a table here without signing in.
 #[derive(Deserialize, Serialize)]

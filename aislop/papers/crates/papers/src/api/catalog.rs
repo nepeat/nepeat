@@ -141,6 +141,13 @@ pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<
     Ok(cards)
 }
 
+/// All papers of the home, as short as in the catalog.
+pub(super) async fn every(home: &Home) -> Result<Vec<Value>> {
+    let mut db = home.pool.acquire().await?;
+    let rows = rows(&mut db, &home.name, None).await?;
+    Ok(rows.iter().map(|row| row.card(false)).collect())
+}
+
 pub(super) async fn paper(State(home): State<Home>, Path(id): Path<i64>) -> Result<Json<Value>> {
     let mut paper = cards(&home, &[id], true).await?.pop().ok_or(GONE)?;
     let sources: Vec<Value> = sqlx::query_scalar(
@@ -154,6 +161,17 @@ pub(super) async fn paper(State(home): State<Home>, Path(id): Path<i64>) -> Resu
     .await?;
     if !sources.is_empty() {
         paper["sources"] = json!(sources);
+    }
+    let through: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT u.through FROM uploads u JOIN upload_parts p USING(job) WHERE u.home=$1 AND p.filing_id=$2
+         ORDER BY u.created,u.job LIMIT 1",
+    )
+    .bind(&home.name)
+    .bind(id)
+    .fetch_optional(&home.pool)
+    .await?;
+    if let Some(Some(through)) = through {
+        paper["through"] = json!(through);
     }
     Ok(Json(paper))
 }

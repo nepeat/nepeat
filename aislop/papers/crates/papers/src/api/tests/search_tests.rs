@@ -20,9 +20,9 @@ pub(super) async fn homes(pool: &PgPool, tagger: &str) -> (String, String) {
         tagger: None,
         files: Arc::new(Local::default()),
     };
-    let plain = listen(routes(home.clone())).await;
+    let plain = listen(routes(home.clone(), Arc::new(Semaphore::new(1)))).await;
     let tagger = Some(search::Tagger::new(tagger).unwrap());
-    let url = listen(routes(Home { tagger, ..home })).await;
+    let url = listen(routes(Home { tagger, ..home }, Arc::new(Semaphore::new(1)))).await;
     (plain, url)
 }
 

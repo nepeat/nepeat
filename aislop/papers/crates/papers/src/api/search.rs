@@ -71,7 +71,7 @@ impl Tagger {
 
 #[derive(Deserialize)]
 pub(super) struct Search {
-    q: String,
+    pub(super) q: String,
 }
 
 /// The words are in the body, because proxies write addresses into their logs.

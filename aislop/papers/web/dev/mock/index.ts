@@ -1,4 +1,4 @@
-import type { Arrange, Arranged, Catalog, Change, Changed, Deleted, Failure, Query, Seen, Upload } from '../../src/shared/types.js';
+import type { Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Query, Seen, Upload } from '../../src/shared/types.js';
 import { arrange, validStarts, type Plan } from './arrange.js';
 import { samples, today } from './fixtures.js';
 import { draw } from './pages.js';
@@ -29,6 +29,10 @@ export function createMock() {
   const entries = new Map<string, Entry>();
   const jobs = new Map<string, Awaited<ReturnType<typeof prepare>>>();
   const undos = new Map<string, Plan>();
+  const connections: Connection[] = [
+    { id: '2', name: 'catbot', made: `${today}T09:00:00Z`, used: `${today}T18:00:00Z` },
+    { id: '1', name: 'Assistant on the laptop', made: '2026-11-03T09:00:00Z', used: '2026-11-20T18:00:00Z' },
+  ];
   let seen = 0, arrivals = 1, serial = 0;
   for (const doc of samples) {
     entries.set(doc.id, { ...filed(samplePaper(doc), doc), arrived: arrivals, rank: ++serial });
@@ -154,6 +158,14 @@ export function createMock() {
   async function request(path: string, init: RequestInit = {}): Promise<Response> {
     const { pathname, searchParams } = new URL(path, 'https://papers.invalid');
     if (pathname === '/auth/sign-out') return empty();
+    if (pathname === '/auth/connections') return json(connections);
+    const ended = /^\/auth\/connections\/(\d+)\/end$/.exec(pathname)?.[1];
+    if (ended) {
+      const at = connections.findIndex(one => one.id === ended);
+      if (at < 0) return error(404, 'This connection has ended');
+      connections.splice(at, 1);
+      return empty();
+    }
     if (!pathname.startsWith('/api/v1/')) return missing();
     const [route, id, operation, number, extra] = pathname.slice('/api/v1/'.length).split('/');
     const method = (init.method ?? 'GET').toUpperCase();
