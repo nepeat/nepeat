@@ -548,6 +548,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .check:not(.check-done) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr); }
   .check-side { display: flex; flex-direction: column; gap: 0.6rem; overflow-y: auto; }
   .check-page { height: 100%; }
+  .check-head { flex: none; }
   .asking { flex: none; container-type: inline-size; }
   @container (width < 19rem) {
     .asking .writing:has(.currency) { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) 2.75rem; }

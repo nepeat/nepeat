@@ -175,3 +175,17 @@ test('Yes does not take a value that has just come', async () => {
   await button('Yes').click();
   await expect.poll(() => answered(home).length).toBe(1);
 });
+
+test('on a phone held sideways, a failure in Unsure covers nothing and can be tried again', async () => {
+  const home = await open({ width: 594, height: 368, between: async (_, path, next) => {
+    if (path !== '/papers/vet') return;
+    const reread: Reread = { state: 'failed', day, used: false, error: 'The monthly Claude budget has too little left for this paper.' };
+    return Response.json({ ...await (await next()).json(), reread });
+  } });
+  await home.visit('Unsure');
+  const again = (await home.button(retry).boundingBox())!;
+  const asked = (await question(home.page).boundingBox())!;
+  expect(again.y + again.height).toBeLessThanOrEqual(asked.y);
+  await home.button(retry).click();
+  await expect.poll(() => home.log.filter(line => line.endsWith('/reread')).length).toBe(1);
+});
