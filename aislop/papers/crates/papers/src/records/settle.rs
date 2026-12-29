@@ -25,7 +25,7 @@ impl Records {
         let about = self.paperless.metadata(id).await?;
         let ours = MEDIA_TYPES.contains(&about.original_mime_type.as_str());
         let paper = self.store.paper(&about.original_checksum).await?;
-        let filed = self.store.filed(id, paper).await?;
+        let mut filed = self.store.filed(id, paper).await?;
 
         let mut reading = self.store.reading(paper, false).await?;
         if reading.is_none() {
@@ -64,6 +64,7 @@ impl Records {
                 let date = document.values.get(&Field::Date).cloned();
                 document.first.extend(date.map(|date| (Field::Date, date)));
             }
+            filed = self.store.filed(id, paper).await?;
             settled = self
                 .settle_values(id, paper, &document, &filed)
                 .await?
@@ -171,19 +172,18 @@ impl Records {
             .filter(|(field, value)| !taken(field, value))
             .map(|(f, v)| (*f, v.clone()))
             .collect();
-        let after = if change.is_empty() {
-            None
-        } else {
-            match self.paperless.write(id, document, &change).await? {
-                None => return Ok(None),
-                after => after,
+        if change.is_empty() {
+            if document.values != *written || wanted != *asked {
+                self.store.wrote(id, &wanted, &document.values).await?;
             }
-        };
-        let after = after.as_ref().unwrap_or(document);
-        if after.values != *written || wanted != *asked {
-            self.store.wrote(id, &wanted, &after.values).await?;
+            return Ok(Some(document.modified.clone()));
         }
-        Ok(Some(after.modified.clone()))
+        let Some(after) = self.paperless.write(id, document, &change).await? else {
+            return Ok(None);
+        };
+        let left = as_we_left_it(&document.values, &change, &after.values);
+        self.store.wrote(id, &wanted, &left).await?;
+        Ok((left == after.values).then_some(after.modified))
     }
 
     /// Reads the next pages of a long file and then lets others go first.
@@ -256,6 +256,28 @@ impl Records {
     }
 }
 
+/// The values after our change. What Paperless shows beyond that was changed by a person in the same moment.
+fn as_we_left_it(
+    before: &BTreeMap<Field, String>,
+    change: &BTreeMap<Field, Option<String>>,
+    after: &BTreeMap<Field, String>,
+) -> BTreeMap<Field, String> {
+    let plain = |value: &str| value.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    // Paperless takes a sender that it knows in other letters, and cuts what is too long.
+    let same = |ours: &str, there: &str| {
+        let (ours, there) = (plain(ours), plain(there));
+        ours == there || there.chars().count() > 100 && ours.starts_with(&there)
+    };
+    let left = Field::ALL.into_iter().filter_map(|field| {
+        let ours = change
+            .get(&field)
+            .map_or_else(|| before.get(&field), |value| value.as_ref())?;
+        let there = after.get(&field).filter(|there| same(ours, there));
+        Some((field, there.unwrap_or(ours).clone()))
+    });
+    left.collect()
+}
+
 async fn understood<T: serde::de::DeserializeOwned>(who: &str, answer: reqwest::Response) -> Result<T, Trouble> {
     answer
         .json()
@@ -272,6 +294,39 @@ fn last_page(look: &Look, from: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_that_is_not_ours_is_not_taken_for_ours() {
+        let values = |all: &[(Field, &str)]| {
+            all.iter()
+                .map(|(f, v)| (*f, (*v).to_owned()))
+                .collect::<BTreeMap<_, _>>()
+        };
+        let before = values(&[
+            (Field::Title, "scan-1"),
+            (Field::Date, "2026-12-28"),
+            (Field::Kind, "Bill"),
+        ]);
+        let change = BTreeMap::from([
+            (Field::Title, Some("Dental cleaning".into())),
+            (Field::Sender, Some("MOSSFOOT  Veterinary".into())),
+            (Field::Kind, None),
+        ]);
+        let ours = values(&[
+            (Field::Title, "Dental cleaning"),
+            (Field::Date, "2026-12-28"),
+            (Field::Sender, "Mossfoot Veterinary"),
+        ]);
+        assert_eq!(as_we_left_it(&before, &change, &ours), ours);
+        // A person changed a value that we wrote, one that we left alone, and one that we took away.
+        let theirs = values(&[
+            (Field::Title, "Biscuit's teeth"),
+            (Field::Date, "2026-12-17"),
+            (Field::Sender, "Mossfoot Veterinary"),
+            (Field::Kind, "Receipt"),
+        ]);
+        assert_eq!(as_we_left_it(&before, &change, &theirs), ours);
+    }
 
     #[test]
     fn a_part_ends_before_it_has_too_many_pictures() {

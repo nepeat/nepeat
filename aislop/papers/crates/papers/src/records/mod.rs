@@ -385,9 +385,12 @@ async fn correct(
     Json(correction): Json<Correction>,
 ) -> Result<StatusCode, Refusal> {
     let value = correction.value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
-    if let Some(value) = &value {
-        check(field, value).map_err(|why| Refusal(StatusCode::BAD_REQUEST, why.into()))?;
+    match &value {
+        Some(value) => check(field, value),
+        None if field == Field::Title => Err("every paper has a title"),
+        None => Ok(()),
     }
+    .map_err(|why| Refusal(StatusCode::BAD_REQUEST, why.into()))?;
     let value = value.map(|v| match v.split_at_checked(3) {
         Some((currency, number)) if field == Field::Amount => amount(currency, number),
         _ => v,

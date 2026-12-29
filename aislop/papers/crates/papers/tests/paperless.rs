@@ -108,6 +108,19 @@ impl Stack {
         wait(&format!("{name} in Paperless"), || newest().filter(|id| *id > before))
     }
 
+    /// What a person does in Paperless' own pages.
+    fn rename(&self, id: i64, title: &str) {
+        let url = format!("{}/documents/{id}/", self.paperless);
+        let changed = self
+            .http
+            .patch(url)
+            .basic_auth("papers", Some(SECRET))
+            .json(&json!({ "title": title }))
+            .send()
+            .unwrap();
+        assert!(changed.status().is_success());
+    }
+
     fn document(&self, id: i64) -> Value {
         self.get(format!("{}/documents/{id}/", self.paperless))
             .expect("the document is there")
@@ -379,28 +392,18 @@ fn the_database_or_the_broker_is_off(stack: &Stack) {
 
 fn a_person_is_right_for_ever(stack: &Stack) {
     let id = stack.upload("vet-bill.jpg");
+    stack.wait_for_values(id, VET);
     // In Paperless' own pages, and in the app.
-    let change = json!({ "title": "Biscuit's teeth" });
-    let url = format!("{}/documents/{id}/", stack.paperless);
-    let changed = stack
+    stack.rename(id, "Biscuit's teeth");
+    let url = format!("{}/papers/{id}/values/sender", stack.records);
+    let said = stack
         .http
-        .patch(url)
-        .basic_auth("papers", Some(SECRET))
-        .json(&change)
+        .put(url)
+        .bearer_auth(SECRET)
+        .json(&json!({ "value": "Dr. Fern" }))
         .send()
         .unwrap();
-    assert!(changed.status().is_success());
-    let url = format!("{}/papers/{id}/values/sender", stack.records);
-    wait("a paper to correct in the records", || {
-        let said = stack
-            .http
-            .put(&url)
-            .bearer_auth(SECRET)
-            .json(&json!({ "value": "Dr. Fern" }))
-            .send()
-            .unwrap();
-        (said.status() == StatusCode::NO_CONTENT).then_some(())
-    });
+    assert_eq!(said.status(), StatusCode::NO_CONTENT);
     let corrected = [
         "Biscuit's teeth",
         "Dr. Fern",
@@ -451,8 +454,14 @@ fn a_long_file_does_not_hold_up_a_letter(stack: &Stack) {
         "",
         "14 pictures are too many to wait for"
     );
+    // While it is read.
+    stack.rename(long, "What we decided");
     // A number on the last page.
     stack.wait_for_text(long, "1554");
+    wait("the name that a person gave", || {
+        (stack.value(long, "title")["corrected"] == "paperless").then_some(())
+    });
+    assert_eq!(stack.document(long)["title"], "What we decided");
     let page = stack.get(format!("{}/papers/{long}/pages/9", stack.records)).unwrap();
     assert!(
         page["lines"]

@@ -61,6 +61,7 @@ pub struct Document {
     pub values: BTreeMap<Field, String>,
     /// What Paperless put in by itself when the paper came.
     pub first: BTreeMap<Field, String>,
+    came_in: String,
     /// Its custom fields that are not ours, to be sent back unchanged.
     others: Vec<Value>,
 }
@@ -257,8 +258,12 @@ impl Paperless {
         }
         let file = raw.original_file_name.unwrap_or_default();
         let stem = file.rsplit_once('.').map_or(file.as_str(), |x| x.0);
-        let first = BTreeMap::from([(Field::Title, stem.chars().take(127).collect()), (Field::Date, came_in)]);
+        let first = BTreeMap::from([
+            (Field::Title, stem.chars().take(127).collect()),
+            (Field::Date, came_in.clone()),
+        ]);
         Ok(Document {
+            came_in,
             modified: raw.modified,
             text: raw.content,
             values,
@@ -289,7 +294,8 @@ impl Paperless {
                 }
                 (Field::Date, Some(date)) => drop(change.insert("created".into(), date.as_str().into())),
                 // Paperless cannot do without a title and a date. A missing date gets our mark.
-                (Field::Title | Field::Date, None) => (),
+                (Field::Date, None) => drop(change.insert("created".into(), document.came_in.as_str().into())),
+                (Field::Title, None) => (),
                 (Field::Sender, name) => {
                     drop(change.insert("correspondent".into(), self.named(CORRESPONDENTS, name).await?))
                 }
