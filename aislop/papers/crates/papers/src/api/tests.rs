@@ -695,6 +695,58 @@ async fn a_paper_that_is_read_again_keeps_its_title_until_the_new_reading_has_on
 }
 
 #[tokio::test]
+async fn guesses_for_the_time_being_are_shown_only_without_better_ones() {
+    let pool = database("retry").await;
+    let home = Home {
+        name: "test".into(),
+        pool: pool.clone(),
+        zone: "UTC".into(),
+        local: true,
+        files: Arc::new(Local::default()),
+    };
+    let shown = async || {
+        let card = catalog::cards(&home, &[1], false).await.unwrap().pop().unwrap();
+        json!([card["title"], card["pages"]])
+    };
+    let tag = async |reading: i64, title: &str, retry: bool| {
+        sqlx::query(
+            "WITH t AS (INSERT INTO taggings(reading_id,tagger,version,made_at,retry) VALUES($1,'test','1',clock_timestamp(),$2) RETURNING id)
+             INSERT INTO guesses(tagging_id,field,state,value,sure) SELECT id,'title','found',$3,0.9 FROM t",
+        )
+        .bind(reading)
+        .bind(retry)
+        .bind(title)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    seed(&pool, "one", &[page(1, "Lease"), page(2, "Rooms")], &[]).await;
+    sqlx::raw_sql("DELETE FROM taggings; UPDATE readings SET finished_at=now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Claude is away: the rules' title is better than none, and gives way to a better one.
+    tag(1, "Letter", true).await;
+    assert_eq!(shown().await, json!(["Letter", 2]));
+    tag(1, "Lease of the flat", false).await;
+    assert_eq!(shown().await, json!(["Lease of the flat", 2]));
+    // It is away again while the paper is tagged and then also read again.
+    tag(1, "Letter", true).await;
+    assert_eq!(shown().await, json!(["Lease of the flat", 2]));
+    sqlx::raw_sql(
+        "INSERT INTO readings(paper_id,reader,version,total,started_at,finished_at) VALUES(1,'test','2',1,clock_timestamp(),now());
+         INSERT INTO pages(reading_id,number,text,layout) VALUES(2,1,'Lease','{}')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    tag(2, "Letter", true).await;
+    assert_eq!(shown().await, json!(["Lease of the flat", 2]));
+    tag(2, "Lease", false).await;
+    assert_eq!(shown().await, json!(["Lease", 1]));
+}
+
+#[tokio::test]
 async fn a_currency_without_rates_has_no_estimate_from_years_before() {
     let pool = database("gap").await;
     seed(&pool, "bill", &[page(1, "Reikningur")], &[]).await;
@@ -764,6 +816,7 @@ async fn measure_search() -> anyhow::Result<()> {
             total,
             arrived: today,
             home_currency: "USD".into(),
+            again: false,
         });
         let id = seed(&pool, file, &pages, &tagged.guesses).await;
         names.insert(id.to_string(), item["id"].as_str().unwrap());
