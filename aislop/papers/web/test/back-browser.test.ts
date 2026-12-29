@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { browserTests, question } from './browser.js';
+import { browserTests, failure, question } from './browser.js';
 
 const open = browserTests();
 
@@ -21,7 +21,75 @@ test('Back closes a paper and goes to the page before, and does not leave the ap
   await page.locator('.today').waitFor();
   await page.goForward();
   await page.locator('.library').waitFor();
-  expect(page.url()).toBe(address);
+  expect(page.url()).toBe(`${address}library`);
+});
+
+test('each screen opens from its own address, including after a reload', async () => {
+  const { page, button } = await open();
+  const root = page.url();
+  for (const [path, screen] of [['library', '.library'], ['unsure', '.asking'], ['papers/vet', '.paper h1']] as const) {
+    await page.goto(root + path);
+    await page.locator(screen).waitFor();
+    await page.reload();
+    await page.locator(screen).waitFor();
+    expect(page.url()).toBe(root + path);
+  }
+  await button('Back').click();
+  await page.locator('.paper').waitFor({ state: 'detached' });
+  expect(page.url()).toBe(root);
+  await page.locator('.today').waitFor();
+});
+
+test('a search gives the manual a page number but never puts the words in the address', async () => {
+  const { page } = await open();
+  const root = page.url();
+  await page.getByRole('searchbox').fill('washing machine filter');
+  await page.locator('.results [data-id="w-manual"] .over').click();
+  await page.locator('.turn b').filter({ hasText: '43 /' }).waitFor();
+  expect(page.url()).toBe(`${root}papers/w-manual?page=43`);
+  await page.goBack();
+  await page.locator('.paper').waitFor({ state: 'detached' });
+  expect(page.url()).toBe(root);
+  await page.goto(`${root}papers/w-manual?page=118`);
+  await page.locator('.turn b').filter({ hasText: '118 /' }).waitFor();
+});
+
+test('an old address or a 404 after the catalog loaded offers the timeline, a temporary failure offers retry', async () => {
+  const home = await open();
+  const { page, button } = home;
+  const root = page.url();
+  home.between = (_, path) => path === '/papers/vet' ? failure(404) : undefined;
+  for (const id of ['removed', 'vet']) {
+    await page.goto(`${root}papers/${id}`);
+    const notice = page.getByRole('alert').filter({ hasText: 'Paper unavailable' });
+    await notice.getByText('Timeline').click();
+    await notice.waitFor({ state: 'detached' });
+    expect(page.url()).toBe(root);
+  }
+  home.between = undefined;
+  await home.open('vet');
+  home.between = (_, path) => path === '/papers/vet' ? failure(503) : undefined;
+  await page.reload();
+  await button('Try again').waitFor();
+  home.between = undefined;
+  await button('Try again').click();
+  await page.locator('.paper h1').waitFor();
+  expect(page.url()).toBe(`${root}papers/vet`);
+});
+
+test.each(['delete', 'split', 'join'])('a bookmark after a %s does not ask for the retired paper', async action => {
+  const home = await open();
+  const { page, log } = home;
+  const revision = async (id: string) => ({ id, revision: (await home.paper(id)).revision });
+  const paper = await revision('vet');
+  const change = action === 'join' ? {
+    action, papers: [paper, await revision('groceries')],
+    order: ['vet', 'groceries'].flatMap(id => [1, 2].map(page => ({ id, page }))),
+  } : action === 'split' ? { action, paper, starts: [2], keep: 1 } : { action, paper };
+  expect(await page.evaluate(async body => (await fetch('/api/v1/arrange', { method: 'POST', body })).ok, JSON.stringify(change))).toBe(true);
+  await page.goto(`${page.url()}papers/vet`);
+  await page.getByRole('alert').filter({ hasText: 'Paper unavailable' }).waitFor();
+  expect(log).not.toContain('GET /papers/vet');
 });
 
 test('a paper found in the search closes to the search, and stays open when the page is loaded again', async () => {
@@ -51,6 +119,7 @@ test('Back after a deletion does not ask for the deleted paper again', async () 
   await page.waitForFunction(() => !history.state?.papers?.selected);
   expect(await page.locator('.paper').count()).toBe(0);
   expect(home.log).not.toContain('GET /papers/vet');
+  await page.getByRole('alert').filter({ hasText: 'Paper unavailable' }).waitFor();
   await button('Undo').click();
   await page.locator('.paper h1').filter({ hasText: 'Dental cleaning' }).waitFor();
 });

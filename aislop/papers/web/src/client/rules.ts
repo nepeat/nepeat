@@ -1,7 +1,9 @@
 import type { Card, Catalog, Day, Key, Line, Money, Paper, Results, Value } from '../shared/types.js';
 
-export const monthName = (key: string) => new Date(`${key}-01T12:00`).toLocaleString('en-US', { month: 'long' });
-export const weekday = (day: Day) => new Date(`${day}T12:00`).toLocaleString('en-US', { weekday: 'short' });
+const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long' });
+const dayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
+export const monthName = (key: string) => monthFormat.format(new Date(`${key}-01T12:00`));
+export const weekday = (day: Day) => dayFormat.format(new Date(`${day}T12:00`));
 export const short = (day: Day) => `${monthName(day.slice(0, 7)).slice(0, 3)} ${Number(day.slice(8))}`;
 export const long = (day: Day) => `${short(day)}, ${day.slice(0, 4)}`;
 export const pageCount = (n: number) => n === 1 ? '1 page' : `${n} pages`;

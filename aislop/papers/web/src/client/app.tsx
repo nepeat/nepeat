@@ -21,8 +21,35 @@ import './arrange.css';
 
 type View = 'time' | 'library' | 'unsure';
 /** Where the browser's Back returns to. It stays when the page is loaded again. */
-type Spot = { view: View; selected?: Selection };
+type Spot = { view: View; selected?: Selection; unavailable?: boolean };
 const spot = () => (history.state as { papers?: Spot } | null)?.papers;
+const unavailable: Spot = { view: 'time', unavailable: true };
+
+function address({ view, selected }: Spot) {
+  if (location.protocol === 'file:') return;
+  if (!selected) return view === 'time' ? '/' : `/${view}`;
+  const page = selected.passage?.page;
+  return `/papers/${encodeURIComponent(selected.id)}${page ? `?page=${page}` : ''}`;
+}
+
+function destination(papers: Card[]): Spot {
+  const saved = spot();
+  if (saved && (location.protocol === 'file:' || address(saved) === location.pathname + location.search)) {
+    const id = saved.selected?.id;
+    return id && !papers.some(p => p.id === id) ? unavailable : saved;
+  }
+  const path = location.pathname;
+  if (path === '/library' || path === '/unsure') return { view: path === '/library' ? 'library' : 'unsure' };
+  if (!path.startsWith('/papers/') || location.protocol === 'file:') return { view: 'time' };
+  let id: string;
+  try { id = decodeURIComponent(path.slice('/papers/'.length)); }
+  catch { return unavailable; }
+  const doc = papers.find(p => p.id === id);
+  if (!doc) return unavailable;
+  const page = Number(new URLSearchParams(location.search).get('page'));
+  const passage = Number.isInteger(page) && page > 0 && page <= doc.pages ? { page, text: '', places: [] } : undefined;
+  return { view: 'time', selected: { id: doc.id, passage } };
+}
 
 /** Asks until the server answers. A phone that was locked for a while has lost a question or two. */
 async function progress(job: string) {
@@ -72,11 +99,9 @@ function Desk({ catalog, version, refresh, failed }: {
   catalog: Catalog; version: number; refresh: () => number; failed?: string;
 }) {
   const wide = useMedia('(min-width: 69rem)');
-  const [view, setView] = useState<View>(() => spot()?.view ?? 'time');
-  const [selected, select] = useState(() => {
-    const saved = spot()?.selected;
-    return saved && catalog.papers.some(p => p.id === saved.id) ? saved : undefined;
-  });
+  const [place, go] = useState(() => destination(catalog.papers));
+  const { view, selected } = place;
+  const select = (selected?: Selection) => go(before => ({ view: before.view, selected }));
   const [link, showLink] = useState<Link>();
   const [scan, setScan] = useState<File[]>();
   const [scanStarts, setScanStarts] = useState<number[]>([]);
@@ -158,32 +183,27 @@ function Desk({ catalog, version, refresh, failed }: {
 
   useLayoutEffect(() => {
     const here = spot();
-    if (!here || (here.selected && !catalog.papers.some(p => p.id === here.selected?.id))) history.replaceState({ papers: { view, selected } }, '');
-    else if (here.view !== view || here.selected?.id !== selected?.id) history.pushState({ papers: { view, selected } }, '');
-  }, [view, selected]);
+    if (!here || place.unavailable) history.replaceState({ papers: { view, selected } }, '', address(place));
+    else if (here.view !== view || here.selected?.id !== selected?.id || here.selected?.passage?.page !== selected?.passage?.page) {
+      history.pushState({ papers: place }, '', address(place));
+    }
+  }, [place]);
   useEffect(() => {
     history.scrollRestoration = 'manual';
     function step() {
-      const here = spot();
-      if (!here) return;
       latest.current.remember();
-      setView(here.view);
       arrange(undefined);
-      if (here.selected && !latest.current.papers.some(p => p.id === here.selected?.id)) {
-        history.replaceState({ papers: { view: here.view } }, '');
-        select(undefined);
-      } else select(here.selected);
+      go(destination(latest.current.papers));
     }
     window.addEventListener('popstate', step);
     return () => window.removeEventListener('popstate', step);
   }, []);
 
-  const gone = !!selected && !detail?.data && !!detail?.error && !catalog.papers.some(p => p.id === selected.id);
+  const gone = !!selected && !!detail?.error && (detail.gone || !catalog.papers.some(p => p.id === selected.id));
   useEffect(() => {
     if (!gone) return;
     arrange(undefined);
-    select(undefined);
-    setError(before => before ?? detail?.error);
+    go(unavailable);
   }, [gone]);
 
   const opened = useRef<string | undefined>(undefined);
@@ -247,9 +267,8 @@ function Desk({ catalog, version, refresh, failed }: {
   }
   function visit(next: View) {
     remember();
-    if (view === next && !selected && !searching) scroller().scrollTop = 0;
-    select(undefined);
-    setView(next);
+    if (view === next && !selected && !searching && !target.current) scroller().scrollTop = 0;
+    go({ view: next });
     setQuery('');
     settle('');
   }
@@ -271,8 +290,7 @@ function Desk({ catalog, version, refresh, failed }: {
   }
   function type(text: string) {
     if (!searching && !query) remember();
-    if (view === 'unsure') setView('time');
-    select(undefined);
+    go({ view: view === 'unsure' ? 'time' : view });
     setQuery(text);
     if (!text.trim()) settle('');
   }
@@ -457,6 +475,7 @@ function Desk({ catalog, version, refresh, failed }: {
       {arrived && <div><span>{arrived.title}</span><button onClick={() => open(arrived)}>Open</button>
         <button aria-label="Dismiss" onClick={() => setArrived(undefined)}><Icon name="close" /></button></div>}
       {error ? <div role="alert">{error}<button onClick={() => setError(undefined)}>Close</button></div> :
+        place.unavailable ? <div role="alert">Paper unavailable<button onClick={() => visit('time')}>Timeline</button></div> :
         stale && <div role="alert">{stale}<button onClick={retry}>Try again</button></div>}
       {last && view !== 'unsure' && <div><span>{last.message}</span><button disabled={busy} onClick={undo}>Undo</button>
         <button aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button></div>}

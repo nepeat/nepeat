@@ -14,6 +14,40 @@ async function asks({ page }: Home, text: string) {
 }
 const written = (home: Home) => home.page.locator('.writing input').last().inputValue();
 
+test.each(['Unsure', 'paper', 'timeline'])('an amount in %s can change sign without leaving the number pad', async where => {
+  const home = await open({ between: async (_, path, next) => {
+    if (path !== '/catalog') return;
+    const catalog = await (await next()).json();
+    catalog.queue = [{ id: 'vet', key: 'amount' }];
+    catalog.papers.find((p: { id: string }) => p.id === 'vet').unsure = ['amount'];
+    return Response.json(catalog);
+  } });
+  const { page, button } = home;
+  if (where === 'Unsure') {
+    await home.visit('Unsure');
+    await asks(home, 'Dental');
+  } else if (where === 'paper') {
+    await home.open('vet');
+    await page.locator('.bill .line').filter({ hasText: 'Total' }).click();
+  } else await page.locator('[data-id="vet"] .guess').click();
+  await write(home, '1,234.50');
+  const amount = page.getByRole('textbox', { name: 'Amount' });
+  expect(await amount.getAttribute('inputmode')).toBe('decimal');
+  if (where === 'Unsure') {
+    await page.setViewportSize({ width: 594, height: 368 });
+    expect((await amount.boundingBox())!.width).toBeGreaterThan(90);
+  }
+  await amount.evaluate((node: HTMLInputElement) => node.setSelectionRange(2, 5));
+  await page.setViewportSize({ width: 382, height: 310 });
+  for (const negative of [true, false, true]) {
+    await button('Change sign').tap();
+    expect(await amount.evaluate((node: HTMLInputElement) => [node === document.activeElement, node.value, node.selectionStart, node.selectionEnd]))
+      .toEqual(negative ? [true, '-1,234.50', 3, 6] : [true, '1,234.50', 2, 5]);
+  }
+  await button('Save').click();
+  await expect.poll(async () => (await home.paper('vet')).amount).toBe('USD-1234.50');
+});
+
 test('without a connection, Unsure keeps what was typed', async () => {
   const home = await open();
   const { page, button } = home;

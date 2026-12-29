@@ -9,33 +9,59 @@ import { Sheet } from './pages.js';
 import { label, long, marked, money, monthIndex, monthKey, monthName, pageCount, shelves, short, weekday, yearStep, type Timeline } from './rules.js';
 import { Amount, ErrorMessage, type Open, type ShowLink } from './ui.js';
 
-export function Strip({ time, today, upright, seen, matches, travel }: {
-  time: Timeline; today: string; upright: boolean; seen: string; matches?: Set<string>; travel: (key: string) => void;
-}) {
-  const [at, setAt] = useState<number>();
+const olderRoom = 7;
+
+function scale(time: Timeline, today: string, upright: boolean) {
   const now = monthIndex(today);
-  const counts = [...time.months.keys()].map(monthIndex);
-  const low = Math.min(now - 29, ...counts);
-  const high = Math.max(now + 6, ...counts);
-  const total = high - low + 1;
-  const keys = Array.from({ length: total }, (_, i) => monthKey(upright ? high - i : low + i));
+  const dated = [...time.months.keys()];
+  const low = Math.min(now - 29, monthIndex(dated.at(-1) ?? today));
+  const newest = monthIndex(dated.find(key => key <= today) ?? today);
+  const high = Math.max(now + 6, monthIndex(dated[0] ?? today));
+  const start = Math.max(low, (Math.floor(newest / 12) - 2) * 12);
+  const older = dated.filter(key => monthIndex(key) < start).reverse();
+  const recent: string[] = [];
+  for (let i = start; i <= newest; i++) recent.push(monthKey(i));
+  const resume = newest < now - 29 ? now - 5 : newest + 1;
+  for (let i = resume; i <= high; i++) recent.push(monthKey(i));
+  const room = older.length ? olderRoom : 0;
+  const total = recent.length + room;
+  const months = [...older, ...recent];
+  function at(share: number) {
+    const position = (upright ? 1 - share : share) * total;
+    if (position < room) return older[Math.floor(position / room * older.length)]!;
+    return recent[Math.min(recent.length - 1, Math.floor(position - room))]!;
+  }
+  const first = older[0]?.slice(0, 4);
+  const archive = first === older.at(-1)?.slice(0, 4) ? first : 'Older';
   const years = new Map<string, string[]>();
-  for (const key of keys) {
+  if (!upright && archive) years.set(archive, older);
+  for (const key of upright ? [...recent].reverse() : recent) {
     const year = key.slice(0, 4);
     if (!years.has(year)) years.set(year, []);
     years.get(year)!.push(key);
   }
+  if (upright && archive) years.set(archive, older);
+  return { years, months, older, at, low, high };
+}
+
+export function Strip({ time, today, upright, seen, matches, travel }: {
+  time: Timeline; today: string; upright: boolean; seen: string; matches?: Set<string>; travel: (key: string) => void;
+}) {
+  const [at, setAt] = useState<{ key: string; share: number }>();
+  const { years, months, older, at: monthAt, low, high } = useMemo(() => scale(time, today, upright), [time, today, upright]);
   const step = yearStep(years.size, upright ? 24 : 9);
-  const named = (year: string) => Number(year) % step === 0;
+  const named = (year: string) => year === 'Older' || Number(year) % step === 0;
   function slide(e: TargetedPointerEvent<HTMLDivElement>) {
     const node = e.currentTarget;
     if (e.type === 'pointerdown') node.setPointerCapture(e.pointerId);
     else if (!node.hasPointerCapture(e.pointerId)) return;
     const rect = node.getBoundingClientRect();
-    const share = upright ? (e.clientY - rect.top) / rect.height : (e.clientX - rect.left) / rect.width;
-    const index = Math.max(0, Math.min(total - 1, Math.floor(share * total)));
-    setAt(index);
-    if (index !== at) travel(keys[index]!);
+    const share = Math.max(0, Math.min(1, upright ? (e.clientY - rect.top) / rect.height : (e.clientX - rect.left) / rect.width));
+    const key = monthAt(share);
+    if (key !== at?.key) {
+      setAt({ key, share });
+      travel(key);
+    }
   }
   function month(key: string) {
     const docs = time.months.get(key) ?? [];
@@ -48,8 +74,17 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
       {upright && <span>{monthName(key).slice(0, 3)}</span>}
     </i>;
   }
-  const share = ((at ?? 0) + .5) / total * 100;
-  const focus = at === undefined ? seen || today.slice(0, 7) : keys[at]!;
+  const share = (at?.share ?? 0) * 100;
+  const focus = at?.key ?? seen;
+  const weight = (entries: string[]) => entries === older ? olderRoom : entries.length;
+  function bars(entries: string[]) {
+    if (entries !== older) return entries.map(month);
+    const asked = matches && older.some(key => time.months.get(key)!.some(p => matches.has(p.id)));
+    const active = older.includes(focus);
+    return <i class={asked ? 'asked' : active && !matches ? 'seen' : ''} style={{ flex: olderRoom, '--size': '20%' }}>
+      {upright && <span>{active ? `${monthName(focus).slice(0, 3)} ${focus.slice(0, 4)}` : 'Older'}</span>}
+    </i>;
+  }
   return <div class={`strip ${upright ? 'upright' : 'flat'}${step > 1 ? ' sparse' : ''}`} onPointerDown={slide} onPointerMove={slide}
     onLostPointerCapture={() => setAt(undefined)} role="slider" tabIndex={0} aria-label="Month" aria-valuemin={low}
     aria-valuemax={high} aria-valuenow={monthIndex(focus)} aria-valuetext={`${monthName(focus)} ${focus.slice(0, 4)}`}
@@ -57,13 +92,16 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
       e.preventDefault();
       const dir = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 1;
-      travel(monthKey(Math.min(high, Math.max(low, monthIndex(focus) + dir))));
+      const next = months[months.indexOf(focus) + dir];
+      if (next) travel(next);
     }}>
-    {upright ? [...years].map(([year, entries]) => <div key={year} class={`year${named(year) ? '' : ' unnamed'}`} style={{ flex: entries.length }}>
-      <b>{named(year) && year}</b><div class="bars">{entries.map(month)}</div>
+    {upright ? [...years].map(([year, entries]) => <div key={year} class={`year${named(year) ? '' : ' unnamed'}`} style={{ flex: weight(entries) }}>
+      <b>{named(year) && year}</b><div class="bars">{bars(entries)}</div>
     </div>) : <>
-      <div class="bars">{keys.map(month)}</div>
-      <div class="years">{[...years].map(([year, entries]) => <span key={year} class={named(year) ? '' : 'unnamed'} style={{ flex: entries.length }}>{named(year) && year}</span>)}</div>
+      <div class="bars">{[...years.values()].map(bars)}</div>
+      <div class="years">{[...years].map(([year, entries]) => <span key={year} class={named(year) ? '' : 'unnamed'} style={{ flex: weight(entries) }}>
+        {named(year) && <b>{year}</b>}
+      </span>)}</div>
       {at !== undefined && <b class="bubble" style={{ left: `${share}%`, translate: `${-share}% 0` }}>{monthName(focus)} {focus.slice(0, 4)}</b>}
     </>}
   </div>;
@@ -168,7 +206,7 @@ function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
   </div>;
 }
 
-/** What is around the month `at` is drawn at once, so that nothing moves after the page has gone there. */
+/** Draw the target and the month above it before scrolling. Months below cannot shift the target. */
 export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Timeline; today: string; wide: boolean; at?: string }) {
   const [all, setAll] = useState(false);
   const small = useMedia('(width < 35rem)');
@@ -179,7 +217,7 @@ export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Ti
   const periods = months.map(([month, papers], i) => {
     const gap = i && i !== past ? monthIndex(months[i - 1]![0]) - monthIndex(month) - 1 : 0;
     return <Period key={month} {...list} month={month} papers={papers} gap={gap} wide={wide}
-      asked={goal >= 0 && Math.abs(i - goal) <= 1} />;
+      asked={i === goal || i === goal - 1} />;
   });
   return <>
     {ahead.length > 0 && <section class="month ahead"><h2>Ahead
