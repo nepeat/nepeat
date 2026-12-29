@@ -17,6 +17,12 @@ struct World {
     off: bool,
     version: u32,
     looks: usize,
+    /// What the reader was asked, in order.
+    asked: Vec<String>,
+    /// How long it takes for an answer.
+    slow: Duration,
+    /// The reader answers without any page.
+    empty: bool,
 }
 
 type Made = Arc<Mutex<World>>;
@@ -106,7 +112,13 @@ async fn start() -> (Shared, Made) {
         .route(
             "/look",
             post(|State(world): State<Made>, file: String| async move {
-                world.lock().unwrap().looks += 1;
+                let slow = {
+                    let mut world = world.lock().unwrap();
+                    world.looks += 1;
+                    world.asked.push(format!("look {file}"));
+                    world.slow
+                };
+                tokio::time::sleep(slow).await;
                 let pages = pages(&file);
                 Json(Look {
                     pages,
@@ -118,7 +130,18 @@ async fn start() -> (Shared, Made) {
             "/read",
             post(
                 |State(world): State<Made>, Query(asked): Query<BTreeMap<String, u32>>, file: String| async move {
-                    Json(made_up(&world.lock().unwrap(), &file, asked["from"]..=asked["to"]))
+                    let slow = {
+                        let mut world = world.lock().unwrap();
+                        world.asked.push(format!("read {file} from {}", asked["from"]));
+                        world.slow
+                    };
+                    tokio::time::sleep(slow).await;
+                    let world = world.lock().unwrap();
+                    let mut read = made_up(&world, &file, asked["from"]..=asked["to"]);
+                    if world.empty {
+                        read.pages.clear();
+                    }
+                    Json(read)
                 },
             ),
         )
@@ -146,6 +169,7 @@ async fn start() -> (Shared, Made) {
         tagger: url,
         key: String::new(),
         file: tokio::sync::Mutex::default(),
+        turn: tokio::sync::Mutex::default(),
     };
     (Arc::new(records), world)
 }
@@ -221,6 +245,33 @@ async fn two_long_files_keep_their_own_pages() {
 }
 
 #[tokio::test]
+async fn a_letter_waits_for_one_part_of_a_long_file() {
+    let (records, world) = start().await;
+    let (long, letter) = (put_in(&records, "minutes:24").await, put_in(&records, "letter:1").await);
+    world.lock().unwrap().slow = Duration::from_millis(100);
+    let reading = tokio::spawn({
+        let records = records.clone();
+        async move { while !matches!(records.read_a_part(long).await.unwrap(), Outcome::Done) {} }
+    });
+    // It comes while the first part is read.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    records.understand(letter).await.unwrap();
+    reading.await.unwrap();
+    let asked = &world.lock().unwrap().asked;
+    assert_eq!(
+        asked.as_slice(),
+        [
+            "look minutes:24",
+            "read minutes:24 from 1",
+            "look letter:1",
+            "read letter:1 from 1",
+            "read minutes:24 from 9",
+            "read minutes:24 from 17",
+        ]
+    );
+}
+
+#[tokio::test]
 async fn a_new_version_of_the_reader_starts_from_the_first_page() {
     let (records, world) = start().await;
     let paper = put_in(&records, "minutes:20").await;
@@ -230,6 +281,34 @@ async fn a_new_version_of_the_reader_starts_from_the_first_page() {
     assert_eq!(texts(&records, paper).await, vec!["minutes by 2"; 20]);
     let reading = records.store.reading(paper, true).await.unwrap().unwrap();
     assert_eq!(reading.version, "2");
+}
+
+#[tokio::test]
+async fn a_long_file_that_was_given_up_is_read_when_somebody_asks_again() {
+    let (records, world) = start().await;
+    let paper = put_in(&records, "minutes:20").await;
+    for way in ["upload", "again"] {
+        world.lock().unwrap().empty = true;
+        records.store.outdate(true).await.unwrap();
+        for _ in 0..8 {
+            work(&records).await;
+            sqlx::query("UPDATE jobs SET due_at = now()")
+                .execute(&records.store.pool())
+                .await
+                .unwrap();
+        }
+        let troubles = records.queue.troubles().await.unwrap();
+        assert!(troubles[0].given_up && troubles[0].kind == LONG, "{troubles:?}");
+        world.lock().unwrap().empty = false;
+        assert_eq!(work(&records).await, 0);
+        match way {
+            "upload" => assert_eq!(put_in(&records, "minutes:20").await, paper),
+            _ => assert_eq!(records.store.outdate(true).await.unwrap(), 1),
+        }
+        work(&records).await;
+        assert_eq!(texts(&records, paper).await.len(), 20);
+        assert_eq!(unfinished(&records).await, (0, 0));
+    }
 }
 
 #[tokio::test]
@@ -271,6 +350,27 @@ async fn guesses_for_an_older_reading_do_not_hide_newer_ones() {
         store.add_guesses(reading, &tagged, now).await.unwrap();
     }
     assert_eq!(told(&records, paper).await.as_deref(), Some("new"));
+}
+
+#[tokio::test]
+async fn an_answer_that_was_asked_for_earlier_does_not_hide_a_later_one() {
+    let (records, _) = start().await;
+    let paper = put_in(&records, "a:1").await;
+    work(&records).await;
+    let store = &records.store;
+    let reading = store.reading(paper, true).await.unwrap().unwrap().id;
+    let before = store.now().await.unwrap();
+    store.outdate(false).await.unwrap();
+    let after = store.now().await.unwrap();
+    for (begun, name) in [(after, "later"), (before, "earlier")] {
+        let tagged = Tagged {
+            by: about("tagger", 1),
+            guesses: vec![title(name)],
+        };
+        store.add_guesses(reading, &tagged, begun).await.unwrap();
+    }
+    assert_eq!(told(&records, paper).await.as_deref(), Some("later"));
+    assert_eq!(unfinished(&records).await, (0, 0));
 }
 
 #[tokio::test]

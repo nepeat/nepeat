@@ -5,16 +5,18 @@ use anyhow::{Context, Result, ensure};
 use axum::body::Bytes;
 use sha2::{Digest, Sha256};
 use std::{
+    fs::File,
+    io::Write,
     path::{Path, PathBuf},
     sync::Arc,
 };
-use tokio::{fs, io::AsyncWriteExt};
+use tokio::fs;
 
 #[async_trait::async_trait]
 pub trait Files: Send + Sync {
     /// Nothing when there is no such file. An error means that the store is off.
     async fn original(&self, sha256: &str) -> Result<Option<Bytes>>;
-    /// Keeps a file and returns its SHA-256. The same file again changes nothing.
+    /// Keeps a file and returns its SHA-256. The same file again changes nothing, unless the one that is there is damaged.
     async fn put(&self, file: Bytes) -> Result<String>;
 }
 
@@ -52,33 +54,27 @@ impl Files for Folder {
 
     async fn put(&self, file: Bytes) -> Result<String> {
         self.check().await?;
-        let name = sha256(&file);
-        let to = self.0.join(&name);
-        if fs::metadata(&to)
-            .await
-            .is_ok_and(|there| there.len() == file.len() as u64)
-        {
-            return Ok(name);
-        }
-        // It gets its name when it is whole, so that a crash leaves no half file under it.
-        let part = self.0.join(format!("{name}.{}.part", std::process::id()));
-        let kept = keep(&part, &to, &file).await;
-        if kept.is_err() {
-            let _ = fs::remove_file(&part).await;
-        }
-        kept.map(|()| name).context("keeping a file")
+        let folder = self.0.clone();
+        tokio::task::spawn_blocking(move || {
+            let name = sha256(&file);
+            keep(&folder, &name, &file).map(|()| name)
+        })
+        .await?
+        .context("keeping a file")
     }
 }
 
-async fn keep(part: &Path, to: &Path, file: &[u8]) -> std::io::Result<()> {
-    let mut open = fs::File::create(part).await?;
-    open.write_all(file).await?;
-    open.sync_all().await?;
-    fs::rename(part, to).await?;
-    match to.parent() {
-        Some(folder) => fs::File::open(folder).await?.sync_all().await,
-        None => Ok(()),
+fn keep(folder: &Path, name: &str, file: &[u8]) -> std::io::Result<()> {
+    let to = folder.join(name);
+    if !std::fs::read(&to).is_ok_and(|there| there == file) {
+        // It gets its name when it is whole, so that a crash leaves no half file under it.
+        let mut part = tempfile::NamedTempFile::new_in(folder)?;
+        part.write_all(file)?;
+        part.as_file().sync_all()?;
+        part.persist(to)?;
     }
+    // Also for a file that was there, because whoever brought it may not be done with this yet.
+    File::open(folder)?.sync_all()
 }
 
 #[cfg(test)]
@@ -96,6 +92,29 @@ mod tests {
         assert_eq!(folder.original(&name).await.unwrap().as_deref(), Some(b"a".as_slice()));
         assert_eq!(folder.original("b").await.unwrap(), None);
         assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 1);
+        fs::remove_dir_all(&folder.0).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_same_file_can_come_at_once_and_replaces_a_damaged_one() {
+        let folder = Folder(std::env::temp_dir().join(format!("papers-files-at-once-{}", std::process::id())));
+        fs::create_dir(&folder.0).await.unwrap();
+        let file = Bytes::from(vec![7; 1 << 20]);
+        let name = sha256(&file);
+        for _ in 0..20 {
+            let (a, b, c) = tokio::join!(
+                folder.put(file.clone()),
+                folder.put(file.clone()),
+                folder.put(file.clone())
+            );
+            for put in [a, b, c] {
+                assert_eq!(put.unwrap(), name);
+            }
+            assert_eq!(folder.original(&name).await.unwrap().as_ref(), Some(&file));
+            assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 1);
+            // As long as before, but not the same.
+            fs::write(folder.0.join(&name), vec![8; 1 << 20]).await.unwrap();
+        }
         fs::remove_dir_all(&folder.0).await.unwrap();
     }
 }

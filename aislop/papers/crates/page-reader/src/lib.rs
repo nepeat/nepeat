@@ -86,6 +86,15 @@ impl Reader {
         })
     }
 
+    /// How many pages a file has, without looking at any of them.
+    pub fn count(&self, file: &[u8]) -> Result<u32> {
+        if is_pdf(file) {
+            Ok(self.pdf(file)?.pages().len() as u32)
+        } else {
+            Ok(1)
+        }
+    }
+
     pub fn look(&self, file: &[u8]) -> Result<Look> {
         if !is_pdf(file) {
             return Ok(Look {

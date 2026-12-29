@@ -46,6 +46,7 @@ fn a_photo_in_each_language_is_read_with_its_places() {
             assert!(line.sure > 0.8);
         }
     }
+    assert_eq!(reader().count(&paper("vet-bill.jpg")).unwrap(), 1);
     let bill = reader().read(&paper("vet-bill.jpg"), 1..=1).unwrap().remove(0);
     assert_eq!(
         line(&bill, "Pain relief").row,
@@ -81,6 +82,7 @@ fn a_manual_with_text_is_not_read_from_pictures() {
     let manual = paper("manual.pdf");
     let look = reader().look(&manual).unwrap();
     assert_eq!((look.pages, look.pictures), (40, vec![]));
+    assert_eq!(reader().count(&manual).unwrap(), 40);
     let pages = reader().read(&manual, 39..=100).unwrap();
     assert_eq!(pages.iter().map(|p| p.number).collect::<Vec<_>>(), [39, 40]);
     assert_eq!(pages[1].source, Source::Text);

@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use job_queue::Queue;
 use page_reader::{Look, Page};
 use serde_json::Value;
-use sqlx::{FromRow, PgPool, postgres::PgPoolOptions, types::Json};
+use sqlx::{FromRow, PgConnection, PgPool, postgres::PgPoolOptions, types::Json};
 use std::{collections::BTreeMap, time::Duration};
 
 pub struct Store {
@@ -54,7 +54,14 @@ type SaidRow = (String, Option<String>, Option<Json<Place>>);
 const READING: &str = "SELECT id, reader, version, total, finished_at IS NOT NULL AS finished,
     (SELECT count(*) FROM pages WHERE reading_id = readings.id) AS ready FROM readings
     WHERE paper_id = $1 AND NOT abandoned AND started_at >= (SELECT read_after FROM papers WHERE id = $1)
-    AND (finished_at IS NOT NULL OR NOT $2) ORDER BY id DESC LIMIT 1";
+    AND (finished_at IS NOT NULL OR NOT $2) ORDER BY started_at DESC, id DESC LIMIT 1";
+
+/// Asks for all the work on a paper, also for what was given up.
+async fn ask_in(connection: &mut PgConnection, paper: i64) -> sqlx::Result<()> {
+    let paper = paper.to_string();
+    Queue::add_in(connection, super::PAPER, &paper).await?;
+    Queue::retry_in(connection, super::LONG, &paper).await
+}
 
 impl Store {
     pub async fn open(url: &str) -> Result<Self> {
@@ -94,7 +101,7 @@ impl Store {
             .bind(sha256)
             .fetch_one(&mut *all)
             .await?;
-        Queue::add_in(&mut all, super::PAPER, &paper.to_string()).await?;
+        ask_in(&mut all, paper).await?;
         all.commit().await?;
         Ok(paper)
     }
@@ -305,11 +312,12 @@ impl Store {
         all.commit().await
     }
 
-    /// The newest guesses for the newest reading that has any, also when a newer one waits for its own.
+    /// The newest guesses for the newest reading that has any, also when a newer one waits for its own. What counts is when
+    /// they were begun, because an old answer can come late.
     pub async fn guesses(&self, paper: i64) -> sqlx::Result<Option<(Value, Vec<Guess>)>> {
         let newest: Option<(i64, String, String)> = sqlx::query_as(
             "SELECT t.id, t.tagger, t.version FROM taggings t JOIN readings r ON r.id = t.reading_id WHERE r.paper_id = $1
-             AND NOT r.abandoned ORDER BY r.id DESC, t.id DESC LIMIT 1",
+             AND NOT r.abandoned ORDER BY r.started_at DESC, r.id DESC, t.made_at DESC, t.id DESC LIMIT 1",
         )
         .bind(paper)
         .fetch_optional(&self.pool)
@@ -409,7 +417,7 @@ impl Store {
             .fetch_all(&mut *all)
             .await?;
         for paper in &papers {
-            Queue::add_in(&mut all, super::PAPER, &paper.to_string()).await?;
+            ask_in(&mut all, *paper).await?;
         }
         all.commit().await?;
         Ok(papers.len())
@@ -421,7 +429,7 @@ impl Store {
              guessed AS (
                  SELECT DISTINCT ON (r.paper_id, t.tagger, t.version, g.field) r.paper_id, t.tagger || ' ' || t.version AS by, g.field, g.value, g.sure
                  FROM guesses g JOIN taggings t ON t.id = g.tagging_id JOIN readings r ON r.id = t.reading_id
-                 ORDER BY r.paper_id, t.tagger, t.version, g.field, t.id DESC
+                 ORDER BY r.paper_id, t.tagger, t.version, g.field, t.made_at DESC, t.id DESC
              )
              SELECT by, field, count(*) AS corrected, count(*) FILTER (WHERE same) AS right,
                  count(*) FILTER (WHERE NOT same AND sure >= $1) AS sure_and_wrong

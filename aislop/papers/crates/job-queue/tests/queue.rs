@@ -157,6 +157,65 @@ async fn a_new_request_gets_all_tries_after_workers_died() {
 }
 
 #[tokio::test]
+async fn a_request_during_the_last_try_gets_all_tries_however_that_one_ends() {
+    let ends: [Option<fn() -> Outcome>; 4] = [
+        // The process dies.
+        None,
+        Some(|| Outcome::Outage("the reader is off".into())),
+        Some(|| Outcome::Failed("the file is broken".into())),
+        Some(|| Outcome::More),
+    ];
+    for end in ends {
+        for expired in [false, true] {
+            let (queue, pool) = queue().await;
+            queue.add("settle", "7").await.unwrap();
+            for _ in 0..4 {
+                queue.take(&["settle"], Duration::ZERO).await.unwrap().unwrap();
+            }
+            let last = queue.take(&["settle"], LEASE).await.unwrap().unwrap();
+            let expire = async || {
+                sqlx::query("UPDATE jobs SET taken_until = now() - interval '1 second'")
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            };
+            if expired {
+                expire().await;
+            }
+            queue.add("settle", "7").await.unwrap();
+            match end {
+                Some(end) => queue.finish(&last, end()).await.unwrap(),
+                None => expire().await,
+            }
+            let next = queue.take(&["settle"], LEASE).await.unwrap();
+            assert_eq!(next.map(|job| job.tries), Some(1));
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_known_job_can_get_all_its_tries_again() {
+    let (queue, pool) = queue().await;
+    let retry = async || {
+        let mut connection = pool.acquire().await.unwrap();
+        Queue::retry_in(&mut connection, "read", "7").await.unwrap();
+    };
+    retry().await;
+    assert!(
+        queue.take(&["read"], LEASE).await.unwrap().is_none(),
+        "nobody asked for it before"
+    );
+    queue.add("read", "7").await.unwrap();
+    for _ in 0..5 {
+        queue.take(&["read"], Duration::ZERO).await.unwrap().unwrap();
+    }
+    assert!(queue.take(&["read"], LEASE).await.unwrap().is_none());
+    assert!(queue.troubles().await.unwrap()[0].given_up);
+    retry().await;
+    assert_eq!(queue.take(&["read"], LEASE).await.unwrap().unwrap().tries, 1);
+}
+
+#[tokio::test]
 async fn a_job_can_be_a_part_of_a_change() {
     let (queue, pool) = queue().await;
     for kept in [false, true] {
