@@ -17,7 +17,7 @@ COPY papers/web papers/web
 WORKDIR /app/papers/web
 RUN pnpm run build && test -s dist/index.html
 
-FROM rust:1.99-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS build
+FROM rust:1.101-slim-trixie@sha256:80ef3a39857119e38e07dec5b547e64e0834a0454a94786fd3b4addf82d18f97 AS build
 WORKDIR /src
 # "cuda" makes a reader for an NVIDIA card. It also needs the GPU build of ONNX Runtime in place of the one above.
 ARG FEATURES=
