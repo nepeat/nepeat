@@ -544,6 +544,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
         "/api/v1/search",
         "/api/v1/seen",
         "/api/v1/papers/{id}/changes",
+        "/api/v1/papers/{id}/reread",
         "/api/v1/undo/{token}",
         "/api/v1/uploads",
         "/api/v1/uploads/{job}",
@@ -593,6 +594,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
                 json!({"error":"No such paper, page or job"})
             );
         }
+        response(ask(Method::POST, &format!("/api/v1/papers/{id}/reread")), 404).await;
         for key in ["title", "line:1"] {
             response(
                 ask(Method::POST, &format!("/api/v1/papers/{id}/changes"))
