@@ -66,7 +66,8 @@ case "$1" in
         source="source:$BUCKET_NAME"
         target="archive:files/$(date -u +%Y%m%dT%H%M%SZ)-$HOSTNAME"
         rclone copy --immutable "$source" "$target/data"
-        rclone check --download "$source" "$target/data"
+        # From the copy to the source: a paper that arrived meanwhile is in the next snapshot.
+        rclone check --download --one-way "$target/data" "$source"
         date -u +%FT%TZ | rclone rcat "$target/complete"
         ;;
     *) exit 2 ;;

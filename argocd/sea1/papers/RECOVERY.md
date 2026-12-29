@@ -34,9 +34,11 @@ An intact database does not contain the original file bytes.
    and `papers-wal` to be ready. The OBC generates a bucket name; the Secret
    and ConfigMap are both named `papers-bucket`. The Ceph class retains buckets.
    Wait for the schema to exist, then take **both** initial backups immediately.
+   Jobs made with `--from=cronjob/...` count as a success for the alerts, which
+   fire half an hour after the database appeared if a first copy is missing.
    Check the WAL timestamp advances, run the combined restore below using
-   synthetic data, and confirm alerts and the first scheduled jobs. Do not
-   assume the daily schedules have already run.
+   synthetic data, and confirm the first scheduled jobs. Do not assume the
+   daily schedules have already run.
 
 From this directory, with Bash, `jq` and `kubectl`:
 

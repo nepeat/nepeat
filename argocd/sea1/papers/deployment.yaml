@@ -36,7 +36,7 @@ spec:
           envFrom:
             - configMapRef: {name: papers-bucket}
             - secretRef: {name: papers-bucket}
-            - secretRef: {name: papers-google, optional: true}
+            - secretRef: {name: papers-google}
           volumeMounts:
             - {name: database-ca, mountPath: /etc/papers-db, readOnly: true}
       volumes:
