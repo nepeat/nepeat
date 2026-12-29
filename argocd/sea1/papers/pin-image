@@ -15,7 +15,10 @@ done
 git grep -q SIGN_IN_EMAILS "$sha" -- ':(top)aislop/papers/crates/**/*.rs'
 git grep -q ANTHROPIC_IDENTITY_TOKEN_FILE "$sha" -- ':(top)aislop/papers/crates/**/*.rs'
 image="ghcr.io/$repo/papers"
-digest=$(docker buildx imagetools inspect "$image:sha-$sha" --format '{{.Manifest.Digest}}')
+# Without a saved login: an old one is refused, and the cluster pulls without one too.
+anonymous=$(mktemp -d)
+trap 'rm -rf "$anonymous"' EXIT
+digest=$(DOCKER_CONFIG="$anonymous" docker buildx imagetools inspect "$image:sha-$sha" --format '{{.Manifest.Digest}}')
 [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
 sed -i "s|^    newTag: .*|    newTag: sha-$sha@$digest|" kustomization.yaml
 kustomize build . | grep -Fc "image: $image:sha-$sha@$digest" | grep -qx 4
