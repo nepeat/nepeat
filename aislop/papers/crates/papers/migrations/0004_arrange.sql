@@ -53,7 +53,7 @@ FROM home_papers d JOIN (
     SELECT v.id, max(v.reading) FILTER (WHERE v.number=1) AS reading, count(*)::integer AS total, count(p.number) AS ready
     FROM visible_pages v LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page GROUP BY v.id
 ) n ON n.id=d.id
-LEFT JOIN (SELECT reading_id, max(id) AS id FROM taggings GROUP BY reading_id) t ON t.reading_id=n.reading AND d.paper_id IS NOT NULL;
+LEFT JOIN latest_taggings t ON t.reading_id=n.reading AND d.paper_id IS NOT NULL;
 
 CREATE TABLE arranged_guesses (
     filing_id bigint NOT NULL REFERENCES home_papers,
