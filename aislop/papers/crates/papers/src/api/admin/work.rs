@@ -81,11 +81,12 @@ pub(super) async fn work(
     let available: BTreeSet<i64> = sqlx::query_scalar(
         "SELECT p.id FROM papers p WHERE p.id=ANY($1)
          AND NOT EXISTS (SELECT FROM home_papers h WHERE h.paper_id=p.id AND h.home<>$2)
-         AND NOT EXISTS (SELECT FROM jobs j WHERE j.kind IN ('paper','long') AND j.key=p.id::text
-             AND (NOT j.given_up OR j.taken_until IS NOT NULL))",
+         AND ($3 OR NOT EXISTS (SELECT FROM jobs j WHERE j.kind IN ('paper','long') AND j.key=p.id::text
+             AND (NOT j.given_up OR j.taken_until IS NOT NULL)))",
     )
     .bind(&sources)
     .bind(&home.name)
+    .bind(retry)
     .fetch_all(&mut *db)
     .await?
     .into_iter()

@@ -55,11 +55,20 @@ impl Settings {
         if private(&issuer).is_none() {
             problems.push("OIDC_ISSUER must be an https address".into());
         }
-        let people: BTreeSet<String> = list.split(',').map(normal).filter(|email| !email.is_empty()).collect();
+        let addresses = |list: &str| -> BTreeSet<String> {
+            list.split(',').map(normal).filter(|email| !email.is_empty()).collect()
+        };
+        let people = addresses(&list);
         let is_address = |email: &String| email.contains('@') && !email.contains(char::is_whitespace);
         if !list.is_empty() && (people.is_empty() || !people.iter().all(is_address)) {
             problems.push("SIGN_IN_EMAILS must be addresses with commas between them".into());
         }
+        let mut admins = addresses(&get("SIGN_IN_ADMINS").unwrap_or_default());
+        if !admins.iter().all(is_address) {
+            eprintln!("nobody is an admin: SIGN_IN_ADMINS must be addresses with commas between them");
+            admins.clear();
+        }
+        admins.retain(|email| people.contains(email));
         let (Some(origin), true) = (origin, problems.is_empty()) else {
             return Err(problems);
         };
@@ -72,12 +81,7 @@ impl Settings {
             provider: other("OIDC_NAME").unwrap_or(host),
             client_id,
             client_secret,
-            admins: get("SIGN_IN_ADMINS")
-                .unwrap_or_default()
-                .split(',')
-                .map(normal)
-                .filter(|address| people.contains(address))
-                .collect(),
+            admins,
             people: people.into_iter().collect(),
             trust_traefik: get("TRUST_TRAEFIK").as_deref() == Some("1"),
             attempt_key: Hmac::new_from_slice(&key).expect("a key of any length"),
@@ -149,6 +153,26 @@ mod tests {
                 .unwrap()
                 .is_live()
         );
+    }
+
+    #[test]
+    fn only_a_well_written_list_makes_an_admin() {
+        let admins = |list| read("SIGN_IN_ADMINS", list).ok().unwrap().admins;
+        for list in [
+            None,
+            Some(""),
+            Some(" , "),
+            Some("other@example.com"),
+            Some("demo@example.com;second@example.com"),
+            Some("\"demo@example.com\""),
+            Some("demo@example.com second@example.com"),
+            Some("demo@example.com, somebody"),
+            Some("demo@example.com, *"),
+        ] {
+            assert!(admins(list).is_empty(), "{list:?}");
+        }
+        let both = admins(Some(" DEMO@example.com, other@example.com,"));
+        assert_eq!(both.into_iter().collect::<Vec<_>>(), ["demo@example.com"]);
     }
 
     #[test]
