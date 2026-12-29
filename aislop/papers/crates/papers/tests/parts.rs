@@ -225,6 +225,21 @@ fn everything_is_on(stack: &Stack) -> i64 {
         place[0][0].as_f64().unwrap() > 0.6 && (0.3..0.6).contains(&place[0][1].as_f64().unwrap()),
         "{amount}"
     );
+    let bill = &stack.paper(id)["bill"];
+    let lines = bill["lines"].as_array().unwrap().iter();
+    let lines: Vec<_> = lines
+        .map(|l| (l["name"].as_str().unwrap(), l["amount"].as_i64().unwrap()))
+        .collect();
+    let wanted = [
+        ("Dental cleaning under anesthesia", 21500),
+        ("Extraction, one premolar", 4800),
+        ("Pain relief, 5 days", 2340),
+    ];
+    assert_eq!(
+        (lines.as_slice(), &bill["unsure"]),
+        (wanted.as_slice(), &json!(false)),
+        "{bill}"
+    );
     assert_eq!(stack.put_in("vet-bill.jpg"), id, "the same file is the same paper");
     stack.wait_for_the_end();
     id

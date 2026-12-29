@@ -16,7 +16,7 @@ flowchart LR
 | --- | --- |
 | `papers records` | Takes a file in, keeps it once, and has it read and tagged by jobs that survive a restart. Keeps every reading, guess and correction with the version that made it. |
 | `papers reader` | A file goes in, lines of text with their place on the page come out. PP-OCRv6 small on ONNX Runtime. A PDF page with a good text layer is not read again. It keeps nothing. |
-| `papers tagger` | The first five pages go in, guesses come out, each with how sure it is and where it stands. Rules for now. It keeps nothing. |
+| `papers tagger` | The first five pages go in, guesses come out, each with how sure it is and where it stands, and the lines of a bill. Rules for now. It keeps nothing. |
 
 The services speak plain HTTP, and [`wire.rs`](crates/papers/src/wire.rs) is all of it. Another reader or tagger only has
 to answer `/healthz` and `/look` with `/read`, or `/tag`. Originals go through [`files.rs`](crates/papers/src/files.rs),
@@ -37,13 +37,18 @@ The records service is on http://127.0.0.1:17081. These requests are for program
 | Request, with `Authorization: Bearer $PAPERS_KEY` | |
 | --- | --- |
 | `POST /papers` | A PDF, JPEG, PNG or WebP as the body, up to 256 MiB. Gives its number. The same file again gives the same number. |
-| `GET /papers/{id}` | The values with state, sureness, place, and what a person corrected |
+| `GET /papers/{id}` | The values with state, sureness, place, and what a person corrected, and the lines of a bill |
 | `GET /papers/{id}/pages/{n}` | The text of a page with the place of every line and letter |
 | `PUT /papers/{id}/values/{field}` | A correction: `{"value": "2026-12-17", "place": null}`, or no value for "has none" |
 | `GET /problems` | Everything unread, untagged, failing or given up |
 
 A value is `found`, `none` (a manual has no date) or `missing` (there should be one). Only a missing or doubtful value is
 unsure.
+
+A bill has its lines in the order of the paper: what was bought, and also discounts, shipping, taxes and fees, each with its
+place. Amounts there count the currency's smallest unit, so `2840` is 28.40 dollars and `570` is 570 yen. The paper's own
+arithmetic says whether all was read: `difference` is how much more the lines come to than the printed total. When it is
+not 0, the bill is unsure, and `unread` has the rows without an amount. No line is made up or changed to fit.
 
 ## When something is off
 

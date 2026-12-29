@@ -1,7 +1,7 @@
 //! Reads amounts, and finds the one that matters: what is to be paid, or what was.
 
 use super::{Paper, currency, found};
-use crate::wire::{Field, Guess, is_whole, money};
+use crate::wire::{Bill, Field, Guess, is_whole, money};
 use regex::Regex;
 use std::{ops::Range, sync::LazyLock};
 
@@ -34,6 +34,31 @@ pub(super) fn all(text: &str) -> Vec<Money> {
         .captures_iter(text)
         .filter_map(|found| read(text, &found))
         .collect()
+}
+
+/// The amount that a line ends with. Behind it a till prints a letter for the tax, or a star or 軽 for food in Japan.
+pub(super) fn at_end(text: &str) -> Option<Money> {
+    static FLAG: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\s*(?:[A-Z]{1,2}|[*※外内軽])?\s*$").expect("a valid pattern"));
+    all(text).pop().filter(|last| FLAG.is_match(&text[last.bytes.end..]))
+}
+
+/// A line that is nothing but a number, for a column of amounts without a sign.
+pub(super) fn whole(text: &str) -> Option<Money> {
+    static ONLY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(&format!("^\\s*([-–—−△▲])?({NUMBER})\\s*$")).expect("a valid pattern"));
+    let found = ONLY.captures(text)?;
+    let hundredths = parse(&found[2])?;
+    let start = found.get(1).or(found.get(2))?.start();
+    Some(Money {
+        hundredths: if found.get(1).is_some() {
+            -hundredths
+        } else {
+            hundredths
+        },
+        signs: vec![],
+        bytes: start..found.get(2)?.end(),
+    })
 }
 
 fn read(text: &str, found: &regex::Captures<'_>) -> Option<Money> {
@@ -89,7 +114,7 @@ fn has_cents(number: &str) -> bool {
 }
 
 /// In hundredths, whichever way the thousands and the cents are divided.
-fn parse(number: &str) -> Option<i64> {
+pub(super) fn parse(number: &str) -> Option<i64> {
     let digits: String = number.chars().filter(char::is_ascii_digit).collect();
     let value: i64 = digits.parse().ok()?;
     if has_cents(number) {
@@ -193,9 +218,32 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
     best.map(|b| b.2).filter(|g| g.sure >= 0.4)
 }
 
+/// The total of a bill whose lines come to it, for one that is named in a way we do not know.
+pub(super) fn of_bill(bill: &Bill) -> Option<Guess> {
+    let total = bill.total.as_ref().filter(|_| !bill.unsure())?;
+    let value = money(bill.currency.as_deref()?, total.amount);
+    Some(found(Field::Amount, value, 0.85, Some(total.place.clone())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_amount_at_the_end_of_a_line_can_have_a_letter_behind_it() {
+        for (text, hundredths) in [
+            ("OAT MILK 4.29 F", 429),
+            ("便せん ¥1,280※", 128_000),
+            ("Saal 1.250,00 € A", 125_000),
+        ] {
+            assert_eq!(at_end(text).map(|m| m.hundredths), Some(hundredths), "{text}");
+        }
+        assert_eq!(at_end("A fee of $15.00 is added"), None);
+        assert_eq!(
+            (whole("8,642").map(|m| m.hundredths), whole("40A")),
+            (Some(864_200), None)
+        );
+    }
 
     #[test]
     fn an_amount_is_read_whole_and_with_its_sign() {

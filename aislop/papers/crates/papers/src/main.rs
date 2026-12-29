@@ -70,11 +70,12 @@ fn read(file: &str) -> Result<()> {
         total: look.pages,
         arrived: chrono::Local::now().date_naive(),
     };
+    let tagged = tagger::answer(&paper);
     let text: BTreeMap<u32, String> = pages.iter().map(|p| (p.number, records::text(p))).collect();
     println!(
         "{}",
         serde_json::to_string_pretty(&serde_json::json!({
-            "look": look, "text": text, "guesses": tagger::answer(&paper).guesses,
+            "look": look, "text": text, "guesses": tagged.guesses, "bill": tagged.bill,
         }))?
     );
     Ok(())

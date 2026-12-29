@@ -41,6 +41,79 @@ pub struct Tagged {
     #[serde(flatten)]
     pub by: About,
     pub guesses: Vec<Guess>,
+    #[serde(default)]
+    pub bill: Option<Bill>,
+}
+
+/// The lines of a bill or a receipt. Amounts count the currency's smallest unit: 2840 is USD 28.40, and 570 is JPY 570.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Bill {
+    /// Empty when the paper does not say it, such as a "$" without a country. The amounts are hundredths then.
+    pub currency: Option<String>,
+    /// In the order of the paper: what was bought, and also discounts, taxes and fees. Never a sum of other lines.
+    pub lines: Vec<BillLine>,
+    /// What the paper says that the lines come to.
+    pub total: Option<Printed>,
+    /// How much more the lines come to than that. When it is not 0, a line is missing or misread, or the paper is wrong.
+    pub difference: Option<i64>,
+    /// Rows between the lines in which no amount was found. One of them may be what is missing.
+    pub unread: Vec<Place>,
+}
+
+impl Bill {
+    pub fn unsure(&self) -> bool {
+        self.difference != Some(0) || self.currency.is_none()
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BillLine {
+    pub kind: LineKind,
+    pub name: String,
+    /// As it is printed, such as "338 kWh".
+    pub quantity: Option<String>,
+    pub unit_price: Option<i64>,
+    /// For all of them. A discount is less than 0.
+    pub amount: i64,
+    /// The whole line.
+    pub place: Place,
+    pub amount_place: Place,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LineKind {
+    Item,
+    Discount,
+    Shipping,
+    Tax,
+    Fee,
+}
+
+impl LineKind {
+    pub const ALL: [LineKind; 5] = [
+        LineKind::Item,
+        LineKind::Discount,
+        LineKind::Shipping,
+        LineKind::Tax,
+        LineKind::Fee,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            LineKind::Item => "item",
+            LineKind::Discount => "discount",
+            LineKind::Shipping => "shipping",
+            LineKind::Tax => "tax",
+            LineKind::Fee => "fee",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Printed {
+    pub amount: i64,
+    pub place: Place,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
