@@ -545,6 +545,7 @@ it('leaves the camera column clear in dialogs, offline and at sign-in', async ()
   const notice = (await page.locator('.connection-note').boundingBox())!;
   expect(notice.x + notice.width).toBe(382);
   expect((await button('More').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.goto('about:blank');
   await page.context().setOffline(false);
   await app.running.db.run('DELETE FROM sessions');
   await page.goto('/');

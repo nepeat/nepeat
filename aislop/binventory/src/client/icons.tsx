@@ -17,7 +17,7 @@ const PATHS = {
   history: 'M4 12a8 8 0 1 1 2.500 5.800M4 12l-1.500-2.500M4 12l2.500-1.500M12 8v4.500l3 1.500',
   dates: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M12 13v2M12 18h.01',
   soon: 'M12 4v8l5 3',
-  places: 'M12 3v5M5 13v-2h14v2M12 8v5M2.5 13h5v6h-5zM9.5 13h5v6h-5zM16.5 13h5v6h-5z',
+  places: 'M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20',
   scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7.5 8.5v7M10.5 8.5v7M13.5 8.5v7M16.5 8.5v7',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3zM8 13a4 4 0 1 0 8 0 4 4 0 0 0-8 0',
   upload: 'M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6',
