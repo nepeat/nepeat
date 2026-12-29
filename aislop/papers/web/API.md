@@ -8,7 +8,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 
 | Request | Response |
 | --- | --- |
-| GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen dot and its watermark |
+| GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen flag and its watermark |
 | GET `/admin` | `Admin`: service and queue status, Claude usage in USD, paper counts, sessions and connections |
 | POST `/admin/action` | `AdminEnd` → `{ count: number }`, or `AdminJob` → `AdminEstimate`. Omit `expected` for a preview, send the preview count to start. Omit `id` for all papers on `read` or `tag` only. |
 | GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines, optional `reread` |
@@ -32,7 +32,9 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 
 **Read again.** Only for complete papers (`ready` = `pages` > 0), once per paper per model. Repeating the POST during a run or after a used try returns 202 with the current `Reread` without starting another. Only detail carries `reread`. While `state` is `running`, poll detail once a second, including after reopening a paper. Refresh the catalog, detail and active search when it settles. `day` is a `YYYY-MM-DD` day. For `done`, `changes` lists short labels to display as given (e.g. `Title`, `Date: 2026-11-08?`, `Amount: USD14.88`, `Bill lines`, `Search text`); absent or empty means nothing changed. For `failed`, show `error` and allow another try only if `used` is false. A reread changes guesses, never corrections.
 
-**Decisions.** `box` = left, top, width, height as fractions of the displayed page. Sure is 0–1. `found` has a value; `missing` expects one, `none` does not. Absent fields have no reading. Accept by sending the current value and place; manual entries have null place. Null value explicitly means none. Skip removes the paper permanently from the queue, not the question from the card. Reject stale revisions and undo that would overwrite a newer decision. Re-fetch catalog, open detail and active search after writes.
+**Unsure.** Count distinct paper IDs in `queue`, in first-question order. Highlight the count for `unseen`. Cards with nonempty `unsure` and no question in `queue` are skipped; show those after the queue, uncounted. After resolving a question advance to the following paper, wrapping to the start of the queue. A paper with other questions stays in the list.
+
+**Decisions.** `box` = left, top, width, height as fractions of the displayed page. Sure is 0–1. `found` has a value; `missing` expects one, `none` does not. Absent fields have no reading. Accept by sending the current value and place; manual entries have null place. Null value explicitly means none. Skip removes the paper from the queue, not the question from the card. Reject stale revisions and undo that would overwrite a newer decision. Re-fetch catalog, open detail and active search after writes.
 
 **What the client relies on.** A 4xx means that nothing was changed. After a 5xx, a broken connection or 20 seconds without an answer (uploads have no limit) it takes the outcome as unknown, loads again and shows what the server has. So an upload can arrive twice: the same files in the same order must return the same papers, assembled photos included. A new `revision` only follows a new value or decision, not reading progress. Search returns the best hits, not thousands. The catalog is loaded after each decision, so compress it.
 

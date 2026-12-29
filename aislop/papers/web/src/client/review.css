@@ -1,0 +1,68 @@
+.review-count {
+  min-width: 1.5rem;
+  padding-inline: 0.35rem;
+  border-radius: 1rem;
+  background: var(--fill);
+  color: var(--ink);
+  font: 700 1rem/1.4 var(--condensed);
+  font-variant-numeric: tabular-nums;
+}
+.tabs .review-count { order: -1; }
+.side .review-count { margin-left: auto; background: var(--ground); }
+.review-count.new { background: var(--label); color: #14181a; }
+.check .review-menu { width: 2.75rem; min-height: 2.75rem; padding: 0; }
+.check-done .review-menu { position: absolute; top: max(var(--inset-top), 0.75rem); left: var(--start); }
+.review-dialog[open] { display: flex; flex-direction: column; width: min(22rem, 100% - 2rem); padding: 1rem; }
+.review-dialog .dialog-head { flex: none; margin-bottom: 0.75rem; }
+.review-dialog .review-list { max-height: min(76dvh, 100dvh - 8rem); border-radius: var(--radius); }
+.review-list { overflow-y: auto; overscroll-behavior: contain; background: var(--surface); scrollbar-width: thin; }
+.review-list > div { position: relative; }
+.review-list h2, .review-list button {
+  position: absolute;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0;
+  font-size: 1rem;
+}
+.review-list h2 { display: flex; align-items: center; color: var(--quiet); background: var(--ground); }
+.review-list button {
+  justify-content: flex-start;
+  gap: 0.7rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  outline-offset: -3px;
+}
+.review-list button:hover, .review-list button[aria-current] { background: var(--fill); }
+.review-list button[aria-current] { box-shadow: inset 4px 0 var(--label); }
+.review-list .sheet { flex: none; width: 2.45rem; }
+.review-list button > span:last-child { min-width: 0; }
+.review-list b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 600; }
+.review-list small { display: block; margin-top: 0.15rem; font-weight: 500; }
+.desk { --review: clamp(12rem, 28vw, 16rem); }
+.desk > .review-list {
+  position: fixed;
+  inset: max(var(--inset-top), var(--page-top, 0px)) auto var(--page-bottom, var(--bar)) var(--rail-left, var(--rail));
+  z-index: 5;
+  width: var(--review);
+  padding-bottom: var(--foot);
+  border-right: 1px solid var(--line);
+}
+.desk > .review-list ~ .check { margin-left: var(--review); }
+[data-duo] .desk > .review-list ~ .check { width: calc(var(--cover-width, 100%) - var(--rail) - var(--review)); }
+@media (min-width: 35rem) and (max-height: 30rem) and (width < 56rem) {
+  .check:not(.check-done) { grid-template-columns: minmax(0, 1fr) min(19rem, 68%); }
+  .check-head, .asking, .check-side { gap: 0.4rem; }
+}
+@media (min-width: 56rem) and (width < 69rem) {
+  .desk { --review: 13rem; }
+  .check:not(.check-done) { grid-template-columns: minmax(0, 1fr) 19rem; grid-template-rows: minmax(0, 1fr); }
+  .check-side { display: flex; flex-direction: column; gap: 0.75rem; overflow-y: auto; }
+  .check-side > * { flex: none; }
+  .check-page { height: 100%; }
+  [data-duo].keyboard .check:has(.writing) { grid-template-rows: minmax(0, 1fr); }
+}
+@media (min-width: 69rem) {
+  .desk { --review: clamp(13rem, 18vw, 20rem); }
+  .desk > .review-list { position: relative; inset: auto; z-index: 3; grid-row: 2; grid-column: 2 / -1; }
+}

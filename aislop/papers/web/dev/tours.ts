@@ -173,7 +173,17 @@ export const tours: Record<string, Step[]> = {
     });
     await page.locator('dialog .main').waitFor();
   })],
-  unsure: [step('question', unsure)],
+  unsure: [
+    step('question', unsure),
+    step('list', async page => {
+      await unsure(page);
+      await page.waitForTimeout(400);
+      await button(page, 'Skip').click();
+      await page.locator('.asking h2').filter({ hasText: 'Glasses' }).waitFor();
+      const menu = button(page, 'Unsure papers');
+      if (await menu.count()) await menu.click();
+    }),
+  ],
   reread: [
     { name: 'missing', path: '/unsure', prepare: missingAmount, do: page => page.locator('.check .result').waitFor() },
     step('paper', dental),
@@ -279,7 +289,7 @@ export const areas = {
   capture: { tours: ['add'], files: /\/(scan|uploads)\b/ },
   connect: { tours: ['connections'], files: /\/connections\b/ },
   organize: { tours: ['arrange'], files: /\/arrange\b/ },
-  review: { tours: ['unsure', 'receipt', 'reread'], files: /\/(decisions|bill|amount|reread)\b/ },
+  review: { tours: ['unsure', 'receipt', 'reread'], files: /\/(decisions|bill|amount|reread|review)\b/ },
   postal: { tours: ['postcard'], files: /chaos-post|\/(paper|decisions)\b/ },
   papers: { tours: ['reader', 'receipt'], files: /\/(paper|pages|artwork)\b/ },
 };

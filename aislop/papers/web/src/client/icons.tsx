@@ -1,4 +1,5 @@
 const PATHS = {
+  menu: 'M3 5h18M3 12h18M3 19h18',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   split: 'M3 4h18v5H3zM3 15h18v5H3zM3 12h2m3 0h2m3 0h2m3 0h2',
   join: 'M5 10V3h14v7M5 14v7h14v-7M3 12h18',
