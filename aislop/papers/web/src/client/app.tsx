@@ -145,7 +145,7 @@ function Desk({ catalog, version, refresh, failed }: {
     entries.find(entry => entry.offsetParent)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selected, wide, catalog]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const here = spot();
     if (!here) history.replaceState({ papers: { view, selected } }, '');
     else if (here.view !== view || here.selected?.id !== selected?.id) history.pushState({ papers: { view, selected } }, '');
