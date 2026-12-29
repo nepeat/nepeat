@@ -95,6 +95,7 @@ function ReviewList({ list: { rows, count }, current, pick }: { list: Review; cu
       setRange(old => old[0] === start && old[1] === end ? old : [start, end]);
     };
     const reveal = () => {
+      if (!el.clientHeight) return;
       if (index >= 0) {
         const y = top(index);
         if (y < el.scrollTop) el.scrollTop = y;

@@ -124,4 +124,8 @@ test('scrolling 5,000 papers keeps only nearby rows mounted and reveals the sele
     return [rect.top >= panel.top, Math.round(rect.bottom) <= Math.round(panel.bottom)];
   })).toEqual([true, true]);
   expect(await list.locator('button').count()).toBeLessThan(30);
+  await page.setViewportSize({ width: 382, height: 580 });
+  await home.button('Unsure papers').tap();
+  await expect.poll(() => list.locator('[aria-current]').innerText()).toContain('Water bill 4999');
+  expect(await list.locator('button').count()).toBeLessThan(30);
 });
