@@ -29,6 +29,26 @@ async function receipt(page: Page) {
   await button(page, '36 more').waitFor();
 }
 
+async function description(page: Page, save: boolean) {
+  await open(page, 'warranty');
+  const add = button(page, 'Add description');
+  if (await add.count()) {
+    await add.click();
+    await page.getByRole('textbox', { name: 'Description' }).fill(
+      '**Pump replaced** on May 8.\nService ticket `W7-312`.\n\n- Keep the [repair slip](https://example.invalid/slip)\n- Check the filter in November');
+    if (save) {
+      await button(page, 'Save').click();
+      await button(page, 'Dismiss').click();
+      await button(page, 'Edit description').waitFor();
+    }
+  }
+  const anchor = page.viewportSize()!.width < 1104 && page.viewportSize()!.height > 500 ? 'h1' : '.summary';
+  await page.locator(`.paper ${anchor}`).evaluate(node => {
+    node.scrollIntoView({ block: 'start' });
+    node.closest('.paper')!.scrollTop -= 16;
+  });
+}
+
 async function actions(page: Page) {
   await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
   await button(page, 'Paper actions').click();
@@ -45,6 +65,10 @@ async function split(page: Page) {
 const step = (name: string, show: (page: Page) => Promise<void>): Step => ({ name, path: '/', do: show });
 
 export const tours: Record<string, Step[]> = {
+  description: [
+    step('write', page => description(page, false)),
+    step('read', page => description(page, true)),
+  ],
   timeline: [
     step('home', ready),
     step('old', async page => {
@@ -148,6 +172,7 @@ export const tours: Record<string, Step[]> = {
 };
 
 export const areas = {
+  descriptions: { tours: ['description'], files: /\/description\b/ },
   browse: { tours: ['timeline', 'library', 'search'], files: /\/(timeline|search|strip|library)\b/ },
   capture: { tours: ['add'], files: /\/(scan|uploads)\b/ },
   connect: { tours: ['connections'], files: /\/connections\b/ },

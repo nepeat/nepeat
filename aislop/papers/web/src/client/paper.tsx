@@ -4,6 +4,7 @@ import { api } from './api.js';
 import type { Action } from './arrange.js';
 import { Bill, Price } from './bill.js';
 import { Answers, Correction, editor, type Decisions } from './decisions.js';
+import { Description } from './description.js';
 import { Icon } from './icons.js';
 import { Sheet, Viewer } from './pages.js';
 import { label, long, pageCount, shelves, short, shown } from './rules.js';
@@ -113,9 +114,10 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
       <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}>{one.name}</button>)}</div>}
     <Price doc={doc} />
     {(doc.summary || doc.fields.summary?.unsure) && <button class="plain summary" onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
-      {doc.summary || 'Summary'}{doc.fields.summary?.unsure && <b class="unsure">?</b>}
+      <span>Summary</span>{doc.summary}{doc.fields.summary?.unsure && <b class="unsure">?</b>}
     </button>}
     {editing && <div class="choices" key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>}
+    <Description doc={doc} decisions={decisions} />
     <Bill key={`bill:${decisions.done}`} doc={doc} decisions={decisions} />
     {pages === 0 ? <p>Could not read this file</p> : <Facts key={decisions.done} doc={doc} decisions={decisions} />}
     {!edition && !!doc.chapters?.length && <><h2>Contents</h2><ul class="rows">{doc.chapters.map(({ name, page }) =>

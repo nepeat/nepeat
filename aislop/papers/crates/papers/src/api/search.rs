@@ -298,6 +298,7 @@ struct Match {
     weights: BTreeMap<usize, f64>,
     pages: BTreeMap<i32, HashSet<usize>>,
     fields: HashSet<usize>,
+    description: bool,
     lines: Vec<Value>,
     day: Option<NaiveDate>,
     length: i32,
@@ -381,6 +382,7 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
         m.length = total;
         let n = n as usize - 1;
         let index = indices[n];
+        m.description |= field.as_deref() == Some("description");
         let weight = match field.as_deref() {
             Some("summary" | "text") => 1.25,
             Some("kind") => 1.55,
@@ -495,6 +497,9 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
     let mut ids = vec![];
     for (_, id, off, m) in ranked {
         let mut hit = json!({"id":id.to_string(),"passages":[],"lines":m.lines});
+        if m.description {
+            hit["inDescription"] = json!(true);
+        }
         let target = if let Some(reason) = off {
             hit["off"] = json!(reason);
             if almost.len() >= 10 {

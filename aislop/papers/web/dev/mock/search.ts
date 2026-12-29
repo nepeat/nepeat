@@ -60,13 +60,14 @@ export function search(query: string, entries: Entry[]): Results {
       const match = sample?.inside?.find(p => p.page === n);
       return sample && match ? [{ ...match, sample, n, page: index + 1 }] : [];
     });
-    const text = [about, summary, amount, ...sources.map(s => s.sample?.words), ...inside.map(p => `${p.head} ${p.text}`),
+    const text = [about, summary, paper.description, amount, ...sources.map(s => s.sample?.words), ...inside.map(p => `${p.head} ${p.text}`),
       ...(lines ?? []).map(l => `${l.name} ${l.amount.value}`)].join(' ');
     if (!terms.every(term => term.test(text))) continue;
     const kindOk = !kind || kind === paper.kind;
     const month = Number(date?.slice(5, 7));
     const dateOk = !year || (date?.slice(0, 4) === year && month >= start && month <= end);
     const hit: Hit = { id, passages: [], lines: [] };
+    if (terms.some(term => term.test(paper.description ?? ''))) hit.inDescription = true;
     if (kindOk && dateOk) results.found.push(hit);
     else if (kindOk !== dateOk && terms.length) {
       hit.off = kindOk ? 'date' : 'kind';

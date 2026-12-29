@@ -63,6 +63,7 @@ export interface Line {
 }
 export interface Paper extends Card {
   revision: string;
+  description?: string;
   fields: Partial<Record<Field, Value>>;
   lines?: Line[];
   chapters?: { name: string; page: number }[];
@@ -85,6 +86,7 @@ export interface Deleted extends Revision {
 }
 export interface Hit {
   id: string;
+  inDescription?: boolean;
   off?: string;
   passages: { page: number; text: string; places: Place[] }[];
   lines: { name: string; amount: Money }[];
@@ -96,6 +98,7 @@ export interface Results {
   almost: Hit[];
 }
 export type Change = { revision: string } & (
+  | { action: 'describe'; description: string }
   | { action: 'correct'; key: Key; value: string | null; place: Place | null }
   | { action: 'skip' }
 );

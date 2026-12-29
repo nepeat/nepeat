@@ -1,4 +1,5 @@
 mod bills;
+mod descriptions;
 mod door;
 mod file_in;
 use super::*;
@@ -766,13 +767,19 @@ async fn words_are_found_in_every_language_also_with_the_locale_c() {
     let options = url.parse::<sqlx::postgres::PgConnectOptions>().unwrap().database(&name);
     let pool = PgPool::connect_with(options).await.unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
+    job_queue::Queue::open(pool.clone()).await.unwrap();
     let text = "Hausrat MÜLLER, Größe 5\nNTT東日本 請求書\n電気料金\nThe lease of our café";
     seed(&pool, "one", &[page(1, text)], &[]).await;
+    sqlx::query("UPDATE home_papers SET description='**配達予定**'")
+        .execute(&pool)
+        .await
+        .unwrap();
     let today = "2026-12-28".parse().unwrap();
     for (q, words) in [
         ("müller", vec!["müller"]),
         ("GRÖSSE größe", vec!["größe"]),
         ("NTT東日本", vec!["ntt東日本"]),
+        ("配達予定", vec!["配達予定"]),
         ("電気料金の請求書", vec!["電気料金", "請求書"]),
         ("our lease", vec!["lease"]),
         ("a café of yours", vec!["café"]),
@@ -1070,6 +1077,11 @@ async fn an_unreadable_file_can_be_found_deleted_restored_and_sent_again() {
     let paper = screen.get("papers/1").await;
     assert_eq!(paper["title"], "broken.pdf");
     assert_eq!(paper["pages"], 0);
+    screen.describe("1", "Registration slip").await;
+    assert_eq!(
+        response(question(&screen.api, "registration"), 200).await["found"][0]["id"],
+        "1"
+    );
     let delete = || async {
         screen
             .arrange(json!({"action":"delete","paper":screen.revision(&id).await}))
@@ -1077,9 +1089,14 @@ async fn an_unreadable_file_can_be_found_deleted_restored_and_sent_again() {
     };
     let deleted = delete().await;
     assert!(screen.shown().await.is_empty());
+    assert_eq!(
+        response(question(&screen.api, "registration"), 200).await["found"],
+        json!([])
+    );
     assert_eq!(screen.get("deleted").await[0]["title"], "broken.pdf");
     screen.undo(&deleted, 204).await;
     assert_eq!(screen.shown().await, [json!("1")]);
+    assert_eq!(screen.get("papers/1").await["description"], "Registration slip");
     delete().await;
     assert_eq!(send().await["state"], "waiting");
     let state: String = sqlx::query_scalar("SELECT state FROM home_papers")

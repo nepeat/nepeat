@@ -155,6 +155,7 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
     <div class="words">
       {doc.date && <span class={`date${doc.unsure.includes('date') ? ' rough' : ''}${hit?.off === 'date' ? ' off' : ''}`}>{guess('date', hit ? long(doc.date) : short(doc.date))}</span>}
       {firstHit && <span class="page-found">Page {firstHit.page}</span>}
+      {hit?.inDescription && <span class="page-found">Description</span>}
       <h3>{doc.title}</h3>
       <div class="meta">
         {doc.sender && <span>{guess('sender', doc.sender)}</span>}<span class={hit?.off === 'kind' ? 'off' : ''}>{guess('kind', doc.kind)}</span>
