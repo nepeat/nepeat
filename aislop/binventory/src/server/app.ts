@@ -360,7 +360,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
   app.get('/api/cat', async (c) => c.json({ cat: await readCat(actor(c), signIn.papersUrl) }));
-  app.post('/api/cat/visit', async (c) => {
+  app.put('/api/cat/visit', async (c) => {
     await readBody(c, z.strictObject({}));
     const current = actor(c);
     const { cat, snack, up } = await db.transaction((tx) => feed({ ...current, db: tx }, { bites: [] }, true, signIn.papersUrl));

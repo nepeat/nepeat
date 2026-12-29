@@ -2,6 +2,7 @@ import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { looks, type Cat, type Mood, type Seat } from '../shared/cat.js';
 import { api, LABEL_SENT, SAVED } from './api.js';
+import { accountId } from './account-storage.js';
 import { messageOf } from './hooks.js';
 import { RETURNED } from './returns.js';
 import './cat.css';
@@ -62,13 +63,14 @@ export function useCat() {
   const [state, setState] = useState<State>({});
   const last = useRef<Cat | null>(null);
   useEffect(() => {
+    if (!accountId) return;
     let request = 0;
     let timer: number;
     let pending = false;
     let again = false;
     let visited = false;
     const load = async (open = false) => {
-      if (document.hidden) return;
+      if (document.visibilityState !== 'visible') return;
       if (pending && !open) {
         again = true;
         return;
