@@ -101,16 +101,17 @@ is unknown, the full reservation counts until next month. Set a limit in Claude 
 
 1. In Claude Console create a workspace for papers and a service account with access to Haiku in that workspace.
    Reuse the cluster's existing Kubernetes OIDC provider. Create a federation rule for audience
-   `https://api.anthropic.com` and subject `system:serviceaccount:papers:papers-claude`, scoped to that account and
-   workspace. Do not reuse another application's rule or create a static key.
-2. In namespace `papers` create the `papers-claude` ServiceAccount. Only the tagger pods need it. Allow
-   HTTPS to `api.anthropic.com`, and set `ANTHROPIC_ORGANIZATION_ID` (UUID), `ANTHROPIC_FEDERATION_RULE_ID`
-   (`fdrl_…`), `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_…`), `ANTHROPIC_WORKSPACE_ID` (`wrkspc_…`) and
-   `ANTHROPIC_IDENTITY_TOKEN_FILE=/var/run/secrets/anthropic.com/token` on the tagger. Leave
-   `ANTHROPIC_API_KEY` unset. Apply these pod settings for each, using its actual container name:
+   `https://api.anthropic.com` and subject `system:serviceaccount:nepeat-papers:papers-tagger`, scoped to that account
+   and workspace. Do not reuse another application's rule or create a static key.
+2. The ServiceAccount is `papers-tagger` in namespace `nepeat-papers`. Only the tagger pods need it, and HTTPS to
+   `api.anthropic.com`. Put `ANTHROPIC_ORGANIZATION_ID` (UUID), `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_…`),
+   `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_…`) and `ANTHROPIC_WORKSPACE_ID` (`wrkspc_…`) into Vault, mount `secret`, path
+   `app/papers/claude`. The tagger gets them from the Secret `papers-claude`, and
+   `ANTHROPIC_IDENTITY_TOKEN_FILE=/var/run/secrets/anthropic.com/token` from the deployment. Leave `ANTHROPIC_API_KEY`
+   unset. These are its pod settings:
 
 ```yaml
-serviceAccountName: papers-claude
+serviceAccountName: papers-tagger
 automountServiceAccountToken: false
 volumes:
   - name: anthropic-token
@@ -121,7 +122,9 @@ volumes:
             expirationSeconds: 600
             path: token
 containers:
-  - name: tagger
+  - name: papers
+    envFrom:
+      - secretRef: {name: papers-claude}
     volumeMounts:
       - name: anthropic-token
         mountPath: /var/run/secrets/anthropic.com
