@@ -1,0 +1,99 @@
+# Papers on sea1
+
+**Merging this directory into master publishes papers.owo.me.** Keep the
+deployment in draft until the owner approves. The image build alone does
+not deploy anything. Argo CD owns `nepeat-papers` and reverts live edits.
+
+## Before merging
+
+1. Wait for the API, production client, sign-in, tagger and image workflow
+   on master. Pick a successful **push** run of `papers.yml` that contains
+   them all. Make the GHCR package public for anonymous pulls. From this
+   directory on the deployment branch, run:
+
+   ```sh
+   git fetch origin master
+   gh run list -R nepeat/nepeat -w papers.yml -b master -e push -s success
+   ./pin-image RUN_ID
+   kustomize build . | kubectl --context vkube-admin@sea1 -n default apply \
+       --server-side --dry-run=server --validate=strict -f -
+   ```
+
+   Review and commit the resulting full SHA and digest. `awaiting-first-release`
+   is intentionally not a published image. The draft check permits it;
+   the ready-for-review check does not. Confirm that the selected build
+   serves the production assets and denies an anonymous catalog request.
+2. After approval, merge the [cluster prerequisites](https://github.com/general-programming/megarepo/pull/963)
+   first. Verify namespace, service accounts, VaultAuth, Traefik egress and
+   monitoring sync. Apply the papers-only Vault policy and role, provision
+   the locked archive and escrow the crypt fields per [Recovery](RECOVERY.md).
+   Allow for missing-series alerts at initial startup. Manually created Jobs
+   do not update the CronJobs' last-success timestamps.
+3. Set the following KV v2 entries on the `secret` mount. Use separate
+   credentials; the operators generate the DB and OBC Secrets.
+
+   | Path | Fields |
+   |---|---|
+   | `app/papers` | `PAPERS_KEY`: a fresh 32-byte random value encoded as hex for the internal records API |
+   | `app/papers/google` | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` for a Google Web application with redirect `https://papers.owo.me/auth/callback`; `SIGN_IN_EMAILS`: comma-separated verified household accounts |
+   | `app/papers/claude` | `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_FEDERATION_RULE_ID` |
+
+   No local access mode or API key is imported. Configure Google before
+   admitting users; without the sign-in configuration nobody gets access.
+   Use the cluster's service-account issuer for Claude, exact subject
+   `system:serviceaccount:nepeat-papers:papers-tagger`, audience
+   `https://api.anthropic.com`. Only the tagger gets a projected token
+   (600 seconds); it does not get the originals bucket.
+4. Check that no conflicting DNS record exists. ExternalDNS manages a
+   proxied CNAME to the same Traefik target as the other household apps.
+   Confirm the zone's upload limit before promising 128 MiB requests:
+   an upstream proxy may reject them before they reach the API.
+
+## At launch
+
+After the deployment merge, check Argo sync and `kubectl --context
+vkube-admin@sea1 -n nepeat-papers get deploy,cluster,obc,vaultstaticsecret,cronjob`.
+Confirm the TLS certificate, the signed-out page and a 401 from
+`/api/v1/catalog` without cookies. Check a denied account and an allowed
+account. Use invented files to verify the assembled pages, original bytes,
+tagging and rates. Verify the scrape targets and alerts. Complete both initial
+backups and a restore from R2 before accepting real documents.
+
+Traffic on the service network:
+
+| Caller | Allowed destinations |
+|---|---|
+| Traefik | API HTTP 8080 only |
+| API | Reader, database, Ceph originals, Google sign-in and ECB rates |
+| Records | Reader, tagger, database and Ceph originals; no public API route or Service |
+| Reader | No outgoing connections |
+| Tagger | Database for the spending ledger and Claude HTTPS |
+| vmagent | Records `/metrics` on 8080, WAL on 9090 and CNPG on 9187 |
+| Backup pods | R2 over HTTPS; only receiver/base to PostgreSQL and only files to Ceph |
+
+App Services map 80 to 8080. Database clients verify the CNPG CA and
+hostname on 5432. Internal HTTP and the host-network Ceph gateway on 7480
+are not TLS hops. Policy restricts identities and ports, not HTTP paths.
+The tagger, records and API share the database owner; this is not isolation
+between SQL schemas. Protect the namespace, Vault readers and Git write access.
+
+## Capacity and rollback
+
+Two 16 GiB Ceph RBD database volumes on distinct nodes, a separate 2 GiB
+WAL spool and an originals OBC. Replication is asynchronous. Allow temporary
+space for the base (up to 32 GiB) and the restore drill (40 GiB).
+One pod of each service, plus one extra per service during rolling updates.
+
+On an amd64 CPU with three reader threads, one invented 14-page scan
+finished in 19 s (658 MiB reader peak, 38 CPU-seconds). A 128 MiB multipart
+request with 38 JPEGs at 12 MP finished in 70 s (1,058 MiB reader peak,
+132 CPU-seconds). Peak API/records/rules-tagger usage was 458/141/17 MiB.
+Limits leave room for larger decodes, storage transfers and overlaps.
+These are sequential local measurements, not a concurrent load test.
+
+To withdraw public access, remove the Ingress through Git and check DNS.
+Fence writers before a data change. For a bad release, return to the prior
+tested digest only if it understands the current schema; otherwise fix
+forward or use the [recovery procedure](RECOVERY.md). Keep the namespace,
+database, OBC, spool, archive, keys and scheduled protection. Do not roll
+back by deleting the directory, namespace or Terraform resources.

@@ -1,0 +1,34 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+  - secret.yaml
+  - database.yaml
+  - database-networkpolicy.yaml
+  - obc.yaml
+  - backup.yaml
+  - backup-networkpolicy.yaml
+configMapGenerator:
+  - name: papers-backup-tools
+    files:
+      - backup.sh
+      - recover.sh
+patches:
+  - target:
+      kind: Deployment
+      name: papers-(api|reader|records|tagger)
+    path: service-defaults.yaml
+  - target:
+      kind: (CiliumNetworkPolicy|NetworkPolicy)
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          argocd.argoproj.io/sync-wave: "-1"
+          argocd.argoproj.io/sync-options: PruneLast=true
+images:
+  - name: ghcr.io/nepeat/nepeat/papers
+    newTag: awaiting-first-release

@@ -1,0 +1,153 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: papers-api
+spec:
+  selector:
+    matchLabels: {app: papers-api}
+  template:
+    metadata:
+      labels: {app: papers-api}
+    spec:
+      containers:
+        - name: papers
+          args: [api]
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 2Gi}
+          env:
+            - name: DATABASE_URI
+              valueFrom:
+                secretKeyRef: {name: papers-db-app, key: uri}
+            - name: DATABASE_URL
+              value: $(DATABASE_URI)?sslmode=verify-full&sslrootcert=/etc/papers-db/ca.crt
+            - name: READER_URL
+              value: http://papers-reader
+            - name: BUCKET_REGION
+              value: us-east-1
+            - name: PAPERS_ZONE
+              value: America/Los_Angeles
+            - name: PUBLIC_URL
+              value: https://papers.owo.me
+            - name: TRUST_TRAEFIK
+              value: "1"
+          envFrom:
+            - configMapRef: {name: papers-bucket}
+            - secretRef: {name: papers-bucket}
+            - secretRef: {name: papers-google, optional: true}
+          volumeMounts:
+            - {name: database-ca, mountPath: /etc/papers-db, readOnly: true}
+      volumes:
+        - name: database-ca
+          secret:
+            secretName: papers-db-ca
+            items: [{key: ca.crt, path: ca.crt}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: papers-records
+spec:
+  selector:
+    matchLabels: {app: papers-records}
+  template:
+    metadata:
+      labels: {app: papers-records}
+    spec:
+      terminationGracePeriodSeconds: 330
+      containers:
+        - name: papers
+          args: [records]
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 1Gi}
+          env:
+            - name: DATABASE_URI
+              valueFrom:
+                secretKeyRef: {name: papers-db-app, key: uri}
+            - name: DATABASE_URL
+              value: $(DATABASE_URI)?sslmode=verify-full&sslrootcert=/etc/papers-db/ca.crt
+            - name: READER_URL
+              value: http://papers-reader
+            - name: TAGGER_URL
+              value: http://papers-tagger
+            - name: BUCKET_REGION
+              value: us-east-1
+            - name: PAPERS_KEY
+              valueFrom:
+                secretKeyRef: {name: papers-records, key: PAPERS_KEY}
+          envFrom:
+            - configMapRef: {name: papers-bucket}
+            - secretRef: {name: papers-bucket}
+          volumeMounts:
+            - {name: database-ca, mountPath: /etc/papers-db, readOnly: true}
+      volumes:
+        - name: database-ca
+          secret:
+            secretName: papers-db-ca
+            items: [{key: ca.crt, path: ca.crt}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: papers-reader
+spec:
+  selector:
+    matchLabels: {app: papers-reader}
+  template:
+    metadata:
+      labels: {app: papers-reader}
+    spec:
+      terminationGracePeriodSeconds: 330
+      containers:
+        - name: papers
+          args: [reader]
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: 3500m, memory: 4Gi}
+          env:
+            - {name: READER_THREADS, value: "3"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: papers-tagger
+spec:
+  selector:
+    matchLabels: {app: papers-tagger}
+  template:
+    metadata:
+      labels: {app: papers-tagger}
+    spec:
+      serviceAccountName: papers-tagger
+      containers:
+        - name: papers
+          args: [tagger]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 512Mi}
+          env:
+            - name: DATABASE_URI
+              valueFrom:
+                secretKeyRef: {name: papers-db-app, key: uri}
+            - name: DATABASE_URL
+              value: $(DATABASE_URI)?sslmode=verify-full&sslrootcert=/etc/papers-db/ca.crt
+            - name: ANTHROPIC_IDENTITY_TOKEN_FILE
+              value: /var/run/secrets/anthropic.com/token
+          envFrom:
+            - secretRef: {name: papers-claude}
+          volumeMounts:
+            - {name: database-ca, mountPath: /etc/papers-db, readOnly: true}
+            - {name: anthropic-token, mountPath: /var/run/secrets/anthropic.com, readOnly: true}
+      volumes:
+        - name: database-ca
+          secret:
+            secretName: papers-db-ca
+            items: [{key: ca.crt, path: ca.crt}]
+        - name: anthropic-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: https://api.anthropic.com
+                  expirationSeconds: 600
+                  path: token

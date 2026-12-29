@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+[[ $# == 1 && $1 =~ ^[0-9]+$ ]] || { echo 'Usage: ./pin-image WORKFLOW_RUN_ID' >&2; exit 2; }
+repo=nepeat/nepeat
+run="repos/$repo/actions/runs/$1"
+sha=$(gh api "$run" | jq -er '
+  select(.event=="push" and .head_branch=="master" and .conclusion=="success"
+         and .path==".github/workflows/papers.yml") | .head_sha')
+gh api "$run/jobs" | jq -e 'any(.jobs[]; .name=="Publish the tested image" and .conclusion=="success")' >/dev/null
+git merge-base --is-ancestor "$sha" origin/master
+for path in web/package.json crates/papers/src/api/mod.rs; do
+    git cat-file -e "$sha:aislop/papers/$path"
+done
+git grep -q SIGN_IN_EMAILS "$sha" -- ':(top)aislop/papers/crates/**/*.rs'
+git grep -q ANTHROPIC_IDENTITY_TOKEN_FILE "$sha" -- ':(top)aislop/papers/crates/**/*.rs'
+image="ghcr.io/$repo/papers"
+digest=$(docker buildx imagetools inspect "$image:sha-$sha" --format '{{.Manifest.Digest}}')
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+sed -i "s|^    newTag: .*|    newTag: sha-$sha@$digest|" kustomization.yaml
+kustomize build . | grep -Fc "image: $image:sha-$sha@$digest" | grep -qx 4
+git diff -- kustomization.yaml

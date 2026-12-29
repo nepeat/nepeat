@@ -1,0 +1,70 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: papers-backup
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: backup.papers/task, operator: Exists}
+  policyTypes: [Ingress]
+  ingress: []
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: papers-backup
+specs:
+  - endpointSelector:
+      matchExpressions:
+        - {key: backup.papers/task, operator: Exists}
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              io.kubernetes.pod.namespace: kube-system
+              k8s-app: kube-dns
+        toPorts:
+          - ports:
+              - port: "53"
+                protocol: ANY
+            rules:
+              dns:
+                - matchPattern: "*"
+      - toFQDNs:
+          - matchPattern: "*.r2.cloudflarestorage.com"
+        toPorts:
+          - ports:
+              - port: "443"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        backup.papers/replication: "true"
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              cnpg.io/cluster: papers-db
+        toPorts:
+          - ports:
+              - port: "5432"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        backup.papers/task: files
+    egress:
+      - toEntities: [host, remote-node, kube-apiserver]
+        toPorts:
+          - ports:
+              - port: "7480"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        backup.papers/task: wal
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              io.kubernetes.pod.namespace: victoriametrics
+              app.kubernetes.io/instance: vmagent
+              app.kubernetes.io/name: vmagent
+        toPorts:
+          - ports:
+              - port: "9090"
+                protocol: TCP

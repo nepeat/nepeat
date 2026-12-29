@@ -1,0 +1,82 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: papers
+specs:
+  - endpointSelector:
+      matchLabels: {app: papers-reader}
+    ingress:
+      - fromEndpoints:
+          - matchExpressions:
+              - {key: app, operator: In, values: [papers-api, papers-records]}
+        toPorts: &http
+          - ports: [{port: "8080", protocol: TCP}]
+    egressDeny:
+      - toEntities: [all]
+  - endpointSelector:
+      matchLabels: {app: papers-tagger}
+    ingress:
+      - fromEndpoints:
+          - matchLabels: {app: papers-records}
+        toPorts: *http
+    egress:
+      - &dns
+        toEndpoints:
+          - matchLabels:
+              io.kubernetes.pod.namespace: kube-system
+              k8s-app: kube-dns
+        toPorts:
+          - ports: [{port: "53", protocol: ANY}]
+            rules:
+              dns: [{matchPattern: "*"}]
+      - &database
+        toEndpoints:
+          - matchLabels: {cnpg.io/cluster: papers-db}
+        toPorts:
+          - ports: [{port: "5432", protocol: TCP}]
+      - toFQDNs:
+          - matchName: api.anthropic.com
+        toPorts: &https
+          - ports: [{port: "443", protocol: TCP}]
+  - endpointSelector:
+      matchLabels: {app: papers-records}
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              io.kubernetes.pod.namespace: victoriametrics
+              app.kubernetes.io/instance: vmagent
+              app.kubernetes.io/name: vmagent
+        toPorts: *http
+    egress:
+      - *dns
+      - *database
+      - &ceph
+        toEntities: [host, remote-node, kube-apiserver]
+        toPorts:
+          - ports: [{port: "7480", protocol: TCP}]
+      - toEndpoints:
+          - matchExpressions:
+              - {key: app, operator: In, values: [papers-reader, papers-tagger]}
+        toPorts: *http
+  - endpointSelector:
+      matchLabels: {app: papers-api}
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              io.kubernetes.pod.namespace: traefik
+              app.kubernetes.io/instance: traefik-helm-traefik
+              app.kubernetes.io/name: traefik
+        toPorts: *http
+    egress:
+      - *dns
+      - *database
+      - *ceph
+      - toEndpoints:
+          - matchLabels: {app: papers-reader}
+        toPorts: *http
+      - toFQDNs:
+          - matchName: accounts.google.com
+          - matchName: oauth2.googleapis.com
+          - matchName: www.googleapis.com
+          - matchName: www.ecb.europa.eu
+        toPorts: *https
