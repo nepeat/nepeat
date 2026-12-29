@@ -37,3 +37,20 @@ test('a paper found in the search closes to the search, and stays open when the 
   await page.reload();
   await page.locator('.paper h1').filter({ hasText: 'warranty' }).waitFor();
 });
+
+test('Back after a deletion does not ask for the deleted paper again', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await home.open('vet');
+  await button('Paper actions').click();
+  await button('Delete').click();
+  await page.locator('[data-id="vet"]').waitFor({ state: 'detached' });
+  await page.getByText('Paper deleted').waitFor();
+  home.log.length = 0;
+  await page.goBack();
+  await page.waitForFunction(() => !history.state?.papers?.selected);
+  expect(await page.locator('.paper').count()).toBe(0);
+  expect(home.log).not.toContain('GET /papers/vet');
+  await button('Undo').click();
+  await page.locator('.paper h1').filter({ hasText: 'Dental cleaning' }).waitFor();
+});

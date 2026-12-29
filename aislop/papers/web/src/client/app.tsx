@@ -73,7 +73,10 @@ function Desk({ catalog, version, refresh, failed }: {
 }) {
   const wide = useMedia('(min-width: 69rem)');
   const [view, setView] = useState<View>(() => spot()?.view ?? 'time');
-  const [selected, select] = useState(() => spot()?.selected);
+  const [selected, select] = useState(() => {
+    const saved = spot()?.selected;
+    return saved && catalog.papers.some(p => p.id === saved.id) ? saved : undefined;
+  });
   const [link, showLink] = useState<Link>();
   const [scan, setScan] = useState<File[]>();
   const [scanStarts, setScanStarts] = useState<number[]>([]);
@@ -155,7 +158,7 @@ function Desk({ catalog, version, refresh, failed }: {
 
   useLayoutEffect(() => {
     const here = spot();
-    if (!here) history.replaceState({ papers: { view, selected } }, '');
+    if (!here || (here.selected && !catalog.papers.some(p => p.id === here.selected?.id))) history.replaceState({ papers: { view, selected } }, '');
     else if (here.view !== view || here.selected?.id !== selected?.id) history.pushState({ papers: { view, selected } }, '');
   }, [view, selected]);
   useEffect(() => {
@@ -165,11 +168,15 @@ function Desk({ catalog, version, refresh, failed }: {
       if (!here) return;
       latest.current.remember();
       setView(here.view);
-      select(here.selected);
+      arrange(undefined);
+      if (here.selected && !catalog.papers.some(p => p.id === here.selected?.id)) {
+        history.replaceState({ papers: { view: here.view } }, '');
+        select(undefined);
+      } else select(here.selected);
     }
     window.addEventListener('popstate', step);
     return () => window.removeEventListener('popstate', step);
-  }, []);
+  }, [catalog]);
 
   const opened = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
