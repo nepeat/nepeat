@@ -9,7 +9,7 @@ import { basement, bin, cables, detailOf, FRAMES, organizer, rackOf, splitBin, t
 import { DEFAULT_GRID, type Grid } from '../../shared/cases.js';
 import { CaseSketch } from '../case.js';
 import { Compartments } from '../compartments.js';
-import { BinLooks, GridPicker, LayoutPicker, NewCases, type BinLayout } from '../layouts.js';
+import { BinLook, GridPicker, LayoutPicker, NewCases, type BinLayout } from '../layouts.js';
 import { AmmoCase } from '../ammo.js';
 import { ToolboxSketch } from '../toolbox.js';
 
@@ -72,7 +72,7 @@ export const Bins = () => (
     <Block name="Rows of an organizer"><Kept initial={DEFAULT_ROWS}>{(rows, change) => <RowPicker rows={rows} change={change} />}</Kept></Block>
     <Block name="Toolbox"><Drawers data={fasteners.box} refresh={later} marked={fasteners.open.thing.id} /></Block>
     <Block name="Toolbox without a color"><Drawers data={plain.box} refresh={later} /></Block>
-    <Block name="Bin look"><Kept initial={'ammo' as 'ammo' | null}>{(value, change) => <BinLooks value={value} change={change} />}</Kept></Block>
+    <Block name="Bin look"><Kept initial={'ammo' as 'ammo' | null}>{(value, change) => <BinLook value={value} change={change} />}</Kept></Block>
     <Block name="Ammo cases">
       <div class="ux-row">
         {[undefined, ...BIN_COLORS].map((color) => <AmmoCase key={color} bin={bin('Spare cables', { binColor: color })} />)}

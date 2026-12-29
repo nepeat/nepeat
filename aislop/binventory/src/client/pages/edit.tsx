@@ -18,7 +18,7 @@ import type { BinColor, Door, Level, Look, Product, Thing } from '../../shared/t
 import { BIN_COLORS, isBin, isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { Icon } from '../icons.js';
 import { SplitPicker } from '../slots.js';
-import { BinLooks, DEFAULT_LAYOUTS, LayoutPicker, NewCases, type BinLayout } from '../layouts.js';
+import { BinLook, DEFAULT_LAYOUTS, LayoutPicker, NewCases, type BinLayout } from '../layouts.js';
 import { DEFAULT_GRID, type Grid } from '../../shared/cases.js';
 import { api, PairingWarning } from '../api.js';
 import { hasAttributeDraft, useAttributes, type DraftAttribute } from '../attributes.js';
@@ -756,7 +756,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       {!isNew && mobility}
       {layout && <LayoutPicker layout={layout} binColor={draft.binColor} change={(layout) => setDraft({ ...draft, layout })} canTurn />}
       {draft.offer === 'bin' && !fixed && !draft.split && !saved?.split && !saved?.organizer && !saved?.toolbox && !saved?.grid && (
-        <BinLooks value={draft.binLook} binColor={draft.binColor} change={(binLook) => setDraft({ ...draft, binLook })} />
+        <BinLook value={draft.binLook} binColor={draft.binColor} change={(binLook) => setDraft({ ...draft, binLook })} />
       )}
       {type === 'bin' && !isRack && !fixed && (
         <BinColors value={draft.binColor} onChange={(binColor) => setDraft({ ...draft, binColor })} />
