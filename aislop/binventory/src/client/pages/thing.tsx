@@ -24,9 +24,11 @@ import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '.
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
 import { ThingIcon } from '../icons.js';
+import { SelectItems } from '../item-actions.js';
 import { LendButton, LoanPanel } from '../loans.js';
 import { LotStock } from '../lot-stock.js';
 import { ManualReminder, ThingManuals } from '../manuals.js';
+import { blankNote, completeNote, NoteFields, noteOf } from '../notes.js';
 import { More, useListPosition, usePageCount, usePortion } from '../pages.js';
 import { PhotoButton } from '../photo-button.js';
 import { shrinkPhoto } from '../photos.js';
@@ -113,6 +115,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           {thing.elevation && <b class="elevation">{thing.elevation}</b>}
           {placedName(thing)}
         </h1>
+        {!loan && <button type="button" class="add-note" onClick={() => setEditing({ id: 0, ...blankNote })}>Add note</button>}
         <Share title={placedName(thing)} path={`/${thing.code}`} />
       </header>
       {notes(true)}
@@ -203,7 +206,6 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           <a class="button" href={`/${thing.code}/edit`}>
             Edit
           </a>
-          <button type="button" onClick={() => setEditing({ id: 0, text: '', critical: false, ai: false })}>Add note</button>
           {latest && noteChange && noteChange !== 'undone' && (
             <button type="button" disabled={busy} onClick={() => act(() => undoNote((key) => api.note(thing.id, { undo: latest.id }, key)))}>
               {noteChange === 'removed' ? 'Undo note removal' : noteChange === 'added' ? 'Undo new note' : 'Undo note edit'}
@@ -236,7 +238,10 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {showContents && (
         <Section
           title={isRack ? 'Levels' : thing.toolbox ? 'Top compartment' : thing.split || thing.organizer ? 'Loose in the bin' : 'Inside'}
-          action={!isRack && <small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>}
+          action={!isRack && <>
+            <small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>
+            {!loan && <SelectItems things={contents} />}
+          </>}
         >
           {contents.length > 0 ? (
             <ThingList things={contents} showPath={false} canTake={!loan} open={(inside) => `/${inside.code}?in=${thing.code}`} />
@@ -285,28 +290,15 @@ function NoteForm({ thing, note, close, finish }: { thing: string; note: ThingNo
   useContent({ isUnsaved: dirty, isSending: busy });
   const submit = (remove: boolean) => run(async () => {
     if (remove && !await ask({ question: 'Remove this note?', yes: 'Remove note' })) return;
-    await save((key) => api.note(thing, remove ? { id, remove } : {
-      ...(id && { id }), text, critical, ai, ...(ai && { model }),
-    }, key));
+    await save((key) => api.note(thing, remove ? { id, remove } : { ...(id && { id }), ...noteOf(draft) }, key));
     finish();
   });
   return (
-    <form class="form note-form" onSubmit={(event) => { event.preventDefault(); void submit(false); }}>
-      <Field label="Note">
-        <textarea rows={3} required maxLength={4000} value={text} onInput={(event) => setDraft({ ...draft, text: event.currentTarget.value })} />
-      </Field>
-      <div class="ticks">
-        <label><input type="checkbox" checked={critical} onChange={() => setDraft({ ...draft, critical: !critical })} />Critical</label>
-        <label><input type="checkbox" checked={ai} onChange={() => setDraft({ ...draft, ai: !ai })} />AI</label>
-      </div>
-      {ai && (
-        <Field label="Model">
-          <input required maxLength={200} value={model} onInput={(event) => setDraft({ ...draft, model: event.currentTarget.value })} />
-        </Field>
-      )}
+    <form class="form" onSubmit={(event) => { event.preventDefault(); void submit(false); }}>
+      <NoteFields note={draft} change={(next) => setDraft({ ...next, id })} />
       <Problem text={error} reveal />
       <div class="buttons">
-        <button class="primary" type="submit" disabled={busy || !text.trim() || (ai && !model.trim())}>Save note</button>
+        <button class="primary" type="submit" disabled={busy || !completeNote(draft)}>Save note</button>
         <button type="button" disabled={busy} onClick={close}>Cancel</button>
         {!!id && <button class="danger" type="button" disabled={busy} onClick={() => submit(true)}>Remove note</button>}
       </div>

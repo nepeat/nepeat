@@ -3,6 +3,11 @@
   margin-left: auto;
 }
 
+.section-head:has(> .select-items) {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+}
+
 .item-actions {
   width: min(46rem, calc(100vw - 1.5rem - var(--inset-left) - var(--inset-right)));
 }
@@ -13,6 +18,17 @@
 
 .item-actions .buttons button {
   flex: 1;
+}
+
+.item-actions .selection-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 44rem) {
+  .item-actions .selection-actions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .item-actions .ticks label,

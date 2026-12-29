@@ -1217,9 +1217,58 @@ ol.path {
   color: var(--bad);
 }
 
+.add-note {
+  flex: none;
+  padding-inline: 0.75rem;
+}
+
+.new-note {
+  margin-top: 0.5rem;
+}
+
+.carried-note {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius);
+}
+
+.carried-note:not(.critical-note) {
+  background: var(--surface);
+}
+
+.carried-note button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+
+.carried-note span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .note-form .ticks {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+}
+
+.note-form .ticks label {
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem;
+}
+
+.note-form .ticks button {
+  padding-inline: 0.65rem;
+  margin-left: auto;
 }
 
 .note-form textarea {

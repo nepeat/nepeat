@@ -12,6 +12,7 @@ import { api } from '../api.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { labelNumbers } from '../format.js';
 import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
+import { completeNote, NewNote, noteOf, type NoteDraft } from '../notes.js';
 import { useReloadLoss } from '../reload.js';
 import { AddedLabels } from '../printing/jobs.js';
 import { currentVisit, navigate } from '../router.js';
@@ -125,6 +126,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
   const [cell, setCell] = useDraft('compartment', wanted);
   const [isAdding, setAdding] = useDraft('adding', false);
   const [unknown, setUnknown] = useState<string>();
+  const [note, setNote] = useDraft<NoteDraft | undefined>('quick note', undefined);
   const [asking, setAsking] = useState<Thing>();
   const [isAgain, setAgain] = useState(false);
   const { busy, error, run } = useAction();
@@ -155,7 +157,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
   }));
   const putBack = async (thing: Thing, canAdd = false) => {
     setAgain(true);
-    const answer = await stowAgain(thing, { into: place, canAdd });
+    const answer = await stowAgain(thing, { into: place, canAdd, hasNewNote: !!note });
     setAgain(false);
     if (!answer || answer === 'new') return answer;
     if (compartment && answer.compartment !== compartment) await put(answer);
@@ -164,6 +166,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
   };
   const create = (name: string, scanned?: string) =>
     run(async () => {
+      if (note && !completeNote(note)) throw new Error('Finish or clear the note first.');
       const twin = await usedUpTwin(name);
       const answer = twin ? await putBack(twin, true) : 'new';
       if (answer !== 'new') {
@@ -175,6 +178,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
           type,
           name,
           parent: place.id,
+          ...(note && { notes: [noteOf(note)] }),
           ...(compartment && { compartment }),
           ...(scanned && newNumbers(type, name, scanned)),
         }, key)),
@@ -229,6 +233,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
               New item
             </button>
           </div>
+          {!unknown && <NewNote key={stowed[0]?.id} label="Note for new items" note={note} change={setNote} />}
           <ThingPicker
             camera
             clearable
@@ -250,7 +255,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
       <Problem text={error} reveal />
       <AddedLabels />
 
-      {unknown && <NameUnknown key={unknown} code={unknown} type={type} onSave={(name) => create(name, unknown)} />}
+      {unknown && <NameUnknown key={unknown} code={unknown} type={type} note={note} setNote={setNote} onSave={(name) => create(name, unknown)} />}
       {asking && (
         <Notice tone="warn">
           <p>
@@ -281,7 +286,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
           </ul>
         </>
       )}
-      {isAdding && <AddDialog into={place} compartment={compartment} offer={type} onAdded={(things) => finish(...things)} onUndone={({ id }) => setStowed((list) => list.filter((thing) => thing.id !== id))} onClose={() => setAdding(false)} />}
+      {isAdding && <AddDialog into={place} compartment={compartment} offer={type} firstNote={note} onAdded={(things) => finish(...things)} onUndone={({ id }) => setStowed((list) => list.filter((thing) => thing.id !== id))} onClose={() => setAdding(false)} />}
     </main>
   );
 }
@@ -289,10 +294,12 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
 interface NameUnknownProps {
   code: string;
   type: NewType;
+  note: NoteDraft | undefined;
+  setNote: (note: NoteDraft | undefined) => void;
   onSave: (name: string) => void;
 }
 
-function NameUnknown({ code, type, onSave }: NameUnknownProps) {
+function NameUnknown({ code, type, note, setNote, onSave }: NameUnknownProps) {
   const [name, setName] = useState('');
   useReloadLoss(name ? 'the new code and name in Stow' : 'the new code in Stow');
   return (
@@ -316,7 +323,8 @@ function NameUnknown({ code, type, onSave }: NameUnknownProps) {
           onInput={(event) => setName(event.currentTarget.value)}
         />
       </Field>
-      <button type="submit">Add it here</button>
+      <NewNote note={note} change={setNote} />
+      <button type="submit" class="wide" disabled={!!note && !completeNote(note)}>Add it here</button>
     </form>
   );
 }

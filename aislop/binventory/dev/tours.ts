@@ -122,6 +122,25 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   thing: [
+    {
+      name: 'selection', path: ({ ammo }) => `/${ammo}`,
+      async do(page) {
+        await page.getByRole('button', { name: 'Select items', exact: true }).click();
+        await page.getByRole('button', { name: 'Select all 2' }).click();
+        await page.getByRole('button', { name: 'Move (2)', exact: true }).waitFor();
+      },
+    },
+    {
+      name: 'group-note', path: ({ ammo }) => `/${ammo}`,
+      async do(page) {
+        await page.getByRole('button', { name: 'Select items', exact: true }).click();
+        await page.getByRole('button', { name: 'Select all 2' }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('button', { name: 'Add note', exact: true }).click();
+        await dialog.getByLabel('Note', { exact: true }).fill('Inspect connectors before use');
+        await dialog.getByLabel('Critical').check();
+      },
+    },
     { name: 'asset', path: ({ thing }) => `/${thing}`, do: (p) => p.getByRole('heading', { name: 'Cordless drill' }).waitFor() },
     { name: 'warning', path: ({ drive }) => `/${drive}`, do: (p) => p.getByRole('heading', { name: 'Spare drive' }).waitFor() },
     {
@@ -140,7 +159,19 @@ export const tours: Record<string, Step[]> = {
       },
     },
   ],
-  add: [{ name: 'asset', path: '/new?as=asset', do: (p) => p.getByLabel('Name', { exact: true }).fill('Soldering iron') }],
+  add: [
+    { name: 'asset', path: '/new?as=asset', do: (p) => p.getByLabel('Name', { exact: true }).fill('Soldering iron') },
+    {
+      name: 'note', path: '/new?as=asset',
+      async do(page) {
+        await page.getByLabel('Name', { exact: true }).fill('Spare drive');
+        await page.getByRole('button', { name: 'Add note', exact: true }).click();
+        await page.getByLabel('Note', { exact: true }).fill('Failed test. Set aside for recycling.');
+        await page.getByLabel('Critical').check();
+        await page.locator('.note-form').evaluate((box) => box.scrollIntoView({ block: 'center' }));
+      },
+    },
+  ],
   stow: [
     { name: 'bin', path: ({ pantry }) => `/stow/${pantry}`, do: (p) => p.getByLabel('What are you putting in?').waitFor() },
     {

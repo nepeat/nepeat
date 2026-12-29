@@ -161,6 +161,50 @@ it('changes only the kind if it no longer fits in the chosen place', async () =>
   expect(await name.inputValue()).toBe('Dock');
 });
 
+it('keeps a human critical note on successive units until it is cleared', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Returns' });
+  await page.goto(`/new?in=${bin.code}`);
+  const serial = page.getByLabel('Serial number', { exact: true });
+  const text = 'Retire after inspection';
+  await page.getByLabel('Product', { exact: false }).first().fill('Test disk');
+  await button('Add note').click();
+  await page.getByLabel('Note', { exact: true }).fill(text);
+  await page.getByLabel('Critical').check();
+  expect(await page.locator('.note-form').getByLabel('Model').count()).toBe(0);
+  for (const number of ['DISK-01', 'DISK-02']) {
+    await serial.fill(number);
+    await button('Add & next').click();
+    await page.getByRole('status').filter({ hasText: number }).waitFor();
+    await page.locator('.carried-note.critical-note').getByText(text).waitFor();
+    expect((await app.running.newest()).notes).toEqual([{ text, critical: true, ai: false, id: expect.any(Number) }]);
+  }
+  await button('Clear note').click();
+  await serial.fill('DISK-03');
+  await button('Add').click();
+  await page.waitForURL(/\/itm-/);
+  expect((await app.running.newest()).notes).toBeUndefined();
+});
+
+it('carries the note through new scans in Stow, without a model', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Returns' });
+  await page.goto(`/stow/${bin.code}`);
+  const text = 'Keep separate';
+  for (const number of ['LAB-01', 'LAB-02']) {
+    await page.getByLabel('What are you putting in?').fill(number);
+    await page.getByRole('button', { name: /^Add something with the serial number/ }).click();
+    await page.getByLabel('What is it?', { exact: true }).fill('Spare drive');
+    if (number === 'LAB-01') {
+      await button('Add note').click();
+      await page.getByLabel('Note', { exact: true }).fill(text);
+      await page.getByLabel('Critical').check();
+    } else await page.locator('.carried-note').getByText(text).waitFor();
+    await button('Add it here').click();
+    await button('Add it here').waitFor({ state: 'detached' });
+    expect(await app.running.newest()).toMatchObject({ serialNumber: number, notes: [{ text, critical: true, ai: false }] });
+  }
+  await button('Clear note').click();
+});
+
 it('adds the next unit of a new type in the same place, without copying unit details or a duplicate override', async () => {
   const box = await app.running.add({ type: 'bin', name: 'Cable kit' });
   await page.goto(`/new?in=${box.code}`);

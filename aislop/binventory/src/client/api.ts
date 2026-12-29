@@ -10,6 +10,7 @@ import type {
   MoveInput,
   MoveItemsInput,
   NoteChange,
+  NoteItemsInput,
   OrganizerInput,
   PickInput,
   ProductInput,
@@ -20,6 +21,7 @@ import type {
   SplitInput,
   ThingPatch,
   UndoMoveInput,
+  UndoNotes,
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { today, type LotChange, type LotRestock } from '../shared/lots.js';
@@ -277,6 +279,7 @@ export const api = {
   createShelves: (input: ShelvesInput, requestId: string) => send<Thing[]>('POST', '/api/shelves', input, requestId),
   update: (thing: string, patch: ThingPatch, requestId?: string) => send<Thing>('PATCH', `/api/things/${thing}`, patch, requestId),
   note: (thing: string, change: NoteChange, requestId: string) => send<void>('POST', `/api/things/${thing}/note`, change, requestId),
+  noteItems: (input: NoteItemsInput, key: string) => send<UndoNotes>('POST', '/api/notes', input, key),
   split: (thing: string, input: SplitInput, requestId: string) => send<void>('POST', `/api/things/${thing}/split`, input, requestId),
   organize: (thing: string, input: OrganizerInput, requestId: string) => send<void>('POST', `/api/things/${thing}/organizer`, input, requestId),
   remove: (thing: string, version?: string) => remove(`/api/things/${thing}`, version),

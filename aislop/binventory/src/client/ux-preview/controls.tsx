@@ -9,6 +9,7 @@ import { Lookup } from '../lookup.js';
 import { LotEditor, LotFields } from '../lot-fields.js';
 import { PackagePhoto } from '../lot-stock.js';
 import { NameField } from '../name-field.js';
+import { NoteFields } from '../notes.js';
 import { emptyLine, type OrderForm } from '../order-draft.js';
 import { ActivityFilter } from '../pages/history.js';
 import type { Draft } from '../pages/edit.js';
@@ -43,6 +44,7 @@ export const Buttons = () => (
       </Block>
     ))}
     <Block name="Share"><div class="share-head"><h2>Places</h2><Share title="Places" path="/places" /></div></Block>
+    <Block name="Critical note"><NoteFields note={{ text: 'Inspect before use', critical: true, ai: false }} change={nothing} clear={nothing} /></Block>
     <Block name="Pressed">
       <div class="buttons">
         <button type="button" aria-pressed="true">Yes</button>

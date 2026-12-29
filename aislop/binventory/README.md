@@ -40,7 +40,7 @@ says how many are left in the next group. **Select items** and **Select all**
 apply only to the eligible rows already shown. Back returns to the expanded list.
 
 For several assets of the same type, choose or describe the type on **Add** or **New item**.
-**Add & next** saves this one and keeps just the place and type. Scan or type the next
+**Add & next** saves this one and keeps the place, type and any note. Scan or type the next
 serial number. The Enter of a scanner does not save it yet, so that its asset tag can follow.
 Use **Add** for the last one.
 
@@ -208,6 +208,11 @@ On an asset, supply or place, choose **Add note**. **Critical** puts the note ab
 and marks the thing in lists. Check **AI** and give the model name if AI made the decision.
 Choose **Edit note** to change or remove it. The last note change can be undone until something
 else happens to the thing. Notes are searchable and belong to that one thing, not its product type.
+
+Use **Add note** while adding an item or naming a new scan in **Stow**. The note stays visible
+for the next unit until you choose **Clear note**. It does not apply to existing items you move.
+For items already in a list, choose **Select items**, tick the rows and choose **Add note**.
+**Undo** takes it off all those items together, unless something else happened to one of them.
 
 ## Extra attributes
 

@@ -75,6 +75,8 @@ export function calls(a: Home, o: Home): Call[] {
     on('PATCH /api/things/:thing', `/api/things/${a.asset}`, { attributes: [{ id: o.attribute, value: 'x' }] }),
     on('DELETE /api/things/:thing', `/api/things/${o.manual}`),
     on('POST /api/things/:thing/note', `/api/things/${o.asset}/note`, { text: 'Check the batch', critical: true }),
+    on('POST /api/notes', '/api/notes', { items: [a.asset, o.asset], note: { text: 'Inspect before use' } }),
+    on('POST /api/notes', '/api/notes', { undo: [{ id: o.asset, event: 1 }] }),
     on('POST /api/things/:thing/split', `/api/things/${o.bin}/split`, { version: hex, split: null }),
     on('POST /api/things/:thing/organizer', `/api/things/${o.bin}/organizer`, { version: hex, organizer: [{ columns: 8, height: 1 }] }),
     on('POST /api/things/:thing/organizer', `/api/things/${o.bin}/organizer`, { version: hex, grid: { rows: 3, columns: 6 } }),

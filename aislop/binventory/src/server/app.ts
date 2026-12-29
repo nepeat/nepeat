@@ -23,6 +23,7 @@ import {
   moveInput,
   moveItemsInput,
   noteChange,
+  noteItemsInput,
   pickInput,
   productInput,
   productUpdate,
@@ -113,6 +114,7 @@ import {
   listOfType,
   listThings,
   moveThing,
+  noteItems,
   moveItems,
   pickThing,
   removeThing,
@@ -545,6 +547,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     await dropFiles(db, files, await splitBin(actor(c), await thingParam(c, db), await readBody(c, splitInput)));
     return c.body(null, 204);
   });
+
+  app.post('/api/notes', async (c) => c.json(await noteItems(actor(c), await readBody(c, noteItemsInput))));
 
   app.post('/api/things/:thing/note', async (c) => {
     await changeNote(actor(c), await thingParam(c, db), await readBody(c, noteChange));

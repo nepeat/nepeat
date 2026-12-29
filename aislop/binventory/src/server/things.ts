@@ -9,7 +9,7 @@ import { CASE_SIZE, fitsFrame, isFrame, looseIn, sizeAt, type DrawerRow } from '
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { lotStatus, today } from '../shared/lots.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
-import { MAX_NOTES, type noteChange } from '../shared/inputs.js';
+import { MAX_NOTES, type noteChange, type noteItemsInput } from '../shared/inputs.js';
 import { canMoveTogether, destinationProblem, holderProblem, movedSince, nestedSelection, placementProblem, sourceProblem } from '../shared/move.js';
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
 import { PAGE_SIZE, type Page } from '../shared/pages.js';
@@ -533,42 +533,62 @@ async function addNotes(actor: Actor<Queries>, id: string, initial: Omit<ThingNo
   await storeNotes(actor.db, id, notes);
 }
 
-export function changeNote(actor: Actor, id: string, input: z.output<typeof noteChange>) {
-  return changeOnce(actor, ['note', id, input], async (current) => {
-    const { db } = current;
-    const thing = await getThing(db, id);
-    requireAvailable(thing);
-    const notes = thing.notes ?? [];
-    if ('undo' in input) {
-      const last = await db.first<{ id: number; detail: string }>(
-        'SELECT id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id,
-      );
-      const { noteChange, previousNote } = JSON.parse(last?.detail ?? '{}') as EventDetail;
-      if (last?.id !== input.undo || !noteChange || noteChange === 'undone') {
-        throw fail(409, 'Something else happened since that note changed.');
-      }
-      const event = await recordEvent(current, { type: 'edited', thing: id, detail: { noteChange: 'undone' }, restores: last.id });
-      const restored = notes.filter((note) => note.id !== last.id);
-      if (previousNote) restored.splice(previousNote.index, 0, { ...previousNote.note, id: event });
-      await storeNotes(db, id, restored);
-      return event;
+type Change = z.output<typeof noteChange>;
+
+export function changeNote(actor: Actor, id: string, input: Change) {
+  return changeOnce(actor, ['note', id, input], async (current) => applyNote(current, await getThing(current.db, id), input));
+}
+
+export function noteItems(actor: Actor, input: z.output<typeof noteItemsInput>) {
+  return changeOnce(actor, ['note-items', input], async (current) => {
+    const ids = 'items' in input ? input.items : input.undo.map(({ id }) => id);
+    const things = await findThings(current.db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids);
+    if (things.length !== ids.length) throw fail(409, 'Something was removed. Check the list and try again.');
+    const undo = [];
+    const events = new Map('undo' in input ? input.undo.map(({ id, event }) => [id, event]) : []);
+    for (const thing of things) {
+      const change = 'note' in input ? input.note : { undo: events.get(thing.id)! };
+      const event = await applyNote(current, thing, change);
+      undo.push({ id: thing.id, event });
     }
-    const index = notes.findIndex((note) => note.id === input.id);
-    const previous = notes[index];
-    if (input.id && !previous) throw fail(409, 'This note changed. Open it again to see the latest version.');
-    if (!previous && notes.length >= MAX_NOTES) throw fail(409, `A thing can have up to ${MAX_NOTES} notes.`);
-    const event = await recordEvent(current, {
-      type: 'edited', thing: id,
-      detail: {
-        noteChange: 'remove' in input ? 'removed' : previous ? 'edited' : 'added',
-        ...(previous && { previousNote: { index, note: previous } }),
-      },
-    });
-    if ('remove' in input) notes.splice(index, 1);
-    else notes.splice(previous ? index : notes.length, previous ? 1 : 0, { ...input, id: event });
-    await storeNotes(db, id, notes);
-    return event;
+    return { undo };
   });
+}
+
+async function applyNote(current: Actor<Queries>, thing: Thing, input: Change) {
+  const { db } = current;
+  const { id } = thing;
+  requireAvailable(thing);
+  const notes = thing.notes ?? [];
+  if ('undo' in input) {
+    const last = await db.first<{ id: number; detail: string }>(
+      'SELECT id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id,
+    );
+    const { noteChange, previousNote } = JSON.parse(last?.detail ?? '{}') as EventDetail;
+    if (last?.id !== input.undo || !noteChange || noteChange === 'undone') {
+      throw fail(409, 'Something else happened since that note changed.');
+    }
+    const event = await recordEvent(current, { type: 'edited', thing: id, detail: { noteChange: 'undone' }, restores: last.id });
+    const restored = notes.filter((note) => note.id !== last.id);
+    if (previousNote) restored.splice(previousNote.index, 0, { ...previousNote.note, id: event });
+    await storeNotes(db, id, restored);
+    return event;
+  }
+  const index = notes.findIndex((note) => note.id === input.id);
+  const previous = notes[index];
+  if (input.id && !previous) throw fail(409, 'This note changed. Open it again to see the latest version.');
+  if (!previous && notes.length >= MAX_NOTES) throw fail(409, `A thing can have up to ${MAX_NOTES} notes.`);
+  const event = await recordEvent(current, {
+    type: 'edited', thing: id,
+    detail: {
+      noteChange: 'remove' in input ? 'removed' : previous ? 'edited' : 'added',
+      ...(previous && { previousNote: { index, note: previous } }),
+    },
+  });
+  if ('remove' in input) notes.splice(index, 1);
+  else notes.splice(previous ? index : notes.length, previous ? 1 : 0, { ...input, id: event });
+  await storeNotes(db, id, notes);
+  return event;
 }
 
 async function addCases(actor: Actor<Queries>, parent: string, { slots, grid = DEFAULT_GRID, cases }: NonNullable<z.output<typeof thingInput>['toolbox']>) {
