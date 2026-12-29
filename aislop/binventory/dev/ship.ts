@@ -359,27 +359,26 @@ export function createShip(tools: Tools, options: Options = {}) {
 
   const pinOn = async (sha: string) => run('git', ['show', `${sha}:${PIN}`]);
 
-  /** The newest finished image of master that has this commit. With exact, only the image of that commit. */
-  async function tested(sha: string, exact = false): Promise<string> {
+  /** Migrations need the first push that carried them. Otherwise take the newest successful build. */
+  async function tested(sha: string, migration = false): Promise<string> {
     const again = new Set<number>();
     let said = '';
     return until(25, `a tested image with ${short(sha)}`, async () => {
       const tip = await master();
-      const runs = await json<Run[]>('gh', ['run', 'list', '-R', REPO, '-w', 'binventory', '-b', 'master', '-e', 'push', '-L', '15', '--json', 'databaseId,headSha,status,conclusion,attempt']);
+      const limit = migration ? Math.max(15, 1 + Number(await git('rev-list', '--count', `${sha}..${tip}`))) : 15;
+      const runs = await json<Run[]>('gh', ['run', 'list', '-R', REPO, '-w', 'binventory', '-b', 'master', '-e', 'push', '-L', String(limit), '--json', 'databaseId,headSha,status,conclusion,attempt']);
       const fit: Run[] = [];
-      for (const one of runs) if (exact ? one.headSha === sha : (await holds(tip, one.headSha)) && (await holds(one.headSha, sha))) fit.push(one);
-      const [newest] = fit;
-      if (!newest) return null;
-      const good = fit.find(({ conclusion }) => conclusion === 'success');
-      const waits = newest.status !== 'completed';
-      if (good) return good.headSha;
-      if (!waits) {
-        if (newest.attempt > 1 || again.has(newest.databaseId)) throw new Stop(`The build of ${short(newest.headSha)} on master ended as ${newest.conclusion}: https://github.com/${REPO}/actions/runs/${newest.databaseId}`);
-        again.add(newest.databaseId);
-        say(`the build of ${short(newest.headSha)} ended as ${newest.conclusion}, trying it once more`);
-        await run('gh', ['run', 'rerun', String(newest.databaseId), '-R', REPO, ...(newest.conclusion === 'failure' ? ['--failed'] : [])]);
+      for (const one of runs) if ((await holds(tip, one.headSha)) && (await holds(one.headSha, sha))) fit.push(one);
+      const build = migration ? fit.at(-1) : fit.find(({ conclusion }) => conclusion === 'success') ?? fit[0];
+      if (!build) return null;
+      if (build.conclusion === 'success') return build.headSha;
+      if (build.status === 'completed') {
+        if (build.attempt > 1 || again.has(build.databaseId)) throw new Stop(`The build of ${short(build.headSha)} on master ended as ${build.conclusion}: https://github.com/${REPO}/actions/runs/${build.databaseId}`);
+        again.add(build.databaseId);
+        say(`the build of ${short(build.headSha)} ended as ${build.conclusion}, trying it once more`);
+        await run('gh', ['run', 'rerun', String(build.databaseId), '-R', REPO, ...(build.conclusion === 'failure' ? ['--failed'] : [])]);
       }
-      if (said !== newest.headSha) say(`waiting for the image of ${short((said = newest.headSha))}`);
+      if (said !== build.headSha) say(`waiting for the image of ${short((said = build.headSha))}`);
       return null;
     }, 5);
   }
@@ -404,6 +403,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     const before = await counts();
     const digest = await until(2, `${tag} in the registry`, () => tools.digest(tag), 3);
     const fresh = has.filter((name) => !had.includes(name));
+    if (fresh.length > 1) say(`${tag} includes multiple new migrations: ${fresh.join(', ')}`);
     if (options.dryRun) {
       say(`would pin ${tag}@${digest.slice(0, 19)}…${fresh.length ? `, with ${fresh.join(', ')} after a verified restore point` : ''}`);
       return;
@@ -531,9 +531,13 @@ export function createShip(tools: Tools, options: Options = {}) {
         if (!carried.some(inImage)) return say(`nothing in ${short(goal)} reaches the image, so sha-${short(live)} stays`);
         const wrong = await problems();
         if (wrong.length) throw new Stop(`Not now: ${wrong.join('; ')}. Nothing changed. Run it again when that is over.`);
-        // The first migration that is not live yet goes alone, so that there is a version to go back to.
         const steps = (await git('log', '--reverse', '--diff-filter=A', '--format=%H', `${live}..${tip}`, '--', `${APP}/migrations/postgres`)).split('\n').filter(Boolean);
-        const target = steps.length ? await tested(steps[0]!, true) : await tested(goal);
+        const first = steps[0];
+        const target = first ? await tested(first, true) : await tested(goal);
+        if (first && first !== target) {
+          const later = await git('diff', '--name-only', first, target, '--', `${APP}/src`, 'aislop/frontend/src');
+          say(`first build with migration ${short(first)} is sha-${short(target)}${later ? ', also carrying later src/ changes' : ''}`);
+        }
         await deploy(target, live);
         if (options.dryRun) return;
       }
