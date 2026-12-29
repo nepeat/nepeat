@@ -1058,6 +1058,47 @@ async fn a_file_can_come_again_after_its_paper_was_deleted_split_or_joined() {
 }
 
 #[tokio::test]
+async fn an_answer_that_comes_late_does_not_stop_an_undo() {
+    let pool = database("late").await;
+    let hands = hands(&pool).await;
+    seed(&pool, "one", &[page(1, "First"), page(2, "Second")], &[]).await;
+    let answer = async || {
+        sqlx::raw_sql(
+            "INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES(1,'test','2',clock_timestamp());
+             INSERT INTO guesses(tagging_id,field,state,value,sure) SELECT max(id),'title','found','Late',1 FROM taggings;
+             INSERT INTO readings(paper_id,reader,version,total,started_at) VALUES(1,'test','2',2,clock_timestamp())",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    let before = hands.revision(&json!("1")).await;
+    let again =
+        "INSERT INTO readings(paper_id,reader,version,total,started_at) VALUES(1,'test','2',2,clock_timestamp())";
+    sqlx::query(again).execute(&pool).await.unwrap();
+    // Nothing is new for a person yet, so a correction that is being written is still taken.
+    assert_eq!(hands.revision(&json!("1")).await, before);
+    let split = json!({"action":"split","paper":before,"starts":[2],"keep":1});
+    let parts = hands.arrange(split).await;
+    answer().await;
+    hands.undo(&parts, 204).await;
+    assert_eq!(hands.get("papers/1").await["title"], "Late");
+    let gone = hands
+        .arrange(json!({"action":"delete","paper":hands.revision(&json!("1")).await}))
+        .await;
+    let deleted = hands.get("deleted").await;
+    answer().await;
+    hands.undo(&gone, 204).await;
+    hands
+        .arrange(json!({"action":"delete","paper":hands.revision(&json!("1")).await}))
+        .await;
+    let paper = json!({"id":"1","revision":hands.get("deleted").await[0]["revision"]});
+    answer().await;
+    hands.arrange(json!({"action":"restore","paper":paper})).await;
+    assert_eq!(deleted[0]["title"], "Late");
+}
+
+#[tokio::test]
 #[ignore = "Needs the invented corpus in PAPERS_CORPUS and a disposable TEST_DATABASE_URL"]
 async fn measure_search() -> anyhow::Result<()> {
     let pool = database("measure").await;
