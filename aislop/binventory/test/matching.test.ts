@@ -53,9 +53,9 @@ describe('part of an old code', () => {
   });
 
   it('still finds names, serial numbers, asset tags and barcodes', async () => {
-    await put('ITM-0001', 'Drill', { serial: 'DR-555', tag: 'HOME-7', barcode: '012345678905' });
+    await put('ITM-0001', 'Drill', { serial: 'DR-550', tag: 'HOME-7', barcode: '012345678905' });
     await put('ITM-0002', 'Saw');
-    for (const typed of ['dril', 'dr-55', 'DR555', 'home-7', '0123456']) expect(await codes(typed)).toEqual(['ITM-0001']);
+    for (const typed of ['dril', 'dr-55', 'DR550', 'home-7', '0123456']) expect(await codes(typed)).toEqual(['ITM-0001']);
   });
 
   it('finds serial numbers pasted with spaces from a document in searches and scans', async () => {
@@ -85,26 +85,26 @@ describe('part of an old code', () => {
     const lamp = await app.add({ name: 'Lamp', parent: shelf.id, serialNumber: 'SN-1' });
     const other = await app.add({ name: 'Kettle', parent: shelf.id });
     const vendor = (await app.db.first<{ id: number }>("INSERT INTO vendors (name, created_at) VALUES ('Globex', 0) RETURNING id"))!.id;
-    const product = (await app.db.first<{ id: number }>("INSERT INTO products (vendor, name, model, created_at) VALUES (?, 'Desk light', 'GL7', 0) RETURNING id", vendor))!.id;
+    const product = (await app.db.first<{ id: number }>("INSERT INTO products (vendor, name, model, created_at) VALUES (?, 'Floor light', 'GL7', 0) RETURNING id", vendor))!.id;
     await app.db.run('UPDATE things SET product = ? WHERE id = ?', product, lamp.id);
     const note = (await app.db.first<{ id: number }>("INSERT INTO attributes (name, name_key, type) VALUES ('Note', 'note', 'text') RETURNING id"))!.id;
     const found = async (query: string) => (await app.search(query)).map(({ name }) => name);
     const changes: [found: string, gone: string, sql: string, ...values: (string | number)[]][] = [
       ['initech', 'globex', "UPDATE vendors SET name = 'Initech' WHERE id = ?", vendor],
-      ['ceiling', 'desk', "UPDATE products SET name = 'Ceiling light' WHERE id = ?", product],
+      ['ceiling', 'floor', "UPDATE products SET name = 'Ceiling light' WHERE id = ?", product],
       ['gl8', 'gl7', "UPDATE products SET model = 'GL8' WHERE id = ?", product],
       ['q-77', 'q-78', "INSERT INTO part_numbers (product, value, plain) VALUES (?, 'Q-77', 'q77')", product],
-      ['z9', 'z8', "INSERT INTO identifiers (thing_id, value, plain) VALUES (?, 'Z-9', 'z9')", lamp.id],
+      ['z10', 'z11', "INSERT INTO identifiers (thing_id, value, plain) VALUES (?, 'Z-10', 'z10')", lamp.id],
       ['window', 'door', "INSERT INTO thing_attributes (thing_id, attribute_id, value) VALUES (?, ?, 'By the window')", lamp.id, note],
       ['host-3', 'host-4', "INSERT INTO factory_logins (thing_id, hostname, revision) VALUES (?, 'HOST-3', 'a')", lamp.id],
-      ['sn2', 'sn1', "UPDATE things SET serial_number = 'SN-2' WHERE id = ?", lamp.id],
+      ['sn20', 'sn1', "UPDATE things SET serial_number = 'SN-20' WHERE id = ?", lamp.id],
     ];
     for (const [now, before, sql, ...values] of changes) {
       await app.search(now);
       await app.db.run(sql, ...values);
       expect([now, await found(now), await found(before)]).toEqual([now, ['Lamp'], []]);
     }
-    expect(await found('initech window q77 sn2 lamp')).toEqual(['Lamp']);
+    expect(await found('initech window q77 sn20 lamp')).toEqual(['Lamp']);
 
     await app.db.run("UPDATE things SET tier = 0 WHERE id = ?", shelf.id);
     const level = await app.add({ type: 'bin', name: 'Upper' });
