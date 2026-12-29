@@ -59,45 +59,37 @@ pub(crate) async fn input(db: &mut PgConnection, id: i64, home_currency: String)
     })
 }
 
-pub(crate) async fn save(db: &mut PgConnection, id: i64, guesses: Vec<Guess>) -> sqlx::Result<bool> {
-    let fields: Vec<_> = guesses.iter().map(|g| g.field.name()).collect();
-    let mut changed = sqlx::query("DELETE FROM arranged_guesses WHERE filing_id=$1 AND field<>ALL($2)")
+pub(crate) async fn save(db: &mut PgConnection, id: i64, guesses: Vec<Guess>) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM arranged_guesses WHERE filing_id=$1")
         .bind(id)
-        .bind(fields)
         .execute(&mut *db)
-        .await?
-        .rows_affected();
+        .await?;
     for g in guesses {
-        changed += sqlx::query(
-            "INSERT INTO arranged_guesses AS a(filing_id,field,state,value,place,sure) VALUES($1,$2,$3,$4,$5,$6)
-            ON CONFLICT (filing_id,field) DO UPDATE SET state=$3,value=$4,place=$5,sure=$6
-            WHERE (a.state,a.value,a.place,a.sure) IS DISTINCT FROM ($3,$4,$5,$6)",
-        )
-        .bind(id)
-        .bind(g.field.name())
-        .bind(serde_json::json!(g.state).as_str().unwrap())
-        .bind(g.value)
-        .bind(g.place.map(Json))
-        .bind(g.sure)
-        .execute(&mut *db)
-        .await?
-        .rows_affected();
+        sqlx::query("INSERT INTO arranged_guesses(filing_id,field,state,value,place,sure) VALUES($1,$2,$3,$4,$5,$6)")
+            .bind(id)
+            .bind(g.field.name())
+            .bind(serde_json::json!(g.state).as_str().unwrap())
+            .bind(g.value)
+            .bind(g.place.map(Json))
+            .bind(g.sure)
+            .execute(&mut *db)
+            .await?;
     }
-    Ok(changed > 0)
+    Ok(())
 }
 
 impl Records {
     pub(super) async fn tag_arranged(&self, id: i64) -> Result<Outcome, Trouble> {
         let pool = self.store.pool();
-        let task: Option<(String, Option<f64>)> = sqlx::query_as(
-            "SELECT a.request_id,extract(epoch FROM now()-a.retry_since)::float8
+        let task: Option<(String, Option<f64>, Option<String>)> = sqlx::query_as(
+            "SELECT a.request_id,extract(epoch FROM now()-a.retry_since)::float8,a.tagger
              FROM arranged_tagging a JOIN home_papers h ON h.id=a.filing_id
              WHERE h.id=$1 AND h.state='active' AND a.finished_at IS NULL",
         )
         .bind(id)
         .fetch_optional(&pool)
         .await?;
-        let Some((request, age)) = task else {
+        let Some((request, age, before)) = task else {
             return Ok(Outcome::Done);
         };
         let mut paper = input(&mut *pool.acquire().await?, id, self.home_currency.clone()).await?;
@@ -116,23 +108,23 @@ impl Records {
             )));
         }
 
+        // The rules only help out, so what somebody better said earlier stays.
+        let rules = crate::tagger::about().name;
+        let better = answer.by.name != rules || before.is_none_or(|name| name == rules);
+        // The revision stays: a person who is changing this paper meanwhile is right, whatever the tagger says now.
         let mut tx = pool.begin().await?;
-        let (revision, active): (String, bool) =
-            sqlx::query_as("SELECT revision,state='active' FROM home_papers WHERE id=$1 FOR UPDATE")
-                .bind(id)
-                .fetch_one(&mut *tx)
-                .await?;
-        let finished=sqlx::query(
-            "UPDATE arranged_tagging SET finished_at=now(),tagger=$2,version=$3 WHERE request_id=$1 AND finished_at IS NULL"
-        ).bind(request).bind(answer.by.name).bind(answer.by.version).execute(&mut *tx).await?;
-        if finished.rows_affected() == 0 {
-            return Ok(Outcome::Done);
-        }
-        if save(&mut tx, id, answer.guesses).await? && active {
-            sqlx::query(
-                "WITH changed AS (UPDATE home_papers SET revision=gen_random_uuid()::text WHERE id=$1 RETURNING revision)
-                 UPDATE arranged_papers SET revision=(SELECT revision FROM changed) WHERE filing_id=$1 AND revision=$2"
-            ).bind(id).bind(revision).execute(&mut *tx).await?;
+        let finished = sqlx::query(
+            "UPDATE arranged_tagging SET finished_at=now(),tagger=CASE WHEN $4 THEN $2 ELSE tagger END,
+             version=CASE WHEN $4 THEN $3 ELSE version END WHERE request_id=$1 AND finished_at IS NULL",
+        )
+        .bind(request)
+        .bind(answer.by.name)
+        .bind(answer.by.version)
+        .bind(better)
+        .execute(&mut *tx)
+        .await?;
+        if better && finished.rows_affected() == 1 {
+            save(&mut tx, id, answer.guesses).await?;
         }
         tx.commit().await?;
         Ok(Outcome::Done)
