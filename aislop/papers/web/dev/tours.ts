@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { loadImage, createCanvas } from '@napi-rs/canvas';
 import type { Step } from '../../../binventory/dev/contact.js';
 import type { Catalog, Paper } from '../src/shared/types.js';
+import { receiptPhotos } from './receipt.js';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const ready = (page: Page) => page.locator('.today').waitFor();
@@ -111,6 +112,52 @@ async function dental(page: Page) {
 async function scan(page: Page) {
   await receipt(page);
   await button(page, 'Page 1').click();
+  await page.locator('.viewer img').waitFor();
+}
+
+let shots: ReturnType<typeof receiptPhotos>;
+
+async function longPage(page: Page, scene: 'choice' | 'guide' | 'review' | 'original') {
+  shots ??= receiptPhotos();
+  await button(page, page.viewportSize()!.width >= 1104 ? 'Add' : 'Scan').click();
+  const guide = scene === 'guide';
+  await page.locator('input[multiple]').setInputFiles(guide || scene === 'choice' ? shots.slice(0, 1) : shots);
+  await page.locator('.scan .main').waitFor();
+  if (scene === 'choice') return;
+  const join = button(page, guide ? 'More of this page' : 'One long page');
+  if (guide && await join.count()) {
+    await page.evaluate(async url => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      Object.defineProperty(navigator, 'mediaDevices', { value: {
+        async getUserMedia() {
+          const stream = canvas.captureStream();
+          const timer = setInterval(() => {
+            canvas.getContext('2d')!.drawImage(image, 0, 0);
+            if (!stream.active || document.querySelector('video')?.videoWidth) clearInterval(timer);
+          }, 50);
+          return stream;
+        },
+      } });
+    }, `data:image/jpeg;base64,${shots[1]!.buffer.toString('base64')}`);
+    await join.click();
+    await page.locator('.overlap img').waitFor();
+    return;
+  }
+  if (await join.count()) {
+    await join.click();
+    await button(page, 'Photo 2').click();
+  }
+  if (scene !== 'original') return;
+  await page.locator('.scan .main').click();
+  await button(page, 'Page 1').click();
+  const photos = button(page, 'Photos (3)');
+  if (await photos.count()) await photos.click();
+  else await button(page, 'Original').click();
   await page.locator('.viewer img').waitFor();
 }
 
@@ -235,6 +282,12 @@ export const tours: Record<string, Step[]> = {
     step('settings', page => redaction(page, 'settings')),
     step('receipt', page => redaction(page, 'receipt')),
     step('page', page => redaction(page, 'page')),
+  ],
+  long: [
+    step('choice', page => longPage(page, 'choice')),
+    step('guide', page => longPage(page, 'guide')),
+    step('review', page => longPage(page, 'review')),
+    step('original', page => longPage(page, 'original')),
   ],
   description: [
     step('write', page => description(page, false)),
@@ -398,7 +451,7 @@ export const areas = {
   descriptions: { tours: ['description'], files: /\/description\b/ },
   privacy: { tours: ['redaction'], files: /\/(settings|cover|covered-page|matches)\b/ },
   browse: { tours: ['timeline', 'library', 'search'], files: /\/(timeline|search|strip|library)\b/ },
-  capture: { tours: ['add'], files: /\/(scan|uploads)\b/ },
+  capture: { tours: ['add', 'long'], files: /\/(scan|uploads|long-page)\b/ },
   connect: { tours: ['connections'], files: /\/connections\b/ },
   organize: { tours: ['arrange'], files: /\/arrange\b/ },
   review: { tours: ['unsure', 'receipt', 'reread'], files: /\/(decisions|bill|amount|reread|review)\b/ },

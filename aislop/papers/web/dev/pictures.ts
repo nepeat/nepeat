@@ -52,7 +52,7 @@ async function take(browser: Browser, steps: Step[], html: Buffer, now: number, 
   const views = steps.map(step => ({
     ...step,
     async prepare(page: Page) {
-      await page.route('**/*', route => route.request().isNavigationRequest()
+      await page.route(/^https?:/, route => route.request().isNavigationRequest()
         ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }) : route.abort());
       await step.prepare?.(page);
     },

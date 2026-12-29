@@ -124,6 +124,8 @@ export interface Paper extends Card {
   fields: Partial<Record<Field, Value>>;
   reread?: Reread;
   photos?: number[];
+  joined?: boolean;
+  photoPages?: number[];
   lines?: Line[];
   paystub?: { start?: Day; end?: Day; rows: PayRow[]; failed: string[]; adp: boolean };
   chapters?: { name: string; page: number }[];
@@ -167,6 +169,7 @@ export interface Seen { through: string }
 export interface Query { q: string }
 export interface Upload {
   job: string;
+  joined?: boolean;
   state: 'waiting' | 'reading' | 'done' | 'failed';
   papers: Card[];
   error?: string;

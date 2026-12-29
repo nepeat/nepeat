@@ -107,14 +107,23 @@ export function createMock() {
     };
   }
 
+  function originals(entry: Entry) {
+    let extra = entry.pages.length;
+    return entry.pages.flatMap(({ source, n }, i) => {
+      const files = source.joined ? source.photos : source.photos?.slice(n - 1, n);
+      return files?.map((photo, j) => ({ index: j ? ++extra : i + 1, page: i + 1, photo })) ?? [];
+    });
+  }
+
   function page(id: string, n: number, original = false) {
     const entry = entries.get(id) ?? active().find(e => e.paper.editions?.some(v => v.id === id));
     if (!entry || entry.deleted || !Number.isInteger(n) || n < 1) return;
+    if (original) return originals(entry).find(photo => photo.index === n)?.photo;
     const edition = entry.paper.editions?.findIndex(v => v.id === id) ?? 0;
     const ref = edition ? entry.pages.filter(p => p.n <= p.source.sample!.editions![edition]!.pages)[n - 1] : entry.pages[n - 1];
     if (!ref) return;
     const { source } = ref;
-    if (original) return source.photos?.[ref.n - 1];
+    if (source.joined) return source.joined;
     return source.sample ? draw(source.sample, ref.n, edition).svg : source.photos?.[ref.n - 1] ?? pdfPage;
   }
 
@@ -191,6 +200,13 @@ export function createMock() {
       return invalid();
     }
     if (!validStarts(starts, files.length)) return invalid();
+    const long = body.get('long_page') === 'true';
+    if (long && (starts.length || files.length < 2 || files.length > 10 || files.some(file => file.type === 'application/pdf'))) return invalid();
+    let index = -1;
+    for (const [key, value] of body) {
+      if (key === 'file') index++;
+      if (key === 'original' && index >= 0 && typeof value !== 'string') files[index] = value;
+    }
     if (files.some(file => !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type))) {
       return error(415, 'Choose JPEG, PNG or PDF files');
     }
@@ -200,7 +216,7 @@ export function createMock() {
       entry.arrived = ++arrivals;
       entry.rank = ++serial;
       entries.set(entry.paper.id, entry);
-    }, id => entries.get(id));
+    }, id => entries.get(id), long);
     jobs.set(job, advance);
     return json({ job, state: 'waiting', papers: [] } satisfies Upload, 202);
   }
@@ -279,8 +295,10 @@ export function createMock() {
       const entry = entries.get(id);
       if (number) return missing();
       if (!operation && entry && !entry.deleted) {
-        const photos = entry.pages.flatMap(({ source, n }, i) => source.photos?.[n - 1] ? [i + 1] : []);
-        return json({ ...entry.paper, photos: photos.length ? photos : undefined, reread: rereads.get(id) });
+        const photos = originals(entry);
+        const joined = entry.pages.some(({ source }) => source.joined);
+        return json({ ...entry.paper, reread: rereads.get(id), photos: photos.length ? photos.map(p => p.index) : undefined,
+          joined: joined || undefined, photoPages: joined ? photos.map(p => p.page) : undefined });
       }
       if (operation === 'original') {
         const file = original(id);

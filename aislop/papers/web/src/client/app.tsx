@@ -107,6 +107,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const [scan, setScan] = useState<File[]>();
   const [scanError, setScanError] = useState<string>();
   const [scanStarts, setScanStarts] = useState<number[]>([]);
+  const [longPage, setLongPage] = useState(false);
   const [drag, setDrag] = useState(false);
   const [jobs, setJobs] = useState<Upload[]>([]);
   const [arrival, setArrived] = useState<Card>();
@@ -380,6 +381,7 @@ function Desk({ catalog, version, refresh, failed }: {
         job = await poll(() => api.progress(id));
       }
       if (job.state === 'failed') setError(job.error ?? 'Upload failed');
+      else if (job.joined === false) setError('Could not join the photos. They were saved as separate pages.');
       return job.papers;
     } catch (err) {
       // Its papers were deleted while they were read.
@@ -402,7 +404,7 @@ function Desk({ catalog, version, refresh, failed }: {
       open(first);
     } else setArrived(first);
   }
-  async function take(files: File[], starts: number[]) {
+  async function take(files: File[], starts: number[], long = false) {
     setScan(undefined);
     setScanError(undefined);
     setError(undefined);
@@ -416,12 +418,13 @@ function Desk({ catalog, version, refresh, failed }: {
         const prepared = retry && retry.originals.length === part.files.length && retry.originals.every((f, n) => f === part.files[n])
           ? retry.prepared : await fitPaper(part.files).catch(() => part.files);
         scan.retry = { originals: part.files, prepared };
-        const job = await api.upload(prepared, part.starts, part.files);
+        const job = await api.upload(prepared, part.starts, part.files, long);
         scan.retry = undefined;
         sent += part.files.length;
         scan.accepted.push(follow(job));
       }
       setScanStarts([]);
+      setLongPage(false);
     } catch (err) {
       setScanStarts(starts.filter(n => n > sent + 1).map(n => n - sent));
       setScan(files.slice(sent));
@@ -529,12 +532,13 @@ function Desk({ catalog, version, refresh, failed }: {
         <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" /><span>{hide(p.title)}</span></button></li>)}</ul>
     </Dialog>}
     {connecting && <Connections close={() => setConnecting(false)} />}
-    {scan && <Scan initialStarts={scanStarts} files={scan} wide={wide} error={scanError} upload={take} set={files => {
+    {scan && <Scan initialStarts={scanStarts} long={longPage} setLong={setLongPage} files={scan} wide={wide} error={scanError} upload={take} set={files => {
       setScan(files);
       setScanError(undefined);
     }} close={() => {
       setScan(undefined);
       setScanStarts([]);
+      setLongPage(false);
       setScanError(undefined);
       void finishScan();
     }} />}
