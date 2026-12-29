@@ -49,12 +49,9 @@ const LOOK: Look = Look {
 };
 
 const MAX_UPLOAD_BYTES: usize = 95_000_000;
-
-#[cfg(test)]
-#[test]
-fn upload_limit_fits_cloudflare_with_room_for_framing() {
+const _: () = {
     assert!(MAX_UPLOAD_BYTES <= 95_000_000);
-}
+};
 
 #[derive(Clone)]
 struct Home {
