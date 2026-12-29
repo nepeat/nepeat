@@ -61,7 +61,31 @@ struct Inside {
 
 /// What every request behind the door carries. Nothing else can make one.
 #[derive(Clone)]
-pub struct SignedIn(());
+pub struct SignedIn {
+    door: Door,
+    token: String,
+}
+
+impl SignedIn {
+    pub async fn is_active(&self) -> sqlx::Result<bool> {
+        sessions::is_active(&self.door.0.pool, &self.door.0.settings, &self.token).await
+    }
+
+    /// Hold the session until a write commits. A concurrent sign-out or allowlist removal waits
+    /// for this transaction; if it already finished, the write is refused.
+    pub async fn hold(&self, db: &mut sqlx::PgConnection) -> sqlx::Result<bool> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM sign_in_sessions s JOIN sign_in_logins l ON l.id=s.login_id
+             WHERE s.token_hash=$1 AND s.expires_at>now() AND l.issuer=$2 AND l.address=ANY($3)
+             FOR SHARE OF s)",
+        )
+        .bind(sessions::hash(&self.token))
+        .bind(&self.door.0.settings.issuer)
+        .bind(&self.door.0.settings.people)
+        .fetch_one(db)
+        .await
+    }
+}
 
 enum Refused {
     SignIn,
@@ -194,7 +218,10 @@ async fn guard(State(door): State<Door>, request: Request, next: Next) -> Respon
     if is_from_elsewhere(&parts, &door.0.settings.origin) {
         return failure(StatusCode::FORBIDDEN, "This request came from another site");
     }
-    parts.extensions.insert(SignedIn(()));
+    let token = session_token(&parts.headers, door.0.look)
+        .expect("checked session")
+        .to_owned();
+    parts.extensions.insert(SignedIn { door, token });
     next.run(Request::from_parts(parts, body)).await
 }
 

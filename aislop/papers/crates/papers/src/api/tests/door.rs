@@ -6,6 +6,7 @@ use std::{collections::BTreeSet, net::SocketAddr};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
+    sync::Notify,
 };
 
 /// What somebody without a session gets an answer from. Everything else has to be behind the door.
@@ -29,6 +30,10 @@ struct Papers {
 
 impl Papers {
     async fn new(name: &str) -> Self {
+        Self::with_files(name, Arc::new(Local::default())).await
+    }
+
+    async fn with_files(name: &str, files: Arc<dyn Files>) -> Self {
         let pool = database(name).await;
         let google = Google::start("127.0.0.1:0", &[DEMO]).await.unwrap();
         let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -59,7 +64,7 @@ impl Papers {
             zone: "UTC".into(),
             local: false,
             tagger: None,
-            files: Arc::new(Local::default()),
+            files,
         };
         let app = app(home, site::routes(folder.path()).unwrap(), settings).await.unwrap();
         Self {
@@ -86,6 +91,52 @@ impl Papers {
             client: Client::builder().redirect(Policy::none()).build().unwrap(),
         }
     }
+}
+
+#[derive(Default)]
+struct PausedFile {
+    started: Notify,
+    release: Notify,
+}
+
+#[async_trait]
+impl Files for PausedFile {
+    async fn original(&self, _: &str) -> anyhow::Result<Option<Bytes>> {
+        self.started.notify_one();
+        self.release.notified().await;
+        Ok(Some(Bytes::from_static(include_bytes!(
+            "../../../tests/papers/manual.pdf"
+        ))))
+    }
+
+    async fn picture(&self, _: &str, _: u32, _: bool) -> anyhow::Result<Bytes> {
+        self.original("").await.map(Option::unwrap)
+    }
+
+    async fn put(&self, _: Bytes) -> anyhow::Result<String> {
+        Ok("one".into())
+    }
+}
+
+#[tokio::test]
+async fn a_download_waiting_for_storage_is_refused_after_sign_out() {
+    let files = Arc::new(PausedFile::default());
+    let papers = Papers::with_files("revoked_download", files.clone()).await;
+    seed(&papers.pool, "one", &[page(1, "Private")], &[]).await;
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let download = visitor
+        .ask(Method::GET, "/api/v1/papers/1/original")
+        .header("cookie", &session);
+    let waiting = tokio::spawn(async move { download.send().await.unwrap() });
+    files.started.notified().await;
+    response(
+        visitor.ask(Method::POST, "/auth/sign-out").header("cookie", &session),
+        204,
+    )
+    .await;
+    files.release.notify_one();
+    assert_eq!(waiting.await.unwrap().status(), StatusCode::UNAUTHORIZED);
 }
 
 struct Visitor {
@@ -447,4 +498,191 @@ async fn a_few_uploads_at_a_time_and_none_without_a_session() {
             "the place of an upload that broke off stays taken"
         );
     }
+}
+
+#[tokio::test]
+async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
+    let papers = Papers::new("cross_home_routes").await;
+    seed(&papers.pool, "own", &[page(1, "Private to the signed-in home")], &[]).await;
+    seed(&papers.pool, "foreign", &[page(1, "Foreign-secret document")], &[]).await;
+    sqlx::query("UPDATE home_papers SET home='other' WHERE id=2")
+        .execute(&papers.pool)
+        .await
+        .unwrap();
+    let job: String = sqlx::query_scalar("INSERT INTO uploads(home) VALUES('other') RETURNING job")
+        .fetch_one(&papers.pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO upload_parts(job,position,filing_id) VALUES($1,0,2)")
+        .bind(&job)
+        .execute(&papers.pool)
+        .await
+        .unwrap();
+    let token: String =
+        sqlx::query_scalar("INSERT INTO arrangements(home,action) VALUES('other','delete') RETURNING token")
+            .fetch_one(&papers.pool)
+            .await
+            .unwrap();
+    let known: BTreeSet<String> = [
+        "/api/v1/catalog",
+        "/api/v1/arrange",
+        "/api/v1/deleted",
+        "/api/v1/papers/{id}",
+        "/api/v1/papers/{id}/pages/{number}",
+        "/api/v1/papers/{id}/original",
+        "/api/v1/search",
+        "/api/v1/seen",
+        "/api/v1/papers/{id}/changes",
+        "/api/v1/undo/{token}",
+        "/api/v1/uploads",
+        "/api/v1/uploads/{job}",
+    ]
+    .map(str::to_owned)
+    .into();
+    let actual: BTreeSet<_> = paths(&papers.app)
+        .into_iter()
+        .filter(|path| path.starts_with("/api/v1/") && !path.contains("__private__axum_fallback"))
+        .collect();
+    assert_eq!(actual, known, "a new API route needs a cross-home probe");
+    let pool = papers.pool.clone();
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let ask = |method, path: &str| {
+        visitor
+            .client
+            .request(method, format!("{}{path}", visitor.origin))
+            .header("origin", &visitor.origin)
+            .header("cookie", &session)
+    };
+    for id in [2, 999_999] {
+        for path in [
+            format!("/api/v1/papers/{id}"),
+            format!("/api/v1/papers/{id}/pages/1?size=thumb"),
+            format!("/api/v1/papers/{id}/pages/1?size=full"),
+            format!("/api/v1/papers/{id}/original"),
+        ] {
+            assert_eq!(
+                response(ask(Method::GET, &path), 404).await,
+                json!({"error":"No such paper, page or job"})
+            );
+        }
+        for key in ["title", "line:1"] {
+            response(
+                ask(Method::POST, &format!("/api/v1/papers/{id}/changes"))
+                    .json(&json!({"revision":"guessed","action":"correct","key":key,"value":"changed","place":null})),
+                404,
+            )
+            .await;
+        }
+        for action in [
+            json!({"action":"split","paper":{"id":id.to_string(),"revision":"guessed"},"starts":[2],"keep":1}),
+            json!({"action":"delete","paper":{"id":id.to_string(),"revision":"guessed"}}),
+            json!({"action":"restore","paper":{"id":id.to_string(),"revision":"guessed"}}),
+            json!({"action":"join","papers":[{"id":"1","revision":"guessed"},{"id":id.to_string(),"revision":"guessed"}],"order":[{"id":"1","page":1},{"id":id.to_string(),"page":1}]}),
+        ] {
+            response(ask(Method::POST, "/api/v1/arrange").json(&action), 404).await;
+        }
+    }
+    response(ask(Method::POST, &format!("/api/v1/undo/{token}")), 404).await;
+    response(ask(Method::GET, &format!("/api/v1/uploads/{job}")), 404).await;
+    let catalog = response(ask(Method::GET, "/api/v1/catalog"), 200).await;
+    assert_eq!(catalog["papers"].as_array().unwrap().len(), 1);
+    assert_eq!(catalog["papers"][0]["id"], "1");
+    assert_eq!(response(ask(Method::GET, "/api/v1/deleted"), 200).await, json!([]));
+    let search = response(
+        ask(Method::POST, "/api/v1/search").json(&json!({"q":"Foreign-secret"})),
+        200,
+    )
+    .await;
+    assert_eq!(search["found"], json!([]));
+    assert_eq!(search["almost"], json!([]));
+    response(
+        ask(Method::POST, "/api/v1/seen").json(&json!({"through":"999999"})),
+        400,
+    )
+    .await;
+    let file = Part::bytes(include_bytes!("../../../tests/papers/manual.pdf").to_vec()).file_name("own.pdf");
+    response(
+        ask(Method::POST, "/api/v1/uploads").multipart(Form::new().text("starts", "[2]").part("file", file)),
+        400,
+    )
+    .await;
+    let foreign: (String, String) = sqlx::query_as("SELECT home,state FROM home_papers WHERE id=2")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(foreign, ("other".into(), "active".into()));
+}
+
+async fn upload_after_revocation(removed_from_allowlist: bool) {
+    let papers = Papers::new(if removed_from_allowlist {
+        "removed_upload"
+    } else {
+        "revoked_upload"
+    })
+    .await;
+    let pool = papers.pool.clone();
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let host = visitor.origin.strip_prefix("http://").unwrap();
+    let pdf = include_bytes!("../../../tests/papers/manual.pdf");
+    let mut body = b"--boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"paper.pdf\"\r\n\
+         Content-Type: application/pdf\r\n\r\n"
+        .to_vec();
+    body.extend(pdf);
+    body.extend(b"\r\n--boundary--\r\n");
+    let split = body.len() - pdf.len() / 2;
+    let mut stream = TcpStream::connect(host).await.unwrap();
+    let head = format!(
+        "POST /api/v1/uploads HTTP/1.1\r\nHost: {host}\r\nOrigin: {}\r\n\
+         Cookie: {session}\r\nContent-Length: {}\r\n\
+         Content-Type: multipart/form-data; boundary=boundary\r\nConnection: close\r\n\r\n",
+        visitor.origin,
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(&body[..split]).await.unwrap();
+    assert_eq!(status(&mut stream).await, None);
+    if removed_from_allowlist {
+        let settings = Settings::read(|name| {
+            Some(match name {
+                "PUBLIC_URL" => visitor.origin.clone(),
+                "OIDC_ISSUER" => visitor.google.issuer().to_owned(),
+                "OIDC_CLIENT_ID" => CLIENT_ID.into(),
+                "OIDC_CLIENT_SECRET" => CLIENT_SECRET.into(),
+                "SIGN_IN_EMAILS" => "other@example.com".into(),
+                _ => return None,
+            })
+        })
+        .unwrap();
+        Door::open(pool.clone(), settings, &LOOK).await.unwrap();
+    } else {
+        response(
+            visitor.ask(Method::POST, "/auth/sign-out").header("cookie", &session),
+            204,
+        )
+        .await;
+    }
+    stream.write_all(&body[split..]).await.unwrap();
+    let mut answer = Vec::new();
+    stream.read_to_end(&mut answer).await.unwrap();
+    assert!(
+        String::from_utf8_lossy(&answer).starts_with("HTTP/1.1 401"),
+        "{answer:?}"
+    );
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM home_papers")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn ending_a_session_during_an_upload_prevents_its_commit() {
+    upload_after_revocation(false).await;
+}
+
+#[tokio::test]
+async fn removing_an_address_during_an_upload_prevents_its_commit() {
+    upload_after_revocation(true).await;
 }

@@ -78,6 +78,23 @@ fn only_facts_from_the_reading_have_places_and_the_model_cannot_vote() {
 }
 
 #[test]
+fn an_obedient_model_can_only_poison_guesses_for_the_paper_it_read() {
+    let paper = sample();
+    let mut answer = receipt();
+    answer["title"] = json!("Unprinted malicious title");
+    answer["words"] = json!(["unprinted", "keyword"]);
+    answer["amount"] = json!("USD99.00");
+    let tagged = interpret(&paper, &tagger::answer(&paper), &answer).unwrap();
+    let guess = |field| tagged.guesses.iter().find(|g| g.field == field).unwrap();
+    assert_eq!(guess(Field::Title).value.as_deref(), Some("Unprinted malicious title"));
+    assert_eq!(guess(Field::Words).value.as_deref(), Some("unprinted keyword"));
+    assert_eq!(guess(Field::Amount).value.as_deref(), Some("USD99.00"));
+    assert!(guess(Field::Amount).unsure());
+    assert_eq!(guess(Field::Amount).place.as_ref().unwrap().page, 1);
+    assert_eq!(tagged.guesses.len(), Field::ALL.len());
+}
+
+#[test]
 fn an_agreeing_sum_alone_does_not_prove_the_lines() {
     let paper = sample();
     let mut local = tagger::answer(&paper);

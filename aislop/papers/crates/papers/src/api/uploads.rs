@@ -1,12 +1,13 @@
 use super::{Failure, GONE, Home, INVALID, Result, UNAVAILABLE, catalog, files::filename};
 use axum::{
     Json,
-    extract::{Multipart, Path, Request, State, multipart::MultipartError},
+    extract::{Extension, Multipart, Path, Request, State, multipart::MultipartError},
     http::StatusCode,
     middleware::Next,
     response::Response,
 };
 use serde_json::{Value, json};
+use sign_in::SignedIn;
 use sqlx::FromRow;
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::Semaphore, time::timeout};
@@ -50,7 +51,11 @@ pub(super) async fn few_at_once(places: State<Arc<Semaphore>>, request: Request,
     timeout(LONGEST, next.run(request)).await.map_err(|_| slow)
 }
 
-pub(super) async fn upload(State(home): State<Home>, mut form: Multipart) -> Result<(StatusCode, Json<Value>)> {
+pub(super) async fn upload(
+    State(home): State<Home>,
+    signed: Option<Extension<SignedIn>>,
+    mut form: Multipart,
+) -> Result<(StatusCode, Json<Value>)> {
     let mut files = vec![];
     let mut starts: Option<Vec<usize>> = None;
     while let Some(part) = form.next_field().await.map_err(multipart_error)? {
@@ -87,12 +92,22 @@ pub(super) async fn upload(State(home): State<Home>, mut form: Multipart) -> Res
         }
         groups.last_mut().unwrap().push(file);
     }
-    let mut uploaded = vec![];
+    let mut assembled = vec![];
     for group in groups {
         let file = tokio::task::spawn_blocking(move || assemble(group))
             .await
             .map_err(|_| UNAVAILABLE)?
             .map_err(|_| UNREADABLE)?;
+        assembled.push(file);
+    }
+    let mut tx = home.pool.begin().await?;
+    if let Some(Extension(signed)) = signed
+        && !signed.hold(&mut tx).await?
+    {
+        return Err(Failure(StatusCode::UNAUTHORIZED, "Sign in to see papers"));
+    }
+    let mut uploaded = vec![];
+    for file in assembled {
         // Whoever sends photos forgets them once they are taken. So all of them are kept, or the whole batch is refused.
         let hash = home.files.put(file.content).await.map_err(|error| {
             eprintln!("the file store: {error:#}");
@@ -101,7 +116,6 @@ pub(super) async fn upload(State(home): State<Home>, mut form: Multipart) -> Res
         uploaded.push((uploaded.len(), hash, file.name, file.media));
     }
     uploaded.sort_by(|a, b| a.1.cmp(&b.1));
-    let mut tx = home.pool.begin().await?;
     let job: String = sqlx::query_scalar("INSERT INTO uploads(home) VALUES($1) RETURNING job")
         .bind(&home.name)
         .fetch_one(&mut *tx)
