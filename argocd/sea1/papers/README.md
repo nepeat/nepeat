@@ -64,7 +64,7 @@ Traffic on the service network:
 | Caller | Allowed destinations |
 |---|---|
 | Traefik | API HTTP 8080 only |
-| API | Reader, database, Ceph originals, Google sign-in and ECB rates |
+| API | Reader, tagger for search, database, Ceph originals, Google sign-in and ECB rates |
 | Records | Reader, tagger, database and Ceph originals; no public API route or Service |
 | Reader | No outgoing connections |
 | Tagger | Database for the spending ledger and Claude HTTPS |

@@ -23,6 +23,8 @@ spec:
               value: $(DATABASE_URI)?sslmode=verify-full&sslrootcert=/etc/papers-db/ca.crt
             - name: READER_URL
               value: http://papers-reader
+            - name: TAGGER_URL
+              value: http://papers-tagger
             - name: BUCKET_REGION
               value: us-east-1
             - name: PAPERS_ZONE
