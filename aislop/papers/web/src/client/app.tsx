@@ -15,7 +15,7 @@ import { PaperView } from './paper.js';
 import { searchState, timeline } from './rules.js';
 import { Scan } from './scan.js';
 import { Dates, Found, Library, Strip } from './timeline.js';
-import { Dialog, ErrorMessage, type Open } from './ui.js';
+import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
 
 type View = 'time' | 'library' | 'unsure';
 type Selection = { id: string; passage?: Hit['passages'][number] };
@@ -288,8 +288,8 @@ function Desk({ catalog, version, refresh, failed }: {
       <div class="search" role="search"><Icon name="find" />
         <input type="search" ref={search} placeholder="Who, what or when" aria-label="Find a paper" value={query}
           onInput={e => type(e.currentTarget.value)} onKeyDown={e => {
-            if (e.key === 'Enter') settle(query.trim());
-            if (e.key === 'Escape') { type(''); search.current?.blur(); }
+            if (isEnter(e)) settle(query.trim());
+            if (e.key === 'Escape' && !e.isComposing) { type(''); search.current?.blur(); }
           }} />
         {query ? <button class="clear" aria-label="Clear" onClick={() => type('')}><Icon name="close" /></button> : wide && <kbd>/</kbd>}
       </div>
