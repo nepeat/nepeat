@@ -85,7 +85,7 @@ pub(super) fn read(
     guesses: &mut [Guess],
     pictures: bool,
 ) -> Result<Option<Bill>> {
-    if !matches!(answer["kind"].as_str(), Some("Bill" | "Receipt" | "Statement")) {
+    if rules.paystub.is_some() || !matches!(answer["kind"].as_str(), Some("Bill" | "Receipt" | "Statement")) {
         return Ok(None);
     }
     let data = Breakdown::deserialize(&answer["bill"])?;
@@ -113,9 +113,6 @@ pub(super) fn read(
         quad: [[0., 0.], [1., 0.], [1., 1.], [0., 1.]],
     };
     let page = super::Paper::new(paper);
-    if super::rules::pay_slip::matches(&page) {
-        return Ok(None);
-    }
     let whole = is_whole(code);
     let taken: Vec<usize> = data.lines.iter().filter_map(|item| item.row).collect();
     let mut lines = Vec::new();

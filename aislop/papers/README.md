@@ -195,14 +195,16 @@ expiry date. The summary and everyday search words are stored with the guesses. 
 every bill, receipt and non-payroll statement. They are marked sure when each name and amount stands in its line, how many and how
 much each come to the amount, and all lines come to the printed total. A local breakdown that adds up must agree.
 
-Pay slips are statements from the employer, dated on pay day. Their amount is this period's net pay, not a purchase
-total. It stays unsure unless the printed net matches gross less taxes and deductions or the payments. On earnings
-statements with separate cents, the checking and savings deposits plus the net check must sum to net pay. A sample
-check cannot prove payment. A model's amount alone stays a question.
-`papers again pay-slips` counts the results of these checks on existing single-page statements without calling
-Claude. With `--apply` it appends guesses for pay slips, replacing only the amount, summary and mistaken purchase
-breakdown. It also checks skipped papers and updates the amount and summary on Sonnet rereads when it can prove
-an unsure amount. It leaves corrections alone and skips papers with corrected kind, amount, summary or lines.
+Paystubs are dated on pay day. `gross` is gross pay and `amount` is this period's net pay. ADP earnings
+statements are read locally, including their titles. The parser checks rate times hours, earnings against gross,
+gross less deductions against net, and deposits plus check against net. Benefits and year-to-date amounts do not
+count toward current pay. A void copy need not prove payment when earnings and deductions reconcile. Other
+paystubs can use Haiku. A model's amount alone stays a question. Sonnet is available by request.
+
+`papers again pay-slips` previews the conversion of single-page statements, including skipped papers and Sonnet
+rereads, using stored text only. It reports how many pass every check and counts failures by check (a stub may
+fail more than one). Use `--apply` to save the paystubs and their rows, then preview again to check for zero.
+It skips corrected kinds, amounts, gross pay, summaries and purchase lines. Other corrections still take precedence.
 
 Rate sheets, price lists, standards, public guides, blank forms and worked examples belong in Library as
 `Reference`, even with an effective date. A worked total is not a purchase. To recheck active papers using

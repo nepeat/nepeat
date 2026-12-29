@@ -164,7 +164,7 @@ fn tools() -> Value {
         ),
         tool(
             "read_paper",
-            "The fields, household's Markdown description and bill lines. With from_page also the text, up to 5 pages at once.",
+            "The fields, household's Markdown description, bill lines and paystub rows. With from_page also the text, up to 5 pages at once.",
             true,
             &["paper"],
             json!({"paper":paper,"from_page":number("The first page to read"),"to_page":number("The last one")})
@@ -221,6 +221,7 @@ fn short(card: &Value) -> Value {
         "tracking",
         "date",
         "amount",
+        "gross",
         "due",
         "ends",
         "maker",
@@ -375,7 +376,7 @@ impl Way {
                 let id = id(&paper)?;
                 let Json(paper) = catalog::paper(State(home.clone()), Path(id)).await?;
                 let mut out = short(&paper);
-                for key in ["description", "reread"] {
+                for key in ["description", "reread", "paystub"] {
                     if let Some(value) = paper.get(key) {
                         out[key] = value.clone();
                     }

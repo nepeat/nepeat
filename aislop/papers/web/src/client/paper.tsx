@@ -8,12 +8,14 @@ import { Answers, Correction, editor, type Decisions } from './decisions.js';
 import { Description } from './description.js';
 import { Icon } from './icons.js';
 import { Sheet, Viewer } from './pages.js';
+import { Paystub } from './paystub.js';
 import { label, long, pageCount, shelves, short, shown } from './rules.js';
 import type { Open, ShowLink } from './ui.js';
 
 function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const [active, setActive] = useState<Field>();
-  const fields: Field[] = ['sender', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends', 'amount'];
+  const fields: Field[] = ['sender', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends'];
+  if (doc.kind !== 'Paystub') fields.push('gross', 'amount');
   return <>
     <dl class="facts">{fields.map(field => {
       const value = doc.fields[field];
@@ -118,13 +120,13 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {!doc.date && doc.thing && <ul class="rows"><Linked link={doc.thing} icon="asset" showLink={showLink} /></ul>}
     {doc.editions && <div class="editions" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
       <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}>{one.name}</button>)}</div>}
-    <Price doc={doc} />
+    {doc.kind === 'Paystub' ? <Paystub key={`pay:${decisions.done}`} doc={doc} decisions={decisions} /> : <Price doc={doc} />}
     {(doc.summary || doc.fields.summary?.unsure) && <button class="plain summary" onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
       <span>Summary</span>{doc.summary}{doc.fields.summary?.unsure && <b class="unsure">?</b>}
     </button>}
     {editing && <div class="choices" key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>}
     <Description doc={doc} decisions={decisions} />
-    <Bill key={`bill:${decisions.done}`} doc={doc} decisions={decisions} />
+    {doc.kind !== 'Paystub' && <Bill key={`bill:${decisions.done}`} doc={doc} decisions={decisions} />}
     {pages === 0 ? <p>Could not read this file</p> : <Facts key={decisions.done} doc={doc} decisions={decisions} />}
     {!edition && !!doc.chapters?.length && <><h2>Contents</h2><ul class="rows">{doc.chapters.map(({ name, page }) =>
       <li key={name}><button class="row" onClick={() => { go(page); box.current!.scrollTop = 0; }}>

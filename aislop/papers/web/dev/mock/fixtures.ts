@@ -1,4 +1,4 @@
-import type { Field, Link } from '../../src/shared/types.js';
+import type { Field, Link, Paper } from '../../src/shared/types.js';
 import type { figures, scenes, senders } from './artwork.js';
 
 export const today = '2026-12-28';
@@ -12,6 +12,7 @@ type Print = { from?: keyof typeof senders } & (
   | { tpl: 'certificate'; subject: string; who: string; about: string }
   | { tpl: 'statement'; subject: string; rows: [string, string, string][] }
   | { tpl: 'form'; subject: string; year: string; boxes: Rows }
+  | { tpl: 'paystub'; gross: string; data: NonNullable<Paper['paystub']> }
   | { tpl: 'note'; lines: string[] }
   | { tpl: 'manual'; model: string; cover: string; figure: keyof typeof figures; photo?: keyof typeof scenes }
   | { tpl: 'datasheet'; part: string; what: string; figure: keyof typeof figures; table: Rows; pictured?: boolean }
@@ -95,6 +96,21 @@ export const samples: Sample[] = [
   { id: 'vet', title: 'Dental cleaning, Biscuit', unsure: 'sender', date: '2026-12-17', kind: 'Bill', pages: 2, due: '2027-01-16', original: BOX,
     summary: 'Services by Mossfoot Veterinary for Biscuit, cat. Dental cleaning under anesthesia, one premolar taken out.', words: 'vet cat biscuit teeth',
     paper: { tpl: 'bill', from: 'cedarline', behalf: 'Mossfoot Veterinary', forWhom: 'Biscuit, cat, 6 years', head: 'Dental cleaning', meta: [['Invoice date', '2026-12-17'], ['Visit', '2026-12-11'], ['Due', '2027-01-16']], items: [['Dental cleaning under anesthesia', '215.00'], ['Extraction, one premolar', '48.00'], ['Pain relief, 5 days', '23.40']], total: '286.40' } },
+  { id: 'pay', title: 'December pay', date: '2026-12-16', kind: 'Paystub', pages: 1, amount: 'USD1834.30',
+    summary: 'Four hours of overtime. Split deposit to checking and savings.', words: 'wages payroll',
+    paper: { tpl: 'paystub', from: 'fernhollow', gross: 'USD2332.75', data: {
+      start: '2026-12-01', end: '2026-12-14', failed: [], adp: false, rows: [
+        { group: 'earnings', name: 'Regular', hours: '80', rate: '27.125', current: 'USD2170.00', ytd: 'USD54250.00' },
+        { group: 'earnings', name: 'Overtime', hours: '4', rate: '40.6875', current: 'USD162.75', ytd: 'USD651.00' },
+        { group: 'statutory', name: 'Federal income tax', current: 'USD-240.00', ytd: 'USD-5712.00' },
+        { group: 'statutory', name: 'Social Security', current: 'USD-144.63', ytd: 'USD-3403.86' },
+        { group: 'statutory', name: 'Medicare', current: 'USD-33.82', ytd: 'USD-796.06' },
+        { group: 'other', name: 'Health insurance', current: 'USD-80.00', ytd: 'USD-2000.00' },
+        { group: 'benefits', name: 'Employer match', current: 'USD54.25', ytd: 'USD1356.25' },
+        { group: 'payments', name: 'Checking', current: 'USD1534.30' },
+        { group: 'payments', name: 'Savings', current: 'USD300.00' },
+      ],
+    } } },
   { id: 'rent', title: 'Rent from March 2027', date: '2026-12-14', kind: 'Letter', pages: 1, original: BOX,
     summary: 'From March 1, 2027 the monthly rent for Apartment 4B will be $1,865. It is $1,790 today.', words: 'landlord apartment increase flat',
     paper: { tpl: 'letter', from: 'alderfinch', subject: 'Rent from March 2027' } },

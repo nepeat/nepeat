@@ -40,7 +40,7 @@ export type Timeline = ReturnType<typeof timeline>;
 export function shelves(papers: Card[]) {
   const makers = new Map<string, number>();
   const groups = new Map<string, { name: string; thing?: Card['thing']; papers: Card[] }>();
-  const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards' };
+  const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards', Paystub: 'Paystubs' };
   const onShelf = (p: Card) => !p.date || ['Manual', 'Datasheet', 'Reference'].includes(p.kind);
   const library = papers.filter(onShelf);
   for (const doc of library) {
@@ -69,8 +69,9 @@ export function searchState(input: string, settled: string, results?: Results) {
 }
 
 export const isDate = (key: Key) => ['date', 'due', 'ends'].includes(key);
-export const isAmount = (key: Key) => key === 'amount' || key.startsWith('line:');
-export const label = (key: Key) => isAmount(key) ? 'Amount' : key[0]!.toUpperCase() + key.slice(1);
+export const isAmount = (key: Key) => key === 'amount' || key === 'gross' || key.startsWith('line:');
+export const label = (key: Key, kind?: string) => key === 'amount' && kind === 'Paystub' ? 'Net'
+  : key.startsWith('line:') ? 'Amount' : key[0]!.toUpperCase() + key.slice(1);
 export const valueOf = (p: Paper, key: Key): Value | undefined =>
   key.startsWith('line:') ? p.lines?.find(line => line.key === key)?.amount : p.fields[key as keyof Paper['fields']];
 

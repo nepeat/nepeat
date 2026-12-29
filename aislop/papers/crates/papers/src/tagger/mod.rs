@@ -23,11 +23,11 @@ pub(crate) use rules::{printed_date, tag};
 pub fn about() -> About {
     About {
         name: "rules".into(),
-        version: "9".into(),
+        version: "10".into(),
     }
 }
 
-pub(crate) fn pay_slip(paper: &ToTag) -> Option<Vec<crate::wire::Guess>> {
+pub(crate) fn pay_slip(paper: &ToTag) -> Option<(Vec<crate::wire::Guess>, crate::wire::Paystub)> {
     rules::pay_slip::read(&rules::Paper::new(paper))
 }
 
@@ -38,12 +38,13 @@ pub(crate) fn reference(paper: &ToTag) -> Option<Vec<crate::wire::Guess>> {
 }
 
 pub fn answer(paper: &ToTag) -> Tagged {
-    let (guesses, bill) = tag(paper);
+    let (guesses, bill, paystub) = tag(paper);
     Tagged {
         by: about(),
         retry: false,
         guesses,
         bill,
+        paystub,
     }
 }
 
@@ -61,7 +62,7 @@ pub fn seen(paper: &ToTag, answer: &Tagged) -> u32 {
 async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<ToTag>) -> Json<Tagged> {
     paper.pages.truncate(crate::records::TAGGED_PAGES as usize);
     let mut rules = answer(&paper);
-    if rules::postcard::is_chaos(&paper) {
+    if rules.paystub.as_ref().is_some_and(|stub| stub.adp) || rules::postcard::is_chaos(&paper) {
         return Json(rules);
     }
     if let Some(client) = client {

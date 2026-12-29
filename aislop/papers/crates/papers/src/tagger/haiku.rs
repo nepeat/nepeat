@@ -18,7 +18,7 @@ const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "6".into(),
+        version: "7".into(),
     }
 }
 
@@ -68,6 +68,12 @@ fn string(v: &Value) -> Result<&str> {
 }
 
 fn value(answer: &Value, field: Field) -> Result<Option<String>> {
+    if field == Field::Gross {
+        return Ok(answer["gross"]
+            .as_str()
+            .and_then(parse_money)
+            .map(|(code, minor)| money(code, minor)));
+    }
     if field.postal() && (answer["kind"] != "Postcard" || answer[field.name()].is_null()) {
         return Ok(None);
     }
@@ -101,6 +107,7 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
     let card = rules.is_postcard();
     let reference = answer["kind"] == "Reference";
     let mut guesses = Vec::new();
+    let payroll = rules.paystub.is_some() || answer["kind"] == "Paystub";
     for field in Field::ALL {
         if reference && matches!(field, Field::Amount | Field::Due) {
             continue;
@@ -121,7 +128,8 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             continue;
         }
         let value = value(answer, field)?.filter(|v| {
-            !(field == Field::Date && v.len() == 4 && (answer["kind"] == "Tax form" || page.year_is_period()))
+            !(field == Field::Gross && !payroll)
+                && !(field == Field::Date && v.len() == 4 && (answer["kind"] == "Tax form" || page.year_is_period()))
         });
         if matches!(field, Field::Date | Field::Due)
             && let Some(guess) = local.filter(|g| !g.unsure())
@@ -146,18 +154,19 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
         };
         let contrary = differs && local.is_some_and(|g| !g.unsure());
         let expected = match field {
+            Field::Gross => payroll,
             Field::Sender => !matches!(
                 answer["kind"].as_str(),
                 Some("Note" | "Manual" | "Datasheet" | "Postcard" | "Reference")
             ),
             Field::Date => match answer["kind"].as_str() {
-                Some("Bill" | "Receipt" | "Statement") => true,
+                Some("Bill" | "Receipt" | "Statement" | "Paystub") => true,
                 // Many letters have no day on them, and then there is nothing to look for.
                 Some("Letter" | "Warranty") => page.has_date(),
                 _ => false,
             },
             Field::Amount => match answer["kind"].as_str() {
-                Some("Bill") => true,
+                Some("Bill" | "Paystub") => true,
                 Some("Receipt") => page.has_amount(),
                 _ => false,
             },
@@ -171,6 +180,7 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             State::None
         };
         let unverified = match (field, &value) {
+            (Field::Gross, _) | (Field::Amount, _) if payroll => true,
             (Field::Recipient | Field::Message | Field::Tracking | Field::Event, Some(_)) => !proven,
             (Field::Sender, Some(name)) => {
                 let other = local.filter(|_| same.is_none()).and_then(|g| g.place.as_ref());
@@ -203,8 +213,8 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             },
         });
     }
-    if rules::pay_slip::matches(&page) {
-        rules::pay_slip::merge(&mut guesses, rules.guesses.iter().cloned());
+    if let Some(stub) = &rules.paystub {
+        rules::pay_slip::merge(&mut guesses, rules.guesses.iter().cloned(), stub.adp);
     }
     Ok(guesses)
 }
@@ -223,6 +233,7 @@ fn interpret_as(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Res
             by,
             guesses: rules.guesses.clone(),
             bill: rules.bill.clone(),
+            paystub: rules.paystub.clone(),
             retry: false,
         });
     }
@@ -233,6 +244,7 @@ fn interpret_as(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Res
         by,
         guesses,
         bill,
+        paystub: rules.paystub.clone(),
         retry: false,
     })
 }
@@ -243,6 +255,14 @@ pub(super) async fn tag(client: &Client, paper: &ToTag, rules: &Tagged) -> Resul
     let read = serde_json::from_str(&answer).map_err(anyhow::Error::from);
     let read = read.and_then(|answer| interpret(paper, rules, &answer));
     let mut tagged = read.map_err(|_| Unusable("Claude's answer does not fit the paper"))?;
-    tagged.guesses.retain(|g| g.value.is_some() || !g.field.postal());
+    tagged.guesses.retain(keep);
     Ok(tagged)
+}
+
+fn keep(guess: &Guess) -> bool {
+    if guess.field == Field::Gross {
+        guess.state != State::None
+    } else {
+        !guess.field.postal() || guess.value.is_some()
+    }
 }

@@ -106,6 +106,33 @@ pub struct Tagged {
     pub retry: bool,
     #[serde(default)]
     pub bill: Option<Bill>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paystub: Option<Paystub>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct Paystub {
+    pub adp: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<String>,
+    pub rows: Vec<PayRow>,
+    pub failed: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct PayRow {
+    pub group: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hours: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rate: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ytd: Option<String>,
 }
 
 impl Tagged {
@@ -218,6 +245,7 @@ pub enum Field {
     Event,
     Date,
     Amount,
+    Gross,
     Due,
     Ends,
     Maker,
@@ -231,7 +259,7 @@ impl Field {
         matches!(self, Field::Recipient | Field::Message | Field::Tracking | Field::Event)
     }
 
-    pub const ALL: [Field; 15] = [
+    pub const ALL: [Field; 16] = [
         Field::Title,
         Field::Kind,
         Field::Sender,
@@ -241,6 +269,7 @@ impl Field {
         Field::Event,
         Field::Date,
         Field::Amount,
+        Field::Gross,
         Field::Due,
         Field::Ends,
         Field::Maker,
@@ -260,6 +289,7 @@ impl Field {
             Field::Event => "event",
             Field::Date => "date",
             Field::Amount => "amount",
+            Field::Gross => "gross",
             Field::Due => "due",
             Field::Ends => "ends",
             Field::Maker => "maker",
@@ -348,10 +378,11 @@ pub fn parse_money(value: &str) -> Option<(&str, i64)> {
     Some((currency, sign * minor))
 }
 
-pub const KINDS: [&str; 14] = [
+pub const KINDS: [&str; 15] = [
     "Bill",
     "Receipt",
     "Statement",
+    "Paystub",
     "Letter",
     "Contract",
     "Tax form",

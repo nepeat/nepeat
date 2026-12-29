@@ -291,7 +291,10 @@ async fn keep_behind(db: &mut PgConnection, id: i64, tagged: &mut Tagged) -> Res
             *new = old;
         } else if new.value != old.value
             && !old.unsure()
-            && matches!(old.field, Field::Date | Field::Due | Field::Ends | Field::Amount)
+            && matches!(
+                old.field,
+                Field::Date | Field::Due | Field::Ends | Field::Amount | Field::Gross
+            )
         {
             new.sure = 0.5;
         }

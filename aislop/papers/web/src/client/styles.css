@@ -315,6 +315,36 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .amount small { font-size: 0.85rem; white-space: nowrap; }
 .coming .amount { flex-wrap: nowrap; }
 .gist.brief { -webkit-line-clamp: 1; }
+.paystub { --ytd: 25%; margin: 0.75rem 0 1rem; font: 500 1rem/1.25 var(--condensed); }
+.pay-period { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem; margin-bottom: 0.6rem; font-size: 1.1rem; }
+.pay-period span { color: var(--quiet); }
+.pay-check { margin-bottom: 0.6rem; color: var(--warn); }
+.paystub table { width: 100%; table-layout: fixed; border-spacing: 0; border-radius: var(--radius); background: var(--surface); font: inherit; font-variant-numeric: tabular-nums; overflow: hidden; }
+.paystub .hours { width: 12%; }
+.paystub .rate { width: 17%; }
+.paystub .current { width: 22%; }
+.paystub .ytd { width: var(--ytd); }
+.paystub th, .paystub td { padding: 0.35rem 0.2rem; font-weight: 500; text-align: right; }
+.paystub th:first-child { padding-left: 0.75rem; text-align: left; }
+.paystub :is(th, td):last-child { padding-right: 0.75rem; }
+.paystub tbody + tbody tr:first-child > * { border-top: 1px solid var(--line); }
+.paystub .pay-head th { padding-top: 0.65rem; color: var(--quiet); font-size: 0.85rem; line-height: 1.1; }
+.paystub .pay-head th:first-child { color: var(--ink); font-size: 1.05rem; font-weight: 700; }
+.paystub tr:last-child:not(.pay-total) > * { padding-bottom: 0.65rem; }
+.paystub .pay-total td { padding: 0; }
+.pay-total td > button { display: grid; grid-template-columns: 1fr auto var(--ytd); gap: 0; width: 100%; min-height: 2.75rem; padding: 0.5rem 0; border-radius: 0; background: none; font-variant-numeric: tabular-nums; }
+.pay-total td > button:focus-visible { outline-offset: -3px; }
+.pay-total td > button span { padding-left: 0.75rem; text-align: left; }
+.pay-total td > button b { padding-right: 0.2rem; }
+.pay-total td > button :is(.icon, .mark-unsure) { justify-self: end; margin-right: 0.75rem; }
+.pay-total td > button .icon { width: 1rem; height: 1rem; color: var(--quiet); }
+.pay-total:last-child td > button { background: var(--fill); font-size: 1.25rem; font-weight: 700; }
+@media (height < 40rem) {
+  .paystub th, .paystub td { padding-block: 0.1rem; }
+  .paystub .pay-head th { padding-top: 0.4rem; }
+  .paystub tr:last-child:not(.pay-total) > * { padding-bottom: 0.4rem; }
+}
+
 .paper .bill { margin: 0 0 1rem; }
 .bill .line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; align-content: center; justify-content: stretch; gap: 0.75rem; width: 100%; min-height: 2.75rem; padding: 0.3rem 0.9rem; border-radius: 0; background: none; font: 400 1rem/1.3 'Libre Franklin', system-ui, sans-serif; text-align: left; }
 .bill .line:focus-visible { outline-offset: -3px; }

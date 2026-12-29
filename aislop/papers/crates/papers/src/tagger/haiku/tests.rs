@@ -265,6 +265,7 @@ fn with(lines: &[&str]) -> (ToTag, Tagged) {
     };
     paper.pages[0].lines = lines.iter().enumerate().map(line).collect();
     let nothing = Tagged {
+        paystub: None,
         by: tagger::about(),
         guesses: vec![],
         retry: false,
@@ -355,7 +356,7 @@ fn a_pay_slip_is_not_a_bill_and_the_deposits_can_be_split() {
             assert!(t.bill.is_none());
             let field = |f| t.guesses.iter().find(|g| g.field == f).unwrap();
             for (f, value) in [
-                (Field::Kind, "Statement"),
+                (Field::Kind, "Paystub"),
                 (Field::Sender, "Juniper Toy Works LLC"),
                 (Field::Date, "2026-03-20"),
                 (Field::Amount, "USD1720.35"),
@@ -364,6 +365,10 @@ fn a_pay_slip_is_not_a_bill_and_the_deposits_can_be_split() {
                 assert!(!field(f).unsure());
             }
             assert!(field(Field::Amount).place.is_some());
+            assert_eq!(field(Field::Gross).value.as_deref(), Some("USD2320.00"));
+            let stub = t.paystub.as_ref().unwrap();
+            assert_eq!(stub.start.as_deref(), Some("2026-03-01"));
+            assert_eq!(stub.end.as_deref(), Some("2026-03-14"));
             assert!(
                 field(Field::Summary)
                     .value
@@ -453,6 +458,54 @@ fn a_pay_slip_without_net_pay_keeps_the_readers_answers_as_questions() {
             .unwrap()
             .unsure()
     );
+}
+
+#[test]
+fn a_generic_paystub_keeps_both_totals_even_without_printed_labels() {
+    let (paper, _) = with(&["Pay Stub", "Pay Date: 2026-03-20"]);
+    let rules = tagger::answer(&paper);
+    assert!(!rules.paystub.as_ref().unwrap().adp);
+    let mut answer = letter();
+    answer["kind"] = json!("Paystub");
+    answer["amount"] = json!("USD115.67");
+    answer["gross"] = json!("USD150.00");
+    let checked = interpret(&paper, &rules, &answer).unwrap();
+    for field in [Field::Amount, Field::Gross] {
+        let guess = checked.guesses.iter().find(|g| g.field == field).unwrap();
+        assert_eq!(guess.value.as_deref(), answer[field.name()].as_str());
+        assert!(guess.unsure());
+    }
+    assert!(checked.bill.is_none());
+}
+
+#[tokio::test]
+async fn even_an_incomplete_adp_paystub_never_buys_a_title() {
+    let (paper, _) = with(&[
+        "Earnings Statement",
+        "ADP",
+        "Period Beginning: 03/01/2026",
+        "Period Ending: 03/14/2026",
+        "Pay Date: 03/20/2026",
+        "Gross Pay $100 00",
+    ]);
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let db = PgPool::connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let url = format!("http://{}", socket.local_addr().unwrap());
+    let client = Client::for_test(db, &url).await.unwrap();
+    let classify = tagger::classify(AppState(Some(client)), Json(paper));
+    let Json(answer) = tokio::select! {
+        _ = socket.accept() => panic!("automatic payroll tagging must not contact Claude"),
+        result = classify => result,
+    };
+    assert_eq!(answer.by, tagger::about());
+    assert!(!answer.retry);
+    assert!(answer.paystub.unwrap().adp);
+    let guess = |field| answer.guesses.iter().find(|g| g.field == field).unwrap();
+    assert_eq!(guess(Field::Kind).value.as_deref(), Some("Paystub"));
+    assert_eq!(guess(Field::Title).value.as_deref(), Some("Paystub ending 2026-03-14"));
+    assert!(guess(Field::Amount).unsure());
 }
 
 #[test]

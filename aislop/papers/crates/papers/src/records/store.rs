@@ -32,6 +32,14 @@ struct Dated {
     tax_form: bool,
     value: Option<String>,
     corrected: bool,
+    paystub: Option<Json<crate::wire::Paystub>>,
+}
+
+#[derive(Default)]
+pub(super) struct PaySlips {
+    pub recognized: usize,
+    pub proved: usize,
+    pub failed: BTreeMap<String, usize>,
 }
 
 #[derive(Clone, Debug, FromRow)]
@@ -441,13 +449,15 @@ impl Store {
         let mut all = self.pool.begin().await?;
         super::marks::save(&mut all, moved).await?;
         let tagging: i64 = sqlx::query_scalar(
-            "INSERT INTO taggings (reading_id, tagger, version, made_at, retry) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+            "INSERT INTO taggings (reading_id, tagger, version, made_at, retry, paystub)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
         )
         .bind(reading)
         .bind(&tagged.by.name)
         .bind(&tagged.by.version)
         .bind(begun)
         .bind(tagged.retry)
+        .bind(tagged.paystub.as_ref().map(Json))
         .fetch_one(&mut *all)
         .await?;
         for guess in &tagged.guesses {
@@ -517,7 +527,7 @@ impl Store {
         Ok(guesses.collect())
     }
 
-    pub(super) async fn check_pay_slips(&self, currency: &str, apply: bool) -> sqlx::Result<(usize, usize)> {
+    pub(super) async fn check_pay_slips(&self, currency: &str, apply: bool) -> sqlx::Result<PaySlips> {
         #[derive(FromRow)]
         struct Candidate {
             reading: i64,
@@ -534,13 +544,11 @@ impl Store {
              LEFT JOIN arranged_tagging a ON a.filing_id=h.id
              JOIN effective_fields g ON g.filing_id=h.id AND g.field='kind' AND g.value='Statement'
              WHERE r.total=1 AND NOT t.retry
-               AND (a.filing_id IS NULL AND t.tagger<>'pay-slip'
-                 OR (a.tagger=$1 OR a.filing_id IS NULL AND t.tagger='pay-slip' AND t.version='1')
-                    AND EXISTS (SELECT FROM effective_fields e WHERE e.filing_id=h.id AND e.field='amount' AND e.sure<$2))
-               AND NOT EXISTS (SELECT FROM current_corrections c WHERE c.paper_id=p.id AND c.field IN ('kind','amount','summary'))
+               AND (a.filing_id IS NULL OR a.tagger=$1)
+               AND NOT EXISTS (SELECT FROM current_corrections c WHERE c.paper_id=p.id AND c.field IN ('kind','amount','gross','summary'))
                AND NOT EXISTS (SELECT FROM lines b JOIN current_line_corrections c ON c.line_id=b.id WHERE b.paper_id=p.id)"
-        ).bind(crate::wire::SONNET).bind(crate::wire::SURE).fetch_all(&self.pool).await?;
-        let (mut slips, mut proved) = (0, 0);
+        ).bind(crate::wire::SONNET).fetch_all(&self.pool).await?;
+        let mut report = PaySlips::default();
         for candidate in candidates {
             let paper = ToTag {
                 pages: self.pages(candidate.reading, 1).await?,
@@ -549,56 +557,50 @@ impl Store {
                 home_currency: currency.to_owned(),
                 again: false,
             };
-            let Some(slip) = crate::tagger::pay_slip(&paper) else {
+            let Some((slip, stub)) = crate::tagger::pay_slip(&paper) else {
                 continue;
             };
-            let sure = slip.iter().any(|g| g.field == Field::Amount && !g.unsure());
-            if candidate.filing_id.is_some() && !sure {
+            report.recognized += 1;
+            report.proved += usize::from(stub.failed.is_empty());
+            for check in &stub.failed {
+                *report.failed.entry(check.clone()).or_default() += 1;
+            }
+            if !apply {
                 continue;
             }
-            slips += 1;
-            proved += usize::from(sure);
-            if apply {
-                let updates = slip
-                    .into_iter()
-                    .filter(|g| matches!(g.field, Field::Amount | Field::Summary));
-                if let Some(id) = candidate.filing_id {
-                    let mut tx = self.pool.begin().await?;
-                    sqlx::query("UPDATE home_papers SET revision=gen_random_uuid()::text WHERE id=$1")
+            let adp = stub.adp;
+            let mut tagged = Tagged {
+                by: About {
+                    name: "pay-slip".into(),
+                    version: "3".into(),
+                },
+                guesses: Vec::new(),
+                retry: false,
+                bill: None,
+                paystub: Some(stub),
+            };
+            if let Some(id) = candidate.filing_id {
+                let mut tx = self.pool.begin().await?;
+                sqlx::query("UPDATE home_papers SET revision=gen_random_uuid()::text WHERE id=$1")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
+                let fields: Vec<Json<Guess>> =
+                    sqlx::query_scalar("SELECT to_jsonb(g) FROM arranged_guesses g WHERE filing_id=$1")
                         .bind(id)
-                        .execute(&mut *tx)
+                        .fetch_all(&mut *tx)
                         .await?;
-                    for g in updates {
-                        sqlx::query(
-                            "UPDATE arranged_guesses SET state='found', value=$3, place=$4, sure=$5
-                             WHERE filing_id=$1 AND field=$2",
-                        )
-                        .bind(id)
-                        .bind(g.field.name())
-                        .bind(g.value)
-                        .bind(g.place.map(Json))
-                        .bind(g.sure)
-                        .execute(&mut *tx)
-                        .await?;
-                    }
-                    tx.commit().await?;
-                    continue;
-                }
-                let mut guesses = self.guesses_for(candidate.tagging).await?;
-                crate::tagger::merge_pay_slip(&mut guesses, updates);
-                let tagged = Tagged {
-                    by: About {
-                        name: "pay-slip".into(),
-                        version: "2".into(),
-                    },
-                    guesses,
-                    retry: false,
-                    bill: None,
-                };
+                tagged.guesses = fields.into_iter().map(|g| g.0).collect();
+                crate::tagger::merge_pay_slip(&mut tagged.guesses, slip.into_iter(), adp);
+                super::arranged::save_fields(&mut tx, id, tagged).await?;
+                tx.commit().await?;
+            } else {
+                tagged.guesses = self.guesses_for(candidate.tagging).await?;
+                crate::tagger::merge_pay_slip(&mut tagged.guesses, slip.into_iter(), adp);
                 self.add_guesses(candidate.reading, &tagged, candidate.made_at).await?;
             }
         }
-        Ok((slips, proved))
+        Ok(report)
     }
 
     pub(super) async fn check_references(&self, currency: &str, apply: bool) -> sqlx::Result<Vec<i64>> {
@@ -649,6 +651,7 @@ impl Store {
                     guesses,
                     retry: false,
                     bill: None,
+                    paystub: None,
                 };
                 if let Some(made) = row.made_at {
                     self.add_guesses(row.reading, &tagged, made).await?;
@@ -677,7 +680,7 @@ impl Store {
     pub(super) async fn check_dates(&self, currency: &str, apply: bool) -> sqlx::Result<DateChanges> {
         let papers: Vec<Dated> = sqlx::query_as(
             "SELECT p.id,p.revision,p.reading,p.tagging,t.made_at AS made,a.filing_id IS NOT NULL AS arranged,
-                    f.value,coalesce(f.corrected,false) AS corrected,
+                    f.value,coalesce(f.corrected,false) AS corrected,t.paystub,
                     EXISTS (SELECT FROM effective_fields k WHERE k.filing_id=p.id AND k.field='kind' AND k.value='Tax form') AS tax_form
              FROM visible_papers p LEFT JOIN taggings t ON t.id=p.tagging
              LEFT JOIN arranged_tagging a ON a.filing_id=p.id
@@ -749,6 +752,7 @@ impl Store {
                     guesses,
                     retry: false,
                     bill: self.bill(tagging).await?,
+                    paystub: p.paystub.map(|s| s.0),
                 };
                 self.add_guesses(p.reading, &tagged, made).await?;
             }
