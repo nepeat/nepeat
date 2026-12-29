@@ -21,8 +21,11 @@ const fraction = z.number().min(0).max(1);
 const box = z.object({ x: fraction, y: fraction, width: fraction, height: fraction });
 const crop = z.string().max(100_000).regex(/^\/9j\/[a-zA-Z0-9+/]*={0,2}$/);
 const words = z.string().max(400);
-/** A date that the reader found, with what stands around it. The next best date is "next", and "clear" says whether it is far behind. */
-const dateLine = z.object({ date: words, next: words, clear: z.boolean(), before: words, after: words, below: words, box, crop });
+/**
+ * A date that the reader found, with what stands around it. The next best date is "next", and "clear" says whether it is far
+ * behind. It is "captioned" if the print around it looks like a best-by caption, in whatever language.
+ */
+const dateLine = z.object({ date: words, next: words, clear: z.boolean(), captioned: z.boolean().optional(), before: words, after: words, below: words, box, crop });
 const textLine = z.object({ text: words, box });
 const scan = z.object({
   codes: z.array(z.object({ text: z.string().max(20), format: z.string().max(12), box })).max(12),
@@ -41,11 +44,31 @@ function readings(date: string): string[] {
 }
 
 const kindOf = (before: string) => /EXP/i.test(before) ? 'expires' : /USE\s*BY/i.test(before) ? 'use_by' : 'best_by';
-const isOtherDate = (before: string) => /MFG|MFD|MANUF|\bMAN[. ]|\bNSX|PROD|PRD|PACK|PKD|MADE|SELL|EMBAL|ENVAS|ELAB|FAB[^A-Z]|HERGEST|CONFEZ|AUSGABE/i.test(before);
-const isBestBy = (before: string) => /\b(?:BEST|BB|EXP|USE|BY|BEFORE|MHD|HALTB|BIS|CONS|PREF|AVANT|ANTES|DLC|DLUO|DDM|CAD|VEN|VAL|SCAD|ENTRO|THT|HOUDB|TOT|END|FIN|TETT|STT|SKT|HSD|SPOZ|TERM|LOT|BATCH|DATE|JUSQU|UTIL)/i.test(before);
-/** A caption in letters that the reader does not know comes out as nonsense. It may say that the package was made that day. */
-const isUnknown = (before: string) => (before.match(/[a-z]/gi)?.length ?? 0) > 5 && !isBestBy(before);
-const hasOtherDate = (text: string) => isOtherDate(text) && /\d{2}[\s./-]+(?:[a-z]{3}[\s./-]+)?\d{2}/i.test(text);
+/** What packages print before the day they were made, packed or frozen, in about thirty languages and without accents. "MADE IN ITALY" is none. */
+const OTHER_DATE = new RegExp([
+  'MFG|MFD|MANUF|\\bMAN[. ]|PROD(?!UCT OF|UCED (?:BY|IN)|OTTO (?:IN|DA))|PRD|PACK(?!ED (?:BY|IN))|PKD|MADE(?! IN)|SELL|FROZEN|BAKED|BOTTLED|ROASTED|HARVEST|BORN|\\bDOM\\b',
+  'EMBAL|EMBOUT|FAB[^A-Z]|FABR\\.|\\bF\\. ?F\\.|FABRI[CQK](?!\\w* (?:EN|IN|POR|PAR|DA)\\b)|CONDITIONN|BOUTEILL|CONGEL|TORREF|PONDU|ENVAS|EMPACAD|ELAB(?!ORADO (?:POR|EN))|TUESTE|CONFEZ(?!IONATO (?:DA|IN))|IMBOTTIGL|TOSTAT|DEPOSTO',
+  'HERGEST(?!ELLT (?:IN|VON))|HERSTELL|HERST\\.|VERPAC?KT|VERPAKKINGS|AB(?:GE)?FULL|GEBAC?K|GELEGT|EINGEFR|INGEVR|GEROST|TILLV|PAKKE[TD]|FROSSET|VALM(?:IST|\\.)|PAKATTU|PAKKAUS|PAKEND|TOODET|TOOTM',
+  'PAKOWAN|VYROB|ZABALEN|\\bBALEN|GYART|CSOMAG|AMBALA|RAZOT|RAZOSAN|IZGATAV|IEPAK|PAGAMIN|SUPAKUO|PAKAVIM|PROIZV|PAKIRA|URETIM|\\bURT\\b|\\bU\\.T|IMAL TAR|PAKETLEM',
+  'DIBUAT|DIKEMAS|DIKELUAR|DIPRODUK|\\bNSX|SAN XUAT|\\b(?:NGAY )?SX\\b|AUSGABE',
+].join('|'), 'gi');
+/** "PACKED FRESH, BEST BY": what stands last counts. */
+const isOtherDate = (before: string) => {
+  const last = [...before.matchAll(OTHER_DATE)].at(-1);
+  return !!last && !/BEST|EXP|BEFORE|USE BY|MHD|HALTB|HOLDBAR|DLC|DLUO|DDM|CONSOM|CONSUM|CADUC|VENC|VALID|SCAD|THT|PARASTA/i.test(before.slice(last.index + last[0].length));
+};
+const BEST_BY = new RegExp('\\b(?:' + [
+  'BEST|BB|EXP|USE|BY|BEFORE|UNTIL|MHD|HALTB|BIS|CONS|PREF|AVANT|ANTES|DLC|DLUO|DDM|CAD|VEN|VTO|VAL|SCAD|ENTRO|TMC|THT|TGT|HOUDB|TOT|END|FIN|LOT|BATCH|DATE|JUSQU|UTIL',
+  'BEDST|HOLDBAR|SIDSTE|ANVENDES|SIST[AE] FORBR|BAST FOR|PARASTA|VIIM|PARIM|KOLBLIK|IETEIC|IZLIET|DERIG|GERIAUS|TINKA|SPOZ|TERM|TRVANL|SPOTREB|MINOSEG|FOGYASZT|LEJAR|SZAVAT',
+  'NAJBOL|UPOTR|ROK TRAJ|UPORAB|PORABIT|SON (?:TUK|KUL)|TUKETIM|TETT|T\\.E\\.T|STT|S\\.T\\.T|SKT|S\\.K\\.T|HSD|HAN (?:SU )?DUNG|\\bHD\\b|SEBELUM|LUPUT|KEDAL',
+].join('|') + ')', 'i');
+const isBestBy = (before: string) => BEST_BY.test(before);
+/**
+ * A caption in letters that the reader does not know comes out as nonsense, and "P:" can be anything. Either may say that
+ * the package was made that day.
+ */
+const isUnknown = (before: string) => !isBestBy(before) && ((before.match(/[a-z]/gi)?.length ?? 0) > 5 || /(?:(?:^|[^a-z])(?:P|PR|PD|DP|PT|FE|F|MD|M)|P\. ?D)\.? ?[:/)]\s*$/i.test(before));
+const hasOtherDate = (text: string) => text.search(OTHER_DATE) >= 0 && /\d{2}[\s./-]+(?:[a-z]{3}[\s./-]+)?\d{2}/i.test(text);
 
 /** Some cans carry the day after packing as MMDDY, two years before the date. It can speak for or against a date, never give one. */
 const packedOn = (text: string) => /(?:^|\D)((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d)(?!\d)/.exec(text)?.[1];
@@ -86,7 +109,7 @@ export function parseScan(raw: unknown): PackageScan {
   let isSure = false;
   let stampLot: string | null = null;
   let stamp: PackageScan['stamp'];
-  for (const [index, { date, next, clear, before, after, below, box: at, crop: picture }] of dates.entries()) {
+  for (const [index, { date, next, clear, captioned, before, after, below, box: at, crop: picture }] of dates.entries()) {
     if (isOtherDate(before) || (/\d$/.test(before) && /^\d/.test(date))) continue;
     const otherDate = hasOtherDate(after);
     const pack = otherDate ? undefined : packedOn(after);
@@ -96,7 +119,7 @@ export function parseScan(raw: unknown): PackageScan {
     const found = read(date);
     if (!found.length) continue;
     // A date that was misread does not agree with the number by chance, so then a close second does not matter.
-    isSure = dates.length === 1 && !isUnknown(before) && found.every(({ choice }) => {
+    isSure = dates.length === 1 && (captioned || !isUnknown(before)) && found.every(({ choice }) => {
       const day = choice.value.split(':')[1]!;
       return agreesWithStamp(day, pack) && (clear || canCompare(day, pack));
     });

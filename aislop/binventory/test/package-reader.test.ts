@@ -64,6 +64,20 @@ it('asks about a date whose caption it cannot read, and leaves out a date of pro
   for (const caption of ['NSX: ', 'MAN. ', 'EMBALLE LE: ', 'FAB: ', 'F. ELAB ']) expect(says(caption), caption).toEqual([]);
 });
 
+it('knows what packages print before a date in the languages of the reader', () => {
+  const says = (before: string) => read(stamp('17.06.2029', { before })).map(({ origin }) => origin?.split(':')[0]);
+  for (const caption of [
+    'FROZEN ON ', 'FABRIQUE LE ', 'CONDITIONNE LE: ', 'ABGEFULLT AM ', 'FECHA DE FABRICACION: ', 'IMBOTTIGLIATO IL ', 'VERPAKT OP ', 'DATA PRODUKCJI: ', 'DATUM VYROBY: ', 'GYARTVA: ',
+    'TILLVERKNINGSDAG ', 'PAKKEDATO: ', 'VALMISTUSPAIVA ', 'IEPAKOTS ', 'PAGAMINTA ', 'DATUM PROIZVODNJE ', 'URETIM TARIHI: ', 'TARIKH DIBUAT ', 'NGAY SAN XUAT: ',
+  ]) expect(says(caption), caption).toEqual([]);
+  for (const caption of [
+    'DISPLAY UNTIL ', 'DDM: ', 'VTO: ', 'TGT ', 'NAJLEPIEJ SPOZYC PRZED ', 'MINIMALNI TRVANLIVOST DO: ', 'MINOSEGET MEGORZI: ', 'BAST FORE ', 'BEST FOR ', 'MINDST HOLDBAR TIL ', 'PARASTA ENNEN ',
+    'IETEICAMS LIDZ ', 'GERIAUSIAS IKI ', 'NAJBOLJE UPOTRIJEBITI DO ', 'SON TUKETIM TARIHI ', 'BAIK DIGUNAKAN SEBELUM ', 'HAN SU DUNG ', 'PACKED FRESH, BEST BY ',
+  ]) expect(says(caption), caption).toEqual(['Read here']);
+  // Where it was made says nothing about the date, and one letter can stand for either.
+  for (const caption of ['MADE IN ITALY ', 'FABRIQUE EN FRANCE ', 'P: ', 'PD: ', 'F:']) expect(says(caption), caption).toEqual(['Uncertain']);
+});
+
 it('never checks a second reading against the crop or number of an ignored date', () => {
   const ignored = stamp('JUN 17 2027', { before: 'MFG ', after: ' 06187' });
   expect(parseScan({ codes: [], lines: [ignored] })).toEqual(blank);
