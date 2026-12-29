@@ -242,7 +242,7 @@ it('links a dated item to the shelf inside its bin, not a rack outside it', asyn
     { number: 'T5', date: '2027-02', kind: 'best_by', quantity: 1 },
   ] });
   await page.goto('/list/dates');
-  const reach = page.locator('.date-place').filter({ hasText: 'T5' }).locator('.reach');
+  const reach = page.locator('.date-place').filter({ has: page.getByText('Lot T5', { exact: true }) }).locator('.reach');
   expect(await reach.getAttribute('href')).toBe(`/${inner.code}?at=${tea.code}`);
 });
 
