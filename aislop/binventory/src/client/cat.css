@@ -72,6 +72,11 @@
   width: 2.5rem;
 }
 
+.current-home + .cat-news {
+  margin-top: var(--home-bar, 2.35rem);
+  padding-top: 0.35rem;
+}
+
 @media screen and (min-width: 69rem) {
   #app:has(> .cat-news) .desk {
     height: calc(100dvh - 2.95rem);

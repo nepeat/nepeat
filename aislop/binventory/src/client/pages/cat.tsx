@@ -76,14 +76,14 @@ export function CatPage() {
           })}
         </div>
       </Section>
-      {papers && <Section title="Looks for papers">
+      <Section title="Looks for papers">
         <ul class="cat-looks">
           {looks.map(([at, look]) => <li key={at} class="cat-line">
             <b>{look}</b><small>Level {at} · {level >= at ? 'Earned' : 'Locked'}</small>
           </li>)}
         </ul>
-        {earned && <a class="button wide" href={`${papers}/unlock/${earned[0]}`} target="_blank" rel="noreferrer">Unlock in papers ↗</a>}
-      </Section>}
+        {papers && earned && <a class="button wide" href={`${papers}/unlock/${earned[0]}`} target="_blank" rel="noreferrer">Unlock in papers ↗</a>}
+      </Section>
       <CatSound />
     </main>
   );

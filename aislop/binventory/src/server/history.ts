@@ -31,9 +31,8 @@ export async function recordEvent({ db, userId, now, assistant, meal }: Actor<Qu
     assistant ?? null,
   );
   if (meal) {
-    meal.first ??= saved!.id;
-    meal.last = saved!.id;
-    if (event.type !== 'queued') meal.bites.push(event.detail?.noteChange === 'added' ? 'note' : event.type);
+    meal.listed = true;
+    if (event.type !== 'queued' && event.type !== 'loan_undone' && event.restores === undefined) meal.bites.push(event.detail?.noteChange === 'added' ? 'note' : event.type);
   }
   return saved!.id;
 }

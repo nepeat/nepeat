@@ -49,9 +49,11 @@ Use **Add** for the last one.
 Tap the cat on Home to rename it, change its seat, see your level and the household’s daily mission,
 or turn on sound for this device. Sound starts off. Uncheck **Gamification** in Account to hide it all.
 Work still feeds the cat and earns points. A first visit each day is a snack. Each history entry earns
-one point, including past work, and so does sending a label or adding a photo. The cat gets hungry
-after about two days; levels never go down. Saved assistant actions include `cat: { mood, level, up }`
-when Gamification is on. Where papers is set up, every five levels through 25 earns another look.
+one point, including past work, and so does sending a label or adding a photo. An undo takes the point
+back. The cat gets hungry after about two days; levels never go down. It is fed after a change is saved,
+so a problem with it never holds up or undoes one. Saved assistant actions include
+`cat: { mood, level, up }` when Gamification is on. Every five levels through 25 earns another look for
+papers, with a link to it once `PAPERS_URL` is set.
 
 ## Pace
 
