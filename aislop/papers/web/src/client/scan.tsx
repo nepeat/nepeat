@@ -50,12 +50,12 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
       </div>
     </li>)}</ul>
     {error && <p role="alert">{error}</p>}
+    {!leaving && !!files.length && files.at(-1)?.type !== 'application/pdf' && <button class="letter-break" aria-pressed={pending}
+      onClick={() => mark(pending ? starts : [...starts, files.length + 1])}>{pending ? 'New letter · Cancel' : 'Next letter'}</button>}
     {leaving ? <div class="answers" role="group" aria-label="Discard">
       <button onClick={() => setLeaving(false)}>Keep</button>
       <button class="primary" onClick={close}>Discard {files.length === 1 ? '1 file' : `${files.length} files`}</button>
     </div> : <div class="answers">
-      {!!files.length && files.at(-1)?.type !== 'application/pdf' && <button class="letter-break" aria-pressed={pending}
-      onClick={() => mark(pending ? starts : [...starts, files.length + 1])}>{pending ? 'New letter · Cancel' : 'Next letter'}</button>}
       {!wide && <button onClick={() => camera.current?.click()}><Icon name="camera" />{files.length && !pending ? 'Next page' : 'Photo'}</button>}
       <button onClick={() => picker.current?.click()}><Icon name="paper" />PDF or photos</button>
       {!!files.length && <button class="main" disabled={pending} onClick={() => upload(files, starts)}><Icon name="check" />Add</button>}
