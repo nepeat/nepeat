@@ -139,7 +139,7 @@ async fn old_parts_reuse_stored_pages_before_asking_again() {
     stack.split().await;
     stack.phone_bill_on(1).await;
     sqlx::raw_sql(
-        "UPDATE arranged_tagging SET finished_at=now(),tagger='haiku',line_tagging=NULL;
+        "UPDATE arranged_tagging SET finished_at=now(),tagger='haiku',line_tagging=NULL,line_pages=NULL;
          UPDATE arranged_guesses SET value='Bill' WHERE field='kind';
          UPDATE arranged_guesses SET value='Earlier title' WHERE field='title';
          DELETE FROM jobs WHERE kind='arranged';",
@@ -176,6 +176,121 @@ async fn old_parts_reuse_stored_pages_before_asking_again() {
     task.await.unwrap();
     assert!(matches!(stack.run(3).await.unwrap(), Outcome::Done));
     assert!(stack.calls.try_recv().is_err());
+}
+
+/// An answer of Claude that takes a bill in dollars apart. Each line is a name, an amount, and the page and row it is on.
+fn itemized(lines: &[(&str, i64, u32, u32)], total: i64) -> Tagged {
+    let place = |page, row: u32| Place {
+        page,
+        quad: [[0., 0.], [1., 0.], [1., 0.01], [0., 0.01]].map(|[x, y]| [x, y + row as f32 / 90.]),
+    };
+    let lines = lines.iter().map(|&(name, amount, page, row)| BillLine {
+        id: None,
+        kind: LineKind::Item,
+        name: name.into(),
+        quantity: None,
+        unit_price: None,
+        amount,
+        place: place(page, row),
+        amount_place: place(page, row),
+    });
+    let lines: Vec<_> = lines.collect();
+    let difference = lines.iter().map(|line| line.amount).sum::<i64>() - total;
+    Tagged {
+        by: about("haiku", 1),
+        retry: false,
+        guesses: vec![title("A bill")],
+        bill: Some(Bill {
+            currency: Some("USD".into()),
+            total: Some(Printed {
+                amount: total,
+                place: lines[0].amount_place.clone(),
+            }),
+            lines,
+            difference: Some(difference),
+            unread: vec![],
+            sure: difference == 0,
+        }),
+    }
+}
+
+fn names(paper: &Value) -> Vec<&str> {
+    let lines = paper["lines"].as_array().into_iter().flatten();
+    lines.map(|line| line["name"].as_str().unwrap()).collect()
+}
+
+#[tokio::test]
+async fn a_part_that_is_no_bill_takes_no_lines_from_the_stack() {
+    let mut stack = Stack::start().await;
+    let split = stack.split().await;
+    let task = stack.run(3);
+    stack.request().await.answer("A letter about prices", false);
+    task.await.unwrap();
+    assert!(names(&stack.paper(3).await).is_empty());
+    // The answer for the whole stack comes last. It took the prices in the letter for lines.
+    let whole = itemized(&[("Wellness exam", 5800, 1, 3), ("Rabies vaccine", 2400, 2, 3)], 8200);
+    let now = stack.records.store.now().await.unwrap();
+    stack.records.store.add_guesses(1, &whole, now).await.unwrap();
+    assert!(names(&stack.paper(3).await).is_empty());
+    assert_eq!(names(&stack.paper(2).await), ["Wellness exam"]);
+    stack.undo(&split, 204).await;
+    assert_eq!(names(&stack.paper(1).await), ["Wellness exam", "Rabies vaccine"]);
+}
+
+#[tokio::test]
+async fn old_parts_keep_the_lines_that_claude_has_read() {
+    let stack = Stack::start().await;
+    let pool = stack.records.store.pool();
+    stack.phone_bill_on(1).await;
+    let whole = itemized(
+        &[
+            ("20 GB plan", 4000, 1, 2),
+            ("Day passes", 1000, 1, 3),
+            ("Tax", 500, 1, 4),
+        ],
+        5500,
+    );
+    let now = stack.records.store.now().await.unwrap();
+    stack.records.store.add_guesses(1, &whole, now).await.unwrap();
+    stack.split().await;
+    sqlx::raw_sql(
+        "UPDATE arranged_tagging SET finished_at=now(),tagger='haiku',line_tagging=NULL,line_pages=NULL;
+         UPDATE arranged_guesses SET sure=0.9;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = stack.paper(2).await;
+    assert_eq!(names(&before), ["20 GB plan", "Day passes", "Tax"]);
+    assert_eq!(before["lines"][0]["amount"]["unsure"], false);
+    assert!(matches!(stack.run(2).await.unwrap(), Outcome::Done));
+    assert_eq!(stack.paper(2).await, before);
+}
+
+#[tokio::test]
+async fn a_line_that_the_answer_left_out_cannot_be_corrected_any_more() {
+    let mut stack = Stack::start().await;
+    stack.phone_bill_on(1).await;
+    stack.split().await;
+    let seen = stack.paper(2).await;
+    assert_eq!(names(&seen), ["Sky", "Roaming", "Taxes"]);
+    let task = stack.run(2);
+    let request = stack.request().await;
+    let answer = itemized(&[("Sky", 4000, 1, 2), ("Roaming and taxes", 1500, 1, 3)], 5500);
+    request.send.send(answer).unwrap();
+    task.await.unwrap();
+    let correct = async |line: usize, status: u16| {
+        let body = json!({"action":"correct","key":seen["lines"][line]["key"],"revision":seen["revision"],
+            "value":"USD6.00","place":null});
+        let url = format!("{}/papers/2/changes", stack.api);
+        let sent = stack.records.http.post(url).json(&body).send().await.unwrap();
+        assert_eq!(sent.status(), status);
+    };
+    correct(2, 409).await;
+    correct(0, 200).await;
+    let paper = stack.paper(2).await;
+    assert_eq!(names(&paper), ["Sky", "Roaming and taxes"]);
+    assert_eq!(paper["lines"][0]["amount"]["value"], "USD6.00");
 }
 
 struct Request {
@@ -512,4 +627,36 @@ async fn a_part_waits_for_the_new_text_of_its_pages() {
     call.answer("New text", false);
     task.await.unwrap();
     assert_eq!(stack.paper(2).await["title"], "New text");
+}
+
+#[tokio::test]
+async fn a_page_that_claude_does_not_see_keeps_its_lines() {
+    let mut stack = Stack::start().await;
+    let whole = itemized(&[("Wellness exam", 5800, 1, 3), ("Rabies vaccine", 2400, 3, 3)], 8200);
+    let now = stack.records.store.now().await.unwrap();
+    stack.records.store.add_guesses(1, &whole, now).await.unwrap();
+    let small_print = crate::api::tests::page(2, &vec!["Terms and conditions ".repeat(5); 60].join("\n"));
+    sqlx::query("UPDATE pages SET layout=$1 WHERE number=2")
+        .bind(sqlx::types::Json(small_print))
+        .execute(&stack.records.store.pool())
+        .await
+        .unwrap();
+    stack.split().await;
+    stack
+        .post(
+            "arrange",
+            json!({
+                "action":"join","papers":[stack.revision(2).await,stack.revision(3).await],
+                "order":[{"id":"2","page":1},{"id":"3","page":1},{"id":"3","page":2}]
+            }),
+        )
+        .await;
+    for (total, lines) in [(8200, 2), (5800, 1)] {
+        let task = stack.run(4);
+        let request = stack.request().await;
+        request.send.send(itemized(&[("Exam", 5800, 1, 3)], total)).unwrap();
+        task.await.unwrap();
+        assert_eq!(names(&stack.paper(4).await), ["Exam", "Rabies vaccine"][..lines]);
+        stack.records.store.outdate(false).await.unwrap();
+    }
 }
