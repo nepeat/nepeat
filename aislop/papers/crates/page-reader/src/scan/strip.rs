@@ -166,7 +166,7 @@ pub(crate) fn flatten(photo: &RgbImage, words: &[Vec<[f32; 2]>]) -> Option<RgbIm
     if y < end || rows.len() < WIDTH as usize / 2 {
         return None;
     }
-    let mut page = RgbImage::from_fn(WIDTH, rows.len() as u32, |i, j| {
+    let mut page = RgbImage::from_par_fn(WIDTH, rows.len() as u32, |i, j| {
         let (x, y, step, tilt) = rows[j as usize];
         let dx = (i as f32 - WIDTH as f32 / 2.) * step;
         imageops::interpolate_bilinear(
