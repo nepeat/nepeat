@@ -46,6 +46,8 @@ function Markdown({ text }: { text: string }) {
   }
 }
 
+let loadedEditor: typeof import('./description-editor.js') | undefined;
+
 export function Description({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const text = doc.description ?? '';
   const { match, hide } = useRedaction();
@@ -53,7 +55,7 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
   const [draft, setDraft] = useState<string>();
   const covered = !!(match && !revealed);
   const editing = draft !== undefined && !covered;
-  const [editor, setEditor] = useState<typeof import('./description-editor.js')>();
+  const [editor, setEditor] = useState(loadedEditor);
   const [unavailable, setUnavailable] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const submitted = useRef<string | undefined>(undefined);
@@ -67,10 +69,21 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     if (!decisions.busy && submitted.current === text) close();
   }, [decisions.busy, text]);
   useLayoutEffect(() => {
-    if (!editing || editor) return;
-    setUnavailable(false);
-    void import('./description-editor.js').then(setEditor, () => setUnavailable(true));
-  }, [editing]);
+    if (editor) return;
+    const load = () => {
+      void import('./description-editor.js').then(module => {
+        loadedEditor = module;
+        setEditor(module);
+      }, () => setUnavailable(true));
+    };
+    if (editing) return load();
+    if (typeof requestIdleCallback === 'function') {
+      const idle = requestIdleCallback(load);
+      return () => cancelIdleCallback(idle);
+    }
+    const timer = setTimeout(load, 0);
+    return () => clearTimeout(timer);
+  }, [editing, editor]);
   if (draft !== undefined && covered) return <section class="description writing">
     <div class="answers">
       <button class="outlined" onClick={close}>Cancel</button>

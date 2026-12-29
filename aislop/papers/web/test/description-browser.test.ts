@@ -134,12 +134,16 @@ test('a failed save keeps the draft open', async () => {
 test('Markdown colours, prose input, list continuation and undo', async () => {
   const { page, open: show, button } = await open();
   const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').some(entry => entry.name.includes('/description-editor-')));
-  await show('warranty');
   expect(await loaded()).toBe(false);
-  await button('Add description').click();
+  await show('warranty');
+  await expect.poll(loaded).toBe(true);
+  expect(await button('Add description').evaluate(async (element: HTMLElement) => {
+    element.click();
+    await Promise.resolve();
+    return document.activeElement?.getAttribute('aria-label');
+  })).toBe('Description');
   const field = page.getByRole('textbox', { name: 'Description' });
   expect(await field.getAttribute('autocapitalize')).toBe('sentences');
-  expect(await loaded()).toBe(true);
   expect(await field.getAttribute('autocorrect')).toBe('on');
   expect(await field.getAttribute('spellcheck')).toBe('true');
   const text = '# Heading\n**Bold** and *italic* [link](https://example.invalid) `code`\n> Quote\n\n- One';
@@ -159,6 +163,22 @@ test('Markdown colours, prose input, list continuation and undo', async () => {
   expect(await page.locator('.cm-lineNumbers .cm-activeLineGutter').innerText()).toBe('6');
   await field.press('ControlOrMeta+z');
   expect(await field.locator('.cm-line').allTextContents()).toEqual(text.split('\n'));
+});
+
+test('an early tap can start editing before the idle download finishes', async () => {
+  const { page, open: show, button } = await open();
+  let resume!: () => void;
+  const ready = new Promise<void>(resolve => { resume = resolve; });
+  await page.route('**/description-editor-*.js', async route => {
+    await ready;
+    await route.continue();
+  });
+  await show('warranty');
+  await button('Add description').tap();
+  await page.locator('.description [role=status]').waitFor();
+  resume();
+  await page.getByRole('textbox', { name: 'Description' }).waitFor();
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Description');
 });
 
 test.each([[382, 580, 245], [669, 867, 524]])('a long description wraps and stays above the keyboard at %i wide', async (width, height, visible) => {
