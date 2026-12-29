@@ -86,10 +86,12 @@ service. Only one reading goes to the configured tagger as before.
 After migration `0011` and once all readers are on version 3, run `papers again photos` once with the records settings.
 It recovers old grouped photos, then queues old photo readings and affected arrangements, not scanner PDFs. Until a photo
 is read again it is shown as it was taken, because its places were found on it. Places of corrections, bill lines and
-Sonnet's answers move along to the scan, so a corrected line stays the same line. Normal tagging costs apply. A JPEG embedded in an old group comes back unchanged; if only the pixels survived, the recovered
-file is a PNG. A browser reduction made before this release cannot be undone. For a rollback keep the migration in
-the build: older SQLx binaries reject unknown applied migrations. Restore the old reader and re-read affected photos
-before relying on locations in the old view.
+Sonnet's answers move along to the scan, so a corrected line stays the same line. Normal tagging costs apply.
+
+A JPEG embedded in an old group comes back unchanged; if only the pixels survived, the recovered file is a PNG. A
+browser reduction made before this release cannot be undone. For a rollback keep the migration in the build: older SQLx
+binaries reject unknown applied migrations. Restore the old reader and re-read affected photos before relying on
+locations in the old view.
 
 `python dev/phone.py /tmp/photos` (NumPy, Pillow, OpenCV and DejaVu Sans Mono) draws invented test receipts, with a
 page mask and exact text beside each photo. `papers read FILE` uses the same reader and local rules as the service.
