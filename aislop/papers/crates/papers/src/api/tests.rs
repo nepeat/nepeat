@@ -31,6 +31,10 @@ async fn database(name: &str) -> PgPool {
     pool
 }
 
+fn question(api: &str, q: &str) -> reqwest::RequestBuilder {
+    Client::new().post(format!("{api}/search")).json(&json!({"q":q}))
+}
+
 fn page(number: u32, text: &str) -> Page {
     let mut lines = vec![];
     for (i, text) in text.lines().enumerate() {
@@ -202,12 +206,11 @@ async fn screen_requests() {
         "papers/1",
         "papers/1/pages/1?size=thumb",
         "papers/1/original",
-        "search?q=cat",
         "uploads/a",
     ] {
         response(client.get(format!("{closed}/{path}")), 401).await;
     }
-    for path in ["seen", "papers/1/changes", "undo/x", "uploads", "arrange"] {
+    for path in ["seen", "papers/1/changes", "undo/x", "uploads", "arrange", "search"] {
         response(client.post(format!("{closed}/{path}")), 401).await;
     }
     let api = serve(home.clone(), true).await;
@@ -246,14 +249,15 @@ async fn screen_requests() {
     ).execute(&pool).await.unwrap();
     let paper = response(get("papers/1"), 200).await;
     assert_eq!(paper["title"], "Washer");
-    assert_eq!(response(get("search?q=outdated"), 200).await["found"], json!([]));
+    assert_eq!(response(question(&api, "outdated"), 200).await["found"], json!([]));
     let change = json!({"revision":paper["revision"],"action":"correct","key":"sender","value":"Ocean","place":null});
     let changed = response(post("papers/1/changes").json(&change), 200).await;
     response(post("papers/1/changes").json(&change), 409).await;
     let edited = response(get("papers/1"), 200).await;
     assert_eq!(edited["sender"], "Ocean");
     assert!(edited["fields"]["sender"]["place"].is_null());
-    let search = |q: &str| get("search").query(&[("q", q)]);
+    let search = |q: &str| question(&api, q);
+    response(get("search?q=ocean"), 405).await;
     assert_eq!(response(search("ocean"), 200).await["found"][0]["id"], "1");
     assert_eq!(response(search("river"), 200).await["found"], json!([]));
     let undo = format!("undo/{}", changed["undo"].as_str().unwrap());
@@ -514,7 +518,7 @@ async fn arrangements_follow_pages_and_undo_as_one_decision() {
     let derived = response(get(&format!("papers/{last}")), 200).await;
     assert_eq!(derived["fields"]["sender"]["place"]["page"], 2);
     assert_eq!(derived["sources"][0]["id"], "1");
-    let hit = response(get("search?q=crystal"), 200).await;
+    let hit = response(question(&api, "crystal"), 200).await;
     assert_eq!(hit["found"][0]["id"], last);
     assert_eq!(hit["found"][0]["passages"][0]["page"], 2);
     response(undo(&parts), 204).await;
@@ -548,7 +552,7 @@ async fn arrangements_follow_pages_and_undo_as_one_decision() {
     assert_eq!(deleted[0]["title"], "Joint record");
     assert_eq!(deleted[0]["expires"], json!(today + chrono::Duration::days(30)));
     assert_eq!(response(get("catalog"), 200).await["papers"], json!([]));
-    assert_eq!(response(get("search?q=crystal"), 200).await["found"], json!([]));
+    assert_eq!(response(question(&api, "crystal"), 200).await["found"], json!([]));
     response(get("papers/1/original"), 404).await;
     let restore = json!({"action":"restore","paper":revision(&deleted[0])});
     let back = response(arrange(&restore), 200).await;
@@ -638,8 +642,8 @@ async fn homes_share_only_the_file_and_its_reading() {
             .len(),
         1
     );
-    assert_eq!(response(get(&b, "search?q=private"), 200).await["found"], json!([]));
-    assert_eq!(response(get(&a, "search?q=private"), 200).await["found"][0]["id"], "1");
+    assert_eq!(response(question(&b, "private"), 200).await["found"], json!([]));
+    assert_eq!(response(question(&a, "private"), 200).await["found"][0]["id"], "1");
     let job: String = sqlx::query_scalar("INSERT INTO uploads(home) VALUES('test') RETURNING job")
         .fetch_one(&pool)
         .await

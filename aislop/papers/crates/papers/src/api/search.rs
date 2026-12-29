@@ -1,9 +1,6 @@
 use super::{Home, INVALID, Result, bills, place};
 use crate::wire::{Hints, Place, Question, money};
-use axum::{
-    Json,
-    extract::{Query, State},
-};
+use axum::{Json, extract::State};
 use chrono::{Datelike, NaiveDate};
 use page_reader::{Line, Page};
 use rust_stemmers::{Algorithm, Stemmer};
@@ -77,7 +74,8 @@ pub(super) struct Search {
     q: String,
 }
 
-pub(super) async fn search(State(home): State<Home>, Query(query): Query<Search>) -> Result<Json<Value>> {
+/// The words are in the body, because proxies write addresses into their logs.
+pub(super) async fn search(State(home): State<Home>, Json(query): Json<Search>) -> Result<Json<Value>> {
     let today = home.today().await?;
     let question = Question {
         home: home.name.clone(),
@@ -95,11 +93,6 @@ pub(super) async fn search(State(home): State<Home>, Query(query): Query<Search>
         Some(more) => refine::combine(local, more),
         None => local,
     }))
-}
-
-/// The same with the words in the body, because proxies write addresses into their logs.
-pub(super) async fn ask(home: State<Home>, Json(query): Json<Search>) -> Result<Json<Value>> {
-    search(home, Query(query)).await
 }
 
 fn east_asian(word: &str) -> bool {

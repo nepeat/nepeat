@@ -58,6 +58,7 @@ impl Papers {
             pool: pool.clone(),
             zone: "UTC".into(),
             local: false,
+            tagger: None,
             files: Arc::new(Local::default()),
         };
         let app = app(home, site::routes(folder.path()).unwrap(), settings).await.unwrap();
@@ -279,7 +280,6 @@ async fn links_end_with_the_session_and_nothing_is_kept() {
         "/api/v1/papers/1/original",
         "/api/v1/papers/1/pages/1?size=thumb",
         "/api/v1/papers/1/pages/1?size=full",
-        "/api/v1/search?q=dental",
         "/api/v1/uploads/job",
     ];
     for link in links {
