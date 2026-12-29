@@ -571,6 +571,9 @@ async fn printed_dates_can_be_previewed_saved_and_previewed_again() {
         ("2023年4月", "2023-04-01", true),
         ("2023年4月", "2023-04-01", false),
         ("April 2023", "2023-04-01", false),
+        ("Form W-2\n2023", "2023-01-01", false),
+        ("Pay slip\n2023\nNet pay $50.00", "2023-01-01", false),
+        ("2023", "2023-01-01", false),
     ]
     .into_iter()
     .enumerate()
@@ -610,6 +613,7 @@ async fn printed_dates_can_be_previewed_saved_and_previewed_again() {
     sqlx::raw_sql(
         "INSERT INTO arranged_tagging(filing_id,finished_at) VALUES(7,now());
          INSERT INTO arranged_guesses(filing_id,field,state,value,sure) VALUES(7,'date','found','2023-04-01',0.5);
+         INSERT INTO guesses(tagging_id,field,state,value,sure) VALUES(11,'kind','found','Tax form',1);
          UPDATE guesses SET value=NULL,state='none' WHERE tagging_id=8 AND field='date'",
     )
     .execute(&store.pool())
@@ -644,7 +648,10 @@ async fn printed_dates_can_be_previewed_saved_and_previewed_again() {
             "2023-04-01",
             "",
             "2023-04",
-            "2023-04"
+            "2023-04",
+            "2023-01-01",
+            "2023-01-01",
+            "2023-01-01"
         ]
         .map(|s| (!s.is_empty()).then(|| s.to_owned()))
     );

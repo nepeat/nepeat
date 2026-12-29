@@ -34,6 +34,19 @@ test('months follow their days and years follow their months without adding a da
   expect(lastDay('2024-02')).toBe('2024-02-29');
 });
 
+test('dated manuals and datasheets stay on their shelves and on the timeline', () => {
+  const thing = { name: 'Pump', tag: '#ef', path: [] };
+  const manual = paper('Guide', '2023-04', { thing });
+  const sheet = paper('Speeds', '2023', { kind: 'Datasheet' });
+  const papers = [manual, sheet, paper('Receipt', '2023-04-01', { kind: 'Receipt', thing })];
+  expect(shelves(papers).map(s => [s.name, s.papers.map(p => p.id)])).toEqual([
+    ['Datasheets', ['Speeds']], ['Pump', ['Guide', 'Receipt']],
+  ]);
+  const { months } = timeline({ ...home, papers });
+  expect(months.get('2023-04')).toContainEqual(manual);
+  expect(months.get('2023')).toEqual([sheet]);
+});
+
 test('an undated paper is shelved by thing, repeated maker or kind; a receipt shares its thing', () => {
   const thing = { name: 'Pump', tag: '#ef', path: [] };
   const result = shelves([
