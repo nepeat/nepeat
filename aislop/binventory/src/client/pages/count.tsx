@@ -341,7 +341,7 @@ export function CountPage({ code }: { code: string }) {
 }
 
 function Finished({ place, result, listed }: { place: Thing; result: CountResult; listed: Thing[] }) {
-  const { data } = useLive(api.overview, []);
+  const { data } = useLive(api.home, []);
   const next = data && countQueue(data.places).find((other) => other.id !== place.id);
   return (
     <main>

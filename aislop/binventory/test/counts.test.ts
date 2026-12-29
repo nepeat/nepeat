@@ -232,4 +232,40 @@ describe('choosing the next bin to count', () => {
     const { places } = await app.get<Overview>('/api/overview');
     expect(names(countQueue(places))).toEqual(['Shelf']);
   });
+
+  it('sends Home only the first of them, in the same order and with how many there are', async () => {
+    type Home = Overview & { home: { toCount: number; hasPlaces: boolean } };
+    const both = async () => [await app.get<Overview>('/api/overview'), await app.get<Home>('/api/overview?home')] as const;
+    const [, before] = await both();
+    expect([names(before.places), before.home]).toEqual([['Shelf'], { toCount: 1, hasPlaces: true }]);
+
+    const shelves = await app.request('/api/shelves', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Rack', parent: null, tiers: 5, count: 3 }),
+    });
+    expect(shelves.status).toBe(201);
+    const { places: added } = await app.get<Overview>('/api/overview');
+    for (const level of added.filter(({ tier }) => tier)) await app.add({ name: 'Drill', parent: level.id });
+    for (let index = 1; index <= 8; index++) await app.add({ type: 'consumable', food: true, name: 'Beans', parent: (await app.add({ type: 'bin', name: `Crate ${index}` })).id, lots: [{ number: 'L1', date: '2030-01-02', kind: 'best_by', quantity: 1 }] });
+    const last = await app.add({ type: 'bin', name: 'Empty crate' });
+    await app.count((await both())[0].places.find(({ name }) => name === 'Crate 1')!.code, []);
+
+    const [all, home] = await both();
+    const queue = countQueue(all.places);
+    expect(home.home).toEqual({ toCount: 24, hasPlaces: true });
+    expect(queue).toHaveLength(24);
+    expect(home.places).toHaveLength(18);
+    expect(home.places).toEqual(queue.slice(0, 18));
+    expect(countQueue(home.places)).toEqual(home.places);
+    expect(queue.some(({ id }) => id === last.id)).toBe(false);
+    expect({ ...home, places: null, home: undefined }).toEqual({ ...all, places: null, home: undefined });
+  });
+
+  it('tells Home when there is no place at all', async () => {
+    const empty = await startApp();
+    try {
+      expect(await empty.get('/api/overview?home')).toMatchObject({ empty: true, places: [], home: { toCount: 0, hasPlaces: false } });
+    } finally {
+      await empty.close();
+    }
+  });
 });

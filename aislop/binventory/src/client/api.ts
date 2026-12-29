@@ -211,6 +211,8 @@ export const api = {
   addLogin: (provider: string) => send<{ location: string }>('POST', '/auth/add-login', { provider }),
   removeLogin: (id: number) => call<void>('DELETE', `/api/logins/${id}`),
   overview: () => get<Overview>('/api/overview'),
+  /** The same with only the next places to count, because all of them are a lot. */
+  home: () => get<Overview>('/api/overview?home'),
   lookup: (query: string, scanned: boolean, refine: boolean, signal: AbortSignal) =>
     call<LookupResult>('POST', refine ? '/api/lookup/refine' : '/api/lookup', JSON.stringify({ query, scanned }), 'application/json', { signal }),
   pickLists: () => get<PickSummary[]>('/api/picks'),

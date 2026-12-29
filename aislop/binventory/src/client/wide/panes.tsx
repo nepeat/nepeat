@@ -335,7 +335,7 @@ export function HomePane({ overview }: { overview: Overview | undefined }) {
         {panel(missing)}
         {panel(low)}
         {queue.length > 0 && (
-          <Panel title="Count next" address="/count" count={queue.length}>
+          <Panel title="Count next" address="/count" count={overview?.home?.toCount ?? queue.length}>
             <ThingList things={queue.slice(0, most)} dense={{ open: ({ code }) => `/count/${code}`, date: 'counted' }} />
           </Panel>
         )}
@@ -345,7 +345,7 @@ export function HomePane({ overview }: { overview: Overview | undefined }) {
           </Panel>
         )}
         {others.map(panel)}
-        {overview?.empty ? <FirstPlace /> : overview?.places.length === 0 && (
+        {overview?.empty ? <FirstPlace /> : overview && !(overview.home?.hasPlaces ?? overview.places.length) && (
           <p class="empty">
             Start with the biggest place, such as your house. <a href="/new?as=location">Add a location</a>
           </p>

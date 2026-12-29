@@ -27,10 +27,12 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
 
 export const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
+type Placed = Pick<PathNode, 'name' | 'elevation' | 'tier' | 'slot' | 'drawer' | 'compartment'>;
+
 const position = (elevation: string) => Number(/\d+/.exec(elevation)?.[0] ?? Number.NaN);
 
 /** What is higher up comes first, as it stands there. Only things in the same place have a clear order, because levels go by number and all else by name. */
-export function compareThings(a: PathNode, b: PathNode): number {
+export function compareThings(a: Placed, b: Placed): number {
   if (a.drawer || b.drawer) return a.drawer && b.drawer ? byName.compare(a.drawer, b.drawer) : a.drawer ? -1 : 1;
   if (a.slot || b.slot) return slotOrder(a.slot) - slotOrder(b.slot);
   if (a.compartment !== b.compartment) return a.compartment && b.compartment ? byName.compare(a.compartment, b.compartment) : a.compartment ? -1 : 1;

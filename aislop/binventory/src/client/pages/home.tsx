@@ -114,7 +114,7 @@ export function HomeReminders({ overview }: { overview: Overview | undefined }) 
 
 function Overview() {
   const isRoomy = useRoomy();
-  const { data, error } = useLive(api.overview, []);
+  const { data, error } = useLive(api.home, []);
   const queue = data ? countQueue(data.places) : [];
   const [next] = queue;
 
@@ -151,7 +151,7 @@ function Overview() {
           </a>
         )}
         {next && isRoomy && (
-          <Section title="Count next" action={<a href="/count">All {queue.length}</a>}>
+          <Section title="Count next" action={<a href="/count">All {data?.home?.toCount ?? queue.length}</a>}>
             <ul class="lists">
               {queue.slice(0, COUNTS_SHOWN).map((place) => (
                 <li key={place.id}>
