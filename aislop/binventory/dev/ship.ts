@@ -41,6 +41,7 @@ const SITE = 'https://inventory.owo.me';
 const WORKFLOW = '.github/workflows/binventory.yml';
 const TESTED = 'All tests passed';
 const PARSED = 'YAML and JSON parse';
+const PICTURE_JOB = /^(pictures \/ )?(Binventory|Papers|\$\{\{ inputs\.app \}\}) pictures \((check|draw|publish)\)$/;
 /** What the Dockerfile puts into the image. A change to anything else needs no rollout. */
 const IN_IMAGE = new RegExp(`^${APP}/(src/|migrations/|Dockerfile|package\\.json|tsconfig\\.json|vite\\.)`);
 const inImage = (name: string) => IN_IMAGE.test(name) || (belongs(name) && !name.startsWith(`${APP}/`));
@@ -193,7 +194,7 @@ export function createShip(tools: Tools, options: Options = {}) {
   async function checked(sha: string, needed: string[], minutes = 15) {
     await until(minutes, `the checks of ${short(sha)}`, async () => {
       const { check_runs } = await json<{ check_runs: Check[] }>('gh', ['api', `repos/${REPO}/commits/${sha}/check-runs?per_page=100`]);
-      const checks = check_runs.filter(({ name }) => !/^Binventory pictures \((check|draw|publish)\)$/.test(name));
+      const checks = check_runs.filter(({ name }) => !PICTURE_JOB.test(name));
       const bad = checks.filter(({ status, conclusion }) => status === 'completed' && !['success', 'skipped', 'neutral'].includes(conclusion!));
       const own = bad.filter(({ name }) => name !== TESTED);
       if (own.length || (bad.length && checks.every(({ status }) => status === 'completed'))) {

@@ -97,6 +97,10 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
       })).concat([
         { name: 'Binventory pictures (draw)', status: 'in_progress', conclusion: '', html_url: '' },
         { name: 'Binventory pictures (check)', status: 'completed', conclusion: 'failure', html_url: '' },
+        { name: 'Papers pictures (check)', status: 'completed', conclusion: 'failure', html_url: '' },
+        { name: 'pictures / Binventory pictures (publish)', status: 'completed', conclusion: 'cancelled', html_url: '' },
+        { name: 'pictures / Papers pictures (draw)', status: 'in_progress', conclusion: '', html_url: '' },
+        { name: 'pictures / ${{ inputs.app }} pictures (check)', status: 'completed', conclusion: 'cancelled', html_url: '' },
       ]),
     })],
     [/^gh run view --job/, () => 'Test\tstep\t2026-01-01T00:00:00.0Z FAIL  test/things.test.ts > counts\nTest\tstep\t2026-01-01T00:00:00.0Z noise'],
@@ -243,6 +247,16 @@ describe('from a pull request to sea1', () => {
     const { ship, did } = world({ files: [{ filename: `${APP}/src/client/ui.tsx`, status: 'modified' }] });
     await ship().merge(7);
     expect(did).toEqual(['merge 7']);
+  });
+
+  it('still stops on a cancelled job that is not an advisory picture step', async () => {
+    const { ship, did, answers } = world();
+    const name = 'pictures / Binventory pictures (test)';
+    answers.unshift([/\/check-runs/, () => JSON.stringify({
+      check_runs: [{ name, status: 'completed', conclusion: 'cancelled', html_url: 'https://x/job/7' }],
+    })]);
+    expect(await stopOf(ship().merge(7))).toMatchObject({ message: expect.stringContaining(`Failed: ${name}`) });
+    expect(did).toEqual([]);
   });
 
   it('merges the checked commit, pins its image and checks it', async () => {
