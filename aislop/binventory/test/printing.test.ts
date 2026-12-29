@@ -448,19 +448,19 @@ describe('TSPL2', () => {
   it('puts the picture between the size and the print command', () => {
     const picture = new Uint8Array(30_000).fill(0xaa);
     const commands = Buffer.from(labelCommands(75, picture));
-    const start = commands.indexOf('BITMAP 3,0,50,600,0,') + 'BITMAP 3,0,50,600,0,'.length;
-    expect(commands.subarray(0, start).toString()).toContain('SIZE 50.8 mm,75 mm\r\nGAP 0 mm,0 mm\r\n');
+    const start = commands.indexOf('BITMAP 29,5,50,595,0,') + 'BITMAP 29,5,50,595,0,'.length;
+    expect(commands.subarray(0, start).toString()).toContain('SIZE 54.8 mm,75 mm\r\nGAP 0 mm,0 mm\r\n');
     expect(commands.subarray(0, start).toString()).toContain('SET REPRINT OFF\r\n');
-    expect(commands.subarray(start, start + picture.length).equals(picture)).toBe(true);
-    expect(commands.subarray(start + picture.length).toString()).toBe('\r\nPRINT 1,1\r\n');
+    expect(commands.subarray(start, start + 595 * 50).equals(picture.subarray(0, 595 * 50))).toBe(true);
+    expect(commands.subarray(start + 595 * 50).toString()).toBe('\r\nPRINT 1,1\r\n');
   });
 
-  it('takes black at the sides of the picture on to the edges of the tape, which is 406 dots wide', () => {
+  it('takes black at the first row and the sides of the picture on over the edges of the tape', () => {
     const picture = new Uint8Array(12_000).fill(0xff).fill(0, 0, 42 * 50);
     picture[100 * 50] = 0x7f;
-    picture[240 * 50 - 1] = 0xfe;
+    picture[201 * 50 - 1] = 0xfe;
     const commands = Buffer.from(labelCommands(30, picture)).toString('latin1');
-    expect(commands).toContain('CLS\r\nBAR 0,0,3,42\r\nBAR 0,100,3,1\r\nBAR 403,0,3,42\r\nBAR 403,239,3,1\r\nBITMAP 3,0,50,240,0,');
+    expect(commands).toContain('CLS\r\nBAR 29,0,400,5\r\nBAR 21,0,8,47\r\nBAR 21,105,8,1\r\nBAR 429,0,8,47\r\nBAR 429,205,8,1\r\nBITMAP 29,5,50,235,0,');
     expect(Buffer.from(labelCommands(30, picture.fill(0xff))).toString('latin1')).not.toContain('BAR');
   });
 

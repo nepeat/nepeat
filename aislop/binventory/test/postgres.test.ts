@@ -6,7 +6,7 @@ import { inHousehold, inShared, startHousehold } from '../src/server/households.
 import { createMetrics } from '../src/server/metrics.js';
 import { openPostgres } from '../src/server/postgres.js';
 import { openSqlite } from '../src/server/sqlite.js';
-import type { Database } from '../src/server/storage.js';
+import type { Database, Queries, SqlValue } from '../src/server/storage.js';
 import { hasUsers } from '../src/server/users.js';
 import { createStorage, migrationsBefore, SERVER, startApp } from './helpers.js';
 import { startProxy } from './proxy.js';
@@ -79,7 +79,100 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
       vi.useRealTimers();
     }
     await expect.poll(() => db.first("SELECT count(*) AS open FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'binventory'"))
-      .toEqual({ open: 3 });
+      .toEqual({ open: 5 });
+  });
+
+  const plans = (db: Queries) => db.all<{ statement: string }>('SELECT statement FROM pg_prepared_statements WHERE NOT from_sql ORDER BY statement');
+
+  it('plans a query once for each connection, also when it has a list of another length', async () => {
+    const db = open();
+    const find = 'SELECT name FROM users WHERE id IN (?, ?) AND name <> ?';
+    await db.all(find, 1, 2, 'a');
+    await db.all(find.replace('?, ?', '?'), 1, 'a');
+    await db.all(find.replace('?, ?', '?,?, ?, ?'), 1, 2, 3, 4, 'a');
+    expect((await plans(db)).filter(({ statement }) => statement.includes('users')))
+      .toEqual([{ statement: 'SELECT name FROM users WHERE id = ANY($1) AND name <> $2' }]);
+    await db.run("INSERT INTO users (name, created_at) VALUES ('Ann', 0), ('Ben', 0), ('Cid', 0)");
+    const names = (sql: string, ...values: SqlValue[]) => db.all<{ name: string }>(`SELECT name FROM users WHERE ${sql} ORDER BY id`, ...values).then((rows) => rows.map(({ name }) => name));
+    expect(await names('name IN (?, ?) AND created_at = ?', 'Ann', 'Cid', 0)).toEqual(['Ann', 'Cid']);
+    expect(await names('id NOT IN (?, ?)', 1, 3)).toEqual(['Ben']);
+    expect(await names('id IN (?2, ?1) AND name <> ?3', 1, 3, 'Ann')).toEqual(['Cid']);
+    expect(await names('id IN (?, ?) AND name <> ?3', 1, 3, 'Ann')).toEqual(['Cid']);
+    expect(await names('name IN (?)', 'a "quoted", {odd} \\ name')).toEqual([]);
+  });
+
+  it('keeps plans only up to a limit, because they need memory on every connection', async () => {
+    const db = open();
+    const pid = async () => (await db.first<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+    const long = (length: number, i: number) => `SELECT ${i}`.padEnd(length, ' ');
+    const kept = async () => (await plans(db)).filter(({ statement }) => /^SELECT \d/.test(statement)).length;
+    const before = await pid();
+    for (let i = 0; i < 10; i++) await db.first(long(9_000, i % 5));
+    await db.first(long(11_000, 9));
+    expect([await pid(), await kept()]).toEqual([before, 5]);
+
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < 12; i++) await tx.first(long(9_000, i));
+      expect(await tx.first('SELECT pg_backend_pid() AS pid')).toEqual({ pid: before });
+    });
+    expect(await pid()).not.toBe(before);
+    expect(await kept()).toBe(0);
+    for (let i = 0; i < 12; i++) await db.first(long(9_000, i));
+    expect(await kept()).toBeLessThan(5);
+  });
+
+  it('asks again after a migration has changed a table, and changes nothing twice', async () => {
+    const db = open();
+    await db.run("INSERT INTO users (name, created_at) VALUES ('Demo', 0)");
+    const second = await startHousehold(db, 'Elm', 1);
+    const homes = [
+      { table: 'vendors', inside: <T>(work: () => T) => inHousehold(1, work) },
+      { table: 'vendors', inside: <T>(work: () => T) => inHousehold(second, work) },
+      { table: 'users', inside: inShared },
+    ];
+    const read = (from: Queries, table: string) => from.all<Record<string, unknown>>(`SELECT * FROM ${table} WHERE name <> ? ORDER BY id`, '');
+    let changes = 0;
+    let added = 0;
+    const change = (table: string) => db.transaction(async (tx) => {
+      changes++;
+      await read(tx, table);
+      return tx.first(`INSERT INTO ${table} (name, created_at) VALUES (?, ?) RETURNING *`, `New ${++added}`, 1);
+    });
+    const onEveryConnection = <T>(work: () => Promise<T>) => Promise.all(Array.from({ length: 4 }, work));
+    const directory = migrationsBefore('999');
+    try {
+      for (const [i, column] of ['read_first', 'changed_first'].entries()) {
+        for (const { table, inside } of homes) {
+          await inside(() => onEveryConnection(() => read(db, table)));
+          await inside(() => onEveryConnection(() => change(table)));
+        }
+        writeFileSync(join(directory, `999${i}_sample.sql`), `ALTER TABLE vendors ADD COLUMN ${column} integer NOT NULL DEFAULT 7;`);
+        writeFileSync(join(directory, `999${i}_sample_shared.sql`), `ALTER TABLE users ADD COLUMN ${column} integer NOT NULL DEFAULT 7;`);
+        await open(url, directory).run('SELECT 1');
+
+        changes = 0;
+        for (const { table, inside } of homes) {
+          const readAll = () => inside(() => onEveryConnection(() => read(db, table)));
+          const changeAll = () => inside(() => onEveryConnection(() => change(table)));
+          const count = 4 * (column === 'read_first' ? 1 : 3) + (table === 'users' ? 1 : 0);
+          if (column === 'read_first') for (const rows of await readAll()) expect(rows.map((row) => row[column])).toEqual(Array(count).fill(7));
+          for (const row of await changeAll()) expect(row).toMatchObject({ [column]: 7 });
+          for (const rows of await readAll()) expect(rows.map((row) => row[column])).toEqual(Array(count + 4).fill(7));
+        }
+        expect(changes).toBe(homes.length * 4);
+      }
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
+  });
+
+  it('can be used again after a table was changed by hand', async () => {
+    const db = open();
+    const read = (tx: Queries) => tx.all('SELECT * FROM vendors WHERE name <> ?', '');
+    await db.transaction(read);
+    await open().run('ALTER TABLE vendors ADD COLUMN sample integer');
+    await expect(db.transaction(read)).rejects.toThrow('The database cannot be used');
+    expect(await db.transaction(read)).toEqual([]);
   });
 
   it('has the same tables and columns as SQLite', async () => {

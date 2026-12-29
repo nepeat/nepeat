@@ -596,6 +596,27 @@ ol.path {
   margin: 0 0.35rem 0 0;
 }
 
+/* It belongs to the case before it, so the two are never on different lines. */
+.path-spot::before {
+  content: '›';
+  margin: 0 0.4rem;
+  font-weight: 400;
+}
+
+.path li:has(> .path-spot) {
+  display: flex;
+  align-items: center;
+}
+
+.path li:has(> .path-spot) > * {
+  flex: none;
+}
+
+.path li:has(> .path-spot) > :is(a, .named) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .path .icon {
   width: 0.85rem;
   height: 0.85rem;
@@ -752,6 +773,17 @@ ol.path {
 
 .rows-search .path:has(> .path-part:last-child) > li:nth-last-child(3) {
   flex-basis: 100%;
+}
+
+/* A case alone does not say enough, so the box around it has a line too. */
+.rows-search .path:has(> li > .path-spot) .name-tag {
+  display: none;
+}
+
+@container search (width < 36rem) {
+  .rows-search .path:has(> li > .path-spot) {
+    height: 2.9em;
+  }
 }
 
 .rows-search .row {

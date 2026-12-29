@@ -81,12 +81,15 @@ export function tool<S extends z.ZodObject>(
 
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 
+/** Every place on the way to a thing, down to the compartment that it lies in. */
+const stepsTo = ({ path, compartment }: Thing) => path.flatMap((node) => [...(node.compartment ? [node.compartment] : []), placedName(node)]).concat(compartment ?? []);
+
 export const summary = (thing: Thing, url: string) => ({
   code: thing.code, name: thing.name, type: thing.type, url: `${url}/${thing.code}`,
   ...(isUsedUp(thing)
     ? { place: null, path: [], usedUp: true, lastPlace: thing.path.at(-1)?.code ?? null, lastPath: thing.path.map(placedName) }
-    : { place: thing.path.at(-1)?.code ?? null, path: thing.path.map(placedName) }),
-  drawer: thing.drawer, drawerSize: thing.drawerSize, organizer: thing.organizer,
+    : { place: thing.path.at(-1)?.code ?? null, path: stepsTo(thing) }),
+  drawer: thing.drawer, drawerSize: thing.drawerSize, organizer: thing.organizer, toolbox: thing.toolbox, grid: thing.grid, compartment: thing.compartment,
   state: thing.state, slot: thing.slot, quantity: thing.quantity ?? undefined, level: thing.level ?? undefined,
   inside: thing.contentCount || undefined,
   ...(thing.loan && { lent: {
@@ -108,8 +111,8 @@ export const entered = (thing: Thing, url: string) => ({
 });
 
 /** Where something is and how much is left, for the basis of a change. */
-export const situation = ({ id, path, state, sighting, quantity, level, lots, drawer, organizer }: Thing) =>
-  [id, path.map((node) => [node.id, node.drawer]), state, sighting, quantity, level, lots, drawer, organizer];
+export const situation = ({ id, path, state, sighting, quantity, level, lots, drawer, organizer, toolbox, grid, compartment }: Thing) =>
+  [id, path.map((node) => [node.id, node.drawer, node.compartment]), state, sighting, quantity, level, lots, drawer, organizer, toolbox, grid, compartment];
 
 /** An old way to keep a factory login, from before it had its own fields. */
 export const holdsLogin = (description: string) => /ilo factory defaults,/i.test(description);

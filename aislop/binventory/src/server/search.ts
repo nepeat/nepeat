@@ -1,6 +1,8 @@
 import { clearAsin, pieceLabel, retailForms } from '../shared/amazon.js';
 import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
+import { compartmentAt } from '../shared/cases.js';
+import { placedName } from '../shared/names.js';
 import type { Page } from '../shared/pages.js';
 import { looksLikePairing } from '../shared/pairing.js';
 import { STICKER_CODE } from '../shared/printers.js';
@@ -9,41 +11,53 @@ import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Database, Queries } from './storage.js';
 import { PAIRING_KEYS, pairingMatches } from './attributes.js';
 import { findThings, listPlaces, matchingThings, named, SHORT_ID } from './things.js';
+import { hasSome } from './used-up.js';
 
 const PART = '(t.tier > 0 OR t.slot IS NOT NULL)';
-const PARENT_NAME = `CASE WHEN ${PART} THEN (SELECT lower(s.name) || ', ' FROM things s WHERE s.id = t.parent_id) ELSE '' END`;
 const GONE = "t.state IN ('sold', 'given_away', 'thrown_out')";
 /** Without the word that stands for an unknown one, because that is not a number. */
 const SERIAL = `CASE lower(t.serial_number) WHEN '${UNKNOWN_NUMBER.toLowerCase()}' THEN '' ELSE t.serial_number END`;
 const PLAIN_SERIAL = String.raw`regexp_replace(lower(${SERIAL}), '[\s\u00a0\u2007\u202f\ufeff:-]', '', 'g')`;
 const haystack = (kind: Database['kind'], assistant: boolean) => `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || ${assistant ? "CASE WHEN lower(t.description) LIKE '%ilo factory defaults,%' THEN '' ELSE t.description END" : 't.description'} || ' ' || t.elevation
-  || ' ' || ${SERIAL} || ' ' || replace(${SERIAL}, '-', '') || ' ' || ${PLAIN_SERIAL}
+  || ' ' || CASE WHEN t.serial_number = '' THEN '' ELSE ${SERIAL} || ' ' || replace(${SERIAL}, '-', '') || ' ' || ${PLAIN_SERIAL} END
   || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
   || ' ' || COALESCE(t.one_off_kind, '')
   || ' ' || COALESCE('bin ' || t.bin_color, '')
   || CASE WHEN t.food = 1 THEN ' food' ELSE '' END
-  || ' ' || COALESCE((SELECT string_agg((value ->> 'number') || ' ' || (value ->> 'date'), ' ')
-                       FROM ${kind === 'sqlite' ? 'json_each(t.stock_lots)' : 'json_array_elements(t.stock_lots::json)'}), '')
+  || ' ' || COALESCE(CASE WHEN t.stock_lots IS NOT NULL THEN (SELECT string_agg((value ->> 'number') || ' ' || (value ->> 'date'), ' ')
+                       FROM ${kind === 'sqlite' ? 'json_each(t.stock_lots)' : 'json_array_elements(t.stock_lots::json)'}) END, '')
   || ' ' || COALESCE(t.slot, '')
-  || CASE WHEN t.drawer_owner = t.parent_id THEN ' drawer ' || t.drawer ELSE '' END
-  || CASE WHEN t.organizer IS NOT NULL THEN ' organizer' ELSE '' END
-  ${assistant ? '' : "|| ' ' || COALESCE((SELECT f.hostname FROM factory_logins f WHERE f.thing_id = t.id AND t.type = 'asset'), '')"}
-  || ' ' || COALESCE((SELECT string_agg(x.value, ' ') FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
-                       WHERE x.thing_id = t.id AND a.type = 'text' AND a.name_key NOT IN (${PAIRING_KEYS})), '')
+  || CASE WHEN t.drawer_owner = t.parent_id THEN CASE t.drawer_size WHEN 'case' THEN ' case ' ELSE ' drawer ' END || t.drawer ELSE '' END
+  || CASE WHEN t.organizer IS NOT NULL THEN ' organizer' WHEN t.toolbox IS NOT NULL THEN ' toolbox' WHEN t.grid IS NOT NULL THEN ' case' ELSE '' END
+  ${assistant ? '' : "|| ' ' || COALESCE(login.hostname, '')"}
+  || ' ' || COALESCE(notes.text, '')
   || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.model, '')
-  || ' ' || COALESCE((SELECT string_agg(n.value || ' ' || n.plain, ' ') FROM part_numbers n WHERE n.product = p.id), '')
-  || ' ' || COALESCE((SELECT string_agg(i.value || ' ' || i.plain, ' ') FROM identifiers i WHERE i.thing_id = t.id), ''))`;
+  || ' ' || COALESCE(parts.text, '')
+  || ' ' || COALESCE(numbers.text, ''))`;
+/** Everything with the texts to look through, made once and not again for each word. */
+const withTexts = (kind: Database['kind'], assistant: boolean) => `WITH texts AS MATERIALIZED (
+  SELECT t.id, t.old_code, t.name, t.asset_tag, t.barcode, t.product, t.one_off_kind, t.state, t.created_at, t.removed_at,
+    CASE WHEN t.serial_number = '' THEN '' ELSE ${PLAIN_SERIAL} END AS plain_serial, ${haystack(kind, assistant)} AS fields,
+    CASE WHEN ${PART} THEN lower(around.name) || ', ' ELSE '' END AS around
+  FROM things t LEFT JOIN products p ON p.id = t.product LEFT JOIN vendors v ON v.id = p.vendor
+  LEFT JOIN things around ON around.id = t.parent_id
+  LEFT JOIN factory_logins login ON login.thing_id = t.id AND t.type = 'asset'
+  LEFT JOIN (SELECT product, string_agg(value || ' ' || plain, ' ') AS text FROM part_numbers GROUP BY product) parts ON parts.product = t.product
+  LEFT JOIN (SELECT thing_id, string_agg(value || ' ' || plain, ' ') AS text FROM identifiers GROUP BY thing_id) numbers ON numbers.thing_id = t.id
+  LEFT JOIN (SELECT x.thing_id, string_agg(x.value, ' ') AS text FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
+             WHERE a.type = 'text' AND a.name_key NOT IN (${PAIRING_KEYS}) GROUP BY x.thing_id) notes ON notes.thing_id = t.id
+  WHERE t.removed_at IS NULL)`;
 /** The name as people see it, such as "sleepy walrus#k7f3qx". */
 const TAGGED = `lower(t.name) || '#' || ${SHORT_ID}`;
 /** A serial number or another number of this one unit. Part numbers are shared, so they do not count. */
-const hasNumber = (key: string) =>
-  `(${key} <> '' AND (${PLAIN_SERIAL} = ${key} OR EXISTS (SELECT 1 FROM identifiers i WHERE i.thing_id = t.id AND i.plain = ${key})))`;
+const hasNumber = (key: string, serial: string) =>
+  `(${key} <> '' AND (${serial} = ${key} OR t.id IN (SELECT i.thing_id FROM identifiers i WHERE i.plain = ${key})))`;
 /** Takes both of the `unitKeys` of what is looked for. */
-const isUnit = (key: string, alternate: string) => `(${hasNumber(key)} OR ${hasNumber(alternate)})`;
+const isUnit = (key: string, alternate: string, serial = PLAIN_SERIAL) => `(${hasNumber(key, serial)} OR ${hasNumber(alternate, serial)})`;
 
 const BY_NUMBER = `(?1 IN (lower(t.asset_tag), lower(t.barcode)) OR ${isUnit('?2', '?3')})`;
-const exactPairing = (key: string) => `EXISTS (SELECT 1 FROM thing_attributes a_value JOIN attributes a_key ON a_key.id = a_value.attribute_id
-  WHERE a_value.thing_id = t.id AND a_key.name_key IN (${PAIRING_KEYS}) AND lower(a_value.value) = ${key})`;
+const exactPairing = (key: string) => `t.id IN (SELECT a_value.thing_id FROM thing_attributes a_value JOIN attributes a_key ON a_key.id = a_value.attribute_id
+  WHERE a_key.name_key IN (${PAIRING_KEYS}) AND lower(a_value.value) = ${key})`;
 const numberValues = (text: string) => [text.toLowerCase(), ...unitKeys(text)];
 const SCAN_ORDER = `${GONE}, t.last_seen_at DESC, t.id`;
 
@@ -52,8 +66,8 @@ function retailMatch(text: string, values: string[]) {
   if (!forms.length) return 'FALSE';
   const keys = forms.map((form) => `?${values.push(form.toLowerCase())}`).join(', ');
   return `(t.product IN (SELECT product FROM part_numbers WHERE plain IN (${keys}))
-    OR EXISTS (SELECT 1 FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
-      WHERE x.thing_id = t.id AND a.name_key = 'barcode' AND lower(x.value) IN (${keys})))`;
+    OR t.id IN (SELECT x.thing_id FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
+      WHERE a.name_key = 'barcode' AND lower(x.value) IN (${keys})))`;
 }
 
 /** Looks through everything for the IDs first, because reading a thing whole takes much longer. */
@@ -145,37 +159,53 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   const retail = retailMatch(typed, values);
   const prefix = `?${words.length + 2}`;
   const digits = `?${words.length + 3}`;
-  const unit = isUnit(`?${words.length + 4}`, `?${words.length + 5}`);
+  const unit = isUnit(`?${words.length + 4}`, `?${words.length + 5}`, 't.plain_serial');
   const id = `?${words.length + 6}`;
   const sameNumber = `ltrim(${NUMBER}, '0') = ltrim(${digits}, '0')`;
   const isPartOfNumber = `(${digits} <> '' AND t.old_code IS NOT NULL AND substr(t.old_code, 1, length(${prefix})) = ${prefix}
     AND (${sameNumber} OR strpos(${NUMBER}, ${digits}) > 0))`;
   const isPartOfId = `(${id} <> '' AND strpos(${SHORT_ID}, ${id}) > 0)`;
-  const fields = haystack(db.kind, assistant);
   const own = words.map((word, index) => {
     const isIn = (texts: string) => `strpos(${texts}, ?${index + 1}) > 0`;
-    return word.includes('#') ? `(${isIn(fields)} OR ${isIn(TAGGED)})` : isIn(fields);
+    return word.includes('#') ? `(${isIn('t.fields')} OR ${isIn(TAGGED)})` : isIn('t.fields');
   });
-  const withParent = own.map((isOwn, index) => `(${isOwn} OR strpos(${PARENT_NAME}, ?${index + 1}) > 0)`);
-  const hasWords = `((${own.join(' AND ')}) OR (${PART} AND (${own.join(' OR ')}) AND ${withParent.join(' AND ')}))`;
+  const withParent = own.map((isOwn, index) => `(${isOwn} OR strpos(t.around, ?${index + 1}) > 0)`);
+  const hasWords = `((${own.join(' OR ')}) AND ${withParent.join(' AND ')})`;
   const distance = `CASE
     WHEN ${unit} OR ${retail} OR ${whole} IN (lower(t.asset_tag), lower(t.barcode)) THEN 0
     WHEN ${isNamed} OR (${isPartOfNumber} AND ${sameNumber}) OR ${whole} IN (lower(t.name), ${TAGGED}) THEN 1
     WHEN ${isPartOfNumber} AND 1 IN (strpos(${NUMBER}, ${digits}), strpos(ltrim(${NUMBER}, '0'), ${digits})) THEN 2
     WHEN strpos(lower(t.name), ${whole}) = 1 THEN 3
     WHEN strpos(lower(t.name), ${whole}) > 0 THEN 4
-    WHEN ${PART} AND strpos(replace(${PARENT_NAME} || lower(t.name), ',', ''), replace(${whole}, ',', '')) > 0 THEN 4
+    WHEN t.around <> '' AND strpos(replace(t.around || lower(t.name), ',', ''), replace(${whole}, ',', '')) > 0 THEN 4
     WHEN ${isPartOfNumber} OR ${isPartOfId} THEN 5
     ELSE 6 END`;
 
   const parts = phrase.split(/[\s,]+/).filter(Boolean);
   const address = parts.some((word) => /^[a-z][1-9]\d?$/.test(word));
   const include = !oneOffs && (places || address) ? async (matches: Set<string>) => {
-    for (const place of await listPlaces(db)) {
+    const all = await listPlaces(db);
+    const pathOf = (place: Thing) => [place, ...place.path].map((node) => `${placedName(node)} ${node.elevation} ${node.compartment ?? ''}`).join(' ').toLowerCase();
+    for (const place of all) {
       if (place.id === except) continue;
       if (!places && (!place.drawer || !parts.includes(place.drawer.toLowerCase()))) continue;
-      const path = [place, ...place.path].map((node) => `${node.name} ${node.elevation} ${node.drawer ?? ''}`).join(' ').toLowerCase();
+      const path = pathOf(place);
       if (parts.every((word) => path.includes(word))) matches.add(place.id);
+    }
+    if (places) return;
+    // A compartment has no row of its own, so what lies in it is found by its cell and by the names of the places around it.
+    const cases = new Map(all.filter(({ grid }) => grid).map((place) => [place.id, place]));
+    const cells = cases.size ? await db.all<{ id: string; name: string; parent_id: string; compartment: string }>(
+      `SELECT t.id, t.name, t.parent_id, t.compartment FROM things t
+       WHERE t.removed_at IS NULL AND t.compartment IS NOT NULL AND t.compartment_owner = t.parent_id AND ${hasSome('t')} ORDER BY lower(t.name), t.id`,
+    ) : [];
+    for (const { id, name, parent_id, compartment } of cells) {
+      const around = cases.get(parent_id);
+      const lies = around && compartmentAt(around.grid, compartment);
+      if (!lies || id === except) continue;
+      const wanted = parts.filter((word) => compartmentAt(around.grid, word.toUpperCase()) === lies);
+      const path = `${name.toLowerCase()} ${pathOf(around)}`;
+      if (wanted.length > 0 && parts.every((word) => wanted.includes(word) || path.includes(word))) matches.add(id);
     }
   } : undefined;
   const legacy = limit === undefined ? `LIMIT CASE WHEN EXISTS (SELECT 1 FROM things WHERE removed_at IS NULL AND lower(one_off_kind) = ${whole})
@@ -187,6 +217,6 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
     values,
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,
-    limit ?? Infinity, include, offset,
+    limit ?? Infinity, include, offset, { before: withTexts(db.kind, assistant), from: 'texts' },
   );
 }

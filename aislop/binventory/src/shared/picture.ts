@@ -5,6 +5,7 @@ import { BIG_LENGTH, SMALL_LENGTH } from './printers.js';
 import { canPart, isEastern, joined, lettersOf, wordsOf } from './letters.js';
 import { DOTS_PER_MM, PICTURE_WIDTH, type LabelLength, type LabelPair } from './printing.js';
 import { slotsOf, type Split } from './slots.js';
+import { CASE } from './cases.js';
 import { isPart, type Reference, type Thing } from './types.js';
 import { zebraWidth } from './zpl.js';
 
@@ -17,13 +18,13 @@ const GAP = 8;
  * corner. The border may lie under the bars or past the edge, where it is white too. All in dots, `names` being those of
  * one dot of the names.
  */
-const SMALL = { bar: 42, code: 37, bars: 12, barDots: 2, qr: 165, qrLeft: 234, qrTop: 75, square: 5, names: 1 };
+const SMALL = { bar: 46, code: 37, bars: 12, barDots: 2, qr: 165, qrLeft: 234, qrTop: 75, square: 5, names: 1 };
 const ZEBRA = {
-  203: { bar: 34, code: 30, bars: 12, barDots: 2, qr: 165, qrLeft: 223, qrTop: 42, square: 5, names: 1 },
-  300: { bar: 50, code: 44, bars: 17, barDots: 3, qr: 231, qrLeft: 368, qrTop: 68, square: 7, names: 1.5 },
+  203: { bar: 34, code: 27, bars: 12, barDots: 2, qr: 165, qrLeft: 223, qrTop: 42, square: 5, names: 1 },
+  300: { bar: 50, code: 40, bars: 17, barDots: 3, qr: 231, qrLeft: 368, qrTop: 68, square: 7, names: 1.5 },
 };
 /** A Big label: a column on the left with the black bar, the QR code with its border and the bars, and the names beside it. */
-const BIG = { column: 350, bar: 46, code: 41, qr: 297, bars: 48, names: 371, room: 408, edge: 15 };
+const BIG = { column: 350, bar: 48, code: 39, qr: 297, bars: 48, names: 371, room: 408, edge: 15 };
 /** Between two names. */
 const RULE = 3;
 const PAIR_EDGE = 5 * DOTS_PER_MM;
@@ -79,6 +80,8 @@ export type LabelSource = Pick<Thing, 'type' | 'tier' | 'slot' | 'path' | 'name'
 
 export function labelOf(thing: LabelSource, design?: LabelDesign): LabelContent {
   const pair = design && design !== 'pole' ? design : undefined;
+  // Four cases that are only called that need the name of their box to be told from those of another one.
+  if (!pair && thing.name === CASE && thing.drawer && thing.path.length > 0) return { ...thing, name: `${thing.path.at(-1)!.name.replace(/\s+/g, ' ')}\n${CASE}` };
   if (!pair && !isPart(thing)) return thing;
   const fromItem = pair && thing.type === 'consumable';
   const part = fromItem ? thing.path.at(-1) : thing;
@@ -555,7 +558,7 @@ function pack(canvas: PictureCanvas, rotate: boolean): string {
   const columns = rotate ? height : width;
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
-      const pixel = rotate ? column * width + width - 1 - row : row * width + column;
+      const pixel = rotate ? (height - 1 - column) * width + row : row * width + column;
       if (data[pixel * 4]! >= 128) picture[(row * columns + column) >> 3]! |= 0x80 >> (column & 7);
     }
   }
@@ -564,6 +567,6 @@ function pack(canvas: PictureCanvas, rotate: boolean): string {
   return text;
 }
 
-/** The Small label already reads across the tape. */
+/** The Small label already reads across the tape. A Big one starts with its left side, because black can run over the first cut only. */
 export const readPicture = (canvas: PictureCanvas): string => pack(canvas, canvas.width !== PICTURE_WIDTH);
 export const readZebra = (canvas: PictureCanvas): string => pack(canvas, false);

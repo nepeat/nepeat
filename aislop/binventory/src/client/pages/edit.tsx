@@ -11,15 +11,15 @@ import { DEFAULT_CURRENCY, moneyText } from '../../shared/money.js';
 import { confirmedMove, destinationProblem, holderProblem, movedSince, moveQuestion } from '../../shared/move.js';
 import { fromBottom, offeredTypes, OFFERS, readOpening, type Offer } from '../../shared/tree.js';
 import type { Split } from '../../shared/slots.js';
-import type { DrawerRow } from '../../shared/drawers.js';
-import { MAX_SHELVES, MAX_TIERS, type ThingPatch } from '../../shared/inputs.js';
+import { MAX_SHELVES, MAX_TIERS, type ThingInput, type ThingPatch } from '../../shared/inputs.js';
 import { isFactoryField } from '../../shared/labels.js';
 import { defaultName, isDefaultName, MAX_NAME, numberedNames, plainText, tagged } from '../../shared/names.js';
 import type { BinColor, Door, Level, Look, Product, Thing } from '../../shared/types.js';
 import { BIN_COLORS, isBin, isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { Icon } from '../icons.js';
 import { SplitPicker } from '../slots.js';
-import { DEFAULT_ROWS, RowPicker } from '../drawers.js';
+import { DEFAULT_LAYOUTS, LayoutPicker, NewCases, type BinLayout } from '../layouts.js';
+import { DEFAULT_GRID, type Grid } from '../../shared/cases.js';
 import { api, PairingWarning } from '../api.js';
 import { hasAttributeDraft, useAttributes, type DraftAttribute } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
@@ -88,7 +88,11 @@ export interface Draft {
   tiers: number;
   binColor: BinColor | null;
   split: Split | null;
-  organizer: DrawerRow[] | null;
+  /** The places in a new organizer, toolbox or case. */
+  layout: BinLayout | null;
+  /** The compartments in each case of a new toolbox, and what the cases are called. */
+  caseGrid: Grid | null;
+  caseNames: string[] | null;
   /** How many shelves like this one are added at once. */
   shelves: number;
 }
@@ -124,7 +128,9 @@ const EMPTY: Omit<Draft, 'offer'> = {
   tiers: 4,
   binColor: null,
   split: null,
-  organizer: null,
+  layout: null,
+  caseGrid: null,
+  caseNames: null,
   shelves: 1,
 };
 
@@ -263,6 +269,17 @@ function nameOf(draft: Draft, saved?: Thing): string {
   return isRetyped && !isNameTyped && isDefaultName(saved) ? '' : name;
 }
 
+const chosenLayout = ({ layout }: Draft): BinLayout => layout ?? { organizer: DEFAULT_LAYOUTS.organizer };
+
+/** The names of the cases of a new toolbox, from the top down. */
+const caseNames = ({ caseNames: names }: Draft, slots: number) => Array.from({ length: slots }, (_, index) => names?.[index]?.trim() ?? '');
+
+function placesOf(draft: Draft): Pick<ThingInput, 'organizer' | 'toolbox' | 'grid'> {
+  const { toolbox, ...layout } = chosenLayout(draft);
+  if (!toolbox) return layout;
+  return { toolbox: { ...toolbox, grid: draft.caseGrid ?? DEFAULT_GRID, cases: caseNames(draft, toolbox.slots).map((name) => ({ name })) } };
+}
+
 function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
   const { type } = OFFERS[draft.offer];
   const oneOff = draft.offer === 'one-off';
@@ -280,7 +297,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
       ...shared, elevation: draft.elevation, portable,
       ...(type === 'bin' && (!saved || isBin(saved)) && draft.binColor !== (saved?.binColor ?? null) && { binColor: draft.binColor }),
       ...(!saved && draft.offer === 'bin' && draft.split && { split: draft.split }),
-      ...(!saved && draft.offer === 'organizer' && { organizer: draft.organizer ?? DEFAULT_ROWS }),
+      ...(!saved && draft.offer === 'organizer' && placesOf(draft)),
     };
   }
   if (type === 'consumable') {
@@ -305,7 +322,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
 }
 
 /** `shelves` is there only for a shelf, and says how many to add. */
-type NamedPatch = ThingPatch & { name: string; shelves?: number; split?: Split; organizer?: DrawerRow[] };
+type NamedPatch = ThingPatch & { name: string; shelves?: number; split?: Split } & Pick<ThingInput, 'organizer' | 'toolbox' | 'grid'>;
 
 interface FormProps {
   parent?: Thing | null;
@@ -560,7 +577,9 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   if (isNew && !offers.includes(draft.offer)) setDraft({ ...draft, offer: initial.offer });
   const [isPortable, setPortable] = useKeptDraft('portable', initiallyPortable);
   const builtIn = draft.offer === 'shelf' && draft.look === 'built-in';
-  const portable = !builtIn && (isPortable ?? OFFERS[draft.offer].portable);
+  const layout = isNew && draft.offer === 'organizer' ? chosenLayout(draft) : undefined;
+  const { toolbox, grid } = layout ?? {};
+  const portable = !builtIn && (isPortable ?? (Boolean(toolbox ?? grid) || OFFERS[draft.offer].portable));
   const { busy, error, run } = useAction();
   const { type } = OFFERS[draft.offer];
   const oneOff = draft.offer === 'one-off';
@@ -601,7 +620,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   const isRack = draft.offer === 'shelf';
   const fixed = saved !== undefined && isPart(saved);
   const tier = saved?.tier ?? (isRack ? 0 : null);
-  const unnamed = saved?.slot ?? defaultName({ type, product: chosen, tier });
+  const unnamed = saved?.slot ?? defaultName({ type, product: chosen, tier, toolbox: saved?.toolbox ?? toolbox, grid: saved?.grid ?? grid });
   const shownName = nameOf(draft, saved);
   const name = shownName.trim();
   const { data: taken } = useLoad(
@@ -611,7 +630,8 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   const names = isRack ? numberedNames(name, draft.shelves, taken ?? []) : [name];
   const print = useLabelOption(
     { type, tier, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '' },
-    isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable, look: draft.look } : undefined,
+    isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable, look: draft.look }
+      : toolbox && { name: name || unnamed, cases: caseNames(draft, toolbox.slots), portable },
     draft.offer === 'bin' && Boolean(draft.split),
     isNew && !oneOff,
     parent,
@@ -731,9 +751,15 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
 
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
       {!isNew && mobility}
-      {isNew && draft.offer === 'organizer' && <RowPicker rows={draft.organizer ?? DEFAULT_ROWS} change={(organizer) => setDraft({ ...draft, organizer })} />}
+      {layout && <LayoutPicker layout={layout} binColor={draft.binColor} change={(layout) => setDraft({ ...draft, layout })} canTurn />}
       {type === 'bin' && !isRack && !fixed && (
         <BinColors value={draft.binColor} onChange={(binColor) => setDraft({ ...draft, binColor })} />
+      )}
+      {toolbox && (
+        <NewCases
+          slots={toolbox.slots} names={draft.caseNames ?? []} grid={draft.caseGrid ?? DEFAULT_GRID}
+          change={({ names = draft.caseNames, grid = draft.caseGrid }) => setDraft({ ...draft, caseNames: names, caseGrid: grid })}
+        />
       )}
       {isNew && draft.offer === 'bin' && (draft.split ? (
         <SplitPicker value={draft.split} color={draft.binColor} onChange={(split) => setDraft({ ...draft, split })} />
@@ -881,6 +907,8 @@ function assignScan(code: string, { identifiers, partNumbers }: Pick<Draft, 'ide
 
 interface AddProps {
   parent: Thing | null;
+  /** Where it goes in the case that the parent is. */
+  compartment?: string | undefined;
   words?: string;
   /** The page behind the form is about this place, so there is nothing to choose. */
   isPlaceSettled?: boolean;
@@ -894,7 +922,7 @@ interface AddProps {
   children?: ComponentChildren;
 }
 
-function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', words = '', onAdded, onUndone, onRepeat, children }: AddProps) {
+function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, serialNumber = '', words = '', onAdded, onUndone, onRepeat, children }: AddProps) {
   const values = useContext(Kept);
   const [pending, setPending] = useKeptDraft<string | null>('addRequest', null);
   const [last, setLast] = useState<Thing>();
@@ -912,6 +940,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
   // Nothing stands on a shelf itself, so its level is still to be chosen.
   const isSettled = isPlaceSettled && !(parent && isShelf(parent));
   const target = isSettled ? parent : (place ?? parent);
+  const compartment = target?.id === parent?.id ? spot : undefined;
   const offers = offeredTypes(target);
   const opening = readOpening(offer);
   const wanted = opening && offers.includes(opening.offer) ? opening.offer : 'asset';
@@ -931,7 +960,7 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
       >
         {target ? (
           <>
-            <Whereabouts thing={{ ...target, path: [...target.path, target] }} />
+            <Whereabouts thing={{ ...target, path: [...target.path, target], compartment }} />
             {!choosing && <HolderNotice holder={target} onAllowed={setPlace} onLevel={setPlace} />}
           </>
         ) : (
@@ -993,13 +1022,14 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
             if (!answer) return;
             if (answer !== 'new') {
               await keepPhotos(answer.id, photos);
+              if (compartment && into) await api.move(answer.id, { ...confirmedMove(answer, target), compartment });
               onAdded([answer]);
               sayStowed(answer, () => onUndone?.(answer));
               return;
             }
           }
-          const created = await api.create({ ...patch, parent: into }, requestId);
-          print?.([created]);
+          const created = await api.create({ ...patch, parent: into, ...(compartment && { compartment }) }, requestId);
+          print?.([created, ...(created.toolbox ? (await api.detail(created.id)).contents : [])]);
           if (!isPlace(created)) {
             rememberLabel(created.id, label);
             await keepPhotos(created.id, photos);
@@ -1076,14 +1106,14 @@ export function NewPage({ parent, offer, scanned }: { parent: string | null; off
   );
 }
 
-interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded' | 'onUndone' | 'words'> {
+interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded' | 'onUndone' | 'words' | 'compartment'> {
   /** Where the new thing goes, or null to leave that to the person. */
   into: Thing | null;
   onClose: () => void;
 }
 
 /** Adds a thing without leaving the page. */
-export function AddDialog({ into, offer, words = '', onAdded, onUndone, onClose }: AddDialogProps) {
+export function AddDialog({ into, compartment, offer, words = '', onAdded, onUndone, onClose }: AddDialogProps) {
   const form = useRef<HTMLDivElement>(null);
   const [repeating, setRepeating] = useState(false);
   useEffect(() => {
@@ -1095,6 +1125,7 @@ export function AddDialog({ into, offer, words = '', onAdded, onUndone, onClose 
         <div ref={form}>
           <AddForm
             parent={into}
+            compartment={compartment}
             words={words}
             isPlaceSettled={into !== null}
             offer={offer}
@@ -1154,7 +1185,9 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     ...(convertible && { locations: fromBottom(contents).map(({ code, name }) => ({ code, name })) }),
     binColor: thing.binColor ?? null,
     split: null,
-    organizer: null,
+    layout: null,
+    caseGrid: null,
+    caseNames: null,
     shelves: 1,
   };
 }

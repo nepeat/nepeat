@@ -1,21 +1,54 @@
 import type { Picture } from '../src/client/scanning/types.js';
-import { PICTURE_WIDTH } from '../src/shared/printing.js';
+import { DOTS_PER_MM, PICTURE_WIDTH, SMALL_LENGTH } from '../src/shared/printers.js';
 
-export function flatLabel(job: Buffer): Picture {
-  const [, header, rows] = /(BITMAP 3,0,50,(\d+),0,)/.exec(job.toString('latin1'))!;
-  const start = job.indexOf(header!) + header!.length;
-  const width = Number(rows);
-  const height = PICTURE_WIDTH;
-  const data = new Uint8ClampedArray(width * height * 4).fill(255);
-  for (let x = 0; x < width; x++) {
-    for (let y = 0; y < height; y++) {
-      const dot = (width - 1 - x) * height + y;
-      if (job[start + (dot >> 3)]! & (0x80 >> (dot % 8))) continue;
-      const at = (y * width + x) * 4;
-      data.fill(0, at, at + 3);
-    }
+const PRINT_WIDTH = 438;
+const TAPE_WIDTH = 402;
+
+/** The dots that a SignMaker burns for a job, over the width and the length that the job asks for. */
+function burn(job: Buffer) {
+  const text = job.toString('latin1');
+  const { index, 0: header, 1: left, 2: top, 3: rowBytes, 4: rows } = /BITMAP (\d+),(\d+),(\d+),(\d+),0,/.exec(text)!;
+  const length = Number(/^SIZE 54\.8 mm,(\d+) mm\r\n/.exec(text)![1]);
+  const height = length * DOTS_PER_MM;
+  const dots = new Uint8Array(PRINT_WIDTH * height);
+  const ink = (x: number, y: number) => {
+    if (x < 0 || x >= PRINT_WIDTH || y < 0 || y >= height) throw new Error('A dot outside the label');
+    dots[y * PRINT_WIDTH + x] = 1;
+  };
+  for (const [, ...numbers] of text.slice(0, index).matchAll(/^BAR (\d+),(\d+),(\d+),(\d+)\r$/gm)) {
+    const [x, y, across, along] = numbers.map(Number) as [number, number, number, number];
+    for (let row = y; row < y + along; row++) for (let column = x; column < x + across; column++) ink(column, row);
   }
+  const width = Number(rowBytes) * 8;
+  for (let dot = 0; dot < width * Number(rows); dot++) {
+    if (!(job[index + header.length + (dot >> 3)]! & (0x80 >> (dot & 7)))) ink(Number(left) + (dot % width), Number(top) + Math.floor(dot / width));
+  }
+  return { dots, length, height };
+}
+
+function pictureOf(width: number, height: number, isBlack: (x: number, y: number) => boolean): Picture {
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (isBlack(x, y)) data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 3);
   return { data, width, height };
+}
+
+/** The picture that a job carries, read along the tape. */
+export function flatLabel(job: Buffer): Picture {
+  const { dots, height } = burn(job);
+  return pictureOf(height, PICTURE_WIDTH, (x, y) => x + 5 < height && dots[(x + 5) * PRINT_WIDTH + 29 + PICTURE_WIDTH - 1 - y] === 1);
+}
+
+/**
+ * The label that is cut off, upright. The tape of the SignMaker lies 10 dots beside the middle and is cut 5 dots late,
+ * as measured on two labels, and here as many dots more as given.
+ */
+export function cutLabel(job: Buffer, { across = 0, along = 0 } = {}): Picture {
+  const { dots, length, height } = burn(job);
+  const isBlack = (x: number, y: number) =>
+    y + 5 + along < height && dots[(y + 5 + along) * PRINT_WIDTH + (PRINT_WIDTH - TAPE_WIDTH) / 2 + 10 + across + x] === 1;
+  return length === SMALL_LENGTH
+    ? pictureOf(TAPE_WIDTH, height, isBlack)
+    : pictureOf(height, TAPE_WIDTH, (x, y) => isBlack(TAPE_WIDTH - 1 - y, x));
 }
 
 export function onBin(label: Picture, half: number, bent: boolean): Picture {

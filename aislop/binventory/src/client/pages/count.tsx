@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { countQueue, difference, isExpectedIn, nextSighting, reviewedCount } from '../../shared/count.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import { fullName, nameWithShelf, placedName, tagged } from '../../shared/names.js';
+import { isFrame } from '../../shared/drawers.js';
 import { isUsedUp, type CountResult, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
@@ -14,7 +15,7 @@ import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks
 import { Icon, ThingIcon } from '../icons.js';
 import { navigate } from '../router.js';
 import { stowAgain } from '../stow-again.js';
-import { Badges, Name, Names, Notice, Numbers, Path, PendingPage, Problem, Section, SlotLinks, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
+import { Badges, Name, Names, Notice, Numbers, Path, PendingPage, Problem, Section, SlotLinks, Spot, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { scrollerOf } from '../wide/kept-place.js';
 
 const waited = (place: Thing) => (place.lastCountedAt ? `Counted ${ago(place.lastCountedAt)}` : 'Never counted');
@@ -270,7 +271,7 @@ export function CountPage({ code }: { code: string }) {
         <DateHint place={place} />
       </p>
       {place.split ? <SlotLinks contents={data.contents} action="count" /> : <p>Tick or scan what is really in here. Check a bin by its label, without opening it.</p>}
-      {place.organizer && <SlotLinks contents={data.contents} action="count" />}
+      {isFrame(place) && <SlotLinks contents={data.contents} action="count" />}
 
       {listed.length > 0 && (
         <ul class="ticks">
@@ -281,6 +282,7 @@ export function CountPage({ code }: { code: string }) {
                 <span class="row-main">
                   <span class="row-title">
                     <ThingIcon thing={thing} />
+                    <Spot of={thing} />
                     {placedName(thing)}
                   </span>
                   {thing.parent !== place.id && <Whereabouts thing={thing} />}
@@ -339,7 +341,7 @@ export function CountPage({ code }: { code: string }) {
 }
 
 function Finished({ place, result, listed }: { place: Thing; result: CountResult; listed: Thing[] }) {
-  const { data } = useLive(api.overview, []);
+  const { data } = useLive(api.home, []);
   const next = data && countQueue(data.places).find((other) => other.id !== place.id);
   return (
     <main>

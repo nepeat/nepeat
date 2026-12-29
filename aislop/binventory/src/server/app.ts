@@ -98,12 +98,13 @@ import {
   getThing,
   liquidateThing,
   listContents,
-  arrangeDrawers,
+  arrangeBin,
   nearbyDrawers,
   splitBin,
   splitDetails,
   listKinds,
   listPlaces,
+  nextToCount,
   listRacks,
   listShelves,
   listOfType,
@@ -387,7 +388,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const dates = await dateCounts(db, day);
     return c.json<Overview>({
       empty: !(await db.first('SELECT 1 FROM things LIMIT 1')),
-      places: await listPlaces(db), lists: await countLists(db, dates.past), dates,
+      ...(c.req.query('home') === undefined ? { places: await listPlaces(db) } : await nextToCount(db)), lists: await countLists(db, dates.past), dates,
       ...await returnAttention(db, day), loans: await loanCount(db),
     });
   });
@@ -532,7 +533,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.post('/api/things/:thing/organizer', async (c) => {
-    await arrangeDrawers(actor(c), await thingParam(c, db), await readBody(c, organizerInput));
+    await arrangeBin(actor(c), await thingParam(c, db), await readBody(c, organizerInput));
     return c.body(null, 204);
   });
 

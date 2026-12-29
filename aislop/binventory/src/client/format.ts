@@ -92,12 +92,12 @@ export function numbersForSearch(query: string) {
 
 const TYPE_NAMES = { location: 'Location', bin: 'Bin', asset: 'Asset', consumable: 'Consumable' } as const;
 
-export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'slot' | 'binColor' | 'food' | 'organizer' | 'drawerSize'>): string {
+export function describeType(thing: Pick<Thing, 'type' | 'portable' | 'tier' | 'oneOffKind' | 'slot' | 'binColor' | 'food' | 'organizer' | 'toolbox' | 'grid' | 'drawerSize'>): string {
   if (thing.food) return 'Food';
   if (thing.oneOffKind) return thing.oneOffKind;
   if (thing.slot) return `Slot of a bin · ${thing.slot}` + (thing.binColor ? ` · ${thing.binColor}` : '');
   if (isTier(thing)) return 'Level of a shelf';
-  const name = isShelf(thing) ? 'Shelf' : thing.organizer ? 'Organizer' : thing.drawerSize ? 'Drawer' : TYPE_NAMES[thing.type];
+  const name = isShelf(thing) ? 'Shelf' : thing.organizer ? 'Organizer' : thing.toolbox ? 'Toolbox' : thing.grid ? 'Case' : thing.drawerSize ? 'Drawer' : TYPE_NAMES[thing.type];
   return isPlaceType(thing.type) ? [name, thing.portable ? 'portable' : 'stationary', thing.binColor].filter(Boolean).join(', ') : name;
 }
 
@@ -108,7 +108,7 @@ export const describeThing = (thing: Thing) =>
     describeStock(thing),
     thing.state !== 'stored' && STATE_NAMES[thing.state],
     thing.sighting !== 'seen' && !isUsedUp(thing) && thing.sighting,
-    thing.loan ? loanLabel(thing.loan) : thing.path.length > 0 && `${isUsedUp(thing) ? 'last in' : 'in'} ${thing.path.map(tagged).join(', ')}`,
+    thing.loan ? loanLabel(thing.loan) : thing.path.length > 0 && `${isUsedUp(thing) ? 'last in' : 'in'} ${[...thing.path.map(tagged), ...(thing.compartment ? [thing.compartment] : [])].join(', ')}`,
   ]
     .filter(Boolean)
     .join(', ');
@@ -139,9 +139,14 @@ const LOT_ACTIONS: Partial<Record<HistoryEvent['type'], string>> = {
   restored: 'Restored',
 };
 
+/** A drawer or a compartment by its name, or the slot of a toolbox. */
+const spotOf = (drawer: string | undefined, compartment: string | undefined) =>
+  [drawer && /^\d/.test(drawer) ? `slot ${drawer}` : drawer, compartment].filter(Boolean).join(', ');
+
 export function describeEvent({ type, from, to, detail }: HistoryEvent): string {
-  const place = to && tagged(to) + (detail.toDrawer ? `, ${detail.toDrawer}` : '');
-  const previous = from && tagged(from) + (detail.fromDrawer ? `, ${detail.fromDrawer}` : '');
+  const [was, is] = [spotOf(detail.fromDrawer, detail.fromCompartment), spotOf(detail.toDrawer, detail.toCompartment)];
+  const place = to && tagged(to) + (is && `, ${is}`);
+  const previous = from && tagged(from) + (was && `, ${was}`);
   const action = LOT_ACTIONS[type];
   if (detail.lot && action) {
     const where = type === 'discarded' || type === 'restored' ? detail.place || (from && tagged(from)) || place : type === 'restocked' && from && place;
@@ -169,7 +174,10 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
       const added = detail.binColor ? `Added ${detail.binColor} bin` : 'Added';
       return to ? `${added} to ${place}` : added;
     }
-    case 'edited': return detail.organizer === null ? 'Removed rows' : detail.organizer ? 'Changed drawer rows' : 'Edited details';
+    case 'edited':
+      if (detail.toolbox !== undefined) return detail.toolbox ? `Has ${plural(detail.toolbox.slots, 'slot')} for cases now` : 'Removed the slots for cases';
+      if (detail.grid !== undefined) return detail.grid ? 'Changed compartments' : 'Removed compartments';
+      return detail.organizer === null ? 'Removed rows' : detail.organizer ? 'Changed drawer rows' : 'Edited details';
     case 'attached': return 'Attached a photo';
     case 'queued': return 'Queued a label';
     case 'bin_color':
@@ -186,7 +194,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
       return `Stowed in ${place}`;
     case 'moved':
       if (!to) return from ? `Moved out of ${previous}` : 'Moved';
-      if (from?.id === to.id && detail.fromDrawer && !detail.toDrawer) return `Left loose in ${place} from ${detail.fromDrawer}`;
+      if (from?.id === to.id && was && !is) return `Left loose in ${place} from ${was}`;
       return from ? `Moved from ${previous} to ${place}` : `Moved to ${place}`;
     case 'found':
       return from && from.id !== to?.id

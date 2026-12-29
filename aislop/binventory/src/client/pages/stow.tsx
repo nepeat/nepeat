@@ -3,7 +3,10 @@ import { asin, clearAsin, pieceLabel } from '../../shared/amazon.js';
 import { isProductCode } from '../../shared/label-rules.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../../shared/move.js';
 import { defaultName, fullName } from '../../shared/names.js';
+import { compartmentAt } from '../../shared/cases.js';
+import { isFrame } from '../../shared/drawers.js';
 import { isUsedUp, type Thing } from '../../shared/types.js';
+import { CaseDrawing, CaseSketch } from '../case.js';
 import { forAccount } from '../account-storage.js';
 import { api } from '../api.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
@@ -20,7 +23,7 @@ import { AddDialog } from './edit.js';
 
 const lastStow = forAccount('last-stow');
 
-export function StowPage({ code }: { code: string | null }) {
+export function StowPage({ code, compartment }: { code: string | null; compartment: string | null }) {
   const next = useRef<{ visit: number; code: string; waiting: WaitingScans } | null>(null);
   const start = (place: Thing, waiting: WaitingScans) => {
     navigate(`/stow/${place.code}`);
@@ -29,7 +32,7 @@ export function StowPage({ code }: { code: string | null }) {
   if (!code) return <StowStartPage onPick={start} />;
   const pending = next.current;
   const waiting = pending?.code === code && pending.visit === currentVisit() ? pending.waiting : undefined;
-  return <StowInto key={code} code={code} waiting={waiting} />;
+  return <StowInto key={`${code} ${compartment}`} code={code} compartment={compartment} waiting={waiting} />;
 }
 
 function StowStartPage({ onPick }: { onPick: (place: Thing, waiting: WaitingScans) => void }) {
@@ -91,10 +94,35 @@ function newNumbers(type: NewType, name: string, code: string) {
   };
 }
 
-function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | undefined }) {
+/** Where in a case everything goes that is stowed next. */
+function StowSpot({ place, contents, compartment, choose }: { place: Thing; contents: Thing[]; compartment: string | undefined; choose: (compartment: string | null) => void }) {
+  const [isChoosing, setChoosing] = useState(!compartment);
+  if (!isChoosing) {
+    return (
+      <div class="stow-spot">
+        <CaseSketch grid={place.grid!} binColor={place.binColor} full={contents.map((thing) => thing.compartment)} marked={compartment} />
+        <b>{compartment ?? 'Loose in the case'}</b>
+        <button type="button" onClick={() => setChoosing(true)}>Change</button>
+      </div>
+    );
+  }
+  const pick = (next: string | null) => {
+    choose(next);
+    setChoosing(false);
+  };
+  return (
+    <div class="drawer-actions">
+      <CaseDrawing grid={place.grid!} binColor={place.binColor} things={contents} selected={compartment ?? ''} choose={pick} />
+      <button type="button" class="link" onClick={() => pick(null)}>Loose in the case</button>
+    </div>
+  );
+}
+
+function StowInto({ code, compartment: wanted, waiting }: { code: string; compartment: string | null; waiting: WaitingScans | undefined }) {
   const { data, error: loadError } = useLive(() => api.detail(code), [code]);
   const [stowed, setStowed] = useDraft<Thing[]>('stowed things', []);
-  const [type, setType] = useDraft<NewType>('new items', 'asset');
+  const [type, setType] = useDraft<NewType>('new items', wanted ? 'consumable' : 'asset');
+  const [cell, setCell] = useDraft('compartment', wanted);
   const [isAdding, setAdding] = useDraft('adding', false);
   const [unknown, setUnknown] = useState<string>();
   const [asking, setAsking] = useState<Thing>();
@@ -121,12 +149,17 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
   };
   if (!place) return <PendingPage error={loadError && waiting ? `${loadError} Check the bin and scan again.` : loadError} />;
 
-  const put = async (thing: Thing) => finish(await api.move(thing.id, { from: thing.parent, fromDrawer: thing.drawer ?? null, fromState: thing.state, to: place.id }));
+  const compartment = compartmentAt(place.grid, cell);
+  const put = async (thing: Thing) => finish(await api.move(thing.id, {
+    from: thing.parent, fromDrawer: thing.drawer ?? null, fromState: thing.state, to: place.id, ...(place.grid && { compartment: compartment ?? null }),
+  }));
   const putBack = async (thing: Thing, canAdd = false) => {
     setAgain(true);
     const answer = await stowAgain(thing, { into: place, canAdd });
     setAgain(false);
-    if (answer && answer !== 'new') finish(answer);
+    if (!answer || answer === 'new') return answer;
+    if (compartment && answer.compartment !== compartment) await put(answer);
+    else finish(answer);
     return answer;
   };
   const create = (name: string, scanned?: string) =>
@@ -142,11 +175,15 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
           type,
           name,
           parent: place.id,
+          ...(compartment && { compartment }),
           ...(scanned && newNumbers(type, name, scanned)),
         }, key)),
       );
     });
-  const problemOf = (thing: Thing) => sourceProblem(thing) ?? destinationProblem(thing, place);
+  const problemOf = (thing: Thing) => {
+    const problem = sourceProblem(thing) ?? destinationProblem(thing, place);
+    return problem?.alreadyThere && place.grid && thing.compartment !== compartment ? null : problem;
+  };
   const askName = (scanned: string) => {
     setAsking(undefined);
     setUnknown(scanned);
@@ -172,7 +209,8 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
         <a href="/stow">Change bin</a>
       </p>
       <Whereabouts thing={place} />
-      {data && (place.split || place.organizer) && <SlotLinks contents={data.contents} action="stow" />}
+      {data && (place.split || isFrame(place)) && <SlotLinks contents={data.contents} action="stow" />}
+      {data && place.grid && !place.loan && <StowSpot place={place} contents={data.contents} compartment={compartment} choose={setCell} />}
       <HolderNotice holder={place} onLevel={(level) => navigate(`/stow/${level.code}`)} />
 
       {!holderProblem(place) && (
@@ -243,7 +281,7 @@ function StowInto({ code, waiting }: { code: string; waiting: WaitingScans | und
           </ul>
         </>
       )}
-      {isAdding && <AddDialog into={place} offer={type} onAdded={(things) => finish(...things)} onUndone={({ id }) => setStowed((list) => list.filter((thing) => thing.id !== id))} onClose={() => setAdding(false)} />}
+      {isAdding && <AddDialog into={place} compartment={compartment} offer={type} onAdded={(things) => finish(...things)} onUndone={({ id }) => setStowed((list) => list.filter((thing) => thing.id !== id))} onClose={() => setAdding(false)} />}
     </main>
   );
 }

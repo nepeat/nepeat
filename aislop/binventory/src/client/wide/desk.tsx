@@ -106,12 +106,21 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
   return null;
 }
 
+/** All places are a lot, so they are loaded only where they are shown. Until they are there, those from the last time stay. */
+function useOverview(view: View) {
+  const showsPlaces = view.name === 'place' || view.name === 'queue';
+  const { data, error } = useLive(showsPlaces ? api.overview : api.home, [showsPlaces]);
+  const whole = useRef<Overview>(undefined);
+  if (data && !data.home) whole.current = data;
+  return { overview: data, listed: showsPlaces ? whole.current : data, error };
+}
+
 /** Everything that stays around the page on a wide screen, in front of it. */
 export function Desk({ url, update }: { url: URL; update: boolean }) {
   const installed = useStandalone();
   const view = viewOf(url);
   const search = useRef<HTMLInputElement>(null);
-  const { data: overview, error } = useLive(api.overview, []);
+  const { overview, listed, error } = useOverview(view);
   useKeys(search);
   const place = placeAt(url);
   return (
@@ -128,15 +137,15 @@ export function Desk({ url, update }: { url: URL; update: boolean }) {
           Add
         </a>
       </header>
-      <List url={url} view={view} overview={overview} />
+      <List url={url} view={view} overview={listed} />
     </>
   );
 }
 
 /** Next to the page where two panes fit: the list or tree that the opened thing belongs to. */
 export function Beside({ url }: { url: URL }) {
-  const { data: overview } = useLive(api.overview, []);
-  return <List url={url} view={viewOf(url)} overview={overview} />;
+  const view = viewOf(url);
+  return <List url={url} view={view} overview={useOverview(view).listed} />;
 }
 
 /** The page has one half of the screen when something stands next to it, or all of it. */

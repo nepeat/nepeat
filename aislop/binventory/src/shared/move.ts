@@ -21,6 +21,7 @@ export const moveQuestion = (source: Thing, destination: Thing | null): string |
 export const confirmedMove = (source: Thing, destination: Thing | null) => ({
   from: source.parent,
   ...(isBin(source) && { fromDrawer: source.drawer ?? null }),
+  ...(source.compartment && { fromCompartment: source.compartment }),
   fromState: source.state,
   to: destination?.id ?? null,
   moveStationary: !source.portable,

@@ -411,6 +411,34 @@ On a move, `to` is the organizer, `drawer` the new position, `fromDrawer` the ex
 if loose), and `swap` the other bin's ID for a trade. The assistant accepts the same rows in `add` and
 `edit`, a position in `add` and `move`, and the other drawer's code as `swap`. Preview edits before saving.
 
+## Toolboxes and cases
+
+A toolbox has an open compartment under its lid and slots below for cases. Choose **Organizer → Toolbox** on
+**Add**, say how many cases there are, name them if you like and set the compartments that each has. The box
+and every case get a code and a label of their own. **Organizer → Case** adds a case without a box, and
+**Make an organizer** turns a bin into either.
+
+Tap a case in the box to open it. **…** beside it moves it, trades it with another one, stows or counts.
+A case that is taken out leaves its slot empty, and goes back into any free one. What is in the box but in no
+case lies in the top compartment. **Change slots** shows which cases would become loose.
+
+A case is drawn from above with its front at the bottom. Rows go from A at the back, columns from 1 at the
+left, so B4 is the fourth in the second row. Tap a compartment to see, move or add what is in it. Compartments
+are places in the case and have no code or label. **Add & next** goes on to the next empty one. **Stow here**
+scans things into the chosen one, and a move into a case asks for it.
+
+**Dividers** changes the number of compartments and takes single dividers out. Two neighbors become one with
+the name of the first if they make a rectangle together. Each thing keeps the cell it was put into, so both
+contents are in the joined compartment, and go back to their own sides with the divider. What loses its
+compartment in a smaller case is loose in it.
+
+`POST /api/things` takes `toolbox` (`{ "slots": 4 }`, 1–8, with an optional `grid` for all cases and `cases`
+from the top down, such as `[{ "name": "Fuses" }, null]`), `grid` for a case (`{ "rows": 3, "columns": 6,
+"joined": ["A1:A2"] }`, up to 10 by 12) and `compartment` with the case as `parent`. `POST
+/api/things/:thing/organizer` takes `toolbox` or `grid` in place of `organizer`. On a move, `drawer` is the
+slot (`"3"`) and `compartment` the one in the case, or null for loose. The assistant takes the same fields in
+`add`, `edit` and `move`, and `add` answers with the code of each case.
+
 ## Moving a place by dragging it
 
 In the tree, on the Places page and next to the page, a location or bin can be dragged
@@ -760,6 +788,16 @@ pnpm test
 fails, and `pnpm exec tsx dev/shots.ts` makes pictures of it before and after. Both explain
 themselves with `--help`.
 
+These tools and `dev/local.ts` start PostgreSQL and WebKit in Docker. On a computer without
+Docker they use what is installed, on Debian and Ubuntu with:
+
+```sh
+sudo apt-get install -y postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+sudo apt-get install -y postgresql-18
+pnpm exec playwright-core install --with-deps webkit
+```
+
 `pnpm run lint` runs `pnpm typecheck` (TypeScript 7), then ESLint. The linter
 uses Microsoft's side-by-side TypeScript 6 API until typescript-eslint supports 7.
 Start with the recommended rules from ESLint and typescript-eslint. Check for
@@ -897,6 +935,12 @@ such as a non-PostgreSQL `DATABASE_URL` stop startup.
 
 The app turns off the just-in-time compiler of PostgreSQL for its connections. From about
 a thousand things it would compile every larger query, which takes longer than running it.
+
+Each connection keeps the plans of the queries that it has run, because planning takes longer
+than running most of them. They need up to 20 MB for each connection. After that a new one takes
+its place, and a query of more than 10,000 characters is planned each time. The first household always keeps
+three connections ready, and three more serve accounts and sessions. After an update has changed a table,
+the older version that still runs asks again by itself.
 
 Each server with an open page keeps one more connection, which waits for `NOTIFY`. A
 pooler in between must keep sessions, because `LISTEN` does not work with PgBouncer's
@@ -1852,6 +1896,10 @@ print the labels that any other device sends, such as a phone. The printer must
 understand TSPL2 and have 203 dpi. The labels are for a continuous tape, 2 inches
 wide, with a ribbon and a cutter. It has printed on a Cobra VnM4 SignMaker, which
 is probably a rebadged TSC TX200.
+
+Two labels from it showed that its tape lies 1.25 mm beside the middle and is cut 0.6 mm late, so
+every print is moved by that. The numbers are at the top of `src/shared/tspl.ts`. A change there
+needs a reload of the tab that prints, or an update of the print station.
 
 | Size | What is on it |
 | --- | --- |
