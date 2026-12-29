@@ -1,4 +1,4 @@
-use super::rules::Paper;
+use super::rules::{self, Paper};
 use crate::{
     records::{TAGGED_PAGES, check},
     wire::{About, Field, Guess, State, Tagged, ToTag, money, parse_money},
@@ -81,23 +81,30 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
         let value = value(answer, field)?;
         let local = rules.guesses.iter().find(|g| g.field == field);
         let printed = local.and_then(|g| g.value.as_ref());
-        let place = value.as_ref().and_then(|v| {
-            local
-                .filter(|_| printed == Some(v))
-                .and_then(|g| g.place.clone())
-                .or_else(|| page.locate(field, v))
-        });
-        let contrary = matches!(field, Field::Date | Field::Amount)
-            && printed.is_some()
-            && printed != value.as_ref()
-            && local.is_some_and(|g| !g.unsure());
+        let same = local.filter(|_| printed.is_some() && printed == value.as_ref());
+        let found = value.as_ref().and_then(|v| page.locate(field, v));
+        // What the rules doubt is not proven by the same value from here.
+        let proven = found.is_some() || same.is_some_and(|g| !g.unsure());
+        let place = same.and_then(|g| g.place.clone()).or(found);
+        let differs = match (field, printed, &value) {
+            (Field::Date | Field::Due | Field::Amount, Some(_), _) => printed != value.as_ref(),
+            (Field::Sender, Some(a), Some(b)) => !rules::is_part_of(a, b) && !rules::is_part_of(b, a),
+            _ => false,
+        };
+        let contrary = differs && local.is_some_and(|g| !g.unsure());
         let expected = match field {
             Field::Sender => !matches!(answer["kind"].as_str(), Some("Note" | "Manual" | "Datasheet")),
-            Field::Date => matches!(
-                answer["kind"].as_str(),
-                Some("Bill" | "Receipt" | "Statement" | "Letter")
-            ),
-            Field::Amount => matches!(answer["kind"].as_str(), Some("Bill" | "Receipt")),
+            Field::Date => match answer["kind"].as_str() {
+                Some("Bill" | "Receipt" | "Statement") => true,
+                // Many letters have no day on them, and then there is nothing to look for.
+                Some("Letter" | "Warranty") => page.has_date(),
+                _ => false,
+            },
+            Field::Amount => match answer["kind"].as_str() {
+                Some("Bill") => true,
+                Some("Receipt") => page.has_amount(),
+                _ => false,
+            },
             _ => false,
         };
         let state = if value.is_some() {
@@ -107,18 +114,27 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
         } else {
             State::None
         };
-        let unverified = value.is_some()
-            && place.is_none()
-            && matches!(
-                field,
-                Field::Sender | Field::Date | Field::Due | Field::Ends | Field::Amount | Field::Maker | Field::Model
-            );
+        let unverified = match (field, &value) {
+            (Field::Sender, Some(name)) => {
+                let other = local.filter(|_| same.is_none()).and_then(|g| g.place.as_ref());
+                !proven || page.is_addressed_to(name, other)
+            }
+            (Field::Date | Field::Due | Field::Ends | Field::Amount | Field::Maker | Field::Model, Some(_)) => !proven,
+            _ => false,
+        };
+        // Nothing is due before the day the paper was made, and nothing ends on it.
+        let made = answer["date"].as_str();
+        let early = value.as_deref().zip(made).is_some_and(|(day, made)| match field {
+            Field::Due => day < made,
+            Field::Ends => day <= made,
+            _ => false,
+        });
         guesses.push(Guess {
             field,
             state,
             value,
             place,
-            sure: if contrary || unverified || state == State::Missing {
+            sure: if contrary || unverified || early || state == State::Missing {
                 0.5
             } else {
                 0.9
@@ -130,7 +146,8 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
 
 fn interpret(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
     let mut guesses = guesses(paper, rules, answer)?;
-    let bill = bill::read(paper, rules, answer, &mut guesses)?;
+    // Lines that make no sense are not worth losing the rest for.
+    let bill = bill::read(paper, rules, answer, &mut guesses).unwrap_or_else(|_| rules.bill.clone());
     Ok(Tagged {
         by: about(),
         guesses,

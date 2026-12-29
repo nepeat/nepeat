@@ -78,9 +78,10 @@ papers, as up to 6,000 characters of numbered text from the first five pages, pl
 itself.
 
 The [versioned prompt](crates/papers/src/tagger/haiku.txt) treats the paper as untrusted data. The model has no
-tools. Its confidence is not requested or used. The tagger checks names, dates and amounts against the reading,
-keeps locations from that reading, and flags conflicts with reliable local dates and totals. `ends` is the printed
-end or expiry date. The summary and everyday search words are stored with the guesses. Haiku reads the lines of
+tools. Its confidence is not requested or used. The tagger checks names, dates and amounts against the reading and the
+words beside them (a due day is not the day of the letter, and the one it is sent to is not its sender), keeps locations
+from that reading, and flags conflicts with reliable local senders, dates and totals. `ends` is the printed end or
+expiry date. The summary and everyday search words are stored with the guesses. Haiku reads the lines of
 every bill, receipt and statement. The printed total, the sum of the lines, any extended prices and the local
 breakdown must agree before the lines can be marked sure.
 

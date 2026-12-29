@@ -152,3 +152,125 @@ async fn only_the_first_pages_are_data_and_bad_answers_give_the_rules() {
     assert_eq!(result.by, tagger::about());
     assert!(result.retry);
 }
+
+/// A paper with one line in each row, and nothing that the rules made of it.
+fn with(lines: &[&str]) -> (ToTag, Tagged) {
+    let mut paper = sample();
+    let line = |(i, text): (usize, &&str)| {
+        let y = i as f32 * 0.04;
+        Line {
+            text: text.to_string(),
+            row: i as u32,
+            sure: 1.0,
+            quad: [[0.1, y], [0.8, y], [0.8, y + 0.02], [0.1, y + 0.02]],
+            edges: (0..=text.chars().count()).map(|n| n as f32 / 100.0).collect(),
+        }
+    };
+    paper.pages[0].lines = lines.iter().enumerate().map(line).collect();
+    let nothing = Tagged {
+        by: tagger::about(),
+        guesses: vec![],
+        retry: false,
+        bill: None,
+    };
+    (paper, nothing)
+}
+
+fn letter() -> Value {
+    json!({
+        "title":"Cable box return","sender":null,"kind":"Letter","date":null,"amount":null,"due":null,"ends":null,
+        "maker":null,"model":null,"summary":"A box came back.","words":["television","internet"],"bill":null
+    })
+}
+
+#[test]
+fn a_value_that_belongs_to_something_else_is_a_question() {
+    let (paper, rules) = with(&[
+        "Cobalt Cable",
+        "PO Box 880, Charlotte, NC 28201",
+        "Robin Vale",
+        "18 Juniper Court, Apt 4B",
+        "Port Ellery, WA 98399",
+        "October 12, 2026",
+        "Dear Robin Vale,",
+        "This is our first notice. Service date 10/02/2026",
+        "Subtotal $30.00",
+        "Total $33.00",
+        "Please pay by October",
+        "20, 2026. Your plan runs until 10/31/2027",
+    ]);
+    let sure = |field: Field, value: &str| {
+        let mut answer = letter();
+        answer[field.name()] = json!(value);
+        let tagged = interpret(&paper, &rules, &answer).unwrap();
+        let guess = tagged.guesses.into_iter().find(|g| g.field == field).unwrap();
+        assert_eq!(guess.value.as_deref(), Some(value));
+        !guess.unsure()
+    };
+    for (field, right, wrong) in [
+        // The reader, and three letters of "first".
+        (Field::Sender, "Cobalt Cable", vec!["Robin Vale", "IRS"]),
+        // The day to pay, the day of the service, the day before the paper came in.
+        (
+            Field::Date,
+            "2026-10-12",
+            vec!["2026-10-20", "2026-10-02", "2026-12-17"],
+        ),
+        (Field::Due, "2026-10-20", vec!["2026-10-12", "2026-10-02"]),
+        (Field::Amount, "USD33.00", vec!["USD30.00", "CAD33.00", "USD33.01"]),
+    ] {
+        assert!(sure(field, right), "{field} {right}");
+        for value in wrong {
+            assert!(!sure(field, value), "{field} {value}");
+        }
+    }
+    let mut answer = letter();
+    (answer["date"], answer["ends"]) = (json!("2026-10-12"), json!("2026-10-12"));
+    let tagged = interpret(&paper, &rules, &answer).unwrap();
+    assert!(tagged.guesses.iter().find(|g| g.field == Field::Ends).unwrap().unsure());
+}
+
+#[test]
+fn what_the_rules_doubt_or_know_better_stays_a_question() {
+    let unsure = |lines: &[&str], home: &str, field: Field, value: Value| {
+        let (mut paper, _) = with(lines);
+        paper.home_currency = home.into();
+        let mut answer = letter();
+        answer["kind"] = json!("Bill");
+        answer["bill"] = json!({"currency": home, "total": null, "total_row": null, "lines": []});
+        answer[field.name()] = value;
+        let tagged = interpret(&paper, &tagger::answer(&paper), &answer).unwrap();
+        tagged.guesses.iter().find(|g| g.field == field).unwrap().unsure()
+    };
+    // March 4 or April 3, and 200.00 or 1200.00.
+    let day = ["INVOICE", "Invoice date 03/04/2026"];
+    assert!(unsure(&day, "CAD", Field::Date, json!("2026-03-04")));
+    assert!(!unsure(&day, "USD", Field::Date, json!("2026-03-04")));
+    let total = ["INVOICE", "Amount due 1 200.00"];
+    assert!(unsure(&total, "USD", Field::Amount, json!("USD200.00")));
+    // A day to pay that was lost or taken from another line.
+    let due = [
+        "INVOICE",
+        "Invoice date 12/01/2026",
+        "Due date 12/15/2026",
+        "Reply before 12/30/2026",
+    ];
+    assert!(!unsure(&due, "USD", Field::Due, json!("2026-12-15")));
+    assert!(unsure(&due, "USD", Field::Due, json!("2026-12-30")));
+    assert!(unsure(&due, "USD", Field::Due, Value::Null));
+}
+
+#[test]
+fn nothing_is_asked_when_there_is_nothing_to_find() {
+    let missing = |lines: &[&str], kind: &str, field: Field| {
+        let (paper, rules) = with(lines);
+        let mut answer = letter();
+        answer["kind"] = json!(kind);
+        let tagged = interpret(&paper, &rules, &answer).unwrap();
+        tagged.guesses.iter().find(|g| g.field == field).unwrap().unsure()
+    };
+    assert!(!missing(&["We spray on Thursday, May 7"], "Letter", Field::Date));
+    assert!(missing(&["October 12, 2026", "We spray soon"], "Letter", Field::Date));
+    assert!(!missing(&["MODEM RETURNED", "NO CHARGE"], "Receipt", Field::Amount));
+    assert!(missing(&["TEA 2.00", "TAX 0.20"], "Receipt", Field::Amount));
+}

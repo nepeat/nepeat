@@ -139,48 +139,127 @@ impl Paper {
         } else {
             minor
         };
-        self.lines
-            .iter()
-            .filter(|line| at.is_none_or(|where_| where_ == (line.page, line.row)))
-            .find_map(|line| {
-                money::all(&line.text)
-                    .into_iter()
-                    .chain(at.and_then(|_| money::whole(&line.text)))
-                    .find(|m| {
-                        !m.cut && m.hundredths == hundredths && currency::of(self, &m.signs).as_deref() == Some(code)
-                    })
-                    .map(|m| line.place(m.bytes))
+        let here = |line: &&Line| at.is_none_or(|at| at == (line.page, line.row));
+        self.lines.iter().filter(here).find_map(|line| {
+            let found = money::all(&line.text)
+                .into_iter()
+                .chain(at.and_then(|_| money::whole(&line.text)))
+                .find(|m| {
+                    !m.cut && m.hundredths == hundredths && currency::of(self, &m.signs).as_deref() == Some(code)
+                })?;
+            // The sum of a page is not what the paper comes to.
+            (at.is_some() || !self.is_part((line.page, line.row))).then(|| line.place(found.bytes))
+        })
+    }
+
+    /// The letters and digits of a row, without what stands between them.
+    fn row(&self, at: (u32, u32)) -> String {
+        let cells = self.lines.iter().filter(|l| (l.page, l.row) == at);
+        cells.map(|l| letters(&l.text)).collect()
+    }
+
+    /// Whether a row tells what only some of the lines come to.
+    pub(super) fn is_part(&self, at: (u32, u32)) -> bool {
+        let row = self.row(at);
+        money::SUMS_OF_PARTS.iter().any(|w| row.contains(w))
+    }
+
+    /// Whether these words stand in one of these rows.
+    pub(super) fn says(&self, rows: &[(u32, u32)], words: &str) -> bool {
+        let rows: String = rows.iter().map(|&at| self.row(at)).collect();
+        rows.contains(&letters(words))
+    }
+
+    pub(super) fn has_date(&self) -> bool {
+        self.lines.iter().any(|l| dates::any(&l.text))
+    }
+
+    pub(super) fn has_amount(&self) -> bool {
+        self.lines.iter().any(|l| !money::all(&l.text).is_empty())
+    }
+
+    /// Whether a name stands where a paper names the one it was sent to: in a greeting, or first of all above an address
+    /// when another address or the likely sender stands further up.
+    pub(super) fn is_addressed_to(&self, name: &str, sender: Option<&Place>) -> bool {
+        static GREETING: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"^\s*(?:dear|to|(?:bill|ship|sold) to|attn|尊敬的|親愛的(?:客戶)?|亲爱的)\b[\s:.]*")
+                .expect("a valid pattern")
+        });
+        static POSTCODE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?i)\bp\.?\s?o\.? box\b|\b[A-Z]{2}\s+\d{5}\b|〒").expect("a valid pattern"));
+        let wanted = letters(name);
+        let greeted = self.lines.iter().any(|line| {
+            let rest = GREETING.replace(&line.low, "");
+            let behind = letters(&rest).strip_prefix(&wanted).map(str::to_owned);
+            behind.is_some_and(|behind| {
+                behind.is_empty() && rest.len() < line.low.len()
+                    || ["様", "女士", "先生", "小姐", "您好"]
+                        .iter()
+                        .any(|w| behind.starts_with(w))
+            })
+        });
+        let first = self.lines.iter().position(|line| letters(&line.text).contains(&wanted));
+        greeted
+            || first.is_some_and(|at| {
+                let line = &self.lines[at];
+                let address = |lines: &[Line]| lines.iter().any(|l| POSTCODE.is_match(&l.text));
+                let above = sender.is_some_and(|s| s.page == line.page && s.quad[0][1] < line.top());
+                letters(&line.text) == wanted
+                    && address(&self.lines[at + 1..self.lines.len().min(at + 4)])
+                    && (above || address(&self.lines[..at]))
             })
     }
 
     pub(super) fn locate(&self, field: Field, value: &str) -> Option<Place> {
         match field {
-            Field::Date | Field::Due | Field::Ends => dates::locate(self, value.parse().ok()?),
+            Field::Date => dates::locate_written(self, value.parse().ok()?),
+            Field::Due => dates::locate_due(self, value.parse().ok()?),
+            Field::Ends => dates::locate(self, value.parse().ok()?),
             Field::Amount => {
                 let (code, minor) = crate::wire::parse_money(value)?;
                 self.amount_on(None, code, minor)
             }
             _ => {
-                let letters = |s: &str| {
-                    s.chars()
-                        .filter(|c| c.is_alphanumeric())
-                        .flat_map(char::to_lowercase)
-                        .collect::<String>()
-                };
                 let wanted = letters(value);
                 let lower = value.to_ascii_lowercase();
                 if wanted.is_empty() {
                     return None;
                 }
-                self.lines.iter().find_map(|line| {
-                    if let Some(at) = line.low.find(&lower) {
-                        return Some(line.place(at..at + value.len()));
+                // "IRS" does not stand in "first". Longer names may, because the reader loses spaces.
+                let short = wanted.is_ascii() && wanted.len() < 6;
+                let has = |text: &str| {
+                    if !short {
+                        return letters(text).contains(&wanted);
                     }
-                    letters(&line.text).contains(&wanted).then(|| line.whole())
+                    let words = text.split(|c: char| !c.is_alphanumeric()).map(letters);
+                    let words: Vec<String> = words.filter(|w| !w.is_empty()).collect();
+                    (1..=wanted.len()).any(|n| words.windows(n).any(|some| some.concat() == wanted))
+                };
+                let in_a_line = self.lines.iter().find(|line| has(&line.text)).map(|line| {
+                    let at = line.low.find(&lower);
+                    at.map_or_else(|| line.whole(), |at| line.place(at..at + value.len()))
+                });
+                in_a_line.or_else(|| {
+                    // A name can go on in the next cell or line.
+                    let mut two = self.lines.windows(2);
+                    two.find(|l| l[0].page == l[1].page && has(&format!("{} {}", l[0].text, l[1].text)))
+                        .map(|l| l[0].whole())
                 })
             }
         }
     }
+}
+
+/// Whether one name is the other one or a part of it, whatever stands between the letters.
+pub(super) fn is_part_of(name: &str, other: &str) -> bool {
+    letters(other).contains(&letters(name))
+}
+
+fn letters(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 fn height(quad: Quad, ratio: f32) -> f32 {
