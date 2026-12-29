@@ -4,6 +4,7 @@ import { asin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.
 import { SCANNED, type AttributeValue } from '../shared/attributes.js';
 import { codeOf, isNamedBy, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
 import { compartmentAt, DEFAULT_GRID, type Grid, type Toolbox } from '../shared/cases.js';
+import { countQueue } from '../shared/count.js';
 import { CASE_SIZE, fitsFrame, isFrame, looseIn, sizeAt, type DrawerRow } from '../shared/drawers.js';
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { lotStatus, today } from '../shared/lots.js';
@@ -12,7 +13,6 @@ import { canMoveTogether, destinationProblem, holderProblem, movedSince, nestedS
 import { defaultName, isDefaultName, numberedNames, tagged } from '../shared/names.js';
 import { PAGE_SIZE, type Page } from '../shared/pages.js';
 import { splitPlan, type Split } from '../shared/slots.js';
-import { countQueue } from '../shared/count.js';
 import { compareThings, pathTo } from '../shared/tree.js';
 import type {
   liquidateInput,
