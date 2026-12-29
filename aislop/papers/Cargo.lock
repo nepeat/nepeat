@@ -2733,6 +2733,7 @@ dependencies = [
  "oar-ocr",
  "ort",
  "pdfium-render",
+ "rayon",
  "rxing",
  "serde",
  "serde_json",

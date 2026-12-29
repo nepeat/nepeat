@@ -69,18 +69,15 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
             layout,
         }) => {
             ensure!((1..=i32::MAX as u32).contains(&page), "Invalid page");
-            let width = if thumb { 500 } else { 1800 };
+            let is_photo = page_reader::media_type(file) != Some("application/pdf") || page_reader::photo_group(file);
+            let widths = if thumb { [500, 1800] } else { [1800, 500] };
+            let widths = &widths[..if is_photo && layout.is_some() { 2 } else { 1 }];
             // Before there were scans, places were kept on the photo.
             let legacy = matches!(layout.as_deref(), Some("1" | "2"));
-            let jpeg = if original || legacy {
-                reader.original_picture(file, page, width)?
-            } else {
-                reader.picture(file, page, width)?
-            };
+            let mut drawn = reader.pictures(file, page, widths, !(original || legacy))?.into_iter();
+            let jpeg = drawn.next().context("a picture")?;
             if layout.is_some() {
-                let geometry = if original
-                    && (page_reader::media_type(file) != Some("application/pdf") || page_reader::photo_group(file))
-                {
+                let geometry = if original && is_photo {
                     let read = reader.read(file, page..=page)?.pop().context("Missing page")?;
                     ensure!(read.number == page, "Wrong page");
                     Geometry::Original(read.lines)
@@ -89,6 +86,7 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
                 };
                 serde_json::to_vec(&Rendered {
                     image: STANDARD.encode(jpeg),
+                    other: drawn.next().map(|jpeg| STANDARD.encode(jpeg)),
                     geometry,
                 })?
             } else {
@@ -256,13 +254,15 @@ struct Picture {
     layout: Option<String>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Rendered {
     pub image: String,
+    /// A photo in the size that was not asked for, which will be next.
+    pub other: Option<String>,
     pub geometry: Geometry,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) enum Geometry {
     Stored,
     Original(Vec<Line>),

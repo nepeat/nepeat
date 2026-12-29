@@ -94,6 +94,9 @@ fn original_layout_is_read_in_the_coordinates_of_the_uncropped_picture() {
     let original = layout(true);
     let image = STANDARD.decode(original["image"].as_str().unwrap()).unwrap();
     assert_eq!(image, picture("original=true").bytes().unwrap());
+    let other = STANDARD.decode(original["other"].as_str().unwrap()).unwrap();
+    let size = |jpeg: &[u8]| image::load_from_memory(jpeg).unwrap().width();
+    assert_eq!((size(&image), size(&other)), (500, 1800));
     let legacy = picture("layout=1").json::<Value>().unwrap();
     assert_eq!(legacy["geometry"], "Stored");
     assert_eq!(legacy["image"], original["image"]);

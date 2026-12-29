@@ -4,6 +4,7 @@
 
 use crate::{Page, picture};
 use image::{GrayImage, Rgb, RgbImage, imageops};
+use rayon::iter::ParallelIterator;
 use std::ops::{Add, Mul, Sub};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -594,7 +595,7 @@ impl Projection {
     }
 
     fn flatten(&self, photo: &RgbImage) -> RgbImage {
-        RgbImage::from_fn(self.width, self.height, |x, y| {
+        RgbImage::from_par_fn(self.width, self.height, |x, y| {
             let p = self.source(Point(x as f32, y as f32));
             imageops::interpolate_bilinear(photo, p.0, p.1).unwrap_or(Rgb([255; 3]))
         })
@@ -682,7 +683,7 @@ fn light(page: &mut RgbImage) {
             .unwrap_or(255);
         image::Luma([p.max(100) as u8])
     });
-    for (x, y, pixel) in page.enumerate_pixels_mut() {
+    page.par_enumerate_pixels_mut().for_each(|(x, y, pixel)| {
         let point = Point(x as f32 / side as f32 - 0.5, y as f32 / side as f32 - 0.5);
         let white = imageops::interpolate_bilinear(
             &paper,
@@ -692,7 +693,7 @@ fn light(page: &mut RgbImage) {
         .unwrap()[0];
         let gain = 300. / white as f32;
         *pixel = Rgb(pixel.0.map(|c| (258. - (white as f32 - c as f32) * gain) as u8));
-    }
+    });
 }
 
 /// `see` gives for a photo of any size how much each point belongs to what is in front, in any size.

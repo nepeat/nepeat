@@ -153,6 +153,7 @@ impl Files for Local {
             } else {
                 format!("{hash}:{number}:{thumb}:{original}:{version}")
             },
+            other: None,
             geometry: if original && hash == "camera" {
                 Geometry::Original(page(1, "      Uncropped").lines)
             } else {

@@ -3,9 +3,11 @@
 use crate::{reader::Rendered, setting};
 use anyhow::{Context, Result, ensure};
 use axum::body::Bytes;
+use base64::{Engine, engine::general_purpose::STANDARD};
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, aws::AmazonS3Builder};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     env,
     fs::File,
     io::Write,
@@ -13,10 +15,7 @@ use std::{
     sync::{Arc, LazyLock},
     time::Duration,
 };
-use tokio::{
-    fs,
-    sync::{Mutex, Semaphore},
-};
+use tokio::{fs, sync::Mutex};
 
 #[async_trait::async_trait]
 pub trait Files: Send + Sync {
@@ -25,47 +24,128 @@ pub trait Files: Send + Sync {
     /// Keeps a file and returns its SHA-256. The same file again changes nothing, unless the one that is there is damaged.
     async fn put(&self, file: Bytes) -> Result<String>;
     async fn picture(&self, hash: &str, number: u32, thumb: bool, original: bool) -> Result<Bytes> {
-        self.render(hash, number, thumb, original, None).await
+        // The first readings have their places on the photo, so that is how to ask for it without having it read.
+        let version = if original { "1" } else { "" };
+        let drawn = self.layout(hash, number, thumb, false, version).await?;
+        Ok(STANDARD.decode(drawn.image)?.into())
     }
     async fn layout(&self, hash: &str, number: u32, thumb: bool, original: bool, version: &str) -> Result<Rendered> {
-        let answer = self.render(hash, number, thumb, original, Some(version)).await?;
-        Ok(serde_json::from_slice(&answer)?)
-    }
-    async fn render(
-        &self,
-        hash: &str,
-        number: u32,
-        thumb: bool,
-        original: bool,
-        layout: Option<&str>,
-    ) -> Result<Bytes> {
-        static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
+        static KEPT: LazyLock<std::sync::Mutex<Kept>> = LazyLock::new(|| {
+            std::sync::Mutex::new(Kept {
+                most: [160_000_000, 96_000_000],
+                ..Default::default()
+            })
+        });
         // An open paper asks for ten pages at once. The reader draws one after the other, so the others wait here with
         // nothing in memory, and the file is fetched once for all of them.
-        static TURNS: Semaphore = Semaphore::const_new(2);
         static LAST: Mutex<Option<(String, Bytes)>> = Mutex::const_new(None);
-        let _turn = TURNS.acquire().await?;
+        let kept = || KEPT.lock().unwrap_or_else(|error| error.into_inner());
+        let mut asked = Asked {
+            hash: hash.to_owned(),
+            number,
+            thumb,
+            original,
+            legacy: !original && matches!(version, "1" | "2"),
+        };
+        if let Some(drawn) = kept().get(&asked) {
+            return Ok(drawn);
+        }
         let mut last = LAST.lock().await;
-        let bytes = match last.take() {
-            Some((of, bytes)) if of == hash => bytes,
+        // Whoever was before may have asked for the same page.
+        if let Some(drawn) = kept().get(&asked) {
+            return Ok(drawn);
+        }
+        let file = match last.take() {
+            Some((of, file)) if of == hash => file,
             _ => self.original(hash).await?.context("Missing original")?,
         };
-        *last = Some((hash.to_owned(), bytes.clone()));
-        drop(last);
+        *last = Some((hash.to_owned(), file.clone()));
+        let mut drawn = self.draw(&asked, file).await?;
+        let other = drawn.other.take();
+        let mut kept = kept();
+        kept.put(asked.clone(), drawn.clone());
+        if let Some(image) = other {
+            asked.thumb = !thumb;
+            let geometry = drawn.geometry.clone();
+            kept.put(
+                asked,
+                Rendered {
+                    image,
+                    other: None,
+                    geometry,
+                },
+            );
+        }
+        Ok(drawn)
+    }
+    async fn draw(&self, asked: &Asked, file: Bytes) -> Result<Rendered> {
+        static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
+        let Asked {
+            number,
+            thumb,
+            original,
+            legacy,
+            ..
+        } = asked;
+        let layout = if *legacy { "1" } else { "" };
         let url = format!(
-            "{}/picture?page={number}&thumb={thumb}&original={original}",
+            "{}/picture?page={number}&thumb={thumb}&original={original}&layout={layout}",
             setting("READER_URL")?
         );
-        Ok(HTTP
+        let answer = HTTP
             .post(url)
-            .query(&[("layout", layout)])
             .timeout(Duration::from_secs(120))
-            .body(bytes)
+            .body(file)
             .send()
-            .await?
-            .error_for_status()?
-            .bytes()
-            .await?)
+            .await?;
+        Ok(serde_json::from_slice(&answer.error_for_status()?.bytes().await?)?)
+    }
+}
+
+/// One drawing of a page. Files never change, so it is always the same.
+#[derive(Clone, Eq, Hash, PartialEq)]
+pub struct Asked {
+    hash: String,
+    number: u32,
+    thumb: bool,
+    original: bool,
+    /// The photo, with the places from when there were no scans.
+    legacy: bool,
+}
+
+/// What was drawn last, because a photo takes seconds. Large pictures do not push out the small ones of the timeline.
+#[derive(Default)]
+struct Kept {
+    drawn: HashMap<Asked, (u64, Rendered)>,
+    clock: u64,
+    bytes: [usize; 2],
+    /// For the large and for the small.
+    most: [usize; 2],
+}
+
+impl Kept {
+    fn get(&mut self, asked: &Asked) -> Option<Rendered> {
+        self.clock += 1;
+        let (used, drawn) = self.drawn.get_mut(asked)?;
+        *used = self.clock;
+        Some(drawn.clone())
+    }
+
+    fn put(&mut self, asked: Asked, drawn: Rendered) {
+        let size = usize::from(asked.thumb);
+        self.clock += 1;
+        self.bytes[size] += drawn.image.len();
+        if let Some((_, before)) = self.drawn.insert(asked, (self.clock, drawn)) {
+            self.bytes[size] -= before.image.len();
+        }
+        while self.bytes[size] > self.most[size] {
+            let same = self.drawn.iter().filter(|(asked, _)| usize::from(asked.thumb) == size);
+            let Some(oldest) = same.min_by_key(|(_, (used, _))| used).map(|(asked, _)| asked.clone()) else {
+                break;
+            };
+            let (_, drawn) = self.drawn.remove(&oldest).expect("it was just found");
+            self.bytes[size] -= drawn.image.len();
+        }
     }
 }
 
@@ -295,6 +375,84 @@ mod tests {
             asked.await.unwrap();
         }
         assert_eq!(files.0.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+
+    #[tokio::test]
+    async fn a_photo_is_drawn_once_for_both_sizes_and_what_was_used_last_stays() {
+        #[derive(Default)]
+        struct Camera(std::sync::Mutex<Vec<(bool, bool, bool)>>);
+        #[async_trait::async_trait]
+        impl Files for Camera {
+            async fn original(&self, _: &str) -> Result<Option<Bytes>> {
+                Ok(Some(Bytes::from_static(b"photo")))
+            }
+            async fn put(&self, _: Bytes) -> Result<String> {
+                unreachable!()
+            }
+            async fn draw(&self, asked: &Asked, _: Bytes) -> Result<Rendered> {
+                let Asked {
+                    thumb,
+                    original,
+                    legacy,
+                    ..
+                } = *asked;
+                self.0.lock().unwrap().push((thumb, original, legacy));
+                let image = |thumb: bool| STANDARD.encode(if thumb { "small" } else { "large" });
+                Ok(Rendered {
+                    image: image(thumb),
+                    other: Some(image(!thumb)),
+                    geometry: crate::reader::Geometry::Stored,
+                })
+            }
+        }
+        let camera = Camera::default();
+        let hash = "a photo that is drawn once";
+        let (first, second) = tokio::join!(
+            camera.layout(hash, 1, true, false, "3"),
+            camera.layout(hash, 1, true, false, "3")
+        );
+        assert_eq!(first.unwrap().image, second.unwrap().image);
+        assert_eq!(camera.picture(hash, 1, true, false).await.unwrap(), "small");
+        assert_eq!(camera.picture(hash, 1, false, false).await.unwrap(), "large");
+        assert_eq!(camera.0.lock().unwrap().as_slice(), [(true, false, false)]);
+        camera.layout(hash, 1, false, true, "1").await.unwrap();
+        camera.picture(hash, 1, false, true).await.unwrap();
+        camera.layout(hash, 1, true, false, "2").await.unwrap();
+        assert_eq!(
+            camera.0.lock().unwrap()[1..],
+            [(false, true, false), (false, false, true)]
+        );
+
+        let mut kept = Kept {
+            most: [10, 10],
+            ..Default::default()
+        };
+        let page = |number, thumb| Asked {
+            hash: String::new(),
+            number,
+            thumb,
+            original: false,
+            legacy: false,
+        };
+        let drawn = || Rendered {
+            image: "12345".into(),
+            other: None,
+            geometry: crate::reader::Geometry::Stored,
+        };
+        for number in [1, 2] {
+            kept.put(page(number, true), drawn());
+        }
+        kept.get(&page(1, true)).unwrap();
+        for number in 3..9 {
+            kept.put(page(number, false), drawn());
+        }
+        kept.put(page(3, true), drawn());
+        let there = |kept: &mut Kept, thumb| {
+            let there = (1..9).filter(|&number| kept.get(&page(number, thumb)).is_some());
+            there.collect::<Vec<_>>()
+        };
+        assert_eq!(there(&mut kept, true), [1, 3]);
+        assert_eq!(there(&mut kept, false), [7, 8]);
     }
 
     #[tokio::test]
