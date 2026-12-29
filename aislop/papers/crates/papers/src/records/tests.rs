@@ -665,7 +665,7 @@ async fn printed_dates_can_be_previewed_saved_and_previewed_again() {
 async fn pay_slips_can_be_checked_once_without_a_model_or_changing_corrections() {
     let store = Store::open(&database().await).await.unwrap();
     Queue::open(store.pool()).await.unwrap();
-    for name in ["slip", "corrected", "bank"] {
+    for name in ["slip", "cleared", "bank", "confirmed", "kind"] {
         let id = store.take_in(name).await.unwrap();
         sqlx::query(
             "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('test',$1,'example.pdf','application/pdf')",
@@ -706,29 +706,41 @@ async fn pay_slips_can_be_checked_once_without_a_model_or_changing_corrections()
             .correct(id, "test", "date", Some("2026-03-01"), None)
             .await
             .unwrap();
-        if name == "corrected" {
-            store.correct(id, "test", "amount", None, None).await.unwrap();
+        for (field, value) in match name {
+            "cleared" => vec![("amount", None)],
+            "confirmed" => vec![("amount", Some("USD10.00")), ("summary", Some("The first pay"))],
+            "kind" => vec![("kind", Some("Statement"))],
+            _ => vec![],
+        } {
+            store.correct(id, "test", field, value, None).await.unwrap();
         }
     }
     for apply in [false, true] {
         let report = store.check_pay_slips("USD", apply).await.unwrap();
-        assert_eq!((report.recognized, report.proved), (1, 0));
-        assert_eq!(report.failed, BTreeMap::from([("gross".into(), 1)]));
+        assert_eq!((report.recognized, report.proved), (3, 0));
+        assert_eq!(report.failed, BTreeMap::from([("gross".into(), 3)]));
+        assert_eq!(report.differs, [2]);
     }
     let again = store.check_pay_slips("USD", true).await.unwrap();
     assert_eq!((again.recognized, again.proved), (0, 0));
-    for id in 1..=3 {
+    for id in 1..=5 {
+        let slip = matches!(id, 1 | 2 | 4);
         let (_, guesses, _) = store.guesses(id).await.unwrap().unwrap();
-        let amount = guesses.iter().find(|g| g.field == Field::Amount).unwrap();
+        let guess = |field| guesses.iter().find(|g| g.field == field).unwrap();
+        let amount = guess(Field::Amount);
         assert_eq!(
             amount.value.as_deref(),
-            Some(if id == 1 { "USD10.00" } else { "USD13.00" })
+            Some(if slip { "USD10.00" } else { "USD13.00" })
         );
-        assert_eq!(amount.unsure(), id != 1);
+        assert_eq!(amount.unsure(), !slip);
+        assert_eq!(
+            guess(Field::Kind).value.as_deref(),
+            Some(if slip { "Paystub" } else { "Statement" })
+        );
         assert!(guesses.contains(&title("Saved title")));
         let said = store.corrections(id, "test").await.unwrap();
         assert_eq!(said[&Field::Date].value.as_deref(), Some("2026-03-01"));
-        assert_eq!(said.contains_key(&Field::Amount), id == 2);
+        assert_eq!(said.contains_key(&Field::Amount), matches!(id, 2 | 4));
     }
 }
 
@@ -749,7 +761,7 @@ async fn a_second_pay_slip_check_reaches_skipped_and_reread_papers() {
     let mut read = made_up(&World::default(), "file:1", 1..=1);
     read.pages[0] = crate::api::tests::page(
         1,
-        "Pay Stub\nThis Period Year to Date\nGross Pay $125 00\nNet Pay $100 00\nNet Check $100 00\n$100.00",
+        "Pay Stub\nThis Period Year to Date\nGross Pay $125 00 $250 00\nNet Pay $100 00\nNet Check $100 00\n$100.00",
     );
     let now = store.now().await.unwrap();
     let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
@@ -917,6 +929,7 @@ async fn what_stands_on_a_photo_moves_along_to_its_scan() {
         place,
     };
     let tagged = |place: Place| Tagged {
+        paystub: None,
         by: about("tagger", 1),
         guesses: vec![title("Tea")],
         retry: false,

@@ -89,12 +89,6 @@ impl Row {
             }
             let priority = ["amount", "gross", "date", "sender"];
             unsure.sort_by_key(|key| priority.iter().position(|k| k == key).unwrap_or(priority.len()));
-            if detail {
-                for key in unsure.iter().skip(1) {
-                    fields[key]["unsure"] = json!(false);
-                }
-            }
-            unsure.truncate(1);
         } else {
             let said = |f: &Reading| f.field == Field::Amount && f.corrected;
             bills::add(
@@ -255,7 +249,9 @@ pub(super) async fn catalog(
     for row in rows(&mut tx, &home.name, None).await? {
         let card = row.card(false);
         if !row.skipped {
-            for key in card["unsure"].as_array().unwrap() {
+            // The queue asks about one thing on a paystub at a time.
+            let most = if card["kind"] == "Paystub" { 1 } else { usize::MAX };
+            for key in card["unsure"].as_array().unwrap().iter().take(most) {
                 queue.push(json!({"id":card["id"], "key":key}));
                 ids.push(row.id);
                 keys.push(key.as_str().unwrap().to_owned());

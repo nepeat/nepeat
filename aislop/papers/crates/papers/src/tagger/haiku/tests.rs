@@ -508,6 +508,48 @@ async fn even_an_incomplete_adp_paystub_never_buys_a_title() {
     assert!(guess(Field::Amount).unsure());
 }
 
+#[tokio::test]
+async fn an_adp_paystub_behind_another_page_does_not_go_to_claude_either() {
+    let (mut paper, _) = with(&["Dear Robin,", "Here is the stub that you asked for."]);
+    let (mut stub, _) = with(&["Earnings Statement", "ADP", "Gross Pay $100 00", "Net Pay $80 00"]);
+    stub.pages[0].number = 2;
+    paper.pages.append(&mut stub.pages);
+    paper.total = 2;
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let db = PgPool::connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let url = format!("http://{}", socket.local_addr().unwrap());
+    for again in [false, true] {
+        paper.again = again;
+        let client = Client::for_test(db.clone(), &url).await.unwrap();
+        let input = serde_json::from_value(serde_json::to_value(&paper).unwrap()).unwrap();
+        let Json(answer) = tokio::select! {
+            _ = socket.accept() => panic!("a paystub must not go to Claude"),
+            result = tagger::classify(AppState(Some(client)), Json(input)) => result,
+        };
+        assert_eq!(answer.by, tagger::about());
+        assert!(!answer.retry);
+    }
+}
+
+#[test]
+fn a_letter_about_adp_and_a_lone_figure_in_two_columns_are_not_taken_for_pay() {
+    let (letter, _) = with(&[
+        "Dear Robin,",
+        "To see your next earnings statement, sign in to ADP.",
+        "Yours, Juniper Toy Works LLC",
+    ]);
+    let answer = tagger::answer(&letter);
+    assert!(answer.paystub.is_none() && !answer.is_kind("Paystub"));
+    for (row, unsure) in [("Gross Pay $1200.00 $9600.00", false), ("Gross Pay $9600.00", true)] {
+        let (stub, _) = with(&["Pay Stub", "Current YTD", row, "Net Pay $900.00 $7200.00"]);
+        let answer = tagger::answer(&stub);
+        let gross = answer.guesses.iter().find(|g| g.field == Field::Gross).unwrap();
+        assert_eq!(gross.unsure(), unsure, "{row}");
+    }
+}
+
 #[test]
 fn a_signed_table_subtracts_only_this_period_and_never_skips_a_row() {
     let (mut paper, _) = with(&[

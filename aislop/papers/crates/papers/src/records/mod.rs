@@ -414,6 +414,9 @@ pub async fn pay_slips(apply: bool) -> Result<()> {
     for (check, count) in report.failed {
         println!("{check}: {count}");
     }
+    for id in report.differs {
+        println!("paper {id}: the corrected net pay differs");
+    }
     Ok(())
 }
 

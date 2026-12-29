@@ -41,6 +41,19 @@ pub(in crate::tagger) fn matches(paper: &Paper) -> bool {
     recognized(&rows(paper))
 }
 
+/// Whether one of these pages is an ADP stub, which is read here only.
+pub(in crate::tagger) fn has_adp(paper: &crate::wire::ToTag) -> bool {
+    paper.pages.iter().any(|page| {
+        adp::matches(&Paper::new(&crate::wire::ToTag {
+            pages: vec![page.clone()],
+            total: 1,
+            arrived: paper.arrived,
+            home_currency: paper.home_currency.clone(),
+            again: false,
+        }))
+    })
+}
+
 pub(crate) fn merge(guesses: &mut Vec<Guess>, slip: impl Iterator<Item = Guess>, adp: bool) {
     for local in slip {
         if local.field == Field::Title && !adp || local.field == Field::Sender && local.unsure() {
@@ -260,22 +273,24 @@ fn gross(paper: &Paper, rows: &[Row<'_>]) -> Option<Guess> {
     let table = rows
         .iter()
         .any(|r| columns(r) || r.text.contains("this period year to date"));
-    let minor = if let Some(printed) = PRINTED.captures(value) {
-        (table || &printed[1] == value).then(|| cents(&printed[1]))??
+    let (minor, both) = if let Some(printed) = PRINTED.captures(value) {
+        let both = &printed[1] != value;
+        ((table || !both).then(|| cents(&printed[1]))??, both)
     } else if let Some((first, annual)) = value.split_once(' ') {
         if !table {
             return None;
         }
         dollars(annual)?;
-        dollars(first)?
+        (dollars(first)?, true)
     } else {
-        dollars(value)?
+        (dollars(value)?, false)
     };
     let code = currency::of(paper, &["$".to_owned()])?;
     let clear = paper.total == 1
         && row.cells.iter().all(|c| c.sure >= SURE)
         && currency::of(paper, &[]).as_ref() == Some(&code)
-        && (table
+        // One figure in a table of two can be the year to date.
+        && (both
             || !rows
                 .iter()
                 .any(|r| r.text.contains("ytd") || r.text.contains("year to date")));

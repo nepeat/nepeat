@@ -1,7 +1,7 @@
 //! The tables. Readings, guesses and corrections are only ever added.
 
 use super::marks::Mark;
-use crate::wire::{About, Bill, BillLine, Field, Guess, LineKind, Place, Printed, Read, State, Tagged, ToTag};
+use crate::wire::{About, Bill, BillLine, Field, Guess, LineKind, Place, Printed, Read, State, Tagged};
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use job_queue::Queue;
@@ -40,6 +40,8 @@ pub(super) struct PaySlips {
     pub recognized: usize,
     pub proved: usize,
     pub failed: BTreeMap<String, usize>,
+    /// Papers whose corrected net pay is another than the proved one. The correction stays.
+    pub differs: Vec<i64>,
 }
 
 #[derive(Clone, Debug, FromRow)]
@@ -530,76 +532,92 @@ impl Store {
     pub(super) async fn check_pay_slips(&self, currency: &str, apply: bool) -> sqlx::Result<PaySlips> {
         #[derive(FromRow)]
         struct Candidate {
+            id: i64,
+            revision: String,
             reading: i64,
-            tagging: i64,
-            arrived: chrono::NaiveDate,
-            made_at: DateTime<Utc>,
-            filing_id: Option<i64>,
+            tagging: Option<i64>,
+            made_at: Option<DateTime<Utc>>,
+            corrected: bool,
+            net: Option<String>,
         }
         let candidates: Vec<Candidate> = sqlx::query_as(
-            "SELECT DISTINCT r.id AS reading, t.id AS tagging, p.arrived_at::date AS arrived, t.made_at, a.filing_id
-             FROM papers p JOIN source_readings r ON r.paper_id=p.id
-             JOIN latest_taggings l ON l.reading_id=r.id JOIN taggings t ON t.id=l.id
-             JOIN home_papers h ON h.paper_id=p.id AND h.state='active'
-             LEFT JOIN arranged_tagging a ON a.filing_id=h.id
-             JOIN effective_fields g ON g.filing_id=h.id AND g.field='kind' AND g.value='Statement'
-             WHERE r.total=1 AND NOT t.retry
-               AND (a.filing_id IS NULL OR a.tagger=$1)
-               AND NOT EXISTS (SELECT FROM current_corrections c WHERE c.paper_id=p.id AND c.field IN ('kind','amount','gross','summary'))
-               AND NOT EXISTS (SELECT FROM lines b JOIN current_line_corrections c ON c.line_id=b.id WHERE b.paper_id=p.id)"
-        ).bind(crate::wire::SONNET).fetch_all(&self.pool).await?;
+            "SELECT v.id,v.revision,v.reading,t.id AS tagging,t.made_at,coalesce(n.corrected,false) AS corrected,n.value AS net
+             FROM visible_papers v JOIN home_papers h ON h.id=v.id
+             LEFT JOIN arranged_tagging a ON a.filing_id=v.id
+             LEFT JOIN taggings t ON a.filing_id IS NULL AND t.id=v.tagging
+             JOIN effective_fields k ON k.filing_id=v.id AND k.field='kind' AND k.value='Statement'
+             LEFT JOIN effective_fields n ON n.filing_id=v.id AND n.field='amount'
+             WHERE v.total=1 AND v.ready=1 AND (a.finished_at IS NOT NULL OR NOT t.retry)
+               AND NOT EXISTS (SELECT FROM current_corrections c WHERE (c.filing_id=v.id OR c.paper_id=h.paper_id) AND c.field='kind')
+             -- New guesses for a file change the revision of all its papers, so those with their own come first.
+             ORDER BY t.id IS NOT NULL,v.id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
         let mut report = PaySlips::default();
+        // The homes that have the same file share its guesses.
+        let mut saved = std::collections::HashSet::new();
         for candidate in candidates {
-            let paper = ToTag {
-                pages: self.pages(candidate.reading, 1).await?,
-                total: 1,
-                arrived: candidate.arrived,
-                home_currency: currency.to_owned(),
-                again: false,
-            };
+            let id = candidate.id;
+            let paper = super::arranged::input(&mut *self.pool.acquire().await?, id, currency.to_owned()).await?;
             let Some((slip, stub)) = crate::tagger::pay_slip(&paper) else {
                 continue;
             };
-            report.recognized += 1;
-            report.proved += usize::from(stub.failed.is_empty());
-            for check in &stub.failed {
-                *report.failed.entry(check.clone()).or_default() += 1;
-            }
-            if !apply {
-                continue;
-            }
-            let adp = stub.adp;
-            let mut tagged = Tagged {
-                by: About {
-                    name: "pay-slip".into(),
-                    version: "3".into(),
-                },
-                guesses: Vec::new(),
-                retry: false,
-                bill: None,
-                paystub: Some(stub),
-            };
-            if let Some(id) = candidate.filing_id {
-                let mut tx = self.pool.begin().await?;
-                sqlx::query("UPDATE home_papers SET revision=gen_random_uuid()::text WHERE id=$1")
+            let failed = stub.failed.clone();
+            let net = slip.iter().find(|g| g.field == Field::Amount && !g.unsure());
+            let differs = candidate.corrected && net.is_some_and(|g| g.value != candidate.net);
+            if apply {
+                let adp = stub.adp;
+                let mut tagged = Tagged {
+                    by: About {
+                        name: "pay-slip".into(),
+                        version: "3".into(),
+                    },
+                    guesses: Vec::new(),
+                    retry: false,
+                    bill: None,
+                    paystub: Some(stub),
+                };
+                if let Some((tagging, made_at)) = candidate.tagging.zip(candidate.made_at) {
+                    if saved.insert(tagging) {
+                        tagged.guesses = self.guesses_for(tagging).await?;
+                        crate::tagger::merge_pay_slip(&mut tagged.guesses, slip.into_iter(), adp);
+                        self.add_guesses(candidate.reading, &tagged, made_at).await?;
+                    }
+                } else {
+                    let mut tx = self.pool.begin().await?;
+                    let changed = sqlx::query(
+                        "UPDATE home_papers SET revision=gen_random_uuid()::text
+                         WHERE id=$1 AND revision=$2 AND state='active'",
+                    )
                     .bind(id)
+                    .bind(candidate.revision)
                     .execute(&mut *tx)
                     .await?;
-                let fields: Vec<Json<Guess>> =
-                    sqlx::query_scalar("SELECT to_jsonb(g) FROM arranged_guesses g WHERE filing_id=$1")
-                        .bind(id)
-                        .fetch_all(&mut *tx)
-                        .await?;
-                tagged.guesses = fields.into_iter().map(|g| g.0).collect();
-                crate::tagger::merge_pay_slip(&mut tagged.guesses, slip.into_iter(), adp);
-                super::arranged::save_fields(&mut tx, id, tagged).await?;
-                tx.commit().await?;
-            } else {
-                tagged.guesses = self.guesses_for(candidate.tagging).await?;
-                crate::tagger::merge_pay_slip(&mut tagged.guesses, slip.into_iter(), adp);
-                self.add_guesses(candidate.reading, &tagged, candidate.made_at).await?;
+                    if changed.rows_affected() == 0 {
+                        continue;
+                    }
+                    let fields: Vec<Json<Guess>> =
+                        sqlx::query_scalar("SELECT to_jsonb(g) FROM arranged_guesses g WHERE filing_id=$1")
+                            .bind(id)
+                            .fetch_all(&mut *tx)
+                            .await?;
+                    tagged.guesses = fields.into_iter().map(|g| g.0).collect();
+                    crate::tagger::merge_pay_slip(&mut tagged.guesses, slip.into_iter(), adp);
+                    super::arranged::save_fields(&mut tx, id, tagged).await?;
+                    tx.commit().await?;
+                }
+            }
+            report.recognized += 1;
+            report.proved += usize::from(failed.is_empty());
+            for check in failed {
+                *report.failed.entry(check).or_default() += 1;
+            }
+            if differs {
+                report.differs.push(id);
             }
         }
+        report.differs.sort_unstable();
         Ok(report)
     }
 

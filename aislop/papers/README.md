@@ -204,7 +204,8 @@ paystubs can use Haiku. A model's amount alone stays a question. Sonnet is avail
 `papers again pay-slips` previews the conversion of single-page statements, including skipped papers and Sonnet
 rereads, using stored text only. It reports how many pass every check and counts failures by check (a stub may
 fail more than one). Use `--apply` to save the paystubs and their rows, then preview again to check for zero.
-It skips corrected kinds, amounts, gross pay, summaries and purchase lines. Other corrections still take precedence.
+It skips papers with a corrected kind. Every other correction stays on top. Papers whose corrected net pay is not
+the one that was proved are listed by number.
 
 Rate sheets, price lists, standards, public guides, blank forms and worked examples belong in Library as
 `Reference`, even with an effective date. A worked total is not a purchase. To recheck active papers using
