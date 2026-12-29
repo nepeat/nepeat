@@ -1063,6 +1063,25 @@ mod tests {
     }
 
     #[test]
+    fn amounts_that_lost_their_thousands_do_not_vouch_for_each_other() {
+        let rows = |thousand: &str| {
+            let of = |label: &str, rest: &str| format!("{label}{thousand}{rest}");
+            [
+                of("Oak table|$", "100.00"),
+                of("Oak bench|$", "100.00"),
+                of("Total $", "200.00"),
+            ]
+        };
+        for thousand in ["", "1 "] {
+            let rows = rows(thousand);
+            let (_, amount) = table(&["INVOICE", &rows[0], &rows[1], &rows[2]]);
+            assert_eq!(amount.unwrap().1, thousand.is_empty(), "{rows:?}");
+        }
+        let bare = ["INVOICE", "Oak table|1 100.00", "Oak bench|1 100.00", "Total|1 200.00"];
+        assert!(!table(&bare).1.unwrap().1);
+    }
+
+    #[test]
     fn signs_of_two_currencies_leave_the_total_unsure() {
         for goods in ["Goods ¥32,800", "Goods €32.80", "Goods CHF 32.80"] {
             assert!(

@@ -208,7 +208,8 @@ enum Entry {
     Unread(Place),
 }
 
-/// The second is whether later pages have amounts that no total speaks for.
+/// The second is whether the total may be another one: later pages have amounts that it does not speak for, or digits beside
+/// an amount may belong to it.
 pub(super) fn bill(paper: &Paper) -> Option<(Bill, bool)> {
     let mut rows = rows(paper);
     leave_out_balances(&mut rows);
@@ -226,6 +227,7 @@ pub(super) fn bill(paper: &Paper) -> Option<(Bill, bool)> {
             }
         }
     }
+    let cut = rows.iter().any(|r| r.amount.as_ref().is_some_and(|a| a.cut));
     let signs = rows.iter().filter_map(|r| r.amount.as_ref());
     let signs: Vec<String> = signs.flat_map(|a| a.signs.iter().cloned()).collect();
     let currency = currency::of(paper, &signs);
@@ -286,7 +288,7 @@ pub(super) fn bill(paper: &Paper) -> Option<(Bill, bool)> {
         // Wrong lines can come to the total too.
         sure: false,
     };
-    Some((bill, open))
+    Some((bill, open || cut))
 }
 
 /// Takes the balance out of the rows below a heading such as "Charge … Balance".
