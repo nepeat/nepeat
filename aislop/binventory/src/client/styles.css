@@ -1086,6 +1086,7 @@ ol.path {
 }
 
 .share-head {
+  position: relative;
   display: flex;
   flex: 1 1 100%;
   align-items: center;
@@ -1095,10 +1096,14 @@ ol.path {
 .share-head > :first-child {
   min-width: 0;
   flex: 1;
+  margin-block: 0;
+}
+
+.share-head + .title-line {
+  margin-top: 0.1rem;
 }
 
 .share {
-  position: relative;
   display: flex;
   flex: none;
 }
