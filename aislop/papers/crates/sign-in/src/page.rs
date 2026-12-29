@@ -20,7 +20,7 @@ pub(crate) struct Notice<'a> {
 }
 
 const POLICY: &str = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; \
-                      form-action 'self'; frame-ancestors 'none'";
+                      form-action 'none'; frame-ancestors 'none'";
 
 pub(crate) fn sign_in_link(to: &str) -> String {
     format!(
@@ -93,7 +93,12 @@ pub(crate) fn consent(look: &Look, grant: &Grant, name: &str, to: &Url, asked: &
         name = safe(name),
         to = safe(to.as_str()),
     );
-    write(look, StatusCode::OK, "", &content)
+    let mut page = write(look, StatusCode::OK, "", &content);
+    let policy = POLICY.replace("form-action 'none'", "form-action 'self'");
+    if let Ok(policy) = HeaderValue::from_str(&policy) {
+        page.headers_mut().insert(header::CONTENT_SECURITY_POLICY, policy);
+    }
+    page
 }
 
 /// Back to the program. As a page of its own, because browsers hold what a form leads to against `form-action`.

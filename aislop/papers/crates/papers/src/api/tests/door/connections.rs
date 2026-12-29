@@ -446,6 +446,7 @@ async fn only_a_person_who_says_yes_here_makes_a_connection() {
     assert_eq!(page.status(), StatusCode::OK);
     let policy = page.headers()["content-security-policy"].to_str().unwrap().to_owned();
     assert!(policy.contains("frame-ancestors 'none'") && !policy.contains("script-src"));
+    assert!(policy.contains("form-action 'self'"));
     let page = page.text().await.unwrap();
     for text in [
         "Can read and add papers",
