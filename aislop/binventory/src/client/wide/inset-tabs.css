@@ -1,18 +1,4 @@
-.rail-probe {
-  position: fixed;
-  inset: 0 auto auto 0;
-  visibility: hidden;
-  pointer-events: none;
-  width: 0;
-  height: 0;
-}
-
-@media screen and (width < 69rem) and (26rem <= height < 744px) {
-  .rail-probe {
-    width: env(safe-area-inset-left, 0px);
-    height: env(safe-area-inset-right, 0px);
-  }
-}
+@import '@aislop/frontend/installed.css';
 
 @media screen {
   .inner-scroll #app > div > main {
@@ -21,40 +7,7 @@
     overscroll-behavior: contain;
   }
 
-  :root[data-inset-tabs] {
-    --rail-left: 0px;
-    --rail-right: var(--rail);
-    --rail-top: 106px;
-    --rail-bottom: calc(8px + var(--device-bottom));
-    --pill-inset: 4px;
-  }
-
-  :root[data-inset-tabs=left] {
-    --rail-left: var(--rail);
-    --rail-right: 0px;
-  }
-
-  @media (width < 35rem) {
-    :root[data-inset-tabs] {
-      --rail-top: 170px;
-    }
-  }
-
-  @media (height <= 30rem) {
-    :root[data-inset-tabs] {
-      --pill-inset: 3px;
-    }
-
-    :root[data-inset-tabs=left] {
-      --rail-top: 72px;
-      --rail-bottom: max(8px, var(--device-bottom));
-    }
-
-    :root[data-inset-tabs=right] {
-      --rail-top: 8px;
-      --rail-bottom: 72px;
-    }
-  }
+  :root[data-inset-tabs] { --rail-inset-bottom: var(--device-bottom); }
 
   [data-inset-tabs] #app > div {
     width: var(--cover-width, auto);

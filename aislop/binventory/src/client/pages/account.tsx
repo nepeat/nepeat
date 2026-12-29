@@ -1,3 +1,4 @@
+import { Gamification } from '@aislop/frontend/controls';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import type { OwnAccount } from '../../shared/types.js';
 import { api, leaveAfter } from '../api.js';
@@ -49,12 +50,11 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
       {notice && <Notice tone="good">{notice}</Notice>}
       <Problem text={actionError} />
       <Problem text={catError} />
-      {cat !== undefined && <label class="cat-check"><input type="checkbox" checked={preference ?? !!cat} disabled={busy || preference !== undefined}
-        onChange={(e) => {
-          const gamification = e.currentTarget.checked;
+      {cat !== undefined && <Gamification class="cat-check" checked={preference ?? !!cat} disabled={busy || preference !== undefined}
+        onChange={(gamification) => {
           setPreference(gamification);
           void run(() => api.changeCat({ gamification }));
-        }} />Gamification</label>}
+        }} />}
       <HouseholdSection />
       <Section title="Logins">
         <ul class="logins">

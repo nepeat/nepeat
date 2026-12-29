@@ -1,3 +1,4 @@
+import { Glyph, paths } from '@aislop/frontend/icons';
 const PATHS = {
   menu: 'M3 5h18M3 12h18M3 19h18',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
@@ -8,25 +9,25 @@ const PATHS = {
   up: 'M12 20V4M5 11l7-7 7 7',
   down: 'M12 4v16M5 13l7 7 7-7',
   swap: 'M8 20V4M3 9l5-5 5 5M16 4v16m-5-5 5 5 5-5',
-  back: 'M20 12H4m7-7-7 7 7 7',
-  find: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5 21 21',
-  camera: 'M3 7h4l2-3h6l2 3h4v13H3zM8 13a4 4 0 1 0 8 0 4 4 0 0 0-8 0',
-  add: 'M12 5v14M5 12h14',
-  close: 'M6 6l12 12M18 6 6 18',
-  check: 'M5 12.500l4.500 4.500L19 7.500',
-  chevron: 'M9 5l7 7-7 7',
-  bin: 'M3 5h18v4H3zM4.500 9l1.200 11h12.600L19.500 9M9.500 13h5',
-  asset: 'M4 5h16v11H4zM9 20h6M12 16v4',
-  paper: 'M5 3h9l5 5v13H5zM14 3v5h5M8 12h8M8 16h5',
+  back: paths.back,
+  find: paths.find,
+  camera: paths.camera,
+  add: paths.add,
+  close: paths.close,
+  check: paths.check,
+  chevron: paths.chevron,
+  bin: paths.bin,
+  asset: paths.asset,
+  paper: paths.paper,
   edit: 'M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500',
-  drop: 'M12 3v11M7 9.500l5 5 5-5M4 15v5h16v-5',
+  drop: paths.drop,
   library: 'M4 4h4v16H4zM8 7h4v13H8zM13.500 7.200l3.800-1.100 3.700 13-3.800 1.100zM2 20h9',
   time: 'M6 2v4M6 10v4M6 18v4M6 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM6 14a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 8h9M12 16h9',
   unsure: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM9.400 9.500a2.600 2.600 0 1 1 3.700 2.400c-.800.400-1.100.900-1.100 1.700M12 16.800h.01',
 };
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {
-  return <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
+  return <Glyph path={PATHS[name]} />;
 }
 
 export const FIGURES = {

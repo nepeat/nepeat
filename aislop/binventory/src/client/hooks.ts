@@ -1,3 +1,4 @@
+import { messageOf } from '@aislop/frontend/events';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { NotFound, Refused, SAVED } from './api.js';
 import { forAccount, withoutHousehold } from './account-storage.js';
@@ -6,7 +7,7 @@ import { RETURNED } from './returns.js';
 import { currentVisit } from './router.js';
 import { holdPlaces } from './wide/kept-place.js';
 
-export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+export { messageOf };
 
 const ASK_AGAIN_AFTER = [500, 2000, 5000];
 

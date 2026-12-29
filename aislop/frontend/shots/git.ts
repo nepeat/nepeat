@@ -9,12 +9,13 @@ export const git = (...args: string[]) => execFileSync('git', args, { encoding: 
 /** Where this branch left master, as GitHub has it, because the one here can be days old. */
 export function parting(): string {
   const url = 'https://github.com/nepeat/nepeat.git';
-  let master = 'HEAD';
   try {
-    master = git('ls-remote', url, 'refs/heads/master').split(/\s/)[0]!;
+    const master = git('ls-remote', url, 'refs/heads/master').split(/\s/)[0]!;
     git('fetch', '--quiet', '--no-write-fetch-head', url, master);
-  } catch {}
-  return git('merge-base', 'HEAD', master);
+    return git('merge-base', 'HEAD', master);
+  } catch {
+    return 'HEAD';
+  }
 }
 
 /** The files of the app that this branch or the working tree changes. Deleted ones are left out. */

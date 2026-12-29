@@ -1,11 +1,11 @@
+import { useDismiss } from '@aislop/frontend/dialog';
 import { createContext, render, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { plainText } from '../shared/names.js';
 import { holdBack } from './router.js';
 import { Names } from './ui.js';
 
-/** The second tap of a double tap comes within this time. */
-export const DOUBLE_TAP = 350;
+export { DOUBLE_TAP } from '@aislop/frontend/dialog';
 
 interface Content {
   /** Closing the dialog would throw away something that was typed, chosen or photographed. */
@@ -47,15 +47,12 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
   const [content, setContent] = useState<Content>();
   const { isUnsaved = false, isSending = false } = content ?? {};
   const isAsking = useRef(false);
-  const shownAt = useRef(0);
-  const beganOutside = useRef(false);
   const isClosed = useRef(false);
   const inPage = useContext(InPage);
 
   useEffect(() => {
     if (inPage) return;
     dialog.current?.showModal();
-    shownAt.current = performance.now();
     if (focusNothing) dialog.current?.focus();
   }, []);
 
@@ -88,11 +85,6 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
   const isHoldingBack = content !== undefined && !inPage;
   useEffect(() => (isHoldingBack ? holdBack(() => onBack.current()) : undefined), [isHoldingBack]);
 
-  const isOutside = ({ target, clientX: x, clientY: y }: MouseEvent) => {
-    if (target !== dialog.current) return false;
-    const { left, right, top, bottom } = dialog.current!.getBoundingClientRect();
-    return x < left || x > right || y < top || y > bottom;
-  };
   return (
     <dialog
       ref={dialog}
@@ -101,25 +93,7 @@ export function Dialog({ class: look = '', title, action, focusNothing = false, 
       aria-label={plainText(title)}
       tabIndex={-1}
       onClose={tellClosed}
-      onCancel={(event) => {
-        // A file field tells this too, when no file was chosen.
-        if (event.target !== dialog.current) return;
-        event.preventDefault();
-        void close();
-      }}
-      onKeyDown={(event) => {
-        // Without this, Chrome closes it after a few in a row, whatever `onCancel` says.
-        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-        event.preventDefault();
-        if (!event.repeat) void close();
-      }}
-      onPointerDown={(event) => {
-        // The second tap of a double tap on the button that opened it is not meant for the dialog.
-        beganOutside.current = isOutside(event) && event.timeStamp - shownAt.current > DOUBLE_TAP;
-      }}
-      onClick={(event) => {
-        if (beganOutside.current && isOutside(event)) void close();
-      }}
+      {...useDismiss(() => void close())}
     >
       <header class="section-head">
         <h2>

@@ -2,10 +2,22 @@
   "name": "@aislop/frontend",
   "private": true,
   "type": "module",
+  "scripts": {
+    "lint": "tsc -p tsconfig.check.json && eslint . --max-warnings 0"
+  },
   "exports": {
+    "./base.css": "./src/base.css",
+    "./controls": "./src/controls.tsx",
+    "./dialog": "./src/dialog.ts",
     "./editor": "./src/editor.tsx",
+    "./eslint": "./eslint.js",
+    "./events": "./src/events.ts",
+    "./icons": "./src/icons.tsx",
+    "./installed": "./src/installed.ts",
+    "./installed.css": "./src/installed.css",
     "./shots/*": "./shots/*.ts",
-    "./tsconfig.json": "./tsconfig.json"
+    "./tsconfig.json": "./tsconfig.json",
+    "./vite": "./src/vite.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
@@ -14,8 +26,16 @@
     "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@napi-rs/canvas": "^1.2.1",
+    "@preact/preset-vite": "^2.10.6",
     "@types/node": "^24.19.5",
-    "playwright-core": "1.66.1"
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "playwright-core": "1.66.1",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.77.0",
+    "typescript7": "npm:typescript@^7.1.2",
+    "vite": "^8.4.6"
   }
 }
