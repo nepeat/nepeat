@@ -471,6 +471,29 @@ async fn temporary_guesses_are_replaced_without_losing_the_correction() {
 }
 
 #[tokio::test]
+async fn guesses_for_the_time_being_do_not_hide_better_ones() {
+    let (records, world) = start().await;
+    let id = put_in(&records, "letter:1").await;
+    work(&records).await;
+    // Everything is tagged again after an improvement, and Claude is away.
+    world.lock().unwrap().fallback = true;
+    records.store.outdate(false).await.unwrap();
+    work(&records).await;
+    assert_eq!(told(&records, id).await.as_deref(), Some("Title of letter by 1"));
+    world.lock().unwrap().fallback = false;
+    sqlx::query("UPDATE jobs SET due_at = now()")
+        .execute(&records.store.pool())
+        .await
+        .unwrap();
+    assert_eq!(work(&records).await, 1);
+    let tagged: i64 = sqlx::query_scalar("SELECT count(*) FROM taggings WHERE NOT retry")
+        .fetch_one(&records.store.pool())
+        .await
+        .unwrap();
+    assert_eq!(tagged, 2);
+}
+
+#[tokio::test]
 async fn a_paper_that_never_gets_an_answer_is_tried_ever_more_seldom() {
     let (records, world) = start().await;
     world.lock().unwrap().fallback = true;

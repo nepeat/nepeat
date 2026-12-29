@@ -421,11 +421,12 @@ impl Store {
     }
 
     /// The newest guesses for the newest reading that has any, also when a newer one waits for its own. What counts is when
-    /// they were begun, because an old answer can come late. With them come the lines of a bill.
+    /// they were begun, because an old answer can come late. Those for the time being only count when there are no others.
+    /// With them come the lines of a bill.
     pub async fn guesses(&self, paper: i64) -> sqlx::Result<Option<(Value, Vec<Guess>, Option<Bill>)>> {
         let newest: Option<(i64, String, String, bool)> = sqlx::query_as(
             "SELECT t.id, t.tagger, t.version, t.retry FROM taggings t JOIN readings r ON r.id = t.reading_id WHERE r.paper_id = $1
-             AND NOT r.abandoned ORDER BY r.started_at DESC, r.id DESC, t.made_at DESC, t.id DESC LIMIT 1",
+             AND NOT r.abandoned ORDER BY t.retry, r.started_at DESC, r.id DESC, t.made_at DESC, t.id DESC LIMIT 1",
         )
         .bind(paper)
         .fetch_optional(&self.pool)
