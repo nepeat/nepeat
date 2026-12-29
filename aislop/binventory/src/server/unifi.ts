@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { createCanvas, loadImage } from '@napi-rs/canvas';
 import type { Picture } from '../client/scanning/types.js';
 import { isUbiquitiMac, readUbiquiti } from '../shared/units.js';
 
@@ -24,17 +23,18 @@ export function readMarkings(lines: string[], known?: string) {
   return { vendor: 'Ubiquiti', ...(model && { model }), ...(serialNumber && { serialNumber }) };
 }
 
-function recognize(pixels: Buffer, width: number, height: number, word = false) {
+function recognize(pixels: Buffer, width: number, height: number, signal: AbortSignal, word = false) {
+  if (signal.aborted) return '';
   return new Promise<string>((resolve) => {
     const args = ['stdin', 'stdout', '--psm', ...(word ? ['7'] : ['11', 'tsv'])];
     const child = execFile(executable, args, {
-      timeout: 4000, killSignal: 'SIGKILL', maxBuffer: 256_000, env: { OMP_THREAD_LIMIT: '1' },
+      signal, killSignal: 'SIGKILL', maxBuffer: 256_000, env: { OMP_THREAD_LIMIT: '1' },
     }, (error, stdout) => resolve(error ? '' : stdout.trim()));
     child.stdin!.on('error', () => child.kill()).end(Buffer.concat([Buffer.from(`P5\n${width} ${height}\n255\n`), pixels]));
   });
 }
 
-function contrast({ data, width, height }: Picture) {
+export function contrast({ data, width, height }: Picture) {
   const stride = width + 1;
   const sums = new Uint32Array(stride * (height + 1));
   const pixels = Buffer.alloc(width * height);
@@ -63,11 +63,19 @@ function contrast({ data, width, height }: Picture) {
   return pixels;
 }
 
-export async function readPrint(picture: Picture, serial?: string) {
-  if (!canReadPrint) return;
-  const { width, height } = picture;
-  const pixels = contrast(picture);
-  const tsv = await recognize(pixels, width, height);
+export async function readPrint(picture: Picture, signal: AbortSignal, serial?: string) {
+  if (!canReadPrint || signal.aborted) return;
+  return readPixels({ width: picture.width, height: picture.height, pixels: contrast(picture) }, signal, serial);
+}
+
+export interface Page {
+  width: number;
+  height: number;
+  pixels: Buffer;
+}
+
+export async function readPixels({ width, height, pixels }: Page, signal: AbortSignal, serial?: string) {
+  const tsv = await recognize(pixels, width, height, signal);
   const lines = new Map<string, string>();
   let retried = false;
   for (const line of tsv.split('\n')) {
@@ -86,20 +94,11 @@ export async function readPrint(picture: Picture, serial?: string) {
       if (x >= 0 && y >= 0 && x + w <= width && y + h <= height) {
         const crop = Buffer.alloc(w * h);
         for (let j = 0; j < h; j++) pixels.copy(crop, j * w, (y + j) * width + x, (y + j) * width + x + w);
-        const again = await recognize(crop, w, h, true);
+        const again = await recognize(crop, w, h, signal, true);
         if (/^[\da-f]{3}$/i.test(again)) word = again;
       }
     }
     lines.set(key, before ? `${before} ${word}` : word);
   }
   return readMarkings([...lines.values()], serial);
-}
-
-export async function readDevice(photo: Buffer, serial?: string) {
-  if (!canReadPrint) return;
-  const image = await loadImage(photo).catch(() => undefined);
-  if (!image || Math.min(image.width, image.height) < 64) return;
-  const pen = createCanvas(image.width, image.height).getContext('2d');
-  pen.drawImage(image, 0, 0);
-  return readPrint(pen.getImageData(0, 0, image.width, image.height) as Picture, serial);
 }

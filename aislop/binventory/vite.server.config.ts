@@ -12,6 +12,7 @@ export default defineConfig({
       input: {
         main: 'src/server/main.ts',
         'assistant-photos': 'src/server/assistant-photos.ts',
+        'unifi-worker': 'src/server/unifi-worker.ts',
         backup: 'src/server/backup.ts',
         restore: 'src/server/restore.ts',
         'script-worker': 'src/server/script-worker.ts',

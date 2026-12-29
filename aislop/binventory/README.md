@@ -1438,8 +1438,10 @@ separators, and scanning the tag finds the device by it. `readUbiquiti()` in
 **Read label photos** also looks for `M/N:` and the MAC in print, including the
 [larger last three characters](https://community.ui.com/questions/Where-do-I-find-the-original-MAC-address-of-my-UDM-Pro/9fdc17b7-c6f9-4dd2-b5e2-f99160ebacdf).
 The QR alone does not tell the model. The server uses Tesseract with English data
-before Claude (included in the image; optional at `/usr/bin/tesseract` for development).
-Recognized UniFi QR photos stay off Claude. For the
+(included in the image; optional at `/usr/bin/tesseract` for development).
+Recognized UniFi QR photos stay off Claude. If the app's barcode pass cannot identify
+the device, the print reader and Claude can work at the same time. A complete local
+reading cancels Claude; a different maker from Claude stops the print reader. For the
 [setup code](https://community.ui.com/questions/U6-extender-adoption-failed/6a20b2ae-0bcb-4284-96e3-7e5e948502e8),
 use **Add attribute → UniFi setup code → Scan QR**.
 

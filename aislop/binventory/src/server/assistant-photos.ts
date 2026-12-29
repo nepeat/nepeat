@@ -38,7 +38,7 @@ export const barcodeArgs = z.strictObject({
 type Upload = StoredFile & { contentType: string };
 type Options = z.output<typeof barcodeArgs>;
 type Code = Omit<Sighting, 'outline'> & { identifiers?: string[]; partNumbers?: string[]; fnsku?: boolean; vendor?: string; serialNumber?: string; model?: string };
-type Job = { photo: Upload; scan?: Omit<Options, 'upload'> };
+type Job = { photo: Upload; scan?: Omit<Options, 'upload'> & { deadline?: number } };
 type Result = Uint8Array<ArrayBuffer> | Code[] | { status: HTTPException['status']; message: string };
 
 function dimensions(bytes: Buffer, png: boolean) {
@@ -82,7 +82,7 @@ async function resize(image: Image, orientation: number) {
   return new Uint8Array(await pen.canvas.encode('jpeg', 85));
 }
 
-async function scanPhoto(image: Image, { crop, angles = [0] }: NonNullable<Job['scan']>) {
+async function scanPhoto(image: Image, { crop, angles = [0], deadline = Date.now() + 4000 }: NonNullable<Job['scan']>) {
   const { x, y, width, height } = crop ?? { x: 0, y: 0, width: image.width, height: image.height };
   if (x + width > image.width || y + height > image.height) throw fail(400, 'The crop extends outside the photo.');
   const wasm = source
@@ -127,9 +127,10 @@ async function scanPhoto(image: Image, { crop, angles = [0] }: NonNullable<Job['
   }
   const codes = [...found.values()];
   const devices = codes.filter((code) => code.serialNumber);
-  if (first && (devices.length === 1 || !codes.length || codes.every((code) => code.partNumbers))) {
+  const remaining = deadline - Date.now();
+  if (first && remaining > 150 && (devices.length === 1 || !codes.length || codes.every((code) => code.partNumbers))) {
     const device = devices[0];
-    const print = await readPrint(first, device?.serialNumber);
+    const print = await readPrint(first, AbortSignal.timeout(remaining), device?.serialNumber);
     if (device && print?.model) device.model = print.model;
     if (!device && print?.serialNumber) codes.push({ ...print, format: 'Text', raw: print.serialNumber, code: print.serialNumber });
   }
@@ -207,7 +208,8 @@ export async function preparePhoto(upload: Upload): Promise<StoredFile> {
 }
 
 export async function barcodes(file: StoredFile, { crop, angles }: Options): Promise<Code[]> {
-  const codes = await run({ photo: { ...file, contentType: 'image/jpeg' }, scan: { crop, angles } });
+  const scan = { crop, angles, ...(!source && { deadline: Date.now() + 4500 }) };
+  const codes = await run({ photo: { ...file, contentType: 'image/jpeg' }, scan });
   if (!Array.isArray(codes)) throw new Error('Expected barcode results.');
   return codes;
 }

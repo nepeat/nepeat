@@ -8,6 +8,7 @@ import { createTestClaude, EMPTY_ANSWER, refuse, reply, TEST_KEY } from '../dev/
 import { ANSWER_SCHEMA, describeClaude, openClaude, readClaudeSettings, type ClaudeSettings } from '../src/server/claude.js';
 import { CALLS_PER_HOUR } from '../src/server/label-routes.js';
 import { canReadPrint } from '../src/server/unifi.js';
+import * as devicePhotos from '../src/server/device-photos.js';
 import { uniFiLabel } from './unifi-label.js';
 import type { LabelReading } from '../src/shared/label-values.js';
 import type { LabelCode } from '../src/shared/labels.js';
@@ -70,6 +71,7 @@ const open = (env: Record<string, string> = { ANTHROPIC_API_KEY: TEST_KEY }, sec
 const code = (text: string, format = 'Code128'): LabelCode => ({ text, format, box: { x: 0, y: 0, width: 1, height: 1 } });
 interface ReadOptions {
   photos?: Uint8Array<ArrayBuffer>[];
+  barcodesRead?: boolean;
   mode?: string;
   app?: ReturnType<typeof open>;
   confirmed?: { field: string; value: string }[];
@@ -323,6 +325,45 @@ describe('reading a photo', () => {
       expect(valuesOf(reading, 'serialNumber')).toEqual([ppid]);
       expect(valuesOf(reading, 'identifier')).toEqual(['NV9901X00001']);
     }
+  });
+
+  it('returns another maker without waiting for print on a photo the barcode pass could not identify', async () => {
+    const pending = Promise.withResolvers<undefined>();
+    const print = vi.spyOn(devicePhotos, 'readDevice').mockReturnValue(pending.promise);
+    try {
+      for (const tags of [[], ['036000291452']]) {
+        const result = await read(tags, { barcodesRead: true, photos: [JPEG, JPEG] });
+        expect(valuesOf(result, 'vendor')).toEqual([DRILL.vendor]);
+        expect(print.mock.lastCall![1].aborted).toBe(true);
+      }
+    } finally {
+      pending.resolve(undefined);
+    }
+  });
+
+  it('stops the photo call on a complete local read and never starts it for a recognized QR', async () => {
+    const started = Promise.withResolvers<AbortSignal>();
+    const device = { vendor: 'Ubiquiti', model: 'U7-Pro-Wall', serialNumber: '245A4C123456' };
+    const print = vi.spyOn(devicePhotos, 'readDevice').mockImplementation(async () => {
+      await started.promise;
+      return device;
+    });
+    const service = openClaude(settingsFrom({ ANTHROPIC_API_KEY: TEST_KEY }), running.db);
+    const call = vi.spyOn(service, 'readLabel').mockImplementation((_, signal) => {
+      started.resolve(signal);
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    });
+    const app = running.open({ claude: service });
+    const result = await read([], { barcodesRead: true, app });
+    expect((await started.promise).aborted).toBe(true);
+    expect(valuesOf(result, 'model')).toEqual([device.model]);
+    expect(valuesOf(result, 'serialNumber')).toEqual([device.serialNumber]);
+    print.mockResolvedValue(undefined);
+    const body = formOf(JPEG);
+    body.set('request', askFor([code(`${device.serialNumber}-aBcD12`, 'QRCode')], 'ideas', { barcodesRead: true }));
+    const response = await suggest(app, body);
+    expect(valuesOf(await response.json() as LabelReading, 'serialNumber')).toEqual([device.serialNumber]);
+    expect(call).toHaveBeenCalledTimes(1);
   });
 
   it.runIf(canReadPrint)('reads printed UniFi markings before Claude, even with no QR', async () => {
