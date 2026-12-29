@@ -518,6 +518,7 @@ async fn measure_search() -> anyhow::Result<()> {
             pages: pages.iter().take(5).cloned().collect(),
             total,
             arrived: today,
+            home_currency: "USD".into(),
         });
         let id = seed(&pool, file, &pages, &tagged.guesses).await;
         names.insert(id.to_string(), item["id"].as_str().unwrap());
