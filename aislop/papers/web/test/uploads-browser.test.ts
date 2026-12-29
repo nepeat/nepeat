@@ -46,6 +46,16 @@ test('cancelling the camera or a slip beside the dialog does not throw photos aw
   await page.locator('dialog').waitFor({ state: 'detached' });
 });
 
+test('removing a page does not take back that the next one starts a letter', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await choose(home, photos);
+  await button('Next letter').click();
+  await button('Remove page-2.png').click();
+  await page.locator('input[multiple]').setInputFiles([{ ...photos[0]!, name: 'second-letter.png' }]);
+  expect(await page.locator('.scan .rows .letter-break').allInnerTexts()).toEqual(['Start a letter here', 'New letter']);
+});
+
 test('a tap beside an empty dialog closes it', async () => {
   const { page, button } = await open();
   await button('Scan').click();
