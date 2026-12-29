@@ -21,7 +21,7 @@ futures-util = { version = "0.3", default-features = false }
 image.workspace = true
 job-queue = { path = "../job-queue" }
 lopdf = { version = "0.48", default-features = false }
-object_store = { version = "0.13", default-features = false, features = ["aws"] }
+object_store = { version = "0.14", default-features = false, features = ["aws"] }
 page-reader = { path = "../page-reader" }
 percent-encoding = "2"
 quick-xml = { version = "0.39", features = ["serialize"] }
