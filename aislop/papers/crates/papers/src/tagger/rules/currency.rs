@@ -28,6 +28,31 @@ fn plain(sign: &str) -> Option<&'static str> {
     })
 }
 
+/// All that a sign can mean. Nothing for one that is not known.
+fn meant(sign: &str) -> Vec<&'static str> {
+    if let Some(one) = plain(sign) {
+        return vec![one];
+    }
+    match sign.trim_end_matches('.').to_lowercase().as_str() {
+        "$" => vec!["USD", "CAD", "AUD", "NZD", "SGD", "HKD", "TWD"],
+        "kr" => vec!["SEK", "NOK", "DKK"],
+        "¥" => vec!["JPY", "CNY"],
+        "元" => vec!["CNY", "TWD"],
+        _ => vec![],
+    }
+}
+
+/// What all of these signs can mean together. Nothing when none of them is known.
+fn together(signs: &[String]) -> Option<Vec<&'static str>> {
+    let known = signs.iter().map(|s| meant(s)).filter(|m| !m.is_empty());
+    known.reduce(|all, one| all.into_iter().filter(|c| one.contains(c)).collect())
+}
+
+/// Whether these signs stand for more than one currency, such as "$" and "€".
+pub(super) fn differ(signs: &[String]) -> bool {
+    together(signs).is_some_and(|all| all.is_empty())
+}
+
 static WORDS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:USD|CAD|AUD|NZD|SGD|HKD|TWD|EUR|GBP|CHF|JPY|CNY|RMB|KRW|SEK|NOK|DKK)\b|US\$|CA\$|AU\$|NZ\$|HK\$|NT\$|€|£|₩|円|人民币|新臺幣|新台幣")
         .expect("a valid pattern")
@@ -39,7 +64,7 @@ type Witnesses = Vec<(&'static str, Regex)>;
 static STRONG: LazyLock<Witnesses> = LazyLock::new(|| {
     [
         ("USD", r"\b(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\.?,? \d{5}\b|Internal Revenue"),
-        ("CAD", r"\b[A-Z]\d[A-Z] ?\d[A-Z]\d\b|\b[GHPQ]ST\b"),
+        ("CAD", r"\b[A-Z]\d[A-Z] ?\d[A-Z]\d\b|\b[HPQ]ST\b"),
         ("AUD", r"\bABN\b"),
         ("SEK", r"\bSverige\b|\bSweden\b|(?i:\bbankgiro\b|\borg\.? ?nr\b)"),
         ("NOK", r"\bNorge\b|\bNorway\b|\bMVA\b"),
@@ -70,6 +95,10 @@ static WEAK: LazyLock<Witnesses> = LazyLock::new(|| {
     .collect()
 });
 
+/// These have a tax of this name. The United States have none.
+const WITH_GST: [&str; 4] = ["CAD", "AUD", "NZD", "SGD"];
+static GST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bGST\b").expect("a valid pattern"));
+
 /// Nothing when the paper speaks for two countries, or when the sign is not used at home and nothing says where it is from.
 pub(super) fn of(paper: &Paper, signs: &[String]) -> Option<String> {
     let one = |found: BTreeSet<&'static str>| {
@@ -78,17 +107,11 @@ pub(super) fn of(paper: &Paper, signs: &[String]) -> Option<String> {
             .flatten()
             .map(str::to_owned)
     };
-    let plain_signs: BTreeSet<_> = signs.iter().filter_map(|s| plain(s)).collect();
-    if !plain_signs.is_empty() {
-        return one(plain_signs);
+    let among = together(signs);
+    if let Some(among) = among.as_ref().filter(|among| among.len() < 2) {
+        return among.first().map(|&only| only.to_owned());
     }
-    let among: Option<&[&str]> = match signs.first().map(|s| s.to_lowercase()).as_deref() {
-        Some("$") => Some(&["USD", "CAD", "AUD", "NZD", "SGD", "HKD", "TWD"]),
-        Some("kr" | "kr.") => Some(&["SEK", "NOK", "DKK"]),
-        Some("¥" | "元") => Some(&["JPY", "CNY", "TWD"]),
-        _ => None,
-    };
-    let fits = |currency: &str| among.is_none_or(|among| among.contains(&currency));
+    let fits = |currency: &str| among.as_ref().is_none_or(|among| among.contains(&currency));
     let words = paper
         .lines
         .iter()
@@ -98,6 +121,8 @@ pub(super) fn of(paper: &Paper, signs: &[String]) -> Option<String> {
     if !words.is_empty() {
         return one(words);
     }
+    let gst = fits("CAD") && paper.lines.iter().any(|l| GST.is_match(&l.text));
+    let fits = |currency: &str| fits(currency) && (!gst || WITH_GST.contains(&currency));
     let seen = [&*STRONG, &*WEAK].into_iter().find_map(|witnesses| {
         let lines = |form: &Regex| paper.lines.iter().filter(|l| form.is_match(&l.text)).count();
         let seen = witnesses

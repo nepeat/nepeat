@@ -9,12 +9,14 @@ const SIGN: &str = r"(?:US|NT|HK|CA|C|AU|A|NZ|S)?\$|¥|€|£|₩|\b(?:USD|CAD|A
 /// "1,204.50", "1.204,50", "1'204.50", "12.90", "12,90" and "8642". A lone "3.459" is the price of a gallon and not
 /// three thousand.
 const NUMBER: &str = r"\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d{1,3}(?:\.\d{3})+,\d{2}|\d{1,3}(?:\.\d{3}){2,}|\d{1,3}(?:['’]\d{3})+(?:\.\d{2})?|\d+[.,]\d{2}|\d+";
+/// "1 204,50", as in France and Sweden. "15 120.00" is more often a day or a quantity in front of an amount.
+const SPACED: &str = r"\d{1,3}(?: \d{3})+,\d{2}";
 const AFTER: &str = r"円|元|€|\b(?:EUR|CHF|USD|CAD|AUD|SEK|NOK|DKK)\b|\bkr\b\.?";
 
 static MONEY: LazyLock<Regex> = LazyLock::new(|| {
     let minus = "[-–—−△▲]";
     Regex::new(&format!(
-        r"(?P<minus>{minus}\s?|^\()?(?:(?P<sign>{SIGN})\s*)?(?P<less>{minus})?(?P<number>{NUMBER})\s?(?P<after>{AFTER})?(?P<tail>-|\s?CR\b|\))?"
+        r"(?P<minus>{minus}\s?|^\()?(?:(?P<sign>{SIGN})\s*)?(?P<less>{minus})?(?:(?P<spaced>\d{{1,3}}(?: \d{{3}})+)\s?(?P<behind>{AFTER})|(?P<number>{SPACED}|{NUMBER})\s?(?P<after>{AFTER})?)(?P<tail>-|\s?CR\b|\))?"
     ))
     .expect("a valid pattern")
 });
@@ -26,6 +28,8 @@ pub(super) struct Money {
     /// Before the number and behind it.
     pub signs: Vec<String>,
     pub bytes: Range<usize>,
+    /// Digits stand beside it that may be its thousands, or something else.
+    pub cut: bool,
 }
 
 /// All amounts in a line. A bare number is none: it may be a year or a part of an address.
@@ -45,8 +49,12 @@ pub(super) fn at_end(text: &str) -> Option<Money> {
 
 /// A line that is nothing but a number, for a column of amounts without a sign.
 pub(super) fn whole(text: &str) -> Option<Money> {
-    static ONLY: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(&format!("^\\s*([-–—−△▲])?({NUMBER})\\s*$")).expect("a valid pattern"));
+    static ONLY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r"^\s*([-–—−△▲])?(\d{{1,3}}(?: \d{{3}})+(?:[.,]\d{{2}})?|{NUMBER})\s*$"
+        ))
+        .expect("a valid pattern")
+    });
     let found = ONLY.captures(text)?;
     let hundredths = parse(&found[2])?;
     let start = found.get(1).or(found.get(2))?.start();
@@ -57,13 +65,14 @@ pub(super) fn whole(text: &str) -> Option<Money> {
             hundredths
         },
         signs: vec![],
+        cut: false,
         bytes: start..found.get(2)?.end(),
     })
 }
 
 fn read(text: &str, found: &regex::Captures<'_>) -> Option<Money> {
-    let number = found.name("number")?;
-    let (sign, after) = (found.name("sign"), found.name("after"));
+    let number = found.name("number").or(found.name("spaced"))?;
+    let (sign, after) = (found.name("sign"), found.name("after").or(found.name("behind")));
     if sign.is_none() && after.is_none() && !has_cents(number.as_str()) {
         return None;
     }
@@ -95,6 +104,16 @@ fn read(text: &str, found: &regex::Captures<'_>) -> Option<Money> {
     if bracket && tail.is_none() {
         return None;
     }
+    static THOUSANDS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?:^|[^\d.,/:-])\d{1,3} $").expect("a valid pattern"));
+    static REST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ \d{3}(?:\D|$)").expect("a valid pattern"));
+    let group = number
+        .as_str()
+        .split(|c: char| !c.is_ascii_digit())
+        .next()
+        .map_or(0, str::len);
+    let cut = sign.is_none() && group == 3 && THOUSANDS.is_match(&text[..number.start()])
+        || group == number.len() && group <= 3 && REST.is_match(&text[number.end()..]);
     let less = minus.is_some() || found.name("less").is_some() || tail.is_some();
     let hundredths = parse(number.as_str())?;
     let end = tail.or(after).map_or(number.end(), |t| t.end());
@@ -105,6 +124,7 @@ fn read(text: &str, found: &regex::Captures<'_>) -> Option<Money> {
             .flatten()
             .map(|s| s.as_str().to_owned())
             .collect(),
+        cut,
         bytes: start..end,
     })
 }
@@ -153,8 +173,13 @@ const LABELS: [(&str, f32); 26] = [
     ("fee", 0.4),
     ("paid", 0.5),
 ];
-const NOT_THESE: [&str; 12] = [
+const NOT_THESE: [&str; 17] = [
     "subtotal",
+    "pagetotal",
+    "totalthispage",
+    "carriedforward",
+    "broughtforward",
+    "zwischensumme",
     "tax",
     "previous",
     "lastbill",
@@ -170,6 +195,15 @@ const NOT_THESE: [&str; 12] = [
 
 pub(super) fn total(paper: &Paper) -> Option<Guess> {
     let mut best: Option<(f32, f32, Guess)> = None;
+    // The same words beside another amount. Then it takes the lines of the bill to say which one it is.
+    let mut rival = false;
+    let signs: Vec<String> = paper
+        .lines
+        .iter()
+        .flat_map(|l| all(&l.text))
+        .flat_map(|a| a.signs)
+        .collect();
+    let mixed = currency::differ(&signs);
     for (at, line) in paper.lines.iter().enumerate() {
         let Some(amount) = all(&line.text).pop() else {
             continue;
@@ -195,17 +229,28 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
             weight
         };
         let currency = currency::of(paper, &amount.signs);
-        let mut known = if currency.is_some() { 1.0 } else { 0.6 };
+        let known = if currency.is_some() && !mixed && !amount.cut {
+            1.0
+        } else {
+            UNSURE
+        };
         let currency = currency.unwrap_or_else(|| paper.home_currency.clone());
         let mut minor = amount.hundredths;
         if is_whole(&currency) {
             // There is no half yen, so one of the two was misread.
-            known = if minor % 100 == 0 { known } else { 0.6 };
+            if minor % 100 != 0 {
+                continue;
+            }
             minor /= 100;
         }
         let place = line.place(amount.bytes);
         let sure = weight * line.sure.max(0.5) * known;
         let guess = found(Field::Amount, money(&currency, minor), sure, Some(place));
+        rival = match &best {
+            Some((other, _, guess_before)) if *other == weight => rival || guess_before.value != guess.value,
+            Some((other, ..)) if *other > weight => rival,
+            _ => false,
+        };
         // Of two equal ones the lower is the last word.
         if best
             .as_ref()
@@ -214,12 +259,23 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
             best = Some((weight, line.top(), guess));
         }
     }
-    best.map(|b| b.2).filter(|g| g.sure >= 0.4)
+    let best = best.map(|b| b.2).filter(|g| g.sure >= 0.4)?;
+    Some(if rival { doubted(best) } else { best })
+}
+
+/// What makes an amount unsure that everything else speaks for.
+const UNSURE: f32 = 0.6;
+
+pub(super) fn doubted(guess: Guess) -> Guess {
+    Guess {
+        sure: guess.sure.min(UNSURE),
+        ..guess
+    }
 }
 
 /// The total of a bill whose lines come to it, for one that is named in a way we do not know.
 pub(super) fn of_bill(bill: &Bill) -> Option<Guess> {
-    let total = bill.total.as_ref().filter(|_| !bill.unsure())?;
+    let total = bill.total.as_ref().filter(|_| bill.adds_up())?;
     let value = money(bill.currency.as_deref()?, total.amount);
     Some(found(Field::Amount, value, 0.85, Some(total.place.clone())))
 }
@@ -261,6 +317,8 @@ mod tests {
             ("Repair – $90.00", 9000, "$90.00"),
             ("合計 800円", 80_000, "800円"),
             ("値引 △267円", -26_700, "△267円"),
+            ("Total 1 330,00 €", 133_000, "1 330,00 €"),
+            ("Summa 12 450 kr", 1_245_000, "12 450 kr"),
         ] {
             let found = all(text).pop().unwrap_or_else(|| panic!("nothing in {text}"));
             assert_eq!((found.hundredths, &text[found.bytes]), (hundredths, amount), "{text}");
@@ -276,5 +334,21 @@ mod tests {
         ] {
             assert_eq!(all(text), [], "{text}");
         }
+    }
+
+    #[test]
+    fn digits_beside_an_amount_may_belong_to_it() {
+        for (text, cut) in [
+            ("Total 1 200.00", true),
+            ("Total € 1 200", true),
+            ("Total 1200.00", false),
+            ("12/15 120.00", false),
+            ("2026 120.00", false),
+            ("3 $120.00", false),
+            ("40A 12.00", false),
+        ] {
+            assert_eq!(all(text).pop().map(|a| a.cut), Some(cut), "{text}");
+        }
+        assert_eq!(whole("1 200.00").map(|a| a.hundredths), Some(120_000));
     }
 }
