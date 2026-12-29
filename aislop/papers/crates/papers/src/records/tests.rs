@@ -1,6 +1,7 @@
 //! The records with a real PostgreSQL in TEST_DATABASE_URL, and with a reader, a tagger and files that are made up here.
 
 use super::*;
+mod arrangements;
 use crate::wire::{About, BillLine, LineKind, Printed, Read, Tagged, ToTag};
 use axum::extract::Query;
 use page_reader::{Line, Look, Source};

@@ -1,11 +1,10 @@
 use super::{GONE, Home, INVALID, Result, UNAVAILABLE, catalog, decisions::STALE};
-use crate::{records::TAGGED_PAGES, tagger, wire::ToTag};
+use crate::{records::arranged, tagger};
 use axum::{Json, extract::State};
 use chrono::NaiveDate;
-use page_reader::Page;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{PgConnection, types::Json as DbJson};
+use sqlx::PgConnection;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
@@ -184,6 +183,7 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
             WHERE id=ANY($1) RETURNING id,revision)
          INSERT INTO arranged_papers SELECT $4,id,revision,state,deleted_on,deleted_at FROM prior JOIN changed USING(id)"
     ).bind(&ids).bind(state).bind(today).bind(&token).execute(&mut *tx).await?;
+    arranged::enqueue(&mut tx, &active).await?;
     tx.commit().await?;
     let mut cards = catalog::cards(&home, &active, false).await?;
     let positions: BTreeMap<_, _> = active.iter().enumerate().map(|(i, id)| (id.to_string(), i)).collect();
@@ -229,49 +229,19 @@ async fn derive(
     .bind(keep)
     .execute(&mut *db)
     .await?;
-    let layouts:Vec<(i32,DbJson<Page>)>=sqlx::query_as(
-        "SELECT v.number,p.layout FROM visible_pages v JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
-         WHERE v.id=$1 ORDER BY v.number LIMIT $2"
-    ).bind(id).bind(TAGGED_PAGES as i32).fetch_all(&mut *db).await?;
-    // A date without a year is the last one before the paper came, and not before it was split.
-    let arrived: NaiveDate = sqlx::query_scalar(
-        "SELECT max(f.arrived_at)::date FROM paper_pages p JOIN home_papers s ON s.id=p.source_id JOIN papers f ON f.id=s.paper_id
-         WHERE p.filing_id=$1",
-    )
-    .bind(id)
-    .fetch_one(&mut *db)
-    .await?;
-    let source = ToTag {
-        total: pages.len() as u32,
-        arrived,
-        home_currency: crate::home_currency().map_err(|_| UNAVAILABLE)?,
-        again: false,
-        pages: layouts
-            .into_iter()
-            .map(|(n, DbJson(mut p))| {
-                p.number = n as u32;
-                p
-            })
-            .collect(),
-    };
-    for g in tagger::answer(&source).guesses {
-        sqlx::query("INSERT INTO arranged_guesses(filing_id,field,state,value,place,sure) VALUES($1,$2,$3,$4,$5,$6)")
-            .bind(id)
-            .bind(g.field.name())
-            .bind(json!(g.state).as_str().unwrap())
-            .bind(g.value)
-            .bind(g.place.map(DbJson))
-            .bind(g.sure)
-            .execute(&mut *db)
-            .await?;
-    }
+    let source = arranged::input(db, id, crate::home_currency().map_err(|_| UNAVAILABLE)?).await?;
+    arranged::save(db, id, tagger::answer(&source).guesses).await?;
+    sqlx::query("INSERT INTO arranged_tagging(filing_id) VALUES($1)")
+        .bind(id)
+        .execute(db)
+        .await?;
     Ok(id)
 }
 
 /// Takes the papers with pages of a file that came again out of the trash, also after the 30 days. Pages that are in a paper
 /// already stay there, so that every page is shown once and none is missing.
 pub(super) async fn bring_back(db: &mut PgConnection, filing: i64) -> Result<()> {
-    sqlx::query(
+    let back: Vec<i64> = sqlx::query_scalar(
         "WITH missing AS (
             SELECT source_id,source_page FROM paper_pages own WHERE filing_id=$1 AND NOT EXISTS (
                 SELECT FROM paper_pages p JOIN home_papers h ON h.id=p.filing_id
@@ -282,11 +252,12 @@ pub(super) async fn bring_back(db: &mut PgConnection, filing: i64) -> Result<()>
          )
          UPDATE home_papers SET state='active',revision=gen_random_uuid()::text,decision=NULL,
             deleted_title=NULL,deleted_on=NULL,deleted_at=NULL
-         WHERE state='deleted' AND id IN (SELECT filing_id FROM back)",
+         WHERE state='deleted' AND id IN (SELECT filing_id FROM back) RETURNING id",
     )
     .bind(filing)
-    .execute(db)
+    .fetch_all(&mut *db)
     .await?;
+    arranged::enqueue(db, &back).await?;
     Ok(())
 }
 
@@ -324,13 +295,14 @@ pub(super) async fn undo(home: &Home, token: &str) -> Result<bool> {
         .bind(token)
         .execute(&mut *tx)
         .await?;
-    sqlx::query(
+    let restored:Vec<i64>=sqlx::query_scalar(
         "UPDATE home_papers p SET state=a.prior_state, deleted_on=a.prior_deleted, deleted_at=a.prior_deleted_at,
-        revision=gen_random_uuid()::text,decision=NULL FROM arranged_papers a WHERE a.filing_id=p.id AND a.token=$1",
+        revision=gen_random_uuid()::text,decision=NULL FROM arranged_papers a WHERE a.filing_id=p.id AND a.token=$1 RETURNING p.id",
     )
     .bind(token)
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
+    arranged::enqueue(&mut tx, &restored).await?;
     tx.commit().await?;
     Ok(true)
 }

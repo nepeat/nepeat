@@ -111,6 +111,14 @@ expiry date. The summary and everyday search words are stored with the guesses. 
 every bill, receipt and statement. They are marked sure when each name and amount stands in its line, how many and how
 much each come to the amount, and all lines come to the printed total. A local breakdown that adds up must agree.
 
+Splitting or joining queues each resulting paper for the same tagger, in the new page order. The rules give it
+provisional values immediately. A late answer changes guesses only, not corrections or the ability to undo the
+arrangement. `papers again tagging` includes active split and joined papers.
+
+For these jobs the tagger reserves a random request ID with the budget. All retries use the same ID. Only a request
+known to have cost nothing releases it. A lost reply or unusable paid answer can leave the provisional values in
+place rather than incur another charge. Explicit retagging starts a new request. The ledger keeps IDs, not documents.
+
 On timeout, refusal, invalid output, rate limit or exhausted budget, the rules supply the values. `tagger.retry` in
 the records response means the same job will try again after a minute, after an hour and then ever more seldom, at most a
 day apart, without repeating OCR or overwriting corrections. An answer that was paid for and is of no use is asked for
@@ -119,7 +127,7 @@ grows from a minute to an hour. Earlier guesses of Claude stay until it gives ne
 answer is missing, without a word of the paper.
 
 All tagger replicas use the same PostgreSQL database (`DATABASE_URL`) and `CLAUDE_MONTHLY_BUDGET_CENTS` (500 by
-default, UTC calendar months, across all workers). Give them permission to create the `claude_budget` table. Each
+default, UTC calendar months, across all workers). Give them permission to create `claude_budget` and `claude_requests`. Each
 call reserves its upper bound first. Reported usage replaces that reservation, even on refusal. When the charge
 is unknown, the full reservation counts until next month. Set a limit in Claude Console as well.
 

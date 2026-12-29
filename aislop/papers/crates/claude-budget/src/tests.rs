@@ -257,6 +257,52 @@ async fn later(seconds: u64) {
 }
 
 #[tokio::test]
+async fn the_same_request_can_only_be_charged_once_even_after_a_lost_reply() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    let app = Router::new().route(
+        "/v1/messages",
+        post(move || {
+            let count = counted.fetch_add(1, Ordering::SeqCst);
+            async move {
+                match count {
+                    0 => Err(StatusCode::TOO_MANY_REQUESTS),
+                    1 => Ok(Json(answer("end_turn", "{}"))),
+                    _ => Err(StatusCode::BAD_GATEWAY),
+                }
+            }
+        }),
+    );
+    let pool = database("pg_temp", 1).await;
+    let url = serve(app).await;
+    let key = "e5046776-41db-44a5-8eec-e301494caba8";
+    let first = Client::for_test(pool.clone(), &url).await.unwrap().once(key.into());
+    assert!(first.ask("task", "text", 40).await.is_err());
+    assert_eq!(spent(&pool).await, 0);
+    let other = Client::for_test(pool.clone(), &url).await.unwrap().once(key.into());
+    let (a, b) = tokio::join!(first.ask("task", "text", 40), other.ask("task", "text", 40));
+    assert_ne!(a.is_ok(), b.is_ok());
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    let paid = spent(&pool).await;
+    assert!(paid > 0);
+    let restarted = Client::for_test(pool.clone(), &url).await.unwrap();
+    assert!(
+        restarted
+            .clone()
+            .once(key.into())
+            .ask("task", "text", 40)
+            .await
+            .unwrap_err()
+            .is::<Unusable>()
+    );
+    assert_eq!(spent(&pool).await, paid);
+    let unknown = restarted.once("673150e2-8285-4ab3-9334-98cf832cb28f".into());
+    assert!(unknown.ask("task", "text", 40).await.is_err());
+    assert!(unknown.ask("task", "text", 40).await.unwrap_err().is::<Unusable>());
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
 async fn no_answer_costs_nothing_when_it_was_turned_away_and_is_no_useless_answer() {
     let app = Router::new().route(
         "/v1/messages",

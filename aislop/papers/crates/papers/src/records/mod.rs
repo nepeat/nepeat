@@ -2,6 +2,7 @@
 //!
 //! A paper and the job for it are noted together, so whatever is off, or stops in the middle, is done later.
 
+pub(crate) mod arranged;
 mod read;
 pub(crate) mod store;
 #[cfg(test)]
@@ -38,6 +39,7 @@ const PICTURES_AT_ONCE: usize = 8;
 
 /// Has a paper read and tagged. The key is its number.
 pub const PAPER: &str = "paper";
+const ARRANGED: &str = "arranged";
 /// Reads a long file part by part. The key is the same, and the job above asks for it.
 const LONG: &str = "long";
 
@@ -103,19 +105,22 @@ pub async fn run() -> Result<()> {
         turn: Mutex::default(),
     });
     // Long files have a worker of their own, so letters never wait for them.
-    for kind in [PAPER, PAPER, LONG] {
+    arranged::resume(&records.store.pool(), &records.queue).await?;
+    for kinds in [&[PAPER, ARRANGED][..], &[PAPER, ARRANGED], &[LONG]] {
         let records = records.clone();
         tokio::spawn(async move {
             let work = |job: job_queue::Job| {
                 let records = records.clone();
                 async move {
+                    let kind = job.kind;
                     let Ok(paper) = job.key.parse() else {
                         return Outcome::Failed("the key is no number".into());
                     };
                     // A task of its own, so that a panic is a failed job and not a dead worker.
                     let done = tokio::spawn(async move {
-                        match kind {
+                        match kind.as_str() {
                             LONG => records.read_a_part(paper).await,
+                            ARRANGED => records.tag_arranged(paper).await,
                             _ => records.understand(paper).await,
                         }
                     });
@@ -131,7 +136,7 @@ pub async fn run() -> Result<()> {
                     outcome
                 }
             };
-            records.queue.work(&[kind], LEASE, work).await;
+            records.queue.work(kinds, LEASE, work).await;
         });
     }
     let app = Router::new()

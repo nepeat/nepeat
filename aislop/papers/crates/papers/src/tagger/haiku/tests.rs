@@ -106,6 +106,62 @@ fn an_agreeing_sum_alone_does_not_prove_the_lines() {
 }
 
 #[tokio::test]
+async fn a_replayed_arrangement_request_does_not_buy_a_second_answer() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = calls.clone();
+    let messages = Router::new().route(
+        "/v1/messages",
+        post(move || async move {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Json(
+                json!({"stop_reason":"end_turn","usage":{"input_tokens":1200,"output_tokens":300},
+            "content":[{"type":"text","text":receipt().to_string()}]}),
+            )
+        }),
+    );
+    let serve = async |app: Router| {
+        let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", socket.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+        url
+    };
+    let db = PgPool::connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let client = Client::for_test(db.clone(), &serve(messages).await).await.unwrap();
+    let tagger = serve(tagger::routes(Some(client))).await;
+    let key: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let http = reqwest::Client::new();
+    for again in [false, true] {
+        let mut input = sample();
+        input.again = again;
+        let answer: Tagged = http
+            .post(format!("{tagger}/tag"))
+            .header("X-Papers-Tag-Request", &key)
+            .json(&input)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        if !again {
+            assert_eq!(answer.by, about());
+        }
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
 async fn only_the_first_pages_are_data_and_bad_answers_give_the_rules() {
     let mut paper = sample();
     for number in 2..=6 {
