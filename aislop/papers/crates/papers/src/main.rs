@@ -1,3 +1,4 @@
+mod api;
 mod files;
 mod reader;
 mod records;
@@ -14,6 +15,7 @@ Services, each listening on PAPERS_LISTEN:
   reader                   file in, text and places out
   tagger                   text in, guesses out
   records                  takes papers in, has them read and tagged, and keeps everything
+  api                      serves the household screens
 
 Commands on the records, with DATABASE_URL:
   again reading|tagging    read or tag all papers again, after an improvement
@@ -30,6 +32,7 @@ async fn main() -> Result<()> {
         [reader::PROCESS] => reader::process(),
         ["tagger"] => tagger::run().await,
         ["records"] => records::run().await,
+        ["api"] => api::run().await,
         ["again", what @ ("reading" | "tagging")] => records::again(what).await,
         ["measure"] => records::measure().await,
         ["read", file] => read(file),

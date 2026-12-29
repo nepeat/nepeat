@@ -1,0 +1,108 @@
+export type Day = string;
+export type Money = string;
+export type Field = 'title' | 'sender' | 'kind' | 'summary' | 'maker' | 'model' | 'date' | 'due' | 'ends' | 'amount';
+export type Key = Field | `line:${string}`;
+export interface Place {
+  page: number;
+  box: [number, number, number, number];
+}
+export interface Choice {
+  value: string;
+  place: Place | null;
+}
+export interface Value {
+  state: 'found' | 'none' | 'missing';
+  value: string | null;
+  sure: number;
+  unsure: boolean;
+  corrected: boolean;
+  place: Place | null;
+  choices: Choice[];
+}
+export interface Link {
+  name: string;
+  tag: string;
+  path: string[];
+  model?: string;
+}
+export interface Card {
+  id: string;
+  title: string;
+  kind: string;
+  sender?: string;
+  maker?: string;
+  model?: string;
+  summary?: string;
+  date: Day | null;
+  due?: Day;
+  ends?: Day;
+  amount?: Money;
+  estimate?: { usd: number; rate: number; day: Day };
+  unsure: Key[];
+  pages: number;
+  ready: number;
+  plain: boolean;
+  thing?: Link;
+  original?: Link;
+  editions?: { id: string; name: string; pages: number }[];
+  short?: string;
+}
+export interface Catalog {
+  today: Day;
+  papers: Card[];
+  queue: { id: string; key: Key }[];
+  unseen: boolean;
+  through: string;
+}
+export interface Line {
+  key: `line:${string}`;
+  kind: 'item' | 'discount' | 'shipping' | 'tax' | 'fee';
+  name: string;
+  quantity?: string;
+  amount: Value;
+}
+export interface Paper extends Card {
+  revision: string;
+  fields: Partial<Record<Field, Value>>;
+  lines?: Line[];
+  chapters?: { name: string; page: number }[];
+  sources?: { id: string; name: string }[];
+}
+export interface Revision { id: string; revision: string }
+export interface SourcePage { id: string; page: number }
+export type Arrange =
+  | { action: 'split'; paper: Revision; starts: number[]; keep: number }
+  | { action: 'join'; papers: [Revision, Revision]; order: SourcePage[] }
+  | { action: 'delete' | 'restore'; paper: Revision };
+export interface Arranged extends Changed { papers: Card[] }
+export interface Deleted extends Revision {
+  title: string;
+  pages: number;
+  deleted: Day;
+  expires: Day;
+}
+export interface Hit {
+  id: string;
+  off?: string;
+  passages: { page: number; text: string; places: Place[] }[];
+  lines: { name: string; amount: Money }[];
+}
+export interface Results {
+  understood: string;
+  words: string[];
+  found: Hit[];
+  almost: Hit[];
+}
+export type Change = { revision: string } & (
+  | { action: 'correct'; key: Key; value: string | null; place: Place | null }
+  | { action: 'skip' }
+);
+export interface Changed { undo: string }
+export interface Seen { through: string }
+export interface Upload {
+  job: string;
+  state: 'waiting' | 'reading' | 'done' | 'failed';
+  papers: Card[];
+  error?: string;
+}
+export interface Failure { error: string }

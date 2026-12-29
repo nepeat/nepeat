@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail};
 use image::ImageFormat;
 use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::{ops::RangeInclusive, path::Path};
+use std::{io::Cursor, ops::RangeInclusive, path::Path};
 
 /// Four corners in reading direction (top left, top right, bottom right, bottom left), as parts of the page's width and height.
 pub type Quad = [[f32; 2]; 4];
@@ -138,6 +138,42 @@ impl Reader {
             }
         }
         Ok(read)
+    }
+
+    pub fn plain(&self, file: &[u8]) -> Result<bool> {
+        if !is_pdf(file) {
+            return Ok(false);
+        }
+        let pdf = self.pdf(file)?;
+        let first = page(&pdf, 1)?;
+        Ok(first.text()?.all().chars().any(char::is_alphanumeric)
+            && !first.objects().iter().any(|o| {
+                matches!(
+                    o.object_type(),
+                    PdfPageObjectType::Image | PdfPageObjectType::XObjectForm
+                )
+            }))
+    }
+
+    pub fn picture(&self, file: &[u8], number: u32, width: u32) -> Result<Vec<u8>> {
+        let picture = if is_pdf(file) {
+            let pdf = self.pdf(file)?;
+            let page = page(&pdf, number)?;
+            render(&page, width as f32 / page.width().value, width * 3)?
+        } else {
+            let picture = picture::decode(file)?;
+            let scale = (width as f32 / picture.width() as f32)
+                .min(3. * width as f32 / picture.height() as f32)
+                .min(1.);
+            image::imageops::thumbnail(
+                &picture,
+                ((picture.width() as f32 * scale) as u32).max(1),
+                ((picture.height() as f32 * scale) as u32).max(1),
+            )
+        };
+        let mut out = Cursor::new(Vec::new());
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&picture)?;
+        Ok(out.into_inner())
     }
 
     fn pdf<'a>(&'a self, file: &'a [u8]) -> Result<PdfDocument<'a>> {

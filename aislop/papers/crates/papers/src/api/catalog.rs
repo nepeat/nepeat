@@ -1,0 +1,179 @@
+use super::{GONE, Home, INVALID, Result, place, rates};
+use crate::wire::{Field, Place, SURE};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
+use chrono::NaiveDate;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::{FromRow, PgConnection};
+
+#[derive(FromRow)]
+struct Row {
+    id: i64,
+    revision: String,
+    skipped: bool,
+    total: i32,
+    ready: i64,
+    plain: bool,
+    #[sqlx(json)]
+    fields: Vec<Reading>,
+}
+
+#[derive(Deserialize)]
+struct Reading {
+    field: Field,
+    state: String,
+    value: Option<String>,
+    place: Option<Place>,
+    sure: f32,
+    corrected: bool,
+    guessed: Option<String>,
+    guessed_place: Option<Place>,
+}
+
+impl Row {
+    fn card(&self, detail: bool) -> Value {
+        let mut card = json!({
+            "id":self.id.to_string(),"pages":self.total,"ready":self.ready,"plain":self.plain,
+            "title":"Untitled","date":null,"kind":"Paper"
+        });
+        let mut unsure = vec![];
+        let mut fields = json!({});
+        for f in &self.fields {
+            let key = f.field.name();
+            let ask = f.sure < SURE || f.state == "missing";
+            if ask {
+                unsure.push(key);
+            }
+            if let Some(value) = &f.value {
+                card[key] = json!(value);
+            }
+            if detail {
+                let mut choices = vec![];
+                if let Some(guess) = &f.guessed
+                    && f.guessed != f.value
+                {
+                    choices.push(json!({"value":guess, "place":f.guessed_place.as_ref().map(place)}));
+                }
+                fields[key] = json!({
+                    "state": f.state, "value":f.value, "place":f.place.as_ref().map(place),
+                    "corrected":f.corrected,"sure":f.sure,"unsure":ask,"choices":choices
+                });
+            }
+        }
+        card["unsure"] = json!(unsure);
+        if detail {
+            card["revision"] = json!(self.revision);
+            card["fields"] = fields;
+        }
+        card
+    }
+}
+
+async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<Vec<Row>> {
+    Ok(sqlx::query_as(
+        "SELECT p.id, p.revision, p.skipped, p.total,
+            p.ready,
+            coalesce(r.plain, false) AS plain,
+            coalesce(f.fields, '[]') AS fields
+         FROM visible_papers p JOIN readings r ON r.id = p.reading
+         LEFT JOIN (
+            SELECT filing_id, jsonb_agg(to_jsonb(f) ORDER BY field) AS fields
+            FROM effective_fields f WHERE $1::bigint[] IS NULL OR filing_id = ANY($1)
+            GROUP BY filing_id
+         ) f ON f.filing_id = p.id
+         WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1)) ORDER BY p.id DESC",
+    )
+    .bind(ids)
+    .bind(home)
+    .fetch_all(db)
+    .await?)
+}
+
+pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<Value>> {
+    let today = home.today().await?;
+    let mut db = home.pool.acquire().await?;
+    let mut cards: Vec<_> = rows(&mut db, &home.name, Some(ids))
+        .await?
+        .iter()
+        .map(|row| row.card(detail))
+        .collect();
+    rates::estimate(&mut db, &mut cards, today).await?;
+    Ok(cards)
+}
+
+pub(super) async fn paper(State(home): State<Home>, Path(id): Path<i64>) -> Result<Json<Value>> {
+    cards(&home, &[id], true).await?.pop().map(Json).ok_or(GONE)
+}
+
+pub(super) async fn catalog(State(home): State<Home>) -> Result<Json<Value>> {
+    let today: NaiveDate = home.today().await?;
+    let mut tx = home.pool.begin().await?;
+    sqlx::query("INSERT INTO review(home) VALUES($1) ON CONFLICT DO NOTHING")
+        .bind(&home.name)
+        .execute(&mut *tx)
+        .await?;
+    let (through, seen): (i64, i64) = sqlx::query_as("SELECT through, seen FROM review WHERE home=$1 FOR UPDATE")
+        .bind(&home.name)
+        .fetch_one(&mut *tx)
+        .await?;
+    let mut papers = vec![];
+    let mut queue = vec![];
+    let mut ids = vec![];
+    let mut keys = vec![];
+    for row in rows(&mut tx, &home.name, None).await? {
+        let card = row.card(false);
+        if !row.skipped {
+            for key in card["unsure"].as_array().unwrap() {
+                queue.push(json!({"id":card["id"], "key":key}));
+                ids.push(row.id);
+                keys.push(key.as_str().unwrap().to_owned());
+            }
+        }
+        papers.push(card);
+    }
+    let newest: i64 = sqlx::query_scalar(
+        "WITH pending AS (SELECT * FROM unnest($1::bigint[], $2::text[]) AS q(filing_id, field)),
+         fresh AS (INSERT INTO questions SELECT *, $3::bigint FROM pending ON CONFLICT DO NOTHING RETURNING watermark)
+         SELECT greatest(coalesce((SELECT max(watermark) FROM fresh),0),
+                coalesce((SELECT max(watermark) FROM pending JOIN questions USING(filing_id,field)),0))",
+    )
+    .bind(ids)
+    .bind(keys)
+    .bind(through + 1)
+    .fetch_one(&mut *tx)
+    .await?;
+    let through = through.max(newest);
+    sqlx::query("UPDATE review SET through = $1 WHERE home=$2")
+        .bind(through)
+        .bind(&home.name)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let mut db = home.pool.acquire().await?;
+    rates::estimate(&mut db, &mut papers, today).await?;
+    Ok(Json(
+        json!({"today":today,"through":through.to_string(),"unseen":newest>seen,"papers":papers,"queue":queue}),
+    ))
+}
+
+#[derive(Deserialize)]
+pub(super) struct Seen {
+    through: String,
+}
+
+pub(super) async fn seen(State(home): State<Home>, Json(body): Json<Seen>) -> Result<StatusCode> {
+    let through = body.through.parse::<i64>().map_err(|_| INVALID)?;
+    let updated = sqlx::query("UPDATE review SET seen = greatest(seen, $1) WHERE $1 BETWEEN 0 AND through AND home=$2")
+        .bind(through)
+        .bind(&home.name)
+        .execute(&home.pool)
+        .await?;
+    if updated.rows_affected() == 0 {
+        return Err(INVALID);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}

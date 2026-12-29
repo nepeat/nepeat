@@ -1,4 +1,4 @@
-# Reads and tags papers and keeps them. The only port is on this machine only.
+# Reads and tags papers and keeps them. Ports are on this machine only.
 #
 #   cp .env.example .env    and fill it in
 #   docker compose up --build --detach --wait
@@ -49,6 +49,25 @@ services:
       database:
         condition: service_healthy
     cpus: 0.5
+    mem_limit: 2g
+
+  api:
+    <<: *papers
+    command: [api]
+    environment:
+      DATABASE_URL: postgresql://papers:${DATABASE_PASSWORD:?}@database/papers
+      READER_URL: http://reader:8080
+      PAPERS_FOLDER: /files/originals
+      PAPERS_LOCAL: ${PAPERS_LOCAL:-}
+      PAPERS_ZONE: ${TZ:-America/Los_Angeles}
+    ports:
+      - 127.0.0.1:${PAPERS_API_PORT:-17082}:8080
+    volumes:
+      - files:/files
+    depends_on:
+      records:
+        condition: service_healthy
+    cpus: 1
     mem_limit: 2g
 
   database:

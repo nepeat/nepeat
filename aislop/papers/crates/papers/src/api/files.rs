@@ -1,0 +1,91 @@
+use super::{GONE, Home, Result, UNAVAILABLE};
+use axum::{
+    extract::{Path, Query, State},
+    http::header,
+    response::{IntoResponse, Response},
+};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use serde::Deserialize;
+
+pub(super) fn filename(name: &str) -> String {
+    let name: String = name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '"' | ':' | ';' | '\u{202a}'..='\u{202e}'))
+        .take(180)
+        .collect();
+    let name = name.trim_matches([' ', '.']);
+    if name.is_empty() { "paper".into() } else { name.into() }
+}
+
+pub(super) async fn original(State(home): State<Home>, Path(id): Path<i64>) -> Result<Response> {
+    let (hash, name, media): (String, String, String) = sqlx::query_as(
+        "SELECT p.sha256,h.name,h.media_type FROM home_papers h JOIN papers p ON p.id=h.paper_id
+         WHERE h.id=$1 AND h.home=$2",
+    )
+    .bind(id)
+    .bind(&home.name)
+    .fetch_optional(&home.pool)
+    .await?
+    .ok_or(GONE)?;
+    let content = home.files.original(&hash).await.map_err(|_| UNAVAILABLE)?.ok_or(GONE)?;
+    let name = filename(&name);
+    let fallback: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || ".-_ ".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let encoded = utf8_percent_encode(&name, NON_ALPHANUMERIC);
+    let disposition = format!("attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}");
+    Ok((
+        [
+            (header::CONTENT_TYPE, media),
+            (header::CONTENT_DISPOSITION, disposition),
+        ],
+        content,
+    )
+        .into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Size {
+    Thumb,
+    Full,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Picture {
+    size: Size,
+}
+
+pub(super) async fn page(
+    State(home): State<Home>,
+    Path((id, number)): Path<(i64, i32)>,
+    Query(query): Query<Picture>,
+) -> Result<Response> {
+    let thumb = matches!(query.size, Size::Thumb);
+    let (hash,source): (String,i32) = sqlx::query_as(
+        "SELECT f.sha256,v.source_page FROM visible_pages v JOIN home_papers h ON h.id=v.source_id JOIN papers f ON f.id=h.paper_id
+         WHERE v.id=$1 AND v.number=$2 AND v.home=$3",
+    )
+    .bind(id)
+    .bind(number)
+    .bind(&home.name)
+    .fetch_optional(&home.pool)
+    .await?
+    .ok_or(GONE)?;
+    let bytes = home
+        .files
+        .picture(&hash, source as u32, thumb)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    Ok(([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response())
+}

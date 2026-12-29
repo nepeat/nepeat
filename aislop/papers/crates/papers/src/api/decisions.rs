@@ -1,0 +1,178 @@
+use super::{Failure, GONE, Home, INVALID, Result};
+use crate::{
+    records,
+    wire::{Field, Place, amount},
+};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::types::Json as DbJson;
+
+const STALE: Failure = Failure(StatusCode::CONFLICT, "This paper has changed");
+
+#[derive(Deserialize)]
+pub(super) struct Change {
+    revision: String,
+    #[serde(flatten)]
+    action: Action,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
+enum Action {
+    Skip,
+    Correct {
+        key: Field,
+        #[serde(deserialize_with = "Deserialize::deserialize")]
+        value: Option<String>,
+        #[serde(deserialize_with = "Deserialize::deserialize")]
+        place: Option<Location>,
+    },
+}
+
+#[derive(Deserialize)]
+struct Location {
+    page: u32,
+    #[serde(rename = "box")]
+    bounds: [f32; 4],
+}
+
+impl Location {
+    fn checked(self, total: i32) -> Result<Place> {
+        let [x, y, w, h] = self.bounds;
+        if self.page == 0
+            || self.page > total as u32
+            || x < 0.
+            || y < 0.
+            || w <= 0.
+            || h <= 0.
+            || x + w > 1.000001
+            || y + h > 1.000001
+        {
+            return Err(INVALID);
+        }
+        Ok(Place {
+            page: self.page,
+            quad: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]],
+        })
+    }
+}
+
+fn checked(field: Field, value: &str) -> Result<String> {
+    let value = value.trim();
+    if value.is_empty() || value.contains('\0') {
+        return Err(INVALID);
+    }
+    if field == Field::Amount {
+        let (currency, number) = value.split_at_checked(3).ok_or(INVALID)?;
+        let unsigned = number.strip_prefix('-').unwrap_or(number);
+        if unsigned.len() > 20
+            || records::check(field, &format!("{currency}{unsigned}")).is_err()
+            || (matches!(currency, "JPY" | "KRW") && unsigned.contains('.') && !unsigned.ends_with(".00"))
+        {
+            return Err(INVALID);
+        }
+        return Ok(amount(currency, number));
+    }
+    records::check(field, value).map_err(|_| INVALID)?;
+    if matches!(field, Field::Date | Field::Due) && value.len() != 10 {
+        return Err(INVALID);
+    }
+    Ok(value.to_owned())
+}
+
+pub(super) async fn change(
+    State(home): State<Home>,
+    Path(id): Path<i64>,
+    Json(body): Json<Change>,
+) -> Result<Json<Value>> {
+    let mut tx = home.pool.begin().await?;
+    let (revision, skipped, total, paper): (String, bool, i32, i64) = sqlx::query_as(
+        "SELECT d.revision, d.skipped, v.total, d.paper_id FROM home_papers d JOIN visible_papers v ON v.id=d.id
+         WHERE d.id=$1 AND d.home=$2 FOR UPDATE OF d",
+    )
+    .bind(id)
+    .bind(&home.name)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(GONE)?;
+    if revision != body.revision {
+        return Err(STALE);
+    }
+    let correction = match body.action {
+        Action::Skip if skipped => return Err(STALE),
+        Action::Skip => None,
+        Action::Correct { key, value, place } => {
+            if value.is_none() && place.is_some() {
+                return Err(INVALID);
+            }
+            let value = value.map(|v| checked(key, &v)).transpose()?;
+            let place = place.map(|p| p.checked(total)).transpose()?;
+            let correction: i64 = sqlx::query_scalar(
+                "INSERT INTO corrections(paper_id, field, value, place, home)
+                 VALUES($1,$2,$3,$4,$5) RETURNING id",
+            )
+            .bind(paper)
+            .bind(key.name())
+            .bind(value)
+            .bind(place.map(DbJson))
+            .bind(&home.name)
+            .fetch_one(&mut *tx)
+            .await?;
+            Some(correction)
+        }
+    };
+    let (token, next): (String,String) = sqlx::query_as(
+        "INSERT INTO decisions(filing_id, correction_id, skipped_before, previous) VALUES ($1,$2,$3,$4) RETURNING token, revision",
+    )
+    .bind(id)
+    .bind(correction)
+    .bind(skipped)
+    .bind(revision)
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query("UPDATE home_papers SET decision=$2, skipped=$3, revision=$4 WHERE id=$1")
+        .bind(id)
+        .bind(&token)
+        .bind(skipped || correction.is_none())
+        .bind(next)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(json!({"undo":token})))
+}
+
+pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) -> Result<StatusCode> {
+    let mut tx = home.pool.begin().await?;
+    let (id, skipped): (i64, bool) = sqlx::query_as(
+        "SELECT d.id, x.skipped_before FROM decisions x JOIN visible_papers d ON d.id=x.filing_id
+            WHERE x.token=$1 AND d.home=$2",
+    )
+    .bind(&token)
+    .bind(&home.name)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(GONE)?;
+    let next: String = sqlx::query_scalar(
+        "INSERT INTO decisions(filing_id, skipped_before, previous, reverses)
+         SELECT id, skipped, revision, $2 FROM home_papers WHERE id=$1 AND decision=$2
+         FOR UPDATE ON CONFLICT DO NOTHING RETURNING revision",
+    )
+    .bind(id)
+    .bind(&token)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(STALE)?;
+    sqlx::query("UPDATE home_papers SET decision=NULL, skipped=$2, revision=$3 WHERE id=$1")
+        .bind(id)
+        .bind(skipped)
+        .bind(next)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}

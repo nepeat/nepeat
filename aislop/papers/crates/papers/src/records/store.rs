@@ -516,13 +516,12 @@ impl Store {
 
     /// The newest correction of each field.
     pub async fn corrections(&self, paper: i64, home: &str) -> sqlx::Result<BTreeMap<Field, Said>> {
-        let rows: Vec<SaidRow> = sqlx::query_as(
-            "SELECT DISTINCT ON (field) field, value, place FROM corrections WHERE paper_id = $1 AND home = $2 ORDER BY field, id DESC",
-        )
-        .bind(paper)
-        .bind(home)
-        .fetch_all(&self.pool)
-        .await?;
+        let rows: Vec<SaidRow> =
+            sqlx::query_as("SELECT field, value, place FROM current_corrections WHERE paper_id = $1 AND home = $2")
+                .bind(paper)
+                .bind(home)
+                .fetch_all(&self.pool)
+                .await?;
         let said = rows.into_iter().filter_map(|(field, value, place)| {
             let field = Field::ALL.into_iter().find(|f| f.name() == field)?;
             Some((
@@ -571,7 +570,7 @@ impl Store {
 
     pub async fn measure(&self, sure: f32) -> sqlx::Result<Vec<Measured>> {
         sqlx::query_as(
-            "WITH said AS (SELECT DISTINCT ON (paper_id, home, field) paper_id, field, value FROM corrections ORDER BY paper_id, home, field, id DESC),
+            "WITH said AS (SELECT paper_id, field, value FROM current_corrections),
              guessed AS (
                  SELECT DISTINCT ON (r.paper_id, t.tagger, t.version, g.field) r.paper_id, t.tagger || ' ' || t.version AS by, g.field, g.value, g.sure
                  FROM guesses g JOIN taggings t ON t.id = g.tagging_id JOIN readings r ON r.id = t.reading_id
