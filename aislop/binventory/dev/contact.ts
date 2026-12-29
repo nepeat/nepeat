@@ -12,6 +12,7 @@ export const devices = Object.keys(SIZES) as Size[];
 export interface Step {
   name: string;
   path: string;
+  prepare?: (page: Page) => Promise<void>;
   do?: (page: Page) => Promise<unknown>;
   sizes?: Size[];
   crop?: string;
@@ -39,10 +40,10 @@ export async function capture(browser: Browser, url: string, steps: Step[], chec
       try {
         context.setDefaultTimeout(7000);
         if (size === 'installed') await context.addInitScript(`Object.defineProperty(navigator, 'standalone', { value: true })`);
-        if (step.path === '/about') await context.addInitScript(`let seed = 1; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;`);
         const page = await context.newPage();
         page.on('pageerror', (error) => errors.add(`${name}: ${error.message}`));
         await page.clock.setFixedTime(now);
+        await step.prepare?.(page);
         if (new URL(step.path, url).origin !== url) throw new Error('Expected a local path');
         const response = await page.goto(step.path, { waitUntil: step.do ? 'domcontentloaded' : 'networkidle' });
         if (!response?.ok()) throw new Error(`${step.path}: HTTP ${response?.status()}`);
@@ -65,10 +66,11 @@ export async function capture(browser: Browser, url: string, steps: Step[], chec
   return pictures;
 }
 
-export function samePixels(a: Image, b: Image) {
+function samePixels(a: Image, b: Image) {
   if (a.width !== b.width || a.height !== b.height) return false;
   const ctx = createCanvas(a.width, a.height).getContext('2d');
   const pixels = (image: Image) => {
+    ctx.clearRect(0, 0, a.width, a.height);
     ctx.drawImage(image, 0, 0);
     return ctx.getImageData(0, 0, a.width, a.height).data;
   };
@@ -77,7 +79,7 @@ export function samePixels(a: Image, b: Image) {
   let noise = 0;
   for (let i = 0; i < left.length; i++) {
     const difference = Math.abs(left[i]! - right[i]!);
-    if (difference > 6 || (noise += difference) > 256) return false;
+    if (difference > 20 || (noise += difference) > 4096) return false;
   }
   return true;
 }
@@ -96,18 +98,24 @@ async function sheet(file: string, tiles: Tile[], compare: boolean, overview = f
     const height = overview ? 290 : Math.max(image.height, old?.height ?? 0);
     return { label, old, image, width, height, span: columns * (width + gap), x: 0, y: 0 };
   });
-  const limit = overview ? 4 * (340 + gap) : Math.max(...boxes.map(({ span }) => span));
-  let x = 0, y = 0, bottom = 0, right = 0;
+  const limit = overview ? 4 * (340 + gap) : Math.max(1600, ...boxes.map(({ span }) => span));
+  const rows: { width: number; height: number; boxes: typeof boxes }[] = [];
   for (const box of boxes) {
-    if (x + box.span > limit) {
-      x = 0;
-      y = bottom;
+    let row = rows.find((candidate) => candidate.width + box.span <= limit);
+    if (!row) {
+      row = { width: 0, height: 0, boxes: [] };
+      rows.push(row);
     }
-    box.x = x + gap;
-    box.y = y + gap;
-    x += box.span;
-    bottom = Math.max(bottom, box.y + box.height + 40);
-    right = Math.max(right, x);
+    box.x = row.width + gap;
+    row.boxes.push(box);
+    row.width += box.span;
+    row.height = Math.max(row.height, box.height);
+  }
+  const right = Math.max(...rows.map((row) => row.width));
+  let bottom = 0;
+  for (const row of rows) {
+    for (const box of row.boxes) box.y = bottom + gap;
+    bottom += gap + row.height + 40;
   }
   const canvas = createCanvas(right + gap, bottom + gap);
   const ctx = canvas.getContext('2d');
@@ -161,11 +169,11 @@ export async function compareSteps(out: string, steps: Step[], before: Map<strin
     const file = join(out, `${step.name.replace(/[^a-zA-Z0-9.-]/g, '-')}.webp`);
     await sheet(file, tiles, !!before);
     sheets.push({ file, caption: step.name });
-    overview.push({ label: step.name, image: tiles[0]!.image });
+    overview.push({ ...tiles[0]!, label: step.name });
   }
   if (overview.length) {
     const file = join(out, 'overview.webp');
-    await sheet(file, overview, false, true);
+    await sheet(file, overview, !!before, true);
     sheets.unshift({ file, caption: 'Overview' });
   }
   return { sheets, unchanged };

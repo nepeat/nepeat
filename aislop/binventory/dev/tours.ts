@@ -50,6 +50,7 @@ type Data = Awaited<ReturnType<typeof data>>;
 interface Step {
   name: string;
   path: string | ((data: Data) => string);
+  prepare?: (page: Page) => Promise<void>;
   do: (page: Page, data: Data) => Promise<unknown>;
   crop?: string;
 }
@@ -84,8 +85,17 @@ async function scan(page: Page) {
   await page.getByRole('list', { name: 'Matches' }).getByText('Network card', { exact: false }).first().waitFor();
 }
 
+async function placeCats(page: Page) {
+  await page.addInitScript(`let seed = 1; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;`);
+  await page.route('**/splash/*.js', async (route) => {
+    await page.locator('main').waitFor({ state: 'attached' });
+    await page.evaluate('document.fonts.ready');
+    await route.continue();
+  });
+}
+
 export const tours: Record<string, Step[]> = {
-  splash: [{ name: 'about', path: '/about', do: (p) => p.locator('canvas.ready').waitFor() }],
+  splash: [{ name: 'invite', path: '/auth/invite', prepare: placeCats, do: (p) => p.locator('canvas.ready').waitFor() }],
   home: [{ name: 'reminders', path: '/', do: (p) => p.getByRole('group', { name: 'Reminders' }).getByRole('link', { name: /Lot dates/ }).waitFor() }],
   places: [{ name: 'tree', path: '/places', do: (p) => p.locator('.tree').getByText('House', { exact: true }).waitFor() }],
   bin: [

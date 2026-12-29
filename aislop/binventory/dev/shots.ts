@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,7 +9,7 @@ import { build } from 'vite';
 import { freePort } from './database.js';
 import { startLocal } from './local.js';
 import { changedSince, parting, git } from './master.js';
-import { capture, compareSteps, devices, SIZES, type Size, type Step } from './contact.js';
+import { capture, compareSteps, devices, SIZES, type Sheet, type Size, type Step } from './contact.js';
 import { affected, areas, directive, select, sizes, split } from './selection.js';
 import { data, tours } from './tours.js';
 
@@ -46,6 +46,7 @@ type Data = Awaited<ReturnType<typeof data>>;
 interface Shot {
   name: string;
   path: string | ((values: Data) => string);
+  prepare?: Step['prepare'];
   do?: (page: Page, values: Data) => Promise<unknown>;
   sizes?: Size[];
   crop?: string;
@@ -131,6 +132,20 @@ async function openWebkit(): Promise<{ browser: Browser; stop: () => void }> {
   return { browser: await webkit.connect(`ws://127.0.0.1:${port}/`), stop };
 }
 
+function save(out: string, sheets: Sheet[], unchanged: string[]) {
+  const index = join(out, 'sheets.json');
+  if (existsSync(index)) {
+    const previous = JSON.parse(readFileSync(index, 'utf8')) as Sheet[];
+    for (const { file } of previous) {
+      if (dirname(file) === out && file.endsWith('.webp') && !sheets.some((sheet) => sheet.file === file)) rmSync(file, { force: true });
+    }
+  }
+  writeFileSync(index, JSON.stringify(sheets));
+  writeFileSync(join(out, 'unchanged.txt'), unchanged.join('\n'));
+  for (const sheet of sheets) console.log(sheet.file);
+  for (const line of unchanged) console.log('Unchanged: ' + line);
+}
+
 async function main(args: string[]) {
   const { positionals, values } = parseArgs({
     args, allowPositionals: true,
@@ -158,10 +173,7 @@ async function main(args: string[]) {
   if (!values.check) mkdirSync(out, { recursive: true });
   if (!list.shots.length) {
     console.log('No pages changed. Name a tour or a path to draw it.');
-    if (!values.check) {
-      writeFileSync(join(out, 'sheets.json'), '[]');
-      writeFileSync(join(out, 'unchanged.txt'), '');
-    }
+    if (!values.check) save(out, [], []);
     return;
   }
   console.log(list.shots.map(({ name }) => name).join(', '));
@@ -189,7 +201,7 @@ async function main(args: string[]) {
       };
       const input = await list.data?.({ call, find });
       const steps: Step[] = list.shots.map((shot) => ({
-        name: shot.name, path: typeof shot.path === 'string' ? shot.path : shot.path(input!),
+        name: shot.name, path: typeof shot.path === 'string' ? shot.path : shot.path(input!), prepare: shot.prepare,
         do: shot.do && ((page) => shot.do!(page, input!)), sizes: wanted ?? shot.sizes, crop: pr?.crop ?? values.crop ?? shot.crop,
       }));
       const own = values.webkit ? await openWebkit() : undefined;
@@ -215,10 +227,7 @@ async function main(args: string[]) {
         for (const note of warnings) console.log(note);
         if (!values.check) {
           const { sheets, unchanged } = await compareSteps(out, steps, previous, current);
-          writeFileSync(join(out, 'sheets.json'), JSON.stringify(sheets));
-          writeFileSync(join(out, 'unchanged.txt'), unchanged.join('\n'));
-          for (const sheet of sheets) console.log(sheet.file);
-          for (const line of unchanged) console.log('Unchanged: ' + line);
+          save(out, sheets, unchanged);
         }
       } finally {
         await browser.close();
