@@ -126,4 +126,3 @@
   box-shadow: inset 0 0 0 1px var(--line);
   content: '';
 }
-[data-duo]:not([data-duo=top]) .tabs .dot { top: calc(50% - 1.35rem); }

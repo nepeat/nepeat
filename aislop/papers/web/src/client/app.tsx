@@ -16,6 +16,7 @@ import { messageOf, poll, useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { PaperView } from './paper.js';
 import { useReread } from './reread.js';
+import { useReview } from './review.js';
 import { searchState, timeline } from './rules.js';
 import { Scan } from './scan.js';
 import { fitPaper, uploadParts } from './uploads.js';
@@ -24,6 +25,7 @@ import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
 import './arrange.css';
 import { phoneScroller, watchInsets } from './installed.js';
 import './installed.css';
+import './review.css';
 
 type View = 'time' | 'library' | 'unsure';
 /** Where the browser's Back returns to. It stays when the page is loaded again. */
@@ -113,7 +115,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const [ack, setAck] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [needed, setNeeded] = useState(0);
-  const [last, setLast] = useState<{ undo: string; message: string; view: View; before?: Selection | null }>();
+  const [last, setLast] = useState<{ undo: string; message: string; view: View; before?: Selection | null; reviewed?: string }>();
   const [action, arrange] = useState<Action>();
   const [connecting, setConnecting] = useState(false);
   const [batch, setBatch] = useState<{ ids: string[]; scan: boolean }>();
@@ -125,13 +127,8 @@ function Desk({ catalog, version, refresh, failed }: {
   const target = useRef<string | undefined>(undefined);
   const time = useMemo(() => timeline(catalog), [catalog]);
   const reviewing = view === 'unsure' && !selected;
-  const next = reviewing ? catalog.queue[0] : undefined;
-  const asked = useRef({ question: next, needed });
-  // Whoever is writing an answer keeps the question until it is saved, also when another answer settles it meanwhile.
-  const writing = reviewing && asked.current.needed === needed && document.querySelector('.check [data-draft]') &&
-    catalog.papers.some(p => p.id === asked.current.question?.id);
-  if (!writing) asked.current = { question: next, needed: version < needed ? asked.current.needed : needed };
-  const { question } = asked.current;
+  const review = useReview(catalog, reviewing, version, needed);
+  const { question } = review;
   const detail = useLoad(selected?.id || question?.id, version, api.detail);
   const results = useLoad(settled || undefined, version, api.search);
   const state = searchState(query, settled, results?.data);
@@ -323,7 +320,7 @@ function Desk({ catalog, version, refresh, failed }: {
     setSaving(true);
     setError(undefined);
     try {
-      setLast({ ...await api.change(doc.id, change), message, view });
+      setLast({ ...await api.change(doc.id, change), message, view, reviewed: question?.id });
       setNeeded(refresh());
     } catch (err) {
       if (!(err instanceof Refused)) setLast(undefined);
@@ -345,7 +342,9 @@ function Desk({ catalog, version, refresh, failed }: {
         select(last.before ?? undefined);
       }
       setLast(undefined);
-      setNeeded(refresh());
+      const at = refresh();
+      if (last.reviewed) review.pick(last.reviewed, at);
+      setNeeded(at);
     } catch (err) {
       if (err instanceof Refused) setLast(undefined);
       setError(messageOf(err));
@@ -430,14 +429,17 @@ function Desk({ catalog, version, refresh, failed }: {
     await finishScan();
   }
 
-  function nav(name: View, text: string, dot = false) {
-    return <button aria-current={name === view ? 'page' : undefined} aria-label={dot ? `${text}, new` : undefined}
-      onClick={() => visit(name)}><Icon name={name} />{text}{dot && <i class="dot" />}</button>;
+  function nav(name: View, text: string) {
+    const unsure = name === 'unsure';
+    return <button aria-current={name === view ? 'page' : undefined}
+      aria-label={unsure ? `${text}, ${review.count}${news ? ', new' : ''}` : undefined}
+      onClick={() => visit(name)}>{!unsure || wide ? <Icon name={name} /> : null}{text}
+      {unsure && <b class={`review-count${news ? ' new' : ''}`}>{review.count}</b>}</button>;
   }
   const menu = <nav class={wide ? '' : 'tabs'} aria-label="Main">
     {nav('time', 'Timeline')}{nav('library', 'Library')}
     {!wide && <button onClick={() => setScan([])} disabled={!!sending}><Icon name="camera" />Scan</button>}
-    {nav('unsure', 'Unsure', news)}
+    {nav('unsure', 'Unsure')}
   </nav>;
   const strip = <Strip time={time} today={catalog.today} upright={wide} seen={seen}
     matches={searching ? new Set(results?.data?.found.map(hit => hit.id)) : undefined}
@@ -493,16 +495,18 @@ function Desk({ catalog, version, refresh, failed }: {
           </>}
       <div hidden={searching || view === 'library'}>{lists.dates}</div>
     </main>
-    {reviewing && !question && <main class="check check-done nothing"><Icon name="check" /><h1>That’s all</h1>
+    {reviewing && review.panel}
+    {reviewing && !question && <main class="check check-done nothing">{review.menu}<Icon name="check" /><h1>That’s all</h1>
       {notice}
       {last?.view === 'unsure' && <button disabled={busy} onClick={undo}>Undo</button>}
       <button class="primary" onClick={() => visit('time')}>Timeline</button></main>}
     {(selected || question) && !doc && <main class={selected ? 'paper' : 'check nothing'}>
+      {question && review.menu}
       {selected && <button onClick={back}>Back</button>}
       {detail?.error ? <ErrorMessage error={detail.error} retry={retry} /> : <span role="status">Loading…</span>}
     </main>}
     {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key} reread={reread} notice={notice}
-      more={catalog.queue.length > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}
+      menu={review.menu} next={review.next} more={review.count > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}
     {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={reread}
       passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}

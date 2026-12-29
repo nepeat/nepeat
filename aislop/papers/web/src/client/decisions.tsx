@@ -121,9 +121,9 @@ function accept(value: Value, choose: Edit['choose']) {
   else if (value.state === 'none') choose(null);
 }
 
-export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice }: {
+export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice, menu, next }: {
   doc: Paper; field: Key; more: boolean; wide: boolean; decisions: Decisions; undo?: () => void;
-  reread: ComponentChildren; notice: ComponentChildren;
+  reread: ComponentChildren; notice: ComponentChildren; menu: ComponentChildren; next?: () => void;
 }) {
   const [viewing, setViewing] = useState(false);
   const shownAt = useRef(performance.now());
@@ -150,6 +150,7 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
     </div></div>
     <div class="check-side">
       <div class="check-head">
+        {menu}
         <h1>Unsure</h1>{undo && <button onClick={undo} disabled={busy}>Undo</button>}
         {reread}
         {notice}
@@ -161,7 +162,8 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
         <Answers edit={edit} confirm={false} />
       </div>
       <div class="decide">
-        <button class={canAccept ? '' : 'main'} disabled={busy} onClick={() => save(doc, { action: 'skip', revision: doc.revision }, 'Skipped')}>Skip</button>
+        <button class={canAccept ? '' : 'main'} disabled={busy}
+          onClick={next ?? (() => save(doc, { action: 'skip', revision: doc.revision }, 'Skipped'))}>{next ? 'Next' : 'Skip'}</button>
         {canAccept && <button class="main" disabled={busy} onClick={() => { if (!justChanged()) accept(value, choose); }}><Icon name="check" />Yes{wide && <kbd>Enter</kbd>}</button>}
       </div>
     </div>
