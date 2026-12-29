@@ -76,8 +76,10 @@ Keep the print upright between shots. Gaps, duplicate shots, ambiguous matches o
 keep the photos as separate pages in upload order. Originals remain available either way.
 
 The joined file is one JPEG, 1,344 pixels wide. The viewer keeps that width, and the reader cuts near whitespace
-into non-overlapping sections for OCR, mapping rows and highlights back to one page. The integration test uses
-scaled versions of the invented North Pier photos from `web/dev/receipt.ts`.
+into non-overlapping sections for OCR, mapping rows and highlights back to one page. **Photos** lists its originals.
+The ordinary text limit for Haiku still applies. On a single tall page, an optional Sonnet reread sends up to
+three consecutive sections as one page instead of shrinking the whole receipt into one picture. The integration
+test uses scaled versions of the invented North Pier photos from `web/dev/receipt.ts`.
 
 The page viewer opens on **Scan**. **Original** shows the camera view; the download beside it gets the original file,
 also for one page of a group or of a rearranged paper. Downloading a whole group still gives its assembled PDF. A
