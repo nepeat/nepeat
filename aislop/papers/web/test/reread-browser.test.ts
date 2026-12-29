@@ -124,3 +124,54 @@ test('unreadable and incomplete papers cannot be read again', async () => {
   await question(home.page).waitFor();
   expect(await home.button(read).count()).toBe(0);
 });
+
+test('an answer waits for whoever is writing one', async () => {
+  const home = await open();
+  const { page, button, log } = home;
+  await home.visit('Unsure');
+  await button(read).click();
+  await button('Other').click();
+  const input = page.getByRole('textbox', { name: 'Sender' });
+  await input.fill('Dr. Moss');
+  await page.locator('.check .result').filter({ hasText: 'Read by Sonnet' }).waitFor();
+  const loads = () => log.filter(line => line === 'GET /catalog').length;
+  const before = loads();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(loads).toBeGreaterThan(before);
+  await page.waitForTimeout(300);
+  expect(await question(page).innerText()).toContain('Dental cleaning, Biscuit');
+  expect(await input.inputValue()).toBe('Dr. Moss');
+  await button('Save').click();
+  await question(page).filter({ hasText: 'Glasses' }).waitFor();
+  expect(answered(home)).toEqual(['POST /papers/vet/changes']);
+  expect((await home.paper('vet')).sender).toBe('Dr. Moss');
+});
+
+test('Yes does not take a value that has just come', async () => {
+  let changed = false;
+  const home = await open({ between: async (_, path, next) => {
+    if (!changed || path !== '/papers/vet') return;
+    const paper = await (await next()).json();
+    Object.assign(paper.fields.sender, { value: 'Another name', unsure: true });
+    return Response.json(paper);
+  } });
+  const { page, button } = home;
+  await home.visit('Unsure');
+  await question(page).waitFor();
+  await page.waitForTimeout(500);
+  changed = true;
+  await page.evaluate(() => {
+    const asked = document.querySelector('.value-asked')!;
+    new MutationObserver((_, watch) => {
+      if (!asked.textContent?.includes('Another name')) return;
+      watch.disconnect();
+      document.querySelector<HTMLElement>('.decide .main')!.click();
+    }).observe(asked, { subtree: true, childList: true, characterData: true });
+    window.dispatchEvent(new Event('focus'));
+  });
+  await page.locator('.value-asked').filter({ hasText: 'Another name' }).waitFor();
+  await page.waitForTimeout(500);
+  expect(answered(home)).toEqual([]);
+  await button('Yes').click();
+  await expect.poll(() => answered(home).length).toBe(1);
+});

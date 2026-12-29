@@ -123,7 +123,14 @@ function Desk({ catalog, version, refresh, failed }: {
   const positions = useRef({ time: 0, library: 0, unsure: 0 });
   const target = useRef<string | undefined>(undefined);
   const time = useMemo(() => timeline(catalog), [catalog]);
-  const question = view === 'unsure' && !selected ? catalog.queue[0] : undefined;
+  const reviewing = view === 'unsure' && !selected;
+  const next = reviewing ? catalog.queue[0] : undefined;
+  const asked = useRef({ question: next, needed });
+  // Whoever is writing an answer keeps the question until it is saved, also when another answer settles it meanwhile.
+  const writing = reviewing && asked.current.needed === needed && document.querySelector('.check .writing') &&
+    catalog.papers.some(p => p.id === asked.current.question?.id);
+  if (!writing) asked.current = { question: next, needed: version < needed ? asked.current.needed : needed };
+  const { question } = asked.current;
   const detail = useLoad(selected?.id || question?.id, version, api.detail);
   const results = useLoad(settled || undefined, version, api.search);
   const state = searchState(query, settled, results?.data);
@@ -457,7 +464,6 @@ function Desk({ catalog, version, refresh, failed }: {
   const back = () => select(undefined);
   const doc = detail?.data;
   const { reread, notice } = useReread(doc, busy, refresh);
-  const reviewing = view === 'unsure' && !selected;
   return <div class={`desk${selected ? ' split' : ''}`}>
     {wide && <aside class="side">{title}{menu}{strip}{account}</aside>}
     <header ref={head} class="head" inert={covered}>
