@@ -21,7 +21,7 @@ function keyboard() {
   keepTabsInView(viewport);
   if (!root.dataset.duo) return;
   const field = document.activeElement;
-  const editing = field?.matches('input:not([type=range]), select, textarea');
+  const editing = field?.matches('input:not([type=range]), select, textarea, [contenteditable=true]');
   const hidden = editing && viewport.scale === 1 && viewport.height > 0 ? innerHeight - viewport.height : 0;
   root.classList.toggle('keyboard', hidden > 1);
   if (hidden <= 1) return;

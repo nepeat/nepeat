@@ -53,7 +53,8 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
   const [draft, setDraft] = useState<string>();
   const covered = !!(match && !revealed);
   const editing = draft !== undefined && !covered;
-  const field = useRef<HTMLTextAreaElement>(null);
+  const [editor, setEditor] = useState<typeof import('./description-editor.js')>();
+  const [unavailable, setUnavailable] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const submitted = useRef<string | undefined>(undefined);
   function close() {
@@ -66,31 +67,9 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     if (!decisions.busy && submitted.current === text) close();
   }, [decisions.busy, text]);
   useLayoutEffect(() => {
-    if (!editing) return;
-    const input = field.current!;
-    const panel = input.closest<HTMLElement>('.description')!;
-    const paper = panel.closest<HTMLElement>('.paper')!;
-    const viewport = window.visualViewport;
-    function reveal() {
-      if (document.activeElement !== input) return;
-      const height = viewport && viewport.height > 0 ? viewport.height : innerHeight;
-      const bounds = paper.getBoundingClientRect();
-      const inset = parseFloat(getComputedStyle(paper).getPropertyValue('--inset-top')) || 0;
-      const top = Math.max(viewport?.offsetTop ?? 0, bounds.top, inset) + 16;
-      const bottom = Math.min((viewport?.offsetTop ?? 0) + height, bounds.bottom) - 16;
-      panel.style.setProperty('--available', `${bottom - top}px`);
-      const rect = panel.getBoundingClientRect();
-      if (rect.bottom > bottom) paper.scrollTop += rect.bottom - bottom;
-      else if (rect.top < top) paper.scrollTop += rect.top - top;
-    }
-    input.focus({ preventScroll: true });
-    reveal();
-    viewport?.addEventListener('resize', reveal);
-    viewport?.addEventListener('scroll', reveal);
-    return () => {
-      viewport?.removeEventListener('resize', reveal);
-      viewport?.removeEventListener('scroll', reveal);
-    };
+    if (!editing || editor) return;
+    setUnavailable(false);
+    void import('./description-editor.js').then(setEditor, () => setUnavailable(true));
   }, [editing]);
   if (draft !== undefined && covered) return <section class="description writing">
     <div class="answers">
@@ -113,16 +92,21 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     submitted.current = description;
     decisions.save(doc, { revision: doc.revision, action: 'describe', description }, description ? 'Description saved' : 'Description removed');
   }
-  return <section class="description writing" onKeyDown={e => {
+  return <section class="description writing" onKeyDownCapture={e => {
+    if ((e.ctrlKey || e.metaKey) && isEnter(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      save();
+    }
+  }} onKeyDown={e => {
     e.stopPropagation();
     if (e.key === 'Escape' && !e.isComposing && !decisions.busy) close();
-    if ((e.ctrlKey || e.metaKey) && isEnter(e)) { e.preventDefault(); save(); }
   }}>
-    <div><label for="description">Description</label>
+    <div><span class="description-label">Description</span>
       {description.length > limit && <small role="alert"> · Over {limit.toLocaleString()} characters</small>}
     </div>
-    <textarea id="description" ref={field} rows={6} value={draft} readOnly={decisions.busy}
-      onInput={e => setDraft(e.currentTarget.value)} />
+    {editor ? <editor.DescriptionEditor initial={draft} readOnly={decisions.busy} onChange={setDraft} /> :
+      unavailable ? <small role="alert">Could not load the editor. Reload the page to try again.</small> : <small role="status">Loading…</small>}
     <div class="answers">
       <small>Markdown</small>
       <button class="outlined" disabled={decisions.busy} onClick={close}>Cancel</button>

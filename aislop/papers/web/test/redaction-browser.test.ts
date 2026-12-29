@@ -76,9 +76,12 @@ test.each([[382, 580], [1280, 800]])('personal rules on a %i-wide screen stay ou
   await protectedPage(page);
   await button('Edit description').click();
   await protectedPage(page);
+  const description = page.getByRole('textbox', { name: 'Description' });
+  expect(await description.count()).toBe(0);
   await button('Show original to edit').click();
-  expect(await page.locator('#description').inputValue()).toBe(`**${name}**`);
+  expect(await description.innerText()).toBe(`**${name}**`);
   await button('Cancel').click();
+  await protectedPage(page);
   await page.locator('.paper h1 button').click();
   await button('Other').click();
   await protectedPage(page);
