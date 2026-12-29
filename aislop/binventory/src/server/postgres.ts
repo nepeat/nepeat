@@ -14,8 +14,13 @@ const HOUSEHOLDS = 'binventory_households';
 const CHECK_EVERY = 20 * SECOND;
 const CONNECT_EVERY = 2 * SECOND;
 const OUT_OF_REACH = /^(08|53|57)|^25006$/;
-/** So many different queries keep their plans on one connection, and then a new connection starts without any. */
-const PLANS = 100;
+/**
+ * A plan needs 100 to 200 times the memory of its query. A connection keeps those of so many characters, at most about
+ * 20 MB, and then a new connection starts without any.
+ */
+const KEPT_TEXT = 100_000;
+/** A longer query is planned each time, because its plan would take the room of many others. */
+const LONGEST_KEPT = 10_000;
 const HAS_PLAN = /^\s*(SELECT|WITH|INSERT|UPDATE|DELETE)\b/;
 
 const getTypeParser = ((oid: number, format?: 'text' | 'binary') =>
@@ -58,20 +63,22 @@ function writeQuery(sql: string, given: SqlValue[]) {
   return { text, values };
 }
 
-/** The queries that a connection has a plan for, and how many migrations there were before the first of them. */
+/** The queries that a connection has a plan for, how long they are, and how many migrations there were before the first. */
 interface Kept {
   migrations: number;
   names: Set<string>;
+  length: number;
 }
 const kept = new WeakMap<pg.PoolClient, Kept>();
-const isFull = (client: pg.PoolClient) => (kept.get(client)?.names.size ?? 0) > PLANS;
+const isFull = (client: pg.PoolClient) => (kept.get(client)?.length ?? 0) > KEPT_TEXT;
 
 async function ask<T>(client: pg.PoolClient, sql: string, given: SqlValue[]): Promise<T[]> {
   const { text, values } = writeQuery(sql, given);
-  const names = HAS_PLAN.test(text) ? kept.get(client)?.names : undefined;
-  if (!names) return (await client.query(text, values)).rows as T[];
+  const plans = HAS_PLAN.test(text) && text.length <= LONGEST_KEPT ? kept.get(client) : undefined;
+  if (!plans) return (await client.query(text, values)).rows as T[];
   const name = createHash('sha1').update(text).digest('hex');
-  names.add(name);
+  if (!plans.names.has(name)) plans.length += text.length;
+  plans.names.add(name);
   return (await client.query({ name, text, values })).rows as T[];
 }
 
@@ -187,7 +194,7 @@ export function openPostgres(url: string, migrations: string): Database {
       try {
         if (countMigrations && !kept.has(client)) {
           const [{ migrations }] = (await client.query(countMigrations)).rows as [{ migrations: number }];
-          kept.set(client, { migrations, names: new Set() });
+          kept.set(client, { migrations, names: new Set(), length: 0 });
         }
         const rows = await ask<T>(client, sql, values);
         client.release(isFull(client));
@@ -217,7 +224,7 @@ export function openPostgres(url: string, migrations: string): Database {
         ) as unknown as pg.QueryResult<{ migrations: number }>[];
         const { migrations } = answers[2]!.rows[0]!;
         const known = kept.get(client);
-        if (!known) kept.set(client, { migrations, names: new Set() });
+        if (!known) kept.set(client, { migrations, names: new Set(), length: 0 });
         else if (known.migrations !== migrations) {
           client.release(true);
           continue;
