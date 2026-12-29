@@ -195,9 +195,8 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
             weight
         };
         let currency = currency::of(paper, &amount.signs);
-        // It is dollars most of the time, but nothing says so.
         let mut known = if currency.is_some() { 1.0 } else { 0.6 };
-        let currency = currency.unwrap_or_else(|| "USD".into());
+        let currency = currency.unwrap_or_else(|| paper.home_currency.clone());
         let mut minor = amount.hundredths;
         if is_whole(&currency) {
             // There is no half yen, so one of the two was misread.

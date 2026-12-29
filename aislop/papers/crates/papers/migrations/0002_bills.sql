@@ -1,7 +1,7 @@
 -- The lines of a bill or a receipt, as the tagger took it apart. Amounts count the currency's smallest unit.
 CREATE TABLE bills (
     tagging_id bigint PRIMARY KEY REFERENCES taggings,
-    -- Empty when the paper does not say which. The amounts are hundredths then.
+    -- Empty when the paper speaks for two. The amounts are hundredths then.
     currency text,
     -- What the paper says that the lines come to, and where.
     total bigint,

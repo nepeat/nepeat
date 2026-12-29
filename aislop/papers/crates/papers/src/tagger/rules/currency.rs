@@ -1,5 +1,5 @@
-//! Which currency a paper means. "$", "kr" and "¥" are used in several countries, so they need a second witness: the
-//! country or the language.
+//! Which currency a paper means. "$", "kr" and "¥" are used in several countries. They mean the one at home, unless the
+//! country or the language of the paper says something else.
 
 use super::Paper;
 use regex::Regex;
@@ -70,7 +70,7 @@ static WEAK: LazyLock<Witnesses> = LazyLock::new(|| {
     .collect()
 });
 
-/// Nothing when the paper does not say it. A guess would make every estimate in another currency wrong.
+/// Nothing when the paper speaks for two countries, or when the sign is not used at home and nothing says where it is from.
 pub(super) fn of(paper: &Paper, signs: &[String]) -> Option<String> {
     let one = |found: BTreeSet<&'static str>| {
         (found.len() == 1)
@@ -98,7 +98,7 @@ pub(super) fn of(paper: &Paper, signs: &[String]) -> Option<String> {
     if !words.is_empty() {
         return one(words);
     }
-    [&*STRONG, &*WEAK].into_iter().find_map(|witnesses| {
+    let seen = [&*STRONG, &*WEAK].into_iter().find_map(|witnesses| {
         let lines = |form: &Regex| paper.lines.iter().filter(|l| form.is_match(&l.text)).count();
         let seen = witnesses
             .iter()
@@ -112,5 +112,7 @@ pub(super) fn of(paper: &Paper, signs: &[String]) -> Option<String> {
             // One misread letter does not make a Japanese receipt Chinese. Else two countries are no answer.
             [(most, currency), (next, _), ..] => Some((most > 3 * next).then(|| currency.to_owned())),
         }
-    })?
+    });
+    // The shop around the corner does not say in which country it is.
+    seen.unwrap_or_else(|| Some(paper.home_currency.clone()).filter(|home| fits(home)))
 }

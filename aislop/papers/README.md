@@ -50,6 +50,9 @@ place. Amounts there count the currency's smallest unit, so `2840` is 28.40 doll
 arithmetic says whether all was read: `difference` is how much more the lines come to than the printed total. When it is
 not 0, the bill is unsure, and `unread` has the rows without an amount. No line is made up or changed to fit.
 
+A bare `$` means the currency in `HOME_CURRENCY` (USD), and `03/04` is the day as it is written there, unless the paper points
+to another country: with a currency code, an address, a tax like GST, or its language. A paper that points to two is unsure.
+
 ## When something is off
 
 Whoever gets a number for a paper can throw the file away: it is kept, and the job that reads it was noted with it.
