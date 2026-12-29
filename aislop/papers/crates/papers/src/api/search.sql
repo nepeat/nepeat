@@ -7,18 +7,19 @@ WITH terms AS MATERIALIZED (
     JOIN pages p ON p.words @@ t.query
     UNION ALL
     SELECT p.reading_id, p.number, n::integer FROM pages p
-    JOIN unnest($1::text[]) WITH ORDINALITY AS words(word, n) ON $2[n] AND strpos(p.text, word)>0
+    JOIN unnest($1::text[]) WITH ORDINALITY AS words(word, n) ON $2[n] AND holds(p.text, word)
+    WHERE p.text ~ '[぀-ヿ㐀-鿿𠀀-𲎯]'
 ), guessed AS MATERIALIZED (
     SELECT g.tagging_id, g.field, t.term FROM terms t
     JOIN guesses g ON searchable_words(g.value) @@ t.query
     UNION ALL
     SELECT g.tagging_id, g.field, n::integer FROM guesses g
-    JOIN unnest($1::text[]) WITH ORDINALITY AS words(word, n) ON $2[n] AND strpos(g.value, word)>0
+    JOIN unnest($1::text[]) WITH ORDINALITY AS words(word, n) ON $2[n] AND holds(g.value, word)
 ), corrected AS MATERIALIZED (
     SELECT c.id, t.term FROM terms t JOIN corrections c ON searchable_words(c.value) @@ t.query
     UNION ALL
     SELECT c.id, n::integer FROM corrections c
-    JOIN unnest($1::text[]) WITH ORDINALITY AS words(word, n) ON $2[n] AND strpos(c.value, word)>0
+    JOIN unnest($1::text[]) WITH ORDINALITY AS words(word, n) ON $2[n] AND holds(c.value, word)
 ), ordered AS MATERIALIZED (
     SELECT id,reading,number,source_page FROM visible_pages WHERE home=$3
 ), visible AS MATERIALIZED (
