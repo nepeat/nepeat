@@ -8,7 +8,7 @@ Choose **Next letter** between photos or mark a break in the stack before adding
 
 A paper's **…** menu also offers Split, Join and Delete. Join lets you put either paper first or move individual pages. Corrections follow their source pages. If you split a paper with corrections that have no location, choose which part keeps them. On a join, choose which paper wins conflicting corrections. Downloads under Original still point to the unchanged sources.
 
-Use Undo for the last change, or restore deleted papers within 30 days from **Deleted** under Library or in the same menu. Restarting the development server or reloading the offline demo resets everything, including Deleted.
+Delete moves the paper immediately to **Deleted** at the end of Library. Use Undo for the last change or restore a deleted paper within 30 days. Restarting the development server or reloading the offline demo resets everything, including Deleted.
 
 ## Run locally
 

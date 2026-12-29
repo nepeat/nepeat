@@ -22,10 +22,13 @@ export async function repairs(page: Page, wide: boolean, shot: (scene: string) =
   const photo = await page.locator('.paper .sheet').first().screenshot();
   const second = await page.locator('.paper .sheet').last().screenshot();
   await menu();
+  assert.equal(await dialog.getByRole('button', { name: 'Deleted', exact: true }).count(), 0);
   await shot('01-menu');
   await button('Split').click();
+  assert.equal(await dialog.getByText(/^Paper \d+$/).count(), 0);
   await shot('02-split');
   await button('Start a paper at page 2').click();
+  assert.deepEqual(await dialog.locator('.letter-break[aria-pressed="true"]').allTextContents(), ['Paper 2']);
   await shot('03-mark');
   await button('Split into 2 papers').click();
   await result('Split into 2 papers');
@@ -55,7 +58,6 @@ export async function repairs(page: Page, wide: boolean, shot: (scene: string) =
   await shot('08-joined');
   await undo();
   await menu();
-  await button('Delete').click();
   await shot('09-delete');
   await button('Delete').click();
   await result('Paper deleted');
@@ -63,7 +65,6 @@ export async function repairs(page: Page, wide: boolean, shot: (scene: string) =
   await shot('10-undo');
   await undo();
   await menu();
-  await button('Delete').click();
   await button('Delete').click();
   await result('Paper deleted');
   await button('Dismiss').click();

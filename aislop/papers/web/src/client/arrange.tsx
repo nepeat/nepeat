@@ -7,7 +7,7 @@ import { Sheet, Viewer } from './pages.js';
 import { long, pageCount } from './rules.js';
 import { Dialog, ErrorMessage } from './ui.js';
 
-export type Action = 'menu' | 'split' | 'join' | 'delete' | 'deleted';
+export type Action = 'menu' | 'split' | 'join' | 'deleted';
 type Submit = (action: Arrange) => void;
 type Controls = { submit: Submit; busy: boolean };
 
@@ -38,17 +38,14 @@ function Split({ doc, submit, busy }: Controls & { doc: Paper }) {
   return <>
     <div class="scroll">
       <h3>{doc.title}</h3>
-      <ol class="cut-pages">{Array.from({ length: doc.pages }, (_, i) => {
+      <ol class="rows cut-pages">{Array.from({ length: doc.pages }, (_, i) => {
         const n = i + 1;
-        const number = parts.filter(start => start <= n).length;
-        const first = starts.includes(n);
-        return <li key={n} class={first ? 'cut' : ''}>
-          <Preview doc={doc} page={n} />
-          <span class="page-label">Page {n}<b>{`Paper ${number}`}</b></span>
-          {n === 1 ? <span class="first-page">First page</span> :
-            <button aria-label={`Start a paper at page ${n}`} aria-pressed={first} onClick={() => mark(n)}>
-              <Icon name={first ? 'check' : 'split'} />{first ? 'Starts here' : 'Start here'}
-            </button>}
+        const number = parts.indexOf(n) + 1;
+        return <li key={n}>
+          {n > 1 && <button class="letter-break" aria-label={`Start a paper at page ${n}`} aria-pressed={number > 0} onClick={() => mark(n)}>
+            {number ? `Paper ${number}` : 'Start a paper here'}
+          </button>}
+          <div class="row"><Preview doc={doc} page={n} /><span>Page {n}</span></div>
         </li>;
       })}</ol>
     </div>
@@ -155,7 +152,7 @@ function Trash({ submit, busy }: Controls) {
   </div>;
 }
 
-const names = { menu: 'Paper', split: 'Split', join: 'Join', delete: 'Delete paper?', deleted: 'Deleted' };
+const names = { menu: 'Paper', split: 'Split', join: 'Join', deleted: 'Deleted' };
 export function ArrangeDialog({ start, doc, papers, close, done }: {
   start: Action; doc?: Paper; papers: Card[]; close: () => void; done: (change: Arrange, result: Arranged) => void;
 }) {
@@ -179,21 +176,12 @@ export function ArrangeDialog({ start, doc, papers, close, done }: {
   return <Dialog title={names[action]} look={`arrange ${action}`} close={() => { if (!busy) close(); }}>
     {error && <p role="alert">{error}</p>}
     {doc && action === 'menu' && <div class="scroll"><ul class="rows">
-      {doc.pages > 1 && <li><button class="row" onClick={() => set('split')}><Icon name="split" />Split</button></li>}
-      {papers.length > 1 && <li><button class="row" onClick={() => set('join')}><Icon name="join" />Join</button></li>}
-      <li><button class="row danger" onClick={() => set('delete')}><Icon name="delete" />Delete</button></li>
-      <li><button class="row" onClick={() => set('deleted')}><Icon name="restore" />Deleted</button></li>
+      {doc.pages > 1 && <li><button class="row" disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
+      {papers.length > 1 && <li><button class="row" disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}
+      <li><button class="row danger" disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
     </ul></div>}
     {doc && action === 'split' && <Split doc={doc} {...controls} />}
     {doc && action === 'join' && <Join doc={doc} papers={papers} {...controls} />}
-    {doc && action === 'delete' && <>
-      <div class="scroll"><div class="delete-paper"><Sheet doc={doc} /><h3>{doc.title}</h3></div>
-        <p>You can restore this paper for 30 days.</p>
-      </div>
-      <footer><button disabled={busy} onClick={close}>Cancel</button>
-        <button class="remove" disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}>Delete</button>
-      </footer>
-    </>}
     {action === 'deleted' && <Trash {...controls} />}
   </Dialog>;
 }
