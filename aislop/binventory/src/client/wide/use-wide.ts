@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'preact/hooks';
-import { openSide } from '../duo.js';
 
 /** One page with tabs, the same page with a list next to it, or the desktop with its own lists. */
 export type Layout = 'phone' | 'pair' | 'wide';
@@ -26,16 +25,14 @@ function useScreen<T>(look: () => T): T {
     update();
     const all = [PAIR, WIDE, ROOMY, LONG_BAR, PRINT, STANDALONE, EIGHT_TABS];
     for (const each of all) each.addEventListener('change', update);
-    window.addEventListener('resize', update);
     return () => {
-      window.removeEventListener('resize', update);
       for (const each of all) each.removeEventListener('change', update);
     };
   }, []);
   return seen;
 }
 
-const layout = (): Layout => (WIDE.matches ? 'wide' : PAIR.matches || openSide() ? 'pair' : 'phone');
+const layout = (): Layout => (WIDE.matches ? 'wide' : PAIR.matches ? 'pair' : 'phone');
 
 export const useLayout = () => useScreen(layout);
 export const useWide = () => useLayout() === 'wide';

@@ -55,9 +55,8 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
   const button = useRef<HTMLButtonElement>(null);
   const isLong = useLongBar();
   const rail = useRail();
-  const tabs = rail === 'safari' ? [ADD, SCAN, FIND, PLACES]
-    : rail ? [ADD, SCAN, FIND, PLACES, MOVE, COUNT] : isLong ? [...TABS, COUNT] : TABS;
-  const more = [STOW, ...[MOVE, COUNT].filter((entry) => !tabs.includes(entry)), ...OTHERS];
+  const tabs = rail ? [ADD, SCAN, FIND, PLACES, MOVE, COUNT] : isLong ? [...TABS, COUNT] : TABS;
+  const more = rail || isLong ? [STOW, ...OTHERS] : [STOW, COUNT, ...OTHERS];
   const mark = (entry: Entry) => (isOpen(entry, url) ? 'page' : undefined);
 
   const close = () => {
@@ -87,7 +86,7 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
         if (next && !nav.current?.contains(next)) setMenuOpen(false);
       }}
     >
-      <BackButton rail={!!rail && rail !== 'safari'} />
+      <BackButton rail={!!rail} />
       {tabs.map((entry) => {
         const [address, icon, label] = entry;
         return (
