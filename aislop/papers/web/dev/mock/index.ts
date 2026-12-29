@@ -42,6 +42,7 @@ export function createMock() {
   let settings: { revision: number; rules: unknown } = { revision: 0, rules: null };
   const entries = new Map<string, Entry>();
   const jobs = new Map<string, Awaited<ReturnType<typeof prepare>>>();
+  const parts = new Map<string, File[]>();
   const rereads = new Map<string, Reread>();
   const undos = new Map<string, Plan>();
   const connections: Connection[] = [
@@ -201,7 +202,7 @@ export function createMock() {
     }
     if (!validStarts(starts, files.length)) return invalid();
     const long = body.get('long_page') === 'true';
-    if (long && (starts.length || files.length < 2 || files.length > 10 || files.some(file => file.type === 'application/pdf'))) return invalid();
+    if (long && (starts.length || files.some(file => file.type === 'application/pdf'))) return invalid();
     let index = -1;
     for (const [key, value] of body) {
       if (key === 'file') index++;
@@ -211,7 +212,18 @@ export function createMock() {
       return error(415, 'Choose JPEG, PNG or PDF files');
     }
     if (files.reduce((size, file) => size + file.size, 0) > 128 * 1024 * 1024) return error(413, 'Upload too large');
-    const job = `job-${++serial}`;
+    const job = String(body.get('job') ?? `job-${++serial}`);
+    if (long) {
+      const more = body.get('more') === 'true';
+      if (body.has('job') && !parts.has(job)) return missing();
+      files.unshift(...parts.get(job) ?? []);
+      if (files.length > 10 || files.length < 2 && !more) return invalid();
+      parts.delete(job);
+      if (more) {
+        parts.set(job, files);
+        return json({ job, state: 'waiting', papers: [] } satisfies Upload, 202);
+      }
+    }
     const advance = await prepare(job, files, starts, entry => {
       entry.arrived = ++arrivals;
       entry.rank = ++serial;

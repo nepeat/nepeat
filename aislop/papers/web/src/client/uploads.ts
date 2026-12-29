@@ -20,6 +20,17 @@ export function uploadParts(files: File[], starts: number[]) {
   return parts;
 }
 
+/** What is sent at once of a long page. Its photos stay as they are, because the server joins them. */
+export function longParts(files: File[]) {
+  const parts: File[][] = [];
+  for (const file of files) {
+    const last = parts.at(-1);
+    if (last && uploadBytes([...last, file]) <= target) last.push(file);
+    else parts.push([file]);
+  }
+  return parts;
+}
+
 async function smaller(file: File, fraction: number, quality: number) {
   const canvas = document.createElement('canvas');
   const photo = await createImageBitmap(file, { imageOrientation: 'from-image' });

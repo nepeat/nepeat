@@ -21,7 +21,7 @@ import { useReread } from './reread.js';
 import { useReview } from './review.js';
 import { searchState, timeline } from './rules.js';
 import { Scan } from './scan.js';
-import { fitPaper, uploadParts } from './uploads.js';
+import { fitPaper, longParts, uploadParts } from './uploads.js';
 import { Dates, Found, Library, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
 import './arrange.css';
@@ -408,17 +408,26 @@ function Desk({ catalog, version, refresh, failed }: {
     setScan(undefined);
     setScanError(undefined);
     setError(undefined);
-    const parts = uploadParts(files, starts);
+    const parts = long ? [] : uploadParts(files, starts);
     const scan = scanBatch.current;
     let sent = 0;
     try {
+      if (long) {
+        const photos = longParts(files);
+        let job: Upload | undefined;
+        for (const [i, part] of photos.entries()) {
+          setSending({ current: i + 1, total: photos.length });
+          job = await api.uploadLong(part, i + 1 < photos.length, job?.job);
+        }
+        scan.accepted.push(follow(job!));
+      }
       for (const [i, part] of parts.entries()) {
         setSending({ current: i + 1, total: parts.length });
         const retry = scan.retry;
         const prepared = retry && retry.originals.length === part.files.length && retry.originals.every((f, n) => f === part.files[n])
           ? retry.prepared : await fitPaper(part.files).catch(() => part.files);
         scan.retry = { originals: part.files, prepared };
-        const job = await api.upload(prepared, part.starts, part.files, long);
+        const job = await api.upload(prepared, part.starts, part.files);
         scan.retry = undefined;
         sent += part.files.length;
         scan.accepted.push(follow(job));
