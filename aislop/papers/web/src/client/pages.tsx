@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Card, Choice, Paper, Place, Value } from '../shared/types.js';
 import { api, transport } from './api.js';
 import { FIGURES, Icon } from './icons.js';
+import { useRedaction } from './cover.js';
+import { CoveredPage } from './covered-page.js';
 import { Dialog } from './ui.js';
 
 const colors = ['#1d5c63', '#a4461c', '#3b3f8f', '#2c6a3f', '#8a2b3f', '#5b4a8a', '#7a5200', '#1f5f94',
@@ -11,7 +13,8 @@ const drawings: [keyof typeof FIGURES, RegExp][] = [
   ['espresso', /espresso|coffee/i], ['printer', /print/i], ['relay', /relay|\bboard/i], ['chip', /converter|regulator|sensor|module|driver/i],
 ];
 
-function drawn(doc: Card) {
+function Drawn({ doc }: { doc: Card }) {
+  const { hide } = useRedaction();
   const maker = doc.maker || doc.sender || doc.kind;
   let hash = 2166136261;
   for (const letter of maker.trim().toLowerCase()) hash = Math.imul(hash ^ letter.codePointAt(0)!, 16777619) >>> 0;
@@ -19,11 +22,11 @@ function drawn(doc: Card) {
   const figure = [doc.title, [doc.thing?.name, doc.thing?.model, doc.model].join(' ')]
     .map(text => drawings.find(([, words]) => words.test(text))?.[0]).find(Boolean) ?? 'book';
   return <span class="drawn" style={{ '--color': color }}>
-    <b>{maker}</b>
+    <b>{hide(maker)}</b>
     <svg viewBox="0 0 850 1100" aria-hidden="true">
       <g transform="translate(235 230) scale(1.28)" fill="none" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">{FIGURES[figure]}</g>
     </svg>
-    <strong>{doc.title}</strong><small>{doc.model || doc.thing?.model}</small>
+    <strong>{hide(doc.title)}</strong><small>{hide(doc.model || doc.thing?.model)}</small>
   </span>;
 }
 
@@ -37,6 +40,7 @@ export function Sheet({ doc, page = 1, places, cover, full, unread = false, orig
   original?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  const { match } = useRedaction();
   const sheet = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => setFailed(false), [unread]);
   useLayoutEffect(() => {
@@ -60,13 +64,16 @@ export function Sheet({ doc, page = 1, places, cover, full, unread = false, orig
   }, [failed]);
   const [ratio, setRatio] = useState(850 / 1100);
   const art = cover?.plain && ['Manual', 'Datasheet'].includes(cover.kind);
-  const src = art ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb', original);
+  const alt = full ? `${original ? 'Original photo, page' : 'Page'} ${page}` : '';
+  const src = art || match ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb', original);
   return <span ref={sheet} class={`sheet${full ? ' full' : ''}`} style={full ? { '--ratio': ratio } : undefined}>
-    {cover?.pages === 0 ? <span class="missing">Unreadable</span> : art ? drawn(cover!) :
+    {cover?.pages === 0 ? <span class="missing">Unreadable</span> : art ? <Drawn doc={cover!} /> :
       failed ? <span class="missing">{unread ? 'Not read yet' : 'Page unavailable'}</span> :
         <span class="print" style={{ aspectRatio: ratio, width: full ? '100%' : `${Math.min(1, ratio * 1100 / 850) * 100}%` }}>
-          <img src={src} alt={full ? `${original ? 'Original photo, page' : 'Page'} ${page}` : ''} loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
-            onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={() => setFailed(true)} />
+          {match ? original ? <span class="missing">Page hidden</span> : !unread &&
+            <CoveredPage id={doc.id} page={page} full={full} match={match} alt={alt} ratio={setRatio} /> :
+            <img src={src} alt={alt} loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
+            onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={() => setFailed(true)} />}
           {!original && places?.map((place, i) => <i key={i} class="spot" style={box(place)} />)}
         </span>}
     {cover && cover.ready < cover.pages && <i class="reading" />}
@@ -77,6 +84,7 @@ export function Focus({ doc, value, all, choose }: {
   doc: Card; value: Value; all?: boolean; choose?: (choice: Choice) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const { match, hide } = useRedaction();
   const [size, setSize] = useState<[number, number]>([0, 0]);
   const [ratio, setRatio] = useState(850 / 1100);
   useLayoutEffect(() => {
@@ -103,9 +111,10 @@ export function Focus({ doc, value, all, choose }: {
   }
   return <div ref={ref} class={`pageview${all ? ' loose' : ''}`}>
     <div class="page" style={{ left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${width / ratio}px` }}>
-      <img src={transport.image(doc.id, page, 'full')} alt={`Page ${page}`} onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} />
+      {match ? <CoveredPage id={doc.id} page={page} full match={match} alt={`Page ${page}`} ratio={setRatio} /> :
+        <img src={transport.image(doc.id, page, 'full')} alt={`Page ${page}`} onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} />}
       {picks.map((pick, i) => choose && pick.value ?
-        <button key={i} class="spot spot-pick" aria-pressed={pick === value} aria-label={pick.value}
+        <button key={i} class="spot spot-pick" aria-pressed={pick === value} aria-label={hide(pick.value, true)}
           style={box(pick.place!)} onClick={() => choose({ value: pick.value!, place: pick.place })} /> :
         <i key={i} class="spot" style={box(pick.place!)} />)}
     </div>

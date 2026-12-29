@@ -1,3 +1,4 @@
+import { useRedaction } from './cover.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Dialog } from './ui.js';
 import { Icon } from './icons.js';
@@ -18,6 +19,7 @@ function Preview({ file }: { file: File }) {
 export function Scan({ close, upload, files, set, wide, error, initialStarts }: {
   close: () => void; error?: string; initialStarts: number[]; upload: (files: File[], starts: number[]) => void; files: File[]; set: (files: File[]) => void; wide: boolean;
 }) {
+  const { hide, match } = useRedaction();
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [leaving, setLeaving] = useState(false);
@@ -48,11 +50,11 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
           onClick={() => mark(starts.includes(i + 1) ? marks.filter(n => n !== i + 1) : [...marks, i + 1].sort((a, b) => a - b))}>
           {starts.includes(i + 1) ? 'New letter' : 'Start a letter here'}
         </button>}
-      <div class="row"><Preview file={file} /><span class="row-main">{file.name}</span>
-        <button aria-label={`Remove ${file.name}`} onClick={() => remove(i)}><Icon name="close" /></button>
+      <div class="row">{match ? <Icon name="paper" /> : <Preview file={file} />}<span class="row-main">{hide(file.name)}</span>
+        <button aria-label={`Remove ${hide(file.name, true)}`} onClick={() => remove(i)}><Icon name="close" /></button>
       </div>
     </li>)}</ul>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{hide(error)}</p>}
     {tooLarge && <p role="alert">Remove the PDF over 95 MB to continue.</p>}
     {!leaving && !!files.length && !pdf(files.at(-1)!) && <button class="letter-break" aria-pressed={pending}
       onClick={() => mark(pending ? starts : [...starts, files.length + 1])}>{pending ? 'New letter · Cancel' : 'Next letter'}</button>}

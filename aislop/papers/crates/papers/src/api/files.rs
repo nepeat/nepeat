@@ -1,12 +1,15 @@
 use super::{GONE, Home, Result, UNAVAILABLE};
 use axum::{
+    Json,
     body::Bytes,
     extract::{Extension, Path, Query, State},
     http::header,
     response::{IntoResponse, Response},
 };
+use base64::{Engine, prelude::BASE64_STANDARD};
+use page_reader::{Line, Page};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sign_in::SignedIn;
 
 pub(super) fn filename(name: &str) -> String {
@@ -62,14 +65,7 @@ async fn download(
     signed: Option<Extension<SignedIn>>,
 ) -> Result<Response> {
     let content = home.files.original(&hash).await.map_err(|_| UNAVAILABLE)?.ok_or(GONE)?;
-    if let Some(Extension(signed)) = signed
-        && !signed.is_active().await?
-    {
-        return Err(super::Failure(
-            axum::http::StatusCode::UNAUTHORIZED,
-            "Sign in to see papers",
-        ));
-    }
+    check_session(signed).await?;
     let name = filename(&name);
     let fallback: String = name
         .chars()
@@ -111,6 +107,58 @@ pub(super) struct Picture {
     original: bool,
 }
 
+#[derive(Serialize)]
+pub(super) struct Layout {
+    image: String,
+    lines: Vec<Line>,
+}
+
+pub(super) async fn layout(
+    State(home): State<Home>,
+    Path((id, number)): Path<(i64, i32)>,
+    Query(query): Query<Picture>,
+    signed: Option<Extension<SignedIn>>,
+) -> Result<Json<Layout>> {
+    let (hash, source, page): (String, i32, Option<sqlx::types::Json<Page>>) = sqlx::query_as(
+        "SELECT f.sha256,v.source_page,p.layout
+         FROM visible_pages v JOIN home_papers h ON h.id=v.source_id JOIN papers f ON f.id=h.paper_id
+         LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+         WHERE v.id=$1 AND v.number=$2 AND v.home=$3",
+    )
+    .bind(id)
+    .bind(number)
+    .bind(&home.name)
+    .fetch_optional(&home.pool)
+    .await?
+    .ok_or(GONE)?;
+    let page = page.ok_or(UNAVAILABLE)?.0;
+    if page.number != source as u32 || page.lines.is_empty() || !page.lines.iter().all(usable) {
+        return Err(UNAVAILABLE);
+    }
+    let bytes = home
+        .files
+        .picture(&hash, page.number, matches!(query.size, Size::Thumb), false)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    check_session(signed).await?;
+    Ok(Json(Layout {
+        image: BASE64_STANDARD.encode(bytes),
+        lines: page.lines,
+    }))
+}
+
+fn usable(line: &Line) -> bool {
+    let part = |x: &f32| (0.0..=1.0).contains(x);
+    let [a, b, c, d] = line.quad;
+    !line.text.is_empty()
+        && line.quad.iter().flatten().all(part)
+        && (c[0] - a[0]) * (d[1] - b[1]) > (c[1] - a[1]) * (d[0] - b[0])
+        && line.edges.len() == line.text.chars().count() + 1
+        && line.edges.iter().all(part)
+        && line.edges.is_sorted()
+        && line.edges.last() == Some(&1.0)
+}
+
 pub(super) async fn page(
     State(home): State<Home>,
     Path((id, number)): Path<(i64, i32)>,
@@ -118,6 +166,11 @@ pub(super) async fn page(
     signed: Option<Extension<SignedIn>>,
 ) -> Result<Response> {
     let bytes = picture(&home, id, number, matches!(query.size, Size::Thumb), query.original).await?;
+    check_session(signed).await?;
+    Ok(([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response())
+}
+
+async fn check_session(signed: Option<Extension<SignedIn>>) -> Result<()> {
     if let Some(Extension(signed)) = signed
         && !signed.is_active().await?
     {
@@ -126,7 +179,7 @@ pub(super) async fn page(
             "Sign in to see papers",
         ));
     }
-    Ok(([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response())
+    Ok(())
 }
 
 pub(super) async fn picture(home: &Home, id: i64, number: i32, thumb: bool, original: bool) -> Result<Bytes> {

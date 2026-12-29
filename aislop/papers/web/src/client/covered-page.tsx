@@ -1,0 +1,81 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { api } from './api.js';
+import { Dust, type Match } from './cover.js';
+import { useLoad } from './hooks.js';
+
+type Point = [number, number];
+export type Layout = {
+  image: string;
+  mime?: 'image/svg+xml';
+  lines: { text: string; quad: [Point, Point, Point, Point]; sure: number; edges: number[] }[];
+};
+
+function between(a: Point, b: Point, t: number): Point {
+  return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+}
+
+function expand(a: Point, b: Point, c: Point): Point {
+  const away = (p: Point) => -.003 / Math.max(.003, Math.hypot(p[0] - a[0], p[1] - a[1]));
+  const u = between(a, b, away(b)), v = between(a, c, away(c));
+  return [u[0] + v[0] - a[0], u[1] + v[1] - a[1]];
+}
+
+export function covers(lines: Layout['lines'], match: Match) {
+  const spans = match(lines.map(line => line.text).join(' '));
+  let offset = 0, first = 0;
+  return lines.flatMap(({ text, quad: [a, b, c, d], edges }) => {
+    const from = offset;
+    const to = from + text.length;
+    offset = to + 1;
+    const masks = [];
+    while (first < spans.length && spans[first]!.end <= from) first++;
+    if (first >= spans.length || spans[first]!.start >= to) return [];
+    const positions = new Map<number, number>();
+    let index = 0, scalar = 0;
+    for (const letter of text) {
+      positions.set(index, scalar++);
+      index += letter.length;
+    }
+    positions.set(index, scalar);
+    for (let i = first; i < spans.length && spans[i]!.start < to; i++) {
+      const { start, end, replacement } = spans[i]!;
+      const l = edges[positions.get(start - from) ?? 0] ?? 0;
+      const r = edges[positions.get(end - from) ?? scalar] ?? 1;
+      const corners = r > l ? [between(a, b, l), between(a, b, r), between(d, c, r), between(d, c, l)] : [a, b, c, d];
+      const points = corners.map((point, i) => expand(point, corners[(i + 1) % 4]!, corners[(i + 3) % 4]!));
+      const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+      const left = Math.min(...xs), top = Math.min(...ys);
+      const width = Math.max(...xs) - left, height = Math.max(...ys) - top;
+      const polygon = points.map(([x, y]) => `${100 * (x - left) / width}% ${100 * (y - top) / height}%`).join(',');
+      const style = { left: `${left * 100}%`, top: `${top * 100}%`, width: `${width * 100}%`, height: `${height * 100}%`,
+        clipPath: `polygon(${polygon})` };
+      masks.push({ style, replacement: replacement === '████' ? undefined : replacement });
+    }
+    return masks;
+  });
+}
+
+export function CoveredPage({ id, page, full, match, alt, ratio }: {
+  id: string; page: number; full?: boolean; match: Match; alt: string; ratio: (n: number) => void;
+}) {
+  const slot = useRef<HTMLSpanElement>(null);
+  const [near, set] = useState(!!full);
+  useEffect(() => {
+    if (near) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) set(true);
+    }, { rootMargin: '150px' });
+    observer.observe(slot.current!);
+    return () => observer.disconnect();
+  }, [near]);
+  const key = `${encodeURIComponent(id)}/pages/${page}/layout?size=${full ? 'full' : 'thumb'}`;
+  const answer = useLoad(near ? key : undefined, 0, api.layout);
+  const layout = answer?.data;
+  const bars = useMemo(() => layout && covers(layout.lines, match), [layout, match]);
+  if (!layout?.lines.some(l => l.text.trim())) return <span ref={slot} class="missing">{answer ? 'Page hidden' : '…'}</span>;
+  return <>
+    <img src={`data:${layout.mime ?? 'image/jpeg'};base64,${layout.image}`} alt={alt} draggable={false}
+      onLoad={({ currentTarget: img }) => ratio(img.naturalWidth / img.naturalHeight)} />
+    {bars?.map(({ style, replacement }, i) => <Dust key={`${key}:${i}`} style={style} replacement={replacement} />)}
+  </>;
+}

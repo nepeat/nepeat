@@ -8,6 +8,7 @@ mod files;
 mod mcp;
 pub(crate) mod photos;
 mod rates;
+mod redaction;
 mod reread;
 mod search;
 mod site;
@@ -154,11 +155,19 @@ fn routes(home: Home, places: Arc<Semaphore>) -> Router {
     Router::new()
         .merge(admin::routes())
         .route("/catalog", get(catalog::catalog))
+        .route(
+            "/redaction",
+            get(redaction::read)
+                .post(redaction::unlock)
+                .put(redaction::write)
+                .layer(DefaultBodyLimit::max(128 * 1024)),
+        )
         .route("/arrange", post(arrange::arrange))
         .route("/deleted", get(arrange::deleted))
         .route("/papers/{id}", get(catalog::paper))
         .route("/papers/{id}/pages/{number}", get(files::page))
         .route("/papers/{id}/pages/{number}/original", get(files::photo))
+        .route("/papers/{id}/pages/{number}/layout", get(files::layout))
         .route("/papers/{id}/original", get(files::original))
         .route("/search", post(search::search))
         .route("/seen", post(catalog::seen))

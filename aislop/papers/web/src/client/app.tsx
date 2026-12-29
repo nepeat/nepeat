@@ -1,3 +1,5 @@
+import { useRedaction } from './cover.js';
+import { Personal, SettingsMenu } from './settings.js';
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import '@fontsource/barlow-semi-condensed/latin-500.css';
@@ -85,7 +87,9 @@ function App() {
       window.removeEventListener('online', returned);
     };
   }, []);
-  if (catalog?.data) return <Desk catalog={catalog.data} version={catalog.version} refresh={refresh} failed={catalog.error} />;
+  if (catalog?.data) return <Personal key={catalog.data.profile} profile={catalog.data.profile ?? 'local'}>
+    <Desk catalog={catalog.data} version={catalog.version} refresh={refresh} failed={catalog.error} />
+  </Personal>;
   if (catalog?.error) return <ErrorMessage error={catalog.error} retry={refresh} />;
   return <div role="status" class="nothing">Loading…</div>;
 }
@@ -94,6 +98,7 @@ function App() {
 function Desk({ catalog, version, refresh, failed }: {
   catalog: Catalog; version: number; refresh: () => number; failed?: string;
 }) {
+  const { hide, match } = useRedaction();
   const wide = useMedia('(min-width: 69rem)');
   const [place, go] = useState(() => destination(catalog.papers));
   const { view, selected } = place;
@@ -109,6 +114,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const [sending, setSending] = useState<{ current: number; total: number }>();
   const scanBatch = useRef<{ accepted: Promise<Card[]>[]; retry?: { originals: File[]; prepared: File[] } }>({ accepted: [] });
   const [query, setQuery] = useState('');
+  const [focused, focus] = useState(false);
   const [settled, settle] = useState('');
   const [seen, setSeen] = useState(catalog.today.slice(0, 7));
   const [goal, setGoal] = useState<string>();
@@ -463,6 +469,7 @@ function Desk({ catalog, version, refresh, failed }: {
     void api.signOut().catch(err => setError(messageOf(err)));
   }}>Sign out</button>;
   const account = <div class="account">
+    <SettingsMenu />
     <button class="plain" onClick={() => setConnecting(true)}>Connections</button>
     {catalog.admin && <a class="button plain" href={location.protocol === 'file:' ? '?admin' : '/admin'}>Admin</a>}
     {signOut}
@@ -471,12 +478,13 @@ function Desk({ catalog, version, refresh, failed }: {
   const back = () => select(undefined);
   const doc = detail?.data;
   const { reread, notice } = useReread(doc, busy, refresh);
-  return <div class={`desk${selected ? ' split' : ''}`}>
+  return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
     {wide && <aside class="side">{title}{menu}{strip}{account}</aside>}
     <header ref={head} class="head" inert={covered}>
       {!wide && title}
       <div class="search" role="search"><Icon name="find" />
-        <input type="search" ref={search} placeholder="Who, what or when" aria-label="Find a paper" value={query}
+        <input type="search" ref={search} placeholder="Who, what or when" aria-label="Find a paper" value={focused ? query : hide(query, true)}
+          onFocus={() => focus(true)} onBlur={() => focus(false)}
           onInput={e => type(e.currentTarget.value)} onKeyDown={e => {
             if (isEnter(e)) settle(query.trim());
             if (e.key === 'Escape' && !e.isComposing) { type(''); search.current?.blur(); }
@@ -515,10 +523,10 @@ function Desk({ catalog, version, refresh, failed }: {
       setError(undefined);
     }} />}
     {!wide && menu}
-    {link && <Dialog title={link.name} close={() => showLink(undefined)}>
-      <p class="path">{[...link.path, link.model, link.tag].filter(Boolean).join(' › ')}</p>
+    {link && <Dialog title={hide(link.name, true)} close={() => showLink(undefined)}>
+      <p class="path">{hide([...link.path, link.model, link.tag].filter(Boolean).join(' › '))}</p>
       <ul class="rows">{catalog.papers.filter(p => p.thing?.tag === link.tag || p.original?.tag === link.tag).map(p =>
-        <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" />{p.title}</button></li>)}</ul>
+        <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" />{hide(p.title)}</button></li>)}</ul>
     </Dialog>}
     {connecting && <Connections close={() => setConnecting(false)} />}
     {scan && <Scan initialStarts={scanStarts} files={scan} wide={wide} error={scanError} upload={take} set={files => {
@@ -538,15 +546,15 @@ function Desk({ catalog, version, refresh, failed }: {
       </span></div> : jobs.length > 0 && <div class="uploading">
         {jobs.some(job => !job.papers.length) && <span>Reading…<progress /></span>}
         {jobs.flatMap(job => job.papers.map(p => <span key={`${job.job}:${p.id}`}>
-          {p.title} · {p.ready} of {p.pages}<progress value={p.ready} max={p.pages} />
+          {hide(p.title)} · {p.ready} of {p.pages}<progress value={p.ready} max={p.pages} />
         </span>))}
       </div>}
-      {arrived && <div><span>{arrived.title}</span><button onClick={() => open(arrived)}>Open</button>
+      {arrived && <div><span>{hide(arrived.title)}</span><button onClick={() => open(arrived)}>Open</button>
         <button aria-label="Dismiss" onClick={() => setArrived(undefined)}><Icon name="close" /></button></div>}
-      {error ? <div role="alert">{error}<button onClick={() => setError(undefined)}>Close</button></div> :
+      {error ? <div role="alert">{hide(error)}<button onClick={() => setError(undefined)}>Close</button></div> :
         place.unavailable ? <div role="alert">Paper unavailable<button onClick={() => visit('time')}>Timeline</button></div> :
-        stale && <div role="alert">{stale}<button onClick={retry}>Try again</button></div>}
-      {last && view !== 'unsure' && <div class="undo"><span>{last.message}</span><button disabled={busy} onClick={undo}>Undo</button>
+        stale && <div role="alert">{hide(stale)}<button onClick={retry}>Try again</button></div>}
+      {last && view !== 'unsure' && <div class="undo"><span>{hide(last.message)}</span><button disabled={busy} onClick={undo}>Undo</button>
         <button aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button></div>}
     </div>
   </div>;

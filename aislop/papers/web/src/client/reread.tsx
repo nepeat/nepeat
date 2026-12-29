@@ -1,3 +1,4 @@
+import { useRedaction } from './cover.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Paper, Reread } from '../shared/types.js';
 import { api, Gone } from './api.js';
@@ -6,14 +7,16 @@ import { Icon } from './icons.js';
 import { long } from './rules.js';
 
 function Result({ result }: { result: Reread }) {
+  const { hide } = useRedaction();
   const failed = result.state === 'failed';
   return <span class="result" role={failed ? 'alert' : 'status'}>
     <b>{failed ? 'Sonnet failed' : 'Read by Sonnet'} · {long(result.day)}{failed && result.used && ' · No tries left'}</b>
-    {failed ? result.error || 'Could not read this paper' : result.changes?.join(' · ') || 'No changes'}
+    {hide(failed ? result.error || 'Could not read this paper' : result.changes?.join(' · ') || 'No changes')}
   </span>;
 }
 
 export function useReread(doc: Paper | undefined, busy: boolean, refresh: () => number) {
+  const { hide } = useRedaction();
   const active = useRef(new Set<string>());
   const [running, setRunning] = useState<string[]>([]);
   const [last, setLast] = useState<{ id: string; title: string; result: Reread }>();
@@ -60,7 +63,7 @@ export function useReread(doc: Paper | undefined, busy: boolean, refresh: () => 
   const error = problem && problem.id === doc?.id && !result?.used && problem.message;
   const reread = doc && doc.pages > 0 && doc.ready === doc.pages && <div class="reread">
     {pending ? <span role="status">Reading with Sonnet…<progress aria-label="Reading with Sonnet" /></span> : <>
-      {error ? <span role="alert">{error}</span> : result && <Result result={result} />}
+      {error ? <span role="alert">{hide(error)}</span> : result && <Result result={result} />}
       {(!result || (result.state === 'failed' && !result.used)) &&
         <button disabled={busy} onClick={() => void follow(doc, true)} aria-description="One try per paper">
           {result || error ? 'Try Sonnet again' : 'Read again with Sonnet'}<small aria-hidden="true">1 try</small>
@@ -68,7 +71,7 @@ export function useReread(doc: Paper | undefined, busy: boolean, refresh: () => 
     </>}
   </div>;
   const notice = last && last.id !== doc?.id && <div class="reread-notice">
-    <span><strong>{last.title}</strong><Result result={last.result} /></span>
+    <span><strong>{hide(last.title)}</strong><Result result={last.result} /></span>
     <button aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button>
   </div>;
   return { reread, notice };
