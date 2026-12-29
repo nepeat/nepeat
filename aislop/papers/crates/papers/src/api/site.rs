@@ -33,7 +33,12 @@ pub(super) fn routes(folder: &Path) -> Result<Router> {
         ];
         (headers, index)
     };
-    let mut site = Router::new();
+    let mut site = Router::new()
+        .route(
+            "/admin",
+            axum::routing::any(|| async { axum::http::StatusCode::NOT_FOUND }).get(page.clone()),
+        )
+        .route_layer(axum::middleware::from_fn(super::admin::page));
     for path in PAGES {
         site = site.route(path, get(page.clone()));
     }

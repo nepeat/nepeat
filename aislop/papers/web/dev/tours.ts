@@ -124,6 +124,30 @@ async function split(page: Page) {
 const step = (name: string, show: (page: Page) => Promise<void>): Step => ({ name, path: '/', do: show });
 
 export const tours: Record<string, Step[]> = {
+  admin: [
+    step('menu', async page => {
+      if (page.viewportSize()!.width < 1104) await button(page, 'Library').click();
+      await button(page, 'Connections').evaluate(node => node.scrollIntoView({ block: 'center' }));
+    }),
+    step('overview', async page => {
+      if (page.viewportSize()!.width < 1104) await button(page, 'Library').click();
+      const link = page.getByRole('link', { name: 'Admin' });
+      if (await link.count()) {
+        await link.click();
+        await button(page, 'Retry').waitFor();
+      } else {
+        await button(page, 'Connections').evaluate(node => node.scrollIntoView({ block: 'center' }));
+      }
+    }),
+    { name: 'estimate', path: '/admin', do: async page => {
+      await page.locator('.admin-grid, .today').first().waitFor();
+      if (await page.locator('.admin-grid').count()) {
+        await button(page, 'All papers').click();
+        await button(page, 'Tag again').click();
+        await page.getByRole('dialog').getByText(/Up to/).waitFor();
+      }
+    } },
+  ],
   description: [
     step('write', page => description(page, false)),
     step('read', page => description(page, true)),
@@ -249,6 +273,7 @@ export const tours: Record<string, Step[]> = {
 };
 
 export const areas = {
+  administration: { tours: ['admin'], files: /\/admin\b/ },
   descriptions: { tours: ['description'], files: /\/description\b/ },
   browse: { tours: ['timeline', 'library', 'search'], files: /\/(timeline|search|strip|library)\b/ },
   capture: { tours: ['add'], files: /\/(scan|uploads)\b/ },

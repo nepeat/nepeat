@@ -71,6 +71,9 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       SIGN_IN_EMAILS: ${SIGN_IN_EMAILS:-}
+      SIGN_IN_ADMINS: ${SIGN_IN_ADMINS:-}
+      RECORDS_URL: http://records:8080
+      CLAUDE_MONTHLY_BUDGET_CENTS: ${CLAUDE_MONTHLY_BUDGET_CENTS:-500}
       TRUST_TRAEFIK: ${TRUST_TRAEFIK:-}
       # 1 lets everybody in who reaches it. For invented papers only.
       PAPERS_LOCAL: ${PAPERS_LOCAL:-}

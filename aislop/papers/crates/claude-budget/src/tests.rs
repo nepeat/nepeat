@@ -36,6 +36,44 @@ async fn spent(pool: &PgPool) -> i64 {
     .unwrap()
 }
 
+#[tokio::test]
+async fn daily_costs_follow_reservations_including_cancellations_and_denials() {
+    let pool = database("pg_temp", 1).await;
+    init(&pool).await.unwrap();
+    let haiku = |search| Request::Haiku {
+        id: None,
+        max_tokens: 4096,
+        search,
+    };
+    let tag = Reservation::reserve(&pool, 500, haiku(false)).await.unwrap();
+    let search = Reservation::reserve(&pool, 250, haiku(true)).await.unwrap();
+    let images = vec!["image".to_owned()];
+    let sonnet = Request::Sonnet {
+        id: "11111111-1111-4111-8111-111111111111",
+        images: &images,
+    };
+    assert!(Reservation::reserve(&pool, 0, sonnet).await.is_err());
+    let vision = Reservation::reserve(&pool, 500, sonnet).await.unwrap();
+    tag.settle(13, 7).await.unwrap();
+    search.cancel().await.unwrap();
+    let rows: Vec<(String, i64, i64, i64)> =
+        sqlx::query_as("SELECT purpose,spent,held,refused FROM claude_daily ORDER BY purpose")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("search".into(), 0, 0, 0),
+            ("sonnet".into(), 0, 187_920_000, 1),
+            ("tag".into(), 4_800, 0, 0)
+        ]
+    );
+    assert_eq!(spent(&pool).await, 187_924_800);
+    vision.settle(13, 7).await.unwrap();
+    assert_eq!(spent(&pool).await, 100_800);
+}
+
 fn answer(reason: &str, text: &str) -> Value {
     json!({
         "stop_reason": reason,

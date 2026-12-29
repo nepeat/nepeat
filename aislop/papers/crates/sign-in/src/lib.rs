@@ -8,6 +8,7 @@
 //! # Ok(()) }
 //! ```
 
+mod admin;
 mod attempt;
 mod headers;
 mod limits;
@@ -41,7 +42,10 @@ use sessions::is_token;
 use sqlx::PgPool;
 use std::{
     net::{IpAddr, SocketAddr},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 /// Unfinished sign-ins that a browser may have, for example in several tabs.
@@ -65,6 +69,7 @@ struct Inside {
     programs: Limit,
     unknown_tokens: Visits,
     calls: Visits,
+    refused: AtomicU64,
 }
 
 /// What every request behind the door carries. Nothing else can make one.
@@ -134,6 +139,7 @@ impl Door {
             programs: Limit::new(),
             unknown_tokens: Visits::new(MOST_UNKNOWN),
             calls: Visits::new(MOST_CALLS),
+            refused: AtomicU64::new(0),
         })))
     }
 
@@ -377,6 +383,7 @@ impl Door {
                 response
             }
             Ok(None) => {
+                self.0.refused.fetch_add(1, Ordering::Relaxed);
                 println!("sign-in refused: not on the list");
                 self.not_listed(&attempt.to)
             }
@@ -397,6 +404,9 @@ impl Door {
     }
 
     fn failed(&self, failure: Failure, to: &str) -> Response {
+        if matches!(failure, Failure::Invalid) {
+            self.0.refused.fetch_add(1, Ordering::Relaxed);
+        }
         let name = &self.0.provider.name;
         let (status, title) = match failure {
             Failure::Unanswered => (StatusCode::BAD_GATEWAY, format!("{name} did not answer as expected")),

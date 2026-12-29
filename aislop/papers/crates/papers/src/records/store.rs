@@ -670,26 +670,40 @@ impl Store {
     /// Makes all readings, or all guesses, out of date, together with the jobs for new ones. Returns for how many papers.
     pub async fn outdate(&self, readings: bool) -> sqlx::Result<usize> {
         let mut all = self.pool.begin().await?;
+        let count = Self::outdate_in(&mut all, readings, None).await?;
+        all.commit().await?;
+        Ok(count)
+    }
+
+    pub(crate) async fn outdate_in(
+        db: &mut PgConnection,
+        readings: bool,
+        targets: Option<(&[i64], &[i64])>,
+    ) -> sqlx::Result<usize> {
         let column = if readings { "read_after" } else { "tag_after" };
-        let sql = format!("UPDATE papers SET {column} = clock_timestamp() RETURNING id");
+        let sql = format!(
+            "UPDATE papers SET {column} = clock_timestamp() WHERE $1::bigint[] IS NULL OR id=ANY($1) RETURNING id"
+        );
         let papers: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-            .fetch_all(&mut *all)
+            .bind(targets.map(|(files, _)| files))
+            .fetch_all(&mut *db)
             .await?;
         for paper in &papers {
-            ask_in(&mut all, *paper).await?;
+            ask_in(db, *paper).await?;
         }
         let arranged: Vec<i64> = sqlx::query_scalar(
             "UPDATE arranged_tagging a SET request_id=gen_random_uuid()::text,retry_since=NULL,finished_at=NULL
              FROM home_papers h WHERE h.id=a.filing_id AND h.state='active'
+             AND ($1::bigint[] IS NULL OR a.filing_id=ANY($1))
              AND NOT EXISTS (SELECT FROM paper_rereads r WHERE r.filing_id=a.filing_id AND r.changes IS NOT NULL)
              RETURNING a.filing_id",
         )
-        .fetch_all(&mut *all)
+        .bind(targets.map(|(_, filings)| filings))
+        .fetch_all(&mut *db)
         .await?;
         for filing in &arranged {
-            Queue::add_in(&mut all, super::ARRANGED, &filing.to_string()).await?;
+            Queue::add_in(db, super::ARRANGED, &filing.to_string()).await?;
         }
-        all.commit().await?;
         Ok(papers.len() + arranged.len())
     }
 

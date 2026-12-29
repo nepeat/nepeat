@@ -5,6 +5,14 @@ use sqlx::{PgPool, types::chrono::NaiveDate};
 pub const DEFAULT_CENTS: u32 = 500;
 
 impl Request<'_> {
+    fn purpose(self) -> &'static str {
+        match self {
+            Self::Haiku { search: true, .. } => "search",
+            Self::Haiku { .. } => "tag",
+            Self::Sonnet { .. } => "sonnet",
+        }
+    }
+
     fn cost(self, input: u32, output: u32) -> i64 {
         let rate = match self {
             Self::Haiku { .. } => 100,
@@ -34,7 +42,7 @@ pub async fn init(pool: &PgPool) -> Result<()> {
 
 pub struct Reservation<'a> {
     pool: &'a PgPool,
-    month: NaiveDate,
+    day: NaiveDate,
     amount: i64,
     request: Request<'a>,
 }
@@ -71,23 +79,42 @@ impl<'a> Reservation<'a> {
                 });
             }
         }
-        let month = sqlx::query_scalar(
+        let day = sqlx::query_scalar(
             "INSERT INTO claude_budget (utc_month, nanodollars)
              SELECT date_trunc('month', now() AT TIME ZONE 'UTC')::date, $1::bigint WHERE $1 <= $2
              ON CONFLICT (utc_month) DO UPDATE
              SET nanodollars = claude_budget.nanodollars + EXCLUDED.nanodollars
              WHERE claude_budget.nanodollars + EXCLUDED.nanodollars <= $2
-             RETURNING utc_month",
+             RETURNING (now() AT TIME ZONE 'UTC')::date",
         )
         .bind(amount)
         .bind(limit)
         .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(Unavailable::Budget)?;
+        .await?;
+        let Some(day) = day else {
+            tx.rollback().await?;
+            sqlx::query(
+                "INSERT INTO claude_daily(day,purpose,refused) VALUES((now() AT TIME ZONE 'UTC')::date,$1,1)
+                 ON CONFLICT(day,purpose) DO UPDATE SET refused=claude_daily.refused+1",
+            )
+            .bind(request.purpose())
+            .execute(pool)
+            .await?;
+            bail!(Unavailable::Budget);
+        };
+        sqlx::query(
+            "INSERT INTO claude_daily(day,purpose,held) VALUES($1,$2,$3)
+             ON CONFLICT(day,purpose) DO UPDATE SET held=claude_daily.held+excluded.held",
+        )
+        .bind(day)
+        .bind(request.purpose())
+        .bind(amount)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(Self {
             pool,
-            month,
+            day,
             amount,
             request,
         })
@@ -111,12 +138,23 @@ impl<'a> Reservation<'a> {
     }
 
     pub async fn settle(self, input: u32, output: u32) -> Result<()> {
-        let result = sqlx::query("UPDATE claude_budget SET nanodollars = nanodollars + $1 WHERE utc_month = $2")
-            .bind(self.request.cost(input, output) - self.amount)
-            .bind(self.month)
-            .execute(self.pool)
+        let spent = self.request.cost(input, output);
+        let mut tx = self.pool.begin().await?;
+        let result = sqlx::query("UPDATE claude_budget SET nanodollars = nanodollars + $1 WHERE utc_month = date_trunc('month',$2::date)::date")
+            .bind(spent - self.amount)
+            .bind(self.day)
+            .execute(&mut *tx)
             .await?;
         ensure!(result.rows_affected() == 1, "Claude budget row missing");
+        let result = sqlx::query("UPDATE claude_daily SET held=held-$1, spent=spent+$2 WHERE day=$3 AND purpose=$4")
+            .bind(self.amount)
+            .bind(spent)
+            .bind(self.day)
+            .bind(self.request.purpose())
+            .execute(&mut *tx)
+            .await?;
+        ensure!(result.rows_affected() == 1, "Claude day missing");
+        tx.commit().await?;
         Ok(())
     }
 }

@@ -19,7 +19,7 @@ pub async fn file_in(files: &[&str]) -> Result<()> {
 pub(super) async fn send(mut home: Home, files: &[&str], pause: Duration) -> Result<()> {
     // Whoever can start this has the database already. It is asked in this process, so no port is open.
     home.local = true;
-    let api = routes(home, Arc::new(Semaphore::new(uploads::AT_ONCE)));
+    let api = routes(home, Arc::new(Semaphore::new(uploads::AT_ONCE))).layer(axum::Extension(uploads::FileIn));
     let mut left = 0;
     for (number, file) in (1..).zip(files) {
         // The log can be read by more people than the papers, so names stay out of it.

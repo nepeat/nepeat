@@ -6,7 +6,8 @@ mod budget;
 
 use anyhow::{Result, anyhow, bail, ensure};
 use auth::{Auth, setting};
-use budget::{DEFAULT_CENTS, Reservation};
+use budget::Reservation;
+pub use budget::{DEFAULT_CENTS, init};
 use reqwest::{Response, Url};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -24,8 +25,15 @@ pub const SONNET: &str = "claude-sonnet-5-6";
 
 #[derive(Clone, Copy)]
 enum Request<'a> {
-    Haiku { id: Option<&'a str>, max_tokens: u32 },
-    Sonnet { id: &'a str, images: &'a [String] },
+    Haiku {
+        id: Option<&'a str>,
+        max_tokens: u32,
+        search: bool,
+    },
+    Sonnet {
+        id: &'a str,
+        images: &'a [String],
+    },
 }
 
 impl Request<'_> {
@@ -127,6 +135,7 @@ pub struct Client {
     base: Url,
     auth: Auth,
     cents: u32,
+    search: bool,
     request_id: Option<String>,
     away: Arc<Mutex<Away>>,
 }
@@ -143,11 +152,7 @@ impl Client {
             return Ok(None);
         };
         let base = setting("ANTHROPIC_BASE_URL").unwrap_or_else(|| "https://api.anthropic.com".into());
-        let cents = setting("CLAUDE_MONTHLY_BUDGET_CENTS")
-            .map(|s| s.parse())
-            .transpose()
-            .map_err(|_| anyhow!("Invalid CLAUDE_MONTHLY_BUDGET_CENTS"))?
-            .unwrap_or(DEFAULT_CENTS);
+        let cents = Self::monthly_limit()?;
         let db = setting("DATABASE_URL").ok_or_else(|| anyhow!("Claude requires DATABASE_URL"))?;
         let pool = PgPoolOptions::new()
             .max_connections(4)
@@ -155,6 +160,14 @@ impl Client {
             .await
             .map_err(|_| anyhow!("Cannot connect to the Claude budget database"))?;
         Self::open(pool, &base, auth, cents).await.map(Some)
+    }
+
+    pub fn monthly_limit() -> Result<u32> {
+        setting("CLAUDE_MONTHLY_BUDGET_CENTS")
+            .map(|s| s.parse())
+            .transpose()
+            .map_err(|_| anyhow!("Invalid CLAUDE_MONTHLY_BUDGET_CENTS"))
+            .map(|cents| cents.unwrap_or(DEFAULT_CENTS))
     }
 
     /// Uses a dummy credential and the normal monthly limit against a mock server.
@@ -187,6 +200,7 @@ impl Client {
             base,
             auth,
             cents,
+            search: false,
             request_id: None,
             away: Arc::default(),
         })
@@ -197,6 +211,7 @@ impl Client {
     pub fn spare(&self) -> Self {
         Self {
             cents: self.cents / 2,
+            search: true,
             away: Arc::default(),
             ..self.clone()
         }
@@ -223,6 +238,7 @@ impl Client {
         let request = Request::Haiku {
             id: self.request_id.as_deref(),
             max_tokens,
+            search: self.search,
         };
         let answer = self.send(system, user, request).await;
         if answer.as_ref().is_err_and(|error| error.is::<Sent>()) {

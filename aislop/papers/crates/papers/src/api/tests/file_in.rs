@@ -77,6 +77,13 @@ async fn files_from_another_archive_come_one_by_one_and_each_once() {
         send_in(home.clone(), &files, Duration::from_millis(5)).await
     };
     send(&good).await.unwrap();
+    let sizes: Vec<i64> = sqlx::query_scalar(
+        "SELECT p.bytes FROM papers p JOIN home_papers h ON h.paper_id=p.id WHERE h.origin='File-in' ORDER BY h.id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sizes, [rent.len() as i64, water.len() as i64]);
     let bad = [
         file("letter.docx", b"PK"),
         file("locked.pdf", b"%PDF-1.7 locked"),
