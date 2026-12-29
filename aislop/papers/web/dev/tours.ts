@@ -38,7 +38,20 @@ async function actions(page: Page) {
 const step = (name: string, show: (page: Page) => Promise<void>): Step => ({ name, path: '/', do: show });
 
 export const tours: Record<string, Step[]> = {
-  timeline: [step('home', ready)],
+  timeline: [
+    step('home', ready),
+    step('old', async page => {
+      await open(page, 'opened');
+      await page.locator('.facts > div').filter({ hasText: /^Date/ }).locator('.value').click();
+      await button(page, 'Other').click();
+      await page.locator('input[type=date]').fill('1962-04-03');
+      await button(page, 'Save').click();
+      await button(page, 'Dismiss').click();
+      await button(page, 'Back').click();
+      await button(page, 'Timeline').click();
+      await page.locator('[data-month="1962-04"]').waitFor();
+    }),
+  ],
   add: [step('file', async page => {
     await button(page, page.viewportSize()!.width >= 1104 ? 'Add' : 'Scan').click();
     await page.locator('input[multiple]').setInputFiles({
@@ -54,6 +67,10 @@ export const tours: Record<string, Step[]> = {
     step('letter', async page => {
       await search(page, 'the letter about the car from spring');
       await page.getByText('Almost', { exact: true }).waitFor();
+    }),
+    step('closest', async page => {
+      await search(page, 'vet 2010');
+      await page.locator('.results [data-id="vet"]').waitFor();
     }),
     step('manual', manual),
   ],
@@ -96,6 +113,14 @@ export const tours: Record<string, Step[]> = {
   ],
   receipt: [
     step('groceries', receipt),
+    step('amount', async page => {
+      await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
+      await page.locator('.bill .line').filter({ hasText: 'Total' }).click();
+      await button(page, 'Other').click();
+      await page.locator('input[inputmode=decimal]').waitFor();
+      const sign = button(page, 'Change sign');
+      if (await sign.count()) await sign.click();
+    }),
     step('line', async page => {
       await receipt(page);
       await page.locator('.bill .line').filter({ hasText: 'Lemons' }).click();
