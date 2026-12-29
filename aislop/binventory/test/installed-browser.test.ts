@@ -391,25 +391,27 @@ it('ignores a stale top safe area only while a phone is on its side', async () =
   await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 82 } });
   await page.setViewportSize({ width: 867, height: 669 });
   await page.goto(`/${bin.code}`);
-  const padding = (selector: string) => page.locator(selector).evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).paddingTop);
-  expect(await padding('main')).toBe('16px');
+  await page.getByRole('heading', { name: 'Blue box' }).waitFor();
+  const padding = (selector: string) => expect.poll(() =>
+    page.locator(selector).evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).paddingTop));
+  await padding('main').toBe('16px');
   await page.setViewportSize({ width: 951, height: 669 });
-  expect(await padding('.pane')).toBe('16px');
-  expect(await padding('.tabs')).toBe('0px');
-  expect(await padding('main')).toBe('16px');
+  await padding('.pane').toBe('16px');
+  await padding('.tabs').toBe('0px');
+  await padding('main').toBe('16px');
   await page.setViewportSize({ width: 669, height: 869 });
-  expect(await padding('main')).toBe('82px');
+  await padding('main').toBe('82px');
   await page.setViewportSize(phone);
-  expect(await padding('main')).toBe('82px');
+  await padding('main').toBe('82px');
   await page.setViewportSize({ width: 1133, height: 744 });
-  expect(await padding('.desk')).toBe('82px');
+  await padding('.desk').toBe('82px');
 
   await app.running.db.run('DELETE FROM sessions');
   await page.goto('/');
   await button('Login with Main').waitFor();
-  expect(await padding('body')).toBe('82px');
+  await padding('body').toBe('82px');
   await page.setViewportSize({ width: 867, height: 669 });
-  expect(await padding('body')).toBe('16px');
+  await padding('body').toBe('16px');
 });
 
 it('keeps navigation and the update inside the safe area as the phone opens and turns', async () => {
