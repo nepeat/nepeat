@@ -119,6 +119,59 @@ async fn a_job_whose_worker_died_is_taken_by_the_next_and_given_up_when_it_kills
 }
 
 #[tokio::test]
+async fn a_request_after_the_lease_survives_the_slow_worker() {
+    let (queue, _) = queue().await;
+    queue.add("settle", "7").await.unwrap();
+    let slow = queue.take(&["settle"], Duration::ZERO).await.unwrap().unwrap();
+    queue.add("settle", "7").await.unwrap();
+    queue.finish(&slow, Outcome::Done).await.unwrap();
+    assert!(queue.take(&["settle"], LEASE).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn an_old_claim_says_nothing_about_a_job_that_was_asked_for_again() {
+    let (queue, pool) = queue().await;
+    queue.add("settle", "7").await.unwrap();
+    let slow = queue.take(&["settle"], Duration::ZERO).await.unwrap().unwrap();
+    let second = queue.take(&["settle"], LEASE).await.unwrap().unwrap();
+    queue.finish(&second, Outcome::Done).await.unwrap();
+    queue.add("settle", "7").await.unwrap();
+    queue.take(&["settle"], LEASE).await.unwrap().unwrap();
+    queue.finish(&slow, Outcome::Done).await.unwrap();
+    let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(jobs, 1, "the third worker may still die, and then the job is needed");
+}
+
+#[tokio::test]
+async fn a_new_request_gets_all_tries_after_workers_died() {
+    let (queue, _) = queue().await;
+    queue.add("settle", "7").await.unwrap();
+    for _ in 0..5 {
+        queue.take(&["settle"], Duration::ZERO).await.unwrap().unwrap();
+    }
+    queue.add("settle", "7").await.unwrap();
+    assert_eq!(queue.take(&["settle"], LEASE).await.unwrap().unwrap().tries, 1);
+}
+
+#[tokio::test]
+async fn a_job_can_be_a_part_of_a_change() {
+    let (queue, pool) = queue().await;
+    for kept in [false, true] {
+        let mut change = pool.begin().await.unwrap();
+        Queue::add_in(&mut change, "settle", "7").await.unwrap();
+        if kept {
+            change.commit().await.unwrap();
+        } else {
+            change.rollback().await.unwrap();
+        }
+        assert_eq!(queue.take(&["settle"], LEASE).await.unwrap().is_some(), kept);
+    }
+}
+
+#[tokio::test]
 async fn an_app_can_make_the_table_itself() {
     let pool = database().await;
     let queue = Queue::new(pool.clone());
