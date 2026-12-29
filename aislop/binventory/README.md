@@ -905,6 +905,12 @@ such as a non-PostgreSQL `DATABASE_URL` stop startup.
 The app turns off the just-in-time compiler of PostgreSQL for its connections. From about
 a thousand things it would compile every larger query, which takes longer than running it.
 
+Each connection keeps the plan of every query that it has run, because planning takes longer
+than running most of them. That needs about 15 MB more for a connection that has shown every
+page. After 100 different queries a new connection takes its place. The first household always keeps
+three connections ready, and three more serve accounts and sessions. After an update has changed a table,
+the older version that still runs asks again by itself.
+
 Each server with an open page keeps one more connection, which waits for `NOTIFY`. A
 pooler in between must keep sessions, because `LISTEN` does not work with PgBouncer's
 transaction pooling.
