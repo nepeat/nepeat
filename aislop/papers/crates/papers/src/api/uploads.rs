@@ -5,12 +5,15 @@ use axum::{
     http::StatusCode,
 };
 use serde_json::{Value, json};
+use sqlx::FromRow;
 
 struct File {
     name: String,
-    media: String,
+    media: &'static str,
     content: axum::body::Bytes,
 }
+
+const UNREADABLE: Failure = Failure(StatusCode::UNSUPPORTED_MEDIA_TYPE, "One of the photos cannot be read");
 
 fn multipart_error(e: MultipartError) -> Failure {
     Failure(e.status(), "Could not read the upload")
@@ -23,7 +26,7 @@ fn assemble(mut files: Vec<File>) -> anyhow::Result<File> {
     let pictures: Vec<&[u8]> = files.iter().map(|f| f.content.as_ref()).collect();
     Ok(File {
         name: "scan.pdf".into(),
-        media: "application/pdf".into(),
+        media: "application/pdf",
         content: super::photos::from_pictures(&pictures)?.into(),
     })
 }
@@ -40,19 +43,12 @@ pub(super) async fn upload(State(home): State<Home>, mut form: Multipart) -> Res
             return Err(INVALID);
         }
         let name = filename(part.file_name().ok_or(INVALID)?);
-        let media = part.content_type().unwrap_or_default().to_owned();
         let content = part.bytes().await.map_err(multipart_error)?;
-        match media.as_str() {
-            "application/pdf" if content.starts_with(b"%PDF-") => (),
-            "image/jpeg" if content.starts_with(&[0xff, 0xd8, 0xff]) => (),
-            "image/png" if content.starts_with(b"\x89PNG\r\n\x1a\n") => (),
-            _ => {
-                return Err(Failure(
-                    StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                    "Expected a PDF, PNG or JPEG",
-                ));
-            }
-        };
+        // By what is in it, as the reader does. Some phones do not say what they send.
+        let media = page_reader::media_type(&content).ok_or(Failure(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "Expected a PDF, PNG or JPEG",
+        ))?;
         files.push(File { name, media, content });
     }
     let starts = starts.unwrap_or_default();
@@ -76,44 +72,39 @@ pub(super) async fn upload(State(home): State<Home>, mut form: Multipart) -> Res
     for group in groups {
         let file = tokio::task::spawn_blocking(move || assemble(group))
             .await
-            .map_err(|_| UNAVAILABLE)?;
-        let item = match file {
-            Ok(file) => home
-                .files
-                .put(file.content)
-                .await
-                .ok()
-                .map(|hash| (hash, file.name, file.media)),
-            Err(_) => None,
-        };
-        uploaded.push((uploaded.len(), item));
+            .map_err(|_| UNAVAILABLE)?
+            .map_err(|_| UNREADABLE)?;
+        // Whoever sends photos forgets them once they are taken. So all of them are kept, or the whole batch is refused.
+        let hash = home.files.put(file.content).await.map_err(|error| {
+            eprintln!("the file store: {error:#}");
+            UNAVAILABLE
+        })?;
+        uploaded.push((uploaded.len(), hash, file.name, file.media));
     }
-    uploaded.sort_by(|a, b| a.1.as_ref().map(|v| &v.0).cmp(&b.1.as_ref().map(|v| &v.0)));
+    uploaded.sort_by(|a, b| a.1.cmp(&b.1));
     let mut tx = home.pool.begin().await?;
     let job: String = sqlx::query_scalar("INSERT INTO uploads(home) VALUES($1) RETURNING job")
         .bind(&home.name)
         .fetch_one(&mut *tx)
         .await?;
-    for (i, item) in uploaded {
-        let filing = if let Some((hash, name, media)) = item {
-            let paper:i64 = sqlx::query_scalar(
-                "INSERT INTO papers(sha256) VALUES($1) ON CONFLICT(sha256) DO UPDATE SET sha256=excluded.sha256 RETURNING id"
-            ).bind(hash).fetch_one(&mut *tx).await?;
-            let id: i64 = sqlx::query_scalar(
-                "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES($1,$2,$3,$4)
-                 ON CONFLICT(home,paper_id) DO UPDATE SET home=excluded.home RETURNING id",
-            )
-            .bind(&home.name)
-            .bind(paper)
-            .bind(name)
-            .bind(media)
-            .fetch_one(&mut *tx)
-            .await?;
-            crate::records::store::ask_in(&mut tx, paper).await?;
-            Some(id)
-        } else {
-            None
-        };
+    for (i, hash, name, media) in uploaded {
+        let paper: i64 = sqlx::query_scalar(
+            "INSERT INTO papers(sha256) VALUES($1) ON CONFLICT(sha256) DO UPDATE SET sha256=excluded.sha256 RETURNING id",
+        )
+        .bind(hash)
+        .fetch_one(&mut *tx)
+        .await?;
+        let filing: i64 = sqlx::query_scalar(
+            "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES($1,$2,$3,$4)
+             ON CONFLICT(home,paper_id) DO UPDATE SET home=excluded.home RETURNING id",
+        )
+        .bind(&home.name)
+        .bind(paper)
+        .bind(name)
+        .bind(media)
+        .fetch_one(&mut *tx)
+        .await?;
+        crate::records::store::ask_in(&mut tx, paper).await?;
         sqlx::query("INSERT INTO upload_parts(job,position,filing_id) VALUES($1,$2,$3)")
             .bind(&job)
             .bind(i as i32)
@@ -125,43 +116,69 @@ pub(super) async fn upload(State(home): State<Home>, mut form: Multipart) -> Res
     Ok((StatusCode::ACCEPTED, status(State(home), Path(job)).await?))
 }
 
+#[derive(FromRow)]
+struct Sent {
+    id: i64,
+    name: String,
+    /// The reader has refused the file more than once. It is tried again, but nobody should wait for that.
+    refused: bool,
+    taken: bool,
+    /// Nobody has looked at it yet, or the first look goes on.
+    fresh: bool,
+    tagged: bool,
+}
+
 pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) -> Result<Json<Value>> {
-    let parts: Vec<(Option<i64>,bool,bool)> = sqlx::query_as(
-        "SELECT h.id, h.id IS NULL OR EXISTS (SELECT FROM jobs WHERE kind IN ('paper','long') AND key=h.paper_id::text AND given_up),
-            EXISTS(SELECT FROM jobs WHERE kind IN ('paper','long') AND key=h.paper_id::text AND taken_until IS NOT NULL)
-         FROM uploads u JOIN upload_parts part USING(job) LEFT JOIN home_papers h ON part.filing_id=h.id AND h.home=u.home
-         WHERE job=$1 AND u.home=$2 ORDER BY position"
-    ).bind(&job).bind(&home.name).fetch_all(&home.pool).await?;
-    if parts.is_empty() {
+    let sent: Vec<Sent> = sqlx::query_as(
+        "SELECT h.id, h.name, coalesce(j.refused,false) AS refused, coalesce(j.taken,false) AS taken, coalesce(j.fresh,false) AS fresh,
+            EXISTS (SELECT FROM visible_papers v WHERE v.id=h.id AND v.tagging IS NOT NULL) AS tagged
+         FROM uploads u JOIN upload_parts part USING(job) JOIN home_papers h ON part.filing_id=h.id AND h.home=u.home
+         LEFT JOIN LATERAL (
+            SELECT bool_or(given_up OR tries>1 AND error IS NOT NULL AND taken_until IS NULL) AS refused,
+                bool_or(taken_until IS NOT NULL) AS taken, bool_or(kind='paper' AND error IS NULL) AS fresh
+            FROM jobs WHERE kind IN ('paper','long') AND key=h.paper_id::text
+         ) j ON true
+         WHERE job=$1 AND u.home=$2 ORDER BY position",
+    )
+    .bind(&job)
+    .bind(&home.name)
+    .fetch_all(&home.pool)
+    .await?;
+    if sent.is_empty() {
         return Err(GONE);
     }
-    let ids: Vec<_> = parts.iter().filter_map(|p| p.0).collect();
+    let ids: Vec<_> = sent.iter().map(|s| s.id).collect();
     let cards = catalog::cards(&home, &ids, false).await?;
     let mut papers = vec![];
+    let mut refused = vec![];
     let mut pending = false;
-    for (id, failed, _) in &parts {
-        let id = id.unwrap_or_default().to_string();
-        if let Some(card) = cards.iter().find(|c| c["id"] == id) {
-            pending |= !failed && card["ready"] != card["pages"];
-            papers.push(card);
-        } else if !failed {
+    for file in &sent {
+        let id = file.id.to_string();
+        let card = cards.iter().find(|c| c["id"] == id);
+        papers.extend(card);
+        if card.is_some_and(|c| c["ready"] == c["pages"]) {
+            // It has no title before the tagger has answered. When that is off, the paper is there all the same.
+            pending |= !file.tagged && file.fresh;
+        } else if file.refused {
+            refused.push(file.name.as_str());
+        } else {
             pending = true;
         }
     }
     let state = if pending {
-        if !papers.is_empty() || parts.iter().any(|p| p.2) {
+        if !papers.is_empty() || sent.iter().any(|s| s.taken) {
             "reading"
         } else {
             "waiting"
         }
-    } else if parts.iter().any(|p| p.1) {
+    } else if !refused.is_empty() {
         "failed"
     } else {
         "done"
     };
     let mut result = json!({"job":job,"state":state,"papers":papers});
     if state == "failed" {
-        result["error"] = json!("Some files could not be filed");
+        result["error"] = json!(format!("Could not read {}", refused.join(", ")));
     }
     Ok(Json(result))
 }

@@ -353,16 +353,31 @@ async fn screen_requests() {
             .part("file", photo())
             .part("file", pdf("keep.pdf"));
         if bad {
-            form = form.part(
-                "file",
-                Part::text("%PDF-bad")
-                    .file_name("bad.pdf")
-                    .mime_str("application/pdf")
-                    .unwrap(),
-            );
+            // Whoever sent it still has all of it, so a store that is off costs nothing.
+            let bad = Part::text("%PDF-bad").file_name("bad.pdf");
+            let jobs = || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM uploads").fetch_one(&pool);
+            let before = jobs().await.unwrap();
+            response(post("uploads").multipart(form.part("file", bad)), 503).await;
+            assert_eq!(jobs().await.unwrap(), before);
+            form = Form::new()
+                .part("file", photo())
+                .part("file", photo())
+                .part("file", pdf("keep.pdf"));
         }
         let waiting = response(post("uploads").multipart(form), 202).await;
         let path = format!("uploads/{}", waiting["job"].as_str().unwrap());
+        if bad {
+            sqlx::query(
+                "WITH p AS (INSERT INTO papers(sha256) VALUES('locked') RETURNING id),
+                 j AS (INSERT INTO jobs(kind,key,tries,given_up,error) SELECT 'paper',id::text,5,true,'locked' FROM p),
+                 h AS (INSERT INTO home_papers(home,paper_id,name,media_type) SELECT 'test',id,'bad.pdf','application/pdf' FROM p RETURNING id)
+                 INSERT INTO upload_parts SELECT $1,2,id FROM h",
+            )
+            .bind(waiting["job"].as_str())
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
         let done = response(get(&path), 200).await;
         assert_eq!(done["state"], if bad { "failed" } else { "done" });
         assert_eq!(done["papers"][0]["id"], "2");
@@ -494,6 +509,71 @@ async fn rates_follow_the_due_day_but_not_a_later_publication() {
         .await
         .unwrap();
     assert!(unknown.iter().all(|c| c.get("estimate").is_none()));
+}
+
+#[tokio::test]
+async fn an_upload_ends_when_there_is_a_title_or_a_file_that_cannot_be_read() {
+    let pool = database("ends").await;
+    let folder = env::temp_dir().join(format!("papers-ends-{}", std::process::id()));
+    let home = Home {
+        name: "test".into(),
+        pool: pool.clone(),
+        zone: "UTC".into(),
+        local: true,
+        files: Arc::new(crate::files::Folder(folder.clone())),
+    };
+    let api = serve(home, true).await;
+    let client = Client::new();
+    let send = |file: &[u8], name: &str| {
+        let part = Part::bytes(file.to_vec()).file_name(name.to_owned());
+        client
+            .post(format!("{api}/uploads"))
+            .multipart(Form::new().part("file", part))
+    };
+    let state = async |upload: &Value| {
+        let path = format!("{api}/uploads/{}", upload["job"].as_str().unwrap());
+        response(client.get(path), 200).await
+    };
+    // Line breaks before a PDF are common, and not every phone says what kind of file it sends.
+    let letter = [b"\r\n", include_bytes!("../../tests/papers/rent-letter.pdf").as_slice()].concat();
+    response(send(&letter, "letter.pdf"), 503).await;
+    fs::create_dir(&folder).unwrap();
+    let upload = response(send(&letter, "letter.pdf"), 202).await;
+    assert_eq!(state(&upload).await["state"], "waiting");
+    let reading: i64 = sqlx::query_scalar(
+        "WITH r AS (INSERT INTO readings(paper_id,reader,version,total,started_at,finished_at) VALUES(1,'test','1',1,now(),now()) RETURNING id)
+         INSERT INTO pages(reading_id,number,text,layout) SELECT id,1,'Rent','{}' FROM r RETURNING reading_id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(state(&upload).await["state"], "reading");
+    sqlx::query("UPDATE jobs SET error='the tagger is off'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(state(&upload).await["state"], "done");
+    sqlx::query("UPDATE jobs SET error=NULL").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES($1,'test','1',now())")
+        .bind(reading)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(state(&upload).await["state"], "done");
+    let locked = response(send(b"%PDF-1.7 locked", "locked.pdf"), 202).await;
+    let last_try = |tries: i32, error: &'static str| {
+        sqlx::query("UPDATE jobs SET tries=$1, error=$2 WHERE key='2'")
+            .bind(tries)
+            .bind(error)
+            .execute(&pool)
+    };
+    last_try(0, "the reader is off").await.unwrap();
+    assert_eq!(state(&locked).await["state"], "waiting");
+    last_try(2, "PasswordError").await.unwrap();
+    let failed = state(&locked).await;
+    assert_eq!(failed["state"], "failed");
+    assert_eq!(failed["error"], "Could not read locked.pdf");
+    fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]

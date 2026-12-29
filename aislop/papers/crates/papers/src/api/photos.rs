@@ -39,13 +39,15 @@ fn add_picture(
     let mut decoder = image::ImageReader::with_format(Cursor::new(file), format).into_decoder()?;
     let turn = decoder.orientation()?;
     let (width, height) = decoder.dimensions();
-    ensure!(u64::from(width) * u64::from(height) <= 40_000_000, "Picture too large");
     let kept = match (format, decoder.original_color_type()) {
         (ImageFormat::Jpeg, ExtendedColorType::L8) => Some("DeviceGray"),
         (ImageFormat::Jpeg, ExtendedColorType::Rgb8) => Some("DeviceRGB"),
         (ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP, _) => None,
         _ => bail!("cannot make a PDF of a picture of this kind"),
     };
+    // The most that a camera has, as in the reader. A picture that is opened here takes four bytes for each point.
+    let most = if kept.is_some() { 200_000_000 } else { 40_000_000 };
+    ensure!(u64::from(width) * u64::from(height) <= most, "Picture too large");
     let mut picture = match kept {
         Some(colors) => Stream::new(
             dictionary! { "ColorSpace" => colors, "BitsPerComponent" => 8, "Filter" => "DCTDecode" },
@@ -105,4 +107,20 @@ fn add_picture(
         "Contents" => contents,
     });
     Ok(page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_photo_of_50_megapixels_is_a_page_like_any_other() {
+        let mut photo = vec![];
+        let picture = image::GrayImage::from_pixel(8160, 6120, image::Luma([200]));
+        image::codecs::jpeg::JpegEncoder::new(&mut photo)
+            .encode_image(&picture)
+            .unwrap();
+        let pdf = pictures(&[&photo, &photo]).unwrap();
+        assert_eq!(pdf.get_pages().len(), 2);
+    }
 }
