@@ -55,8 +55,8 @@ export function covers(lines: Layout['lines'], match: Match) {
   });
 }
 
-export function CoveredPage({ id, page, full, match, alt, ratio }: {
-  id: string; page: number; full?: boolean; match: Match; alt: string; ratio: (n: number) => void;
+export function CoveredPage({ id, page, full, original, match, alt, ratio }: {
+  id: string; page: number; full?: boolean; original?: boolean; match: Match; alt: string; ratio: (n: number) => void;
 }) {
   const slot = useRef<HTMLSpanElement>(null);
   const [near, set] = useState(!!full);
@@ -68,7 +68,7 @@ export function CoveredPage({ id, page, full, match, alt, ratio }: {
     observer.observe(slot.current!);
     return () => observer.disconnect();
   }, [near]);
-  const key = `${encodeURIComponent(id)}/pages/${page}/layout?size=${full ? 'full' : 'thumb'}`;
+  const key = `${encodeURIComponent(id)}/pages/${page}/layout?size=${full ? 'full' : 'thumb'}${original ? '&original=true' : ''}`;
   const answer = useLoad(near ? key : undefined, 0, api.layout);
   const layout = answer?.data;
   const bars = useMemo(() => layout && covers(layout.lines, match), [layout, match]);

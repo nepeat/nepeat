@@ -57,6 +57,55 @@ impl Service {
 }
 
 #[test]
+fn original_layout_is_read_in_the_coordinates_of_the_uncropped_picture() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use serde_json::Value;
+    let service = Service::start(120);
+    let client = Client::new();
+    let version = client
+        .get(format!("{}/healthz", service.url))
+        .send()
+        .unwrap()
+        .json::<Value>()
+        .unwrap();
+    let turned = image::load_from_memory(include_bytes!("papers/vet-bill.jpg"))
+        .unwrap()
+        .rotate90();
+    let mut file = std::io::Cursor::new(vec![]);
+    turned.write_to(&mut file, image::ImageFormat::Png).unwrap();
+    let picture = |query: &str| {
+        client
+            .post(format!("{}/picture?page=1&thumb=true&{query}", service.url))
+            .body(file.get_ref().clone())
+            .send()
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+    };
+    let layout = |original| {
+        picture(&format!(
+            "original={original}&layout={}",
+            version["version"].as_str().unwrap()
+        ))
+        .json::<Value>()
+        .unwrap()
+    };
+    assert_eq!(layout(false)["geometry"], "Stored");
+    let original = layout(true);
+    let image = STANDARD.decode(original["image"].as_str().unwrap()).unwrap();
+    assert_eq!(image, picture("original=true").bytes().unwrap());
+    let legacy = picture("layout=1").json::<Value>().unwrap();
+    assert_eq!(legacy["geometry"], "Stored");
+    assert_eq!(legacy["image"], original["image"]);
+    let lines = original["geometry"]["Original"].as_array().unwrap();
+    let title = lines
+        .iter()
+        .find(|line| line["text"].as_str().unwrap().contains("Cedarline Billing"))
+        .unwrap();
+    assert!(title["quad"][0][0].as_f64().unwrap() > 0.7);
+}
+
+#[test]
 fn a_file_that_takes_too_long_does_not_stop_the_next_one() {
     let service = Service::start(1);
     let (status, why) = service.read("long-scan.pdf", "from=1&to=14");
