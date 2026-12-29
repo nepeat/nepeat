@@ -13,24 +13,17 @@ use store::{Filed, Reading};
 
 /// The most text pages in one call to the reader.
 const PAGES_AT_ONCE: u32 = 100;
+/// How often a person can be faster before the job starts again later.
+const MOST_CHANGES: usize = 5;
 
 impl Records {
     pub(super) async fn settle(&self, id: i32) -> Result<(), Trouble> {
-        let Some(mut document) = self.paperless.document(id).await? else {
+        let Some(document) = self.paperless.document(id).await? else {
             self.store.gone(id).await?;
             return Ok(());
         };
         let about = self.paperless.metadata(id).await?;
         let ours = MEDIA_TYPES.contains(&about.original_mime_type.as_str());
-        if !ours {
-            // Paperless read this one by itself and guessed a date, which nobody said.
-            document.first.extend(
-                document
-                    .values
-                    .get(&Field::Date)
-                    .map(|date| (Field::Date, date.clone())),
-            );
-        }
         let paper = self.store.paper(&about.original_checksum).await?;
         let filed = self.store.filed(id, paper).await?;
 
@@ -59,7 +52,28 @@ impl Records {
             let tagged: Tagged = understood("the tagger", answer("the tagger", sent).await?).await?;
             self.store.add_guesses(reading.id, &tagged).await?;
         }
-        let modified = self.settle_values(id, paper, &document, &filed).await?;
+        let mut settled = None;
+        for _ in 0..MOST_CHANGES {
+            // Reading takes a while, and a person may have changed something since.
+            let Some(mut document) = self.paperless.document(id).await? else {
+                self.store.gone(id).await?;
+                return Ok(());
+            };
+            if !ours {
+                // Paperless read this one by itself and guessed a date, which nobody said.
+                let date = document.values.get(&Field::Date).cloned();
+                document.first.extend(date.map(|date| (Field::Date, date)));
+            }
+            settled = self
+                .settle_values(id, paper, &document, &filed)
+                .await?
+                .map(|modified| (document, modified));
+            if settled.is_some() {
+                break;
+            }
+        }
+        let (document, modified) =
+            settled.ok_or_else(|| Trouble::Failed("the document changes all the time in Paperless".into()))?;
         if reading.finished
             && !self
                 .settle_text(id, paper, &document, &reading, filed.written_text.as_deref(), ours)
@@ -109,8 +123,15 @@ impl Records {
         Ok(true)
     }
 
-    /// Writes what we guess and what people said. Returns when Paperless last changed the document.
-    async fn settle_values(&self, id: i32, paper: i64, document: &Document, filed: &Filed) -> Result<String, Trouble> {
+    /// Writes what we guess and what people said. Returns when Paperless last changed the document, or nothing when a
+    /// person was faster and has to be heard first.
+    async fn settle_values(
+        &self,
+        id: i32,
+        paper: i64,
+        document: &Document,
+        filed: &Filed,
+    ) -> Result<Option<String>, Trouble> {
         let Filed { asked, written, .. } = filed;
         let guesses = self.store.guesses(paper).await?.map(|g| g.1).unwrap_or_default();
         // Of what is not there only the date is told, because Paperless shows one in any case.
@@ -153,13 +174,16 @@ impl Records {
         let after = if change.is_empty() {
             None
         } else {
-            Some(self.paperless.write(id, document, &change).await?)
+            match self.paperless.write(id, document, &change).await? {
+                None => return Ok(None),
+                after => after,
+            }
         };
         let after = after.as_ref().unwrap_or(document);
         if after.values != *written || wanted != *asked {
             self.store.wrote(id, &wanted, &after.values).await?;
         }
-        Ok(after.modified.clone())
+        Ok(Some(after.modified.clone()))
     }
 
     /// Reads the next pages of a long file and then lets others go first.
