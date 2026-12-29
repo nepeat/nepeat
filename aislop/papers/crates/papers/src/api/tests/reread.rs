@@ -66,6 +66,7 @@ impl Scan {
             let status = answers.lock().unwrap().next();
             async move {
                 assert_eq!(body["model"], SONNET);
+                assert!(!body.to_string().contains("personal-reminder"));
                 let blocks = body["messages"][0]["content"].as_array().unwrap();
                 let images = blocks.iter().filter(|block| block["type"] == "image").count();
                 assert_eq!(blocks[0]["source"]["data"], BASE64_STANDARD.encode(PICTURE));
@@ -143,6 +144,7 @@ impl Scan {
 #[tokio::test]
 async fn two_taps_cost_once_and_a_decision_during_the_scan_wins() {
     let mut scan = Scan::new("vision", 1, vec![200]).await;
+    scan.hands.describe("1", "**personal-reminder**").await;
     let (first, second) = tokio::join!(scan.start(1), scan.start(1));
     assert_eq!(first, second);
     assert_eq!(first["state"], "running");
@@ -163,6 +165,7 @@ async fn two_taps_cost_once_and_a_decision_during_the_scan_wins() {
     assert_eq!(done["reread"]["state"], "done", "{done}");
     assert_eq!(done["reread"]["used"], true);
     assert_eq!(done["sender"], "The Bakery");
+    assert_eq!(done["description"], "**personal-reminder**");
     assert_eq!(done["fields"]["sender"]["corrected"], true);
     assert_eq!(done["fields"]["sender"]["choices"][0]["value"], "FIR VALLEY KITCHEN");
     assert_eq!(done["date"], "2026-11-08");
