@@ -843,8 +843,8 @@ mod tests {
 
     #[test]
     fn an_edge_can_be_as_far_away_as_the_other_corner() {
-        let photo = RgbImage::from_fn(720, 720, |x, y| Rgb([if x > 690 && y > 690 { 220 } else { 60 }; 3]));
-        scan(&photo, seen(0. ..0.03, 0. ..0.03));
+        let photo = RgbImage::from_fn(720, 720, |x, y| Rgb([if x + y / 40 > 30 { 220 } else { 60 }; 3]));
+        assert!(scan(&photo, seen(0.97..1., 0.4..0.6)).is_none());
     }
 
     #[test]
