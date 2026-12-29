@@ -29,9 +29,11 @@ fn rows(paper: &ToTag) -> impl Iterator<Item = (u32, &[Line])> {
         .flat_map(|page| page.lines.chunk_by(|a, b| a.row == b.row).map(|row| (page.number, row)))
 }
 
-fn input(paper: &ToTag) -> String {
+/// What the model sees of a paper, and how many pages of it.
+fn beginning(paper: &ToTag) -> (String, u32) {
     let mut body = String::new();
-    for (i, (_, cells)) in rows(paper).enumerate() {
+    let mut seen = 0;
+    for (i, (page, cells)) in rows(paper).enumerate() {
         if i != 0 {
             body.push('\n');
         }
@@ -40,11 +42,20 @@ fn input(paper: &ToTag) -> String {
             body.push(' ');
             body.push_str(&line.text);
         }
+        seen = page;
         if body.len() >= 6000 && body.chars().count() >= 6000 {
             break;
         }
     }
-    json!({"home_currency":paper.home_currency,"paper":body.chars().take(6000).collect::<String>()}).to_string()
+    (body.chars().take(6000).collect(), seen)
+}
+
+pub(super) fn seen(paper: &ToTag) -> u32 {
+    beginning(paper).1
+}
+
+fn input(paper: &ToTag) -> String {
+    json!({"home_currency":paper.home_currency,"paper":beginning(paper).0}).to_string()
 }
 
 fn string(v: &Value) -> Result<&str> {

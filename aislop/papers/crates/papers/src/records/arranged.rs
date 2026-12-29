@@ -1,5 +1,5 @@
 use super::{ARRANGED, Records, TAGGED_PAGES, Trouble};
-use crate::wire::{Tagged, ToTag};
+use crate::wire::{Bill, Tagged, ToTag};
 use job_queue::{Outcome, Queue};
 use page_reader::Page;
 use sqlx::{PgConnection, PgPool, types::Json};
@@ -59,7 +59,7 @@ pub(crate) async fn input(db: &mut PgConnection, id: i64, home_currency: String)
     })
 }
 
-async fn save_lines(db: &mut PgConnection, id: i64, answer: &Tagged) -> sqlx::Result<()> {
+async fn save_lines(db: &mut PgConnection, id: i64, paper: &ToTag, answer: &Tagged) -> sqlx::Result<()> {
     let tagging = sqlx::query_scalar(
         "INSERT INTO taggings(filing_id,tagger,version,made_at) VALUES($1,$2,$3,clock_timestamp()) RETURNING id",
     )
@@ -71,16 +71,24 @@ async fn save_lines(db: &mut PgConnection, id: i64, answer: &Tagged) -> sqlx::Re
     if let Some(bill) = &answer.bill {
         super::store::save_bill(db, tagging, bill).await?;
     }
-    sqlx::query("UPDATE arranged_tagging SET line_tagging=$2 WHERE filing_id=$1")
+    let pages = match &answer.bill {
+        // None are missing, so those of later pages would be too many.
+        Some(bill) if bill.adds_up() => paper.total,
+        // The file may have some that the rules do not find here.
+        None if answer.by.name == crate::tagger::about().name => 0,
+        _ => crate::tagger::seen(paper, answer),
+    };
+    sqlx::query("UPDATE arranged_tagging SET line_tagging=$2,line_pages=$3 WHERE filing_id=$1")
         .bind(id)
         .bind(tagging)
+        .bind(pages as i32)
         .execute(db)
         .await?;
     Ok(())
 }
 
-pub(crate) async fn save(db: &mut PgConnection, id: i64, answer: Tagged) -> sqlx::Result<()> {
-    save_lines(db, id, &answer).await?;
+pub(crate) async fn save(db: &mut PgConnection, id: i64, paper: &ToTag, answer: Tagged) -> sqlx::Result<()> {
+    save_lines(db, id, paper, &answer).await?;
     sqlx::query("DELETE FROM arranged_guesses WHERE filing_id=$1")
         .bind(id)
         .execute(&mut *db)
@@ -101,12 +109,14 @@ pub(crate) async fn save(db: &mut PgConnection, id: i64, answer: Tagged) -> sqlx
 
 impl Records {
     async fn recover_lines(&self, id: i64, request: &str, paper: &ToTag) -> sqlx::Result<Outcome> {
-        let local = crate::tagger::answer(paper);
+        let mut local = crate::tagger::answer(paper);
         let mut tx = self.store.pool().begin().await?;
-        let missing: Option<bool> = sqlx::query_scalar(
+        let found: Option<(bool, Option<bool>)> = sqlx::query_as(
             "SELECT coalesce(a.tagger<>$2,false) AND EXISTS (SELECT FROM arranged_guesses WHERE filing_id=a.filing_id
                  AND field='kind' AND value IN ('Bill','Receipt','Statement'))
-                 AND NOT EXISTS (SELECT FROM visible_bill_lines WHERE filing_id=a.filing_id)
+                 AND NOT EXISTS (SELECT FROM visible_bill_lines WHERE filing_id=a.filing_id),
+                (SELECT bool_and(l.sure) FROM visible_bill_lines l JOIN taggings t ON t.id=l.tagging_id
+                 WHERE l.filing_id=a.filing_id AND t.tagger<>$2)
              FROM arranged_tagging a JOIN home_papers h ON h.id=a.filing_id
              WHERE a.request_id=$1 AND h.state='active' AND a.finished_at IS NOT NULL AND a.line_tagging IS NULL
              FOR UPDATE OF a",
@@ -115,10 +125,14 @@ impl Records {
         .bind(&local.by.name)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some(missing) = missing else {
+        let Some((missing, better)) = found else {
             return Ok(Outcome::Done);
         };
-        save_lines(&mut tx, id, &local).await?;
+        // What somebody better read in the file stays, unless only the lines of the rules come to a total.
+        if better.is_some_and(|sure| sure || !local.bill.as_ref().is_some_and(Bill::adds_up)) {
+            local.bill = None;
+        }
+        save_lines(&mut tx, id, paper, &local).await?;
         let ask = missing && local.bill.is_none();
         if ask {
             sqlx::query("UPDATE arranged_tagging SET request_id=gen_random_uuid()::text,retry_since=NULL,finished_at=NULL WHERE filing_id=$1")
@@ -194,9 +208,9 @@ impl Records {
         .await?;
         if let Some(missing) = missing {
             if better {
-                save(&mut tx, id, answer).await?;
+                save(&mut tx, id, &paper, answer).await?;
             } else if missing {
-                save_lines(&mut tx, id, &answer).await?;
+                save_lines(&mut tx, id, &paper, &answer).await?;
             }
         }
         tx.commit().await?;

@@ -1,4 +1,4 @@
-use super::{INVALID, Result, place};
+use super::{INVALID, Result, decisions::STALE, place};
 use crate::wire::{Place, money, parse_money};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, types::Json};
@@ -164,7 +164,7 @@ pub(super) async fn correct(
     value: Option<String>,
     location: Option<Place>,
 ) -> Result<()> {
-    let (currency, page, printed): (String, i32, i64) = sqlx::query_as(
+    let found: Option<(String, i32, i64)> = sqlx::query_as(
         "SELECT l.currency,l.page,l.tagging_id FROM visible_bill_lines l
          WHERE l.home=$1 AND l.filing_id=$2 AND l.line_id=$3",
     )
@@ -172,8 +172,19 @@ pub(super) async fn correct(
     .bind(filing)
     .bind(line)
     .fetch_optional(&mut *db)
-    .await?
-    .ok_or(INVALID)?;
+    .await?;
+    let Some((currency, page, printed)) = found else {
+        // An answer for a split or joined paper keeps the revision, and may leave out a line that is on the screen.
+        let on_a_page: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM lines l JOIN home_papers s ON s.paper_id=l.paper_id JOIN paper_pages p
+                ON p.source_id=s.id AND p.source_page=(l.place->>'page')::integer WHERE l.id=$1 AND p.filing_id=$2)",
+        )
+        .bind(line)
+        .bind(filing)
+        .fetch_one(&mut *db)
+        .await?;
+        return Err(if on_a_page { STALE } else { INVALID });
+    };
     if location.as_ref().is_some_and(|p| p.page != page as u32) {
         return Err(INVALID);
     }

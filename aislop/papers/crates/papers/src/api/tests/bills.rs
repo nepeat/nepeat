@@ -53,6 +53,84 @@ async fn each_part_of_a_stack_has_its_own_bill() {
     assert_eq!(get(&first).await["lines"][1]["amount"]["value"], "USD10.00");
 }
 
+#[tokio::test]
+async fn pages_that_the_tagger_does_not_see_keep_their_lines() {
+    let pool = database("long_bills").await;
+    let hands = hands(&pool).await;
+    let vet = |total| {
+        format!("Mossfoot Veterinary\nINVOICE\nYearly wellness exam $58.00\nRabies vaccine $24.00\nTotal {total}")
+    };
+    for (first, second, lines) in [("one", "two", 3), ("three", "four", 2)] {
+        // The lines come to the second total without the one of the other file.
+        let total = if lines == 3 { "$94.00" } else { "$82.00" };
+        let front: Vec<_> = (1..=4)
+            .map(|n| page(n, if n == 1 { vet(total) } else { "Terms".into() }.as_str()))
+            .collect();
+        let front = seed(&pool, first, &front, &[]).await;
+        let back = seed(&pool, second, &[page(1, "Terms"), page(2, "FVRCP booster $12.00")], &[]).await;
+        sqlx::raw_sql(
+            "INSERT INTO bills(tagging_id,currency,unread,sure) SELECT max(id),'USD','[]',false FROM taggings;
+             INSERT INTO lines(paper_id,place,amount_place) SELECT max(id),p,p FROM papers,
+                 (VALUES ('{\"page\":2,\"quad\":[[0,0],[1,0],[1,0.01],[0,0.01]]}'::jsonb)) boxes(p) GROUP BY p;
+             INSERT INTO bill_lines(tagging_id,number,line_id,kind,name,amount,place,amount_place)
+             SELECT (SELECT max(tagging_id) FROM bills),1,id,'item','FVRCP booster',1200,place,amount_place
+             FROM lines ORDER BY id DESC LIMIT 1",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let ids: Vec<String> =
+            sqlx::query_scalar("SELECT id::text FROM home_papers WHERE paper_id IN ($1,$2) ORDER BY id")
+                .bind(front)
+                .bind(back)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        let (front, back) = (json!(ids[0]), json!(ids[1]));
+        let order: Vec<_> = (1..=4).map(|n| json!({"id":front,"page":n})).collect();
+        let order = [order, vec![json!({"id":back,"page":1}), json!({"id":back,"page":2})]].concat();
+        let joined = hands
+            .arrange(json!({"action":"join","papers":[hands.revision(&front).await,hands.revision(&back).await],"order":order}))
+            .await;
+        let id = joined["papers"][0]["id"].as_str().unwrap();
+        let paper = hands.get(&format!("papers/{id}")).await;
+        assert_eq!(paper["amount"], total.replace('$', "USD"));
+        assert_eq!(paper["lines"].as_array().unwrap().len(), lines, "{paper}");
+        if lines == 3 {
+            assert_eq!(paper["lines"][2]["amount"]["place"]["page"], 6);
+        }
+        hands.undo(&joined, 204).await;
+    }
+}
+
+#[tokio::test]
+async fn a_stack_can_be_split_while_the_same_file_comes_again() {
+    let pool = database("split_and_upload").await;
+    let hands = hands(&pool).await;
+    let bill = "Skylark Mobile\nYour bill\nSky 20 GB $40.00\nRoaming $10.00\nTotal $50.00";
+    seed(&pool, "stack", &[page(1, bill), page(2, bill)], &[]).await;
+    let paper = hands.revision(&json!("1")).await;
+    let mut upload = pool.begin().await.unwrap();
+    sqlx::query("INSERT INTO papers(sha256) VALUES('stack') ON CONFLICT(sha256) DO UPDATE SET sha256=excluded.sha256")
+        .execute(&mut *upload)
+        .await
+        .unwrap();
+    let split = hands.arrange(json!({"action":"split","paper":paper,"starts":[2],"keep":1}));
+    let upload = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        sqlx::query(
+            "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('test',1,'again.pdf','application/pdf')
+             ON CONFLICT(home,paper_id) DO UPDATE SET home=excluded.home",
+        )
+        .execute(&mut *upload)
+        .await
+        .unwrap();
+        upload.commit().await.unwrap();
+    };
+    let (split, ()) = tokio::join!(split, upload);
+    assert_eq!(split["papers"].as_array().unwrap().len(), 2);
+}
+
 async fn fixture(name: &str) -> (Home, String) {
     let pool = database(name).await;
     let guesses = serde_json::from_value::<Vec<_>>(json!([

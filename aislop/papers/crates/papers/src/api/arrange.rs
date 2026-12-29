@@ -70,6 +70,15 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
         return Err(INVALID);
     }
     let mut tx = home.pool.begin().await?;
+    // The lines of a bill belong to its file. Files come before papers, and in this order, because an upload takes them so.
+    sqlx::query(
+        "SELECT FROM papers WHERE id IN (SELECT s.paper_id FROM paper_pages p JOIN home_papers s ON s.id=p.source_id
+            WHERE p.filing_id=ANY($1) AND s.home=$2) ORDER BY sha256 FOR KEY SHARE",
+    )
+    .bind(&ids)
+    .bind(&home.name)
+    .execute(&mut *tx)
+    .await?;
     let locked: Vec<(i64, String, String, Option<NaiveDate>, bool)> = sqlx::query_as(
         "SELECT id,revision,state,deleted_on,skipped FROM home_papers
          WHERE home=$1 AND id=ANY($2) ORDER BY id FOR UPDATE",
@@ -244,7 +253,7 @@ async fn derive(
         .bind(id)
         .execute(&mut *db)
         .await?;
-    arranged::save(db, id, tagger::answer(&source)).await?;
+    arranged::save(db, id, &source, tagger::answer(&source)).await?;
     Ok(id)
 }
 
