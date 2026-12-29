@@ -34,7 +34,7 @@ spec:
       containers:
         - name: wiki
           # Renovate updates this line; see README.md.
-          image: ghcr.io/requarks/wiki:3.12.0@sha256:ee8f39cd41a9ab992d92ec91a2742300e960267b02141757d32fd968a7d631ee
+          image: ghcr.io/requarks/wiki:3.14.0@sha256:8eb431a4af58e9eded7713e420f170d929b396eec16dd6a8f5d724f1f83d0567
           ports:
             - name: http
               containerPort: 3000
