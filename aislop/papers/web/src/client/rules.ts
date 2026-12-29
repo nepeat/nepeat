@@ -31,12 +31,13 @@ export function shelves(papers: Card[]) {
   const makers = new Map<string, number>();
   const groups = new Map<string, { name: string; thing?: Card['thing']; papers: Card[] }>();
   const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards' };
-  const undated = papers.filter(p => !p.date);
-  for (const doc of undated) {
+  const onShelf = (p: Card) => !p.date || p.kind === 'Reference';
+  const library = papers.filter(onShelf);
+  for (const doc of library) {
     const maker = doc.maker || doc.sender;
     if (!doc.thing && maker) makers.set(maker, (makers.get(maker) ?? 0) + 1);
   }
-  for (const doc of undated) {
+  for (const doc of library) {
     const maker = doc.maker || doc.sender;
     const byMaker = maker && makers.get(maker)! > 1;
     const name = doc.thing?.name ?? (byMaker ? maker : kinds[doc.kind] ?? doc.kind);
@@ -46,7 +47,7 @@ export function shelves(papers: Card[]) {
   }
   for (const shelf of groups.values()) {
     shelf.papers.sort((a, b) => b.pages - a.pages);
-    if (shelf.thing) shelf.papers.push(...papers.filter(p => p.date && p.thing?.tag === shelf.thing?.tag));
+    if (shelf.thing) shelf.papers.push(...papers.filter(p => !onShelf(p) && p.thing?.tag === shelf.thing?.tag));
   }
   return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

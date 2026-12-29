@@ -99,9 +99,20 @@ fn value(answer: &Value, field: Field) -> Result<Option<String>> {
 fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> {
     let page = Paper::new(paper);
     let card = rules.is_postcard();
+    let reference = answer["kind"] == "Reference";
     let mut guesses = Vec::new();
     for field in Field::ALL {
+        if reference && matches!(field, Field::Amount | Field::Due) {
+            continue;
+        }
         let local = rules.guesses.iter().find(|g| g.field == field);
+        if reference
+            && field == Field::Date
+            && let Some(guess) = local.filter(|g| rules.is_kind("Reference") && g.value.is_some() && !g.unsure())
+        {
+            guesses.push(guess.clone());
+            continue;
+        }
         if card
             && (field == Field::Sender || field.postal())
             && let Some(guess) = local.filter(|g| g.value.is_some())
@@ -125,7 +136,7 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
         let expected = match field {
             Field::Sender => !matches!(
                 answer["kind"].as_str(),
-                Some("Note" | "Manual" | "Datasheet" | "Postcard")
+                Some("Note" | "Manual" | "Datasheet" | "Postcard" | "Reference")
             ),
             Field::Date => match answer["kind"].as_str() {
                 Some("Bill" | "Receipt" | "Statement") => true,
@@ -186,6 +197,18 @@ fn interpret(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
 }
 
 fn interpret_as(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
+    let reference = answer["kind"] == "Reference";
+    let charges = ["amount", "bill", "due"].iter().any(|key| !answer[key].is_null());
+    if rules.is_kind("Reference") && (!reference || charges)
+        || reference && !rules.is_kind("Reference") && rules::reference::personal(&Paper::new(paper))
+    {
+        return Ok(Tagged {
+            by,
+            guesses: rules.guesses.clone(),
+            bill: rules.bill.clone(),
+            retry: false,
+        });
+    }
     let mut guesses = guesses(paper, rules, answer)?;
     // Lines that make no sense are not worth losing the rest for.
     let bill = bill::read(paper, rules, answer, &mut guesses, by.name == SONNET).unwrap_or_else(|_| rules.bill.clone());

@@ -31,6 +31,12 @@ pub(crate) fn pay_slip(paper: &ToTag) -> Option<Vec<crate::wire::Guess>> {
     rules::pay_slip::read(&rules::Paper::new(paper))
 }
 
+pub(crate) fn reference(paper: &ToTag) -> Option<Vec<crate::wire::Guess>> {
+    let page = rules::Paper::new(paper);
+    let guesses = rules::reference::read(&page)?;
+    (!rules::pay_slip::matches(&page) && !rules::postcard::is_chaos(paper)).then_some(guesses)
+}
+
 pub fn answer(paper: &ToTag) -> Tagged {
     let (guesses, bill) = tag(paper);
     Tagged {

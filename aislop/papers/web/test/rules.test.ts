@@ -35,6 +35,17 @@ test('an undated paper is shelved by thing, repeated maker or kind; a receipt sh
   ]);
 });
 
+test('references keep their dates and appear once on a library shelf', () => {
+  const thing = { name: 'Pump', tag: '#ef', path: [] };
+  const rates = paper('Rates', '2026-10-01', { kind: 'Reference' });
+  const standard = paper('Standard', '2026-01-02', { kind: 'Reference', thing });
+  const result = shelves([rates, standard, paper('A', null, { thing })]);
+  expect(result.map(s => [s.name, s.papers.map(p => p.id)])).toEqual([
+    ['Pump', ['Standard', 'A']], ['Reference', ['Rates']],
+  ]);
+  expect(timeline({ ...home, papers: [rates] }).months.get('2026-10')).toEqual([rates]);
+});
+
 const line = (value: string | null): Line => ({
   key: 'line:a', name: 'Apples', kind: 'item',
   amount: { value, state: value ? 'found' : 'missing', sure: 1, unsure: !value, corrected: false, place: null, choices: [] },

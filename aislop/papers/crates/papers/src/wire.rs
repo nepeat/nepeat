@@ -110,9 +110,13 @@ pub struct Tagged {
 
 impl Tagged {
     pub fn is_postcard(&self) -> bool {
+        self.is_kind("Postcard")
+    }
+
+    pub fn is_kind(&self, kind: &str) -> bool {
         self.guesses
             .iter()
-            .any(|g| g.field == Field::Kind && g.value.as_deref() == Some("Postcard"))
+            .any(|g| g.field == Field::Kind && g.value.as_deref() == Some(kind))
     }
 }
 
@@ -344,7 +348,7 @@ pub fn parse_money(value: &str) -> Option<(&str, i64)> {
     Some((currency, sign * minor))
 }
 
-pub const KINDS: [&str; 13] = [
+pub const KINDS: [&str; 14] = [
     "Bill",
     "Receipt",
     "Statement",
@@ -358,6 +362,7 @@ pub const KINDS: [&str; 13] = [
     "Postcard",
     "Manual",
     "Datasheet",
+    "Reference",
 ];
 
 #[cfg(test)]

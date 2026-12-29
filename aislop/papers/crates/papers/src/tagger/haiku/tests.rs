@@ -260,6 +260,44 @@ fn letter() -> Value {
     })
 }
 
+#[test]
+fn a_reference_cannot_acquire_example_charges_from_either_reader() {
+    let (paper, _) = with(&["Electric rate sheet", "Rates effective 2027-01-15", "TOTAL BILL $5.00"]);
+    let local = tagger::answer(&paper);
+    let mut reply = receipt();
+    reply["kind"] = json!("Statement");
+    reply["due"] = json!("2027-01-15");
+    let checked = interpret(&paper, &local, &reply).unwrap();
+    assert_eq!(checked.guesses, local.guesses);
+    assert!(checked.bill.is_none());
+    let mut reply = letter();
+    reply["kind"] = json!("Reference");
+    reply["summary"] = json!("Lists rates for residential electricity.");
+    let checked = interpret(&paper, &local, &reply).unwrap();
+    assert!(
+        checked
+            .guesses
+            .iter()
+            .any(|g| g.field == Field::Date && g.value.as_deref() == Some("2027-01-15") && !g.unsure())
+    );
+    let (paper, _) = with(&["Payment illustration", "Amount due $5.00", "Pay by 2026-12-30"]);
+    let local = tagger::answer(&paper);
+    reply["amount"] = json!("USD5.00");
+    reply["due"] = json!("2026-12-30");
+    let checked = interpret(&paper, &local, &reply).unwrap();
+    assert!(checked.is_kind("Reference"));
+    assert!(
+        !checked
+            .guesses
+            .iter()
+            .any(|g| matches!(g.field, Field::Amount | Field::Due))
+    );
+    assert!(checked.bill.is_none());
+    let (paper, _) = with(&["Invoice #881", "Bill to: Ari Moss", "Amount due $5.00", "Rate sheet"]);
+    let checked = interpret(&paper, &tagger::answer(&paper), &reply).unwrap();
+    assert!(checked.is_kind("Bill"));
+}
+
 fn pay_slip(lines: &[&str], model_amount: &str) -> (Tagged, Tagged) {
     let mut rows = vec![
         "Earnings Statement",
