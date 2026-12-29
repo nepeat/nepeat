@@ -224,14 +224,22 @@ pub async fn run() -> Result<()> {
         process: Arc::new(Mutex::new(Some(Process::start().await.context("the reading process")?))),
         longest: Duration::from_secs(number("READER_SECONDS").unwrap_or(300)),
     };
+    // A process of its own, so that nobody waits for a page until eight others have been read. It starts with the first.
+    let pictures = Service {
+        process: Arc::default(),
+        longest: service.longest,
+    };
     let json = |answer: Vec<u8>| ([(CONTENT_TYPE, "application/json")], answer).into_response();
     let app = Router::new()
         .route("/healthz", get(|| async { Json(about()) }))
         .route(
             "/picture",
-            post(|State(service):State<Service>,Query(Picture{page,thumb}):Query<Picture>,file:Bytes|async move {
-                service.ask(Ask::Picture{page,thumb},file).await.map(|jpeg| ([(CONTENT_TYPE,"image/jpeg")],jpeg))
-            }),
+            post(
+                move |Query(Picture { page, thumb }): Query<Picture>, file: Bytes| async move {
+                    let drawn = pictures.ask(Ask::Picture { page, thumb }, file).await;
+                    drawn.map(|jpeg| ([(CONTENT_TYPE, "image/jpeg")], jpeg))
+                },
+            ),
         )
         .route(
             "/look",
