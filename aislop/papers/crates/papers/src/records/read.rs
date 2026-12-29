@@ -38,6 +38,7 @@ impl Records {
                 pages: self.store.pages(reading.id, TAGGED_PAGES).await?,
                 total: reading.total,
                 arrived: self.store.arrived(paper).await?,
+                home_currency: self.home_currency.clone(),
             };
             let sent = self.http.post(format!("{}/tag", self.tagger)).json(&first).send().await;
             let tagged: Tagged = understood("the tagger", sent).await?;

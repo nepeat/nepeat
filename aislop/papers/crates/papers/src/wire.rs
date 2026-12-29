@@ -34,6 +34,13 @@ pub struct ToTag {
     pub total: u32,
     /// The day the paper came in. Nothing was written after it.
     pub arrived: NaiveDate,
+    /// What a bare "$" or "¥" means when the paper does not say where it is from. It also tells how days are written there.
+    #[serde(default = "dollars")]
+    pub home_currency: String,
+}
+
+pub fn dollars() -> String {
+    "USD".into()
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -48,7 +55,7 @@ pub struct Tagged {
 /// The lines of a bill or a receipt. Amounts count the currency's smallest unit: 2840 is USD 28.40, and 570 is JPY 570.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Bill {
-    /// Empty when the paper does not say it, such as a "$" without a country. The amounts are hundredths then.
+    /// Empty when the paper speaks for two, such as a "$" with an address in two countries. The amounts are hundredths then.
     pub currency: Option<String>,
     /// In the order of the paper: what was bought, and also discounts, taxes and fees. Never a sum of other lines.
     pub lines: Vec<BillLine>,

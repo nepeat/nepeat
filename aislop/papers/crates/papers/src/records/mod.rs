@@ -9,7 +9,7 @@ mod tests;
 
 use crate::{
     files::{self, Files},
-    serve, setting,
+    home_currency, serve, setting,
     wire::{Bill, Field, Guess, KINDS, LARGEST_FILE, Place, State as Found, money, parse_money},
 };
 use anyhow::Result;
@@ -55,6 +55,7 @@ pub struct Records {
     reader: String,
     tagger: String,
     key: String,
+    home_currency: String,
     /// The long file that is being read, so that it is not fetched again for every part.
     file: Mutex<Option<(i64, Bytes)>>,
     /// Whose turn it is with the reader. Turns go in the order in which they were asked for, and a paper has one for all
@@ -97,6 +98,7 @@ pub async fn run() -> Result<()> {
         reader: setting("READER_URL")?,
         tagger: setting("TAGGER_URL")?,
         key: setting("PAPERS_KEY")?,
+        home_currency: home_currency()?,
         file: Mutex::default(),
         turn: Mutex::default(),
     });

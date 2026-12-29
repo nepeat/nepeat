@@ -552,6 +552,7 @@ mod tests {
             pages: vec![page],
             total: 1,
             arrived: "2026-12-29".parse().unwrap(),
+            home_currency: "USD".into(),
         }))
     }
 
@@ -742,8 +743,7 @@ mod tests {
         ])
         .unwrap();
         assert_eq!((above.lines.len(), above.difference), (2, Some(0)));
-        // Nothing here says which dollars.
-        assert_eq!((above.currency.as_deref(), above.unsure()), (None, true));
+        assert_eq!((above.currency.as_deref(), above.unsure()), (Some("USD"), false));
     }
 
     #[test]

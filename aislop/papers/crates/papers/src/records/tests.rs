@@ -169,6 +169,7 @@ async fn start() -> (Shared, Made) {
         reader: url.clone(),
         tagger: url,
         key: String::new(),
+        home_currency: "USD".into(),
         file: tokio::sync::Mutex::default(),
         turn: tokio::sync::Mutex::default(),
     };

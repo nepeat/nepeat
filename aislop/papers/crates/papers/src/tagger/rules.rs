@@ -62,6 +62,7 @@ struct Paper {
     lines: Vec<Line>,
     total: u32,
     arrived: NaiveDate,
+    home_currency: String,
 }
 
 impl Paper {
@@ -94,6 +95,7 @@ impl Paper {
             lines,
             total: from.total,
             arrived: from.arrived,
+            home_currency: from.home_currency.clone(),
         }
     }
 
@@ -794,6 +796,7 @@ mod tests {
             pages: vec![page],
             total: 1,
             arrived: "2026-12-29".parse().unwrap(),
+            home_currency: "USD".into(),
         });
         let guess = guesses.into_iter().find(|g| g.field == field).expect("a guess");
         (guess.value.clone(), !guess.unsure())
@@ -813,25 +816,34 @@ mod tests {
                 "{text}"
             );
         }
-        let american = ["INVOICE", "7 Harrow Lane, Port Ellery, WA 98399", "Amount due -$12.34"];
-        assert_eq!(guess(Field::Amount, &american), (Some("USD-12.34".into()), true));
-        for text in ["Amount due $12.34", "Amount due -$12.34"] {
-            assert!(
-                !guess(Field::Amount, &["INVOICE", text]).1,
-                "{text}: nothing says which dollars"
-            );
-        }
+        // At home a bare "$" says enough, and an address elsewhere says something else.
+        let amount = |lines: &[&str]| guess(Field::Amount, lines);
+        assert_eq!(
+            amount(&["INVOICE", "Amount due -$12.34"]),
+            (Some("USD-12.34".into()), true)
+        );
+        let abroad = ["INVOICE", "12 Quay Rd, Victoria BC V8W 1A4", "Amount due $12.34"];
+        assert_eq!(amount(&abroad), (Some("CAD12.34".into()), true));
+        let between = [
+            "INVOICE",
+            "Victoria BC V8W 1A4",
+            "Seattle, WA 98103",
+            "Amount due $12.34",
+        ];
+        assert!(!amount(&between).1, "one of the two is the sender");
+        assert!(
+            !amount(&["INVOICE", "Amount due ¥1,234"]).1,
+            "nobody at home pays with these"
+        );
     }
 
     #[test]
     fn a_date_is_sure_only_when_it_can_be_one_day() {
         let date = |lines: &[&str]| guess(Field::Date, lines);
         let invoice = "Invoice date: 03/04/2026";
-        assert_eq!(date(&["INVOICE", invoice]), (Some("2026-03-04".into()), false));
-        assert_eq!(
-            date(&["INVOICE", "Seattle, WA 98103", invoice]),
-            (Some("2026-03-04".into()), true)
-        );
+        assert_eq!(date(&["INVOICE", invoice]), (Some("2026-03-04".into()), true));
+        let between = ["INVOICE", "Victoria BC V8W 1A4", "Seattle, WA 98103", invoice];
+        assert_eq!(date(&between), (Some("2026-03-04".into()), false));
         assert_eq!(
             date(&["INVOICE", invoice, "Total £12.00"]),
             (Some("2026-04-03".into()), true)

@@ -4,7 +4,7 @@ mod records;
 mod tagger;
 mod wire;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use axum::Router;
 use std::{collections::BTreeMap, env, path::Path};
 
@@ -45,6 +45,16 @@ fn setting(name: &str) -> Result<String> {
         .with_context(|| format!("{name} is not set"))
 }
 
+/// The currency at home. "$" is US dollars there unless a paper says something else.
+fn home_currency() -> Result<String> {
+    let currency = setting("HOME_CURRENCY").unwrap_or_else(|_| wire::dollars());
+    ensure!(
+        currency.len() == 3 && currency.bytes().all(|b| b.is_ascii_uppercase()),
+        "HOME_CURRENCY is a code such as USD, and not {currency:?}"
+    );
+    Ok(currency)
+}
+
 async fn serve(app: Router) -> Result<()> {
     let listen = env::var("PAPERS_LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let socket = tokio::net::TcpListener::bind(&listen)
@@ -69,6 +79,7 @@ fn read(file: &str) -> Result<()> {
         pages: pages.iter().take(records::TAGGED_PAGES as usize).cloned().collect(),
         total: look.pages,
         arrived: chrono::Local::now().date_naive(),
+        home_currency: home_currency()?,
     };
     let tagged = tagger::answer(&paper);
     let text: BTreeMap<u32, String> = pages.iter().map(|p| (p.number, records::text(p))).collect();
