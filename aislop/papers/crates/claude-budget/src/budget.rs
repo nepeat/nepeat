@@ -96,11 +96,16 @@ impl<'a> Reservation<'a> {
     pub async fn cancel(self) -> Result<()> {
         let (pool, request) = (self.pool, self.request);
         self.settle(0, 0).await?;
-        if let Request::Haiku { id: Some(id), .. } = request {
-            sqlx::query("UPDATE claude_requests SET sends=sends-1 WHERE request_id=$1::text::uuid")
-                .bind(id)
-                .execute(pool)
-                .await?;
+        let undo = match request {
+            Request::Haiku { id: Some(id), .. } => Some((
+                id,
+                "UPDATE claude_requests SET sends=sends-1 WHERE request_id=$1::text::uuid",
+            )),
+            Request::Haiku { id: None, .. } => None,
+            Request::Sonnet { id, .. } => Some((id, "DELETE FROM claude_requests WHERE request_id=$1::text::uuid")),
+        };
+        if let Some((id, sql)) = undo {
+            sqlx::query(sql).bind(id).execute(pool).await?;
         }
         Ok(())
     }
