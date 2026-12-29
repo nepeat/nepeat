@@ -4,7 +4,8 @@ import {
   lotChange, moveInput, moveItemsInput, organizerInput, pickInput, quantityInput, restockInput, shelvesInput, splitInput, thingInput, thingPatch, undoMoveInput,
 } from '../shared/inputs.js';
 import { lotKey } from '../shared/lots.js';
-import { looseDrawers } from '../shared/drawers.js';
+import { looseIn } from '../shared/drawers.js';
+import { compartmentAt } from '../shared/cases.js';
 import { canMoveTogether, partProblem } from '../shared/move.js';
 import { tagged } from '../shared/names.js';
 import { splitPlan } from '../shared/slots.js';
@@ -24,7 +25,7 @@ import { listOrdersOf } from './orders.js';
 import { recentPrintJobs } from './printing.js';
 import { search } from './search.js';
 import {
-  arrangeDrawers, createShelves, createThing, editVersion, getThing, listContents, listPlaces, listShelves, moveItems, moveThing, namedId, pickThing, restockThing,
+  arrangeBin, createShelves, createThing, editVersion, getThing, listContents, listPlaces, listShelves, moveItems, moveThing, namedId, pickThing, restockThing,
   splitBin, splitDetails, undoMove, updateThing, usedUpLike,
 } from './things.js';
 import {
@@ -61,15 +62,15 @@ const look = tool('look', 'read', 'Open a code to see its details, contents, sig
     more: contents.length > offset + 25,
     photos: files.slice(0, 25).map(({ id, name, kind }) => ({ name, kind, url: `${publicUrl}/files/${id}` })),
     orders: orders.slice(0, 10).map(({ id, line }) => ({ id, line, url: `${publicUrl}/orders/${id}` })),
-    history: history.map(({ id, type, actor, at, from, to, thing, detail: { take, add, left, level, fromDrawer, toDrawer } }) => ({
-      id, type, actor, at: new Date(at).toISOString(), code: thing.code, from: from?.code, to: to?.code, fromDrawer, toDrawer, take, add, left, level,
+    history: history.map(({ id, type, actor, at, from, to, thing, detail: { take, add, left, level, fromDrawer, toDrawer, fromCompartment, toCompartment } }) => ({
+      id, type, actor, at: new Date(at).toISOString(), code: thing.code, from: from?.code, to: to?.code, fromDrawer, toDrawer, fromCompartment, toCompartment, take, add, left, level,
     })),
   } };
 });
 
 const shelf = shelvesInput.omit({ parent: true, count: true, tiers: true }).strict()
   .extend({ type: z.literal('shelf'), levels: shelvesInput.shape.tiers });
-const add = tool('add', 'write', 'Add up to 50 assets, supplies or places together. Defaults to asset. For a shelf give type shelf, levels and look. Put UPCs and ASINs in product.partNumbers and Transparency labels in identifiers, never serialNumber. A factory login is write-only at creation. For pairing, pass the full QR text or manual number as a text attribute named Matter code, Zigbee install code or Z-Wave DSK. On a pairing warning ask before setting keepAnyway on that attribute.', z.strictObject({
+const add = tool('add', 'write', 'Add up to 50 assets, supplies or places together. Defaults to asset. For a shelf give type shelf, levels and look. For a toolbox with its cases give type bin and toolbox, and for a case alone type bin and grid. Things for a case can each have a compartment. Put UPCs and ASINs in product.partNumbers and Transparency labels in identifiers, never serialNumber. A factory login is write-only at creation. For pairing, pass the full QR text or manual number as a text attribute named Matter code, Zigbee install code or Z-Wave DSK. On a pairing warning ask before setting keepAnyway on that attribute.', z.strictObject({
   place: code.optional(), things: batch(z.union([thingInput.omit({ parent: true }).strict(), shelf])), ...save,
 }), async ({ actor, publicUrl }, { place, things }) => {
   const { db } = actor;
@@ -90,13 +91,19 @@ const add = tool('add', 'write', 'Add up to 50 assets, supplies or places togeth
     }
     const id = await createThing(actor, { ...thing, parent: parent?.id ?? null });
     const result = await getThing(db, id);
-    added.push({ ...entered(result, publicUrl), split: result.split });
+    const cases = result.toolbox && (await listContents(db, id)).map(({ code, name, drawer, grid }) => ({ code, name, drawer, grid }));
+    added.push({ ...entered(result, publicUrl), split: result.split, cases });
   }
   return { data: { added }, basis: parent && situation(parent) };
 });
 
 const patch = thingPatch.omit({ factoryLogin: true, version: true, type: true, tiers: true }).strict()
-  .extend({ organizer: organizerInput.shape.organizer.optional().describe('Bin rows top down, height 1–3. Null removes rows. Preview which drawers become loose first.') })
+  .extend({
+    organizer: organizerInput.shape.organizer.describe('Bin rows top down, height 1–3. Null removes rows. Preview which drawers become loose first.'),
+    toolbox: organizerInput.shape.toolbox.describe('How many slots for cases a box has. Null makes it an ordinary bin.'),
+    grid: organizerInput.shape.grid.describe('The compartments of a case, all of them each time. Nothing in it moves, and what loses its compartment is loose in the case.'),
+  })
+  .refine(({ organizer, toolbox, grid }) => [organizer, toolbox, grid].filter((each) => each !== undefined).length < 2, 'Change rows, slots or compartments one at a time.')
   .refine((fields) => Object.keys(fields).length > 0, 'Give at least one field to change');
 const edit = tool('edit', 'write', 'Correct details by code. To convert a location to a shelf, set levels to the child codes from bottom up, with look and optional doors. Use move for places or stock for incremental counts. Cannot change credentials.', z.strictObject({
   edits: batch(z.strictObject({ code, patch })), ...save,
@@ -109,16 +116,19 @@ const edit = tool('edit', 'write', 'Correct details by code. To convert a locati
     if (patch.description !== undefined && holdsLogin(before.description)) throw fail(409, `The description of ${before.code} can only be changed in the app.`);
     const attributes = await thingAttributes(db, before);
     const contents = await listContents(db, id);
-    const { organizer, ...fields } = patch;
+    const { organizer, toolbox, grid, ...fields } = patch;
+    const layout = organizer !== undefined ? { organizer } : toolbox !== undefined ? { toolbox } : grid !== undefined ? { grid } : undefined;
     if (Object.keys(fields).length) {
       const version = editVersion(before, contents, attributes, await loginRevision(db, id));
       await updateThing(actor, id, { ...fields, version });
       await recordEvent(actor, { type: 'edited', thing: id });
     }
-    const loose = organizer === undefined ? [] : looseDrawers(contents, organizer).map(({ code, drawer }) => ({ code, drawer }));
-    if (organizer !== undefined) {
+    const loose = grid !== undefined
+      ? contents.filter(({ compartment }) => compartment && !compartmentAt(grid, compartment)).map(({ code, compartment }) => ({ code, compartment }))
+      : layout ? looseIn(contents, { organizer: organizer ?? undefined, toolbox: toolbox ?? undefined }).map(({ code, drawer }) => ({ code, drawer })) : [];
+    if (layout) {
       const { splitVersion } = await splitDetails(db, before, contents);
-      await arrangeDrawers(actor, id, { organizer, version: splitVersion });
+      await arrangeBin(actor, id, { ...layout, version: splitVersion });
     }
     const after = await getThing(db, id);
     const values = async (thing: Thing) => {
@@ -139,9 +149,10 @@ const edit = tool('edit', 'write', 'Correct details by code. To convert a locati
 
 const move = tool('move', 'write', 'Move or stow codes together. Move a single place to null to stand alone. For a fixed place explicitly allow moveStationary. This records a missing thing as found, so leave it out unless the person has it.', z.strictObject({
   codes: batch(code), to: code.nullable(), moveStationary: moveInput.shape.moveStationary, ...save,
-  drawer: moveInput.shape.drawer.describe('One bin to a position such as B2 in the destination organizer, or null to leave loose.'),
-  swap: code.optional().describe('Trade places with this drawer in the same organizer. Undo either move to undo both.'),
-}), async ({ actor, publicUrl }, { codes, to, moveStationary, drawer, swap }) => {
+  drawer: moveInput.shape.drawer.describe('One bin to a position such as B2 in the destination organizer, one case to a slot such as 3 in the destination toolbox, or null to leave loose.'),
+  swap: code.optional().describe('Trade places with this drawer or case in the same organizer or toolbox. Undo either move to undo both.'),
+  compartment: moveInput.shape.compartment.describe('Puts all codes into this compartment of the destination case, such as B4. Null leaves them loose in the case.'),
+}), async ({ actor, publicUrl }, { codes, to, moveStationary, drawer, swap, compartment }) => {
   const { db } = actor;
   const destination = to ? await getThing(db, await namedId(db, to)) : null;
   const sources = [];
@@ -154,13 +165,13 @@ const move = tool('move', 'write', 'Move or stow codes together. Move a single p
     const old = sources[0]!;
     if (!old.portable && !moveStationary && !partProblem(old)) throw fail(409, `${tagged(old)} is stationary. Set moveStationary to move it on purpose.`);
     const other = swap && await getThing(db, await namedId(db, swap));
-    await moveThing(actor, old.id, moveInput.parse({ from: old.parent, to: destination?.id ?? null, moveStationary, drawer, swap: other && other.id }));
+    await moveThing(actor, old.id, moveInput.parse({ from: old.parent, to: destination?.id ?? null, moveStationary, drawer, compartment, swap: other && other.id }));
     if (other) sources.push(other);
   } else {
     if (drawer !== undefined || swap) throw fail(400, 'Choose one bin to put in a drawer position.');
     if (!destination) throw fail(400, 'Choose a destination for the group.');
     const placed = ({ id, path, state, sighting, lastSeenAt }: Thing) => ({ id, path: path.map((p) => p.id), state, sighting, lastSeenAt });
-    await moveItems(actor, moveItemsInput.parse({ items: sources.map(placed), to: placed(destination) }));
+    await moveItems(actor, moveItemsInput.parse({ items: sources.map(placed), to: placed(destination), compartment }));
   }
   const moved = [];
   for (const old of sources) {
