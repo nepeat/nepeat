@@ -295,6 +295,43 @@ async fn a_line_that_the_answer_left_out_cannot_be_corrected_any_more() {
     assert_eq!(paper["lines"][0]["amount"]["value"], "USD6.00");
 }
 
+#[tokio::test]
+async fn a_part_becomes_a_paystub_under_its_correction_which_can_be_undone() {
+    let stack = Stack::start().await;
+    let pool = stack.records.store.pool();
+    let slip = "Pay Stub\nPay Date: 2026-03-02\nGross Pay $12.00\nNet Pay $10.00\nDirect Deposit $10.00";
+    sqlx::query("UPDATE pages SET layout=$1 WHERE number=1")
+        .bind(sqlx::types::Json(crate::api::tests::page(1, slip)))
+        .execute(&pool)
+        .await
+        .unwrap();
+    stack.split().await;
+    sqlx::raw_sql(
+        "UPDATE arranged_tagging SET finished_at=now(),tagger='haiku';
+         DELETE FROM arranged_guesses;
+         INSERT INTO arranged_guesses(filing_id,field,state,value,sure) VALUES
+         (2,'kind','found','Statement',0.9),(2,'amount','found','USD8.00',0.5)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let change = |revision: &Value| json!({"action":"correct","key":"amount","revision":revision["revision"],"value":"USD9.00","place":null});
+    let corrected = stack.post("papers/2/changes", change(&stack.revision(2).await)).await;
+    for apply in [false, true] {
+        let report = stack.records.store.check_pay_slips("USD", apply).await.unwrap();
+        assert_eq!((report.recognized, report.proved, report.differs), (1, 1, vec![2]));
+    }
+    let paper = stack.paper(2).await;
+    assert_eq!(
+        (&paper["kind"], &paper["amount"]),
+        (&json!("Paystub"), &json!("USD9.00"))
+    );
+    assert_eq!(paper["gross"], "USD12.00");
+    assert!(paper["paystub"].is_object());
+    stack.undo(&corrected, 204).await;
+    assert_eq!(stack.paper(2).await["amount"], "USD10.00");
+}
+
 struct Request {
     key: String,
     input: ToTag,

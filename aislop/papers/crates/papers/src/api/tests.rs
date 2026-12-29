@@ -211,8 +211,9 @@ async fn one_paystub_asks_one_question_and_gross_is_editable() {
     let catalog = hands.get("catalog").await;
     assert_eq!(catalog["queue"], json!([{"id":"1","key":"amount"}]));
     let before = hands.get("papers/1").await;
-    assert_eq!(before["unsure"], json!(["amount"]));
-    assert_eq!(before["fields"]["gross"]["unsure"], false);
+    assert_eq!(before["unsure"], json!(["amount", "gross", "date", "sender"]));
+    assert_eq!(catalog["papers"][0]["unsure"], before["unsure"]);
+    assert_eq!(before["fields"]["gross"]["unsure"], true);
     let change = json!({"action":"correct","revision":before["revision"],"key":"gross","value":"USD125","place":null});
     response(
         hands

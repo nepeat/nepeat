@@ -62,7 +62,7 @@ pub fn seen(paper: &ToTag, answer: &Tagged) -> u32 {
 async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<ToTag>) -> Json<Tagged> {
     paper.pages.truncate(crate::records::TAGGED_PAGES as usize);
     let mut rules = answer(&paper);
-    if rules.paystub.as_ref().is_some_and(|stub| stub.adp) || rules::postcard::is_chaos(&paper) {
+    if rules::pay_slip::has_adp(&paper) || rules::postcard::is_chaos(&paper) {
         return Json(rules);
     }
     if let Some(client) = client {

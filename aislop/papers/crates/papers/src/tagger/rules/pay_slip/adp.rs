@@ -44,10 +44,19 @@ fn tables(paper: &Paper) -> [Vec<Band>; 2] {
         .collect::<Vec<_>>();
     let middle = |place: &Place| (place.quad[0][1] + place.quad[2][1]) / 2.0;
     words.sort_by(|a, b| middle(&a.1).total_cmp(&middle(&b.1)));
-    let divider = paper
+    let beside = paper
         .first_page()
-        .find(|l| l.low.contains("benefits") && l.quad[0][0] > 0.45)
-        .map_or(1.0, |l| l.quad[0][0] - 0.005);
+        .filter(|l| l.low.contains("benefits"))
+        .map(|l| l.quad[0][0])
+        .find(|&x| x > 0.45);
+    // Without that table, notes can stand beside the first one.
+    let year = || {
+        let ends = paper
+            .first_page()
+            .filter(|l| l.low.trim_end().ends_with("year to date"));
+        Some(ends.map(|l| l.quad[1][0]).reduce(f32::min)? + 0.015)
+    };
+    let divider = beside.map(|x| x - 0.005).or_else(year).unwrap_or(1.0);
     let mut tables = [vec![], vec![]];
     let mut rest = words.as_mut_slice();
     while let Some((_, first, _)) = rest.first() {
@@ -84,7 +93,7 @@ fn employer(paper: &Paper) -> Option<Guess> {
         return Some(named);
     }
     static COMPANY: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\b(?:inc|llc|ltd|co|corp|corporation|company)\.?$").unwrap());
+        LazyLock::new(|| Regex::new(r"\w\W+(?:inc|llc|ltd|co|corp|corporation|company)\.?$").unwrap());
     let footer = paper
         .first_page()
         .filter(|l| l.top() > 0.62 && l.quad[0][0] < 0.35)
@@ -118,6 +127,8 @@ struct Columns {
     hours: Option<f32>,
     current: Option<f32>,
     ytd: Option<f32>,
+    /// The year to date stands first, so that no figure is known to be of this period.
+    turned: bool,
 }
 
 impl Columns {
@@ -131,6 +142,7 @@ impl Columns {
             hours: rate.map(|(a, b)| (a + b) / 2.0),
             current: hours.map(|x| (x + current) / 2.0),
             ytd: Some((current + year) / 2.0),
+            turned: year <= current,
         })
     }
 }
@@ -143,6 +155,8 @@ struct Figures {
     current: Option<i64>,
     ytd: Option<i64>,
     place: Option<Place>,
+    /// Hours whose point is lost, without a rate to tell 40 from 0.40.
+    pointless: bool,
 }
 
 fn figures(band: &Band, columns: &Columns, earnings: bool) -> Option<Figures> {
@@ -152,17 +166,24 @@ fn figures(band: &Band, columns: &Columns, earnings: bool) -> Option<Figures> {
             .iter()
             .enumerate()
             .filter(|(_, (_, place))| (start..end).contains(&place.quad[1][0]));
-        if let Some((index, (last, _))) = hours.next()
+        if let Some((index, (last, place))) = hours.next()
             && hours.next().is_none()
             && index > 0
         {
             let first = band.ends[index - 1].0 + 1;
+            let digit = (place.quad[1][0] - place.quad[0][0]) / (last - first) as f32;
+            // The thousands of a wide amount reach into this column, one space before the rest.
+            let wide = band
+                .ends
+                .get(index + 1)
+                .is_some_and(|(_, next)| next.quad[0][0] - place.quad[1][0] < 2.0 * digit);
             let digits = &band.text[first..*last];
-            if digits.bytes().all(|c| c.is_ascii_digit()) {
+            if !wide && digits.bytes().all(|c| c.is_ascii_digit()) {
                 let mut text = band.text.clone();
                 text.replace_range(first..*last, &" ".repeat(digits.len()));
                 let mut values = numbers(band, &text, columns, earnings)?;
                 values.hours = Some(format!("{digits}.00"));
+                values.pointless = values.rate.is_none();
                 if digits.len() == 2 && !hours_match(&values, false) {
                     values.hours = Some(format!("0.{digits}"));
                     if !hours_match(&values, false) {
@@ -294,7 +315,7 @@ impl Statement {
                 section = "benefits";
             }
             if let Some(header) = Columns::header(band) {
-                if !benefits && band.unsure {
+                if !benefits && (band.unsure || header.turned) {
                     self.bad_hours = true;
                     self.bad_gross = true;
                     self.bad_deductions = true;
@@ -358,7 +379,8 @@ impl Statement {
             }
             let Some(values) = values else { continue };
             if group == "earnings" {
-                self.bad_hours |= !hours_match(&values, salary) || band.unsure && values.rate.is_some();
+                self.bad_hours |=
+                    !hours_match(&values, salary) || values.pointless || band.unsure && values.rate.is_some();
             }
             if group == "payments" {
                 self.bad_payments |= values.current.is_none();
@@ -399,7 +421,8 @@ impl Statement {
     }
 }
 
-pub(super) fn parse(paper: &Paper) -> Option<Parsed> {
+/// What the first page says, if it is one. A letter about them has no such heading and no totals.
+fn first(paper: &Paper) -> Option<String> {
     static ADP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\badp\b|\bco\. file dept\. clock vchr\.").unwrap());
     if !paper.first_page().any(|line| line.low.contains("earnings")) {
         return None;
@@ -409,9 +432,18 @@ pub(super) fn parse(paper: &Paper) -> Option<Parsed> {
         .map(|line| line.low.as_str())
         .collect::<Vec<_>>()
         .join(" ");
-    if !text.contains("earnings statement") || !ADP.is_match(&text) {
-        return None;
-    }
+    let starts = |label| paper.first_page().any(|line| line.low.trim_start().starts_with(label));
+    let headed = paper.first_page().any(|line| line.low.trim() == "earnings statement")
+        || starts("gross pay") && starts("net pay");
+    (headed && text.contains("earnings statement") && ADP.is_match(&text)).then_some(text)
+}
+
+pub(super) fn matches(paper: &Paper) -> bool {
+    first(paper).is_some()
+}
+
+pub(super) fn parse(paper: &Paper) -> Option<Parsed> {
+    let text = first(paper)?;
     let [left, right] = tables(paper);
     let mut statement = Statement::default();
     let code = currency::of(paper, &["$".into()]);
@@ -651,6 +683,89 @@ mod tests {
         let row = result.paystub.rows.iter().find(|r| r.name == "Shift $3 2").unwrap();
         assert_eq!(row.ytd.as_deref(), Some("USD82.40"));
         assert!(row.current.is_none());
+    }
+
+    #[test]
+    fn the_first_column_of_the_header_is_not_the_employer() {
+        let mut paper = slip();
+        change(&mut paper, "CO. FILE DEPT. CLOCK VCHR.", "CO.");
+        let sender = parse(&paper).unwrap().sender.unwrap();
+        assert_eq!(sender.value.as_deref(), Some("Kite String Theater"));
+    }
+
+    #[test]
+    fn a_wide_amount_is_not_split_into_hours() {
+        let mut paper = slip();
+        for (old, new) in [
+            ("33.73", "12 033 73"),
+            ("$280 63", "$12 280 63"),
+            ("$210 31", "$12 210 31"),
+            ("-95 10", "-12 095 10"),
+        ] {
+            change(&mut paper, old, new);
+        }
+        // As a PDF has it: each word has its own place, and the thousands stand left of the middle of the columns.
+        for line in &mut paper.lines {
+            if line.quad[1][0] == 0.29 {
+                line.quad[1][0] = 0.33;
+                line.quad[2][0] = 0.33;
+            }
+        }
+        let result = parse(&paper).unwrap();
+        assert_eq!(result.paystub.failed, Vec::<String>::new());
+        let bonus = result.paystub.rows.iter().find(|r| r.name == "Bonus").unwrap();
+        assert_eq!(bonus.current.as_deref(), Some("USD12033.73"));
+        assert_eq!(bonus.hours, None);
+        assert_eq!(result.gross.unwrap().value.as_deref(), Some("USD12280.63"));
+    }
+
+    #[test]
+    fn hours_that_lost_their_point_are_a_question_without_a_rate() {
+        let mut paper = slip();
+        change(&mut paper, "20 00", "40");
+        paper.lines.retain(|l| l.text != "12 3450");
+        let result = parse(&paper).unwrap();
+        assert_eq!(result.paystub.failed, ["hours"]);
+        assert!(result.gross.unwrap().unsure());
+    }
+
+    #[test]
+    fn the_year_to_date_in_the_first_column_proves_nothing() {
+        let mut paper = slip();
+        for line in &mut paper.lines {
+            let x = match line.quad[1][0] {
+                0.38 => 0.10,
+                0.48 => -0.10,
+                _ => continue,
+            };
+            for p in &mut line.quad {
+                p[0] += x;
+            }
+        }
+        paper.lines.retain(|l| !matches!(l.text.as_str(), "12 3450" | "20 00"));
+        let result = parse(&paper).unwrap();
+        assert!(result.gross.is_none_or(|g| g.unsure()));
+        assert!(result.net.is_none_or(|g| g.unsure()));
+    }
+
+    #[test]
+    fn notes_beside_the_first_table_are_not_part_of_its_rows() {
+        let mut paper = slip();
+        paper
+            .lines
+            .retain(|l| !(0.2..0.32).contains(&l.top()) || l.quad[1][0] < 0.5);
+        let note = "Your vacation of 12 days";
+        paper.lines.push(Line {
+            text: note.into(),
+            low: note.to_ascii_lowercase(),
+            page: 1,
+            row: 99,
+            quad: [[0.52, 0.275], [0.8, 0.275], [0.8, 0.285], [0.52, 0.285]],
+            edges: (0..=note.len()).map(|i| i as f32 / note.len() as f32).collect(),
+            size: 8.0,
+            sure: 1.0,
+        });
+        assert_eq!(parse(&paper).unwrap().paystub.failed, Vec::<String>::new());
     }
 
     #[test]

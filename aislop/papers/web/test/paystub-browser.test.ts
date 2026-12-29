@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { Paper } from '../src/shared/types.js';
+import type { Catalog, Paper } from '../src/shared/types.js';
 import { browserTests } from './browser.js';
 
 const start = browserTests();
@@ -58,4 +58,16 @@ test('incomplete readings show failed checks and leave a missing gross editable'
   await page.getByRole('button', { name: 'Gross Add' }).click();
   expect(await page.getByRole('textbox', { name: 'Gross' }).inputValue()).toBe('');
   expect(await page.getByRole('textbox', { name: 'Currency' }).inputValue()).toBe('USD');
+});
+
+test('a card with both totals in doubt marks the gross too', async () => {
+  const home = await start({ between: async (method, path, next) => {
+    if (method !== 'GET' || path !== '/catalog') return;
+    const catalog: Catalog = await (await next()).json();
+    catalog.papers.find(paper => paper.id === 'pay')!.unsure = ['amount', 'gross'];
+    return Response.json(catalog);
+  } });
+  const card = home.page.locator('[data-id="pay"]');
+  expect(await card.getByRole('button', { name: 'Net, not certain' }).count()).toBe(1);
+  expect(await card.locator('.amount small').innerText()).toMatch(/Gross \$2,332\.75\s*\?/);
 });
