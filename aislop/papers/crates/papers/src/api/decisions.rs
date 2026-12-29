@@ -182,7 +182,7 @@ pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) ->
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(GONE)?;
-    let next: String = sqlx::query_scalar(
+    let next: Option<String> = sqlx::query_scalar(
         "INSERT INTO decisions(filing_id, skipped_before, previous, reverses)
          SELECT id, skipped, revision, $2 FROM home_papers WHERE id=$1 AND decision=$2 AND state='active'
          FOR UPDATE ON CONFLICT DO NOTHING RETURNING revision",
@@ -190,8 +190,15 @@ pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) ->
     .bind(id)
     .bind(&token)
     .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(STALE)?;
+    .await?;
+    let Some(next) = next else {
+        // The answer to the first undo can get lost. Asking for it again is not a new wish.
+        let done: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM decisions WHERE reverses=$1)")
+            .bind(&token)
+            .fetch_one(&mut *tx)
+            .await?;
+        return if done { Ok(StatusCode::NO_CONTENT) } else { Err(STALE) };
+    };
     sqlx::query("UPDATE home_papers SET decision=NULL, skipped=$2, revision=$3 WHERE id=$1")
         .bind(id)
         .bind(skipped)

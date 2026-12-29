@@ -197,7 +197,7 @@ async fn a_line_is_a_home_decision_even_when_read_again() {
     let token = changed["undo"].as_str().unwrap();
     response(client.post(format!("{other}/undo/{token}")), 404).await;
     response(client.post(format!("{api}/undo/{token}")), 204).await;
-    response(client.post(format!("{api}/undo/{token}")), 409).await;
+    response(client.post(format!("{api}/undo/{token}")), 204).await;
     let restored = paper().await;
     assert_eq!(restored["lines"], before["lines"]);
     let accept = json!({"action":"correct","revision":restored["revision"],"key":"line:2","value":"USD-15.00","place":restored["lines"][1]["amount"]["place"]});
