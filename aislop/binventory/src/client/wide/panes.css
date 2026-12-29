@@ -9,6 +9,7 @@
  */
 
 @import '../safe-area.css';
+@import './inset-tabs.css';
 
 :root {
   --inset-top: var(--device-top);

@@ -4,7 +4,7 @@ import { codeOf } from '../src/shared/codes.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import type { OrderDraft } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
-import type { Size } from './contact.js';
+import { setInsets, type Size } from './contact.js';
 import { drawnLabel } from './drawn-label.js';
 
 interface Tools {
@@ -109,11 +109,7 @@ export const tours: Record<string, Step[]> = {
     { name: 'overview', path: ({ bin }) => `/${bin}`, do: (p) => p.getByRole('heading', { name: 'Cable tote' }).first().waitFor() },
     {
       name: 'rotation', path: ({ bin }) => `/${bin}`, sizes: ['open', 'side'],
-      async prepare(page) {
-        if (page.context().browser()?.browserType().name() !== 'chromium') return;
-        const session = await page.context().newCDPSession(page);
-        await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 82 } });
-      },
+      prepare: (page) => setInsets(page, { top: 82 }),
       do: (p) => p.getByRole('heading', { name: 'Cable tote' }).first().waitFor(),
     },
     {

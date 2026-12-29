@@ -385,6 +385,77 @@ it('lines up the tabs, their rule and More with the page beside a status strip',
   }
 });
 
+it('uses the camera column for all eight tabs, including after turning without a resize', async () => {
+  const session = await page.context().newCDPSession(page);
+  await page.goto('/places');
+  const tabs = page.locator('.tabs > a, .tabs > .back, .more > button');
+  for (const [width, height, left, right, start, end] of [
+    [466, 678, 0, 84, 170, 644],
+    [678, 466, 84, 0, 72, 432],
+    [678, 466, 0, 84, 8, 394],
+    [951, 669, 0, 84, 106, 635],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left, right, bottom: 34 } });
+    await expect.poll(async () => (await page.locator('.tabs').boundingBox())?.x).toBe(left ? 0 : width - right);
+    await expect.poll(() => tabs.allTextContents()).toEqual(['Back', 'Find', 'Places', 'Scan', 'Add', 'Move', 'Count', 'More']);
+    const boxes = await tabs.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
+    let previous = start;
+    for (const box of boxes) {
+      expect(box.left).toBeGreaterThanOrEqual(left ? 0 : width - right);
+      expect(box.right).toBeLessThanOrEqual(left || width);
+      expect(box.top).toBeGreaterThanOrEqual(previous);
+      expect(box.bottom).toBeLessThanOrEqual(end);
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeCloseTo(boxes[0].height, 1);
+      previous = box.bottom;
+    }
+    const main = (await page.locator('main').boundingBox())!;
+    expect([main.x, main.width]).toEqual([left, width - left - right]);
+    await button('More').tap();
+    const menu = (await page.locator('.more-pages').boundingBox())!;
+    expect(menu.x).toBeGreaterThan(left);
+    expect(menu.x + menu.width).toBeLessThan(width - right);
+    await page.keyboard.press('Escape');
+  }
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 82, bottom: 34 } });
+  await page.setViewportSize({ width: 669, height: 869 });
+  await expect.poll(async () => (await page.locator('.tabs').boundingBox())?.width).toBe(669);
+  expect(await tab('Count').count()).toBe(0);
+});
+
+it('keeps ordinary landscape navigation with two phone insets, or on a tablet', async () => {
+  const session = await page.context().newCDPSession(page);
+  for (const [width, height, left, right] of [[844, 390, 59, 59], [1024, 768, 0, 84]] as const) {
+    await page.setViewportSize({ width, height });
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left, right, bottom: 21 } });
+    await page.goto('/places');
+    const bar = (await page.locator('.tabs').boundingBox())!;
+    expect([bar.x, bar.width]).toEqual([0, 72 + left]);
+    expect((await button('Back').boundingBox())!.x).toBe(left);
+  }
+});
+
+it('leaves the camera column clear in dialogs, offline and at sign-in', async () => {
+  const session = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 466, height: 678 });
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { right: 84, bottom: 34 } });
+  await page.goto('/picks');
+  await button('New list').tap();
+  const dialog = (await page.getByRole('dialog').boundingBox())!;
+  expect(dialog.x + dialog.width).toBeLessThan(382);
+  await page.keyboard.press('Escape');
+  await page.context().setOffline(true);
+  const notice = (await page.locator('.connection-note').boundingBox())!;
+  expect(notice.x + notice.width).toBe(382);
+  expect((await button('More').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.context().setOffline(false);
+  await app.running.db.run('DELETE FROM sessions');
+  await page.goto('/');
+  const login = (await button('Login with Main').boundingBox())!;
+  expect(login.x + login.width).toBeLessThan(382);
+});
+
 it('ignores a stale top safe area only while a phone is on its side', async () => {
   const bin = await app.running.add({ name: 'Blue box', type: 'bin' });
   const session = await page.context().newCDPSession(page);
