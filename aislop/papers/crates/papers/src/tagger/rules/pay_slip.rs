@@ -1,0 +1,230 @@
+use super::{Line, Paper, absent, currency, dates, found, sender};
+use crate::wire::{Field, Guess, Place, SURE, money};
+use regex::Regex;
+use std::sync::LazyLock;
+
+struct Row<'a> {
+    text: String,
+    cells: &'a [Line],
+}
+
+impl Row<'_> {
+    fn place(&self) -> Place {
+        let first = &self.cells[0];
+        let last = &self.cells[self.cells.len() - 1];
+        Place {
+            page: first.page,
+            quad: [first.quad[0], last.quad[1], last.quad[2], first.quad[3]],
+        }
+    }
+
+    fn after(&self, label: &str) -> Option<&str> {
+        let rest = self.text.strip_prefix(label)?;
+        (rest.is_empty() || rest.starts_with([' ', ':'])).then(|| rest.trim_start_matches([' ', ':']))
+    }
+}
+
+fn rows(paper: &Paper) -> Vec<Row<'_>> {
+    paper
+        .lines
+        .chunk_by(|a, b| a.page == b.page && a.row == b.row)
+        .map(|cells| Row {
+            text: cells.iter().map(|c| c.low.trim()).collect::<Vec<_>>().join(" "),
+            cells,
+        })
+        .collect()
+}
+
+pub(in crate::tagger) fn matches(paper: &Paper) -> bool {
+    recognized(&rows(paper))
+}
+
+fn recognized(rows: &[Row<'_>]) -> bool {
+    let heading = rows.iter().any(|r| {
+        matches!(
+            r.text.as_str(),
+            "earnings statement" | "pay statement" | "pay slip" | "payslip" | "pay stub" | "paystub"
+        )
+    });
+    let day = rows
+        .iter()
+        .any(|r| r.after("pay date").is_some() || r.after("check date").is_some());
+    let net = rows.iter().any(|r| r.after("net pay").is_some());
+    let gross = rows.iter().any(|r| r.after("gross pay").is_some());
+    heading && (net || day || gross) || net && (day || gross && rows.iter().any(|r| r.text.starts_with("pay period")))
+}
+
+fn single<'a>(rows: &'a [Row<'_>], labels: &[&str]) -> Option<(&'a Row<'a>, &'a str)> {
+    let mut matches = rows
+        .iter()
+        .filter_map(|r| labels.iter().find_map(|label| Some((r, r.after(label)?))));
+    let first = matches.next()?;
+    matches.next().is_none().then_some(first)
+}
+
+fn cents(text: &str) -> Option<i64> {
+    text.replace(['$', ',', '.', ' '], "").parse().ok()
+}
+
+fn advice(rows: &[Row<'_>], value: &str) -> Option<(i64, bool)> {
+    static PRINTED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\$[0-9]{1,3}(?: [0-9]{3})* [0-9]{2}$").unwrap());
+    static ACCOUNT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(?:checking|savings) (?:[a-z0-9*]+ ){1,2}-([0-9]{1,3}(?: [0-9]{3})* [0-9]{2})$").unwrap()
+    });
+    if !PRINTED.is_match(value)
+        || !rows
+            .iter()
+            .any(|r| r.text.starts_with("deposited to the account of ") && r.text.ends_with(" amount"))
+        || !rows.iter().any(|r| r.text.contains("this period year to date"))
+        || single(rows, &["gross pay"]).is_none()
+    {
+        return None;
+    }
+    let net = cents(value)?;
+    let deposits = rows
+        .iter()
+        .filter(|r| r.after("checking").is_some() || r.after("savings").is_some());
+    let sum = deposits
+        .map(|r| cents(&ACCOUNT.captures(&r.text)?[1]))
+        .try_fold(0i64, |sum, item| sum.checked_add(item?));
+    let paid = single(rows, &["net check"]).is_some_and(|(_, check)| check == "$0 00");
+    Some((net, net > 0 && sum == Some(net) && paid))
+}
+
+fn dollars(text: &str) -> Option<i64> {
+    static AMOUNT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\$?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)\.[0-9]{2}$").unwrap());
+    AMOUNT.is_match(text).then(|| cents(text))?
+}
+
+fn columns(row: &Row<'_>) -> bool {
+    matches!(
+        row.text.as_str(),
+        "current ytd" | "this period year to date" | "current year to date"
+    )
+}
+
+fn signed_table(rows: &[Row<'_>]) -> Option<i128> {
+    let start = rows.iter().position(columns)? + 1;
+    let end = rows.iter().position(|r| r.after("net pay").is_some())?;
+    let (earnings, deductions) = rows.get(start..end)?.split_first()?;
+    let [label, current, annual] = earnings.cells else {
+        return None;
+    };
+    if !matches!(
+        label.low.split(',').next()?,
+        "gross pay" | "regular pay" | "total earnings"
+    ) || deductions.is_empty()
+    {
+        return None;
+    }
+    dollars(&annual.text)?;
+    let gross = i128::from(dollars(&current.text)?);
+    let debit = |cell: &Line| dollars(cell.text.strip_prefix(['-', '–', '−'])?.trim_start());
+    deductions.iter().try_fold(gross, |left, row| {
+        let [_, amount, annual] = row.cells else { return None };
+        debit(annual)?;
+        Some(left - i128::from(debit(amount)?))
+    })
+}
+
+fn decimal(rows: &[Row<'_>], value: &str) -> Option<(i64, bool)> {
+    let table = rows.iter().take_while(|r| r.after("net pay").is_none()).any(columns);
+    let current = |text: &str| {
+        if !table {
+            return dollars(text);
+        }
+        let (first, annual) = text.split_once(' ')?;
+        dollars(annual)?;
+        dollars(first)
+    };
+    let net = current(value).or_else(|| dollars(value))?;
+    let component = |labels: &[&str]| current(single(rows, labels)?.1);
+    let computed = component(&["gross pay"])
+        .zip(component(&["taxes", "total taxes"]))
+        .zip(component(&["deductions", "total deductions"]))
+        .map(|((gross, taxes), deductions)| i128::from(gross) - i128::from(taxes) - i128::from(deductions))
+        .or_else(|| signed_table(rows));
+    let deposits = rows
+        .iter()
+        .filter_map(|r| r.after("direct deposit"))
+        .collect::<Vec<_>>();
+    let paid = match deposits.as_slice() {
+        [] => computed.is_some(),
+        [one] => dollars(one) == Some(net),
+        _ => false,
+    };
+    let annual = rows.iter().any(|r| {
+        let letters = super::letters(&r.text);
+        (letters.contains("ytd") || letters.contains("yeartodate")) && !columns(r)
+    });
+    Some((
+        net,
+        !annual && paid && computed.is_none_or(|sum| sum == i128::from(net)),
+    ))
+}
+
+fn amount(paper: &Paper, rows: &[Row<'_>]) -> Option<Guess> {
+    let (row, value) = single(rows, &["net pay"])?;
+    let (net, proved) = advice(rows, value).or_else(|| decimal(rows, value))?;
+    let code = currency::of(paper, &["$".to_owned()])?;
+    let clear = paper.total == 1
+        && (value.starts_with('$')
+            || rows
+                .iter()
+                .any(|r| r.text.split_whitespace().any(|w| w.eq_ignore_ascii_case(&code))))
+        && rows.iter().filter(|r| r.text.contains("net pay")).count() == 1
+        && paper.lines.iter().all(|l| l.sure >= SURE)
+        && currency::of(paper, &[]).as_ref() == Some(&code);
+    Some(found(
+        Field::Amount,
+        money(&code, net),
+        if proved && clear { 0.95 } else { 0.5 },
+        Some(row.place()),
+    ))
+}
+
+fn employer(rows: &[Row<'_>]) -> Option<Guess> {
+    static CITY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r", [\pL .'-]+, [A-Z]{2}(?: [0-9]{5})?$").unwrap());
+    let mut labels = rows.iter().filter_map(|row| {
+        let label = row.text.split_once(':')?.0.trim();
+        if !matches!(label, "employer" | "employer name") {
+            return None;
+        }
+        let text = row.cells.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join(" ");
+        let (_, name) = text.split_once(':')?;
+        let name = CITY.replace(name.trim(), "");
+        let sure = row.cells.iter().map(|l| l.sure).fold(1.0, f32::min);
+        (!name.is_empty() && !name.contains(':') && name.chars().count() <= 127)
+            .then(|| found(Field::Sender, name.into_owned(), sure, Some(row.place())))
+    });
+    let named = labels.next()?;
+    labels.next().is_none().then_some(named)
+}
+
+pub(in crate::tagger) fn read(paper: &Paper) -> Option<Vec<Guess>> {
+    let rows = rows(paper);
+    if !recognized(&rows) {
+        return None;
+    }
+    let amount = amount(paper, &rows).unwrap_or_else(|| absent(Field::Amount, true));
+    let (day, period) = dates::payroll(paper);
+    let employer = employer(&rows).or_else(|| sender(paper).map(|s| found(Field::Sender, s.value, 0.5, s.place)));
+    let mut summary = format!("Pay slip{}", period.unwrap_or_default());
+    if !amount.unsure()
+        && let Some(value) = &amount.value
+    {
+        summary += &format!(", net pay {} {}", &value[..3], &value[3..]);
+    }
+    Some(vec![
+        found(Field::Kind, "Statement".into(), 0.95, None),
+        found(Field::Title, "Pay slip".into(), 0.9, None),
+        employer.unwrap_or_else(|| absent(Field::Sender, true)),
+        day.map_or_else(
+            || absent(Field::Date, true),
+            |(d, sure, place)| found(Field::Date, d.to_string(), sure, Some(place)),
+        ),
+        amount,
+        found(Field::Summary, summary + ".", 0.9, None),
+    ])
+}

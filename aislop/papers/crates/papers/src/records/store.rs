@@ -1,6 +1,6 @@
 //! The tables. Readings, guesses and corrections are only ever added.
 
-use crate::wire::{Bill, BillLine, Field, Guess, LineKind, Place, Printed, Read, State, Tagged};
+use crate::wire::{About, Bill, BillLine, Field, Guess, LineKind, Place, Printed, Read, State, Tagged, ToTag};
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use job_queue::Queue;
@@ -456,6 +456,14 @@ impl Store {
         let Some((id, name, version, retry)) = newest else {
             return Ok(None);
         };
+        Ok(Some((
+            serde_json::json!({ "name": name, "version": version, "retry": retry }),
+            self.guesses_for(id).await?,
+            self.bill(id).await?,
+        )))
+    }
+
+    async fn guesses_for(&self, id: i64) -> sqlx::Result<Vec<Guess>> {
         let rows: Vec<GuessRow> =
             sqlx::query_as("SELECT field, state, value, sure, place FROM guesses WHERE tagging_id = $1")
                 .bind(id)
@@ -474,11 +482,52 @@ impl Store {
                 place: row.place.map(|p| p.0),
             })
         });
-        Ok(Some((
-            serde_json::json!({ "name": name, "version": version, "retry": retry }),
-            guesses.collect(),
-            self.bill(id).await?,
-        )))
+        Ok(guesses.collect())
+    }
+
+    pub(super) async fn check_pay_slips(&self, currency: &str, apply: bool) -> sqlx::Result<(usize, usize)> {
+        let candidates: Vec<(i64, i64, DateTime<Utc>, DateTime<Utc>)> = sqlx::query_as(
+            "SELECT r.id, t.id, p.arrived_at, t.made_at
+             FROM papers p JOIN source_readings r ON r.paper_id=p.id
+             JOIN latest_taggings l ON l.reading_id=r.id JOIN taggings t ON t.id=l.id
+             JOIN guesses g ON g.tagging_id=t.id AND g.field='kind' AND g.value='Statement'
+             WHERE r.total=1 AND NOT t.retry AND t.tagger<>'pay-slip'
+               AND EXISTS (SELECT FROM home_papers h WHERE h.paper_id=p.id AND h.state='active')
+               AND NOT EXISTS (SELECT FROM current_corrections c WHERE c.paper_id=p.id AND c.field IN ('kind','amount','summary'))
+               AND NOT EXISTS (SELECT FROM lines b JOIN current_line_corrections c ON c.line_id=b.id WHERE b.paper_id=p.id)"
+        ).fetch_all(&self.pool).await?;
+        let (mut slips, mut proved) = (0, 0);
+        for (reading, tagging, arrived, made) in candidates {
+            let paper = ToTag {
+                pages: self.pages(reading, 1).await?,
+                total: 1,
+                arrived: arrived.date_naive(),
+                home_currency: currency.to_owned(),
+                again: false,
+            };
+            let Some(slip) = crate::tagger::pay_slip(&paper) else {
+                continue;
+            };
+            slips += 1;
+            proved += usize::from(slip.iter().any(|g| g.field == Field::Amount && !g.unsure()));
+            if apply {
+                let mut guesses = self.guesses_for(tagging).await?;
+                let replace = |g: &Guess| matches!(g.field, Field::Amount | Field::Summary);
+                guesses.retain(|g| !replace(g));
+                guesses.extend(slip.into_iter().filter(replace));
+                let tagged = Tagged {
+                    by: About {
+                        name: "pay-slip".into(),
+                        version: "1".into(),
+                    },
+                    guesses,
+                    retry: false,
+                    bill: None,
+                };
+                self.add_guesses(reading, &tagged, made).await?;
+            }
+        }
+        Ok((slips, proved))
     }
 
     async fn bill(&self, tagging: i64) -> sqlx::Result<Option<Bill>> {

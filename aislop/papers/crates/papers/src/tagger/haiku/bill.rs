@@ -99,6 +99,9 @@ pub(super) fn read(paper: &ToTag, rules: &Tagged, answer: &Value, guesses: &mut 
             .context("missing row")
     };
     let page = super::Paper::new(paper);
+    if super::rules::pay_slip::matches(&page) {
+        return Ok(None);
+    }
     let whole = is_whole(code);
     let taken: Vec<usize> = data.lines.iter().map(|item| item.row).collect();
     let mut lines = Vec::new();

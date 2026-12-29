@@ -19,6 +19,7 @@ Services, each listening on PAPERS_LISTEN:
 
 Commands on the records, with DATABASE_URL:
   again reading|tagging    read or tag all papers again, after an improvement
+  again pay-slips [--apply]  count or save local checks of pay on existing statements
   measure                  how often each version guessed what a person said
   sign-out                 signs everybody out everywhere and ends all connections, for example after a phone was lost
 
@@ -43,6 +44,7 @@ async fn main() -> Result<()> {
         ["records"] => records::run().await,
         ["api"] => api::run().await,
         ["again", what @ ("reading" | "tagging")] => records::again(what).await,
+        ["again", "pay-slips"] | ["again", "pay-slips", "--apply"] => records::pay_slips(args.len() == 3).await,
         ["measure"] => records::measure().await,
         ["sign-out"] => api::sign_out().await,
         ["file-in", ref files @ ..] if !files.is_empty() => api::file_in(files).await,
