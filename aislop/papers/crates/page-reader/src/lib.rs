@@ -65,6 +65,11 @@ pub fn media_type(file: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// A file with more pages is refused.
+const MOST_PAGES: i32 = 5000;
+/// Very full pages are given in several answers, so that none of them gets too large.
+const LETTERS_AT_ONCE: usize = 300_000;
+
 pub struct Reader {
     pdfium: Pdfium,
     ocr: picture::Ocr,
@@ -97,6 +102,7 @@ impl Reader {
         Ok(Look { pages, pictures })
     }
 
+    /// Reads these pages. It gives only the first of them when they hold very much text.
     pub fn read(&self, file: &[u8], numbers: RangeInclusive<u32>) -> Result<Vec<Page>> {
         if !is_pdf(file) {
             let picture = picture::decode(file)?;
@@ -105,20 +111,24 @@ impl Reader {
         let pdf = self.pdf(file)?;
         let pages = pdf.pages().len() as u32;
         let last = pages.min(*numbers.end());
-        (*numbers.start()..=last)
-            .map(|n| {
-                let page = page(&pdf, n)?;
-                if text::has_good_text(&page, pages)? {
-                    return text::read(n, &page);
-                }
+        let mut read = vec![];
+        let mut letters = 0;
+        for n in *numbers.start()..=last {
+            let page = page(&pdf, n)?;
+            let page = if text::has_good_text(&page, pages)? {
+                text::read(n, &page)?
+            } else {
                 let size = (page.width().value, page.height().value);
-                self.ocr.read(
-                    n,
-                    render(&page, picture::DOTS_PER_POINT, picture::LONGEST_SIDE)?,
-                    Some(size),
-                )
-            })
-            .collect()
+                let picture = render(&page, picture::DOTS_PER_POINT, picture::LONGEST_SIDE)?;
+                self.ocr.read(n, picture, Some(size))?
+            };
+            letters += page.lines.iter().map(|line| line.edges.len()).sum::<usize>();
+            read.push(page);
+            if letters > LETTERS_AT_ONCE {
+                break;
+            }
+        }
+        Ok(read)
     }
 
     fn pdf<'a>(&'a self, file: &'a [u8]) -> Result<PdfDocument<'a>> {
@@ -126,8 +136,10 @@ impl Reader {
             .pdfium
             .load_pdf_from_byte_slice(file, None)
             .context("opening the PDF")?;
-        if pdf.pages().is_empty() {
-            bail!("the PDF has no pages");
+        match pdf.pages().len() {
+            ..=0 => bail!("the PDF has no pages"),
+            1..=MOST_PAGES => (),
+            pages => bail!("the PDF has {pages} pages, and more than {MOST_PAGES} are not read"),
         }
         Ok(pdf)
     }

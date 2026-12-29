@@ -27,6 +27,7 @@ async fn main() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["reader"] => reader::run().await,
+        [reader::PROCESS] => reader::process(),
         ["tagger"] => tagger::run().await,
         ["records"] => records::run().await,
         ["again", what @ ("reading" | "tagging")] => records::again(what).await,

@@ -128,17 +128,39 @@ impl Guess {
 }
 
 /// Currencies without a smaller unit.
-const WHOLE: [&str; 2] = ["JPY", "KRW"];
+const WHOLE: [&str; 7] = ["JPY", "KRW", "VND", "CLP", "ISK", "XAF", "XOF"];
 
-/// The one form of an amount: `USD45.00` and `JPY8642`.
-pub fn amount(currency: &str, number: &str) -> String {
-    let number = number.replace(',', "");
-    let (whole, cents) = number.split_once('.').unwrap_or((&number, "00"));
-    if WHOLE.contains(&currency) {
-        format!("{currency}{whole}")
-    } else {
-        format!("{currency}{whole}.{cents}")
+pub fn is_whole(currency: &str) -> bool {
+    WHOLE.contains(&currency)
+}
+
+/// An amount in the currency's smallest unit in its one form, such as `USD45.00`, `EUR-2.00` and `JPY8642`.
+pub fn money(currency: &str, minor: i64) -> String {
+    if is_whole(currency) {
+        return format!("{currency}{minor}");
     }
+    let sign = if minor < 0 { "-" } else { "" };
+    let minor = minor.unsigned_abs();
+    format!("{currency}{sign}{}.{:02}", minor / 100, minor % 100)
+}
+
+/// The currency and how many of its smallest unit. It has to be exact: a code, a number, and two digits for the smaller
+/// unit or none.
+pub fn parse_money(value: &str) -> Option<(&str, i64)> {
+    let (currency, number) = value.split_at_checked(3)?;
+    let (sign, number) = number.strip_prefix('-').map_or((1, number), |number| (-1, number));
+    let (whole, cents) = number.split_once('.').unwrap_or((number, "00"));
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    if !currency.bytes().all(|b| b.is_ascii_uppercase()) || !digits(whole) || !digits(cents) || cents.len() != 2 {
+        return None;
+    }
+    let (whole, cents): (i64, i64) = (whole.parse().ok()?, cents.parse().ok()?);
+    let minor = match is_whole(currency) {
+        true if cents != 0 => return None,
+        true => whole,
+        false => whole.checked_mul(100)?.checked_add(cents)?,
+    };
+    Some((currency, sign * minor))
 }
 
 pub const KINDS: [&str; 12] = [
@@ -162,8 +184,20 @@ mod tests {
 
     #[test]
     fn an_amount_has_one_form() {
-        assert_eq!(amount("USD", "1,204"), "USD1204.00");
-        assert_eq!(amount("USD", "73.15"), "USD73.15");
-        assert_eq!(amount("JPY", "8,642.00"), "JPY8642");
+        for (value, currency, minor, form) in [
+            ("USD1204.05", "USD", 120_405, "USD1204.05"),
+            ("USD45", "USD", 4500, "USD45.00"),
+            ("EUR-0.05", "EUR", -5, "EUR-0.05"),
+            ("JPY8642.00", "JPY", 8642, "JPY8642"),
+            ("JPY-267", "JPY", -267, "JPY-267"),
+        ] {
+            assert_eq!(parse_money(value), Some((currency, minor)), "{value}");
+            assert_eq!(money(currency, minor), form);
+        }
+        for value in [
+            "USD", "USD1.2", "USD1.2.", "USD1,204", "JPY12.99", "usd5", "$5.00", "USD--5", "円円5", "",
+        ] {
+            assert_eq!(parse_money(value), None, "{value}");
+        }
     }
 }

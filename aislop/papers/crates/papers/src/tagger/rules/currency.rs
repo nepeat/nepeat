@@ -1,0 +1,116 @@
+//! Which currency a paper means. "$", "kr" and "¥" are used in several countries, so they need a second witness: the
+//! country or the language.
+
+use super::Paper;
+use regex::Regex;
+use std::{collections::BTreeSet, sync::LazyLock};
+
+/// A sign or a word that means one currency only.
+fn plain(sign: &str) -> Option<&'static str> {
+    Some(match sign.trim_end_matches('.').to_uppercase().as_str() {
+        "US$" | "USD" => "USD",
+        "CA$" | "C$" | "CAD" => "CAD",
+        "A$" | "AU$" | "AUD" => "AUD",
+        "NZ$" | "NZD" => "NZD",
+        "S$" | "SGD" => "SGD",
+        "HK$" | "HKD" => "HKD",
+        "NT$" | "新臺幣" | "新台幣" | "TWD" => "TWD",
+        "€" | "EUR" => "EUR",
+        "£" | "GBP" => "GBP",
+        "CHF" | "FR" | "SFR" => "CHF",
+        "円" | "JPY" => "JPY",
+        "人民币" | "CNY" | "RMB" => "CNY",
+        "₩" | "KRW" => "KRW",
+        "SEK" => "SEK",
+        "NOK" => "NOK",
+        "DKK" => "DKK",
+        _ => return None,
+    })
+}
+
+static WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(?:USD|CAD|AUD|NZD|SGD|HKD|TWD|EUR|GBP|CHF|JPY|CNY|RMB|KRW|SEK|NOK|DKK)\b|US\$|CA\$|AU\$|NZ\$|HK\$|NT\$|€|£|₩|円|人民币|新臺幣|新台幣")
+        .expect("a valid pattern")
+});
+
+type Witnesses = Vec<(&'static str, Regex)>;
+
+/// What says in which country a paper was written: an address, a tax, or the language.
+static STRONG: LazyLock<Witnesses> = LazyLock::new(|| {
+    [
+        ("USD", r"\b(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\.?,? \d{5}\b|Internal Revenue"),
+        ("CAD", r"\b[A-Z]\d[A-Z] ?\d[A-Z]\d\b|\b[GHPQ]ST\b"),
+        ("AUD", r"\bABN\b"),
+        ("SEK", r"\bSverige\b|\bSweden\b|(?i:\bbankgiro\b|\borg\.? ?nr\b)"),
+        ("NOK", r"\bNorge\b|\bNorway\b|\bMVA\b"),
+        ("DKK", r"\bDanmark\b|\bDenmark\b|\bCVR\b"),
+        ("JPY", r"[\x{3040}-\x{30ff}]|〒"),
+        ("CNY", r"[账费额单这应缴发购对户]"),
+        ("TWD", r"[臺灣]|台北|民國"),
+    ]
+    .into_iter()
+    .map(|(currency, pattern)| (currency, Regex::new(pattern).expect("a valid pattern")))
+    .collect()
+});
+
+/// What says it when nothing stronger does. A country may only be mentioned, and Canadians write some days like Americans.
+static WEAK: LazyLock<Witnesses> = LazyLock::new(|| {
+    [
+        (
+            "USD",
+            r"\bUSA\b|\bU\.S\.|(?i:\bsales tax\b)|\b[01]?\d/(?:1[3-9]|2\d|3[01])/(?:20)?\d\d|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}, ?20\d\d",
+        ),
+        ("CAD", r"\bCanada\b"),
+        ("AUD", r"\bAustralia\b"),
+        ("NZD", r"\bNew Zealand\b"),
+        ("SGD", r"\bSingapore\b"),
+    ]
+    .into_iter()
+    .map(|(currency, pattern)| (currency, Regex::new(pattern).expect("a valid pattern")))
+    .collect()
+});
+
+/// Nothing when the paper does not say it. A guess would make every estimate in another currency wrong.
+pub(super) fn of(paper: &Paper, signs: &[String]) -> Option<String> {
+    let one = |found: BTreeSet<&'static str>| {
+        (found.len() == 1)
+            .then(|| found.into_iter().next())
+            .flatten()
+            .map(str::to_owned)
+    };
+    let plain_signs: BTreeSet<_> = signs.iter().filter_map(|s| plain(s)).collect();
+    if !plain_signs.is_empty() {
+        return one(plain_signs);
+    }
+    let among: Option<&[&str]> = match signs.first().map(|s| s.to_lowercase()).as_deref() {
+        Some("$") => Some(&["USD", "CAD", "AUD", "NZD", "SGD", "HKD", "TWD"]),
+        Some("kr" | "kr.") => Some(&["SEK", "NOK", "DKK"]),
+        Some("¥" | "元") => Some(&["JPY", "CNY", "TWD"]),
+        _ => None,
+    };
+    let fits = |currency: &str| among.is_none_or(|among| among.contains(&currency));
+    let words = paper
+        .lines
+        .iter()
+        .flat_map(|l| WORDS.find_iter(&l.text))
+        .filter_map(|w| plain(w.as_str()));
+    let words: BTreeSet<_> = words.filter(|c| fits(c)).collect();
+    if !words.is_empty() {
+        return one(words);
+    }
+    [&*STRONG, &*WEAK].into_iter().find_map(|witnesses| {
+        let lines = |form: &Regex| paper.lines.iter().filter(|l| form.is_match(&l.text)).count();
+        let seen = witnesses
+            .iter()
+            .filter(|w| fits(w.0))
+            .map(|(currency, form)| (lines(form), *currency));
+        let mut seen: Vec<_> = seen.filter(|s| s.0 > 0).collect();
+        seen.sort_by(|a, b| b.cmp(a));
+        match seen[..] {
+            [] => None,
+            [(_, currency)] => Some(Some(currency.to_owned())),
+            // One misread letter does not make a Japanese receipt Chinese. Else two countries are no answer.
+            [(most, currency), (next, _), ..] => Some((most > 3 * next).then(|| currency.to_owned())),
+        }
+    })?
+}

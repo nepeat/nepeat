@@ -1,6 +1,7 @@
 //! The first tagger: words that stand beside values on household papers in English, Japanese and Chinese.
 //! It is quick, needs no model, and knows of each value where it stands.
 
+mod currency;
 mod dates;
 mod money;
 
@@ -752,4 +753,89 @@ fn summary(
         out += &format!(", due {}", due.format("%B %-d, %Y"));
     }
     out + "."
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use page_reader::{Page, Source};
+
+    /// What is guessed for a paper with these lines below each other, and whether it is sure.
+    fn guess(field: Field, lines: &[&str]) -> (Option<String>, bool) {
+        let line = |(row, text): (usize, &&str)| {
+            let (top, bottom) = (0.1 + row as f32 * 0.04, 0.12 + row as f32 * 0.04);
+            page_reader::Line {
+                text: (*text).into(),
+                sure: 1.0,
+                quad: [[0.1, top], [0.9, top], [0.9, bottom], [0.1, bottom]],
+                row: row as u32,
+                edges: vec![],
+            }
+        };
+        let page = Page {
+            number: 1,
+            width: 612.0,
+            height: 792.0,
+            source: Source::Picture,
+            lines: lines.iter().enumerate().map(line).collect(),
+        };
+        let guesses = tag(&ToTag {
+            pages: vec![page],
+            total: 1,
+            arrived: "2026-12-29".parse().unwrap(),
+        });
+        let guess = guesses.into_iter().find(|g| g.field == field).expect("a guess");
+        (guess.value.clone(), !guess.unsure())
+    }
+
+    #[test]
+    fn an_amount_is_sure_only_when_its_currency_is() {
+        for (text, value) in [
+            ("Amount due €12,34", "EUR12.34"),
+            ("Amount due EUR 12.34", "EUR12.34"),
+            ("Amount due $12.34 CAD", "CAD12.34"),
+            ("合計 800円", "JPY800"),
+        ] {
+            assert_eq!(
+                guess(Field::Amount, &["INVOICE", text]),
+                (Some(value.into()), true),
+                "{text}"
+            );
+        }
+        let american = ["INVOICE", "7 Harrow Lane, Port Ellery, WA 98399", "Amount due -$12.34"];
+        assert_eq!(guess(Field::Amount, &american), (Some("USD-12.34".into()), true));
+        for text in ["Amount due $12.34", "Amount due -$12.34"] {
+            assert!(
+                !guess(Field::Amount, &["INVOICE", text]).1,
+                "{text}: nothing says which dollars"
+            );
+        }
+    }
+
+    #[test]
+    fn a_date_is_sure_only_when_it_can_be_one_day() {
+        let date = |lines: &[&str]| guess(Field::Date, lines);
+        let invoice = "Invoice date: 03/04/2026";
+        assert_eq!(date(&["INVOICE", invoice]), (Some("2026-03-04".into()), false));
+        assert_eq!(
+            date(&["INVOICE", "Seattle, WA 98103", invoice]),
+            (Some("2026-03-04".into()), true)
+        );
+        assert_eq!(
+            date(&["INVOICE", invoice, "Total £12.00"]),
+            (Some("2026-04-03".into()), true)
+        );
+        assert_eq!(
+            date(&["INVOICE", invoice, "Visit 25/03/2026"]),
+            (Some("2026-04-03".into()), true)
+        );
+        let told = "Invoice date (DD/MM/YYYY): 03/04/2026";
+        assert_eq!(
+            date(&["INVOICE", "Seattle, WA 98103", told]),
+            (Some("2026-04-03".into()), true)
+        );
+        assert!(!date(&["INVOICE", "Seattle, WA 98103", "Invoice date: 12/01/01"]).1);
+        // The day to pay by is not the day it was written.
+        assert_eq!(date(&["INVOICE", "Due date: 2026-12-20"]), (None, false));
+    }
 }

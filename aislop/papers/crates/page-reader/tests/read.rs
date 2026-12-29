@@ -98,6 +98,43 @@ fn a_scan_is_read_page_by_page_and_a_broken_file_is_refused() {
     assert!(reader().read(b"no picture at all", 1..=1).is_err());
 }
 
+/// A PDF with one page of so many lines of 1,000 letters.
+fn full_page(lines: usize) -> Vec<u8> {
+    let line = format!("({}) Tj T*\n", "ABCDEFGHIJKLMNOPQRST".repeat(50));
+    let text = format!("BT /F 8 Tf 36 12000 Td 12 TL\n{}ET", line.repeat(lines));
+    let objects = [
+        "<</Type/Catalog /Pages 2 0 R>>".to_owned(),
+        "<</Type/Pages /Count 1 /Kids [3 0 R]>>".to_owned(),
+        "<</Type/Page /Parent 2 0 R /MediaBox [0 0 7000 12100] /Resources <</Font <</F 4 0 R>>>> /Contents 5 0 R>>"
+            .to_owned(),
+        "<</Type/Font /Subtype/Type1 /BaseFont/Courier>>".to_owned(),
+        format!("<</Length {}>>\nstream\n{text}\nendstream", text.len()),
+    ];
+    let mut pdf = "%PDF-1.4\n".to_owned();
+    let mut table = String::new();
+    for (i, object) in objects.iter().enumerate() {
+        table += &format!("{:010} 00000 n \n", pdf.len());
+        pdf += &format!("{} 0 obj\n{object}\nendobj\n", i + 1);
+    }
+    let start = pdf.len();
+    pdf += &format!(
+        "xref\n0 6\n0000000000 65535 f \n{table}trailer\n<</Size 6 /Root 1 0 R>>\nstartxref\n{start}\n%%EOF\n"
+    );
+    pdf.into_bytes()
+}
+
+#[test]
+fn what_would_need_too_much_memory_is_refused_or_seen_from_afar() {
+    assert!(reader().look(&full_page(10)).unwrap().pictures.is_empty());
+    assert_eq!(reader().look(&full_page(110)).unwrap().pictures, [1]);
+    // The head of a WebP picture with 16384 by 16384 points, and nothing behind it.
+    let mut picture = b"RIFF\x1a\0\0\0WEBPVP8L\x05\0\0\0\x2f".to_vec();
+    picture.extend((16_383_u32 | 16_383 << 14).to_le_bytes());
+    picture.extend([0; 5]);
+    let why = reader().read(&picture, 1..=1).unwrap_err();
+    assert!(format!("{why:#}").contains("too large"), "{why:#}");
+}
+
 #[test]
 fn a_file_is_known_by_its_first_bytes() {
     for (name, kind) in [("manual.pdf", "application/pdf"), ("vet-bill.jpg", "image/jpeg")] {

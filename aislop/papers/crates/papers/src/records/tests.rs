@@ -356,6 +356,7 @@ fn a_correction_needs_the_form_of_its_field() {
         (Field::Date, "2026-12-17"),
         (Field::Amount, "USD286.40"),
         (Field::Amount, "JPY8642"),
+        (Field::Amount, "EUR-2.00"),
         (Field::Kind, "Manual"),
         (Field::Sender, "みなと市役所"),
     ] {
@@ -366,6 +367,8 @@ fn a_correction_needs_the_form_of_its_field() {
         (Field::Amount, "$286.40"),
         (Field::Amount, "USD286.4"),
         (Field::Amount, "USD"),
+        (Field::Amount, "USD1.2."),
+        (Field::Amount, "JPY12.99"),
         (Field::Kind, "Bil"),
     ] {
         assert!(check(field, value).is_err(), "{value}");
