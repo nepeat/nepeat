@@ -32,7 +32,7 @@ pub(crate) struct Admitted {
     pub login: i64,
 }
 
-fn hash(token: &str) -> Vec<u8> {
+pub(crate) fn hash(token: &str) -> Vec<u8> {
     Sha256::digest(token).to_vec()
 }
 

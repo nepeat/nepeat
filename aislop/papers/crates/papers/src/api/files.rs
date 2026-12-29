@@ -1,11 +1,12 @@
 use super::{GONE, Home, Result, UNAVAILABLE};
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Extension, Path, Query, State},
     http::header,
     response::{IntoResponse, Response},
 };
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
+use sign_in::SignedIn;
 
 pub(super) fn filename(name: &str) -> String {
     let name: String = name
@@ -20,7 +21,11 @@ pub(super) fn filename(name: &str) -> String {
     if name.is_empty() { "paper".into() } else { name.into() }
 }
 
-pub(super) async fn original(State(home): State<Home>, Path(id): Path<i64>) -> Result<Response> {
+pub(super) async fn original(
+    State(home): State<Home>,
+    Path(id): Path<i64>,
+    signed: Option<Extension<SignedIn>>,
+) -> Result<Response> {
     let (hash, name, media): (String, String, String) = sqlx::query_as(
         "SELECT p.sha256,h.name,h.media_type FROM home_papers h JOIN papers p ON p.id=h.paper_id
          WHERE h.id=$1 AND h.home=$2 AND (h.state='active' OR EXISTS (
@@ -32,6 +37,14 @@ pub(super) async fn original(State(home): State<Home>, Path(id): Path<i64>) -> R
     .await?
     .ok_or(GONE)?;
     let content = home.files.original(&hash).await.map_err(|_| UNAVAILABLE)?.ok_or(GONE)?;
+    if let Some(Extension(signed)) = signed
+        && !signed.is_active().await?
+    {
+        return Err(super::Failure(
+            axum::http::StatusCode::UNAUTHORIZED,
+            "Sign in to see papers",
+        ));
+    }
     let name = filename(&name);
     let fallback: String = name
         .chars()
@@ -75,6 +88,7 @@ pub(super) async fn page(
     State(home): State<Home>,
     Path((id, number)): Path<(i64, i32)>,
     Query(query): Query<Picture>,
+    signed: Option<Extension<SignedIn>>,
 ) -> Result<Response> {
     let thumb = matches!(query.size, Size::Thumb);
     let (hash,source): (String,i32) = sqlx::query_as(
@@ -92,5 +106,13 @@ pub(super) async fn page(
         .picture(&hash, source as u32, thumb)
         .await
         .map_err(|_| UNAVAILABLE)?;
+    if let Some(Extension(signed)) = signed
+        && !signed.is_active().await?
+    {
+        return Err(super::Failure(
+            axum::http::StatusCode::UNAUTHORIZED,
+            "Sign in to see papers",
+        ));
+    }
     Ok(([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response())
 }
