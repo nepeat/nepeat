@@ -1,3 +1,4 @@
+import { missRailInsetOnce } from '@aislop/frontend/shots/browser';
 import type { Page } from 'playwright-core';
 import { expect, test } from 'vitest';
 import { browserTests } from './browser.js';
@@ -34,6 +35,14 @@ const visible = (page: Page, height: number) => page.evaluate(height => {
   Object.defineProperty(visualViewport, 'height', { value: height, configurable: true });
   visualViewport!.dispatchEvent(new Event('resize'));
 }, height);
+
+test('keeps the side tabs when one resize misses the camera inset', async () => {
+  const { page, turn } = await phone();
+  await turn(closed);
+  await page.locator('html[data-duo=right] .tabs').waitFor();
+  await missRailInsetOnce(page);
+  expect(await box(page, '.tabs')).toMatchObject({ x: closed.width - closed.right, width: closed.right - 14 });
+});
 
 test('the four targets stay beside the clock as the camera changes sides, even without a resize', async () => {
   const { page, turn } = await phone();

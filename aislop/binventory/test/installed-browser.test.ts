@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { missRailInsetOnce } from '@aislop/frontend/shots/browser';
 import type { Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it, vi } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
@@ -551,6 +552,17 @@ it('leaves the camera column clear in dialogs, offline and at sign-in', async ()
   await page.goto('/');
   const login = (await button('Login with Main').boundingBox())!;
   expect(login.x + login.width).toBeLessThan(382);
+});
+
+it('keeps the side tabs when one resize misses the camera inset', async () => {
+  const session = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 466, height: 678 });
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { right: 84, bottom: 34 } });
+  await page.goto('/');
+  const tabs = page.locator('.tabs');
+  await expect.poll(async () => (await tabs.boundingBox())?.x).toBe(382);
+  await missRailInsetOnce(page);
+  expect((await tabs.boundingBox())?.x).toBe(382);
 });
 
 it('ignores a stale top safe area only while a phone is on its side', async () => {
