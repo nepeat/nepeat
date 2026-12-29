@@ -92,7 +92,7 @@ sending('an upload that gets ready does not interrupt a correction, and more can
   expect(await question(page).count()).toBe(0);
 });
 
-test('a failed upload keeps the letter break as well as the photos', async () => {
+sending('a failed upload keeps the letter break as well as the photos', async () => {
   const home = await open();
   const { page } = home;
   await choose(home, photos);

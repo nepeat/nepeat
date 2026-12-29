@@ -169,14 +169,14 @@ function Desk({ catalog, version, refresh, failed }: {
       latest.current.remember();
       setView(here.view);
       arrange(undefined);
-      if (here.selected && !catalog.papers.some(p => p.id === here.selected?.id)) {
+      if (here.selected && !latest.current.papers.some(p => p.id === here.selected?.id)) {
         history.replaceState({ papers: { view: here.view } }, '');
         select(undefined);
       } else select(here.selected);
     }
     window.addEventListener('popstate', step);
     return () => window.removeEventListener('popstate', step);
-  }, [catalog]);
+  }, []);
 
   const gone = !!selected && !detail?.data && !!detail?.error && !catalog.papers.some(p => p.id === selected.id);
   useEffect(() => {
@@ -318,9 +318,9 @@ function Desk({ catalog, version, refresh, failed }: {
     }
   }
   /** For what is called long after the render it was made in: by an upload that gets further, and by the kept lists. */
-  const latest = useRef<{ save: typeof save; type: typeof type; remember: typeof remember; show: (doc: Card) => void; idle: () => boolean }>(null!);
+  const latest = useRef<{ papers: Card[]; save: typeof save; type: typeof type; remember: typeof remember; show: (doc: Card) => void; idle: () => boolean }>(null!);
   latest.current = {
-    save, type, remember,
+    papers: catalog.papers, save, type, remember,
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
