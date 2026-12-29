@@ -29,6 +29,12 @@ async function receipt(page: Page) {
   await button(page, '36 more').waitFor();
 }
 
+async function actions(page: Page) {
+  await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
+  await button(page, 'Paper actions').click();
+  await button(page, 'Split').waitFor();
+}
+
 const step = (name: string, show: (page: Page) => Promise<void>): Step => ({ name, path: '/', do: show });
 
 export const tours: Record<string, Step[]> = {
@@ -55,6 +61,30 @@ export const tours: Record<string, Step[]> = {
     await button(page, 'Library').click();
     await page.locator('.drawn').first().waitFor();
   })],
+  arrange: [
+    step('menu', actions),
+    step('split', async page => {
+      await actions(page);
+      await button(page, 'Split').click();
+      await button(page, 'Start a paper at page 2').click();
+      await button(page, 'Split into 2 papers').waitFor();
+    }),
+    step('join', async page => {
+      await actions(page);
+      await button(page, 'Join').click();
+      await page.getByRole('dialog').getByRole('searchbox').fill('Groceries');
+      await page.locator('.match button').first().click();
+      await button(page, 'Join 4 pages').waitFor();
+    }),
+    step('deleted', async page => {
+      await actions(page);
+      await button(page, 'Delete').click();
+      await button(page, 'Dismiss').click();
+      await button(page, 'Library').click();
+      await button(page, 'Deleted').click();
+      await button(page, 'Restore').waitFor();
+    }),
+  ],
   reader: [
     step('warranty', page => open(page, 'warranty')),
     step('page', async page => {
@@ -81,6 +111,7 @@ export const tours: Record<string, Step[]> = {
 export const areas = {
   browse: { tours: ['timeline', 'library', 'search'], files: /\/(timeline|search|strip|library)\b/ },
   capture: { tours: ['add'], files: /\/(scan|uploads)\b/ },
+  organize: { tours: ['arrange'], files: /\/arrange\b/ },
   review: { tours: ['unsure', 'receipt'], files: /\/(decisions|bill|amount)\b/ },
   papers: { tours: ['reader', 'receipt'], files: /\/(paper|pages|artwork)\b/ },
 };

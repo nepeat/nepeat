@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium, type Page } from 'playwright-core';
+import playwright, { type Page } from 'playwright-core';
 import { createServer } from 'vite';
 import { repairs } from './repairs.js';
 
@@ -15,7 +15,7 @@ if (process.argv[2] !== '--exercise' && !process.argv[2]?.endsWith('.html')) {
 const sizes = { closed: [382, 580], side: [594, 368], open: [669, 867], landscape: [951, 585], minimum: [1104, 720], desktop: [1280, 800] } as const;
 const design = process.argv[2] === '--exercise' ? undefined : process.argv[2];
 const out = '.data/shots';
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/local/bin/chromium' });
+const browser = await playwright.chromium.launch({ executablePath: process.env.CHROME ?? '/usr/local/bin/chromium' });
 const errors: string[] = [];
 
 function check(page: Page) {

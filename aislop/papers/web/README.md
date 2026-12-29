@@ -30,7 +30,7 @@ pnpm run lint
 pnpm test
 pnpm run build
 pnpm run demo
-CHROME=/path/to/chromium pnpm run shots
+CHROME=/path/to/chromium pnpm run shots --exercise
 ```
 
 The `*-browser` tests need Chromium or Chrome (`pnpm exec playwright-core install chromium`); `BROWSER=webkit` runs them in WebKit.
@@ -39,4 +39,19 @@ The `*-browser` tests need Chromium or Chrome (`pnpm exec playwright-core instal
 
 `demo` bundles the same screens with the invented home and fonts into `.data/papers.html`. Open it locally; edits last until reload. In a sandbox that blocks downloads, open the HTML in a browser to download originals.
 
-`shots` checks the demo in both themes at six viewport sizes, then runs against a fresh development server including upload and download. It writes `.data/shots/`. Pass the path to design D's HTML as a positional argument for side-by-side phone and desktop comparisons.
+`shots --exercise` checks the demo in both themes at six viewport sizes, then runs against a fresh development server including upload and download. Pass the path to design D's HTML instead of `--exercise` for side-by-side phone and desktop comparisons.
+
+## Pull request pictures
+
+`pnpm run shots` (or `pnpm exec tsx dev/shots.ts`) compares the invented demo at the branch point with the working tree. It chooses areas from the diff. `.data/shots/` contains the overview, one full-resolution sheet per changed step and `unchanged.txt`. Both themes and eight devices run by default.
+
+```sh
+pnpm run shots browse receipt.hotel
+pnpm run shots arrange.split --devices closed,desktop --crop 'dialog[open]'
+pnpm run shots all --demo
+pnpm run shots --help
+```
+
+On a pull request, GitHub updates one comment. Override the selection with a line such as `Tours: reader.page, receipt.hotel; devices: closed,desktop; crop: .paper`. The fields after semicolons are optional; `; demo` shows the current screens only. Forks get an artifact instead of a comment.
+
+Add steps and file matches in `dev/tours.ts`. `dev/pictures.ts` serves each page its own offline demo, never a real server. The renderer, options and GitHub publisher are shared with `../../binventory/dev`; include that directory in sparse checkouts. Only the dependencies here are needed.

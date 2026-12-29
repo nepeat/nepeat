@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium, webkit, type Browser, type Page } from 'playwright-core';
+import playwright, { type Browser, type Page } from 'playwright-core';
 import { capture, compareSteps, devices, SIZES, type Step } from '../../../binventory/dev/contact.js';
 import { changedSince, parting } from '../../../binventory/dev/master.js';
 import { select } from '../../../binventory/dev/selection.js';
@@ -57,7 +57,7 @@ async function take(browser: Browser, steps: Step[], html: Buffer, now: number, 
       await step.prepare?.(page);
     },
     async do(page: Page) {
-      await page.locator('.today').waitFor();
+      await page.locator(step.path === '/' ? '.today' : '#app > *').first().waitFor();
       await step.do?.(page);
       await page.evaluate(async () => {
         await document.fonts.ready;
@@ -93,8 +93,8 @@ export async function pictures(args: string[]) {
   console.log(steps.map(step => step.name).join(', '));
   const previous = flags.demo ? undefined : build(base);
   const current = build();
-  const browser = flags.webkit ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROME })
-    .catch(() => chromium.launch({ channel: 'chrome' }));
+  const browser = flags.webkit ? await playwright.webkit.launch() : await playwright.chromium.launch({ executablePath: process.env.CHROME })
+    .catch(() => playwright.chromium.launch({ channel: 'chrome' }));
   try {
     const now = Date.now();
     const before = previous && await take(browser, steps, previous, now, true);
