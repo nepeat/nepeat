@@ -113,6 +113,16 @@ impl Client {
         })
     }
 
+    /// The same Claude for work that can be left out: it may use the first half of the monthly limit, whoever spent it, and
+    /// its failures do not make the others pause.
+    pub fn spare(&self) -> Self {
+        Self {
+            cents: self.cents / 2,
+            away: Arc::default(),
+            ..self.clone()
+        }
+    }
+
     /// Whether Claude gave no answer lately, for a minute after the first time and up to an hour after more. Whoever can do
     /// without it need not wait for the next failure, which may also hold back a part of the budget.
     pub fn is_away(&self) -> bool {

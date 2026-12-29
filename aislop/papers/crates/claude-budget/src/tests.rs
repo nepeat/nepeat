@@ -341,3 +341,29 @@ async fn an_access_token_that_was_refused_is_not_used_again() {
     client.ask("task", "third", 20).await.unwrap();
     assert_eq!(exchanges.load(Ordering::SeqCst), 2);
 }
+
+#[tokio::test]
+async fn what_can_be_left_out_leaves_half_of_the_limit_and_stops_nobody_else() {
+    let app = Router::new().route(
+        "/v1/messages",
+        post(|Json(body): Json<Value>| async move {
+            match body["messages"][0]["content"].as_str().unwrap() {
+                "busy" => Err(StatusCode::TOO_MANY_REQUESTS),
+                _ => Ok(Json(answer("end_turn", "{}"))),
+            }
+        }),
+    );
+    let pool = database("pg_temp", 1).await;
+    let client = Client::for_test(pool.clone(), &serve(app).await).await.unwrap();
+    let spare = client.spare();
+    spare.ask("task", "busy", 20).await.unwrap_err();
+    assert!(spare.is_away() && !client.is_away());
+    spare.ask("task", "fine", 20).await.unwrap();
+    sqlx::query("UPDATE claude_budget SET nanodollars = 2_500_000_000")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let error = spare.ask("task", "fine", 20).await.unwrap_err();
+    assert_eq!(error.to_string(), "Claude monthly budget exhausted");
+    client.ask("task", "fine", 20).await.unwrap();
+}
