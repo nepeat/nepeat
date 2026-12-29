@@ -146,7 +146,7 @@ async fn undo_before_during_or_after_an_answer_keeps_the_original_decision() {
         }
         assert!(stack.calls.try_recv().is_err());
         assert_eq!(stack.paper(1).await["title"], "My title");
-        stack.undo(&split, 409).await;
+        stack.undo(&split, 204).await;
     }
 }
 
@@ -247,10 +247,40 @@ async fn retries_reuse_one_key_and_an_explicit_retag_issues_another() {
     fresh.answer("Away", true);
     task.await.unwrap();
     assert_eq!(stack.paper(2).await["title"], "Claude");
+    let task = stack.run(2);
+    let given_up = stack.request().await;
+    given_up
+        .send
+        .send(Tagged {
+            by: crate::tagger::about(),
+            guesses: vec![title("Rules")],
+            retry: false,
+            bill: None,
+        })
+        .unwrap();
+    task.await.unwrap();
+    assert_eq!(stack.paper(2).await["title"], "Claude");
     let task = stack.run(3);
     stack.request().await.answer("Newer", false);
     task.await.unwrap();
     old.answer("Late", false);
     slow.await.unwrap();
     assert_eq!(stack.paper(3).await["title"], "Newer");
+}
+
+#[tokio::test]
+async fn a_correction_begun_before_the_answer_is_taken() {
+    let mut stack = Stack::start().await;
+    let split = stack.split().await;
+    let seen = stack.revision(2).await["revision"].clone();
+    let task = stack.run(2);
+    stack.request().await.answer("Machine title", false);
+    task.await.unwrap();
+    assert_eq!(stack.paper(2).await["title"], "Machine title");
+    let change = json!({"action":"correct","key":"title","revision":seen,"value":"My title","place":null});
+    let said = stack.post("papers/2/changes", change).await;
+    assert_eq!(stack.paper(2).await["title"], "My title");
+    stack.undo(&said, 204).await;
+    assert_eq!(stack.paper(2).await["title"], "Machine title");
+    stack.undo(&split, 409).await;
 }
