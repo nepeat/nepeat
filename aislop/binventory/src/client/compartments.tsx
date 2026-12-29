@@ -51,7 +51,7 @@ interface SpotProps extends PanelProps {
 export function SpotDialog({ data, refresh, spot, next, onNext, onClose }: SpotProps) {
   const [isAdding, setAdding] = useState(false);
   const place = data.thing;
-  if (isAdding) return <AddDialog into={place} compartment={spot} offer="consumable" onAdded={() => void refresh()} onClose={onClose} />;
+  if (isAdding) return <AddDialog into={place} compartment={spot} offer={spot ? 'consumable' : 'asset'} onAdded={() => void refresh()} onClose={onClose} />;
   return (
     <Dialog title={spot ? `Compartment ${spot}` : 'Top compartment'} onClose={onClose} focusNothing>
       {(close, finish) => (
