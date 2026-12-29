@@ -224,6 +224,8 @@ async fn a_tagger_that_cannot_be_reached_is_left_alone_for_a_while() {
 async fn only_the_first_question_waits_for_a_slow_claude() {
     let mut setup = start("slow").await;
     get(&setup.url, "slow boat").await;
+    // The second of the tagger began a little later than that of the API.
+    tokio::time::sleep(Duration::from_millis(300)).await;
     let begun = Instant::now();
     get(&setup.url, "another boat").await;
     assert!(begun.elapsed() < Duration::from_millis(800));
