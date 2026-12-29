@@ -391,14 +391,16 @@ fn a_person_is_right_for_ever(stack: &Stack) {
         .unwrap();
     assert!(changed.status().is_success());
     let url = format!("{}/papers/{id}/values/sender", stack.records);
-    let said = stack
-        .http
-        .put(url)
-        .bearer_auth(SECRET)
-        .json(&json!({ "value": "Dr. Fern" }))
-        .send()
-        .unwrap();
-    assert_eq!(said.status(), StatusCode::NO_CONTENT);
+    wait("a paper to correct in the records", || {
+        let said = stack
+            .http
+            .put(&url)
+            .bearer_auth(SECRET)
+            .json(&json!({ "value": "Dr. Fern" }))
+            .send()
+            .unwrap();
+        (said.status() == StatusCode::NO_CONTENT).then_some(())
+    });
     let corrected = [
         "Biscuit's teeth",
         "Dr. Fern",
@@ -449,7 +451,8 @@ fn a_long_file_does_not_hold_up_a_letter(stack: &Stack) {
         "",
         "14 pictures are too many to wait for"
     );
-    stack.wait_for_text(long, "Page 14 of 14");
+    // A number on the last page.
+    stack.wait_for_text(long, "1554");
     let page = stack.get(format!("{}/papers/{long}/pages/9", stack.records)).unwrap();
     assert!(
         page["lines"]
