@@ -196,6 +196,10 @@ async fn a_line_is_a_home_decision_even_when_read_again() {
     .await;
     let untouched = response(client.get(format!("{other}/papers/2")), 200).await;
     assert_eq!(untouched["lines"], before["lines"]);
+    for (q, found) in [("458.37", 0), ("towels", 1)] {
+        let hits = response(client.get(format!("{other}/search?q={q}")), 200).await;
+        assert_eq!(hits["found"].as_array().unwrap().len(), found);
+    }
     let token = changed["undo"].as_str().unwrap();
     response(client.post(format!("{other}/undo/{token}")), 404).await;
     response(client.post(format!("{api}/undo/{token}")), 204).await;
@@ -278,4 +282,51 @@ async fn a_bill_that_adds_up_is_one_question() {
             .unwrap();
         assert_eq!(queue().await, [format!("line:{line}")]);
     }
+}
+
+#[tokio::test]
+async fn lines_follow_their_pages() {
+    let (home, _) = fixture("bill_pages").await;
+    let hands = hands(&home.pool).await;
+    let lines = async |id: &Value| {
+        let paper = hands.get(&format!("papers/{}", id.as_str().unwrap())).await;
+        let lines = paper["lines"].as_array().unwrap().iter();
+        lines
+            .map(|line| json!([line["key"], line["amount"]["value"], line["amount"]["place"]["page"]]))
+            .collect::<Vec<_>>()
+    };
+    let correct = async |id: &Value, key: &str, value: &str| {
+        let revision = hands.revision(id).await["revision"].clone();
+        let change = json!({"action":"correct","key":key,"value":value,"place":null,"revision":revision});
+        let url = format!("{}/papers/{}/changes", hands.api, id.as_str().unwrap());
+        response(hands.client.post(url).json(&change), 200).await
+    };
+    let whole = json!("1");
+    let discount = correct(&whole, "line:2", "USD-20.00").await;
+    let split = json!({"action":"split","paper":hands.revision(&whole).await,"starts":[2],"keep":1});
+    let split = hands.arrange(split).await;
+    let [first, second] = [0, 1].map(|n| split["papers"][n]["id"].clone());
+    assert_eq!(lines(&first).await, [json!(["line:1", "USD460.00", 1])]);
+    let rest = [json!(["line:2", "USD-20.00", null]), json!(["line:3", "USD16.63", 1])];
+    assert_eq!(lines(&second).await, rest);
+    hands.undo(&discount, 409).await;
+    let tax = correct(&second, "line:3", "USD10.00").await;
+    hands.undo(&tax, 204).await;
+    assert_eq!(lines(&second).await, rest);
+    correct(&second, "line:3", "USD11.00").await;
+    let order = json!([{"id":second,"page":1},{"id":first,"page":1}]);
+    let papers = json!([hands.revision(&first).await, hands.revision(&second).await]);
+    let joined = hands
+        .arrange(json!({"action":"join","papers":papers,"order":order}))
+        .await;
+    let id = &joined["papers"][0]["id"];
+    let all = [
+        json!(["line:2", "USD-20.00", null]),
+        json!(["line:3", "USD11.00", null]),
+        json!(["line:1", "USD460.00", 2]),
+    ];
+    assert_eq!(lines(id).await, all);
+    let paper = hands.revision(id).await;
+    hands.arrange(json!({"action":"delete","paper":paper})).await;
+    assert_eq!(hands.get("search?q=towel").await["found"], json!([]));
 }
