@@ -89,6 +89,7 @@ impl Reader {
             ocr: picture::Ocr::open(models, threads)?,
             turn: DocumentOrientationPredictor::builder()
                 .with_ort_config(picture::Ocr::session(threads))
+                .score_threshold(0.6)
                 .build(models.join("turn.onnx"))?,
         })
     }
