@@ -1,12 +1,47 @@
-import type { Arrange, Arranged, Catalog, Change, Changed, Deleted, Failure, Paper, Results, Seen, Upload } from '../shared/types.js';
+import type { Arrange, Arranged, Catalog, Change, Changed, Deleted, Failure, Paper, Query, Results, Seen, Upload } from '../shared/types.js';
 
 const base = '/api/v1';
 const paper = (id: string) => `/papers/${encodeURIComponent(id)}`;
+const MAX_UPLOAD_BYTES = 95_000_000;
+export const uploadIsTooLarge = (files: File[]) =>
+  files.reduce((total, file) => total + file.size + 1024, 1024) > MAX_UPLOAD_BYTES;
 
 export const transport = {
   request: (path: string, init?: RequestInit) => fetch(path, { ...init, credentials: 'same-origin' }),
   image: (id: string, n: number, size: 'thumb' | 'full') => `${base}${paper(id)}/pages/${n}?size=${size}`,
+  /**
+   * To the server's own page, which leads back here after signing in. What was on the screen and in memory goes with
+   * this page.
+   */
+  leave: () => location.replace(`/auth/signed-out?to=${encodeURIComponent(location.pathname + location.search)}`),
 };
+
+let left = false;
+/** Once, because each new try would stop the one before. */
+function leaveOnce() {
+  if (left) return;
+  left = true;
+  transport.leave();
+}
+
+const tabs = new BroadcastChannel('papers signed out');
+tabs.onmessage = leaveOnce;
+
+/** Every tab has the same session, so all of them leave. */
+function leave() {
+  tabs.postMessage(null);
+  leaveOnce();
+}
+
+let checking = false;
+/** A picture only says that it failed. This asks whether that was because the session has ended. */
+export async function checkPicture(src: string) {
+  if (checking || !src.startsWith(location.origin + base)) return;
+  checking = true;
+  const answer = await transport.request(src, { method: 'HEAD' }).catch(() => undefined);
+  checking = false;
+  if (answer?.status === 401) leave();
+}
 
 /** The server has said no, so nothing was changed. After any other error a change may still have arrived. */
 export class Refused extends Error {}
@@ -17,6 +52,10 @@ const ANSWER_WITHIN = 20_000;
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const signal = init?.body instanceof FormData ? undefined : AbortSignal.timeout(ANSWER_WITHIN);
   const response = await transport.request(base + path, { signal, ...init }).catch(() => { throw new Error('No connection'); });
+  if (response.status === 401) {
+    leave();
+    return new Promise<never>(() => {});
+  }
   if (!response.ok) {
     const failure: Failure | null = await response.json().catch(() => null);
     const Kind = response.status === 404 ? Gone : response.status < 500 ? Refused : Error;
@@ -26,7 +65,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json().catch(err => { throw new Error(err instanceof SyntaxError ? 'Unexpected answer' : 'No connection'); });
 }
 
-function post<T>(path: string, body?: Change | Seen | Arrange) {
+function post<T>(path: string, body?: Change | Query | Seen | Arrange) {
   return request<T>(path, {
     method: 'POST',
     headers: body && { 'Content-Type': 'application/json' },
@@ -38,17 +77,23 @@ export const api = {
   catalog: () => request<Catalog>('/catalog'),
   detail: (id: string) => request<Paper>(paper(id)),
   original: (id: string) => `${base}${paper(id)}/original`,
-  search: (text: string) => request<Results>(`/search?q=${encodeURIComponent(text)}`),
+  search: (q: string) => post<Results>('/search', { q }),
   change: (id: string, change: Change) => post<Changed>(`${paper(id)}/changes`, change),
   undo: (token: string) => post<void>(`/undo/${encodeURIComponent(token)}`),
   seen: (through: string) => post<void>('/seen', { through }),
   deleted: () => request<Deleted[]>('/deleted'),
   arrange: (body: Arrange) => post<Arranged>('/arrange', body),
   upload(files: File[], starts: number[] = []) {
+    if (uploadIsTooLarge(files)) return Promise.reject(new Refused('This upload exceeds 95 MB'));
     const body = new FormData();
     if (starts.length) body.append('starts', JSON.stringify(starts));
     for (const file of files) body.append('file', file);
     return request<Upload>('/uploads', { method: 'POST', body });
   },
   progress: (job: string) => request<Upload>(`/uploads/${encodeURIComponent(job)}`),
+  async signOut() {
+    const answer = await transport.request('/auth/sign-out', { method: 'POST' }).catch(() => undefined);
+    if (answer?.status !== 204) throw new Error('Could not sign out');
+    leave();
+  },
 };

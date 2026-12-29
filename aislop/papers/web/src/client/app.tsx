@@ -413,11 +413,15 @@ function Desk({ catalog, version, refresh, failed }: {
     };
   }, [decisions, version, current, time, catalog, wide, goal, results?.data]);
   const retry = () => refresh();
+  const signOut = <button class="plain sign-out" onClick={() => {
+    setError(undefined);
+    void api.signOut().catch(err => setError(messageOf(err)));
+  }}>Sign out</button>;
   const title = <span class="wordmark">papers</span>;
   const back = () => select(undefined);
   const doc = detail?.data;
   return <div class={`desk${selected ? ' split' : ''}`}>
-    {wide && <aside class="side">{title}{menu}{strip}</aside>}
+    {wide && <aside class="side">{title}{menu}{strip}{signOut}</aside>}
     <header ref={head} class="head" inert={covered}>
       {!wide && title}
       <div class="search" role="search"><Icon name="find" />
@@ -436,6 +440,7 @@ function Desk({ catalog, version, refresh, failed }: {
           lists.found : view === 'library' && <>
             {lists.library}
             <button class="plain trash-link" onClick={() => arrange('deleted')}><Icon name="restore" />Deleted</button>
+            {!wide && signOut}
           </>}
       <div hidden={searching || view === 'library'}>{lists.dates}</div>
     </main>

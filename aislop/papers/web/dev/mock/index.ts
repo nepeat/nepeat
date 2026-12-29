@@ -1,4 +1,4 @@
-import type { Arrange, Arranged, Catalog, Change, Changed, Deleted, Failure, Seen, Upload } from '../../src/shared/types.js';
+import type { Arrange, Arranged, Catalog, Change, Changed, Deleted, Failure, Query, Seen, Upload } from '../../src/shared/types.js';
 import { arrange, validStarts, type Plan } from './arrange.js';
 import { samples, today } from './fixtures.js';
 import { draw } from './pages.js';
@@ -153,6 +153,7 @@ export function createMock() {
 
   async function request(path: string, init: RequestInit = {}): Promise<Response> {
     const { pathname, searchParams } = new URL(path, 'https://papers.invalid');
+    if (pathname === '/auth/sign-out') return empty();
     if (!pathname.startsWith('/api/v1/')) return missing();
     const [route, id, operation, number, extra] = pathname.slice('/api/v1/'.length).split('/');
     const method = (init.method ?? 'GET').toUpperCase();
@@ -197,6 +198,10 @@ export function createMock() {
         if (plan === 409) return stale();
         const undo = commit(plan);
         return json({ undo, papers: plan.after.filter(e => !e.deleted).map(e => card(e.paper)) } satisfies Arranged);
+      }
+      if (route === 'search' && !id) {
+        const q = read<Query>(init.body)?.q;
+        return typeof q === 'string' ? json(search(q, [...entries.values()])) : invalid();
       }
       if (route === 'seen' && !id) {
         const through = read<Seen>(init.body)?.through;

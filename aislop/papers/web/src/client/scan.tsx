@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Dialog } from './ui.js';
 import { Icon } from './icons.js';
+import { uploadIsTooLarge } from './api.js';
 
 function Preview({ file }: { file: File }) {
   const [src, set] = useState<string>();
@@ -23,6 +24,7 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
   const [marks, mark] = useState(initialStarts);
   const starts = marks.filter(n => n <= files.length);
   const pending = marks.includes(files.length + 1);
+  const tooLarge = uploadIsTooLarge(files);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
@@ -51,6 +53,7 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
       </div>
     </li>)}</ul>
     {error && <p role="alert">{error}</p>}
+    {tooLarge && <p role="alert">This upload exceeds 95 MB. Remove a file to continue.</p>}
     {!leaving && !!files.length && files.at(-1)?.type !== 'application/pdf' && <button class="letter-break" aria-pressed={pending}
       onClick={() => mark(pending ? starts : [...starts, files.length + 1])}>{pending ? 'New letter · Cancel' : 'Next letter'}</button>}
     {leaving ? <div class="answers" role="group" aria-label="Discard">
@@ -59,7 +62,7 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
     </div> : <div class="answers">
       {!wide && <button onClick={() => camera.current?.click()}><Icon name="camera" />{files.length && !pending ? 'Next page' : 'Photo'}</button>}
       <button onClick={() => picker.current?.click()}><Icon name="paper" />PDF or photos</button>
-      {!!files.length && <button class="main" disabled={pending} onClick={() => upload(files, starts)}><Icon name="check" />Add</button>}
+      {!!files.length && <button class="main" disabled={pending || tooLarge} onClick={() => upload(files, starts)}><Icon name="check" />Add</button>}
     </div>}
   </Dialog>;
 }

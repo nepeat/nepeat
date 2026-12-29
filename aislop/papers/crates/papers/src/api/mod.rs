@@ -48,6 +48,14 @@ const LOOK: Look = Look {
     ],
 };
 
+const MAX_UPLOAD_BYTES: usize = 95_000_000;
+
+#[cfg(test)]
+#[test]
+fn upload_limit_fits_cloudflare_with_room_for_framing() {
+    assert!(MAX_UPLOAD_BYTES <= 95_000_000);
+}
+
 #[derive(Clone)]
 struct Home {
     name: String,
@@ -137,7 +145,7 @@ fn routes(home: Home) -> Router {
         .route(
             "/uploads",
             post(uploads::upload)
-                .layer(DefaultBodyLimit::max(128 << 20))
+                .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
                 .layer(middleware::from_fn_with_state(places, uploads::few_at_once)),
         )
         .route("/uploads/{job}", get(uploads::status))
