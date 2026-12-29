@@ -1072,10 +1072,12 @@ export async function requirePresentItem(db: Queries, id: string): Promise<Thing
   return thing;
 }
 
+export const someAgain = (thing: Thing) => fail(409, `There is some of ${tagged(thing)} again. Check where it is before stowing more.`);
+
 /** Puts something that was used up where somebody says, or back into its last place if that still takes things. */
 export async function comeBack(db: Queries, thing: Thing, to?: string): Promise<string | null> {
   if (!isUsedUp(thing)) {
-    if (to !== undefined) throw fail(409, `There is some of ${tagged(thing)} again. Check where it is before stowing more.`);
+    if (to !== undefined) throw someAgain(thing);
     return thing.parent;
   }
   const wanted = to ?? thing.parent;
@@ -1170,7 +1172,11 @@ export const restockThing = (actor: Actor, id: string, input: z.output<typeof re
 
 export async function addStock(actor: Actor<Queries>, id: string, input: z.output<typeof restockInput>): Promise<void> {
   const { db, now } = actor;
-  const thing = await requirePresentItem(db, id);
+  let thing = await requirePresentItem(db, id);
+  if ('add' in input && input.counted && thing.level && isUsedUp(thing)) {
+    await db.run('UPDATE things SET quantity = 0, level = NULL WHERE id = ?', id);
+    thing = { ...thing, quantity: 0, level: null };
+  }
   const to = 'level' in input && input.level === 'out' ? thing.parent : await comeBack(db, thing, input.to);
   const restocked = { type: 'restocked', thing: id, ...(to !== thing.parent && { from: thing.parent }), to } as const;
   if ('add' in input) {

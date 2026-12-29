@@ -1,12 +1,12 @@
 import { codeOf } from '../shared/codes.js';
 import type { Disposal, ThingPatch } from '../shared/inputs.js';
-import { lastDay, lotKey, lotStatus, totalOf, type Lot, type LotChange } from '../shared/lots.js';
+import { lastDay, lotKey, lotStatus, totalOf, type Lot, type LotChange, type LotRestock } from '../shared/lots.js';
 import { tagged } from '../shared/names.js';
 import { isGone, isUsedUp, type EventDetail, type EventType, type Thing, type ThingType } from '../shared/types.js';
 import { changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import type { Queries } from './storage.js';
-import { comeBack, MISSES, requirePresentItem } from './things.js';
+import { comeBack, findThings, MISSES, requirePresentItem, someAgain } from './things.js';
 import { usedUpBy } from './used-up.js';
 
 /** What was lent is off the count of its lot, so the rest that stayed is still here. Inside something lent, nothing stayed. */
@@ -126,6 +126,58 @@ export const changeLot = (actor: Actor, id: string, input: LotChange) =>
     await applyLot(actor, thing, input);
     const taken = input.action === 'count' ? input.lot.quantity - input.amount : input.amount;
     return input.action !== 'stow' && taken === thing.quantity ? Math.max(actor.now, thing.lastSeenAt + 1) : 0;
+  });
+
+function withAdded(lots: Lot[], added: Lot[]) {
+  const all = [...lots];
+  for (const lot of added) {
+    const index = all.findIndex((each) => lotKey(each) === lotKey(lot));
+    const found = all[index];
+    all[found ? index : all.length] = { ...lot, quantity: (found?.quantity ?? 0) + lot.quantity };
+  }
+  return checked(all);
+}
+
+/** Answers with the time that `undoRestock` wants. */
+export const restockLots = (actor: Actor, id: string, input: LotRestock) =>
+  changeOnce(actor, ['lot', id, input], async (actor) => {
+    const thing = await requirePresentItem(actor.db, id);
+    if (!isUsedUp(thing)) throw someAgain(thing);
+    const { parent, quantity, level, food, lots, sighting } = thing;
+    const all = withAdded(lots ?? [], input.lots);
+    const place = await comeBack(actor.db, thing, input.to);
+    const stowedAt = Math.max(actor.now, thing.lastSeenAt + 1);
+    await actor.db.run(
+      'UPDATE things SET stock_lots = ?, food = ?, quantity = ?, level = NULL, misses = 0, last_seen_at = ? WHERE id = ?',
+      JSON.stringify(all), Number(food || input.food), totalOf(all), stowedAt, id,
+    );
+    await recordEvent(actor, {
+      type: 'restocked', thing: id, ...(place !== parent && { from: parent }), to: place,
+      detail: {
+        lots: input.lots, add: totalOf(input.lots), left: totalOf(all),
+        out: { parent, quantity, level, sighting, ...(food && { food }), ...(lots && { lots }) },
+      },
+    });
+    return stowedAt;
+  });
+
+/** Takes all the lots back that were stowed at once, as if it had not happened. Refused once anything else has happened. */
+export const undoRestock = (actor: Actor, id: string, input: { stowedAt: number }) =>
+  changeOnce(actor, ['undo restock', id, input], async (actor) => {
+    const { db, now } = actor;
+    const thing = await requirePresentItem(db, id);
+    const last = await db.first<{ to_id: string | null; detail: string }>(
+      'SELECT to_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+    const { out, lots = [] } = JSON.parse(last?.detail ?? '{}') as EventDetail;
+    if (!last || !out || thing.lastSeenAt !== input.stowedAt || thing.parent !== last.to_id ||
+        JSON.stringify(thing.lots) !== JSON.stringify(withAdded(out.lots ?? [], lots))) {
+      throw fail(409, `${tagged(thing)} has changed since then. Check its history.`);
+    }
+    const [place] = out.parent ? await findThings(db, 't.id = ?', [out.parent]) : [];
+    await db.run('UPDATE things SET parent_id = ?, quantity = ?, level = ?, stock_lots = ?, food = ?, misses = ?, last_seen_at = ? WHERE id = ?',
+      place?.id ?? null, out.quantity, out.level, out.lots ? JSON.stringify(out.lots) : null, Number(out.food ?? false),
+      MISSES[out.sighting], Math.max(now, thing.lastSeenAt + 1), id);
+    await recordEvent(actor, { type: 'picked', thing: id, from: thing.parent, detail: { lots, take: totalOf(lots), left: 0 } });
   });
 
 /** Takes back what used something up, as if it had not happened. Refused once anything else has happened to it. */

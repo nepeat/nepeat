@@ -100,6 +100,7 @@ Give it a number, a date, both or neither. Choose the words on the package: **Be
 **Take** starts on the earliest date with stock, leaving undated lots until last. Pick
 another lot if needed. A notice about a past date does not prevent taking something.
 **Stow** offers existing lots or a new one. A matching number and date adds to that lot.
+When Add finds the same food used up, **Stow** takes all the lots that were typed at once, and **Undo** takes them all back.
 Use **Count** on a lot to correct it, or **Discard** to record waste instead of use.
 A lot at zero stays available for restocking but no longer gives a date warning.
 Changing Food to Consumable keeps the lots. Turning tracking off keeps the total, not the
@@ -169,6 +170,10 @@ or `discard`), the selected `lot` as returned and `amount`. For a new lot set it
 to zero. Count sets a new quantity. Other changes are relative. An order received into
 existing tracked stock goes to the lot without date or number. Unlinking can take it
 back only from there. Edit to separate received batches.
+
+For something that is used up, the action `restock` takes `lots`, `food` and `to` instead, and saves all of
+the lots or none. It works without lots before too, and then starts tracking them. While nothing else has
+happened, the answer has `stowedAt`. Send that to `POST /api/things/:thing/stock/undo` to take them back.
 
 Send the local calendar day as `X-Local-Day` to `GET /api/overview`, `GET /api/dates`
 and `GET /api/things?list=dates`. `POST /api/disposals` takes that `day` and `entries`

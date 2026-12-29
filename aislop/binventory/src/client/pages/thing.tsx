@@ -233,7 +233,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {splitting && <SplitDialog data={splitting} refresh={reload} onClose={() => setSplitting(undefined)} />}
       {organizing && <OrganizerDialog data={organizing} refresh={reload} onClose={() => setOrganizing(undefined)} />}
       {isAdding && (
-        <AddDialog into={thing} offer={(added[0] && openingOf(added[0])) ?? 'asset'} onAdded={setAdded} onClose={() => setAdding(false)} />
+        <AddDialog into={thing} offer={(added[0] && openingOf(added[0])) ?? 'asset'} onAdded={setAdded} onUndone={() => setAdded([])} onClose={() => setAdding(false)} />
       )}
     </main>
   );

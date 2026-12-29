@@ -1,5 +1,6 @@
 import type { Browser, Page } from 'playwright-core';
 import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
+import type { Lot } from '../src/shared/lots.js';
 import type { Order } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
@@ -161,6 +162,118 @@ it('keeps the lot from Add and allows only one choice while stowing it', async (
   }
   await page.waitForURL(`**/${rice.code}`);
   expect((await app.running.thing(rice.id)).lots).toEqual([{ number: 'R7', date: '2030-02-01', kind: 'best_by', quantity: 8 }]);
+});
+
+const LOTS: [Lot, Lot] = [
+  { number: 'R7', date: '2030-02-01', kind: 'best_by', quantity: 5 },
+  { number: 'R9', date: '2030-08', kind: 'use_by', quantity: 3 },
+];
+const lotIn = (where: Page | ReturnType<typeof dialog>, at: number) => where.getByRole('group', { name: `Lot ${at}`, exact: true });
+
+/** Fills in the lots in Add, and goes on to the question whether to stow them. */
+async function addLots(name: string, lots: Lot[], where: Page | ReturnType<typeof dialog> = page) {
+  await where.getByLabel('Name', { exact: true }).fill(name);
+  for (const [index, { number, date, kind, quantity }] of lots.entries()) {
+    if (index) await where.getByRole('button', { name: 'Add lot', exact: true }).click();
+    const lot = lotIn(where, index + 1);
+    await lot.getByLabel('Quantity').fill(String(quantity));
+    await lot.getByLabel('Lot number').fill(number);
+    await lot.getByLabel('Date type').selectOption(kind);
+    if (date.length === 7) await lot.getByLabel('Month only').check();
+    await lot.getByLabel('Date', { exact: true }).fill(date);
+  }
+  await where.getByRole('button', { name: 'Add', exact: true }).click();
+  await dialog().getByText('Add a new one instead').waitFor();
+}
+
+it.each(SIZES)('stows every lot from Add with one tap on %s, and takes them all back with one Undo', async (_, size) => {
+  const rice = await app.running.add({ name: 'Rice', type: 'consumable', parent: tin.id, food: true, lots: [] });
+  await open(`/new?as=food&in=${box.code}`, size);
+  await addLots('Rice', LOTS);
+  for (const [index, { number, date, kind, quantity }] of LOTS.entries()) {
+    const lot = lotIn(dialog(), index + 1);
+    expect(await lot.getByLabel('Quantity').inputValue()).toBe(String(quantity));
+    expect(await lot.getByLabel('Lot number').inputValue()).toBe(number);
+    expect(await lot.getByLabel('Date type').inputValue()).toBe(kind);
+    expect(await lot.getByLabel('Date', { exact: true }).inputValue()).toBe(date);
+  }
+  await button('Stow 8').click();
+  await page.waitForURL(`**/${rice.code}`);
+  expect(await app.running.thing(rice.id)).toMatchObject({ quantity: 8, lots: LOTS, parent: box.id });
+  await message().getByText('is in Travel box').waitFor();
+  await message().getByRole('button', { name: 'Undo' }).click();
+  await message().getByText('is used up and no longer in Travel box').waitFor();
+  expect(await app.running.thing(rice.id)).toMatchObject({ quantity: 0, lots: [], parent: tin.id });
+  await page.getByText('No lots yet').waitFor();
+});
+
+it('keeps the date of a food that had no lots before', async () => {
+  await useUp();
+  await open(`/new?as=food&in=${box.code}`, CLOSED);
+  await addLots('Cat treats', LOTS.slice(0, 1));
+  await button('Stow 5').click();
+  await page.waitForURL(`**/${treats.code}`);
+  expect(await now()).toMatchObject({ quantity: 5, food: true, lots: LOTS.slice(0, 1), parent: box.id });
+});
+
+it('takes what is changed in the lots along, whether they are stowed, added as new or left', async () => {
+  const rice = await app.running.add({ name: 'Rice', type: 'consumable', parent: tin.id, food: true, lots: [] });
+  await open(`/new?as=food&in=${box.code}`, CLOSED);
+  await addLots('Rice', LOTS);
+  await dialog().getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect.poll(() => dialog().count()).toBe(0);
+  expect(await lotIn(page, 2).getByLabel('Lot number').inputValue()).toBe('R9');
+  await button('Add').click();
+  await lotIn(dialog(), 2).getByLabel('Quantity').fill('4');
+  await button('Stow 9').waitFor();
+  await dialog().getByRole('button', { name: 'Cancel', exact: true }).click();
+  await button('Keep it').click();
+  await button('Add a new one instead').click();
+  await expect.poll(async () => (await app.running.search('rice')).length).toBe(2);
+  const added = (await app.running.search('rice')).find(({ id }) => id !== rice.id)!;
+  expect(added).toMatchObject({ quantity: 9, lots: [LOTS[0], { ...LOTS[1], quantity: 4 }] });
+  expect((await app.running.thing(rice.id)).quantity).toBe(0);
+});
+
+it('combines the same lots, and stows nothing when that is refused', async () => {
+  const rice = await app.running.add({ name: 'Rice', type: 'consumable', parent: tin.id, food: true, lots: [] });
+  await open(`/new?as=food&in=${box.code}`, CLOSED);
+  await addLots('Rice', [LOTS[0], { ...LOTS[0], quantity: 3 }]);
+  await dialog().getByRole('button', { name: 'Combine lots 1 and 2 · 8 total' }).click();
+  await expect.poll(() => lotIn(dialog(), 2).count()).toBe(0);
+  await app.running.act(rice.id, 'lot', { action: 'stow', lot: { ...LOTS[1], quantity: 0 }, amount: 1 });
+  await button('Stow 8').click();
+  await dialog().getByText(/There is some of .* again/).waitFor();
+  expect(await lotIn(dialog(), 1).getByLabel('Date', { exact: true }).inputValue()).toBe('2030-02-01');
+  expect((await app.running.thing(rice.id)).quantity).toBe(1);
+});
+
+it('leaves the list of what was stowed again after Undo', async () => {
+  const rice = await app.running.add({ name: 'Rice', type: 'consumable', parent: tin.id, food: true, lots: [] });
+  await open(`/stow/${box.code}`, CLOSED);
+  await button('New item').click();
+  await dialog().getByRole('group', { name: 'What is it?' }).getByText('Food', { exact: true }).click();
+  await addLots('Rice', LOTS, dialog());
+  await button('Stow 8').click();
+  await page.getByText('Stowed just now (1)').waitFor();
+  await message().getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => page.getByText('Stowed just now').count()).toBe(0);
+  expect((await app.running.thing(rice.id)).parent).toBe(tin.id);
+});
+
+it('keeps an amount or Low from Add for something that was plenty, low or out', async () => {
+  const foil = await app.running.add({ type: 'consumable', name: 'Foil', parent: tin.id, level: 'out' });
+  await open(`/new?as=consumable&in=${box.code}`, CLOSED);
+  await page.getByLabel(/^Name/).fill('Foil');
+  await page.getByRole('group', { name: 'How much is left?' }).getByText('Low', { exact: true }).click();
+  await button('Add').click();
+  await expect.poll(() => dialog().getByLabel('Low', { exact: true }).isChecked()).toBe(true);
+  await dialog().getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByLabel(/^Quantity/).fill('6');
+  await button('Add').click();
+  await dialog().getByRole('button', { name: 'Stow 6' }).click();
+  await page.waitForURL(`**/${foil.code}`);
+  expect(await app.running.thing(foil.id)).toMatchObject({ quantity: 6, level: null, parent: box.id });
 });
 
 it('is not asked for in a count, and is ticked once somebody finds some', async () => {

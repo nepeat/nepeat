@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { PackageField } from '../shared/label-values.js';
 import { DATE_LABELS, lotKey, totalOf, wholeYear, type DateKind, type Lot } from '../shared/lots.js';
+import { lotWarning } from './date-hint.js';
 import { Field } from './ui.js';
 import './lot-fields.css';
 
@@ -108,9 +109,11 @@ interface LotsProps {
   food: boolean;
   onChange: (lots: Lot[]) => void;
   onRemoveFirst?: () => void;
+  /** Says so when a date is past or soon. */
+  warns?: boolean;
 }
 
-export function LotEditor({ lots, food, onChange, onRemoveFirst }: LotsProps) {
+export function LotEditor({ lots, food, onChange, onRemoveFirst, warns = false }: LotsProps) {
   const [rows, setRows] = useState(() => lots.map(() => crypto.randomUUID()));
   const add = () => {
     setRows([...rows, crypto.randomUUID()]);
@@ -129,6 +132,7 @@ export function LotEditor({ lots, food, onChange, onRemoveFirst }: LotsProps) {
         const key = lotKey({ ...lot, number: lot.number.trim() });
         const same = first.get(key);
         if (same === undefined) first.set(key, index);
+        const warning = warns && lotWarning(lot);
         return (
           <fieldset key={rows[index]}>
             <legend>Lot {index + 1}</legend>
@@ -141,6 +145,7 @@ export function LotEditor({ lots, food, onChange, onRemoveFirst }: LotsProps) {
               <LotQuantity lot={lot} onChange={change} />
               <LotFields lot={lot} onChange={change} />
             </div>
+            {warning && <strong class={`lot-${warning.status}`}>{warning.text}</strong>}
             {same !== undefined && (
               <button type="button" class="wide" onClick={(event) => {
                 if (!event.currentTarget.form?.reportValidity()) return;

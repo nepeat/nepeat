@@ -20,7 +20,7 @@ import type {
   UndoMoveInput,
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
-import { today, type LotChange } from '../shared/lots.js';
+import { today, type LotChange, type LotRestock } from '../shared/lots.js';
 import type { AdminOverview, HouseholdAction, ManagedPerson, StartInvites } from '../shared/operator.js';
 import type { HouseholdChange } from '../shared/households.js';
 import { accountId, householdId } from './account-storage.js';
@@ -280,6 +280,10 @@ export const api = {
   pick: (thing: string, input: PickInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/pick`, input, requestId, true),
   saveTaps: (thing: string, changes: StockChanges) => send<Thing>('POST', `/api/things/${thing}/stock`, changes, undefined, true),
   changeLot: (thing: string, input: LotChange, requestId: string) => send<Thing>('POST', `/api/things/${thing}/lot`, input, requestId, true),
+  /** Has `stowedAt` for Undo only as long as nothing else has happened to it. */
+  restockLots: (thing: string, input: Omit<LotRestock, 'action'>, requestId: string) =>
+    send<Thing & { stowedAt?: number }>('POST', `/api/things/${thing}/lot`, { action: 'restock', ...input }, requestId, true),
+  undoRestock: (thing: string, input: { stowedAt: number }, requestId: string) => send<Thing>('POST', `/api/things/${thing}/stock/undo`, input, requestId),
   undoUse: (thing: string, input: { usedAt: number }, requestId: string) => send<Thing>('POST', `/api/things/${thing}/stock/undo`, input, requestId),
   restock: (thing: string, input: RestockInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/restock`, input, requestId, true),
   liquidate: (thing: string, input: LiquidateInput) => send<Thing>('POST', `/api/things/${thing}/liquidate`, input),

@@ -44,6 +44,7 @@ import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { doorName, RackSketch } from '../rack.js';
 import { navigate } from '../router.js';
 import { stowAgain, usedUpTwin } from '../stow-again.js';
+import { sayStowed } from '../used-up.js';
 import { SCANNER_GAP } from '../wide/keys.js';
 import { Choice, DateInput, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
@@ -887,11 +888,13 @@ interface AddProps {
   serialNumber?: string;
   /** Several shelves can be added at once. Their levels are not in the list. */
   onAdded: (things: Thing[]) => void;
+  /** It was stowed instead of added, and that was taken back. */
+  onUndone?: (thing: Thing) => void;
   onRepeat: (thing: Thing) => void;
   children?: ComponentChildren;
 }
 
-function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', words = '', onAdded, onRepeat, children }: AddProps) {
+function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', words = '', onAdded, onUndone, onRepeat, children }: AddProps) {
   const values = useContext(Kept);
   const [pending, setPending] = useKeptDraft<string | null>('addRequest', null);
   const [last, setLast] = useState<Thing>();
@@ -979,14 +982,19 @@ function AddForm({ parent, isPlaceSettled = false, offer, serialNumber = '', wor
           checked.current = numbers;
           const twin = patch.type === 'consumable' && (await usedUpTwin(patch.name, patch.barcode));
           if (twin) {
+            const { lots, quantity, level, food } = patch;
+            const isDescribed = lots?.some(({ number, date }) => number.trim() || date);
             const answer = await stowAgain(twin, {
-              into: target ?? undefined, amount: patch.quantity ?? undefined, canAdd: true,
-              initialLot: patch.lots?.length === 1 ? patch.lots[0] : undefined,
+              into: target ?? undefined, level: level ?? undefined, canAdd: true,
+              // A food starts with one that nobody typed.
+              amount: lots && quantity === 1 ? undefined : quantity ?? undefined,
+              ...(lots && isDescribed && { lots, food, onLots: (lots) => { patch = { ...patch, lots, quantity: totalOf(lots) }; } }),
             });
             if (!answer) return;
             if (answer !== 'new') {
               await keepPhotos(answer.id, photos);
               onAdded([answer]);
+              sayStowed(answer, () => onUndone?.(answer));
               return;
             }
           }
@@ -1068,14 +1076,14 @@ export function NewPage({ parent, offer, scanned }: { parent: string | null; off
   );
 }
 
-interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded' | 'words'> {
+interface AddDialogProps extends Pick<AddProps, 'offer' | 'onAdded' | 'onUndone' | 'words'> {
   /** Where the new thing goes, or null to leave that to the person. */
   into: Thing | null;
   onClose: () => void;
 }
 
 /** Adds a thing without leaving the page. */
-export function AddDialog({ into, offer, words = '', onAdded, onClose }: AddDialogProps) {
+export function AddDialog({ into, offer, words = '', onAdded, onUndone, onClose }: AddDialogProps) {
   const form = useRef<HTMLDivElement>(null);
   const [repeating, setRepeating] = useState(false);
   useEffect(() => {
@@ -1094,6 +1102,7 @@ export function AddDialog({ into, offer, words = '', onAdded, onClose }: AddDial
               setRepeating(true);
               onAdded([thing]);
             }}
+            onUndone={onUndone}
             onAdded={(things) => {
               onAdded(things);
               finish();
