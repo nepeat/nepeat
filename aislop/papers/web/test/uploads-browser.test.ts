@@ -81,3 +81,18 @@ sending('an upload that gets ready does not interrupt a correction, and more can
   await page.locator('.paper h1').filter({ hasText: 'Espresso machine' }).waitFor();
   expect(await question(page).count()).toBe(0);
 });
+
+test('a failed upload keeps the letter break as well as the photos', async () => {
+  const home = await open();
+  const { page } = home;
+  await choose(home, photos);
+  await page.locator('.scan li .letter-break').last().click();
+  home.between = method => method === 'POST' ? 'lost' : undefined;
+  await add(home);
+  await page.locator('.scan').getByRole('alert').waitFor();
+  expect(await page.locator('.scan li .letter-break').last().getAttribute('aria-pressed')).toBe('true');
+  home.between = undefined;
+  await add(home);
+  await page.locator('.paper .parts').waitFor();
+  expect((await home.catalog()).papers.filter(p => p.title.startsWith('page-')).map(p => p.pages)).toEqual([2, 1]);
+});
