@@ -1,0 +1,184 @@
+import type { Page } from 'playwright-core';
+import { expect, test } from 'vitest';
+import { browserTests } from './browser.js';
+
+const open = browserTests();
+const closed = { width: 466, height: 678, right: 84 };
+const left = { width: 678, height: 466, left: 84 };
+const right = { width: 678, height: 466, right: 84 };
+const landscape = { width: 951, height: 669, right: 84 };
+const upright = { width: 669, height: 951, top: 82 };
+type Pose = { width: number; height: number; left?: number; right?: number; top?: number };
+
+async function phone(installed = true) {
+  const home = await open(closed);
+  const { page } = home;
+  if (installed) {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    await page.reload();
+    await page.locator('.today').waitFor();
+  }
+  const session = page.context().browser()!.browserType().name() === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const turn = async ({ width, height, left = 0, right = 0, top = 0 }: Pose) => {
+    await page.setViewportSize({ width, height });
+    if (session) await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left, right, top, bottom: 34 } });
+    else await page.evaluate(insets => {
+      for (const [key, value] of Object.entries(insets)) document.documentElement.style.setProperty(`--inset-${key}`, `${value}px`);
+    }, { left, right, top, bottom: 34 });
+  };
+  return { ...home, turn };
+}
+
+const box = (page: Page, selector: string) => page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
+const visible = (page: Page, height: number) => page.evaluate(height => {
+  Object.defineProperty(visualViewport, 'height', { value: height, configurable: true });
+  visualViewport!.dispatchEvent(new Event('resize'));
+}, height);
+
+test('the four targets stay beside the clock as the camera changes sides, even without a resize', async () => {
+  const { page, turn } = await phone();
+  for (const pose of [closed, left, right, landscape]) {
+    await turn(pose);
+    const { width, height } = pose;
+    const start = pose === left ? 84 : 0;
+    await expect.poll(async () => (await box(page, '.tabs')).x).toBe(start ? 14 : width - 84);
+    await expect.poll(() => box(page, '.time')).toMatchObject({ x: start, width: width - 84 });
+    const tabs = await page.locator('.tabs button').evaluateAll(nodes => nodes.map(node => {
+      const r = node.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.top, end: r.bottom, size: Math.min(r.width, r.height),
+        hit: node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };
+    }));
+    expect(tabs).toHaveLength(4);
+    let previous = pose === closed ? 170 : pose === landscape ? 106 : start ? 72 : 8;
+    for (const tab of tabs) {
+      expect(tab.x).toBe(start ? 49 : width - 49);
+      expect(tab.y).toBeGreaterThanOrEqual(previous);
+      expect(tab.size).toBeGreaterThanOrEqual(44);
+      expect(tab.hit).toBe(true);
+      previous = tab.end;
+    }
+    expect(previous).toBeLessThanOrEqual(height - (pose === right ? 72 : 34));
+    const gap = await page.locator('.tabs [aria-current]').evaluate(el => {
+      const style = getComputedStyle(el, '::before');
+      return parseFloat(style.top) + parseFloat(style.bottom);
+    });
+    expect(gap).toBe(height === 466 ? 6 : 8);
+    const before = await box(page, '.tabs');
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    expect(await box(page, '.tabs')).toEqual(before);
+  }
+  await turn(upright);
+  await expect.poll(async () => (await box(page, '.tabs')).width).toBe(669);
+  expect((await box(page, '.tabs')).bottom).toBe(951);
+});
+
+test('pages, sticky actions, viewer, camera and Unsure stay within the remaining screen', async () => {
+  const { page, turn, visit, button, open } = await phone();
+  await turn(closed);
+  await expect.poll(async () => (await box(page, '.tabs')).x).toBe(382);
+  await open('groceries');
+  expect(await box(page, '.paper')).toMatchObject({ x: 0, width: 382 });
+  await button('36 more').click();
+  await page.locator('.bill').evaluate(el => el.scrollIntoView());
+  expect((await box(page, '.more-lines')).bottom).toBeLessThanOrEqual(644);
+  await page.locator('.leaves button').first().click();
+  for (const pose of [closed, left, right, landscape, upright]) {
+    await turn(pose);
+    const start = pose === left ? 84 : 0;
+    const end = pose.width - (pose === left || pose === upright ? 0 : 84);
+    await expect.poll(async () => {
+      const rect = await box(page, 'dialog');
+      return [rect.left >= start + 12, rect.right <= end - 12, rect.bottom <= pose.height - 46, rect.top >= (pose === upright ? 94 : 12)];
+    }).toEqual([true, true, true, true]);
+  }
+  await button('Close').click();
+  await button('Back').click();
+  await turn(left);
+  await visit('Scan');
+  await page.locator('input[capture]').setInputFiles({
+    name: 'letter.png', mimeType: 'image/png', buffer: await page.screenshot(),
+  });
+  await button('Next page').waitFor();
+  expect((await box(page, 'dialog')).left).toBeGreaterThanOrEqual(96);
+  await button('Close').click();
+  await button('Discard 1 file').click();
+  await visit('Unsure');
+  await button('Other').click();
+  await page.locator('.writing input').last().focus();
+  for (const pose of [left, closed, landscape, upright]) {
+    await turn(pose);
+    const height = pose.height - (pose === left ? 218 : 343);
+    await visible(page, height);
+    await expect.poll(async () => {
+      const rect = await box(page, '.writing');
+      return [rect.left >= (pose === left ? 100 : 16), rect.right <= pose.width - (pose === left || pose === upright ? 16 : 100),
+        rect.top >= 0, Math.round(rect.bottom) <= height - 12];
+    }, { message: `Keyboard at ${pose.width} × ${pose.height}` }).toEqual([true, true, true, true]);
+  }
+});
+
+test('a broken visual viewport transfers the scroll position without moving the rail or inventing a keyboard', async () => {
+  const { page, turn, visit } = await phone();
+  await turn(closed);
+  await expect.poll(async () => (await box(page, '.tabs')).x).toBe(382);
+  const before = await box(page, '.tabs');
+  await page.evaluate(() => scrollTo(0, 240));
+  await visible(page, -33554432);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  expect(await page.locator('.desk').evaluate(el => el.scrollTop)).toBe(240);
+  await page.locator('.desk').evaluate(el => { el.scrollTop = 480; });
+  await visible(page, 120);
+  expect(await box(page, '.tabs')).toEqual(before);
+  await page.getByRole('searchbox').focus();
+  await visible(page, 335);
+  await expect.poll(async () => (await box(page, '.tabs')).height).toBe(132);
+  await page.locator('.tabs').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect.poll(async () => (await box(page, '.tabs button:last-child')).bottom).toBe(302);
+  await page.getByRole('searchbox').blur();
+  await expect.poll(() => box(page, '.tabs')).toEqual(before);
+  await visit('Library');
+  await visit('Timeline');
+  await visible(page, 678);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(480);
+  expect(await box(page, '.tabs')).toEqual(before);
+});
+
+test('only a turn missing the status band pulses cover, preserving the open dialog and field', async () => {
+  const { page, turn, button, open } = await phone();
+  await page.clock.install();
+  await turn({ ...landscape, height: 587 });
+  await open('vet');
+  await button('Paper actions').click();
+  await button('Join').click();
+  const field = page.getByRole('dialog').getByRole('searchbox');
+  await field.fill('Groceries');
+  const original = await page.locator('meta[name=viewport]').getAttribute('content');
+  await page.evaluate(`window.changes = [];
+    const tag = document.querySelector('meta[name=viewport]');
+    new MutationObserver(() => changes.push(tag.content)).observe(tag, { attributes: true });`);
+  for (const height of [651, 669, 669]) {
+    await page.evaluate(height => {
+      Object.defineProperties(window, { outerHeight: { value: height, configurable: true }, outerWidth: { value: 951, configurable: true } });
+      dispatchEvent(new Event('resize'));
+    }, height);
+    await page.clock.runFor(800);
+    expect(await page.evaluate('changes')).toEqual(height === 651 ? [] : ['width=900, initial-scale=1.01', original]);
+  }
+  expect(await field.inputValue()).toBe('Groceries');
+  expect(await field.evaluate(el => el === document.activeElement)).toBe(true);
+});
+
+test('Safari, symmetric insets, tablets and desktop retain their usual navigation', async () => {
+  const safari = await phone(false);
+  await safari.turn(closed);
+  expect((await box(safari.page, '.tabs')).width).toBe(466);
+  const { page, turn } = await phone();
+  await turn({ ...left, left: 59, right: 59 });
+  await expect.poll(async () => (await box(page, '.tabs')).width).toBe(131);
+  await turn({ width: 1024, height: 768, right: 84 });
+  await expect.poll(async () => (await box(page, '.tabs')).width).toBe(72);
+  await turn({ width: 1280, height: 800 });
+  await page.locator('.side nav').waitFor();
+  expect(await page.locator('.tabs').count()).toBe(0);
+});
