@@ -19,7 +19,7 @@ function byPlace(a: PickEntry, b: PickEntry) {
     const next = right[i]!;
     if (first.id !== next.id) return compareThings(first, next) || first.id.localeCompare(next.id);
   }
-  return left.length - right.length || a.name.localeCompare(b.name, undefined, { numeric: true });
+  return left.length - right.length || (a.thing && b.thing && a.thing.compartment !== b.thing.compartment ? compareThings(a.thing, b.thing) : 0) || a.name.localeCompare(b.name, undefined, { numeric: true });
 }
 
 function stop(entry: PickEntry) {
@@ -29,7 +29,7 @@ function stop(entry: PickEntry) {
   return { at: path[end], path: path.slice(0, end + 1), inside: path.slice(end + 1) };
 }
 
-const names = (nodes: PathNode[]) => nodes.map((node) => [node.elevation, placedName(node)].filter(Boolean).join(' ')).join(' › ');
+const names = (nodes: PathNode[]) => nodes.map((node) => [node.elevation, node.compartment && `${node.compartment}:`, placedName(node)].filter(Boolean).join(' ')).join(' › ');
 const time = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 interface Props {
@@ -63,7 +63,7 @@ export function PickStops({ entries, closed, pending, mark, open }: Props) {
             const picked = gathered > 0;
             const inside = stop(entry).inside;
             const note = !thing ? 'Removed' : [
-              thing.loan ? loanLabel(thing.loan) : names(inside), thing.type === 'bin' && 'Whole bin', !thing.portable && 'Stationary',
+              thing.loan ? loanLabel(thing.loan) : [names(inside), thing.compartment].filter(Boolean).join(' › '), thing.type === 'bin' && 'Whole bin', !thing.portable && 'Stationary',
               isUsedUp(thing) && 'Out', thing.state !== 'stored' && STATE_NAMES[thing.state], thing.serialNumber || thing.assetTag,
             ].filter(Boolean).join(' · ');
             return (

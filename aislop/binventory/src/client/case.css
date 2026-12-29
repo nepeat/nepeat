@@ -1,0 +1,345 @@
+/* A case from above, with its lid open. The clips are at the front. */
+.case,
+.case-sketch {
+  --rim: light-dark(#a9bcc3, #5f7881);
+  --floor: light-dark(#dfe8eb, #1c2427);
+  --wall: light-dark(#f7fafb, #75909a);
+  --full: light-dark(#f1e3c6, #4d4433);
+  --clip: linear-gradient(#59656a, #2a3235);
+}
+
+:is(.case, .case-sketch)[data-bin-color] {
+  --rim: color-mix(in srgb, var(--plastic) 78%, light-dark(#fff, #1b2123));
+  --floor: color-mix(in srgb, var(--plastic) 15%, light-dark(#eef2f3, #181f21));
+}
+
+/* More columns than there is room for a thumb go on beside the page. */
+.case-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.case {
+  position: relative;
+  min-width: calc(var(--columns) * 2.9rem);
+  margin-bottom: 0.45rem;
+  padding: 0.4rem;
+  border-radius: 0.6rem;
+  background: linear-gradient(#ffffff5c, transparent 0.5rem), var(--rim);
+  box-shadow: inset 0 0 0 1px light-dark(#ffffff8f, #ffffff26), 0 2px 3px #0003;
+  color: var(--ink);
+  font: 1rem/1.1 var(--condensed);
+}
+
+.case::before,
+.case::after {
+  position: absolute;
+  bottom: -0.4rem;
+  width: 2.2rem;
+  height: 0.62rem;
+  border-radius: 0.1rem 0.1rem 0.25rem 0.25rem;
+  background: linear-gradient(#aeb9bd, #aeb9bd) center / 1rem 0.16rem no-repeat, var(--clip);
+  content: '';
+}
+
+.case::before {
+  left: 18%;
+}
+
+.case::after {
+  right: 18%;
+}
+
+.case-cells {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-rows: minmax(4.3rem, auto);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 0.35rem;
+  background: var(--wall);
+  box-shadow: 0 0 0 1px light-dark(#0002, #0006);
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0.1rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.22rem 0.22rem 0.2rem;
+  border-radius: 0.28rem;
+  background: var(--floor);
+  box-shadow: inset 0 2px 4px light-dark(#0000002e, #0008);
+  color: var(--ink);
+  font: 600 0.9rem/1.08 var(--condensed);
+  text-align: left;
+  overflow: hidden;
+}
+
+.cell-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.15rem;
+  font-size: 0.8rem;
+}
+
+.cell-head > b {
+  color: var(--quiet);
+  font-weight: 600;
+}
+
+.cell-name {
+  display: -webkit-box;
+  flex: 1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.cell-head > small {
+  overflow: hidden;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.cell-full {
+  background: linear-gradient(#ffffff2e, transparent 40%), var(--full);
+}
+
+.cell-full > .cell-head > b {
+  color: inherit;
+  opacity: 0.72;
+}
+
+.cell-mark,
+.cell[aria-pressed='true'] {
+  background: var(--label);
+  box-shadow: inset 0 0 0 2px #14181a, inset 0 0 0 4px #fff9;
+  color: #14181a;
+}
+
+:is(.cell-mark, .cell[aria-pressed='true']) > .cell-head > b {
+  color: inherit;
+  opacity: 1;
+}
+
+.cell:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Every divider that can go or come back is a handle on the wall where it stands. */
+.case-dividers .cell {
+  opacity: 1;
+}
+
+.divider {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  min-height: 0;
+  padding: 0;
+}
+
+.divider,
+.divider[aria-pressed='true'] {
+  background: none;
+}
+
+.divider-upright {
+  justify-self: end;
+  align-self: center;
+  margin-right: calc(-1.3rem - 1.5px);
+}
+
+.divider-flat {
+  justify-self: center;
+  align-self: end;
+  margin-bottom: calc(-1.3rem - 1.5px);
+}
+
+.divider::before {
+  width: 0.5rem;
+  height: 2.1rem;
+  border-radius: 0.25rem;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface);
+  content: '';
+}
+
+.divider-flat::before {
+  width: 2.1rem;
+  height: 0.5rem;
+}
+
+.divider-out::before {
+  border: 2px dashed var(--quiet);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.case-sketch {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  width: 7.4em;
+  height: 4.4em;
+  padding: 0.2em;
+  border: solid var(--rim);
+  border-width: 0.16em;
+  border-radius: 0.35em;
+  background: var(--wall);
+}
+
+.case-sketch > i {
+  min-height: 0;
+  border-radius: 1px;
+  background: var(--floor);
+}
+
+.case-sketch > .cell-full {
+  background: var(--full);
+}
+
+.case-sketch > .cell-mark {
+  background: var(--label);
+  box-shadow: 0 0 0 max(1px, 0.09em) #14181a;
+}
+
+.grid-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.8rem;
+}
+
+.grid-size {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 5.5rem)) minmax(0, 1fr);
+  align-items: end;
+  gap: 0.6rem;
+}
+
+.grid-size label {
+  display: grid;
+  gap: 0.2rem;
+  font: 600 1rem var(--condensed);
+}
+
+.grid-size > span {
+  padding-bottom: 0.75rem;
+  font-family: var(--condensed);
+}
+
+.case-names {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  margin: 1.1rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.case-names legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.case-names > label {
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--condensed);
+}
+
+.case-names > label > input {
+  font-family: system-ui, sans-serif;
+}
+
+.layout-kinds .choice > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.layout-kinds .choice label > span {
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  height: 100%;
+  padding: 0.6rem 0.3rem 0.45rem;
+}
+
+.layout-kinds .drawer-sketch {
+  width: 4.9rem;
+  height: 3.7rem;
+}
+
+.layout-kinds .toolbox-sketch {
+  font-size: 0.88rem;
+}
+
+.layout-kinds .case-sketch {
+  font-size: 0.75rem;
+}
+
+.spot-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
+}
+
+.spot-add > .buttons,
+.spot-add .field {
+  margin: 0;
+}
+
+.spot-add h3 {
+  margin: 0.4rem 0 0;
+  font: 600 1.05rem var(--condensed);
+}
+
+.spot-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem;
+  gap: 0.6rem;
+}
+
+.stow-spot {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-block: 0.6rem;
+}
+
+.stow-spot > b {
+  flex: 1;
+  font: 700 1.25rem var(--condensed);
+}
+
+.reach > :is(.toolbox-sketch, .case-sketch) {
+  flex: none;
+  font-size: 0.95rem;
+}
+
+.dialog .form > .grid-picker:first-child {
+  margin-top: 0.65rem;
+}
+
+/* Beside the name of a case on a shelf. */
+.box > .case-sketch {
+  align-self: center;
+  width: 60%;
+  height: 1.6em;
+}

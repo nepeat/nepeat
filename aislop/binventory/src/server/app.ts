@@ -98,7 +98,7 @@ import {
   getThing,
   liquidateThing,
   listContents,
-  arrangeDrawers,
+  arrangeBin,
   nearbyDrawers,
   splitBin,
   splitDetails,
@@ -532,7 +532,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.post('/api/things/:thing/organizer', async (c) => {
-    await arrangeDrawers(actor(c), await thingParam(c, db), await readBody(c, organizerInput));
+    await arrangeBin(actor(c), await thingParam(c, db), await readBody(c, organizerInput));
     return c.body(null, 204);
   });
 

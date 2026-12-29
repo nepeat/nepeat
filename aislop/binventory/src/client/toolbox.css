@@ -1,0 +1,354 @@
+/* A toolbox from the front: a dark lid, an open compartment below it, and cases behind a clear flap. */
+.toolbox,
+.toolbox-sketch {
+  --body: light-dark(#a3b7be, #4d646c);
+  --body-ink: light-dark(#14181a, #edf1f1);
+  --lid: #20262a;
+  --inside: color-mix(in srgb, var(--body) 62%, light-dark(#e4e9ea, #0f1415));
+  --case: color-mix(in srgb, var(--body) 14%, light-dark(#fcfdfd, #2c3639));
+}
+
+:is(.toolbox, .toolbox-sketch)[data-bin-color] {
+  --body: var(--plastic);
+  --body-ink: var(--plastic-ink);
+}
+
+.toolbox {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--ink);
+  font: 1rem/1.15 var(--condensed);
+}
+
+/* The middle of the lid is lower, and the handle lies in it. */
+.toolbox-lid {
+  height: 1.5rem;
+  border-radius: 0.5rem 0.5rem 0.1rem 0.1rem;
+  background: linear-gradient(#ffffff3b, transparent 38% 64%, #0008 66%, transparent 74%), var(--lid);
+  clip-path: polygon(0 0, 35% 0, 37% 0.38rem, 63% 0.38rem, 65% 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.toolbox-top {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  min-width: 0;
+  min-height: 3.3rem;
+  padding: 0.7rem 1.1rem 0.5rem;
+  border-radius: 0 0 0.3rem 0.3rem;
+  background: linear-gradient(#0003, #ffffff33 0.2rem, transparent 45%, transparent 82%, #00000026) var(--body);
+  color: var(--body-ink);
+  font: 600 1.05rem/1.2 var(--condensed);
+  text-align: left;
+  clip-path: polygon(0 0, 100% 0, 98.4% 100%, 1.6% 100%);
+}
+
+.toolbox-top small {
+  max-width: 100%;
+  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.toolbox-top small,
+.toolbox-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Where a slot is chosen, nothing can be read here. */
+.toolbox-top:empty {
+  min-height: 1.3rem;
+  padding: 0;
+}
+
+.toolbox-latch {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  width: 3.6rem;
+  height: 1.35rem;
+  border-radius: 0.18rem 0.18rem 0.5rem 0.5rem;
+  background: linear-gradient(#ffffff66, transparent 45%, #0000002e) var(--body);
+  box-shadow: 0 1px 2px #0009;
+  translate: -50%;
+  pointer-events: none;
+}
+
+/* The flap is one clear pane over all the cases, with a rib at each third. */
+.toolbox-flap {
+  position: relative;
+  display: grid;
+  gap: 0.28rem;
+  margin-inline: 1.6%;
+  padding: 0.4rem 0.45rem 0.45rem;
+  border: 2px solid light-dark(#ffffffb8, #ffffff45);
+  border-radius: 0.3rem;
+  background: linear-gradient(#0004, transparent 0.5rem), var(--inside);
+  box-shadow: 0 0 0 1px light-dark(#5b6a7052, #0009);
+}
+
+.toolbox-flap::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(light-dark(#fff9, #ffffff29), light-dark(#fff9, #ffffff29)) 33% 0 / 1.5px 100% no-repeat,
+    linear-gradient(light-dark(#fff9, #ffffff29), light-dark(#fff9, #ffffff29)) 67% 0 / 1.5px 100% no-repeat,
+    linear-gradient(115deg, transparent 8%, light-dark(#ffffff4d, #ffffff12) 8% 19%, transparent 19% 23%, light-dark(#ffffff33, #ffffff0d) 23% 27%, transparent 27%);
+  content: '';
+  pointer-events: none;
+}
+
+.toolbox-case,
+.toolbox-hole {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 3.1rem;
+  border-radius: 0.3rem;
+}
+
+.toolbox-case {
+  background: linear-gradient(#ffffff40, transparent 0.35rem) var(--case);
+  box-shadow: 0 2px 2px #0003, inset 0 0 0 1px light-dark(#ffffffd1, #ffffff2e), inset 0 -0.3rem 0 -1px light-dark(#0000000f, #0003);
+}
+
+.toolbox-open {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.25rem 0.2rem 0.25rem 0.65rem;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+/* What can be read stands on the pane, so that no rib or shine crosses it. */
+.toolbox-flap :is(b, .toolbox-name, .icon) {
+  position: relative;
+  z-index: 1;
+}
+
+.toolbox-flap b {
+  width: 0.75rem;
+  font-size: 1.15rem;
+}
+
+.toolbox-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.toolbox-name small {
+  font-weight: 400;
+}
+
+/* The two clips that hold a case shut. */
+.toolbox-clip {
+  flex: none;
+  align-self: start;
+  width: 1.45rem;
+  height: 1.3rem;
+  margin-top: 0.3rem;
+  border-radius: 0.12rem 0.12rem 0.25rem 0.25rem;
+  background: linear-gradient(#aeb9bd, #aeb9bd) center 0.24rem / 0.7rem 0.2rem no-repeat, linear-gradient(#4a5459, #262d30);
+  box-shadow: 0 1px 1px #0005;
+}
+
+.toolbox-more {
+  flex: none;
+  width: 2.75rem;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+.toolbox-hole {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  padding: 0.25rem 0.65rem;
+  background: linear-gradient(#0c1012, #283236);
+  box-shadow: inset 0 2px 4px #0009, inset 0 -1px #68757b66;
+  color: #b9c6ca;
+  font: 500 1rem/1.15 var(--condensed);
+}
+
+.toolbox-foot {
+  height: 0.6rem;
+  margin-top: 1px;
+  border-radius: 0.1rem 0.1rem 0.4rem 0.4rem;
+  background: linear-gradient(#ffffff4d, transparent 50%, #0003) var(--body);
+}
+
+/* The body can have the yellow of the mark, so that stands between two dark lines. */
+.toolbox-case.toolbox-mark,
+.toolbox-case:has(> [aria-pressed='true']),
+.toolbox-hole[aria-pressed='true'] {
+  background: var(--label);
+  box-shadow: 0 0 0 2px #14181a, 0 0 0 4px #fffc;
+  color: #14181a;
+}
+
+/* The one that is moving, next to where it can go. */
+.toolbox-case.toolbox-mark:has(> :disabled) {
+  background: #ffefa9;
+}
+
+.toolbox-mark small,
+.toolbox-case:has(> [aria-pressed='true']) small {
+  color: inherit;
+}
+
+.toolbox-open[aria-pressed='true'] {
+  background: none;
+  color: inherit;
+}
+
+.toolbox-case:has(> :disabled):not(.toolbox-mark) {
+  opacity: 0.45;
+}
+
+.toolbox-case > :disabled {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .toolbox-case:hover:not(.toolbox-mark),
+  .toolbox-hole:hover,
+  .toolbox-top:hover {
+    filter: brightness(1.06);
+  }
+}
+
+.drawer-panel > .section-head:not(:has(button)) {
+  margin-bottom: 0.55rem;
+}
+
+/* All cases of a box with four of them are in sight on a closed phone. */
+@media (max-height: 640px) {
+  .toolbox-lid {
+    height: 1.2rem;
+  }
+
+  .toolbox-latch {
+    top: 0.55rem;
+    height: 1.15rem;
+  }
+
+  .toolbox-top:not(:empty) {
+    min-height: 2.75rem;
+    padding-block: 0.4rem 0.3rem;
+    line-height: 1.1;
+  }
+
+  .toolbox-flap {
+    gap: 0.22rem;
+    padding-block: 0.3rem;
+  }
+
+  .toolbox-case,
+  .toolbox-hole {
+    min-height: 2.75rem;
+  }
+}
+
+/* The same with nothing to read, in the size of its letters. */
+.toolbox-sketch {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: 5.2em;
+  height: 4.7em;
+}
+
+.toolbox-sketch > i:nth-child(1) {
+  height: 0.55em;
+  border-radius: 0.2em 0.2em 0 0;
+  background: var(--lid);
+  clip-path: polygon(0 0, 33% 0, 36% 28%, 64% 28%, 67% 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.toolbox-sketch > i:nth-child(2) {
+  height: 0.95em;
+  background:
+    linear-gradient(#0002, #0002) center 0 / 1.1em 0.5em no-repeat,
+    var(--body);
+  clip-path: polygon(0 0, 100% 0, 97% 100%, 3% 100%);
+}
+
+.toolbox-sketch > span {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 0.12em;
+  min-height: 0;
+  margin-inline: 3%;
+  padding: 0.14em;
+  background: var(--inside);
+}
+
+.toolbox-sketch > span > i {
+  border-radius: 0.06em;
+  background:
+    linear-gradient(#262d30, #262d30) 20% 0 / 0.42em 0.32em no-repeat,
+    linear-gradient(#262d30, #262d30) 80% 0 / 0.42em 0.32em no-repeat,
+    var(--case);
+}
+
+.toolbox-sketch > span > .toolbox-hole {
+  min-height: 0;
+  padding: 0;
+  background: #14191b;
+  box-shadow: none;
+}
+
+.toolbox-sketch > span > .toolbox-mark {
+  background: var(--label);
+  box-shadow: 0 0 0 max(1px, 0.09em) #14181a;
+}
+
+.toolbox-sketch > i:last-child {
+  height: 0.28em;
+  border-radius: 0 0 0.12em 0.12em;
+  background: var(--body);
+}
+
+/* On a shelf the drawing is the whole box, and the name stands on its upper part. */
+.rack .box:has(> .toolbox-sketch) {
+  justify-content: flex-start;
+  padding: calc(0.75 * var(--unit)) calc(0.45 * var(--unit)) 0;
+  color: light-dark(#14181a, #edf1f1);
+}
+
+.rack .box[data-bin-color]:has(> .toolbox-sketch) {
+  color: var(--plastic-ink);
+}
+
+.box:has(> .toolbox-sketch) .words {
+  -webkit-line-clamp: 1;
+}
+
+.rack .box:has(> .toolbox-sketch)::before {
+  content: none;
+}
+
+.box > .toolbox-sketch {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  grid-template-rows: 14% 41% minmax(0, 1fr) 5%;
+  width: auto;
+  height: auto;
+}
+
+.box > .toolbox-sketch > i {
+  height: auto;
+}

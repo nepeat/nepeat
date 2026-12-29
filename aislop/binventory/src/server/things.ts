@@ -3,7 +3,8 @@ import type { z } from 'zod';
 import { asin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.js';
 import { SCANNED, type AttributeValue } from '../shared/attributes.js';
 import { codeOf, isNamedBy, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
-import { drawerSize, fitsDrawer, looseDrawers, type DrawerRow } from '../shared/drawers.js';
+import { compartmentAt, DEFAULT_GRID, type Grid, type Toolbox } from '../shared/cases.js';
+import { CASE_SIZE, fitsFrame, isFrame, looseIn, sizeAt, type DrawerRow } from '../shared/drawers.js';
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { lotStatus, today } from '../shared/lots.js';
 import { DEFAULT_CURRENCY } from '../shared/money.js';
@@ -93,6 +94,10 @@ interface ThingRow extends LoanColumns {
   drawer: string | null;
   drawer_owner: string | null;
   drawer_size: string | null;
+  toolbox: string | null;
+  grid: string | null;
+  compartment: string | null;
+  case_grid: string | null;
   first_inside: string | null;
   look: string | null;
   doors: string | null;
@@ -108,7 +113,8 @@ interface ThingRow extends LoanColumns {
 const SELECT_THINGS = `
   SELECT t.*, ${LOAN_COLUMNS}, p.name AS product_name, p.model AS product_model, COALESCE(v.name, '') AS product_vendor,
     CASE WHEN t.slot IS NULL THEN t.bin_color ELSE (SELECT b.bin_color FROM things b WHERE b.id = t.parent_id) END AS color,
-    CASE WHEN t.drawer_owner = t.parent_id AND t.name = 'Bin' THEN
+    CASE WHEN t.compartment_owner = t.parent_id THEN (SELECT b.grid FROM things b WHERE b.id = t.parent_id) END AS case_grid,
+    CASE WHEN t.drawer_owner = t.parent_id AND t.name IN ('Bin', 'Case') THEN
       (SELECT c.name FROM things c WHERE c.parent_id = t.id AND c.removed_at IS NULL AND ${hasSome('c')} ORDER BY c.created_at, c.id LIMIT 1)
     END AS first_inside,
     ${PART_NUMBERS} AS part_numbers,
@@ -128,7 +134,11 @@ const SELECT_THINGS = `
   LEFT JOIN vendors v ON v.id = p.vendor
   WHERE t.removed_at IS NULL`;
 
-const toThing = (row: ThingRow): Thing => ({
+/** A thing keeps the cell that it was put into, and lies in the compartment that this one is a part of now. */
+const compartmentOf = ({ compartment, case_grid }: ThingRow) =>
+  compartment && case_grid ? compartmentAt(JSON.parse(case_grid) as Grid, compartment) : undefined;
+
+const toThing = (row: ThingRow, compartment = compartmentOf(row)): Thing => ({
   id: row.id,
   ...(row.loan_event !== null && { loan: readLoan(row) }),
   code: codeOf(row),
@@ -147,6 +157,9 @@ const toThing = (row: ThingRow): Thing => ({
   ...(row.organizer && { organizer: JSON.parse(row.organizer) as DrawerRow[] }),
   ...(row.drawer_size && { drawerSize: row.drawer_size }),
   ...(row.drawer && row.drawer_owner === row.parent_id && { drawer: row.drawer }),
+  ...(row.toolbox && { toolbox: JSON.parse(row.toolbox) as Toolbox }),
+  ...(row.grid && { grid: JSON.parse(row.grid) as Grid }),
+  ...(compartment && { compartment }),
   ...(row.first_inside && { firstInside: row.first_inside }),
   // A look that this version does not know can come from a later one.
   look: row.tier === 0 ? (LOOKS.find((look) => look === row.look) ?? LOOKS[0]) : null,
@@ -207,7 +220,7 @@ export async function findThings(
 ): Promise<Thing[]> {
   const rows = await db.all<ThingRow>(`${SELECT_THINGS} AND ${where} ORDER BY ${order}`, ...values);
   const parents = [...new Set(rows.map(({ parent_id }) => parent_id).filter((id) => id !== null))];
-  const things = rows.map(toThing);
+  const things = rows.map((row) => toThing(row));
   await markPlaces(db, things);
   if (!parents.length) return things;
   const ancestors = await db.all<ThingRow>(
@@ -402,8 +415,8 @@ async function saveIdentifiers(db: Queries, id: string, serialNumber: string, va
   }
 }
 
-const nameFor = async (db: Queries, type: ThingType, product: number | null, tier: number | null = null) =>
-  defaultName({ type, product: product === null ? null : await getProduct(db, product), tier });
+const nameFor = async (db: Queries, type: ThingType, product: number | null, tier: number | null = null, { toolbox, grid }: { toolbox?: object | undefined; grid?: object | undefined } = {}) =>
+  defaultName({ type, product: product === null ? null : await getProduct(db, product), tier, toolbox, grid });
 
 export const createThing = (actor: Actor, input: z.output<typeof thingInput>): Promise<string> =>
   changeOnce(actor, ['add', input], (actor) => addThing(actor, input));
@@ -412,9 +425,10 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   const { db, now } = actor;
   checkNumbers(input);
   const type = input.type ?? 'asset';
-  if (input.split && type !== 'bin') throw fail(409, 'Only a bin can be split.');
-  if (input.organizer && (type !== 'bin' || input.split)) throw fail(409, 'Only an unsplit bin can be an organizer.');
+  const kinds = [input.split, input.organizer, input.toolbox, input.grid].filter(Boolean).length;
+  if (kinds > 1 || (kinds > 0 && type !== 'bin')) throw fail(409, 'A bin is split, an organizer, a toolbox or a case, and nothing else is.');
   if (input.drawer && (type !== 'bin' || !input.parent)) throw fail(409, 'A drawer must be a bin in an organizer.');
+  if (input.compartment && !input.parent) throw fail(409, 'Choose the case with this compartment.');
   if (input.binColor && type !== 'bin') throw fail(409, 'Only a bin can have a color.');
   if (input.parent !== null) {
     const problem = placementProblem({ type, name: input.name || 'This' }, await getThing(db, input.parent));
@@ -434,7 +448,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)`,
     id,
     type,
-    input.name || (await nameFor(db, type, product)),
+    input.name || (await nameFor(db, type, product, null, input)),
     input.description ?? '',
     input.parent,
     Number(portable),
@@ -458,15 +472,25 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   );
   await saveIdentifiers(db, id, serialNumber, input.identifiers ?? []);
   if (input.organizer) await db.run('UPDATE things SET organizer = ? WHERE id = ?', JSON.stringify(input.organizer), id);
+  if (input.toolbox) await db.run('UPDATE things SET toolbox = ? WHERE id = ?', JSON.stringify({ slots: input.toolbox.slots }), id);
+  if (input.grid) await db.run('UPDATE things SET grid = ? WHERE id = ?', JSON.stringify(input.grid), id);
   if (input.drawer) await placeDrawer(db, await getThing(db, id), input.parent!, input.drawer);
+  const compartment = input.compartment && await placeInCase(db, id, input.parent!, input.compartment);
   if (input.factoryLogin) await saveFactoryLogin(db, id, type, input.factoryLogin);
   await recordEvent(actor, {
     type: 'added', thing: id, to: input.parent,
-    detail: { ...(input.binColor && { binColor: input.binColor }), ...(tracked.lots && { lots: tracked.lots }), ...(input.drawer && { toDrawer: input.drawer }) },
+    detail: { ...(input.binColor && { binColor: input.binColor }), ...(tracked.lots && { lots: tracked.lots }), ...(input.drawer && { toDrawer: input.drawer }), ...(compartment && { toCompartment: compartment }) },
   });
+  if (input.toolbox) await addCases(actor, id, input.toolbox);
   if (input.attributes) await saveAttributes(actor, { id, type }, input.attributes);
   if (input.split) await applySplit(actor, { id }, [], [], input.split);
   return id;
+}
+
+async function addCases(actor: Actor<Queries>, parent: string, { slots, grid = DEFAULT_GRID, cases }: NonNullable<z.output<typeof thingInput>['toolbox']>) {
+  for (const [index, each] of (cases ?? Array.from({ length: slots }, () => ({ name: '', grid }))).entries()) {
+    if (each) await addThing(actor, { type: 'bin', name: each.name, parent, grid: each.grid ?? grid, drawer: String(index + 1) });
+  }
 }
 
 function doorLayout(doors: Door[] = [], look: Thing['look'], levels: number) {
@@ -537,18 +561,20 @@ export async function listShelves(db: Queries, ids: string[], tiers: number): Pr
   });
 }
 
-const standing = ({ id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split, binColor, firstDate, directDates, organizer, drawer }: Thing): Standing => ({
+const standing = ({
+  id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split, binColor, firstDate, directDates, organizer, drawer, toolbox, grid,
+}: Thing): Standing => ({
   id, code, type, name, elevation, portable, sighting, tier, state, contentCount,
   ...(split && { split }), ...(binColor && { binColor }), ...(firstDate && { firstDate }),
   ...(directDates && { directDates }),
-  ...(organizer && { organizer }), ...(drawer && { drawer }),
+  ...(organizer && { organizer }), ...(drawer && { drawer }), ...(toolbox && { toolbox }), ...(grid && { grid }),
 });
 
 export async function nearbyDrawers(db: Queries, thing: Thing) {
   if (isUsedUp(thing)) return {};
   const index = [...thing.path, thing].findLastIndex((node) => node.drawer);
   const owner = thing.path[index - 1];
-  if (!owner?.organizer) return {};
+  if (!owner || !isFrame(owner)) return {};
   const drawers = await findThings(db, 't.parent_id = ? AND t.drawer_owner = t.parent_id AND t.drawer IS NOT NULL', [owner.id]);
   return { nearbyDrawers: drawers.map(standing) };
 }
@@ -650,39 +676,67 @@ export async function splitDetails(db: Queries, bin: Thing, contents: Thing[]) {
   const slotContents = bin.split
     ? await findThings(db, `t.parent_id IN (SELECT id FROM things WHERE parent_id = ? AND slot IS NOT NULL) AND ${hasSome('t')}`, [bin.id])
     : [];
-  const places = [...contents, ...slotContents].map(({ id, parent, name, slot, drawer }) => [id, parent, name, slot, drawer]);
-  return { slotContents, splitVersion: fingerprint([bin.id, bin.split, bin.organizer, places]) };
+  const places = [...contents, ...slotContents].map(({ id, parent, name, slot, drawer, compartment }) => [id, parent, name, slot, drawer, compartment]);
+  return { slotContents, splitVersion: fingerprint([bin.id, bin.split, bin.organizer, bin.toolbox, bin.grid, places]) };
 }
 
 export async function placeDrawer(db: Queries, bin: Thing, parent: string, drawer: string) {
   const owner = await getThing(db, parent);
   requireAvailable(owner);
-  const size = drawerSize(owner.organizer, drawer);
-  if (!isBin(bin) || !size) throw fail(409, `Choose a bin and a drawer position in ${tagged(owner)}.`);
-  if (!fitsDrawer(bin, owner.organizer, drawer)) throw fail(409, `${tagged(bin)} does not fit at ${drawer}.`);
+  const size = sizeAt(owner, drawer);
+  if (!isBin(bin) || !size) throw fail(409, owner.toolbox ? `Choose a case and a slot in ${tagged(owner)}.` : `Choose a bin and a drawer position in ${tagged(owner)}.`);
+  if (!fitsFrame(bin, owner, drawer)) throw fail(409, owner.toolbox ? `${tagged(bin)} is not a case.` : `${tagged(bin)} does not fit at ${drawer}.`);
   if (await db.first('SELECT id FROM things WHERE parent_id = ? AND drawer_owner = parent_id AND drawer = ? AND id <> ?', parent, drawer, bin.id)) {
-    throw fail(409, `There is already a drawer at ${drawer}.`);
+    throw fail(409, owner.toolbox ? `There is already a case in slot ${drawer}.` : `There is already a drawer at ${drawer}.`);
   }
   await db.run('UPDATE things SET drawer = ?, drawer_owner = ?, drawer_size = ? WHERE id = ?', drawer, parent, size, bin.id);
 }
 
-export function arrangeDrawers(actor: Actor, id: string, input: z.output<typeof organizerInput>) {
+/** The compartment that the cell is a part of, where the thing lies from now on. */
+async function placeInCase(db: Queries, id: string, parent: string, cell: string): Promise<string> {
+  const owner = await getThing(db, parent);
+  requireAvailable(owner);
+  const compartment = compartmentAt(owner.grid, cell);
+  if (!compartment) throw fail(409, owner.grid ? `${tagged(owner)} has no compartment ${cell}.` : `${tagged(owner)} is not a case.`);
+  await db.run('UPDATE things SET compartment = ?, compartment_owner = ? WHERE id = ?', compartment, parent, id);
+  return compartment;
+}
+
+/** For something that is back in its case. If the compartment is gone by now, it is loose in there. */
+export async function putBackInCase(db: Queries, id: string, parent: string | null, cell: string | undefined): Promise<void> {
+  if (parent && cell && compartmentAt((await getThing(db, parent)).grid, cell)) await placeInCase(db, id, parent, cell);
+}
+
+type Arrangement = Pick<z.output<typeof organizerInput>, 'organizer' | 'toolbox' | 'grid'>;
+
+/** Makes a bin an organizer, a toolbox or a case, changes the places in it, or makes it an ordinary bin again. */
+export function arrangeBin(actor: Actor, id: string, input: Arrangement & { version: string }) {
   return changeOnce(actor, ['organizer', id, input], async (actor) => {
     const { db } = actor;
     const bin = await getThing(db, id);
     requireAvailable(bin);
-    if (!isBin(bin) || bin.split) throw fail(409, 'Only an unsplit bin can be an organizer.');
+    const { organizer, toolbox, grid } = input;
+    const next = organizer !== undefined ? { organizer } : toolbox !== undefined ? { toolbox } : { grid };
+    const [[kind, layout]] = Object.entries(next) as [[keyof Arrangement, object | null]];
+    const others = (['organizer', 'toolbox', 'grid'] as const).filter((each) => each !== kind);
+    if (!isBin(bin) || bin.split || others.some((each) => bin[each])) throw fail(409, 'Only an ordinary bin can become an organizer, a toolbox or a case.');
     const contents = await listContents(db, id);
     if (input.version !== (await splitDetails(db, bin, contents)).splitVersion) {
-      throw fail(409, 'This bin changed. Open it again before changing the rows.');
+      throw fail(409, `This bin changed. Open it again before changing the ${toolbox !== undefined ? 'slots' : grid !== undefined ? 'compartments' : 'rows'}.`);
     }
-    for (const child of looseDrawers(contents, input.organizer)) {
+    if (kind === 'grid' && !layout) {
+      if (bin.drawer && bin.drawerSize === CASE_SIZE) throw fail(409, 'Take this case out of its toolbox first.');
+      await db.run('UPDATE things SET compartment = NULL, compartment_owner = NULL WHERE compartment_owner = ?', id);
+    }
+    for (const child of kind === 'grid' ? [] : looseIn(contents, { [kind]: layout ?? undefined })) {
       requireAvailable(child);
       await db.run('UPDATE things SET drawer = NULL, drawer_owner = NULL, drawer_size = NULL WHERE id = ?', child.id);
       await recordEvent(actor, { type: 'moved', thing: child.id, from: id, to: id, detail: { fromDrawer: child.drawer! } });
     }
-    await db.run('UPDATE things SET organizer = ? WHERE id = ?', input.organizer && JSON.stringify(input.organizer), id);
-    await recordEvent(actor, { type: 'edited', thing: id, detail: { organizer: input.organizer } });
+    const plain = { type: bin.type, product: null };
+    const renamed = bin.name === defaultName({ ...plain, [kind]: bin[kind] }) ? defaultName({ ...plain, [kind]: layout }) : bin.name;
+    await db.run(`UPDATE things SET ${kind} = ?, name = ? WHERE id = ?`, layout && JSON.stringify(layout), renamed, id);
+    await recordEvent(actor, { type: 'edited', thing: id, detail: next });
   });
 }
 
@@ -730,6 +784,7 @@ export async function splitBin(actor: Actor, id: string, input: z.output<typeof 
     requireAvailable(bin);
     if (!isBin(bin)) throw fail(409, 'Only a bin can be split.');
     if (bin.organizer) throw fail(409, 'Remove the organizer rows before splitting this bin.');
+    if (bin.toolbox || bin.grid) throw fail(409, 'A toolbox or a case cannot be split.');
     const contents = await listContents(actor.db, id);
     const { slotContents, splitVersion } = await splitDetails(actor.db, bin, contents);
     if (input.version !== splitVersion) throw fail(409, 'This bin changed. Close the split and open it again to see what is inside.');
@@ -833,7 +888,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       throw fail(409, 'A shelf and its levels cannot become anything else');
     }
     if (next.type !== current.type && (current.slot || current.split)) throw fail(409, 'A split bin and its slots cannot become anything else.');
-    if (next.type !== current.type && (current.organizer || current.drawerSize)) throw fail(409, 'An organizer or drawer must stay a bin.');
+    if (next.type !== current.type && (isFrame(current) || current.grid || current.drawerSize)) throw fail(409, 'An organizer, toolbox, drawer or case must stay a bin.');
     if (binColor !== undefined && !isBin(next)) throw fail(409, 'Only a bin can have its own color.');
     const previousBinColor = isBin(current) ? current.binColor : undefined;
     const color = isBin(next) && binColor === undefined ? previousBinColor ?? null : binColor ?? null;
@@ -886,7 +941,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
        WHERE id = ?`,
       product,
       next.type,
-      isUnnamed ? current.slot ?? await nameFor(db, next.type, product, next.tier) : next.name,
+      isUnnamed ? current.slot ?? await nameFor(db, next.type, product, next.tier, current) : next.name,
       next.description,
       Number(portable),
       next.elevation,
@@ -926,39 +981,51 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
   return removed;
 }
 
+/** Something that goes back to where it was stays in its compartment. */
 export async function relocate(db: Queries, id: string, to: string | null, now: number): Promise<void> {
   await db.run(
-    `UPDATE things SET parent_id = ?, drawer = NULL, drawer_owner = NULL, misses = 0, last_seen_at = ?, sold_price_cents = NULL, disposed_on = NULL,
+    `UPDATE things SET parent_id = ?1, drawer = NULL, drawer_owner = NULL, misses = 0, last_seen_at = ?2, sold_price_cents = NULL, disposed_on = NULL,
+                       compartment = CASE WHEN parent_id = ?1 THEN compartment END,
+                       compartment_owner = CASE WHEN parent_id = ?1 THEN compartment_owner END,
                        state = CASE state WHEN 'for_sale' THEN 'for_sale' ELSE 'stored' END
-     WHERE id = ?`,
+     WHERE id = ?3`,
     to,
     now,
     id,
   );
 }
 
-export async function moveTo(actor: Actor<Queries>, source: Thing, to: string | null, drawer?: string | null, traded?: Thing) {
+export interface Spot {
+  drawer?: string | null | undefined;
+  compartment?: string | null | undefined;
+}
+
+export async function moveTo(actor: Actor<Queries>, source: Thing, to: string | null, { drawer, compartment }: Spot = {}, traded?: Thing) {
   const now = Math.max(actor.now, source.lastSeenAt + 1, (traded?.lastSeenAt ?? 0) + 1);
   if (drawer === undefined && source.parent === to) drawer = source.drawer;
   await relocate(actor.db, source.id, to, now);
   if (drawer && to) await placeDrawer(actor.db, source, to, drawer);
   else if (drawer === null && source.parent === to) await actor.db.run('UPDATE things SET drawer_size = NULL WHERE id = ?', source.id);
+  if (compartment && to) compartment = await placeInCase(actor.db, source.id, to, compartment);
+  else if (compartment === null) await actor.db.run('UPDATE things SET compartment = NULL, compartment_owner = NULL WHERE id = ?', source.id);
+  else if (source.parent === to) compartment = source.compartment;
   const wasAway = source.parent === null || source.state === 'in_use' || source.sighting !== 'seen';
   await recordEvent({ ...actor, now }, {
     type: !isPlaceType(source.type) && wasAway ? 'stowed' : 'moved',
     thing: source.id,
     from: source.parent,
     to,
-    detail: isPlaceType(source.type) ? {
-      before: { sighting: source.sighting, lastSeenAt: source.lastSeenAt, ...(source.drawerSize && { drawerSize: source.drawerSize }) },
+    detail: {
+      ...(source.compartment && { fromCompartment: source.compartment }), ...(compartment && { toCompartment: compartment }),
+      ...(isPlaceType(source.type) && { before: { sighting: source.sighting, lastSeenAt: source.lastSeenAt, ...(source.drawerSize && { drawerSize: source.drawerSize }) } }),
       ...(source.drawer && { fromDrawer: source.drawer }), ...(drawer && { toDrawer: drawer }), ...(traded && { traded: traded.id }),
-    } : {},
+    },
   });
 }
 
 export function moveItems(actor: Actor, input: MoveItemsInput) {
   return changeOnce(actor, ['move-items', input], async (current) => {
-    const { items, to } = input;
+    const { items, to, compartment } = input;
     const ids = [to.id, ...items.map(({ id }) => id)];
     const found = await findThings(current.db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids);
     const byId = new Map(found.map((thing) => [thing.id, thing]));
@@ -976,12 +1043,12 @@ export function moveItems(actor: Actor, input: MoveItemsInput) {
         throw fail(409, `${tagged(item)} has changed. Check the list and try again.`);
       }
       const problem = destinationProblem(item, destination);
-      if (problem) throw fail(409, problem.text);
+      if (problem && !(problem.alreadyThere && compartment !== undefined)) throw fail(409, problem.text);
       return item;
     });
     const nested = nestedSelection(sources);
     if (nested) throw fail(409, nested);
-    for (const source of sources) await moveTo(current, source, to.id);
+    for (const source of sources) await moveTo(current, source, to.id, { compartment });
   });
 }
 
@@ -991,7 +1058,8 @@ export function moveThing(actor: Actor, id: string, input: z.output<typeof moveI
     const source = await getThing(db, id);
     requireAvailable(source);
     if ((input.from !== undefined && input.from !== source.parent) ||
-        (input.fromDrawer !== undefined && input.fromDrawer !== (source.drawer ?? null))) {
+        (input.fromDrawer !== undefined && input.fromDrawer !== (source.drawer ?? null)) ||
+        (input.fromCompartment !== undefined && input.fromCompartment !== (source.compartment ?? null))) {
       throw fail(409, movedSince(source));
     }
     if (input.fromState !== undefined && input.fromState !== source.state) {
@@ -999,19 +1067,21 @@ export function moveThing(actor: Actor, id: string, input: z.output<typeof moveI
     }
     const destination = input.to === null ? null : await getThing(db, input.to);
     const problem = (input.moveStationary ? null : sourceProblem(source)) ?? destinationProblem(source, destination);
-    const reposition = input.drawer !== undefined && input.drawer !== (source.drawer ?? null) && destination?.organizer;
+    const reposition = (input.drawer !== undefined && input.drawer !== (source.drawer ?? null) && destination && isFrame(destination)) ||
+      (input.compartment !== undefined && input.compartment !== (source.compartment ?? null) && destination?.grid);
     if (problem && !(problem.alreadyThere && reposition)) throw fail(409, problem.text);
     if (input.drawer && !destination) throw fail(409, 'Choose an organizer.');
+    if (input.compartment && !destination) throw fail(409, 'Choose a case.');
     if (input.swap) {
       const other = await getThing(db, input.swap);
       requireAvailable(other);
       if (!source.drawer || !input.drawer || !other.drawer || other.id === id || other.drawer !== input.drawer ||
           source.parent !== input.to || other.parent !== input.to) throw fail(409, 'Check both drawers before trading places.');
       await db.run('UPDATE things SET drawer = NULL WHERE id = ?', id);
-      await moveTo(actor, other, input.to, source.drawer, source);
-      await moveTo(actor, source, input.to, input.drawer, other);
+      await moveTo(actor, other, input.to, { drawer: source.drawer }, source);
+      await moveTo(actor, source, input.to, { drawer: input.drawer }, other);
     } else {
-      await moveTo(actor, source, input.to, input.drawer);
+      await moveTo(actor, source, input.to, input);
     }
     return { ...await getThing(db, id) };
   });
@@ -1028,8 +1098,8 @@ export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMo
       requireAvailable(thing);
       const last = await db.first<{ at: number; type: EventType; from_id: string | null; detail: string }>(
         'SELECT at, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
-      const { before, fromDrawer, toDrawer, traded } = JSON.parse(last?.detail ?? '{}') as EventDetail;
-      if (!before || last?.type !== 'moved' || last.at !== input.movedAt || thing.lastSeenAt !== last.at || thing.drawer !== toDrawer) {
+      const { before, fromDrawer, toDrawer, fromCompartment, toCompartment, traded } = JSON.parse(last?.detail ?? '{}') as EventDetail;
+      if (!before || last?.type !== 'moved' || last.at !== input.movedAt || thing.lastSeenAt !== last.at || thing.drawer !== toDrawer || thing.compartment !== toCompartment) {
         throw fail(409, `${tagged(thing)} was moved or counted again since then.`);
       }
       if (last.from_id !== thing.parent) {
@@ -1037,7 +1107,7 @@ export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMo
         const problem = destinationProblem(thing, destination);
         if (problem && !problem.allow) throw fail(409, problem.text);
       }
-      return { thing, before, to: last.from_id, fromDrawer, traded };
+      return { thing, before, to: last.from_id, fromDrawer, fromCompartment, traded };
     };
     const first = await check(id);
     const moves = [first];
@@ -1046,15 +1116,21 @@ export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMo
       if (other.traded !== id) throw fail(409, 'The other drawer has moved.');
       moves.push(other);
     }
-    for (const { thing } of moves) await db.run('UPDATE things SET drawer = NULL, drawer_owner = NULL WHERE id = ?', thing.id);
-    for (const { thing, before, to, fromDrawer } of moves) {
+    for (const { thing } of moves) {
+      await db.run('UPDATE things SET drawer = NULL, drawer_owner = NULL, compartment = NULL, compartment_owner = NULL WHERE id = ?', thing.id);
+    }
+    for (const { thing, before, to, fromDrawer, fromCompartment } of moves) {
       await db.run(
         'UPDATE things SET parent_id = ?, misses = ?, last_seen_at = ?, drawer_size = ? WHERE id = ?',
         to, MISSES[before.sighting], before.lastSeenAt, before.drawerSize ?? null, thing.id,
       );
       if (fromDrawer && to) await placeDrawer(db, await getThing(db, thing.id), to, fromDrawer);
+      await putBackInCase(db, thing.id, to, fromCompartment);
       await recordEvent(actor, { type: 'moved', thing: thing.id, from: thing.parent, to,
-        detail: { ...(thing.drawer && { fromDrawer: thing.drawer }), ...(fromDrawer && { toDrawer: fromDrawer }) } });
+        detail: {
+          ...(thing.drawer && { fromDrawer: thing.drawer }), ...(fromDrawer && { toDrawer: fromDrawer }),
+          ...(thing.compartment && { fromCompartment: thing.compartment }), ...(fromCompartment && { toCompartment: fromCompartment }),
+        } });
     }
   });
 }
