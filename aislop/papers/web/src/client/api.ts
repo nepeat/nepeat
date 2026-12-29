@@ -3,8 +3,8 @@ import type { Arrange, Arranged, Catalog, Change, Changed, Deleted, Failure, Pap
 const base = '/api/v1';
 const paper = (id: string) => `/papers/${encodeURIComponent(id)}`;
 const MAX_UPLOAD_BYTES = 95_000_000;
-export const uploadIsTooLarge = (files: File[]) =>
-  files.reduce((total, file) => total + file.size + 1024, 1024) > MAX_UPLOAD_BYTES;
+export const uploadBytes = (files: File[]) => files.reduce((total, file) => total + file.size + 1024, 1024);
+export const uploadIsTooLarge = (files: File[]) => uploadBytes(files) > MAX_UPLOAD_BYTES;
 
 export const transport = {
   request: (path: string, init?: RequestInit) => fetch(path, { ...init, credentials: 'same-origin' }),

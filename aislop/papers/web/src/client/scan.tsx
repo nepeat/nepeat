@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Dialog } from './ui.js';
 import { Icon } from './icons.js';
 import { uploadIsTooLarge } from './api.js';
+import { pdf } from './uploads.js';
 
 function Preview({ file }: { file: File }) {
   const [src, set] = useState<string>();
   useEffect(() => {
-    if (!file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = () => set(String(reader.result));
-    reader.readAsDataURL(file);
-    return () => reader.abort();
+    if (!file.type.startsWith('image/')) return set(undefined);
+    const url = URL.createObjectURL(file);
+    set(url);
+    return () => URL.revokeObjectURL(url);
   }, [file]);
   return src ? <img src={src} alt="" /> : <Icon name="paper" />;
 }
@@ -24,7 +24,7 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
   const [marks, mark] = useState(initialStarts);
   const starts = marks.filter(n => n <= files.length);
   const pending = marks.includes(files.length + 1);
-  const tooLarge = uploadIsTooLarge(files);
+  const tooLarge = files.some(file => pdf(file) && uploadIsTooLarge([file]));
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
@@ -43,7 +43,7 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
     <input hidden type="file" accept="image/jpeg,image/png" capture="environment" ref={camera} onChange={e => add(e.currentTarget)} />
     <input hidden type="file" accept="image/jpeg,image/png,application/pdf" multiple ref={picker} onChange={e => add(e.currentTarget)} />
     <ul class="rows" ref={list}>{files.map((file, i) => <li key={i}>
-      {i > 0 && files[i - 1]!.type !== 'application/pdf' && file.type !== 'application/pdf' &&
+      {i > 0 && !pdf(files[i - 1]!) && !pdf(file) &&
         <button class="letter-break" aria-pressed={starts.includes(i + 1)}
           onClick={() => mark(starts.includes(i + 1) ? marks.filter(n => n !== i + 1) : [...marks, i + 1].sort((a, b) => a - b))}>
           {starts.includes(i + 1) ? 'New letter' : 'Start a letter here'}
@@ -53,8 +53,8 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
       </div>
     </li>)}</ul>
     {error && <p role="alert">{error}</p>}
-    {tooLarge && <p role="alert">This upload exceeds 95 MB. Remove a file to continue.</p>}
-    {!leaving && !!files.length && files.at(-1)?.type !== 'application/pdf' && <button class="letter-break" aria-pressed={pending}
+    {tooLarge && <p role="alert">Remove the PDF over 95 MB to continue.</p>}
+    {!leaving && !!files.length && !pdf(files.at(-1)!) && <button class="letter-break" aria-pressed={pending}
       onClick={() => mark(pending ? starts : [...starts, files.length + 1])}>{pending ? 'New letter · Cancel' : 'Next letter'}</button>}
     {leaving ? <div class="answers" role="group" aria-label="Discard">
       <button onClick={() => setLeaving(false)}>Keep</button>
