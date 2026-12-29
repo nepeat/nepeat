@@ -9,13 +9,13 @@
     "lint": "pnpm run typecheck && eslint . --max-warnings 0",
     "test": "vitest run",
     "test:watch": "vitest",
+    "shots": "tsx dev/shots.ts",
     "build": "vite build && vite build --config vite.splash.config.ts && vite build --config vite.server.config.ts",
     "dev": "vite build && vite build --config vite.splash.config.ts && tsx dev/start.ts"
   },
   "dependencies": {
     "@aislop/frontend": "workspace:*",
     "@anthropic-ai/sdk": "^1.24.0",
-    "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-javascript": "^6.2.5",
     "@codemirror/language": "^6.13.1",
     "@codemirror/lint": "^6.9.8",

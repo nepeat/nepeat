@@ -853,7 +853,9 @@ such as `/places`. With no arguments it picks areas from the diff. `dist/shots/s
 the overview and one WebP sheet per changed step. Open a sheet at full size for the original
 pixels. `unchanged.txt` names omitted devices and themes. Use `--demo` for current pages only.
 
-Same-repository pull requests get one updated comment. Override the automatic selection on
+The runner, devices and sheets live in `../frontend/shots/`. `pnpm run shots` works in
+both apps. Changing the shared package selects all tours in both. Same-repository pull
+requests get one updated comment per app. Override the automatic selection on
 one line, for example `Tours: bins, orders.receipt; devices: closed,wide` or
 `Tours: stow.dates; crop: dialog[open]`. The part after each semicolon is optional. Use `; demo`
 for a gallery without a comparison. The workflow checks all tours separately; a broken tour

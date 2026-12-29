@@ -4,7 +4,7 @@ import { startHousehold } from '../src/server/households.js';
 import { pointsAt } from '../src/shared/cat.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 import { SERVER, SETTINGS } from './helpers.js';
-import { setInsets } from '../dev/contact.js';
+import { setInsets } from '@aislop/frontend/shots/contact';
 
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let page: Page;

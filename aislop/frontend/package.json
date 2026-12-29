@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./editor": "./src/editor.tsx",
+    "./shots/*": "./shots/*.ts",
     "./tsconfig.json": "./tsconfig.json"
   },
   "dependencies": {
@@ -11,5 +12,10 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.4",
     "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@types/node": "^24.19.5",
+    "playwright-core": "1.66.1"
   }
 }

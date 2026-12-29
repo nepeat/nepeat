@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as playwright from 'playwright-core';
+import { openBrowser } from '@aislop/frontend/shots/browser';
 import type { Browser, Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, onTestFinished } from 'vitest';
 import { build, preview, type PreviewServer } from 'vite';
@@ -20,8 +20,7 @@ export function browserTests() {
   let server: PreviewServer;
   let outDir: string;
   beforeAll(async () => {
-    const kind = process.env['BROWSER'] === 'webkit' ? playwright.webkit : playwright.chromium;
-    browser = await kind.launch().catch(() => playwright.chromium.launch({ channel: 'chrome' }));
+    browser = await openBrowser(process.env['BROWSER'] === 'webkit');
     outDir = await mkdtemp(join(tmpdir(), 'papers-'));
     await build({ logLevel: 'silent', build: { outDir } });
     server = await preview({ logLevel: 'silent', build: { outDir }, preview: { host: '127.0.0.1', port: 0 } });

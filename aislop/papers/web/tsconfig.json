@@ -2,10 +2,6 @@
   "extends": "@aislop/frontend/tsconfig.json",
   "compilerOptions": {
     "target": "ES2022",
-    "paths": {
-      "playwright-core": ["./node_modules/playwright-core"],
-      "@napi-rs/canvas": ["./node_modules/@napi-rs/canvas"]
-    },
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"],
     "jsx": "react-jsx",

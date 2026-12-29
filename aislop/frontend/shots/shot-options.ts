@@ -10,15 +10,16 @@ export function options(args: string[]) {
     options: {
       help: { type: 'boolean' }, webkit: { type: 'boolean' }, demo: { type: 'boolean' }, check: { type: 'boolean' },
       base: { type: 'string' }, devices: { type: 'string' }, sizes: { type: 'string' }, crop: { type: 'string' },
-      out: { type: 'string' }, pr: { type: 'boolean' },
+      out: { type: 'string' }, pr: { type: 'boolean' }, exercise: { type: 'boolean' },
     },
   });
   const pr = values.pr ? directive(process.env['PR_BODY'] ?? '') : undefined;
   return {
-    ...values, positionals, names: pr?.names ?? positionals.flatMap(split),
+    ...values, check: values.check || values.exercise, positionals,
+    names: pr?.names ?? (values.exercise && !positionals.length ? ['all'] : positionals.flatMap(split)),
     wanted: sizes(pr?.devices ?? values.devices ?? values.sizes),
     crop: pr?.crop ?? values.crop,
-    demo: values.demo || pr?.demo || values.check,
+    demo: values.demo || pr?.demo || values.check || values.exercise,
   };
 }
 
