@@ -4,6 +4,20 @@ const pageOf = () => document.querySelector('main');
 /** The desktop scrolls the page itself, the other layouts scroll the window. */
 export const scrollerOf = (page: Element) => (/auto|scroll/.test(getComputedStyle(page).overflowY) ? page : document.scrollingElement!);
 
+function keepTabsInView(viewport: VisualViewport) {
+  const root = document.documentElement;
+  const inside = root.classList.contains('inner-scroll');
+  const broken = viewport.height <= 0;
+  if (inside === broken || !root.classList.contains('standalone')) return;
+  if (inside && (viewport.height < innerHeight - 1 || viewport.scale !== 1)) return;
+  const page = pageOf();
+  if (!page) return;
+  const top = scrollerOf(page).scrollTop;
+  root.classList.toggle('inner-scroll', broken);
+  if (broken) scrollTo(0, 0);
+  scrollerOf(page).scrollTop = top;
+}
+
 /** Where the screen ends, or the tabs at the bottom of it begin. */
 export function floorOfPage(): number {
   const tabs = document.querySelector('.tabs')?.getBoundingClientRect();
@@ -129,6 +143,7 @@ export function useKeptPlace() {
     const keyboard = () => {
       const viewport = window.visualViewport;
       const root = document.documentElement;
+      if (viewport) keepTabsInView(viewport);
       const editing = document.activeElement?.matches('input, select, textarea, [contenteditable]');
       const canCover = !root.hasAttribute('data-inset-tabs') || editing;
       const hidden = canCover && viewport?.scale === 1 && viewport.height > 0 ? Math.max(0, innerHeight - viewport.height) : 0;
@@ -137,7 +152,7 @@ export function useKeptPlace() {
     };
     const turned = () => {
       if (document.documentElement.style.getPropertyValue('--cover-width')) return;
-      if (document.documentElement.hasAttribute('data-inset-tabs')) keyboard();
+      if (document.documentElement.classList.contains('standalone')) keyboard();
       resize();
     };
     document.addEventListener('scroll', note, { capture: true, passive: true });

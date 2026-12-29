@@ -15,6 +15,12 @@
 }
 
 @media screen {
+  .inner-scroll #app > div > main {
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   :root[data-inset-tabs] {
     --rail-left: 0px;
     --rail-right: var(--rail);

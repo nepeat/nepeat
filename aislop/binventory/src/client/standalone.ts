@@ -12,10 +12,9 @@ if (matchMedia('(display-mode: standalone)').matches || (navigator as Navigator 
       if (screen.orientation && screen.orientation.type.startsWith('landscape') !== (outerWidth > outerHeight)) return;
       const missing = outerHeight - innerHeight;
       const band = outerHeight < 744 && outerWidth >= 896 && outerWidth < 1104 && missing >= 80 && missing <= 84;
-      const broken = visualViewport && visualViewport.height <= 0;
       previous = pose();
-      if (outerWidth !== innerWidth || Math.abs((visualViewport?.scale ?? 1) - 1) > 0.01) return;
-      if (band || broken) resetCover(viewport);
+      if (!band || outerWidth !== innerWidth || Math.abs((visualViewport?.scale ?? 1) - 1) > 0.01) return;
+      resetCover(viewport);
     }, delay);
   };
   window.addEventListener('resize', () => turned(650));
@@ -24,7 +23,7 @@ if (matchMedia('(display-mode: standalone)').matches || (navigator as Navigator 
 
 function resetCover(viewport: HTMLMetaElement) {
   const original = viewport.content;
-  const plain = `width=${Math.min(900, innerWidth)}, initial-scale=1.01`;
+  const plain = 'width=900, initial-scale=1.01';
   if (!original.includes('viewport-fit=cover')) return;
   const top = Math.max(0, scrollY);
   const address = location.href;
