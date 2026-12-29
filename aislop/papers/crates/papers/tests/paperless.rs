@@ -126,6 +126,9 @@ impl Stack {
     }
 
     fn name(&self, list: &str, id: &Value) -> String {
+        if id.is_null() {
+            return String::new();
+        }
         self.get(format!("{}/{list}/{id}/", self.paperless))
             .map_or(String::new(), |x| x["name"].as_str().unwrap().into())
     }
@@ -224,6 +227,22 @@ fn wait<T>(what: &str, look: impl FnMut() -> Option<T>) -> T {
     found
 }
 
+/// The service looks through Paperless every minute, and must not find work that it made itself.
+fn everything_comes_to_rest(stack: &Stack) {
+    let state = || {
+        stack
+            .get(format!(
+                "{}/documents/?fields=id,modified&page_size=100",
+                stack.paperless
+            ))
+            .unwrap()
+    };
+    std::thread::sleep(Duration::from_secs(75));
+    let before = state();
+    std::thread::sleep(Duration::from_secs(75));
+    assert_eq!(before, state(), "something writes to Paperless again and again");
+}
+
 const VET: [&str; 6] = [
     "Dental cleaning, Biscuit",
     "Mossfoot Veterinary",
@@ -237,7 +256,7 @@ const POWER: [&str; 6] = [
     "あおば電力株式会社",
     "Bill",
     "2026-12-10",
-    "JPY8642",
+    "JPY8642.00",
     "2027-01-08",
 ];
 const WATER: [&str; 6] = [
@@ -268,6 +287,7 @@ fn paperless_gets_our_text_and_values_whatever_is_off() {
     the_database_or_the_broker_is_off(&stack);
     a_person_is_right_for_ever(&stack);
     a_long_file_does_not_hold_up_a_letter(&stack);
+    everything_comes_to_rest(&stack);
     let problems = stack.problems();
     for list in ["unread", "untagged", "troubles", "refused_by_paperless"] {
         assert_eq!(problems[list], json!([]), "{problems}");

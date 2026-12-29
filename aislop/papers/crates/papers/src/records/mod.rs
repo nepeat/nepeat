@@ -10,7 +10,7 @@ mod store;
 use crate::{
     paperless::{Login, Paperless, Trouble},
     serve, setting,
-    wire::{Field, KINDS, Place},
+    wire::{Field, Guess, KINDS, Place, State as Found, amount},
 };
 use anyhow::Result;
 use axum::{
@@ -296,39 +296,74 @@ fn unknown() -> Refusal {
     Refusal(StatusCode::NOT_FOUND, "there is no such paper".into())
 }
 
-async fn paper(State(records): State<Shared>, Path(id): Path<i32>) -> Result<Json<Value>, Refusal> {
+/// A value of a paper, as the app shows it.
+#[derive(Serialize)]
+struct Shown {
+    #[serde(flatten)]
+    guess: Guess,
+    unsure: bool,
+    /// Where a person said it: in the app or in Paperless.
+    corrected: Option<String>,
+    /// What stood there before the correction.
+    guessed: Option<String>,
+}
+
+async fn paper(State(records): State<Shared>, Path(id): Path<i32>) -> Result<Response, Refusal> {
+    #[derive(Serialize)]
+    struct Paper {
+        id: i32,
+        reading: Option<Value>,
+        tagger: Option<Value>,
+        values: Vec<Shown>,
+    }
     let paper = records.store.paper_of(id).await?.ok_or_else(unknown)?;
     let reading = records.store.reading(paper, false).await?;
-    let (by, guesses) = records
-        .store
-        .guesses(paper)
-        .await?
-        .map_or((None, vec![]), |(by, guesses)| (Some(by), guesses));
-    let corrections = records.store.corrections(paper).await?;
-    let mut values = BTreeMap::new();
-    for guess in guesses {
-        let unsure = guess.unsure();
-        let mut value = json!(guess);
-        value["unsure"] = unsure.into();
-        values.insert(guess.field, value);
-    }
-    for (field, correction) in corrections {
-        let guessed = values.remove(&field).map(|mut guess| guess["value"].take());
-        let state = if correction.value.is_some() { "found" } else { "none" };
+    let (by, guesses) = records.store.guesses(paper).await?.unzip();
+    let shown = |guess: Guess| {
+        (
+            guess.field,
+            Shown {
+                unsure: guess.unsure(),
+                guess,
+                corrected: None,
+                guessed: None,
+            },
+        )
+    };
+    let mut values: BTreeMap<Field, Shown> = guesses.unwrap_or_default().into_iter().map(shown).collect();
+    for (field, said) in records.store.corrections(paper).await? {
+        let guessed = values.remove(&field).and_then(|shown| shown.guess.value);
+        let state = if said.value.is_some() {
+            Found::Found
+        } else {
+            Found::None
+        };
+        let guess = Guess {
+            field,
+            state,
+            value: said.value,
+            sure: 1.0,
+            place: said.place,
+        };
         values.insert(
             field,
-            json!({
-                "field": field, "state": state, "value": correction.value, "sure": 1.0, "unsure": false,
-                "place": correction.place, "corrected": correction.source, "guessed": guessed,
-            }),
+            Shown {
+                guess,
+                unsure: false,
+                corrected: Some(said.source),
+                guessed,
+            },
         );
     }
-    Ok(Json(json!({
-        "id": id,
-        "reading": reading.map(|r| json!({ "reader": r.reader, "version": r.version, "pages": r.total, "finished": r.finished })),
-        "tagger": by,
-        "values": values.into_values().collect::<Vec<_>>(),
-    })))
+    let reading =
+        reading.map(|r| json!({ "name": r.reader, "version": r.version, "pages": r.total, "finished": r.finished }));
+    Ok(Json(Paper {
+        id,
+        reading,
+        tagger: by,
+        values: values.into_values().collect(),
+    })
+    .into_response())
 }
 
 async fn page(State(records): State<Shared>, Path((id, number)): Path<(i32, u32)>) -> Result<Json<Page>, Refusal> {
@@ -353,6 +388,10 @@ async fn correct(
     if let Some(value) = &value {
         check(field, value).map_err(|why| Refusal(StatusCode::BAD_REQUEST, why.into()))?;
     }
+    let value = value.map(|v| match v.split_at_checked(3) {
+        Some((currency, number)) if field == Field::Amount => amount(currency, number),
+        _ => v,
+    });
     let paper = records.store.paper_of(id).await?.ok_or_else(unknown)?;
     records
         .store
@@ -372,7 +411,8 @@ fn check(field: Field, value: &str) -> Result<(), &'static str> {
             let whole = number
                 .split_once('.')
                 .map_or(number, |(whole, cents)| if cents.len() == 2 { whole } else { "" });
-            currency.bytes().all(|c| c.is_ascii_uppercase())
+            currency.len() == 3
+                && currency.bytes().all(|c| c.is_ascii_uppercase())
                 && !whole.is_empty()
                 && number.bytes().all(|c| c.is_ascii_digit() || c == b'.')
         }

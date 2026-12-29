@@ -66,6 +66,8 @@ services:
       PAPERLESS_ADMIN_USER: papers
       PAPERLESS_ADMIN_PASSWORD: ${PAPERLESS_PASSWORD:?}
       PAPERLESS_URL: ${PAPERLESS_PUBLIC_URL:-http://127.0.0.1:17080}
+      # The records service calls it by its name in this network.
+      PAPERLESS_ALLOWED_HOSTS: paperless,127.0.0.1,localhost
       # The records service reads "added" as a day in this zone.
       PAPERLESS_TIME_ZONE: ${TZ:-America/Los_Angeles}
       # Uploads wait here until their task runs. In the default place they would be lost with the container.
@@ -77,6 +79,13 @@ services:
       PAPERLESS_ENABLE_UPDATE_CHECK: "false"
     ports:
       - 127.0.0.1:${PAPERLESS_PORT:-17080}:8000
+    # The first start makes the tables, which takes longer than the image's own check waits.
+    healthcheck:
+      test: curl --fail --silent --location --max-time 5 --output /dev/null http://localhost:8000
+      interval: 10s
+      timeout: 10s
+      start_period: 10m
+      start_interval: 2s
     volumes:
       - paperless-data:/usr/src/paperless/data
       - paperless-media:/usr/src/paperless/media

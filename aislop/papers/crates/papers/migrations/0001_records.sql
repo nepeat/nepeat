@@ -68,6 +68,8 @@ CREATE TABLE documents (
     paper_id bigint REFERENCES papers,
     -- As Paperless last told it. Another value there means that a person changed something.
     modified text,
+    -- What we asked it to take, and what it then had. It may keep another form of a value, such as a cut title.
+    asked jsonb NOT NULL DEFAULT '{}',
     written jsonb NOT NULL DEFAULT '{}',
     written_text text,
     seen_at timestamptz NOT NULL DEFAULT now(),

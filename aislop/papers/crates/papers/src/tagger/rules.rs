@@ -638,6 +638,9 @@ fn heading(paper: &Paper, sender: Option<&Name>) -> Option<Heading> {
         } else {
             0.0
         };
+        // "Invoice no. 88-20417" is a number and no title.
+        let digits = line.text.chars().filter(char::is_ascii_digit).count();
+        score -= if digits * 3 > count { 1.5 } else { 0.0 };
         if best.is_none_or(|b| score > b.0) {
             best = Some((score, line));
         }
