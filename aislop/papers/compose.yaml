@@ -23,10 +23,16 @@ services:
     cpus: 3.5
     mem_limit: 4g
 
-  # Text in, guesses out. It keeps nothing.
   tagger:
     <<: *papers
     command: [tagger]
+    environment:
+      DATABASE_URL: postgresql://papers:${DATABASE_PASSWORD:?}@database/papers
+      ANTHROPIC_API_KEY: ${PAPERS_ANTHROPIC_API_KEY:-}
+      CLAUDE_MONTHLY_BUDGET_CENTS: ${CLAUDE_MONTHLY_BUDGET_CENTS:-500}
+    depends_on:
+      database:
+        condition: service_healthy
     cpus: 0.25
     mem_limit: 512m
 
