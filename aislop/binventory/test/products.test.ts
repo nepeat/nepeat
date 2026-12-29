@@ -145,6 +145,32 @@ it('does not replace part numbers added through a different form', async () => {
   expect((await app.get<CountedProduct>(path)).partNumbers).toContain('Extra');
 });
 
+it('rechecks how many items a type edit would rename', async () => {
+  const made = await app.send('POST', '/api/products', { name: 'Lamp' });
+  const { id } = await made.json() as CountedProduct;
+  const path = `/api/products/${id}`;
+  const before = await app.get<CountedProduct>(path);
+  const lamp = await app.add({ product: { id } });
+  expect((await app.send('PUT', path, { ...before, name: 'Light' })).status).toBe(409);
+  expect((await app.thing(lamp.code)).name).toBe('Lamp');
+  const current = await app.get<CountedProduct>(path);
+  expect((await app.send('PUT', path, { ...current, name: 'Light' })).status).toBe(200);
+  expect((await app.thing(lamp.code)).name).toBe('Light');
+});
+
+it('keeps a type editable after more numbers were added with another asset', async () => {
+  const partNumbers = Array.from({ length: 30 }, (_, i) => `PN-${i + 1}`);
+  const first = await app.add({ product: { name: 'Lamp', partNumbers } });
+  const id = first.product!.id;
+  const path = `/api/products/${id}`;
+  await app.add({ product: { id, partNumbers: ['PN-31'] } });
+  const before = await app.get<CountedProduct>(path);
+  expect(before.partNumbers).toHaveLength(31);
+  expect((await app.send('PUT', path, { ...before, partNumbers: [...before.partNumbers, 'PN-32'] })).status).toBe(400);
+  expect((await app.send('PUT', path, { ...before, model: 'L1' })).status).toBe(200);
+  expect(await app.get(path)).toMatchObject({ partNumbers: before.partNumbers, model: 'L1' });
+});
+
 it('lists what has a type with its places, what is gone last, and shows a photo of one', async () => {
   const shelf = await app.add({ type: 'bin', name: 'Shelf' });
   const { code, product } = await app.add({ name: 'A card', product: CARD, parent: shelf.id });

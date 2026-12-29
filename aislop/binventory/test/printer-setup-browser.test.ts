@@ -101,6 +101,23 @@ it('scans a new IP, remembers the Zebra, moves its job to tape and prints a stic
   expect(await app.db.first('SELECT count(*) AS total FROM events')).toEqual({ total: 1 });
 });
 
+it('keeps another device’s resolution when an older printer form is saved', async ({ onTestFinished }) => {
+  const { app, page, button, overview, close } = await setup();
+  onTestFinished(close);
+  const { id: daemonId } = await (await app.send('POST', '/api/print/daemons', { name: 'Station' })).json() as { id: number };
+  const target = { name: 'Desk', kind: 'zebra', connection: 'network', daemonId, address: '192.0.2.40', dpi: 203, serialNumber: null };
+  const { id } = await (await app.send('POST', '/api/print/printers', target)).json() as { id: number };
+  await page.goto('/printer');
+  await page.locator('.printer-row', { hasText: 'Desk' }).getByText('Edit', { exact: true }).click();
+  await page.getByLabel('Printer name').fill('Desk cart');
+  expect((await app.send('POST', '/api/print/printers', { ...target, id, dpi: 300 })).ok).toBe(true);
+  const saved = page.waitForResponse('**/api/print/printers');
+  await button('Save printer').click();
+  expect((await saved).status()).toBe(409);
+  expect(await page.getByLabel('Printer name').inputValue()).toBe('Desk cart');
+  expect((await overview()).printers.find((printer) => printer.id === id)?.dpi).toBe(300);
+});
+
 it('keeps the sticker on the current address while its dialog is open', async ({ onTestFinished }) => {
   const { app, page, button, close } = await setup();
   onTestFinished(close);

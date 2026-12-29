@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
-  BROWSER_PRINTER, PRINTER_PORT, printerAddress, ZEBRA_SERIAL,
+  BROWSER_PRINTER, PRINTER_PORT, printerAddress, printerVersion, ZEBRA_SERIAL,
   type PrintDaemon, type PrinterTarget,
 } from '../shared/printers.js';
 import { fail, readBody, type AppEnv } from './context.js';
@@ -14,6 +14,7 @@ const ONLINE_FOR = 60_000;
 const name = z.string().trim().min(1).max(60);
 const printerInput = z.strictObject({
   id: z.int().positive().optional(),
+  version: z.string().max(1024).optional(),
   name,
   kind: z.enum(['signmaker', 'zebra']),
   connection: z.enum(['network', 'usb']),
@@ -126,6 +127,7 @@ async function savePrinter(db: Queries, input: z.output<typeof printerInput>) {
   const port = network ? PRINTER_PORT : null;
   if (id) {
     const old = await getPrinter(db, id);
+    if (input.version !== undefined && input.version !== printerVersion(old)) throw fail(409, 'This printer changed. Open it again to check its settings.');
     if (id === BROWSER_PRINTER || old.kind !== kind || (old.serialNumber && old.serialNumber !== serialNumber)) {
       throw fail(409, 'Add a different printer instead of changing its identity.');
     }

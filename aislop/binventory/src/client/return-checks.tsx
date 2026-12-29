@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { loanLabel } from '../shared/loans.js';
 import { daysLeft } from '../shared/lots.js';
 import type { Arrival, Order } from '../shared/orders.js';
@@ -140,23 +140,34 @@ function Evidence({ order, check }: { order: Order; check: ReturnCheck }) {
   );
 }
 
+type NoteDraft = { version: string; note: string };
+
 function ResultButtons({ order, check }: { order: Order; check: ReturnCheck }) {
-  const [editing, setEditing] = useState(false);
-  const [note, setNote] = useState('');
-  useReloadLoss(editing && note !== (check.note ?? '') && 'the note about the test result');
+  const [draft, setDraft] = useState<NoteDraft>();
+  useEffect(() => {
+    if (draft && draft.version !== check.version && check.result === 'problem' && check.note === draft.note.trim()) setDraft(undefined);
+  }, [check.version]);
+  return <ResultForm key={check.version} order={order} check={check} draft={draft} setDraft={setDraft} />;
+}
+
+function ResultForm({ order, check, draft, setDraft }: {
+  order: Order; check: ReturnCheck; draft: NoteDraft | undefined; setDraft: (draft: NoteDraft | undefined) => void;
+}) {
+  const note = draft?.note ?? '';
+  useReloadLoss(!!draft && note !== (check.note ?? '') && 'the note about the test result');
   const { busy, error, run } = useAction();
   const send = useRepeatedSave(`return check ${check.arrival}`);
   const save = (result: ReturnCheckInput['result']) => run(async () => {
     try {
       await send((key) => api.setReturnCheck(order.id, {
-        arrival: check.arrival, version: check.version,
+        arrival: check.arrival, version: draft?.version ?? check.version,
         ...(result === 'problem' ? { result, note } : { result }),
       }, key));
     } catch (failure) {
       if (failure instanceof NoConnection) dispatchEvent(new Event(RETURNED));
       throw failure;
     }
-    setEditing(false);
+    setDraft(undefined);
   });
   return (
     <>
@@ -166,9 +177,8 @@ function ResultButtons({ order, check }: { order: Order; check: ReturnCheck }) {
             type="button" key={result} class={`check-${result}`} aria-pressed={check.result === result} disabled={busy}
             onClick={() => {
               if (result === 'problem') {
-                setNote(check.note ?? '');
-                setEditing(true);
-              } else if (result === check.result) setEditing(false);
+                if (!draft) setDraft({ version: check.version, note: check.note ?? '' });
+              } else if (result === check.result) setDraft(undefined);
               else void save(result);
             }}
           >
@@ -177,13 +187,13 @@ function ResultButtons({ order, check }: { order: Order; check: ReturnCheck }) {
         ))}
       </div>
       <CheckedBy check={check} />
-      {editing ? (
+      {draft ? (
         <form onSubmit={(event) => { event.preventDefault(); void save('problem'); }}>
           <Field label="What went wrong?">
-            <input autoFocus required maxLength={300} value={note} onInput={(event) => setNote(event.currentTarget.value)} />
+            <input autoFocus required maxLength={300} disabled={busy} value={note} onInput={(event) => setDraft({ ...draft, note: event.currentTarget.value })} />
           </Field>
           <div class="buttons">
-            <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="button" disabled={busy} onClick={() => setDraft(undefined)}>Cancel</button>
             <button type="submit" class="primary" disabled={busy || !note.trim()}>Save problem</button>
           </div>
         </form>
@@ -212,7 +222,7 @@ export function CheckedArrivals({ order, line, busy, unlink }: {
             </div>
           ))}
           {check.units.length > 1 && <small>One result for this line</small>}
-          <ResultButtons key={check.version} order={order} check={check} />
+          <ResultButtons order={order} check={check} />
         </li>
       ))}
     </ul>

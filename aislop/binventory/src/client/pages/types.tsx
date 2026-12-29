@@ -10,7 +10,7 @@ import { TypeManuals } from '../manuals.js';
 import { usePaged } from '../pages.js';
 import { FileList } from '../pictures.js';
 import type { NewProduct } from '../product-fields.js';
-import { navigate } from '../router.js';
+import { currentVisit, navigate } from '../router.js';
 import { ChooseScan, RemoveScan, useScanChoice } from '../scan3d/adding.js';
 import { ScanTile } from '../scan3d/viewer.js';
 import { TypeForm } from '../type-form.js';
@@ -151,8 +151,9 @@ function EditType({ product, vendor }: { product: ProductDetail | null; vendor: 
   const remove = async () => {
     if (!product || !(await ask({ question: `Delete the type ${product.name}?`, yes: 'Delete' }))) return;
     void run(async () => {
+      const visit = currentVisit();
       await api.removeProduct(product.id, version);
-      navigate('/types', { replace: true });
+      if (visit === currentVisit()) navigate('/types', { replace: true });
     });
   };
 
@@ -168,8 +169,9 @@ function EditType({ product, vendor }: { product: ProductDetail | null; vendor: 
         }}
         submit={product ? 'Save' : 'Add'}
         onSave={async (input, key) => {
+          const visit = currentVisit();
           const { id } = await (product ? api.updateProduct(product.id, { ...input, version }) : api.addProduct(input, key));
-          navigate(`/types/${id}`, { replace: true });
+          if (visit === currentVisit()) navigate(`/types/${id}`, { replace: true });
         }}
         {...(product && { note: (draft: NewProduct) => describeRenaming(product, draft, vendors) })}
         {...(!product && { onUse: ({ id }) => navigate(`/types/${id}`), action: 'Open' })}

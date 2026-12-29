@@ -86,6 +86,7 @@ function rackForLots(rack: RackView, rows: Row[]): RackView {
 
 function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; racks: RackView[]; past: boolean; scope: string | null } & Actions) {
   const groups = new Map<string | null, Row[]>();
+  const byShelf = new Map(racks.map((rack) => [rack.shelf.id, rack]));
   const scopes = new Map<string, Row[]>();
   for (const row of rows.sort(walk)) {
     const { parent, path } = row.item;
@@ -113,7 +114,8 @@ function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; ra
       {[...groups].map(([id, inside]) => {
         const first = inside[0]!;
         const { item } = first;
-        const rack = racks.find(({ shelf }) => item.path.some((node) => node.id === shelf.id));
+        const shelf = [...item.path].reverse().find(({ id }) => byShelf.has(id));
+        const rack = shelf && byShelf.get(shelf.id);
         return (
           <div key={id ?? ''} class="date-place">
             {id ? <Path path={item.path} links /> : <strong>No location recorded</strong>}

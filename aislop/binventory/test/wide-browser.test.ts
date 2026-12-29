@@ -51,6 +51,15 @@ const title = () => page.locator('main h1').innerText();
 const scan = (thing: Thing) => typeLikeScanner(page, `https://bins.example.com/${thing.code}\n`);
 
 describe('the wide layout', () => {
+  it('keeps a keyboard entry point when the selected place is folded away', async () => {
+    await open(`/${bin.code}`);
+    const tree = page.locator('.pane-tree');
+    await tree.getByRole('button', { name: 'Show what is in Shelf' }).click();
+    await tree.getByRole('link', { name: 'Add a location' }).focus();
+    await page.keyboard.press('Tab');
+    expect(await tree.locator('.branch a:focus').allInnerTexts()).toEqual([expect.stringContaining('Shelf')]);
+  });
+
   it('keeps deeply nested place names visible and clickable in the list and the side tree', async () => {
     let parent = bin;
     for (let i = 1; i <= 15; i++) {
