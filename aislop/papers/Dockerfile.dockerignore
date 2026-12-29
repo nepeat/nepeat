@@ -1,0 +1,16 @@
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!frontend/package.json
+!frontend/tsconfig.json
+!frontend/src
+!papers/Cargo.toml
+!papers/Cargo.lock
+!papers/crates
+!papers/dev/fetch.sh
+!papers/web/package.json
+!papers/web/vite.config.ts
+!papers/web/tsconfig.json
+!papers/web/src
+!papers/web/dev

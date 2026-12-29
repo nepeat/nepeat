@@ -2,21 +2,25 @@ FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a63
 RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates curl && rm -r /var/lib/apt/lists/*
 
 FROM base AS parts
-COPY dev/fetch.sh /
+COPY papers/dev/fetch.sh /
 RUN sh /fetch.sh /parts && rm /parts/*.tgz
 
 FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS screens
-WORKDIR /web
-RUN --mount=type=bind,target=/src \
-    if [ -d /src/web ]; then \
-      cp -R /src/web/. . && npm install --global "$(node -p 'require("./package.json").packageManager')" \
-      && pnpm install --frozen-lockfile && pnpm run build && test -s dist/index.html; \
-    else mkdir dist; fi
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY papers/web/package.json papers/web/
+COPY frontend/package.json frontend/
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')" \
+    && pnpm install --frozen-lockfile
+COPY frontend frontend
+COPY papers/web papers/web
+WORKDIR /app/papers/web
+RUN pnpm run build && test -s dist/index.html
 
 FROM rust:1.99-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS build
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
-COPY crates crates
+COPY papers/Cargo.toml papers/Cargo.lock ./
+COPY papers/crates crates
 # "cuda" makes a reader for an NVIDIA card. It also needs the GPU build of ONNX Runtime in place of the one above.
 ARG FEATURES=
 # How many processors the build may use.
@@ -28,7 +32,7 @@ FROM base
 # A volume for the originals takes over who owns this folder.
 RUN install --directory --owner 65534 --group 65534 /files /files/originals
 COPY --from=parts /parts /opt/papers
-COPY --from=screens /web/dist /srv/papers
+COPY --from=screens /app/papers/web/dist /srv/papers
 COPY --from=build /papers /usr/local/bin/papers
 ENV MODELS_PATH=/opt/papers PDFIUM_PATH=/opt/papers/libpdfium.so ORT_DYLIB_PATH=/opt/papers/libonnxruntime.so \
     PAPERS_LISTEN=0.0.0.0:8080 PAPERS_WEB=/srv/papers

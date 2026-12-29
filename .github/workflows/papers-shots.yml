@@ -4,6 +4,10 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, edited, closed]
     paths:
+      - "aislop/frontend/**"
+      - "aislop/package.json"
+      - "aislop/pnpm-lock.yaml"
+      - "aislop/pnpm-workspace.yaml"
       - "aislop/papers/web/src/**"
       - "aislop/papers/web/dev/**"
       - ".github/workflows/papers-shots.yml"

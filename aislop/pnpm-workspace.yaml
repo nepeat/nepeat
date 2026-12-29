@@ -1,0 +1,7 @@
+packages:
+  - binventory
+  - papers/web
+  - frontend
+
+allowBuilds:
+  esbuild: true

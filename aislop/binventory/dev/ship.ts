@@ -32,6 +32,8 @@ KUBECONFIG says how to reach sea1. Without it, bin/vkube of a megarepo checkout 
 repository makes a temporary one.`;
 
 export const APP = 'aislop/binventory';
+const INPUTS = [APP, 'aislop/frontend', 'aislop/package.json', 'aislop/pnpm-workspace.yaml', 'aislop/pnpm-lock.yaml'];
+const belongs = (name: string) => INPUTS.some((path) => name === path || name.startsWith(`${path}/`));
 export const PIN = 'argocd/sea1/binventory/kustomization.yaml';
 const REPO = 'nepeat/nepeat';
 const URL = `https://github.com/${REPO}.git`;
@@ -40,7 +42,8 @@ const WORKFLOW = '.github/workflows/binventory.yml';
 const TESTED = 'All tests passed';
 const PARSED = 'YAML and JSON parse';
 /** What the Dockerfile puts into the image. A change to anything else needs no rollout. */
-const IN_IMAGE = new RegExp(`^${APP}/(src/|migrations/|Dockerfile|package\\.json|pnpm-|tsconfig\\.json|vite\\.)`);
+const IN_IMAGE = new RegExp(`^${APP}/(src/|migrations/|Dockerfile|package\\.json|tsconfig\\.json|vite\\.)`);
+const inImage = (name: string) => IN_IMAGE.test(name) || (belongs(name) && !name.startsWith(`${APP}/`));
 const MIGRATION = new RegExp(`^${APP}/migrations/[^/]+/[^/]+`);
 
 export interface Tools {
@@ -119,11 +122,11 @@ export function objection(files: File[], body: string, noPictures = false): stri
   const migrations = files.filter(({ filename }) => MIGRATION.test(filename));
   const changed = migrations.find(({ status }) => status !== 'added');
   if (changed) return `${changed.filename} is released already. Never change a migration, add one.`;
-  if (migrations.length && names.some((name) => name.startsWith(`${APP}/src/`)))
+  if (migrations.length && names.some((name) => name.startsWith(`${APP}/src/`) || name.startsWith('aislop/frontend/src/')))
     return 'It adds a migration and changes src/. Release the migration alone first, so that there is a version to go back to.';
-  if (names.includes(PIN) && names.some((name) => name.startsWith(`${APP}/`)))
+  if (names.includes(PIN) && names.some(belongs))
     return `It changes the app and ${PIN}. Leave the pin out, ship makes it.`;
-  const looks = names.some((name) => /\/src\/(client|splash)\/.*\.(tsx|css|html)$/.test(name));
+  const looks = names.some((name) => /\/(src\/(client|splash)|frontend\/src)\/.*\.(tsx|css|html)$/.test(name));
   if (looks && !noPictures && !/!\[[^\]]*\]\(|<img /.test(body))
     return 'It changes the interface, but its description shows no picture. Add before and after, or say --no-pictures if nothing looks different.';
   return null;
@@ -207,13 +210,13 @@ export function createShip(tools: Tools, options: Options = {}) {
     const view = () => json<Pull>('gh', ['pr', 'view', String(number), '-R', REPO, '--json', 'state,isDraft,isCrossRepository,headRefOid,baseRefName,title,body,mergeCommit']);
     let pull = await view();
     const files = await json<File[]>('gh', ['api', '--paginate', `repos/${REPO}/pulls/${number}/files?per_page=100`]);
-    const built = files.some(({ filename }) => IN_IMAGE.test(filename));
+    const built = files.some(({ filename }) => inImage(filename));
     if (pull.state === 'MERGED') return built ? pull.mergeCommit!.oid : null;
     if (pull.state !== 'OPEN' || pull.isDraft || (pull.baseRefName !== 'master' && !options.dryRun)) throw new Stop(`#${number} is not an open, ready pull request for master`);
     const problem = objection(files, pull.body, options.noPictures || !pull.isCrossRepository);
     if (problem) throw new Stop(problem);
     const sha = pull.headRefOid;
-    const tests = files.some(({ filename }) => filename.startsWith(`${APP}/`) || filename === WORKFLOW);
+    const tests = files.some(({ filename }) => belongs(filename) || filename === WORKFLOW);
     say(`#${number} at ${short(sha)}, waiting for its checks`);
     await checked(sha, tests ? [TESTED, PARSED] : [PARSED]);
     if (options.dryRun) throw new Stop(`Checks passed. A dry run merges nothing.`, 0);
@@ -409,7 +412,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     const base = await master();
     const text = await pinOn(base);
     if (tagIn(text) !== `sha-${short(live)}`) throw new Stop(`Somebody pinned ${tagIn(text)} meanwhile. Run it again.`);
-    const carried = (await git('log', '--format=%s', `${live}..${target}`, '--', APP)).split('\n').filter(Boolean);
+    const carried = (await git('log', '--format=%s', `${live}..${target}`, '--', ...INPUTS)).split('\n').filter(Boolean);
     const title = back ? `binventory: go back to ${tag} on sea1` : `binventory: roll out ${tag} on sea1`;
     const body = [
       back ? `Returns to ${tag} from sha-${short(live)}.` : `Pins the tested image of ${target}. Since sha-${short(live)}:`,
@@ -517,14 +520,14 @@ export function createShip(tools: Tools, options: Options = {}) {
         await others(live);
         live = await running();
         const tip = await master();
-        const goal = wanted ?? (await git('log', '-1', '--format=%H', tip, '--', APP));
+        const goal = wanted ?? (await git('log', '-1', '--format=%H', tip, '--', ...INPUTS));
         if (await holds(live, goal)) {
           const wrong = await problems();
           if (wrong.length) throw new Stop(`sha-${short(live)} has it, but: ${wrong.join('; ')}`, 2);
           return say(`sha-${short(live)} is live and has ${short(goal)}`);
         }
-        const carried = (await git('diff', '--name-only', live, goal, '--', APP)).split('\n');
-        if (!carried.some((name) => IN_IMAGE.test(name))) return say(`nothing in ${short(goal)} reaches the image, so sha-${short(live)} stays`);
+        const carried = (await git('diff', '--name-only', live, goal, '--', ...INPUTS)).split('\n');
+        if (!carried.some(inImage)) return say(`nothing in ${short(goal)} reaches the image, so sha-${short(live)} stays`);
         const wrong = await problems();
         if (wrong.length) throw new Stop(`Not now: ${wrong.join('; ')}. Nothing changed. Run it again when that is over.`);
         // The first migration that is not live yet goes alone, so that there is a version to go back to.
@@ -541,11 +544,11 @@ export function createShip(tools: Tools, options: Options = {}) {
   async function status() {
     const [tip, wrong, all] = await Promise.all([master(), problems(), pods()]);
     const tag = tagIn(await pinOn(tip));
-    const waiting = (await git('log', '--format=%h %s', `${tag.slice(4)}..${tip}`, '--', APP)).split('\n').filter(Boolean);
+    const waiting = (await git('log', '--format=%h %s', `${tag.slice(4)}..${tip}`, '--', ...INPUTS)).split('\n').filter(Boolean);
     say(`live: ${all.map(({ image }) => image.split(':')[1]!.split('@')[0]).join(', ')}, pinned: ${tag}, ${wrong.length ? wrong.join('; ') : 'all well'}`);
     say(waiting.length ? `on master, not live:\n  ${waiting.slice(0, 12).join('\n  ')}` : 'everything on master is live');
     const open = await json<{ number: number; title: string; files: { path: string }[] }[]>('gh', ['pr', 'list', '-R', REPO, '--state', 'open', '-L', '60', '--json', 'number,title,files']);
-    const mine = open.filter(({ files }) => files.some(({ path }) => path.startsWith(APP) || path === PIN));
+    const mine = open.filter(({ files }) => files.some(({ path }) => belongs(path) || path === PIN));
     for (const { number, title, files } of mine) say(`open: #${number} ${title} (${files.slice(0, 4).map(({ path }) => path.replace(`${APP}/`, '')).join(', ')}${files.length > 4 ? ` and ${files.length - 4} more` : ''})`);
   }
 

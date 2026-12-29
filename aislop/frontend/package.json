@@ -1,0 +1,8 @@
+{
+  "name": "@aislop/frontend",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tsconfig.json": "./tsconfig.json"
+  }
+}

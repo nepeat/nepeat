@@ -6,7 +6,8 @@ name: papers
 
 x-papers: &papers
   build:
-    context: .
+    context: ..
+    dockerfile: papers/Dockerfile
     args:
       CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-default}
   image: papers

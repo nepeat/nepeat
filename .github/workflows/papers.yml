@@ -3,11 +3,19 @@ name: papers
 on:
   pull_request:
     paths:
+      - "aislop/frontend/**"
+      - "aislop/package.json"
+      - "aislop/pnpm-lock.yaml"
+      - "aislop/pnpm-workspace.yaml"
       - "aislop/papers/**"
       - ".github/workflows/papers.yml"
   push:
     branches: [master]
     paths:
+      - "aislop/frontend/**"
+      - "aislop/package.json"
+      - "aislop/pnpm-lock.yaml"
+      - "aislop/pnpm-workspace.yaml"
       - "aislop/papers/**"
       - ".github/workflows/papers.yml"
   workflow_dispatch:
@@ -49,7 +57,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: aislop/papers
+          sparse-checkout: |
+            aislop/frontend
+            aislop/papers
       - &install_rust
         run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt && rustup default "$RUST_VERSION"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

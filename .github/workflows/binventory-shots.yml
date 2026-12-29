@@ -9,6 +9,10 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, edited, closed]
     paths:
+      - "aislop/frontend/**"
+      - "aislop/package.json"
+      - "aislop/pnpm-lock.yaml"
+      - "aislop/pnpm-workspace.yaml"
       - "aislop/binventory/src/client/**"
       - "aislop/binventory/src/shared/**"
       - "aislop/binventory/src/splash/**"
@@ -38,6 +42,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            aislop/frontend
             ${{ inputs.papers && 'aislop/papers/web' || 'aislop/binventory' }}
             aislop/binventory/dev
           fetch-depth: 2
@@ -47,7 +52,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - &pnpm
-        run: npm install --global --no-audit --no-fund "$(node -p "require('./package.json').packageManager")"
+        run: npm install --global --no-audit --no-fund "$(node -p "require(process.env.GITHUB_WORKSPACE + '/aislop/package.json').packageManager")"
       - &install
         run: pnpm install --frozen-lockfile
       - name: Compare the merge with its first parent
