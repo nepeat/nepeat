@@ -6,7 +6,7 @@ import { Correction, editor, type Decisions } from './decisions.js';
 import { useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
-import { label, long, money, monthIndex, monthKey, monthName, pageCount, shelves, short, weekday, type Timeline } from './rules.js';
+import { label, long, marked, money, monthIndex, monthKey, monthName, pageCount, shelves, short, weekday, yearStep, type Timeline } from './rules.js';
 import { Amount, ErrorMessage, type Open, type ShowLink } from './ui.js';
 
 export function Strip({ time, today, upright, seen, matches, travel }: {
@@ -25,6 +25,8 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
     if (!years.has(year)) years.set(year, []);
     years.get(year)!.push(key);
   }
+  const step = yearStep(years.size, upright ? 24 : 9);
+  const named = (year: string) => Number(year) % step === 0;
   function slide(e: TargetedPointerEvent<HTMLDivElement>) {
     const node = e.currentTarget;
     if (e.type === 'pointerdown') node.setPointerCapture(e.pointerId);
@@ -57,11 +59,11 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
       const dir = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 1;
       travel(monthKey(Math.min(high, Math.max(low, monthIndex(focus) + dir))));
     }}>
-    {upright ? [...years].map(([year, entries]) => <div key={year} class="year" style={{ flex: entries.length }}>
-      <b>{year}</b><div class="bars">{entries.map(month)}</div>
+    {upright ? [...years].map(([year, entries]) => <div key={year} class={`year${named(year) ? '' : ' unnamed'}`} style={{ flex: entries.length }}>
+      <b>{named(year) && year}</b><div class="bars">{entries.map(month)}</div>
     </div>) : <>
       <div class="bars">{keys.map(month)}</div>
-      <div class="years">{[...years].map(([year, entries]) => <span key={year} style={{ flex: entries.length }}>{year}</span>)}</div>
+      <div class="years">{[...years].map(([year, entries]) => <span key={year} class={named(year) ? '' : 'unnamed'} style={{ flex: entries.length }}>{named(year) && year}</span>)}</div>
       {at !== undefined && <b class="bubble" style={{ left: `${share}%`, translate: `${-share}% 0` }}>{monthName(focus)} {focus.slice(0, 4)}</b>}
     </>}
   </div>;
@@ -69,9 +71,8 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
 
 const Day = ({ date, small }: { date: string; small: string }) => <span class="day"><b>{Number(date.slice(8))}</b><small>{small}</small></span>;
 
-function Passage({ text, words }: { text?: string; words: string[] }) {
-  const terms = words.map(w => w.toLocaleLowerCase());
-  return <>{text?.split(/([\p{L}\p{N}]+)/u).map((word, i) => terms.includes(word.toLocaleLowerCase()) ? <mark key={i}>{word}</mark> : word)}</>;
+function Passage({ text = '', words }: { text?: string; words: string[] }) {
+  return <>{marked(text, words).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part)}</>;
 }
 
 interface ListProps {
@@ -135,12 +136,12 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
 }
 
 /** Draws its papers when they come near, and keeps them from then on. Until then each has an empty place. */
-function Period({ month, papers, gap, wide, ...list }: ListProps & {
-  month: string; papers: Card[]; gap: number; wide: boolean;
+function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
+  month: string; papers: Card[]; gap: number; wide: boolean; asked: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
-  const drawn = near || papers.some(doc => doc.id === list.current);
+  const drawn = near || asked || papers.some(doc => doc.id === list.current);
   useEffect(() => {
     if (drawn) return setNear(true);
     const observer = new IntersectionObserver(entries => {
@@ -158,11 +159,19 @@ function Period({ month, papers, gap, wide, ...list }: ListProps & {
   </div>;
 }
 
-export function Dates({ time, today, wide, ...list }: ListProps & { time: Timeline; today: string; wide: boolean }) {
+/** What is around the month `at` is drawn at once, so that nothing moves after the page has gone there. */
+export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Timeline; today: string; wide: boolean; at?: string }) {
   const [all, setAll] = useState(false);
   const small = useMedia('(width < 35rem)');
   const ahead = small && !all ? time.ahead.slice(-2) : time.ahead;
   const months = [...time.months];
+  const past = months.filter(([month]) => month > today.slice(0, 7)).length;
+  const goal = at ? months.findIndex(([month]) => month <= at) : -1;
+  const periods = months.map(([month, papers], i) => {
+    const gap = i && i !== past ? monthIndex(months[i - 1]![0]) - monthIndex(month) - 1 : 0;
+    return <Period key={month} {...list} month={month} papers={papers} gap={gap} wide={wide}
+      asked={goal >= 0 && Math.abs(i - goal) <= 2} />;
+  });
   return <>
     {ahead.length > 0 && <section class="month ahead"><h2>Ahead
       {ahead.length < time.ahead.length && <button class="plain" onClick={() => setAll(true)}>{time.ahead.length - ahead.length} more</button>}
@@ -171,11 +180,9 @@ export function Dates({ time, today, wide, ...list }: ListProps & { time: Timeli
         <Day date={date} small={short(date).slice(0, 3)} /><span>{doc.title}</span>
         {kind === 'due' && doc.amount ? <Amount doc={doc} /> : <b>{label(kind)}</b>}
       </button></li>)}</ul></section>}
-    <div class="today"><i /><b>Today</b><span>{weekday(today)}, {short(today)}</span></div>
-    {months.map(([month, papers], i) => {
-      const gap = i ? monthIndex(months[i - 1]![0]) - monthIndex(month) - 1 : 0;
-      return <Period key={month} {...list} month={month} papers={papers} gap={gap} wide={wide} />;
-    })}
+    {periods.slice(0, past)}
+    <div key="today" class="today"><i /><b>Today</b><span>{weekday(today)}, {short(today)}</span></div>
+    {periods.slice(past)}
   </>;
 }
 

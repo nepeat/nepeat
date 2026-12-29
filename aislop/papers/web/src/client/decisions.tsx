@@ -32,9 +32,10 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
   useEffect(() => { if (writing) input.current?.focus(); }, [writing]);
   const save = () => {
     const node = input.current!;
-    if (!node.reportValidity()) return;
-    const raw = node.value.trim();
-    if (!raw || (currency && !/^[A-Z]{3}$/.test(code))) return;
+    const wrong = [...node.parentElement!.querySelectorAll('input')].find(field => !field.checkValidity());
+    if (wrong) return void wrong.reportValidity();
+    const raw = currency ? node.value.trim().replaceAll(',', '') : node.value.trim();
+    if (!raw) return;
     if (!code) return choose({ value: raw, place: null });
     const digits = new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2;
     const [units, fraction = ''] = raw.split('.');
@@ -46,10 +47,10 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     choose({ value: `${code}${units}${digits ? '.' + fraction.padEnd(digits, '0') : ''}`, place: null });
   };
   if (writing) return <div class="answers writing">
-    {currency && <input class="currency" aria-label="Currency" maxLength={3} value={code} disabled={field !== 'amount'}
+    {currency && <input class="currency" aria-label="Currency" required pattern="[A-Z]{3}" maxLength={3} value={code} disabled={field !== 'amount'}
       onInput={e => { input.current?.setCustomValidity(''); setCode(e.currentTarget.value.toUpperCase()); }} />}
     <input ref={input} required {...(isDate(field) ? { type: 'date' as const } : { type: 'text' as const })} inputMode={currency ? 'decimal' : undefined}
-      pattern={currency ? '-?[0-9]+([.][0-9]{1,3})?' : undefined} aria-label={label(field)}
+      pattern={currency ? '-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]{1,3})?' : undefined} aria-label={label(field)}
       defaultValue={value?.value?.slice(currency.length) ?? ''}
       onInput={e => e.currentTarget.setCustomValidity('')}
       onKeyDown={e => { if (isEnter(e)) { e.stopPropagation(); save(); } }} />
@@ -57,7 +58,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
   </div>;
   return <div class="answers" role="group" aria-label={label(field)}>
     {confirm && value?.value && <button class="main" disabled={busy} onClick={() => choose({ value: value.value!, place: value.place })}><Icon name="check" />Yes</button>}
-    {value?.choices.filter(c => c.value !== value.value).map(choice =>
+    {value?.choices.filter((c, i, all) => c.value !== value.value && all.findIndex(one => one.value === c.value) === i).map(choice =>
       <button disabled={busy} key={choice.value} class={confirm ? '' : 'on-surface'} onClick={() => choose(choice)}>{shown(field, choice.value)}</button>)}
     {isDate(field) && <button disabled={busy} class={confirm ? '' : 'on-surface'} onClick={() => choose(null)}>{shown(field, null)}</button>}
     <button class="outlined" disabled={busy} onClick={() => setWriting(true)}><Icon name="edit" />Other</button>

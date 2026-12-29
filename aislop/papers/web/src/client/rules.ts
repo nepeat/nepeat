@@ -68,6 +68,23 @@ export function money(amount: Money, symbol = true) {
   return Number(amount.slice(3)).toLocaleString('en-US', { style, currency, minimumFractionDigits: precision, maximumFractionDigits: precision });
 }
 
+export function about(usd: number) {
+  const digits = Math.abs(usd) < 1 ? 2 : 0;
+  return `about ${usd.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+/** Text with every second part being one of the words. Japanese and Chinese have no space around a word. */
+export function marked(text: string, words: string[]) {
+  const terms = words.filter(word => word.trim()).sort((a, b) => b.length - a.length)
+    .map(word => word.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'));
+  if (!terms.length) return [text];
+  const letter = '[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}\\p{N}]';
+  return text.split(new RegExp(`(?<!${letter})(${terms.join('|')})(?!${letter})`, 'giu'));
+}
+
+/** Years between two names on the strip, so that one old certificate does not push them over each other. */
+export const yearStep = (years: number, room: number) => [1, 2, 5, 10, 20].find(step => years / step <= room) ?? 50;
+
 export function difference(total: Money, lines: Line[]) {
   if (!lines.length || lines.some(line => !line.amount.value || line.amount.value.slice(0, 3) !== total.slice(0, 3))) return null;
   const precision = Math.max(...[total, ...lines.map(l => l.amount.value!)].map(m => m.split('.')[1]?.length ?? 0));

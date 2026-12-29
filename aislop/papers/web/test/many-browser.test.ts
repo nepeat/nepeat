@@ -38,6 +38,24 @@ test.each([[382, 580], [1280, 800]])('5,000 papers do not all stand in the page 
   expect(await page.locator('.entry:not(.later)').count()).toBeLessThan(600);
 });
 
+test('the strip goes to the month it names, also far down', async () => {
+  const { page } = await open({ between: ofYears(years(5000)) });
+  await page.locator('[data-id="p0"] .over').waitFor();
+  const strip = (await page.locator('.strip').boundingBox())!;
+  for (const share of [.3, .6, .15]) {
+    await page.mouse.move(strip.x + strip.width * share, strip.y + 10);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    const { named, top, head } = await page.evaluate(() => {
+      const [name, year] = document.querySelector('.strip')!.getAttribute('aria-valuetext')!.split(' ') as [string, string];
+      const month = [...document.querySelectorAll('.month')].find(node => node.querySelector('h2')!.textContent === `${name} ${year}`)!;
+      return { named: name, top: month.getBoundingClientRect().top, head: document.querySelector('.head')!.getBoundingClientRect().bottom };
+    });
+    expect(Math.abs(top - head), named).toBeLessThan(60);
+  }
+});
+
 test('typing does not draw the timeline again', async () => {
   const { page } = await open({ between: ofYears(years(5000)) });
   await page.locator('[data-id="p0"] .over').waitFor();
