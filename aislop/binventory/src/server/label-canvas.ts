@@ -3,8 +3,9 @@ import { createRequire } from 'node:module';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { prepareZXingModule } from 'zxing-wasm/writer';
 import { barsOf } from '../shared/bars.js';
-import { drawLabel, drawZebra, textOf, type LabelContent } from '../shared/picture.js';
-import type { LabelLength } from '../shared/printing.js';
+import { customCode, drawCustom, drawLabel, drawZebra, textOf, type LabelContent } from '../shared/picture.js';
+import type { CustomLabel, LabelLength } from '../shared/printing.js';
+import { fail } from './context.js';
 import { readLabelFont } from './label-font.js';
 import { lettersFor, type Letters } from './label-letters.js';
 import type { FileStore } from './storage.js';
@@ -84,3 +85,18 @@ export async function drawPicture(
 
 export const labelPicture = async (font: Buffer | null, label: LabelContent, publicUrl: string, length: LabelLength, pole = false) =>
   (await drawPicture(font, label, publicUrl, { length, pole })).canvas;
+
+export async function customPicture(font: Buffer | null, custom: CustomLabel, publicUrl: string, length: LabelLength, dpi?: 203 | 300) {
+  const heading = custom.heading.normalize();
+  const text = custom.text.normalize();
+  const qr = custom.qr && customCode(custom.qr, new URL(publicUrl).host);
+  const { parts } = await lettersFor(`${heading}\n${text}`);
+  const canvas = labelCanvas();
+  try {
+    withLabelFont(font, () => withLetters(parts, () => drawCustom(canvas, { heading, text, qr }, length, dpi)));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('too long')) throw fail(400, error.message.replace('The address', 'QR code'));
+    throw error;
+  }
+  return canvas;
+}

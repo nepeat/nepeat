@@ -1,9 +1,9 @@
 import { encode } from 'uqr';
-import { ID_CHARACTERS } from './codes.js';
+import { ID_CHARACTERS, parseScan, readId } from './codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from './label.js';
 import { BIG_LENGTH, SMALL_LENGTH } from './printers.js';
 import { canPart, isEastern, joined, lettersOf, wordsOf } from './letters.js';
-import { DOTS_PER_MM, PICTURE_WIDTH, type ItemLabel, type LabelLength, type LabelPair } from './printing.js';
+import { DOTS_PER_MM, PICTURE_WIDTH, type CustomLabel, type ItemLabel, type LabelLength, type LabelPair } from './printing.js';
 import { slotsOf, type Split } from './slots.js';
 import { CASE } from './cases.js';
 import { isPart, isPlaceType, type Reference, type Thing } from './types.js';
@@ -131,14 +131,14 @@ function split(pen: Pen, word: string, width: number): [part: string, rest: stri
 }
 
 /** A word that is wider than a line goes on in the next one. */
-function wrap(pen: Pen, text: string, width: number, most: number): string[] {
+function wrap(pen: Pen, text: string, width: number, most: number, keepAll = false): string[] {
   const words = wordsOf(text);
   const lines: string[] = [];
   while (words.length > 0 && lines.length < most) {
     let line = words.shift()!.text;
     while (words.length > 0 && pen.measureText(line + joined(words.slice(0, 1))).width <= width) line += joined(words.splice(0, 1));
     if (lines.length === most - 1) {
-      lines.push(cut(pen, line + joined(words), width));
+      lines.push(keepAll ? line + joined(words) : cut(pen, line + joined(words), width));
       break;
     }
     const [part, rest] = split(pen, line, width);
@@ -538,6 +538,69 @@ function blackAndWhite(pen: Pen) {
 export const tapeSize = (length: LabelLength) => length === SMALL_LENGTH
   ? { width: PICTURE_WIDTH, height: SMALL_LENGTH * DOTS_PER_MM }
   : { width: BIG_LENGTH * DOTS_PER_MM, height: PICTURE_WIDTH };
+
+export function customCode(qr: string, host: string) {
+  if ('text' in parseScan(qr, host) && !readId(qr)) return qr;
+  return /^https?:\/\//i.test(qr) ? `${qr}#custom` : `Text: ${qr}`;
+}
+
+export function drawCustom(canvas: PictureCanvas, { heading, text, qr }: CustomLabel, length: LabelLength, dpi?: 203 | 300) {
+  const big = !dpi && length === BIG_LENGTH;
+  const size = dpi ? ZEBRA[dpi] : SMALL;
+  const { width, height } = dpi ? { width: zebraWidth(dpi), height: dpi } : tapeSize(length);
+  const pen = startPicture(canvas, width, height);
+  const { bar, code } = big ? BIG : size;
+  const column = big && qr ? BIG.column : width;
+  const scale = big ? 1.5 : size.names;
+  let font = code;
+  for (; ; font--) {
+    if (font < 16 * size.names) throw new Error('Heading is too long for this size.');
+    useFont(pen, 700, font);
+    const metrics = pen.measureText(heading);
+    if (metrics.width <= column - 2 * GAP && metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent <= bar - 4) break;
+  }
+  drawBarCode(pen, heading, column, bar, font);
+  if (qr) {
+    const side = big ? BIG.qr : Math.min(size.qr, height - bar, width - size.qrLeft);
+    drawCodeIn(pen, qr, big ? Math.round((column - side) / 2) : size.qrLeft,
+      bar + Math.floor((height - bar - side) / 2), side, big ? 9 : size.square);
+  }
+  const left = big && qr ? BIG.names : MARGIN;
+  const top = big && qr ? MARGIN : bar + GAP;
+  const room = (qr && !big ? size.qrLeft : width) - left - MARGIN;
+  const space = height - top - MARGIN;
+  const parts = text.split(/\r?\n/);
+  const minimum = Math.ceil(22 * scale);
+  useFont(pen, 700, minimum);
+  const whole = parts.flatMap(wordsOf).filter(({ text }) => !isEastern(text) && pen.measureText(text).width <= room);
+  const fit = (size: number) => {
+    useFont(pen, 700, size);
+    if (whole.some(({ text }) => pen.measureText(text).width > room)) return;
+    const lines = parts.flatMap((part) => part.trim() ? wrap(pen, part, room, 12, true) : ['']);
+    const metrics = lines.map((line) => pen.measureText(line));
+    if (metrics.some((m) => m.width > room)) return;
+    const above = Math.max(...metrics.map((m) => m.actualBoundingBoxAscent));
+    const below = Math.max(...metrics.map((m) => m.actualBoundingBoxDescent));
+    const step = Math.ceil(above + below + size * 0.2);
+    const used = above + below + (lines.length - 1) * step;
+    if (used > space) return;
+    const start = Math.round(top + (space - used) / 2 + above);
+    return { lines, start, step, size, metrics };
+  };
+  let best = fit(minimum);
+  if (!best) throw new Error('Text is too long for this size.');
+  let largest = big ? 135 : Math.ceil(space / CAPITAL);
+  while (best.size < largest) {
+    const next = Math.ceil((best.size + largest) / 2);
+    const trial = fit(next);
+    if (trial) best = trial;
+    else largest = next - 1;
+  }
+  const { lines, start, step, metrics } = best;
+  useFont(pen, 700, best.size);
+  lines.forEach((line, i) => pen.fillText(line, left + Math.round((room - metrics[i]!.width) / 2), start + i * step));
+  blackAndWhite(pen);
+}
 
 /** Draws the label as it is read. Every dot is black or white. The bars are those of its code, and only a shared label has none. */
 export function drawLabel(

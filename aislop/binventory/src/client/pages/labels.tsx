@@ -6,14 +6,15 @@ import type { Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { countLabels, describeTape } from '../format.js';
-import { useDraft, useLive, useLoad } from '../hooks.js';
+import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
 import { isTicked, LabelChoice, turn, type Ticks } from '../printing/choice.js';
 import { canPrintNow, Jobs, useLabelSender, useSentLabels } from '../printing/jobs.js';
 import { SizeChoice } from '../printing/label.js';
 import { PrinterPicker } from '../printing/picker.js';
 import { Queue, useRemoval } from '../printing/queue.js';
+import { MoreLabels } from '../printing/more-labels.js';
 import { navigate } from '../router.js';
-import { Problem, Section, useTitle } from '../ui.js';
+import { Choice, Problem, Section, useTitle } from '../ui.js';
 import { useLayout } from '../wide/use-wide.js';
 
 interface Listed {
@@ -94,9 +95,10 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
   };
 
   const sentLabels = useSentLabels(overview, busy ? [] : ids);
+  const [mode, setMode] = useDraft<'inventory' | 'reprint' | 'custom'>('label mode', 'inventory');
+  const action = useAction();
   const count = countLabels(things.length);
-  return (
-    <main class="labels-page">
+  const head = (
       <div class="labels-head">
         <header class="section-head">
           <h1>Print labels</h1>
@@ -107,10 +109,27 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
         {isCurrent && !data.listed && (
           <Problem text="A label could not be matched. Clear the selection and choose the things to print." />
         )}
-        <div inert={busy}>
+        <div inert={busy || action.busy}>
+          <Choice label="Label" value={mode} onChange={setMode}
+            options={[['inventory', 'Inventory'], ['reprint', 'Reprint'], ['custom', 'Custom']]} />
           <PrinterPicker {...sender.picker} />
         </div>
       </div>
+  );
+  const jobs = (
+    <div class="labels-sent" ref={sentLabels.section} tabIndex={-1}>
+      {overview && <Jobs overview={overview} onChange={setOverview} onCancelAll={stop} moreJobs={sender.moreJobs} />}
+    </div>
+  );
+  if (mode !== 'inventory') return (
+    <main class="labels-page">
+      {head}
+      {printer && overview && <MoreLabels mode={mode} action={action} printer={printer} overview={overview}>{jobs}</MoreLabels>}
+    </main>
+  );
+  return (
+    <main class="labels-page">
+      {head}
 
       <div class="labels-choice" inert={busy}>
         {printer?.media === 'tape' && <SizeChoice length={length} onLength={setLength} bigOnly={sender.bigOnly} />}
@@ -191,9 +210,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
             </div>
           )}
         </div>
-        <div class="labels-sent" ref={sentLabels.section} tabIndex={-1}>
-          {overview && <Jobs overview={overview} onChange={setOverview} onCancelAll={stop} moreJobs={sender.moreJobs} />}
-        </div>
+        {jobs}
       </div>
     </main>
   );

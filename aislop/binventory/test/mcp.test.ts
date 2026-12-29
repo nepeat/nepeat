@@ -489,6 +489,25 @@ it('reads and changes the household label default without printing', async () =>
   expect(await app.get('/api/print')).toMatchObject({ defaultItemLabel: 'id', jobs: [] });
 });
 
+it('previews custom labels, prints copies once and reprints by confirmed job ID', async () => {
+  const client = await connect(await issue());
+  const label = { custom: { heading: 'Store', text: 'Handle with care' }, length: 'big', copies: 2 };
+  const preview = await call(client, 'labels', label);
+  expect(preview.images).toHaveLength(1);
+  expect(await readJobs(app)).toEqual([]);
+  const input = { ...label, digest: preview.data['digest'], ...save() };
+  await call(client, 'labels', { ...input, copies: 3 }, true);
+  const saved = await call(client, 'labels', input);
+  expect(saved.data['jobs']).toEqual([1, 2]);
+  expect(await call(client, 'labels', input)).toEqual(saved);
+  await app.db.run("UPDATE print_jobs SET state = 'printed', picture = ''");
+  expect((await call(client, 'labels', { recent: true })).data['recent']).toMatchObject([{ id: 2 }, { id: 1 }]);
+  const reprint = await call(client, 'labels', { reprint: [2] });
+  expect(reprint.images).toEqual(preview.images);
+  await call(client, 'labels', { reprint: [2], digest: reprint.data['digest'], ...save() });
+  expect(await readJobs(app)).toHaveLength(3);
+});
+
 it('draws, scans and attaches an uploaded image, enters an order with a receipt and queues only the approved label once', async () => {
   const bin = await app.add({ type: 'bin', name: 'Drawer' });
   const client = await connect(await issue());

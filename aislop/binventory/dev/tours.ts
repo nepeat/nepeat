@@ -195,6 +195,37 @@ export const tours: Record<string, Step[]> = {
       await page.locator('canvas.label-preview').first().scrollIntoViewIfNeeded();
     },
   }],
+  printing: [{
+    name: 'custom', path: '/labels',
+    async do(page) {
+      await page.locator('.labels-head h1').waitFor();
+      const custom = page.getByText('Custom', { exact: true });
+      if (!await custom.count()) return;
+      await custom.click();
+      await page.getByLabel('Heading', { exact: true }).fill('Workshop');
+      await page.getByLabel('Text', { exact: true }).fill('Return tools here');
+      await page.getByPlaceholder('Link or text').fill('https://example.org/tools');
+      await page.getByPlaceholder('Link or text').blur();
+      await drawnLabel(page);
+    },
+  }, {
+    name: 'reprint', path: '/labels',
+    async prepare(page) {
+      const printedAt = Date.now() - 600000;
+      await page.route('**/api/print/recent', (route) => route.fulfill({ json: [
+        { id: 3, length: 100, printedAt, thing: { name: 'USB cables', code: 'bin-k7f3qx' } },
+        { id: 2, length: 30, printedAt, custom: { heading: 'Care', text: 'Glass' } },
+        { id: 1, length: 30, printedAt, thing: { name: 'Desk lamp', code: 'itm-a7g4xe' }, removed: true },
+      ] }));
+    },
+    async do(page) {
+      await page.locator('.labels-head h1').waitFor();
+      const reprint = page.getByText('Reprint', { exact: true });
+      if (!await reprint.count()) return;
+      await reprint.click();
+      await page.locator('.reprint-row input').first().check();
+    },
+  }],
   printer: [{ name: 'setup', path: '/printer', do: (p) => p.getByRole('heading', { name: 'Printers', exact: true }).waitFor() }],
   scan: [
     { name: 'ready', path: '/scan', do: (p) => p.getByRole('button', { name: 'Open camera' }).waitFor() },

@@ -38,6 +38,43 @@ beforeAll(async () => {
   browser = await openChromium();
 });
 
+it('previews and queues custom copies, then reprints one or several confirmed jobs', async ({ onTestFinished }) => {
+  const { running, openContext, bin } = await setUp(onTestFinished);
+  const page = await (await openContext(CLOSED)).newPage();
+  await page.goto('/labels');
+  await page.getByText('Custom', { exact: true }).click();
+  await page.getByRole('radio', { name: /^Small/ }).check();
+  await page.getByLabel('Heading', { exact: true }).fill('工具');
+  const text = page.getByLabel('Text', { exact: true });
+  await text.fill('Schlüssel');
+  const first = await drawnLabel(page);
+  await page.setViewportSize({ width: 382, height: 318 });
+  await page.getByPlaceholder('Link or text').fill('https://example.org');
+  expect(await drawnLabel(page)).not.toBe(first);
+  expect(await page.evaluate('document.body.scrollWidth')).toBeLessThanOrEqual(CLOSED.width);
+  await text.fill('W'.repeat(400));
+  await page.getByText(/Text is too long/).waitFor();
+  const send = page.getByRole('button', { name: /^Send \d+ label/ });
+  expect(await send.isDisabled()).toBe(true);
+  await text.fill('钥匙');
+  await page.getByRole('button', { name: 'More Copies' }).click();
+  await send.click();
+  await page.getByText(/Sent 2 labels to/).waitFor();
+  expect(await readJobs(running)).toMatchObject([{ length: 30 }, { length: 30 }]);
+  await running.send('POST', '/api/print/jobs', labelFor(bin.id, 100));
+  await running.db.run("UPDATE print_jobs SET state = 'printed', picture = ''");
+  await page.setViewportSize(LAPTOP);
+  await page.getByText('Reprint', { exact: true }).click();
+  const rows = page.locator('.reprint-row');
+  await rows.first().getByRole('button').click();
+  await page.getByText(/Sent 1 label to/).waitFor();
+  await rows.first().getByRole('checkbox').check();
+  await rows.nth(1).getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Reprint 2 labels' }).click();
+  await expect.poll(async () => (await readJobs(running)).length).toBe(6);
+  expect(await running.db.all('SELECT length FROM print_jobs WHERE id > 3 ORDER BY id')).toEqual([{ length: 100 }, { length: 100 }, { length: 30 }]);
+});
+
 const setPrinter = (page: Page, change: Partial<SimulatedPrinter>) =>
   page.evaluate((change) => void Object.assign((globalThis as unknown as { printer: object }).printer, change), change);
 

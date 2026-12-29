@@ -2897,6 +2897,68 @@ small.kind .icon {
   flex: 1;
 }
 
+.custom-preview canvas.label-preview {
+  margin: 1rem auto 0;
+  max-height: 15rem;
+}
+
+.custom-preview canvas[hidden] {
+  display: none;
+}
+
+.custom-preview[data-pending="true"] canvas[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+@media screen and (max-width: 55.999rem) {
+  .labels-page:has(.custom-label) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .custom-preview {
+    position: sticky;
+    top: var(--inset-top);
+    z-index: 1;
+    order: -1;
+    background: var(--ground);
+  }
+
+  .labels-page:has(.custom-label) .labels-head {
+    order: -2;
+  }
+
+  .custom-preview canvas.label-preview {
+    max-height: min(8rem, 22dvh);
+  }
+}
+
+.custom-label .field {
+  scroll-margin-top: 9rem;
+  overflow-wrap: anywhere;
+}
+
+.reprint-row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.75rem;
+}
+
+.reprint-row label {
+  flex: 1;
+  padding: 0;
+  align-items: center;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
+.reprint-row small {
+  display: block;
+  color: var(--quiet);
+}
+
 .nests {
   min-width: 0;
   margin: 1rem 0 0;

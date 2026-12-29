@@ -18,6 +18,26 @@ const picture = (dpi: 203 | 300 = 203) => Buffer.alloc(zebraBytes(dpi), 0xff).to
 const enqueue = (printerId: number, thing: string, request = randomUUID()) =>
   app.send('POST', '/api/print/jobs', { request, thing, printerId, length: 25, picture: picture() });
 
+it.each([203, 300] as const)('redraws a tape job for a %i dpi Zebra and back without looking up the custom text', async (dpi) => {
+  const target = await (await add({ ...zebra((await daemon(app, 'Desk')).id), dpi })).json() as PrinterTarget;
+  const input = { custom: { heading: 'Library', text: 'Return books', qr: 'https://example.org' }, printerId: 1, length: 100, copies: 1 };
+  const { digest } = await (await app.send('POST', '/api/print/fold', input)).json() as { digest: string };
+  const key = randomUUID();
+  const send = () => app.request('/api/print/batch', {
+    method: 'POST', headers: { 'idempotency-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ ...input, digest }),
+  });
+  expect(await (await send()).json()).toEqual([1]);
+  expect(await (await send()).json()).toEqual([1]);
+  const change = (printerId: number, attempt: number) => app.send('POST', '/api/print/answers', {
+    answer: 'print', printerId, jobs: [{ id: 1, state: 'waiting', attempt }],
+  });
+  expect((await change(target.id, 1)).ok).toBe(true);
+  const row = await app.db.first<{ picture: string }>('SELECT picture FROM print_jobs');
+  expect(Buffer.from(row!.picture, 'base64')).toHaveLength(zebraBytes(dpi));
+  expect((await change(1, 2)).ok).toBe(true);
+  expect((await overview()).jobs).toMatchObject([{ custom: input.custom, length: 30, printerId: 1 }]);
+});
+
 async function daemon(app: TestApp, name: string) {
   const response = await app.send('POST', '/api/print/daemons', { name });
   expect(response.status).toBe(200);

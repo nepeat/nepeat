@@ -1741,6 +1741,18 @@ the address and the code. If the address changes later, the app's
 own scanner still reads old labels, because it looks only at the code. The
 phone's normal camera app follows the old address.
 
+**Reprint** shows the latest 50 confirmed prints from the last seven days. Choose a printer with
+the same media, then reprint one or check up to 20. Each label uses the current name and the
+earlier size and design. Removed things stay on the list but cannot be printed.
+**Custom** prints a heading, text and an optional QR code without adding anything to inventory.
+Only the QR field makes a scan code. To avoid looking like an inventory label, a matching link
+gets `#custom` and a matching code gets `Text: ` in front. Check the preview before sending.
+
+An assistant can preview `labels` with `custom: {heading, text, qr?}`, `length: "small"` or
+`"big"` and `copies` (1–20). Use `recent: true` alone for the last 20 prints, or `reprint: [id]`
+with one or more job IDs. Both kinds take `printerId` (default 1, tape). Zebra uses its fixed
+2 × 1 inch stock. Repeat the preview with its `digest`, `save: true` and a unique `key` to print.
+
 The black bar on an item label shows its **Serial number** when available, otherwise its **ID**.
 The serial keeps its case. Above 17 characters on Small or 15 on Big (which has a narrower bar),
 only the first and last four appear, separated by an ellipsis. This never changes either scan code.

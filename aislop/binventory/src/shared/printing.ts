@@ -12,6 +12,38 @@ export const labelSerial = z.string().trim().min(1).max(200).optional();
 export const savedLabelLength = (length: number): LabelLength =>
   length === SMALL_LENGTH || length === 42 ? SMALL_LENGTH : BIG_LENGTH;
 
+export const customLabel = z.strictObject({
+  heading: z.string().trim().min(1).max(80, 'Heading is too long').regex(/^[^\r\n]+$/),
+  text: z.string().trim().min(1).max(500, 'Text is too long'),
+  qr: z.string().trim().min(1).max(500, 'QR code is too long').optional(),
+});
+export type CustomLabel = z.output<typeof customLabel>;
+export const customBatch = z.strictObject({
+  custom: customLabel, length: z.literal(LABEL_LENGTHS), printerId: z.int().positive(), copies: z.int().min(1).max(20),
+});
+export const reprintIds = z.array(z.int().positive()).min(1).max(20);
+export const printBatch = z.union([
+  customBatch.extend({ digest: z.string().length(64) }),
+  z.strictObject({ reprint: reprintIds, printerId: z.int().positive() }),
+]);
+export type PrintBatch = z.output<typeof printBatch>;
+export type CustomBatch = z.output<typeof customBatch>;
+
+export interface PrintedLabel {
+  id: number;
+  printedAt: number;
+  length: number;
+  printerId: number;
+  removed: boolean;
+  thing: Reference | null;
+  consumable: Reference | null;
+  stickerId: number | null;
+  stickerName: string | null;
+  pole: boolean;
+  serial: boolean;
+  custom: CustomLabel | null;
+}
+
 export interface LabelPair {
   bin: Reference;
   consumable: Reference;
@@ -25,6 +57,7 @@ export type JobState = (typeof JOB_STATES)[number];
 
 export interface PrintJob {
   id: number;
+  custom?: CustomLabel;
   labelSerial?: string;
   printerId: number;
   stickerId?: number;
