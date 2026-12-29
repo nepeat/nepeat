@@ -317,7 +317,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .gist.brief { -webkit-line-clamp: 1; }
 .paystub { --ytd: 25%; margin: 0.75rem 0 1rem; font: 500 1rem/1.25 var(--condensed); }
 .pay-period { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem; margin-bottom: 0.6rem; font-size: 1.1rem; }
-.pay-period span { color: var(--quiet); }
+.pay-period span:first-child { color: var(--quiet); }
 .pay-check { margin-bottom: 0.6rem; color: var(--warn); }
 .paystub table { width: 100%; table-layout: fixed; border-spacing: 0; border-radius: var(--radius); background: var(--surface); font: inherit; font-variant-numeric: tabular-nums; overflow: hidden; }
 .paystub .hours { width: 12%; }
