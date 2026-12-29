@@ -31,6 +31,63 @@ async fn no_admin_list_means_no_admin_routes() {
 }
 
 #[tokio::test]
+async fn no_header_tells_that_there_is_an_admin_page() {
+    let visitor = Papers::new("admin_headers").await.start();
+    let session = visitor.sign_in().await;
+    for method in ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "QUERY"] {
+        for (path, unknown) in [
+            ("/admin", "/elsewhere"),
+            ("/api/v1/admin", "/api/v1/elsewhere"),
+            ("/api/v1/admin/action", "/api/v1/elsewhere"),
+        ] {
+            let ask = async |path| {
+                let request = visitor.ask(method.parse().unwrap(), path).header("cookie", &session);
+                let answer = request.send().await.unwrap();
+                let mut headers = answer.headers().clone();
+                headers.remove("date");
+                (answer.status(), headers, answer.bytes().await.unwrap())
+            };
+            let denied = ask(path).await;
+            assert_eq!(denied.0, StatusCode::NOT_FOUND);
+            assert_eq!(denied, ask(unknown).await, "{method} {path}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn pages_that_were_given_up_can_be_retried_while_the_tagging_waits() {
+    let papers = admins("admin_retry").await;
+    let pool = papers.pool.clone();
+    seed(&pool, "one", &[page(1, "The first pages")], &[]).await;
+    sqlx::raw_sql(
+        "INSERT INTO jobs(kind,key,tries,given_up,error) VALUES('long','1',5,true,'failed');
+         INSERT INTO jobs(kind,key,due_at) VALUES('paper','1',now()+interval '1 hour');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let panel = visitor.ask(Method::GET, "/api/v1/admin").header("cookie", &session);
+    assert_eq!(response(panel, 200).await["failed"][0]["retrying"], false);
+    let retry = |expected: Value| {
+        visitor
+            .ask(Method::POST, "/api/v1/admin/action")
+            .header("cookie", &session)
+            .json(&json!({"action":"retry","id":"1","expected":expected}))
+    };
+    assert_eq!(response(retry(Value::Null), 200).await["count"], 1);
+    assert_eq!(response(retry(json!(1)), 200).await["count"], 1);
+    response(retry(json!(1)), 409).await;
+    let jobs: Vec<(String, bool, bool)> =
+        sqlx::query_as("SELECT kind,given_up,due_at>now()+interval '30 minutes' FROM jobs ORDER BY kind")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(jobs, [("long".into(), false, false), ("paper".into(), false, true)]);
+}
+
+#[tokio::test]
 async fn admin_only_sees_counts_across_homes_and_writes_with_a_current_session_from_here() {
     let papers = admins("admin_access").await;
     let pool = papers.pool.clone();

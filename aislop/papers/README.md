@@ -75,7 +75,7 @@ and how an assistant introduces itself (`/.well-known/oauth-…`, `/oauth/regist
 | `PUBLIC_URL` | Where people open it, such as `https://papers.example.com`, without a path |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | A client of the type **Web application** in the Google Cloud console, with the redirect URI `PUBLIC_URL/auth/callback` |
 | `SIGN_IN_EMAILS` | The addresses of the Google accounts that may come in, with commas between them |
-| `SIGN_IN_ADMINS` | Optional comma-separated addresses from `SIGN_IN_EMAILS` that can open `/admin`. Empty by default. |
+| `SIGN_IN_ADMINS` | Optional comma-separated addresses from `SIGN_IN_EMAILS` that can open `/admin`. Empty by default; a badly written list lets nobody in. |
 | `TRUST_TRAEFIK` | `1` behind a proxy that replaces `X-Real-IP`, and only if nothing else reaches the port. Without it, all visitors behind a proxy share the limits for tries. |
 | `PAPERS_WEB` | The folder with the screens, `web/dist` after `pnpm run build`. The image has them and sets this. |
 

@@ -2,7 +2,12 @@
 //! of them and no other file.
 
 use anyhow::{Context, Result};
-use axum::{Router, body::Bytes, http::header, routing::get};
+use axum::{
+    Router,
+    body::Bytes,
+    http::{StatusCode, header},
+    routing::get,
+};
 use std::{fs, path::Path};
 
 /// Only our own scripts run in the page, and it talks to nobody else.
@@ -36,9 +41,11 @@ pub(super) fn routes(folder: &Path) -> Result<Router> {
     let mut site = Router::new()
         .route(
             "/admin",
-            axum::routing::any(|| async { axum::http::StatusCode::NOT_FOUND }).get(page.clone()),
+            axum::routing::any(|| async { StatusCode::NOT_FOUND }).get(page.clone()),
         )
-        .route_layer(axum::middleware::from_fn(super::admin::page));
+        .route_layer(axum::middleware::from_fn(super::admin::page))
+        // The router's own answer to HEAD has other headers than a route's, which would tell that /admin exists.
+        .fallback(|| async { StatusCode::NOT_FOUND });
     for path in PAGES {
         site = site.route(path, get(page.clone()));
     }
