@@ -3,6 +3,10 @@ import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
 import { isAmount, isDate, label, pageCount, shown, valueOf } from './rules.js';
 import { Focus, Viewer } from './pages.js';
+import { isEnter } from './ui.js';
+
+/** The second tap of a double tap comes within this time. */
+const DOUBLE_TAP = 350;
 
 export interface Decisions {
   save: (doc: Paper, change: Change, message: string) => void;
@@ -51,7 +55,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
       pattern={currency ? '-?[0-9]+([.][0-9]{1,3})?' : undefined} aria-label={label(field)}
       defaultValue={value?.value?.slice(currency.length) ?? ''}
       onInput={e => e.currentTarget.setCustomValidity('')}
-      onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); save(); } }} />
+      onKeyDown={e => { if (isEnter(e)) { e.stopPropagation(); save(); } }} />
     <button class="primary" onClick={save} disabled={busy}>Save</button>
   </div>;
   return <div class="answers" role="group" aria-label={label(field)}>
@@ -79,7 +83,11 @@ export function Unsure({ doc, field, more, wide, decisions, undo }: {
   doc: Paper; field: Key; more: boolean; wide: boolean; decisions: Decisions; undo?: () => void;
 }) {
   const [viewing, setViewing] = useState(false);
-  const edit = editor(doc, field, decisions);
+  const shownAt = useRef(performance.now());
+  const save: Decisions['save'] = (...decision) => {
+    if (performance.now() - shownAt.current > DOUBLE_TAP) decisions.save(...decision);
+  };
+  const edit = editor(doc, field, { ...decisions, save });
   const { value = unread, choose, busy } = edit;
   const line = doc.lines?.find(l => l.key === field);
   useEffect(() => {
@@ -104,7 +112,7 @@ export function Unsure({ doc, field, more, wide, decisions, undo }: {
         <Answers edit={edit} confirm={false} />
       </div>
       <div class="decide">
-        <button disabled={busy} onClick={() => decisions.save(doc, { action: 'skip', revision: doc.revision }, 'Skipped')}>Skip</button>
+        <button disabled={busy} onClick={() => save(doc, { action: 'skip', revision: doc.revision }, 'Skipped')}>Skip</button>
         {canAccept && <button class="main" disabled={busy} onClick={() => accept(value, choose)}><Icon name="check" />Yes{wide && <kbd>Enter</kbd>}</button>}
       </div>
     </div>

@@ -23,6 +23,9 @@ export function Dialog({ title, close, children, look = '' }: {
   </dialog>;
 }
 
+/** The Enter that ends a Japanese or Chinese conversion is not one. Safari only says so with the old key code. */
+export const isEnter = (e: KeyboardEvent) => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
+
 export const estimate = ({ estimate }: Card) => estimate && `about $${Math.round(estimate.usd).toLocaleString('en-US')}`;
 
 export function Amount({ doc }: { doc: Card }) {

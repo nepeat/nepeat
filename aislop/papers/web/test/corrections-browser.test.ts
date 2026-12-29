@@ -7,16 +7,20 @@ async function write({ page, button }: Home, text: string) {
   await button('Other').click();
   await page.locator('.writing input').last().fill(text);
 }
+/** Waits until a tap counts, which it does not right after the question has come. */
+async function asks({ page }: Home, text: string) {
+  await question(page).filter({ hasText: text }).waitFor();
+  await page.waitForTimeout(400);
+}
 const written = (home: Home) => home.page.locator('.writing input').last().inputValue();
 
 test('without a connection, Unsure keeps what was typed', async () => {
   const home = await open();
   const { page, button } = home;
   await home.visit('Unsure');
-  await question(page).filter({ hasText: 'Dental' }).waitFor();
-  await page.waitForTimeout(400);
+  await asks(home, 'Dental');
   await button('Yes').click();
-  await question(page).filter({ hasText: 'Glasses' }).waitFor();
+  await asks(home, 'Glasses');
   await write(home, 'Lens slip');
   home.between = () => 'lost';
   await button('Save').click();
@@ -65,11 +69,9 @@ test('after a lost answer, Undo does not take back the decision before it', asyn
   const home = await open();
   const { page, button } = home;
   await home.visit('Unsure');
-  await question(page).filter({ hasText: 'Dental' }).waitFor();
-  await page.waitForTimeout(400);
+  await asks(home, 'Dental');
   await button('Yes').click();
-  await question(page).filter({ hasText: 'Glasses' }).waitFor();
-  await page.waitForTimeout(400);
+  await asks(home, 'Glasses');
   home.between = async (method, path, next) => {
     if (!path.endsWith('/changes')) return;
     await next();
@@ -86,8 +88,7 @@ test('a saved decision stays undoable when the list cannot be loaded after it', 
   const home = await open();
   const { page, button } = home;
   await home.visit('Unsure');
-  await question(page).filter({ hasText: 'Dental' }).waitFor();
-  await page.waitForTimeout(400);
+  await asks(home, 'Dental');
   home.between = (_, path) => path === '/catalog' ? failure(502) : undefined;
   await button('Yes').click();
   await button('Try again').waitFor();
@@ -130,10 +131,47 @@ test('a value that the paper does not have can be skipped', async () => {
   });
   const { page, button } = home;
   await home.visit('Unsure');
-  await question(page).filter({ hasText: 'warranty' }).waitFor();
-  await page.waitForTimeout(400);
+  await asks(home, 'warranty');
   await button('Skip').click();
   await question(page).filter({ hasText: 'Dental' }).waitFor();
+});
+
+test('a double tap or a second Enter does not answer the next question', async () => {
+  for (const width of [382, 1280]) {
+    const home = await open({ width, height: 800 });
+    const { page, button } = home;
+    await home.visit('Unsure');
+    await asks(home, 'Dental');
+    const again = () => width === 1280 ? page.keyboard.press('Enter') : page.locator('.decide .main').click();
+    if (width === 1280) await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await again();
+    await question(page).filter({ hasText: 'Glasses' }).waitFor();
+    await again();
+    await page.waitForTimeout(400);
+    expect(answered(home)).toHaveLength(1);
+    expect(await question(page).innerText()).toContain('Glasses');
+    await button('Skip').click();
+    await question(page).filter({ hasNotText: 'Glasses' }).waitFor();
+    expect(answered(home)).toHaveLength(2);
+  }
+});
+
+test('the Enter that ends a Japanese conversion does not save or search', async () => {
+  const home = await open();
+  const { page } = home;
+  const convert = (node: HTMLElement) => {
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+    node.dispatchEvent(Object.defineProperty(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }), 'keyCode', { value: 229 }));
+  };
+  await home.visit('Unsure');
+  await asks(home, 'Dental');
+  await write(home, '東京');
+  await page.locator('.writing input').last().evaluate(convert);
+  await page.waitForTimeout(200);
+  expect(answered(home)).toHaveLength(0);
+  await page.locator('.writing input').last().fill('東京電力');
+  await page.locator('.writing input').last().press('Enter');
+  await expect.poll(async () => (await home.paper('vet')).sender).toBe('東京電力');
 });
 
 test('coming back to the page shows what another tab changed', async () => {
