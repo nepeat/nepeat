@@ -312,6 +312,13 @@ async fn screen_requests() {
     );
     response(post(&format!("undo/{}", cleared["undo"].as_str().unwrap())), 204).await;
     assert_eq!(response(get("papers/2"), 200).await["fields"], confirmed["fields"]);
+    for (kind, kept) in [("recipe", "recipe"), ("bill", "Bill")] {
+        let revision = &response(get("papers/2"), 200).await["revision"];
+        let change = json!({"action":"correct","revision":revision,"key":"kind","value":kind,"place":null});
+        let changed = response(post("papers/2/changes").json(&change), 200).await;
+        assert_eq!(response(get("papers/2"), 200).await["kind"], kept);
+        response(post(&format!("undo/{}", changed["undo"].as_str().unwrap())), 204).await;
+    }
     let original = get("papers/1/original").send().await.unwrap();
     assert_eq!(original.headers()["content-type"], "application/pdf");
     let disposition = original.headers()["content-disposition"].to_str().unwrap();
