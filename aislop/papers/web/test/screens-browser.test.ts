@@ -1,0 +1,104 @@
+import { expect, test } from 'vitest';
+import type { Card } from '../src/shared/types.js';
+import { browserTests, question } from './browser.js';
+
+const open = browserTests();
+const sizes = [[382, 580], [594, 368], [669, 867], [951, 585], [1280, 800]] as const;
+const long = 'Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetz, Festsetzung der Vorauszahlungen';
+const card = (over: Partial<Card>): Card =>
+  ({ id: 'a', title: long, sender: long, kind: 'Letter', date: '2026-12-20', unsure: [], pages: 1, ready: 1, plain: false, ...over });
+const withCards = (...papers: Card[]) => async (_: string, path: string, next: () => Promise<Response>) =>
+  path === '/catalog' ? Response.json({ ...await (await next()).json(), papers, queue: [] }) : undefined;
+
+test.each(sizes)('the upload notice does not cover Yes or Skip in Unsure (%i × %i)', async (width, height) => {
+  const home = await open({ width, height });
+  const { page, button } = home;
+  home.between = (method, path) => method === 'POST' && path === '/uploads' ? 'none' : undefined;
+  await button(width < 1104 ? 'Scan' : 'Add').click();
+  await page.locator('input[multiple]').setInputFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') });
+  await page.locator('.scan .main').click();
+  await page.locator('.corner progress').waitFor();
+  await home.visit('Unsure');
+  await question(page).waitFor();
+  const notice = (await page.locator('.corner > div').boundingBox())!;
+  for (const target of [button('Skip'), page.locator('.decide .main'), button('Other'), page.locator('.asking h2'), page.locator('.value-asked')]) {
+    const box = (await target.boundingBox())!;
+    const apart = box.x >= notice.x + notice.width || notice.x >= box.x + box.width || box.y >= notice.y + notice.height || notice.y >= box.y + box.height;
+    expect(apart, await target.innerText()).toBe(true);
+  }
+});
+
+test.each(sizes)('Save stays on one line beside a long value, and nothing in Unsure lies over the title (%i × %i)', async (width, height) => {
+  const home = await open({ width, height, between: async (_, path, next) => {
+    if (path !== '/papers/vet') return;
+    const paper = await (await next()).json();
+    Object.assign(paper.fields.sender, { value: long, choices: [{ value: long + ' 2', place: null }, { value: 'Office', place: null }, { value: 'Office', place: null }] });
+    return Response.json(paper);
+  } });
+  const { page, button } = home;
+  await home.visit('Unsure');
+  await question(page).waitFor();
+  expect(await button('Office').count()).toBe(1);
+  const title = (await question(page).boundingBox())!;
+  const picture = (await page.locator('.check-page').boundingBox())!;
+  expect(title.y >= picture.y + picture.height || title.x >= picture.x + picture.width).toBe(true);
+  await button('Other').click();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await button('Save').evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getClientRects().length;
+  })).toBe(1);
+});
+
+test('a guess passes under the name of the month', async () => {
+  const { page } = await open({ between: withCards(card({ unsure: ['date'] }), ...Array.from({ length: 20 }, (_, i) => card({ id: `b${i}` }))) });
+  const guess = page.locator('.guess').first();
+  await guess.evaluate((node: HTMLElement) => {
+    const heading = node.closest('.month')!.querySelector('h2')!;
+    document.scrollingElement!.scrollTop += node.getBoundingClientRect().top - heading.getBoundingClientRect().height - document.querySelector('.head')!.getBoundingClientRect().height + 20;
+  });
+  const top = await guess.evaluate((node: HTMLElement) => {
+    const { left, top, height } = node.getBoundingClientRect();
+    return document.elementFromPoint(left + 5, top + height / 2)?.closest('h2, .guess')?.tagName;
+  });
+  expect(top).toBe('H2');
+});
+
+test('a paper dated later than today stands above today, and one from 1962 leaves the strip readable', async () => {
+  for (const [width, height] of [sizes[0], sizes[4]]) {
+    const { page } = await open({ width, height, between: withCards(card({ id: 'late', date: '2027-02-10' }), card({}), card({ id: 'old', date: '1962-04-03' })) });
+    const y = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y;
+    expect(await y('[data-month="2027-02"]')).toBeLessThan(await y('.today'));
+    expect(await y('[data-month="2026-12"]')).toBeGreaterThan(await y('.today'));
+    const names = await page.locator(width < 1104 ? '.years span:not(.unnamed)' : '.year:not(.unnamed) > b').evaluateAll(nodes => nodes.map(node => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const { left, right, top, bottom } = range.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }));
+    expect(names.length).toBeGreaterThan(4);
+    for (const [i, name] of names.slice(1).entries()) {
+      const before = names[i]!;
+      expect(name.left >= before.right || name.top >= before.bottom - 1).toBe(true);
+    }
+  }
+});
+
+test('the bar and the pages keep clear of the edges of an iPhone', async () => {
+  const { page, visit } = await open();
+  await page.evaluate(() => {
+    for (const [side, size] of Object.entries({ top: 40, right: 30, bottom: 34, left: 0 })) document.documentElement.style.setProperty(`--inset-${side}`, `${size}px`);
+  });
+  await expect.poll(() => page.locator('.tabs button').first().evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getBoundingClientRect().bottom;
+  })).toBeLessThanOrEqual(580 - 34);
+  expect((await page.locator('.head .wordmark').boundingBox())!.y).toBeGreaterThanOrEqual(40);
+  await visit('Unsure');
+  await question(page).waitFor();
+  const yes = (await page.locator('.decide .main').boundingBox())!;
+  expect(yes.x + yes.width).toBeLessThanOrEqual(382 - 30);
+  expect(yes.y + yes.height).toBeLessThanOrEqual((await page.locator('.tabs').boundingBox())!.y);
+});
