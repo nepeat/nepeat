@@ -71,6 +71,7 @@ fn checked(field: Field, value: &str) -> Result<String> {
         let (currency, number) = value.split_at_checked(3).ok_or(INVALID)?;
         let unsigned = number.strip_prefix('-').unwrap_or(number);
         if unsigned.len() > 20
+            || unsigned.matches('.').count() > 1
             || records::check(field, &format!("{currency}{unsigned}")).is_err()
             || (matches!(currency, "JPY" | "KRW") && unsigned.contains('.') && !unsigned.ends_with(".00"))
         {

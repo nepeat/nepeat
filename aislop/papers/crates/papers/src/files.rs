@@ -75,7 +75,8 @@ impl Folder {
 impl Files for Folder {
     async fn original(&self, key: &str) -> Result<Option<Bytes>> {
         self.check().await?;
-        if key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
+        ensure!(key.bytes().all(|c| c.is_ascii_hexdigit()), "Invalid file key");
+        if key.len() != 64 {
             return Ok(None);
         }
         match fs::read(self.0.join(key)).await {

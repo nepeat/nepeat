@@ -89,13 +89,12 @@ JOIN home_papers s ON s.id=p.source_id AND s.home=h.home
 JOIN source_readings r ON r.paper_id=s.paper_id;
 
 CREATE VIEW visible_papers AS
-SELECT d.id, d.home, d.revision, d.skipped, v.reading, n.total, n.ready, t.id AS tagging
-FROM home_papers d JOIN visible_pages v ON v.id=d.id AND v.number=1
-JOIN (
-    SELECT v.id, count(*)::integer AS total, count(p.number) AS ready
+SELECT d.id, d.home, d.revision, d.skipped, n.reading, n.total, n.ready, t.id AS tagging
+FROM home_papers d JOIN (
+    SELECT v.id, max(v.reading) FILTER (WHERE v.number=1) AS reading, count(*)::integer AS total, count(p.number) AS ready
     FROM visible_pages v LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page GROUP BY v.id
 ) n ON n.id=d.id
-LEFT JOIN (SELECT reading_id, max(id) AS id FROM taggings GROUP BY reading_id) t ON t.reading_id=v.reading;
+LEFT JOIN (SELECT reading_id, max(id) AS id FROM taggings GROUP BY reading_id) t ON t.reading_id=n.reading;
 
 CREATE VIEW effective_fields AS
 SELECT coalesce(c.filing_id, g.filing_id) AS filing_id, coalesce(c.field, g.field) AS field,

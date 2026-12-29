@@ -19,13 +19,22 @@ WITH terms AS MATERIALIZED (
     UNION ALL
     SELECT c.id, n::integer FROM corrections c
     JOIN unnest($1::text[]) WITH ORDINALITY AS words(word, n) ON $2[n] AND strpos(c.value, word)>0
+), ordered AS MATERIALIZED (
+    SELECT id,reading,number,source_page FROM visible_pages WHERE home=$3
 ), visible AS MATERIALIZED (
-    SELECT id,reading,tagging,total FROM visible_papers WHERE home=$3
+    SELECT v.id, t.tagging, v.total
+    FROM (SELECT id,max(reading) FILTER (WHERE number=1) AS reading,count(*)::integer AS total FROM ordered GROUP BY id) v
+    LEFT JOIN (SELECT reading_id,max(id) AS tagging FROM taggings GROUP BY reading_id) t ON t.reading_id=v.reading
 )
 SELECT p.id, m.term, v.number, NULL AS field, p.total FROM matches m
-JOIN visible_pages v ON v.reading=m.reading_id AND v.source_page=m.number JOIN visible p ON p.id=v.id
+JOIN ordered v ON v.reading=m.reading_id AND v.source_page=m.number JOIN visible p ON p.id=v.id
 UNION ALL
 SELECT p.id, g.term, 0, g.field, p.total FROM guessed g JOIN visible p ON p.tagging=g.tagging_id
 WHERE NOT EXISTS (SELECT FROM current_corrections c WHERE c.filing_id=p.id AND c.field=g.field)
 UNION ALL
 SELECT p.id, t.term, 0, c.field, p.total FROM corrected t JOIN current_corrections c ON c.id=t.id JOIN visible p ON p.id=c.filing_id
+UNION ALL
+SELECT p.id, 0, 0, CASE WHEN c.id IS NULL THEN g.value ELSE c.value END, p.total FROM visible p
+LEFT JOIN guesses g ON g.tagging_id=p.tagging AND g.field='date'
+LEFT JOIN current_corrections c ON c.filing_id=p.id AND c.field='date'
+WHERE $4
