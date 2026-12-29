@@ -1,4 +1,4 @@
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use sqlx::{PgPool, types::chrono::NaiveDate};
 
 pub const DEFAULT_CENTS: u32 = 500;
@@ -31,15 +31,20 @@ impl<'a> Reservation<'a> {
         let limit = i64::from(cents) * 10_000_000;
         let mut tx = pool.begin().await?;
         if let Some(id) = request_id {
-            let claim =
-                sqlx::query("INSERT INTO claude_requests(request_id) VALUES($1::text::uuid) ON CONFLICT DO NOTHING")
+            let claim = sqlx::query(
+                "INSERT INTO claude_requests AS r(request_id) VALUES($1::text::uuid) ON CONFLICT (request_id) DO UPDATE
+                 SET sends=r.sends+1, sent_at=now() WHERE r.sends=0 OR r.sends=1 AND r.sent_at<now()-interval '1 hour'",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            if claim.rows_affected() == 0 {
+                let over = sqlx::query_scalar("SELECT sends>1 FROM claude_requests WHERE request_id=$1::text::uuid")
                     .bind(id)
-                    .execute(&mut *tx)
+                    .fetch_one(&mut *tx)
                     .await?;
-            ensure!(
-                claim.rows_affected() == 1,
-                super::Unusable("This request was already reserved")
-            );
+                bail!(super::Sent { over });
+            }
         }
         let month = sqlx::query_scalar(
             "INSERT INTO claude_budget (utc_month, nanodollars)
@@ -67,7 +72,7 @@ impl<'a> Reservation<'a> {
         let (pool, key) = (self.pool, self.request_id);
         self.settle(0, 0).await?;
         if let Some(id) = key {
-            sqlx::query("DELETE FROM claude_requests WHERE request_id=$1::text::uuid")
+            sqlx::query("UPDATE claude_requests SET sends=sends-1 WHERE request_id=$1::text::uuid")
                 .bind(id)
                 .execute(pool)
                 .await?;

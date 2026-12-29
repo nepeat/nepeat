@@ -15,7 +15,7 @@ use axum::{
     http::HeaderMap,
     routing::{get, post},
 };
-use claude_budget::{Client, Unusable};
+use claude_budget::{Client, Sent, Unusable};
 
 pub(crate) use rules::tag;
 
@@ -47,7 +47,10 @@ async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<To
                 Err(error) => {
                     // None of these errors quotes the paper, the answer or a token.
                     eprintln!("claude: {error}");
-                    rules.retry = !(paper.again && error.is::<Unusable>());
+                    rules.retry = match error.downcast_ref::<Sent>() {
+                        Some(sent) => !sent.over,
+                        None => !(paper.again && error.is::<Unusable>()),
+                    };
                 }
             }
         }

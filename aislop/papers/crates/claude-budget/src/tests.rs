@@ -257,7 +257,7 @@ async fn later(seconds: u64) {
 }
 
 #[tokio::test]
-async fn the_same_request_can_only_be_charged_once_even_after_a_lost_reply() {
+async fn a_request_that_may_have_cost_something_is_sent_once_more_after_an_hour() {
     let calls = Arc::new(AtomicUsize::new(0));
     let counted = calls.clone();
     let app = Router::new().route(
@@ -275,30 +275,35 @@ async fn the_same_request_can_only_be_charged_once_even_after_a_lost_reply() {
     );
     let pool = database("pg_temp", 1).await;
     let url = serve(app).await;
-    let key = "e5046776-41db-44a5-8eec-e301494caba8";
-    let first = Client::for_test(pool.clone(), &url).await.unwrap().once(key.into());
+    let client = async || {
+        let client = Client::for_test(pool.clone(), &url).await.unwrap();
+        client.once("e5046776-41db-44a5-8eec-e301494caba8".into())
+    };
+    let over = async |client: &Client| {
+        let error = client.ask("task", "text", 40).await.unwrap_err();
+        error.downcast_ref::<Sent>().expect("it is not sent").over
+    };
+    let an_hour_later = async || {
+        sqlx::query("UPDATE claude_requests SET sent_at=sent_at-interval '1 hour'")
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    let (first, other) = (client().await, client().await);
     assert!(first.ask("task", "text", 40).await.is_err());
     assert_eq!(spent(&pool).await, 0);
-    let other = Client::for_test(pool.clone(), &url).await.unwrap().once(key.into());
     let (a, b) = tokio::join!(first.ask("task", "text", 40), other.ask("task", "text", 40));
     assert_ne!(a.is_ok(), b.is_ok());
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
     let paid = spent(&pool).await;
     assert!(paid > 0);
-    let restarted = Client::for_test(pool.clone(), &url).await.unwrap();
-    assert!(
-        restarted
-            .clone()
-            .once(key.into())
-            .ask("task", "text", 40)
-            .await
-            .unwrap_err()
-            .is::<Unusable>()
-    );
-    assert_eq!(spent(&pool).await, paid);
-    let unknown = restarted.once("673150e2-8285-4ab3-9334-98cf832cb28f".into());
-    assert!(unknown.ask("task", "text", 40).await.is_err());
-    assert!(unknown.ask("task", "text", 40).await.unwrap_err().is::<Unusable>());
+    assert!(!over(&client().await).await);
+    assert_eq!((spent(&pool).await, calls.load(Ordering::SeqCst)), (paid, 2));
+    an_hour_later().await;
+    let last = client().await;
+    assert!(!last.ask("task", "text", 40).await.unwrap_err().is::<Sent>());
+    an_hour_later().await;
+    assert!(over(&last).await);
+    assert!(last.is_away(), "nobody asked, so nobody knows that Claude is back");
     assert_eq!(calls.load(Ordering::SeqCst), 3);
 }
 

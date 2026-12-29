@@ -112,12 +112,13 @@ every bill, receipt and statement. They are marked sure when each name and amoun
 much each come to the amount, and all lines come to the printed total. A local breakdown that adds up must agree.
 
 Splitting or joining queues each resulting paper for the same tagger, in the new page order. The rules give it
-provisional values immediately. A late answer changes guesses only, not corrections or the ability to undo the
-arrangement. `papers again tagging` includes active split and joined papers.
+provisional values immediately. A late answer changes guesses only. It never refuses a correction or an undo that somebody
+makes meanwhile. `papers again tagging` includes active split and joined papers.
 
-For these jobs the tagger reserves a random request ID with the budget. All retries use the same ID. Only a request
-known to have cost nothing releases it. A lost reply or unusable paid answer can leave the provisional values in
-place rather than incur another charge. Explicit retagging starts a new request. The ledger keeps IDs, not documents.
+For these jobs the tagger reserves a random request ID with the budget. All retries use the same ID, and one that is known
+to have cost nothing does not count. When a reply gets lost, or a paid answer is of no use, the same request is sent once
+more an hour later, and never a third time. Then the values of the rules stay. `papers again` starts a new request. The
+ledger keeps IDs, not documents.
 
 On timeout, refusal, invalid output, rate limit or exhausted budget, the rules supply the values. `tagger.retry` in
 the records response means the same job will try again after a minute, after an hour and then ever more seldom, at most a

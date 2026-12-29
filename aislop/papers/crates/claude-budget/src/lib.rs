@@ -33,6 +33,25 @@ impl fmt::Display for Unusable {
 
 impl Error for Unusable {}
 
+/// This request was sent before, and that may have been paid for. An hour later it can be sent once more, unless that is
+/// over too.
+#[derive(Debug)]
+pub struct Sent {
+    pub over: bool,
+}
+
+impl fmt::Display for Sent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.over {
+            "This request was sent twice"
+        } else {
+            "This request was sent within the last hour"
+        })
+    }
+}
+
+impl Error for Sent {}
+
 const LONGEST_PAUSE: Duration = Duration::from_secs(3600);
 
 /// How often in a row Claude gave no answer, and until when nobody needs to try.
@@ -125,6 +144,7 @@ impl Client {
         }
     }
 
+    /// Every later one with the same ID is the same request, also from another process. See [`Sent`].
     pub fn once(mut self, request_id: String) -> Self {
         self.request_id = Some(request_id);
         self
@@ -143,6 +163,10 @@ impl Client {
         ensure!(max_tokens > 0, "Claude needs a positive output limit");
         ensure!(system.len() + user.len() <= 96_000, "Claude prompt too large");
         let answer = self.send(system, user, max_tokens).await;
+        if answer.as_ref().is_err_and(|error| error.is::<Sent>()) {
+            // Nobody asked Claude, so this does not say whether it is there.
+            return answer;
+        }
         let mut away = self.away.lock().unwrap_or_else(PoisonError::into_inner);
         *away = match &answer {
             Err(error) if !error.is::<Unusable>() => Away {
