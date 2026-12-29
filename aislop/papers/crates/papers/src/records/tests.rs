@@ -1,7 +1,7 @@
 //! The records with a real PostgreSQL in TEST_DATABASE_URL, and with a reader, a tagger and files that are made up here.
 
 use super::*;
-use crate::wire::{About, Read, Tagged, ToTag};
+use crate::wire::{About, BillLine, LineKind, Printed, Read, Tagged, ToTag};
 use axum::extract::Query;
 use page_reader::{Line, Look, Source};
 use sqlx::PgPool;
@@ -152,6 +152,7 @@ async fn start() -> (Shared, Made) {
                 Json(Tagged {
                     by: about("tagger", 1),
                     guesses,
+                    bill: None,
                 })
             }),
         )
@@ -219,7 +220,7 @@ async fn unfinished(records: &Records) -> (usize, usize) {
 }
 
 async fn told(records: &Records, paper: i64) -> Option<String> {
-    let (_, mut guesses) = records.store.guesses(paper).await.unwrap()?;
+    let (_, mut guesses, _) = records.store.guesses(paper).await.unwrap()?;
     guesses.remove(0).value
 }
 
@@ -346,6 +347,7 @@ async fn guesses_for_an_older_reading_do_not_hide_newer_ones() {
         let tagged = Tagged {
             by: about("tagger", 1),
             guesses: vec![title(name)],
+            bill: None,
         };
         store.add_guesses(reading, &tagged, now).await.unwrap();
     }
@@ -366,6 +368,7 @@ async fn an_answer_that_was_asked_for_earlier_does_not_hide_a_later_one() {
         let tagged = Tagged {
             by: about("tagger", 1),
             guesses: vec![title(name)],
+            bill: None,
         };
         store.add_guesses(reading, &tagged, begun).await.unwrap();
     }
@@ -413,6 +416,49 @@ async fn a_correction_outlives_new_guesses_and_the_same_file_coming_again() {
     work(&records).await;
     let said = records.store.corrections(paper, HOME).await.unwrap();
     assert_eq!(said[&Field::Title].value.as_deref(), Some("Vet"));
+}
+
+#[tokio::test]
+async fn the_lines_of_a_bill_are_kept_as_they_were_read() {
+    let (records, world) = start().await;
+    let paper = put_in(&records, "bill:1").await;
+    let store = &records.store;
+    let now = store.now().await.unwrap();
+    let read = made_up(&world.lock().unwrap(), "bill:1", 1..=1);
+    let reading = store.add_pages(paper, None, &read, now).await.unwrap().unwrap();
+    let place = |top: f32| Place {
+        page: 1,
+        quad: [[0.1, top], [0.9, top], [0.9, top + 0.02], [0.1, top + 0.02]],
+    };
+    let line = |kind, name: &str, amount, top| BillLine {
+        kind,
+        name: name.into(),
+        quantity: Some("2".into()),
+        unit_price: None,
+        amount,
+        place: place(top),
+        amount_place: place(top),
+    };
+    let bill = Bill {
+        currency: Some("EUR".into()),
+        lines: vec![
+            line(LineKind::Item, "Soup", 1800, 0.2),
+            line(LineKind::Discount, "Card", -200, 0.3),
+        ],
+        total: Some(Printed {
+            amount: 1700,
+            place: place(0.5),
+        }),
+        difference: Some(-100),
+        unread: vec![place(0.4)],
+    };
+    let tagged = Tagged {
+        by: about("tagger", 1),
+        guesses: vec![title("Dinner")],
+        bill: Some(bill.clone()),
+    };
+    store.add_guesses(reading, &tagged, now).await.unwrap();
+    assert_eq!(store.guesses(paper).await.unwrap().unwrap().2, Some(bill));
 }
 
 #[tokio::test]

@@ -1,11 +1,12 @@
 //! The first tagger: words that stand beside values on household papers in English, Japanese and Chinese.
 //! It is quick, needs no model, and knows of each value where it stands.
 
+mod bill;
 mod currency;
 mod dates;
 mod money;
 
-use crate::wire::{Field, Guess, Place, State, ToTag};
+use crate::wire::{Bill, Field, Guess, Place, State, ToTag};
 use chrono::NaiveDate;
 use page_reader::Quad;
 use regex::Regex;
@@ -136,9 +137,18 @@ fn height(quad: Quad, ratio: f32) -> f32 {
     (x * x + y * y).sqrt()
 }
 
-pub(crate) fn tag(from: &ToTag) -> Vec<Guess> {
+pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>) {
     let paper = Paper::new(from);
-    let (kind, kind_sure, kind_place) = kind(&paper);
+    let (mut kind, mut kind_sure, mut kind_place) = kind(&paper);
+    let bill = bill::bill(&paper);
+    let adds_up = bill.as_ref().is_some_and(|b| b.difference == Some(0));
+    if adds_up && kind_sure < 0.65 && bill.as_ref().is_some_and(|b| b.lines.len() > 1) {
+        // Few tills print the word receipt, but lines that come to a total say it too.
+        let due = dates::due(&paper).is_some();
+        (kind, kind_sure, kind_place) = (if due { "Bill" } else { "Receipt" }, 0.7, None);
+    }
+    // A bank's statement has amounts too. It is a bill only when they come to a total.
+    let bill = bill.filter(|_| matches!(kind, "Bill" | "Receipt") || (kind == "Statement" && adds_up));
     let thing = matches!(kind, "Manual" | "Datasheet");
     let mut guesses = vec![found(Field::Kind, kind.into(), kind_sure, kind_place)];
     let sender = sender(&paper);
@@ -171,7 +181,8 @@ pub(crate) fn tag(from: &ToTag) -> Vec<Guess> {
     }
     let amount = matches!(kind, "Bill" | "Receipt" | "Statement" | "Tax form")
         .then(|| money::total(&paper))
-        .flatten();
+        .flatten()
+        .or_else(|| money::of_bill(bill.as_ref()?));
     guesses.extend(amount.clone());
     let due = (!matches!(kind, "Receipt" | "Manual" | "Datasheet"))
         .then(|| dates::due(&paper))
@@ -198,7 +209,7 @@ pub(crate) fn tag(from: &ToTag) -> Vec<Guess> {
     );
     guesses.push(found(Field::Title, title, title_sure, title_place));
     guesses.push(found(Field::Summary, summary, title_sure.min(kind_sure), None));
-    guesses
+    (guesses, bill)
 }
 
 fn found(field: Field, value: String, sure: f32, place: Option<Place>) -> Guess {
@@ -779,7 +790,7 @@ mod tests {
             source: Source::Picture,
             lines: lines.iter().enumerate().map(line).collect(),
         };
-        let guesses = tag(&ToTag {
+        let (guesses, _) = tag(&ToTag {
             pages: vec![page],
             total: 1,
             arrived: "2026-12-29".parse().unwrap(),

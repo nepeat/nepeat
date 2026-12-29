@@ -18,14 +18,16 @@ pub(crate) use rules::tag;
 pub fn about() -> About {
     About {
         name: "rules".into(),
-        version: "2".into(),
+        version: "3".into(),
     }
 }
 
 pub fn answer(paper: &ToTag) -> Tagged {
+    let (guesses, bill) = tag(paper);
     Tagged {
         by: about(),
-        guesses: tag(paper),
+        guesses,
+        bill,
     }
 }
 

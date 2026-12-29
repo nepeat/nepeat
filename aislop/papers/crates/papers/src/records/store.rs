@@ -1,6 +1,6 @@
 //! The tables. Readings, guesses and corrections are only ever added.
 
-use crate::wire::{Field, Guess, Place, Read, State, Tagged};
+use crate::wire::{Bill, BillLine, Field, Guess, LineKind, Place, Printed, Read, State, Tagged};
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use job_queue::Queue;
@@ -47,6 +47,26 @@ struct GuessRow {
     value: Option<String>,
     sure: f32,
     place: Option<Json<Place>>,
+}
+
+#[derive(FromRow)]
+struct BillRow {
+    currency: Option<String>,
+    total: Option<i64>,
+    total_place: Option<Json<Place>>,
+    difference: Option<i64>,
+    unread: Json<Vec<Place>>,
+}
+
+#[derive(FromRow)]
+struct LineRow {
+    kind: String,
+    name: String,
+    quantity: Option<String>,
+    unit_price: Option<i64>,
+    amount: i64,
+    place: Json<Place>,
+    amount_place: Json<Place>,
 }
 
 type SaidRow = (String, Option<String>, Option<Json<Place>>);
@@ -309,12 +329,42 @@ impl Store {
             .execute(&mut *all)
             .await?;
         }
+        if let Some(bill) = &tagged.bill {
+            sqlx::query(
+                "INSERT INTO bills (tagging_id, currency, total, total_place, difference, unread) VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(tagging)
+            .bind(&bill.currency)
+            .bind(bill.total.as_ref().map(|t| t.amount))
+            .bind(bill.total.as_ref().map(|t| Json(&t.place)))
+            .bind(bill.difference)
+            .bind(Json(&bill.unread))
+            .execute(&mut *all)
+            .await?;
+            for (number, line) in (1..).zip(&bill.lines) {
+                sqlx::query(
+                    "INSERT INTO bill_lines (tagging_id, number, kind, name, quantity, unit_price, amount, place, amount_place)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                )
+                .bind(tagging)
+                .bind(number)
+                .bind(line.kind.name())
+                .bind(line.name.replace('\0', ""))
+                .bind(&line.quantity)
+                .bind(line.unit_price)
+                .bind(line.amount)
+                .bind(Json(&line.place))
+                .bind(Json(&line.amount_place))
+                .execute(&mut *all)
+                .await?;
+            }
+        }
         all.commit().await
     }
 
     /// The newest guesses for the newest reading that has any, also when a newer one waits for its own. What counts is when
-    /// they were begun, because an old answer can come late.
-    pub async fn guesses(&self, paper: i64) -> sqlx::Result<Option<(Value, Vec<Guess>)>> {
+    /// they were begun, because an old answer can come late. With them come the lines of a bill.
+    pub async fn guesses(&self, paper: i64) -> sqlx::Result<Option<(Value, Vec<Guess>, Option<Bill>)>> {
         let newest: Option<(i64, String, String)> = sqlx::query_as(
             "SELECT t.id, t.tagger, t.version FROM taggings t JOIN readings r ON r.id = t.reading_id WHERE r.paper_id = $1
              AND NOT r.abandoned ORDER BY r.started_at DESC, r.id DESC, t.made_at DESC, t.id DESC LIMIT 1",
@@ -346,7 +396,45 @@ impl Store {
         Ok(Some((
             serde_json::json!({ "name": name, "version": version }),
             guesses.collect(),
+            self.bill(id).await?,
         )))
+    }
+
+    async fn bill(&self, tagging: i64) -> sqlx::Result<Option<Bill>> {
+        let bill: Option<BillRow> =
+            sqlx::query_as("SELECT currency, total, total_place, difference, unread FROM bills WHERE tagging_id = $1")
+                .bind(tagging)
+                .fetch_optional(&self.pool)
+                .await?;
+        let Some(bill) = bill else { return Ok(None) };
+        let lines: Vec<LineRow> = sqlx::query_as(
+            "SELECT kind, name, quantity, unit_price, amount, place, amount_place FROM bill_lines WHERE tagging_id = $1 ORDER BY number",
+        )
+        .bind(tagging)
+        .fetch_all(&self.pool)
+        .await?;
+        let lines = lines.into_iter().map(|line| BillLine {
+            kind: LineKind::ALL
+                .into_iter()
+                .find(|k| k.name() == line.kind)
+                .unwrap_or(LineKind::Item),
+            name: line.name,
+            quantity: line.quantity,
+            unit_price: line.unit_price,
+            amount: line.amount,
+            place: line.place.0,
+            amount_place: line.amount_place.0,
+        });
+        Ok(Some(Bill {
+            currency: bill.currency,
+            lines: lines.collect(),
+            total: bill
+                .total
+                .zip(bill.total_place)
+                .map(|(amount, place)| Printed { amount, place: place.0 }),
+            difference: bill.difference,
+            unread: bill.unread.0,
+        }))
     }
 
     pub async fn correct(

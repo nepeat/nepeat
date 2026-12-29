@@ -10,7 +10,7 @@ mod tests;
 use crate::{
     files::{self, Files},
     serve, setting,
-    wire::{Field, Guess, KINDS, LARGEST_FILE, Place, State as Found, money, parse_money},
+    wire::{Bill, Field, Guess, KINDS, LARGEST_FILE, Place, State as Found, money, parse_money},
 };
 use anyhow::Result;
 use axum::{
@@ -200,6 +200,13 @@ struct Shown {
     guessed: Option<String>,
 }
 
+#[derive(Serialize)]
+struct ShownBill {
+    #[serde(flatten)]
+    bill: Bill,
+    unsure: bool,
+}
+
 async fn paper(State(records): State<Shared>, Path(id): Path<i64>) -> Result<Response, Refusal> {
     #[derive(Serialize)]
     struct Paper {
@@ -208,10 +215,14 @@ async fn paper(State(records): State<Shared>, Path(id): Path<i64>) -> Result<Res
         reading: Option<Value>,
         tagger: Option<Value>,
         values: Vec<Shown>,
+        bill: Option<ShownBill>,
     }
     let sha256 = records.store.sha256_of(id).await?.ok_or_else(unknown)?;
     let reading = records.store.reading(id, false).await?;
-    let (by, guesses) = records.store.guesses(id).await?.unzip();
+    let (by, guesses, bill) = match records.store.guesses(id).await? {
+        Some((by, guesses, bill)) => (Some(by), guesses, bill),
+        None => (None, vec![], None),
+    };
     let shown = |guess: Guess| {
         let unsure = guess.unsure();
         let shown = Shown {
@@ -222,7 +233,7 @@ async fn paper(State(records): State<Shared>, Path(id): Path<i64>) -> Result<Res
         };
         (shown.guess.field, shown)
     };
-    let mut values: BTreeMap<Field, Shown> = guesses.unwrap_or_default().into_iter().map(shown).collect();
+    let mut values: BTreeMap<Field, Shown> = guesses.into_iter().map(shown).collect();
     for (field, said) in records.store.corrections(id, HOME).await? {
         let guessed = values.remove(&field).and_then(|shown| shown.guess.value);
         let guess = Guess {
@@ -253,6 +264,10 @@ async fn paper(State(records): State<Shared>, Path(id): Path<i64>) -> Result<Res
         reading,
         tagger: by,
         values: values.into_values().collect(),
+        bill: bill.map(|bill| ShownBill {
+            unsure: bill.unsure(),
+            bill,
+        }),
     })
     .into_response())
 }
