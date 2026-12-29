@@ -10,7 +10,7 @@ import type { Catalog, Change, Paper } from '../src/shared/types.js';
 
 type Answer = Response | 'none' | 'lost' | undefined;
 /** Stands between the page and the invented server. `undefined` lets a request through. */
-export type Between = (method: string, path: string, next: () => Promise<Response>) => Answer | Promise<Answer>;
+export type Between = (method: string, path: string, next: () => Promise<Response>, body: RequestInit['body']) => Answer | Promise<Answer>;
 
 export const failure = (status: number, error = 'Broken on purpose') => Response.json({ error }, { status });
 
@@ -52,7 +52,7 @@ export function browserTests() {
         await new Response(new Uint8Array(data), { headers: { 'Content-Type': type } }).formData() : request.postData() ?? undefined;
       const next = () => mock.request(pathname + search, { method: request.method(), body });
       home.log.push(`${request.method()} ${path}`);
-      const answer = await home.between?.(request.method(), path, next) ?? await next();
+      const answer = await home.between?.(request.method(), path, next, body) ?? await next();
       if (answer === 'none') return;
       if (answer === 'lost') return route.abort('connectionreset');
       await route.fulfill({ status: answer.status, headers: Object.fromEntries(answer.headers), body: Buffer.from(await answer.arrayBuffer()) });

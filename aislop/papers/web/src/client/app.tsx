@@ -15,6 +15,7 @@ import { Icon } from './icons.js';
 import { PaperView } from './paper.js';
 import { searchState, timeline } from './rules.js';
 import { Scan } from './scan.js';
+import { fitPaper, uploadParts } from './uploads.js';
 import { Dates, Found, Library, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
 import './arrange.css';
@@ -112,7 +113,8 @@ function Desk({ catalog, version, refresh, failed }: {
   const [jobs, setJobs] = useState<Upload[]>([]);
   const [arrival, setArrived] = useState<Card>();
   const arrived = arrival && (catalog.papers.find(p => p.id === arrival.id) ?? arrival);
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState<{ current: number; total: number }>();
+  const scanBatch = useRef<{ accepted: Promise<Card[]>[]; retry?: { originals: File[]; prepared: File[] } }>({ accepted: [] });
   const [query, setQuery] = useState('');
   const [settled, settle] = useState('');
   const [seen, setSeen] = useState(catalog.today.slice(0, 7));
@@ -360,23 +362,7 @@ function Desk({ catalog, version, refresh, failed }: {
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
-  async function take(files: File[], starts: number[]) {
-    setScan(undefined);
-    setScanError(undefined);
-    setSending(true);
-    setError(undefined);
-    let job: Upload;
-    try {
-      job = await api.upload(files, starts);
-      setScanStarts([]);
-    } catch (err) {
-      setScanStarts(starts);
-      setScan(files);
-      setScanError(messageOf(err));
-      return;
-    } finally {
-      setSending(false);
-    }
+  async function follow(job: Upload) {
     const id = job.job;
     try {
       let started = false;
@@ -385,25 +371,64 @@ function Desk({ catalog, version, refresh, failed }: {
         setJobs(list => list.some(one => one.job === id) ? list.map(one => one.job === id ? now : one) : [...list, now]);
         if (!started && job.papers[0]) {
           started = true;
-          if (latest.current.idle()) latest.current.show(job.papers[0]);
           refresh();
         }
         job = await progress(id);
       }
       if (job.state === 'failed') setError(job.error ?? 'Upload failed');
-      const first = job.papers[0];
-      if (first) setBatch({ ids: [...new Set(job.papers.map(p => p.id))], scan: true });
-      if (first && latest.current.idle()) {
-        latest.current.show(first);
-        open(first);
-      } else setArrived(first);
+      return job.papers;
     } catch (err) {
       // Its papers were deleted while they were read.
       if (!(err instanceof Gone)) setError(messageOf(err));
+      return [];
     } finally {
       refresh();
       setJobs(list => list.filter(one => one.job !== id));
     }
+  }
+  async function finishScan() {
+    const { accepted } = scanBatch.current;
+    scanBatch.current = { accepted: [] };
+    const papers = (await Promise.all(accepted)).flat();
+    const first = papers[0];
+    if (!first) return;
+    setBatch({ ids: [...new Set(papers.map(p => p.id))], scan: true });
+    if (latest.current.idle()) {
+      latest.current.show(first);
+      open(first);
+    } else setArrived(first);
+  }
+  async function take(files: File[], starts: number[]) {
+    setScan(undefined);
+    setScanError(undefined);
+    setError(undefined);
+    const parts = uploadParts(files, starts);
+    const scan = scanBatch.current;
+    let sent = 0;
+    try {
+      for (const [i, part] of parts.entries()) {
+        setSending({ current: i + 1, total: parts.length });
+        const retry = scan.retry;
+        const prepared = retry && retry.originals.length === part.files.length && retry.originals.every((f, n) => f === part.files[n])
+          ? retry.prepared : await fitPaper(part.files);
+        scan.retry = { originals: part.files, prepared };
+        const job = await api.upload(prepared, part.starts);
+        scan.retry = undefined;
+        sent += part.files.length;
+        scan.accepted.push(follow(job));
+      }
+      setScanStarts([]);
+    } catch (err) {
+      setScanStarts(starts.filter(n => n > sent + 1).map(n => n - sent));
+      setScan(files.slice(sent));
+      const message = messageOf(err);
+      setScanError(message === 'No connection' ? 'No connection — tap Add to retry.' : message);
+      refresh();
+      return;
+    } finally {
+      setSending(undefined);
+    }
+    await finishScan();
   }
 
   function nav(name: View, text: string, dot = false) {
@@ -412,7 +437,7 @@ function Desk({ catalog, version, refresh, failed }: {
   }
   const menu = <nav class={wide ? '' : 'tabs'} aria-label="Main">
     {nav('time', 'Timeline')}{nav('library', 'Library')}
-    {!wide && <button onClick={() => setScan([])} disabled={sending}><Icon name="camera" />Scan</button>}
+    {!wide && <button onClick={() => setScan([])} disabled={!!sending}><Icon name="camera" />Scan</button>}
     {nav('unsure', 'Unsure', news)}
   </nav>;
   const strip = <Strip time={time} today={catalog.today} upright={wide} seen={seen}
@@ -451,7 +476,7 @@ function Desk({ catalog, version, refresh, failed }: {
           }} />
         {query ? <button class="clear" aria-label="Clear" onClick={() => type('')}><Icon name="close" /></button> : wide && <kbd>/</kbd>}
       </div>
-      {wide ? <button class="primary" disabled={sending} onClick={() => setScan([])}><Icon name="add" />Add</button> : view !== 'library' && strip}
+      {wide ? <button class="primary" disabled={!!sending} onClick={() => setScan([])}><Icon name="add" />Add</button> : view !== 'library' && strip}
     </header>
     <main class="time" ref={list} inert={covered || view === 'unsure'}>
       {searching ? results?.error && !results.data && settled === query.trim() ? <ErrorMessage error={results.error} retry={retry} /> :
@@ -492,13 +517,18 @@ function Desk({ catalog, version, refresh, failed }: {
       setScan(undefined);
       setScanStarts([]);
       setScanError(undefined);
+      void finishScan();
     }} />}
     {drag && <div class="drop"><span><Icon name="drop" />Add</span></div>}
     <div class="corner" aria-live="polite">
-      {(sending || jobs.some(job => !job.papers.length)) && <div>Uploading…<progress /></div>}
-      {jobs.filter(job => job.papers.length).map(job => <div key={job.job}>{job.papers.map(p => <span key={p.id}>
-        {p.title} · {p.ready} of {p.pages}<progress value={p.ready} max={p.pages} />
-      </span>)}</div>)}
+      {sending ? <div class="uploading"><span>{sending.total > 1 ? `Uploading ${sending.current} of ${sending.total}` : 'Uploading…'}
+        <progress value={sending.total > 1 ? sending.current - 1 : undefined} max={sending.total} />
+      </span></div> : jobs.length > 0 && <div class="uploading">
+        {jobs.some(job => !job.papers.length) && <span>Reading…<progress /></span>}
+        {jobs.flatMap(job => job.papers.map(p => <span key={`${job.job}:${p.id}`}>
+          {p.title} · {p.ready} of {p.pages}<progress value={p.ready} max={p.pages} />
+        </span>))}
+      </div>}
       {arrived && <div><span>{arrived.title}</span><button onClick={() => open(arrived)}>Open</button>
         <button aria-label="Dismiss" onClick={() => setArrived(undefined)}><Icon name="close" /></button></div>}
       {error ? <div role="alert">{error}<button onClick={() => setError(undefined)}>Close</button></div> :

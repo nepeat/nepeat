@@ -14,6 +14,93 @@ async function choose({ page, button }: Home, files: typeof photos) {
 }
 const add = ({ page }: Home) => page.locator('.scan .main').click();
 
+async function fileSizes({ page }: Home, sizes: Record<string, number>) {
+  await page.evaluate(sizes => {
+    const size = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!.get!;
+    Object.defineProperty(File.prototype, 'size', {
+      configurable: true,
+      get(this: File) { return sizes[this.name] ?? size.call(this) as number; },
+    });
+  }, sizes);
+}
+
+sending('a cut between requests keeps only unconfirmed papers, in order, with their own letter breaks', async () => {
+  const home = await open();
+  const { page, button } = home;
+  const pages = Array.from({ length: 5 }, (_, i) => ({ ...photos[0]!, name: `letter-${i}.png` }));
+  await fileSizes(home, { 'letter-0.png': 19_000_000, 'letter-1.png': 6_000_000,
+    'letter-2.png': 6_000_000, 'letter-3.png': 6_000_000, 'letter-4.png': 6_000_000, [manual.name]: 65_000_000 });
+  await choose(home, pages.slice(0, 1));
+  await button('Next letter').click();
+  await page.locator('input[multiple]').setInputFiles([...pages.slice(1), manual]);
+  await page.locator('.scan li .letter-break').nth(2).click();
+  const requests: File[][] = [];
+  let release: () => void;
+  const cut = new Promise<'lost'>(resolve => { release = () => resolve('lost'); });
+  home.between = (_, path, _next, body) => {
+    if (path !== '/uploads' || !(body instanceof FormData)) return;
+    requests.push(body.getAll('file') as File[]);
+    if (requests.length === 2) return cut;
+  };
+  await add(home);
+  await page.locator('.corner').getByText('2 of 3').waitFor();
+  await expect.poll(() => requests.length).toBe(2);
+  const names = () => requests.map(request => request.map(file => file.name));
+  expect(names()).toEqual([['letter-0.png'], ['letter-1.png', 'letter-2.png', 'letter-3.png', 'letter-4.png']]);
+  release!();
+  await page.locator('.scan [role=alert]').getByText('No connection').waitFor();
+  expect(await page.locator('.scan .row-main').allInnerTexts()).toEqual([...pages.slice(1), manual].map(file => file.name));
+  expect(await page.locator('.scan li .letter-break').allInnerTexts()).toEqual(['Start a letter here', 'New letter', 'Start a letter here']);
+  await add(home);
+  await button('Paper 4').waitFor();
+  expect(names().slice(2)).toEqual([names()[1], [manual.name]]);
+  expect(Buffer.from(await requests[3]![0]!.arrayBuffer())).toEqual(manual.buffer);
+  for (const file of requests[2]!) expect(Buffer.from(await file.arrayBuffer())).toEqual(png);
+  expect((await home.catalog()).papers.filter(p => p.title.startsWith('letter-')).map(p => [p.title, p.pages]))
+    .toEqual([['letter-0', 1], ['letter-1', 2], ['letter-3', 2]]);
+  await button('Paper 3').click();
+  await page.locator('.paper h1').filter({ hasText: 'letter-3' }).waitFor();
+});
+
+sending('an oversized photo letter stays together, shrinks only as needed and retries the same bytes', async () => {
+  const home = await open();
+  const { page } = home;
+  await fileSizes(home, { 'front.png': 16_000_000, 'back.png': 15_000_000 });
+  await choose(home, []);
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2400;
+    canvas.height = 4000;
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!)));
+    const transfer = new DataTransfer();
+    for (const name of ['front.png', 'back.png']) transfer.items.add(new File([blob], name, { type: 'image/png' }));
+    const picker = document.querySelector<HTMLInputElement>('input[multiple]')!;
+    picker.files = transfer.files;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const bodies: File[][] = [];
+  home.between = (_, path, _next, body) => {
+    if (path !== '/uploads' || !(body instanceof FormData)) return;
+    bodies.push(body.getAll('file') as File[]);
+    if (bodies.length === 1) return 'lost';
+  };
+  await add(home);
+  await page.locator('.scan [role=alert]').waitFor();
+  expect(bodies[0]!.map(file => file.name)).toEqual(['front.jpg', 'back.png']);
+  const front = bodies[0]![0]!;
+  expect(front.type).toBe('image/jpeg');
+  const { loadImage } = await import('@napi-rs/canvas');
+  const image = await loadImage(Buffer.from(await front.arrayBuffer()));
+  expect(image.height).toBeGreaterThanOrEqual(3000);
+  expect(image.height).toBeLessThanOrEqual(4000);
+  expect(image.width / image.height).toBeCloseTo(.6);
+  await add(home);
+  await page.locator('.paper h1').filter({ hasText: 'front' }).waitFor();
+  expect(bodies).toHaveLength(2);
+  expect(await bodies[1]![0]!.arrayBuffer()).toEqual(await front.arrayBuffer());
+  expect((await home.catalog()).papers.filter(p => p.title === 'front')).toMatchObject([{ pages: 2 }]);
+});
+
 test('an unreadable original in the library offers download and delete but no page or editing', async () => {
   const card = { id: 'broken', title: 'broken.pdf', pages: 0, ready: 0, kind: 'Unreadable', date: null, unsure: [] };
   const home = await open({ between: async (_, path, next) => {
