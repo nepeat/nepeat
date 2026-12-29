@@ -8,6 +8,7 @@ CREATE TABLE line_corrections (
 );
 CREATE INDEX line_decisions ON line_corrections(home,line_id,id);
 CREATE INDEX readings_of_line ON bill_lines(line_id,tagging_id);
+CREATE INDEX line_words ON bill_lines USING gin (searchable_words(name || ' ' || coalesce(quantity,'')));
 
 CREATE VIEW current_line_corrections AS
 SELECT DISTINCT ON (c.home,c.line_id) c.*
