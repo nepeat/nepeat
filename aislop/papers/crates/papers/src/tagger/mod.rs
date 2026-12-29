@@ -2,6 +2,7 @@
 
 mod haiku;
 mod rules;
+mod search;
 
 use crate::{
     serve,
@@ -53,13 +54,16 @@ async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<To
     Json(rules)
 }
 
-pub async fn run() -> Result<()> {
-    let client = Client::from_env().await?;
+pub(crate) fn routes(client: Option<Client>) -> Router {
     let by = if client.is_some() { haiku::about() } else { about() };
-    let app = Router::new()
+    Router::new()
         .route("/healthz", get(move || async move { Json(by) }))
         .route("/tag", post(classify))
         .layer(DefaultBodyLimit::max(64 << 20))
-        .with_state(client);
-    serve(app).await
+        .with_state(client.clone())
+        .merge(search::routes(client))
+}
+
+pub async fn run() -> Result<()> {
+    serve(routes(Client::from_env().await?)).await
 }

@@ -15,6 +15,34 @@ pub struct About {
     pub version: String,
 }
 
+#[derive(Deserialize, Serialize)]
+pub struct Question {
+    pub query: String,
+    pub today: NaiveDate,
+}
+
+impl Question {
+    pub fn worth_asking(&self) -> bool {
+        self.query.len() <= 512
+            && !self.query.chars().any(char::is_control)
+            && self
+                .query
+                .split_whitespace()
+                .filter(|s| s.contains(char::is_alphabetic))
+                .nth(1)
+                .is_some()
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Hints {
+    pub words: Vec<String>,
+    pub kinds: Vec<String>,
+    pub senders: Vec<String>,
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
+}
+
 /// The reader's answer to `POST /read?from=1&to=10` with the file as the body.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Read {
