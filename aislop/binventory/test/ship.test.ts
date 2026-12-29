@@ -46,8 +46,9 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
 
   const at = (id: string) => commits.findIndex((commit) => sha(commit.id) === id || id.startsWith(commit.id.repeat(7)));
   const tip = () => commits.at(-1)!;
-  const land = (id: string, subject: string, migrations: string[] = [], conclusion = 'success') => {
+  const land = (id: string, subject: string, migrations: string[] = [], conclusion: string | null = 'success') => {
     commits.push({ id, subject, migrations: [...tip().migrations, ...migrations], pin: tip().pin });
+    if (conclusion === null) return;
     runs.unshift({ databaseId: commits.length, headSha: sha(id), status: 'completed', conclusion, attempt: 1 });
   };
   const roll = () => {
@@ -75,6 +76,7 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
       return '';
     }],
     [/^git rev-parse --verify (\w+)/, ([, short]) => sha(short![0]!)],
+    [/^git rev-list --count (\w+)\.\.(\w+)/, ([, from, to]) => String(at(to!) - at(from!))],
     [/^git show \w+:.*\/dev\/rollback-floor$/, () => sha('a')],
     [/^git show (\w+):/, ([, id]) => commits[at(id!)]!.pin],
     [/^git ls-tree --name-only (\w+)/, ([, id]) => commits[at(id!)]!.migrations.map((name) => `${APP}/migrations/postgres/${name}`).join('\n')],
@@ -351,6 +353,30 @@ describe('the rollback floor on master', () => {
 });
 
 describe('a migration', () => {
+  it('uses the first push containing the migration even when a test fix was pushed with it', async () => {
+    const { ship, did, land, said, answers } = world();
+    answers.unshift([/^git diff --name-only .* -- .*\/src /, () => '']);
+    land('b', 'tables for later', ['0002_later.sql'], null);
+    land('c', 'fix the test');
+    land('d', 'use the tables');
+    await ship().release();
+    expect(did.slice(0, 5)).toEqual(['base', 'verify base', 'mark', 'verify wal', `pin ${tag('c')}`]);
+    expect(did.filter(line => line.startsWith('pin '))).toEqual([`pin ${tag('c')}`, `pin ${tag('d')}`]);
+    expect(said.join('\n')).not.toContain('later src/');
+  });
+
+  it('retries the oldest build instead of skipping to a green one and reports bundled changes', async () => {
+    const { ship, did, land, said } = world();
+    land('b', 'first migration', ['0002_later.sql'], null);
+    land('c', 'another migration and code', ['0003_next.sql'], 'failure');
+    land('d', 'newer code');
+    await ship().release();
+    expect(did[0]).toBe('rerun 3');
+    expect(did.filter(line => line.startsWith('pin '))).toEqual([`pin ${tag('c')}`, `pin ${tag('d')}`]);
+    expect(said.join('\n')).toContain('later src/');
+    expect(said.join('\n')).toContain('0003_next.sql');
+  });
+
   it('goes live alone after a fresh base and continuous WAL, and the code that uses it next', async () => {
     const { ship, did, land, live, said, jobs, verified, pulls } = world();
     land('b', 'tables for later', ['0002_later.sql']);
