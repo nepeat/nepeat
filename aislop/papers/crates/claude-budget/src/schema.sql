@@ -4,5 +4,7 @@ CREATE TABLE IF NOT EXISTS claude_budget (
 );
 
 CREATE TABLE IF NOT EXISTS claude_requests (
-    request_id uuid PRIMARY KEY
+    request_id uuid PRIMARY KEY,
+    sends integer NOT NULL DEFAULT 1,
+    sent_at timestamptz NOT NULL DEFAULT now()
 );
