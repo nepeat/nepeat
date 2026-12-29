@@ -131,8 +131,15 @@ tools. Its confidence is not requested or used. The tagger checks names, dates a
 words beside them (a due day is not the day of the letter, and the one it is sent to is not its sender), keeps locations
 from that reading, and flags conflicts with reliable local senders, dates and totals. `ends` is the printed end or
 expiry date. The summary and everyday search words are stored with the guesses. Haiku reads the lines of
-every bill, receipt and statement. They are marked sure when each name and amount stands in its line, how many and how
+every bill, receipt and non-payroll statement. They are marked sure when each name and amount stands in its line, how many and how
 much each come to the amount, and all lines come to the printed total. A local breakdown that adds up must agree.
+
+Pay slips are statements from the employer, dated on pay day. Their amount is this period's net pay, not a purchase
+total. It stays unsure unless the printed net matches gross less taxes and deductions or the direct deposit. For
+earnings statements with separate cents and a zero remaining check, all checking and savings deposits must sum to net.
+`papers again pay-slips` counts the results of these checks on existing single-page statements without calling
+Claude. With `--apply` it appends guesses for pay slips, replacing only the amount, summary and mistaken purchase
+breakdown. It leaves corrections alone and skips papers with corrected kind, amount, summary or lines.
 
 Splitting or joining queues each resulting paper for the same tagger, in the new page order. The rules give it
 provisional values immediately. A late answer changes guesses only. It never refuses a correction or an undo that somebody

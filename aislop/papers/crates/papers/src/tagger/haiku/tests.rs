@@ -257,6 +257,181 @@ fn letter() -> Value {
     })
 }
 
+fn pay_slip(lines: &[&str], model_amount: &str) -> (Tagged, Tagged) {
+    let mut rows = vec![
+        "Earnings Statement",
+        "Employer: Juniper Toy Works LLC",
+        "Employee: Cam River",
+        "Period Beginning: 03/01/2026",
+        "Period Ending: 03/14/2026",
+        "Pay Date: 03/20/2026",
+    ];
+    rows.extend_from_slice(lines);
+    let (paper, _) = with(&rows);
+    let local = tagger::answer(&paper);
+    let mut answer = receipt();
+    answer["sender"] = json!("Cam River");
+    answer["date"] = json!("2026-03-14");
+    answer["amount"] = json!(model_amount);
+    let checked = interpret(&paper, &local, &answer).unwrap();
+    (local, checked)
+}
+
+#[test]
+fn a_pay_slip_is_not_a_bill_and_the_deposits_can_be_split() {
+    let rows = [
+        "Deposited to the account of Account number Transit Amount",
+        "Rate Hours This Period Year to Date",
+        "Gross Pay $2 320 00",
+        "Checking Main 1 -1 200 00",
+        "Net Pay $1 720 35",
+        "Checking Alt 2 -520 35",
+        "Net Check $0 00",
+    ];
+    for wrong in ["USD2320.00", "USD1200.00", "USD0.00", "USD5.00"] {
+        let (local, checked) = pay_slip(&rows, wrong);
+        for t in [local, checked] {
+            assert!(t.bill.is_none());
+            let field = |f| t.guesses.iter().find(|g| g.field == f).unwrap();
+            for (f, value) in [
+                (Field::Kind, "Statement"),
+                (Field::Sender, "Juniper Toy Works LLC"),
+                (Field::Date, "2026-03-20"),
+                (Field::Amount, "USD1720.35"),
+            ] {
+                assert_eq!(field(f).value.as_deref(), Some(value));
+                assert!(!field(f).unsure());
+            }
+            assert!(field(Field::Amount).place.is_some());
+            assert!(
+                field(Field::Summary)
+                    .value
+                    .as_ref()
+                    .unwrap()
+                    .contains("2026-03-01 to 2026-03-14")
+            );
+        }
+    }
+    for missing in [0, 1, 3, 4, 5, 6] {
+        let mut cut = rows.to_vec();
+        cut.remove(missing);
+        let (_, checked) = pay_slip(&cut, "USD1720.35");
+        assert!(
+            checked
+                .guesses
+                .iter()
+                .find(|g| g.field == Field::Amount)
+                .unwrap()
+                .unsure()
+        );
+    }
+}
+
+#[test]
+fn a_signed_table_subtracts_only_this_period_and_never_skips_a_row() {
+    let (mut paper, _) = with(&[
+        "Earnings Statement",
+        "Pay date: 12/18/2026",
+        "Period 12/01/2026 – 12/14/2026",
+        "Employer: Moon Station, Everett, WA",
+        "Current YTD",
+        "Gross pay",
+        "$200.00",
+        "$820.00",
+        "Income tax",
+        "– $32.00",
+        "– $151.00",
+        "Pension",
+        "– $5.00",
+        "– $60.00",
+        "Net pay",
+        "$163.00",
+    ]);
+    let cells = &mut paper.pages[0].lines;
+    for (i, cell) in cells.iter_mut().skip(5).enumerate() {
+        cell.row = 5 + (i as u32 / 3);
+    }
+    let rules = tagger::answer(&paper);
+    let field = |f| rules.guesses.iter().find(|g| g.field == f).unwrap();
+    assert_eq!(field(Field::Sender).value.as_deref(), Some("Moon Station"));
+    assert_eq!(field(Field::Amount).value.as_deref(), Some("USD163.00"));
+    assert!(!field(Field::Amount).unsure());
+    assert!(
+        field(Field::Summary)
+            .value
+            .as_ref()
+            .unwrap()
+            .contains("2026-12-01 to 2026-12-14")
+    );
+    for broken in ["$32.00", "– $32.01", "– $3 2.00"] {
+        paper.pages[0].lines[9].text = broken.into();
+        assert!(
+            tagger::answer(&paper)
+                .guesses
+                .iter()
+                .find(|g| g.field == Field::Amount)
+                .unwrap()
+                .unsure()
+        );
+    }
+}
+
+#[test]
+fn only_current_net_pay_with_independent_evidence_is_sure() {
+    for (lines, sure) in [
+        (vec!["Net Pay $67.00", "Direct Deposit $67.00"], true),
+        (
+            vec![
+                "Gross Pay $100.00",
+                "Taxes $30.00",
+                "Deductions $3.00",
+                "Net Pay $67.00",
+            ],
+            true,
+        ),
+        (
+            vec![
+                "Current YTD",
+                "Gross Pay $100.00 $400.00",
+                "Total Taxes $30.00 $120.00",
+                "Total Deductions $3.00 $12.00",
+                "Net Pay $67.00 $268.00",
+            ],
+            true,
+        ),
+        (vec!["Net Pay $67.00", "Direct Deposit $67.01"], false),
+        (
+            vec![
+                "Gross Pay $100.00",
+                "Taxes $30.00",
+                "Deductions $3.01",
+                "Net Pay $67.00",
+            ],
+            false,
+        ),
+        (vec!["Net Pay $67.00", "Total $67.00"], false),
+        (vec!["Net Pay $67.00", "Net Pay $72.00", "Direct Deposit $67.00"], false),
+        (
+            vec!["Net Pay $67.00", "Direct Deposit $67.00", "Direct Deposit $1.00"],
+            false,
+        ),
+        (vec!["YTD", "Net Pay $67.00", "Direct Deposit $67.00"], false),
+        (vec!["Net Pay $67.00", "Direct Deposit $67.00", "CAD EUR"], false),
+        (vec!["Net Pay 1 067.00", "Direct Deposit $67.00"], false),
+        (vec!["Gross Pay $67.00", "Direct Deposit $67.00"], false),
+        (vec!["Net Pay $67.00 $268.00", "Direct Deposit $67.00"], false),
+    ] {
+        let (local, checked) = pay_slip(&lines, "USD268.00");
+        for t in [local, checked] {
+            let amount = t.guesses.iter().find(|g| g.field == Field::Amount).unwrap();
+            assert_eq!(!amount.unsure(), sure, "{lines:?}");
+            if sure {
+                assert_eq!(amount.value.as_deref(), Some("USD67.00"));
+            }
+        }
+    }
+}
+
 #[test]
 fn a_value_that_belongs_to_something_else_is_a_question() {
     let (paper, rules) = with(&[

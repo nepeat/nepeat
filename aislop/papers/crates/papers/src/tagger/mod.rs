@@ -22,8 +22,12 @@ pub(crate) use rules::tag;
 pub fn about() -> About {
     About {
         name: "rules".into(),
-        version: "4".into(),
+        version: "5".into(),
     }
+}
+
+pub(crate) fn pay_slip(paper: &ToTag) -> Option<Vec<crate::wire::Guess>> {
+    rules::pay_slip::read(&rules::Paper::new(paper))
 }
 
 pub fn answer(paper: &ToTag) -> Tagged {

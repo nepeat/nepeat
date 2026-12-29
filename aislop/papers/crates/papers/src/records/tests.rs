@@ -447,6 +447,72 @@ async fn what_is_to_be_done_again_has_its_job_and_is_a_problem_until_it_is_done(
 }
 
 #[tokio::test]
+async fn pay_slips_can_be_checked_once_without_a_model_or_changing_corrections() {
+    let store = Store::open(&database().await).await.unwrap();
+    Queue::open(store.pool()).await.unwrap();
+    for name in ["slip", "corrected", "bank"] {
+        let id = store.take_in(name).await.unwrap();
+        sqlx::query(
+            "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('test',$1,'example.pdf','application/pdf')",
+        )
+        .bind(id)
+        .execute(&store.pool())
+        .await
+        .unwrap();
+        let text = if name == "bank" {
+            "Statement\nEnding balance $13.00"
+        } else {
+            "Pay Stub\nPay Date: 2026-03-02\nNet Pay $10.00\nDirect Deposit $10.00"
+        };
+        let mut read = made_up(&World::default(), "file:1", 1..=1);
+        read.pages[0] = crate::api::tests::page(1, text);
+        let now = store.now().await.unwrap();
+        let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
+        let tagged = Tagged {
+            by: about("prior", 1),
+            guesses: vec![
+                Guess {
+                    field: Field::Kind,
+                    ..title("Statement")
+                },
+                Guess {
+                    field: Field::Amount,
+                    sure: 0.5,
+                    ..title("USD13.00")
+                },
+                title("Saved title"),
+            ],
+            bill: None,
+            retry: false,
+        };
+        store.add_guesses(reading, &tagged, now).await.unwrap();
+        store
+            .correct(id, "test", "date", Some("2026-03-01"), None)
+            .await
+            .unwrap();
+        if name == "corrected" {
+            store.correct(id, "test", "amount", None, None).await.unwrap();
+        }
+    }
+    assert_eq!(store.check_pay_slips("USD", false).await.unwrap(), (1, 1));
+    assert_eq!(store.check_pay_slips("USD", true).await.unwrap(), (1, 1));
+    assert_eq!(store.check_pay_slips("USD", true).await.unwrap(), (0, 0));
+    for id in 1..=3 {
+        let (_, guesses, _) = store.guesses(id).await.unwrap().unwrap();
+        let amount = guesses.iter().find(|g| g.field == Field::Amount).unwrap();
+        assert_eq!(
+            amount.value.as_deref(),
+            Some(if id == 1 { "USD10.00" } else { "USD13.00" })
+        );
+        assert_eq!(amount.unsure(), id != 1);
+        assert!(guesses.contains(&title("Saved title")));
+        let said = store.corrections(id, "test").await.unwrap();
+        assert_eq!(said[&Field::Date].value.as_deref(), Some("2026-03-01"));
+        assert_eq!(said.contains_key(&Field::Amount), id == 2);
+    }
+}
+
+#[tokio::test]
 async fn a_correction_outlives_new_guesses_and_the_same_file_coming_again() {
     let (records, _) = start().await;
     let paper = put_in(&records, "bill:1").await;

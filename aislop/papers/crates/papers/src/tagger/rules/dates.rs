@@ -389,6 +389,35 @@ fn candidates(paper: &Paper) -> Vec<Candidate> {
     out
 }
 
+pub(super) fn payroll(paper: &Paper) -> (Option<(NaiveDate, f32, Place)>, Option<String>) {
+    let dates = candidates(paper);
+    let named = |labels: &[&str]| {
+        let mut matches = dates
+            .iter()
+            .filter(|c| labels.contains(&c.before.trim_end_matches([' ', ':'])));
+        let first = matches.next()?;
+        matches.all(|c| c.date == first.date).then_some(first)
+    };
+    let day = named(&["pay date", "check date", "payment date"])
+        .filter(|c| c.date <= paper.arrived)
+        .map(|c| (c.date, c.sure, c.place.clone()));
+    let start = named(&["period beginning", "pay period start"]);
+    let end = named(&["period ending", "pay period end"]);
+    let period = start
+        .zip(end)
+        .or_else(|| {
+            let pair = dates.windows(2).find(|pair| {
+                matches!(pair[0].before.trim_end_matches([' ', ':']), "period" | "pay period")
+                    && pair[0].page == pair[1].page
+                    && matches!(pair[1].before.trim(), "-" | "–" | "to")
+            })?;
+            Some((&pair[0], &pair[1]))
+        })
+        .filter(|(a, b)| a.date <= b.date && a.sure >= crate::wire::SURE && b.sure >= crate::wire::SURE)
+        .map(|(a, b)| format!(" from {} to {}", a.date, b.date));
+    (day, period)
+}
+
 /// The date the paper was written.
 pub(super) fn written(paper: &Paper) -> Option<(NaiveDate, f32, Place)> {
     let mut scored: Vec<(f32, Candidate)> = candidates(paper)

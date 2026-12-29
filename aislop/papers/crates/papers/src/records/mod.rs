@@ -383,6 +383,14 @@ pub async fn again(what: &str) -> Result<()> {
     Ok(())
 }
 
+pub async fn pay_slips(apply: bool) -> Result<()> {
+    let store = Store::open(&setting("DATABASE_URL")?).await?;
+    let (slips, proved) = store.check_pay_slips(&home_currency()?, apply).await?;
+    let action = if apply { "saved" } else { "would save" };
+    println!("{action} {slips} pay slips: {proved} proved, {} unsure", slips - proved);
+    Ok(())
+}
+
 /// Corrections are the right answers that people gave us. This counts how often each version had guessed them.
 pub async fn measure() -> Result<()> {
     let store = Store::open(&setting("DATABASE_URL")?).await?;

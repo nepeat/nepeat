@@ -5,6 +5,7 @@ mod bill;
 mod currency;
 mod dates;
 mod money;
+pub(super) mod pay_slip;
 
 use crate::wire::{Bill, Field, Guess, Place, State, ToTag};
 use chrono::NaiveDate;
@@ -279,6 +280,9 @@ fn height(quad: Quad, ratio: f32) -> f32 {
 
 pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>) {
     let paper = Paper::new(from);
+    if let Some(slip) = pay_slip::read(&paper) {
+        return (slip, None);
+    }
     let (mut kind, mut kind_sure, mut kind_place) = kind(&paper);
     let (bill, open) = bill::bill(&paper).unzip();
     let adds_up = bill.as_ref().is_some_and(Bill::adds_up);
