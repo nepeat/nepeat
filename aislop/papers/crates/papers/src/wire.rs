@@ -5,6 +5,9 @@ use page_reader::{Page, Quad};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
+/// The most bytes of a file that comes in.
+pub const LARGEST_FILE: usize = 256 << 20;
+
 /// The answer of a service to `GET /healthz`. The version changes when its results may.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct About {
@@ -19,9 +22,8 @@ pub struct Read {
     pub by: About,
     /// All pages of the file, also those that were not asked for.
     pub total: u32,
+    /// It may give fewer than it was asked for, but always the next ones.
     pub pages: Vec<Page>,
-    /// The first page as a small JPEG in base64, when it was among the pages asked for.
-    pub thumbnail: Option<String>,
 }
 
 /// What the tagger gets with `POST /tag`.

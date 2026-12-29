@@ -1,20 +1,13 @@
 //! The tables. Readings, guesses and corrections are only ever added.
 
-use crate::{
-    paperless::Listed,
-    wire::{Field, Guess, Place, Read, State, Tagged},
-};
+use crate::wire::{Field, Guess, Place, Read, State, Tagged};
 use anyhow::{Context, Result};
-use base64::{Engine, prelude::BASE64_STANDARD};
-use page_reader::Page;
+use chrono::{DateTime, Utc};
+use job_queue::Queue;
+use page_reader::{Look, Page};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgPool, postgres::PgPoolOptions, types::Json};
 use std::{collections::BTreeMap, time::Duration};
-
-pub fn sha256(file: &[u8]) -> String {
-    Sha256::digest(file).iter().map(|byte| format!("{byte:02x}")).collect()
-}
 
 pub struct Store {
     pool: PgPool,
@@ -27,7 +20,6 @@ pub struct Reading {
     pub version: String,
     #[sqlx(try_from = "i32")]
     pub total: u32,
-    pub thumbnail: Option<Vec<u8>>,
     pub finished: bool,
     /// How many pages are there so far.
     #[sqlx(try_from = "i64")]
@@ -37,17 +29,6 @@ pub struct Reading {
 pub struct Said {
     pub value: Option<String>,
     pub place: Option<Place>,
-    pub source: String,
-}
-
-/// What we know of a document in Paperless.
-#[derive(Default, FromRow)]
-pub struct Filed {
-    #[sqlx(json)]
-    pub asked: BTreeMap<Field, Option<String>>,
-    #[sqlx(json)]
-    pub written: BTreeMap<Field, String>,
-    pub written_text: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -68,11 +49,11 @@ struct GuessRow {
     place: Option<Json<Place>>,
 }
 
-type SaidRow = (String, Option<String>, Option<Json<Place>>, String);
+type SaidRow = (String, Option<String>, Option<Json<Place>>);
 
-const READING: &str = "SELECT id, reader, version, total, thumbnail, finished_at IS NOT NULL AS finished,
+const READING: &str = "SELECT id, reader, version, total, finished_at IS NOT NULL AS finished,
     (SELECT count(*) FROM pages WHERE reading_id = readings.id) AS ready FROM readings
-    WHERE paper_id = $1 AND started_at >= (SELECT read_after FROM papers WHERE id = $1)
+    WHERE paper_id = $1 AND NOT abandoned AND started_at >= (SELECT read_after FROM papers WHERE id = $1)
     AND (finished_at IS NOT NULL OR NOT $2) ORDER BY id DESC LIMIT 1";
 
 impl Store {
@@ -94,30 +75,57 @@ impl Store {
         self.pool.clone()
     }
 
-    /// The paper with this file, which is new when nobody saw it before.
-    pub async fn paper(&self, sha256: &str) -> sqlx::Result<i64> {
-        sqlx::query_scalar(
-            "WITH made AS (INSERT INTO papers (sha256) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id)
-             SELECT id FROM made UNION ALL SELECT id FROM papers WHERE sha256 = $1 LIMIT 1",
-        )
-        .bind(sha256)
-        .fetch_one(&self.pool)
-        .await
-    }
-
-    pub async fn paper_of(&self, document: i32) -> sqlx::Result<Option<i64>> {
-        let found: Option<Option<i64>> = sqlx::query_scalar("SELECT paper_id FROM documents WHERE paperless_id = $1")
-            .bind(document)
-            .fetch_optional(&self.pool)
-            .await?;
-        Ok(found.flatten())
-    }
-
-    pub async fn documents_of(&self, paper: i64) -> sqlx::Result<Vec<i32>> {
-        sqlx::query_scalar("SELECT paperless_id FROM documents WHERE paper_id = $1 AND gone_at IS NULL")
-            .bind(paper)
-            .fetch_all(&self.pool)
+    /// The database's own time. What begins now is newer than everything that was made out of date before.
+    pub async fn now(&self) -> sqlx::Result<DateTime<Utc>> {
+        sqlx::query_scalar("SELECT clock_timestamp()")
+            .fetch_one(&self.pool)
             .await
+    }
+
+    /// The paper with this file, together with the job that reads it. The same file again is the same paper.
+    pub async fn take_in(&self, sha256: &str) -> sqlx::Result<i64> {
+        let mut all = self.pool.begin().await?;
+        // Somebody else may add it at the same time. Only a later statement sees that one.
+        sqlx::query("INSERT INTO papers (sha256) VALUES ($1) ON CONFLICT DO NOTHING")
+            .bind(sha256)
+            .execute(&mut *all)
+            .await?;
+        let paper: i64 = sqlx::query_scalar("SELECT id FROM papers WHERE sha256 = $1")
+            .bind(sha256)
+            .fetch_one(&mut *all)
+            .await?;
+        Queue::add_in(&mut all, super::PAPER, &paper.to_string()).await?;
+        all.commit().await?;
+        Ok(paper)
+    }
+
+    /// The name of the paper's original in the file store. Nothing when there is no such paper.
+    pub async fn sha256_of(&self, paper: i64) -> sqlx::Result<Option<String>> {
+        sqlx::query_scalar("SELECT sha256 FROM papers WHERE id = $1")
+            .bind(paper)
+            .fetch_optional(&self.pool)
+            .await
+    }
+
+    /// Which pages are pictures, as found since the paper was last to be read again.
+    pub async fn look(&self, paper: i64) -> sqlx::Result<Option<Look>> {
+        let look: Option<Json<Look>> = sqlx::query_scalar(
+            "SELECT look FROM papers WHERE id = $1 AND look IS NOT NULL AND looked_at >= read_after",
+        )
+        .bind(paper)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(look.map(|look| look.0))
+    }
+
+    pub async fn looked(&self, paper: i64, look: &Look, begun: DateTime<Utc>) -> sqlx::Result<()> {
+        sqlx::query("UPDATE papers SET look = $2, looked_at = $3 WHERE id = $1")
+            .bind(paper)
+            .bind(Json(look))
+            .bind(begun)
+            .execute(&self.pool)
+            .await
+            .map(drop)
     }
 
     pub async fn arrived(&self, paper: i64) -> sqlx::Result<chrono::NaiveDate> {
@@ -136,21 +144,79 @@ impl Store {
             .await
     }
 
-    /// Adds pages to a reading, or to a new one. It is finished when all pages of the file are there.
-    pub async fn add_pages(&self, paper: i64, reading: Option<i64>, read: &Read) -> sqlx::Result<()> {
+    /// What was found about the file so far is not right any more. The next reading begins with looking through it.
+    pub async fn forget(&self, paper: i64) -> sqlx::Result<()> {
+        sqlx::query(
+            "WITH given_up AS (UPDATE readings SET abandoned = true WHERE paper_id = $1 AND finished_at IS NULL)
+             UPDATE papers SET look = NULL WHERE id = $1",
+        )
+        .bind(paper)
+        .execute(&self.pool)
+        .await
+        .map(drop)
+    }
+
+    /// Adds the next pages to a reading, or to a new one. It is finished when all pages of the file are there.
+    ///
+    /// Returns nothing when these pages do not go on where the reading stopped, or come from another version of the reader
+    /// or from a file of another length. Then the reading is given up, and the next one begins at the first page.
+    pub async fn add_pages(
+        &self,
+        paper: i64,
+        reading: Option<i64>,
+        read: &Read,
+        begun: DateTime<Utc>,
+    ) -> sqlx::Result<Option<i64>> {
         let mut all = self.pool.begin().await?;
+        let there = match reading {
+            None => 0,
+            Some(reading) => {
+                sqlx::query("SELECT FROM readings WHERE id = $1 FOR UPDATE")
+                    .bind(reading)
+                    .execute(&mut *all)
+                    .await?;
+                let same: Option<i64> = sqlx::query_scalar(
+                    "SELECT (SELECT count(*) FROM pages WHERE reading_id = r.id) FROM readings r
+                     WHERE id = $1 AND paper_id = $2 AND NOT abandoned AND reader = $3 AND version = $4 AND total = $5",
+                )
+                .bind(reading)
+                .bind(paper)
+                .bind(&read.by.name)
+                .bind(&read.by.version)
+                .bind(read.total as i32)
+                .fetch_optional(&mut *all)
+                .await?;
+                same.unwrap_or(-1)
+            }
+        };
+        let numbers: Vec<i64> = read.pages.iter().map(|page| i64::from(page.number)).collect();
+        let first = numbers.first().copied().unwrap_or(0);
+        // Pages that are there already come from a worker whose lease ran out.
+        let goes_on = (1..=there + 1).contains(&first)
+            && numbers
+                .iter()
+                .zip(first..)
+                .all(|(number, expected)| *number == expected)
+            && first + numbers.len() as i64 - 1 <= i64::from(read.total);
+        if !goes_on {
+            sqlx::query("UPDATE readings SET abandoned = true WHERE id = $1 AND finished_at IS NULL")
+                .bind(reading)
+                .execute(&mut *all)
+                .await?;
+            all.commit().await?;
+            return Ok(None);
+        }
         let reading = match reading {
             Some(reading) => reading,
             None => {
-                let thumbnail = read.thumbnail.as_deref().and_then(|t| BASE64_STANDARD.decode(t).ok());
                 sqlx::query_scalar(
-                    "INSERT INTO readings (paper_id, reader, version, total, thumbnail) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+                    "INSERT INTO readings (paper_id, reader, version, total, started_at) VALUES ($1, $2, $3, $4, $5) RETURNING id",
                 )
                 .bind(paper)
                 .bind(&read.by.name)
                 .bind(&read.by.version)
                 .bind(read.total as i32)
-                .bind(thumbnail)
+                .bind(begun)
                 .fetch_one(&mut *all)
                 .await?
             }
@@ -172,7 +238,8 @@ impl Store {
         .bind(reading)
         .execute(&mut *all)
         .await?;
-        all.commit().await
+        all.commit().await?;
+        Ok(Some(reading))
     }
 
     pub async fn pages(&self, reading: i64, last: u32) -> sqlx::Result<Vec<Page>> {
@@ -206,15 +273,17 @@ impl Store {
         .await
     }
 
-    pub async fn add_guesses(&self, reading: i64, tagged: &Tagged) -> sqlx::Result<()> {
+    pub async fn add_guesses(&self, reading: i64, tagged: &Tagged, begun: DateTime<Utc>) -> sqlx::Result<()> {
         let mut all = self.pool.begin().await?;
-        let tagging: i64 =
-            sqlx::query_scalar("INSERT INTO taggings (reading_id, tagger, version) VALUES ($1, $2, $3) RETURNING id")
-                .bind(reading)
-                .bind(&tagged.by.name)
-                .bind(&tagged.by.version)
-                .fetch_one(&mut *all)
-                .await?;
+        let tagging: i64 = sqlx::query_scalar(
+            "INSERT INTO taggings (reading_id, tagger, version, made_at) VALUES ($1, $2, $3, $4) RETURNING id",
+        )
+        .bind(reading)
+        .bind(&tagged.by.name)
+        .bind(&tagged.by.version)
+        .bind(begun)
+        .fetch_one(&mut *all)
+        .await?;
         for guess in &tagged.guesses {
             let state = match guess.state {
                 State::Found => "found",
@@ -236,11 +305,11 @@ impl Store {
         all.commit().await
     }
 
-    /// The newest guesses, also when a newer reading waits for its own.
+    /// The newest guesses for the newest reading that has any, also when a newer one waits for its own.
     pub async fn guesses(&self, paper: i64) -> sqlx::Result<Option<(Value, Vec<Guess>)>> {
         let newest: Option<(i64, String, String)> = sqlx::query_as(
             "SELECT t.id, t.tagger, t.version FROM taggings t JOIN readings r ON r.id = t.reading_id WHERE r.paper_id = $1
-             ORDER BY t.id DESC LIMIT 1",
+             AND NOT r.abandoned ORDER BY r.id DESC, t.id DESC LIMIT 1",
         )
         .bind(paper)
         .fetch_optional(&self.pool)
@@ -275,135 +344,54 @@ impl Store {
     pub async fn correct(
         &self,
         paper: i64,
+        home: &str,
         field: &str,
         value: Option<&str>,
         place: Option<&Place>,
-        source: &str,
     ) -> sqlx::Result<()> {
-        sqlx::query("INSERT INTO corrections (paper_id, field, value, place, source) VALUES ($1, $2, $3, $4, $5)")
+        sqlx::query("INSERT INTO corrections (paper_id, home, field, value, place) VALUES ($1, $2, $3, $4, $5)")
             .bind(paper)
+            .bind(home)
             .bind(field)
             .bind(value)
             .bind(place.map(Json))
-            .bind(source)
             .execute(&self.pool)
             .await
             .map(drop)
     }
 
     /// The newest correction of each field.
-    pub async fn corrections(&self, paper: i64) -> sqlx::Result<BTreeMap<Field, Said>> {
+    pub async fn corrections(&self, paper: i64, home: &str) -> sqlx::Result<BTreeMap<Field, Said>> {
         let rows: Vec<SaidRow> = sqlx::query_as(
-            "SELECT DISTINCT ON (field) field, value, place, source FROM corrections WHERE paper_id = $1 ORDER BY field, id DESC",
+            "SELECT DISTINCT ON (field) field, value, place FROM corrections WHERE paper_id = $1 AND home = $2 ORDER BY field, id DESC",
         )
         .bind(paper)
+        .bind(home)
         .fetch_all(&self.pool)
         .await?;
-        let said = rows.into_iter().filter_map(|(field, value, place, source)| {
+        let said = rows.into_iter().filter_map(|(field, value, place)| {
             let field = Field::ALL.into_iter().find(|f| f.name() == field)?;
             Some((
                 field,
                 Said {
                     value,
                     place: place.map(|p| p.0),
-                    source,
                 },
             ))
         });
         Ok(said.collect())
     }
 
-    /// A person's own text of the whole paper, when they changed it in Paperless.
-    pub async fn corrected_text(&self, paper: i64) -> sqlx::Result<Option<String>> {
-        sqlx::query_scalar(
-            "SELECT value FROM corrections WHERE paper_id = $1 AND field = 'text' ORDER BY id DESC LIMIT 1",
-        )
-        .bind(paper)
-        .fetch_optional(&self.pool)
-        .await
-        .map(Option::flatten)
-    }
-
-    /// Notes that the document is there, before anything can go wrong with it.
-    pub async fn filed(&self, document: i32, paper: i64) -> sqlx::Result<Filed> {
-        // Another file under the same number is another paper, and nothing of the old one was written to it.
-        sqlx::query_as(
-            "INSERT INTO documents AS d (paperless_id, paper_id) VALUES ($1, $2) ON CONFLICT (paperless_id) DO UPDATE SET
-             paper_id = $2, gone_at = NULL, modified = NULL,
-             asked = CASE WHEN d.paper_id = $2 THEN d.asked ELSE '{}' END,
-             written = CASE WHEN d.paper_id = $2 THEN d.written ELSE '{}' END,
-             written_text = CASE WHEN d.paper_id = $2 THEN d.written_text END
-             RETURNING asked, written, written_text",
-        )
-        .bind(document)
-        .bind(paper)
-        .fetch_one(&self.pool)
-        .await
-    }
-
-    pub async fn wrote(
-        &self,
-        document: i32,
-        asked: &BTreeMap<Field, Option<String>>,
-        written: &BTreeMap<Field, String>,
-    ) -> sqlx::Result<()> {
-        sqlx::query("UPDATE documents SET asked = $2, written = $3 WHERE paperless_id = $1")
-            .bind(document)
-            .bind(Json(asked))
-            .bind(Json(written))
-            .execute(&self.pool)
-            .await
-            .map(drop)
-    }
-
-    pub async fn wrote_text(&self, document: i32, sha256: &str) -> sqlx::Result<()> {
-        sqlx::query("UPDATE documents SET written_text = $2 WHERE paperless_id = $1")
-            .bind(document)
-            .bind(sha256)
-            .execute(&self.pool)
-            .await
-            .map(drop)
-    }
-
-    /// Everything about the document is done, as of this state of it in Paperless.
-    pub async fn settled(&self, document: i32, modified: &str) -> sqlx::Result<()> {
-        sqlx::query("UPDATE documents SET modified = $2 WHERE paperless_id = $1")
-            .bind(document)
-            .bind(modified)
-            .execute(&self.pool)
-            .await
-            .map(drop)
-    }
-
-    pub async fn gone(&self, document: i32) -> sqlx::Result<()> {
-        sqlx::query("UPDATE documents SET gone_at = now() WHERE paperless_id = $1")
-            .bind(document)
-            .execute(&self.pool)
-            .await
-            .map(drop)
-    }
-
-    /// Those of the listed documents that are new or not as we left them.
-    pub async fn unsettled(&self, listed: &[Listed]) -> sqlx::Result<Vec<i32>> {
-        let (ids, modified): (Vec<i32>, Vec<&str>) = listed.iter().map(|l| (l.id, l.modified.as_str())).unzip();
-        sqlx::query_scalar(
-            "SELECT l.id FROM unnest($1::integer[], $2::text[]) AS l (id, modified) LEFT JOIN documents d ON d.paperless_id = l.id
-             WHERE d.modified IS DISTINCT FROM l.modified OR d.gone_at IS NOT NULL",
-        )
-        .bind(ids)
-        .bind(modified)
-        .fetch_all(&self.pool)
-        .await
-    }
-
-    /// The documents without a finished reading, and those without guesses.
-    pub async fn unfinished(&self) -> sqlx::Result<(Vec<i32>, Vec<i32>)> {
-        let read = "EXISTS (SELECT FROM readings r WHERE r.paper_id = d.paper_id AND r.finished_at IS NOT NULL)";
-        let tagged =
-            "EXISTS (SELECT FROM taggings t JOIN readings r ON r.id = t.reading_id WHERE r.paper_id = d.paper_id)";
+    /// The papers without a finished reading that is not out of date, and those without such guesses.
+    pub async fn unfinished(&self) -> sqlx::Result<(Vec<i64>, Vec<i64>)> {
+        let read =
+            "EXISTS (SELECT FROM readings r WHERE r.paper_id = p.id AND NOT r.abandoned AND r.finished_at IS NOT NULL
+                    AND r.started_at >= p.read_after)";
+        let tagged = "EXISTS (SELECT FROM taggings t JOIN readings r ON r.id = t.reading_id WHERE r.paper_id = p.id
+                      AND NOT r.abandoned AND r.started_at >= p.read_after AND t.made_at >= p.tag_after)";
         let mut found = [vec![], vec![]];
         for (found, has) in found.iter_mut().zip([read, tagged]) {
-            let sql = format!("SELECT paperless_id FROM documents d WHERE gone_at IS NULL AND NOT {has} ORDER BY 1");
+            let sql = format!("SELECT id FROM papers p WHERE NOT {has} ORDER BY id");
             *found = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
                 .fetch_all(&self.pool)
                 .await?;
@@ -412,19 +400,24 @@ impl Store {
         Ok((unread, untagged))
     }
 
-    /// Makes all readings, or all guesses, out of date. Returns the documents that need new ones.
-    pub async fn outdate(&self, readings: bool) -> sqlx::Result<Vec<i32>> {
+    /// Makes all readings, or all guesses, out of date, together with the jobs for new ones. Returns for how many papers.
+    pub async fn outdate(&self, readings: bool) -> sqlx::Result<usize> {
+        let mut all = self.pool.begin().await?;
         let column = if readings { "read_after" } else { "tag_after" };
-        let sql = format!("UPDATE papers SET {column} = now()");
-        sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&self.pool).await?;
-        sqlx::query_scalar("SELECT paperless_id FROM documents WHERE gone_at IS NULL ORDER BY paperless_id DESC")
-            .fetch_all(&self.pool)
-            .await
+        let sql = format!("UPDATE papers SET {column} = clock_timestamp() RETURNING id");
+        let papers: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_all(&mut *all)
+            .await?;
+        for paper in &papers {
+            Queue::add_in(&mut all, super::PAPER, &paper.to_string()).await?;
+        }
+        all.commit().await?;
+        Ok(papers.len())
     }
 
     pub async fn measure(&self, sure: f32) -> sqlx::Result<Vec<Measured>> {
         sqlx::query_as(
-            "WITH said AS (SELECT DISTINCT ON (paper_id, field) paper_id, field, value FROM corrections ORDER BY paper_id, field, id DESC),
+            "WITH said AS (SELECT DISTINCT ON (paper_id, home, field) paper_id, field, value FROM corrections ORDER BY paper_id, home, field, id DESC),
              guessed AS (
                  SELECT DISTINCT ON (r.paper_id, t.tagger, t.version, g.field) r.paper_id, t.tagger || ' ' || t.version AS by, g.field, g.value, g.sure
                  FROM guesses g JOIN taggings t ON t.id = g.tagging_id JOIN readings r ON r.id = t.reading_id

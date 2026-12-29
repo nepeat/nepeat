@@ -1,6 +1,6 @@
 [package]
 name = "papers"
-description = "Reads and tags papers for Paperless-ngx and keeps every reading, guess and correction"
+description = "Takes papers in, reads and tags them, and keeps every reading, guess and correction"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,8 +12,8 @@ cuda = ["page-reader/cuda"]
 
 [dependencies]
 anyhow.workspace = true
+async-trait = "0.1"
 axum = "0.8"
-base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 job-queue = { path = "../job-queue" }
 page-reader = { path = "../page-reader" }
@@ -24,11 +24,10 @@ serde_json.workspace = true
 sha2 = "0.11"
 sqlx.workspace = true
 subtle = "2"
-text-layer = { path = "../text-layer" }
 tokio.workspace = true
 
 [dev-dependencies]
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "multipart"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking"] }
 
 [lints]
 workspace = true

@@ -1,4 +1,4 @@
-# Paperless-ngx with our own reading and tagging. All ports are on this machine only.
+# Reads and tags papers and keeps them. The only port is on this machine only.
 #
 #   cp .env.example .env    and fill it in
 #   docker compose up --build --detach --wait
@@ -30,7 +30,7 @@ services:
     cpus: 0.25
     mem_limit: 512m
 
-  # Keeps every reading, guess and correction, and brings Paperless up to date.
+  # Takes papers in and keeps every reading, guess and correction.
   records:
     <<: *papers
     command: [records]
@@ -38,109 +38,34 @@ services:
       DATABASE_URL: postgresql://papers:${DATABASE_PASSWORD:?}@database/papers
       READER_URL: http://reader:8080
       TAGGER_URL: http://tagger:8080
-      RECORDS_URL: http://records:8080
-      PAPERLESS_URL: http://paperless:8000
-      PAPERLESS_USER: papers
-      PAPERLESS_PASSWORD: ${PAPERLESS_PASSWORD:?}
+      PAPERS_FOLDER: /files/originals
       PAPERS_KEY: ${PAPERS_KEY:?}
     ports:
       - 127.0.0.1:${PAPERS_PORT:-17081}:8080
+    volumes:
+      - files:/files
     depends_on:
       database:
         condition: service_healthy
     cpus: 0.5
     mem_limit: 2g
 
-  paperless:
-    build: paperless-plugin
-    image: papers-paperless
-    restart: unless-stopped
-    environment:
-      PAPERS_URL: http://records:8080
-      PAPERS_KEY: ${PAPERS_KEY:?}
-      PAPERLESS_REDIS: redis://broker:6379
-      PAPERLESS_DBENGINE: postgresql
-      PAPERLESS_DBHOST: database
-      PAPERLESS_DBPASS: ${DATABASE_PASSWORD:?}
-      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?}
-      PAPERLESS_ADMIN_USER: papers
-      PAPERLESS_ADMIN_PASSWORD: ${PAPERLESS_PASSWORD:?}
-      PAPERLESS_URL: ${PAPERLESS_PUBLIC_URL:-http://127.0.0.1:17080}
-      # The records service calls it by its name in this network.
-      PAPERLESS_ALLOWED_HOSTS: paperless,127.0.0.1,localhost
-      # The records service reads "added" as a day in this zone.
-      PAPERLESS_TIME_ZONE: ${TZ:-America/Los_Angeles}
-      # Uploads wait here until their task runs. In the default place they would be lost with the container.
-      PAPERLESS_SCRATCH_DIR: /usr/src/paperless/scratch
-      # Everything that guesses by itself is off. That is our job.
-      PAPERLESS_TRAIN_TASK_CRON: disable
-      PAPERLESS_AI_ENABLED: "false"
-      PAPERLESS_LLM_INDEX_TASK_CRON: disable
-      PAPERLESS_ENABLE_UPDATE_CHECK: "false"
-    ports:
-      - 127.0.0.1:${PAPERLESS_PORT:-17080}:8000
-    # The first start makes the tables, which takes longer than the image's own check waits.
-    healthcheck:
-      test: curl --fail --silent --location --max-time 5 --output /dev/null http://localhost:8000
-      interval: 10s
-      timeout: 10s
-      start_period: 10m
-      start_interval: 2s
-    volumes:
-      - paperless-data:/usr/src/paperless/data
-      - paperless-media:/usr/src/paperless/media
-      - paperless-scratch:/usr/src/paperless/scratch
-    depends_on:
-      database:
-        condition: service_healthy
-      broker:
-        condition: service_started
-    cpus: 1
-    mem_limit: 3g
-
   database:
     image: postgres:18.7-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: paperless
+      POSTGRES_USER: papers
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
-      # Our records are a database and a user of their own, so Paperless can go and they stay.
-      PAPERS_PASSWORD: ${DATABASE_PASSWORD:?}
-    configs:
-      - source: papers-database
-        target: /docker-entrypoint-initdb.d/papers.sh
     volumes:
       - database:/var/lib/postgresql
     healthcheck:
-      test: pg_isready --host 127.0.0.1 --username papers --dbname papers
+      test: pg_isready --host 127.0.0.1 --username papers
       interval: 5s
       start_period: 30s
       start_interval: 1s
     cpus: 0.5
     mem_limit: 1g
 
-  broker:
-    image: valkey/valkey:9-alpine
-    restart: unless-stopped
-    # Paperless has said yes to an upload when its task is in here, so it has to survive a restart.
-    command: [valkey-server, --appendonly, "yes", --save, ""]
-    volumes:
-      - broker:/data
-    cpus: 0.25
-    mem_limit: 256m
-
-configs:
-  papers-database:
-    content: |
-      psql --username paperless --set password="$$PAPERS_PASSWORD" <<'EOF'
-      CREATE USER papers PASSWORD :'password';
-      CREATE DATABASE papers OWNER papers;
-      REVOKE CONNECT ON DATABASE paperless FROM PUBLIC;
-      EOF
-
 volumes:
-  broker:
   database:
-  paperless-data:
-  paperless-media:
-  paperless-scratch:
+  files:
