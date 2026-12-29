@@ -170,6 +170,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 
 .entry { position: relative; display: grid; grid-template-columns: 2.6rem 3.7rem minmax(0, 1fr); gap: 0 0.7rem; padding: 0.55rem 0 0.75rem; scroll-margin-block: calc(var(--head) + 2.5rem) calc(var(--bar) + 1rem); }
 .entry > .over { position: absolute; inset: 0; z-index: 1; width: 100%; min-height: 0; padding: 0; background: none; }
+.entry.later { height: 7rem; }
 .entry .sheet { align-self: start; }
 .entry .words { min-width: 0; }
 .entry .date { display: none; color: var(--quiet); font: 600 0.95rem/1.2 var(--condensed); }
@@ -321,6 +322,7 @@ progress::-moz-progress-bar { background: var(--ink); }
   .month > h2::before, .month > h2::after, .month > ul::before, .gap, .today::before { display: none; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.8rem, 1fr)); gap: 1.25rem 1rem; padding-bottom: 0.75rem; }
   .cards .entry { display: block; padding: 0; }
+  .cards .entry.later { height: 19rem; }
   .cards .entry > .day { display: none; }
   .entry .date { display: block; }
   .cards .words { margin-top: 0.6rem; }
