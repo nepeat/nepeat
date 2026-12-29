@@ -164,8 +164,8 @@ pub(super) async fn correct(
     value: Option<String>,
     location: Option<Place>,
 ) -> Result<()> {
-    let (currency, page): (String, i32) = sqlx::query_as(
-        "SELECT l.currency,l.page FROM visible_bill_lines l
+    let (currency, page, printed): (String, i32, i64) = sqlx::query_as(
+        "SELECT l.currency,l.page,l.tagging_id FROM visible_bill_lines l
          WHERE l.home=$1 AND l.filing_id=$2 AND l.line_id=$3",
     )
     .bind(home)
@@ -183,12 +183,13 @@ pub(super) async fn correct(
             (code == currency).then(|| money(code, minor)).ok_or(INVALID)
         })
         .transpose()?;
-    sqlx::query("INSERT INTO line_corrections(home,line_id,decision,value,place) VALUES($1,$2,$3,$4,$5)")
+    sqlx::query("INSERT INTO line_corrections(home,line_id,decision,value,place,printed) VALUES($1,$2,$3,$4,$5,$6)")
         .bind(home)
         .bind(line)
         .bind(token)
         .bind(value)
         .bind(location.map(Json))
+        .bind(printed)
         .execute(db)
         .await?;
     Ok(())

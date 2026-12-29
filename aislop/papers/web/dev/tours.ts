@@ -35,6 +35,13 @@ async function actions(page: Page) {
   await button(page, 'Split').waitFor();
 }
 
+async function split(page: Page) {
+  await actions(page);
+  await button(page, 'Split').click();
+  await button(page, 'Start a paper at page 2').click();
+  await button(page, 'Split into 2 papers').waitFor();
+}
+
 const step = (name: string, show: (page: Page) => Promise<void>): Step => ({ name, path: '/', do: show });
 
 export const tours: Record<string, Step[]> = {
@@ -80,11 +87,13 @@ export const tours: Record<string, Step[]> = {
   })],
   arrange: [
     step('menu', actions),
-    step('split', async page => {
-      await actions(page);
-      await button(page, 'Split').click();
-      await button(page, 'Start a paper at page 2').click();
-      await button(page, 'Split into 2 papers').waitFor();
+    step('split', split),
+    step('breakdown', async page => {
+      await split(page);
+      await button(page, 'Split into 2 papers').click();
+      await button(page, 'Dismiss').click();
+      await page.locator('.bill .line').filter({ hasText: 'Pain relief' }).click();
+      await page.locator('.bill .spot').waitFor();
     }),
     step('join', async page => {
       await actions(page);

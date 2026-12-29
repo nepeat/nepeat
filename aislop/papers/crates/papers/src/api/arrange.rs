@@ -154,6 +154,17 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
             .execute(&mut *tx)
             .await?;
     }
+    if outputs.len() > 1 {
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock(paper_id) FROM (
+                SELECT DISTINCT s.paper_id FROM paper_pages p JOIN home_papers s ON s.id=p.source_id
+                WHERE p.filing_id=ANY($1)
+             ) sources ORDER BY paper_id",
+        )
+        .bind(&ids)
+        .execute(&mut *tx)
+        .await?;
+    }
     for (pages, keep) in outputs {
         let id = derive(&mut tx, &home.name, &ids, &pages, keep, skipped).await?;
         sqlx::query(
@@ -229,11 +240,11 @@ async fn derive(
     .execute(&mut *db)
     .await?;
     let source = arranged::input(db, id, crate::home_currency().map_err(|_| UNAVAILABLE)?).await?;
-    arranged::save(db, id, tagger::answer(&source).guesses).await?;
     sqlx::query("INSERT INTO arranged_tagging(filing_id) VALUES($1)")
         .bind(id)
-        .execute(db)
+        .execute(&mut *db)
         .await?;
+    arranged::save(db, id, tagger::answer(&source)).await?;
     Ok(id)
 }
 
