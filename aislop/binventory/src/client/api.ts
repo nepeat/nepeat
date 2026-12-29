@@ -189,7 +189,7 @@ const service = () => document.documentElement.dataset['service']!;
 
 export const api = {
   cat: () => get<{ cat: Cat | null }>('/api/cat'),
-  visitCat: () => request<{ cat: Cat | null; snack: boolean; up: boolean }>('POST', '/api/cat/visit', '{}', 'application/json'),
+  visitCat: () => request<{ cat: Cat | null; snack: boolean; up: boolean }>('PUT', '/api/cat/visit', '{}', 'application/json'),
   changeCat: (input: CatChange) => send<void>('PUT', '/api/cat', input, crypto.randomUUID()),
   service: () => get<AdminOverview>(service()),
   serviceBuild: () => get<string>(`${service()}/build`),

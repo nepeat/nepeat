@@ -63,7 +63,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('GET /api/hints', `/api/hints?q=${o.marker}`),
     on('GET /api/pace', '/api/pace?timeZone=UTC'),
     on('GET /api/cat', '/api/cat'),
-    on('POST /api/cat/visit', '/api/cat/visit', { household: o.household }),
+    on('PUT /api/cat/visit', '/api/cat/visit', { household: o.household }),
     on('PUT /api/cat', '/api/cat', { name: 'Bowtie', household: o.household }),
     ...['', '?disposals=1', '?activity=mine', '?activity=others', `?before=${o.event + 1}`].map((query) => on('GET /api/history', `/api/history${query}`)),
     ...['low', 'missing', 'to_scan', 'for_sale', 'in_use', 'unplaced', 'gone', 'dates'].map((list) => on('GET /api/things', `/api/things?list=${list}`)),

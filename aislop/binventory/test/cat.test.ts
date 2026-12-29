@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 const cat = async () => (await app.get<{ cat: Cat }>('/api/cat')).cat;
-const open = async () => (await app.send('POST', '/api/cat/visit', {})).json() as Promise<{ cat: Cat; snack: boolean }>;
+const open = async () => (await app.send('PUT', '/api/cat/visit', {})).json() as Promise<{ cat: Cat; snack: boolean }>;
 
 it('counts earlier history once and gives one snack per day even with two tabs', async () => {
   const { id } = await app.add({ name: 'Tray' });
@@ -53,7 +53,7 @@ it('shares a cat and mission, not points or settings, and checks seats on the se
   await app.db.run(`INSERT INTO members (household_id, user_id, role, joined_at) VALUES (1, ?, 'member', 1) ON CONFLICT DO NOTHING`, other.userId);
   const cookie = sessionCookie(await createSession(app.db, other.loginId));
   const site = app.open();
-  const visit = () => ask(site, cookie, 'POST', '/api/cat/visit', {});
+  const visit = () => ask(site, cookie, 'PUT', '/api/cat/visit', {});
   await open();
   expect((await ask(site, cookie, 'PUT', '/api/cat', { name: 'Toast' })).status).toBe(204);
   expect((await app.send('PUT', '/api/cat', { seat: 'moon' })).status).toBe(409);
