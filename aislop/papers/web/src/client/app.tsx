@@ -126,10 +126,12 @@ function Desk({ catalog, version, refresh, failed }: {
       document.documentElement.style.removeProperty('--head');
       return;
     }
-    const observer = new ResizeObserver(() => document.documentElement.style.setProperty('--head', `${node.offsetHeight}px`));
+    const measure = () => document.documentElement.style.setProperty('--head', `${node.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [wide]);
+  }, [wide, view]);
 
   const scroller = () => wide ? list.current! : document.scrollingElement!;
   useLayoutEffect(() => {
