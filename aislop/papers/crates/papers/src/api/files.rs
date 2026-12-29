@@ -151,7 +151,7 @@ pub(super) async fn layout(
         None => (source.hash, page.number),
     };
     let thumb = matches!(query.size, Size::Thumb);
-    let Rendered { image, geometry } = home
+    let Rendered { image, geometry, .. } = home
         .files
         .layout(&hash, number, thumb, query.original, &source.version)
         .await

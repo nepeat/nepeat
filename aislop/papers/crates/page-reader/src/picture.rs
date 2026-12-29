@@ -2,11 +2,12 @@
 
 use crate::{Line, Page, Quad, Source, matrix};
 use anyhow::{Context, Result, ensure};
-use image::{DynamicImage, ImageDecoder, ImageReader, RgbImage};
+use image::{DynamicImage, ImageDecoder, ImageReader, RgbImage, imageops::FilterType};
 use oar_ocr::{
     core::config::OrtSessionConfig,
     oarocr::{OAROCR, OAROCRBuilder, PageOrientation, ReadingOrder},
 };
+use rayon::prelude::*;
 use serde_json::json;
 use std::{io::Cursor, path::Path};
 
@@ -154,6 +155,60 @@ pub(crate) fn round(x: f32) -> f32 {
     (x * 1000.0).round() / 1000.0
 }
 
+/// To the point what `resize` of the image crate gives with a triangle, which places that were read before rely on. That
+/// one goes through a large photo column by column and holds it as numbers of 16 bytes a point.
+fn shrink(picture: &RgbImage, longest: u32) -> RgbImage {
+    let (width, height) = picture.dimensions();
+    let ratio = f64::from(longest) / f64::from(width.max(height));
+    let size = |side: u32| ((f64::from(side) * ratio).round() as u32).max(1);
+    let (to_width, to_height) = (size(width), size(height));
+    // The first point that counts, and how much it and those after it do.
+    let weights = |from: u32, to: u32| -> Vec<(usize, Vec<f32>)> {
+        let ratio = from as f32 / to as f32;
+        let reach = ratio.max(1.0);
+        let weigh = |i: u32| {
+            let middle = (i as f32 + 0.5) * ratio;
+            let start = ((middle - reach).floor() as i64).clamp(0, i64::from(from) - 1);
+            let end = ((middle + reach).ceil() as i64).clamp(start + 1, i64::from(from));
+            let mut weights: Vec<f32> = (start..end)
+                .map(|x| (1.0 - ((x as f32 - (middle - 0.5)) / reach).abs()).max(0.0))
+                .collect();
+            let sum: f32 = weights.iter().sum();
+            weights.iter_mut().for_each(|weight| *weight /= sum);
+            (start as usize, weights)
+        };
+        (0..to).map(weigh).collect()
+    };
+    let (columns, rows) = (weights(width, to_width), weights(height, to_height));
+    let line = width as usize * 3;
+    let mut out = RgbImage::new(to_width, to_height);
+    out.par_chunks_exact_mut(to_width as usize * 3)
+        .zip(&rows)
+        .for_each_init(
+            || vec![0.0f32; line],
+            |sums, (out, (start, weights))| {
+                sums.fill(0.0);
+                for (points, weight) in picture.as_raw()[start * line..].chunks_exact(line).zip(weights) {
+                    for (sum, &point) in sums.iter_mut().zip(points) {
+                        *sum += f32::from(point) * weight;
+                    }
+                }
+                for (out, (start, weights)) in out.as_chunks_mut::<3>().0.iter_mut().zip(&columns) {
+                    let mut point = [0.0; 3];
+                    for (sums, weight) in sums[start * 3..].as_chunks::<3>().0.iter().zip(weights) {
+                        for (point, sum) in point.iter_mut().zip(sums) {
+                            *point += sum * weight;
+                        }
+                    }
+                    for (out, point) in out.iter_mut().zip(point) {
+                        *out = point.clamp(0.0, 255.0).round() as u8;
+                    }
+                }
+            },
+        );
+    out
+}
+
 /// The picture, upright as the camera meant it.
 pub(crate) fn decode(file: &[u8]) -> Result<RgbImage> {
     let mut decoder = ImageReader::new(Cursor::new(file))
@@ -170,7 +225,10 @@ pub(crate) fn decode(file: &[u8]) -> Result<RgbImage> {
     picture.apply_orientation(turn);
     let longest = picture.width().max(picture.height());
     if longest > LONGEST_SIDE {
-        picture = picture.resize(LONGEST_SIDE, LONGEST_SIDE, image::imageops::FilterType::Triangle);
+        picture = match picture {
+            DynamicImage::ImageRgb8(picture) => shrink(&picture, LONGEST_SIDE).into(),
+            other => other.resize(LONGEST_SIDE, LONGEST_SIDE, FilterType::Triangle),
+        };
     }
     // Letters on a transparent ground are meant for white paper.
     if picture.color().has_alpha() {
@@ -184,6 +242,17 @@ pub(crate) fn decode(file: &[u8]) -> Result<RgbImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_photo_is_shrunk_to_the_same_points_as_before() {
+        for (width, height, longest) in [(613, 817, 400), (817, 613, 400), (401, 7, 400), (999, 2, 100)] {
+            let photo = RgbImage::from_fn(width, height, |x, y| {
+                image::Rgb([x * x + 3 * y, (x * 31) ^ (y * 17), (x + y) % 5 * 60].map(|c| c as u8))
+            });
+            let before = DynamicImage::from(photo.clone()).resize(longest, longest, FilterType::Triangle);
+            assert!(shrink(&photo, longest) == before.into_rgb8(), "{width} × {height}");
+        }
+    }
 
     #[test]
     fn edges_have_a_start_for_each_letter_and_an_end() {

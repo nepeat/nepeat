@@ -301,42 +301,49 @@ impl Reader {
     }
 
     pub fn picture(&self, file: &[u8], number: u32, width: u32) -> Result<Vec<u8>> {
-        self.draw(file, number, width, true)
+        self.pictures(file, number, &[width], true)?.pop().context("a picture")
     }
 
     pub fn original_picture(&self, file: &[u8], number: u32, width: u32) -> Result<Vec<u8>> {
-        self.draw(file, number, width, false)
+        self.pictures(file, number, &[width], false)?.pop().context("a picture")
     }
 
-    fn draw(&self, file: &[u8], number: u32, width: u32, scans: bool) -> Result<Vec<u8>> {
-        let picture = if is_pdf(file) && !(scans && photo_group(file)) {
+    /// The same page in several widths, `scans` as in `picture`. Opening and flattening a photo takes nearly all the time,
+    /// so another width of it costs next to nothing.
+    pub fn pictures(&self, file: &[u8], number: u32, widths: &[u32], scans: bool) -> Result<Vec<Vec<u8>>> {
+        let jpeg = |picture: image::RgbImage| {
+            let mut out = Cursor::new(Vec::new());
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&picture)?;
+            Ok(out.into_inner())
+        };
+        if is_pdf(file) && !(scans && photo_group(file)) {
             let pdf = self.pdf(file)?;
             let page = page(&pdf, number)?;
-            render(&page, width as f32 / page.width().value, width * 3)?
+            let draw = |&width: &u32| jpeg(render(&page, width as f32 / page.width().value, width * 3)?);
+            return widths.iter().map(draw).collect();
+        }
+        let picture = if is_pdf(file) {
+            let pdf = self.pdf(file)?;
+            photo_page(&page(&pdf, number)?)?
         } else {
-            let picture = if is_pdf(file) {
-                let pdf = self.pdf(file)?;
-                photo_page(&page(&pdf, number)?)?
-            } else {
-                picture::decode(file)?
-            };
-            let picture = if scans {
-                self.scan(&picture).map_or(picture, |(page, _, _)| page)
-            } else {
-                picture
-            };
+            picture::decode(file)?
+        };
+        let picture = if scans {
+            self.scan(&picture).map_or(picture, |(page, _, _)| page)
+        } else {
+            picture
+        };
+        let draw = |&width: &u32| {
             let scale = (width as f32 / picture.width() as f32)
                 .min(3. * width as f32 / picture.height() as f32)
                 .min(1.);
-            image::imageops::thumbnail(
+            jpeg(image::imageops::thumbnail(
                 &picture,
                 ((picture.width() as f32 * scale) as u32).max(1),
                 ((picture.height() as f32 * scale) as u32).max(1),
-            )
+            ))
         };
-        let mut out = Cursor::new(Vec::new());
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&picture)?;
-        Ok(out.into_inner())
+        widths.iter().map(draw).collect()
     }
 
     fn pdf<'a>(&'a self, file: &'a [u8]) -> Result<PdfDocument<'a>> {
