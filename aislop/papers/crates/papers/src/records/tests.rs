@@ -161,6 +161,7 @@ async fn start() -> (Shared, Made) {
                 }
                 let guesses = vec![title(&format!("Title of {}", paper.pages[0].lines[0].text))];
                 Json(Tagged {
+                    paystub: None,
                     by: about("tagger", 1),
                     guesses,
                     retry: false,
@@ -393,6 +394,7 @@ async fn guesses_for_an_older_reading_do_not_hide_newer_ones() {
     let new = store.add_pages(paper, None, &read, now).await.unwrap().unwrap();
     for (reading, name) in [(new, "new"), (old, "old")] {
         let tagged = Tagged {
+            paystub: None,
             by: about("tagger", 1),
             guesses: vec![title(name)],
             retry: false,
@@ -415,6 +417,7 @@ async fn an_answer_that_was_asked_for_earlier_does_not_hide_a_later_one() {
     let after = store.now().await.unwrap();
     for (begun, name) in [(after, "later"), (before, "earlier")] {
         let tagged = Tagged {
+            paystub: None,
             by: about("tagger", 1),
             guesses: vec![title(name)],
             retry: false,
@@ -592,6 +595,7 @@ async fn printed_dates_can_be_previewed_saved_and_previewed_again() {
         let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
         let tagged = Tagged {
             by: about("prior", 1),
+            paystub: None,
             guesses: vec![
                 title("Saved title"),
                 Guess {
@@ -680,6 +684,7 @@ async fn pay_slips_can_be_checked_once_without_a_model_or_changing_corrections()
         let now = store.now().await.unwrap();
         let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
         let tagged = Tagged {
+            paystub: None,
             by: about("prior", 1),
             guesses: vec![
                 Guess {
@@ -705,9 +710,13 @@ async fn pay_slips_can_be_checked_once_without_a_model_or_changing_corrections()
             store.correct(id, "test", "amount", None, None).await.unwrap();
         }
     }
-    assert_eq!(store.check_pay_slips("USD", false).await.unwrap(), (1, 1));
-    assert_eq!(store.check_pay_slips("USD", true).await.unwrap(), (1, 1));
-    assert_eq!(store.check_pay_slips("USD", true).await.unwrap(), (0, 0));
+    for apply in [false, true] {
+        let report = store.check_pay_slips("USD", apply).await.unwrap();
+        assert_eq!((report.recognized, report.proved), (1, 0));
+        assert_eq!(report.failed, BTreeMap::from([("gross".into(), 1)]));
+    }
+    let again = store.check_pay_slips("USD", true).await.unwrap();
+    assert_eq!((again.recognized, again.proved), (0, 0));
     for id in 1..=3 {
         let (_, guesses, _) = store.guesses(id).await.unwrap().unwrap();
         let amount = guesses.iter().find(|g| g.field == Field::Amount).unwrap();
@@ -752,6 +761,9 @@ async fn a_second_pay_slip_check_reaches_skipped_and_reread_papers() {
         again: false,
     });
     prior.by = about("pay-slip", 1);
+    prior.paystub = None;
+    prior.guesses.retain(|g| g.field != Field::Gross);
+    prior.guesses.iter_mut().find(|g| g.field == Field::Kind).unwrap().value = Some("Statement".into());
     let amount = prior.guesses.iter_mut().find(|g| g.field == Field::Amount).unwrap();
     amount.state = Found::Missing;
     amount.value = None;
@@ -765,9 +777,20 @@ async fn a_second_pay_slip_check_reaches_skipped_and_reread_papers() {
     arranged::save_fields(&mut pool.acquire().await.unwrap(), 2, prior)
         .await
         .unwrap();
-    assert_eq!(store.check_pay_slips("USD", false).await.unwrap(), (2, 2));
-    assert_eq!(store.check_pay_slips("USD", true).await.unwrap(), (2, 2));
-    assert_eq!(store.check_pay_slips("USD", false).await.unwrap(), (0, 0));
+    for apply in [false, true] {
+        let report = store.check_pay_slips("USD", apply).await.unwrap();
+        assert_eq!((report.recognized, report.proved), (2, 2));
+        assert!(report.failed.is_empty());
+    }
+    let again = store.check_pay_slips("USD", false).await.unwrap();
+    assert_eq!((again.recognized, again.proved), (0, 0));
+    let converted: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM effective_fields WHERE (field='kind' AND value='Paystub') OR (field='gross' AND value='USD125.00')",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(converted, 4);
     let proved: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM effective_fields e JOIN home_papers h ON e.filing_id=h.id
          WHERE h.skipped AND field='amount' AND value='USD100.00' AND sure>=0.8 AND NOT corrected",
@@ -1108,6 +1131,7 @@ async fn lines_are_a_question_when_a_person_says_another_total() {
         quad: [[0.1, 0.2], [0.9, 0.2], [0.9, 0.22], [0.1, 0.22]],
     };
     let tagged = Tagged {
+        paystub: None,
         by: about("tagger", 1),
         guesses: vec![title("Dinner")],
         retry: false,
@@ -1184,6 +1208,7 @@ async fn the_lines_of_a_bill_are_kept_as_they_were_read() {
     };
     let keep = async |bill: &Bill| {
         let tagged = Tagged {
+            paystub: None,
             by: about("tagger", 1),
             guesses: vec![title("Dinner")],
             bill: Some(bill.clone()),

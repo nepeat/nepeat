@@ -32,11 +32,11 @@ export function filed(paper: Paper, sample?: Sample, original?: File, photos?: S
   return { paper, pages, readings, skipped: new Set(), arrived: 0, rank: 0 };
 }
 
-export function card({ fields, lines, chapters, revision, sources, description, ...rest }: Paper): Card {
+export function card({ fields, lines, paystub, chapters, revision, sources, description, ...rest }: Paper): Card {
   return rest;
 }
 
-const fields: Field[] = ['title', 'sender', 'recipient', 'tracking', 'event', 'message', 'kind', 'summary', 'maker', 'model', 'date', 'due', 'ends', 'amount'];
+const fields: Field[] = ['title', 'sender', 'recipient', 'tracking', 'event', 'message', 'kind', 'summary', 'maker', 'model', 'date', 'due', 'ends', 'amount', 'gross'];
 const rates = [
   { code: 'EUR', day: today, rate: 1.091 },
   { code: 'EUR', day: '2026-10-17', rate: 1.084 },
@@ -92,8 +92,10 @@ export function samplePaper(doc: Sample): Paper {
     id, title, kind, pages, ready: pages, thing, original, short, summary, due, ends, sender,
     plain, model, maker: book ? sender : undefined, date: doc.date ?? null,
     amount: bill ? money(p.total) : doc.amount, unsure: doc.unsure ? [doc.unsure] : [],
+    gross: p.tpl === 'paystub' ? p.gross : undefined,
     editions: doc.editions?.map(({ name, pages }, i) => ({ id: i ? `${id}-${i}` : id, name, pages })),
   });
+  if (p.tpl === 'paystub') paper.paystub = p.data;
   if (doc.chapters) paper.chapters = doc.chapters.map(([name, page]) => ({ name, page }));
   const spots = draw(doc, 1).spots;
   if (p.tpl === 'receipt') spots.push(...draw(doc, 2).spots);
@@ -143,7 +145,7 @@ function validValue(key: Key, value: string | null) {
     return /^\d{4}(-\d\d(-\d\d)?)?$/.test(value) && Number.isFinite(Date.parse(value))
       && new Date(value).toISOString().slice(0, value.length) === value;
   }
-  if (key === 'amount' || key.startsWith('line:')) {
+  if (key === 'amount' || key === 'gross' || key.startsWith('line:')) {
     return /^[A-Z]{3}-?\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value.slice(3)));
   }
   return true;

@@ -196,6 +196,39 @@ fn contract(file: &str, samples: &[(&str, &Value)]) {
 }
 
 #[tokio::test]
+async fn one_paystub_asks_one_question_and_gross_is_editable() {
+    let pool = database("paystub_questions").await;
+    let input = ToTag {
+        pages: vec![page(1, "Pay Stub\nGross Pay illegible\nNet Pay $100.00")],
+        total: 1,
+        arrived: "2026-03-20".parse().unwrap(),
+        home_currency: "USD".into(),
+        again: false,
+    };
+    let answer = tagger::answer(&input);
+    seed(&pool, "paystub", &input.pages, &answer.guesses).await;
+    let hands = hands(&pool).await;
+    let catalog = hands.get("catalog").await;
+    assert_eq!(catalog["queue"], json!([{"id":"1","key":"amount"}]));
+    let before = hands.get("papers/1").await;
+    assert_eq!(before["unsure"], json!(["amount"]));
+    assert_eq!(before["fields"]["gross"]["unsure"], false);
+    let change = json!({"action":"correct","revision":before["revision"],"key":"gross","value":"USD125","place":null});
+    response(
+        hands
+            .client
+            .post(format!("{}/papers/1/changes", hands.api))
+            .json(&change),
+        200,
+    )
+    .await;
+    let after = hands.get("papers/1").await;
+    assert_eq!(after["gross"], "USD125.00");
+    assert_eq!(after["amount"], "USD100.00");
+    assert_eq!(after["fields"]["gross"]["corrected"], true);
+}
+
+#[tokio::test]
 async fn screen_requests() {
     let pool = database("requests").await;
     let files = Arc::new(Local::default());

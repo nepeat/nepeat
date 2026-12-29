@@ -306,6 +306,23 @@ export const tours: Record<string, Step[]> = {
     }),
   ],
   postcard: [step('label', postcard)],
+  paystub: [
+    step('card', async page => {
+      const card = page.locator('[data-id="pay"]');
+      await card.evaluate(node => (node.previousElementSibling ?? node).scrollIntoView({ block: 'start' }));
+      await card.locator('.amount').evaluate(node => {
+        if (node.getBoundingClientRect().bottom > innerHeight) node.scrollIntoView({ block: 'center' });
+      });
+    }),
+    step('detail', async page => {
+      await open(page, 'pay');
+      if (page.viewportSize()!.width >= 1104) await page.locator('.month:has([data-id="pay"])').evaluate(node => node.scrollIntoView());
+      await page.locator('.paper .paystub, .paper .price').evaluate(node => {
+        node.scrollIntoView({ block: 'start' });
+        node.closest('.paper')!.scrollTop -= node.matches('.price') ? 5 : 8;
+      });
+    }),
+  ],
   receipt: [
     step('groceries', receipt),
     step('scan', scan),
@@ -343,6 +360,7 @@ export const areas = {
   organize: { tours: ['arrange'], files: /\/arrange\b/ },
   review: { tours: ['unsure', 'receipt', 'reread'], files: /\/(decisions|bill|amount|reread|review)\b/ },
   postal: { tours: ['postcard'], files: /chaos-post|\/(paper|decisions)\b/ },
+  payroll: { tours: ['paystub'], files: /\/paystub\b/ },
   papers: { tours: ['reader', 'receipt'], files: /\/(paper|pages|artwork)\b/ },
 };
 

@@ -232,7 +232,7 @@ impl Paper {
             Field::Date => dates::locate_written(self, value.parse().ok()?),
             Field::Due => dates::locate_due(self, value.parse().ok()?),
             Field::Ends => dates::locate(self, value.parse().ok()?),
-            Field::Amount => {
+            Field::Amount | Field::Gross => {
                 let (code, minor) = crate::wire::parse_money(value)?;
                 self.amount_on(None, code, minor)
             }
@@ -303,16 +303,16 @@ pub(crate) fn printed_date(from: &ToTag) -> Option<Guess> {
     Some(found(Field::Date, date.to_string(), sure, Some(place)))
 }
 
-pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>) {
+pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>, Option<crate::wire::Paystub>) {
     let paper = Paper::new(from);
-    if let Some(slip) = pay_slip::read(&paper) {
-        return (slip, None);
+    if let Some((guesses, stub)) = pay_slip::read(&paper) {
+        return (guesses, None, Some(stub));
     }
     if let Some(card) = postcard::read(&paper, postcard::is_chaos(from)) {
-        return (card, None);
+        return (card, None, None);
     }
     if let Some(reference) = reference::read(&paper) {
-        return (reference, None);
+        return (reference, None, None);
     }
     let (mut kind, mut kind_sure, mut kind_place) = kind(&paper);
     let (bill, open) = bill::bill(&paper).unzip();
@@ -386,7 +386,7 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>) {
     );
     guesses.push(found(Field::Title, title, title_sure, title_place));
     guesses.push(found(Field::Summary, summary, title_sure.min(kind_sure), None));
-    (guesses, bill)
+    (guesses, bill, None)
 }
 
 fn found(field: Field, value: String, sure: f32, place: Option<Place>) -> Guess {
@@ -974,7 +974,7 @@ mod tests {
             source: Source::Picture,
             lines: lines.iter().enumerate().map(line).collect(),
         };
-        let (guesses, _) = tag(&ToTag {
+        let (guesses, _, _) = tag(&ToTag {
             pages: vec![page],
             total: 1,
             arrived: "2026-12-29".parse().unwrap(),
@@ -1114,7 +1114,7 @@ mod tests {
             }
             row += 1;
         }
-        let (guesses, bill) = tag(&ToTag {
+        let (guesses, bill, _) = tag(&ToTag {
             total: pages.len() as u32,
             pages,
             arrived: "2026-12-29".parse().unwrap(),

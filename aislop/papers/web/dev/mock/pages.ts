@@ -256,6 +256,23 @@ export function draw(doc: Sample, n: number, edition = 0) {
       out.push(`<rect x="90" y="${y + 40}" width="680" height="120" fill="none" stroke="#8b989b" stroke-width="2" stroke-dasharray="8 7"/>`);
       sans(116, y + 84, `Pay to ${from.name}`, 21);
       sans(116, y + 116, from.address, 19, { weight: 400, fill: gray });
+    } else if (p.tpl === 'paystub') {
+      sans(770, 214, 'PAYSTUB', 32, { ...right, key: 'kind', value: doc.kind });
+      text(770, 253, printedDate, 21, { ...right, key: 'date', value: doc.date });
+      sans(90, 340, doc.title, 28, { key: 'title' });
+      text(770, 340, `${p.data.start} to ${p.data.end}`, 21, right);
+      ['Hours', 'Rate', 'Current', 'Year to date'].forEach((s, i) => sans(380 + 130 * i, 405, s, 17, { ...right, fill: gray }));
+      p.data.rows.forEach(({ name, hours, rate, current, ytd }, i) => {
+        const y = 448 + i * 43;
+        line(90, y - 30, 770);
+        text(90, y, name, 20);
+        [hours, rate, current?.slice(3), ytd?.slice(3)].forEach((s, j) => text(380 + 130 * j, y, s ?? '', 20, right));
+      });
+      line(90, 840, 770, color, 3);
+      sans(90, 891, 'Gross', 23);
+      sans(770, 891, p.gross, 23, { ...right, key: 'gross' });
+      sans(90, 940, 'Net', 23);
+      sans(770, 940, doc.amount!, 23, { ...right, key: 'amount' });
     } else if (p.tpl === 'form') {
       sans(90, 206, p.subject, 30, { key: 'title' });
       sans(770, 206, p.year, 44, right);

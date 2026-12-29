@@ -436,7 +436,7 @@ pub(super) fn effective(paper: &Paper) -> Option<(Date, f32, Place)> {
     Some((first.date, first.sure * sure, first.place))
 }
 
-pub(super) fn payroll(paper: &Paper) -> (Option<(Date, f32, Place)>, Option<String>) {
+pub(super) fn payroll(paper: &Paper, stub: &mut crate::wire::Paystub) -> Option<(Date, f32, Place)> {
     let dates = candidates(paper);
     let named = |labels: &[&str]| {
         let mut matches = dates
@@ -460,9 +460,12 @@ pub(super) fn payroll(paper: &Paper) -> (Option<(Date, f32, Place)>, Option<Stri
             })?;
             Some((&pair[0], &pair[1]))
         })
-        .filter(|(a, b)| a.date <= b.date && a.sure >= crate::wire::SURE && b.sure >= crate::wire::SURE)
-        .map(|(a, b)| format!(" from {} to {}", a.date, b.date));
-    (day, period)
+        .filter(|(a, b)| a.date <= b.date && a.sure >= crate::wire::SURE && b.sure >= crate::wire::SURE);
+    if let Some((a, b)) = period {
+        stub.start = Some(a.date.to_string());
+        stub.end = Some(b.date.to_string());
+    }
+    day
 }
 
 /// The date the paper was written.

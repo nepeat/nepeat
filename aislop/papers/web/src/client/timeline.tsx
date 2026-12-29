@@ -165,7 +165,7 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
       <h3>{doc.title}</h3>
       <div class="meta">
         {doc.sender && <span>{guess('sender', doc.sender)}</span>}<span class={hit?.off === 'kind' ? 'off' : ''}>{guess('kind', doc.kind)}</span>
-        {extra && guess(extra, label(extra))}
+        {extra && guess(extra, label(extra, doc.kind))}
       </div>
       {!fix && <Amount doc={doc} />}
       {hit ? <>

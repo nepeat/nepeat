@@ -11,7 +11,7 @@ const synonyms = new Map(Object.entries({
   washer: ['washer', 'washing machine'], electricity: ['power', 'electricity'], teeth: ['teeth', 'dental', 'dentist'],
   coffee: ['espresso', 'coffee'], heating: ['heating', 'boiler'], clean: ['clean', 'cleaning'], descale: ['descale', 'descaling'],
 }));
-const kinds = ['Letter', 'Bill', 'Receipt', 'Contract', 'Statement', 'Certificate', 'Warranty', 'Note', 'Manual', 'Datasheet', 'Reference', 'Recipe', 'Postcard'];
+const kinds = ['Letter', 'Bill', 'Receipt', 'Contract', 'Statement', 'Certificate', 'Warranty', 'Note', 'Manual', 'Datasheet', 'Reference', 'Recipe', 'Postcard', 'Paystub'];
 const months = 'January February March April May June July August September October November December'.split(' ');
 const seasons = new Map([['spring', 3], ['summer', 6], ['fall', 9], ['autumn', 9]]);
 
@@ -60,7 +60,8 @@ export function search(query: string, entries: Entry[]): Results {
       const match = sample?.inside?.find(p => p.page === n);
       return sample && match ? [{ ...match, sample, n, page: index + 1 }] : [];
     });
-    const text = [about, summary, paper.description, amount, ...sources.map(s => s.sample?.words), ...inside.map(p => `${p.head} ${p.text}`),
+    const text = [about, summary, paper.description, amount, paper.gross, ...sources.map(s => s.sample?.words), ...inside.map(p => `${p.head} ${p.text}`),
+      ...(paper.paystub?.rows ?? []).map(row => `${row.name} ${row.current ?? ''} ${row.ytd ?? ''}`),
       ...(lines ?? []).map(l => `${l.name} ${l.amount.value}`)].join(' ');
     if (!terms.every(term => term.test(text))) continue;
     const kindOk = !kind || kind === paper.kind;

@@ -20,6 +20,7 @@ struct Row {
     plain: bool,
     unreadable: Option<String>,
     description: Option<String>,
+    paystub: Option<Value>,
     #[sqlx(json)]
     fields: Vec<Reading>,
     #[sqlx(skip)]
@@ -82,14 +83,28 @@ impl Row {
                 });
             }
         }
-        let said = |f: &Reading| f.field == Field::Amount && f.corrected;
-        bills::add(
-            &mut card,
-            &self.lines,
-            detail,
-            self.fields.iter().any(said),
-            &mut unsure,
-        );
+        if card["kind"] == "Paystub" {
+            if detail && let Some(stub) = &self.paystub {
+                card["paystub"] = stub.clone();
+            }
+            let priority = ["amount", "gross", "date", "sender"];
+            unsure.sort_by_key(|key| priority.iter().position(|k| k == key).unwrap_or(priority.len()));
+            if detail {
+                for key in unsure.iter().skip(1) {
+                    fields[key]["unsure"] = json!(false);
+                }
+            }
+            unsure.truncate(1);
+        } else {
+            let said = |f: &Reading| f.field == Field::Amount && f.corrected;
+            bills::add(
+                &mut card,
+                &self.lines,
+                detail,
+                self.fields.iter().any(said),
+                &mut unsure,
+            );
+        }
         if detail && unsure.iter().any(|key| key == "amount") {
             fields["amount"]["unsure"] = json!(true);
         }
@@ -111,8 +126,11 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
             p.ready,
             coalesce(r.plain, false) AS plain, NULL::text AS unreadable,
             coalesce(f.fields, '[]') AS fields,
+            CASE WHEN $1 IS NOT NULL THEN CASE WHEN a.filing_id IS NULL THEN t.paystub ELSE a.paystub END END AS paystub,
             CASE WHEN $1 IS NOT NULL THEN (SELECT nullif(description,'') FROM home_papers WHERE id=p.id) END AS description
          FROM visible_papers p JOIN readings r ON r.id = p.reading
+         LEFT JOIN taggings t ON t.id=p.tagging
+         LEFT JOIN arranged_tagging a ON a.filing_id=p.id
          LEFT JOIN (
             SELECT filing_id, jsonb_agg(to_jsonb(f) ORDER BY field) AS fields
             FROM (
@@ -125,7 +143,7 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
          ) f ON f.filing_id = p.id
          WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1))
          UNION ALL
-         SELECT h.id,h.revision,true,0,0::bigint,false,h.name,'[]'::jsonb,
+         SELECT h.id,h.revision,true,0,0::bigint,false,h.name,'[]'::jsonb,NULL::jsonb,
             CASE WHEN $1 IS NOT NULL THEN nullif(h.description,'') END
          FROM home_papers h
          WHERE h.home=$2 AND h.state='active' AND ($1 IS NULL OR h.id=ANY($1))

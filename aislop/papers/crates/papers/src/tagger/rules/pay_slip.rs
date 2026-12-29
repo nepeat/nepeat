@@ -3,6 +3,8 @@ use crate::wire::{Field, Guess, Place, SURE, money};
 use regex::Regex;
 use std::sync::LazyLock;
 
+mod adp;
+
 struct Row<'a> {
     text: String,
     cells: &'a [Line],
@@ -39,9 +41,9 @@ pub(in crate::tagger) fn matches(paper: &Paper) -> bool {
     recognized(&rows(paper))
 }
 
-pub(crate) fn merge(guesses: &mut Vec<Guess>, slip: impl Iterator<Item = Guess>) {
+pub(crate) fn merge(guesses: &mut Vec<Guess>, slip: impl Iterator<Item = Guess>, adp: bool) {
     for local in slip {
-        if local.field == Field::Title || local.field == Field::Sender && local.unsure() {
+        if local.field == Field::Title && !adp || local.field == Field::Sender && local.unsure() {
             continue;
         }
         let Some(guess) = guesses.iter_mut().find(|g| g.field == local.field) else {
@@ -103,10 +105,11 @@ fn check_matches(rows: &[Row<'_>], check: i64) -> bool {
         .all(|s| dollars(s) == Some(check))
 }
 
+static PRINTED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(\$[0-9]{1,3}(?: [0-9]{3})* [0-9]{2})(?: \$?[0-9]{1,3}(?: [0-9]{3})* [0-9]{2})?$").unwrap()
+});
+
 fn advice(rows: &[Row<'_>], value: &str) -> Option<(i64, bool)> {
-    static PRINTED: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(\$[0-9]{1,3}(?: [0-9]{3})* [0-9]{2})(?: \$?[0-9]{1,3}(?: [0-9]{3})* [0-9]{2})?$").unwrap()
-    });
     static ACCOUNT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^(?:checking|savings) (?:[a-z0-9*]+ ){1,2}-([0-9]{1,3}(?: [0-9]{3})* [0-9]{2})$").unwrap()
     });
@@ -252,29 +255,93 @@ fn employer(rows: &[Row<'_>]) -> Option<Guess> {
     labels.next().is_none().then_some(named)
 }
 
-pub(in crate::tagger) fn read(paper: &Paper) -> Option<Vec<Guess>> {
+fn gross(paper: &Paper, rows: &[Row<'_>]) -> Option<Guess> {
+    let (row, value) = single(rows, &["gross pay", "total earnings", "gross earnings"])?;
+    let table = rows
+        .iter()
+        .any(|r| columns(r) || r.text.contains("this period year to date"));
+    let minor = if let Some(printed) = PRINTED.captures(value) {
+        (table || &printed[1] == value).then(|| cents(&printed[1]))??
+    } else if let Some((first, annual)) = value.split_once(' ') {
+        if !table {
+            return None;
+        }
+        dollars(annual)?;
+        dollars(first)?
+    } else {
+        dollars(value)?
+    };
+    let code = currency::of(paper, &["$".to_owned()])?;
+    let clear = paper.total == 1
+        && row.cells.iter().all(|c| c.sure >= SURE)
+        && currency::of(paper, &[]).as_ref() == Some(&code)
+        && (table
+            || !rows
+                .iter()
+                .any(|r| r.text.contains("ytd") || r.text.contains("year to date")));
+    Some(found(
+        Field::Gross,
+        money(&code, minor),
+        if clear { 0.9 } else { 0.5 },
+        Some(row.place()),
+    ))
+}
+
+pub(in crate::tagger) fn read(paper: &Paper) -> Option<(Vec<Guess>, crate::wire::Paystub)> {
     let rows = rows(paper);
-    if !recognized(&rows) {
+    let parsed = adp::parse(paper);
+    if parsed.is_none() && !recognized(&rows) {
         return None;
     }
-    let amount = amount(paper, &rows).unwrap_or_else(|| absent(Field::Amount, true));
-    let (day, period) = dates::payroll(paper);
-    let employer = employer(&rows).or_else(|| sender(paper).map(|s| found(Field::Sender, s.value, 0.5, s.place)));
-    let mut summary = format!("Pay slip{}", period.unwrap_or_default());
+    let (mut stub, gross, amount, named) = match parsed {
+        Some(p) => (p.paystub, p.gross, p.net, p.sender),
+        None => (
+            crate::wire::Paystub::default(),
+            gross(paper, &rows),
+            amount(paper, &rows),
+            None,
+        ),
+    };
+    let day = dates::payroll(paper, &mut stub);
+    let employer = employer(&rows)
+        .or(named)
+        .or_else(|| sender(paper).map(|s| found(Field::Sender, s.value, 0.5, s.place)));
+    let amount = amount.unwrap_or_else(|| absent(Field::Amount, true));
+    let gross = gross.unwrap_or_else(|| absent(Field::Gross, true));
+    if !stub.adp {
+        if gross.unsure() {
+            stub.failed.push("gross".into());
+        }
+        if amount.unsure() {
+            stub.failed.push("payments".into());
+        }
+    }
+    let title = stub
+        .end
+        .as_ref()
+        .map_or_else(|| "Paystub".into(), |end| format!("Paystub ending {end}"));
+    let mut summary = match (&stub.start, &stub.end) {
+        (Some(a), Some(b)) => format!("Paystub from {a} to {b}"),
+        _ => "Paystub".into(),
+    };
     if !amount.unsure()
         && let Some(value) = &amount.value
     {
         summary += &format!(", net pay {} {}", &value[..3], &value[3..]);
     }
-    Some(vec![
-        found(Field::Kind, "Statement".into(), 0.95, None),
-        found(Field::Title, "Pay slip".into(), 0.9, None),
-        employer.unwrap_or_else(|| absent(Field::Sender, true)),
-        day.map_or_else(
-            || absent(Field::Date, true),
-            |(d, sure, place)| found(Field::Date, d.to_string(), sure, Some(place)),
-        ),
-        amount,
-        found(Field::Summary, summary + ".", 0.9, None),
-    ])
+    Some((
+        vec![
+            found(Field::Kind, "Paystub".into(), 0.95, None),
+            found(Field::Title, title, 0.9, None),
+            employer.unwrap_or_else(|| absent(Field::Sender, true)),
+            day.map_or_else(
+                || absent(Field::Date, true),
+                |(d, sure, place)| found(Field::Date, d.to_string(), sure, Some(place)),
+            ),
+            amount,
+            gross,
+            found(Field::Summary, summary + ".", 0.9, None),
+        ],
+        stub,
+    ))
 }

@@ -325,7 +325,7 @@ async fn correct(
     }
     .map_err(|why| Refusal(StatusCode::BAD_REQUEST, why.into()))?;
     let value = value.map(|v| match parse_money(&v) {
-        Some((currency, minor)) if field == Field::Amount => money(currency, minor),
+        Some((currency, minor)) if matches!(field, Field::Amount | Field::Gross) => money(currency, minor),
         _ => v,
     });
     records.store.sha256_of(id).await?.ok_or_else(unknown)?;
@@ -340,7 +340,7 @@ async fn correct(
 pub(crate) fn check(field: Field, value: &str) -> Result<(), &'static str> {
     let fine = match field {
         Field::Date | Field::Due | Field::Ends => value.parse::<crate::date::Date>().is_ok(),
-        Field::Amount => parse_money(value).is_some(),
+        Field::Amount | Field::Gross => parse_money(value).is_some(),
         Field::Kind => KINDS.contains(&value),
         Field::Summary | Field::Words => value.len() <= 2000,
         Field::Message => value.len() <= 32000,
@@ -403,9 +403,17 @@ pub async fn again(what: &str) -> Result<()> {
 
 pub async fn pay_slips(apply: bool) -> Result<()> {
     let store = Store::open(&setting("DATABASE_URL")?).await?;
-    let (slips, proved) = store.check_pay_slips(&home_currency()?, apply).await?;
+    let report = store.check_pay_slips(&home_currency()?, apply).await?;
     let action = if apply { "saved" } else { "would save" };
-    println!("{action} {slips} pay slips: {proved} proved, {} unsure", slips - proved);
+    println!(
+        "{action} {} paystubs: {} proved, {} unsure",
+        report.recognized,
+        report.proved,
+        report.recognized - report.proved
+    );
+    for (check, count) in report.failed {
+        println!("{check}: {count}");
+    }
     Ok(())
 }
 

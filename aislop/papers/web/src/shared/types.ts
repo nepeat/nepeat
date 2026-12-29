@@ -1,6 +1,6 @@
 export type Day = string;
 export type Money = string;
-export type Field = 'title' | 'sender' | 'recipient' | 'tracking' | 'event' | 'message' | 'kind' | 'summary' | 'maker' | 'model' | 'date' | 'due' | 'ends' | 'amount';
+export type Field = 'title' | 'sender' | 'recipient' | 'tracking' | 'event' | 'message' | 'kind' | 'summary' | 'maker' | 'model' | 'date' | 'due' | 'ends' | 'amount' | 'gross';
 export type Key = Field | `line:${string}`;
 export interface Place {
   page: number;
@@ -41,6 +41,7 @@ export interface Card {
   due?: Day;
   ends?: Day;
   amount?: Money;
+  gross?: Money;
   estimate?: { usd: number; rate: number; day: Day };
   unsure: Key[];
   pages: number;
@@ -101,6 +102,14 @@ export interface Line {
   quantity?: string;
   amount: Value;
 }
+export interface PayRow {
+  group: 'earnings' | 'statutory' | 'other' | 'benefits' | 'payments';
+  name: string;
+  hours?: string;
+  rate?: string;
+  current?: Money;
+  ytd?: Money;
+}
 export interface Reread {
   state: 'running' | 'done' | 'failed';
   used: boolean;
@@ -115,6 +124,7 @@ export interface Paper extends Card {
   reread?: Reread;
   photos?: number[];
   lines?: Line[];
+  paystub?: { start?: Day; end?: Day; rows: PayRow[]; failed: string[]; adp: boolean };
   chapters?: { name: string; page: number }[];
   sources?: { id: string; name: string }[];
   /** The connection that it came in through first. */

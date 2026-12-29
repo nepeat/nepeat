@@ -94,6 +94,11 @@ pub(crate) async fn save(db: &mut PgConnection, id: i64, paper: &ToTag, answer: 
 }
 
 pub(crate) async fn save_fields(db: &mut PgConnection, id: i64, answer: Tagged) -> sqlx::Result<()> {
+    sqlx::query("UPDATE arranged_tagging SET paystub=$2 WHERE filing_id=$1")
+        .bind(id)
+        .bind(answer.paystub.map(Json))
+        .execute(&mut *db)
+        .await?;
     sqlx::query("DELETE FROM arranged_guesses WHERE filing_id=$1")
         .bind(id)
         .execute(&mut *db)

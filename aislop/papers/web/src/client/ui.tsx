@@ -50,6 +50,10 @@ export const isEnter = (e: KeyboardEvent) => e.key === 'Enter' && !e.isComposing
 export const estimate = ({ estimate }: Card) => estimate && about(estimate.usd);
 
 export function Amount({ doc }: { doc: Card }) {
+  if (doc.kind === 'Paystub' && (doc.amount || doc.gross)) return <span class="amount">
+    {doc.amount && <b>Net {money(doc.amount)}</b>}
+    {doc.gross && <small>Gross {money(doc.gross)}</small>}
+  </span>;
   if (!doc.amount) return null;
   return <span class="amount"><b>{money(doc.amount)}</b>{doc.estimate && <small>{estimate(doc)}</small>}</span>;
 }

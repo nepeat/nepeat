@@ -228,6 +228,43 @@ async fn an_assistant_finds_postcards_and_reads_the_full_message() {
 }
 
 #[tokio::test]
+async fn an_assistant_gets_paystub_rows_only_on_the_paper() {
+    let papers = Papers::new("mcp_paystub").await;
+    let input = crate::wire::ToTag {
+        pages: vec![page(
+            1,
+            "Paystub\nEmployer: Moon Station\nPay Date: 2026-03-20\nGross Pay $200.00\nNet Pay $165.00\nDirect Deposit $165.00",
+        )],
+        total: 1,
+        arrived: "2026-12-29".parse().unwrap(),
+        home_currency: "USD".into(),
+        again: false,
+    };
+    let answer = crate::tagger::answer(&input);
+    seed(&papers.pool, "paystub", &input.pages, &answer.guesses).await;
+    let stub = json!({"start":"2026-03-01","end":"2026-03-14","adp":true,"failed":[],
+        "rows":[{"group":"earnings","name":"Regular","hours":"8.00","rate":"25.00","current":"USD200.00"}]});
+    sqlx::query("UPDATE taggings SET paystub=$1")
+        .bind(&stub)
+        .execute(&papers.pool)
+        .await
+        .unwrap();
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let access = visitor.connect(&session).await.1.access;
+    let call = |tool, arguments| visitor.call(&access, tool, arguments);
+    let listed = call("list", json!({"kind":"Paystub"})).await.unwrap();
+    let card = &listed["papers"][0];
+    assert_eq!(card["date"], "2026-03-20");
+    assert_eq!(card["gross"], "USD200.00");
+    assert_eq!(card["amount"], "USD165.00");
+    assert!(card.get("paystub").is_none());
+    let read = call("read_paper", json!({"paper":"1"})).await.unwrap();
+    assert_eq!(read["paystub"], stub);
+    assert!(read.get("bill_lines").is_none());
+}
+
+#[tokio::test]
 async fn an_assistant_finds_and_reads_the_papers_of_this_home() {
     let papers = Papers::new("mcp_read").await;
     let bill = "Dental cleaning\nTotal 286.40";

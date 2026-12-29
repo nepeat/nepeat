@@ -70,7 +70,7 @@ fn checked(field: Field, value: &str) -> Result<String> {
     if value.is_empty() || value.contains('\0') {
         return Err(INVALID);
     }
-    if field == Field::Amount {
+    if matches!(field, Field::Amount | Field::Gross) {
         let (currency, minor) = parse_money(value).ok_or(INVALID)?;
         return Ok(money(currency, minor));
     }
