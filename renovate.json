@@ -10,7 +10,6 @@
     ".github/workflows/**",
     "aislop/binventory/*",
     "aislop/binventory/dev/**",
-    "aislop/papers/paperless-plugin/**",
     "argocd/sea1/**"
   ],
   "kubernetes": {

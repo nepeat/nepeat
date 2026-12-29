@@ -4,7 +4,7 @@
 //! A job says how it ended: an outage of something it needs is waited for without an end, while a failure of the
 //! job itself is tried a few times and then kept as given up, where a person can see it.
 
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool};
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio::sync::Notify;
 
@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     PRIMARY KEY (kind, key)
 );
 CREATE INDEX IF NOT EXISTS jobs_due ON jobs (due_at) WHERE NOT given_up;
+-- Every claim has a number that no other claim ever had, also when a job was done and asked for again.
+CREATE SEQUENCE IF NOT EXISTS job_tickets;
 ";
 
 /// Failures before a job is given up. The pauses between them add up to about three hours.
@@ -85,19 +87,27 @@ impl Queue {
     }
 
     /// Asks for work now, also when it was given up or is waiting for its next try. When the job is running, it runs once
-    /// more after that, because it may have missed what is new.
+    /// more after that, because it may have missed what is new. Every new request gets all its tries.
     pub async fn add(&self, kind: &str, key: &str) -> sqlx::Result<()> {
+        Self::add_in(&mut *self.pool.acquire().await?, kind, key).await?;
+        self.added.notify_waiters();
+        Ok(())
+    }
+
+    /// The same as a part of a transaction, so that a change and the work that follows from it are both kept or both lost.
+    /// Workers see it within a second.
+    pub async fn add_in(connection: &mut PgConnection, kind: &str, key: &str) -> sqlx::Result<()> {
+        // A claim counts until it is finished, also after its lease: a slow worker may still report.
         sqlx::query(
             "INSERT INTO jobs (kind, key) VALUES ($1, $2) ON CONFLICT (kind, key) DO UPDATE SET
-             due_at = least(jobs.due_at, now()), again = jobs.taken_until > now() IS TRUE,
-             tries = CASE WHEN jobs.given_up THEN 0 ELSE jobs.tries END, given_up = false",
+             due_at = least(jobs.due_at, now()), again = jobs.taken_until IS NOT NULL,
+             tries = CASE WHEN jobs.taken_until > now() THEN jobs.tries ELSE 0 END, given_up = false",
         )
         .bind(kind)
         .bind(key)
-        .execute(&self.pool)
-        .await?;
-        self.added.notify_waiters();
-        Ok(())
+        .execute(connection)
+        .await
+        .map(drop)
     }
 
     /// Asks for work that a search found missing. A job that is known already keeps its pause.
@@ -115,8 +125,8 @@ impl Queue {
     pub async fn take(&self, kinds: &[&str], lease: Duration) -> sqlx::Result<Option<Job>> {
         loop {
             let job: Option<Job> = sqlx::query_as(
-                "UPDATE jobs SET taken_until = now() + make_interval(secs => $2), tries = tries + 1, ticket = ticket + 1,
-                 again = false WHERE (kind, key) = (
+                "UPDATE jobs SET taken_until = now() + make_interval(secs => $2), tries = tries + 1,
+                 ticket = nextval('job_tickets'), again = false WHERE (kind, key) = (
                      SELECT kind, key FROM jobs WHERE kind = ANY($1) AND NOT given_up AND due_at <= now()
                      AND (taken_until IS NULL OR taken_until < now()) ORDER BY due_at LIMIT 1 FOR UPDATE SKIP LOCKED
                  ) RETURNING kind, key, tries, ticket",
