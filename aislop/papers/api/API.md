@@ -21,6 +21,10 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | Request | Response |
 | --- | --- |
 | GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen dot and its watermark |
+| GET `/redaction` | 200 `{profile, revision, rules, level, gamification, appearance}` for this signed-in person only |
+| PUT `/redaction` | Same fields except `level`. 200 updated settings, 409 on a different login or stale revision |
+| POST `/redaction` | `{level}` from `/unlock/5`, `/unlock/10`, `/unlock/15`, `/unlock/20` or `/unlock/25`. 200 `{before}`. Only raises this person's level |
+| GET `/papers/{id}/pages/{n}/layout?size=full` | Base64 JPEG `image` paired with the page’s `lines` (text, fractional letter edges and normalized quadrilaterals). `size` is `thumb` or `full`. Missing or unusable layout returns 503, never a bare picture. |
 | GET `/admin` | `Admin`: service and queue status, Claude usage in USD, paper counts, sessions and connections |
 | POST `/admin/action` | `AdminEnd` → `{ count: number }`, or `AdminJob` → `AdminEstimate`. Omit `expected` for a preview, send the preview count to start. Omit `id` for all papers on `read` or `tag` only. |
 | GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines and optional `reread` |
@@ -54,6 +58,12 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 **Paystubs.** `Paystub` cards use `date` for the pay date, `amount` for net pay and `gross` for gross pay. All three can be corrected. Only detail includes the optional `paystub`: `start` and `end` are optional pay period days, `adp` identifies the format, and `rows` contains `earnings`, `statutory`, `other`, `benefits` and `payments` groups. Each row has `group` and `name`. Optional `hours` and hourly `rate` are plain decimal strings; rates are in major units and may have more than two decimal places. Optional `current` and `ytd` are Money, with negative deductions and positive payments. `failed` lists checks that did not pass in order: `hours`, `gross`, `deductions`, `payments`; empty when proved. Rows are not correction keys. The catalog's `queue` has at most one key of a paystub at a time; `unsure` has all of them.
 
 **Description.** `Paper.description` is the home's Markdown, absent when empty and never included on catalog cards. Send `{ "action": "describe", "revision": "…", "description": "…" }` as a change (up to 20,000 UTF-16 units, no NUL, blank clears it). Like other decisions it has undo and revision checks. It never changes the summary, corrections, page text or review queue. `Hit.inDescription` marks a match without inventing a page. On split it follows `keep`; on join both descriptions are kept in `papers` order, separated by a blank line. A joined description over the limit can still be edited without making it longer.
+
+## Redaction
+
+The browser applies these rules for shoulder privacy. The server never applies them to stored documents, downloads, search, or connected programs. A new login gets `rules: null` (the client's SSN and card examples), while `[]` explicitly removes all rules. A rule has `kind` (`name`, `text` or `pattern`), `label`, `enabled`, `text`, optional `replacement` and optional `alone` (also match a first name alone). There are at most 32 rules. The master switch is local to this login on this device and starts off. The local rule copy is discarded on sign-out.
+
+`appearance` is null for defaults or `{look, amount, speed, blur, back}`. Plain blur is always available. Paws, Stardust, Twinkle, Fog and Glitter unlock at levels 5, 10, 15, 20 and 25. Links are an honor system, not proof of level. `gamification: false` makes all looks available without changing the earned level. `back` is 2 or 4 seconds or 0 for the next tap.
 
 ## Arranging papers
 

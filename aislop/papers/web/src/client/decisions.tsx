@@ -1,3 +1,4 @@
+import { useRedaction } from './cover.js';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
@@ -62,6 +63,7 @@ function DateInput({ edit, draft, change }: { edit: Edit; draft: boolean; change
 }
 
 export function Answers({ edit, confirm = true, write = false }: { edit: Edit; confirm?: boolean; write?: boolean }) {
+  const { hide, match } = useRedaction();
   const { field, doc, choose, value, busy } = edit;
   const justChanged = useJustChanged(value?.value);
   const pick = (choice: Choice | null) => { if (!justChanged()) choose(choice); };
@@ -69,12 +71,15 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
   const [draft, setDraft] = useState(false);
   const missing = !confirm && (!value || value.state === 'missing');
   const editing = writing || missing || draft;
+  const [revealed, reveal] = useState(false);
+  const protectedValue = !!(value?.value && match && (match(value.value).length || match(shown(field, value.value)).length));
+  const covered = protectedValue && !revealed;
   const input = useRef<HTMLInputElement>(null);
   const message = useRef<HTMLTextAreaElement>(null);
   const currency = isAmount(field) ? (value?.value || doc.amount || doc.gross || value?.choices[0]?.value || 'USD').slice(0, 3) : '';
   const [code, setCode] = useState(currency);
   useEffect(() => {
-    if (!editing || isDate(field)) return;
+    if (!editing || covered || isDate(field)) return;
     const node = message.current ?? input.current!;
     if (writing) node.focus();
     const keepVisible = () => {
@@ -86,7 +91,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     keepVisible();
     window.addEventListener('resize', keepVisible);
     return () => window.removeEventListener('resize', keepVisible);
-  }, [writing, editing, field]);
+  }, [writing, editing, field, covered]);
   function changeSign() {
     const node = input.current!;
     const { value, selectionStart, selectionEnd, selectionDirection } = node;
@@ -112,6 +117,9 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     }
     choose({ value: `${code}${units}${digits ? '.' + fraction.padEnd(digits, '0') : ''}`, place: null });
   };
+  if (editing && covered) return <div class="answers writing" data-draft={writing || draft || undefined}>
+    <button class="outlined" onClick={() => reveal(true)}>Show original to edit</button>
+  </div>;
   const choices = value?.choices.filter((c, i, all) => c.value !== value.value && all.findIndex(one => one.value === c.value) === i);
   if (isDate(field) && value?.unsure && value.value?.length === 10) {
     const month = value.value.slice(0, 7);
@@ -122,7 +130,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     {(!editing || missing && (!!choices?.length || nullable)) && <div class="answers" role="group" aria-label={label(field, doc.kind)}>
       {!editing && confirm && value?.value && <button class="main" disabled={busy} onClick={() => pick({ value: value.value!, place: value.place })}><Icon name="check" />Yes</button>}
       {choices?.map(choice =>
-        <button disabled={busy} key={choice.value} class={confirm ? '' : 'on-surface'} onClick={() => pick(choice)}>{shown(field, choice.value)}</button>)}
+        <button disabled={busy} key={choice.value} class={confirm ? '' : 'on-surface'} onClick={() => pick(choice)}>{hide(shown(field, choice.value))}</button>)}
       {nullable && <button disabled={busy} class={confirm ? '' : 'on-surface'} onClick={() => pick(null)}>{shown(field, null)}</button>}
       {!editing && <button class="outlined" disabled={busy} onClick={() => setWriting(true)}><Icon name="edit" />Other</button>}
     </div>}
@@ -158,6 +166,7 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
   doc: Paper; field: Key; more: boolean; wide: boolean; decisions: Decisions; undo?: () => void;
   reread: ComponentChildren; notice: ComponentChildren; menu: ComponentChildren; next?: () => void;
 }) {
+  const { hide } = useRedaction();
   const [viewing, setViewing] = useState(false);
   const shownAt = useRef(performance.now());
   const justChanged = useJustChanged(valueOf(doc, field)?.value);
@@ -189,8 +198,8 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
         {notice}
       </div>
       <div class="asking">
-        <h2>{doc.title}{field !== 'date' && doc.date && <small>{shown('date', doc.date)}</small>}</h2>
-        <div class="value-asked"><span>{line?.name ?? label(field)}</span><b>{canAccept ? shown(field, value.value) :
+        <h2>{hide(doc.title)}{field !== 'date' && doc.date && <small>{hide(shown('date', doc.date))}</small>}</h2>
+        <div class="value-asked"><span>{hide(line?.name ?? label(field))}</span><b>{canAccept ? hide(shown(field, value.value)) :
           doc.reread?.state === 'done' ? 'Still unknown' : 'Unknown'}<i>?</i></b></div>
         <Answers edit={edit} confirm={false} />
       </div>

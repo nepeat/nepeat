@@ -5,6 +5,7 @@ import type { Paper } from '../shared/types.js';
 import type { Decisions } from './decisions.js';
 import { Icon } from './icons.js';
 import { isEnter } from './ui.js';
+import { useRedaction } from './cover.js';
 
 function render(tokens: Token[]): ComponentChildren {
   return tokens.map(token => {
@@ -47,13 +48,17 @@ function Markdown({ text }: { text: string }) {
 
 export function Description({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const text = doc.description ?? '';
+  const { match, hide } = useRedaction();
+  const [revealed, reveal] = useState(false);
   const [draft, setDraft] = useState<string>();
-  const editing = draft !== undefined;
+  const covered = !!(match && !revealed);
+  const editing = draft !== undefined && !covered;
   const field = useRef<HTMLTextAreaElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const submitted = useRef<string | undefined>(undefined);
   function close() {
     submitted.current = undefined;
+    reveal(false);
     setDraft(undefined);
     requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
   }
@@ -87,12 +92,18 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
       viewport?.removeEventListener('scroll', reveal);
     };
   }, [editing]);
-  if (!editing) return <section class="description">
+  if (draft !== undefined && covered) return <section class="description writing">
+    <div class="answers">
+      <button class="outlined" onClick={close}>Cancel</button>
+      <button class="primary" onClick={() => reveal(true)}>Show original to edit</button>
+    </div>
+  </section>;
+  if (draft === undefined) return <section class="description">
     <button class="plain" ref={toggle} aria-label={text ? 'Edit description' : 'Add description'}
       onClick={() => setDraft(text)} disabled={decisions.busy}>
       {text ? <>Description<Icon name="edit" /></> : <><Icon name="add" />Description</>}
     </button>
-    {text && <Markdown text={text} />}
+    {text && (match ? <div class="markdown" style={{ whiteSpace: 'pre-wrap' }}>{hide(text)}</div> : <Markdown text={text} />)}
   </section>;
   const description = draft.trim() ? draft : '';
   const limit = Math.max(text.length, 20_000);

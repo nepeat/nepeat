@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Admin, AdminEnd, AdminEstimate, AdminJob } from '../shared/types.js';
 import { api, Refused } from './api.js';
+import { useRedaction } from './cover.js';
+import { Personal } from './settings.js';
 import { messageOf, useLoad } from './hooks.js';
 import { Icon } from './icons.js';
 import { long, monthName } from './rules.js';
@@ -79,11 +81,12 @@ function Budget({ budget }: { budget: Admin['budget'] }) {
 }
 
 function Counts({ label, counts }: { label: string; counts: Record<string, number> }) {
+  const { hide } = useRedaction();
   const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
   return <details>
     <summary>{label}</summary>
     {entries.length ? <dl>{entries.map(([key, value]) => <div class="admin-line" key={key}>
-      <dt>{title(key)}</dt><dd>{number(value)}</dd>
+      <dt>{hide(title(key))}</dt><dd>{number(value)}</dd>
     </div>)}</dl> : <small>None</small>}
   </details>;
 }
@@ -118,19 +121,20 @@ function Papers({ papers }: { papers: Admin['papers'] }) {
 }
 
 function People({ data: { people, refused }, choose }: { data: Admin; choose: Choose }) {
+  const { hide } = useRedaction();
   return <section class="admin-people">
     <h2>Access</h2>
     <small>{countOf(refused, 'refused sign-in')} since API start</small>
     {people.map(({ email, admin, sessions, connections }) => <div key={email} class="person">
-      <div class="admin-line"><strong>{email}</strong>{admin && <small>Admin</small>}</div>
+      <div class="admin-line"><strong>{hide(email)}</strong>{admin && <small>Admin</small>}</div>
       {sessions.map(({ id, start, expires, current }) => <div class="admin-line" key={id}>
         <div>{current ? 'This session' : 'Session'} · {when(start)}<small>Expires {when(expires)}</small></div>
-        <button aria-label={current ? 'End this session' : `End session from ${when(start)} for ${email}`}
+        <button aria-label={current ? 'End this session' : `End session from ${when(start)} for ${hide(email, true)}`}
           onClick={() => choose({ end: { action: 'session', id }, label: `${email} · ${when(start)}`, current })}>End</button>
       </div>)}
       {connections.map(({ id, name, used }) => <div class="admin-line" key={id}>
-        <div>{name}<small>Used {when(used)}</small></div>
-        <button aria-label={`End ${name} for ${email}`}
+        <div>{hide(name)}<small>Used {when(used)}</small></div>
+        <button aria-label={`End ${hide(name, true)} for ${hide(email, true)}`}
           onClick={() => choose({ end: { action: 'connection', id }, label: `${email} · ${name}` })}>End</button>
       </div>)}
       {!sessions.length && !connections.length && <small>No sessions or connections</small>}
@@ -139,6 +143,8 @@ function People({ data: { people, refused }, choose }: { data: Admin; choose: Ch
 }
 
 function Process({ choose }: { choose: Choose }) {
+  const { hide } = useRedaction();
+  const [focused, focus] = useState(false);
   const [all, setAll] = useState(false);
   const [input, setInput] = useState('');
   const id = input.trim().match(/^(?:(?:https?:\/\/[^/]+)?\/papers\/)?([a-zA-Z0-9_-]+)(?:[?#].*)?$/)?.[1];
@@ -151,7 +157,8 @@ function Process({ choose }: { choose: Choose }) {
       <button aria-pressed={all} onClick={() => setAll(true)}>All papers</button>
     </div>
     <div class="writing">
-      {!all && <input aria-label="Paper link or ID" placeholder="Paper link or ID" value={input} autoCapitalize="off" autoComplete="off"
+      {!all && <input aria-label="Paper link or ID" placeholder="Paper link or ID" value={focused ? input : hide(input, true)} autoCapitalize="off" autoComplete="off"
+        onFocus={() => focus(true)} onBlur={() => focus(false)}
         onInput={e => setInput(e.currentTarget.value)} />}
       <div class="admin-buttons">
         {(['read', 'tag'] as const).map(action => <button key={action} disabled={!all && !id}
@@ -162,6 +169,7 @@ function Process({ choose }: { choose: Choose }) {
 }
 
 function Confirm({ choice, close, done }: { choice: Choice; close: () => void; done: (message: string) => void }) {
+  const { hide } = useRedaction();
   const [estimate, setEstimate] = useState<AdminEstimate>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -186,12 +194,12 @@ function Confirm({ choice, close, done }: { choice: Choice; close: () => void; d
   }
   const action = 'end' in choice ? choice.current ? 'End this session' : `End ${choice.end.action}` : names[choice.job.action];
   return <Dialog title={action} close={() => { if (!busy) close(); }} look="admin-confirm">
-    {'end' in choice ? <p>{choice.label}</p> : <>
-      <p>{choice.job.id || 'All papers'}</p>
+    {'end' in choice ? <p>{hide(choice.label)}</p> : <>
+      <p>{choice.job.id ? hide(choice.job.id) : 'All papers'}</p>
       {estimate ? <strong>{countOf(estimate.count, 'paper')} · Up to {usd(Math.ceil(estimate.usd * 100) / 100)} per attempt</strong> :
         !error && <p role="status">Estimating…</p>}
     </>}
-    {error ? <p class="issue" role="alert">{error}</p> :
+    {error ? <p class="issue" role="alert">{hide(error)}</p> :
       ('end' in choice || !!estimate?.count) && <button class="main" disabled={busy} onClick={() => void start()}>{action}</button>}
   </Dialog>;
 }
@@ -213,7 +221,7 @@ export function Dashboard() {
       window.removeEventListener('focus', check);
     };
   }, []);
-  return <main class="admin">
+  return <Personal key={data?.profile} profile={data?.profile ?? 'local'} dashboard><main class="admin">
     <header class="admin-line">
       <a class="button plain wordmark" href={location.protocol === 'file:' ? '?' : '/'}><Icon name="back" />papers</a>
       {data && <><h1>Admin</h1><button disabled={result.version !== version && !result.error} onClick={refresh}>Refresh</button></>}
@@ -234,5 +242,5 @@ export function Dashboard() {
       done={text => { choose(undefined); setMessage(text); refresh(); }} />}
     {message && <div class="corner"><div role="status"><span>{message}</span>
       <button aria-label="Dismiss" onClick={() => setMessage(undefined)}><Icon name="close" /></button></div></div>}
-  </main>;
+  </main></Personal>;
 }

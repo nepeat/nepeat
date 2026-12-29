@@ -148,7 +148,7 @@ async fn dashboard(State(home): State<Home>, Extension(person): Extension<Signed
     let (queue, failed) = queue?;
     Ok(Json(json!({
         "services":services?,"queue":queue,"failed":failed,"budget":budget?,"papers":papers?,
-        "people":people?,"refused":person.refused_sign_ins()
+        "people":people?,"refused":person.refused_sign_ins(),"profile":person.login_id().to_string()
     })))
 }
 

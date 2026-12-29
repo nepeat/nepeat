@@ -38,6 +38,8 @@ function read<T>(body: RequestInit['body']): T | undefined {
 }
 
 export function createMock() {
+  let level = 0;
+  let settings: { revision: number; rules: unknown } = { revision: 0, rules: null };
   const entries = new Map<string, Entry>();
   const jobs = new Map<string, Awaited<ReturnType<typeof prepare>>>();
   const rereads = new Map<string, Reread>();
@@ -217,6 +219,25 @@ export function createMock() {
     if (!pathname.startsWith('/api/v1/')) return missing();
     const [route, id, operation, number, extra, tail] = pathname.slice('/api/v1/'.length).split('/');
     const method = (init.method ?? 'GET').toUpperCase();
+    if (route === 'redaction' && !id) {
+      if (method === 'POST') {
+        const before = level;
+        level = Math.max(before, read<{ level: number }>(init.body)?.level ?? 0);
+        return json({ before });
+      }
+      if (method === 'PUT') {
+        const edit = read<typeof settings>(init.body);
+        if (!edit || edit.revision !== settings.revision) return stale();
+        settings = { ...edit, revision: settings.revision + 1 };
+      }
+      return json({ profile: 'local', ...settings, level });
+    }
+    if (route === 'papers' && id && operation === 'pages' && number && extra === 'layout') {
+      const ref = entries.get(id)?.pages[Number(number) - 1];
+      if (!ref?.source.sample) return missing();
+      const { svg, lines } = draw(ref.source.sample, ref.n);
+      return json({ image: btoa(Array.from(new TextEncoder().encode(svg), n => String.fromCharCode(n)).join('')), lines, mime: svgType });
+    }
     const download = method === 'GET' && route === 'papers' && operation === 'pages' && extra === 'original';
     if (extra !== undefined && (!download || tail !== undefined)) return missing();
     expire();
