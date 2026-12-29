@@ -39,6 +39,7 @@ fn receipt(count: usize) -> Value {
 }
 
 struct Scan {
+    home: Home,
     hands: Hands,
     calls: mpsc::UnboundedReceiver<usize>,
     resume: Arc<Notify>,
@@ -99,10 +100,11 @@ impl Scan {
             files: Arc::new(Pictures),
         };
         let hands = Hands {
-            api: serve(home, true).await,
+            api: serve(home.clone(), true).await,
             client: Client::new(),
         };
         Self {
+            home,
             hands,
             calls,
             resume,
@@ -299,6 +301,91 @@ async fn no_budget_and_overload_leave_a_try_but_an_unusable_answer_consumes_it()
 }
 
 #[tokio::test]
+async fn a_paid_answer_is_kept_for_a_paper_that_is_in_the_trash_when_it_comes() {
+    let mut scan = Scan::new("vision_trash", 1, vec![200]).await;
+    let paper = scan.hands.get("papers/1").await;
+    scan.start(1).await;
+    scan.pictures().await;
+    let trash = scan
+        .hands
+        .arrange(json!({"action":"delete","paper":{"id":"1","revision":paper["revision"]}}))
+        .await;
+    scan.resume.notify_one();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !sqlx::query_scalar::<_, bool>("SELECT finished_at IS NOT NULL FROM paper_rereads")
+            .fetch_one(&scan.pool)
+            .await
+            .unwrap()
+        {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .unwrap();
+    response(scan.hands.client.get(format!("{}/papers/1", scan.hands.api)), 404).await;
+    assert_eq!(scan.hands.get("deleted").await[0]["title"], "Obsolete");
+    scan.hands.undo(&trash, 204).await;
+    let back = scan.hands.get("papers/1").await;
+    assert_eq!(back["reread"]["state"], "done", "{back}");
+    assert_eq!(back["title"], "Muffins and tea");
+}
+
+/// Waits until somebody waits for this connection.
+async fn is_waited_for(pool: &PgPool, me: i32) {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)))",
+        )
+        .bind(me)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+        {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn an_answer_an_upload_and_another_tagger_let_each_other_pass() {
+    let mut scan = Scan::new("vision_locks", 2, vec![200, 200]).await;
+    // The order of an upload of the same file, and then that of the tagger of split and joined papers.
+    let orders = [
+        [
+            "INSERT INTO papers(sha256) VALUES('valley') ON CONFLICT(sha256) DO UPDATE SET sha256=excluded.sha256",
+            "UPDATE home_papers SET home=home WHERE id=1",
+        ],
+        [
+            "UPDATE arranged_tagging SET tagger=tagger WHERE filing_id=2",
+            "SELECT FROM home_papers WHERE id=2 FOR KEY SHARE",
+        ],
+    ];
+    for (id, [first, second]) in (1..).zip(orders) {
+        scan.start(id).await;
+        scan.pictures().await;
+        let mut other = scan.pool.begin().await.unwrap();
+        let me: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *other)
+            .await
+            .unwrap();
+        sqlx::query(first).execute(&mut *other).await.unwrap();
+        scan.resume.notify_one();
+        is_waited_for(&scan.pool, me).await;
+        sqlx::query(second).execute(&mut *other).await.unwrap();
+        other.commit().await.unwrap();
+        let done = scan.finish(id).await;
+        assert_eq!(done["reread"]["state"], "done", "{done}");
+        if id == 1 {
+            scan.hands
+                .arrange(json!({"action":"split","paper":{"id":"1","revision":done["revision"]},"starts":[2],"keep":1}))
+                .await;
+        }
+    }
+}
+
+#[tokio::test]
 async fn an_overload_that_nobody_heard_of_leaves_the_try() {
     let mut scan = Scan::new("vision_restart", 1, vec![529, 200]).await;
     let request: String = sqlx::query_scalar(
@@ -326,5 +413,27 @@ async fn an_overload_that_nobody_heard_of_leaves_the_try() {
     assert_eq!(kept, request);
     scan.start(1).await;
     scan.pictures().await;
+    assert_eq!(scan.finish(1).await["reread"]["state"], "done");
+}
+
+#[tokio::test]
+async fn an_answer_that_was_sent_for_is_waited_for_longer_than_a_turn() {
+    let mut scan = Scan::new("vision_patience", 1, vec![200]).await;
+    let (request_id, started) =
+        sqlx::query_as("INSERT INTO paper_rereads(filing_id,model) VALUES(1,$1) RETURNING request_id,started_at")
+            .bind(SONNET)
+            .fetch_one(&scan.pool)
+            .await
+            .unwrap();
+    let job = crate::api::reread::Job {
+        home: scan.home.clone(),
+        id: 1,
+        request_id,
+        started,
+    };
+    let patience = Duration::from_secs(8);
+    tokio::spawn(job.run(patience));
+    scan.pictures().await;
+    tokio::time::sleep(patience + Duration::from_millis(500)).await;
     assert_eq!(scan.finish(1).await["reread"]["state"], "done");
 }

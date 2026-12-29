@@ -52,6 +52,19 @@ pub(super) async fn deleted(State(home): State<Home>) -> Result<Json<Value>> {
     Ok(Json(json!(list)))
 }
 
+/// The lines of a bill belong to its file. Files come before papers, and in this order, because an upload takes them so.
+pub(super) async fn hold_files(db: &mut PgConnection, home: &str, ids: &[i64]) -> Result<()> {
+    sqlx::query(
+        "SELECT FROM papers WHERE id IN (SELECT s.paper_id FROM paper_pages p JOIN home_papers s ON s.id=p.source_id
+            WHERE p.filing_id=ANY($1) AND s.home=$2) ORDER BY sha256 FOR KEY SHARE",
+    )
+    .bind(ids)
+    .bind(home)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 type PageRef = (i64, i32);
 
 pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange>) -> Result<Json<Value>> {
@@ -70,15 +83,7 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
         return Err(INVALID);
     }
     let mut tx = home.pool.begin().await?;
-    // The lines of a bill belong to its file. Files come before papers, and in this order, because an upload takes them so.
-    sqlx::query(
-        "SELECT FROM papers WHERE id IN (SELECT s.paper_id FROM paper_pages p JOIN home_papers s ON s.id=p.source_id
-            WHERE p.filing_id=ANY($1) AND s.home=$2) ORDER BY sha256 FOR KEY SHARE",
-    )
-    .bind(&ids)
-    .bind(&home.name)
-    .execute(&mut *tx)
-    .await?;
+    hold_files(&mut tx, &home.name, &ids).await?;
     let locked: Vec<(i64, String, String, Option<NaiveDate>, bool)> = sqlx::query_as(
         "SELECT id,revision,state,deleted_on,skipped FROM home_papers
          WHERE home=$1 AND id=ANY($2) ORDER BY id FOR UPDATE",
