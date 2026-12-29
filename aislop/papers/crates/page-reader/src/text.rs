@@ -69,8 +69,11 @@ pub(crate) fn read(number: u32, page: &PdfPage<'_>) -> Result<Page> {
     };
     let text = page.text().context("opening the text layer")?;
     let mut lines: Vec<Vec<Letter>> = vec![vec![]];
+    let mut half = None;
     for letter in text.chars().iter() {
-        let Some(c) = letter.unicode_char() else { continue };
+        let Some(c) = whole(&mut half, letter.unicode_value()) else {
+            continue;
+        };
         if c == '\n' || c == '\r' {
             lines.push(vec![]);
             continue;
@@ -135,6 +138,18 @@ pub(crate) fn read(number: u32, page: &PdfPage<'_>) -> Result<Page> {
     })
 }
 
+/// PDFium tells a rare letter, such as the first one of the name 𠮷野, in two halves.
+fn whole(half: &mut Option<u32>, unit: u32) -> Option<char> {
+    match (half.take(), unit) {
+        (_, 0xd800..=0xdbff) => {
+            *half = Some(unit);
+            None
+        }
+        (Some(high), 0xdc00..=0xdfff) => char::from_u32(0x10000 + ((high - 0xd800) << 10) + (unit - 0xdc00)),
+        _ => char::from_u32(unit),
+    }
+}
+
 /// Words that stand far apart are cells of a table, even when the file has them in one line.
 fn cells(letters: &[Letter]) -> Vec<&[Letter]> {
     let mut cells = vec![];
@@ -192,6 +207,14 @@ fn line(letters: &[Letter], row: u32) -> Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_letter_in_two_halves_is_one_letter() {
+        let mut half = None;
+        let units = [0x96fb, 0xd842, 0xdfb7, 0x91ce, 0xd842, 0x41, 0xdfb7];
+        let text: String = units.into_iter().filter_map(|unit| whole(&mut half, unit)).collect();
+        assert_eq!(text, "電𠮷野A");
+    }
 
     fn letters(text: &str, left: f32) -> Vec<Letter> {
         text.chars()

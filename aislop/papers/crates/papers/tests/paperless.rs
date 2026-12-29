@@ -95,20 +95,17 @@ impl Stack {
 
     /// Puts a paper in and waits until Paperless has it. Returns its number there.
     fn upload(&self, name: &str) -> i64 {
+        let newest = || {
+            self.get(format!("{}/documents/?ordering=-id&page_size=1", self.paperless))
+                .map(|found| found["results"][0]["id"].as_i64().unwrap_or(0))
+        };
+        let before = newest().unwrap();
         assert_eq!(
             self.try_upload(name, paper(name)),
             Some(StatusCode::OK),
             "uploading {name}"
         );
-        let stem = name.split('.').next().unwrap();
-        wait(&format!("{name} in Paperless"), || {
-            let found = self.get(format!("{}/documents/?ordering=-id&page_size=100", self.paperless))?;
-            let found = found["results"]
-                .as_array()?
-                .iter()
-                .find(|d| d["original_file_name"].as_str().is_some_and(|f| f.starts_with(stem)));
-            found.and_then(|d| d["id"].as_i64())
-        })
+        wait(&format!("{name} in Paperless"), || newest().filter(|id| *id > before))
     }
 
     fn document(&self, id: i64) -> Value {
@@ -178,19 +175,11 @@ impl Stack {
         self.get(format!("{}/problems", self.records)).unwrap_or_default()
     }
 
-    fn paper(&self, id: i64) -> Value {
-        self.get(format!("{}/papers/{id}", self.records))
-            .expect("the records know the paper")
-    }
-
+    /// Nothing until the records service has looked at the paper.
     fn value(&self, id: i64, field: &str) -> Value {
-        self.paper(id)["values"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|v| v["field"] == field)
-            .cloned()
-            .unwrap_or_default()
+        let paper = self.get(format!("{}/papers/{id}", self.records)).unwrap_or_default();
+        let mut values = paper["values"].as_array().into_iter().flatten();
+        values.find(|v| v["field"] == field).cloned().unwrap_or_default()
     }
 }
 
