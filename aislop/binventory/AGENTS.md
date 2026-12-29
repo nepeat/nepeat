@@ -11,12 +11,16 @@ Each prints its help with `--help`, and little else than what went wrong.
 | --- | --- |
 | `node dev/ship.ts status` | What is live, what waits on master, open pull requests with their files, cluster health |
 | `pnpm exec tsx dev/check.ts [test names]` | Types, lint and the tests of what changed. Name the browser tests of the pages you touched |
-| `pnpm exec tsx dev/shots.ts list.mjs` | Before and after pictures in every size and both themes, with invented data |
+| `pnpm exec tsx dev/shots.ts [bins,food orders.receipt]` | Before and after for the affected areas, named tours, steps or a local path. `--devices closed,desktop` and `--crop 'dialog[open]'` narrow the pictures |
 | `pnpm exec tsx dev/local.ts up`, `down` | A signed-in local copy to click through or script against |
 | `node dev/ship.ts <pull request>` | Waits for the checks, merges, rolls out on sea1 and checks it |
 
 Do not run the whole test suite here. The workflow does it in a minute, on both databases. Push
-as soon as `check` is good, and make the pictures while the workflow runs.
+as soon as `check` is good. The pictures workflow posts a single comment on same-repository pull
+requests. Add `Tours: toolbox, search; devices: closed,open` to override it. `--help` lists the steps.
+Add a step with a visible ready condition in `dev/tours.ts`, and map a new tour to an area in
+`dev/selection.ts`. `dev/shots.ts` runs the app, `dev/contact.ts` draws the sheets, and
+`dev/post-shots.ts` publishes them. The picture jobs are advisory; `ship` does not wait for them.
 
 ## Where things are
 

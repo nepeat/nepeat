@@ -3,51 +3,57 @@ import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, wr
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import { chromium, webkit, type Browser, type Page } from 'playwright-core';
 import { build } from 'vite';
 import { freePort } from './database.js';
 import { startLocal } from './local.js';
-import { git, parting } from './master.js';
+import { changedSince, parting, git } from './master.js';
+import { capture, compareSteps, devices, SIZES, type Size, type Step } from './contact.js';
+import { affected, areas, directive, select, sizes, split } from './selection.js';
+import { data, tours } from './tours.js';
 
-const HELP = `Pictures of a change, before and after, side by side, with invented data.
+export { SIZES };
+const HELP = `Before and after, with invented data. Opens one app, comparing the branch point with this tree.
 
-  pnpm exec tsx dev/shots.ts <list.mjs> [--out <directory>] [--base <commit>] [--sizes closed,desktop] [--webkit]
+  pnpm exec tsx dev/shots.ts                                  automatic, from changed files
+  pnpm exec tsx dev/shots.ts bins,food orders.receipt          areas, tours or single steps
+  pnpm exec tsx dev/shots.ts toolbox search --devices closed,open
+  pnpm exec tsx dev/shots.ts stow.dates --crop 'dialog[open]'  a component at actual size
+  pnpm exec tsx dev/shots.ts '/places' --demo                  local path, after only
+  pnpm exec tsx dev/shots.ts all --check                       exercise steps without sheets
 
-The list says what to look at:
+Areas (tour:labels selects the tour alone):
+${Object.entries(areas).map(([name, area]) => '  ' + name + ': ' + area.tours.join(', ')).join('\n')}
+Steps:
+${Object.entries(tours).map(([name, shots]) => '  ' + shots.map((shot) => name + '.' + shot.name).join(', ')).join('\n')}
+Devices (both themes, all by default; --sizes is an alias for --devices):
+${devices.map((size) => '  ' + size + ' ' + SIZES[size].join(' x ')).join('\n')}
 
-  export async function data({ call, find }) {                  // optional: more invented things
-    const box = await call('POST', '/api/things', { type: 'bin', name: 'Red box', parent: await find('Garage') });
-    return { box };                                             // what the shots below get
-  }
-  export const shots = [
-    { name: 'home', path: '/' },
-    { name: 'edit', path: ({ box }) => '/' + box.code, do: async (page) => page.getByRole('button', { name: 'Edit' }).click() },
-  ];
+--base COMMIT    compare with these pages instead (both sides use the current server)
+--out DIRECTORY  output in dist/shots by default. See sheets.json for the overview and each changed step.
+--webkit         use Safari's engine (installed or Docker)
+--demo           show current pages even without changes, instead of comparing
 
-find gives the ID of a thing from dev/seed.ts or of one of yours by its name, and call sends to
-the API. Each shot opens in every size and both themes, with the pages of the base commit (where
-master and the branch parted) and with those of the working tree, both on the server of the
-working tree. If "do" fails on the pages before, the picture says that it was not there yet.
+On a pull request, override automatic selection with a line like:
+Tours: toolbox, search; devices: closed,desktop; crop: main
+The fields after semicolons are optional. Use "; demo" to show the current pages only.
+A missing step on the old pages is marked. A missing step on the new pages fails.
+The original list.mjs format still works: export const shots = [{ name: 'home', path: '/' }];
+Optional data({ call, find }) returns data for path(data) and do(page, data). See dev/tours.ts.`;
 
-A sheet has before and after in light, then in dark. Sizes in which nothing changed get none.
-Sheets are listed in sheets.json with a caption. Wide pages and tight gaps near headings, dialogs
-and menus get warnings. Scripts or a "do" that failed on the new pages are an error.`;
-
-export const SIZES = { closed: [382, 580], open: [669, 867], side: [951, 585], desktop: [1280, 800] } as const;
-type Size = keyof typeof SIZES;
-const THEMES = ['light', 'dark'] as const;
-
+type Data = Awaited<ReturnType<typeof data>>;
 interface Shot {
   name: string;
-  path: string | ((data: unknown) => string);
-  do?: (page: Page, data: unknown) => Promise<unknown>;
+  path: string | ((values: Data) => string);
+  do?: (page: Page, values: Data) => Promise<unknown>;
   sizes?: Size[];
+  crop?: string;
 }
 interface List {
-  data?: (tools: { call: (method: string, path: string, body?: unknown) => Promise<unknown>; find: (name: string) => Promise<string> }) => Promise<unknown>;
+  data?: typeof data;
   shots: Shot[];
 }
-
 const spacing = `(() => {
   const notes = [];
   const check = (where, distance) => {
@@ -81,7 +87,7 @@ const spacing = `(() => {
 
 /** The built pages of a commit. The same pages are built once. */
 async function siteOf(commit: string): Promise<string> {
-  const tree = git('ls-tree', commit, 'src/client', 'src/shared', 'package.json', 'pnpm-lock.yaml', 'vite.config.ts');
+  const tree = git('ls-tree', commit, 'src/client', 'src/shared', 'src/splash', 'package.json', 'pnpm-lock.yaml', 'vite.config.ts', 'vite.splash.config.ts');
   const key = execFileSync('git', ['hash-object', '--stdin'], { input: tree, encoding: 'utf8' }).trim();
   const site = join(process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache'), 'binventory-sites', key);
   if (existsSync(site)) return site;
@@ -92,7 +98,10 @@ async function siteOf(commit: string): Promise<string> {
   try {
     execFileSync('sh', ['-c', 'git -C "$1" archive "$2" aislop/binventory | tar -x -C "$3"', 'sh', top, commit, checkout]);
     symlinkSync(resolve('node_modules'), join(app, 'node_modules'));
-    execFileSync('node_modules/.bin/vite', ['build', '--logLevel', 'error', '--outDir', own], { cwd: app });
+    for (const target of ['client', 'splash']) {
+      const config = target === 'client' ? 'vite.config.ts' : 'vite.splash.config.ts';
+      execFileSync('node_modules/.bin/vite', ['build', '--config', config, '--logLevel', 'error', '--outDir', join(own, target)], { cwd: app });
+    }
     renameSync(own, site);
   } catch (error) {
     // Another one may have built the same at the same time.
@@ -122,122 +131,106 @@ async function openWebkit(): Promise<{ browser: Browser; stop: () => void }> {
   return { browser: await webkit.connect(`ws://127.0.0.1:${port}/`), stop };
 }
 
-async function main(args: string[]): Promise<number> {
-  const option = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-  const file = args[0];
-  if (!file || file.startsWith('--')) {
-    console.log(HELP);
-    return 0;
+async function main(args: string[]) {
+  const { positionals, values } = parseArgs({
+    args, allowPositionals: true,
+    options: {
+      help: { type: 'boolean' }, webkit: { type: 'boolean' }, demo: { type: 'boolean' }, check: { type: 'boolean' },
+      base: { type: 'string' }, devices: { type: 'string' }, sizes: { type: 'string' }, crop: { type: 'string' },
+      out: { type: 'string' }, pr: { type: 'boolean' },
+    },
+  });
+  if (values.help) return console.log(HELP);
+  const started = performance.now();
+  const elapsed = () => ((performance.now() - started) / 1000).toFixed(1) + 's';
+  const pr = values.pr ? directive(process.env['PR_BODY'] ?? '') : undefined;
+  const base = values.base ?? parting();
+  const file = positionals[0]?.endsWith('.mjs') ? positionals[0] : undefined;
+  const local = !file && positionals[0]?.startsWith('/') ? positionals[0] : undefined;
+  const names = pr?.names ?? positionals.flatMap(split);
+  const selected = names.length ? names : affected(changedSince(base));
+  const list: List = file ? await import(pathToFileURL(resolve(file)).href) as List
+    : local ? { shots: [{ name: 'page', path: local }] }
+    : { data, shots: select(tours, selected) };
+  const wanted = sizes(pr?.devices ?? values.devices ?? values.sizes);
+  const demo = values.demo || pr?.demo || values.check;
+  const out = resolve(values.out ?? (file ? join(dirname(resolve(file)), basename(file, '.mjs')) : 'dist/shots'));
+  if (!values.check) mkdirSync(out, { recursive: true });
+  if (!list.shots.length) {
+    console.log('No pages changed. Name a tour or a path to draw it.');
+    if (!values.check) {
+      writeFileSync(join(out, 'sheets.json'), '[]');
+      writeFileSync(join(out, 'unchanged.txt'), '');
+    }
+    return;
   }
-  const list = (await import(pathToFileURL(resolve(file)).href)) as List;
-  const out = resolve(option('--out') ?? join(dirname(resolve(file)), basename(file).replace(/\.\w+$/, '')));
-  const base = option('--base') ?? parting();
-  const wanted = option('--sizes')?.split(',') as Size[] | undefined;
+  console.log(list.shots.map(({ name }) => name).join(', '));
   const files = mkdtempSync(join(tmpdir(), 'binventory-shots-'));
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
-
-  const [before] = await Promise.all([
-    siteOf(base),
-    build({ logLevel: 'error', build: { outDir: join(files, 'after') } }),
-    build({ configFile: 'vite.splash.config.ts', logLevel: 'error', build: { outDir: join(files, 'splash') } }),
-  ]);
-  const after = join(files, 'after');
-  // Without DATABASE_URL, so that this never touches another database.
-  const app = await startLocal({ env: { DATA_DIR: files }, files, site: before, splash: join(files, 'splash'), signedIn: true, thinking: 50 });
-  const own = args.includes('--webkit') ? await openWebkit() : undefined;
-  const browser = own?.browser ?? (await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' })));
-  const problems: string[] = [];
-  const tight = new Set<string>();
-  const sheets: { file: string; caption: string }[] = [];
-  let same = 0;
   try {
-    const call = async (method: string, path: string, body?: unknown) => {
-      const headers = { 'x-requested-with': 'XMLHttpRequest', 'content-type': 'application/json' };
-      const response = await fetch(app.url + path, { method, headers, ...(body !== undefined && { body: JSON.stringify(body) }) });
-      if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
-      return response.json().catch(() => null) as Promise<unknown>;
-    };
-    const find = async (name: string) => {
-      const thing = await app.db.first<{ id: string }>('SELECT id FROM things WHERE name = ?', name);
-      if (!thing) throw new Error(`Nothing is called ${name}`);
-      return thing.id;
-    };
-    const data = await list.data?.({ call, find });
-
-    const views = list.shots.flatMap((shot) => (wanted ?? shot.sizes ?? (Object.keys(SIZES) as Size[])).map((size) => ({ shot, size })));
-    const pictures = new Map<string, Buffer | null>();
-    const take = async (side: 'before' | 'after') => {
-      const waiting = views.flatMap((view) => THEMES.map((theme) => ({ ...view, theme })));
-      await Promise.all(Array.from({ length: 6 }, async () => {
-        for (let next = waiting.shift(); next; next = waiting.shift()) {
-          const { shot, size, theme } = next;
-          const [width, height] = SIZES[size];
-          const name = `${shot.name} ${size} ${theme}`;
-          const context = await browser.newContext({ baseURL: app.url, viewport: { width, height }, colorScheme: theme, hasTouch: size !== 'desktop', reducedMotion: 'reduce' });
-          context.setDefaultTimeout(5000);
-          const page = await context.newPage();
-          if (side === 'after') page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`));
-          try {
-            await page.goto(typeof shot.path === 'string' ? shot.path : shot.path(data), { waitUntil: 'networkidle' });
-            await shot.do?.(page, data);
-            await page.evaluate('document.fonts.ready');
-            await page.waitForTimeout(150);
-            const wide = (await page.evaluate('document.documentElement.scrollWidth - innerWidth')) as number;
-            if (side === 'after' && wide > 0) console.log(`${name}: ${wide} pixels wider than the screen`);
-            if (side === 'after' && theme === 'light') {
-              for (const note of await page.evaluate<string[]>(spacing)) tight.add(`${shot.name} ${size}: ${note}`);
-            }
-            pictures.set(`${side} ${name}`, await page.screenshot({ animations: 'disabled', caret: 'hide' }));
-          } catch (error) {
-            pictures.set(`${side} ${name}`, null);
-            if (side === 'before') continue;
-            const names = (await page.evaluate(`[...document.querySelectorAll('button, a, summary')].filter((e) => e.checkVisibility())
-              .map((e) => e.tagName.toLowerCase() + ' "' + (e.ariaLabel || e.innerText).trim().split('\\n')[0].slice(0, 30) + '"')`).catch(() => [])) as string[];
-            const line = (error as Error).message.split('\n').filter((text) => /Error|waiting for|strict|resolved/.test(text)).slice(0, 2).join(' ').replace(/\u001b\[\d+m/g, '');
-            problems.push(`${shot.name}: ${line}\n  on the page: ${[...new Set(names)].slice(0, 24).join(', ')}`);
-          } finally {
-            await context.close();
-          }
-        }
+    const after = join(files, 'after');
+    const splash = join(files, 'splash');
+    const [before] = await Promise.all([
+      demo ? undefined : siteOf(base),
+      build({ logLevel: 'error', build: { outDir: after } }),
+      build({ configFile: 'vite.splash.config.ts', logLevel: 'error', build: { outDir: splash } }),
+    ]);
+    const app = await startLocal({ env: { DATA_DIR: files }, files, site: after, splash, signedIn: true, thinking: 0 });
+    try {
+      const call = async (method: string, path: string, body?: unknown) => {
+        const headers = { 'x-requested-with': 'XMLHttpRequest', 'content-type': 'application/json' };
+        const response = await fetch(app.url + path, { method, headers, body: JSON.stringify(body) });
+        if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+        return response.json().catch(() => null) as Promise<unknown>;
+      };
+      const find = async (name: string) => {
+        const thing = await app.db.first<{ id: string }>('SELECT id FROM things WHERE name = ?', name);
+        if (!thing) throw new Error(`Nothing is called ${name}`);
+        return thing.id;
+      };
+      const input = await list.data?.({ call, find });
+      const steps: Step[] = list.shots.map((shot) => ({
+        name: shot.name, path: typeof shot.path === 'string' ? shot.path : shot.path(input!),
+        do: shot.do && ((page) => shot.do!(page, input!)), sizes: wanted ?? shot.sizes, crop: pr?.crop ?? values.crop ?? shot.crop,
       }));
-    };
-    await take('before');
-    app.show(after);
-    await take('after');
-
-    const page = await browser.newPage();
-    for (const { shot, size } of views) {
-      const pair = THEMES.map((theme) => (['before', 'after'] as const).map((side) => pictures.get(`${side} ${shot.name} ${size} ${theme}`) ?? null));
-      if (pair.every(([old, now]) => old && now?.equals(old))) {
-        same++;
-        continue;
+      const own = values.webkit ? await openWebkit() : undefined;
+      const browser = own?.browser ?? await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
+      try {
+        const warnings = new Set<string>();
+        const check = async (page: Page, name: string) => {
+          const wide = await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth');
+          if (wide > 0) warnings.add(`${name}: ${wide} pixels wider than the screen`);
+          for (const note of await page.evaluate<string[]>(spacing)) warnings.add(`SPACING ${name}: ${note}`);
+        };
+        console.log(`Ready at ${elapsed()}`);
+        const now = Date.now();
+        let previous;
+        if (before) {
+          app.show(join(before, 'client'), join(before, 'splash'));
+          previous = await capture(browser, app.url, steps, check, now, true);
+          app.show(after, splash);
+          console.log(`Before at ${elapsed()}`);
+        }
+        const current = await capture(browser, app.url, steps, check, now);
+        console.log(`After at ${elapsed()} (${current.size} views)`);
+        for (const note of warnings) console.log(note);
+        if (!values.check) {
+          const { sheets, unchanged } = await compareSteps(out, steps, previous, current);
+          writeFileSync(join(out, 'sheets.json'), JSON.stringify(sheets));
+          writeFileSync(join(out, 'unchanged.txt'), unchanged.join('\n'));
+          for (const sheet of sheets) console.log(sheet.file);
+          for (const line of unchanged) console.log('Unchanged: ' + line);
+        }
+      } finally {
+        await browser.close();
+        own?.stop();
       }
-      const [width, height] = SIZES[size];
-      const tile = (picture: Buffer | null, label: string) =>
-        `<figure><figcaption>${label}</figcaption>${picture ? `<img src="data:image/png;base64,${picture.toString('base64')}">` : `<p>not there</p>`}</figure>`;
-      await page.setViewportSize({ width: 4 * width + 80, height: height + 60 });
-      await page.setContent(`<style>body{margin:0;padding:16px;display:flex;gap:16px;background:#8a9391;font:14px "DejaVu Sans",sans-serif;width:max-content}
-        figure{margin:0}figcaption{margin-bottom:6px;color:#fff}img,p{display:block;margin:0;width:${width}px;height:${height}px}p{display:grid;place-items:center;background:#aab2b0}</style>
-        ${pair.map(([old, now], theme) => tile(old!, `before, ${THEMES[theme]}`) + tile(now!, `after, ${THEMES[theme]}`)).join('')}`);
-      // WebKit draws the page before it has read the pictures in it.
-      await page.evaluate('Promise.all([...document.images].map((image) => image.decode()))');
-      const name = `${shot.name}-${size}.png`.replaceAll(' ', '-');
-      await page.screenshot({ path: join(out, name), fullPage: true });
-      sheets.push({ file: join(out, name), caption: `${shot.name}, ${size} (${width} x ${height})` });
+    } finally {
+      await app.close();
     }
   } finally {
-    await browser.close();
-    own?.stop();
-    await app.close();
     rmSync(files, { recursive: true, force: true });
+    console.log(`Total ${elapsed()}`);
   }
-  writeFileSync(join(out, 'sheets.json'), JSON.stringify(sheets));
-  for (const sheet of sheets) console.log(sheet.file);
-  if (same) console.log(`${same} sizes look the same as before`);
-  for (const note of [...tight].slice(0, 8)) console.log(`SPACING ${note}`);
-  for (const problem of [...new Set(problems)].slice(0, 6)) console.log(`PROBLEM ${problem}`);
-  return problems.length ? 1 : 0;
 }
 
-process.exitCode = await main(process.argv.slice(2));
+await main(process.argv.slice(2));

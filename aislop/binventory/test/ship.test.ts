@@ -94,7 +94,10 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
     [/^gh api repos\/\S+\/commits\/(\S+)\/check-runs/, () => JSON.stringify({
       check_runs: ['YAML and JSON parse', 'Test in a browser', 'All tests passed'].map((name) => ({
         name, status: 'completed', conclusion: name === 'YAML and JSON parse' ? 'success' : (change.checks ?? 'success'), html_url: 'https://x/job/7',
-      })),
+      })).concat([
+        { name: 'Binventory pictures (draw)', status: 'in_progress', conclusion: '', html_url: '' },
+        { name: 'Binventory pictures (check)', status: 'completed', conclusion: 'failure', html_url: '' },
+      ]),
     })],
     [/^gh run view --job/, () => 'Test\tstep\t2026-01-01T00:00:00.0Z FAIL  test/things.test.ts > counts\nTest\tstep\t2026-01-01T00:00:00.0Z noise'],
     [/^gh run list/, () => JSON.stringify(runs)],
@@ -228,6 +231,12 @@ it('replaces only the image in the kustomization', () => {
 });
 
 describe('from a pull request to sea1', () => {
+  it('does not require a manual image for automatic pictures or wait on their jobs', async () => {
+    const { ship, did } = world({ files: [{ filename: `${APP}/src/client/ui.tsx`, status: 'modified' }] });
+    await ship().merge(7);
+    expect(did).toEqual(['merge 7']);
+  });
+
   it('merges the checked commit, pins its image and checks it', async () => {
     const { ship, did, said, live, waiting } = world();
     const { merge, release } = ship();

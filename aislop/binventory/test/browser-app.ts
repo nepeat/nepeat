@@ -1,7 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
-import { chromium, type Browser, type Page } from 'playwright-core';
-import { vi } from 'vitest';
+import { chromium, type Browser } from 'playwright-core';
 import type { AppOptions } from '../src/server/app.js';
 import { openDirectory } from '../src/server/directory.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
@@ -26,18 +25,7 @@ export function openChromium(args: string[] = []): Promise<Browser> {
 }
 
 /** The picture of the first label on the page. Its canvas is there, but empty, before the label is drawn. */
-export const drawnLabel = (page: Page) => vi.waitFor(async () => {
-  const picture = await page.evaluate<string | undefined>(`(() => {
-    const canvas = document.querySelector('canvas.label-preview');
-    if (!canvas) return;
-    const { width, height } = canvas;
-    const empty = Object.assign(document.createElement('canvas'), { width, height });
-    const picture = canvas.toDataURL();
-    return picture === empty.toDataURL() ? undefined : picture;
-  })()`);
-  if (!picture) throw new Error('The label is not drawn');
-  return picture;
-}, { timeout: 10_000 });
+export { drawnLabel } from '../dev/drawn-label.js';
 
 export async function serveBrowserApp(site: string, input: Partial<AppOptions> | ((app: Awaited<ReturnType<typeof startApp>>) => Partial<AppOptions>) = {}) {
   const running = await startApp();

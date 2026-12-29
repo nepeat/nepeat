@@ -1,0 +1,141 @@
+import type { Page } from 'playwright-core';
+import { encode } from 'uqr';
+import { codeOf } from '../src/shared/codes.js';
+import type { ThingInput } from '../src/shared/inputs.js';
+import type { OrderDraft } from '../src/shared/orders.js';
+import type { Thing } from '../src/shared/types.js';
+import { drawnLabel } from './drawn-label.js';
+
+interface Tools {
+  call: (method: string, path: string, body?: unknown) => Promise<unknown>;
+  find: (name: string) => Promise<string>;
+}
+
+export async function data({ call, find }: Tools) {
+  const add = (input: ThingInput) => call('POST', '/api/things', input) as Promise<Thing>;
+  const garage = await find('Garage');
+  const drawer = await add({
+    type: 'bin', name: 'Small parts', parent: garage,
+    organizer: [{ columns: 4, height: 1 }, { columns: 4, height: 1 }, { columns: 2, height: 2 }],
+  });
+  for (const [place, name] of [['A1', 'Nuts'], ['A2', 'Bolts'], ['B3', 'Washers'], ['C1', 'Clamps']] as const) {
+    await add({ type: 'bin', name, parent: drawer.id, drawer: place });
+  }
+  const toolbox = await add({
+    type: 'bin', name: 'Electrical kit', parent: garage, binColor: 'yellow',
+    toolbox: { slots: 4, cases: [{ name: 'Fuses' }, { name: 'Terminals' }, null, { name: 'Switches' }] },
+  });
+  const fuses = await find('Fuses');
+  for (const [compartment, name] of [['A1', 'Glass 5 A'], ['A2', 'Glass 10 A'], ['B4', 'Blade 20 A']] as const) {
+    await add({ type: 'consumable', name, quantity: 6, parent: fuses, compartment });
+  }
+  const pantry = await find('Pantry shelf');
+  const date = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const food = await add({
+    type: 'consumable', name: 'Oat bars', parent: pantry, food: true,
+    lots: [
+      { number: 'OB-14', date: date(-3), kind: 'best_by', quantity: 2 },
+      { number: 'OB-29', date: date(6), kind: 'best_by', quantity: 8 },
+    ],
+  });
+  const bin = (id: string) => codeOf({ id, type: 'bin' });
+  return {
+    bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
+    drawer: drawer.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
+    pantry: bin(pantry), food: food.code, date: date(60),
+  };
+}
+
+type Data = Awaited<ReturnType<typeof data>>;
+interface Step {
+  name: string;
+  path: string | ((data: Data) => string);
+  do: (page: Page, data: Data) => Promise<unknown>;
+  crop?: string;
+}
+
+const receipt: OrderDraft = {
+  seller: 'Example Surplus', orderNumber: 'EX-185', purchaseDate: '2025-06-02', paymentDate: null,
+  billingAddress: null, shippingAddress: null, currency: 'EUR', taxMinor: null, shippingMinor: null,
+  totalMinor: 32000, fees: [],
+  lines: [{ description: 'NC-2 network card', quantity: 4, unitMinor: 8000, lineMinor: 32000, productId: null }],
+};
+
+async function scan(page: Page) {
+  const { data: cells, size } = encode('NC-2', { border: 4 });
+  await page.evaluate(`navigator.mediaDevices.getUserMedia = async () => {
+    const frame = Object.assign(document.createElement('canvas'), { width: 720, height: 480 });
+    const stream = frame.captureStream();
+    const pen = frame.getContext('2d');
+    pen.fillStyle = '#957556';
+    pen.fillRect(0, 0, 720, 480);
+    pen.fillStyle = 'white';
+    pen.fillRect(180, 100, 360, 280);
+    pen.fillStyle = 'black';
+    const cells = ${JSON.stringify(cells)};
+    const dot = 8;
+    const start = 240 - ${size} * dot / 2;
+    cells.forEach((row, y) => row.forEach((dark, x) => {
+      if (dark) pen.fillRect(120 + start + x * dot, start + y * dot, dot, dot);
+    }));
+    return stream;
+  }`);
+  await page.getByRole('button', { name: 'Open camera' }).click();
+  await page.getByRole('list', { name: 'Matches' }).getByText('Network card', { exact: false }).first().waitFor();
+}
+
+export const tours: Record<string, Step[]> = {
+  splash: [{ name: 'about', path: '/about', do: (p) => p.locator('canvas.ready').waitFor() }],
+  home: [{ name: 'reminders', path: '/', do: (p) => p.getByRole('group', { name: 'Reminders' }).getByRole('link', { name: /Lot dates/ }).waitFor() }],
+  places: [{ name: 'tree', path: '/places', do: (p) => p.locator('.tree').getByText('House', { exact: true }).waitFor() }],
+  bin: [
+    { name: 'overview', path: ({ bin }) => `/${bin}`, do: (p) => p.getByRole('heading', { name: 'Cable tote' }).first().waitFor() },
+    {
+      name: 'contents', path: ({ bin }) => `/${bin}`,
+      do: (p) => p.locator('a.row', { hasText: 'Ethernet cable' }).scrollIntoViewIfNeeded(),
+    },
+  ],
+  thing: [{ name: 'asset', path: ({ thing }) => `/${thing}`, do: (p) => p.getByRole('heading', { name: 'Cordless drill' }).waitFor() }],
+  add: [{ name: 'asset', path: '/new?as=asset', do: (p) => p.getByLabel('Name', { exact: true }).fill('Soldering iron') }],
+  stow: [
+    { name: 'bin', path: ({ pantry }) => `/stow/${pantry}`, do: (p) => p.getByLabel('What are you putting in?').waitFor() },
+    {
+      name: 'dates', path: ({ food }) => `/${food}`,
+      async do(page, { date }) {
+        await page.getByRole('button', { name: 'Stow', exact: true }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByLabel('Lot number').fill('OB-42');
+        await dialog.getByLabel('Date', { exact: true }).fill(date);
+        await dialog.getByRole('button', { name: 'Stow 1' }).waitFor();
+      },
+    },
+  ],
+  dates: [{ name: 'food', path: '/list/dates', do: (p) => p.getByText('Lot OB-29').waitFor() }],
+  drawer: [{ name: 'organizer', path: ({ drawer }) => `/${drawer}`, do: (p) => p.getByRole('button', { name: /^A1: Nuts/ }).waitFor() }],
+  toolbox: [{ name: 'cases', path: ({ toolbox }) => `/${toolbox}`, do: (p) => p.getByRole('link', { name: /^Case 1: Fuses/ }).waitFor() }],
+  case: [{ name: 'compartments', path: (d) => `/${d.case}`, do: (p) => p.getByRole('button', { name: /^A1: .*Glass/ }).waitFor() }],
+  shelf: [{ name: 'levels', path: ({ shelf }) => `/${shelf}`, do: (p) => p.getByRole('list', { name: 'Tower from the front' }).waitFor() }],
+  types: [{ name: 'vendor', path: '/types?vendor=Example', do: (p) => p.getByRole('link', { name: /Network card/ }).waitFor() }],
+  orders: [
+    { name: 'list', path: '/orders', do: (p) => p.getByRole('link', { name: /Example NC-2 network card/ }).waitFor() },
+    {
+      name: 'receipt', path: '/orders/new',
+      async do(page) {
+        await page.route('**/api/receipt-reading', (route) => route.fulfill({ json: receipt }));
+        await page.locator('.label-photos input[type=file]:enabled').setInputFiles({
+          name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invented'),
+        });
+        await page.getByRole('button', { name: /^Yes to all/ }).waitFor();
+      },
+    },
+  ],
+  labels: [{ name: 'preview', path: ({ bin }) => `/labels?codes=${bin}`, do: drawnLabel }],
+  printer: [{ name: 'setup', path: '/printer', do: (p) => p.getByRole('heading', { name: 'Printers', exact: true }).waitFor() }],
+  scan: [
+    { name: 'ready', path: '/scan', do: (p) => p.getByRole('button', { name: 'Open camera' }).waitFor() },
+    { name: 'match', path: '/scan', do: scan },
+  ],
+  search: [{ name: 'results', path: '/?q=cable', do: (p) => p.getByRole('link', { name: /Ethernet cable/ }).waitFor() }],
+  history: [{ name: 'activity', path: '/history', do: (p) => p.locator('.history').getByRole('link', { name: 'Oat bars' }).waitFor() }],
+  admin: [{ name: 'households', path: '/admin/households', do: (p) => p.getByRole('switch', { name: 'Premium for Home' }).waitFor() }],
+};

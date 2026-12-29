@@ -152,8 +152,8 @@ export async function startLocal(options: LocalOptions) {
     db,
     url: publicUrl,
     /** Puts another build of the pages in place of this one. */
-    show: (site: string) => {
-      app = createApp({ ...settings, site });
+    show: (site: string, splash = settings.splash) => {
+      app = createApp({ ...settings, site, splash });
     },
     close: async () => {
       if ('closeAllConnections' in server) server.closeAllConnections();

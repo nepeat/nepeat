@@ -1,0 +1,172 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
+import type { Browser, Page } from 'playwright-core';
+
+export const SIZES = {
+  closed: [382, 580], landscape: [594, 368], open: [669, 867], side: [951, 585],
+  split: [385, 571], installed: [408, 594], desktop: [1280, 800], wide: [1600, 900],
+} as const;
+export type Size = keyof typeof SIZES;
+export const devices = Object.keys(SIZES) as Size[];
+export interface Step {
+  name: string;
+  path: string;
+  do?: (page: Page) => Promise<unknown>;
+  sizes?: Size[];
+  crop?: string;
+}
+export interface Sheet {
+  file: string;
+  caption: string;
+}
+const themes = ['light', 'dark'] as const;
+const options = { animations: 'disabled', caret: 'hide' } as const;
+
+export async function capture(browser: Browser, url: string, steps: Step[], check: (page: Page, name: string) => Promise<void>, now: number, before = false) {
+  const waiting = steps.flatMap((step) => (step.sizes ?? devices).map((size) => ({ step, size })));
+  const pictures = new Map<string, Buffer>();
+  const errors = new Set<string>();
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const { step, size } = next;
+      const name = `${step.name} ${size}`;
+      const [width, height] = SIZES[size];
+      const context = await browser.newContext({
+        baseURL: url, viewport: { width, height }, colorScheme: 'light', hasTouch: size !== 'desktop' && size !== 'wide',
+        reducedMotion: 'reduce', serviceWorkers: 'block',
+      });
+      try {
+        context.setDefaultTimeout(7000);
+        if (size === 'installed') await context.addInitScript(`Object.defineProperty(navigator, 'standalone', { value: true })`);
+        if (step.path === '/about') await context.addInitScript(`let seed = 1; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;`);
+        const page = await context.newPage();
+        page.on('pageerror', (error) => errors.add(`${name}: ${error.message}`));
+        await page.clock.setFixedTime(now);
+        if (new URL(step.path, url).origin !== url) throw new Error('Expected a local path');
+        const response = await page.goto(step.path, { waitUntil: step.do ? 'domcontentloaded' : 'networkidle' });
+        if (!response?.ok()) throw new Error(`${step.path}: HTTP ${response?.status()}`);
+        await step.do?.(page);
+        for (const theme of themes) {
+          if (theme === 'dark') await page.emulateMedia({ colorScheme: theme });
+          await page.evaluate('document.fonts.ready');
+          if (!before) await check(page, `${name} ${theme}`);
+          const picture = step.crop ? await page.locator(step.crop).screenshot(options) : await page.screenshot(options);
+          pictures.set(`${name} ${theme}`, picture);
+        }
+      } catch (error) {
+        errors.add(`${name}: ${(error as Error).message.split('\n').slice(0, 4).join(' ')}`);
+      } finally {
+        await context.close();
+      }
+    }
+  }));
+  if (!before && errors.size) throw new Error([...errors].join('\n'));
+  return pictures;
+}
+
+export function samePixels(a: Image, b: Image) {
+  if (a.width !== b.width || a.height !== b.height) return false;
+  const ctx = createCanvas(a.width, a.height).getContext('2d');
+  const pixels = (image: Image) => {
+    ctx.drawImage(image, 0, 0);
+    return ctx.getImageData(0, 0, a.width, a.height).data;
+  };
+  const left = pixels(a);
+  const right = pixels(b);
+  let noise = 0;
+  for (let i = 0; i < left.length; i++) {
+    const difference = Math.abs(left[i]! - right[i]!);
+    if (difference > 6 || (noise += difference) > 256) return false;
+  }
+  return true;
+}
+
+interface Tile {
+  label: string;
+  old?: Image;
+  image: Image;
+}
+
+async function sheet(file: string, tiles: Tile[], compare: boolean, overview = false) {
+  const gap = 24;
+  const columns = compare ? 2 : 1;
+  const boxes = tiles.map(({ label, old, image }) => {
+    const width = overview ? 340 : Math.max(250, image.width, old?.width ?? 0);
+    const height = overview ? 290 : Math.max(image.height, old?.height ?? 0);
+    return { label, old, image, width, height, span: columns * (width + gap), x: 0, y: 0 };
+  });
+  const limit = overview ? 4 * (340 + gap) : Math.max(...boxes.map(({ span }) => span));
+  let x = 0, y = 0, bottom = 0, right = 0;
+  for (const box of boxes) {
+    if (x + box.span > limit) {
+      x = 0;
+      y = bottom;
+    }
+    box.x = x + gap;
+    box.y = y + gap;
+    x += box.span;
+    bottom = Math.max(bottom, box.y + box.height + 40);
+    right = Math.max(right, x);
+  }
+  const canvas = createCanvas(right + gap, bottom + gap);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#23313b';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = 'bold 18px sans-serif';
+  for (const box of boxes) {
+    const draw = (image: Image | undefined, left: number, title: string) => {
+      ctx.fillStyle = '#eef6f8';
+      ctx.fillText(title, left, box.y + 22, box.width);
+      if (!image) {
+        ctx.fillText('Not present before', left, box.y + 70);
+        return;
+      }
+      const scale = Math.min(1, box.width / image.width, box.height / image.height);
+      ctx.drawImage(image, left, box.y + 40, image.width * scale, image.height * scale);
+    };
+    if (compare) draw(box.old, box.x, `${box.label}   /   before`);
+    draw(box.image, box.x + (compare ? box.width + gap : 0), box.label + (compare ? '   /   after' : ''));
+  }
+  await writeFile(file, await canvas.encode('webp', overview ? 76 : 85));
+}
+
+export async function compareSteps(out: string, steps: Step[], before: Map<string, Buffer> | undefined, after: Map<string, Buffer>) {
+  const sheets: Sheet[] = [];
+  const overview: Tile[] = [];
+  const unchanged: string[] = [];
+  for (const step of steps) {
+    const tiles: Tile[] = [];
+    const same: string[] = [];
+    for (const size of step.sizes ?? devices) {
+      const skipped: string[] = [];
+      for (const theme of themes) {
+        const key = `${step.name} ${size} ${theme}`;
+        const previous = before?.get(key);
+        const current = after.get(key)!;
+        if (!previous?.equals(current)) {
+          const image = await loadImage(current);
+          const old = previous && await loadImage(previous);
+          if (!old || !samePixels(old, image)) {
+            tiles.push({ label: `${size} · ${theme} · ${SIZES[size].join('×')}`, image, old });
+            continue;
+          }
+        }
+        skipped.push(theme);
+      }
+      if (skipped.length) same.push(skipped.length === 2 ? size : `${size} (${skipped[0]})`);
+    }
+    if (same.length) unchanged.push(`${step.name}: ${same.join(', ')}`);
+    if (!tiles.length) continue;
+    const file = join(out, `${step.name.replace(/[^a-zA-Z0-9.-]/g, '-')}.webp`);
+    await sheet(file, tiles, !!before);
+    sheets.push({ file, caption: step.name });
+    overview.push({ label: step.name, image: tiles[0]!.image });
+  }
+  if (overview.length) {
+    const file = join(out, 'overview.webp');
+    await sheet(file, overview, false, true);
+    sheets.unshift({ file, caption: 'Overview' });
+  }
+  return { sheets, unchanged };
+}
