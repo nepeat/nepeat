@@ -108,6 +108,11 @@ test('a paper dated later than today stands above today, and one from 1962 leave
       return { left, right, top, bottom };
     }));
     expect(names.length).toBeGreaterThan(4);
+    if (width >= 1104) {
+      const cut = await page.locator('.year:not(.unnamed) > b').evaluateAll(nodes => nodes.map(node => [node, node.parentElement!].some(box =>
+        getComputedStyle(box).overflow !== 'visible' && box.clientHeight < 12)));
+      expect(cut).not.toContain(true);
+    }
     for (const [i, name] of names.slice(1).entries()) {
       const before = names[i]!;
       expect(name.left >= before.right || name.top >= before.bottom - 1).toBe(true);

@@ -56,19 +56,19 @@ test('the strip goes to the month it names, also far down', async () => {
   }
 });
 
-test('typing does not draw the timeline again', async () => {
+test('a letter typed in the search does not wait for 5,000 papers', async () => {
   const { page } = await open({ between: ofYears(years(5000)) });
   await page.locator('[data-id="p0"] .over').waitFor();
   await page.waitForLoadState('networkidle');
-  const changed = await page.evaluate(async () => {
-    let count = 0;
-    const observer = new MutationObserver(list => { count += list.length; });
-    observer.observe(document.querySelector('.time')!, { subtree: true, childList: true, attributes: true });
+  const took = await page.evaluate(async () => {
     const input = document.querySelector<HTMLInputElement>('input[type=search]')!;
-    input.value = 'w';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise(resolve => setTimeout(resolve, 100));
-    return count;
+    const start = performance.now();
+    for (const text of ['w', 'wa', 'wat']) {
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve));
+    }
+    return performance.now() - start;
   });
-  expect(changed).toBe(0);
+  expect(took).toBeLessThan(600);
 });

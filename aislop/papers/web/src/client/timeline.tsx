@@ -50,7 +50,7 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
   }
   const share = ((at ?? 0) + .5) / total * 100;
   const focus = at === undefined ? seen || today.slice(0, 7) : keys[at]!;
-  return <div class={`strip ${upright ? 'upright' : 'flat'}`} onPointerDown={slide} onPointerMove={slide}
+  return <div class={`strip ${upright ? 'upright' : 'flat'}${step > 1 ? ' sparse' : ''}`} onPointerDown={slide} onPointerMove={slide}
     onLostPointerCapture={() => setAt(undefined)} role="slider" tabIndex={0} aria-label="Month" aria-valuemin={low}
     aria-valuemax={high} aria-valuenow={monthIndex(focus)} aria-valuetext={`${monthName(focus)} ${focus.slice(0, 4)}`}
     aria-orientation={upright ? 'vertical' : 'horizontal'} onKeyDown={e => {
