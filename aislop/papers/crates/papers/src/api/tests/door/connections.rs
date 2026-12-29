@@ -439,6 +439,28 @@ async fn an_assistant_can_get_one_uploaded_photo_once() {
 }
 
 #[tokio::test]
+async fn an_assistant_can_request_one_long_page_and_see_when_it_was_kept_as_pages() {
+    let papers = Papers::new("mcp_long").await;
+    let visitor = papers.start();
+    let access = visitor.connect(&visitor.sign_in().await).await.1.access;
+    let offer = visitor.call(&access, "add_paper", json!({})).await.unwrap();
+    assert!(offer["long_page"].as_str().unwrap().contains("long_page=true"));
+    let photo =
+        || Part::bytes(include_bytes!("../../../../tests/papers/vet-bill.jpg").as_slice()).file_name("part.jpg");
+    let form = Form::new()
+        .text("long_page", "true")
+        .part("file", photo())
+        .part("file", photo());
+    let send = visitor.client.post(format!("{}/mcp/files", visitor.origin));
+    response(send.bearer_auth(ticket(&offer["curl"])).multipart(form), 202).await;
+    let status = visitor
+        .call(&access, "upload_status", json!({"upload":offer["upload"]}))
+        .await
+        .unwrap();
+    assert_eq!(status["joined"], false);
+}
+
+#[tokio::test]
 async fn an_assistant_adds_papers_and_no_more_than_the_limits() {
     let papers = Papers::new("mcp_add").await;
     let pool = papers.pool.clone();

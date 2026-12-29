@@ -178,14 +178,14 @@ fn tools() -> Value {
         ),
         tool(
             "original_file",
-            "Fetch the filed document, or one of the photo pages listed in read_paper.photos, once within 15 minutes with the supplied curl command.",
+            "Fetch the filed document, or one original by its index in read_paper.photos, once within 15 minutes with the supplied curl command.",
             true,
             &["paper"],
             json!({"paper":paper,"page":number("An original photo instead of the document")})
         ),
         tool(
             "add_paper",
-            "Adds one paper. Gives an address to which its file is sent once, within 15 minutes, with the curl command that comes with it: a PDF, or JPEG, PNG or WebP photos as the pages of one paper in their order, together up to 95 MB. The same file again stays one paper.",
+            "Adds one paper. Send a PDF, or JPEG, PNG or WebP photos up to 95 MB total, once within 15 minutes with the supplied curl command. Send photos in page order, or use long_page for 2–10 overlapping photos of one long page in any order.",
             false,
             &[],
             json!({})
@@ -376,13 +376,10 @@ impl Way {
                 let id = id(&paper)?;
                 let Json(paper) = catalog::paper(State(home.clone()), Path(id)).await?;
                 let mut out = short(&paper);
-                for key in ["description", "reread", "paystub"] {
-                    if let Some(value) = paper.get(key) {
-                        out[key] = value.clone();
+                for field in ["description", "reread", "paystub", "photos", "photoPages", "joined"] {
+                    if let Some(value) = paper.get(field) {
+                        out[field] = value.clone();
                     }
-                }
-                if let Some(photos) = paper.get("photos") {
-                    out["photos"] = photos.clone();
                 }
                 let lines = paper["lines"].as_array().into_iter().flatten().map(|line| {
                     json!({"name":line["name"],"kind":line["kind"],"quantity":line["quantity"],"amount":line["amount"]["value"]})
@@ -435,6 +432,7 @@ impl Way {
                     "upload": upload,
                     "curl": format!("curl --fail-with-body -F 'file=@paper.pdf' {address}"),
                     "photos": "Repeat -F 'file=@…' for each page, in their order",
+                    "long_page": "For 2–10 overlapping photos of one page, use -F 'long_page=true' and repeat -F 'file=@…' in any order. If upload_status.joined is false, the photos were kept as separate pages in upload order.",
                     "works": "once, within 15 minutes",
                 }))
             }
@@ -546,8 +544,10 @@ impl Way {
         };
         let mut out = json!({"state":state});
         out["papers"] = job["papers"].as_array().into_iter().flatten().map(short).collect();
-        if let Some(error) = job.get("error") {
-            out["error"] = error.clone();
+        for field in ["error", "joined"] {
+            if let Some(value) = job.get(field) {
+                out[field] = value.clone();
+            }
         }
         Ok(out)
     }

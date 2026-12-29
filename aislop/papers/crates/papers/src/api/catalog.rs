@@ -203,13 +203,18 @@ pub(super) async fn paper(State(home): State<Home>, Path(id): Path<i64>) -> Resu
     if !sources.is_empty() {
         paper["sources"] = json!(sources);
     }
-    let photos: Vec<i32> =
-        sqlx::query_scalar("SELECT number FROM visible_photos WHERE home=$1 AND id=$2 ORDER BY number")
+    let photos: Vec<(i32, i32)> =
+        sqlx::query_as("SELECT number,page FROM visible_photos WHERE home=$1 AND id=$2 ORDER BY page,number")
             .bind(&home.name)
             .bind(id)
             .fetch_all(&home.pool)
             .await?;
     if !photos.is_empty() {
+        let (photos, pages): (Vec<_>, Vec<_>) = photos.into_iter().unzip();
+        if photos != pages {
+            paper["joined"] = json!(true);
+            paper["photoPages"] = json!(pages);
+        }
         paper["photos"] = json!(photos);
     }
     let through: Option<Option<String>> = sqlx::query_scalar(

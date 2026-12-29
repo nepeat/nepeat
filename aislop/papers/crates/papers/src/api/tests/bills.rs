@@ -160,6 +160,7 @@ async fn fixture(name: &str) -> (Home, String) {
         pool,
         zone: "UTC".into(),
         local: true,
+        reader: None,
         tagger: None,
         files: Arc::new(Local::default()),
     };

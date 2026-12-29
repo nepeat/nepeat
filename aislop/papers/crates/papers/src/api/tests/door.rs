@@ -77,6 +77,7 @@ impl Papers {
             pool: pool.clone(),
             zone: "UTC".into(),
             local: false,
+            reader: None,
             tagger: None,
             files,
         };
