@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import { browserTests, failure, question, type Home } from './browser.js';
 
 const open = browserTests();
+/** Playwright does not hand over the files that WebKit sends. */
+const sending = test.skipIf(process.env['BROWSER'] === 'webkit');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mOoBwAAgQCAfhwpxwAAAABJRU5ErkJggg==', 'base64');
 const photos = [1, 2, 3].map(n => ({ name: `page-${n}.png`, mimeType: 'image/png', buffer: png }));
 const manual = { name: 'brio-2-manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') };
@@ -12,7 +14,7 @@ async function choose({ page, button }: Home, files: typeof photos) {
 }
 const add = ({ page }: Home) => page.locator('.scan .main').click();
 
-test('photos stay when the upload breaks off, and go through the second time', async () => {
+sending('photos stay when the upload breaks off, and go through the second time', async () => {
   const home = await open();
   const { page } = home;
   await choose(home, photos);
@@ -52,7 +54,7 @@ test('a tap beside an empty dialog closes it', async () => {
   await page.locator('dialog').waitFor({ state: 'detached' });
 });
 
-test('an upload is followed through lost answers', async () => {
+sending('an upload is followed through lost answers', async () => {
   const home = await open();
   let asked = 0;
   home.between = (_, path) => !path.startsWith('/uploads/') ? undefined : [undefined, 'lost' as const, failure(502)][asked++];
@@ -62,7 +64,7 @@ test('an upload is followed through lost answers', async () => {
   expect(await home.page.getByRole('alert').count()).toBe(0);
 });
 
-test('an upload that gets ready does not interrupt a correction, and more can be scanned meanwhile', async () => {
+sending('an upload that gets ready does not interrupt a correction, and more can be scanned meanwhile', async () => {
   const home = await open();
   const { page, button } = home;
   await choose(home, [manual]);

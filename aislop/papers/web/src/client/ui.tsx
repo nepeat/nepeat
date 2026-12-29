@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, TargetedMouseEvent } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from './icons.js';
 import { money } from './rules.js';
@@ -20,9 +20,10 @@ export function Dialog({ title, close, children, look = '' }: {
     return () => dialog.close();
   }, []);
   const shownAt = useRef(performance.now());
-  function outside(e: MouseEvent) {
-    const { left, right, top, bottom } = ref.current!.getBoundingClientRect();
-    return e.target === ref.current && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom);
+  function outside({ target, currentTarget, clientX: x, clientY: y }: TargetedMouseEvent<HTMLDialogElement>) {
+    if (target !== currentTarget) return false;
+    const { left, right, top, bottom } = currentTarget.getBoundingClientRect();
+    return x < left || x > right || y < top || y > bottom;
   }
   return <dialog class={`dialog ${look}`} ref={ref} aria-label={title}
     onCancel={e => {
