@@ -1,7 +1,7 @@
 use super::{Failure, GONE, Home, INVALID, Result};
 use crate::{
     records,
-    wire::{Field, Place, money, parse_money},
+    wire::{Field, KINDS, Place, money, parse_money},
 };
 use axum::{
     Json,
@@ -70,6 +70,13 @@ fn checked(field: Field, value: &str) -> Result<String> {
     if field == Field::Amount {
         let (currency, minor) = parse_money(value).ok_or(INVALID)?;
         return Ok(money(currency, minor));
+    }
+    // The tagger knows twelve kinds. A person can also write another one, such as a recipe.
+    if field == Field::Kind {
+        if let Some(kind) = KINDS.into_iter().find(|kind| kind.eq_ignore_ascii_case(value)) {
+            return Ok(kind.to_owned());
+        }
+        return checked(Field::Title, value);
     }
     records::check(field, value).map_err(|_| INVALID)?;
     if matches!(field, Field::Date | Field::Due) && value.len() != 10 {
