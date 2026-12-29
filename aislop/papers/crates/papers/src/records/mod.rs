@@ -3,7 +3,7 @@
 //! A paper and the job for it are noted together, so whatever is off, or stops in the middle, is done later.
 
 mod read;
-mod store;
+pub(crate) mod store;
 #[cfg(test)]
 mod tests;
 
@@ -323,7 +323,7 @@ async fn correct(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn check(field: Field, value: &str) -> Result<(), &'static str> {
+pub(crate) fn check(field: Field, value: &str) -> Result<(), &'static str> {
     let fine = match field {
         Field::Date | Field::Due => value.parse::<chrono::NaiveDate>().is_ok(),
         Field::Amount => parse_money(value).is_some(),

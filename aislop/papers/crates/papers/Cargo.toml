@@ -13,12 +13,18 @@ cuda = ["page-reader/cuda"]
 [dependencies]
 anyhow.workspace = true
 async-trait = "0.1"
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+image.workspace = true
 job-queue = { path = "../job-queue" }
+lopdf = { version = "0.48", default-features = false }
+object_store = { version = "0.13", default-features = false, features = ["aws"] }
 page-reader = { path = "../page-reader" }
+percent-encoding = "2"
+quick-xml = { version = "0.39", features = ["serialize"] }
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"] }
+rust-stemmers = "1"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
@@ -29,7 +35,7 @@ tokio.workspace = true
 tower-http = { version = "0.6", features = ["fs"] }
 
 [dev-dependencies]
-reqwest = { version = "0.12", default-features = false, features = ["blocking"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "multipart"] }
 
 [lints]
 workspace = true

@@ -1,0 +1,579 @@
+use super::*;
+use crate::{records::text as records_text, tagger, wire::ToTag};
+use async_trait::async_trait;
+use axum::body::Bytes;
+use page_reader::{Line, Page, Source};
+use reqwest::{
+    Client,
+    multipart::{Form, Part},
+};
+use sqlx::types::Json as DbJson;
+use std::{fs, path::PathBuf, sync::Mutex, time::Instant};
+
+async fn database(name: &str) -> PgPool {
+    let url = env::var("TEST_DATABASE_URL").unwrap();
+    let db = PgPool::connect(&url).await.unwrap();
+    let schema = format!("screens_{name}_{}", std::process::id());
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
+        .execute(&db)
+        .await
+        .unwrap();
+    let join = if url.contains('?') { '&' } else { '?' };
+    let pool = PgPool::connect(&format!("{url}{join}options=-csearch_path%3D{schema}"))
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    job_queue::Queue::open(pool.clone()).await.unwrap();
+    pool
+}
+
+fn page(number: u32, text: &str) -> Page {
+    let mut lines = vec![];
+    for (i, text) in text.lines().enumerate() {
+        let start = text.len() - text.trim_start().len();
+        let text = text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        let width = text.chars().count();
+        let x = start as f32 / 120.;
+        let y = i as f32 / 90.;
+        let end = (x + width as f32 / 120.).min(1.);
+        lines.push(Line {
+            text: text.into(),
+            sure: 1.,
+            row: i as u32,
+            quad: [[x, y], [end, y], [end, y + 0.01], [x, y + 0.01]],
+            edges: (0..=width).map(|i| i as f32 / width as f32).collect(),
+        });
+    }
+    Page {
+        number,
+        source: Source::Text,
+        width: 612.,
+        height: 792.,
+        lines,
+    }
+}
+
+async fn seed(pool: &PgPool, name: &str, pages: &[Page], guesses: &[crate::wire::Guess]) -> i64 {
+    let mut tx = pool.begin().await.unwrap();
+    let id: i64 = sqlx::query_scalar("INSERT INTO papers(sha256) VALUES($1) RETURNING id")
+        .bind(name)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO home_papers(home,paper_id,name,media_type)
+        VALUES('test',$1,'領収書.pdf','application/pdf')",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let reading: i64 = sqlx::query_scalar(
+        "INSERT INTO readings(paper_id,reader,version,total,started_at) VALUES($1,'test','1',$2,now()) RETURNING id",
+    )
+    .bind(id)
+    .bind(pages.len() as i32)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    for p in pages {
+        sqlx::query("INSERT INTO pages(reading_id,number,text,layout) VALUES($1,$2,$3,$4)")
+            .bind(reading)
+            .bind(p.number as i32)
+            .bind(records_text(p))
+            .bind(DbJson(p))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    let tagging: i64 = sqlx::query_scalar(
+        "INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES($1,'test','1',now()) RETURNING id",
+    )
+    .bind(reading)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    for g in guesses {
+        sqlx::query("INSERT INTO guesses VALUES($1,$2,$3,$4,$5,$6)")
+            .bind(tagging)
+            .bind(g.field.name())
+            .bind(json!(g.state).as_str().unwrap())
+            .bind(&g.value)
+            .bind(g.sure)
+            .bind(g.place.as_ref().map(DbJson))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    id
+}
+
+#[derive(Default)]
+struct Local(Mutex<Vec<Bytes>>);
+
+#[async_trait]
+impl Files for Local {
+    async fn original(&self, hash: &str) -> anyhow::Result<Option<Bytes>> {
+        Ok((hash == "one").then(|| Bytes::from_static(include_bytes!("../../tests/papers/manual.pdf"))))
+    }
+    async fn picture(&self, _: &str, _: u32, thumb: bool) -> anyhow::Result<Bytes> {
+        Ok(if thumb { "small".into() } else { "large".into() })
+    }
+    async fn put(&self, content: Bytes) -> anyhow::Result<String> {
+        if content.starts_with(b"%PDF-bad") {
+            anyhow::bail!("private error");
+        }
+        let hash = if content.as_ref() == include_bytes!("../../tests/papers/manual.pdf") {
+            "one"
+        } else {
+            "two"
+        };
+        self.0.lock().unwrap().push(content);
+        Ok(hash.into())
+    }
+}
+
+async fn serve(mut home: Home, local: bool) -> String {
+    home.local = local;
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/api/v1", socket.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(socket, Router::new().nest("/api/v1", routes(home)))
+            .await
+            .unwrap()
+    });
+    url
+}
+
+async fn response(req: reqwest::RequestBuilder, status: u16) -> Value {
+    let res = req.send().await.unwrap();
+    assert_eq!(res.headers()["cache-control"], "private, no-store");
+    let code = res.status();
+    let text = res.text().await.unwrap();
+    assert_eq!(code, status, "{text}");
+    if status == 204 {
+        assert!(text.is_empty());
+        return Value::Null;
+    }
+    let value: Value = serde_json::from_str(&text).unwrap();
+    if status >= 400 {
+        assert!(value["error"].is_string());
+    }
+    value
+}
+
+fn contract(samples: &[(&str, &Value)]) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let web = root.join("web/src/shared/types.ts");
+    let types = if web.exists() { web } else { root.join("api/types.ts") };
+    let mut source = fs::read_to_string(types).unwrap();
+    for (name, value) in samples {
+        source.push_str(&format!("\n({value} satisfies {name});\n"));
+    }
+    fs::create_dir_all(root.join("target")).unwrap();
+    fs::write(root.join("target/answers.ts"), source).unwrap();
+}
+
+#[tokio::test]
+async fn screen_requests() {
+    let pool = database("requests").await;
+    let files = Arc::new(Local::default());
+    let home = Home {
+        name: "test".into(),
+        pool: pool.clone(),
+        zone: "America/Los_Angeles".into(),
+        local: false,
+        files: files.clone(),
+    };
+    let closed = serve(home.clone(), false).await;
+    let client = Client::new();
+    for path in [
+        "catalog",
+        "papers/1",
+        "papers/1/pages/1?size=thumb",
+        "papers/1/original",
+        "search?q=cat",
+        "uploads/a",
+    ] {
+        response(client.get(format!("{closed}/{path}")), 401).await;
+    }
+    for path in ["seen", "papers/1/changes", "undo/x", "uploads"] {
+        response(client.post(format!("{closed}/{path}")), 401).await;
+    }
+    let api = serve(home.clone(), true).await;
+    let get = |path: &str| client.get(format!("{api}/{path}"));
+    let post = |path: &str| client.post(format!("{api}/{path}"));
+    let failure = response(get("papers/5"), 404).await;
+    let guesses:Vec<crate::wire::Guess> = serde_json::from_value(json!([
+        {"field":"title","state":"found","value":"Washer","sure":0.92},
+        {"field":"amount","state":"found","value":"EUR-2.00","sure":0.99},
+        {"field":"sender","state":"found","value":"River","sure":0.3,"place":{"page":1,"quad":[[0.1,0.1],[0.4,0.1],[0.4,0.2],[0.1,0.2]]}},
+        {"field":"date","state":"found","value":"2026-01-04","sure":0.99}
+    ])).unwrap();
+    seed(
+        &pool,
+        "one",
+        &[page(1, "Start"), page(2, "Cleaning the filters\n水道料金 電力")],
+        &guesses,
+    )
+    .await;
+    let xml = r#"<Envelope><Cube><Cube time="2026-01-02"><Cube currency="USD" rate="1.25"/><Cube currency="JPY" rate="150"/></Cube><Cube time="2026-01-05"><Cube currency="USD" rate="1.50"/></Cube></Cube></Envelope>"#;
+    rates::import(&pool, xml).await.unwrap();
+    let catalog = response(get("catalog"), 200).await;
+    assert_eq!(catalog["unseen"], true);
+    assert_eq!(catalog["queue"], json!([{"id":"1","key":"sender"}]));
+    assert_eq!(catalog["papers"][0]["estimate"]["usd"], -2.50);
+    sqlx::query("UPDATE rates SET rate=9 WHERE currency='EUR' AND day='2026-01-02'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let paper = response(get("papers/1"), 200).await;
+    assert_eq!(paper["estimate"]["rate"], 1.25);
+    assert_eq!(paper["fields"]["sender"]["place"]["page"], 1);
+    let change = json!({"revision":paper["revision"],"action":"correct","key":"sender","value":"Ocean","place":null});
+    let changed = response(post("papers/1/changes").json(&change), 200).await;
+    response(post("papers/1/changes").json(&change), 409).await;
+    let edited = response(get("papers/1"), 200).await;
+    assert_eq!(edited["sender"], "Ocean");
+    assert!(edited["fields"]["sender"]["place"].is_null());
+    let search = |q: &str| get("search").query(&[("q", q)]);
+    assert_eq!(response(search("ocean"), 200).await["found"][0]["id"], "1");
+    assert_eq!(response(search("river"), 200).await["found"], json!([]));
+    let undo = format!("undo/{}", changed["undo"].as_str().unwrap());
+    response(post(&undo), 204).await;
+    response(post(&undo), 409).await;
+    let restored = response(get("papers/1"), 200).await;
+    assert_eq!(restored["fields"], paper["fields"]);
+    let results = response(search("filter clean"), 200).await;
+    let passage = &results["found"][0]["passages"][0];
+    assert_eq!(passage["page"], 2);
+    assert_eq!(passage["places"].as_array().unwrap().len(), 2);
+    for q in ["料金", "電力", "水道"] {
+        assert_eq!(response(search(q), 200).await["found"][0]["id"], "1");
+    }
+    let almost = response(search("filter soap"), 200).await;
+    assert!(almost["almost"][0]["off"].as_str().unwrap().contains("soap"));
+    let skip = json!({"revision":restored["revision"],"action":"skip"});
+    let skipped = response(post("papers/1/changes").json(&skip), 200).await;
+    let hidden = response(get("catalog"), 200).await;
+    assert_eq!(hidden["queue"], json!([]));
+    assert_eq!(hidden["papers"][0]["unsure"], json!(["sender"]));
+    response(post(&format!("undo/{}", skipped["undo"].as_str().unwrap())), 204).await;
+    seed(&pool, "two", &[page(1, "Second")], &guesses).await;
+    let newer = response(get("catalog"), 200).await;
+    assert_eq!(newer["queue"].as_array().unwrap().len(), 2);
+    let seen = json!({"through":catalog["through"]});
+    response(post("seen").json(&seen), 204).await;
+    assert_eq!(response(get("catalog"), 200).await["unseen"], true);
+    response(post("seen").json(&json!({"through":newer["through"]})), 204).await;
+    assert_eq!(response(get("catalog"), 200).await["unseen"], false);
+    response(post("seen").json(&json!({"through":"999999"})), 400).await;
+    let before = response(get("papers/2"), 200).await;
+    let accept = json!({"action":"correct","revision":before["revision"],"key":"sender","value":"River","place":before["fields"]["sender"]["place"]});
+    let token = response(post("papers/2/changes").json(&accept), 200).await;
+    sqlx::raw_sql(
+        "INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES(2,'test','2',now());
+         INSERT INTO guesses(tagging_id,field,state,value,sure) VALUES(3,'sender','found','Canal',0.2)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let confirmed = response(get("papers/2"), 200).await;
+    assert_eq!(confirmed["sender"], "River");
+    assert_eq!(confirmed["fields"]["sender"]["corrected"], true);
+    assert_eq!(confirmed["fields"]["sender"]["choices"][0]["value"], "Canal");
+    assert_eq!(confirmed["fields"]["sender"]["place"]["page"], 1);
+    let clear = json!({"action":"correct","revision":confirmed["revision"],"key":"sender","value":null,"place":null});
+    let (a, b) = tokio::join!(
+        post("papers/2/changes").json(&clear).send(),
+        post("papers/2/changes").json(&clear).send()
+    );
+    let mut responses = [a.unwrap(), b.unwrap()];
+    responses.sort_by_key(|r| r.status());
+    let [ok, conflict] = responses;
+    assert_eq!(conflict.status(), 409);
+    assert_eq!(ok.status(), 200);
+    let cleared: Value = ok.json().await.unwrap();
+    response(post(&format!("undo/{}", token["undo"].as_str().unwrap())), 409).await;
+    assert_eq!(
+        response(get("papers/2"), 200).await["fields"]["sender"]["state"],
+        "none"
+    );
+    response(post(&format!("undo/{}", cleared["undo"].as_str().unwrap())), 204).await;
+    assert_eq!(response(get("papers/2"), 200).await["fields"], confirmed["fields"]);
+    let original = get("papers/1/original").send().await.unwrap();
+    assert_eq!(original.headers()["content-type"], "application/pdf");
+    let disposition = original.headers()["content-disposition"].to_str().unwrap();
+    assert!(disposition.starts_with("attachment; filename=\"___.pdf\"; filename*=UTF-8''%"));
+    assert_eq!(
+        original.bytes().await.unwrap().as_ref(),
+        include_bytes!("../../tests/papers/manual.pdf")
+    );
+    for (size, bytes) in [("thumb", "small"), ("full", "large")] {
+        let picture = get(&format!("papers/1/pages/2?size={size}")).send().await.unwrap();
+        assert_eq!(picture.headers()["content-type"], "image/jpeg");
+        assert_eq!(picture.text().await.unwrap(), bytes);
+    }
+    response(get("papers/1/pages/0?size=full"), 404).await;
+    response(get("papers/1/pages/1?size=tiny"), 400).await;
+    response(get("uploads/absent"), 404).await;
+    response(post("uploads").multipart(Form::new().text("file", "abc")), 400).await;
+    response(
+        post("uploads").multipart(Form::new().part("file", Part::text("abc").file_name("a"))),
+        415,
+    )
+    .await;
+    let pdf = |name: &str| {
+        Part::bytes(include_bytes!("../../tests/papers/manual.pdf").to_vec())
+            .file_name(name.to_owned())
+            .mime_str("application/pdf")
+            .unwrap()
+    };
+    let photo = || {
+        Part::bytes(include_bytes!("../../tests/papers/vet-bill.jpg").to_vec())
+            .file_name("page.jpg")
+            .mime_str("image/jpeg")
+            .unwrap()
+    };
+    let mut uploads = vec![];
+    for bad in [false, true] {
+        let mut form = Form::new()
+            .part("file", photo())
+            .part("file", photo())
+            .part("file", pdf("keep.pdf"));
+        if bad {
+            form = form.part(
+                "file",
+                Part::text("%PDF-bad")
+                    .file_name("bad.pdf")
+                    .mime_str("application/pdf")
+                    .unwrap(),
+            );
+        }
+        let waiting = response(post("uploads").multipart(form), 202).await;
+        let path = format!("uploads/{}", waiting["job"].as_str().unwrap());
+        let done = response(get(&path), 200).await;
+        assert_eq!(done["state"], if bad { "failed" } else { "done" });
+        assert_eq!(done["papers"][0]["id"], "2");
+        assert_eq!(done["papers"][1]["id"], "1");
+        assert_eq!(done["error"].is_string(), bad);
+        uploads.push(done);
+    }
+    let with_starts = |starts: &str| {
+        post("uploads").multipart(
+            Form::new()
+                .part("file", photo())
+                .part("file", photo())
+                .text("starts", starts.to_owned()),
+        )
+    };
+    for starts in ["[1]", "[3]", "[2,2]", "[0]", "bad"] {
+        response(with_starts(starts), 400).await;
+    }
+    assert_eq!(
+        response(with_starts("[2]"), 202).await["papers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let submitted = files.0.lock().unwrap();
+    assert!(submitted[0].starts_with(b"%PDF"));
+    assert_eq!(submitted[1].as_ref(), include_bytes!("../../tests/papers/manual.pdf"));
+    contract(&[
+        ("Catalog", &catalog),
+        ("Paper", &paper),
+        ("Paper", &edited),
+        ("Results", &results),
+        ("Results", &almost),
+        ("Upload", &uploads[0]),
+        ("Upload", &uploads[1]),
+        ("Change", &change),
+        ("Change", &skip),
+        ("Changed", &changed),
+        ("Seen", &seen),
+        ("Failure", &failure),
+    ]);
+}
+
+#[tokio::test]
+async fn homes_share_only_the_file_and_its_reading() {
+    let pool = database("homes").await;
+    let home = Home {
+        name: "test".into(),
+        pool: pool.clone(),
+        zone: "UTC".into(),
+        local: true,
+        files: Arc::new(Local::default()),
+    };
+    seed(&pool, "one", &[page(1, "Visible in both homes")], &[]).await;
+    sqlx::query(
+        "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('other',1,'other.pdf','application/pdf')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let a = serve(home.clone(), true).await;
+    let b = serve(
+        Home {
+            name: "other".into(),
+            ..home
+        },
+        true,
+    )
+    .await;
+    let client = Client::new();
+    let get = |url: &str, path: &str| client.get(format!("{url}/{path}"));
+    let before = response(get(&a, "papers/1"), 200).await;
+    let second = response(get(&b, "papers/2"), 200).await;
+    let change = json!({"action":"correct","key":"title","value":"Private","place":null,"revision":before["revision"]});
+    let changed = response(client.post(format!("{a}/papers/1/changes")).json(&change), 200).await;
+    for route in ["papers/1", "papers/1/pages/1?size=thumb", "papers/1/original"] {
+        response(get(&b, route), 404).await;
+    }
+    response(client.post(format!("{b}/papers/1/changes")).json(&change), 404).await;
+    response(
+        client.post(format!("{b}/undo/{}", changed["undo"].as_str().unwrap())),
+        404,
+    )
+    .await;
+    assert_eq!(response(get(&b, "papers/2"), 200).await, second);
+    assert_eq!(
+        response(get(&b, "catalog"), 200).await["papers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(response(get(&b, "search?q=private"), 200).await["found"], json!([]));
+    assert_eq!(response(get(&a, "search?q=private"), 200).await["found"][0]["id"], "1");
+    let job: String = sqlx::query_scalar("INSERT INTO uploads(home) VALUES('test') RETURNING job")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO upload_parts(job,position,filing_id) VALUES($1,0,1)")
+        .bind(&job)
+        .execute(&pool)
+        .await
+        .unwrap();
+    response(get(&b, &format!("uploads/{job}")), 404).await;
+}
+
+#[tokio::test]
+async fn rates_follow_the_due_day_but_not_a_later_publication() {
+    let pool = database("rates").await;
+    seed(&pool, "bill", &[page(1, "Invoice")], &[]).await;
+    let xml = r#"<Envelope><Cube><Cube time="2026-01-02"><Cube currency="USD" rate="1.25"/><Cube currency="JPY" rate="150"/></Cube><Cube time="2026-01-05"><Cube currency="USD" rate="1.50"/><Cube currency="JPY" rate="150"/></Cube></Cube></Envelope>"#;
+    rates::import(&pool, xml).await.unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    let mut cards = [json!({"id":"1","date":"2026-01-03","due":"2026-01-06","amount":"JPY150"})];
+    rates::estimate(&mut db, &mut cards, "2026-01-06".parse().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(cards[0]["estimate"]["usd"], 1.50);
+    rates::estimate(&mut db, &mut cards, "2026-01-07".parse().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(cards[0]["estimate"]["usd"], 1.25);
+    let mut unknown = [
+        json!({"id":"1","date":"2025-01-03","amount":"JPY150"}),
+        json!({"id":"1","date":"2026-01-03","amount":"XXX10.00"}),
+    ];
+    rates::estimate(&mut db, &mut unknown, "2026-01-06".parse().unwrap())
+        .await
+        .unwrap();
+    assert!(unknown.iter().all(|c| c.get("estimate").is_none()));
+}
+
+#[tokio::test]
+#[ignore = "Needs the invented corpus in PAPERS_CORPUS and a disposable TEST_DATABASE_URL"]
+async fn measure_search() -> anyhow::Result<()> {
+    let pool = database("measure").await;
+    let corpus = PathBuf::from(env::var("PAPERS_CORPUS")?);
+    let read = |file: &str| -> anyhow::Result<Value> { Ok(serde_json::from_slice(&fs::read(corpus.join(file))?)?) };
+    let key = read("key.json")?;
+    let questions = read("questions.json")?;
+    let today: NaiveDate = "2026-12-28".parse()?;
+    let mut names = std::collections::HashMap::new();
+    let mut short = vec![];
+    for item in key.as_array().unwrap() {
+        let file = item["file"].as_str().unwrap();
+        let total = item["pages"].as_u64().unwrap() as u32;
+        let mut pages = vec![];
+        for n in 1..=total {
+            let text = fs::read_to_string(corpus.join(format!("pages/{file}.p{n}.txt")))?;
+            pages.push(page(n, &text));
+        }
+        let tagged = tagger::answer(&ToTag {
+            pages: pages.iter().take(5).cloned().collect(),
+            total,
+            arrived: today,
+        });
+        let id = seed(&pool, file, &pages, &tagged.guesses).await;
+        names.insert(id.to_string(), item["id"].as_str().unwrap());
+        if total <= 10 {
+            short.push(id);
+        }
+    }
+    for count in [names.len(), 5000] {
+        if count == 5000 {
+            let mut tx = pool.begin().await?;
+            sqlx::query("CREATE TEMP TABLE copies AS SELECT i::bigint, ($1::bigint[])[1+(i%cardinality($1))] AS old FROM generate_series($2::integer,5000) i")
+                .bind(&short).bind(names.len() as i32 + 1).execute(&mut *tx).await?;
+            sqlx::raw_sql(
+                "INSERT INTO papers(id,sha256) OVERRIDING SYSTEM VALUE SELECT i,i::text FROM copies;
+                 INSERT INTO home_papers(id,home,paper_id,name,media_type) OVERRIDING SYSTEM VALUE
+                    SELECT i,'test',i,'copy.pdf','application/pdf' FROM copies;
+                 INSERT INTO readings(id,paper_id,reader,version,total,started_at) OVERRIDING SYSTEM VALUE SELECT i,i,reader,version,total,now() FROM copies JOIN readings ON id=old;
+                 INSERT INTO pages(reading_id,number,text,layout) SELECT i,number,text,layout FROM copies JOIN pages ON reading_id=old;
+                 INSERT INTO taggings(id,reading_id,tagger,version,made_at) OVERRIDING SYSTEM VALUE SELECT i,i,'test','1',now() FROM copies;
+                 INSERT INTO guesses SELECT i,field,state,value,sure,place FROM copies JOIN guesses ON tagging_id=old;"
+            ).execute(&mut *tx).await?;
+            tx.commit().await?;
+        }
+        sqlx::raw_sql("ANALYZE papers, home_papers, readings, pages, taggings, guesses, corrections")
+            .execute(&pool)
+            .await?;
+        let (mut first, mut three) = (0, 0);
+        let mut times = vec![];
+        for test in questions["test"].as_array().unwrap() {
+            let q = test["q"].as_str().unwrap();
+            let start = Instant::now();
+            let answer = search::find(&pool, "test", q, today).await.unwrap();
+            times.push(start.elapsed().as_secs_f64() * 1000.);
+            if count == 5000 {
+                println!("{} {:.1} ms", test["n"], times.last().unwrap());
+            }
+            if count < 5000 {
+                let hits = ["found", "almost"]
+                    .into_iter()
+                    .flat_map(|k| answer[k].as_array().unwrap())
+                    .take(3)
+                    .map(|hit| names[hit["id"].as_str().unwrap()])
+                    .collect::<Vec<_>>();
+                let rank = hits
+                    .iter()
+                    .position(|name| test["want"].as_array().unwrap().iter().any(|w| w == *name));
+                first += usize::from(rank == Some(0));
+                three += usize::from(rank.is_some());
+                println!(
+                    "{} {rank:?} {hits:?} {} exact",
+                    test["n"],
+                    answer["found"].as_array().unwrap().len()
+                );
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        println!(
+            "{count} papers: first {first}, top three {three}; ms median {:.1}, p95 {:.1}, max {:.1}",
+            (times[19] + times[20]) / 2.,
+            times[37],
+            times[39]
+        );
+    }
+    Ok(())
+}
