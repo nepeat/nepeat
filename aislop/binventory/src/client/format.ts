@@ -147,6 +147,11 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
     const where = type === 'discarded' || type === 'restored' ? detail.place || (from && tagged(from)) || place : type === 'restocked' && from && place;
     return [`${action} ${detail.lot.quantity}`, lotLabel(detail.lot), `${detail.left} left in all`, where].filter(Boolean).join(' · ');
   }
+  if (detail.lots && action) {
+    const lots = detail.lots.map((lot) => `${lot.quantity} × ${lotLabel(lot)}`);
+    const amount = (type === 'counted' ? detail.left : undefined) ?? totalOf(detail.lots);
+    return [`${action} ${amount} in all`, ...lots, type === 'restocked' && from && place && `in ${place}`].filter(Boolean).join('; ');
+  }
   switch (type) {
     case 'lent': {
       const { borrower, quantity, note, due } = detail.loan!;
@@ -189,13 +194,8 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
         : `Found in ${place} during a count`;
     case 'missed':
       return `Not seen when counting ${from && tagged(from)}, now ${detail.sighting}`;
-    case 'counted': {
-      if (detail.lots) {
-        const lots = detail.lots.map((lot) => `${lot.quantity} × ${lotLabel(lot)}`);
-        return [`Counted ${detail.left ?? totalOf(detail.lots)} in all`, ...lots].join('; ');
-      }
+    case 'counted':
       return `Counted: ${detail.confirmed} confirmed, ${detail.found} found, ${detail.missed} missing`;
-    }
     case 'picked':
       if (detail.take !== undefined) return `Took ${detail.take}, ${detail.left} left`;
       return detail.level ? `Used some, now ${detail.level}` : 'Taken into use';

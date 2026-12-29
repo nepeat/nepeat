@@ -15,7 +15,9 @@ import { SplitDialog } from '../split-dialog.js';
 import { StowAgain } from '../stow-again.js';
 import { NewTypeDialog } from '../type-form.js';
 import { Block, DialogBlock, later, nothing } from './block.js';
-import { basement, beans, cables, car, detailOf, drill, garage, organizer, overview, screws, splitBin, usedUp, usedUpFood } from './data.js';
+import {
+  basement, beans, cables, car, detailOf, drill, garage, LATER, organizer, overview, PAST, screws, splitBin, usedUp, usedUpFood,
+} from './data.js';
 import { ENTRIES, PICKS } from './lists.js';
 import { readCan, SCAN } from './scan.js';
 
@@ -30,6 +32,7 @@ export const Dialogs = () => (
     <DialogBlock name="Move something stationary">{(close) => <MoveQuestion thing={garage} to={car} onAnswer={close} />}</DialogBlock>
     <DialogBlock name="Stow what was used up">{(close) => <StowAgain thing={usedUp} canAdd onAnswer={close} />}</DialogBlock>
     <DialogBlock name="Stow what was used up, with lots">{(close) => <StowAgain thing={usedUpFood} onAnswer={close} />}</DialogBlock>
+    <DialogBlock name="Stow several lots that were typed">{(close) => <StowAgain thing={usedUpFood} canAdd food lots={[PAST, LATER]} onAnswer={close} />}</DialogBlock>
     <DialogBlock name="Print a label">{(close) => <PrintDialog thing={cables} onClose={close} />}</DialogBlock>
     <DialogBlock name="Change printer">
       {(close) => <Dialog title="Change printer" focusNothing onClose={close}>{(_, finish) => <Reroute job={overview.jobs[5]!} overview={overview} onChange={nothing} close={finish} />}</Dialog>}

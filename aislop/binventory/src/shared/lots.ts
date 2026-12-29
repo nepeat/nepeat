@@ -17,6 +17,14 @@ export interface LotChange {
   to?: string | undefined;
 }
 
+/** Everything that was typed for something new, once that turned out to be known and used up. */
+export interface LotRestock {
+  action: 'restock';
+  food: boolean;
+  lots: Lot[];
+  to?: string | undefined;
+}
+
 export function today(now = new Date()): string {
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
