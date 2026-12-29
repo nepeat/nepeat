@@ -129,17 +129,17 @@ it.each(['Sponges', 'Stainless Steel Mounting Brackets', 'Bin', 'W'.repeat(200)]
     expect(new Set(found.map(({ raw }) => labelKey(raw)))).toEqual(new Set([code]));
     const ink = (x: number, y: number) => dots[(y * 400 + x) * 4] === 0;
     expect([253, 254, 288, 289, 343, 344, 378, 379].map((x) => ink(x, 95))).toEqual([false, true, true, false, false, true, true, false]);
-    expect([0, 41, 42].flatMap((y) => [ink(0, y), ink(399, y)])).toEqual([true, true, true, true, false, false]);
-    const white = Array.from({ length: 42 }, (_, y) => Array.from({ length: 400 }, (_, x) => ink(x, y)).includes(false));
-    expect(Math.abs(white.indexOf(true) - (41 - white.lastIndexOf(true)))).toBeLessThanOrEqual(1);
-    expect([53, 54].map((y) => ink(55, y))).toEqual([true, false]);
+    expect([0, 45, 46].flatMap((y) => [ink(0, y), ink(399, y)])).toEqual([true, true, true, true, false, false]);
+    const white = Array.from({ length: 46 }, (_, y) => Array.from({ length: 400 }, (_, x) => ink(x, y)).includes(false));
+    expect(Math.abs(white.indexOf(true) - (45 - white.lastIndexOf(true)))).toBeLessThanOrEqual(1);
+    expect([57, 58].map((y) => ink(55, y))).toEqual([true, false]);
     if (name === 'Bin') expect(ink(100, 194)).toBe(true);
     let outside = 0;
-    for (let y = 42; y < 240; y++) for (let x = 0; x < 400; x++) {
+    for (let y = 46; y < 240; y++) for (let x = 0; x < 400; x++) {
       if (!ink(x, y)) continue;
-      if (y < 54 && (x < 55 || x > 344)) outside++;
-      if (y >= 54 && (x < 7 || x > 378 || y >= 229)) outside++;
-      if (x >= 234 && y >= 54 && (x < 254 || y < 95 || y > 219)) outside++;
+      if (y < 58 && (x < 55 || x > 344)) outside++;
+      if (y >= 58 && (x < 7 || x > 378 || y >= 229)) outside++;
+      if (x >= 234 && y >= 58 && (x < 254 || y < 95 || y > 219)) outside++;
     }
     expect(outside).toBe(0);
   },
@@ -181,7 +181,7 @@ it('keeps the slot map and both names beside the slot’s own QR on a 30 mm labe
   expect(hasInk(7, 60, 220, rule - 60)).toBe(true);
   const row = rule + 40;
   const start = Array.from({ length: 200 }, (_, i) => i + 7).find((x) => dark(x, row))!;
-  expect([4, 30, 46].map((dx) => dark(start + dx, row))).toEqual([true, false, false]);
+  expect([4, 30, 44].map((dx) => dark(start + dx, row))).toEqual([true, false, false]);
   expect(hasInk(start + 60, rule + 6, 228 - start - 60, 220 - rule)).toBe(true);
 });
 
@@ -252,9 +252,9 @@ it.each([
     return [xs[0], ys[0], xs.at(-1), ys.at(-1)];
   };
   expect(box(0, 0, 800, 1)).toEqual([0, 0, 349, 0]);
-  expect(box(0, 0, 371, 46)).toEqual([0, 0, 349, 45]);
-  expect(box(0, 46, 371, 343)).toEqual([63, 82, 287, 306]);
-  expect(box(0, 343, 371, 400)).toEqual([30, 343, 319, 390]);
+  expect(box(0, 0, 371, 48)).toEqual([0, 0, 349, 47]);
+  expect(box(0, 48, 371, 345)).toEqual([63, 84, 287, 308]);
+  expect(box(0, 345, 371, 400)).toEqual([30, 345, 319, 392]);
   const [left, top, right, bottom] = box(371, 0, 800, 400) as [number, number, number, number];
   expect(right).toBeLessThan(780);
   if (label.name === 'Bin') return expect([left, top, right, bottom]).toEqual([371, 262, 778, 264]);

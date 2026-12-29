@@ -1894,6 +1894,10 @@ understand TSPL2 and have 203 dpi. The labels are for a continuous tape, 2 inche
 wide, with a ribbon and a cutter. It has printed on a Cobra VnM4 SignMaker, which
 is probably a rebadged TSC TX200.
 
+Two labels from it showed that its tape lies 1.25 mm beside the middle and is cut 0.6 mm late, so
+every print is moved by that. The numbers are at the top of `src/shared/tspl.ts`. A change there
+needs a reload of the tab that prints, or an update of the print station.
+
 | Size | What is on it |
 | --- | --- |
 | Small, 30 mm | Short code across the top, name beside the QR |

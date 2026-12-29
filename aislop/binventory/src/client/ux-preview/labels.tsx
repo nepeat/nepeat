@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { pairingLabel } from '../../daemon/pairing-label.js';
-import { BIG_LENGTH, DOTS_PER_MM, LABEL_LENGTHS, pictureBytes, sizeName, SMALL_LENGTH, type PrinterTarget } from '../../shared/printers.js';
+import { BIG_LENGTH, DOTS_PER_MM, LABEL_LENGTHS, PICTURE_WIDTH, pictureBytes, sizeName, SMALL_LENGTH, type PrinterTarget } from '../../shared/printers.js';
 import type { LabelLength, LabelPair } from '../../shared/printing.js';
 import { slotsOf, type Split } from '../../shared/slots.js';
 import { nestsIn } from '../../shared/tree.js';
@@ -84,8 +84,10 @@ const OFFLINE = { error: 'Could not reach the inventory server', address: '192.0
 function dotsIn(commands: Uint8Array, isTape: boolean): Uint8Array {
   const text = new TextDecoder('latin1').decode(commands);
   if (isTape) {
-    const { index, 0: { length } } = /BITMAP (\d+,){5}/.exec(text)!;
-    return commands.subarray(index + length, index + length + pictureBytes(SMALL_LENGTH));
+    const { index, 0: { length }, 1: rows } = /BITMAP (?:\d+,){3}(\d+),0,/.exec(text)!;
+    const dots = new Uint8Array(pictureBytes(SMALL_LENGTH)).fill(255);
+    dots.set(commands.subarray(index + length, index + length + Number(rows) * PICTURE_WIDTH / 8));
+    return dots;
   }
   const hex = /\^GFA,(?:\d+,){3}([0-9A-F]+)/.exec(text)![1]!;
   return Uint8Array.from(hex.match(/../g)!, (byte) => parseInt(byte, 16) ^ 0xff);

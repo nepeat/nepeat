@@ -9,7 +9,6 @@ import { readCodes } from '../src/client/scanning/read.js';
 import { openDirectory } from '../src/server/directory.js';
 import { saveLabelFont } from '../src/server/label-font.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
-import { PICTURE_WIDTH } from '../src/shared/printing.js';
 import type { Overview, Thing } from '../src/shared/types.js';
 import { drawnLabel, openChromium } from './browser-app.js';
 import { shown, startApp, tagOf } from './helpers.js';
@@ -103,20 +102,15 @@ const settle = (milliseconds = 2_000) => new Promise((resolve) => setTimeout(res
 
 /** Reads the QR code from the bytes that reached the printer. `edge` is how much stays white around everything. */
 async function readLabel(label: Buffer) {
-  const [, rowBytes, rows] = /BITMAP 3,0,(\d+),(\d+),0,/.exec(label.toString('latin1'))!;
-  expect(Number(rowBytes) * 8).toBe(PICTURE_WIDTH);
-  const start = label.indexOf(',0,', label.indexOf('BITMAP 3,0,') + 11) + 3;
-  const height = Number(rows);
-  const data = new Uint8ClampedArray(PICTURE_WIDTH * height * 4).fill(255);
-  let edge = PICTURE_WIDTH;
-  for (let dot = 0; dot < PICTURE_WIDTH * height; dot++) {
-    if (label[start + (dot >> 3)]! & (0x80 >> (dot & 7))) continue;
-    data.fill(0, dot * 4, dot * 4 + 3);
-    const [x, y] = [dot % PICTURE_WIDTH, Math.floor(dot / PICTURE_WIDTH)];
-    edge = Math.min(edge, x, y, PICTURE_WIDTH - 1 - x, height - 1 - y);
+  const flat = flatLabel(label);
+  const { data, width: height, height: width } = flat;
+  let edge = width;
+  for (let dot = 0; dot < width * height; dot++) {
+    if (data[dot * 4] !== 0) continue;
+    const [x, y] = [dot % height, Math.floor(dot / height)];
+    edge = Math.min(edge, x, y, height - 1 - x, width - 1 - y);
   }
-  const picture = { data, width: PICTURE_WIDTH, height } as Parameters<typeof readBarcodes>[0];
-  const codes = await readBarcodes(picture, { formats: ['QRCode'] });
+  const codes = await readBarcodes(flat as Parameters<typeof readBarcodes>[0], { formats: ['QRCode'] });
   return { height, edge, codes: codes.map(({ text, ecLevel, version }) => ({ text, ecLevel, version })) };
 }
 
@@ -655,14 +649,14 @@ describe.concurrent('adding something', () => {
     await untilPrinted(printed, 1);
     const { code } = await running.newest();
     const job = printed[0]!.toString('latin1');
-    const header = 'BITMAP 3,0,50,240,0,';
+    const header = 'BITMAP 29,5,50,235,0,';
     const start = job.indexOf(header) + header.length;
     expect(start).toBeGreaterThan(header.length);
-    expect(job.slice(start + 12000)).toBe('\r\nPRINT 1,1\r\n');
+    expect(job.slice(start + 235 * 50)).toBe('\r\nPRINT 1,1\r\n');
     expect(job.slice(start, start + 6 * 50)).toBe('\x00'.repeat(6 * 50));
-    expect(job).toContain('BAR 0,0,3,42\r\nBAR 403,0,3,42\r\nBITMAP');
+    expect(job).toContain('BAR 29,0,400,5\r\nBAR 21,0,8,51\r\nBAR 429,0,8,51\r\nBITMAP');
     const data = new Uint8ClampedArray(400 * 240 * 4).fill(255);
-    for (let dot = 0; dot < 400 * 240; dot++) {
+    for (let dot = 0; dot < 400 * 235; dot++) {
       if (!(printed[0]![start + (dot >> 3)]! & (0x80 >> (dot & 7)))) data.fill(0, dot * 4, dot * 4 + 3);
     }
     expect((await readCodes({ data, width: 400, height: 240 })).map(({ raw }) => raw)).toContain(`${pod.address}/${code}`.toUpperCase());
@@ -680,7 +674,7 @@ describe.concurrent('adding something', () => {
       for (let i = 0; i < data.length; i += 4) if (data[i]) bits[i >> 5] |= 128 >> ((i >> 2) % 8);
       return btoa(String.fromCharCode(...bits));
     })()`);
-    expect(bytes === printed[0]!.subarray(start, start + 12000).toString('base64')).toBe(true);
+    expect(Buffer.from(bytes, 'base64').subarray(0, 235 * 50).equals(printed[0]!.subarray(start, start + 235 * 50))).toBe(true);
   });
 
   it('offers Pole or a shared bin label for a new consumable and replaces the example when saving', async ({ expect, onTestFinished }) => {
@@ -1384,7 +1378,7 @@ describe.concurrent('the page for several labels', () => {
       for (let dot = 0; dot < width * height; dot++) {
         const [x, y] = [dot % width, Math.floor(dot / width)];
         if (data[dot * 4] === 0 && x > 350) edge = Math.min(edge, y, height - 1 - y, width - 1 - x);
-        if (y < 46 && (x < 7 || (x > 342 && x < 350))) expect(data[dot * 4]).toBe(0);
+        if (y < 48 && (x < 7 || (x > 342 && x < 350))) expect(data[dot * 4]).toBe(0);
       }
       // 8 dots are a millimetre.
       expect(edge).toBeGreaterThanOrEqual(13);

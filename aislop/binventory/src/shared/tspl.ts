@@ -1,8 +1,13 @@
 import { PICTURE_WIDTH, pictureBytes } from './printers.js';
 
-const LABEL_WIDTH_MM = 50.8;
-/** Centres the picture on the tape, which is 406 dots wide. */
-const PICTURE_X = 3;
+/** 2 mm more than the tape on both sides, so that black can run over its edges. The printer keeps the middle in place. */
+const LABEL_WIDTH_MM = 54.8;
+const LABEL_WIDTH = 438;
+/** Where a SignMaker has its tape, measured on printed labels: 10 dots beside the middle, and cut 5 dots late. */
+const PICTURE_X = (LABEL_WIDTH - PICTURE_WIDTH) / 2 + 10;
+const PICTURE_Y = 5;
+/** How far black goes on past the sides of the picture, because the tape may run a little to one side. */
+const SIDE = 8;
 
 const ESCAPE = '\x1b';
 export const ASK_STATUS = `${ESCAPE}!?`;
@@ -85,28 +90,38 @@ const join = (...parts: Uint8Array[]) => {
   return joined;
 };
 
-/** The tape is a little wider than the picture. Black that reaches the side of the picture goes on to the edge of the tape. */
-function barsBeside(picture: Uint8Array, rowBytes: number) {
-  const bars: string[] = [];
-  for (const [x, byte, bit] of [[0, 0, 0x80], [PICTURE_X + PICTURE_WIDTH, rowBytes - 1, 1]] as const) {
-    let from = 0;
-    for (let at = byte, row = 0; at < picture.length + rowBytes; at += rowBytes, row++) {
-      if (at < picture.length && !(picture[at]! & bit)) continue;
-      if (row > from) bars.push(`BAR ${x},${from},${PICTURE_X},${row - from}`);
-      from = row + 1;
+function runsOf(length: number, isBlack: (at: number) => boolean) {
+  const runs: [from: number, to: number][] = [];
+  for (let at = 0, from = 0; at <= length; at++) {
+    if (at < length && isBlack(at)) continue;
+    if (at > from) runs.push([from, at]);
+    from = at + 1;
+  }
+  return runs;
+}
+
+/** Black that reaches the first row or a side of the picture goes on over the edge of the tape. Nothing can after the last row. */
+function barsAround(picture: Uint8Array, rowBytes: number) {
+  const isBlack = (x: number, y: number) => !(picture[y * rowBytes + (x >> 3)]! & (0x80 >> (x & 7)));
+  const bars = runsOf(PICTURE_WIDTH, (x) => isBlack(x, 0)).map(([from, to]) => `BAR ${PICTURE_X + from},0,${to - from},${PICTURE_Y}`);
+  for (const [x, column] of [[PICTURE_X - SIDE, 0], [PICTURE_X + PICTURE_WIDTH, PICTURE_WIDTH - 1]] as const) {
+    for (const [from, to] of runsOf(picture.length / rowBytes, (y) => isBlack(column, y))) {
+      const top = from && PICTURE_Y + from;
+      bars.push(`BAR ${x},${top},${SIDE},${PICTURE_Y + to - top}`);
     }
   }
   return bars;
 }
 
-/** One label for a TSPL2 printer with 203 dpi, printed as a picture and cut off. */
+/** One label for a TSPL2 printer with 203 dpi, printed as a picture and cut off. The last rows, always white, would be past its end. */
 export function labelCommands(length: number, picture: Uint8Array): Uint8Array {
   const rowBytes = PICTURE_WIDTH / 8;
   if (picture.length !== pictureBytes(length)) throw new Error('The picture does not have the size of the label');
-  const bitmap = `BITMAP ${PICTURE_X},0,${rowBytes},${picture.length / rowBytes},0,`;
-  return join(lines(...setUp(length), ...barsBeside(picture, rowBytes)), new TextEncoder().encode(bitmap), picture, lines('', 'PRINT 1,1'));
+  const printed = picture.subarray(0, -PICTURE_Y * rowBytes);
+  const bitmap = `BITMAP ${PICTURE_X},${PICTURE_Y},${rowBytes},${printed.length / rowBytes},0,`;
+  return join(lines(...setUp(length), ...barsAround(printed, rowBytes)), new TextEncoder().encode(bitmap), printed, lines('', 'PRINT 1,1'));
 }
 
 /** A short label without a picture, to see whether the printer prints at all. */
 export const testCommands = () =>
-  lines(...setUp(30), 'BOX 8,8,398,232,3', 'TEXT 95,104,"4",0,1,1,"PRINTER TEST"', 'PRINT 1,1');
+  lines(...setUp(30), `BOX ${PICTURE_X + 5},13,${PICTURE_X + 395},237,3`, `TEXT ${PICTURE_X + 92},109,"4",0,1,1,"PRINTER TEST"`, 'PRINT 1,1');
