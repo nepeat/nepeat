@@ -101,17 +101,24 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
     expect(await names('name IN (?)', 'a "quoted", {odd} \\ name')).toEqual([]);
   });
 
-  it('starts a new connection when one keeps too many plans', async () => {
+  it('keeps plans only up to a limit, because they need memory on every connection', async () => {
     const db = open();
     const pid = async () => (await db.first<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+    const long = (length: number, i: number) => `SELECT ${i}`.padEnd(length, ' ');
+    const kept = async () => (await plans(db)).filter(({ statement }) => /^SELECT \d/.test(statement)).length;
     const before = await pid();
-    for (let i = 0; i < 20; i++) await db.first(`SELECT ${i}`);
-    expect(await pid()).toBe(before);
+    for (let i = 0; i < 10; i++) await db.first(long(9_000, i % 5));
+    await db.first(long(11_000, 9));
+    expect([await pid(), await kept()]).toEqual([before, 5]);
+
     await db.transaction(async (tx) => {
-      for (let i = 0; i < 400; i++) await tx.first(`SELECT ${i}`);
+      for (let i = 0; i < 12; i++) await tx.first(long(9_000, i));
+      expect(await tx.first('SELECT pg_backend_pid() AS pid')).toEqual({ pid: before });
     });
     expect(await pid()).not.toBe(before);
-    expect((await plans(db)).length).toBeLessThan(5);
+    expect(await kept()).toBe(0);
+    for (let i = 0; i < 12; i++) await db.first(long(9_000, i));
+    expect(await kept()).toBeLessThan(5);
   });
 
   it('asks again after a migration has changed a table, and changes nothing twice', async () => {
