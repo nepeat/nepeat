@@ -18,6 +18,9 @@ import { Dates, Found, Library, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
 
 type View = 'time' | 'library' | 'unsure';
+/** Where the browser's Back returns to. It stays when the page is loaded again. */
+type Spot = { view: View; selected?: Selection };
+const spot = () => (history.state as { papers?: Spot } | null)?.papers;
 /** Asks until the server answers. A phone that was locked for a while has lost a question or two. */
 async function progress(job: string) {
   for (let wait = 1000; ; wait = Math.min(2 * wait, 15000)) {
@@ -66,8 +69,8 @@ function Desk({ catalog, version, refresh, failed }: {
   catalog: Catalog; version: number; refresh: () => number; failed?: string;
 }) {
   const wide = useMedia('(min-width: 69rem)');
-  const [view, setView] = useState<View>('time');
-  const [selected, select] = useState<Selection>();
+  const [view, setView] = useState<View>(() => spot()?.view ?? 'time');
+  const [selected, select] = useState(() => spot()?.selected);
   const [link, showLink] = useState<Link>();
   const [scan, setScan] = useState<File[]>();
   const [drag, setDrag] = useState(false);
@@ -141,6 +144,24 @@ function Desk({ catalog, version, refresh, failed }: {
     const entries = [...list.current!.querySelectorAll<HTMLElement>(`[data-id="${CSS.escape(selected.id)}"]`)];
     entries.find(entry => entry.offsetParent)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selected, wide, catalog]);
+
+  useEffect(() => {
+    const here = spot();
+    if (!here) history.replaceState({ papers: { view, selected } }, '');
+    else if (here.view !== view || here.selected?.id !== selected?.id) history.pushState({ papers: { view, selected } }, '');
+  }, [view, selected]);
+  useEffect(() => {
+    history.scrollRestoration = 'manual';
+    function step() {
+      const here = spot();
+      if (!here) return;
+      latest.current.remember();
+      setView(here.view);
+      select(here.selected);
+    }
+    window.addEventListener('popstate', step);
+    return () => window.removeEventListener('popstate', step);
+  }, []);
 
   const opened = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
@@ -253,9 +274,9 @@ function Desk({ catalog, version, refresh, failed }: {
     }
   }
   /** For what is called long after the render it was made in: by an upload that gets further, and by the kept lists. */
-  const latest = useRef<{ save: typeof save; type: typeof type; show: (doc: Card) => void; idle: () => boolean }>(null!);
+  const latest = useRef<{ save: typeof save; type: typeof type; remember: typeof remember; show: (doc: Card) => void; idle: () => boolean }>(null!);
   latest.current = {
-    save, type,
+    save, type, remember,
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
