@@ -191,7 +191,7 @@ function Rules({ rules, revision, save, busy, level, games }: {
       </li>)}</ul>}
     <button class="primary" disabled={busy || rules.length >= 32} onClick={() =>
       edit({ index: rules.length, version: revision, rule: { kind: 'name', label: '', enabled: true, text: '' } })}>Add rule</button>
-    <small>Rules sync across your devices. Unreadable text in photos may still show.</small>
+    <small>Unreadable text in photos may still show.</small>
   </>;
 }
 
