@@ -12,6 +12,7 @@ mod attempt;
 mod headers;
 mod limits;
 mod page;
+mod programs;
 mod provider;
 mod sessions;
 mod settings;
@@ -20,7 +21,8 @@ pub mod stand_in;
 
 pub use headers::harden;
 pub use page::Look;
-pub use sessions::end_all;
+pub use programs::{Connection, Grant, bearer};
+pub use sessions::{end_all, hash, secret};
 pub use settings::Settings;
 
 use attempt::{Attempt, attempt_cookie, local_path};
@@ -35,6 +37,7 @@ use axum::{
 use limits::{Limit, Visitor, Visits};
 use page::Notice;
 use provider::{Failure, Provider};
+use sessions::is_token;
 use sqlx::PgPool;
 use std::{
     net::{IpAddr, SocketAddr},
@@ -45,6 +48,8 @@ use std::{
 const MOST_ATTEMPTS: usize = 5;
 /// Made-up sessions that one visitor may try in a minute. Each costs a question to the database.
 const MOST_UNKNOWN: u32 = 300;
+/// Requests of one connection in a minute.
+const MOST_CALLS: u32 = 120;
 
 #[derive(Clone)]
 pub struct Door(Arc<Inside>);
@@ -57,6 +62,9 @@ struct Inside {
     asks: Limit,
     answers: Limit,
     unknown: Visits,
+    programs: Limit,
+    unknown_tokens: Visits,
+    calls: Visits,
 }
 
 /// What every request behind the door carries. Nothing else can make one.
@@ -109,18 +117,34 @@ impl Door {
             asks: Limit::new(),
             answers: Limit::new(),
             unknown: Visits::new(MOST_UNKNOWN),
+            programs: Limit::new(),
+            unknown_tokens: Visits::new(MOST_UNKNOWN),
+            calls: Visits::new(MOST_CALLS),
         })))
     }
 
     /// Puts everything in `app` behind the door, with its fallback, and adds the few addresses in front of it.
     pub fn close(&self, app: Router) -> Router {
+        self.close_beside(app, Router::new())
+    }
+
+    /// As [`Self::close`], with a way in for programs that a signed-in person has said yes to. What is in `programs` needs
+    /// the token of a connection and carries a [`Connection`]. What is in `tickets` has to check for itself who asks.
+    pub fn connect(&self, app: Router, grant: &'static Grant, programs: Router, tickets: Router) -> Router {
+        let (front, inside) = programs::routes(self, grant);
+        let guard = middleware::from_fn_with_state((self.clone(), grant), programs::guard);
+        self.close_beside(app.merge(inside), front.merge(programs.layer(guard)).merge(tickets))
+    }
+
+    fn close_beside(&self, app: Router, open: Router) -> Router {
         let front = Router::new()
             .route("/auth/sign-in", get(begin))
             .route("/auth/callback", get(finish))
             .route("/auth/sign-out", post(sign_out))
             .route("/auth/signed-out", get(signed_out))
             .route("/auth/look/{file}", get(look))
-            .with_state(self.clone());
+            .with_state(self.clone())
+            .merge(open);
         // In this order, because the fallback of the second one is kept, and only that one is behind the door.
         let app = front.merge(app.layer(middleware::from_fn_with_state(self.clone(), guard)));
         harden(app, self.0.settings.is_live())
@@ -435,8 +459,12 @@ fn unavailable(error: &sqlx::Error) -> Refused {
     Refused::Unavailable
 }
 
+fn query_of(parts: &Parts) -> &[u8] {
+    parts.uri.query().unwrap_or_default().as_bytes()
+}
+
 fn query(parts: &Parts, name: &str) -> Option<String> {
-    let mut all = url::form_urlencoded::parse(parts.uri.query()?.as_bytes());
+    let mut all = url::form_urlencoded::parse(query_of(parts));
     all.find(|(key, _)| key == name).map(|(_, value)| value.into_owned())
 }
 
@@ -457,7 +485,7 @@ fn session_cookie(look: &Look) -> String {
 fn session_token<'a>(headers: &'a HeaderMap, look: &Look) -> Option<&'a str> {
     let name = session_cookie(look);
     cookies(headers)
-        .find(|(key, value)| *key == name && sessions::is_token(value))
+        .find(|(key, value)| *key == name && is_token(value))
         .map(|(_, value)| value)
 }
 

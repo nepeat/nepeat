@@ -1,8 +1,10 @@
+use crate::Grant;
 use axum::{
     http::{HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
-use url::form_urlencoded;
+use std::collections::HashMap;
+use url::{Url, form_urlencoded};
 
 /// How the pages in front of the door look. All of it is public.
 pub struct Look {
@@ -50,6 +52,67 @@ pub(crate) fn try_again(look: &Look, status: StatusCode, title: &str, link: &str
     )
 }
 
+pub(crate) fn not_valid(look: &Look) -> Response {
+    let notice = Notice {
+        title: "This request is not valid",
+        detail: "Connect again from your assistant.",
+    };
+    show(
+        look,
+        StatusCode::BAD_REQUEST,
+        Some(notice),
+        "/",
+        &format!("Open {}", look.name),
+    )
+}
+
+/// Asks the signed-in person. What the program says about itself is marked as that, and where the answer goes stands above.
+pub(crate) fn consent(look: &Look, grant: &Grant, name: &str, to: &Url, asked: &HashMap<String, String>) -> Response {
+    let kept: String = asked
+        .iter()
+        .filter(|(name, _)| !["name", "answer"].contains(&name.as_str()))
+        .map(|(name, value)| {
+            format!(
+                "<input type=\"hidden\" name=\"{}\" value=\"{}\">",
+                safe(name),
+                safe(value)
+            )
+        })
+        .collect();
+    let content = format!(
+        "<h2>Connect {host}?</h2>
+<section><p class=\"can\">Can {can}</p><p class=\"cannot\">Can’t {cannot}</p></section>
+<form method=\"post\" action=\"/oauth/authorize\">{kept}
+<label>Name<input name=\"name\" value=\"{name}\" maxlength=\"60\" required autocomplete=\"off\"></label>
+<p>It calls itself “{name}”. The answer goes to {to}</p>
+<button class=\"button\" name=\"answer\" value=\"allow\">Allow</button>
+<button class=\"button other\" name=\"answer\" value=\"cancel\" formnovalidate>Cancel</button></form>",
+        host = safe(to.host_str().unwrap_or_default()),
+        can = safe(grant.can),
+        cannot = safe(grant.cannot),
+        name = safe(name),
+        to = safe(to.as_str()),
+    );
+    let mut page = write(look, StatusCode::OK, "", &content);
+    let policy = POLICY.replace("form-action 'none'", "form-action 'self'");
+    if let Ok(policy) = HeaderValue::from_str(&policy) {
+        page.headers_mut().insert(header::CONTENT_SECURITY_POLICY, policy);
+    }
+    page
+}
+
+/// Back to the program. As a page of its own, because browsers hold what a form leads to against `form-action`.
+pub(crate) fn lead_back(look: &Look, to: &Url, is_allowed: bool) -> Response {
+    let to = safe(to.as_str());
+    let title = if is_allowed { "Allowed" } else { "Cancelled" };
+    write(
+        look,
+        StatusCode::OK,
+        &format!("<meta http-equiv=\"refresh\" content=\"0;url={to}\">\n"),
+        &format!("<section role=\"status\"><h2>{title}</h2></section><a class=\"button\" href=\"{to}\">Continue</a>"),
+    )
+}
+
 fn show(look: &Look, status: StatusCode, notice: Option<Notice>, link: &str, text: &str) -> Response {
     let notice = notice.map_or(String::new(), |Notice { title, detail }| {
         let detail = if detail.is_empty() {
@@ -59,6 +122,15 @@ fn show(look: &Look, status: StatusCode, notice: Option<Notice>, link: &str, tex
         };
         format!("<section role=\"status\"><h2>{}</h2>{detail}</section>", safe(title))
     });
+    let content = format!(
+        "{notice}<a class=\"button\" href=\"{link}\">{text}</a>",
+        link = safe(link),
+        text = safe(text),
+    );
+    write(look, status, "", &content)
+}
+
+fn write(look: &Look, status: StatusCode, head: &str, content: &str) -> Response {
     let page = format!(
         "<!doctype html>
 <html lang=\"en\">
@@ -67,12 +139,10 @@ fn show(look: &Look, status: StatusCode, notice: Option<Notice>, link: &str, tex
 <title>{name}</title>
 <link rel=\"icon\" href=\"data:,\">
 <link rel=\"stylesheet\" href=\"/auth/look/style.css\">
-<main><h1>{name}</h1>{notice}<a class=\"button\" href=\"{link}\">{text}</a></main>
+{head}<main><h1>{name}</h1>{content}</main>
 </html>
 ",
         name = safe(look.name),
-        link = safe(link),
-        text = safe(text),
     );
     let policy = (header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(POLICY));
     (status, [policy], Html(page)).into_response()

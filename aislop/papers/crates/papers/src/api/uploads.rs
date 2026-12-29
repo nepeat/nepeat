@@ -7,14 +7,53 @@ use axum::{
     response::Response,
 };
 use serde_json::{Value, json};
-use sign_in::SignedIn;
-use sqlx::FromRow;
+use sign_in::{Connection, SignedIn};
+use sqlx::{FromRow, PgConnection};
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::Semaphore, time::timeout};
 
 pub(super) const AT_ONCE: usize = 3;
 /// Traefik waits as long for a whole request.
-const LONGEST: Duration = Duration::from_secs(5 * 60);
+pub(super) const LONGEST: Duration = Duration::from_secs(5 * 60);
+
+pub(super) const SLOW: Failure = Failure(StatusCode::SERVICE_UNAVAILABLE, "The upload took too long");
+
+/// Whoever sends something in, asked again after it is here and until it is kept.
+pub(super) enum Sender {
+    /// Everybody, when there is no door.
+    Anybody,
+    Person(SignedIn),
+    /// With the number that the upload gets.
+    Program(Connection, String),
+}
+
+impl Sender {
+    fn gone(&self) -> Failure {
+        let text = match self {
+            Self::Program(..) => "This connection has ended",
+            _ => "Sign in to see papers",
+        };
+        Failure(StatusCode::UNAUTHORIZED, text)
+    }
+
+    async fn check(&self) -> Result<()> {
+        let is_there = match self {
+            Self::Anybody => true,
+            Self::Person(signed) => signed.is_not_revoked().await?,
+            Self::Program(connection, _) => connection.is_active().await?,
+        };
+        is_there.then_some(()).ok_or(self.gone())
+    }
+
+    async fn hold(&self, db: &mut PgConnection) -> Result<()> {
+        let is_there = match self {
+            Self::Anybody => true,
+            Self::Person(signed) => signed.hold(db).await?,
+            Self::Program(connection, _) => connection.hold(db).await?,
+        };
+        is_there.then_some(()).ok_or(self.gone())
+    }
+}
 
 struct File {
     name: String,
@@ -47,15 +86,21 @@ pub(super) async fn few_at_once(places: State<Arc<Semaphore>>, request: Request,
         "Other papers are arriving. Try again in a minute.",
     );
     let _place = places.try_acquire().map_err(|_| busy)?;
-    let slow = Failure(StatusCode::SERVICE_UNAVAILABLE, "The upload took too long");
-    timeout(LONGEST, next.run(request)).await.map_err(|_| slow)
+    timeout(LONGEST, next.run(request)).await.map_err(|_| SLOW)
 }
 
 pub(super) async fn upload(
     State(home): State<Home>,
     signed: Option<Extension<SignedIn>>,
-    mut form: Multipart,
+    form: Multipart,
 ) -> Result<(StatusCode, Json<Value>)> {
+    let sender = signed.map_or(Sender::Anybody, |Extension(signed)| Sender::Person(signed));
+    let job = take(&home, form, &sender).await?;
+    Ok((StatusCode::ACCEPTED, status(State(home), Path(job)).await?))
+}
+
+/// Keeps what is in the form and returns the number of the upload.
+pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> Result<String> {
     let mut files = vec![];
     let mut starts: Option<Vec<usize>> = None;
     while let Some(part) = form.next_field().await.map_err(multipart_error)? {
@@ -92,6 +137,12 @@ pub(super) async fn upload(
         }
         groups.last_mut().unwrap().push(file);
     }
+    if matches!(sender, Sender::Program(..)) && groups.len() != 1 {
+        return Err(Failure(
+            StatusCode::BAD_REQUEST,
+            "Send one PDF, or the photos of one paper",
+        ));
+    }
     let mut assembled = vec![];
     for group in groups {
         let file = tokio::task::spawn_blocking(move || assemble(group))
@@ -100,11 +151,8 @@ pub(super) async fn upload(
             .map_err(|_| UNREADABLE)?;
         assembled.push(file);
     }
-    if let Some(Extension(signed)) = &signed
-        && !signed.is_not_revoked().await?
-    {
-        return Err(Failure(StatusCode::UNAUTHORIZED, "Sign in to see papers"));
-    }
+    sender.check().await?;
+    let bytes: usize = assembled.iter().map(|file| file.content.len()).sum();
     let mut uploaded = vec![];
     for file in assembled {
         // Whoever sends photos forgets them once they are taken. So all of them are kept, or the whole batch is refused.
@@ -116,15 +164,26 @@ pub(super) async fn upload(
     }
     uploaded.sort_by(|a, b| a.1.cmp(&b.1));
     let mut tx = home.pool.begin().await?;
-    if let Some(Extension(signed)) = signed
-        && !signed.hold(&mut tx).await?
-    {
-        return Err(Failure(StatusCode::UNAUTHORIZED, "Sign in to see papers"));
+    sender.hold(&mut tx).await?;
+    let (job, through) = match sender {
+        Sender::Program(connection, job) => (Some(job), Some(&connection.name)),
+        _ => (None, None),
+    };
+    let job: String = sqlx::query_scalar(
+        "INSERT INTO uploads(job,home,through) VALUES(coalesce($1,gen_random_uuid()::text),$2,$3) RETURNING job",
+    )
+    .bind(job)
+    .bind(&home.name)
+    .bind(through)
+    .fetch_one(&mut *tx)
+    .await?;
+    if through.is_some() {
+        sqlx::query("UPDATE tickets SET bytes=$2 WHERE job=$1")
+            .bind(&job)
+            .bind(bytes as i64)
+            .execute(&mut *tx)
+            .await?;
     }
-    let job: String = sqlx::query_scalar("INSERT INTO uploads(home) VALUES($1) RETURNING job")
-        .bind(&home.name)
-        .fetch_one(&mut *tx)
-        .await?;
     for (i, hash, name, media) in uploaded {
         let paper: i64 = sqlx::query_scalar(
             "INSERT INTO papers(sha256) VALUES($1) ON CONFLICT(sha256) DO UPDATE SET sha256=excluded.sha256 RETURNING id",
@@ -152,7 +211,7 @@ pub(super) async fn upload(
             .await?;
     }
     tx.commit().await?;
-    Ok((StatusCode::ACCEPTED, status(State(home), Path(job)).await?))
+    Ok(job)
 }
 
 #[derive(FromRow)]

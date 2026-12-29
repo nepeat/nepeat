@@ -130,6 +130,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
         <li key={source.id}><a class="row" href={api.original(source.id)} download><Icon name="drop" />{source.name}</a></li>) :
         <li><a class="row" href={api.original(current.id)} download><Icon name="drop" />Download original</a></li>}
     </ul>
+    {doc.through && <p class="path through">Added by {doc.through}</p>}
     {beside.some(p => p.id !== doc.id) && <><h2>{doc.date ? 'Around that time' : 'Beside it'}</h2>
       <ul class="rows">{beside.map(p => <li key={p.id}>
         <button class="row" aria-current={p.id === doc.id ? 'true' : undefined} onClick={() => open(p)}>

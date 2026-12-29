@@ -59,7 +59,8 @@ to another country: with a currency code, an address, a tax like GST, or its lan
 
 `papers api` is closed to everybody until it knows who may come in. [`sign-in`](crates/sign-in) is its door: Google says
 who somebody is, a list says who may come in, and a session of our own remembers it for 30 days. Everything is behind it,
-also pages, pictures, originals and uploads. In front of it are only `/healthz` and `/auth/`.
+also pages, pictures, originals and uploads. In front of it are only `/healthz`, the pages for signing in under `/auth/`,
+and how an assistant introduces itself (`/.well-known/oauth-…`, `/oauth/register`, `/oauth/token`).
 
 | Setting | Value |
 | --- | --- |
@@ -73,12 +74,26 @@ A setting that is missing or wrong closes it, and the log says which one. `PAPER
 the port, and does not start together with `PUBLIC_URL`. Use it for invented papers only.
 
 - **Somebody new:** add the address and restart. **Somebody less:** take it out and restart. That ends their sessions.
-- **A lost phone:** `docker compose exec api papers sign-out` signs everybody out everywhere.
+- **A lost phone:** `docker compose exec api papers sign-out` signs everybody out everywhere and ends all connections.
 - **A new Google account with an old address:** after the first sign-in only the account counts, not its address. Forget
   the old one with `DELETE FROM sign_in_logins WHERE address = '…'`.
 
 To try it without Google, run `cargo run --package sign-in --example stand_in` and give `papers api` what it prints. Then
 `http://localhost:8080` is a good `PUBLIC_URL`, because browsers keep the cookies there without https.
+
+## Assistants
+
+An assistant that speaks the Model Context Protocol connects to `PUBLIC_URL/mcp` (streamable HTTP, OAuth, automatic
+registration). It leads to a page here on which a signed-in person says yes. Then it can search, list and read papers with
+their pages and originals, and add new ones, for this home only. It cannot change or delete any.
+
+- **Files** go through an address that a tool hands out, with a ticket in a header: for one file, one try and 15 minutes.
+- **Limits:** a connection can add 30 papers and 200 MB an hour, one at a time, and make 120 requests a minute. What comes
+  in goes the same way as from the screens, so the monthly limit for Claude counts for it too.
+- **Ending one:** Connections, beside Sign out. It also ends after 90 days without use, when its person is taken off the
+  list, and when somebody uses an old copy of its token. Signing out in a browser does not end it.
+
+The database has only hashes of the tokens. A token lasts an hour and is renewed by the assistant.
 
 ## When something is off
 

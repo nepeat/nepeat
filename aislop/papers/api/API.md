@@ -26,6 +26,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | POST `/undo/{token}` without body | 204, restore the prior decision (including unconfirmed guesses and queue membership). Again 204 without a change when it is undone already |
 | POST `/uploads` multipart, repeated `file` fields (one or more, JPEG, PNG or PDF) in capture order | 202 `Upload`; one job per batch. Keep each PDF intact; group consecutive photos into papers on the server |
 | GET `/uploads/{job}` | 200 `Upload`; poll once a second to done (at least one card) or failed (error required). `papers` includes every card available so far in input order, including successes on partial failure |
+| GET `/auth/connections` (not under `/api/v1`) | 200 `Connection[]`, the assistants that a person of this home has connected |
+| POST `/auth/connections/{id}/end` | 204; 404 when it has ended |
 
 **Catalog.** The client sorts ISO `YYYY-MM-DD` days, newest first, derives Ahead from future due/end dates and shelves from undated cards by thing tag, repeated maker, then kind. Include dated companions on thing shelves. Null date alone is normal; only explicit `unsure` keys get a question. `plain` means a text-only first page; the client draws a cover only for manuals and datasheets. Group editions on one card, primary first; edition IDs work on page requests. `ready` of `pages` is reading progress. Return a card as soon as the first page is available. Search matches catalog IDs; return passages in relevance order only for matches inside the paper, including the corresponding page and locations, and matched bill lines separately.
 

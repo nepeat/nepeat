@@ -1,5 +1,6 @@
 use super::{GONE, Home, Result, UNAVAILABLE};
 use axum::{
+    body::Bytes,
     extract::{Extension, Path, Query, State},
     http::header,
     response::{IntoResponse, Response},
@@ -90,7 +91,19 @@ pub(super) async fn page(
     Query(query): Query<Picture>,
     signed: Option<Extension<SignedIn>>,
 ) -> Result<Response> {
-    let thumb = matches!(query.size, Size::Thumb);
+    let bytes = picture(&home, id, number, matches!(query.size, Size::Thumb)).await?;
+    if let Some(Extension(signed)) = signed
+        && !signed.is_active().await?
+    {
+        return Err(super::Failure(
+            axum::http::StatusCode::UNAUTHORIZED,
+            "Sign in to see papers",
+        ));
+    }
+    Ok(([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response())
+}
+
+pub(super) async fn picture(home: &Home, id: i64, number: i32, thumb: bool) -> Result<Bytes> {
     let (hash,source): (String,i32) = sqlx::query_as(
         "SELECT f.sha256,v.source_page FROM visible_pages v JOIN home_papers h ON h.id=v.source_id JOIN papers f ON f.id=h.paper_id
          WHERE v.id=$1 AND v.number=$2 AND v.home=$3",
@@ -101,18 +114,8 @@ pub(super) async fn page(
     .fetch_optional(&home.pool)
     .await?
     .ok_or(GONE)?;
-    let bytes = home
-        .files
+    home.files
         .picture(&hash, source as u32, thumb)
         .await
-        .map_err(|_| UNAVAILABLE)?;
-    if let Some(Extension(signed)) = signed
-        && !signed.is_active().await?
-    {
-        return Err(super::Failure(
-            axum::http::StatusCode::UNAUTHORIZED,
-            "Sign in to see papers",
-        ));
-    }
-    Ok(([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response())
+        .map_err(|_| UNAVAILABLE)
 }

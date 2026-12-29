@@ -23,4 +23,13 @@ p { margin: 0.2rem 0 0; color: var(--quiet); }
 section { padding: 0.9rem 1rem; border-radius: 0.6rem; background: var(--surface); }
 .button { display: flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: 0.5rem 1rem; border-radius: 0.6rem; background: var(--label); color: #14181a; font-size: 1.2rem; font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; touch-action: manipulation; }
 .button:hover { filter: brightness(0.96); }
+button.button { width: 100%; border: 0; cursor: pointer; }
+.button.other { background: var(--surface); color: var(--ink); }
+form { display: grid; gap: 0.75rem; }
+label { display: grid; gap: 0.3rem; color: var(--quiet); }
+input { width: 100%; min-height: 3rem; padding: 0.5rem 0.9rem; border: 1px solid var(--quiet); border-radius: 0.6rem; background: var(--surface); color: var(--ink); font: inherit; }
+form p { margin: 0 0 0.5rem; font-size: 0.925rem; overflow-wrap: anywhere; }
+h2 { overflow-wrap: anywhere; }
+.can, .cannot { margin: 0; color: var(--ink); }
+.cannot { margin-top: 0.3rem; color: var(--quiet); }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }

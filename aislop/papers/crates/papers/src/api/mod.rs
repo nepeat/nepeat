@@ -3,6 +3,7 @@ mod bills;
 mod catalog;
 mod decisions;
 mod files;
+mod mcp;
 mod photos;
 mod rates;
 mod search;
@@ -111,17 +112,25 @@ pub async fn run() -> anyhow::Result<()> {
 /// Signs everybody out everywhere.
 pub async fn sign_out() -> anyhow::Result<()> {
     let store = crate::records::store::Store::open(&crate::setting("DATABASE_URL")?).await?;
-    println!("{} sessions ended", sign_in::end_all(&store.pool()).await?);
+    println!(
+        "{} sessions ended, and all connections",
+        sign_in::end_all(&store.pool()).await?
+    );
     Ok(())
 }
 
 /// Everything that is answered. Only `/healthz` is in front of the door.
 async fn app(home: Home, site: Router, settings: std::result::Result<Settings, Vec<String>>) -> anyhow::Result<Router> {
     let (pool, is_local) = (home.pool.clone(), home.local);
-    let inside = site.nest("/api/v1", routes(home));
+    let places = Arc::new(Semaphore::new(uploads::AT_ONCE));
+    let inside = site.nest("/api/v1", routes(home.clone(), places.clone()));
     let app = match settings {
         _ if is_local => sign_in::harden(inside, false),
-        Ok(settings) => Door::open(pool, settings, &LOOK).await?.close(inside),
+        Ok(settings) => {
+            let door = Door::open(pool, settings, &LOOK).await?;
+            let (programs, tickets) = mcp::routes(home, door.clone(), places);
+            door.connect(inside, &mcp::GRANT, programs, tickets)
+        }
         Err(problems) => {
             problems
                 .iter()
@@ -132,8 +141,7 @@ async fn app(home: Home, site: Router, settings: std::result::Result<Settings, V
     Ok(app.route("/healthz", get(|| async { "ok" })))
 }
 
-fn routes(home: Home) -> Router {
-    let places = Arc::new(Semaphore::new(uploads::AT_ONCE));
+fn routes(home: Home, places: Arc<Semaphore>) -> Router {
     Router::new()
         .route("/catalog", get(catalog::catalog))
         .route("/arrange", post(arrange::arrange))

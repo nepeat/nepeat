@@ -9,14 +9,21 @@ use tokio::{
     sync::Notify,
 };
 
+mod connections;
+
 /// What somebody without a session gets an answer from. Everything else has to be behind the door.
-const IN_FRONT: [&str; 6] = [
+const IN_FRONT: [&str; 11] = [
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/mcp",
     "/auth/callback",
     "/auth/look/{file}",
     "/auth/sign-in",
     "/auth/sign-out",
     "/auth/signed-out",
     "/healthz",
+    "/oauth/register",
+    "/oauth/token",
 ];
 const DEMO: &str = "demo@example.com";
 
@@ -236,6 +243,10 @@ async fn every_route_is_behind_the_door() {
         "/api/v1/catalog",
         "/api/v1/papers/{id}/original",
         "/api/v1/uploads/{job}",
+        "/auth/connections",
+        "/mcp",
+        "/mcp/files",
+        "/oauth/authorize",
     ] {
         assert!(all.contains(path), "{path} is not among {all:?}");
     }

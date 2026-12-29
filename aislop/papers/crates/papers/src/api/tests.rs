@@ -150,9 +150,12 @@ async fn serve(mut home: Home, local: bool) -> String {
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/api/v1", socket.local_addr().unwrap());
     tokio::spawn(async move {
-        axum::serve(socket, Router::new().nest("/api/v1", routes(home)))
-            .await
-            .unwrap()
+        axum::serve(
+            socket,
+            Router::new().nest("/api/v1", routes(home, Arc::new(Semaphore::new(uploads::AT_ONCE)))),
+        )
+        .await
+        .unwrap()
     });
     url
 }
