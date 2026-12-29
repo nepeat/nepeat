@@ -2,7 +2,21 @@ import { spawn } from 'node:child_process';
 import { createServer, type AddressInfo } from 'node:net';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, webkit, type Browser } from 'playwright-core';
+import { chromium, webkit, type Browser, type Page } from 'playwright-core';
+
+export async function missRailInsetOnce(page: Page) {
+  await page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+  await page.clock.install();
+  await page.evaluate(`(() => {
+    const probe = document.querySelector('.rail-probe');
+    probe.style.transition = 'none';
+    probe.style.height = '0px';
+    if (getComputedStyle(probe).height !== '0px') throw new Error('Expected the probe to miss the right inset');
+    window.dispatchEvent(new Event('resize'));
+    probe.style.removeProperty('height');
+  })()`);
+  await page.clock.runFor(200);
+}
 
 async function freePort() {
   const server = createServer();

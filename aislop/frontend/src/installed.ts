@@ -6,8 +6,7 @@ export function watchRail(measured: (edge: 'left' | 'right' | 'top' | undefined)
   probe.className = 'rail-probe';
   document.body.append(probe);
   let timer: number;
-  const update = () => {
-    clearTimeout(timer);
+  const measure = (settled: boolean) => {
     const style = getComputedStyle(probe);
     const left = parseFloat(style.width);
     const right = parseFloat(style.height);
@@ -19,12 +18,14 @@ export function watchRail(measured: (edge: 'left' | 'right' | 'top' | undefined)
     } else if (top >= 78 && top <= 90) {
       root.style.removeProperty('--rail');
       measured('top');
-    } else {
-      timer = window.setTimeout(() => {
-        root.style.removeProperty('--rail');
-        measured(undefined);
-      }, 180);
-    }
+    } else if (settled) {
+      root.style.removeProperty('--rail');
+      measured(undefined);
+    } else timer = window.setTimeout(() => measure(true), 180);
+  };
+  const update = () => {
+    clearTimeout(timer);
+    measure(false);
   };
   const observer = new ResizeObserver(update);
   observer.observe(probe, { box: 'border-box' });
