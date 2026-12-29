@@ -1,27 +1,36 @@
 //! The reader service: a file goes in, its text and where it stands come out. It keeps nothing.
+//!
+//! The reading itself is done by a second process of the same program. A file that takes too long, or makes a library fall
+//! over, costs that process and not the service.
 
 use crate::{
     serve, setting,
     wire::{About, LARGEST_FILE, Read},
 };
-use anyhow::Result;
+use anyhow::{Context, Result, ensure};
 use axum::{
     Json, Router,
     body::Bytes,
     extract::{DefaultBodyLimit, Query, State},
-    http::StatusCode,
+    http::{StatusCode, header::CONTENT_TYPE},
+    response::IntoResponse,
     routing::{get, post},
 };
-use page_reader::{Look, Reader};
-use serde::Deserialize;
-use std::{
-    env,
-    path::PathBuf,
-    sync::{Arc, Mutex, PoisonError},
+use page_reader::Reader;
+use serde::{Deserialize, Serialize};
+use std::{env, io, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    process::{Child, ChildStdin, ChildStdout, Command},
+    sync::Mutex,
+    time::timeout,
 };
 
 /// Raise it with every change that may give another text for the same file.
 const VERSION: &str = "1";
+/// The first argument that makes this program the second process.
+pub const PROCESS: &str = "reader-process";
+const LONGEST_START: Duration = Duration::from_secs(120);
 
 fn about() -> About {
     About {
@@ -32,15 +41,164 @@ fn about() -> About {
 
 pub fn open() -> Result<Reader> {
     let path = |name: &str| setting(name).map(PathBuf::from);
-    let threads = env::var("READER_THREADS")
-        .ok()
-        .and_then(|n| n.parse().ok())
-        .unwrap_or(4);
+    let threads = number("READER_THREADS").unwrap_or(4);
     Reader::open(&path("MODELS_PATH")?, &path("PDFIUM_PATH")?, threads)
 }
 
+fn number<T: std::str::FromStr>(name: &str) -> Option<T> {
+    env::var(name).ok().and_then(|n| n.parse().ok())
+}
+
+/// What the service has the process do with a file. The answer is what goes to the caller.
+#[derive(Debug, Deserialize, Serialize)]
+enum Ask {
+    Look,
+    Read { from: u32, to: u32 },
+}
+
+fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
+    let answer = match ask {
+        Ask::Look => serde_json::to_vec(&reader.look(file)?)?,
+        Ask::Read { from, to } => serde_json::to_vec(&Read {
+            by: about(),
+            total: reader.look(file)?.pages,
+            pages: reader.read(file, from.max(1)..=to)?,
+        })?,
+    };
+    Ok(answer)
+}
+
+/// The second process. It gets a question and a file, gives a word and an answer, and ends with the service.
+pub fn process() -> Result<()> {
+    let reader = open()?;
+    let (mut from, mut to) = (io::stdin().lock(), io::stdout().lock());
+    write(&mut to, b"ready")?;
+    while let Some(ask) = read(&mut from)? {
+        let file = read(&mut from)?.context("a question without a file")?;
+        match answer(&reader, serde_json::from_slice(&ask)?, &file) {
+            Ok(answer) => write(&mut to, b"done").and_then(|()| write(&mut to, &answer))?,
+            Err(error) => write(&mut to, b"refused").and_then(|()| write(&mut to, format!("{error:#}").as_bytes()))?,
+        }
+    }
+    Ok(())
+}
+
+/// Each message is its length and then its bytes.
+fn write(to: &mut impl io::Write, message: &[u8]) -> io::Result<()> {
+    to.write_all(&(message.len() as u64).to_le_bytes())?;
+    to.write_all(message)?;
+    to.flush()
+}
+
+/// Nothing when the other side is gone.
+fn read(from: &mut impl io::Read) -> io::Result<Option<Vec<u8>>> {
+    let mut length = [0; 8];
+    match from.read_exact(&mut length) {
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
+        read => read?,
+    }
+    let mut message = vec![0; u64::from_le_bytes(length) as usize];
+    from.read_exact(&mut message)?;
+    Ok(Some(message))
+}
+
+struct Process {
+    to: ChildStdin,
+    from: ChildStdout,
+    /// Stops the process when this is dropped.
+    _child: Child,
+}
+
+impl Process {
+    async fn start() -> Result<Self> {
+        let mut child = Command::new(env::current_exe()?)
+            .arg(PROCESS)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        let mut process = Self {
+            to: child.stdin.take().context("a pipe")?,
+            from: child.stdout.take().context("a pipe")?,
+            _child: child,
+        };
+        let ready = timeout(LONGEST_START, process.receive()).await;
+        ensure!(
+            ready.context("it did not get ready")?.context("it did not start")? == b"ready",
+            "it said something else than that it is ready"
+        );
+        Ok(process)
+    }
+
+    async fn send(&mut self, message: &[u8]) -> io::Result<()> {
+        self.to.write_all(&(message.len() as u64).to_le_bytes()).await?;
+        self.to.write_all(message).await?;
+        self.to.flush().await
+    }
+
+    async fn receive(&mut self) -> Result<Vec<u8>> {
+        let length = self.from.read_u64_le().await?;
+        ensure!(length <= LARGEST_FILE as u64, "its answer is too long");
+        let mut message = vec![0; length as usize];
+        self.from.read_exact(&mut message).await?;
+        Ok(message)
+    }
+
+    /// The answer, or why the file is refused.
+    async fn ask(&mut self, ask: &Ask, file: &[u8]) -> Result<Result<Vec<u8>, String>> {
+        self.send(&serde_json::to_vec(ask)?).await?;
+        self.send(file).await?;
+        let word = self.receive().await?;
+        let answer = self.receive().await?;
+        Ok(match word.as_slice() {
+            b"done" => Ok(answer),
+            _ => Err(String::from_utf8_lossy(&answer).into_owned()),
+        })
+    }
+}
+
 /// One file at a time, because reading one already uses all processors the service has.
-type Shared = Arc<Mutex<Reader>>;
+#[derive(Clone)]
+struct Service {
+    process: Arc<Mutex<Option<Process>>>,
+    longest: Duration,
+}
+
+type Refused = (StatusCode, String);
+
+impl Service {
+    /// What the file itself makes impossible is the caller's to know, and trying again would not help.
+    async fn ask(&self, ask: Ask, file: Bytes) -> Result<Vec<u8>, Refused> {
+        let refused = |why: String| (StatusCode::UNPROCESSABLE_ENTITY, why);
+        let mut process = self.process.clone().lock_owned().await;
+        let longest = self.longest;
+        // A task of its own, because a caller that goes away must not leave an answer behind for the next one.
+        let asked = tokio::spawn(async move {
+            let mut running = match process.take() {
+                Some(running) => running,
+                None => Process::start().await.map_err(|error| {
+                    (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        format!("the reading process: {error:#}"),
+                    )
+                })?,
+            };
+            match timeout(longest, running.ask(&ask, &file)).await {
+                Ok(Ok(answer)) => {
+                    *process = Some(running);
+                    answer.map_err(refused)
+                }
+                // Without its place in the service the process is stopped, and the next file gets a new one.
+                Ok(Err(error)) => Err(refused(format!("the reader fell over this file: {error:#}"))),
+                Err(_) => Err(refused(format!(
+                    "the reader was stopped after {} seconds",
+                    longest.as_secs()
+                ))),
+            }
+        });
+        asked.await.unwrap_or_else(|error| Err(refused(error.to_string())))
+    }
+}
 
 #[derive(Deserialize)]
 struct Pages {
@@ -49,45 +207,29 @@ struct Pages {
 }
 
 pub async fn run() -> Result<()> {
-    let reader: Shared = Arc::new(Mutex::new(open()?));
+    let service = Service {
+        // Starting it now shows at once whether the models are there.
+        process: Arc::new(Mutex::new(Some(Process::start().await.context("the reading process")?))),
+        longest: Duration::from_secs(number("READER_SECONDS").unwrap_or(300)),
+    };
+    let json = |answer: Vec<u8>| ([(CONTENT_TYPE, "application/json")], answer).into_response();
     let app = Router::new()
         .route("/healthz", get(|| async { Json(about()) }))
-        .route("/look", post(look))
-        .route("/read", post(read))
+        .route(
+            "/look",
+            post(move |State(service): State<Service>, file: Bytes| async move {
+                service.ask(Ask::Look, file).await.map(json)
+            }),
+        )
+        .route(
+            "/read",
+            post(
+                move |State(service): State<Service>, Query(Pages { from, to }): Query<Pages>, file: Bytes| async move {
+                    service.ask(Ask::Read { from, to }, file).await.map(json)
+                },
+            ),
+        )
         .layer(DefaultBodyLimit::max(LARGEST_FILE))
-        .with_state(reader);
+        .with_state(service);
     serve(app).await
-}
-
-type Refused = (StatusCode, String);
-
-async fn look(State(reader): State<Shared>, file: Bytes) -> Result<Json<Look>, Refused> {
-    blocking(reader, move |reader| reader.look(&file)).await.map(Json)
-}
-
-async fn read(State(reader): State<Shared>, Query(pages): Query<Pages>, file: Bytes) -> Result<Json<Read>, Refused> {
-    let answer = blocking(reader, move |reader| {
-        let total = reader.look(&file)?.pages;
-        Ok(Read {
-            by: about(),
-            total,
-            pages: reader.read(&file, pages.from.max(1)..=pages.to)?,
-        })
-    });
-    answer.await.map(Json)
-}
-
-/// What the file itself makes impossible is the caller's to know, and trying again would not help.
-async fn blocking<T: Send + 'static>(
-    reader: Shared,
-    work: impl FnOnce(&Reader) -> Result<T> + Send + 'static,
-) -> Result<T, Refused> {
-    let work = move || work(&reader.lock().unwrap_or_else(PoisonError::into_inner));
-    match tokio::task::spawn_blocking(work).await {
-        Ok(result) => result.map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, format!("{error:#}"))),
-        Err(error) => Err((
-            StatusCode::UNPROCESSABLE_ENTITY,
-            format!("the reader stumbled over this file: {error}"),
-        )),
-    }
 }

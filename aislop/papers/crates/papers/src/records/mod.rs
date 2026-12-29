@@ -10,7 +10,7 @@ mod tests;
 use crate::{
     files::{self, Files},
     serve, setting,
-    wire::{Field, Guess, KINDS, LARGEST_FILE, Place, State as Found, amount},
+    wire::{Field, Guess, KINDS, LARGEST_FILE, Place, State as Found, money, parse_money},
 };
 use anyhow::Result;
 use axum::{
@@ -40,6 +40,9 @@ const PICTURES_AT_ONCE: usize = 8;
 pub const PAPER: &str = "paper";
 /// Reads a long file part by part. The key is the same, and the job above asks for it.
 const LONG: &str = "long";
+
+/// How long after a crash somebody else goes on with its jobs.
+const LEASE: Duration = Duration::from_secs(60);
 
 /// Whose corrections this service keeps and shows.
 const HOME: &str = "home";
@@ -94,7 +97,7 @@ pub async fn run() -> Result<()> {
         file: Mutex::default(),
     });
     // Long files have a worker of their own, so letters never wait for them.
-    for (kind, lease) in [(PAPER, 1500), (PAPER, 1500), (LONG, 3000)] {
+    for kind in [PAPER, PAPER, LONG] {
         let records = records.clone();
         tokio::spawn(async move {
             let work = |job: job_queue::Job| {
@@ -122,7 +125,7 @@ pub async fn run() -> Result<()> {
                     outcome
                 }
             };
-            records.queue.work(&[kind], Duration::from_secs(lease), work).await;
+            records.queue.work(&[kind], LEASE, work).await;
         });
     }
     let app = Router::new()
@@ -274,8 +277,8 @@ async fn correct(
         None => Ok(()),
     }
     .map_err(|why| Refusal(StatusCode::BAD_REQUEST, why.into()))?;
-    let value = value.map(|v| match v.split_at_checked(3) {
-        Some((currency, number)) if field == Field::Amount => amount(currency, number),
+    let value = value.map(|v| match parse_money(&v) {
+        Some((currency, minor)) if field == Field::Amount => money(currency, minor),
         _ => v,
     });
     records.store.sha256_of(id).await?.ok_or_else(unknown)?;
@@ -290,16 +293,7 @@ async fn correct(
 fn check(field: Field, value: &str) -> Result<(), &'static str> {
     let fine = match field {
         Field::Date | Field::Due => value.parse::<chrono::NaiveDate>().is_ok(),
-        Field::Amount => {
-            let (currency, number) = value.split_at_checked(3).unwrap_or(("", value));
-            let whole = number
-                .split_once('.')
-                .map_or(number, |(whole, cents)| if cents.len() == 2 { whole } else { "" });
-            currency.len() == 3
-                && currency.bytes().all(|c| c.is_ascii_uppercase())
-                && !whole.is_empty()
-                && number.bytes().all(|c| c.is_ascii_digit() || c == b'.')
-        }
+        Field::Amount => parse_money(value).is_some(),
         Field::Kind => KINDS.contains(&value),
         Field::Summary => value.len() <= 2000,
         _ => value.chars().count() <= 127,

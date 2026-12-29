@@ -1,7 +1,7 @@
 //! Reads the picture of a page with PP-OCRv6.
 
 use crate::{Line, Page, Quad, Source};
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use image::{DynamicImage, ImageDecoder, ImageReader, RgbImage};
 use oar_ocr::{
     core::config::OrtSessionConfig,
@@ -13,6 +13,9 @@ use std::{io::Cursor, path::Path};
 /// 200 dots per inch.
 pub(crate) const DOTS_PER_POINT: f32 = 200.0 / 72.0;
 pub(crate) const LONGEST_SIDE: u32 = 4000;
+/// A picture that needs more memory than this is refused before it is opened. It is enough for 200 megapixels, the most
+/// that a camera has.
+const MOST_BYTES: u64 = 600_000_000;
 /// The side of the picture in which lines are looked for. The letters are then read from the full picture.
 const SEARCH_SIDE: u32 = 2000;
 
@@ -150,6 +153,11 @@ pub(crate) fn decode(file: &[u8]) -> Result<RgbImage> {
         .with_guessed_format()?
         .into_decoder()
         .context("opening the picture")?;
+    let (width, height) = decoder.dimensions();
+    ensure!(
+        decoder.total_bytes() <= MOST_BYTES,
+        "the picture is too large, with {width} by {height} points"
+    );
     let turn = decoder.orientation()?;
     let mut picture = DynamicImage::from_decoder(decoder).context("opening the picture")?;
     picture.apply_orientation(turn);

@@ -172,6 +172,23 @@ async fn a_job_can_be_a_part_of_a_change() {
 }
 
 #[tokio::test]
+async fn a_job_is_kept_for_as_long_as_somebody_works_on_it() {
+    let (queue, _) = queue().await;
+    queue.add("read", "7").await.unwrap();
+    let lease = Duration::from_millis(300);
+    let working = tokio::spawn({
+        let queue = queue.clone();
+        async move { queue.work(&["read"], lease, |_| std::future::pending()).await }
+    });
+    tokio::time::sleep(lease * 4).await;
+    assert!(queue.take(&["read"], LEASE).await.unwrap().is_none());
+    // The process dies.
+    working.abort();
+    tokio::time::sleep(lease * 2).await;
+    assert!(queue.take(&["read"], LEASE).await.unwrap().is_some());
+}
+
+#[tokio::test]
 async fn an_app_can_make_the_table_itself() {
     let pool = database().await;
     let queue = Queue::new(pool.clone());

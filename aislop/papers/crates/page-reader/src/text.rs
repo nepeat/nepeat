@@ -4,6 +4,8 @@ use crate::{Line, Page, Quad, Source, picture};
 use anyhow::{Context, Result};
 use pdfium_render::prelude::*;
 
+/// More than this are no page that somebody can read. What can be seen of it is read from its picture.
+const MOST_LETTERS: i32 = 100_000;
 /// Fewer letters than this are a stamp or a page number, not the text of the page.
 const FEWEST_LETTERS: usize = 16;
 /// A fax machine or a scanner prints one line above the picture of the page.
@@ -13,6 +15,9 @@ const LONG_FILE: u32 = 10;
 
 pub(crate) fn has_good_text(page: &PdfPage<'_>, pages: u32) -> Result<bool> {
     let text = page.text().context("opening the text layer")?;
+    if text.len() > MOST_LETTERS {
+        return Ok(false);
+    }
     let (mut letters, mut broken) = (0, 0);
     for c in text.all().chars().filter(|c| !c.is_whitespace()) {
         letters += 1;

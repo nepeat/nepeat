@@ -5,7 +5,7 @@
 //! job itself is tried a few times and then kept as given up, where a person can see it.
 
 use sqlx::{FromRow, PgConnection, PgPool};
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{future::Future, pin::pin, sync::Arc, time::Duration};
 use tokio::sync::Notify;
 
 /// The table of the queue. An app with migrations of its own puts this into one of them and starts with [`Queue::new`].
@@ -203,7 +203,22 @@ impl Queue {
         .await
     }
 
-    /// Works on jobs of these kinds one after the other, for ever.
+    /// Keeps a job for another while.
+    async fn renew(&self, job: &Job, lease: Duration) -> sqlx::Result<()> {
+        sqlx::query(
+            "UPDATE jobs SET taken_until = now() + make_interval(secs => $4) WHERE kind = $1 AND key = $2 AND ticket = $3",
+        )
+        .bind(&job.kind)
+        .bind(&job.key)
+        .bind(job.ticket)
+        .bind(lease.as_secs_f64())
+        .execute(&self.pool)
+        .await
+        .map(drop)
+    }
+
+    /// Works on jobs of these kinds one after the other, for ever. A job can take longer than its lease, which is renewed
+    /// all the while. When this process dies, the job is free for others after that time.
     pub async fn work<F, Work>(&self, kinds: &[&str], lease: Duration, work: F)
     where
         F: Fn(Job) -> Work,
@@ -213,7 +228,19 @@ impl Queue {
             let added = self.added.notified();
             let pause = match self.take(kinds, lease).await {
                 Ok(Some(job)) => {
-                    let outcome = work(job.clone()).await;
+                    let mut work = pin!(work(job.clone()));
+                    let mut renewal = tokio::time::interval(lease / 3);
+                    renewal.tick().await;
+                    let outcome = loop {
+                        tokio::select! {
+                            outcome = &mut work => break outcome,
+                            _ = renewal.tick() => {
+                                if let Err(error) = self.renew(&job, lease).await {
+                                    eprintln!("job {} {}: it was not kept: {error}", job.kind, job.key);
+                                }
+                            }
+                        }
+                    };
                     // When the database is off now, the job is done again after its lease.
                     if let Err(error) = self.finish(&job, outcome).await {
                         eprintln!("job {} {}: its end was not noted: {error}", job.kind, job.key);

@@ -53,10 +53,13 @@ Whoever gets a number for a paper can throw the file away: it is kept, and the j
 | --- | --- |
 | Reader or tagger | The paper is taken in. It gets its text and values by itself after the part is back. |
 | Database or file store | The paper is refused with an error. What is kept already waits and goes on. |
-| Records service | Nothing is taken in. Half-read files go on where they stopped. |
+| Records service | Nothing is taken in. Half-read files go on where they stopped, after a crash within a minute. |
 
 An outage is waited for without an end. A paper that fails by itself is tried five times and then listed as given up. A file
 with more than eight pages to read from pictures is read in parts, and others get their turn between them.
+
+The reader does its work in a second process. One that takes longer than `READER_SECONDS` (300) for a part, or dies, costs
+that part a try and nobody else. Pictures above 600 MB of points and PDFs with more than 5,000 pages are refused.
 
 ## After an improvement
 
