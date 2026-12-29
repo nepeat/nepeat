@@ -63,9 +63,11 @@ import type {
   Thing,
   ThingDetail,
 } from '../shared/types.js';
+import type { Cat, CatChange } from '../shared/cat.js';
 import { keepDrafts, sending } from './reload.js';
 
 export const SAVED = 'binventory:saved';
+export const LABEL_SENT = 'binventory:label-sent';
 
 /** The name of this page while it is open. */
 export const PAGE = crypto.randomUUID();
@@ -154,7 +156,8 @@ async function request<T>(method: string, path: string, body?: BodyInit, content
     else location.reload();
     return new Promise<never>(() => undefined);
   }
-  if (!isLeaving && response.ok && method !== 'GET' && !path.startsWith('/api/print') && !lookup && path !== '/api/search') dispatchEvent(new Event(SAVED));
+  if (!isLeaving && response.ok && method !== 'GET' && !path.startsWith('/api/print') && !lookup && path !== '/api/search' && path !== '/api/cat/visit') dispatchEvent(new Event(SAVED));
+  if (response.ok && method === 'POST' && (path === '/api/print/jobs' || path === '/api/print/batch')) dispatchEvent(new Event(LABEL_SENT));
   if (response.status === 204) return undefined as T;
   const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
   if (response.status === 404 && json?.error) throw new NotFound(json.error);
@@ -185,6 +188,9 @@ const upload = (path: string, file: Blob) =>
 const service = () => document.documentElement.dataset['service']!;
 
 export const api = {
+  cat: () => get<{ cat: Cat | null }>('/api/cat'),
+  visitCat: () => request<{ cat: Cat | null; snack: boolean; up: boolean }>('POST', '/api/cat/visit', '{}', 'application/json'),
+  changeCat: (input: CatChange) => send<void>('PUT', '/api/cat', input, crypto.randomUUID()),
   service: () => get<AdminOverview>(service()),
   serviceBuild: () => get<string>(`${service()}/build`),
   servicePeople: () => get<ManagedPerson[]>(`${service()}/people`),

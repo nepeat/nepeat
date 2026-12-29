@@ -1,4 +1,6 @@
 import { tagged } from '../../shared/names.js';
+import { CatLink, CatNews, CatSound, Emma, moods, Pet } from '../cat.js';
+import type { Mood } from '../../shared/cat.js';
 import { STATES, THING_TYPES, type Thing } from '../../shared/types.js';
 import { DateBadge, DateHint, DrawingHint } from '../date-hint.js';
 import { Icon, ICONS, ThingIcon } from '../icons.js';
@@ -18,6 +20,13 @@ const words = (text: string) => text.replaceAll('_', ' ');
 
 export const Status = () => (
   <>
+    <Block name="Household cat" wide>
+      <div class="ux-row">{(Object.keys(moods) as Mood[]).map((mood) =>
+        <div key={mood}><Emma mood={mood} seat="bin" />{moods[mood]}</div>)}</div>
+      <Pet.Provider value={{ cat: { name: 'Emma', seat: 'bin', mood: 'content', level: 5, points: 240, day: '', task: 'Add 3 things', goal: 3, done: 1 }, up: true }}>
+        <CatLink /><CatNews /><CatSound />
+      </Pet.Provider>
+    </Block>
     <Block name="Icons" wide>
       <div class="ux-icons">{ICONS.map((name) => <figure key={name}><Icon name={name} /><figcaption>{name}</figcaption></figure>)}</div>
     </Block>

@@ -6,6 +6,7 @@ import { HINT_LENGTH, type Hint, type HintInput, type HintMatch } from '../share
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Page } from '../shared/pages.js';
 import { isPlaceType, type ThingType } from '../shared/types.js';
+import { feed } from './cat.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { storeFile } from './files.js';
 import { dropFiles, queueRemovals } from './pending-files.js';
@@ -154,6 +155,9 @@ export async function saveHint({ db, userId, requestId, now }: Actor, store: Fil
         upload?.id ?? kept?.photo_id ?? null, photo?.type ?? kept?.content_type ?? null, upload?.size ?? kept?.size ?? null,
         upload ? at : kept?.photo_at ?? null, upload ? userId : kept?.photo_actor ?? null,
       );
+      if (upload || (input.note && input.note !== old.note)) {
+        await feed({ db: tx, userId, now }, { bites: [upload ? 'attached' : 'note'] });
+      }
     }
     await tx.run(
       "INSERT INTO saved_requests (actor, request_id, fingerprint, result) VALUES (?, ?, ?, 'null')",

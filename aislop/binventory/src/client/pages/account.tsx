@@ -1,5 +1,7 @@
+import { useContext, useEffect, useState } from 'preact/hooks';
 import type { OwnAccount } from '../../shared/types.js';
 import { api, leaveAfter } from '../api.js';
+import { Pet } from '../cat.js';
 import { ask } from '../dialog.js';
 import { ago } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
@@ -17,6 +19,11 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
   useTitle('Account');
   const { data: account, error, reload } = useLive(api.account, []);
   const { busy, error: actionError, run } = useAction();
+  const { cat, error: catError } = useContext(Pet);
+  const [preference, setPreference] = useState<boolean>();
+  useEffect(() => {
+    if (preference === !!cat || actionError || catError) setPreference(undefined);
+  }, [cat, preference, actionError, catError]);
   const notice = outcome && NOTICES[outcome];
   if (!account) return <PendingPage error={error} />;
 
@@ -41,6 +48,13 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
       </div>
       {notice && <Notice tone="good">{notice}</Notice>}
       <Problem text={actionError} />
+      <Problem text={catError} />
+      {cat !== undefined && <label class="cat-check"><input type="checkbox" checked={preference ?? !!cat} disabled={busy || preference !== undefined}
+        onChange={(e) => {
+          const gamification = e.currentTarget.checked;
+          setPreference(gamification);
+          void run(() => api.changeCat({ gamification }));
+        }} />Gamification</label>}
       <HouseholdSection />
       <Section title="Logins">
         <ul class="logins">

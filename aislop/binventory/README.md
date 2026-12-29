@@ -44,6 +44,15 @@ For several assets of the same type, choose or describe the type on **Add** or *
 serial number. The Enter of a scanner does not save it yet, so that its asset tag can follow.
 Use **Add** for the last one.
 
+## The household cat
+
+Tap the cat on Home to rename it, change its seat, see your level and the household’s daily mission,
+or turn on sound for this device. Sound starts off. Uncheck **Gamification** in Account to hide it all.
+Work still feeds the cat and earns points. A first visit each day is a snack. Each history entry earns
+one point, including past work, and so does sending a label or adding a photo. The cat gets hungry
+after about two days; levels never go down. Saved assistant actions include `cat: { mood, level, up }`
+when Gamification is on. Where papers is set up, every five levels through 25 earns another look.
+
 ## Pace
 
 **History → Pace** shows the current or last household session. Tap a bar to see an earlier
@@ -956,6 +965,8 @@ PostgreSQL and a bucket it writes nothing to disk, and with SQLite only to
 | Variable | Value |
 | --- | --- |
 | `PUBLIC_URL` | The address people open, such as `https://binventory.example.com`. Also printed in labels. |
+| `PAPERS_URL` | Optional address for the earned looks in papers, such as `https://papers.example.com`. |
+| `CAT_TIME_ZONE` | Time zone for snacks, naps and missions, such as `America/Los_Angeles`. Defaults to UTC. |
 | `OIDC_ISSUER` | `https://accounts.google.com`, or another OpenID Connect issuer |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | From the identity provider |
 | `OIDC_NAME` | Optional name for that provider on the account page. Google is recognised. |

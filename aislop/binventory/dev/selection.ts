@@ -1,6 +1,7 @@
 import { devices, type Size } from './contact.js';
 
 export const areas = {
+  cat: { tours: ['cat'], files: /\/cat\b/ },
   browse: { tours: ['home', 'places', 'search'], files: /\/(home|places|finder|place-tree|search|filter-field)\b/ },
   bins: { tours: ['bin', 'drawer', 'toolbox', 'case', 'ammo', 'shelf'], files: /\/(drawers|toolbox|case|ammo|rack|slots|compartments|layouts|split-dialog|bin-colors|tree|units)\b/ },
   things: { tours: ['thing', 'add', 'history'], files: /\/(thing|item-actions|edit|name-field|history|pace|attributes|photo|drag|move|pick|manuals|loans|count|tally)\b/ },

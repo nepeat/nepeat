@@ -91,5 +91,6 @@ export async function attachPhoto(actor: Actor, tokenId: number, target: string 
   const attach = typeof target === 'number' ? attachOrderFile(target, photo, now) : attachFile(target, photo, now);
   if (!await claimFile(db, file.id) || !await attach(db, file.id, file.size)) throw unavailable();
   if (thing) await recordEvent(actor, { type: 'attached', thing: thing.id });
+  else actor.meal?.bites.push('attached');
   return { ...destination, size: file.size };
 }

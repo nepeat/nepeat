@@ -73,7 +73,7 @@ type InventoryJob = z.output<typeof sendLabelInput>;
 type CustomJob = Pick<InventoryJob, 'request' | 'printerId' | 'picture' | 'length'> & { custom: CustomLabel };
 
 export function sendLabel(actor: Actor, input: InventoryJob | CustomJob): Promise<{ id: number }> {
-  return change(actor, async ({ db, userId, now }) => {
+  return change(actor, async ({ db, userId, now, meal }) => {
     const previous = await db.first<{ id: number; sent_by: number }>('SELECT id, sent_by FROM print_jobs WHERE request = ?', input.request);
     if (previous) {
       if (previous.sent_by !== userId) throw fail(409, 'This label request was already used.');
@@ -113,6 +113,7 @@ export function sendLabel(actor: Actor, input: InventoryJob | CustomJob): Promis
       'custom' in input ? JSON.stringify(input.custom) : null,
     );
     if (!actor.assistant) await remember(db, userId, printer.id);
+    meal?.bites.push('label');
     return (await db.first<{ id: number }>('SELECT id FROM print_jobs WHERE request = ?', input.request))!;
   });
 }

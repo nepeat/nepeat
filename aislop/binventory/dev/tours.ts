@@ -1,6 +1,7 @@
 import type { Page } from 'playwright-core';
 import { encode } from 'uqr';
 import { codeOf } from '../src/shared/codes.js';
+import type { Cat, Mood } from '../src/shared/cat.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import type { OrderDraft } from '../src/shared/orders.js';
 import type { Thing } from '../src/shared/types.js';
@@ -105,7 +106,30 @@ async function placeCats(page: Page) {
   });
 }
 
+function withCat(mood: Mood, up = false) {
+  return async (page: Page) => {
+    const cat: Cat = {
+      name: 'Emma', seat: 'bin', mood, day: '2026-06-02', task: 'Put 5 things away', done: 3, goal: 5,
+      level: up ? 5 : 8, points: up ? 240 : 817, papers: 'https://papers.example.com',
+    };
+    await page.route('**/api/cat**', (route) => route.fulfill({ json: { cat, up, snack: false } }));
+  };
+}
+
 export const tours: Record<string, Step[]> = {
+  cat: [
+    { name: 'page', path: '/cat', prepare: withCat('content'), do: (p) => p.locator('.cat-seats').waitFor() },
+    { name: 'looks', path: '/cat', prepare: withCat('content'), do: (p) => p.getByRole('switch').scrollIntoViewIfNeeded() },
+    { name: 'rename', path: '/cat', prepare: withCat('content'), do: async (p) => {
+      await p.getByRole('button', { name: 'Rename' }).click();
+      await p.locator('dialog[open] input').waitFor();
+    } },
+    { name: 'level', path: '/', prepare: withCat('full', true), do: (p) => p.locator('.cat-news').waitFor() },
+    { name: 'account', path: '/account', do: (p) => p.getByRole('checkbox', { name: 'Gamification' }).waitFor() },
+    ...(['full', 'content', 'peckish', 'hungry', 'asleep'] as const).map((name): Step => ({
+      name, path: '/cat', prepare: withCat(name), do: (p) => p.locator('.cat-window').waitFor(), sizes: ['closed'], crop: '.cat-window',
+    })),
+  ],
   splash: [{ name: 'invite', path: '/auth/invite', prepare: placeCats, do: (p) => p.locator('canvas.ready').waitFor() }],
   home: [{ name: 'reminders', path: '/', do: (p) => p.getByRole('group', { name: 'Reminders' }).getByRole('link', { name: /Lot dates/ }).waitFor() }],
   places: [{ name: 'tree', path: '/places', do: (p) => p.locator('.tree').getByText('House', { exact: true }).waitFor() }],

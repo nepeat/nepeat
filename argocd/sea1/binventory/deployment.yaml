@@ -38,6 +38,10 @@ spec:
           env:
             - name: PUBLIC_URL
               value: https://inventory.owo.me
+            - name: PAPERS_URL
+              value: https://papers.owo.me
+            - name: CAT_TIME_ZONE
+              value: America/Los_Angeles
             - name: TRUST_TRAEFIK
               value: "1"
             - name: DATABASE_URI
