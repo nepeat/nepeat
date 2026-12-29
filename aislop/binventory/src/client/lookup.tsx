@@ -1,3 +1,4 @@
+import { isEnter } from '@aislop/frontend/events';
 import { createPortal } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { asin, isGtin } from '../shared/amazon.js';
@@ -144,7 +145,7 @@ function LookupPanel({ target, close, finish }: PanelProps) {
             change(pasted.join(' '), false);
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.isComposing) {
+            if (isEnter(event)) {
               event.preventDefault();
               submit.current?.focus();
             }

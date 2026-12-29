@@ -315,9 +315,6 @@ importers:
         specifier: ^3.1.9
         version: 3.1.9(@types/emscripten@1.41.6)
     devDependencies:
-      '@eslint/js':
-        specifier: 10.0.1
-        version: 10.0.1(eslint@10.17.0)
       '@preact/preset-vite':
         specifier: ^2.10.6
         version: 2.10.6(@babel/core@7.29.21)(preact@11.3.0)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16))
@@ -336,9 +333,6 @@ importers:
       eslint:
         specifier: 10.17.0
         version: 10.17.0
-      eslint-plugin-react-hooks:
-        specifier: 7.1.1
-        version: 7.1.1(eslint@10.17.0)
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -351,9 +345,6 @@ importers:
       typescript:
         specifier: npm:@typescript/typescript6@6.0.2
         version: '@typescript/typescript6@6.0.2'
-      typescript-eslint:
-        specifier: 8.77.0
-        version: 8.77.0(@typescript/typescript6@6.0.2)(eslint@10.17.0)
       typescript7:
         specifier: npm:typescript@^7.1.2
         version: typescript@7.1.2
@@ -379,15 +370,39 @@ importers:
         specifier: ^11.3.0
         version: 11.3.0
     devDependencies:
+      '@eslint/js':
+        specifier: 10.0.1
+        version: 10.0.1(eslint@10.17.0)
       '@napi-rs/canvas':
         specifier: ^1.2.1
         version: 1.2.1
+      '@preact/preset-vite':
+        specifier: ^2.10.6
+        version: 2.10.6(@babel/core@7.29.21)(preact@11.3.0)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16))
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5
+      eslint:
+        specifier: 10.17.0
+        version: 10.17.0
+      eslint-plugin-react-hooks:
+        specifier: 7.1.1
+        version: 7.1.1(eslint@10.17.0)
       playwright-core:
         specifier: 1.66.1
         version: 1.66.1
+      typescript:
+        specifier: npm:@typescript/typescript6@6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      typescript-eslint:
+        specifier: 8.77.0
+        version: 8.77.0(@typescript/typescript6@6.0.2)(eslint@10.17.0)
+      typescript7:
+        specifier: npm:typescript@^7.1.2
+        version: typescript@7.1.2
+      vite:
+        specifier: ^8.4.6
+        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)
 
   papers/web:
     dependencies:
@@ -422,9 +437,6 @@ importers:
         specifier: ^2.13.1
         version: 2.13.1
     devDependencies:
-      '@eslint/js':
-        specifier: 10.0.1
-        version: 10.0.1(eslint@10.17.0)
       '@hono/node-server':
         specifier: ^2.2.0
         version: 2.2.0(hono@5.0.6)
@@ -440,9 +452,6 @@ importers:
       eslint:
         specifier: 10.17.0
         version: 10.17.0
-      eslint-plugin-react-hooks:
-        specifier: 7.1.1
-        version: 7.1.1(eslint@10.17.0)
       playwright-core:
         specifier: 1.66.1
         version: 1.66.1
@@ -452,9 +461,6 @@ importers:
       typescript:
         specifier: npm:@typescript/typescript6@6.0.2
         version: '@typescript/typescript6@6.0.2'
-      typescript-eslint:
-        specifier: 8.77.0
-        version: 8.77.0(@typescript/typescript6@6.0.2)(eslint@10.17.0)
       typescript7:
         specifier: npm:typescript@^7.1.2
         version: typescript@7.1.2

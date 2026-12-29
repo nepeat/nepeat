@@ -1,3 +1,4 @@
+import { Gamification } from '@aislop/frontend/controls';
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { api, Refused } from './api.js';
@@ -209,10 +210,10 @@ function Tune({ busy, cancel, save, level, games }: {
   }
   return <div class="tuning">
     <div class="preference"><h3>Appearance</h3><button class="plain" onClick={() => update(standard)}>Reset</button></div>
-    <label class="switch"><input type="checkbox" checked={enabled} onChange={() => {
-      if (!enabled && levels[value.look] > level) update({ ...value, look: 'Plain blur' });
-      enable(!enabled);
-    }} aria-label="Gamification" /><span>Gamification{enabled && <small>Levels come from binventory.</small>}</span></label>
+    <Gamification class="switch" checked={enabled} onChange={next => {
+      if (next && levels[value.look] > level) update({ ...value, look: 'Plain blur' });
+      enable(next);
+    }}>{enabled && <small>Levels come from binventory.</small>}</Gamification>
     <ul class="rows">{names.map(look => {
       const selected = value.look === look;
       const locked = enabled && levels[look] > level;

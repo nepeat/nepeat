@@ -1,0 +1,134 @@
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#e9ecec, #111516);
+  --surface: light-dark(#ffffff, #1b2123);
+  --ink: light-dark(#14181a, #edf1f1);
+  --quiet: light-dark(#536064, #a0adb0);
+  --faint: light-dark(#586569, #8b989b);
+  --line: light-dark(#cdd4d5, #333c3f);
+  --fill: light-dark(#dde2e2, #283033);
+  --label: #ffd21f;
+  --good: light-dark(#1f6b45, #7fd4a8);
+  --warn: light-dark(#8a5200, #f5bd5c);
+  --bad: light-dark(#b3261e, #ff9d94);
+  --code-keyword: light-dark(#8a2bb8, #d9a3f5);
+  --code-name: light-dark(#0b5cad, #8cc4ff);
+  --condensed: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --radius: 0.6rem;
+}
+
+/* For a page that does not follow the system. The build turns light-dark() into something that only a color-scheme in the styles can change. */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+}
+
+h1 {
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+small {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+ul,
+ol,
+dl {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.icon {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+input::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--ink);
+  font-size: 1.1rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button[aria-pressed='true'],
+.primary {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* The start of the ID behind a name. It looks the same behind every name. */
+.name-tag {
+  color: var(--faint);
+  font-size: max(0.7em, 0.65rem);
+  font-weight: 400;
+  white-space: nowrap;
+}

@@ -1,0 +1,47 @@
+.rail-probe {
+  position: fixed;
+  inset: 0 auto auto 0;
+  visibility: hidden;
+  pointer-events: none;
+  box-sizing: content-box;
+  width: 0;
+  height: 0;
+}
+
+@media screen and (width < 69rem) and (26rem <= height < 744px) {
+  .rail-probe {
+    width: var(--inset-left);
+    height: var(--inset-right);
+  }
+}
+
+@media screen {
+  :root:is([data-inset-tabs], [data-duo=left], [data-duo=right]) {
+    --rail-left: 0px;
+    --rail-right: var(--rail);
+    --rail-top: 106px;
+    --rail-bottom: calc(8px + var(--rail-inset-bottom));
+    --pill-inset: 4px;
+  }
+
+  :root:is([data-inset-tabs=left], [data-duo=left]) {
+    --rail-left: var(--rail);
+    --rail-right: 0px;
+  }
+
+  @media (width < 35rem) {
+    :root:is([data-inset-tabs], [data-duo]) { --rail-top: 170px; }
+  }
+
+  @media (height <= 30rem) {
+    :root:is([data-inset-tabs], [data-duo]) { --pill-inset: 3px; }
+    :root:is([data-inset-tabs=left], [data-duo=left]) {
+      --rail-top: 72px;
+      --rail-bottom: max(8px, var(--rail-inset-bottom));
+    }
+    :root:is([data-inset-tabs=right], [data-duo=right]) {
+      --rail-top: 8px;
+      --rail-bottom: 72px;
+    }
+  }
+}

@@ -60,7 +60,9 @@ function in the module of its subject. What a request may contain is a zod schem
 Read before you write something new: `ui.tsx` (rows, fields, notices, sections), `dialog.tsx`
 (`Dialog`, `Question`, `ask`), `hooks.ts` (`useLive`, `useAction`, `useDraft`), `icons.tsx`,
 `format.ts`, and on the server `context.ts` (`changeOnce`, `readBody`, `fail`). Colors, spacing
-and buttons are at the top of `src/client/styles.css`. All of it can be seen at
+and buttons start in `../frontend/src/base.css`, with app rules in `src/client/styles.css`.
+The shared dialog events, icons, editor and folding-phone measurements live in `../frontend/src/`.
+All of it can be seen at
 `/admin/ux-preview`. A component that others can use gets a block there, in `src/client/ux-preview`,
 or `test/client/ux-preview.test.tsx` fails.
 

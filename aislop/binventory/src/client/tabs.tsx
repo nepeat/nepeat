@@ -1,3 +1,4 @@
+import { watchRail } from '@aislop/frontend/installed';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAt } from '../shared/addresses.js';
 import { adminAddress, multipleHomes } from './account-storage.js';
@@ -49,43 +50,14 @@ function useInsetRail(installed: boolean) {
   useLayoutEffect(() => {
     if (!installed) return;
     const root = document.documentElement;
-    const probe = document.createElement('div');
-    probe.className = 'rail-probe';
-    document.body.append(probe);
-    let timer: number;
-    const read = (settled: boolean) => {
-      const { width: left, height: right } = probe.getBoundingClientRect();
-      const width = Math.max(left, right);
-      if (width >= 78 && width <= 90 && Math.min(left, right) === 0) {
-        root.dataset['insetTabs'] = left ? 'left' : 'right';
-        root.style.setProperty('--rail', `${width}px`);
-        setActive(true);
-      } else if (settled) {
-        delete root.dataset['insetTabs'];
-        root.style.removeProperty('--rail');
-        setActive(false);
-      }
-    };
-    const update = () => {
-      read(false);
-      clearTimeout(timer);
-      timer = window.setTimeout(() => read(true), 180);
-    };
-    const observer = new ResizeObserver(update);
-    observer.observe(probe);
-    window.addEventListener('resize', update);
-    window.addEventListener('pageshow', update);
-    screen.orientation?.addEventListener('change', update);
-    update();
+    const stop = watchRail((edge) => {
+      if (edge) root.dataset.insetTabs = edge;
+      else delete root.dataset.insetTabs;
+      setActive(!!edge);
+    });
     return () => {
-      clearTimeout(timer);
-      observer.disconnect();
-      probe.remove();
-      window.removeEventListener('resize', update);
-      window.removeEventListener('pageshow', update);
-      screen.orientation?.removeEventListener('change', update);
-      delete root.dataset['insetTabs'];
-      root.style.removeProperty('--rail');
+      stop();
+      delete root.dataset.insetTabs;
     };
   }, [installed]);
   return active;

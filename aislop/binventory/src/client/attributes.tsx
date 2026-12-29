@@ -1,3 +1,4 @@
+import { isEnter } from '@aislop/frontend/events';
 import { SCANNED, type Attribute, type AttributeEdit, type AttributeType, type AttributeValue, type NewAttributeEdit } from '../shared/attributes.js';
 import { pairingName, UNIFI } from '../shared/pairing.js';
 import type { Thing } from '../shared/types.js';
@@ -203,7 +204,7 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
           class="new-attribute"
           disabled={busy}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.isComposing) {
+            if (isEnter(event) && event.target instanceof HTMLInputElement) {
               event.preventDefault();
               void create();
             }
