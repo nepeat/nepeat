@@ -77,10 +77,13 @@ BEGIN
 END $$;
 CREATE TRIGGER new_correction AFTER INSERT ON corrections FOR EACH ROW EXECUTE FUNCTION new_correction();
 
+-- A paper that is read again keeps its text, title and day until the new reading is whole and tagged.
 CREATE VIEW source_readings AS
-SELECT DISTINCT ON (paper_id) paper_id, id, plain FROM readings r WHERE NOT abandoned AND
+SELECT DISTINCT ON (paper_id) paper_id, id, plain, total FROM readings r WHERE NOT abandoned AND
     EXISTS (SELECT FROM pages WHERE reading_id = r.id AND number = 1)
-ORDER BY paper_id,started_at DESC,id DESC;
+ORDER BY paper_id,
+    finished_at IS NOT NULL AND EXISTS (SELECT FROM taggings WHERE reading_id = r.id) DESC,
+    started_at DESC, id DESC;
 
 CREATE VIEW latest_taggings AS
 SELECT DISTINCT ON (reading_id) reading_id,id FROM taggings ORDER BY reading_id,made_at DESC,id DESC;
@@ -89,7 +92,7 @@ CREATE VIEW visible_pages AS
 SELECT h.id, h.home, p.number, p.source_id, p.source_page, r.id AS reading
 FROM home_papers h JOIN paper_pages p ON h.id=p.filing_id
 JOIN home_papers s ON s.id=p.source_id AND s.home=h.home
-JOIN source_readings r ON r.paper_id=s.paper_id;
+JOIN source_readings r ON r.paper_id=s.paper_id AND p.source_page<=r.total;
 
 CREATE VIEW visible_papers AS
 SELECT d.id, d.home, d.revision, d.skipped, n.reading, n.total, n.ready, t.id AS tagging

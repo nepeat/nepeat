@@ -636,6 +636,58 @@ async fn words_are_found_in_every_language_also_with_the_locale_c() {
 }
 
 #[tokio::test]
+async fn a_paper_that_is_read_again_keeps_its_title_until_the_new_reading_has_one() {
+    let pool = database("again").await;
+    let home = Home {
+        name: "test".into(),
+        pool: pool.clone(),
+        zone: "UTC".into(),
+        local: true,
+        files: Arc::new(Local::default()),
+    };
+    let guesses: Vec<crate::wire::Guess> = serde_json::from_value(json!([
+        {"field":"title","state":"found","value":"Lease","sure":0.9},{"field":"date","state":"found","value":"2025-03-01","sure":0.9}
+    ]))
+    .unwrap();
+    let pages = [page(1, "Lease"), page(2, "Rooms"), page(3, "Empty")];
+    seed(&pool, "one", &pages, &guesses).await;
+    sqlx::raw_sql("UPDATE readings SET finished_at=now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let shown = async || {
+        let card = catalog::cards(&home, &[1], false).await.unwrap().pop().unwrap();
+        json!([card["title"], card["date"], card["ready"], card["pages"]])
+    };
+    assert_eq!(shown().await, json!(["Lease", "2025-03-01", 3, 3]));
+    // The new reader finds that the last page is none.
+    sqlx::raw_sql(
+        "INSERT INTO readings(paper_id,reader,version,total,started_at) VALUES(1,'test','2',2,clock_timestamp());
+         INSERT INTO pages(reading_id,number,text,layout) VALUES(2,1,'Lease','{}')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(shown().await, json!(["Lease", "2025-03-01", 3, 3]));
+    sqlx::raw_sql(
+        "INSERT INTO pages(reading_id,number,text,layout) VALUES(2,2,'Rooms','{}');
+         UPDATE readings SET finished_at=now() WHERE id=2",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(shown().await, json!(["Lease", "2025-03-01", 3, 3]));
+    sqlx::raw_sql(
+        "INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES(2,'test','2',clock_timestamp());
+         INSERT INTO guesses(tagging_id,field,state,value,sure) VALUES(2,'title','found','Lease of the flat',1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(shown().await, json!(["Lease of the flat", null, 2, 2]));
+}
+
+#[tokio::test]
 #[ignore = "Needs the invented corpus in PAPERS_CORPUS and a disposable TEST_DATABASE_URL"]
 async fn measure_search() -> anyhow::Result<()> {
     let pool = database("measure").await;
