@@ -10,6 +10,7 @@ const GOOGLE: &str = "https://accounts.google.com";
 /// | `PUBLIC_URL` | Where the app is, such as `https://papers.example.com` |
 /// | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The client at Google, with the redirect address `PUBLIC_URL/auth/callback` |
 /// | `SIGN_IN_EMAILS` | The addresses of the accounts that may come in, with commas between them |
+/// | `SIGN_IN_ADMINS` | Optional comma-separated subset of `SIGN_IN_EMAILS`; grants no sign-in rights |
 /// | `TRUST_TRAEFIK` | `1` when every request comes through a proxy that sets `X-Real-IP` |
 /// | `OIDC_ISSUER`, `OIDC_NAME` | Another provider than Google, and what to call it |
 pub struct Settings {
@@ -19,6 +20,7 @@ pub struct Settings {
     pub(crate) client_id: String,
     pub(crate) client_secret: String,
     pub(crate) people: Vec<String>,
+    pub(crate) admins: BTreeSet<String>,
     pub(crate) trust_traefik: bool,
     pub(crate) attempt_key: Hmac<Sha256>,
 }
@@ -70,6 +72,12 @@ impl Settings {
             provider: other("OIDC_NAME").unwrap_or(host),
             client_id,
             client_secret,
+            admins: get("SIGN_IN_ADMINS")
+                .unwrap_or_default()
+                .split(',')
+                .map(normal)
+                .filter(|address| people.contains(address))
+                .collect(),
             people: people.into_iter().collect(),
             trust_traefik: get("TRUST_TRAEFIK").as_deref() == Some("1"),
             attempt_key: Hmac::new_from_slice(&key).expect("a key of any length"),

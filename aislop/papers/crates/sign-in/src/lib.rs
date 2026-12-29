@@ -72,11 +72,25 @@ struct Inside {
 pub struct SignedIn {
     door: Door,
     token: String,
+    login_id: i64,
+    address: String,
 }
 
 impl SignedIn {
+    pub fn login_id(&self) -> i64 {
+        self.login_id
+    }
+
+    pub fn is_admin(&self) -> bool {
+        self.door.0.settings.admins.contains(&self.address)
+    }
+
     pub async fn is_active(&self) -> sqlx::Result<bool> {
-        sessions::is_active(&self.door.0.pool, &self.door.0.settings, &self.token).await
+        Ok(
+            sessions::active_login(&self.door.0.pool, &self.door.0.settings, &self.token)
+                .await?
+                .is_some(),
+        )
     }
 
     pub async fn is_not_revoked(&self) -> sqlx::Result<bool> {
@@ -165,7 +179,7 @@ impl Door {
         address.map_or(Visitor::Unknown, |address: IpAddr| address.into())
     }
 
-    async fn check(&self, parts: &Parts) -> Result<(), Refused> {
+    async fn check(&self, parts: &Parts) -> Result<(i64, String), Refused> {
         let Inside {
             settings,
             pool,
@@ -180,9 +194,9 @@ impl Door {
         if unknown.is_full(visitor) {
             return Err(Refused::TooMany);
         }
-        match sessions::is_active(pool, settings, token).await {
-            Ok(true) => Ok(()),
-            Ok(false) => {
+        match sessions::active_login(pool, settings, token).await {
+            Ok(Some(login)) => Ok(login),
+            Ok(None) => {
                 unknown.enter(visitor);
                 Err(Refused::SignIn)
             }
@@ -240,16 +254,22 @@ pub fn shut(name: &'static str) -> Router {
 
 async fn guard(State(door): State<Door>, request: Request, next: Next) -> Response {
     let (mut parts, body) = request.into_parts();
-    if let Err(refused) = door.check(&parts).await {
-        return door.refuse(refused, &parts);
-    }
+    let (login_id, address) = match door.check(&parts).await {
+        Ok(login) => login,
+        Err(refused) => return door.refuse(refused, &parts),
+    };
     if is_from_elsewhere(&parts, &door.0.settings.origin) {
         return failure(StatusCode::FORBIDDEN, "This request came from another site");
     }
     let token = session_token(&parts.headers, door.0.look)
         .expect("checked session")
         .to_owned();
-    parts.extensions.insert(SignedIn { door, token });
+    parts.extensions.insert(SignedIn {
+        door,
+        token,
+        login_id,
+        address,
+    });
     next.run(Request::from_parts(parts, body)).await
 }
 
@@ -329,7 +349,7 @@ impl Door {
             .map(|(_, value)| value);
         let Some(attempt) = sealed.and_then(|value| Attempt::open(&settings.attempt_key, value, state)) else {
             return match self.check(parts).await {
-                Ok(()) => Redirect::to("/").into_response(),
+                Ok(_) => Redirect::to("/").into_response(),
                 Err(_) => {
                     let notice = Notice {
                         title: "That sign-in took too long",

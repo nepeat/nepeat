@@ -205,7 +205,12 @@ pub(super) async fn paper(State(home): State<Home>, Path(id): Path<i64>) -> Resu
     Ok(Json(paper))
 }
 
-pub(super) async fn catalog(State(home): State<Home>) -> Result<Json<Value>> {
+pub(super) async fn catalog(
+    State(home): State<Home>,
+    signed: Option<axum::Extension<sign_in::SignedIn>>,
+) -> Result<Json<Value>> {
+    let admin = signed.as_ref().is_some_and(|person| person.is_admin());
+    let profile = signed.map_or_else(|| "local".to_owned(), |person| person.login_id().to_string());
     let today: NaiveDate = home.today().await?;
     let mut tx = home.pool.begin().await?;
     sqlx::query("INSERT INTO review(home) VALUES($1) ON CONFLICT DO NOTHING")
@@ -252,7 +257,7 @@ pub(super) async fn catalog(State(home): State<Home>) -> Result<Json<Value>> {
     let mut db = home.pool.acquire().await?;
     rates::estimate(&mut db, &mut papers, today).await?;
     Ok(Json(
-        json!({"today":today,"through":through.to_string(),"unseen":newest>seen,"papers":papers,"queue":queue}),
+        json!({"today":today,"through":through.to_string(),"unseen":newest>seen,"papers":papers,"queue":queue,"admin":admin,"profile":profile}),
     ))
 }
 
