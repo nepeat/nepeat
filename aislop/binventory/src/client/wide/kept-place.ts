@@ -16,7 +16,7 @@ export function reveal(part: Element) {
   const dialog = part.closest('dialog');
   const buttons = (dialog ?? part.closest('main'))?.querySelector('.sticky')?.getBoundingClientRect();
   const covered = buttons && left < buttons.right && right > buttons.left && top < buttons.bottom && bottom > buttons.top;
-  const viewport = window.visualViewport;
+  const viewport = window.visualViewport && window.visualViewport.height > 0 ? window.visualViewport : null;
   const start = viewport?.offsetTop ?? 0;
   const end = Math.min(start + (viewport?.height ?? innerHeight), dialog ? innerHeight : floorOfPage());
   if (top >= start && bottom <= end && !covered) return;
@@ -128,15 +128,23 @@ export function useKeptPlace() {
     };
     const keyboard = () => {
       const viewport = window.visualViewport;
-      const hidden = viewport?.scale === 1 ? Math.max(0, innerHeight - viewport.height) : 0;
-      document.documentElement.style.setProperty('--keyboard', `${hidden}px`);
+      const root = document.documentElement;
+      const editing = document.activeElement?.matches('input, select, textarea, [contenteditable]');
+      const canCover = !root.hasAttribute('data-inset-tabs') || editing;
+      const hidden = canCover && viewport?.scale === 1 && viewport.height > 0 ? Math.max(0, innerHeight - viewport.height) : 0;
+      root.style.setProperty('--keyboard', `${hidden}px`);
       focused();
+    };
+    const turned = () => {
+      if (document.documentElement.style.getPropertyValue('--cover-width')) return;
+      if (document.documentElement.hasAttribute('data-inset-tabs')) keyboard();
+      resize();
     };
     document.addEventListener('scroll', note, { capture: true, passive: true });
     document.addEventListener('focusin', entered);
     document.addEventListener('keydown', tab);
     window.visualViewport?.addEventListener('resize', keyboard);
-    addEventListener('resize', resize);
+    addEventListener('resize', turned);
     return () => {
       document.removeEventListener('scroll', note, { capture: true });
       cancelAnimationFrame(frame);
@@ -144,7 +152,7 @@ export function useKeptPlace() {
       document.removeEventListener('keydown', tab);
       window.visualViewport?.removeEventListener('resize', keyboard);
       document.documentElement.style.removeProperty('--keyboard');
-      removeEventListener('resize', resize);
+      removeEventListener('resize', turned);
     };
   }, []);
 }

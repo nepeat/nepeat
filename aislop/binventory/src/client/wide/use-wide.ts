@@ -20,7 +20,7 @@ function useScreen<T>(look: () => T): T {
   const [seen, setSeen] = useState(look);
   useEffect(() => {
     const update = () => {
-      if (!PRINT.matches) setSeen(look);
+      if (!PRINT.matches && !document.documentElement.style.getPropertyValue('--cover-width')) setSeen(look);
     };
     update();
     const all = [PAIR, WIDE, ROOMY, LONG_BAR, PRINT, STANDALONE, EIGHT_TABS];

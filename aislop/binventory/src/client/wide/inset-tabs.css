@@ -20,6 +20,7 @@
     --rail-right: var(--rail);
     --rail-top: 106px;
     --rail-bottom: calc(8px + var(--device-bottom));
+    --pill-inset: 4px;
   }
 
   :root[data-inset-tabs=left] {
@@ -34,6 +35,10 @@
   }
 
   @media (height <= 30rem) {
+    :root[data-inset-tabs] {
+      --pill-inset: 3px;
+    }
+
     :root[data-inset-tabs=left] {
       --rail-top: 72px;
       --rail-bottom: max(8px, var(--device-bottom));
@@ -46,6 +51,7 @@
   }
 
   [data-inset-tabs] #app > div {
+    width: var(--cover-width, auto);
     padding-inline: var(--rail-left) var(--rail-right);
   }
 
@@ -61,7 +67,7 @@
   }
 
   [data-inset-tabs] .panes {
-    grid-template-columns: calc(50vw - var(--rail-left)) minmax(0, 1fr);
+    grid-template-columns: calc(var(--cover-width, 100vw) / 2 - var(--rail-left)) minmax(0, 1fr);
   }
 
   [data-inset-tabs] .alone-page > .labels-page {
@@ -92,11 +98,11 @@
 
   [data-inset-tabs] .tabs {
     --end: max(var(--rail-bottom), var(--keyboard, 0px));
-    inset: var(--rail-top) 0 var(--end) auto;
+    inset: var(--rail-top) 14px var(--end) auto;
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-    width: var(--rail);
+    width: calc(var(--rail) - 14px);
     padding: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -107,7 +113,7 @@
 
   [data-inset-tabs=left] .tabs {
     right: auto;
-    left: 0;
+    left: 14px;
   }
 
   @container style(--keyboard) and (not style(--keyboard: 0px)) {
@@ -123,25 +129,32 @@
   [data-inset-tabs] .tabs > :is(a, .back, .more) {
     display: flex;
     flex: 1 1 0;
-    width: 60px;
+    width: calc(100% - 12px);
     min-height: 44px;
     max-height: none;
   }
 
   [data-inset-tabs] .tabs > :is(a, .back),
   [data-inset-tabs] .more > button {
+    position: relative;
+    isolation: isolate;
     justify-content: center;
-    gap: 1px;
+    gap: 3px;
     padding: 0;
     border: none;
     border-radius: 0.75rem;
     font: 600 0.8125rem/1.1 var(--condensed);
   }
 
-  [data-inset-tabs] .tabs > a[aria-current],
-  [data-inset-tabs] .more > button:is([aria-current], [aria-expanded=true]) {
+  [data-inset-tabs] .tabs > a[aria-current]::before,
+  [data-inset-tabs] .more > button:is([aria-current], [aria-expanded=true])::before {
+    position: absolute;
+    inset: var(--pill-inset) 0;
+    z-index: -1;
+    border-radius: inherit;
     background: var(--surface);
     box-shadow: inset 0 0 0 1px var(--line);
+    content: '';
   }
 
   [data-inset-tabs] .tabs .more-pages {
