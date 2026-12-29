@@ -747,6 +747,29 @@ fn a_picture_can_have_bills_even_when_ocr_has_no_rows_for_them() {
     assert_eq!(tagged.bill.unwrap().difference, Some(1));
 }
 
+#[test]
+fn a_total_that_the_reading_has_no_row_for_is_not_proven_by_the_same_number_elsewhere() {
+    let (paper, _) = with(&["Town Market", "Receipt 2026-10-01", "Tea $2.00", "Milk $3.00"]);
+    let mut answer = receipt();
+    answer["text"] = json!([""]);
+    answer["amount"] = json!("USD2.00");
+    answer["bill"] = json!({"currency":"USD","total":"2.00","total_row":null,"lines":[
+        {"row":3,"kind":"item","name":"Tea","amount":"2.00"}
+    ]});
+    let unsure = |answer: &Value| {
+        let RereadResult::Answer { tagged, .. } = vision::read(&paper, &answer.to_string()).unwrap() else {
+            panic!()
+        };
+        let amount = tagged.guesses.iter().find(|g| g.field == Field::Amount).unwrap();
+        assert_eq!(amount.value.as_deref(), Some("USD2.00"));
+        amount.unsure()
+    };
+    assert!(unsure(&answer));
+    answer["bill"]["total_row"] = json!(4);
+    answer["bill"]["total_page"] = json!(2);
+    assert!(unsure(&answer));
+}
+
 fn jpeg(w: u32, h: u32) -> String {
     use base64::{Engine, engine::general_purpose::STANDARD};
     let mut bytes = std::io::Cursor::new(vec![]);

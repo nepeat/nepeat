@@ -248,7 +248,10 @@ pub(super) fn read(
             .iter()
             .any(|g| g.field == Field::Amount && g.value == guess.value && !g.unsure());
         let doubtful = match &total {
-            Some(total) => !is(total.amount) || !agreed && (own_total || difference.is_some_and(|d| d != 0)),
+            // The same number elsewhere on the paper does not prove a total that the reading has no row for.
+            Some(total) => {
+                !is(total.amount) || !agreed && (at.is_none() || own_total || difference.is_some_and(|d| d != 0))
+            }
             // Without a total the amount of one line can be taken for it.
             None => lines.len() > 1 && lines.iter().any(|l| is(l.amount)) && !agreed,
         };
