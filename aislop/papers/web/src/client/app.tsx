@@ -18,6 +18,8 @@ import { Scan } from './scan.js';
 import { Dates, Found, Library, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
 import './arrange.css';
+import { phoneScroller, watchInsets } from './installed.js';
+import './installed.css';
 
 type View = 'time' | 'library' | 'unsure';
 /** Where the browser's Back returns to. It stays when the page is loaded again. */
@@ -161,7 +163,7 @@ function Desk({ catalog, version, refresh, failed }: {
     return () => observer.disconnect();
   }, [wide, view]);
 
-  const scroller = () => wide ? list.current! : document.scrollingElement!;
+  const scroller = () => wide ? list.current! : phoneScroller();
   useLayoutEffect(() => {
     if (view !== 'unsure') scroller().scrollTop = searching ? 0 : positions.current[view];
   }, [view, settled, wide]);
@@ -228,9 +230,14 @@ function Desk({ catalog, version, refresh, failed }: {
       setSeen(key);
     };
     const node = wide ? list.current! : window;
+    const desk = list.current!.parentElement!;
     node.addEventListener('scroll', watch);
+    desk.addEventListener('scroll', watch);
     watch();
-    return () => node.removeEventListener('scroll', watch);
+    return () => {
+      node.removeEventListener('scroll', watch);
+      desk.removeEventListener('scroll', watch);
+    };
   }, [wide, view, searching, catalog]);
 
   useEffect(() => {
@@ -489,5 +496,6 @@ function Desk({ catalog, version, refresh, failed }: {
 }
 
 export function mount() {
+  watchInsets();
   render(<App />, document.getElementById('app')!);
 }

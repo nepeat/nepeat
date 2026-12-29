@@ -1,0 +1,129 @@
+.inset-probe {
+  position: fixed;
+  inset: 0 auto auto 0;
+  visibility: hidden;
+  box-sizing: content-box;
+  width: 0;
+  height: 0;
+}
+@media screen and (width < 69rem) and (26rem <= height < 744px) {
+  .inset-probe { width: var(--inset-left); height: var(--inset-right); }
+}
+@media screen and (35rem <= width < 56rem) and (height >= 744px) {
+  .inset-probe { padding-top: var(--inset-top); }
+}
+
+.inner-scroll .desk { height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
+.inner-scroll .desk:has(.paper, .check, dialog[open]) { overflow: hidden; }
+:root[data-duo] {
+  --rail-left: 0px;
+  --rail-right: 0px;
+  --safe-top: var(--inset-top);
+  --safe-bottom: var(--inset-bottom);
+  --page-top: 0px;
+  --page-bottom: var(--bar);
+}
+:root:is([data-duo=left], [data-duo=right]) {
+  --start: 1rem;
+  --end: 1rem;
+  --bar: 0px;
+  --foot: var(--inset-bottom);
+  --rail-top: 106px;
+  --rail-bottom: calc(8px + var(--inset-bottom));
+  --pill-inset: 4px;
+}
+:root[data-duo=left] { --rail-left: var(--rail); }
+:root[data-duo=right] { --rail-right: var(--rail); }
+@media (width < 35rem) {
+  :root[data-duo] { --rail-top: 170px; }
+}
+@media (height <= 30rem) {
+  :root[data-duo] { --pill-inset: 3px; }
+  :root[data-duo=left] { --rail-top: 72px; --rail-bottom: max(8px, var(--inset-bottom)); }
+  :root[data-duo=right] { --rail-top: 8px; --rail-bottom: 72px; }
+}
+
+[data-duo] #app > .desk { width: var(--cover-width, auto); padding-inline: var(--rail-left) var(--rail-right); }
+[data-duo] :is(.check, .paper, .drop) {
+  inset: var(--page-top) var(--rail-right) var(--page-bottom) var(--rail-left);
+  width: calc(var(--cover-width, 100%) - var(--rail));
+}
+[data-duo] .bill .more-lines:has([aria-expanded=true]) { bottom: var(--foot); }
+[data-duo] .corner { right: calc(var(--rail-right) + 1rem); max-width: min(24rem, 100vw - var(--rail) - 2rem); }
+@media (height <= 30rem) {
+  [data-duo] .desk:has(.check) .corner { left: calc(var(--rail-left) + 1rem); }
+}
+[data-duo] .dialog[open] {
+  inset: var(--safe-top) var(--rail-right) var(--safe-bottom) var(--rail-left);
+  width: min(34rem, var(--cover-width, 100vw) - var(--rail) - 1.5rem);
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 1.5rem);
+}
+[data-duo] .viewer[open] { width: min(60rem, var(--cover-width, 100vw) - var(--rail) - 1.5rem); }
+
+:root[data-duo].keyboard {
+  --safe-top: max(var(--inset-top), var(--pan));
+  --safe-bottom: var(--covered);
+  --page-top: var(--pan);
+  --page-bottom: var(--covered);
+  --foot: 0px;
+  --corner: calc(var(--covered) + 1rem);
+}
+:root[data-duo].keyboard, [data-duo].keyboard.inner-scroll .desk { scroll-padding-block: var(--pan) var(--covered); }
+[data-duo].keyboard .time { padding-bottom: calc(var(--covered) + 1.5rem); }
+[data-duo].keyboard .desk:has(.fix .writing) :is(.head, .month > h2) { position: static; }
+[data-duo].keyboard .writing { scroll-margin-block: 0.75rem; }
+[data-duo].keyboard .check:has(.writing) .decide { display: none; }
+[data-duo].keyboard .check:has(.writing) { grid-template-rows: auto minmax(4rem, 1fr) auto; }
+[data-duo].keyboard .check-page { min-height: 4rem; }
+@media (height <= 30rem) {
+  [data-duo].keyboard .check:has(.writing) { grid-template-rows: minmax(0, 1fr); }
+  [data-duo].keyboard .arrange:has(input:focus) .join-pair { display: none; }
+}
+
+[data-duo]:not([data-duo=top]) .tabs {
+  --from: max(var(--rail-top), var(--page-top));
+  --to: max(var(--rail-bottom), var(--page-bottom));
+  inset: var(--from) 14px var(--to) auto;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  width: calc(var(--rail) - 14px);
+  height: auto;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  overscroll-behavior: contain;
+  padding: 0;
+  border: none;
+  background: var(--ground);
+  box-shadow: none;
+}
+[data-duo].keyboard:not([data-duo=top]) .tabs {
+  max-height: round(down, 100dvh - var(--from) - var(--to), 44px);
+}
+:root[data-duo=left] .tabs { right: auto; left: 14px; }
+[data-duo]:not([data-duo=top]) .tabs::before { display: none; }
+[data-duo]:not([data-duo=top]) .tabs button {
+  isolation: isolate;
+  scroll-snap-align: start;
+  flex: 1 1 0;
+  justify-content: center;
+  gap: 3px;
+  width: calc(100% - 12px);
+  min-height: 44px;
+  max-height: 4.25rem;
+  padding: 0;
+  border: none;
+  border-radius: 0.75rem;
+  font: 600 0.8125rem/1.1 var(--condensed);
+  outline-offset: -3px;
+}
+[data-duo]:not([data-duo=top]) .tabs button[aria-current]::before {
+  position: absolute;
+  inset: var(--pill-inset) 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  content: '';
+}
+[data-duo]:not([data-duo=top]) .tabs .dot { top: calc(50% - 1.35rem); }
