@@ -554,6 +554,22 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
             .header("origin", &visitor.origin)
             .header("cookie", &session)
     };
+    let mut timings = [Vec::new(), Vec::new()];
+    for _ in 0..16 {
+        for (index, id) in [2, 999_999].into_iter().enumerate() {
+            let start = Instant::now();
+            let body = response(ask(Method::GET, &format!("/api/v1/papers/{id}")), 404).await;
+            assert_eq!(body, json!({"error":"No such paper, page or job"}));
+            timings[index].push(start.elapsed().as_micros());
+        }
+    }
+    for samples in &mut timings {
+        samples.sort_unstable();
+    }
+    eprintln!(
+        "foreign/guessed paper lookup median: {} / {} us",
+        timings[0][8], timings[1][8]
+    );
     for id in [2, 999_999] {
         for path in [
             format!("/api/v1/papers/{id}"),
