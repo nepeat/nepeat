@@ -15,8 +15,8 @@ test('a handwritten card can be filed without a date or address and transcribed 
   await message.fill('The lighthouse\nat dawn');
   await button('Save').click();
   await button('Dismiss').click();
-  expect(await row.locator('.value').innerText()).toBe('The lighthouse\nat dawn');
-  expect((await home.paper('note')).message).toBe('The lighthouse\nat dawn');
+  await expect.poll(() => row.locator('.value').innerText()).toBe('The lighthouse\nat dawn');
+  await expect.poll(async () => (await home.paper('note')).message).toBe('The lighthouse\nat dawn');
   await row.locator('.value').click();
   await button('Other').click();
   expect(await message.inputValue()).toBe('The lighthouse\nat dawn');

@@ -47,7 +47,13 @@ impl Records {
             };
             let tagged = self.tag(&first, None).await?;
             if !tagged.retry || previous.is_none() {
-                self.store.add_guesses(reading.id, &tagged, begun).await?;
+                let moved = match previous {
+                    None => self.moved(paper, reading.id).await?,
+                    Some(_) => vec![],
+                };
+                self.store
+                    .add_guesses_and_move(reading.id, &tagged, begun, &moved)
+                    .await?;
             }
             if tagged.retry {
                 // After a minute, then after an hour, and then ever more seldom: what goes wrong each time may cost each time.
@@ -95,7 +101,7 @@ impl Records {
         Ok(Outcome::More)
     }
 
-    async fn fetch(&self, paper: i64) -> Result<Bytes, Trouble> {
+    pub(super) async fn fetch(&self, paper: i64) -> Result<Bytes, Trouble> {
         let name = self.store.sha256_of(paper).await?;
         let name = name.ok_or_else(|| Trouble::Failed("there is no such paper".into()))?;
         let file = self.files.original(&name).await;
@@ -158,7 +164,7 @@ fn other_pages() -> Trouble {
 }
 
 /// The answer of a service of ours.
-async fn understood<T: DeserializeOwned>(who: &str, sent: reqwest::Result<Response>) -> Result<T, Trouble> {
+pub(super) async fn understood<T: DeserializeOwned>(who: &str, sent: reqwest::Result<Response>) -> Result<T, Trouble> {
     let told = |error: reqwest::Error| format!("{who}: {:#}", anyhow::Error::from(error.without_url()));
     let answer = sent.map_err(|error| {
         // One that was reached and then fell silent may have stumbled over this very paper.

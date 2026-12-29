@@ -356,6 +356,19 @@ async fn screen_requests() {
         assert_eq!(picture.headers()["content-type"], "image/jpeg");
         assert_eq!(picture.text().await.unwrap(), bytes);
     }
+    for (version, bytes) in [("2", "original"), ("3", "large")] {
+        sqlx::query("UPDATE readings SET reader='pp-ocrv6-small',version=$1 WHERE paper_id=1")
+            .bind(version)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let picture = get("papers/1/pages/2?size=full").send().await.unwrap();
+        assert_eq!(
+            picture.text().await.unwrap(),
+            bytes,
+            "the places of this reading are on that picture"
+        );
+    }
     response(get("papers/1/pages/0?size=full"), 404).await;
     response(get("papers/1/pages/1/original"), 404).await;
     response(get("papers/1/pages/1?size=tiny"), 400).await;

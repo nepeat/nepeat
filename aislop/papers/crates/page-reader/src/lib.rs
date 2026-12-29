@@ -205,6 +205,40 @@ impl Reader {
         }
     }
 
+    /// Where places on the photo are on its scan, if they are there.
+    pub fn on_scan(&self, file: &[u8], number: u32, quads: Vec<Quad>) -> Result<Vec<Option<Quad>>> {
+        let photo = if !is_pdf(file) {
+            picture::decode(file)?
+        } else if photo_group(file) {
+            photo_page(&page(&self.pdf(file)?, number)?)?
+        } else {
+            return Ok(quads.into_iter().map(Some).collect());
+        };
+        let Some((_, projection, turn)) = self.scan(&photo) else {
+            return Ok(quads.into_iter().map(Some).collect());
+        };
+        let mut moved = vec![None; quads.len()];
+        let lines = quads.into_iter().zip(0..).map(|(quad, row)| Line {
+            text: String::new(),
+            sure: 1.,
+            quad,
+            row,
+            edges: vec![],
+        });
+        let mut page = Page {
+            number,
+            width: photo.width() as f32,
+            height: photo.height() as f32,
+            source: Source::Picture,
+            lines: lines.collect(),
+        };
+        projection.locate(&mut page, turn);
+        for line in page.lines {
+            moved[line.row as usize] = Some(line.quad);
+        }
+        Ok(moved)
+    }
+
     fn read_pages(&self, file: &[u8], numbers: RangeInclusive<u32>, scans: bool) -> Result<Vec<Page>> {
         if !is_pdf(file) {
             let picture = picture::decode(file)?;

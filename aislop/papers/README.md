@@ -84,8 +84,9 @@ close call. It maps the locations into the scan before tagging. Neither the scan
 service. Only one reading goes to the configured tagger as before.
 
 After migration `0011` and once all readers are on version 3, run `papers again photos` once with the records settings.
-It recovers old grouped photos, then queues old photo readings and affected arrangements, not scanner PDFs. Normal
-tagging costs apply. A JPEG embedded in an old group comes back unchanged; if only the pixels survived, the recovered
+It recovers old grouped photos, then queues old photo readings and affected arrangements, not scanner PDFs. Until a photo
+is read again it is shown as it was taken, because its places were found on it. Places of corrections, bill lines and
+Sonnet's answers move along to the scan, so a corrected line stays the same line. Normal tagging costs apply. A JPEG embedded in an old group comes back unchanged; if only the pixels survived, the recovered
 file is a PNG. A browser reduction made before this release cannot be undone. For a rollback keep the migration in
 the build: older SQLx binaries reject unknown applied migrations. Restore the old reader and re-read affected photos
 before relying on locations in the old view.
