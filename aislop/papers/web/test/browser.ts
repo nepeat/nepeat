@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as playwright from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
-import { afterAll, beforeAll, onTestFinished } from 'vitest';
+import { afterAll, beforeAll, expect, onTestFinished } from 'vitest';
 import { build, preview, type PreviewServer } from 'vite';
 import { createMock } from '../dev/mock/index.js';
 import type { Catalog, Change, Paper } from '../src/shared/types.js';
@@ -39,6 +39,9 @@ export function browserTests() {
     onTestFinished(() => context.close());
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    onTestFinished(() => expect(errors).toEqual([]));
     await page.route('**/api/v1/**', async route => {
       const request = route.request();
       const { pathname, search } = new URL(request.url());
@@ -63,7 +66,9 @@ export function browserTests() {
       button: (name: string) => page.getByRole('button', { name, exact: true }),
       visit: (name: string) => page.locator('nav button').filter({ hasText: name }).click(),
       open: async (id: string) => {
-        await page.locator(`[data-id="${id}"] .over`).first().evaluate((node: HTMLElement) => node.click());
+        const card = page.locator(`[data-id="${id}"]`).first();
+        await card.evaluate(node => node.scrollIntoView({ block: 'center' }));
+        await card.locator('.over').evaluate((node: HTMLElement) => node.click());
         await page.locator('.paper h1').waitFor();
       },
       catalog: () => get<Catalog>('/catalog'),

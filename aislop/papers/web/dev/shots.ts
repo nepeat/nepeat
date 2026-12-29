@@ -55,9 +55,11 @@ async function exercise(page: Page, prefix: string, wide: boolean) {
   });
   await shot('1-add');
   await button('Close').click();
+  await button('Discard 1 file').click();
   await page.locator('nav button').filter({ hasText: 'Unsure' }).click();
   await page.locator('.check .spot-pick').last().waitFor();
   await shot('2-unsure');
+  await page.waitForTimeout(400);
   await page.locator('.check .spot-pick').last().click();
   await page.locator('.asking h2').filter({ hasText: 'Glasses' }).waitFor();
   await button('Undo').click();
