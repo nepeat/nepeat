@@ -1,12 +1,14 @@
 use super::{INVALID, Result, place};
 use crate::wire::{Place, money, parse_money};
-use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{PgConnection, types::Json};
+use sqlx::{FromRow, PgConnection, types::Json};
+use std::collections::HashMap;
 
-#[derive(Deserialize)]
+#[derive(FromRow)]
 pub(super) struct Line {
+    filing_id: i64,
     line_id: i64,
+    #[sqlx(try_from = "i32")]
     page: u32,
     kind: String,
     name: String,
@@ -14,11 +16,31 @@ pub(super) struct Line {
     currency: String,
     printed_currency: Option<String>,
     amount: i64,
+    #[sqlx(json)]
     place: Place,
     sure: bool,
     corrected: bool,
     value: Option<String>,
+    #[sqlx(json(nullable))]
     corrected_place: Option<Place>,
+}
+
+/// The lines of these papers, or of all, each with its paper and in the order of the pages.
+pub(super) async fn lines(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<HashMap<i64, Vec<Line>>> {
+    let rows: Vec<Line> = sqlx::query_as(
+        "SELECT * FROM visible_bill_lines WHERE home=$1 AND ($2 IS NULL OR filing_id=ANY($2)) ORDER BY page,number,line_id",
+    )
+    .bind(home)
+    .bind(ids)
+    // Planned each time: one plan for both one paper and all of them takes ten times as long for all.
+    .persistent(false)
+    .fetch_all(db)
+    .await?;
+    let mut lines = HashMap::<_, Vec<_>>::new();
+    for line in rows {
+        lines.entry(line.filing_id).or_default().push(line);
+    }
+    Ok(lines)
 }
 
 pub(super) fn in_currency(currency: &str, value: &str) -> Option<String> {

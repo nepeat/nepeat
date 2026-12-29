@@ -168,6 +168,8 @@ async fn a_line_is_a_home_decision_even_when_read_again() {
         hits["found"][0]["lines"],
         json!([{"name":"MÜLLER Towels","amount":"USD458.37"}])
     );
+    assert_eq!(search("230").await["found"][0]["lines"][0]["amount"], "USD458.37");
+    assert_eq!(search("discount").await["found"][0]["lines"][0]["amount"], "USD-15.00");
     assert_eq!(search("宿泊").await["found"][0]["lines"][0]["amount"], "USD16.63");
     assert_eq!(search("458.37").await["found"][0]["lines"][0]["amount"], "USD458.37");
     sqlx::raw_sql(

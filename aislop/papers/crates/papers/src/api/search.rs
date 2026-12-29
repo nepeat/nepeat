@@ -321,13 +321,22 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
     }
     if !words.is_empty() {
         let purchases: Vec<Purchase> = sqlx::query_as(
-            "SELECT l.filing_id,l.name,l.amount,l.printed_currency,l.currency,l.value,matched.terms
+            "WITH terms AS MATERIALIZED (
+                SELECT n::int AS term,word,$2[n] AS asian,plainto_tsquery('english',word) AS query
+                FROM unnest($1::text[]) WITH ORDINALITY AS w(word,n)
+             ), candidates AS MATERIALIZED (
+                SELECT b.line_id FROM terms t JOIN bill_lines b
+                    ON searchable_words(b.name || ' ' || coalesce(b.quantity,'')) @@ t.query WHERE NOT asian
+                UNION SELECT b.line_id FROM terms t JOIN bill_lines b ON holds(b.name,t.word) WHERE asian
+                UNION SELECT line_id FROM line_corrections WHERE home=$3
+             )
+             SELECT l.filing_id,l.name,l.amount,l.printed_currency,l.currency,l.value,matched.terms
              FROM visible_bill_lines l CROSS JOIN LATERAL (
-                SELECT array_agg(n::int) AS terms FROM unnest($1::text[]) WITH ORDINALITY w(word,n)
-                WHERE CASE WHEN $2[n] THEN holds(l.name,word)
-                    ELSE searchable_words(concat_ws(' ',l.name,l.quantity,l.value,substr(l.value,4))) @@ plainto_tsquery('english',word) END
+                SELECT array_agg(term) AS terms FROM terms WHERE CASE WHEN asian THEN holds(l.name,word)
+                    ELSE searchable_words(concat_ws(' ',l.name,l.quantity,l.value,substr(l.value,4))) @@ query END
              ) matched
-             WHERE l.home=$3 AND (NOT l.corrected OR l.value IS NOT NULL) AND matched.terms IS NOT NULL
+             WHERE l.home=$3 AND l.line_id IN (SELECT line_id FROM candidates)
+                AND (NOT l.corrected OR l.value IS NOT NULL) AND matched.terms IS NOT NULL
              ORDER BY l.filing_id,l.page,l.number,l.line_id",
         )
         .bind(&expanded)

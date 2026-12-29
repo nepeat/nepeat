@@ -20,7 +20,7 @@ struct Row {
     plain: bool,
     #[sqlx(json)]
     fields: Vec<Reading>,
-    #[sqlx(json)]
+    #[sqlx(skip)]
     lines: Vec<bills::Line>,
 }
 
@@ -87,28 +87,28 @@ impl Row {
 }
 
 async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<Vec<Row>> {
-    Ok(sqlx::query_as(
+    let mut rows: Vec<Row> = sqlx::query_as(
         "SELECT p.id, p.revision, p.skipped, p.total,
             p.ready,
             coalesce(r.plain, false) AS plain,
-            coalesce(f.fields, '[]') AS fields, coalesce(b.lines,'[]') AS lines
+            coalesce(f.fields, '[]') AS fields
          FROM visible_papers p JOIN readings r ON r.id = p.reading
          LEFT JOIN (
             SELECT filing_id, jsonb_agg(to_jsonb(f) ORDER BY field) AS fields
             FROM effective_fields f WHERE $1::bigint[] IS NULL OR filing_id = ANY($1)
             GROUP BY filing_id
          ) f ON f.filing_id = p.id
-         LEFT JOIN (
-            SELECT filing_id, jsonb_agg(to_jsonb(l) ORDER BY page,number,line_id) AS lines
-            FROM visible_bill_lines l WHERE home=$2 AND ($1 IS NULL OR filing_id=ANY($1))
-            GROUP BY filing_id
-         ) b ON b.filing_id=p.id
          WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1)) ORDER BY p.id DESC",
     )
     .bind(ids)
     .bind(home)
-    .fetch_all(db)
-    .await?)
+    .fetch_all(&mut *db)
+    .await?;
+    let mut lines = bills::lines(db, home, ids).await?;
+    for row in &mut rows {
+        row.lines = lines.remove(&row.id).unwrap_or_default();
+    }
+    Ok(rows)
 }
 
 pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<Value>> {
