@@ -6,8 +6,9 @@ import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/libre-franklin/latin-400.css';
 import '@fontsource/libre-franklin/latin-600.css';
 import './styles.css';
-import type { Card, Catalog, Change, Hit, Link, Paper, Upload } from '../shared/types.js';
+import type { Arrange, Arranged, Card, Catalog, Change, Hit, Link, Paper, Upload } from '../shared/types.js';
 import { api, Refused } from './api.js';
+import { ArrangeDialog, type Action } from './arrange.js';
 import { Unsure, type Decisions } from './decisions.js';
 import { messageOf, useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
@@ -16,6 +17,7 @@ import { searchState, timeline } from './rules.js';
 import { Scan } from './scan.js';
 import { Dates, Found, Library, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
+import './arrange.css';
 
 type View = 'time' | 'library' | 'unsure';
 /** Where the browser's Back returns to. It stays when the page is loaded again. */
@@ -74,6 +76,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const [selected, select] = useState(() => spot()?.selected);
   const [link, showLink] = useState<Link>();
   const [scan, setScan] = useState<File[]>();
+  const [scanStarts, setScanStarts] = useState<number[]>([]);
   const [drag, setDrag] = useState(false);
   const [jobs, setJobs] = useState<Upload[]>([]);
   const [arrived, setArrived] = useState<Card>();
@@ -85,7 +88,9 @@ function Desk({ catalog, version, refresh, failed }: {
   const [ack, setAck] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [needed, setNeeded] = useState(0);
-  const [last, setLast] = useState<{ undo: string; message: string; view: View }>();
+  const [last, setLast] = useState<{ undo: string; message: string; view: View; before?: Selection | null }>();
+  const [action, arrange] = useState<Action>();
+  const [batch, setBatch] = useState<{ ids: string[]; scan: boolean }>();
   const [error, setError] = useState<string>();
   const head = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -231,6 +236,17 @@ function Desk({ catalog, version, refresh, failed }: {
     setQuery('');
     settle('');
   }
+  function arranged(change: Arrange, result: Arranged) {
+    const message = { split: `Split into ${result.papers.length} papers`, join: 'Papers joined', delete: 'Paper deleted', restore: 'Paper restored' };
+    setLast({ view, undo: result.undo, message: message[change.action], before: selected ?? null });
+    setBatch({ ids: result.papers.map(p => p.id), scan: false });
+    arrange(undefined);
+    setError(undefined);
+    const first = result.papers[0];
+    if (first) open(first);
+    else select(undefined);
+    setNeeded(refresh());
+  }
   function type(text: string) {
     if (!searching && !query) remember();
     if (view === 'unsure') setView('time');
@@ -264,6 +280,11 @@ function Desk({ catalog, version, refresh, failed }: {
     setError(undefined);
     try {
       await api.undo(last.undo);
+      if (last.before !== undefined) {
+        setBatch(undefined);
+        if (view === 'unsure') visit('time');
+        select(last.before ?? undefined);
+      }
       setLast(undefined);
       setNeeded(refresh());
     } catch (err) {
@@ -281,14 +302,16 @@ function Desk({ catalog, version, refresh, failed }: {
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
-  async function take(files: File[]) {
+  async function take(files: File[], starts: number[]) {
     setScan(undefined);
     setSending(true);
     setError(undefined);
     let job: Upload;
     try {
-      job = await api.upload(files);
+      job = await api.upload(files, starts);
+      setScanStarts([]);
     } catch (err) {
+      setScanStarts(starts);
       setScan(files);
       setError(messageOf(err));
       return;
@@ -310,6 +333,7 @@ function Desk({ catalog, version, refresh, failed }: {
       }
       if (job.state === 'failed') setError(job.error ?? 'Upload failed');
       const first = job.papers[0];
+      if (first) setBatch({ ids: [...new Set(job.papers.map(p => p.id))], scan: true });
       if (first && latest.current.idle()) {
         latest.current.show(first);
         open(first);
@@ -368,7 +392,10 @@ function Desk({ catalog, version, refresh, failed }: {
     <main class="time" ref={list} inert={covered || view === 'unsure'}>
       {searching ? results?.error && !results.data && settled === query.trim() ? <ErrorMessage error={results.error} retry={retry} /> :
         !results?.data || (state === 'typing' && !results.data.found.length) ? <div class="nothing" role="status">Searching…</div> :
-          lists.found : view === 'library' && lists.library}
+          lists.found : view === 'library' && <>
+            {lists.library}
+            <button class="plain trash-link" onClick={() => arrange('deleted')}><Icon name="restore" />Deleted</button>
+          </>}
       <div hidden={searching || view === 'library'}>{lists.dates}</div>
     </main>
     {view === 'unsure' && !question && !selected && <main class="check check-done nothing"><Icon name="check" /><h1>That’s all</h1>
@@ -381,15 +408,18 @@ function Desk({ catalog, version, refresh, failed }: {
     {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key}
       more={catalog.queue.length > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}
     {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions}
-      passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink} />}
+      passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
+      arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
+    {action && <ArrangeDialog doc={doc} start={action} papers={catalog.papers} close={() => arrange(undefined)} done={arranged} />}
     {!wide && menu}
     {link && <Dialog title={link.name} close={() => showLink(undefined)}>
       <p class="path">{[...link.path, link.model, link.tag].filter(Boolean).join(' › ')}</p>
       <ul class="rows">{catalog.papers.filter(p => p.thing?.tag === link.tag || p.original?.tag === link.tag).map(p =>
         <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" />{p.title}</button></li>)}</ul>
     </Dialog>}
-    {scan && <Scan files={scan} set={setScan} wide={wide} error={error} upload={take} close={() => {
+    {scan && <Scan initialStarts={scanStarts} files={scan} set={setScan} wide={wide} error={error} upload={take} close={() => {
       setScan(undefined);
+      setScanStarts([]);
       setError(undefined);
     }} />}
     {drag && <div class="drop"><span><Icon name="drop" />Add</span></div>}

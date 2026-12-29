@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Card, Field, Hit, Link, Paper } from '../shared/types.js';
 import { api } from './api.js';
+import type { Action } from './arrange.js';
 import { Bill, Price } from './bill.js';
 import { Answers, Correction, editor, type Decisions } from './decisions.js';
 import { Icon } from './icons.js';
@@ -45,9 +46,10 @@ function related(doc: Paper, papers: Card[]) {
     .sort((a, b) => distance(a) - distance(b)).slice(0, 5).sort((a, b) => b.date!.localeCompare(a.date!));
 }
 
-export function PaperView({ doc, papers, wide, passage, close, open, showLink, decisions }: {
+export function PaperView({ doc, papers, wide, passage, close, open, showLink, decisions, arrange, batch }: {
   doc: Paper; papers: Card[]; wide: boolean; passage?: Hit['passages'][number]; close: () => void;
   open: Open; showLink: ShowLink; decisions: Decisions;
+  arrange: (action: Action) => void; batch?: { ids: string[]; scan: boolean };
 }) {
   const box = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -79,7 +81,10 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   </button></h1>;
   const marks = !edition ? passage?.places : undefined;
   return <main class={`paper${doc.date ? '' : ' book'}`} ref={box} tabIndex={-1} aria-label={doc.title}>
-    <div class="top"><button aria-label="Back" onClick={close}><Icon name={wide ? 'close' : 'back'} /></button></div>
+    <div class="top">
+      <button aria-label="Back" onClick={close}><Icon name={wide ? 'close' : 'back'} /></button>
+      <button class="more" aria-label="Paper actions" disabled={decisions.busy} onClick={() => arrange('menu')}><Icon name="more" /></button>
+    </div>
     {wide && title}
     <div class="leaves" ref={strip} onScroll={() => {
       const node = strip.current!;
@@ -95,6 +100,14 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
       <b>{at} / {pages}</b>
     </div>}
     {!wide && title}
+    {batch && (batch.ids.length > 1 || batch.scan && doc.pages > 1) && <div class="just-scanned">
+      {batch.ids.length > 1 && <div class="parts">{batch.ids.map((id, i) => {
+        const part = papers.find(p => p.id === id);
+        return part && <button key={id} aria-pressed={id === doc.id} onClick={() => open(part)}>Paper {i + 1}</button>;
+      })}</div>}
+      {batch.scan && doc.pages > 1 && <><span>{pageCount(pages)}</span>
+        <button onClick={() => arrange('split')}><Icon name="split" />Split</button></>}
+    </div>}
     {!doc.date && doc.thing && <ul class="rows"><Linked link={doc.thing} icon="asset" showLink={showLink} /></ul>}
     {doc.editions && <div class="editions" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
       <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}>{one.name}</button>)}</div>}
@@ -113,7 +126,9 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     <ul class="rows">
       {doc.original && <Linked link={doc.original} icon="bin" showLink={showLink} />}
       {doc.date && doc.thing && <Linked link={doc.thing} icon="asset" showLink={showLink} />}
-      <li><a class="row" href={api.original(current.id)} download><Icon name="drop" />Download original</a></li>
+      {doc.sources?.length ? doc.sources.map(source =>
+        <li key={source.id}><a class="row" href={api.original(source.id)} download><Icon name="drop" />{source.name}</a></li>) :
+        <li><a class="row" href={api.original(current.id)} download><Icon name="drop" />Download original</a></li>}
     </ul>
     {beside.some(p => p.id !== doc.id) && <><h2>{doc.date ? 'Around that time' : 'Beside it'}</h2>
       <ul class="rows">{beside.map(p => <li key={p.id}>

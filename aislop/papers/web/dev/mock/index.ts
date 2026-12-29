@@ -1,7 +1,8 @@
-import type { Catalog, Change, Changed, Failure, Paper, Seen, Upload } from '../../src/shared/types.js';
+import type { Arrange, Arranged, Catalog, Change, Changed, Deleted, Failure, Seen, Upload } from '../../src/shared/types.js';
+import { arrange, validStarts, type Plan } from './arrange.js';
 import { samples, today } from './fixtures.js';
 import { draw } from './pages.js';
-import { card, correct, samplePaper, type Entry } from './papers.js';
+import { card, correct, filed, samplePaper, type Entry } from './papers.js';
 import { search } from './search.js';
 import { attachment, pdfPage, prepare } from './uploads.js';
 
@@ -27,29 +28,82 @@ function read<T>(body: RequestInit['body']): T | undefined {
 export function createMock() {
   const entries = new Map<string, Entry>();
   const jobs = new Map<string, Awaited<ReturnType<typeof prepare>>>();
-  const undos = new Map<string, { entry: Entry; revision: string; before: Paper; skipped: boolean }>();
+  const undos = new Map<string, Plan>();
   let seen = 0, arrivals = 1, serial = 0;
   for (const doc of samples) {
-    entries.set(doc.id, { paper: samplePaper(doc), sample: doc, arrived: arrivals, skipped: false });
+    entries.set(doc.id, { ...filed(samplePaper(doc), doc), arrived: arrivals, rank: ++serial });
+  }
+  function localDate() {
+    const now = new Date();
+    return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+  const epoch = localDate();
+  const day = (offset = 0) => new Date(Date.parse(today) + localDate() - epoch + offset * 86400000).toISOString().slice(0, 10);
+  const active = () => [...entries.values()].filter(e => !e.deleted).sort((a, b) => a.rank - b.rank);
+
+  function expire() {
+    const date = day();
+    for (const [id, entry] of entries) if (entry.deleted && entry.deleted.expires <= date) entries.delete(id);
+    for (const [token, plan] of undos) {
+      if (plan.before.some(e => e.deleted && e.deleted.expires <= date) ||
+          plan.after.some(e => entries.get(e.paper.id)?.paper.revision !== e.paper.revision)) undos.delete(token);
+    }
+  }
+
+  function deleted(): Deleted[] {
+    return [...entries.values()].filter(e => e.deleted).sort((a, b) => b.deleted!.order - a.deleted!.order)
+      .map(({ deleted, paper: { id, revision, title, pages } }) =>
+        ({ id, revision, title, pages, deleted: deleted!.day, expires: deleted!.expires }));
+  }
+
+  function commit(plan: Plan) {
+    const undo = `u${++serial}`;
+    for (const entry of plan.before) entries.delete(entry.paper.id);
+    for (const entry of plan.after) entries.set(entry.paper.id, entry);
+    undos.set(undo, plan);
+    return undo;
+  }
+
+  function undo(token: string) {
+    const plan = undos.get(token);
+    if (!plan) return stale();
+    for (const entry of plan.after) entries.delete(entry.paper.id);
+    for (const before of plan.before) {
+      const current = plan.after.find(e => e.paper.id === before.paper.id);
+      const paper = { ...before.paper, ready: current?.paper.ready ?? before.paper.ready, revision: `r${++serial}` };
+      entries.set(paper.id, { ...before, paper });
+    }
+    undos.delete(token);
+    return empty();
   }
 
   function catalog(): Catalog {
-    const list = [...entries.values()];
-    const review = list.filter(e => !e.skipped && e.paper.unsure.length);
+    const list = active();
+    const queue = list.flatMap(({ paper, skipped }) => paper.unsure.filter(key => !skipped.has(key)).map(key => ({ id: paper.id, key })));
     return {
-      today, papers: list.map(e => card(e.paper)),
-      queue: review.flatMap(({ paper }) => paper.unsure.map(key => ({ id: paper.id, key }))),
-      unseen: review.some(e => e.arrived > seen), through: `seen-${arrivals}`,
+      today: day(), papers: list.map(e => card(e.paper)), queue,
+      unseen: queue.some(({ id }) => entries.get(id)!.arrived > seen), through: `seen-${arrivals}`,
     };
   }
 
   function page(id: string, n: number) {
-    const entry = entries.get(id) ?? [...entries.values()].find(e => e.paper.editions?.some(v => v.id === id));
-    if (!entry || !Number.isInteger(n) || n < 1) return;
+    const entry = entries.get(id) ?? active().find(e => e.paper.editions?.some(v => v.id === id));
+    if (!entry || entry.deleted || !Number.isInteger(n) || n < 1) return;
     const edition = entry.paper.editions?.findIndex(v => v.id === id) ?? 0;
-    const count = entry.paper.editions?.[edition]?.pages ?? entry.paper.pages;
-    if (n > count) return;
-    return entry.photos?.[n - 1] ?? (entry.sample ? draw(entry.sample, n, edition).svg : pdfPage);
+    const ref = edition ? entry.pages.filter(p => p.n <= p.source.sample!.editions![edition]!.pages)[n - 1] : entry.pages[n - 1];
+    if (!ref) return;
+    const { source } = ref;
+    return source.photos?.[ref.n - 1] ?? (source.sample ? draw(source.sample, ref.n, edition).svg : pdfPage);
+  }
+
+  function original(id: string) {
+    for (const entry of active()) {
+      const source = entry.pages.find(p => p.source.id === id)?.source;
+      if (!source) continue;
+      return source.original ?? new File([draw(source.sample!, 1).svg], source.name, { type: svgType });
+    }
+    const svg = page(id, 1);
+    if (typeof svg === 'string' && !entries.has(id)) return new File([svg], `${id}.svg`, { type: svgType });
   }
 
   function image(id: string, n: number, _size: 'thumb' | 'full'): string {
@@ -60,15 +114,13 @@ export function createMock() {
   function change(entry: Entry, edit: Change) {
     if (typeof edit.revision !== 'string') return invalid();
     if (edit.revision !== entry.paper.revision) return stale();
-    const before = entry.paper;
-    const skipped = entry.skipped;
-    const paper = structuredClone(before);
-    if (edit.action === 'skip') entry.skipped = true;
-    else if (edit.action !== 'correct' || !correct(paper, edit)) return invalid();
-    const revision = `r${++serial}`;
-    const undo = `u${serial}`;
-    entry.paper = { ...paper, revision };
-    undos.set(undo, { entry, revision, before, skipped });
+    const next = { ...entry, paper: structuredClone(entry.paper) };
+    if (edit.action === 'skip') {
+      next.skipped = new Set(entry.paper.unsure);
+      next.readings = entry.readings.map(r => ({ ...r, skipped: r.value.unsure }));
+    } else if (edit.action !== 'correct' || !correct(next, edit)) return invalid();
+    next.paper.revision = `r${serial + 1}`;
+    const undo = commit({ before: [entry], after: [next] });
     return json({ undo } satisfies Changed);
   }
 
@@ -76,15 +128,25 @@ export function createMock() {
     if (!(body instanceof FormData)) return invalid();
     const files = body.getAll('file');
     if (!files.length || !files.every((file): file is File => typeof file !== 'string' && file.size > 0)) return invalid();
+    const boundaries = body.getAll('starts');
+    if (boundaries.length > 1 || boundaries.some(s => typeof s !== 'string')) return invalid();
+    let starts: unknown;
+    try {
+      starts = JSON.parse(String(boundaries[0] ?? '[]'));
+    } catch {
+      return invalid();
+    }
+    if (!validStarts(starts, files.length)) return invalid();
     if (files.some(file => !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type))) {
       return error(415, 'Choose JPEG, PNG or PDF files');
     }
     if (files.reduce((size, file) => size + file.size, 0) > 128 * 1024 * 1024) return error(413, 'Upload too large');
     const job = `job-${++serial}`;
-    const advance = await prepare(job, files, entry => {
+    const advance = await prepare(job, files, starts, entry => {
       entry.arrived = ++arrivals;
+      entry.rank = ++serial;
       entries.set(entry.paper.id, entry);
-    });
+    }, id => entries.get(id));
     jobs.set(job, advance);
     return json({ job, state: 'waiting', papers: [] } satisfies Upload, 202);
   }
@@ -95,14 +157,16 @@ export function createMock() {
     const [route, id, operation, number, extra] = pathname.slice('/api/v1/'.length).split('/');
     const method = (init.method ?? 'GET').toUpperCase();
     if (extra !== undefined) return missing();
+    expire();
     if (method === 'GET' && route === 'uploads' && id && !operation) {
-      const advance = jobs.get(id);
-      return advance ? json(advance(true)) : missing();
+      const result = jobs.get(id)?.(true);
+      return result?.papers.length ? json(result) : missing();
     }
     for (const advance of jobs.values()) advance();
     if (method === 'GET') {
       if (route === 'catalog' && !id) return json(catalog());
-      if (route === 'search' && !id) return json(search(searchParams.get('q') ?? '', [...entries.values()]));
+      if (route === 'deleted' && !id) return json(deleted());
+      if (route === 'search' && !id) return json(search(searchParams.get('q') ?? '', active()));
       if (route !== 'papers' || !id) return missing();
       if (operation === 'pages' && number) {
         const size = searchParams.get('size');
@@ -115,16 +179,25 @@ export function createMock() {
       }
       const entry = entries.get(id);
       if (number) return missing();
-      if (!operation && entry) return json(entry.paper);
+      if (!operation && entry && !entry.deleted) return json(entry.paper);
       if (operation === 'original') {
-        const source = page(id, 1);
-        if (!source) return missing();
-        const file = entry?.original ?? new File([typeof source === 'string' ? source : source.file], `${id}.svg`, { type: svgType });
+        const file = original(id);
+        if (!file) return missing();
         return new Response(file, { headers: { ...headers, 'Content-Disposition': attachment(file) } });
       }
     }
     if (method === 'POST') {
       if (route === 'uploads' && !id) return upload(init.body);
+      if (route === 'arrange' && !id) {
+        const edit = read<Arrange>(init.body);
+        if (!edit) return invalid();
+        const plan = arrange(edit, entries, serial + 1, day);
+        if (plan === 400) return invalid();
+        if (plan === 404) return missing();
+        if (plan === 409) return stale();
+        const undo = commit(plan);
+        return json({ undo, papers: plan.after.filter(e => !e.deleted).map(e => card(e.paper)) } satisfies Arranged);
+      }
       if (route === 'seen' && !id) {
         const through = read<Seen>(init.body)?.through;
         if (typeof through !== 'string' || !/^seen-\d+$/.test(through)) return invalid();
@@ -135,19 +208,11 @@ export function createMock() {
       }
       if (route === 'papers' && id && operation === 'changes' && !number) {
         const entry = entries.get(id);
-        if (!entry) return missing();
+        if (!entry || entry.deleted) return missing();
         const edit = read<Change>(init.body);
         return edit ? change(entry, edit) : invalid();
       }
-      if (route === 'undo' && id && !operation) {
-        const prior = undos.get(id);
-        if (!prior || prior.entry.paper.revision !== prior.revision) return stale();
-        const { entry, before, skipped } = prior;
-        entry.paper = { ...before, ready: entry.paper.ready, revision: `r${++serial}` };
-        entry.skipped = skipped;
-        undos.delete(id);
-        return empty();
-      }
+      if (route === 'undo' && id && !operation) return undo(id);
     }
     return missing();
   }

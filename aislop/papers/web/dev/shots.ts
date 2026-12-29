@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Page } from 'playwright-core';
 import { createServer } from 'vite';
+import { repairs } from './repairs.js';
 
 const sizes = { closed: [382, 580], side: [594, 368], open: [669, 867], landscape: [951, 585], minimum: [1104, 720], desktop: [1280, 800] } as const;
 const design = process.argv[2];
@@ -142,6 +143,11 @@ try {
       try {
         await page.goto(demo);
         await exercise(page, `${name}-${colorScheme}`, width >= 1104);
+        if (name === 'closed' || name === 'desktop') {
+          await page.reload();
+          await repairs(page, width >= 1104, scene => capture(page, `${name}-${colorScheme}-repair-${scene}`));
+          assert.deepEqual(errors, []);
+        }
         console.log(`${name} ${colorScheme}: eight moments`);
       } catch (error) {
         await page.screenshot({ path: `${out}/failure.png` });

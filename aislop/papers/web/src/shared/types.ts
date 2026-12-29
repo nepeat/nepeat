@@ -66,6 +66,20 @@ export interface Paper extends Card {
   fields: Partial<Record<Field, Value>>;
   lines?: Line[];
   chapters?: { name: string; page: number }[];
+  sources?: { id: string; name: string }[];
+}
+export interface Revision { id: string; revision: string }
+export interface SourcePage { id: string; page: number }
+export type Arrange =
+  | { action: 'split'; paper: Revision; starts: number[]; keep: number }
+  | { action: 'join'; papers: [Revision, Revision]; order: SourcePage[] }
+  | { action: 'delete' | 'restore'; paper: Revision };
+export interface Arranged extends Changed { papers: Card[] }
+export interface Deleted extends Revision {
+  title: string;
+  pages: number;
+  deleted: Day;
+  expires: Day;
 }
 export interface Hit {
   id: string;

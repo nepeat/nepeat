@@ -1,4 +1,4 @@
-import type { Catalog, Change, Changed, Failure, Paper, Results, Seen, Upload } from '../shared/types.js';
+import type { Arrange, Arranged, Catalog, Change, Changed, Deleted, Failure, Paper, Results, Seen, Upload } from '../shared/types.js';
 
 const base = '/api/v1';
 const paper = (id: string) => `/papers/${encodeURIComponent(id)}`;
@@ -26,7 +26,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json().catch(err => { throw new Error(err instanceof SyntaxError ? 'Unexpected answer' : 'No connection'); });
 }
 
-function post<T>(path: string, body?: Change | Seen) {
+function post<T>(path: string, body?: Change | Seen | Arrange) {
   return request<T>(path, {
     method: 'POST',
     headers: body && { 'Content-Type': 'application/json' },
@@ -42,8 +42,11 @@ export const api = {
   change: (id: string, change: Change) => post<Changed>(`${paper(id)}/changes`, change),
   undo: (token: string) => post<void>(`/undo/${encodeURIComponent(token)}`),
   seen: (through: string) => post<void>('/seen', { through }),
-  upload(files: File[]) {
+  deleted: () => request<Deleted[]>('/deleted'),
+  arrange: (body: Arrange) => post<Arranged>('/arrange', body),
+  upload(files: File[], starts: number[] = []) {
     const body = new FormData();
+    if (starts.length) body.append('starts', JSON.stringify(starts));
     for (const file of files) body.append('file', file);
     return request<Upload>('/uploads', { method: 'POST', body });
   },

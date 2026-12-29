@@ -14,12 +14,24 @@ function Preview({ file }: { file: File }) {
   return src ? <img src={src} alt="" /> : <Icon name="paper" />;
 }
 
-export function Scan({ close, upload, files, set, wide, error }: {
-  close: () => void; error?: string; upload: (files: File[]) => void; files: File[]; set: (files: File[]) => void; wide: boolean;
+export function Scan({ close, upload, files, set, wide, error, initialStarts }: {
+  close: () => void; error?: string; initialStarts: number[]; upload: (files: File[], starts: number[]) => void; files: File[]; set: (files: File[]) => void; wide: boolean;
 }) {
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [leaving, setLeaving] = useState(false);
+  const [marks, mark] = useState(initialStarts);
+  const starts = marks.filter(n => n <= files.length);
+  const pending = marks.includes(files.length + 1);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [files.length, pending]);
+  function remove(i: number) {
+    const remaining = files.filter((_, n) => n !== i);
+    mark([...new Set(marks.map(n => n > i + 1 ? n - 1 : n).filter(n => n > 1 && n <= remaining.length))]);
+    set(remaining);
+  }
   const add = (input: HTMLInputElement) => {
     set([...files, ...Array.from(input.files ?? [])]);
     input.value = '';
@@ -27,18 +39,26 @@ export function Scan({ close, upload, files, set, wide, error }: {
   return <Dialog title={wide ? 'Add' : 'Scan'} close={() => files.length ? setLeaving(!leaving) : close()} look="scan">
     <input hidden type="file" accept="image/jpeg,image/png" capture="environment" ref={camera} onChange={e => add(e.currentTarget)} />
     <input hidden type="file" accept="image/jpeg,image/png,application/pdf" multiple ref={picker} onChange={e => add(e.currentTarget)} />
-    <ul class="rows">{files.map((file, i) => <li class="row" key={i}>
-      <Preview file={file} /><span class="row-main">{file.name}</span>
-      <button aria-label={`Remove ${file.name}`} onClick={() => set(files.filter((_, n) => n !== i))}><Icon name="close" /></button>
+    <ul class="rows" ref={list}>{files.map((file, i) => <li key={i}>
+      {i > 0 && files[i - 1]!.type !== 'application/pdf' && file.type !== 'application/pdf' &&
+        <button class="letter-break" aria-pressed={starts.includes(i + 1)}
+          onClick={() => mark(starts.includes(i + 1) ? marks.filter(n => n !== i + 1) : [...marks, i + 1].sort((a, b) => a - b))}>
+          {starts.includes(i + 1) ? 'New letter' : 'Start a letter here'}
+        </button>}
+      <div class="row"><Preview file={file} /><span class="row-main">{file.name}</span>
+        <button aria-label={`Remove ${file.name}`} onClick={() => remove(i)}><Icon name="close" /></button>
+      </div>
     </li>)}</ul>
     {error && <p role="alert">{error}</p>}
     {leaving ? <div class="answers" role="group" aria-label="Discard">
       <button onClick={() => setLeaving(false)}>Keep</button>
       <button class="primary" onClick={close}>Discard {files.length === 1 ? '1 file' : `${files.length} files`}</button>
     </div> : <div class="answers">
-      {!wide && <button onClick={() => camera.current?.click()}><Icon name="camera" />{files.length ? 'Next page' : 'Photo'}</button>}
+      {!!files.length && files.at(-1)?.type !== 'application/pdf' && <button class="letter-break" aria-pressed={pending}
+      onClick={() => mark(pending ? starts : [...starts, files.length + 1])}>{pending ? 'New letter · Cancel' : 'Next letter'}</button>}
+      {!wide && <button onClick={() => camera.current?.click()}><Icon name="camera" />{files.length && !pending ? 'Next page' : 'Photo'}</button>}
       <button onClick={() => picker.current?.click()}><Icon name="paper" />PDF or photos</button>
-      {!!files.length && <button class="main" onClick={() => upload(files)}><Icon name="check" />Add</button>}
+      {!!files.length && <button class="main" disabled={pending} onClick={() => upload(files, starts)}><Icon name="check" />Add</button>}
     </div>}
   </Dialog>;
 }
