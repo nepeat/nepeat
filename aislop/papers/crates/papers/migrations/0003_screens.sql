@@ -148,10 +148,17 @@ CREATE TABLE upload_parts (
     PRIMARY KEY (job, position)
 );
 
+-- With a collation of its own, because in a database with the locale C only a to z are letters.
 CREATE FUNCTION searchable_words(content text) RETURNS tsvector IMMUTABLE PARALLEL SAFE LANGUAGE sql AS $$
-    SELECT to_tsvector('english', regexp_replace(content, '[^[:alnum:]]+', ' ', 'g'))
+    SELECT to_tsvector('english', regexp_replace(lower(content COLLATE pg_c_utf8), '[^[:alnum:]]+', ' ', 'g'))
+$$;
+-- Whether a Japanese or Chinese word in lower case stands in a text. Letters such as those of NTT can be a part of it.
+CREATE FUNCTION holds(content text, word text) RETURNS boolean IMMUTABLE PARALLEL SAFE LANGUAGE sql AS $$
+    SELECT strpos(CASE word WHEN upper(word COLLATE pg_c_utf8) THEN content ELSE lower(content COLLATE pg_c_utf8) END, word) > 0
 $$;
 ALTER TABLE pages ADD COLUMN words tsvector GENERATED ALWAYS AS (searchable_words(text)) STORED;
 CREATE INDEX page_words ON pages USING gin (words);
+-- Japanese and Chinese have no spaces between words, so a search looks through the text of these pages.
+CREATE INDEX east_asian_pages ON pages (reading_id, number) WHERE text ~ '[぀-ヿ㐀-鿿𠀀-𲎯]';
 CREATE INDEX guessed_words ON guesses USING gin (searchable_words(value));
 CREATE INDEX corrected_words ON corrections USING gin (searchable_words(value));

@@ -577,6 +577,65 @@ async fn an_upload_ends_when_there_is_a_title_or_a_file_that_cannot_be_read() {
 }
 
 #[tokio::test]
+async fn words_are_found_in_every_language_also_with_the_locale_c() {
+    // What CloudNativePG gives a new database when nothing else is said.
+    let url = env::var("TEST_DATABASE_URL").unwrap();
+    let server = PgPool::connect(&url).await.unwrap();
+    let name = format!("screens_locale_{}", std::process::id());
+    let run = async |sql: String| sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&server).await.unwrap();
+    run(format!(
+        "CREATE DATABASE {name} TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C'"
+    ))
+    .await;
+    let options = url.parse::<sqlx::postgres::PgConnectOptions>().unwrap().database(&name);
+    let pool = PgPool::connect_with(options).await.unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let text = "Hausrat MÜLLER, Größe 5\nNTT東日本 請求書\n電気料金\nThe lease of our café";
+    seed(&pool, "one", &[page(1, text)], &[]).await;
+    let today = "2026-12-28".parse().unwrap();
+    for (q, words) in [
+        ("müller", vec!["müller"]),
+        ("GRÖSSE größe", vec!["größe"]),
+        ("NTT東日本", vec!["ntt東日本"]),
+        ("電気料金の請求書", vec!["電気料金", "請求書"]),
+        ("our lease", vec!["lease"]),
+        ("a café of yours", vec!["café"]),
+    ] {
+        let results = search::find(&pool, "test", q, today).await.unwrap();
+        let hits = [&results["found"], &results["almost"]].map(|hits| hits.as_array().unwrap().len());
+        assert_eq!(hits.iter().sum::<usize>(), 1, "{q}: {results}");
+        for word in words {
+            assert!(
+                results["words"].as_array().unwrap().iter().any(|w| w == word),
+                "{q}: {results}"
+            );
+        }
+    }
+    let results = search::find(&pool, "test", "our lease", today).await.unwrap();
+    assert_eq!(results["found"][0]["id"], "1");
+    for (paper, date) in [("two", "2025-03-01"), ("three", "2025-02-01")] {
+        let guess = json!([{"field":"date","state":"found","value":date,"sure":1}]);
+        seed(
+            &pool,
+            paper,
+            &[page(1, "Letter")],
+            &serde_json::from_value::<Vec<_>>(guess).unwrap(),
+        )
+        .await;
+    }
+    let results = search::find(&pool, "test", "2025", today).await.unwrap();
+    let order: Vec<_> = results["found"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| &hit["id"])
+        .collect();
+    assert_eq!(order, ["2", "3"]);
+    pool.close().await;
+    run(format!("DROP DATABASE {name}")).await;
+}
+
+#[tokio::test]
 #[ignore = "Needs the invented corpus in PAPERS_CORPUS and a disposable TEST_DATABASE_URL"]
 async fn measure_search() -> anyhow::Result<()> {
     let pool = database("measure").await;

@@ -28,6 +28,23 @@ fn east_asian(word: &str) -> bool {
         .any(|c| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{20000}'..='\u{323af}'))
 }
 
+/// Japanese has no spaces, so the small words between two others are where a phrase is cut: 電気料金の請求書.
+fn phrases(word: &str) -> Vec<&str> {
+    let letters: Vec<(usize, char)> = word.char_indices().collect();
+    let hiragana = |letter: char| matches!(letter, '\u{3040}'..='\u{309f}');
+    let mut parts = vec![];
+    let mut from = 0;
+    for three in letters.windows(3) {
+        let (at, letter) = three[1];
+        if "のをにはがでとへもや".contains(letter) && !hiragana(three[0].1) && !hiragana(three[2].1) {
+            parts.push(&word[from..at]);
+            from = at + letter.len_utf8();
+        }
+    }
+    parts.push(&word[from..]);
+    parts
+}
+
 const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -46,6 +63,8 @@ const MONTHS: [&str; 12] = [
 #[derive(Default)]
 struct When {
     year: Option<i32>,
+    /// The year is that of January, and December belongs to the year before.
+    winter: bool,
     months: Vec<u32>,
     name: String,
 }
@@ -55,8 +74,9 @@ impl When {
         if let Some(i) = MONTHS.iter().position(|m| m.eq_ignore_ascii_case(word)) {
             self.months = vec![i as u32 + 1];
             self.name = MONTHS[i].into();
-        } else if let Ok(year @ 1900..=2200) = word.parse() {
+        } else if let Some(year) = word.parse().ok().filter(|year| (1900..=today.year()).contains(year)) {
             self.year = Some(year);
+            self.winter = false;
         } else {
             let (name, months) = match word {
                 "spring" => ("Spring", [3, 4, 5]),
@@ -67,28 +87,34 @@ impl When {
             };
             self.name = name.into();
             self.months = months.into();
-            self.year
-                .get_or_insert(today.year() - i32::from(months[0] > today.month() && word != "winter"));
+            if self.year.is_none() {
+                self.winter = word == "winter" && today.month() < 12;
+                self.year = Some(today.year() - i32::from(months[0] > today.month() && word != "winter"));
+            }
         }
         true
     }
 
     fn matches(&self, day: NaiveDate) -> bool {
-        self.year.is_none_or(|y| day.year() == y) && (self.months.is_empty() || self.months.contains(&day.month()))
+        let year = day.year() + i32::from(self.winter && day.month() == 12);
+        self.year.is_none_or(|y| year == y) && (self.months.is_empty() || self.months.contains(&day.month()))
     }
 }
 
 fn interpret(q: &str, today: NaiveDate) -> (Vec<String>, When) {
     let mut when = When::default();
     let mut q = q.to_lowercase();
-    for (phrase, offset) in [("last year", -1), ("next year", 1), ("this year", 0)] {
+    for (phrase, offset) in [("last year", -1), ("this year", 0)] {
         if q.contains(phrase) {
             q = q.replace(phrase, " ");
             when.year = Some(today.year() + offset);
         }
     }
+    // No paper has a day that is still to come, but it can speak of that year.
+    q = q.replace("next year", &format!("{}", today.year() + 1));
     let mut words = vec![];
-    for word in q.split(|c: char| !c.is_alphanumeric()).filter(|s| !s.is_empty()) {
+    let typed = q.split(|c: char| !c.is_alphanumeric()).filter(|s| !s.is_empty());
+    for word in typed.flat_map(phrases) {
         if when.parse(word, today)
             || matches!(
                 word,
@@ -209,6 +235,14 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
         return Err(INVALID);
     }
     let (words, when) = interpret(q, today);
+    // PostgreSQL leaves out more words than the ones above, such as "our". No paper has them, so none may miss them.
+    let words: Vec<String> = sqlx::query_scalar(
+        "SELECT word FROM unnest($1::text[]) WITH ORDINALITY AS w(word,n)
+         WHERE numnode(plainto_tsquery('english',word))>0 ORDER BY n",
+    )
+    .bind(words)
+    .fetch_all(pool)
+    .await?;
     if words.len() > 24 {
         return Err(INVALID);
     }
@@ -299,7 +333,8 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
             * if timed && date_ok { 1.7 } else { 1. };
         ranked.push((score, id, off, m));
     }
-    ranked.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
+    // Only a time was asked for when all are equal. Then the newest comes first.
+    ranked.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(b.3.day.cmp(&a.3.day)).then(b.1.cmp(&a.1)));
     let mut found = vec![];
     let mut almost = vec![];
     let mut pages = vec![];
@@ -418,4 +453,30 @@ fn location(page: u32, line: &Line, start: usize, end: usize) -> Value {
         }
     }
     place(&Place { page, quad })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_is_taken_apart() {
+        let day = |day: &str| day.parse::<NaiveDate>().unwrap();
+        for (today, q, fits, other) in [
+            ("2027-01-20", "winter", ["2026-12-05", "2027-01-10"], "2026-01-10"),
+            ("2026-06-01", "winter", ["2025-12-05", "2026-02-10"], "2026-12-05"),
+            ("2026-12-28", "winter", ["2026-12-05", "2026-01-10"], "2025-12-05"),
+            ("2027-01-20", "winter 2025", ["2025-12-05", "2025-01-10"], "2026-12-05"),
+            ("2027-01-20", "spring", ["2026-03-01", "2026-05-31"], "2027-03-01"),
+        ] {
+            let (_, when) = interpret(q, day(today));
+            assert!(fits.into_iter().all(|d| when.matches(day(d))), "{q} on {today}");
+            assert!(!when.matches(day(other)), "{q} on {today}");
+        }
+        let (words, _) = interpret("電気料金の請求書 お知らせ 引き落とし", day("2026-12-28"));
+        assert_eq!(words, ["電気料金", "請求書", "お知らせ", "引き落とし"]);
+        let (words, when) = interpret("rent for next year", day("2026-12-28"));
+        assert_eq!(words, ["rent", "2027"]);
+        assert_eq!(when.year, None);
+    }
 }
