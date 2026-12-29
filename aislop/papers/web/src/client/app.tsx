@@ -7,7 +7,7 @@ import '@fontsource/libre-franklin/latin-400.css';
 import '@fontsource/libre-franklin/latin-600.css';
 import './styles.css';
 import type { Card, Catalog, Hit, Link, Upload } from '../shared/types.js';
-import { api } from './api.js';
+import { api, Refused } from './api.js';
 import { Unsure, type Decisions } from './decisions.js';
 import { messageOf, useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
@@ -22,15 +22,36 @@ type Selection = { id: string; passage?: Hit['passages'][number] };
 
 function App() {
   const [version, setVersion] = useState(0);
-  const refresh = () => setVersion(v => v + 1);
+  const latest = useRef(0);
+  const refresh = () => {
+    setVersion(++latest.current);
+    return latest.current;
+  };
   const catalog = useLoad('catalog', version, api.catalog);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const returned = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === 'visible') timer = setTimeout(refresh, 100);
+    };
+    document.addEventListener('visibilitychange', returned);
+    window.addEventListener('focus', returned);
+    window.addEventListener('online', returned);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', returned);
+      window.removeEventListener('focus', returned);
+      window.removeEventListener('online', returned);
+    };
+  }, []);
+  if (catalog?.data) return <Desk catalog={catalog.data} version={catalog.version} refresh={refresh} failed={catalog.error} />;
   if (catalog?.error) return <ErrorMessage error={catalog.error} retry={refresh} />;
-  if (!catalog?.data) return <div role="status" class="nothing">Loading…</div>;
-  return <Desk catalog={catalog.data} version={catalog.version} refresh={refresh} pending={catalog.version !== version} />;
+  return <div role="status" class="nothing">Loading…</div>;
 }
 
-function Desk({ catalog, version, refresh, pending }: {
-  catalog: Catalog; version: number; refresh: () => void; pending: boolean;
+/** `refresh` returns the version that shows everything saved so far. */
+function Desk({ catalog, version, refresh, failed }: {
+  catalog: Catalog; version: number; refresh: () => number; failed?: string;
 }) {
   const wide = useMedia('(min-width: 69rem)');
   const [view, setView] = useState<View>('time');
@@ -45,7 +66,8 @@ function Desk({ catalog, version, refresh, pending }: {
   const [seen, setSeen] = useState(catalog.today.slice(0, 7));
   const [ack, setAck] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const [last, setLast] = useState<{ undo: string; message: string }>();
+  const [needed, setNeeded] = useState(0);
+  const [last, setLast] = useState<{ undo: string; message: string; view: View }>();
   const [error, setError] = useState<string>();
   const head = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -53,14 +75,17 @@ function Desk({ catalog, version, refresh, pending }: {
   const positions = useRef({ time: 0, library: 0, unsure: 0 });
   const target = useRef<string | undefined>(undefined);
   const time = useMemo(() => timeline(catalog), [catalog]);
-  const question = view === 'unsure' ? catalog.queue[0] : undefined;
+  const question = view === 'unsure' && !selected ? catalog.queue[0] : undefined;
   const detail = useLoad(selected?.id || question?.id, version, api.detail);
   const results = useLoad(settled || undefined, version, api.search);
   const state = searchState(query, settled, results?.data);
   const searching = !!settled;
   const covered = !wide && (!!selected || view === 'unsure');
   const news = catalog.unseen && ack !== catalog.through;
-  const busy = pending || saving || (!!detail && detail.version !== version);
+  const busy = saving || version < needed || (!!detail?.data && detail.version < needed);
+  const done = useRef(0);
+  if (!busy) done.current = needed;
+  const stale = failed ?? (detail?.data && detail.error);
 
   useEffect(() => {
     const timer = setTimeout(() => settle(query.trim()), 400);
@@ -174,16 +199,19 @@ function Desk({ catalog, version, refresh, pending }: {
   };
   const decisions: Decisions = {
     busy,
+    done: done.current,
     async save(doc, change, message) {
       if (busy) return;
       setSaving(true);
       setError(undefined);
       try {
-        setLast({ ...await api.change(doc.id, change), message });
+        setLast({ ...await api.change(doc.id, change), message, view });
+        setNeeded(refresh());
       } catch (err) {
+        if (!(err instanceof Refused)) setLast(undefined);
         setError(messageOf(err));
-      } finally {
         refresh();
+      } finally {
         setSaving(false);
       }
     },
@@ -191,13 +219,16 @@ function Desk({ catalog, version, refresh, pending }: {
   async function undo() {
     if (!last || busy) return;
     setSaving(true);
+    setError(undefined);
     try {
       await api.undo(last.undo);
       setLast(undefined);
+      setNeeded(refresh());
     } catch (err) {
+      if (err instanceof Refused) setLast(undefined);
       setError(messageOf(err));
-    } finally {
       refresh();
+    } finally {
       setSaving(false);
     }
   }
@@ -267,19 +298,19 @@ function Desk({ catalog, version, refresh, pending }: {
     <main class="time" ref={list} inert={covered || view === 'unsure'}>
       {!searching ? view === 'library' ? <Library {...listProps} catalog={catalog} showLink={showLink} /> :
         <Dates {...listProps} time={time} today={catalog.today} /> :
-        results?.error && settled === query.trim() ? <ErrorMessage error={results.error} retry={retry} /> :
+        results?.error && !results.data && settled === query.trim() ? <ErrorMessage error={results.error} retry={retry} /> :
           !results?.data || (state === 'typing' && !results.data.found.length) ? <div class="nothing" role="status">Searching…</div> :
             <Found {...listProps} results={results!.data!} catalog={catalog} clear={() => type('')} />}
     </main>
-    {view === 'unsure' && !question && <main class="check check-done nothing"><Icon name="check" /><h1>That’s all</h1>
-      {last && <button disabled={busy} onClick={undo}>Undo</button>}
+    {view === 'unsure' && !question && !selected && <main class="check check-done nothing"><Icon name="check" /><h1>That’s all</h1>
+      {last?.view === 'unsure' && <button disabled={busy} onClick={undo}>Undo</button>}
       <button class="primary" onClick={() => visit('time')}>Timeline</button></main>}
     {(selected || question) && !doc && <main class={selected ? 'paper' : 'check nothing'}>
       {selected && <button onClick={back}>Back</button>}
       {detail?.error ? <ErrorMessage error={detail.error} retry={retry} /> : <span role="status">Loading…</span>}
     </main>}
     {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key}
-      more={catalog.queue.length > 1} wide={wide} decisions={decisions} undo={last ? undo : undefined} />}
+      more={catalog.queue.length > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}
     {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions}
       passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink} />}
     {!wide && menu}
@@ -294,7 +325,8 @@ function Desk({ catalog, version, refresh, pending }: {
       {sending && <div>{upload?.papers.length ? upload.papers.map((p: Card) => <span key={p.id}>
         {p.title} · {p.ready} of {p.pages}<progress value={p.ready} max={p.pages} />
       </span>) : <>Uploading…<progress /></>}</div>}
-      {error && <div role="alert">{error}<button onClick={() => setError(undefined)}>Close</button></div>}
+      {error ? <div role="alert">{error}<button onClick={() => setError(undefined)}>Close</button></div> :
+        stale && <div role="alert">{stale}<button onClick={retry}>Try again</button></div>}
       {last && view !== 'unsure' && <div><span>{last.message}</span><button disabled={busy} onClick={undo}>Undo</button>
         <button aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button></div>}
     </div>

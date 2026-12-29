@@ -8,13 +8,22 @@ export const transport = {
   image: (id: string, n: number, size: 'thumb' | 'full') => `${base}${paper(id)}/pages/${n}?size=${size}`,
 };
 
+/** The server has said no, so nothing was changed. After any other error a change may still have arrived. */
+export class Refused extends Error {}
+export class Gone extends Refused {}
+
+const ANSWER_WITHIN = 20_000;
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await transport.request(base + path, init);
+  const signal = init?.body instanceof FormData ? undefined : AbortSignal.timeout(ANSWER_WITHIN);
+  const response = await transport.request(base + path, { signal, ...init }).catch(() => { throw new Error('No connection'); });
   if (!response.ok) {
     const failure: Failure | null = await response.json().catch(() => null);
-    throw new Error(failure?.error || `Request failed (${response.status})`);
+    const Kind = response.status === 404 ? Gone : response.status < 500 ? Refused : Error;
+    throw new Kind(failure?.error || `Request failed (${response.status})`);
   }
-  return response.status === 204 ? undefined as T : response.json();
+  if (response.status === 204) return undefined as T;
+  return response.json().catch(err => { throw new Error(err instanceof SyntaxError ? 'Unexpected answer' : 'No connection'); });
 }
 
 function post<T>(path: string, body?: Change | Seen) {

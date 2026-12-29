@@ -88,7 +88,7 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
   const ref = useRef<HTMLLIElement>(null);
   const [right, setRight] = useState(false);
   const detail = useLoad(fix ? doc.id : undefined, version, api.detail);
-  useLayoutEffect(() => { setFix(undefined); }, [version]);
+  useLayoutEffect(() => { setFix(undefined); }, [decisions.done]);
   useLayoutEffect(() => {
     if (fix) ref.current?.scrollIntoView({ block: 'nearest' });
   }, [fix, detail]);
@@ -129,7 +129,7 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
     {fix && <div class="fix">
       <button class="plain dismiss" aria-label="Cancel" onClick={() => setFix(undefined)}><Icon name="close" /></button>
       {detail?.data && <Correction key={fix} edit={editor(detail.data, fix, decisions)} />}
-      {detail?.error && <ErrorMessage error={detail.error} retry={() => setFix(undefined)} />}
+      {detail?.error && !detail.data && <ErrorMessage error={detail.error} retry={() => setFix(undefined)} />}
     </div>}
   </li>;
 }
