@@ -1,7 +1,7 @@
 import type { ComponentChildren, TargetedMouseEvent } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from './icons.js';
-import { money } from './rules.js';
+import { about, money } from './rules.js';
 import type { Card, Hit, Link } from '../shared/types.js';
 
 export type Open = (doc: Card, passage?: Hit['passages'][number]) => void;
@@ -47,7 +47,7 @@ export function Dialog({ title, close, children, look = '' }: {
 /** The Enter that ends a Japanese or Chinese conversion is not one. Safari only says so with the old key code. */
 export const isEnter = (e: KeyboardEvent) => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
 
-export const estimate = ({ estimate }: Card) => estimate && `about $${Math.round(estimate.usd).toLocaleString('en-US')}`;
+export const estimate = ({ estimate }: Card) => estimate && about(estimate.usd);
 
 export function Amount({ doc }: { doc: Card }) {
   if (!doc.amount) return null;

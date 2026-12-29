@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { difference, searchState, shelves, timeline } from '../src/client/rules.js';
+import { about, difference, marked, searchState, shelves, timeline, yearStep } from '../src/client/rules.js';
 import type { Card, Catalog, Line, Results } from '../src/shared/types.js';
 
 const paper = (id: string, date: string | null, overrides: Partial<Card> = {}): Card => ({
@@ -54,4 +54,21 @@ test('empty results only apply after settling and to the current query', () => {
   expect(searchState('filter', 'filter')).toBe('typing');
   expect(searchState('filter', 'filter', empty)).toBe('empty');
   expect(searchState('filter', 'filter', { ...empty, found: [{ id: 'a', lines: [], passages: [] }] })).toBe('found');
+});
+
+test('an estimate has its minus before the sign, and small ones are not $0', () => {
+  expect([-38.08, 172.4, 0.36, 790123.45].map(about)).toEqual(['about -$38', 'about $172', 'about $0.36', 'about $790,123']);
+});
+
+test('words are marked in Latin letters as a whole and in Japanese or Chinese inside a run', () => {
+  const marks = (text: string, words: string[]) => marked(text, words).filter((_, i) => i % 2);
+  expect(marks('月に一度、糸くずフィルターを掃除。Clean the filter, not filters.', ['フィルター', 'filter'])).toEqual(['フィルター', 'filter']);
+  expect(marks('本期应还款额已扣款', ['还款'])).toEqual(['还款']);
+  expect(marks('Halden W7-B (new)', ['w7-b', '(new)'])).toEqual(['W7-B', '(new)']);
+  expect(marked('nothing to mark', [])).toEqual(['nothing to mark']);
+  expect(marked('a b', ['b']).join('')).toBe('a b');
+});
+
+test('the strip names fewer years when there are many', () => {
+  expect([yearStep(4, 9), yearStep(18, 9), yearStep(66, 9), yearStep(66, 24)]).toEqual([1, 2, 10, 5]);
 });

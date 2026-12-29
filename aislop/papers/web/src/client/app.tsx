@@ -77,6 +77,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const [query, setQuery] = useState('');
   const [settled, settle] = useState('');
   const [seen, setSeen] = useState(catalog.today.slice(0, 7));
+  const [goal, setGoal] = useState<string>();
   const [ack, setAck] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [needed, setNeeded] = useState(0);
@@ -301,7 +302,7 @@ function Desk({ catalog, version, refresh, failed }: {
   </nav>;
   const strip = <Strip time={time} today={catalog.today} upright={wide} seen={seen}
     matches={searching ? new Set(results?.data?.found.map(hit => hit.id)) : undefined}
-    travel={key => { target.current = key; visit('time'); setSeen(key); }} />;
+    travel={key => { target.current = key; setGoal(key); visit('time'); setSeen(key); }} />;
   const decisions = useMemo<Decisions>(() => ({
     busy, done: done.current, save: (...decision) => void latest.current.save(...decision),
   }), [busy, done.current]);
@@ -310,11 +311,11 @@ function Desk({ catalog, version, refresh, failed }: {
   const lists = useMemo(() => {
     const props = { decisions, open, version, current };
     return {
-      dates: <Dates {...props} time={time} today={catalog.today} wide={wide} />,
+      dates: <Dates {...props} time={time} today={catalog.today} wide={wide} at={goal} />,
       library: <Library {...props} catalog={catalog} showLink={showLink} />,
       found: results?.data && <Found {...props} results={results.data} catalog={catalog} clear={() => latest.current.type('')} />,
     };
-  }, [decisions, version, current, time, catalog, wide, results?.data]);
+  }, [decisions, version, current, time, catalog, wide, goal, results?.data]);
   const retry = () => refresh();
   const title = <span class="wordmark">papers</span>;
   const back = () => select(undefined);

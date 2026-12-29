@@ -42,6 +42,8 @@ async function exercise(page: Page, prefix: string, wide: boolean) {
   const open = async (id: string) => {
     const entry = page.locator(`[data-id="${id}"]`);
     await entry.evaluate(node => node.scrollIntoView({ block: 'start' }));
+    await entry.locator('.over').waitFor();
+    await entry.evaluate(node => node.scrollIntoView({ block: 'start' }));
     await entry.locator('.over').click({ position: { x: 72, y: 45 } });
     await page.locator('.paper h1').waitFor();
   };
