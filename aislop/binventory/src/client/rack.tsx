@@ -150,7 +150,7 @@ function backOf(widths: (number | undefined)[], more: number, wide: number, look
   const taken = widths.reduce<number>((sum, width) => sum + (width ?? 0), 0);
   const room = wide - 2 * EDGE[look] - (widths.length - 1) * GAP - taken - (more ? 2 : 0);
   const column = Math.min(WIDEST, room / free);
-  let left = EDGE[look];
+  let left = EDGE[look] + Math.max(0, room - free * WIDEST) / 2;
   return widths.map((width = column) => {
     const from = left;
     left += width + GAP;
@@ -158,20 +158,45 @@ function backOf(widths: (number | undefined)[], more: number, wide: number, look
   });
 }
 
-/** What is drawn of a level, and how large the shelves on it are. */
-function layOut({ level, things }: RackView['levels'][number], { wide, em, isNamed }: Size, frame: Frame, marked?: string) {
-  const { posts, least, most, ...rest } = isNamed ? NAMED : UNNAMED;
-  wide = insideOf(frame, wide);
-  const column = isNamed ? Math.max(rest.column, NAME / em) : rest.column;
-  const { columns, more, shelf } = fit(things, Math.max(1, (wide - posts) / column), marked, [least / column, most / column]);
-  const width = shelf * column;
+function shelfSize(width: number, { em, isNamed }: Size) {
   const scale = Math.min(HALF, width / WIDE);
   const size: Size = { wide: width / scale, em: em * scale, isNamed: isNamed && em * scale >= NAMED_FROM };
-  const isSeen = size.em >= SEEN_FROM;
-  const isHere = (each: OnLevel) => (each.rack && isSeen ? isSame(each.id, marked) : holds(each, marked));
-  const isMarked = isHere(level) || things.some(isHere);
-  const back = isNamed ? backOf(columns.map((column) => (hasShelf(column) ? width : undefined)), more, wide, frame.look) : [];
-  return { columns, more, back, shelf: { width, scale, size, isSeen }, isMarked };
+  return { width, scale, size, isSeen: size.em >= SEEN_FROM };
+}
+
+function positionsOf(things: OnLevel[], minimum: number) {
+  const measured = things.flatMap((thing) => thing.spot ? [{ thing, spot: thing.spot }] : []);
+  const ends: number[] = [];
+  return measured.sort((a, b) => a.spot.left - b.spot.left).map(({ thing, spot }) => {
+    const span = Math.min(1, Math.max(spot.width, minimum));
+    const left = Math.max(0, Math.min(spot.left, 1 - span));
+    let row = ends.findIndex((end) => end <= left + 0.0001);
+    if (row < 0) row = ends.length;
+    ends[row] = left + span;
+    return { thing, left, span, row: row + 1 };
+  });
+}
+
+/** What is drawn of a level, and how large the shelves on it are. */
+function layOut({ level, things }: RackView['levels'][number], size: Size, frame: Frame, marked?: string) {
+  const { em, isNamed } = size;
+  const { posts, least, most, ...rest } = isNamed ? NAMED : UNNAMED;
+  const wide = insideOf(frame, size.wide);
+  const column = isNamed ? Math.max(rest.column, NAME / em) : rest.column;
+  const room = Math.max(1, wide - 2 * EDGE[frame.look]);
+  const placed = positionsOf(things, (isNamed ? 48 / em : 1.5) / room).map(({ thing, left, span, row }) => {
+    const position = { gridRow: row, marginLeft: `${100 * left}%`, width: `${100 * span}%` };
+    const back = [(0.5 - left) * room * BACK, (left + span - 0.5) * room * BACK] as const;
+    return { column: [thing], back, shelf: shelfSize(span * room, size), position };
+  });
+  const unknown = things.filter((thing) => !thing.spot);
+  const { columns, more, shelf } = fit(unknown, Math.max(1, (wide - posts) / column), marked, [least / column, most / column]);
+  const nested = shelfSize(shelf * column, size);
+  const back = isNamed ? backOf(columns.map((column) => (hasShelf(column) ? nested.width : undefined)), more, wide, frame.look) : [];
+  const unplaced = columns.map((column, i) => ({ column, back: back[i], shelf: nested, position: undefined }));
+  const isMarked = isSame(level.id, marked) || [...placed, ...unplaced].some(({ column, shelf }) =>
+    column.some((each) => (each.rack && shelf.isSeen ? isSame(each.id, marked) : holds(each, marked))));
+  return { unplaced, placed, more, isMarked };
 }
 
 type Layout = ReturnType<typeof layOut>;
@@ -220,29 +245,29 @@ const topOf = ([left, right]: readonly [number, number] = [0, 0]) => ({
 });
 
 /** What stands on a level. */
-function Things({ level, layout: { columns, more, back, shelf }, size, marked, opening }: OnLevelProps) {
+function Things({ level, layout: { unplaced, placed, more }, size, marked, opening }: OnLevelProps) {
   const isPage = opening === 'link';
   const [List, Item] = isPage ? (['ul', 'li'] as const) : (['span', 'span'] as const);
   const Box = opening === 'nothing' ? 'i' : 'a';
   const opened = ({ code }: Standing) =>
     opening === 'nothing' ? {} : { href: `/${code}?in=${level.code}`, ...(opening === 'tap' && { tabIndex: -1 }) };
-  return (
-    <List class="rack-things" {...(isPage && { 'aria-label': `On ${level.name}` })}>
-      {columns.map((column, index) => {
+  const row = (located: boolean) => (
+    <List class={`rack-things ${located ? 'rack-placed' : ''}`} {...(isPage && { 'aria-label': `On ${level.name}${located ? '' : ', position unknown'}` })}>
+      {(located ? placed : unplaced).map(({ column, back, shelf, position }) => {
         const [first] = column;
         if (hasShelf(column)) {
           const look = `rack-on-level ${isAway(first!) ? 'box-away' : ''} ${isSame(first!.id, marked) ? 'box-marked' : ''}`;
           return (
-            <Item key={first!.id} class={look} style={{ flexBasis: `${shelf.width}em` }}>
+            <Item key={first!.id} class={look} style={position ?? { flexBasis: `${shelf.width}em` }}>
               {opening !== 'nothing' && (
                 <a class="rack-free" {...opened(first!)} {...(isPage && { 'aria-label': describeShelf(first!) })} />
               )}
-              <ShelfOnLevel thing={first!} {...shelf} back={back[index]} marked={marked} opening={isPage ? 'tap' : opening} isSigned={isPage || size.isNamed} />
+              <ShelfOnLevel thing={first!} {...shelf} back={back} marked={marked} opening={isPage ? 'tap' : opening} isSigned={isPage || size.isNamed} />
             </Item>
           );
         }
         return (
-          <Item key={first!.id} class="rack-column" style={size.isNamed ? topOf(back[index]) : undefined}>
+          <Item key={first!.id} class="rack-column" style={{ ...position, ...(size.isNamed && topOf(back)) }}>
             {column.map((thing) => (
               <DrawingHint key={thing.id} place={thing} opening={opening}>
                 <Box
@@ -272,11 +297,11 @@ function Things({ level, layout: { columns, more, back, shelf }, size, marked, o
                       )}
                     </>
                   )}
-                  {isSame(thing.id, marked) && (
+                  {isSame(thing.id, marked) && (located ? (
                     <svg class="box-pointer" aria-hidden="true" viewBox="0 0 20 16">
                       <path d="M1 1h18L10 15z" stroke="#111516" stroke-width="2" stroke-linejoin="round" />
                     </svg>
-                  )}
+                  ) : <span class="box-pointer" aria-hidden="true">?</span>)}
                   <DateBadge thing={thing} mark named={size.isNamed} />
                 </Box>
               </DrawingHint>
@@ -284,7 +309,7 @@ function Things({ level, layout: { columns, more, back, shelf }, size, marked, o
           </Item>
         );
       })}
-      {more > 0 &&
+      {!located && more > 0 &&
         (isPage ? (
           <Item>
             <a class="rack-more" href={`/${level.code}`} aria-label={`${more} more on ${level.name}`}>
@@ -295,6 +320,18 @@ function Things({ level, layout: { columns, more, back, shelf }, size, marked, o
           <b class="rack-more">+{more}</b>
         ))}
     </List>
+  );
+  const Load = isPage ? 'div' : 'span';
+  return (
+    <Load class="rack-load">
+      {(unplaced.length > 0 || more > 0) && (
+        <Load class="rack-unknown">
+          {isPage && <span class="rack-note">Position unknown</span>}
+          {row(false)}
+        </Load>
+      )}
+      {placed.length > 0 && row(true)}
+    </Load>
   );
 }
 
@@ -312,7 +349,7 @@ const describeShelf = (thing: OnLevel) => {
   return [plainText(tagged(thing)), shelf, describeCount(thing.contentCount), ...(thing.rack ? datesOn(thing.rack) : [])].join(', ');
 };
 
-type ShelfOnLevelProps = Layout['shelf'] &
+type ShelfOnLevelProps = ReturnType<typeof shelfSize> &
   Pick<OnLevelProps, 'marked' | 'opening'> & { thing: OnLevel; isSigned: boolean; back?: readonly [number, number] | undefined };
 
 /** How far the back of a shelf beside the middle is moved towards it, in the size of its letters. It stays between the posts in front. */
@@ -359,7 +396,9 @@ export function RackDrawing({ rack: { shelf, levels }, marked }: DrawingProps) {
   const { place, size } = useSize<HTMLOListElement>(true);
   const isMeasured = size !== undefined;
   useEffect(() => {
-    if (marked && isMeasured) place.current?.querySelector('.rack-marked')?.scrollIntoView({ block: 'nearest' });
+    if (!marked || !isMeasured) return;
+    const target = place.current?.querySelector('.box-marked') ?? place.current?.querySelector('.rack-marked');
+    target?.scrollIntoView({ block: 'nearest' });
   }, [marked, isMeasured]);
   return (
     <ol class={`${frameOf(shelf)} rack-full`} aria-label={`${shelf.name} from the front`} ref={place}>
@@ -428,7 +467,13 @@ export const Racks = ({ racks }: { racks: RackView[] }) => (
 
 /** How high a small drawing is, in levels with nothing high on them. */
 const heightOf = ({ levels }: RackView): number =>
-  levels.reduce((sum, { things }) => sum + Math.max(1, ...things.map(({ rack }) => (rack ? heightOf(rack) * HALF + 0.35 : 0))), 0);
+  levels.reduce((sum, { things }) => {
+    const rows = [0];
+    const height = ({ rack }: OnLevel) => rack ? heightOf(rack) * HALF + 0.35 : 1;
+    for (const thing of things) if (!thing.spot) rows[0] = Math.max(rows[0]!, height(thing));
+    for (const { thing, row } of positionsOf(things, 0)) rows[row] = Math.max(rows[row] ?? 0, height(thing));
+    return sum + Math.max(1, rows.reduce((a, b) => a + b));
+  }, 0);
 
 /**
  * How large the letters of the drawing of where to reach are, in rem. However many levels there are, the buttons below

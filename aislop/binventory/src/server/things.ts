@@ -55,6 +55,7 @@ import { LOAN_COLUMNS, LOAN_JOINS, readLoan, requireAvailable, type LoanColumns 
 import { markPlaces, readLots, stockLots } from './lots.js';
 import { queueRemovals } from './pending-files.js';
 import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.js';
+import { placeBins } from './rack-layout.js';
 import type { Queries, SqlValue } from './storage.js';
 import { requirePlace } from './storage-usage.js';
 import { hasSome, usedUpBy } from './used-up.js';
@@ -732,7 +733,9 @@ async function drawRacks(db: Queries, shown: string[]): Promise<RackView[]> {
       things: on(level).map((each) => (isShelf(each) ? { ...standing(each), rack: rackOf(each) } : standing(each))),
     })),
   });
-  return parts.filter(({ id }) => shown.includes(id)).sort(compareThings).map(rackOf);
+  const racks = parts.filter(({ id }) => shown.includes(id)).sort(compareThings).map(rackOf);
+  await placeBins(db, racks);
+  return racks;
 }
 
 async function removeHints(db: Queries, places: { id: string }[]) {
@@ -1137,6 +1140,7 @@ export async function moveTo(actor: Actor<Queries>, source: Thing, to: string | 
       ...(source.drawer && { fromDrawer: source.drawer }), ...(drawer && { toDrawer: drawer }), ...(traded && { traded: traded.id }),
     },
   });
+  return now;
 }
 
 export function moveItems(actor: Actor, input: MoveItemsInput) {
@@ -1207,7 +1211,10 @@ export const MISSES = { seen: 0, unverified: 1, lost: 2 } as const;
 
 /** Puts a location or bin back as if it had not been moved. Refused once anything else has happened to it. */
 export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMoveInput>): Promise<void> {
-  return changeOnce(actor, ['undo move', id, input], async (actor) => {
+  return changeOnce(actor, ['undo move', id, input], (current) => restoreMove(current, id, input.movedAt));
+}
+
+export async function restoreMove(actor: Actor<Queries>, id: string, movedAt: number) {
     const { db } = actor;
     const check = async (id: string) => {
       const thing = await getThing(db, id);
@@ -1215,7 +1222,7 @@ export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMo
       const last = await db.first<{ at: number; type: EventType; from_id: string | null; detail: string }>(
         'SELECT at, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
       const { before, fromDrawer, toDrawer, fromCompartment, toCompartment, traded } = JSON.parse(last?.detail ?? '{}') as EventDetail;
-      if (!before || last?.type !== 'moved' || last.at !== input.movedAt || thing.lastSeenAt !== last.at || thing.drawer !== toDrawer || thing.compartment !== toCompartment) {
+      if (!before || last?.type !== 'moved' || last.at !== movedAt || thing.lastSeenAt !== last.at || thing.drawer !== toDrawer || thing.compartment !== toCompartment) {
         throw fail(409, `${tagged(thing)} was moved or counted again since then.`);
       }
       if (last.from_id !== thing.parent) {
@@ -1248,7 +1255,6 @@ export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMo
           ...(thing.compartment && { fromCompartment: thing.compartment }), ...(fromCompartment && { toCompartment: fromCompartment }),
         } });
     }
-  });
 }
 
 async function requireItem(db: Queries, id: string): Promise<Thing> {

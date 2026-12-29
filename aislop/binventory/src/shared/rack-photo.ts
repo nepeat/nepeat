@@ -1,0 +1,33 @@
+import { isBin, type PathNode } from './types.js';
+
+export type Point = readonly [number, number];
+export type Quad = [Point, Point, Point, Point];
+export interface Anchor {
+  id: string;
+  label: Quad;
+}
+
+export interface Placement {
+  id: string;
+  level: string;
+  box: Quad;
+  label?: Quad | undefined;
+  left: number;
+  width: number;
+}
+
+export interface RackPhoto {
+  photo: string;
+  at: number;
+  anchors: Anchor[];
+}
+
+export type Spot = Placement & Pick<RackPhoto, 'photo' | 'at'>;
+
+export interface RackInput {
+  base: string | null;
+  anchors: Anchor[];
+  bins: (Placement & { from: string | null; lastSeenAt: number })[];
+}
+
+export const canPlace = (thing: PathNode) => isBin(thing) && !thing.drawer && !thing.compartment;

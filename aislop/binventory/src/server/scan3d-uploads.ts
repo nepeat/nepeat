@@ -3,9 +3,9 @@ import type { Context } from 'hono';
 import { z } from 'zod';
 import { MAX_STILL_BYTES, STILL_SIDE } from '../shared/scan3d.js';
 import { changeOnce, fail, fingerprint, savedChange, type Actor } from './context.js';
-import { claimFile, MAX_FILE_BYTES, stageFile } from './files.js';
+import { claimFile, discard, MAX_FILE_BYTES, stageFile } from './files.js';
 import { BadScan, readScan, readWebP } from './glb.js';
-import { dropFiles, queueRemovals } from './pending-files.js';
+import { dropFiles } from './pending-files.js';
 import { canAddScans, detachScan, scanOf } from './scans3d.js';
 import type { Database, FileStore, Queries } from './storage.js';
 
@@ -71,17 +71,6 @@ export async function saveScan(actor: Actor, store: FileStore, product: number, 
     if (!isUsed) await discard(db, store, staged);
   }
   await dropFiles(db, store, old);
-}
-
-/** Whether they were attached is asked again, because a commit can go through although its answer is lost. */
-async function discard(db: Database, store: FileStore, files: { id: string }[]) {
-  const unused = await db.transaction(async (tx) => {
-    const left = [];
-    for (const { id } of files) if (await claimFile(tx, id)) left.push({ id });
-    await queueRemovals(tx, left);
-    return left;
-  }).catch(() => []);
-  await dropFiles(db, store, unused);
 }
 
 export async function removeScan(db: Database, store: FileStore, product: number, scan: string): Promise<void> {

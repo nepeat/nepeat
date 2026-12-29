@@ -79,6 +79,7 @@ import { returnCheckInput } from '../shared/return-checks.js';
 import { deleteFile, dropFiles } from './pending-files.js';
 import { printRoutes } from './print-routes.js';
 import { createProduct, getProductDetail, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
+import { saveRackPhoto, undoRackPhoto } from './rack-photos.js';
 import { receiptRoutes } from './receipt-routes.js';
 import { removeScan, saveScan } from './scan3d-uploads.js';
 import { scanOf } from './scans3d.js';
@@ -328,6 +329,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return c.body(null, 204);
   });
 
+  app.post('/api/things/:thing/rack-photo', limitAttachments, bodyLimit({ maxSize: MAX_FILE_BYTES + 256 * 1024 }), async (c) => {
+    const photo = await saveRackPhoto(actorFor(c, db), files, await thingParam(c, db), c);
+    return c.json({ photo });
+  });
+
   const productParam = (c: Context) => {
     const product = z.coerce.number().int().positive().safeParse(c.req.param('id'));
     if (!product.success) throw fail(400, 'Invalid type');
@@ -504,6 +510,12 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const input = await readBody(c, shelvesInput);
     const ids = await createShelves(actor(c), input);
     return c.json(await listShelves(db, ids, input.tiers), 201);
+  });
+
+  app.post('/api/things/:thing/rack-photo/undo', async (c) => {
+    const { photo } = await readBody(c, z.strictObject({ photo: z.uuid() }));
+    await undoRackPhoto(actor(c), files, await thingParam(c, db), photo);
+    return c.body(null, 204);
   });
 
   app.get('/api/things/:thing', async (c) => {

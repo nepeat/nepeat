@@ -1,0 +1,79 @@
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import type { Quad, RackInput } from '../src/shared/rack-photo.js';
+import type { Thing } from '../src/shared/types.js';
+import { startApp, type TestApp } from './helpers.js';
+import { JPEG } from './photos.js';
+
+let app: TestApp;
+let rack: Thing, top: Thing, bottom: Thing, red: Thing, blue: Thing, green: Thing;
+beforeEach(async () => {
+  app = await startApp();
+  const response = await app.send('POST', '/api/shelves', { name: 'Studio', tiers: 2 });
+  [rack, top, bottom] = await response.json() as [Thing, Thing, Thing];
+  red = await app.add({ type: 'bin', name: 'Red', parent: top.id });
+  blue = await app.add({ type: 'bin', name: 'Blue', parent: bottom.id });
+  green = await app.add({ type: 'bin', name: 'Green', parent: bottom.id });
+});
+afterEach(() => app.close());
+
+const box: Quad = [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]];
+const bin = (thing: Thing, level = top, left = 0) => ({
+  id: thing.id, level: level.id, from: thing.parent, lastSeenAt: thing.lastSeenAt, box, left, width: 0.5, label: box,
+});
+const path = () => `/api/things/${rack.code}/rack-photo`;
+const save = (bins: RackInput['bins'], base: string | null = null, key: string = randomUUID()) => {
+  const body = new FormData();
+  body.set('input', JSON.stringify({ bins, anchors: [{ id: top.id, label: box }], base }));
+  body.set('photo', new File([JPEG], 'rack.jpg', { type: 'image/jpeg' }));
+  return app.request(path(), { method: 'POST', headers: { 'Idempotency-Key': key }, body });
+};
+const undo = (photo: string) => app.send('POST', `${path()}/undo`, { photo });
+const view = async () => (await app.detail(rack.id)).racks![0]!;
+const spot = async (thing: Thing) => (await view()).levels.flatMap(({ things }) => things).find(({ id }) => id === thing.id)?.spot;
+
+it('adds overlapping views, moves only the reviewed bins, and undoes the whole last photo', async () => {
+  const first = await (await save([bin(red)])).json() as { photo: string };
+  expect(await app.thing(red.id)).toEqual(red);
+  const key = randomUUID();
+  const again = () => save([bin(red, top, 0.5), bin(blue)], first.photo, key);
+  const second = await (await again()).json() as { photo: string };
+  expect(second.photo).toBeTruthy();
+  expect(await (await again()).json()).toEqual(second);
+  expect((await view()).photos).toHaveLength(2);
+  expect(await spot(red)).toMatchObject({ left: 0.5, photo: second.photo });
+  expect(await spot(blue)).toMatchObject({ level: top.id });
+  expect((await app.detail(blue.id)).history.map(({ type }) => type)).toEqual(['moved', 'added']);
+  expect(await app.thing(green.id)).toEqual(green);
+  expect(await spot(green)).toBeUndefined();
+  expect((await undo(first.photo)).status).toBe(409);
+  expect((await undo(second.photo)).status).toBe(204);
+  expect(await app.thing(blue.id)).toEqual(blue);
+  expect(await spot(red)).toMatchObject({ left: 0, photo: first.photo });
+  expect((await app.request(`/files/${second.photo}`)).status).toBe(404);
+});
+
+it('keeps unread places across two photos, but not after a round trip', async () => {
+  const { photo } = await (await save([bin(red)])).json() as { photo: string };
+  expect((await save([bin(blue, bottom)], photo)).status).toBe(200);
+  expect(await spot(red)).toMatchObject({ photo });
+  await app.move(red.id, bottom.id);
+  await app.move(red.id, top.id);
+  expect(await spot(red)).toBeUndefined();
+  expect(await spot(blue)).toBeDefined();
+});
+
+it('rolls back the upload and earlier moves on a stale review, and refuses partial undo', async () => {
+  expect((await save([bin(blue), { ...bin(red), from: null }])).status).toBe(409);
+  expect(await app.thing(blue.id)).toEqual(blue);
+  expect((await app.detail(rack.id)).files).toEqual([]);
+  expect(await app.db.all('SELECT id FROM pending_files ORDER BY id')).toEqual([]);
+  expect((await save([bin(red), bin(red)])).status).toBe(400);
+  expect((await save([bin(blue, rack)])).status).toBe(409);
+  const { photo } = await (await save([bin(blue), bin(green)])).json() as { photo: string };
+  expect((await save([bin(red)])).status).toBe(409);
+  await app.move(blue.id, bottom.id);
+  expect((await undo(photo)).status).toBe(409);
+  expect((await app.thing(green.id)).parent).toBe(top.id);
+  expect(await spot(green)).toMatchObject({ photo });
+});
