@@ -12,7 +12,7 @@ use sqlx::{FromRow, PgConnection};
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::Semaphore, time::timeout};
 
-pub(crate) mod long_page;
+pub(crate) mod parts;
 
 pub(super) const AT_ONCE: usize = 3;
 /// Traefik waits as long for a whole request.
@@ -146,13 +146,13 @@ pub(super) async fn upload(
 pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> Result<String> {
     let mut files: Vec<Input> = vec![];
     let mut starts: Option<Vec<usize>> = None;
-    let mut long_page = long_page::Form::default();
+    let mut parts = parts::Form::default();
     while let Some(part) = form.next_field().await.map_err(multipart_error)? {
-        if let Some(name @ ("long_page" | "job" | "more")) = part.name()
+        if let Some(name @ ("long_page" | "job" | "more" | "first")) = part.name()
             && part.file_name().is_none()
         {
             let name = name.to_owned();
-            long_page.set(&name, &part.text().await.map_err(multipart_error)?)?;
+            parts.set(&name, &part.text().await.map_err(multipart_error)?)?;
             continue;
         }
         if part.name() == Some("starts") && starts.is_none() && part.file_name().is_none() {
@@ -182,12 +182,12 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         }
     }
     let starts = starts.unwrap_or_default();
-    if long_page.is_set() {
+    if parts.is_set() {
         if !starts.is_empty() || files.iter().any(|f| f.file.media == "application/pdf") {
             return Err(INVALID);
         }
         let photos = files.into_iter().map(Input::original).collect();
-        return long_page.take(home, photos, sender).await;
+        return parts.take(home, photos, sender).await;
     }
     if files.is_empty()
         || starts.windows(2).any(|w| w[0] >= w[1])
@@ -357,7 +357,7 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
     .fetch_all(&home.pool)
     .await?;
     if sent.is_empty() {
-        return long_page::waits(&home, &job).await;
+        return parts::waits(&home, &job).await;
     }
     let shown = |file: &Sent| file.parts.clone().unwrap_or_else(|| vec![file.id]);
     let ids: Vec<_> = sent.iter().flat_map(shown).collect();

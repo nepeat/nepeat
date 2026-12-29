@@ -61,7 +61,7 @@ async fn join(pool: &PgPool, folder: &tempfile::TempDir, sent: &Value) -> anyhow
     let reader = search_tests::listen(Router::new().route("/stitch", post(stitch))).await;
     let job = sent["job"].as_str().unwrap();
     let files = Folder(folder.path().into());
-    uploads::long_page::join(pool, &files, &Client::new(), &reader, job).await
+    uploads::parts::make(pool, &files, Some((&Client::new(), &reader)), job).await
 }
 
 async fn waiting(pool: &PgPool) -> Vec<String> {
@@ -224,18 +224,76 @@ async fn a_long_page_can_come_in_several_requests_and_waits_for_a_reader_that_is
     assert_eq!(first["state"], "waiting");
     assert!(waiting(&pool).await.is_empty());
     api.send_form(some(10).text("job", "another"), 404).await;
-    let last = api.send_form(some(10).text("job", job.clone()), 202).await;
+    let last = some(10).text("job", job.clone()).text("first", "2");
+    let last = api.send_form(last, 202).await;
     assert_eq!(last["job"], job);
     assert_eq!(waiting(&pool).await, std::slice::from_ref(&job));
-    api.send_form(some(20).text("job", job.clone()), 404).await;
     let files = Folder(folder.path().into());
-    let off = uploads::long_page::join(&pool, &files, &Client::new(), "http://127.0.0.1:1", &job).await;
+    let off = uploads::parts::make(&pool, &files, Some((&Client::new(), "http://127.0.0.1:1")), &job).await;
     assert!(off.is_err());
     let paper = api.finish(&pool, &folder, &last, &[page(1, "Whole")]).await;
     assert_eq!(paper["photoPages"], json!([1, 1]));
     assert_eq!(api.bytes("1/pages/1/original").await, photo(70));
     assert_eq!(api.bytes("1/pages/2/original").await, photo(10));
-    api.send_form(some(20).text("job", job), 404).await;
+}
+
+#[tokio::test]
+async fn a_letter_of_ten_photos_in_parts_is_one_paper_also_when_parts_come_twice() {
+    let pool = database("letter_parts").await;
+    let folder = tempfile::tempdir().unwrap();
+    let api = start(&pool, &folder).await;
+    let some = |photos: std::ops::Range<u8>, more: bool| {
+        let first = (photos.start + 1).to_string();
+        let form = Form::new().text("more", more.to_string()).text("first", first);
+        photos.fold(form, |form, i| form.part("file", part(20 * i)))
+    };
+    let begun = api.send_form(some(0..4, true), 202).await;
+    let job = begun["job"].as_str().unwrap().to_owned();
+    let on = |form: Form| form.text("job", job.clone());
+    // A part in between is missing, or is a PDF.
+    api.send_form(on(some(8..10, false)), 400).await;
+    let pdf = Part::bytes(b"%PDF-1.7".as_slice()).file_name("cover.pdf");
+    api.send_form(on(some(4..8, true)).part("file", pdf), 400).await;
+    for _ in 0..2 {
+        assert_eq!(api.send_form(on(some(4..8, true)), 202).await, begun);
+    }
+    let queued = "SELECT count(*) FROM jobs WHERE kind='letter'";
+    let queued = || sqlx::query_scalar::<_, i64>(queued).fetch_one(&pool);
+    assert_eq!(queued().await.unwrap(), 0);
+    for _ in 0..2 {
+        assert_eq!(api.send_form(on(some(8..10, false)), 202).await, begun);
+        assert_eq!(queued().await.unwrap(), 1);
+    }
+    let files = Folder(folder.path().into());
+    uploads::parts::make(&pool, &files, None, &job).await.unwrap();
+    // The answer to the last part was lost, and it comes again when the letter is made.
+    let again = api.send_form(on(some(8..10, false)), 202).await;
+    assert_eq!(again["job"], begun["job"]);
+    assert!(again.get("joined").is_none());
+    uploads::parts::make(&pool, &files, None, &job).await.unwrap();
+
+    let whole = (0..10).fold(Form::new(), |form, i| form.part("file", part(20 * i)));
+    api.send_form(whole, 202).await;
+    let papers: Vec<i64> = sqlx::query_scalar("SELECT id FROM home_papers")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(papers.len(), 1);
+    let pages: Vec<_> = (1..=10).map(|n| page(n, "Page")).collect();
+    let mut tx = pool.begin().await.unwrap();
+    reading(&mut tx, 1, &pages, &[]).await;
+    tx.commit().await.unwrap();
+    let status = api.get(&format!("uploads/{job}")).await;
+    assert_eq!(status["papers"][0]["pages"], 10);
+    let id = papers[0];
+    assert_eq!(
+        api.get(&format!("papers/{id}")).await["photos"],
+        json!((1..=10).collect::<Vec<_>>())
+    );
+    for i in 0..10 {
+        let original = api.bytes(&format!("{id}/pages/{}/original", i + 1)).await;
+        assert_eq!(original, photo(20 * i as u8));
+    }
 }
 
 #[tokio::test]

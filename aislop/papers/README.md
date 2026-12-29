@@ -65,21 +65,26 @@ started again.
 
 ## Phone photos
 
+The app sends at most 30 MB at once, unless a single file is larger, because Cloudflare ends a request after about 125
+seconds. The photos of a larger letter, and of a long page, come in several requests of one upload, unchanged and
+together at most 95 MB. `papers records` makes the paper once all are here. After a broken connection the app goes on
+with the part that is missing. Sending the same photos again in one request or in several gives the same paper.
+
 For a long receipt, choose **Long page** instead of adding another page. Keep both long edges in view and overlap
 about a third of each shot with the last. The guide shows the previous end. The browser requests the back camera
 and the largest still it can take, otherwise it saves the video frame. Use **Phone camera** for fine print when the
 stream is soft, or **Choose photos** for pictures already taken. Review, retake or remove shots before sending.
 
-The app sends up to 30 MB at once and the photos are joined behind the answer, as a job of `papers records` that waits
-for a reader that is off. The reader takes one photo after the other: it follows the two sides, corrects perspective and
-light, turns a strip that is upside down and reads its rows. Two strips belong together only when every row that both
-should show is there on both, with the same numbers, and when there is no second way to lay them over each other. Only
-rows that a photo cuts off at its end may differ, and one row in sixteen, for letters that were misread. The cut goes
-through blank paper between two rows that follow each other on both strips, so no row is lost or doubled. A photo
-that shows nothing new is left out. In all other cases, such as a gap, fewer than four common rows, photos of two receipts, many
-equal rows, words beside the strip or a result over 24,000 pixels tall, the photos stay separate pages in upload order.
-Originals remain available either way. Photos on both sides of a gap that end and begin with exactly the same rows
-cannot be told from an overlap.
+The photos are joined behind the answer, as a job of `papers records` that waits for a reader that is off. The reader
+takes one photo after the other: it follows the two sides, corrects perspective and light, turns a strip that is
+upside down and reads its rows. Two strips belong together only when every row that both should show is there on both,
+with the same numbers, and when there is no second way to lay them over each other. Only rows that a photo cuts off at
+its end may differ, and one row in sixteen, for letters that were misread. The cut goes through blank paper between
+two rows that follow each other on both strips, so no row is lost or doubled. A photo that shows nothing new is left
+out. In all other cases, such as a gap, fewer than four common rows, photos of two receipts, many equal rows, words
+beside the strip or a result over 24,000 pixels tall, the photos stay separate pages in upload order. Originals remain
+available either way. Photos on both sides of a gap that end and begin with exactly the same rows cannot be told from
+an overlap.
 
 The joined file is one JPEG, 1,344 pixels wide. The viewer keeps that width, and the reader cuts near whitespace
 into non-overlapping sections for OCR, mapping rows and highlights back to one page. **Photos** lists its originals.
@@ -88,9 +93,7 @@ three consecutive sections as one page instead of shrinking the whole receipt in
 test uses scaled versions of the invented North Pier photos from `web/dev/receipt.ts`.
 
 The page viewer opens on **Scan**. **Original** shows the camera view; the download beside it gets the original file,
-also for one page of a group or of a rearranged paper. Downloading a whole group still gives its assembled PDF. A
-browser that makes a smaller JPEG for that PDF also sends the source photo. A letter that cannot fit with its originals
-in a 95 MB request must be split rather than silently losing them.
+also for one page of a group or of a rearranged paper. Downloading a whole group still gives its assembled PDF.
 
 The reader does this after filing, and draws the same view on demand. On a 720-pixel proof it looks for the edges of the
 paper, follows bends along them and projects the page in one pass, with a narrow margin. An edge counts when the light

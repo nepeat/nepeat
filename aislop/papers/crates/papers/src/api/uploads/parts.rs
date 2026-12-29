@@ -1,5 +1,5 @@
-//! Several photos of one long page. They can come in more than one request, and are joined behind the answer: on a slow
-//! line the photos alone take almost as long as the proxies wait.
+//! The photos of one paper, in one request or in several. The paper is made of them behind the answer: on a slow line the
+//! photos alone take almost as long as the proxies wait.
 
 use super::{
     super::{Failure, GONE, Home, INVALID, MAX_UPLOAD_BYTES, Result, UNAVAILABLE, photos},
@@ -15,16 +15,20 @@ use job_queue::Queue;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-/// Joins the photos of an upload. The key is its number.
+/// Makes one long page of the photos of an upload. The key is its number.
 pub const JOIN: &str = "join";
+/// Makes a letter of them, with a page for each.
+pub const LETTER: &str = "letter";
 
-/// What the form says about the long page.
+/// What the form says about the photos.
 #[derive(Default)]
 pub(super) struct Form {
     is_long: Option<bool>,
     /// The upload to which these photos belong too.
     job: Option<String>,
     more: Option<bool>,
+    /// Which of the upload's photos the first one here is, counted from 1.
+    first: Option<i32>,
 }
 
 impl Form {
@@ -33,18 +37,22 @@ impl Form {
         let is_new = match name {
             "long_page" => self.is_long.replace(flag()?).is_none(),
             "more" => self.more.replace(flag()?).is_none(),
+            "first" => self.first.replace(value.parse().map_err(|_| INVALID)?).is_none(),
             _ => self.job.replace(value.to_owned()).is_none(),
         };
         is_new.then_some(()).ok_or(INVALID)
     }
 
     pub(super) fn is_set(&self) -> bool {
-        self.is_long == Some(true)
+        self.is_long == Some(true) || self.job.is_some() || self.more.is_some()
     }
 
-    /// Keeps these photos. With the last of them the join is asked for.
+    /// Keeps these photos. With the last of them the paper is asked for. The same ones may come again, and an upload that
+    /// is complete already stays as it is, because the answer can have been lost.
     pub(super) async fn take(self, home: &Home, photos: Vec<File>, sender: &Sender) -> Result<String> {
         let more = self.more.unwrap_or(false);
+        let kind = if self.is_long == Some(true) { JOIN } else { LETTER };
+        let first = self.first.unwrap_or(1);
         let is_program = matches!(sender, Sender::Program(..));
         if photos.is_empty() || is_program && (more || self.job.is_some()) {
             return Err(INVALID);
@@ -64,17 +72,27 @@ impl Form {
         let mut tx = home.pool.begin().await?;
         sender.hold(&mut tx).await?;
         let job: String = match (self.job, sender) {
-            (Some(job), _) => sqlx::query_scalar(
-                "SELECT job FROM uploads u WHERE job=$1 AND home=$2 AND through IS NULL
-                 AND EXISTS (SELECT FROM upload_photos p WHERE p.job=u.job)
-                 AND NOT EXISTS (SELECT FROM jobs j WHERE j.kind=$3 AND j.key=u.job) FOR UPDATE",
-            )
-            .bind(job)
-            .bind(&home.name)
-            .bind(JOIN)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(GONE)?,
+            (Some(job), _) => {
+                sqlx::query("SELECT FROM uploads WHERE job=$1 AND home=$2 AND through IS NULL FOR UPDATE")
+                    .bind(&job)
+                    .bind(&home.name)
+                    .fetch_optional(&mut *tx)
+                    .await?
+                    .ok_or(GONE)?;
+                let is_complete: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT FROM jobs WHERE kind IN ($2,$3) AND key=$1)
+                        OR EXISTS (SELECT FROM upload_parts WHERE job=$1)",
+                )
+                .bind(&job)
+                .bind(JOIN)
+                .bind(LETTER)
+                .fetch_one(&mut *tx)
+                .await?;
+                if is_complete {
+                    return Ok(job);
+                }
+                job
+            }
             (None, sender) => {
                 let (job, through) = match sender {
                     Sender::Program(connection, job) => (Some(job), Some(&connection.name)),
@@ -90,12 +108,14 @@ impl Form {
                 .await?
             }
         };
-        for (photo, bytes) in kept {
+        for (number, (photo, bytes)) in (first..).zip(kept) {
             sqlx::query(
-                "INSERT INTO upload_photos(job,number,sha256,name,media_type,bytes)
-                 SELECT $1,count(*)+1,$2,$3,$4,$5 FROM upload_photos WHERE job=$1",
+                "INSERT INTO upload_photos(job,number,sha256,name,media_type,bytes) VALUES($1,$2,$3,$4,$5,$6)
+                 ON CONFLICT(job,number) DO UPDATE SET sha256=excluded.sha256,name=excluded.name,
+                     media_type=excluded.media_type,bytes=excluded.bytes",
             )
             .bind(&job)
+            .bind(number)
             .bind(photo.hash)
             .bind(photo.name)
             .bind(photo.media)
@@ -103,18 +123,19 @@ impl Form {
             .execute(&mut *tx)
             .await?;
         }
-        let (count, bytes): (i64, i64) =
-            sqlx::query_as("SELECT count(*),sum(bytes)::bigint FROM upload_photos WHERE job=$1")
-                .bind(&job)
-                .fetch_one(&mut *tx)
-                .await?;
-        if count > 10 || count < 2 && !more {
+        let (count, bytes, is_whole): (i64, i64, bool) = sqlx::query_as(
+            "SELECT count(*),sum(bytes)::bigint,min(number)=1 AND max(number)=count(*) FROM upload_photos WHERE job=$1",
+        )
+        .bind(&job)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !is_whole || kind == JOIN && count > 10 || count < 2 && !more {
             return Err(INVALID);
         }
         if bytes > MAX_UPLOAD_BYTES as i64 {
             return Err(Failure(
                 StatusCode::PAYLOAD_TOO_LARGE,
-                "Send at most 95 MB for one page",
+                "Send at most 95 MB for one paper",
             ));
         }
         if is_program {
@@ -125,7 +146,7 @@ impl Form {
                 .await?;
         }
         if !more {
-            Queue::add_in(&mut tx, JOIN, &job).await?;
+            Queue::add_in(&mut tx, kind, &job).await?;
         }
         tx.commit().await?;
         Ok(job)
@@ -165,12 +186,12 @@ async fn stitch(http: &reqwest::Client, reader: &str, photos: &[Bytes]) -> anyho
     Ok(Some(page.into()))
 }
 
-/// Files the photos as one page, or as separate ones in the order they came. An error means that something is off.
-pub(crate) async fn join(
+/// Files the photos as one page if a reader joins them, and otherwise with a page for each in their order. An error means
+/// that something is off.
+pub(crate) async fn make(
     pool: &PgPool,
     files: &dyn Files,
-    http: &reqwest::Client,
-    reader: &str,
+    reader: Option<(&reqwest::Client, &str)>,
     job: &str,
 ) -> anyhow::Result<()> {
     let rows: Vec<(String, String, String)> =
@@ -190,9 +211,12 @@ pub(crate) async fn join(
     if photos.is_empty() {
         return Ok(());
     }
-    let scan = stitch(http, reader, &photos).await?;
+    let scan = match reader {
+        Some((http, url)) => stitch(http, url, &photos).await?,
+        None => None,
+    };
     let joined = scan.is_some();
-    // The same page from other photos is another paper, so that each keeps its own.
+    // The same long page from other photos is another paper, so that each keeps its own. A letter has them all in it.
     let identity = sha256(originals.iter().map(|o| o.hash.as_str()).collect::<String>().as_bytes());
     let (name, media, content) = match scan {
         Some(mut scan) => {
@@ -200,7 +224,10 @@ pub(crate) async fn join(
             ("scan.jpg", "image/jpeg", scan)
         }
         None => {
-            let pdf = tokio::task::spawn_blocking(move || photos::document(&photos, Some(identity))).await??;
+            let pdf = {
+                let identity = reader.is_some().then_some(identity);
+                tokio::task::spawn_blocking(move || photos::document(&photos, identity)).await??
+            };
             ("scan.pdf", "application/pdf", pdf)
         }
     };
@@ -214,7 +241,7 @@ pub(crate) async fn join(
     let (home, through): (String, Option<String>) =
         sqlx::query_as("UPDATE uploads SET joined=$2 WHERE job=$1 RETURNING home,through")
             .bind(job)
-            .bind(joined)
+            .bind(reader.is_some().then_some(joined))
             .fetch_one(&mut *tx)
             .await?;
     let origin = if through.is_some() { "Assistant" } else { "Screen" };
