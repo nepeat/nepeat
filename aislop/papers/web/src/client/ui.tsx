@@ -7,6 +7,9 @@ import type { Card, Hit, Link } from '../shared/types.js';
 export type Open = (doc: Card, passage?: Hit['passages'][number]) => void;
 export type ShowLink = (link: Link) => void;
 
+/** The second tap of a double tap comes within this time. */
+export const DOUBLE_TAP = 350;
+
 export function Dialog({ title, close, children, look = '' }: {
   title: string; close: () => void; children: ComponentChildren; look?: string;
 }) {
@@ -16,8 +19,25 @@ export function Dialog({ title, close, children, look = '' }: {
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  return <dialog class={`dialog ${look}`} ref={ref} aria-label={title} onCancel={close}
-    onClick={e => { if (e.target === e.currentTarget && !e.currentTarget.matches(':hover')) close(); }}>
+  const shownAt = useRef(performance.now());
+  function outside(e: MouseEvent) {
+    const { left, right, top, bottom } = ref.current!.getBoundingClientRect();
+    return e.target === ref.current && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom);
+  }
+  return <dialog class={`dialog ${look}`} ref={ref} aria-label={title}
+    onCancel={e => {
+      // A file field tells this too, when no file was chosen.
+      if (e.target !== e.currentTarget) return;
+      e.preventDefault();
+      close();
+    }}
+    onKeyDown={e => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) close();
+    }}
+    onClick={e => { if (outside(e) && performance.now() - shownAt.current > DOUBLE_TAP) close(); }}>
     <header class="dialog-head"><h2>{title}</h2><button aria-label="Close" onClick={close}><Icon name="close" /></button></header>
     {children}
   </dialog>;

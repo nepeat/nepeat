@@ -18,6 +18,18 @@ import { Dates, Found, Library, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
 
 type View = 'time' | 'library' | 'unsure';
+/** Asks until the server answers. A phone that was locked for a while has lost a question or two. */
+async function progress(job: string) {
+  for (let wait = 1000; ; wait = Math.min(2 * wait, 15000)) {
+    await new Promise(resolve => setTimeout(resolve, wait));
+    try {
+      return await api.progress(job);
+    } catch (err) {
+      if (err instanceof Refused) throw err;
+    }
+  }
+}
+
 type Selection = { id: string; passage?: Hit['passages'][number] };
 
 function App() {
@@ -59,7 +71,8 @@ function Desk({ catalog, version, refresh, failed }: {
   const [link, showLink] = useState<Link>();
   const [scan, setScan] = useState<File[]>();
   const [drag, setDrag] = useState(false);
-  const [upload, setUpload] = useState<Upload>();
+  const [jobs, setJobs] = useState<Upload[]>([]);
+  const [arrived, setArrived] = useState<Card>();
   const [sending, setSending] = useState(false);
   const [query, setQuery] = useState('');
   const [settled, settle] = useState('');
@@ -195,6 +208,7 @@ function Desk({ catalog, version, refresh, failed }: {
   }
   const open: Open = (doc, passage) => {
     showLink(undefined);
+    setArrived(undefined);
     select({ id: doc.id, passage });
   };
   const decisions: Decisions = {
@@ -232,35 +246,50 @@ function Desk({ catalog, version, refresh, failed }: {
       setSaving(false);
     }
   }
+  /** What an upload does to the page when it gets further, which is long after the render that started it. */
+  const latest = useRef<{ show: (doc: Card) => void; idle: () => boolean }>(null!);
+  latest.current = {
+    show: doc => visit(doc.date ? 'time' : 'library'),
+    idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
+  };
   async function take(files: File[]) {
     setScan(undefined);
     setSending(true);
     setError(undefined);
+    let job: Upload;
     try {
-      let job = await api.upload(files);
+      job = await api.upload(files);
+    } catch (err) {
+      setScan(files);
+      setError(messageOf(err));
+      return;
+    } finally {
+      setSending(false);
+    }
+    const id = job.job;
+    try {
       let started = false;
       while (job.state === 'waiting' || job.state === 'reading') {
-        setUpload(job);
+        const now = job;
+        setJobs(list => list.some(one => one.job === id) ? list.map(one => one.job === id ? now : one) : [...list, now]);
         if (!started && job.papers[0]) {
           started = true;
-          visit(job.papers[0].date ? 'time' : 'library');
+          if (latest.current.idle()) latest.current.show(job.papers[0]);
           refresh();
         }
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        job = await api.progress(job.job);
+        job = await progress(id);
       }
       if (job.state === 'failed') setError(job.error ?? 'Upload failed');
       const first = job.papers[0];
-      if (first) {
-        visit(first.date ? 'time' : 'library');
+      if (first && latest.current.idle()) {
+        latest.current.show(first);
         open(first);
-      }
+      } else setArrived(first);
     } catch (err) {
       setError(messageOf(err));
     } finally {
       refresh();
-      setSending(false);
-      setUpload(undefined);
+      setJobs(list => list.filter(one => one.job !== id));
     }
   }
 
@@ -319,12 +348,18 @@ function Desk({ catalog, version, refresh, failed }: {
       <ul class="rows">{catalog.papers.filter(p => p.thing?.tag === link.tag || p.original?.tag === link.tag).map(p =>
         <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" />{p.title}</button></li>)}</ul>
     </Dialog>}
-    {scan && <Scan files={scan} set={setScan} wide={wide} close={() => setScan(undefined)} upload={take} />}
+    {scan && <Scan files={scan} set={setScan} wide={wide} error={error} upload={take} close={() => {
+      setScan(undefined);
+      setError(undefined);
+    }} />}
     {drag && <div class="drop"><span><Icon name="drop" />Add</span></div>}
     <div class="corner" aria-live="polite">
-      {sending && <div>{upload?.papers.length ? upload.papers.map((p: Card) => <span key={p.id}>
+      {(sending || jobs.some(job => !job.papers.length)) && <div>Uploading…<progress /></div>}
+      {jobs.filter(job => job.papers.length).map(job => <div key={job.job}>{job.papers.map(p => <span key={p.id}>
         {p.title} · {p.ready} of {p.pages}<progress value={p.ready} max={p.pages} />
-      </span>) : <>Uploading…<progress /></>}</div>}
+      </span>)}</div>)}
+      {arrived && <div><span>{arrived.title}</span><button onClick={() => open(arrived)}>Open</button>
+        <button aria-label="Dismiss" onClick={() => setArrived(undefined)}><Icon name="close" /></button></div>}
       {error ? <div role="alert">{error}<button onClick={() => setError(undefined)}>Close</button></div> :
         stale && <div role="alert">{stale}<button onClick={retry}>Try again</button></div>}
       {last && view !== 'unsure' && <div><span>{last.message}</span><button disabled={busy} onClick={undo}>Undo</button>

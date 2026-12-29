@@ -442,6 +442,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .dialog .path + .rows { margin-block: 1rem 0; }
 .scan .rows:not(:empty) { margin-block: 0 1rem; }
 .scan .answers button { flex-grow: 1; }
+.scan [role='alert'] { margin-bottom: 1rem; color: var(--bad); font-weight: 600; }
 .scan .row img { width: 3rem; max-height: 5rem; object-fit: contain; }
 .scan .answers .main { margin-left: auto; }
 .viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(60rem, 100% - 1.5rem); }
