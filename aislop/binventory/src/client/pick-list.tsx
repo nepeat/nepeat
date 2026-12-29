@@ -94,7 +94,7 @@ export function PickListPage({ id }: { id: number }) {
           )
         )}
       </div>
-      <div class="pick-title">
+      <div class="share-head">
         <h1>{list.name}</h1>
         <Share title={list.name} path={`/picks/${list.id}`} />
         {!closed && !!list.entries.length && <b aria-live="polite">{picked.length} of {list.entries.length}</b>}

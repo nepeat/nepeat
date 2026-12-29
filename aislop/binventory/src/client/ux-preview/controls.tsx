@@ -42,7 +42,7 @@ export const Buttons = () => (
         </div>
       </Block>
     ))}
-    <Block name="Share"><Share title="Places" path="/places" /></Block>
+    <Block name="Share"><div class="share-head"><h2>Places</h2><Share title="Places" path="/places" /></div></Block>
     <Block name="Pressed">
       <div class="buttons">
         <button type="button" aria-pressed="true">Yes</button>

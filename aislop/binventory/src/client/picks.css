@@ -3,7 +3,6 @@
 }
 
 .pick-index a,
-.pick-title,
 .pick-nav,
 .pick-nav a,
 .pick-stop h2,
@@ -15,7 +14,6 @@
 }
 
 .pick-index a > b,
-.pick-title h1,
 .pick-nav a,
 .pick-detail > span {
   min-width: 0;
@@ -47,7 +45,7 @@
   padding-inline: 0.8rem;
 }
 
-.pick-title > b {
+.picks .share-head > b {
   font-variant-numeric: tabular-nums;
 }
 
