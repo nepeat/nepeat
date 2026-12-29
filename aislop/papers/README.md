@@ -73,24 +73,22 @@ that part a try and nobody else. Pictures above 600 MB of points and PDFs with m
 
 ## Claude
 
-Without credentials, tagging and search are local. Setting up Claude sends **every paper**, including tax and health
+Without credentials, tagging is local. Setting up Claude sends **every paper**, including tax and health
 papers, as up to 6,000 characters of numbered text from the first five pages, plus `HOME_CURRENCY`. Not the file
-itself. Search first returns PostgreSQL matches. When `refine` is true, a second request with `&refine=true` sends the
-query, today's date and the list of kinds, not the search results. Additional terms can bring in papers; kind, sender
-and date hints boost matches without filtering out the original hits.
+itself.
 
 The [versioned prompt](crates/papers/src/tagger/haiku.txt) treats the paper as untrusted data. The model has no
 tools. Its confidence is not requested or used. The tagger checks names, dates and amounts against the reading,
 keeps locations from that reading, and flags conflicts with reliable local dates and totals. `ends` is the printed
-end or expiry date. The summary and everyday search words are indexed with the guesses. Haiku reads the lines of
+end or expiry date. The summary and everyday search words are stored with the guesses. Haiku reads the lines of
 every bill, receipt and statement. The printed total, the sum of the lines, any extended prices and the local
 breakdown must agree before the lines can be marked sure.
 
 On timeout, refusal, invalid output, rate limit or exhausted budget, the rules supply the values. `tagger.retry` in
 the records response means the same job will try again after a minute and then hourly without repeating OCR or
-overwriting corrections. A failed search refinement just returns the local answer.
+overwriting corrections.
 
-The API and tagger use the same PostgreSQL database (`DATABASE_URL`) and `CLAUDE_MONTHLY_BUDGET_CENTS` (500 by
+All tagger replicas use the same PostgreSQL database (`DATABASE_URL`) and `CLAUDE_MONTHLY_BUDGET_CENTS` (500 by
 default, UTC calendar months, across all workers). Give them permission to create the `claude_budget` table. Each
 call reserves its upper bound first. Reported usage replaces that reservation, even on refusal. When the charge
 is unknown, the full reservation counts until next month. Set a limit in Claude Console as well.
@@ -101,10 +99,10 @@ is unknown, the full reservation counts until next month. Set a limit in Claude 
    Reuse the cluster's existing Kubernetes OIDC provider. Create a federation rule for audience
    `https://api.anthropic.com` and subject `system:serviceaccount:papers:papers-claude`, scoped to that account and
    workspace. Do not reuse another application's rule or create a static key.
-2. In namespace `papers` create the `papers-claude` ServiceAccount. Only the tagger and API pods need it. Allow
+2. In namespace `papers` create the `papers-claude` ServiceAccount. Only the tagger pods need it. Allow
    HTTPS to `api.anthropic.com`, and set `ANTHROPIC_ORGANIZATION_ID` (UUID), `ANTHROPIC_FEDERATION_RULE_ID`
    (`fdrl_…`), `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_…`), `ANTHROPIC_WORKSPACE_ID` (`wrkspc_…`) and
-   `ANTHROPIC_IDENTITY_TOKEN_FILE=/var/run/secrets/anthropic.com/token` on those two containers. Leave
+   `ANTHROPIC_IDENTITY_TOKEN_FILE=/var/run/secrets/anthropic.com/token` on the tagger. Leave
    `ANTHROPIC_API_KEY` unset. Apply these pod settings for each, using its actual container name:
 
 ```yaml
