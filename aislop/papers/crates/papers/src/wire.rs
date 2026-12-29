@@ -85,6 +85,11 @@ impl Bill {
     pub fn unsure(&self) -> bool {
         !self.sure || !self.adds_up()
     }
+
+    /// The total as the value of [`Field::Amount`].
+    pub fn told(&self) -> Option<String> {
+        Some(money(self.currency.as_deref()?, self.total.as_ref()?.amount))
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

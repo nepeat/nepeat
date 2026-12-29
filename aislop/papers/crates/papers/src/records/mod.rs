@@ -269,6 +269,9 @@ async fn paper(State(records): State<Shared>, Path(id): Path<i64>) -> Result<Res
         };
         values.insert(field, shown);
     }
+    // Lines that came to the guessed total do not come to the one a person knows better.
+    let total = values.get(&Field::Amount).filter(|shown| shown.corrected);
+    let total = total.map(|shown| shown.guess.value.clone());
     let reading = reading.map(|r| {
         json!({ "name": r.reader, "version": r.version, "pages": r.total, "ready": r.ready, "finished": r.finished })
     });
@@ -279,7 +282,7 @@ async fn paper(State(records): State<Shared>, Path(id): Path<i64>) -> Result<Res
         tagger: by,
         values: values.into_values().collect(),
         bill: bill.map(|bill| ShownBill {
-            unsure: bill.unsure(),
+            unsure: bill.unsure() || total.is_some_and(|total| total != bill.told()),
             bill,
         }),
     })
