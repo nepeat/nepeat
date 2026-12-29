@@ -770,6 +770,70 @@ fn a_total_that_the_reading_has_no_row_for_is_not_proven_by_the_same_number_else
     assert!(unsure(&answer));
 }
 
+#[test]
+fn a_picture_proves_no_postcard_and_no_pay_slip_that_the_reading_says_otherwise_about() {
+    let read = |lines: &[&str], answer: &Value| {
+        let (paper, _) = with(lines);
+        let RereadResult::Answer { tagged, .. } = vision::read(&paper, &answer.to_string()).unwrap() else {
+            panic!()
+        };
+        *tagged
+    };
+    let guess = |tagged: &Tagged, field| {
+        let guess = tagged.guesses.iter().find(|g| g.field == field)?;
+        Some((guess.value.clone().unwrap_or_default(), guess.unsure()))
+    };
+    let mut answer = letter();
+    answer["text"] = json!([""]);
+    assert_eq!(guess(&read(&["Cable box return"], &answer), Field::Recipient), None);
+    let card = ["Postcard", "From: River", "To: Sparrow", "Message: Hello"];
+    for kind in ["Postcard", "Letter"] {
+        answer["kind"] = json!(kind);
+        answer["sender"] = json!("Sparrow");
+        answer["recipient"] = json!("River");
+        answer["message"] = json!("Goodbye");
+        answer["event"] = json!("40C3");
+        let tagged = read(&card, &answer);
+        for (field, value) in [
+            (Field::Kind, "Postcard"),
+            (Field::Sender, "River"),
+            (Field::Recipient, "Sparrow"),
+            (Field::Message, "Hello"),
+        ] {
+            assert_eq!(guess(&tagged, field), Some((value.into(), false)), "{kind} {field}");
+        }
+        assert!(guess(&tagged, Field::Event).is_none_or(|(_, unsure)| unsure));
+    }
+    answer["kind"] = json!("Receipt");
+    let slip = [
+        "Chaos Post receipt",
+        "Tracking: 88MOONBEAM0000TEST99",
+        "Data Matrix: 88MOONBEAM0000TEST99",
+    ];
+    let tracking = Some(("88MOONBEAM0000TEST99".into(), false));
+    assert_eq!(guess(&read(&slip, &answer), Field::Tracking), tracking);
+    answer["kind"] = json!("Postcard");
+    let tagged = read(&["Greetings from the sea"], &answer);
+    for field in [Field::Recipient, Field::Message, Field::Event] {
+        assert!(guess(&tagged, field).unwrap().1, "{field}");
+    }
+    let mut answer = letter();
+    answer["text"] = json!([""]);
+    answer["kind"] = json!("Statement");
+    answer["amount"] = json!("USD13.00");
+    let slip = [
+        "Pay Stub",
+        "Pay Date: 2026-03-02",
+        "Gross Pay $13.00",
+        "Net Pay $10.00",
+        "Direct Deposit $10.00",
+    ];
+    assert_eq!(
+        guess(&read(&slip, &answer), Field::Amount),
+        Some(("USD10.00".into(), false))
+    );
+}
+
 fn jpeg(w: u32, h: u32) -> String {
     use base64::{Engine, engine::general_purpose::STANDARD};
     let mut bytes = std::io::Cursor::new(vec![]);

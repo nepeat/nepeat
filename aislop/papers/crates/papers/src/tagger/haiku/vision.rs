@@ -60,7 +60,24 @@ pub(super) fn read(paper: &ToTag, response: &str) -> Result<RereadResult> {
         name: SONNET.into(),
         version: "1".into(),
     };
-    let mut tagged = interpret_as(by, paper, &tagger::answer(paper), &answer)?;
+    let rules = tagger::answer(paper);
+    let mut tagged = interpret_as(by, paper, &rules, &answer)?;
+    if rules.is_postcard() && !tagged.is_postcard() {
+        tagged.guesses = rules.guesses;
+        tagged.bill = rules.bill;
+    } else {
+        // Only postcards are asked for these, and a slip of Chaos Post has a tracking code too.
+        tagged.guesses.retain(|g| !g.field.postal() || g.value.is_some());
+        let postal = rules
+            .guesses
+            .into_iter()
+            .filter(|g| g.field.postal() && g.value.is_some());
+        for local in postal {
+            if tagged.guesses.iter().all(|g| g.field != local.field) {
+                tagged.guesses.push(local);
+            }
+        }
+    }
     if tagged
         .bill
         .as_ref()
