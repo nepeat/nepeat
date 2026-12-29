@@ -56,10 +56,12 @@ struct BillRow {
     total_place: Option<Json<Place>>,
     difference: Option<i64>,
     unread: Json<Vec<Place>>,
+    sure: bool,
 }
 
 #[derive(FromRow)]
 struct LineRow {
+    line_id: i64,
     kind: String,
     name: String,
     quantity: Option<String>,
@@ -67,6 +69,56 @@ struct LineRow {
     amount: i64,
     place: Json<Place>,
     amount_place: Json<Place>,
+}
+
+/// How far one line of a bill is above or below another one, when both can be the same line. A line is known by where it
+/// stands, because another reader or tagger may give it another name, or read another amount.
+fn apart(line: &BillLine, (place, amount): (&Place, &Place)) -> Option<f32> {
+    let [top, bottom] = [[0, 1], [2, 3]].map(|c| move |p: &Place| (p.quad[c[0]][1] + p.quad[c[1]][1]) / 2.0);
+    let sides = |p: &Place| {
+        let x = p.quad.map(|corner| corner[0]);
+        (x.into_iter().fold(1.0, f32::min), x.into_iter().fold(0.0, f32::max))
+    };
+    let ((left, right), (from, to)) = (sides(&line.place), sides(place));
+    let middle = |p: &Place| (top(p) + bottom(p)) / 2.0;
+    let height = |p: &Place| bottom(p) - top(p);
+    let apart = (middle(&line.amount_place) - middle(amount)).abs();
+    let near = apart < height(&line.amount_place).max(height(amount)) / 2.0;
+    (line.amount_place.page == amount.page && left < to && from < right && near).then_some(apart)
+}
+
+/// The number of each line. One that an earlier tagging found at the same place keeps its number.
+async fn line_ids(connection: &mut PgConnection, reading: i64, lines: &[BillLine]) -> sqlx::Result<Vec<i64>> {
+    // The lock is for another tagging of the same paper that ends at the same time.
+    let paper: i64 = sqlx::query_scalar(
+        "SELECT p.id FROM papers p JOIN readings r ON r.paper_id = p.id WHERE r.id = $1 FOR UPDATE OF p",
+    )
+    .bind(reading)
+    .fetch_one(&mut *connection)
+    .await?;
+    let mut known: Vec<(i64, Json<Place>, Json<Place>)> =
+        sqlx::query_as("SELECT id, place, amount_place FROM lines WHERE paper_id = $1 ORDER BY id")
+            .bind(paper)
+            .fetch_all(&mut *connection)
+            .await?;
+    let mut ids = vec![];
+    for line in lines {
+        let same = known.iter().enumerate();
+        let same = same.filter_map(|(at, (_, place, amount))| Some((at, apart(line, (place, amount))?)));
+        let id = match same.min_by(|a, b| a.1.total_cmp(&b.1)) {
+            Some((at, _)) => known.remove(at).0,
+            None => {
+                sqlx::query_scalar("INSERT INTO lines (paper_id, place, amount_place) VALUES ($1, $2, $3) RETURNING id")
+                    .bind(paper)
+                    .bind(Json(&line.place))
+                    .bind(Json(&line.amount_place))
+                    .fetch_one(&mut *connection)
+                    .await?
+            }
+        };
+        ids.push(id);
+    }
+    Ok(ids)
 }
 
 type SaidRow = (String, Option<String>, Option<Json<Place>>);
@@ -331,7 +383,7 @@ impl Store {
         }
         if let Some(bill) = &tagged.bill {
             sqlx::query(
-                "INSERT INTO bills (tagging_id, currency, total, total_place, difference, unread) VALUES ($1, $2, $3, $4, $5, $6)",
+                "INSERT INTO bills (tagging_id, currency, total, total_place, difference, unread, sure) VALUES ($1, $2, $3, $4, $5, $6, $7)",
             )
             .bind(tagging)
             .bind(&bill.currency)
@@ -339,15 +391,18 @@ impl Store {
             .bind(bill.total.as_ref().map(|t| Json(&t.place)))
             .bind(bill.difference)
             .bind(Json(&bill.unread))
+            .bind(bill.sure)
             .execute(&mut *all)
             .await?;
-            for (number, line) in (1..).zip(&bill.lines) {
+            let ids = line_ids(&mut all, reading, &bill.lines).await?;
+            for ((number, line), id) in (1..).zip(&bill.lines).zip(ids) {
                 sqlx::query(
-                    "INSERT INTO bill_lines (tagging_id, number, kind, name, quantity, unit_price, amount, place, amount_place)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                    "INSERT INTO bill_lines (tagging_id, number, line_id, kind, name, quantity, unit_price, amount, place, amount_place)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
                 )
                 .bind(tagging)
                 .bind(number)
+                .bind(id)
                 .bind(line.kind.name())
                 .bind(line.name.replace('\0', ""))
                 .bind(&line.quantity)
@@ -401,19 +456,21 @@ impl Store {
     }
 
     async fn bill(&self, tagging: i64) -> sqlx::Result<Option<Bill>> {
-        let bill: Option<BillRow> =
-            sqlx::query_as("SELECT currency, total, total_place, difference, unread FROM bills WHERE tagging_id = $1")
-                .bind(tagging)
-                .fetch_optional(&self.pool)
-                .await?;
+        let bill: Option<BillRow> = sqlx::query_as(
+            "SELECT currency, total, total_place, difference, unread, sure FROM bills WHERE tagging_id = $1",
+        )
+        .bind(tagging)
+        .fetch_optional(&self.pool)
+        .await?;
         let Some(bill) = bill else { return Ok(None) };
         let lines: Vec<LineRow> = sqlx::query_as(
-            "SELECT kind, name, quantity, unit_price, amount, place, amount_place FROM bill_lines WHERE tagging_id = $1 ORDER BY number",
+            "SELECT line_id, kind, name, quantity, unit_price, amount, place, amount_place FROM bill_lines WHERE tagging_id = $1 ORDER BY number",
         )
         .bind(tagging)
         .fetch_all(&self.pool)
         .await?;
         let lines = lines.into_iter().map(|line| BillLine {
+            id: Some(line.line_id),
             kind: LineKind::ALL
                 .into_iter()
                 .find(|k| k.name() == line.kind)
@@ -434,6 +491,7 @@ impl Store {
                 .map(|(amount, place)| Printed { amount, place: place.0 }),
             difference: bill.difference,
             unread: bill.unread.0,
+            sure: bill.sure,
         }))
     }
 

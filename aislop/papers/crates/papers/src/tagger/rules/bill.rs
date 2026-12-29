@@ -50,8 +50,11 @@ const PRICES: [&str; 9] = [
     "à",
 ];
 
-/// Sums of lines above them. These are not told.
-const PARTS: [&str; 12] = [
+/// A column of what is left after each line. What each line costs stands before it.
+const BALANCES: [&str; 6] = ["balance", "runningbalance", "saldo", "残高", "余额", "餘額"];
+
+/// Sums of lines above them, and money that is only handed over. These are not told.
+const PARTS: [&str; 20] = [
     "subtotal",
     "sub-total",
     "zwischensumme",
@@ -64,9 +67,19 @@ const PARTS: [&str; 12] = [
     "includestax",
     "enthalten",
     "含税",
+    "pagetotal",
+    "totalthispage",
+    "carriedforward",
+    "broughtforward",
+    "übertrag",
+    "ページ計",
+    "cashback",
+    "bargeldauszahlung",
 ];
+/// Beside the name of a tax: it is a part of the prices already.
+const INCLUDED: [&str; 6] = ["includ", "incl.", "inkl", "darin", "dont", "ofwhich"];
 /// What all lines come to.
-const TOTALS: [&str; 24] = [
+const TOTALS: [&str; 28] = [
     "total",
     "amountdue",
     "balancedue",
@@ -91,6 +104,10 @@ const TOTALS: [&str; 24] = [
     "实付",
     "お支払",
     "支払金額",
+    "cardcharged",
+    "chargedto",
+    "amountcharged",
+    "totalcharged",
 ];
 const LESS: [&str; 18] = [
     "discount",
@@ -191,12 +208,13 @@ enum Entry {
     Unread(Place),
 }
 
-pub(super) fn bill(paper: &Paper) -> Option<Bill> {
+/// The second is whether later pages have amounts that no total speaks for.
+pub(super) fn bill(paper: &Paper) -> Option<(Bill, bool)> {
     let mut rows = rows(paper);
+    leave_out_balances(&mut rows);
     let head = rows.iter().position(|r| {
         let last = r.cells[r.cells.len() - 1];
-        HEADS.contains(&squeezed(&last.low).as_str())
-            && r.cells.iter().all(|c| !c.text.contains(|c: char| c.is_ascii_digit()))
+        HEADS.contains(&squeezed(&last.low).as_str()) && !r.has_digits()
     });
     if let Some(head) = head {
         let column = rows[head].cells[rows[head].cells.len() - 1];
@@ -232,9 +250,21 @@ pub(super) fn bill(paper: &Paper) -> Option<Bill> {
 
     let above = above(entries, total);
     let lines: Vec<BillLine> = lines(above, old).cloned().collect();
+    let after = entries.get(total + 1..).unwrap_or_default();
     let total = entries.get(total).and_then(|e| match e {
         Entry::Total(total) => Some(total.clone()),
+        Entry::Line(line) => Some(Printed {
+            amount: line.amount,
+            place: line.amount_place.clone(),
+        }),
         _ => None,
+    });
+    let open = total.as_ref().is_some_and(|total| {
+        after.iter().any(|e| match e {
+            Entry::Line(line) => line.place.page > total.place.page,
+            Entry::Total(other) => other.place.page > total.place.page && other.amount != total.amount,
+            _ => false,
+        })
     });
     if lines.is_empty() || (total.is_none() && lines.len() < 2) {
         return None;
@@ -247,13 +277,34 @@ pub(super) fn bill(paper: &Paper) -> Option<Bill> {
         _ => None,
     });
     let unread = unread.collect();
-    Some(Bill {
+    let bill = Bill {
         currency,
         lines,
         total,
         difference,
         unread,
-    })
+        // Wrong lines can come to the total too.
+        sure: false,
+    };
+    Some((bill, open))
+}
+
+/// Takes the balance out of the rows below a heading such as "Charge … Balance".
+fn leave_out_balances(rows: &mut [Row]) {
+    let head = rows.iter().position(|r| {
+        r.cells.len() > 2 && !r.has_digits() && BALANCES.contains(&squeezed(&r.cells[r.cells.len() - 1].low).as_str())
+    });
+    let Some(head) = head else { return };
+    let right = rows[head].cells[rows[head].cells.len() - 1].quad[1][0];
+    rows[head].cells.pop();
+    for row in &mut rows[head + 1..] {
+        let [.., before, last] = row.cells[..] else { continue };
+        let amount = money::at_end(&before.text).or_else(|| money::whole(&before.text));
+        if row.cells.len() > 2 && amount.is_some() && (last.quad[1][0] - right).abs() < 0.05 {
+            row.cells.pop();
+            row.amount = amount;
+        }
+    }
 }
 
 fn lines(entries: &[Entry], old: bool) -> impl Iterator<Item = &BillLine> {
@@ -286,22 +337,45 @@ fn fitting(entries: &[Entry]) -> Option<(usize, bool)> {
         let old = [false, true].into_iter().find(|old| comes_to(*old))?;
         Some((total.amount != 0, at, old))
     });
-    fits.max().map(|(_, at, old)| (at, old))
+    let (_, total, old) = fits.max()?;
+    Some((charged(entries, total, old).unwrap_or(total), old))
+}
+
+/// What was paid in the end when more came after the total, such as a tip: the amount that all lines come to, whatever it
+/// is called.
+fn charged(entries: &[Entry], total: usize, old: bool) -> Option<usize> {
+    // A total at the top has all its lines below it.
+    lines(&entries[..total], old).next()?;
+    let mut sum: i64 = lines(&entries[..total], old).map(|l| l.amount).sum();
+    let mut more = false;
+    for (at, entry) in entries.iter().enumerate().skip(total + 1) {
+        let Entry::Line(line) = entry else { continue };
+        if more && sum != 0 && line.amount == sum {
+            return Some(at);
+        }
+        sum += line.amount;
+        more = true;
+    }
+    None
 }
 
 fn entries(rows: &[Row], columns: &Columns, whole: bool) -> Vec<Entry> {
-    let minor = |hundredths: i64| if whole { hundredths / 100 } else { hundredths };
+    // There is no half yen. An amount with one was misread.
+    let minor = |hundredths: i64| match whole {
+        true => (hundredths % 100 == 0).then_some(hundredths / 100),
+        false => Some(hundredths),
+    };
     let mut out: Vec<Entry> = vec![];
     // The row above, when it has no amount. It may be the name of what comes next.
     let mut above: Option<&Row> = None;
     for row in rows {
-        let Some(money) = &row.amount else {
+        let read = row.amount.as_ref();
+        let Some((money, amount)) = read.and_then(|m| Some((m, minor(m.hundredths)?))) else {
             above = Some(row);
             out.push(Entry::Unread(row.place()));
             continue;
         };
         let last = row.cells[row.cells.len() - 1];
-        let amount = minor(money.hundredths);
         let amount_place = last.place(money.bytes.clone());
         let label = row.label(money);
         let label = label.trim().trim_end_matches([':', '.', '…']).trim_end();
@@ -309,7 +383,7 @@ fn entries(rows: &[Row], columns: &Columns, whole: bool) -> Vec<Entry> {
         let before = above.take();
 
         let times = TIMES.captures(label);
-        let price = |number: &str| money::parse(number).map(minor);
+        let price = |number: &str| money::parse(number).and_then(minor);
         if let Some(times) = &times
             && times.get(3).is_none()
         {
@@ -324,7 +398,14 @@ fn entries(rows: &[Row], columns: &Columns, whole: bool) -> Vec<Entry> {
             continue;
         }
         let kind = kind(label, &words, amount);
-        if TOTALS.iter().any(|w| words.contains(w)) && !matches!(kind, LineKind::Tax) && !words.contains("saving") {
+        let with_tax = matches!(kind, LineKind::Tax) && INCLUDED.iter().any(|w| words.contains(w));
+        // "Total incl. VAT" is all of it, and "VAT included" is a part.
+        let whole_sum = with_tax && TOTALS.iter().any(|w| words.starts_with(w));
+        if with_tax && !whole_sum {
+            continue;
+        }
+        let total = TOTALS.iter().any(|w| words.contains(w)) && !matches!(kind, LineKind::Tax);
+        if whole_sum || (total && !words.contains("saving")) {
             out.push(Entry::Total(Printed {
                 amount,
                 place: amount_place,
@@ -365,6 +446,7 @@ fn entries(rows: &[Row], columns: &Columns, whole: bool) -> Vec<Entry> {
             Entry::Line
         };
         out.push(entry(BillLine {
+            id: None,
             kind,
             name,
             quantity: quantity_told,
@@ -433,6 +515,10 @@ fn squeezed(text: &str) -> String {
 }
 
 impl Row<'_> {
+    fn has_digits(&self) -> bool {
+        self.cells.iter().any(|c| c.text.contains(|c: char| c.is_ascii_digit()))
+    }
+
     fn place(&self) -> Place {
         let (first, last) = (self.cells[0], self.cells[self.cells.len() - 1]);
         Place {
@@ -501,7 +587,7 @@ impl Columns {
         Self::holds(self.quantity, cell) || Self::holds(self.price, cell)
     }
 
-    fn numbers(&self, row: &Row, minor: impl Fn(i64) -> i64) -> (Option<String>, Option<i64>) {
+    fn numbers(&self, row: &Row, minor: impl Fn(i64) -> Option<i64>) -> (Option<String>, Option<i64>) {
         let (_, cells) = row.cells.split_last().expect("a row has a cell");
         let quantity = cells
             .iter()
@@ -509,7 +595,9 @@ impl Columns {
             .map(|c| c.text.trim().to_owned());
         // "$0.14246" for a kilowatt hour is no amount of money.
         let price = cells.iter().find(|c| Self::holds(self.price, c));
-        let price = price.and_then(|c| money::at_end(&c.text)).map(|m| minor(m.hundredths));
+        let price = price
+            .and_then(|c| money::at_end(&c.text))
+            .and_then(|m| minor(m.hundredths));
         (quantity, price)
     }
 }
@@ -554,6 +642,7 @@ mod tests {
             arrived: "2026-12-29".parse().unwrap(),
             home_currency: "USD".into(),
         }))
+        .map(|(bill, _)| bill)
     }
 
     fn told(bill: &Bill) -> Vec<(LineKind, &str, i64)> {
@@ -595,8 +684,8 @@ mod tests {
             ((Some("3"), Some(80)), (None, None), (Some("2"), Some(205)))
         );
         assert_eq!(
-            (bill.currency.as_deref(), bill.difference, bill.unsure()),
-            (Some("USD"), Some(0), false)
+            (bill.currency.as_deref(), bill.adds_up(), bill.unsure()),
+            (Some("USD"), true, true)
         );
         assert_eq!(bill.total.unwrap().amount, 1212);
     }
@@ -665,7 +754,7 @@ mod tests {
             ]
         );
         assert_eq!(japanese.lines[0].quantity.as_deref(), Some("2点"));
-        assert_eq!((japanese.currency.as_deref(), japanese.unsure()), (Some("JPY"), false));
+        assert_eq!((japanese.currency.as_deref(), japanese.adds_up()), (Some("JPY"), true));
         let canadian = read(&[
             "Harbour Books, 12 Quay Rd, Victoria BC V8W 1A4",
             "Atlas | $30.00",
@@ -743,7 +832,7 @@ mod tests {
         ])
         .unwrap();
         assert_eq!((above.lines.len(), above.difference), (2, Some(0)));
-        assert_eq!((above.currency.as_deref(), above.unsure()), (Some("USD"), false));
+        assert_eq!((above.currency.as_deref(), above.adds_up()), (Some("USD"), true));
     }
 
     #[test]

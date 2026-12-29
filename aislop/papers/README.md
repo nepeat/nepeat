@@ -47,8 +47,9 @@ unsure.
 
 A bill has its lines in the order of the paper: what was bought, and also discounts, shipping, taxes and fees, each with its
 place. Amounts there count the currency's smallest unit, so `2840` is 28.40 dollars and `570` is 570 yen. The paper's own
-arithmetic says whether all was read: `difference` is how much more the lines come to than the printed total. When it is
-not 0, the bill is unsure, and `unread` has the rows without an amount. No line is made up or changed to fit.
+arithmetic helps to check them: `difference` is how much more the lines come to than the printed total, and when it is not 0,
+`unread` has the rows without an amount. No line is made up or changed to fit. The rules never call the lines sure, because
+wrong ones can come to the total too. A line keeps its `id` when the paper is read or tagged again.
 
 A bare `$` means the currency in `HOME_CURRENCY` (USD), and `03/04` is the day as it is written there, unless the paper points
 to another country: with a currency code, an address, a tax like GST, or its language. A paper that points to two is unsure.

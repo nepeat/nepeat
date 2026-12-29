@@ -237,9 +237,10 @@ fn everything_is_on(stack: &Stack) -> i64 {
     ];
     assert_eq!(
         (lines.as_slice(), &bill["unsure"]),
-        (wanted.as_slice(), &json!(false)),
+        (wanted.as_slice(), &json!(true)),
         "{bill}"
     );
+    assert_eq!(bill["difference"], 0, "{bill}");
     assert_eq!(stack.put_in("vet-bill.jpg"), id, "the same file is the same paper");
     stack.wait_for_the_end();
     id

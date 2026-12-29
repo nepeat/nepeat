@@ -65,16 +65,26 @@ pub struct Bill {
     pub difference: Option<i64>,
     /// Rows between the lines in which no amount was found. One of them may be what is missing.
     pub unread: Vec<Place>,
+    /// Whether the tagger vouches for the lines. Rules never do, because wrong lines can come to the total by chance.
+    #[serde(default)]
+    pub sure: bool,
 }
 
 impl Bill {
+    pub fn adds_up(&self) -> bool {
+        self.difference == Some(0) && self.currency.is_some()
+    }
+
     pub fn unsure(&self) -> bool {
-        self.difference != Some(0) || self.currency.is_none()
+        !self.sure || !self.adds_up()
     }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct BillLine {
+    /// Its number in the records, which stays the same when the paper is read or tagged again. A tagger leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<i64>,
     pub kind: LineKind,
     pub name: String,
     /// As it is printed, such as "338 kWh".

@@ -432,6 +432,7 @@ async fn the_lines_of_a_bill_are_kept_as_they_were_read() {
         quad: [[0.1, top], [0.9, top], [0.9, top + 0.02], [0.1, top + 0.02]],
     };
     let line = |kind, name: &str, amount, top| BillLine {
+        id: None,
         kind,
         name: name.into(),
         quantity: Some("2".into()),
@@ -452,14 +453,36 @@ async fn the_lines_of_a_bill_are_kept_as_they_were_read() {
         }),
         difference: Some(-100),
         unread: vec![place(0.4)],
+        sure: false,
     };
-    let tagged = Tagged {
-        by: about("tagger", 1),
-        guesses: vec![title("Dinner")],
-        bill: Some(bill.clone()),
+    let keep = async |bill: &Bill| {
+        let tagged = Tagged {
+            by: about("tagger", 1),
+            guesses: vec![title("Dinner")],
+            bill: Some(bill.clone()),
+        };
+        store.add_guesses(reading, &tagged, now).await.unwrap();
+        let mut kept = store.guesses(paper).await.unwrap().unwrap().2.unwrap();
+        let ids: Vec<i64> = kept.lines.iter_mut().map(|l| l.id.take().unwrap()).collect();
+        assert_eq!(&kept, bill);
+        ids
     };
-    store.add_guesses(reading, &tagged, now).await.unwrap();
-    assert_eq!(store.guesses(paper).await.unwrap().unwrap().2, Some(bill));
+    let first = keep(&bill).await;
+    // Another tagger finds one line more, reads another name, and sees the rest a bit higher.
+    let later = Bill {
+        lines: vec![
+            line(LineKind::Item, "Onion soup", 1850, 0.195),
+            line(LineKind::Item, "Bread", 300, 0.25),
+            line(LineKind::Discount, "Card", -200, 0.295),
+        ],
+        sure: true,
+        ..bill.clone()
+    };
+    let second = keep(&later).await;
+    assert_eq!([second[0], second[2]], first[..], "they are the same lines");
+    assert!(!first.contains(&second[1]));
+    assert_eq!(keep(&bill).await, first);
+    assert_eq!(keep(&later).await, second);
 }
 
 #[tokio::test]

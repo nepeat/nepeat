@@ -75,7 +75,7 @@ impl Paper {
                     .chars()
                     .map(|c| match c {
                         '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xfee0).unwrap_or(c),
-                        '\u{3000}' | '\u{a0}' => ' ',
+                        '\u{3000}' | '\u{a0}' | '\u{2009}' | '\u{202f}' => ' ',
                         c => c,
                     })
                     .collect();
@@ -142,8 +142,8 @@ fn height(quad: Quad, ratio: f32) -> f32 {
 pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>) {
     let paper = Paper::new(from);
     let (mut kind, mut kind_sure, mut kind_place) = kind(&paper);
-    let bill = bill::bill(&paper);
-    let adds_up = bill.as_ref().is_some_and(|b| b.difference == Some(0));
+    let (bill, open) = bill::bill(&paper).unzip();
+    let adds_up = bill.as_ref().is_some_and(Bill::adds_up);
     if adds_up && kind_sure < 0.65 && bill.as_ref().is_some_and(|b| b.lines.len() > 1) {
         // Few tills print the word receipt, but lines that come to a total say it too.
         let due = dates::due(&paper).is_some();
@@ -183,8 +183,18 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>) {
     }
     let amount = matches!(kind, "Bill" | "Receipt" | "Statement" | "Tax form")
         .then(|| money::total(&paper))
-        .flatten()
-        .or_else(|| money::of_bill(bill.as_ref()?));
+        .flatten();
+    let amount = match (amount, bill.as_ref().and_then(money::of_bill)) {
+        (Some(told), Some(sum)) if told.value == sum.value => Some(if told.sure < sum.sure { sum } else { told }),
+        // Two amounts are called the total. "Amount due" says more than a sum, and a sum more than "total".
+        (Some(told), Some(sum)) => Some(money::doubted(if told.sure >= 0.9 { told } else { sum })),
+        (told, sum) => told.or(sum),
+    };
+    let amount = if open == Some(true) {
+        amount.map(money::doubted)
+    } else {
+        amount
+    };
     guesses.extend(amount.clone());
     let due = (!matches!(kind, "Receipt" | "Manual" | "Datasheet"))
         .then(|| dates::due(&paper))
@@ -835,6 +845,233 @@ mod tests {
             !amount(&["INVOICE", "Amount due ¥1,234"]).1,
             "nobody at home pays with these"
         );
+    }
+
+    /// Cells are divided by "|", and "---" begins a page.
+    fn table(rows: &[&str]) -> (Option<Bill>, Option<(String, bool)>) {
+        let mut pages: Vec<Page> = vec![];
+        let page = |number: usize| Page {
+            number: number as u32,
+            width: 600.0,
+            height: 800.0,
+            source: Source::Text,
+            lines: vec![],
+        };
+        pages.push(page(1));
+        let mut row = 0;
+        for text in rows {
+            if *text == "---" {
+                pages.push(page(pages.len() + 1));
+                row = 0;
+                continue;
+            }
+            let cells: Vec<&str> = text.split('|').collect();
+            for (at, cell) in cells.iter().enumerate() {
+                let (left, wide) = match at {
+                    0 => (0.06, 0.32),
+                    _ => (0.78 - (cells.len() - at - 1) as f32 * 0.18, 0.15),
+                };
+                let (top, bottom) = (0.05 + row as f32 * 0.05, 0.07 + row as f32 * 0.05);
+                let letters = cell.chars().count();
+                pages.last_mut().unwrap().lines.push(page_reader::Line {
+                    text: (*cell).into(),
+                    sure: 1.0,
+                    quad: [[left, top], [left + wide, top], [left + wide, bottom], [left, bottom]],
+                    row,
+                    edges: (0..=letters).map(|i| i as f32 / letters as f32).collect(),
+                });
+            }
+            row += 1;
+        }
+        let (guesses, bill) = tag(&ToTag {
+            total: pages.len() as u32,
+            pages,
+            arrived: "2026-12-29".parse().unwrap(),
+            home_currency: "USD".into(),
+        });
+        let amount = guesses.into_iter().find(|g| g.field == Field::Amount);
+        (bill, amount.map(|g| (g.value.clone().unwrap(), !g.unsure())))
+    }
+
+    /// Layouts that a reviewer made up, each with a trap.
+    #[test]
+    fn a_bill_is_right_or_unsure() {
+        type Lines<'a> = Option<(&'a str, &'a [i64], i64)>;
+        let cases: [(&str, Lines, &str, &[&str]); 10] = [
+            (
+                "a space between the thousands",
+                Some(("EUR", &[120_000, 2500, 10_500], 133_000)),
+                "EUR1330.00",
+                &[
+                    "INVOICE EUR",
+                    "Café furniture|1\u{202f}200,00 €",
+                    "Shipping|25,00 €",
+                    "Tax|105,00 €",
+                    "Amount due|1\u{202f}330,00 €",
+                ],
+            ),
+            (
+                "two currencies",
+                None,
+                "",
+                &["INVOICE", "Local work|$8.00", "Travel allowance|€2.00", "Total|$10.00"],
+            ),
+            (
+                "parts of a yen",
+                None,
+                "",
+                &["INVOICE JPY", "Printing|500.40円", "Handling|40円", "合計|540.40円"],
+            ),
+            (
+                "the total of a page",
+                Some(("USD", &[1200, 500], 1700)),
+                "USD17.00",
+                &[
+                    "INVOICE",
+                    "Department A|$12",
+                    "Page total|$12",
+                    "---",
+                    "Freight|$5",
+                    "Card charged|$17",
+                ],
+            ),
+            (
+                "a tip after the total",
+                Some(("USD", &[3200, 600], 3800)),
+                "USD38.00",
+                &[
+                    "RECEIPT",
+                    "Dinner|$32.00",
+                    "Total|$32.00",
+                    "Gratuity|+$6.00",
+                    "Charged to Visa|$38.00",
+                ],
+            ),
+            (
+                "three times four is not eight",
+                Some(("USD", &[800, 200], 1000)),
+                "USD10.00",
+                &[
+                    "INVOICE",
+                    "Description|Qty|Unit price|Amount",
+                    "Packing crate|3|$4.00|$8.00",
+                    "Delivery|$2.00",
+                    "Total|$10.00",
+                ],
+            ),
+            (
+                "a balance beside the charges",
+                Some(("USD", &[500, -1000, 1500], 1000)),
+                "USD10.00",
+                &[
+                    "INVOICE",
+                    "Description|Charge|Balance",
+                    "Meter read|$5.00|$5.00",
+                    "Adjustment|-$10.00|-$5.00",
+                    "Callout|$15.00|$10.00",
+                    "Amount due|$10.00",
+                ],
+            ),
+            (
+                "a minus on either side",
+                Some(("USD", &[180_000, -1500, -500, 1000, 900], 179_900)),
+                "USD1799.00",
+                &[
+                    "INVOICE",
+                    "Description|Amount",
+                    "Workbench|1,800",
+                    "Promo|-$15.00",
+                    "Voucher|$5.00-",
+                    "Shipping|10",
+                    "Tax|9",
+                    "Total|$1,799",
+                ],
+            ),
+            (
+                "a tax that is in the prices",
+                Some(("EUR", &[2400, 600], 3000)),
+                "EUR30.00",
+                &[
+                    "RECEIPT",
+                    "Mug|24,00 €",
+                    "Tea|6,00 €",
+                    "Subtotal|30,00 €",
+                    "VAT included|5,00 €",
+                    "TOTAL|30,00 €",
+                ],
+            ),
+            (
+                "cash that is handed out, in Singapore",
+                Some(("SGD", &[2000, 180], 2180)),
+                "SGD21.80",
+                &[
+                    "RECEIPT",
+                    "Singapore",
+                    "Houseware|$20.00",
+                    "GST 9%|$1.80",
+                    "Total|$21.80",
+                    "Cash back|$10.00",
+                    "Debit taken|$31.80",
+                ],
+            ),
+        ];
+        for (what, lines, amount, rows) in cases {
+            let (bill, told) = table(rows);
+            let bill = bill.as_ref();
+            assert!(bill.is_none_or(Bill::unsure), "{what}: rules never vouch for lines");
+            assert!(
+                told.as_ref().is_none_or(|(value, sure)| !sure || value == amount),
+                "{what}: {told:?}"
+            );
+            let adds_up = bill.filter(|b| b.adds_up()).map(|b| {
+                let amounts: Vec<i64> = b.lines.iter().map(|l| l.amount).collect();
+                (
+                    b.currency.as_deref().unwrap(),
+                    amounts,
+                    b.total.as_ref().unwrap().amount,
+                )
+            });
+            assert_eq!(adds_up, lines.map(|(c, l, t)| (c, l.to_vec(), t)), "{what}");
+        }
+    }
+
+    #[test]
+    fn a_later_charge_makes_the_total_unsure_or_is_the_total() {
+        let amount = |rows: &[&str]| table(rows).1.unwrap();
+        // Nothing on the second page says what it all comes to.
+        let open = ["INVOICE", "Oak shelf|$12.00", "Total|$12.00", "---", "Freight|$5.00"];
+        assert_eq!(amount(&open), ("USD12.00".into(), false));
+        let tip = [
+            "RECEIPT",
+            "Soup|$32.00",
+            "Total|$32.00",
+            "Tip|$6.00",
+            "Kartenzahlung|$38.00",
+        ];
+        assert!(!amount(&tip).1 || amount(&tip).0 == "USD38.00");
+        let paid = ["RECEIPT", "Soup|$32.00", "Total|$32.00", "Cash|$40.00", "Change|$8.00"];
+        assert_eq!(amount(&paid), ("USD32.00".into(), true));
+    }
+
+    #[test]
+    fn a_tax_that_several_countries_have_says_only_where_it_is_not() {
+        let gst = |place: &str| guess(Field::Amount, &["INVOICE", place, "GST 5 % $1.00", "Total due $21.00"]);
+        assert_eq!(gst("Singapore 048616"), (Some("SGD21.00".into()), true));
+        assert_eq!(gst("Auckland, New Zealand"), (Some("NZD21.00".into()), true));
+        assert_eq!(gst("Victoria BC V8W 1A4"), (Some("CAD21.00".into()), true));
+        assert!(!gst("12 Quay Road").1, "it is not from the United States");
+    }
+
+    #[test]
+    fn signs_of_two_currencies_leave_the_total_unsure() {
+        for goods in ["Goods ¥32,800", "Goods €32.80", "Goods CHF 32.80"] {
+            assert!(
+                !guess(Field::Amount, &["INVOICE", goods, "Total due $15.00"]).1,
+                "{goods}"
+            );
+        }
+        let one = ["INVOICE", "Goods US$32.80", "Total due $32.80"];
+        assert_eq!(guess(Field::Amount, &one), (Some("USD32.80".into()), true));
     }
 
     #[test]
