@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Card } from '../src/shared/types.js';
-import { browserTests, question } from './browser.js';
+import { browserTests, failure, question } from './browser.js';
 
 const open = browserTests();
 const sizes = [[382, 580], [594, 368], [669, 867], [951, 585], [1280, 800]] as const;
@@ -49,6 +49,36 @@ test.each(sizes)('Save stays on one line beside a long value, and nothing in Uns
     range.selectNodeContents(node);
     return range.getClientRects().length;
   })).toBe(1);
+});
+
+test('pages that are not read yet say so, and come when they are', async () => {
+  let ready = 1;
+  const home = await open({ between: async (_, path, next) => {
+    if (path === '/papers/w-manual') return Response.json({ ...await (await next()).json(), ready });
+    if (path.startsWith('/papers/w-manual/pages/2?') && ready < 2) return failure(404);
+  } });
+  const { page } = home;
+  await home.visit('Library');
+  await home.open('w-manual');
+  const second = page.locator('.leaves > button').nth(1);
+  await second.getByText('Not read yet').waitFor();
+  ready = 212;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await second.locator('img').waitFor();
+});
+
+test('opening the phone in the middle of a correction keeps it', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await home.visit('Unsure');
+  await question(page).waitFor();
+  await button('Other').click();
+  await page.locator('.writing input').last().fill('Half a wo');
+  for (const [width, height] of [[951, 585], [669, 867], [594, 368], [382, 580]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(100);
+    expect(await page.locator('.writing input').last().inputValue()).toBe('Half a wo');
+  }
 });
 
 test('a guess passes under the name of the month', async () => {
