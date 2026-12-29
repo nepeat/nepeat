@@ -933,9 +933,9 @@ such as a non-PostgreSQL `DATABASE_URL` stop startup.
 The app turns off the just-in-time compiler of PostgreSQL for its connections. From about
 a thousand things it would compile every larger query, which takes longer than running it.
 
-Each connection keeps the plan of every query that it has run, because planning takes longer
-than running most of them. That needs about 15 MB more for a connection that has shown every
-page. After 100 different queries a new connection takes its place. The first household always keeps
+Each connection keeps the plans of the queries that it has run, because planning takes longer
+than running most of them. They need up to 20 MB for each connection. After that a new one takes
+its place, and a query of more than 10,000 characters is planned each time. The first household always keeps
 three connections ready, and three more serve accounts and sessions. After an update has changed a table,
 the older version that still runs asks again by itself.
 
