@@ -360,6 +360,10 @@ The drawing follows the photographed order. Widths and outlines are estimates. A
 position is unknown until another photo places it. Open a bin or something in it and choose **Show on rack**
 to see its outline on the dated picture. Tap another outline to get its name and open the bin.
 
+**Find** on a photographed bin, or **Live view** on its rack, starts the rear camera. Hold a label
+from that photo in view. The camera also draws bins whose own code it cannot read, marked as estimates.
+The outlines disappear when the camera loses the labels. No camera frames are uploaded or saved.
+
 The page of a shelf draws it from the front. A box opens the thing, and the free part
 of a level opens the level. A tote is a tub with a lid, a stationary bin has the front of a drawer, and
 anything without a bin is a small box. What does not fit is a number, such as `+5`. The page of a place shows its

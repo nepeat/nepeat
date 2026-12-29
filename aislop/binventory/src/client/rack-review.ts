@@ -42,6 +42,7 @@ export async function reviewRack(start: RackView, file: File, signal: AbortSigna
   });
   signal.throwIfAborted();
   const labels = new Map<string, Quad>();
+  const printed = new Map<string, string>();
   const ignored: string[] = [];
   const known = new Map(places.map((place) => [place.id, place]));
   for (const { code, label } of codes) {
@@ -53,6 +54,7 @@ export async function reviewRack(start: RackView, file: File, signal: AbortSigna
     }
     known.set(thing.id, thing);
     labels.set(thing.id, label);
+    printed.set(thing.id, code);
   }
 
   const levels = places.filter(isTier).sort((a, b) => Number(b.parent === start.shelf.id) - Number(a.parent === start.shelf.id));
@@ -84,7 +86,7 @@ export async function reviewRack(start: RackView, file: File, signal: AbortSigna
       const middle = front(picture, label, bin.binColor);
       const existing = bins.get(bin.id);
       if (existing) existing.middle = [(existing.middle[0] + middle[0]) / 2, (existing.middle[1] + middle[1]) / 2];
-      else bins.set(bin.id, { id: bin.id, label, middle, level: anchored && here(bin.parent) ? bin.parent : null, code: thing.code });
+      else bins.set(bin.id, { id: bin.id, label, middle, level: anchored && here(bin.parent) ? bin.parent : null, code: printed.get(thing.id)! });
     }
     const previous: Spot[] = rack.levels.flatMap(({ things }) => things.flatMap(({ spot }) => spot ?? []));
     const measured = chosen ? rack.levels.slice(0, rack.levels.findIndex(({ level }) => level.id === chosen) + 1).map(({ level }) => ({ id: level.id }))

@@ -9,14 +9,13 @@ import { messageOf, useAction } from './hooks.js';
 import { Icon } from './icons.js';
 import { PhotoButton } from './photo-button.js';
 import type { Proposal, Review, ScanResult } from './rack-review.js';
+import { useRackCamera } from './rack-scan/live.js';
+import { boxesOf } from './rack-scan/track.js';
 import { navigate } from './router.js';
 import { Name, Names, Notice, Problem } from './ui.js';
 import './rack-photo.css';
 
 const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
-const boxesOf = (rack: RackView) => rack.levels.flatMap(({ things }) =>
-  things.flatMap((bin) => bin.spot ? [{ ...bin.spot, bin }] : []));
-
 interface PictureProps {
   src: string;
   boxes: (Placement & { bin: OnLevel })[];
@@ -25,10 +24,17 @@ interface PictureProps {
 }
 
 function Picture({ src, boxes, selected, select }: PictureProps) {
-  const lit = boxes.find(({ id }) => id === selected);
   return (
     <div class="rack-picture">
       <img src={src} alt="Rack" />
+      <Outlines boxes={boxes} selected={selected} select={select} />
+    </div>
+  );
+}
+
+function Outlines({ boxes, selected, select }: Omit<PictureProps, 'src'>) {
+  const lit = boxes.find(({ id }) => id === selected);
+  return (
       <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-label="Bins in the photo">
         {lit && <path fill-rule="evenodd" fill="#0009" d={`M0 0H1V1H0Z M${lit.box.join(' L')}Z`} />}
         {boxes.map(({ id, box, bin }) => (
@@ -44,8 +50,37 @@ function Picture({ src, boxes, selected, select }: PictureProps) {
             }} />
         ))}
       </svg>
-    </div>
   );
+}
+
+function CameraView({ rack, initial, close }: { rack: RackView; initial: string | undefined; close: () => void }) {
+  const { video, view, error } = useRackCamera(rack, close);
+  const [selected, select] = useState(initial);
+  const target = boxesOf(rack).find(({ id }) => id === selected);
+  const visible = view?.boxes.some(({ id }) => id === selected);
+  return <div class="rack-review">
+    <div class="rack-picture live-rack" hidden={!!error}>
+      <video ref={video} muted playsInline autoPlay />
+      <Outlines boxes={view?.boxes ?? []} selected={selected} select={select} />
+    </div>
+    <Problem text={error} />
+    {!error && (target && visible ? <>
+      <a class="button primary" href={`/${target.bin.code}`} onClick={close}>Open <Name of={target.bin} /></a>
+      <small>{view?.seen.has(target.id) ? 'Label in view' : `Estimated from ${date.format(target.at)}`}</small>
+    </> : <span>{target && <><Name of={target.bin} /> · </>}{view?.boxes.length
+      ? target ? 'Out of view' : `${view.boxes.length} in view` : 'Aim at a rack or bin label'}</span>)}
+    <button type="button" onClick={close}>Close</button>
+  </div>;
+}
+
+function CameraButton({ rack, target }: { rack: RackView; target?: string | undefined }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" onClick={() => setOpen(true)}><Icon name="camera" />{target ? 'Find' : 'Live view'}</button>
+    {open && <Dialog title={rack.shelf.name} class="rack-photo-dialog" onClose={() => setOpen(false)} focusNothing>
+      {(close) => <CameraView rack={rack} initial={target} close={close} />}
+    </Dialog>}
+  </>;
 }
 
 function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finish: () => void }) {
@@ -198,6 +233,7 @@ function RackTools({ rack, marked }: { rack: RackView; marked?: string | undefin
   return (
     <div class="rack-tools">
       <PhotoButton icon disabled={busy} onFiles={([file]) => setScan({ rack, file })}>Take rack photo</PhotoButton>
+      {boxesOf(rack).length > 0 && <CameraButton rack={rack} target={target?.id} />}
       {latest && <button type="button" class="link" disabled={busy} onClick={undo}>Undo last photo</button>}
       {photos.length > 0 && <div class="rack-roll">
         {photos.map((photo) => <button key={photo.photo} type="button" onClick={() => setShow(photo)}>
@@ -222,6 +258,7 @@ function FindPhoto({ rack, thing }: { rack: RackView; thing: Thing }) {
   if (!box || !photo) return null;
   return (
     <div class="rack-tools">
+      <CameraButton rack={rack} target={box.id} />
       <button type="button" class="photo-target" onClick={() => setOpen(true)}>
         <span>
           <img src={`/files/${photo.photo}`} alt="" />

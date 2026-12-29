@@ -56,6 +56,19 @@
   max-height: 55dvh;
 }
 
+.rack-picture.live-rack {
+  width: 100%;
+  height: min(55dvh, 32rem);
+  background: #101314;
+}
+
+.live-rack video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .rack-picture svg, .photo-target svg {
   position: absolute;
   inset: 0;
