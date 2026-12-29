@@ -1,5 +1,7 @@
 # Papers screen API v1
 
+**2026-12-29 second update — arranging papers:** `POST /arrange`, `GET /deleted`, undo across papers, optional `Paper.sources` and optional multipart `starts` for Next letter. See the rules below.
+
 **2026-12-29 update:** ordered multi-file uploads with multiple results (`papers`), original download, optional detail lines and chapters. Omit `ends`, `lines`, `editions` and `chapters` until available.
 
 Same origin, `/api/v1` prefix. JSON in both directions except files and empty responses. See [types.ts](src/shared/types.ts) for all bodies. Omit optional properties when unknown. IDs, revisions and tokens are opaque URL-safe strings issued by Papers. No storage-provider identifiers, links, keys or redirects. Scope everything (including images and jobs) to the signed-in home; private/no-store. Errors: `Failure`, including 400 invalid, 401 sign in, 404 gone, 409 stale or already undone, 413 too large, 415 unsupported.
@@ -13,6 +15,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/search?q=…` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
 | POST `/seen` with `Seen` | 204, acknowledge through that watermark only |
 | POST `/papers/{id}/changes` with `Change` | 200 `Changed` |
+| POST `/arrange` with `Arrange` | 200 `Arranged`: undo token and resulting active cards in order (empty for delete) |
+| GET `/deleted` | 200 `Deleted[]`, restorable papers only, newest deletion first |
 | POST `/undo/{token}` without body | 204, restore the prior decision (including unconfirmed guesses and queue membership) |
 | POST `/uploads` multipart, repeated `file` fields (one or more, JPEG, PNG or PDF) in capture order | 202 `Upload`; one job per batch. Keep each PDF intact; group consecutive photos into papers on the server |
 | GET `/uploads/{job}` | 200 `Upload`; poll once a second to done (at least one card) or failed (error required). `papers` includes every card available so far in input order, including successes on partial failure |
@@ -24,3 +28,12 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 **What the client relies on.** A 4xx means that nothing was changed. After a 5xx, a broken connection or 20 seconds without an answer (uploads have no limit) it takes the outcome as unknown, loads again and shows what the server has. So an upload can arrive twice: the same files in the same order must return the same papers, assembled photos included. A new `revision` only follows a new value or decision, not reading progress. Search returns the best hits, not thousands. The catalog is loaded after each decision, so compress it.
 
 **Money.** ISO code immediately followed by signed decimal in major units (`USD28.40`, `EUR-2.00`, `JPY570`). `amount` is the total; lines are extended amounts in that currency, adjustments included once, no subtotal. An inferred amount is a guess marked unsure. Empty lines mean total only. Optional estimate is USD at USD/unit on `day`, last available rate on or before the paper date (store it), or today for a bill still due. No invented fallback rate.
+
+## Arranging papers
+
+- **Next letter:** optional multipart text field `starts`, a JSON array of strictly increasing **one-based file numbers** at which another letter starts, excluding 1. `[3]` with five photos means pages 1–2 and 3–5. A PDF always stands alone. Reject out-of-range starts; default `[]`.
+- **Split:** `paper` identifies the input and revision. `starts` is a nonempty list of strictly increasing **one-based page numbers** from 2 through the last page; `[3,6]` creates three papers. `keep` is the one-based output number that inherits corrections without a page. Located corrections follow their pages, with page numbers remapped.
+- **Join:** two distinct input revisions, `order` contains every page of each exactly once, in desired order (`{id,page}` uses the old ID and one-based page). The first listed paper in `papers` wins conflicting corrected fields; retain both histories, never replace a correction with a guess. Page order does not change precedence.
+- **Originals:** keep source bytes immutable. On derived papers, return `sources` in page order, one `{id,name}` per contributing original. Each is downloadable via `/papers/{id}/original` even if its source card was superseded. Do not show superseded cards in Deleted. Search, highlights and Unsure refer to the new papers and their new page numbers.
+- **Delete / restore:** remove from all active views. Keep the paper with corrections for 30 days. `expires` is the first local day it cannot be restored. Restore with the revision from `/deleted`. A source still used by another paper must not be purged.
+- **Atomicity:** validate all revisions, membership and page numbers before changing anything. Use the existing `POST /undo/{token}` to reverse the entire action, restoring identities, corrections and review state. Return 409 rather than overwriting a subsequent edit to any affected paper; expired restores and undo after expiry cannot revive removed data. Refresh lists and detail after a change.

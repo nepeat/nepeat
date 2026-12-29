@@ -1,4 +1,12 @@
 const PATHS = {
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  split: 'M3 4h18v5H3zM3 15h18v5H3zM3 12h2m3 0h2m3 0h2m3 0h2',
+  join: 'M5 10V3h14v7M5 14v7h14v-7M3 12h18',
+  delete: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+  restore: 'M4 11a8 8 0 1 1 2 7M4 5v6h6M12 8v5l3 2',
+  up: 'M12 20V4M5 11l7-7 7 7',
+  down: 'M12 4v16M5 13l7 7 7-7',
+  swap: 'M8 20V4M3 9l5-5 5 5M16 4v16m-5-5 5 5 5-5',
   back: 'M20 12H4m7-7-7 7 7 7',
   find: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5 21 21',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3zM8 13a4 4 0 1 0 8 0 4 4 0 0 0-8 0',

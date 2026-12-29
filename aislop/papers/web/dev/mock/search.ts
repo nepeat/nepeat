@@ -51,11 +51,16 @@ export function search(query: string, entries: Entry[]): Results {
   const results: Results = { understood, words, found: [], almost: [] };
   if (!understood) return results;
   const ranked = entries.sort((a, b) => (b.paper.date ?? 'z').localeCompare(a.paper.date ?? 'z'));
-  for (const { paper, sample } of ranked) {
+  for (const { paper, pages } of ranked) {
     const { id, title, sender, maker, model, summary, date, amount, thing, lines } = paper;
-    const about = [title, sender, maker, model, paper.kind, thing?.name, thing?.model, thing?.tag].join(' ');
-    const inside = sample?.inside ?? [];
-    const text = [about, summary, amount, sample?.words, ...inside.map(p => `${p.head} ${p.text}`),
+    const sources = [...new Set(pages.map(p => p.source))];
+    const about = [title, sender, maker, model, paper.kind, thing?.name, thing?.model, thing?.tag,
+      ...sources.map(s => s.title)].join(' ');
+    const inside = pages.flatMap(({ source: { sample }, n }, index) => {
+      const match = sample?.inside?.find(p => p.page === n);
+      return sample && match ? [{ ...match, sample, n, page: index + 1 }] : [];
+    });
+    const text = [about, summary, amount, ...sources.map(s => s.sample?.words), ...inside.map(p => `${p.head} ${p.text}`),
       ...(lines ?? []).map(l => `${l.name} ${l.amount.value}`)].join(' ');
     if (!terms.every(term => term.test(text))) continue;
     const kindOk = !kind || kind === paper.kind;
@@ -69,11 +74,11 @@ export function search(query: string, entries: Entry[]): Results {
     } else continue;
 
     const wanted = terms.filter(term => !term.test(about));
-    if (sample && wanted.length) {
+    if (wanted.length) {
       hit.passages = inside.map(p => ({
         ...p, score: wanted.reduce((sum, t) => sum + (t.test(p.head) ? 2 : t.test(p.text) ? 1 : 0), 0),
-      })).filter(p => p.score).sort((a, b) => b.score - a.score || a.page - b.page).map(({ page, text }) => ({
-        page, text, places: draw(sample, page).spots.filter(s => s.key === 'inside').map(s => s.place),
+      })).filter(p => p.score).sort((a, b) => b.score - a.score || a.page - b.page).map(({ sample, n, page, text }) => ({
+        page, text, places: draw(sample, n).spots.filter(s => s.key === 'inside').map(s => ({ ...s.place, page })),
       }));
     }
     for (const line of lines ?? []) {

@@ -1,7 +1,7 @@
 import type { Upload } from '../../src/shared/types.js';
 import { demoPdfs } from './fixtures.js';
 import { svg } from './pages.js';
-import { card, samplePaper, uploadPaper, type Entry } from './papers.js';
+import { card, filed, samplePaper, uploadPaper, type Entry } from './papers.js';
 
 export const pdfPage = svg(`<rect x="70" y="65" width="710" height="235" fill="#e3eceb"/>
   <g font-family="sans-serif" fill="#1d5c63">
@@ -24,11 +24,11 @@ async function photo(file: File) {
   return { uri, file };
 }
 
-function group(files: File[]) {
+function group(files: File[], starts: number[]) {
   const batches: File[][] = [];
-  for (const file of files) {
+  for (const [i, file] of files.entries()) {
     const previous = batches.at(-1);
-    if (file.type !== 'application/pdf' && previous && previous[0]!.type !== 'application/pdf') previous.push(file);
+    if (!starts.includes(i + 1) && file.type !== 'application/pdf' && previous && previous[0]!.type !== 'application/pdf') previous.push(file);
     else batches.push([file]);
   }
   return batches;
@@ -47,22 +47,23 @@ async function assemble(files: File[], id: string): Promise<Entry> {
       `<image width="850" height="1100" y="${i * 1100}" href="${uri}"/>`).join('');
     original = new File([svg(content, photos.length)], `${title}.svg`, { type: 'image/svg+xml' });
   }
-  return { paper, sample, photos, original, arrived: 0, skipped: false };
+  return filed(paper, sample, original, photos);
 }
 
-export async function prepare(job: string, files: File[], publish: (entry: Entry) => void) {
-  const entries = await Promise.all(group(files).map((batch, i) => assemble(batch, `${job}-${i}`)));
+export async function prepare(job: string, files: File[], starts: number[], publish: (entry: Entry) => void, lookup: (id: string) => Entry | undefined) {
+  const pending = await Promise.all(group(files, starts).map((batch, i) => assemble(batch, `${job}-${i}`)));
+  const ids = pending.map(entry => entry.paper.id);
   let step = 0;
   const started = Date.now();
   return (poll = false): Upload | undefined => {
     const next = Math.min(3, Math.max(step + Number(poll), Math.floor((Date.now() - started) / 1000)));
-    if (next !== step) {
-      if (!step) entries.forEach(publish);
-      step = next;
-      for (const { paper } of entries) {
-        paper.ready = step === 3 ? paper.pages : step === 1 ? 1 : Math.ceil(paper.pages * .61);
-      }
+    if (!next) return;
+    if (!step) pending.splice(0).forEach(publish);
+    const entries = ids.map(lookup).filter(e => e !== undefined);
+    step = next;
+    for (const { paper } of entries) {
+      paper.ready = step === 3 ? paper.pages : step === 1 ? 1 : Math.ceil(paper.pages * .61);
     }
-    if (poll) return { job, state: step === 3 ? 'done' : 'reading', papers: entries.map(entry => card(entry.paper)) };
+    if (poll) return { job, state: step === 3 ? 'done' : 'reading', papers: entries.filter(e => !e.deleted).map(entry => card(entry.paper)) };
   };
 }

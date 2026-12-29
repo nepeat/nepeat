@@ -1,18 +1,37 @@
-import type { Card, Change, Field, Key, Line, Paper, Place, Value } from '../../src/shared/types.js';
+import type { Card, Change, Day, Field, Key, Line, Paper, Place, Value } from '../../src/shared/types.js';
 import { senders } from './artwork.js';
 import { today, type Sample } from './fixtures.js';
 import { draw } from './pages.js';
 
-export interface Entry {
-  paper: Paper;
+interface Source {
+  id: string;
+  name: string;
+  title: string;
+  kind: string;
   sample?: Sample;
   original?: File;
   photos?: { uri: string; file: File }[];
-  skipped: boolean;
-  arrived: number;
 }
 
-export function card({ fields, lines, chapters, revision, ...rest }: Paper): Card {
+export interface Entry {
+  paper: Paper;
+  pages: { source: Source; n: number }[];
+  readings: { key: Field; value: Value; anchor: number | null; skipped?: boolean }[];
+  deleted?: { day: Day; expires: Day; order: number };
+  skipped: Set<Key>;
+  arrived: number;
+  rank: number;
+}
+
+export function filed(paper: Paper, sample?: Sample, original?: File, photos?: Source['photos']): Entry {
+  const { id, title, kind } = paper;
+  const source = { id, title, kind, name: original?.name ?? `${id}.svg`, sample, original, photos };
+  const pages = Array.from({ length: paper.pages }, (_, i) => ({ source, n: i + 1 }));
+  const readings = fields.flatMap(key => paper.fields[key] ? [{ key, value: paper.fields[key], anchor: paper.fields[key].place?.page ?? 1 }] : []);
+  return { paper, pages, readings, skipped: new Set(), arrived: 0, rank: 0 };
+}
+
+export function card({ fields, lines, chapters, revision, sources, ...rest }: Paper): Card {
   return rest;
 }
 
@@ -24,7 +43,7 @@ const rates = [
   { code: 'JPY', day: '2026-12-15', rate: 0.00638 },
 ];
 
-function estimate(paper: Paper) {
+export function estimate(paper: Paper) {
   delete paper.estimate;
   const day = paper.due && paper.due > today ? today : paper.date;
   if (!day || !paper.amount) return;
@@ -35,7 +54,7 @@ function estimate(paper: Paper) {
   }
 }
 
-function reading(value: string | null, unsure: boolean, place: Place | null = null): Value {
+export function reading(value: string | null, unsure: boolean, place: Place | null = null): Value {
   return { value, state: value === null ? 'none' : 'found', sure: unsure ? .52 : .99,
     unsure, corrected: false, place, choices: [] };
 }
@@ -123,7 +142,8 @@ function validValue(key: Key, value: string | null) {
   return true;
 }
 
-export function correct(paper: Paper, { key, value, place }: Extract<Change, { action: 'correct' }>) {
+export function correct(entry: Entry, { key, value, place }: Extract<Change, { action: 'correct' }>) {
+  const { paper } = entry;
   if (typeof key !== 'string' || !validValue(key, value) || !validPlace(place, paper.pages)) return false;
   const corrected = { ...reading(value, false, place), sure: 1, corrected: true };
   if (key.startsWith('line:')) {
@@ -139,6 +159,8 @@ export function correct(paper: Paper, { key, value, place }: Extract<Change, { a
       if (before.value && before.value !== value) corrected.choices.push({ value: before.value, place: before.place });
     }
     paper.fields[field] = corrected;
+    const previous = entry.readings.find(r => r.key === field && r.value.corrected);
+    entry.readings = [{ key: field, value: corrected, anchor: place?.page ?? null }, ...entry.readings.filter(r => r !== previous)];
     if (value !== null) paper[field] = value;
     else if (field === 'date') paper.date = null;
     else if (field !== 'title' && field !== 'kind') delete paper[field];
