@@ -23,6 +23,9 @@ fetch dict.txt https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/b03f4642
 	b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d
 fetch turn.onnx "$hub/PP-LCNet_x1_0_doc_ori_onnx/resolve/7330ab7039123e46af2dc03154b9969aa412c61d/inference.onnx" \
 	af9a0a4f317ff0709ce752067807f819cb15d883f8ecad89f28df1c6ee2d9c92
+# U2-Net small (Xuebin Qin and others, Apache 2.0): sees where a paper lies in a photo.
+fetch front.onnx https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx \
+	309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8
 tar --extract --gzip --file "$to/onnxruntime.tgz" --directory "$to" --strip-components 2 onnxruntime-linux-x64-1.32.0/lib/libonnxruntime.so.1.32.0
 mv "$to/libonnxruntime.so.1.32.0" "$to/libonnxruntime.so"
 tar --extract --gzip --file "$to/pdfium.tgz" --directory "$to" --strip-components 1 lib/libpdfium.so
