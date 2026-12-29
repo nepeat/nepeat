@@ -55,6 +55,16 @@ def captioned(date, lot, angle=0, dim=False):
     return metal.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor="#292625")
 
 
+def label(*lines):
+    """Black print on a white sticker."""
+    image = Image.new("RGB", (900, 500), "#8a8f86")
+    pen, font = ImageDraw.Draw(image), ImageFont.truetype("/usr/share/fonts/dejavu/DejaVuSans.ttf", 44)
+    pen.rectangle((40, 120, 860, 380), fill="#f4f4f1")
+    for row, line in enumerate(lines):
+        pen.text((90, 210 + 60 * row), line, font=font, fill="#1c1c20", anchor="lm")
+    return image
+
+
 def read(image):
     data = io.BytesIO()
     image.save(data, format="JPEG", quality=85)
@@ -101,6 +111,15 @@ if __name__ == "__main__":
         traps = dates(captioned(trap, "Q124"))
         print(trap, [(said(line), line["clear"]) for line in traps])
         assert not any(line["clear"] for line in traps)
+    # Together with the minutes before it, this could be a day in 2029.
+    timed = dates(captioned("08:20 29.06.23", "Q124"))
+    print([(said(line), line["clear"]) for line in timed])
+    assert not any(line["clear"] for line in timed if said(line) != "29.06.23")
+    # A caption in letters that it cannot read, and a second date below, say which date it is or make it doubt.
+    for lines in [["\u0418\u0437\u0433\u043e\u0442\u043e\u0432\u043b\u0435\u043d\u043e: 17.06.2029"], ["17.06.2027", "17.06.2029"]]:
+        found = dates(label(*lines))
+        print(lines, [(said(line), line["clear"], line["made"]) for line in found])
+        assert found and not any(line["clear"] for line in found)
     aslant = carton(46).transform((700, 260), Image.Transform.AFFINE, (1, 0, 0, -.14, 1, 0), fillcolor="white")
     assert read(aslant)[0][0]["text"].lstrip("0") == "200000000004"
     assert not read(Image.new("RGB", (400, 300), "#777"))[1]

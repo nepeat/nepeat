@@ -9,6 +9,7 @@ repository: only these programs, which find them again, and the list of sources.
 | `photos/` | The files as they were published |
 | `lines/` | Each line cut out, as the readers saw it |
 | `readings/` | What each reader said about each sheet, one folder for each round, with the key that says which cell was which line |
+| `purposes.jsonl` | What each date is for, as `purposes.py` settled it |
 | `real/` | The confirmed lines as the training takes them, with the checksum of the manifest they came from |
 | `real252/` | The lines of the first training, from the two published sets. Its 724 test lines are unchanged |
 | `tests/` | Whole photos as the app sends them: `expdate` and `off` for the last word, `tune` for finding limits |
@@ -28,4 +29,5 @@ is `unused`. A test photo needs one clear best-by date: the last reader has look
 2. `join.py` and `same.py` find copies and parts of other photos.
 3. `sheets.py`, `third.py` and `context.py` draw numbered sheets for the readers, `review.py` for sorting the photos, with the help of `faces.py`. Readers are vision models of two families that do not know of each other, and see no label.
 4. `merge.py` puts the readings together and says which lines need another look. Repeat from 3 until none are left.
-5. `lines.py` and `tests.py` write what training and testing need. `count.py` counts, and `audit.py` draws a random sample to check by eye.
+5. `purposes.py` settles what each date is for.
+6. `lines.py` and `tests.py` write what training and testing need. `count.py` counts, and `audit.py` draws a random sample to check by eye.

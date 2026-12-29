@@ -1,10 +1,12 @@
-finder.onnx and expert.onnx were made from PP-OCRv6 by PaddlePaddle (https://github.com/PaddlePaddle/PaddleOCR),
+finder.onnx, expert.onnx and purpose.onnx were made from PP-OCRv6 by PaddlePaddle (https://github.com/PaddlePaddle/PaddleOCR),
 Copyright (c) PaddlePaddle Authors, under the Apache License 2.0, whose text is in LICENSE.
 
 What was changed:
 - finder.onnx: the backbone and neck of PP-OCRv6_tiny_det with a new last layer that marks the middle, size and direction of
   dates. All weights were trained further on photos of packages.
 - expert.onnx: PP-OCRv6_small_rec with 51 characters instead of 18,708. All weights were trained further on lines of print.
+- purpose.onnx: the backbone of PP-OCRv6_small_rec with new layers that tell what a date is for. All weights were trained further
+  on dates with the print around them.
 
 det.onnx is PP-OCRv6_det_tiny as RapidOCR publishes it, unchanged. stamp.onnx is our own.
 

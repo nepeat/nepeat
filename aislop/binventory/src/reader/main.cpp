@@ -1,4 +1,5 @@
 #include "finder.hpp"
+#include "purpose.hpp"
 #include "stamp.hpp"
 
 #include <ZXing/ReadBarcode.h>
@@ -10,6 +11,7 @@
 #include <deque>
 #include <iostream>
 #include <optional>
+#include <regex>
 #include <ctime>
 
 static void sandbox() {
@@ -141,6 +143,8 @@ struct Stamp {
     bool isWhole = true;
     /** How sure the network that finds dates is of this place, and of one right beside it that could not be read. */
     double seen = 0, beside = 0;
+    /** What the print around it says that it is for. Nothing, if there was no time to ask. */
+    std::optional<Purpose> purpose;
 
     std::string before() const { return look ? look->steps.text(0, date.from) : ""; }
 
@@ -155,10 +159,15 @@ struct Stamp {
 
 class PackageText {
     static constexpr double WORTH_A_LOOK = -9, WORTH_SAYING = -6, LIKELY = -10, OTHER_LIKELY = -4, CLEAR_FIT = -3, CLEAR_GAP = 5;
+    /**
+     * How likely it is that a package was made on a date: from where on it is not taken for the best-by date, from where on
+     * nobody can be sure of it, and from where on it is worth a second look.
+     */
+    static constexpr double MADE = .3, DOUBT = .15, UNSETTLED = .04, GOOD = .8;
     /** Seconds of processor time after which nothing new is begun, well before the limit that ends the program. */
-    static constexpr double LATEST = 3.4, LATEST_LINE = 2.7, LATEST_INK = 2.1;
+    static constexpr double LATEST = 3.4, LATEST_LINE = 2.7, LATEST_INK = 2.5, LATEST_LOT = 2.1;
     /** The first reads every line. The second reads better and takes twenty times as long, so it gets the lines that may have a date. */
-    Network &letters, &expert;
+    Network &letters, &expert, &purposes;
     const Photos& photos;
     int year;
     /** Where the network that finds dates saw one. */
@@ -173,6 +182,10 @@ class PackageText {
     /** What each line says when it is cut out a little differently, so that it is asked only once. */
     std::map<const Line*, std::vector<Look>> looks;
     std::map<const Line*, Stamp> settled;
+    std::vector<std::pair<Frame, Purpose>> asked;
+    bool isBare = false;
+    /** There was no time to look at both colors of ink on metal, so a second stamp may have been missed. */
+    bool isHurried = false;
     /** Letters on cans are narrow. Cut out wider, their dots come apart, and an 8 is no 0. */
     static constexpr Way WAYS[]{{0, 1}, {.12, 1.15}, {.24, 1.3}};
 
@@ -255,7 +268,9 @@ class PackageText {
     Stamp ask(const Line* line) {
         std::vector<const Look*> all;
         for (const auto& each : look(line)) if (!each.dates.empty() && each.dates[0].second.fit > WORTH_A_LOOK - 3) all.push_back(&each);
-        if (all.empty()) return {line, nullptr, {}, 0, ""};
+        Stamp stamp;
+        stamp.line = line;
+        if (all.empty()) return stamp;
         struct Vote { double sum = 0; int count = 0; DateRead read; };
         std::map<std::string, Vote> votes;
         double least = 0, odds = 0;
@@ -274,8 +289,6 @@ class PackageText {
         for (const auto& [key, vote] : votes)
             ranked.push_back({(vote.sum + least / all.size() * (int(all.size()) - vote.count)) / all.size(), vote.read});
         std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        Stamp stamp;
-        stamp.line = line;
         stamp.gap = 14;
         stamp.looks = all.size();
         for (auto each : all) {
@@ -302,7 +315,10 @@ class PackageText {
             lines.push_back(std::move(longer));
             auto again = settle(&lines.back());
             if (again.look && again.date.fit > stamp.date.fit - 1.5) return again;
-            stamp.isWhole = !isShort;
+            // The longer line can show that it was a piece of something else: "01.30.18" of "01.30. 18:04".
+            bool isClock = false;
+            for (const auto& each : look(&lines.back())) for (const auto& place : placesOf(stamp.date.text, each.steps.text())) isClock |= place.isClock;
+            stamp.isWhole = !isShort && !isClock;
         }
         return stamp;
     }
@@ -328,9 +344,21 @@ class PackageText {
         return std::abs(sin(other.angle - line.angle)) < .25 && other.h < 1.8 * line.h && line.h < 1.8 * other.h && down < 3.5 * line.h && right < (line.w + other.w) / 2 + 4 * line.h;
     }
 
-    /** Whether a place where a date was seen has been read, and says something else. */
-    bool isOtherText(const Place& place) const {
-        return std::any_of(lines.begin(), lines.end(), [&](const Line& line) { return isAt(line.frame, place) && line.steps.confidence() > -.2 && line.fit() < CLEAR_FIT; });
+    /** "2021.11" is half of a date, from a line that was cut off or smudged. */
+    static bool isHalfDate(const std::string& text) {
+        static const std::regex half(R"((^|[^0-9A-Z:])(20[0-9]{2}|[0-3]?[0-9])[./-] ?[0-9]{1,2}([^0-9A-Z:]|$))");
+        return std::regex_search(text, half);
+    }
+
+    /** Whether a place where a date was seen beside a line has been read, and says something else. */
+    bool isOtherText(const Place& place, const Frame& beside) const {
+        bool isOther = false;
+        for (const auto& line : lines) {
+            if (!isAt(line.frame, place) || cos(line.frame.angle - beside.angle) < 0 || line.steps.confidence() < -.2 || line.fit() > CLEAR_FIT) continue;
+            if (isHalfDate(line.text)) return false;
+            isOther = true;
+        }
+        return isOther;
     }
 
     /** Whether there is print right before a date that came out as nothing: a caption in letters that the networks do not know. */
@@ -386,7 +414,7 @@ class PackageText {
             }
             for (const auto& seen : places) {
                 if (isAt(best.line->frame, seen)) best.seen = std::max(best.seen, seen.sure);
-                else if (isBeside(best.line->frame, seen.frame) && !isOtherText(seen)) best.beside = std::max(best.beside, seen.sure);
+                else if (isBeside(best.line->frame, seen.frame) && !isOtherText(seen, best.line->frame)) best.beside = std::max(best.beside, seen.sure);
             }
             all.push_back(std::move(best));
         }
@@ -414,7 +442,76 @@ class PackageText {
             bool isLikely = line.fit() > CLEAR_FIT && isWritten(line.dates[0].second.text, line.text);
             if (isLikely && (!best || worthOf(line) > worthOf(*best))) best = &line;
         }
-        return best && isClear(settle(best));
+        if (!best) return false;
+        auto stamp = settle(best);
+        // Where it says that this is the day it was made, the other date is still to be found. Metal has no captions, and the time is for its colors.
+        return isClear(stamp) && (isBare || isGood(stamp));
+    }
+
+    /** What the print around a date says that it is for. Nothing, if there is no time to ask. */
+    std::optional<Purpose> purposeFor(const Stamp& stamp) {
+        auto date = dateOf(stamp);
+        for (const auto& [place, purpose] : asked) if (std::hypot(place.x - date.x, place.y - date.y) < date.h / 2 && std::abs(place.w / date.w - 1) < .15) return purpose;
+        if (spent() > LATEST) return {};
+        // In doubt it is seen from near by too. Where one of the two sees a day of production, it is one.
+        auto purpose = purposeOf(purposes, photos, date, 1);
+        if (purpose.made > UNSETTLED && purpose.made < MADE) {
+            auto near = purposeOf(purposes, photos, date, 1.3);
+            purpose = {std::min(purpose.good, near.good), std::max(purpose.made, near.made)};
+        }
+        return asked.emplace_back(date, purpose).second;
+    }
+
+    /** Whether another cut-out of the same line has a number before a short date: "1.10.2027" speaks against "10.2027". */
+    bool isReadLonger(const Stamp& stamp) const {
+        if (!DateSearch::isShort(stamp.date.text)) return false;
+        auto isLonger = [&](const Steps& steps) {
+            auto all = placesOf(stamp.date.text, steps.text());
+            return std::any_of(all.begin(), all.end(), [](const Written& place) { return place.isLonger; });
+        };
+        for (const auto& line : lines) {
+            auto [right, down] = stamp.line->to(line.frame.x, line.frame.y);
+            if (!stamp.line->isAlong(line) || std::abs(down) > .5 || std::abs(right) > stamp.line->frame.w / stamp.line->frame.h) continue;
+            auto known = looks.find(&line);
+            if (isLonger(line.steps) || (known != looks.end() && std::any_of(known->second.begin(), known->second.end(), [&](const Look& look) { return isLonger(look.steps); }))) return true;
+        }
+        return false;
+    }
+
+    /** Whether the line above or below says another whole date. */
+    bool hasOther(const Stamp& stamp, const std::string& under) const {
+        // The same mark twice, and nothing that a lot has: "L20.1.08", "81-9-20". With spaces only if the year is whole.
+        static const std::regex whole(R"((^|[^0-9A-Z./-])((20[0-9]{2}|[0-2]?[0-9]|3[01])([./-]) ?([0-2]?[0-9]|3[01]|[A-Z]{3})\4 ?(20)?[0-9]{2}|([0-2][0-9]|3[01]) ?([0-2][0-9]|3[01]|[A-Z]{3}) ?20[0-9]{2})([^0-9:]|$))");
+        auto isOther = [&](const std::string& text) { return std::regex_search(text, whole) && placesOf(stamp.date.text, text).empty(); };
+        return isOther(under) || std::any_of(lines.begin(), lines.end(), [&](const Line& other) {
+            return isBeside(stamp.line->frame, other.frame) && std::abs(stamp.line->to(other.frame.x, other.frame.y).second) > .8 && other.steps.confidence() > -.2 && isOther(other.text);
+        });
+    }
+
+    /** Whether the print around it says that the package is good until then, also in letters that cannot be read here. */
+    static bool isBestBy(const Stamp& stamp) {
+        return stamp.purpose && stamp.purpose->good > GOOD;
+    }
+
+    bool isGood(const Stamp& stamp) {
+        // Metal has no captions that could settle it.
+        auto purpose = purposeFor(stamp);
+        return purpose && purpose->made < (isBare ? MADE : DOUBT) && !isCutOff(dateOf(stamp)) && !isReadLonger(stamp);
+    }
+
+    /** Where the date itself is, without the room around the line. */
+    static Frame dateOf(const Stamp& stamp) {
+        const auto& line = stamp.line->frame;
+        double step = stamp.look->wide / stamp.look->steps.count, u = (stamp.date.from + stamp.date.to) / 2. * step - stamp.look->wide / 2, v = line.bend * u * u;
+        double c = cos(line.angle), s = sin(line.angle);
+        return {line.x + u * c - v * s, line.y + u * s + v * c, (stamp.date.to - stamp.date.from) * step, line.h / 1.28, line.angle + std::atan(2 * line.bend * u)};
+    }
+
+    /** Whether the photo ends in the middle of a date, or so close to it that a digit can be missing. */
+    bool isCutOff(const Frame& date) const {
+        double reach = date.w / 2 + date.h / 2, x = cos(date.angle) * reach, y = sin(date.angle) * reach;
+        auto isOut = [&](double u, double v) { return u < 0 || v < 0 || u >= photos.full().w || v >= photos.full().h; };
+        return isOut(date.x - x, date.y - y) || isOut(date.x + x, date.y + y);
     }
 
     /** What stands before a date on the same line, also when only the date was found. It says whether the date is the right one. */
@@ -524,10 +621,15 @@ class PackageText {
         auto colors = inks(photos);
         for (auto [level, reach] : {std::pair{.11f, 4}, {.11f, 9}, {.2f, 9}}) {
             bool isNew = false;
+            if (reach == 4) isHurried = spent() > LATEST_INK;
             for (const auto& ink : colors) {
                 int count = 0;
                 for (const auto& group : groups(ink.amount, level, reach)) {
-                    if (++count > 3 || spent() > LATEST_INK) break;
+                    if (++count > 3) break;
+                    if (spent() > LATEST_INK) {
+                        isHurried |= reach == 4;
+                        break;
+                    }
                     for (const auto& frame : stampLines(group, ink.scale)) isNew |= add(frame, true);
                 }
             }
@@ -553,28 +655,33 @@ class PackageText {
         bool isFirst = true;
         for (const auto& [sure, frame] : frames) {
             // Once the date is clear, the other lines are only for the lot.
-            if (!sure && isFirst) latest = isDone() ? LATEST_INK : LATEST_LINE, isFirst = false;
+            if (!sure && isFirst) latest = isDone() ? LATEST_LOT : LATEST_LINE, isFirst = false;
             if (spent() > latest) break;
-            add(frame, false);
+            // A date is asked about at once. The rest of the print may take all the time that there is.
+            if (add(frame, false)) isDone();
         }
     }
 
 public:
-    PackageText(Network& letters, Network& expert, const Photos& photos, int year) : letters(letters), expert(expert), photos(photos), year(year) {}
+    PackageText(Network& letters, Network& expert, Network& purposes, const Photos& photos, int year)
+        : letters(letters), expert(expert), purposes(purposes), photos(photos), year(year) {}
 
     /** Each network is let go as soon as it is done, for the memory that it takes. */
     void read(std::optional<Network>& detector, std::optional<Network>& finder, const Image& gray) {
         places = findDates(*finder, photos);
         finder.reset();
-        bool isBare = isMetal();
+        isBare = isMetal();
         for (const auto& place : places) add(around(place), isBare);
         // Gray paper looks like bare metal, but on paper the place of the date is seen well.
         bool isKnown = isDone(), isSeen = !places.empty() && places[0].sure > .4;
         if (isBare && (isKnown || !isSeen)) readInk(isKnown);
-        if (spent() < (isDone() ? LATEST_INK : LATEST_LINE)) readPrint(*detector, gray);
+        if (spent() < (isDone() ? LATEST_LOT : LATEST_LINE)) readPrint(*detector, gray);
         if (isBare && isSeen && !isKnown && !isDone()) readInk(false);
         detector.reset();
         found = stamps();
+        // The day it was made is never the first to choose from.
+        for (auto& stamp : found) if (stamp.look && (found.size() > 1 || isClear(stamp))) stamp.purpose = purposeFor(stamp);
+        std::stable_partition(found.begin(), found.end(), [](const Stamp& stamp) { return !stamp.purpose || stamp.purpose->made < MADE; });
         for (const auto& stamp : found) {
             // What nobody can spell is only worth a question if nothing else comes close.
             if (!stamp.written && (stamp.gap < 2 || stamp.date.fit < CLEAR_FIT || DateSearch::isLoose(stamp.date.text))) continue;
@@ -582,10 +689,12 @@ public:
             if (stamp.date.fit < WORTH_SAYING || stamp.date.odds < (&stamp == &found[0] ? LIKELY : OTHER_LIKELY)) continue;
             const auto& line = *stamp.line;
             auto before = caption(stamp);
-            bool isAlone = stamp.beside < .15 && !hasUnreadCaption(stamp, before);
-            tell({{"date", stamp.date.text}, {"next", stamp.next}, {"clear", isClear(stamp) && isAlone}, {"fit", stamp.date.fit}, {"gap", stamp.gap},
-                  {"looks", stamp.looks}, {"written", stamp.written}, {"seen", stamp.seen}, {"beside", stamp.beside}, {"alone", isAlone},
-                  {"before", before}, {"after", after(stamp)}, {"below", line.isInk ? below(stamp) : ""},
+            auto under = line.isInk ? below(stamp) : "";
+            bool isAlone = stamp.beside < .15 && (isBestBy(stamp) || !hasUnreadCaption(stamp, before)) && !hasOther(stamp, under);
+            tell({{"date", stamp.date.text}, {"next", stamp.next}, {"clear", isClear(stamp) && isAlone && isGood(stamp) && !isHurried}, {"fit", stamp.date.fit}, {"gap", stamp.gap},
+                  {"looks", stamp.looks}, {"written", stamp.written}, {"seen", stamp.seen}, {"beside", stamp.beside}, {"alone", isAlone}, {"hurried", isHurried},
+                  {"good", stamp.purpose ? stamp.purpose->good : -1}, {"made", stamp.purpose ? stamp.purpose->made : -1}, {"captioned", isBestBy(stamp)},
+                  {"before", before}, {"after", after(stamp)}, {"below", under},
                   {"box", line.frame.straight().box(gray)}, {"crop", preview(line.frame.straight().cut(gray, 4, 440))}});
         }
         for (const Line* line : lots()) {
@@ -602,10 +711,11 @@ int main(int argc, char**) {
     nice(15);
     bool retail = argc > 1;
     Ort::Env env(ORT_LOGGING_LEVEL_FATAL, "reader");
-    std::optional<Network> reader, expert, detector, finder;
+    std::optional<Network> reader, expert, purposes, detector, finder;
     if (!retail) {
         reader.emplace(env, "/opt/ocr/stamp.onnx", "y");
         expert.emplace(env, "/opt/ocr/expert.onnx", "y");
+        purposes.emplace(env, "/opt/ocr/purpose.onnx", "y");
         detector.emplace(env, "/opt/ocr/det.onnx", "fetch_name_0");
         finder.emplace(env, "/opt/ocr/finder.onnx", "y");
     }
@@ -628,6 +738,6 @@ int main(int argc, char**) {
         gray.pixels[i] = (rgb[i * 3] + 2 * rgb[i * 3 + 1] + rgb[i * 3 + 2]) / 4;
     tell(codes(gray, rgb));
     if (!retail) {
-        PackageText(*reader, *expert, Photos({w, h, std::move(rgb)}), 1970 + std::time(nullptr) / 31556952).read(detector, finder, gray);
+        PackageText(*reader, *expert, *purposes, Photos({w, h, std::move(rgb)}), 1970 + std::time(nullptr) / 31556952).read(detector, finder, gray);
     }
 }

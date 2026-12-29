@@ -77,35 +77,59 @@ inline bool isPartOf(const std::string& piece, const std::string& date) {
     return bare(date).find(bare(piece)) != std::string::npos;
 }
 
-/**
- * Whether the letters by themselves, without a calendar, say this date and no number goes on around it. The best date that
- * exists can be a piece of one that does not: "27-02-30" of "2027-02-30". With isFirst no number and no mark may stand before it at all.
- */
-inline bool isWritten(const std::string& date, const std::string& line, bool isFirst = false) {
-    auto plain = [](char c) {
-        constexpr std::string_view letters = "OQDIZSGB", digits = "00012568";
+/** The letters and digits alone, and as a digit what looks like one. */
+inline std::string plainOf(const std::string& text) {
+    constexpr std::string_view letters = "OQDIZSGB", digits = "00012568";
+    std::string plain;
+    for (char c : text) {
         auto i = letters.find(c);
-        return i == std::string_view::npos ? c : digits[i];
-    };
-    std::string word, all;
+        if (std::isalnum(static_cast<unsigned char>(c))) plain += i == std::string_view::npos ? c : digits[i];
+    }
+    return plain;
+}
+
+/** Where the letters by themselves, without a calendar, say a date, and what goes on around it. */
+struct Written {
+    /** A number goes on at one of its ends. */
+    bool isPiece = false;
+    /** A number touches its beginning, or stands there with a mark between. */
+    bool isLonger = false;
+    /** A number or a mark stands before it, also with a space between. */
+    bool isBehind = false;
+    /** It ends in an hour or begins with minutes: "18" of "18:04" and "20" of "08:20 21.06.23". */
+    bool isClock = false;
+};
+
+inline std::vector<Written> placesOf(const std::string& date, const std::string& line) {
+    std::string word = plainOf(date), all = plainOf(line), letters;
     /** What stands before each letter: nothing, a space, or a mark that belongs to a number. */
     std::string before;
     char mark = 0;
-    for (char c : date) if (std::isalnum(static_cast<unsigned char>(c))) word += plain(c);
     for (char c : line) {
-        if (std::isalnum(static_cast<unsigned char>(c))) all += plain(c), before += mark, mark = 0;
+        if (std::isalnum(static_cast<unsigned char>(c))) letters += c, before += mark, mark = 0;
         else if (c == ' ') mark = mark ? mark : ' ';
         else mark = c;
     }
     auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
     auto goesOn = [&](size_t i) { return i > 0 && i < all.size() && isDigit(all[i - 1]) && isDigit(all[i]) && (!before[i] || before[i] == '.' || before[i] == '-' || before[i] == '/'); };
+    std::vector<Written> places;
     for (size_t at = all.find(word); at != std::string::npos; at = all.find(word, at + 1)) {
         size_t end = at + word.size();
-        bool isClock = end < all.size() && before[end] == ':' && isDigit(all[end]);
-        bool isBehind = isFirst && ((at > 0 && isDigit(all[at - 1])) || before[at] == '.' || before[at] == '-' || before[at] == '/');
-        if (!goesOn(at) && !goesOn(end) && !isClock && !isBehind) return true;
+        // "BIS:" ends in a letter that looks like a 5, and is no hour.
+        bool isMark = before[at] == '.' || before[at] == '-' || before[at] == '/';
+        places.push_back({goesOn(at) || goesOn(end), at > 0 && (isMark || !before[at]) && isDigit(letters[at - 1]), isMark || (at > 0 && isDigit(all[at - 1])),
+                          (end < all.size() && before[end] == ':' && isDigit(all[end])) || (at > 0 && before[at] == ':' && isDigit(word[0]) && isDigit(letters[at - 1]))});
     }
-    return false;
+    return places;
+}
+
+/**
+ * Whether a line says this date and no number goes on around it. The best date that exists can be a piece of one that does
+ * not: "27-02-30" of "2027-02-30". With isFirst no number and no mark may stand before it at all.
+ */
+inline bool isWritten(const std::string& date, const std::string& line, bool isFirst = false) {
+    auto places = placesOf(date, line);
+    return std::any_of(places.begin(), places.end(), [&](const Written& place) { return !place.isPiece && !place.isClock && !(isFirst && place.isBehind); });
 }
 
 /**

@@ -1,8 +1,9 @@
 #!/bin/sh
-# Gets the fonts that the drawings use. All are under the SIL Open Font License. Those in dots/ are made of dots.
+# Gets the fonts that the drawings use. All are under the SIL Open Font License. Those in dots/ are made of dots,
+# those in captions/ are for purpose.py.
 set -eu
 cd "$(dirname "$0")"
-mkdir -p fonts/dots
+mkdir -p fonts/dots fonts/captions
 google=google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl
 while read -r sum path name; do
   [ -f "fonts/$name" ] || curl -fsSL --retry 3 "https://raw.githubusercontent.com/$path" -o "fonts/$name"
@@ -22,4 +23,35 @@ dcc671da93f7fc31f2e7a4a7c058c815c1eaec6a3d27792e18edff4d3bf539f0 $google/oxygenm
 cf4de751ada78ceac033dbe16a687742939995b77bc2a052ae17a4957958594d $google/vt323/VT323-Regular.ttf VT323-Regular.ttf
 28f56e72f11c6cb8299e3e8dad399d93f1e0d227187625fb01691efc9cc639e7 Gissio/font_DotMatrix/238fc2626255fc1d56aae15980c9a83289919084/fonts/ttf/DotMatrixMono-Regular.ttf dots/DotMatrixMono-Regular.ttf
 7b22e9609f457b09a7fe69b3416f21836240ae88722607b6e5e2ca444906083d r3dg0d/zerodot-font/97c1655cf9515f917e7f7b2ef64b34b8e4020c64/fonts/ttf/Zerodot-Regular.ttf dots/Zerodot-Regular.ttf
+ab391c4147d054c48976e98322ad0eefe1427aa0e0502a12a4c75d80a70cfcd7 $google/amiri/Amiri-Regular.ttf captions/ar-Amiri.ttf
+667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964 $google/cairo/Cairo%5Bslnt,wght%5D.ttf captions/ar-Cairo.ttf
+63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e $google/notosansarabic/NotoSansArabic%5Bwdth,wght%5D.ttf captions/ar-NotoSansArabic.ttf
+9262749e8bb0b73ebcae0e20428689c3c59576eebeb6c4e1020300d2d41bdf4d $google/handjet/Handjet%5BELGR,ELSH,wght%5D.ttf captions/cy-Handjet.ttf
+bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d $google/notosans/NotoSans%5Bwdth,wght%5D.ttf captions/cy-NotoSans.ttf
+5b38c246e255a12f5712d640d56bcced0472466fc68983d2d0410ec0457c2817 $google/oswald/Oswald%5Bwght%5D.ttf captions/cy-Oswald.ttf
+034c77f1f05ec89421e4a63f0e3a4ca1ecf852cc6d2bf611f126f275728e017d $google/pressstart2p/PressStart2P-Regular.ttf captions/cy-PressStart.ttf
+91d763dd9e8284938be814b76919b0bd97510ec342434e7ec7a56f9fc58b36c4 $google/ptsanscaption/PT_Sans-Caption-Web-Regular.ttf captions/cy-PTCaption.ttf
+cbe732b3b8fd211fd986ebdfc9b870ddeca4faab0bb5425fc509b37f9b4ac804 $google/ptmono/PTM55FT.ttf captions/cy-PTMono.ttf
+e69d83bcf5bd647892b4e2b22f5098dabd55c989413513197722fc156fb9f00e $google/ptsansnarrow/PT_Sans-Narrow-Web-Bold.ttf captions/cy-PTNarrow.ttf
+dace262afcee68a5276f200d8026c57221735c0118ab5fda8c2c0d3dc409a8d0 $google/robotocondensed/RobotoCondensed%5Bwght%5D.ttf captions/cy-RobotoCondensed.ttf
+66a80e79d17e4c7cabd162e2916578a4cc08fd19eef6e2a643305eae9c567b2b $google/robotomono/RobotoMono%5Bwght%5D.ttf captions/cy-RobotoMono.ttf
+1da22250675fc4c42fcf3a9736c44bc0570516105331443b663fd5cfbd1412fe $google/cousine/Cousine-Regular.ttf captions/he-Cousine.ttf
+18f930b583fa8fe6b40b2f8263b7ac6afbac07adc91a12467874e7467d3ace30 $google/heebo/Heebo%5Bwght%5D.ttf captions/he-Heebo.ttf
+7ef36a2c3593758cdb622e1bdef4f84523e92fbc3ccc667438dd80ff54c2de88 $google/notosanshebrew/NotoSansHebrew%5Bwdth,wght%5D.ttf captions/he-NotoSansHebrew.ttf
+14ec4af41f27482216d1c2229f417ff9b1425e1babb014e57d1d40d03229853e $google/notosansdevanagari/NotoSansDevanagari%5Bwdth,wght%5D.ttf captions/hi-NotoSansDevanagari.ttf
+0870908d8318435a5daf1cd280ae15063f990cd9ad60f3e94c734ce9e1ffef71 $google/notosansarmenian/NotoSansArmenian%5Bwdth,wght%5D.ttf captions/hy-NotoSansArmenian.ttf
+3ad9af88726d42b40f7f365f0dcac785af73cf20ea6f1d5b44e57cc21150b8f1 $google/dotgothic16/DotGothic16-Regular.ttf captions/ja-DotGothic.ttf
+2f294ad496432b1608f070d310e3aa2adcf1de4af429f4901df97ec4bd361ed1 $google/mplus1p/MPLUS1p-Regular.ttf captions/ja-Mplus.ttf
+c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f $google/notosansjp/NotoSansJP%5Bwght%5D.ttf captions/ja-NotoSansJP.ttf
+dc591156f36842d38996c4a7a17fee9bb58e45da3e2cac7a31b7d33de700adb9 $google/notosansgeorgian/NotoSansGeorgian%5Bwdth,wght%5D.ttf captions/ka-NotoSansGeorgian.ttf
+35644be7f28e0a68a447b1f7af351dcde5674b870f24f7b5f43e26d00b4ab653 $google/dohyeon/DoHyeon-Regular.ttf captions/ko-DoHyeon.ttf
+7ed9e8653a8ed04285d51dc343ffea6eb3d9c73afc27383ea8929ee4ffd03205 $google/nanummyeongjo/NanumMyeongjo-Regular.ttf captions/ko-Myeongjo.ttf
+a3939976d382ec93c640c834380e56432523b38cce42e0f49514031f0236f026 $google/nanumgothiccoding/NanumGothicCoding-Regular.ttf captions/ko-NanumCoding.ttf
+f96298f9fb18e364d2370f4c3ce948ac67a2b61af992d7234bc15c42b033c674 $google/nanumgothic/NanumGothic-Bold.ttf captions/ko-NanumGothic.ttf
+194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252 $google/notosanskr/NotoSansKR%5Bwght%5D.ttf captions/ko-NotoSansKR.ttf
+27170c049660b2f962d3ed28441fd20f4c743503ca031fec9c2b4542d6c52736 $google/kanit/Kanit-Regular.ttf captions/th-Kanit.ttf
+5a1c559bb539583c8a1fd99d1c5b9491e5e14478c9cd2bd0970d5c3096cc9ef8 $google/notosansthai/NotoSansThai%5Bwdth,wght%5D.ttf captions/th-NotoSansThai.ttf
+226d4f368fbc0457990ddef2692679badfd2c1a4e89e5ac4d43c10ba7743b2f1 $google/sarabun/Sarabun-Regular.ttf captions/th-Sarabun.ttf
+a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da $google/notosanssc/NotoSansSC%5Bwght%5D.ttf captions/zh-NotoSansSC.ttf
+864727d210d54f2537bbe23b3a839436c3992af72de9322af5270897246bd44f $google/notosanstc/NotoSansTC%5Bwght%5D.ttf captions/zh-NotoSansTC.ttf
 LIST

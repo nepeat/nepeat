@@ -117,14 +117,15 @@ It shows the stamp next to the date. A UPC worked out from a store markdown stic
 a suggestion; check it against the product. A printed barcode wins over a sticker.
 Local readings do not count toward the monthly allowance. If a photo is unreadable or only
 the lot or date was found, Claude can read the missing fields. A complete reading stays here.
-**Uncertain** means that another date fits the print almost as well, that a digit may be missing, or that there
-is print beside the date that could not be read, such as a caption in Cyrillic. If two dates fit, both are offered.
+**Uncertain** means that another date fits the print almost as well, that a digit may be missing, that it may be
+the day the package was made, or that a second date stands beside it. If two dates fit, both are offered.
 
 Reading runs one photo at a time in a Linux process without network, with limited memory and
 time (`src/reader`). ZXing reads the barcodes first, so they are kept if the rest takes too long.
 One network sees where on the photo a date is, and a PP-OCR model finds the other lines. On bare metal the
 color of the ink shows a stamp too. A small network of our own reads every line, and a larger one again
-those that may hold a date. What they read is compared with every day that exists, in the forms that
+those that may hold a date. One more tells a best-by date from the day of production by the print around it, in
+about forty languages. What they read is compared with every day that exists, in the forms that
 packages have. They were trained on 16.5 GB of published photos and on drawn stamps. `dev/stamps/README.md`
 says how, and the notices are in `/opt/ocr`.
 
