@@ -87,7 +87,7 @@ export function DrawerReach({ thing, nearbyDrawers }: ThingDetail) {
       {box && bin !== holder && (
         <a class="reach drawer-reach" href={`/${owner.code}?at=${bin.code}`}>
           {box}
-          <span><b>Case {bin.drawer}</b><small><Name of={owner} /></small></span>
+          <span><b>{placedName(bin)}</b><small><Name of={owner} /></small></span>
         </a>
       )}
       {holder?.grid && (
@@ -96,8 +96,8 @@ export function DrawerReach({ thing, nearbyDrawers }: ThingDetail) {
           <CaseSketch grid={holder.grid} binColor={holder.binColor} marked={path[lies]!.compartment} />
           <span>
             <b>{path[lies]!.compartment}</b>
-            <small><Name of={holder} /></small>
-            {bin === holder && box && <small><Name of={owner} /></small>}
+            <small>{placedName(holder)}</small>
+            {bin === holder && box && <small>{owner.name}</small>}
           </span>
         </a>
       )}
@@ -257,7 +257,7 @@ function LayoutForm({ data, refresh, finish }: PanelProps & { finish: () => void
       <div class="sticky buttons">
         <button type="button" disabled={busy} onClick={finish}>Cancel</button>
         <button type="button" class="primary" disabled={busy || (isKept && JSON.stringify(previous) === JSON.stringify(layout))} onClick={submit}>
-          {isKept ? `Save ${places}` : `Remove ${places}`}
+          {!isKept ? `Remove ${places}` : kind === 'grid' ? 'Save' : `Save ${places}`}
         </button>
       </div>
     </div>

@@ -53,7 +53,7 @@
 .case-cells {
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-  grid-auto-rows: minmax(4.35rem, auto);
+  grid-auto-rows: minmax(4.3rem, auto);
   gap: 3px;
   padding: 3px;
   border-radius: 0.35rem;
@@ -80,13 +80,20 @@
   overflow: hidden;
 }
 
-.cell > b {
-  color: var(--quiet);
+.cell-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.15rem;
   font-size: 0.8rem;
+}
+
+.cell-head > b {
+  color: var(--quiet);
   font-weight: 600;
 }
 
-.cell > span {
+.cell-name {
   display: -webkit-box;
   flex: 1;
   overflow: hidden;
@@ -96,18 +103,18 @@
   -webkit-line-clamp: 3;
 }
 
-.cell > small {
+.cell-head > small {
+  overflow: hidden;
   color: inherit;
-  font-size: 0.8rem;
+  font-size: inherit;
   font-weight: 400;
-  text-align: right;
 }
 
 .cell-full {
   background: linear-gradient(#ffffff2e, transparent 40%), var(--full);
 }
 
-.cell-full > b {
+.cell-full > .cell-head > b {
   color: inherit;
   opacity: 0.72;
 }
@@ -119,7 +126,7 @@
   color: #14181a;
 }
 
-:is(.cell-mark, .cell[aria-pressed='true']) > b {
+:is(.cell-mark, .cell[aria-pressed='true']) > .cell-head > b {
   color: inherit;
   opacity: 1;
 }
@@ -224,6 +231,8 @@
 }
 
 .grid-size label {
+  display: grid;
+  gap: 0.2rem;
   font: 600 1rem var(--condensed);
 }
 
@@ -321,27 +330,14 @@
 
 .reach > :is(.toolbox-sketch, .case-sketch) {
   flex: none;
-  font-size: 1.05rem;
+  font-size: 0.95rem;
 }
 
-/* On a shelf the drawing is the box, and the name stands above it. */
-.rack .box:has(> .toolbox-sketch) {
-  justify-content: flex-end;
-  padding: 0 0.15em;
-  box-shadow: none;
+.dialog .form > .grid-picker:first-child {
+  margin-top: 0.65rem;
 }
 
-.rack .box:has(> .toolbox-sketch)::before {
-  content: none;
-}
-
-.box > .toolbox-sketch {
-  flex: 1;
-  width: 100%;
-  height: auto;
-  min-height: 0;
-}
-
+/* Beside the name of a case on a shelf. */
 .box > .case-sketch {
   align-self: center;
   width: 60%;
