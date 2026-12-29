@@ -272,6 +272,7 @@ async fn keep_behind(db: &mut PgConnection, id: i64, tagged: &mut Tagged) -> Res
     .await?;
     for DbJson(old) in behind {
         let Some(new) = tagged.guesses.iter_mut().find(|g| g.field == old.field) else {
+            tagged.guesses.push(old);
             continue;
         };
         if new.value.is_none() {
@@ -327,7 +328,7 @@ fn changes(before: &Value, after: &Value) -> Vec<String> {
             let mut label = key.to_owned();
             label[..1].make_ascii_uppercase();
             if let Some(value) = new["value"].as_str()
-                && !matches!(field, Field::Summary | Field::Words | Field::Title)
+                && !matches!(field, Field::Summary | Field::Words | Field::Title | Field::Message)
                 && value.chars().count() <= 48
             {
                 label.push_str(&format!(": {value}"));
