@@ -145,6 +145,10 @@ pub(super) async fn write(
         || edit.rules.iter().any(|rule| {
             !matches!(rule.kind.as_str(), "name" | "text" | "pattern")
                 || rule.text.trim().is_empty()
+                || [&rule.text, &rule.label]
+                    .into_iter()
+                    .chain(&rule.replacement)
+                    .any(|s| s.contains('\0'))
                 || rule.text.len() > 2048
                 || rule.label.len() > 320
                 || rule.replacement.as_ref().is_some_and(|s| s.len() > 512)

@@ -248,6 +248,13 @@ async fn redaction_follows_the_login_not_the_home_or_session() {
     edit["rules"] = json!([{"kind":"name","text":"Morgan Example","label":"Post","enabled":true}]);
     edit["appearance"] = json!({"look":"Paws","amount":80,"speed":130,"blur":7,"back":2});
     response(ask(Method::PUT, &first).json(&edit), 400).await;
+    // PostgreSQL would refuse it too, but writes the rule into its log then.
+    for key in ["text", "label", "replacement"] {
+        let mut broken = edit.clone();
+        broken["appearance"] = Value::Null;
+        broken["rules"][0][key] = json!("Morgan\0Example");
+        response(ask(Method::PUT, &first).json(&broken), 400).await;
+    }
     for (level, before) in [(15, 0), (15, 15), (5, 15)] {
         let unlock = ask(Method::POST, &first).json(&json!({"level":level}));
         assert_eq!(response(unlock, 200).await["before"], before);

@@ -251,3 +251,106 @@ test('a level link unlocks all looks up to its level once, then offers immediate
   await page.locator('.appearance').filter({ hasText: 'Paws' }).click();
   expect(await page.locator('.tuning .row:disabled').count()).toBe(2);
 });
+
+test('only covers in front are drawn, and they go on after a dialog without covers', async () => {
+  const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ ...saved, level: 15,
+    rules: [{ kind: 'pattern', text: '[a-z]+', label: '', enabled: true }],
+    appearance: { look: 'Twinkle', amount: 100, speed: 100, blur: 6, back: 4 } }) : undefined });
+  const { page, button } = home;
+  await page.evaluate(() => {
+    const drawn: Element[] = [];
+    Object.assign(window, { drawn });
+    const clear = CanvasRenderingContext2D.prototype.clearRect;
+    CanvasRenderingContext2D.prototype.clearRect = function (...box) {
+      drawn.push(this.canvas);
+      clear.apply(this, box);
+    };
+  });
+  const places = async () => {
+    await page.evaluate(() => { (window as unknown as { drawn: Element[] }).drawn.length = 0; });
+    await page.waitForTimeout(400);
+    return page.evaluate(() => [...new Set((window as unknown as { drawn: Element[] }).drawn
+      .map(node => node.closest('.paper') ? 'paper' : node.closest('.time') ? 'time' : 'other'))]);
+  };
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await home.visit('Library');
+  await page.locator('.account input').check();
+  await home.visit('Timeline');
+  await page.locator('.entry canvas').first().waitFor();
+  expect(await places()).toEqual(['time']);
+  await button('Scan').click();
+  await page.locator('dialog').waitFor();
+  expect(await places()).toEqual([]);
+  await button('Close').click();
+  expect(await places()).toEqual(['time']);
+  await home.open('vet');
+  expect(await places()).toEqual(['paper']);
+  await button('Back').click();
+  expect(await places()).toEqual(['time']);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForTimeout(100);
+  expect(await places()).toEqual([]);
+});
+
+test('a covered page comes once it is read, and after a lost connection', async () => {
+  let ready = 0;
+  let lost = false;
+  const home = await open({ between: async (_, path, next) => {
+    if (path === '/catalog') {
+      const catalog = await (await next()).json();
+      for (const paper of catalog.papers) if (paper.id === 'vet') paper.ready = ready;
+      return Response.json(catalog);
+    }
+    if (path.includes('/layout') && lost) return 'lost';
+    if (path.startsWith('/papers/vet/pages/1/layout') && !ready) return failure(503);
+  } });
+  const { page } = home;
+  await home.visit('Library');
+  await page.locator('.account input').check();
+  await home.visit('Timeline');
+  const card = page.locator('.entry[data-id=vet]').first();
+  const show = () => card.evaluate(node => node.scrollIntoView({ block: 'center' }));
+  const comes = (event: string) => expect.poll(async () => {
+    await page.evaluate(event => window.dispatchEvent(new Event(event)), event);
+    return card.locator('img').count();
+  }, { interval: 300, timeout: 8000 }).toBe(1);
+  await show();
+  await page.waitForTimeout(200);
+  expect(await card.locator('img').count()).toBe(0);
+  ready = 2;
+  await comes('focus');
+  lost = true;
+  await page.reload();
+  await card.waitFor();
+  await show();
+  await card.getByText('Page hidden').waitFor();
+  lost = false;
+  await comes('online');
+});
+
+test('no matched text in the history, in the list of papers to join or for the password manager', async () => {
+  const home = await open({ width: 1280, height: 800, between: (_, path) => {
+    if (path === '/redaction') return Response.json({ ...saved, rules: [...saved.rules,
+      { kind: 'pattern', text: String.raw`[a-z]{3} \d{1,2}, \d{4}`, label: '', enabled: true }] });
+    if (path === '/search') return Response.json({ understood: name, words: ['Morgan'], almost: [], found: [
+      { id: 'vet', lines: [], passages: [{ page: 1, places: [], text: `Hello, ${name}` }] }] });
+  } });
+  const { page, button } = home;
+  await page.locator('.account input').check();
+  await page.getByRole('searchbox').fill('vet');
+  await page.getByRole('searchbox').press('Enter');
+  await page.locator('.results .over').click({ position: { x: 72, y: 45 } });
+  await page.locator('.paper h1').waitFor();
+  const state = await page.evaluate(() => JSON.stringify(history.state));
+  expect(state).toContain('"page":1');
+  expect(state).not.toContain('Morgan');
+  await button('Paper actions').click();
+  await button('Join').click();
+  await page.locator('.match .dust').first().waitFor();
+  expect(await page.locator('.match').innerText()).not.toMatch(/\w{3} \d{1,2}, \d{4}/);
+  await button('Close').click();
+  await button('Settings').click();
+  await button('Add rule').click();
+  // Chrome offers to save any other hidden field as a password, whatever it says about autocomplete.
+  expect(await page.locator('.settings input[type=password]:not([autocomplete=one-time-code])').count()).toBe(0);
+});

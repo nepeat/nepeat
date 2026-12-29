@@ -138,7 +138,7 @@ function Join({ doc, papers, tries, ...controls }: Controls & { doc: Paper; pape
       <ul class="rows match">{hits.map(p => <li key={p.id}>
         <button class="row" onClick={() => choose(p.id)} disabled={!!id && !other}>
           <Sheet doc={p} cover={p} />
-          <span class="row-main"><span class="row-title">{hide(p.title)}</span><small>{[p.date && long(p.date), pageCount(p.pages)].filter(Boolean).join(' · ')}</small></span>
+          <span class="row-main"><span class="row-title">{hide(p.title)}</span><small>{hide([p.date && long(p.date), pageCount(p.pages)].filter(Boolean).join(' · '))}</small></span>
           <Icon name="chevron" />
         </button>
       </li>)}</ul>

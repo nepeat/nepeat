@@ -130,7 +130,7 @@ function draw(now: number) {
   const dialog = document.querySelector('dialog[open]');
   let moving = false;
   for (const film of visible) {
-    if (dialog && !film.canvas.closest('dialog')) continue;
+    if (dialog ? !film.canvas.closest('dialog') : film.canvas.closest('[inert]')) continue;
     const animate = motion && !film.still;
     if (!animate && !film.dirty) continue;
     paint(film, animate ? dt : 0, motion);
@@ -168,7 +168,7 @@ export function animate(canvas: HTMLCanvasElement, settings: Appearance, still: 
       wake();
     });
     document.addEventListener('visibilitychange', wake);
-    document.addEventListener('close', wake, true);
+    new MutationObserver(wake).observe(document.body, { subtree: true, attributeFilter: ['inert', 'open'] });
     matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', wake);
   }
   const slot = canvas.parentElement!;

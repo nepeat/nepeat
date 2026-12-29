@@ -162,7 +162,7 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
     <button class="over" aria-label={hide(doc.title, true) + (firstHit ? `, page ${firstHit.page}` : '')}
       aria-current={current === doc.id ? 'true' : undefined} onClick={() => open(doc, firstHit)} />
     {!hit && (first && doc.date?.length === 10 ? <Day date={doc.date} small={weekday(doc.date)} /> : <span class="day none" />)}
-    <Sheet doc={doc} cover={hit && !firstHit ? doc : undefined} page={firstHit?.page} places={firstHit?.places} />
+    <Sheet doc={doc} cover={hit && !firstHit ? doc : undefined} page={firstHit?.page} places={firstHit?.places} unread={doc.ready < (firstHit?.page ?? 1)} />
     <div class="words">
       {doc.date && <span class={`date${doc.unsure.includes('date') ? ' rough' : ''}${hit?.off === 'date' ? ' off' : ''}`}>{guess('date', hit ? long(doc.date) : short(doc.date))}</span>}
       {firstHit && <span class="page-found">Page {firstHit.page}</span>}
@@ -278,7 +278,7 @@ export function Library({ catalog, open, current, showLink }: {
         <ul class="covers">{papers.map(doc => <li key={doc.id} data-id={doc.id}
           class={['cover', doc.editions?.length && 'several', current === doc.id && 'current'].filter(Boolean).join(' ')}>
           <button class="over" aria-label={hide(doc.title, true)} onClick={() => open(doc)} />
-          <Sheet doc={doc} cover={doc} />
+          <Sheet doc={doc} cover={doc} unread={!doc.ready} />
           <b>{hide(doc.short ?? doc.title)}</b>
           {doc.ready < doc.pages ? <><small>{doc.ready} of {doc.pages}</small><progress max={doc.pages} value={doc.ready} aria-label="Reading" /></> :
             <small>{doc.date ? hide(long(doc.date)) : pageCount(doc.pages)}{doc.editions && `, ${doc.editions.length} editions`}</small>}

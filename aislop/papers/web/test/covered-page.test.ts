@@ -28,3 +28,9 @@ test('a name over two lines gets two covers, neither touches the next line', () 
   expect(parseFloat(bars[0]!.style.left)).toBeCloseTo(100 * 5 / 11 - .3);
   expect(parseFloat(bars[1]!.style.top)).toBeCloseTo(24.7);
 });
+
+test('a cover reaches to the next word, because the last letter often stands after its place', () => {
+  const line: Line = { text: 'Morgan is', sure: 1, edges: [0, .1, .2, .3, .4, .5, .6, .8, .9, 1], quad: [[0, 0], [1, 0], [1, .1], [0, .1]] };
+  const [bar] = covers([line], compile([{ kind: 'text', text: 'Morgan' }]));
+  expect(parseFloat(bar!.style.left) + parseFloat(bar!.style.width)).toBeCloseTo(80.3);
+});

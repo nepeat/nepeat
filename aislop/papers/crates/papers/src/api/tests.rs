@@ -628,8 +628,19 @@ async fn redaction_uses_the_visible_source_page_and_never_a_picture_without_layo
     );
     let get = |path: &str| h.client.get(format!("{}/{path}", h.api));
     response(get("papers/1/pages/2/layout?size=full"), 404).await;
+    let mut outside = back.lines[0].clone();
+    outside.text = "Printed beside the page".into();
+    outside.quad = [[1.0, 0.4], [1.0, 0.4], [1.0, 0.5], [1.0, 0.5]];
+    outside.edges = (0..=23).map(|i| i as f32 / 23.0).collect();
+    sqlx::query("UPDATE pages SET layout=jsonb_insert(layout,'{lines,0}',$1) WHERE number=2")
+        .bind(DbJson(&outside))
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(h.get(&format!("{path}?size=thumb")).await, scan);
     for change in [
-        "UPDATE pages SET layout=jsonb_set(layout,'{lines,0,edges}','[0,1]') WHERE number=2",
+        "UPDATE pages SET layout=jsonb_set(layout,'{source}','\"picture\"') WHERE number=2",
+        "UPDATE pages SET layout=jsonb_set(layout #- '{lines,0}','{lines,0,edges}','[0,1]') WHERE number=2",
         "DELETE FROM pages WHERE number=2",
     ] {
         sqlx::query(change).execute(&pool).await.unwrap();

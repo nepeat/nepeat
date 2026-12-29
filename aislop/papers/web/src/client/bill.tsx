@@ -11,7 +11,7 @@ export function Price({ doc }: { doc: Paper }) {
   const [rate, setRate] = useState(false);
   return doc.amount && <div class="price"><b>{hide(money(doc.amount))}</b>
     {doc.estimate && <button class="about" aria-expanded={rate} onClick={() => setRate(!rate)}>{hide(estimate(doc))}</button>}
-    {rate && doc.estimate && <small>1 {doc.amount.slice(0, 3)} = {doc.estimate.rate} USD, {long(doc.estimate.day)}</small>}
+    {rate && doc.estimate && <small>1 {doc.amount.slice(0, 3)} = {doc.estimate.rate} USD, {hide(long(doc.estimate.day))}</small>}
   </div>;
 }
 
