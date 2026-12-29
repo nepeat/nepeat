@@ -90,9 +90,18 @@ async fn recover(pool: &PgPool, files: &dyn Files, id: i64, file: &[u8]) -> Resu
     Ok(())
 }
 
+#[cfg(test)]
 pub fn from_pictures(files: &[&[u8]]) -> Result<Vec<u8>> {
+    document(files, None)
+}
+
+pub(super) fn document(files: &[&[u8]], identity: Option<String>) -> Result<Vec<u8>> {
     let mut out = vec![];
-    pictures(files)?.save_to(&mut out)?;
+    let mut pdf = pictures(files)?;
+    if let Some(identity) = identity {
+        pdf.trailer.set("PapersOriginals", Object::string_literal(identity));
+    }
+    pdf.save_to(&mut out)?;
     Ok(out)
 }
 

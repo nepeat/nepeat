@@ -9,7 +9,10 @@ use axum::{
 use serde_json::{Value, json};
 use sign_in::{Connection, SignedIn};
 use sqlx::{FromRow, PgConnection};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 use tokio::{sync::Semaphore, time::timeout};
 
 pub(super) const AT_ONCE: usize = 3;
@@ -102,15 +105,54 @@ impl Input {
     }
 }
 
-fn assemble(mut files: Vec<Input>) -> anyhow::Result<(File, Vec<File>)> {
+async fn stitch(reader: &str, files: &[Input]) -> Option<Vec<u8>> {
+    static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
+    let mut body = Vec::with_capacity(files.iter().map(|input| 4 + input.file.content.len()).sum());
+    for input in files {
+        let bytes = &input.file.content;
+        body.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        body.extend_from_slice(bytes);
+    }
+    let response = HTTP
+        .post(format!("{reader}/stitch"))
+        .timeout(Duration::from_secs(120))
+        .header("Content-Type", "application/octet-stream")
+        .body(body)
+        .send()
+        .await
+        .ok()?;
+    if response.status() != StatusCode::OK || response.headers().get("Content-Type")? != "image/jpeg" {
+        return None;
+    }
+    let bytes = response.bytes().await.ok()?;
+    (page_reader::media_type(&bytes) == Some("image/jpeg") && bytes.ends_with(b"\xff\xd9")).then(|| bytes.to_vec())
+}
+
+fn assemble(mut files: Vec<Input>, long_page: bool, scan: Option<Vec<u8>>) -> anyhow::Result<(File, Vec<File>)> {
     if files.len() == 1 {
         return Ok((files.remove(0).original(), vec![]));
+    }
+    let identity = long_page.then(|| {
+        let hashes: String = files
+            .iter()
+            .map(|input| crate::files::sha256(&input.original.as_ref().unwrap_or(&input.file).content))
+            .collect();
+        crate::files::sha256(hashes.as_bytes())
+    });
+    if let (Some(mut scan), Some(hash)) = (scan, &identity) {
+        scan.extend_from_slice(hash.as_bytes());
+        let file = File {
+            name: "scan.jpg".into(),
+            media: "image/jpeg",
+            content: scan.into(),
+        };
+        return Ok((file, files.into_iter().map(Input::original).collect()));
     }
     let pictures: Vec<&[u8]> = files.iter().map(|f| f.file.content.as_ref()).collect();
     let pdf = File {
         name: "scan.pdf".into(),
         media: "application/pdf",
-        content: super::photos::from_pictures(&pictures)?.into(),
+        content: super::photos::document(&pictures, identity)?.into(),
     };
     Ok((pdf, files.into_iter().map(Input::original).collect()))
 }
@@ -144,7 +186,13 @@ pub(super) async fn upload(
 pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> Result<String> {
     let mut files: Vec<Input> = vec![];
     let mut starts: Option<Vec<usize>> = None;
+    let mut long_page: Option<bool> = None;
     while let Some(part) = form.next_field().await.map_err(multipart_error)? {
+        if part.name() == Some("long_page") && long_page.is_none() && part.file_name().is_none() {
+            long_page =
+                Some(serde_json::from_slice(&part.bytes().await.map_err(multipart_error)?).map_err(|_| INVALID)?);
+            continue;
+        }
         if part.name() == Some("starts") && starts.is_none() && part.file_name().is_none() {
             starts = Some(serde_json::from_slice(&part.bytes().await.map_err(multipart_error)?).map_err(|_| INVALID)?);
             continue;
@@ -172,9 +220,14 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         }
     }
     let starts = starts.unwrap_or_default();
+    let long_page = long_page.unwrap_or(false);
     if files.is_empty()
         || starts.windows(2).any(|w| w[0] >= w[1])
         || starts.iter().any(|i| !(2..=files.len()).contains(i))
+        || long_page
+            && (!(2..=10).contains(&files.len())
+                || !starts.is_empty()
+                || files.iter().any(|f| f.file.media == "application/pdf"))
     {
         return Err(INVALID);
     }
@@ -196,8 +249,17 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         ));
     }
     let mut assembled = vec![];
+    let mut joined = None;
     for group in groups {
-        let file = tokio::task::spawn_blocking(move || assemble(group))
+        let scan = if long_page && let Some(reader) = &home.reader {
+            stitch(reader, &group).await
+        } else {
+            None
+        };
+        if long_page {
+            joined = Some(scan.is_some());
+        }
+        let file = tokio::task::spawn_blocking(move || assemble(group, long_page, scan))
             .await
             .map_err(|_| UNAVAILABLE)?
             .map_err(|_| UNREADABLE)?;
@@ -226,11 +288,12 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         _ => (None, None),
     };
     let job: String = sqlx::query_scalar(
-        "INSERT INTO uploads(job,home,through) VALUES(coalesce($1,gen_random_uuid()::text),$2,$3) RETURNING job",
+        "INSERT INTO uploads(job,home,through,joined) VALUES(coalesce($1,gen_random_uuid()::text),$2,$3,$4) RETURNING job",
     )
     .bind(job)
     .bind(&home.name)
     .bind(through)
+    .bind(joined)
     .fetch_one(&mut *tx)
     .await?;
     if through.is_some() {
@@ -266,7 +329,7 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         .await?;
         for (number, photo) in (1_i32..).zip(originals) {
             sqlx::query(
-                "INSERT INTO photo_files(filing_id,number,sha256,name,media_type) VALUES($1,$2,$3,$4,$5)
+                "INSERT INTO photo_files(filing_id,number,sha256,name,media_type,extra_for) VALUES($1,$2,$3,$4,$5,$6)
                  ON CONFLICT(filing_id,number) DO UPDATE SET sha256=excluded.sha256,name=excluded.name,
                      media_type=excluded.media_type,recovered=false WHERE photo_files.recovered",
             )
@@ -275,6 +338,7 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
             .bind(photo.hash)
             .bind(photo.name)
             .bind(photo.media)
+            .bind((joined == Some(true) && number > 1).then_some(1_i32))
             .execute(&mut *tx)
             .await?;
         }
@@ -295,6 +359,7 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
 struct Sent {
     id: i64,
     name: String,
+    joined: Option<bool>,
     /// The reader has refused the file more than once. It is tried again, but nobody should wait for that.
     refused: bool,
     taken: bool,
@@ -307,7 +372,7 @@ struct Sent {
 
 pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) -> Result<Json<Value>> {
     let sent: Vec<Sent> = sqlx::query_as(
-        "SELECT h.id, h.name, coalesce(j.refused,false) AS refused, coalesce(j.taken,false) AS taken, coalesce(j.fresh,false) AS fresh,
+        "SELECT h.id, h.name, u.joined, coalesce(j.refused,false) AS refused, coalesce(j.taken,false) AS taken, coalesce(j.fresh,false) AS fresh,
             EXISTS (SELECT FROM visible_papers v WHERE v.id=h.id AND v.tagging IS NOT NULL) AS tagged,
             CASE WHEN h.state<>'active' THEN ARRAY(SELECT v.id FROM visible_pages v WHERE v.home=h.home AND v.source_id=h.id
                 GROUP BY v.id ORDER BY min(v.source_page),v.id) END AS parts
@@ -369,6 +434,9 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
         "done"
     };
     let mut result = json!({"job":job,"state":state,"papers":papers});
+    if let Some(joined) = sent[0].joined {
+        result["joined"] = json!(joined);
+    }
     if state == "failed" {
         result["error"] = json!(format!("Could not read {}", refused.join(", ")));
     }

@@ -65,6 +65,7 @@ struct Home {
     name: String,
     pool: PgPool,
     files: Arc<dyn Files>,
+    reader: Option<String>,
     zone: String,
     local: bool,
     /// Every way to search goes through this, so none can forget it.
@@ -80,6 +81,7 @@ impl Home {
             name: env::var("PAPERS_HOME").unwrap_or_else(|_| "home".into()),
             pool,
             files: crate::files::open()?,
+            reader: crate::setting("READER_URL").ok(),
             zone: env::var("PAPERS_ZONE").unwrap_or_else(|_| "America/Los_Angeles".into()),
             local: env::var("PAPERS_LOCAL").as_deref() == Ok("1"),
             tagger: crate::setting("TAGGER_URL")

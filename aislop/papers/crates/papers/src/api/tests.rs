@@ -2,6 +2,7 @@ mod bills;
 mod descriptions;
 mod door;
 mod file_in;
+mod long_pages;
 mod reread;
 use super::*;
 use crate::{records::text as records_text, tagger, wire::ToTag};
@@ -82,6 +83,12 @@ async fn seed(pool: &PgPool, name: &str, pages: &[Page], guesses: &[crate::wire:
     .execute(&mut *tx)
     .await
     .unwrap();
+    reading(&mut tx, id, pages, guesses).await;
+    tx.commit().await.unwrap();
+    id
+}
+
+async fn reading(tx: &mut sqlx::PgConnection, id: i64, pages: &[Page], guesses: &[crate::wire::Guess]) {
     let reading: i64 = sqlx::query_scalar(
         "INSERT INTO readings(paper_id,reader,version,total,started_at) VALUES($1,'test','1',$2,now()) RETURNING id",
     )
@@ -119,8 +126,6 @@ async fn seed(pool: &PgPool, name: &str, pages: &[Page], guesses: &[crate::wire:
             .await
             .unwrap();
     }
-    tx.commit().await.unwrap();
-    id
 }
 
 #[derive(Default)]
@@ -262,6 +267,7 @@ async fn screen_requests() {
         pool: pool.clone(),
         zone: "America/Los_Angeles".into(),
         local: false,
+        reader: None,
         tagger: None,
         files: files.clone(),
     };
@@ -538,6 +544,7 @@ async fn grouped_photos_keep_their_bytes_and_follow_their_pages() {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        reader: None,
         tagger: None,
         files: store.clone(),
     };
@@ -658,6 +665,7 @@ async fn arrangements_follow_pages_and_undo_as_one_decision() {
         pool: pool.clone(),
         zone: "America/Los_Angeles".into(),
         local: true,
+        reader: None,
         tagger: None,
         files: Arc::new(Local::default()),
     };
@@ -808,6 +816,7 @@ async fn homes_share_only_the_file_and_its_reading() {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        reader: None,
         tagger: None,
         files: Arc::new(Local::default()),
     };
@@ -945,6 +954,7 @@ async fn an_upload_ends_when_there_is_a_title_or_a_file_that_cannot_be_read() {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        reader: None,
         tagger: None,
         files: Arc::new(crate::files::Folder(folder.clone())),
     };
@@ -1075,6 +1085,7 @@ async fn a_paper_that_is_read_again_keeps_its_title_until_the_new_reading_has_on
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        reader: None,
         tagger: None,
         files: Arc::new(Local::default()),
     };
@@ -1128,6 +1139,7 @@ async fn guesses_for_the_time_being_are_shown_only_without_better_ones() {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        reader: None,
         tagger: None,
         files: Arc::new(Local::default()),
     };
@@ -1201,6 +1213,7 @@ async fn the_same_file_can_come_again_while_its_paper_is_corrected() {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        reader: None,
         tagger: None,
         files: Arc::new(Local::default()),
     };
@@ -1275,6 +1288,7 @@ async fn hands(pool: &PgPool) -> Hands {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        reader: None,
         tagger: None,
         files: Arc::new(Local::default()),
     };
