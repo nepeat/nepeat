@@ -83,8 +83,8 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
         let printed = local.and_then(|g| g.value.as_ref());
         let same = local.filter(|_| printed.is_some() && printed == value.as_ref());
         let found = value.as_ref().and_then(|v| page.locate(field, v));
-        // What the rules doubt is not proven by the same value from here.
-        let proven = found.is_some() || same.is_some_and(|g| !g.unsure());
+        // A day or an amount that the rules doubt is not proven by the same one from here, but two find no name by chance.
+        let proven = found.is_some() || same.is_some_and(|g| field == Field::Sender || !g.unsure());
         let place = same.and_then(|g| g.place.clone()).or(found);
         let differs = match (field, printed, &value) {
             (Field::Date | Field::Due | Field::Amount, Some(_), _) => printed != value.as_ref(),
