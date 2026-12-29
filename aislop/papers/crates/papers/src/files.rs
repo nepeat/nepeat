@@ -142,7 +142,10 @@ impl Files for Bucket {
     async fn original(&self, sha256: &str) -> Result<Option<Bytes>> {
         let data = match self.0.get(&path(sha256)?).await {
             Ok(get) => get.bytes().await?,
-            Err(object_store::Error::NotFound { .. }) => return Ok(None),
+            // Also what stands in front of a store that is off answers 404, and so does a store without its bucket.
+            Err(object_store::Error::NotFound { source, .. }) if source.to_string().contains("NoSuchKey") => {
+                return Ok(None);
+            }
             Err(error) => return Err(error.into()),
         };
         ensure!(
@@ -289,6 +292,29 @@ mod tests {
         assert!(bucket.original(&hash).await.is_err());
         assert_eq!(bucket.put(data.clone()).await?, hash);
         assert_eq!(bucket.original(&hash).await?, Some(data));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn only_a_store_that_is_there_can_say_that_a_file_is_missing() -> Result<()> {
+        for (says, missing) in [
+            ("<Error><Code>NoSuchKey</Code></Error>", true),
+            ("<Error><Code>NoSuchBucket</Code></Error>", false),
+            ("default backend - 404", false),
+        ] {
+            let app = Router::new().fallback(move || async move { (StatusCode::NOT_FOUND, says) });
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+            let bucket = AmazonS3Builder::new()
+                .with_bucket_name("test")
+                .with_region("us-east-1")
+                .with_endpoint(format!("http://{}", listener.local_addr()?))
+                .with_allow_http(true)
+                .with_skip_signature(true)
+                .build()?;
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            let found = Bucket(Arc::new(bucket)).original(&sha256(b"nothing")).await;
+            assert_eq!(matches!(found, Ok(None)), missing, "{says}: {found:?}");
+        }
         Ok(())
     }
 
