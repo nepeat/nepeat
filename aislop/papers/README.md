@@ -115,6 +115,16 @@ Splitting or joining queues each resulting paper for the same tagger, in the new
 provisional values immediately. A late answer changes guesses only. It never refuses a correction or an undo that somebody
 makes meanwhile. `papers again` includes active split and joined papers, and waits with them for the new text.
 
+Each result has its own breakdown. A line is identified by its place on the original page, so a correction follows the
+page even when a join puts it in a different position. When there is no breakdown, lines from the original are still
+available. A corrected line stays even when a later answer omits it.
+
+For papers arranged before migration 0009, records first runs the rules on the stored pages without replacing the
+fields. No new reading is needed. Only a previously model-tagged bill, receipt or statement with neither stored lines
+nor a local breakdown needs a new request: the earlier service kept the fields but discarded the rest of the reply.
+Deleted and superseded papers wait until restored. With Claude configured, each such request reserves 1.2048 cents
+per send, at most 2.4096 cents including a second attempt.
+
 For these jobs the tagger reserves a random request ID with the budget. All retries use the same ID, and one that is known
 to have cost nothing does not count. When a reply gets lost, or a paid answer is of no use, the same request is sent once
 more an hour later, and never a third time. Then the values of the rules stay. `papers again` starts a new request. The

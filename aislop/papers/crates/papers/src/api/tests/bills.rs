@@ -1,5 +1,58 @@
 use super::*;
 
+#[tokio::test]
+async fn each_part_of_a_stack_has_its_own_bill() {
+    let pool = database("stack_bills").await;
+    let hands = hands(&pool).await;
+    let vet = "Mossfoot Veterinary\nINVOICE\nYearly wellness exam $58.00\nRabies vaccine $24.00\nFVRCP booster $12.00\nTotal $94.00";
+    let phone = "Skylark Mobile\nYour bill\nSky 20 GB $40.00\nRoaming $10.00\nTaxes and fees $5.00\nTotal $55.00";
+    let pages = [phone, vet, "A", "B", "C", phone];
+    let pages: Vec<_> = (1..).zip(pages).map(|(n, text)| page(n, text)).collect();
+    seed(&pool, "stack", &pages, &[]).await;
+    let split = hands
+        .arrange(json!({
+            "action":"split","paper":hands.revision(&json!("1")).await,"starts":[2,3,6],"keep":1
+        }))
+        .await;
+    let [first, second, letters, last] = [0, 1, 2, 3].map(|i| split["papers"][i]["id"].clone());
+    let get = async |id: &Value| hands.get(&format!("papers/{}", id.as_str().unwrap())).await;
+    for (id, total) in [(&first, "USD55.00"), (&second, "USD94.00"), (&last, "USD55.00")] {
+        let paper = get(id).await;
+        assert_eq!(paper["amount"], total);
+        let lines = paper["lines"].as_array().expect("the part has its own lines");
+        assert_eq!(lines.len(), 3);
+        assert!(
+            lines
+                .iter()
+                .all(|l| l["amount"]["place"]["page"] == 1 && l["amount"]["unsure"] == false)
+        );
+    }
+    assert!(get(&letters).await.get("lines").is_none());
+    let phone = get(&last).await;
+    let key = &phone["lines"][1]["key"];
+    assert_ne!(key, &get(&first).await["lines"][1]["key"]);
+    let edit = json!({"action":"correct","key":key,"revision":phone["revision"],
+        "value":"USD9.00","place":phone["lines"][1]["amount"]["place"]});
+    let url = format!("{}/papers/{}/changes", hands.api, last.as_str().unwrap());
+    response(hands.client.post(url).json(&edit), 200).await;
+    seed(&pool, "cover", &[page(1, "Cover")], &[]).await;
+    let join = hands
+        .arrange(json!({
+            "action":"join","papers":[hands.revision(&last).await,hands.revision(&json!("6")).await],
+            "order":[{"id":"6","page":1},{"id":last,"page":1}]
+        }))
+        .await;
+    let joined = get(&join["papers"][0]["id"]).await;
+    assert_eq!(joined["lines"].as_array().unwrap().len(), 3);
+    assert_eq!(&joined["lines"][1]["key"], key);
+    assert_eq!(joined["lines"][1]["amount"]["place"]["page"], 2);
+    assert_eq!(joined["lines"][1]["amount"]["value"], "USD9.00");
+    assert_eq!(joined["lines"][0]["amount"]["unsure"], true);
+    hands.undo(&join, 204).await;
+    assert_eq!(get(&last).await["lines"][1]["amount"]["value"], "USD9.00");
+    assert_eq!(get(&first).await["lines"][1]["amount"]["value"], "USD10.00");
+}
+
 async fn fixture(name: &str) -> (Home, String) {
     let pool = database(name).await;
     let guesses = serde_json::from_value::<Vec<_>>(json!([

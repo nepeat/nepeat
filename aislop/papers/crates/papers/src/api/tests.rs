@@ -35,7 +35,7 @@ fn question(api: &str, q: &str) -> reqwest::RequestBuilder {
     Client::new().post(format!("{api}/search")).json(&json!({"q":q}))
 }
 
-fn page(number: u32, text: &str) -> Page {
+pub(crate) fn page(number: u32, text: &str) -> Page {
     let mut lines = vec![];
     for (i, text) in text.lines().enumerate() {
         let start = text.len() - text.trim_start().len();
