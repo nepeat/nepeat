@@ -82,8 +82,8 @@ tools. Its confidence is not requested or used. The tagger checks names, dates a
 words beside them (a due day is not the day of the letter, and the one it is sent to is not its sender), keeps locations
 from that reading, and flags conflicts with reliable local senders, dates and totals. `ends` is the printed end or
 expiry date. The summary and everyday search words are stored with the guesses. Haiku reads the lines of
-every bill, receipt and statement. The printed total, the sum of the lines, any extended prices and the local
-breakdown must agree before the lines can be marked sure.
+every bill, receipt and statement. They are marked sure when each name and amount stands in its line, how many and how
+much each come to the amount, and all lines come to the printed total. A local breakdown that adds up must agree.
 
 On timeout, refusal, invalid output, rate limit or exhausted budget, the rules supply the values. `tagger.retry` in
 the records response means the same job will try again after a minute and then hourly without repeating OCR or
