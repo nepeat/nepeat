@@ -206,6 +206,15 @@ importers:
       '@codemirror/view':
         specifier: ^6.44.4
         version: 6.44.5
+      '@fontsource-variable/noto-sans-jp':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource-variable/noto-sans-sc':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource-variable/noto-sans-tc':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource/barlow-semi-condensed':
         specifier: ^5.3.1
         version: 5.3.1
@@ -669,6 +678,15 @@ packages:
   '@eslint/plugin-kit@0.7.3':
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
+  '@fontsource-variable/noto-sans-jp@6.0.0':
+    resolution: {integrity: sha512-REF7DsBPeqQQQTVAngz/1Bg16+aPirMq9KcZogW1hdYk3tRHJXpSPl3h+xOQmtN7LDmV9hRVfZA1yUQBfwbiuw==}
+
+  '@fontsource-variable/noto-sans-sc@6.0.0':
+    resolution: {integrity: sha512-7ukq47X81+lp2uwxGYx6dETci1sVB0NifOSPudREu93I00wl4BWDehfxy9s3PKLniLbu/xQefFqWTbbMC8mZrg==}
+
+  '@fontsource-variable/noto-sans-tc@6.0.0':
+    resolution: {integrity: sha512-Y0QVinX6hqwY0rfvG7i1P7STAGylEu654PUwlkNHoCTuUJNVGuIivsUHoeQxiw+/TD1FuJt4CN9QBPO1QctcRQ==}
 
   '@fontsource/barlow-semi-condensed@5.3.1':
     resolution: {integrity: sha512-Yhp9eZeIW1jqcDDjxipJgK6PoVu0yk80TJbQQR45NEdJny9A9EanULALvAQoh3IKKk/67HTUDkFVl63QHZh89A==}
@@ -2958,6 +2976,12 @@ snapshots:
     dependencies:
       '@eslint/core': 1.2.1
       levn: 0.4.1
+
+  '@fontsource-variable/noto-sans-jp@6.0.0': {}
+
+  '@fontsource-variable/noto-sans-sc@6.0.0': {}
+
+  '@fontsource-variable/noto-sans-tc@6.0.0': {}
 
   '@fontsource/barlow-semi-condensed@5.3.1': {}
 

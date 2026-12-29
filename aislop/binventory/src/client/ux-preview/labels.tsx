@@ -57,6 +57,8 @@ const KINDS: { name: string; thing: Thing; design?: Design; sizes?: Size[] }[] =
   { name: 'Without a name', thing: bin('Bin') },
   { name: 'Long name', thing: bin(longName) },
   { name: 'Long name, one word', thing: bin('Weihnachtsbaumbeleuchtungsverlängerungskabel') },
+  { name: 'Japanese', thing: bin('電源ケーブル USB') },
+  { name: 'Chinese, long name', thing: bin('备用螺丝、垫圈和各种电子元件，以及家里不再使用的所有东西的零件') },
   { name: 'Long name, level', thing: rackOf(FRAMES[0]!, 3, undefined, longName).levels[0]!.level },
   { name: 'Asset tag', thing: server },
   { name: 'Asset tag, long name', thing: thing(longName, { assetTag: 'HOME-0003' }) },
@@ -64,6 +66,7 @@ const KINDS: { name: string; thing: Thing; design?: Design; sizes?: Size[] }[] =
   { name: 'Pole, long name', thing: bin(longName), design: 'pole', sizes: BIG },
   { name: 'Shared', thing: cables, design: pairOf(cables, screws), sizes: BIG },
   { name: 'Shared, split bin', thing: across, design: pairOf(across, screws), sizes: BIG },
+  { name: 'Shared, Japanese', thing: cables, design: pairOf(bin('電子部品の棚'), thing('六角ナットとワッシャー')), sizes: BIG },
   { name: 'Shared, long names', thing: cables, design: pairOf(bin(longName), thing(longName)), sizes: BIG },
 ];
 

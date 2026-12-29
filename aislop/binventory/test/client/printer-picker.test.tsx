@@ -63,7 +63,7 @@ beforeEach(() => {
   vi.spyOn(api, 'sendLabel').mockResolvedValue({ id: 5 });
   vi.spyOn(api, 'session').mockResolvedValue({ publicUrl, name: 'June' });
   vi.spyOn(api, 'answerJobs').mockResolvedValue(overview);
-  vi.spyOn(api, 'smallLabel').mockResolvedValue({ png: '' });
+  vi.spyOn(api, 'labelPicture').mockResolvedValue({ png: '' });
   vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never);
   vi.spyOn(api, 'detail').mockResolvedValue({
@@ -282,7 +282,7 @@ describe('label delivery and retries', () => {
 
   it('draws a sticker with the source IP and sends it to a different printer as a Small label', async () => {
     await sendSticker(zebra, browser, publicUrl, 'sticker');
-    expect(api.smallLabel).toHaveBeenCalledWith(expect.objectContaining({ name: 'Desk', printerCode: zebra.address }));
+    expect(api.labelPicture).toHaveBeenCalledWith(expect.objectContaining({ name: 'Desk', printerCode: zebra.address }), { length: 30, pole: false });
     expect(api.sendLabel).toHaveBeenCalledWith(expect.objectContaining({ thing: 'prn-2', printerId: 1, length: 30, picture: 'tape' }));
     await sendLabel(thing, { printer: zebra, length: 100, publicUrl, request: 'asset' });
     expect(drawZebra).toHaveBeenCalledWith(expect.anything(), thing, publicUrl, 300, expect.any(Uint8ClampedArray));
@@ -328,7 +328,7 @@ describe('label delivery and retries', () => {
     const sticker = { ...job, stickerId: mobile.id, thing: { name: mobile.name, code: 'prn-3', id: 'prn-3' } };
     await reroute(sticker, browser, overview);
     expect(api.detail).not.toHaveBeenCalled();
-    expect(api.smallLabel).toHaveBeenCalledWith(expect.objectContaining({ printerCode: mobile.address }));
+    expect(api.labelPicture).toHaveBeenCalledWith(expect.objectContaining({ printerCode: mobile.address }), expect.objectContaining({ length: 30 }));
     expect(api.answerJobs).toHaveBeenCalledWith(expect.objectContaining({ printerId: 1, length: 30, picture: 'tape' }));
   });
 });

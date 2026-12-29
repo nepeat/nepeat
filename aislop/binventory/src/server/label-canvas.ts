@@ -3,9 +3,10 @@ import { createRequire } from 'node:module';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { prepareZXingModule } from 'zxing-wasm/writer';
 import { barsOf } from '../shared/bars.js';
-import { drawLabel, type LabelContent } from '../shared/picture.js';
+import { drawLabel, drawZebra, textOf, type LabelContent } from '../shared/picture.js';
 import type { LabelLength } from '../shared/printing.js';
 import { readLabelFont } from './label-font.js';
+import { lettersFor, type Letters } from './label-letters.js';
 import type { FileStore } from './storage.js';
 
 const resolve = createRequire(import.meta.url).resolve;
@@ -47,9 +48,39 @@ export function withLabelFont(font: Buffer | null, draw: () => void) {
   }
 }
 
-export async function labelPicture(font: Buffer | null, label: LabelContent, publicUrl: string, length: LabelLength, pole = false) {
-  const bars = label.consumable ? undefined : await barsOf(label.code);
-  const canvas = labelCanvas();
-  withLabelFont(font, () => drawLabel(canvas, label, publicUrl, length, bars, pole));
-  return canvas;
+function withLetters(parts: Letters['parts'], draw: () => void) {
+  const keys: NonNullable<ReturnType<typeof GlobalFonts.register>>[] = [];
+  try {
+    for (const { data, family } of parts) {
+      const key = GlobalFonts.register(data, family, { weight: 700 });
+      if (!key) throw new Error('Cannot load the letters of a label.');
+      keys.push(key);
+    }
+    draw();
+  } finally {
+    for (const key of keys) GlobalFonts.remove(key);
+  }
 }
+
+/** A name from a Mac can have kana as two characters, the second one only its mark, and the files for them do not go together. */
+const composed = (label: LabelContent): LabelContent =>
+  JSON.parse(JSON.stringify(label).replace(/[ぁ-ヿ][\u3099\u309a]/g, (kana) => kana.normalize()));
+
+/** For a Zebra with a resolution, and else for the tape. */
+export async function drawPicture(
+  font: Buffer | null, given: LabelContent, publicUrl: string,
+  { length, pole, dpi }: { length: LabelLength; pole?: boolean; dpi?: 203 | 300 },
+) {
+  const label = composed(given);
+  const bars = label.consumable ? undefined : await barsOf(label.code);
+  const { parts, isIncomplete } = await lettersFor(textOf(label));
+  const canvas = labelCanvas();
+  withLabelFont(font, () => withLetters(parts, () => {
+    if (dpi) drawZebra(canvas, label, publicUrl, dpi, bars);
+    else drawLabel(canvas, label, publicUrl, length, bars, pole);
+  }));
+  return { canvas, isIncomplete };
+}
+
+export const labelPicture = async (font: Buffer | null, label: LabelContent, publicUrl: string, length: LabelLength, pole = false) =>
+  (await drawPicture(font, label, publicUrl, { length, pole })).canvas;
