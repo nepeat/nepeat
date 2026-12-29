@@ -15,7 +15,7 @@ use serde::de::DeserializeOwned;
 const PAGES_AT_ONCE: u32 = 100;
 
 impl Records {
-    pub(super) async fn understand(&self, paper: i64) -> Result<(), Trouble> {
+    pub(super) async fn understand(&self, paper: i64) -> Result<Outcome, Trouble> {
         let mut reading = self.store.reading(paper, false).await?;
         if reading.is_none() {
             let file = self.fetch(paper).await?;
@@ -30,9 +30,10 @@ impl Records {
         }
         // A long file gets its name as soon as its first pages are read. That job asks for this one again.
         let Some(reading) = reading.filter(|r| r.finished || r.ready >= TAGGED_PAGES) else {
-            return Ok(());
+            return Ok(Outcome::Done);
         };
-        if !self.store.is_tagged(reading.id).await? {
+        let previous = self.store.tagging_needs_retry(reading.id).await?;
+        if previous != Some(false) {
             let begun = self.store.now().await?;
             let first = ToTag {
                 pages: self.store.pages(reading.id, TAGGED_PAGES).await?,
@@ -42,9 +43,15 @@ impl Records {
             };
             let sent = self.http.post(format!("{}/tag", self.tagger)).json(&first).send().await;
             let tagged: Tagged = understood("the tagger", sent).await?;
-            self.store.add_guesses(reading.id, &tagged, begun).await?;
+            if !tagged.retry || previous.is_none() {
+                self.store.add_guesses(reading.id, &tagged, begun).await?;
+            }
+            if tagged.retry {
+                let delay = if previous.is_none() { 60 } else { 3600 };
+                return Ok(Outcome::Later(std::time::Duration::from_secs(delay)));
+            }
         }
-        Ok(())
+        Ok(Outcome::Done)
     }
 
     /// Reads the next pages of a long file and then lets others go first.

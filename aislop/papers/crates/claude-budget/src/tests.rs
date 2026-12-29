@@ -1,0 +1,251 @@
+use super::*;
+use axum::{
+    Json, Router,
+    http::{HeaderMap, StatusCode},
+    routing::post,
+};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+use tokio::net::TcpListener;
+
+async fn serve(app: Router) -> String {
+    let socket = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", socket.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    url
+}
+
+async fn database(schema: &str, connections: u32) -> PgPool {
+    let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL names a PostgreSQL for tests");
+    let mark = if url.contains('?') { '&' } else { '?' };
+    PgPoolOptions::new()
+        .max_connections(connections)
+        .connect(&format!("{url}{mark}options=-csearch_path%3D{schema}"))
+        .await
+        .unwrap()
+}
+
+async fn spent(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT nanodollars FROM claude_budget WHERE utc_month = date_trunc('month', now() AT TIME ZONE 'UTC')::date",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn answer(reason: &str, text: &str) -> Value {
+    json!({
+        "stop_reason": reason,
+        "usage": {"input_tokens": 13, "output_tokens": 7},
+        "content": [{"type": "text", "text": text}]
+    })
+}
+
+#[test]
+fn optional_and_incomplete_configuration() {
+    assert!(Auth::configured(|_| None).unwrap().is_none());
+    assert!(Auth::configured(|name| (name == "ANTHROPIC_FEDERATION_RULE_ID").then(|| "rule".into())).is_err());
+    assert!(matches!(
+        Auth::configured(|_| Some("fake".into())).unwrap(),
+        Some(Auth::Key(_))
+    ));
+}
+
+#[tokio::test]
+async fn federation_reads_rotated_identity_and_scopes_the_token_not_the_request() {
+    let exchanges = Arc::new(AtomicUsize::new(0));
+    let count = exchanges.clone();
+    let app = Router::new()
+        .route(
+            "/v1/oauth/token",
+            post(move |headers: HeaderMap, Json(body): Json<Value>| async move {
+                count.fetch_add(1, Ordering::SeqCst);
+                assert_eq!(headers["anthropic-beta"], "oauth-2025-04-20,oidc-federation-2026-04-01");
+                assert!(!headers.contains_key("authorization"));
+                let token = body["assertion"].as_str().unwrap();
+                assert_eq!(
+                    body,
+                    json!({
+                        "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                        "assertion": token, "federation_rule_id": "rule", "organization_id": "org",
+                        "workspace_id": "space", "service_account_id": "bot"
+                    })
+                );
+                if token == "rejected" {
+                    return (StatusCode::UNAUTHORIZED, Json(json!({"error": "private rejection"})));
+                }
+                (
+                    StatusCode::OK,
+                    Json(json!({"access_token": format!("mock-{token}"), "expires_in": 60, "token_type": "Bearer"})),
+                )
+            }),
+        )
+        .route(
+            "/v1/messages",
+            post(|headers: HeaderMap, Json(body): Json<Value>| async move {
+                assert_eq!(headers["anthropic-beta"], "oauth-2025-04-20");
+                assert_eq!(headers["anthropic-version"], "2026-10-21");
+                assert!(!headers.contains_key("anthropic-workspace-id"));
+                let user = &body["messages"][0]["content"];
+                assert_eq!(
+                    headers["authorization"],
+                    format!("Bearer mock-{}", user.as_str().unwrap())
+                );
+                assert_eq!(body["model"], MODEL);
+                assert_eq!(body["max_tokens"], 20);
+                assert_eq!(body["thinking"], json!({"type":"disabled"}));
+                assert_eq!(body["system"], "task");
+                assert!(body.get("tools").is_none() && body.get("output_config").is_none());
+                Json(answer("end_turn", "{\"ok\":true}"))
+            }),
+        );
+    let base = serve(app).await;
+    let pool = database("pg_temp", 1).await;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let auth = Auth::configured(|name| {
+        Some(
+            match name {
+                "ANTHROPIC_FEDERATION_RULE_ID" => "rule",
+                "ANTHROPIC_ORGANIZATION_ID" => "org",
+                "ANTHROPIC_IDENTITY_TOKEN_FILE" => file.path().to_str().unwrap(),
+                "ANTHROPIC_SERVICE_ACCOUNT_ID" => "bot",
+                "ANTHROPIC_WORKSPACE_ID" => "space",
+                _ => return None,
+            }
+            .to_owned(),
+        )
+    })
+    .unwrap()
+    .unwrap();
+    let client = Client::open(pool.clone(), &base, auth, DEFAULT_CENTS).await.unwrap();
+    std::fs::write(file.path(), "rejected").unwrap();
+    let err = client.ask("private text", "rejected", 20).await.unwrap_err();
+    assert_eq!(format!("{err:?}"), "Claude sign-in failed");
+    assert_eq!(spent(&pool).await, 0);
+    std::fs::write(file.path(), "first\n").unwrap();
+    let other = client.clone();
+    let (a, b) = tokio::join!(client.ask("task", "first", 20), other.ask("task", "first", 20));
+    assert_eq!(a.unwrap(), "{\"ok\":true}");
+    assert_eq!(b.unwrap(), "{\"ok\":true}");
+    assert_eq!(exchanges.load(Ordering::SeqCst), 2);
+    std::fs::write(file.path(), "second\n").unwrap();
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(55)).await;
+    tokio::time::resume();
+    assert_eq!(client.ask("task", "second", 20).await.unwrap(), "{\"ok\":true}");
+    assert_eq!(exchanges.load(Ordering::SeqCst), 3);
+    assert_eq!(spent(&pool).await, 3 * 4_800);
+}
+
+#[tokio::test]
+async fn bill_usage_before_reading_the_answer_and_keep_uncertain_charges() {
+    let app = Router::new().route(
+        "/v1/messages",
+        post(|headers: HeaderMap, Json(body): Json<Value>| async move {
+            assert_eq!(headers["authorization"], "Bearer test");
+            assert!(!headers.contains_key("anthropic-beta"));
+            let data = match body["messages"][0]["content"].as_str().unwrap() {
+                "refusal" => answer("refusal", "{}"),
+                "short" => answer("max_tokens", "{}"),
+                "invalid" => answer("end_turn", "private text"),
+                "busy" => return (StatusCode::TOO_MANY_REQUESTS, "private text".to_owned()),
+                "broken" => return (StatusCode::OK, "private text".to_owned()),
+                "missing" => json!(["private text"]),
+                "slow" => {
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    answer("end_turn", "{}")
+                }
+                _ => return (StatusCode::BAD_GATEWAY, "private text".to_owned()),
+            };
+            (StatusCode::OK, data.to_string())
+        }),
+    );
+    let pool = database("pg_temp", 1).await;
+    let mut client = Client::for_test(pool.clone(), &serve(app).await).await.unwrap();
+    let mut total = 0;
+    let reserved = 10_000_000 + 20 * 500;
+    for (user, charge) in [
+        ("refusal", 4_800),
+        ("short", 4_800),
+        ("invalid", 4_800),
+        ("busy", 0),
+        ("broken", reserved),
+        ("missing", reserved),
+        ("gateway", reserved),
+        ("slow", reserved),
+    ] {
+        if user == "slow" {
+            client.http = reqwest::Client::builder()
+                .timeout(Duration::from_millis(100))
+                .build()
+                .unwrap();
+        }
+        let err = client.ask("private text", user, 20).await.unwrap_err();
+        assert!(!format!("{err:?}").contains("private"));
+        total += charge;
+        assert_eq!(spent(&pool).await, total, "{user}: {err}");
+    }
+}
+
+#[tokio::test]
+async fn concurrent_workers_cannot_spend_more_than_the_monthly_limit() {
+    let admin = database("public", 1).await;
+    let schema: String = sqlx::query_scalar("SELECT 'test_claude_' || txid_current()")
+        .fetch_one(&admin)
+        .await
+        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
+        .execute(&admin)
+        .await
+        .unwrap();
+    let pool = database(&schema, 8).await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let check = pool.clone();
+    let app = Router::new().route(
+        "/v1/messages",
+        post(move || async move {
+            count.fetch_add(1, Ordering::SeqCst);
+            assert_eq!(spent(&check).await, 20_000_000);
+            let mut full = answer("end_turn", "{}");
+            full["usage"] = json!({"input_tokens": 100_000, "output_tokens": 20_000});
+            Json(full)
+        }),
+    );
+    let url = serve(app).await;
+    let mut client = Client::for_test(pool.clone(), &url).await.unwrap();
+    client.cents = 2;
+    assert!(client.ask("task", "too expensive", 20_001).await.is_err());
+    assert!(client.ask("task", &"x".repeat(96_001), 20).await.is_err());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    sqlx::query("INSERT INTO claude_budget VALUES ('2000-01-01', 20000000)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut workers = tokio::task::JoinSet::new();
+    for _ in 0..16 {
+        let worker = client.clone();
+        workers.spawn(async move { worker.ask("task", "test", 20_000).await });
+    }
+    let mut successes = 0;
+    while let Some(result) = workers.join_next().await {
+        match result.unwrap() {
+            Ok(_) => successes += 1,
+            Err(err) => assert_eq!(err.to_string(), "Claude monthly budget exhausted"),
+        }
+    }
+    assert_eq!(successes, 1);
+    let restarted = Client::open(pool.clone(), &url, Auth::Key("test".into()), 2)
+        .await
+        .unwrap();
+    assert!(restarted.ask("task", "test", 20_000).await.is_err());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(spent(&pool).await, 20_000_000);
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
+        .execute(&admin)
+        .await
+        .unwrap();
+}

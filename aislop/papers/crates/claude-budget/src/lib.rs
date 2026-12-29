@@ -1,0 +1,153 @@
+//! A text-only Messages client. All workers using one PostgreSQL schema share one UTC monthly limit.
+//! A reservation counts in full until the provider reports usage or definitively rejects the request.
+
+mod auth;
+mod budget;
+
+use anyhow::{Result, anyhow, bail, ensure};
+use auth::{Auth, setting};
+use budget::{DEFAULT_CENTS, Reservation};
+use reqwest::{Response, Url};
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use std::time::Duration;
+
+pub const MODEL: &str = "claude-haiku-5-5";
+
+#[derive(Clone)]
+pub struct Client {
+    pool: PgPool,
+    http: reqwest::Client,
+    base: Url,
+    auth: Auth,
+    cents: u32,
+}
+
+#[derive(Deserialize)]
+struct Usage {
+    input_tokens: u32,
+    output_tokens: u32,
+}
+
+impl Client {
+    pub async fn from_env() -> Result<Option<Self>> {
+        let Some(auth) = Auth::configured(setting)? else {
+            return Ok(None);
+        };
+        let base = setting("ANTHROPIC_BASE_URL").unwrap_or_else(|| "https://api.anthropic.com".into());
+        let cents = setting("CLAUDE_MONTHLY_BUDGET_CENTS")
+            .map(|s| s.parse())
+            .transpose()
+            .map_err(|_| anyhow!("Invalid CLAUDE_MONTHLY_BUDGET_CENTS"))?
+            .unwrap_or(DEFAULT_CENTS);
+        let db = setting("DATABASE_URL").ok_or_else(|| anyhow!("Claude requires DATABASE_URL"))?;
+        let pool = PgPoolOptions::new()
+            .max_connections(4)
+            .connect(&db)
+            .await
+            .map_err(|_| anyhow!("Cannot connect to the Claude budget database"))?;
+        Self::open(pool, &base, auth, cents).await.map(Some)
+    }
+
+    /// Uses a dummy credential and the normal monthly limit against a mock server.
+    pub async fn for_test(pool: PgPool, base_url: &str) -> Result<Self> {
+        Self::open(pool, base_url, Auth::Key("test".into()), DEFAULT_CENTS).await
+    }
+
+    async fn open(pool: PgPool, base: &str, auth: Auth, cents: u32) -> Result<Self> {
+        let base = Url::parse(&format!("{}/", base.trim_end_matches('/')))?;
+        let local = matches!(base.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+        ensure!(
+            (base.scheme() == "https" || local && base.scheme() == "http")
+                && base.username().is_empty()
+                && base.password().is_none()
+                && base.query().is_none()
+                && base.fragment().is_none(),
+            "Invalid or insecure ANTHROPIC_BASE_URL"
+        );
+        let http = reqwest::Client::builder()
+            .user_agent(concat!("claude-budget/", env!("CARGO_PKG_VERSION")))
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(15))
+            .build()?;
+        budget::init(&pool).await?;
+        Ok(Self {
+            pool,
+            http,
+            base,
+            auth,
+            cents,
+        })
+    }
+
+    /// Ask for JSON. The caller supplies the desired shape in the prompt and validates the result.
+    pub async fn ask(&self, system: &str, user: &str, max_tokens: u32) -> Result<String> {
+        ensure!(max_tokens > 0, "Claude needs a positive output limit");
+        ensure!(system.len() + user.len() <= 96_000, "Claude prompt too large");
+        let ticket = Reservation::reserve(&self.pool, self.cents, max_tokens).await?;
+        let sign_in = self.auth.messages(&self.http, &self.base);
+        let Ok(Ok(request)) = tokio::time::timeout(Duration::from_secs(5), sign_in).await else {
+            ticket.settle(0, 0).await?;
+            bail!("Claude sign-in failed");
+        };
+        let sent = request
+            .json(&json!({
+                "model": MODEL,
+                "max_tokens": max_tokens,
+                "thinking": {"type": "disabled"},
+                "system": system,
+                "messages": [{"role": "user", "content": user}]
+            }))
+            .send()
+            .await;
+        let response = match sent {
+            Ok(response) => response,
+            Err(error) => {
+                if error.is_builder() || error.is_connect() {
+                    ticket.settle(0, 0).await?;
+                }
+                bail!(if error.is_timeout() {
+                    "Claude timed out"
+                } else {
+                    "Claude request failed"
+                });
+            }
+        };
+        let status = response.status();
+        if !status.is_success() {
+            if matches!(status.as_u16(), 400 | 401 | 403 | 404 | 413 | 422 | 429) {
+                ticket.settle(0, 0).await?;
+            }
+            bail!("Claude returned HTTP {}", status.as_u16());
+        }
+        let message: Value = read_json(response).await?;
+        let usage = Usage::deserialize(&message["usage"]).map_err(|_| anyhow!("Invalid Claude usage"))?;
+        ticket.settle(usage.input_tokens, usage.output_tokens).await?;
+        ensure!(message["stop_reason"] != "refusal", "Claude refused");
+        ensure!(message["stop_reason"] == "end_turn", "Incomplete Claude answer");
+        let block = &message["content"][0];
+        ensure!(block["type"] == "text", "Expected Claude text");
+        let text = block["text"].as_str().ok_or_else(|| anyhow!("Missing Claude text"))?;
+        ensure!(serde_json::from_str::<Value>(text).is_ok(), "Invalid Claude JSON");
+        Ok(text.to_owned())
+    }
+}
+
+async fn read_json<T: DeserializeOwned>(mut response: Response) -> Result<T> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| anyhow!("Incomplete Claude response"))?
+    {
+        ensure!(body.len() + chunk.len() <= 1024 * 1024, "Claude response too large");
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).map_err(|_| anyhow!("Invalid Claude response"))
+}
+
+#[cfg(test)]
+mod tests;

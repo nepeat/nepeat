@@ -116,7 +116,7 @@ pub async fn run() -> Result<()> {
                     let done = tokio::spawn(async move {
                         match kind {
                             LONG => records.read_a_part(paper).await,
-                            _ => records.understand(paper).await.map(|()| Outcome::Done),
+                            _ => records.understand(paper).await,
                         }
                     });
                     let outcome = match done.await {
@@ -325,10 +325,10 @@ async fn correct(
 
 pub(crate) fn check(field: Field, value: &str) -> Result<(), &'static str> {
     let fine = match field {
-        Field::Date | Field::Due => value.parse::<chrono::NaiveDate>().is_ok(),
+        Field::Date | Field::Due | Field::Ends => value.len() == 10 && value.parse::<chrono::NaiveDate>().is_ok(),
         Field::Amount => parse_money(value).is_some(),
         Field::Kind => KINDS.contains(&value),
-        Field::Summary => value.len() <= 2000,
+        Field::Summary | Field::Words => value.len() <= 2000,
         _ => value.chars().count() <= 127,
     };
     fine.then_some(()).ok_or("the value has not the form this field needs")

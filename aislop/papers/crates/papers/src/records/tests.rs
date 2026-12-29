@@ -23,6 +23,7 @@ struct World {
     slow: Duration,
     /// The reader answers without any page.
     empty: bool,
+    fallback: bool,
 }
 
 type Made = Arc<Mutex<World>>;
@@ -148,11 +149,17 @@ async fn start() -> (Shared, Made) {
         )
         .route(
             "/tag",
-            post(|Json(paper): Json<ToTag>| async move {
+            post(|State(world): State<Made>, Json(paper): Json<ToTag>| async move {
+                if world.lock().unwrap().fallback {
+                    let mut tagged = crate::tagger::answer(&paper);
+                    tagged.retry = true;
+                    return Json(tagged);
+                }
                 let guesses = vec![title(&format!("Title of {}", paper.pages[0].lines[0].text))];
                 Json(Tagged {
                     by: about("tagger", 1),
                     guesses,
+                    retry: false,
                     bill: None,
                 })
             }),
@@ -195,7 +202,7 @@ async fn work(records: &Records) -> usize {
         let paper = job.key.parse().unwrap();
         let outcome = match job.kind.as_str() {
             LONG => records.read_a_part(paper).await,
-            _ => records.understand(paper).await.map(|()| Outcome::Done),
+            _ => records.understand(paper).await,
         };
         let outcome = outcome.unwrap_or_else(|trouble| match trouble {
             Trouble::Outage(text) => Outcome::Outage(text),
@@ -349,6 +356,7 @@ async fn guesses_for_an_older_reading_do_not_hide_newer_ones() {
         let tagged = Tagged {
             by: about("tagger", 1),
             guesses: vec![title(name)],
+            retry: false,
             bill: None,
         };
         store.add_guesses(reading, &tagged, now).await.unwrap();
@@ -370,6 +378,7 @@ async fn an_answer_that_was_asked_for_earlier_does_not_hide_a_later_one() {
         let tagged = Tagged {
             by: about("tagger", 1),
             guesses: vec![title(name)],
+            retry: false,
             bill: None,
         };
         store.add_guesses(reading, &tagged, begun).await.unwrap();
@@ -421,6 +430,44 @@ async fn a_correction_outlives_new_guesses_and_the_same_file_coming_again() {
 }
 
 #[tokio::test]
+async fn temporary_guesses_are_replaced_without_losing_the_correction() {
+    let (records, world) = start().await;
+    world.lock().unwrap().fallback = true;
+    let id = put_in(&records, "letter:1").await;
+    assert_eq!(work(&records).await, 1);
+    let pool = records.store.pool();
+    let temporary = records.store.guesses(id).await.unwrap().unwrap();
+    assert_eq!(temporary.0["name"], "rules");
+    assert_eq!(temporary.0["retry"], true);
+    records
+        .store
+        .correct(id, HOME, "title", Some("Vet"), None)
+        .await
+        .unwrap();
+    for fallback in [true, false] {
+        world.lock().unwrap().fallback = fallback;
+        let updated = sqlx::query("UPDATE jobs SET due_at = now() WHERE kind='paper' AND due_at > now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(updated.rows_affected(), 1);
+        assert_eq!(work(&records).await, 1);
+    }
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM taggings")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 2);
+    assert_eq!(world.lock().unwrap().looks, 1);
+    let result = paper(State(records), Path(id)).await.ok().unwrap();
+    let body = axum::body::to_bytes(result.into_body(), 65536).await.unwrap();
+    let result: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(result["tagger"]["retry"], false);
+    assert_eq!(result["values"][0]["value"], "Vet");
+    assert_eq!(result["values"][0]["guessed"], "Title of letter by 1");
+}
+
+#[tokio::test]
 async fn the_lines_of_a_bill_are_kept_as_they_were_read() {
     let (records, world) = start().await;
     let paper = put_in(&records, "bill:1").await;
@@ -461,6 +508,7 @@ async fn the_lines_of_a_bill_are_kept_as_they_were_read() {
             by: about("tagger", 1),
             guesses: vec![title("Dinner")],
             bill: Some(bill.clone()),
+            retry: false,
         };
         store.add_guesses(reading, &tagged, now).await.unwrap();
         let mut kept = store.guesses(paper).await.unwrap().unwrap().2.unwrap();

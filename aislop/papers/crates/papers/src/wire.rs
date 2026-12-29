@@ -51,6 +51,8 @@ pub struct Tagged {
     pub by: About,
     pub guesses: Vec<Guess>,
     #[serde(default)]
+    pub retry: bool,
+    #[serde(default)]
     pub bill: Option<Bill>,
 }
 
@@ -144,22 +146,26 @@ pub enum Field {
     Date,
     Amount,
     Due,
+    Ends,
     Maker,
     Model,
     Summary,
+    Words,
 }
 
 impl Field {
-    pub const ALL: [Field; 9] = [
+    pub const ALL: [Field; 11] = [
         Field::Title,
         Field::Kind,
         Field::Sender,
         Field::Date,
         Field::Amount,
         Field::Due,
+        Field::Ends,
         Field::Maker,
         Field::Model,
         Field::Summary,
+        Field::Words,
     ];
 
     pub fn name(self) -> &'static str {
@@ -170,9 +176,11 @@ impl Field {
             Field::Date => "date",
             Field::Amount => "amount",
             Field::Due => "due",
+            Field::Ends => "ends",
             Field::Maker => "maker",
             Field::Model => "model",
             Field::Summary => "summary",
+            Field::Words => "words",
         }
     }
 }

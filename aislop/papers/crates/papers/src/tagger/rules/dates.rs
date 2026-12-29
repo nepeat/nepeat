@@ -199,6 +199,16 @@ const ANY_WAY: Way = Way {
     arrived: NaiveDate::from_ymd_opt(2050, 1, 1).expect("a day"),
 };
 
+pub(super) fn locate(paper: &Paper, date: NaiveDate) -> Option<Place> {
+    let way = Way::of(paper);
+    paper.lines.iter().find_map(|line| {
+        all(&line.text, &way)
+            .into_iter()
+            .find(|d| d.date == date)
+            .map(|d| line.place(d.range))
+    })
+}
+
 pub(super) fn any(text: &str) -> bool {
     !all(text, &ANY_WAY).is_empty()
 }

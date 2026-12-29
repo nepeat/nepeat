@@ -58,7 +58,7 @@ impl Line {
     }
 }
 
-struct Paper {
+pub(super) struct Paper {
     lines: Vec<Line>,
     total: u32,
     arrived: NaiveDate,
@@ -66,7 +66,7 @@ struct Paper {
 }
 
 impl Paper {
-    fn new(from: &ToTag) -> Self {
+    pub(super) fn new(from: &ToTag) -> Self {
         let mut lines = vec![];
         for page in &from.pages {
             for line in &page.lines {
@@ -131,6 +131,55 @@ impl Paper {
     fn first_page(&self) -> impl Iterator<Item = &Line> {
         let first = self.lines.first().map_or(1, |l| l.page);
         self.lines.iter().filter(move |l| l.page == first)
+    }
+
+    pub(super) fn amount_on(&self, at: Option<(u32, u32)>, code: &str, minor: i64) -> Option<Place> {
+        let hundredths = if crate::wire::is_whole(code) {
+            minor.checked_mul(100)?
+        } else {
+            minor
+        };
+        self.lines
+            .iter()
+            .filter(|line| at.is_none_or(|where_| where_ == (line.page, line.row)))
+            .find_map(|line| {
+                money::all(&line.text)
+                    .into_iter()
+                    .chain(at.and_then(|_| money::whole(&line.text)))
+                    .find(|m| {
+                        !m.cut && m.hundredths == hundredths && currency::of(self, &m.signs).as_deref() == Some(code)
+                    })
+                    .map(|m| line.place(m.bytes))
+            })
+    }
+
+    pub(super) fn locate(&self, field: Field, value: &str) -> Option<Place> {
+        match field {
+            Field::Date | Field::Due | Field::Ends => dates::locate(self, value.parse().ok()?),
+            Field::Amount => {
+                let (code, minor) = crate::wire::parse_money(value)?;
+                self.amount_on(None, code, minor)
+            }
+            _ => {
+                let letters = |s: &str| {
+                    s.chars()
+                        .filter(|c| c.is_alphanumeric())
+                        .flat_map(char::to_lowercase)
+                        .collect::<String>()
+                };
+                let wanted = letters(value);
+                let lower = value.to_ascii_lowercase();
+                if wanted.is_empty() {
+                    return None;
+                }
+                self.lines.iter().find_map(|line| {
+                    if let Some(at) = line.low.find(&lower) {
+                        return Some(line.place(at..at + value.len()));
+                    }
+                    letters(&line.text).contains(&wanted).then(|| line.whole())
+                })
+            }
+        }
     }
 }
 

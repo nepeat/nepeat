@@ -342,26 +342,26 @@ impl Store {
         Ok(page.map(|p| p.0))
     }
 
-    /// The newest guesses for a reading that are not out of date.
-    pub async fn is_tagged(&self, reading: i64) -> sqlx::Result<bool> {
+    pub async fn tagging_needs_retry(&self, reading: i64) -> sqlx::Result<Option<bool>> {
         sqlx::query_scalar(
-            "SELECT EXISTS (SELECT FROM taggings t JOIN readings r ON r.id = t.reading_id JOIN papers p ON p.id = r.paper_id
-             WHERE r.id = $1 AND t.made_at >= p.tag_after)",
+            "SELECT t.retry FROM taggings t JOIN readings r ON r.id = t.reading_id JOIN papers p ON p.id = r.paper_id
+             WHERE r.id = $1 AND t.made_at >= p.tag_after ORDER BY t.made_at DESC, t.id DESC LIMIT 1",
         )
         .bind(reading)
-        .fetch_one(&self.pool)
+        .fetch_optional(&self.pool)
         .await
     }
 
     pub async fn add_guesses(&self, reading: i64, tagged: &Tagged, begun: DateTime<Utc>) -> sqlx::Result<()> {
         let mut all = self.pool.begin().await?;
         let tagging: i64 = sqlx::query_scalar(
-            "INSERT INTO taggings (reading_id, tagger, version, made_at) VALUES ($1, $2, $3, $4) RETURNING id",
+            "INSERT INTO taggings (reading_id, tagger, version, made_at, retry) VALUES ($1, $2, $3, $4, $5) RETURNING id",
         )
         .bind(reading)
         .bind(&tagged.by.name)
         .bind(&tagged.by.version)
         .bind(begun)
+        .bind(tagged.retry)
         .fetch_one(&mut *all)
         .await?;
         for guess in &tagged.guesses {
@@ -421,14 +421,14 @@ impl Store {
     /// The newest guesses for the newest reading that has any, also when a newer one waits for its own. What counts is when
     /// they were begun, because an old answer can come late. With them come the lines of a bill.
     pub async fn guesses(&self, paper: i64) -> sqlx::Result<Option<(Value, Vec<Guess>, Option<Bill>)>> {
-        let newest: Option<(i64, String, String)> = sqlx::query_as(
-            "SELECT t.id, t.tagger, t.version FROM taggings t JOIN readings r ON r.id = t.reading_id WHERE r.paper_id = $1
+        let newest: Option<(i64, String, String, bool)> = sqlx::query_as(
+            "SELECT t.id, t.tagger, t.version, t.retry FROM taggings t JOIN readings r ON r.id = t.reading_id WHERE r.paper_id = $1
              AND NOT r.abandoned ORDER BY r.started_at DESC, r.id DESC, t.made_at DESC, t.id DESC LIMIT 1",
         )
         .bind(paper)
         .fetch_optional(&self.pool)
         .await?;
-        let Some((id, name, version)) = newest else {
+        let Some((id, name, version, retry)) = newest else {
             return Ok(None);
         };
         let rows: Vec<GuessRow> =
@@ -450,7 +450,7 @@ impl Store {
             })
         });
         Ok(Some((
-            serde_json::json!({ "name": name, "version": version }),
+            serde_json::json!({ "name": name, "version": version, "retry": retry }),
             guesses.collect(),
             self.bill(id).await?,
         )))
