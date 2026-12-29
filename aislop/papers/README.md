@@ -65,6 +65,20 @@ started again.
 
 ## Phone photos
 
+For a long receipt, choose **Long page** instead of adding another page. Keep both long edges in view and overlap
+about a third of each shot with the last. The guide shows the previous end. The browser requests the back camera
+and the largest still it can take, otherwise it saves the video frame. Use **Phone camera** for fine print when the
+stream is soft, or **Choose photos** for pictures already taken. Review, retake or remove shots before sending.
+
+The reader tries to join 2–10 photos during upload. It follows the two sides, corrects perspective and light, and
+aligns patches of ink in three columns. It needs a unique order and a low-ink seam inside every confirmed overlap.
+Keep the print upright between shots. Gaps, duplicate shots, ambiguous matches or a result over 24,000 pixels tall
+keep the photos as separate pages in upload order. Originals remain available either way.
+
+The joined file is one JPEG, 1,344 pixels wide. The viewer keeps that width, and the reader cuts near whitespace
+into non-overlapping sections for OCR, mapping rows and highlights back to one page. The integration test uses
+scaled versions of the invented North Pier photos from `web/dev/receipt.ts`.
+
 The page viewer opens on **Scan**. **Original** shows the camera view; the download beside it gets the original file,
 also for one page of a group or of a rearranged paper. Downloading a whole group still gives its assembled PDF. A
 browser that makes a smaller JPEG for that PDF also sends the source photo. A letter that cannot fit with its originals
