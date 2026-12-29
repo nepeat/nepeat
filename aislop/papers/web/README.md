@@ -25,6 +25,8 @@ pnpm run demo
 CHROME=/path/to/chromium pnpm run shots
 ```
 
+The `*-browser` tests need Chromium or Chrome (`pnpm exec playwright-core install chromium`); `BROWSER=webkit` runs them in WebKit.
+
 `dist/` contains the production client. Serve it on the same origin as the Rust [screen API](API.md). The request boundary is `src/client/api.ts`; sign-in belongs around `mount()` in `src/client/main.tsx` and the server must authorize file and image requests too. No service credentials belong in the browser.
 
 `demo` bundles the same screens with the invented home and fonts into `.data/papers.html`. Open it locally; edits last until reload. In a sandbox that blocks downloads, open the HTML in a browser to download originals.

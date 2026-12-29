@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Gone } from './api.js';
 
 export const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -13,6 +14,7 @@ export function useMedia(query: string) {
   return matches;
 }
 
+/** Keeps what it has when loading it again fails. `version` in the result is that of the data. */
 export function useLoad<T>(key: string | undefined, version: number, load: (key: string) => Promise<T>) {
   const [state, set] = useState<{ key: string; version: number; data?: T; error?: string }>();
   useEffect(() => {
@@ -20,7 +22,8 @@ export function useLoad<T>(key: string | undefined, version: number, load: (key:
     let active = true;
     void load(key).then(
       data => active && set({ key, version, data }),
-      error => active && set({ key, version, error: messageOf(error) }),
+      error => active && set(before => before?.data !== undefined && before.key === key && !(error instanceof Gone) ?
+        { ...before, error: messageOf(error) } : { key, version, error: messageOf(error) }),
     );
     return () => { active = false; };
   }, [key, version, load]);

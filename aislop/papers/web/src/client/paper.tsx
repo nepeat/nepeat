@@ -55,7 +55,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const [at, setAt] = useState(passage?.page ?? 1);
   const [viewing, setViewing] = useState<number>();
   const [editing, setEditing] = useState<'title' | 'summary'>();
-  useLayoutEffect(() => setEditing(undefined), [doc.revision]);
+  useLayoutEffect(() => setEditing(undefined), [decisions.done]);
   const current = doc.editions?.[edition] ?? doc;
   const pages = current.pages;
   const beside = related(doc, papers);
@@ -100,9 +100,9 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {(doc.summary || doc.fields.summary?.unsure) && <button class="plain summary" onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
       {doc.summary || 'Summary'}{doc.fields.summary?.unsure && <b class="unsure">?</b>}
     </button>}
-    {editing && <div class="choices" key={editing + doc.revision}><Correction edit={editor(doc, editing, decisions)} /></div>}
-    <Bill key={`bill:${doc.revision}`} doc={doc} decisions={decisions} />
-    <Facts key={doc.revision} doc={doc} decisions={decisions} />
+    {editing && <div class="choices" key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>}
+    <Bill key={`bill:${decisions.done}`} doc={doc} decisions={decisions} />
+    <Facts key={decisions.done} doc={doc} decisions={decisions} />
     {!edition && !!doc.chapters?.length && <><h2>Contents</h2><ul class="rows">{doc.chapters.map(({ name, page }) =>
       <li key={name}><button class="row" onClick={() => { go(page); box.current!.scrollTop = 0; }}>
         <span class="row-main">{name}</span><b class="start">{page}</b>

@@ -7,6 +7,8 @@ import { Focus, Viewer } from './pages.js';
 export interface Decisions {
   save: (doc: Paper, change: Change, message: string) => void;
   busy: boolean;
+  /** Changes when a decision was saved and is on the screen. An editor stays open until then, also after an error. */
+  done: number;
 }
 
 export function editor(doc: Paper, field: Key, decisions: Decisions) {
@@ -17,6 +19,8 @@ export function editor(doc: Paper, field: Key, decisions: Decisions) {
 }
 
 type Edit = ReturnType<typeof editor>;
+
+const unread: Value = { state: 'missing', value: null, sure: 0, unsure: true, corrected: false, place: null, choices: [] };
 
 export function Answers({ edit, confirm = true, write = false }: { edit: Edit; confirm?: boolean; write?: boolean }) {
   const { field, doc, choose, value, busy } = edit;
@@ -76,17 +80,16 @@ export function Unsure({ doc, field, more, wide, decisions, undo }: {
 }) {
   const [viewing, setViewing] = useState(false);
   const edit = editor(doc, field, decisions);
-  const { value, choose, busy } = edit;
+  const { value = unread, choose, busy } = edit;
   const line = doc.lines?.find(l => l.key === field);
   useEffect(() => {
     function press(e: KeyboardEvent) {
-      if (e.key !== 'Enter' || e.repeat || busy || viewing || !value || e.target !== document.body) return;
+      if (e.key !== 'Enter' || e.repeat || busy || viewing || e.target !== document.body) return;
       accept(value, choose);
     }
     window.addEventListener('keydown', press);
     return () => window.removeEventListener('keydown', press);
   }, [value, busy, viewing, choose]);
-  if (!value) return <main class="check nothing">Value unavailable</main>;
   const canAccept = value.state !== 'missing';
   return <main class="check">
     <div class={`check-page${more ? ' more' : ''}`}><div class="card">
