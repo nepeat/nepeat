@@ -289,13 +289,14 @@ impl Store {
             Some(reading) => reading,
             None => {
                 sqlx::query_scalar(
-                    "INSERT INTO readings (paper_id, reader, version, total, started_at) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+                    "INSERT INTO readings (paper_id, reader, version, total, started_at, plain) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
                 )
                 .bind(paper)
                 .bind(&read.by.name)
                 .bind(&read.by.version)
                 .bind(read.total as i32)
                 .bind(begun)
+                .bind(read.plain)
                 .fetch_one(&mut *all)
                 .await?
             }

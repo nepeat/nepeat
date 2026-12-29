@@ -1,7 +1,7 @@
 use super::{Failure, GONE, Home, INVALID, Result};
 use crate::{
     records,
-    wire::{Field, Place, amount},
+    wire::{Field, Place, money, parse_money},
 };
 use axum::{
     Json,
@@ -68,16 +68,8 @@ fn checked(field: Field, value: &str) -> Result<String> {
         return Err(INVALID);
     }
     if field == Field::Amount {
-        let (currency, number) = value.split_at_checked(3).ok_or(INVALID)?;
-        let unsigned = number.strip_prefix('-').unwrap_or(number);
-        if unsigned.len() > 20
-            || unsigned.matches('.').count() > 1
-            || records::check(field, &format!("{currency}{unsigned}")).is_err()
-            || (matches!(currency, "JPY" | "KRW") && unsigned.contains('.') && !unsigned.ends_with(".00"))
-        {
-            return Err(INVALID);
-        }
-        return Ok(amount(currency, number));
+        let (currency, minor) = parse_money(value).ok_or(INVALID)?;
+        return Ok(money(currency, minor));
     }
     records::check(field, value).map_err(|_| INVALID)?;
     if matches!(field, Field::Date | Field::Due) && value.len() != 10 {
