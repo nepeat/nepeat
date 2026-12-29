@@ -467,17 +467,23 @@ it('only shortens the camera column for an actual keyboard, not a transient view
   await expect.poll(height).toBe(466);
   await shrink(-33554432);
   expect(await height()).toBe(466);
-  expect(await page.locator('main').evaluate((el) => el.scrollHeight)).toBeLessThan(4000);
+  const main = page.locator('main');
+  await main.evaluate((el) => { el.scrollTop = 250; });
+  expect(await main.evaluate((el) => el.scrollTop)).toBe(250);
+  expect(await page.evaluate('scrollY')).toBe(0);
+  expect((await tabs.boundingBox())!.y).toBe(170);
   await shrink(120);
   expect(await height()).toBe(466);
   await page.locator('input[name=name]').focus();
   await shrink(335);
+  expect(await main.evaluate((el) => el.clientHeight)).toBe(678);
   await expect.poll(height).toBe(132);
   await tabs.evaluate((bar) => { bar.scrollTop = bar.scrollHeight; });
   await button('More').tap();
   await page.locator('.more-pages').waitFor();
   await shrink(678);
   await expect.poll(height).toBe(466);
+  expect(await main.evaluate((el) => el.clientHeight)).toBeGreaterThan(678);
 });
 
 it('restores cover once after a turn loses the status band, keeping the dialog and its field', async () => {
