@@ -662,6 +662,10 @@ Screen** and leave **Open as Web App** on. In Safari on a Mac choose **File → 
 In Chrome choose **Install binventory** from the address bar or menu. It needs a connection,
 just like the website. There is no service worker or offline copy.
 
+Use **Share** beside the name of a thing, vendor, type, order or pick list to send its link.
+Choose **Copy** in the share sheet. Browsers without a share sheet copy the link directly.
+The link opens that record without the surrounding search or filters. It does not grant access.
+
 Safari copies login cookies when adding the app on iOS 17.2 and later and on Mac. The cookies
 are separate after that. If asked, sign in from the app itself. Finish a delivery where you
 started it: the app does not inherit the browser's local work. On iPhone the phone's Camera

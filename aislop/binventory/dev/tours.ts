@@ -149,9 +149,25 @@ export const tours: Record<string, Step[]> = {
   ],
   case: [{ name: 'compartments', path: (d) => `/${d.case}`, do: (p) => p.getByRole('button', { name: /^A1: .*Glass/ }).waitFor() }],
   shelf: [{ name: 'levels', path: ({ shelf }) => `/${shelf}`, do: (p) => p.getByRole('list', { name: 'Tower from the front' }).waitFor() }],
-  types: [{ name: 'vendor', path: '/types?vendor=Example', do: (p) => p.getByRole('link', { name: /Network card/ }).waitFor() }],
+  types: [
+    { name: 'vendor', path: '/types?vendor=Example', do: (p) => p.getByRole('link', { name: /Network card/ }).waitFor() },
+    {
+      name: 'detail', path: '/types?vendor=Example',
+      do: async (p) => {
+        await p.getByRole('link', { name: /Network card/ }).click();
+        await p.locator('main h1', { hasText: 'Network card' }).waitFor();
+      },
+    },
+  ],
   orders: [
     { name: 'list', path: '/orders', do: (p) => p.getByRole('link', { name: /Example NC-2 network card/ }).waitFor() },
+    {
+      name: 'detail', path: '/orders',
+      do: async (p) => {
+        await p.getByRole('link', { name: /Example NC-2 network card/ }).click();
+        await p.locator('main h1', { hasText: 'example-surplus' }).waitFor();
+      },
+    },
     {
       name: 'receipt', path: '/orders/new',
       async do(page) {

@@ -17,6 +17,7 @@ import { PairingField } from '../pairing-fields.js';
 import { NewProductFields, ProductFields } from '../product-fields.js';
 import { ReceiptReader } from '../receipt-reader.js';
 import { ReturnDateField } from '../return-checks.js';
+import { Share } from '../share.js';
 import { SimilarTypes } from '../similar-types.js';
 import { TypeForm } from '../type-form.js';
 import { Choice, CodeEntry, DateInput, Field, Questions, Stepper, type Decision } from '../ui.js';
@@ -41,6 +42,7 @@ export const Buttons = () => (
         </div>
       </Block>
     ))}
+    <Block name="Share"><Share title="Places" path="/places" /></Block>
     <Block name="Pressed">
       <div class="buttons">
         <button type="button" aria-pressed="true">Yes</button>

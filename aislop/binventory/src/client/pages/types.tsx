@@ -13,6 +13,7 @@ import type { NewProduct } from '../product-fields.js';
 import { currentVisit, navigate } from '../router.js';
 import { ChooseScan, RemoveScan, useScanChoice } from '../scan3d/adding.js';
 import { ScanTile } from '../scan3d/viewer.js';
+import { Share } from '../share.js';
 import { TypeForm } from '../type-form.js';
 import { countTypes, newTypeAddress, NoTypes, openVendor, typesOf, TypeRows, useTypes, Vendors, vendorTitle } from '../type-list.js';
 import { Facts, PendingPage, Problem, Section, ThingList, useTitle } from '../ui.js';
@@ -63,8 +64,9 @@ function VendorPage({ vendor: asked }: { vendor: string | null }) {
   const shown = types && typesOf(types, vendor, '');
   return (
     <main class={isBesideVendors ? undefined : 'lines'}>
-      <header class="section-head">
+      <header class="share-head">
         <h1>{title}</h1>
+        {vendor && <Share title={title} path={vendorAddress(vendor)} />}
         {shown && <small>{countTypes(shown.length)}</small>}
       </header>
       <Problem text={error} />
@@ -89,8 +91,9 @@ export function TypePage({ id }: { id: number }) {
   const name = productName(type);
   return (
     <main>
-      <header class="section-head">
-        <h1>{productName(type)}</h1>
+      <header class="share-head">
+        <h1>{name}</h1>
+        <Share title={name} path={`/types/${type.id}`} />
         <a class="button" href={`/types/${id}/edit`}>
           Edit
         </a>

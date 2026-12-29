@@ -40,6 +40,7 @@ import { Compartments } from '../compartments.js';
 import { isFrame } from '../../shared/drawers.js';
 import { ScanTile } from '../scan3d/viewer.js';
 import { ScriptOffer } from '../script-offer.js';
+import { Share } from '../share.js';
 import { stowAgain } from '../stow-again.js';
 import { isUnsaved, tryAgain, useTally } from '../tally.js';
 import { sayUsedUp } from '../used-up.js';
@@ -93,10 +94,13 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   return (
     <main>
       {!loan && <Whereabouts thing={thing} links />}
-      <h1>
-        {thing.elevation && <b class="elevation">{thing.elevation}</b>}
-        {placedName(thing)}
-      </h1>
+      <header class="share-head">
+        <h1>
+          {thing.elevation && <b class="elevation">{thing.elevation}</b>}
+          {placedName(thing)}
+        </h1>
+        <Share title={placedName(thing)} path={`/${thing.code}`} />
+      </header>
       <p class="title-line">
         <Tag code={thing.code} />
         {thing.oldCode && <small>Old code {thing.oldCode}</small>}

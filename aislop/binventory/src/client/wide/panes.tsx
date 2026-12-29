@@ -8,6 +8,7 @@ import { containsPairing } from '../../shared/pairing.js';
 import { countQueue } from '../../shared/count.js';
 import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
+import { placedName } from '../../shared/names.js';
 import { isGone, isShelf, isTier, isUsedUp, type List, type Overview, type Thing } from '../../shared/types.js';
 import { BinDrawing } from '../slots.js';
 import { AmmoCase } from '../ammo.js';
@@ -27,6 +28,7 @@ import { HintResults, useHintSearch } from '../hints.js';
 import { LIST_TITLES } from '../pages/list.js';
 import { LoanList } from '../pages/loans.js';
 import { usePlaceFilter } from '../pages/places.js';
+import { Share } from '../share.js';
 import { addFromScan, navigate, searchLink } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
 import { History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
@@ -44,6 +46,7 @@ interface PaneProps {
   title: ComponentChildren;
   name: string;
   address: string;
+  share?: ComponentChildren;
   note?: ComponentChildren;
   above?: ComponentChildren;
   items?: Thing[] | undefined;
@@ -56,7 +59,7 @@ interface PaneProps {
   children: ComponentChildren;
 }
 
-export function Pane({ title, name, address, note, above, items, total, opened, isMain = !opened, shows, children }: PaneProps) {
+export function Pane({ title, name, address, share, note, above, items, total, opened, isMain = !opened, shows, children }: PaneProps) {
   const pane = useRef<HTMLElement>(null);
   useEffect(() => {
     pane.current?.scrollTo(0, 0);
@@ -67,14 +70,13 @@ export function Pane({ title, name, address, note, above, items, total, opened, 
     if (isThere) takeFocus(pane.current);
   }, [opened, isThere]);
   const Title = isMain ? 'h1' : 'h2';
+  const heading = <Title class="pane-title"><a href={address}>{title}</a></Title>;
   return (
     <section class="pane pane-list" aria-label={name} role={isMain ? 'main' : undefined} ref={pane}>
       {isMain && <PageTitle title={name} />}
       <header class="pane-head">
         {above}
-        <Title class="pane-title">
-          <a href={address}>{title}</a>
-        </Title>
+        {share ? <div class="share-head">{heading}{share}</div> : heading}
         {note && <small>{note}</small>}
         {opened !== undefined && <SelectItems things={items} total={total} />}
       </header>
@@ -210,6 +212,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
       title={title ?? code}
       name={place?.name ?? code}
       address={placeAddress(code)}
+      share={place && !isSame(place.id, opened) && <Share title={placedName(place)} path={`/${place.code}`} />}
       above={place && place.path.length > 0 && <Path path={place.path} links />}
       note={place && <>
         {isShelf(place) || place.split ? things(place.contentCount) : `${things(data.contents.length)}, ${counted(place)}`}

@@ -212,7 +212,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   }
 
   const { providers, publicUrl } = signIn;
-  const { host } = new URL(publicUrl);
+  const { host, origin } = new URL(publicUrl);
   app.route('/mcp', mcpRoutes(db, files, signIn));
   app.route('/', oauthRoutes(db, signIn));
   app.use((c, next) => {
@@ -669,7 +669,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const multiple = homes.length > 1 ? ` data-multiple="${encodeURIComponent(JSON.stringify(homes))}"` : '';
     const { userId } = c.get('session');
     const operator = await isOperator(db, userId) ? ` data-admin="${admin}"` : '';
-    const page = (await c.res.text()).replace('<html ', `<html data-user="${userId}" data-household="${c.get('household').id}"${multiple}${operator} `);
+    const page = (await c.res.text()).replace('<html ', `<html data-user="${userId}" data-household="${c.get('household').id}" data-origin="${origin}"${multiple}${operator} `);
     c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8', 'content-security-policy': APP_CONNECTIONS } });
     c.res.headers.delete('content-length');
   });

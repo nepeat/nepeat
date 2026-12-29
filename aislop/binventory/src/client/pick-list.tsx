@@ -15,6 +15,7 @@ import { dismissMark, queueMark, usePendingMarks } from './pick-queue.js';
 import { PickDetails, PickStops } from './pick-stops.js';
 import { RETURNED } from './returns.js';
 import { ScanPanel } from './scanner.js';
+import { Share } from './share.js';
 import { Name, Names, Notice, PendingPage, Problem, ThingList, useTitle } from './ui.js';
 
 function GatherScan({ found }: { found: (thing: Thing) => void }) {
@@ -95,6 +96,7 @@ export function PickListPage({ id }: { id: number }) {
       </div>
       <div class="pick-title">
         <h1>{list.name}</h1>
+        <Share title={list.name} path={`/picks/${list.id}`} />
         {!closed && !!list.entries.length && <b aria-live="polite">{picked.length} of {list.entries.length}</b>}
       </div>
       {!closed && !!list.entries.length && (
