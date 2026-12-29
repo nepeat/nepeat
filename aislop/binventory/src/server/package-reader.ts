@@ -65,9 +65,9 @@ const BEST_BY = new RegExp('\\b(?:' + [
 const isBestBy = (before: string) => BEST_BY.test(before);
 /**
  * A caption in letters that the reader does not know comes out as nonsense, and "P:" can be anything. Either may say that
- * the package was made that day.
+ * the package was made that day. Where the year comes first, as in Korea, China and Japan, so may a caption that was not seen.
  */
-const isUnknown = (before: string) => !isBestBy(before) && ((before.match(/[a-z]/gi)?.length ?? 0) > 5 || /(?:(?:^|[^a-z])(?:P|PR|PD|DP|PT|FE|F|MD|M)|P\. ?D)\.? ?[:/)]\s*$/i.test(before));
+const isUnknown = (before: string, date: string) => !isBestBy(before) && (/^20\d\d[ ./-]+\d/.test(clean(date)) || (before.match(/[a-z]/gi)?.length ?? 0) > 5 || /(?:(?:^|[^a-z])(?:P|PR|PD|DP|PT|FE|F|MD|M)|P\. ?D)\.? ?[:/)]\s*$/i.test(before));
 const hasOtherDate = (text: string) => text.search(OTHER_DATE) >= 0 && /\d{2}[\s./-]+(?:[a-z]{3}[\s./-]+)?\d{2}/i.test(text);
 
 /** Some cans carry the day after packing as MMDDY, two years before the date. It can speak for or against a date, never give one. */
@@ -119,7 +119,7 @@ export function parseScan(raw: unknown): PackageScan {
     const found = read(date);
     if (!found.length) continue;
     // A date that was misread does not agree with the number by chance, so then a close second does not matter.
-    isSure = dates.length === 1 && (captioned || !isUnknown(before)) && found.every(({ choice }) => {
+    isSure = dates.length === 1 && (captioned || !isUnknown(before, date)) && found.every(({ choice }) => {
       const day = choice.value.split(':')[1]!;
       return agreesWithStamp(day, pack) && (clear || canCompare(day, pack));
     });
