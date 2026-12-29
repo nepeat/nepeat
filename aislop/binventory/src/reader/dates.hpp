@@ -55,11 +55,57 @@ struct DateRead {
     int from = 0, to = 0;
 };
 
-/** A date without the marks between its parts. "24-JUN-2026" speaks for "24 JUN 2026", not against it. */
+/** What stands between the marks of a date: "8/5/2029" is 8, 5 and 2029. */
+inline std::vector<std::string> partsOf(const std::string& date) {
+    std::vector<std::string> parts(1);
+    for (char c : date) {
+        if (std::isalnum(static_cast<unsigned char>(c))) parts.back() += c;
+        else if (!parts.back().empty()) parts.emplace_back();
+    }
+    return parts;
+}
+
+/** A date without the marks between its parts. "24-JUN-2026" speaks for "24 JUN 2026", not against it, and "8/5/29" for "08/05/29". */
 inline std::string bare(const std::string& date) {
     std::string text;
-    for (char c : date) if (std::isalnum(static_cast<unsigned char>(c))) text += c;
+    for (const auto& part : partsOf(date)) text += part.size() == 1 ? '0' + part : part;
     return text;
+}
+
+/** "MAR 10 20" and "MAR 2027" can be what is left of "MAR 10 2027", so they do not speak against it. */
+inline bool isPartOf(const std::string& piece, const std::string& date) {
+    return bare(date).find(bare(piece)) != std::string::npos;
+}
+
+/**
+ * Whether the letters by themselves, without a calendar, say this date and no number goes on around it. The best date that
+ * exists can be a piece of one that does not: "27-02-30" of "2027-02-30". With isFirst no number and no mark may stand before it at all.
+ */
+inline bool isWritten(const std::string& date, const std::string& line, bool isFirst = false) {
+    auto plain = [](char c) {
+        constexpr std::string_view letters = "OQDIZSGB", digits = "00012568";
+        auto i = letters.find(c);
+        return i == std::string_view::npos ? c : digits[i];
+    };
+    std::string word, all;
+    /** What stands before each letter: nothing, a space, or a mark that belongs to a number. */
+    std::string before;
+    char mark = 0;
+    for (char c : date) if (std::isalnum(static_cast<unsigned char>(c))) word += plain(c);
+    for (char c : line) {
+        if (std::isalnum(static_cast<unsigned char>(c))) all += plain(c), before += mark, mark = 0;
+        else if (c == ' ') mark = mark ? mark : ' ';
+        else mark = c;
+    }
+    auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
+    auto goesOn = [&](size_t i) { return i > 0 && i < all.size() && isDigit(all[i - 1]) && isDigit(all[i]) && (!before[i] || before[i] == '.' || before[i] == '-' || before[i] == '/'); };
+    for (size_t at = all.find(word); at != std::string::npos; at = all.find(word, at + 1)) {
+        size_t end = at + word.size();
+        bool isClock = end < all.size() && before[end] == ':' && isDigit(all[end]);
+        bool isBehind = isFirst && ((at > 0 && isDigit(all[at - 1])) || before[at] == '.' || before[at] == '-' || before[at] == '/');
+        if (!goesOn(at) && !goesOn(end) && !isClock && !isBehind) return true;
+    }
+    return false;
 }
 
 /**
@@ -92,7 +138,7 @@ class DateSearch {
     const int tries;
     std::vector<double> top, other;
     /** Whether a number goes on right after a step, or was there right before it. */
-    std::vector<bool> digitAfter, digitBefore, dayBefore;
+    std::vector<bool> digitAfter, digitBefore, dayBefore, markBefore, clockAfter;
     std::vector<std::array<double, 128>> letter;
     double most = NEVER;
     int left = 0;
@@ -157,9 +203,11 @@ class DateSearch {
         for (size_t i = 0; i < path.places.size(); i++) {
             int t = path.first + i, from = path.places[i].onFrom;
             double on = path.places[i].on;
-            if (on == NEVER) continue;
+            // In "02.02. 18:17" the 18 is an hour.
+            if (on == NEVER || clockAfter[t]) continue;
             double all = on + other[steps.count] - other[t] - (digitAfter[t] ? INSIDE : 0)
-                - (digitBefore[from] && isDigit(text[0]) ? INSIDE : 0) - (dayBefore[from] && isMonthOnly(text) ? INSIDE : 0) - usual;
+                - (digitBefore[from] && isDigit(text[0]) ? INSIDE : 0) - (dayBefore[from] && isMonthOnly(text) ? INSIDE : 0)
+                - (markBefore[from] && isNumberMonth(text) ? INSIDE : 0) - usual;
             if (all <= score) continue;
             score = all;
             read = {text, on - other[from] - (top[t] - top[from]), on - other[from], from, t};
@@ -204,7 +252,7 @@ class DateSearch {
 
     /** Food in a home is seldom older than a few years, or good for longer than some. That decides between two that are as likely. */
     bool isUsual(const std::string& text) const {
-        bool isFirst = text.size() == 10 && std::all_of(text.begin(), text.begin() + 4, isDigit);
+        bool isFirst = isYearFirst(text);
         int year = 2000 + std::stoi(isFirst ? text.substr(2, 2) : text.substr(text.size() - 2));
         return year >= firstYear + 7 && year <= firstYear + 17;
     }
@@ -215,7 +263,30 @@ class DateSearch {
         return 0;
     }
 
+    static bool isYearFirst(const std::string& text) {
+        return text.size() > 5 && std::all_of(text.begin(), text.begin() + 4, isDigit) && !std::isalnum(static_cast<unsigned char>(text[4]));
+    }
+
 public:
+    /** "06/2029", which can also be the end of "11/06/2029". */
+    static bool isNumberMonth(const std::string& text) {
+        auto parts = partsOf(text);
+        return parts.size() == 2 && isDigit(parts[0][0]) && parts[1].size() == 4 && isDigit(parts[1][0]);
+    }
+
+    /** "06/2029" and "8/5/2029" are what is left of "11/06/2029" and "18/5/2029" when the line was found too short. */
+    static bool isShort(const std::string& text) {
+        auto parts = partsOf(text);
+        return isMonthOnly(text) || isNumberMonth(text) || parts[0].size() == 1 || parts.back().size() == 1;
+    }
+
+    /** "12 05 29" could be any three numbers, and "1-13-23" is how a street in Tokyo is written. */
+    static bool isLoose(const std::string& text) {
+        auto parts = partsOf(text);
+        bool isNumbers = parts.size() == 3 && std::all_of(text.begin(), text.end(), [](char c) { return isDigit(c) || c == ' ' || c == '-'; });
+        return isNumbers && parts[0].size() < 3 && parts[2].size() < 3 && (text.find(' ') != std::string::npos || parts[0].size() == 1 || parts[1].size() == 1);
+    }
+
     static bool isMonthOnly(const std::string& text) {
         return !isDigit(text[0]) && std::count_if(text.begin(), text.end(), isDigit) == 4 && text.substr(text.size() - 4, 2) == "20"
             && isDigit(text[text.size() - 1]) && text[text.size() - 3] == '0';
@@ -224,7 +295,7 @@ public:
     /** A rough search is for finding the lines that are worth a full one. */
     DateSearch(const Steps& steps, int thisYear, bool isRough = false)
         : steps(steps), firstYear(thisYear - 10), isRough(isRough), worst(isRough ? 10 : 14), tries(isRough ? 500 : 8000), top(steps.count + 1), other(steps.count + 1),
-          digitAfter(steps.count + 1), digitBefore(steps.count + 1), dayBefore(steps.count + 1), letter(steps.count) {
+          digitAfter(steps.count + 1), digitBefore(steps.count + 1), dayBefore(steps.count + 1), markBefore(steps.count + 1), clockAfter(steps.count + 1), letter(steps.count) {
         int before = 0;
         for (int t = 0; t < steps.count; t++) {
             int k = steps.best(t);
@@ -233,6 +304,7 @@ public:
             before = k;
             digitBefore[t + 1] = k ? k > 1 && isDigit(LETTERS[k - 1]) : digitBefore[t];
             dayBefore[t + 1] = k > 1 ? digitBefore[t + 1] : dayBefore[t];
+            markBefore[t + 1] = k > 1 ? std::string_view("/.-").find(LETTERS[k - 1]) != std::string_view::npos : markBefore[t];
             for (size_t i = 0; i < LETTERS.size(); i++) letter[t][int(LETTERS[i])] = steps.at(t, i + 1);
             auto single = letter[t];
             for (char c : LETTERS) {
@@ -245,6 +317,7 @@ public:
             int k = steps.best(t);
             bool isNew = k && (!t || k != steps.best(t - 1));
             digitAfter[t] = isNew ? k > 1 && isDigit(LETTERS[k - 1]) : digitAfter[t + 1];
+            clockAfter[t] = isNew ? LETTERS[k - 1] == ':' && digitAfter[t + 1] : clockAfter[t + 1];
         }
     }
 
@@ -256,6 +329,11 @@ public:
         auto two = [](int n) { return std::string{char('0' + n / 10 % 10), char('0' + n % 10)}; };
         for (int m = 1; m <= 12; m++) months.push_back(two(m));
         for (int d = 1; d <= 31; d++) days.push_back(two(d));
+        // "8/5/29" as well as "08/05/29". In order, so that words that begin alike are next to each other.
+        auto monthsShort = months, daysShort = days;
+        for (int n = 1; n <= 9; n++) monthsShort.push_back(std::to_string(n)), daysShort.push_back(std::to_string(n));
+        std::sort(monthsShort.begin(), monthsShort.end());
+        std::sort(daysShort.begin(), daysShort.end());
         for (int y = firstYear; y <= firstYear + 20; y++) {
             years.push_back(std::to_string(y));
             shortYears.push_back(two(y));
@@ -269,11 +347,17 @@ public:
             for (const auto& year : {years, shortYears}) {
                 forms.push_back({days, between, named, between, year});
                 forms.push_back({named, between, days, between, year});
-                forms.push_back({months, between, days, between, year});
-                forms.push_back({days, between, months, between, year});
+                forms.push_back({monthsShort, between, daysShort, between, year});
+                forms.push_back({daysShort, between, monthsShort, between, year});
             }
-            forms.push_back({years, between, months, between, days});
+            forms.push_back({years, between, monthsShort, between, daysShort});
+            forms.push_back({months, between, years});
         }
+        for (const auto& year : {years, shortYears}) {
+            forms.push_back({months, {" "}, days, {" "}, year});
+            forms.push_back({days, {" "}, months, {" "}, year});
+        }
+        forms.push_back({named, {" "}, days, {",", ", "}, years});
         Path start{0, std::vector<Place>(steps.count + 1), 0, other[steps.count] + 99};
         for (int t = 0; t <= steps.count; t++) start.places[t] = {other[t], NEVER, t, t};
         for (const auto& form : forms) {
@@ -302,9 +386,10 @@ public:
             if (digits.size() == 4 && !(text[0] >= '0' && text[0] <= '9') && digits.starts_with("20")) return true;
             return exists(std::stoi(digits.substr(2)), month, std::stoi(digits.substr(0, 2)));
         }
-        if (text.size() == 10 && text[4] != text[0] && !(text[4] >= '0' && text[4] <= '9'))
-            return exists(std::stoi(digits.substr(0, 4)), std::stoi(digits.substr(4, 2)), std::stoi(digits.substr(6)));
-        int a = std::stoi(digits.substr(0, 2)), b = std::stoi(digits.substr(2, 2)), year = std::stoi(digits.substr(4));
-        return exists(year, a, b) || exists(year, b, a);
+        auto parts = partsOf(text);
+        int a = std::stoi(parts[0]), b = std::stoi(parts[1]);
+        if (parts.size() == 2) return exists(b, a, 1);
+        int c = std::stoi(parts[2]);
+        return isYearFirst(text) ? exists(a, b, c) : exists(c, a, b) || exists(c, b, a);
     }
 };

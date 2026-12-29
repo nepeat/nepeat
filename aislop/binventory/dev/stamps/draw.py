@@ -43,10 +43,17 @@ def random_date(rng):
     return date(2015, 1, 1) + timedelta(days=rng.randrange(365 * 25))
 
 
+def no_date(rng):
+    """Day, month and year of a day that does not exist, however they are put in order: the 71st, a day 0 or the 30th of February."""
+    d, m = rng.choice([(rng.randrange(41, 100), rng.randrange(1, 13)), (rng.randrange(41, 100), rng.randrange(1, 13)), (0, rng.randrange(1, 13)), (30, 2), (31, rng.choice([2, 4, 6, 9, 11]))])
+    # With two digits for the year, 31.04.27 could be the 27th of April 2031.
+    return d, m, rng.randrange(2032, 2100) if d in (30, 31) else rng.randrange(2000, 2100)
+
+
 def date_text(rng, day=None):
     """A date in one of the forms that packages have. One in four is impossible, so that the network reads what is there."""
     if day is None and rng.random() < .25:
-        d, m, y = rng.randrange(100), rng.randrange(1, 13), rng.randrange(2000, 2100)
+        d, m, y = no_date(rng)
     else:
         day = day or random_date(rng)
         d, m, y = day.day, day.month, day.year

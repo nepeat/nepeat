@@ -57,6 +57,13 @@ it('keeps a neighboring manufacture date out of both the expiration and the lot'
   expect(values(stamp('APR 16 2028', { after: ' PACK-42' }))).toEqual(['best_by:2028-04-16', 'PACK-42']);
 });
 
+it('asks about a date whose caption it cannot read, and leaves out a date of production in other languages', () => {
+  const says = (before: string) => read(stamp('17.06.2029', { before })).map(({ origin }) => origin?.split(':')[0]);
+  for (const caption of ['', 'L2 ', 'BEST BY ', 'A CONSOMMER DE PREFERENCE AVANT LE ', 'MINDESTENS HALTBAR BIS: ', 'HSD: ']) expect(says(caption), caption).toEqual(['Read here']);
+  expect(says('DATA N3TOTOBNEHNR ')).toEqual(['Uncertain']);
+  for (const caption of ['NSX: ', 'MAN. ', 'EMBALLE LE: ', 'FAB: ', 'F. ELAB ']) expect(says(caption), caption).toEqual([]);
+});
+
 it('never checks a second reading against the crop or number of an ignored date', () => {
   const ignored = stamp('JUN 17 2027', { before: 'MFG ', after: ' 06187' });
   expect(parseScan({ codes: [], lines: [ignored] })).toEqual(blank);

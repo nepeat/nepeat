@@ -41,7 +41,10 @@ function readings(date: string): string[] {
 }
 
 const kindOf = (before: string) => /EXP/i.test(before) ? 'expires' : /USE\s*BY/i.test(before) ? 'use_by' : 'best_by';
-const isOtherDate = (before: string) => /MFG|MFD|MANUF|PROD|PACK|MADE|SELL/i.test(before);
+const isOtherDate = (before: string) => /MFG|MFD|MANUF|\bMAN[. ]|\bNSX|PROD|PRD|PACK|PKD|MADE|SELL|EMBAL|ENVAS|ELAB|FAB[^A-Z]|HERGEST|CONFEZ|AUSGABE/i.test(before);
+const isBestBy = (before: string) => /\b(?:BEST|BB|EXP|USE|BY|BEFORE|MHD|HALTB|BIS|CONS|PREF|AVANT|ANTES|DLC|DLUO|DDM|CAD|VEN|VAL|SCAD|ENTRO|THT|HOUDB|TOT|END|FIN|TETT|STT|SKT|HSD|SPOZ|TERM|LOT|BATCH|DATE|JUSQU|UTIL)/i.test(before);
+/** A caption in letters that the reader does not know comes out as nonsense. It may say that the package was made that day. */
+const isUnknown = (before: string) => (before.match(/[a-z]/gi)?.length ?? 0) > 5 && !isBestBy(before);
 const hasOtherDate = (text: string) => isOtherDate(text) && /\d{2}[\s./-]+(?:[a-z]{3}[\s./-]+)?\d{2}/i.test(text);
 
 /** Some cans carry the day after packing as MMDDY, two years before the date. It can speak for or against a date, never give one. */
@@ -93,7 +96,7 @@ export function parseScan(raw: unknown): PackageScan {
     const found = read(date);
     if (!found.length) continue;
     // A date that was misread does not agree with the number by chance, so then a close second does not matter.
-    isSure = dates.length === 1 && found.every(({ choice }) => {
+    isSure = dates.length === 1 && !isUnknown(before) && found.every(({ choice }) => {
       const day = choice.value.split(':')[1]!;
       return agreesWithStamp(day, pack) && (clear || canCompare(day, pack));
     });

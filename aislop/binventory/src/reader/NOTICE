@@ -1,0 +1,13 @@
+finder.onnx and expert.onnx were made from PP-OCRv6 by PaddlePaddle (https://github.com/PaddlePaddle/PaddleOCR),
+Copyright (c) PaddlePaddle Authors, under the Apache License 2.0, whose text is in LICENSE.
+
+What was changed:
+- finder.onnx: the backbone and neck of PP-OCRv6_tiny_det with a new last layer that marks the middle, size and direction of
+  dates. All weights were trained further on photos of packages.
+- expert.onnx: PP-OCRv6_small_rec with 51 characters instead of 18,708. All weights were trained further on lines of print.
+
+det.onnx is PP-OCRv6_det_tiny as RapidOCR publishes it, unchanged. stamp.onnx is our own.
+
+The photos that they were trained on are from Open Food Facts contributors (CC BY-SA 3.0), ExpDate by Ahmet Cagatay Seker
+and Sang Chul Ahn (CC BY 4.0) and Preussenquelle Bottle-Cap Date Stamps by David Goll and Leonie Weber (CC BY 4.0).
+dev/stamps/README.md in https://github.com/nepeat/nepeat has the addresses.
