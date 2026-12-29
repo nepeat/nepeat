@@ -286,3 +286,7 @@
     grid-column: auto;
   }
 }
+
+.ux-preview .cat-news {
+  position: static;
+}

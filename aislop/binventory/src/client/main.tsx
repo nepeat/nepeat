@@ -146,7 +146,7 @@ function CatPage() {
 
 function WithCat({ children }: { children: ComponentChildren }) {
   const state = useCat();
-  return <Pet.Provider value={state}><CatNews />{children}</Pet.Provider>;
+  return <Pet.Provider value={state}>{children}<CatNews /></Pet.Provider>;
 }
 
 function App() {
