@@ -226,9 +226,22 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 
 .check { position: fixed; inset: 0 0 var(--bar) var(--rail); z-index: 5; display: grid; grid-template-rows: auto minmax(6.5rem, 1fr) auto auto; gap: 0.65rem; padding: max(0.75rem, var(--inset-top)) var(--end) calc(var(--foot) + 0.75rem) var(--start); background: var(--ground); }
 .check-side { display: contents; }
-.check-head { display: flex; order: -1; align-items: center; gap: 0.6rem; min-height: 2.2rem; }
+.check-head { display: flex; flex-wrap: wrap; order: -1; align-items: center; gap: 0.6rem; min-height: 2.2rem; }
 .check-head h1 { font-size: 1.4rem; }
 .check-head button { min-height: 2.1rem; padding: 0.1rem 0.7rem; font-size: 1rem; }
+.reread { display: grid; justify-items: start; gap: 0.4rem; min-width: 0; overflow-wrap: anywhere; font: 600 1rem/1.25 var(--condensed); }
+.reread > button { padding: 0.5rem 0.75rem; font-size: 1rem; }
+.reread button small { border-left: 1px solid var(--faint); padding-left: 0.5rem; }
+.reread > [role='alert']:not(.result) { color: var(--bad); }
+.check-head .reread { margin-left: auto; }
+.paper > .reread { margin-bottom: 0.75rem; }
+.result { display: block; font: 500 1rem/1.25 var(--condensed); }
+.result b { display: block; color: var(--good); }
+.result[role='alert'] b { color: var(--bad); }
+.reread-notice { display: flex; align-items: center; gap: 0.75rem; max-width: 100%; padding: 0.75rem; border-radius: var(--radius); background: var(--surface); overflow-wrap: anywhere; }
+.reread-notice > span { flex: 1; min-width: 0; }
+.check-head .reread-notice { flex-basis: 100%; }
+.check .reread-notice button { padding: 0.4rem; }
 .check-page { position: relative; z-index: 0; min-height: 0; padding-bottom: 0.45rem; }
 .check-page.more::before { position: absolute; inset: 1rem 0.35rem 0.15rem; border-radius: 0.3rem; background: var(--paper); box-shadow: 0 0 0 1px rgb(20 24 26 / 0.16); content: ''; }
 .card { position: relative; height: 100%; transition: transform 0.24s ease-in, opacity 0.24s ease-in; }
@@ -250,7 +263,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .paper { position: fixed; inset: 0 0 var(--bar) var(--rail); z-index: 5; padding: max(0.75rem, var(--inset-top)) var(--end) calc(var(--foot) + 1.25rem) var(--start); background: var(--ground); overflow-y: auto; overscroll-behavior: contain; }
 .paper:focus-visible { outline: none; }
 .paper > .top { display: flex; align-items: center; min-height: 2.2rem; margin-bottom: 0.6rem; }
-.top button { min-width: 2.75rem; padding: 0; }
+.top > button { min-width: 2.75rem; padding: 0; }
 .paper .leaves { margin: 0 calc(-1 * var(--end)) 0 calc(-1 * var(--start)); padding: 0.2rem var(--end) 0.8rem var(--start); scroll-padding-inline: var(--start) var(--end); --leaf: 12rem; }
 .paper h1 { margin: 0.35rem 0 0.4rem; font-size: 1.6rem; }
 .paper h2 { margin: 1.5rem 0 0.6rem; }
@@ -527,6 +540,7 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (width < 69rem) {
   body:has(.paper, .check) { overflow: hidden; }
   .desk:has(.check) .corner { top: max(0.75rem, var(--inset-top)); bottom: auto; max-width: calc(100vw - var(--rail) - 12rem); }
+  .desk:has(.corner > div) .check-head .reread { flex-basis: 100%; }
 }
 @media (min-width: 35rem) and (width < 69rem) and (max-height: 30rem) {
   .cards .fix { width: min(22rem, (100vw - var(--rail)) * 2 / 3 - 1rem); }

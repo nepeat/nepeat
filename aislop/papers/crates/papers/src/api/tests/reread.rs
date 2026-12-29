@@ -1,0 +1,296 @@
+use super::{search_tests::listen, *};
+use crate::wire::SONNET;
+use base64::{Engine, prelude::BASE64_STANDARD};
+use std::time::Duration;
+use tokio::sync::{Notify, mpsc};
+
+const PICTURE: &[u8] = include_bytes!("../../../tests/papers/fir-valley.jpg");
+const OCR: &str = "FIR VALLEY KITCHEN\nDATE 11708/2026\n2 @ 1.49\n3 CORN MUFFIN 2.98\nSPICED TEA 4.00\nHERB QUICHE 7.90\nTOTAL $14.88";
+
+struct Pictures;
+
+#[async_trait]
+impl Files for Pictures {
+    async fn original(&self, _: &str) -> anyhow::Result<Option<Bytes>> {
+        unreachable!()
+    }
+    async fn put(&self, _: Bytes) -> anyhow::Result<String> {
+        unreachable!()
+    }
+    async fn picture(&self, _: &str, _: u32, thumb: bool) -> anyhow::Result<Bytes> {
+        assert!(!thumb);
+        Ok(PICTURE.into())
+    }
+}
+
+fn receipt(count: usize) -> Value {
+    let mut text = vec![""; count];
+    text[0] = "DATE 11/08/2026\nWIND LAKE OR";
+    json!({
+        "title":"Muffins and tea","sender":"FIR VALLEY KITCHEN","kind":"Receipt","date":"2026-11-08",
+        "amount":"USD14.88","due":null,"ends":null,"maker":null,"model":null,
+        "summary":"Lunch for $14.88.","words":["cafe","pastry"],"text":text,
+        "bill":{"currency":"USD","total":"14.88","total_row":7,"lines":[
+            {"name":"CORN MUFFIN","kind":"item","row":4,"quantity":"2","unit_price":"1.49","amount":"2.98"},
+            {"name":"SPICED TEA","kind":"item","row":5,"amount":"4.00"},
+            {"name":"HERB QUICHE","kind":"item","row":6,"amount":"7.90"}
+        ]}
+    })
+}
+
+struct Scan {
+    hands: Hands,
+    calls: mpsc::UnboundedReceiver<usize>,
+    resume: Arc<Notify>,
+    pool: PgPool,
+}
+
+impl Scan {
+    async fn new(name: &str, count: u32, answers: Vec<u16>) -> Self {
+        let pool = database(name).await;
+        let mut pages = vec![page(1, OCR)];
+        pages.extend((2..=count).map(|n| page(n, "More")));
+        let guesses = serde_json::from_value::<Vec<_>>(json!([
+            {"field":"title","state":"found","value":"Obsolete","sure":0.9},
+            {"field":"date","state":"missing","value":null,"sure":0.0}
+        ]))
+        .unwrap();
+        seed(&pool, "valley", &pages, &guesses).await;
+        let (tx, calls) = mpsc::unbounded_channel();
+        let resume = Arc::new(Notify::new());
+        let wait = resume.clone();
+        let answers = Arc::new(Mutex::new(answers.into_iter()));
+        let reply = move |Json(body): Json<Value>| {
+            let tx = tx.clone();
+            let wait = wait.clone();
+            let status = answers.lock().unwrap().next();
+            async move {
+                assert_eq!(body["model"], SONNET);
+                let blocks = body["messages"][0]["content"].as_array().unwrap();
+                let images = blocks.iter().filter(|block| block["type"] == "image").count();
+                assert_eq!(blocks[0]["source"]["data"], BASE64_STANDARD.encode(PICTURE));
+                tx.send(images).unwrap();
+                wait.notified().await;
+                let status = status.unwrap();
+                let text = if status == 200 {
+                    receipt(images).to_string()
+                } else {
+                    "Not JSON".into()
+                };
+                (
+                    StatusCode::from_u16(status).unwrap(),
+                    Json(json!({
+                        "usage":{"input_tokens":3000,"output_tokens":500}, "stop_reason":"end_turn",
+                        "content":[{"type":"text","text":text}]
+                    })),
+                )
+            }
+        };
+        let url = listen(Router::new().route("/v1/messages", post(reply))).await;
+        let client = claude_budget::Client::for_test(pool.clone(), &url).await.unwrap();
+        let tagger = listen(tagger::routes(Some(client))).await;
+        let home = Home {
+            name: "test".into(),
+            pool: pool.clone(),
+            zone: "UTC".into(),
+            local: true,
+            tagger: Some(search::Tagger::new(&tagger).unwrap()),
+            files: Arc::new(Pictures),
+        };
+        let hands = Hands {
+            api: serve(home, true).await,
+            client: Client::new(),
+        };
+        Self {
+            hands,
+            calls,
+            resume,
+            pool,
+        }
+    }
+
+    async fn start(&self, id: i64) -> Value {
+        response(
+            self.hands.client.post(format!("{}/papers/{id}/reread", self.hands.api)),
+            202,
+        )
+        .await
+    }
+
+    async fn pictures(&mut self) -> usize {
+        tokio::time::timeout(Duration::from_secs(10), self.calls.recv())
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn finish(&self, id: i64) -> Value {
+        self.resume.notify_one();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                let paper = self.hands.get(&format!("papers/{id}")).await;
+                if paper["reread"]["state"] != "running" {
+                    return paper;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn two_taps_cost_once_and_a_decision_during_the_scan_wins() {
+    let mut scan = Scan::new("vision", 1, vec![200]).await;
+    let (first, second) = tokio::join!(scan.start(1), scan.start(1));
+    assert_eq!(first, second);
+    assert_eq!(first["state"], "running");
+    assert_eq!(scan.pictures().await, 1);
+    let hands = &scan.hands;
+    let paper = hands.get("papers/1").await;
+    let change =
+        json!({"revision":paper["revision"],"action":"correct","key":"sender","value":"The Bakery","place":null});
+    let said = response(
+        hands
+            .client
+            .post(format!("{}/papers/1/changes", hands.api))
+            .json(&change),
+        200,
+    )
+    .await;
+    let done = scan.finish(1).await;
+    assert_eq!(done["reread"]["state"], "done", "{done}");
+    assert_eq!(done["reread"]["used"], true);
+    assert_eq!(done["sender"], "The Bakery");
+    assert_eq!(done["fields"]["sender"]["corrected"], true);
+    assert_eq!(done["fields"]["sender"]["choices"][0]["value"], "FIR VALLEY KITCHEN");
+    assert_eq!(done["date"], "2026-11-08");
+    assert_eq!(done["fields"]["date"]["unsure"], true);
+    assert_eq!(done["lines"][0]["quantity"], "2");
+    assert_eq!(done["amount"], "USD14.88");
+    assert_eq!(done["lines"].as_array().unwrap().len(), 3);
+    assert!(
+        done["reread"]["changes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("Bill lines"))
+    );
+    assert!(!done["reread"]["changes"].as_array().unwrap().contains(&json!("Sender")));
+    assert_eq!(scan.start(1).await, done["reread"]);
+    assert!(scan.calls.try_recv().is_err());
+    let hits = response(question(&hands.api, "wind"), 200).await;
+    let passage = &hits["found"][0]["passages"][0];
+    assert_eq!(passage["text"], "WIND LAKE OR");
+    assert_eq!(passage["page"], 1);
+    assert_eq!(passage["places"], json!([]));
+    assert_eq!(
+        response(question(&hands.api, "obsolete"), 200).await["found"],
+        json!([])
+    );
+    hands.undo(&said, 204).await;
+    assert_eq!(hands.get("papers/1").await["sender"], "FIR VALLEY KITCHEN");
+    sqlx::query("INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('other',1,'old','image/jpeg')")
+        .execute(&scan.pool)
+        .await
+        .unwrap();
+    response(hands.client.post(format!("{}/papers/2/reread", hands.api)), 404).await;
+    let other: String = sqlx::query_scalar("SELECT value FROM effective_fields WHERE filing_id=2 AND field='title'")
+        .fetch_one(&scan.pool)
+        .await
+        .unwrap();
+    assert_eq!(other, "Obsolete");
+}
+
+#[tokio::test]
+async fn a_confirmed_total_keeps_the_accepted_breakdown() {
+    let mut scan = Scan::new("vision_confirmed", 1, vec![200]).await;
+    sqlx::raw_sql(
+        "INSERT INTO guesses VALUES(1,'amount','found','USD14.88',0.5,NULL);
+         INSERT INTO bills(tagging_id,currency,total,difference,unread,sure) VALUES(1,'USD',1488,0,'[]',false);
+         INSERT INTO lines(paper_id,place,amount_place)
+         SELECT 1,p,p FROM (VALUES ('{\"page\":1,\"quad\":[[0,0],[1,0],[1,0.1],[0,0.1]]}'::jsonb)) boxes(p);
+         INSERT INTO bill_lines(tagging_id,number,line_id,kind,name,amount,place,amount_place)
+         SELECT 1,1,id,'item','Lunch',1488,place,amount_place FROM lines",
+    )
+    .execute(&scan.pool)
+    .await
+    .unwrap();
+    let paper = scan.hands.get("papers/1").await;
+    let yes =
+        json!({"action":"correct","key":"amount","value":paper["amount"],"revision":paper["revision"],"place":null});
+    response(
+        scan.hands
+            .client
+            .post(format!("{}/papers/1/changes", scan.hands.api))
+            .json(&yes),
+        200,
+    )
+    .await;
+    scan.start(1).await;
+    scan.pictures().await;
+    let done = scan.finish(1).await;
+    assert_eq!(done["reread"]["state"], "done");
+    assert_eq!(done["fields"]["amount"]["corrected"], true);
+    assert_eq!(done["lines"], paper["lines"]);
+    assert_eq!(done["date"], "2026-11-08");
+}
+
+#[tokio::test]
+async fn the_limit_follows_the_paper_and_model_not_the_pages() {
+    let mut scan = Scan::new("vision_long", 20, vec![200, 200]).await;
+    sqlx::query("INSERT INTO paper_rereads(filing_id,model,used,finished_at) VALUES(1,'another',true,now())")
+        .execute(&scan.pool)
+        .await
+        .unwrap();
+    scan.start(1).await;
+    assert_eq!(scan.pictures().await, 3);
+    let done = scan.finish(1).await;
+    assert_eq!(done["reread"]["state"], "done");
+    let split = scan
+        .hands
+        .arrange(json!({"action":"split","paper":{"id":"1","revision":done["revision"]},"starts":[2],"keep":1}))
+        .await;
+    assert!(scan.hands.get("papers/2").await.get("reread").is_none());
+    assert_eq!(
+        response(question(&scan.hands.api, "wind"), 200).await["found"][0]["id"],
+        "2"
+    );
+    scan.start(2).await;
+    assert_eq!(scan.pictures().await, 1);
+    let part = scan.finish(2).await;
+    assert_eq!(part["reread"]["state"], "done");
+    assert_eq!(part["lines"][0]["quantity"], "2");
+    scan.hands.undo(&split, 204).await;
+    assert_eq!(scan.start(1).await, done["reread"]);
+}
+
+#[tokio::test]
+async fn no_budget_and_overload_leave_a_try_but_an_unusable_answer_consumes_it() {
+    let mut scan = Scan::new("vision_errors", 1, vec![529, 201]).await;
+    sqlx::query("INSERT INTO claude_budget VALUES(date_trunc('month',now() AT TIME ZONE 'UTC')::date,5000000000)")
+        .execute(&scan.pool)
+        .await
+        .unwrap();
+    scan.start(1).await;
+    let empty = scan.finish(1).await;
+    assert_eq!(empty["reread"]["used"], false);
+    assert!(empty["reread"]["error"].as_str().unwrap().contains("budget"));
+    assert!(scan.calls.try_recv().is_err());
+    sqlx::query("DELETE FROM claude_budget")
+        .execute(&scan.pool)
+        .await
+        .unwrap();
+    scan.start(1).await;
+    scan.pictures().await;
+    let busy = scan.finish(1).await;
+    assert_eq!(busy["reread"]["used"], false);
+    assert_eq!(busy["reread"]["state"], "failed");
+    scan.start(1).await;
+    scan.pictures().await;
+    let failed = scan.finish(1).await;
+    assert_eq!(failed["reread"]["state"], "failed");
+    assert_eq!(failed["reread"]["used"], true);
+    assert_eq!(failed["title"], "Obsolete");
+    assert_eq!(scan.start(1).await, failed["reread"]);
+}

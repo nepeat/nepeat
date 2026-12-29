@@ -7,7 +7,8 @@ Ask for JSON in the system prompt. The client checks that the answer is
 complete JSON; the caller checks its shape.
 
 Set `DATABASE_URL` to the same PostgreSQL database and schema on every replica.
-The client creates `claude_budget` at startup. For workload identity, set:
+The client creates `claude_budget` and `claude_requests` at startup and needs
+permission to add columns to `claude_requests`. For workload identity, set:
 
 - `ANTHROPIC_FEDERATION_RULE_ID`
 - `ANTHROPIC_ORGANIZATION_ID`
@@ -17,17 +18,17 @@ The client creates `claude_budget` at startup. For workload identity, set:
 Clones share a short-lived access token and refresh it from the file before
 expiry. Alternatively, `ANTHROPIC_API_KEY` takes precedence. `ANTHROPIC_BASE_URL`
 defaults to `https://api.anthropic.com`; use only trusted HTTPS endpoints
-or loopback HTTP for tests. Sign-in has a 5-second deadline, Messages 30 seconds,
-which is enough for 4,096 output tokens. An access token that is refused is
+or loopback HTTP for tests. Sign-in has a 5-second deadline, Haiku Messages
+30 seconds. An access token that is refused is
 dropped, and the next call signs in again.
 
 An answer that was paid for and is of no use (a refusal, cut short, no JSON) is
-the error `Unusable`. After any other error `client.is_away()` is true for a
+the error `Unusable`. When Haiku gives no answer, `client.is_away()` is true for a
 minute, and for up to an hour when more follow. `ask` does not look at it: ask
 first when you can do without an answer.
 
 `CLAUDE_MONTHLY_BUDGET_CENTS` defaults to 500. Use the same setting on every
-replica. Before HTTP, the client reserves 100,000 input tokens plus the output
+replica. Before HTTP, `ask` reserves 100,000 input tokens plus the output
 limit against the current UTC month. Text is limited to 96,000 UTF-8 bytes
 combined, leaving room for message framing below the long-prompt tier.
 `claude-haiku-5-5` costs $0.10 per million input tokens and $0.50 per million
@@ -36,6 +37,23 @@ Reported usage replaces the reservation even for refusals. Requests that were
 turned away release it, also with 529 (overloaded); interrupted requests, other
 server errors, unknown charges and crashes keep it. In Los Angeles the new month
 begins at 16:00 or 17:00 on the last day of the old one.
+
+`client.vision(request_id, system, user, images).await?` asks `claude-sonnet-5-6`
+with one to three base64 JPEGs followed by the user text. Validate the JPEGs
+before calling. Sonnet uses low effort with adaptive thinking, and has 150 seconds
+for Messages. The whole exchange, including reservation and sign-in, has 170
+seconds, then up to 10 seconds to settle. It does not affect Haiku's backoff.
+Use a new UUID for each explicit attempt. Once reserved, the same ID cannot be
+sent again, even after a refusal, overload, restart or change of month. There
+are no automatic retries.
+
+Both models spend from the same monthly limit. At [Sonnet's rates](https://platform.claude.com/docs/en/about-claude/pricing)
+of $2 per million input tokens and $10 per million output tokens, `vision`
+reserves **18.792 cents for one image** or **20.792 cents for three**. That
+allows 48,000 text tokens (44,000 UTF-8 bytes plus room for framing), 5,000 per
+image (above the [4,784 visual-token limit](https://platform.claude.com/docs/en/build-with-claude/vision#image-sizing)),
+and 8,192 output tokens including thinking. Reported usage replaces this
+reservation the same way as for Haiku.
 
 Set `TEST_DATABASE_URL` to a disposable PostgreSQL database with permission
 to create schemas and run `cargo test -p claude-budget`. All HTTP is mocked.

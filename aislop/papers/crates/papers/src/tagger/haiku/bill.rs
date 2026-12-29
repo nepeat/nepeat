@@ -11,12 +11,14 @@ struct Breakdown {
     currency: Option<String>,
     total: Option<String>,
     total_row: Option<usize>,
+    total_page: Option<u32>,
     lines: Vec<Item>,
 }
 
 #[derive(Deserialize)]
 struct Item {
-    row: usize,
+    row: Option<usize>,
+    page: Option<u32>,
     kind: LineKind,
     name: String,
     quantity: Option<String>,
@@ -76,7 +78,13 @@ fn agrees(lines: &[BillLine], local: &Bill) -> bool {
         })
 }
 
-pub(super) fn read(paper: &ToTag, rules: &Tagged, answer: &Value, guesses: &mut [Guess]) -> Result<Option<Bill>> {
+pub(super) fn read(
+    paper: &ToTag,
+    rules: &Tagged,
+    answer: &Value,
+    guesses: &mut [Guess],
+    pictures: bool,
+) -> Result<Option<Bill>> {
     if !matches!(answer["kind"].as_str(), Some("Bill" | "Receipt" | "Statement")) {
         return Ok(None);
     }
@@ -91,19 +99,25 @@ pub(super) fn read(paper: &ToTag, rules: &Tagged, answer: &Value, guesses: &mut 
             .map(|(_, n)| n)
             .context("invalid price")
     };
-    let rows: Vec<_> = rows(paper).collect();
-    let row = |n: usize| {
-        n.checked_sub(1)
-            .and_then(|i| rows.get(i))
-            .copied()
-            .context("missing row")
+    let limit = if pictures {
+        super::beginning(paper).2
+    } else {
+        usize::MAX
+    };
+    let rows: Vec<_> = rows(paper).take(limit).collect();
+    let row = |n: usize| n.checked_sub(1).and_then(|i| rows.get(i)).copied();
+    let picture = |number: Option<u32>| Place {
+        page: number
+            .filter(|n| (1..=paper.pages.len() as u32).contains(n))
+            .unwrap_or(1),
+        quad: [[0., 0.], [1., 0.], [1., 1.], [0., 1.]],
     };
     let page = super::Paper::new(paper);
     if super::rules::pay_slip::matches(&page) {
         return Ok(None);
     }
     let whole = is_whole(code);
-    let taken: Vec<usize> = data.lines.iter().map(|item| item.row).collect();
+    let taken: Vec<usize> = data.lines.iter().filter_map(|item| item.row).collect();
     let mut lines = Vec::new();
     let mut verified = data.currency.is_some();
     let mut previous = 0;
@@ -113,23 +127,55 @@ pub(super) fn read(paper: &ToTag, rules: &Tagged, answer: &Value, guesses: &mut 
             !item.name.trim().is_empty() && item.name.len() <= 512 && !item.name.chars().any(char::is_control),
             "invalid item"
         );
-        let (number, cells) = row(item.row)?;
-        let (first, last) = (&cells[0], &cells[cells.len() - 1]);
-        let place = Place {
-            page: number,
-            quad: [first.quad[0], last.quad[1], last.quad[2], first.quad[3]],
-        };
         let amount = minor(&item.amount)?;
-        let amount_place = page.amount_on(Some((number, first.row)), code, amount);
-        verified &= item.row > previous && amount_place.is_some();
-        previous = item.row;
+        let at = item
+            .row
+            .and_then(row)
+            .filter(|(n, _)| !pictures || item.page.is_none_or(|p| p == *n));
+        let (place, amount_place) = if let Some((number, cells)) = at {
+            let (first, last) = (&cells[0], &cells[cells.len() - 1]);
+            let place = Place {
+                page: number,
+                quad: [first.quad[0], last.quad[1], last.quad[2], first.quad[3]],
+            };
+            let printed = page.amount_on(Some((number, first.row)), code, amount);
+            verified &= printed.is_some();
+            (place.clone(), printed.unwrap_or(place))
+        } else {
+            ensure!(pictures, "missing row");
+            verified = false;
+            let place = picture(item.page);
+            (
+                place.clone(),
+                Place {
+                    page: place.page,
+                    quad: [[0.; 2]; 4],
+                },
+            )
+        };
+        let n = at.and(item.row).unwrap_or(0);
+        verified &= n > previous;
+        previous = n;
         // The name stands in the line itself, or in the rows around it up to the next line of the bill.
         let free = |n: &usize| !taken.contains(n);
-        let mut near: Vec<usize> = (item.row.saturating_sub(3)..item.row).rev().take_while(free).collect();
+        let mut near: Vec<usize> = (n.saturating_sub(3)..n).rev().take_while(free).collect();
         near.reverse();
-        near.push(item.row);
-        near.extend((item.row + 1..item.row + 3).take_while(free));
-        let near = near.into_iter().filter_map(|n| row(n).ok());
+        near.push(n);
+        near.extend((n + 1..n + 3).take_while(free));
+        let near = near
+            .into_iter()
+            .filter_map(row)
+            .filter(|(page, _)| !pictures || *page == place.page);
+        if pictures {
+            let numbers = near.clone().flat_map(|(_, cells)| cells).flat_map(|line| {
+                line.text
+                    .split(|c: char| !c.is_ascii_digit() && c != '.' && c != ',')
+                    .filter_map(decimal)
+            });
+            for value in item.quantity.iter().chain(&item.unit_price) {
+                verified &= decimal(value).is_some_and(|n| numbers.clone().any(|printed| printed == n));
+            }
+        }
         let near: Vec<_> = near.map(|(page, cells)| (page, cells[0].row)).collect();
         verified &= page.says(&near, &item.name);
         let unit_price = item.unit_price.as_deref().and_then(|p| minor(p).ok());
@@ -148,14 +194,17 @@ pub(super) fn read(paper: &ToTag, rules: &Tagged, answer: &Value, guesses: &mut 
             quantity: item.quantity,
             unit_price,
             amount,
-            amount_place: amount_place.unwrap_or_else(|| place.clone()),
+            amount_place,
             place,
         });
     }
     let own_total = data.total_row.is_some_and(|n| taken.contains(&n));
-    let total = match (data.total, data.total_row) {
-        (Some(value), Some(n)) => {
-            let (number, cells) = row(n)?;
+    let at = data
+        .total_row
+        .and_then(row)
+        .filter(|(n, _)| !pictures || data.total_page.is_none_or(|p| p == *n));
+    let total = match (data.total, at) {
+        (Some(value), Some((number, cells))) => {
             let amount = minor(&value)?;
             let place = page.amount_on(Some((number, cells[0].row)), code, amount);
             // A line that is its own total proves nothing, and neither does the sum of one page.
@@ -168,6 +217,14 @@ pub(super) fn read(paper: &ToTag, rules: &Tagged, answer: &Value, guesses: &mut 
                 }),
             })
         }
+        (Some(value), None) if pictures => {
+            verified = false;
+            Some(Printed {
+                amount: minor(&value)?,
+                place: picture(data.total_page),
+            })
+        }
+        (Some(_), None) if data.total_row.is_some() => anyhow::bail!("missing row"),
         _ => None,
     };
     let difference = total

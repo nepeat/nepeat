@@ -641,7 +641,9 @@ impl Store {
         }
         let arranged: Vec<i64> = sqlx::query_scalar(
             "UPDATE arranged_tagging a SET request_id=gen_random_uuid()::text,retry_since=NULL,finished_at=NULL
-             FROM home_papers h WHERE h.id=a.filing_id AND h.state='active' RETURNING a.filing_id",
+             FROM home_papers h WHERE h.id=a.filing_id AND h.state='active'
+             AND NOT EXISTS (SELECT FROM paper_rereads r WHERE r.filing_id=a.filing_id AND r.changes IS NOT NULL)
+             RETURNING a.filing_id",
         )
         .fetch_all(&mut *all)
         .await?;

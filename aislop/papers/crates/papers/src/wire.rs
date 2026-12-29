@@ -81,6 +81,22 @@ pub fn dollars() -> String {
     "USD".into()
 }
 
+pub use claude_budget::SONNET;
+pub const VISION_PAGES: u32 = 3;
+
+#[derive(Deserialize, Serialize)]
+pub struct Reread {
+    pub paper: ToTag,
+    pub images: Vec<String>,
+    pub request_id: String,
+}
+
+#[derive(Deserialize, Serialize)]
+pub enum RereadResult {
+    Answer { tagged: Box<Tagged>, text: Vec<String> },
+    Failed { used: bool, error: String },
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Tagged {
     #[serde(flatten)]

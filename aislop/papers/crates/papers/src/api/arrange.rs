@@ -239,6 +239,16 @@ async fn derive(
         return Err(STALE);
     }
     sqlx::query(
+        "INSERT INTO reread_text(filing_id,number,text)
+         SELECT $1,u.n,r.text FROM unnest($2::bigint[],$3::int[]) WITH ORDINALITY u(filing_id,number,n)
+         JOIN reread_text r USING(filing_id,number)",
+    )
+    .bind(id)
+    .bind(&old)
+    .bind(&numbers)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query(
         "INSERT INTO corrections(derived_id,home,field,value,place)
          SELECT DISTINCT ON (c.field) $1,$2,c.field,c.value,
             CASE WHEN c.place IS NOT NULL THEN jsonb_set(c.place,'{page}',to_jsonb(u.n)) END

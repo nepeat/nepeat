@@ -418,3 +418,70 @@ async fn what_can_be_left_out_leaves_half_of_the_limit_and_stops_nobody_else() {
     assert_eq!(error.to_string(), "Claude monthly budget exhausted");
     client.ask("task", "fine", 20).await.unwrap();
 }
+
+#[tokio::test]
+async fn sonnet_reserves_in_the_same_month_and_never_sends_an_id_twice() {
+    let pool = database("pg_temp", 1).await;
+    let check = pool.clone();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let url = serve(Router::new().route(
+        "/v1/messages",
+        post(move |Json(body): Json<Value>| async move {
+            let spent = spent(&check).await;
+            match count.fetch_add(1, Ordering::SeqCst) {
+                0 => {
+                    assert_eq!(body["model"], MODEL);
+                    Ok(Json(answer("end_turn", "{}")))
+                }
+                1 => {
+                    assert_eq!(spent, 4_800 + 187_920_000);
+                    assert_eq!(body["model"], "claude-sonnet-5-6");
+                    assert_eq!(body["max_tokens"], 8192);
+                    assert!(body.get("thinking").is_none() && body.get("tools").is_none());
+                    assert_eq!(body["output_config"]["effort"], "low");
+                    let mut response = answer("end_turn", "{}");
+                    response["content"]
+                        .as_array_mut()
+                        .unwrap()
+                        .insert(0, json!({"type":"thinking"}));
+                    Ok(Json(response))
+                }
+                2 => {
+                    assert_eq!(spent, 4_800 + 96_000 + 207_920_000);
+                    Err(StatusCode::BAD_GATEWAY)
+                }
+                _ => panic!("unexpected request"),
+            }
+        }),
+    ))
+    .await;
+    let mut client = Client::for_test(pool.clone(), &url).await.unwrap();
+    client.ask("task", "paper", 20).await.unwrap();
+    let first = "02c9ece4-aacf-4335-baad-fa3bb7473696";
+    let second = "0575bdda-5a25-4b32-a587-cb9721c71c4c";
+    let pages = ["one".to_owned(), "two".to_owned(), "three".to_owned()];
+    client.cents = 18;
+    let error = client.vision(first, "task", "text", &pages[..1]).await.unwrap_err();
+    assert!(matches!(error.downcast_ref(), Some(Unavailable::Budget)));
+    client.cents = 21;
+    let a = client.vision(first, "task", "text", &pages[..1]);
+    let b = client.vision(first, "task", "text", &pages[..1]);
+    let (a, b) = tokio::join!(a, b);
+    assert_ne!(a.is_ok(), b.is_ok());
+    assert_eq!(spent(&pool).await, 4_800 + 96_000);
+    assert!(client.vision(second, "task", "text", &pages).await.is_err());
+    assert!(!client.is_away());
+    assert_eq!(spent(&pool).await, 4_800 + 96_000 + 207_920_000);
+    assert!(client.ask("task", "paper", 20).await.unwrap_err().is::<Unavailable>());
+    sqlx::query("UPDATE claude_requests SET sent_at=sent_at-interval '2 months'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let restarted = Client::for_test(pool, &url).await.unwrap();
+    for id in [first, second] {
+        let err = restarted.vision(id, "task", "text", &pages).await.unwrap_err();
+        assert!(err.downcast_ref::<Sent>().unwrap().over);
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+}

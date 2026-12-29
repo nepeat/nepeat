@@ -29,9 +29,15 @@ impl Tagger {
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_millis(300))
                 .build()?,
-            url: format!("{}/search", base.trim_end_matches('/')),
+            url: base.trim_end_matches('/').to_owned(),
             lost: Arc::default(),
         })
+    }
+
+    pub(super) fn reread(&self) -> reqwest::RequestBuilder {
+        self.http
+            .post(format!("{}/reread", self.url))
+            .timeout(Duration::from_secs(200))
     }
 
     fn lost(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
@@ -56,7 +62,13 @@ impl Tagger {
         if exact {
             return None;
         }
-        let Ok(response) = self.http.post(&self.url).json(&question).send().await else {
+        let Ok(response) = self
+            .http
+            .post(format!("{}/search", self.url))
+            .json(&question)
+            .send()
+            .await
+        else {
             *self.lost() = Some(Instant::now() + Duration::from_secs(60));
             return None;
         };
@@ -532,9 +544,10 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
         }
         target.push(hit);
     }
-    let layouts: Vec<(i64, i32, DbJson<Page>)> = sqlx::query_as(
-        "SELECT m.id, m.page, p.layout FROM unnest($1::bigint[],$2::integer[]) WITH ORDINALITY AS m(id,page,n)
+    let layouts: Vec<(i64, i32, DbJson<Page>, Option<String>)> = sqlx::query_as(
+        "SELECT m.id, m.page, p.layout, r.text FROM unnest($1::bigint[],$2::integer[]) WITH ORDINALITY AS m(id,page,n)
          JOIN visible_pages v ON v.id=m.id AND v.home=$3 AND v.number=m.page
+         LEFT JOIN reread_text r ON r.filing_id=v.id AND r.number=v.number
          JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page ORDER BY m.n",
     )
     .bind(ids)
@@ -545,25 +558,33 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
     let stemmer = Stemmer::create(Algorithm::English);
     let stems: HashSet<_> = expanded.iter().map(|w| stemmer.stem(w).into_owned()).collect();
     let mut marks = words.clone();
-    for (id, number, mut page) in layouts {
+    for (id, number, mut page, repair) in layouts {
         page.number = number as u32;
         let id = id.to_string();
         let Some(hit) = found.iter_mut().chain(&mut almost).find(|h| h["id"] == id) else {
             continue;
         };
-        if let Some(passage) = passage(&page, &stems, &stemmer, &mut marks) {
+        if let Some(passage) = passage(&page, repair.as_deref(), &stems, &stemmer, &mut marks) {
             hit["passages"].as_array_mut().unwrap().push(passage);
         }
     }
     Ok(json!({"understood":understood.join(", "), "words":marks,"found":found,"almost":almost}))
 }
 
-fn passage(page: &Page, stems: &HashSet<String>, stemmer: &Stemmer, marks: &mut Vec<String>) -> Option<Value> {
+fn passage(
+    page: &Page,
+    repair: Option<&str>,
+    stems: &HashSet<String>,
+    stemmer: &Stemmer,
+    marks: &mut Vec<String>,
+) -> Option<Value> {
     let mut places = vec![];
     let mut text = vec![];
-    for line in &page.lines {
+    let lines = page.lines.iter().map(|l| (l.text.as_str(), Some(l)));
+    let extra = repair.unwrap_or_default().lines().map(|s| (s, None));
+    for (row, line) in lines.chain(extra) {
         let mut matched = false;
-        let lower = line.text.to_lowercase();
+        let lower = row.to_lowercase();
         let mut spans = vec![];
         for word in lower.split(|c: char| !c.is_alphanumeric()).filter(|s| !s.is_empty()) {
             if stems.contains(stemmer.stem(word).as_ref()) {
@@ -581,23 +602,25 @@ fn passage(page: &Page, stems: &HashSet<String>, stemmer: &Stemmer, marks: &mut 
             if !marks.iter().any(|m| m == word) {
                 marks.push(word.to_owned());
             }
-            for (at, _) in lower.match_indices(word) {
-                let start = lower[..at].chars().count();
-                places.push(location(page.number, line, start, start + word.chars().count()));
-                matched = true;
-                if places.len() >= 16 {
-                    break;
+            matched = true;
+            if let Some(line) = line {
+                for (at, _) in lower.match_indices(word) {
+                    let start = lower[..at].chars().count();
+                    places.push(location(page.number, line, start, start + word.chars().count()));
+                    if places.len() >= 16 {
+                        break;
+                    }
                 }
             }
         }
-        if matched {
-            text.push(line.text.as_str());
+        if matched && !text.contains(&row) {
+            text.push(row);
         }
         if places.len() >= 16 || text.len() >= 4 {
             break;
         }
     }
-    (!places.is_empty()).then(
+    (!text.is_empty()).then(
         || json!({"page":page.number,"text":text.join(" … ").chars().take(500).collect::<String>(),"places":places}),
     )
 }

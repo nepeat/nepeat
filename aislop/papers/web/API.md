@@ -9,7 +9,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | Request | Response |
 | --- | --- |
 | GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen dot and its watermark |
-| GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines |
+| GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines, optional `reread` |
+| POST `/papers/{id}/reread` without body | 202 `Reread`: ask Sonnet to read the paper again |
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |
 | GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 image, upright, uncropped, same aspect ratio; page numbers start at 1 |
 | POST `/search` with `Query` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
@@ -26,6 +27,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 **Description.** `Paper.description` is the home's Markdown, absent when empty and never included on catalog cards. Send `{ "action": "describe", "revision": "…", "description": "…" }` as a change (up to 20,000 UTF-16 units, no NUL, blank clears it). Like other decisions it has undo and revision checks. It never changes the summary, corrections, page text or review queue. `Hit.inDescription` marks a match without inventing a page. On split it follows `keep`; on join both descriptions are kept in `papers` order, separated by a blank line. A joined description over the limit can still be edited without making it longer.
 
 **Unreadable originals.** When reading fails repeatedly before the first page, return an undated card with the filename as title, kind `Unreadable`, and `pages` and `ready` both zero. It can be described, downloaded, deleted and restored, not corrected or arranged. A zero-page card does not count as a successful upload.
+
+**Read again.** Only for complete papers (`ready` = `pages` > 0), once per paper per model. Repeating the POST during a run or after a used try returns 202 with the current `Reread` without starting another. Only detail carries `reread`. While `state` is `running`, poll detail once a second, including after reopening a paper. Refresh the catalog, detail and active search when it settles. `day` is a `YYYY-MM-DD` day. For `done`, `changes` lists short labels to display as given (e.g. `Title`, `Date: 2026-11-08?`, `Amount: USD14.88`, `Bill lines`, `Search text`); absent or empty means nothing changed. For `failed`, show `error` and allow another try only if `used` is false. A reread changes guesses, never corrections.
 
 **Decisions.** `box` = left, top, width, height as fractions of the displayed page. Sure is 0–1. `found` has a value; `missing` expects one, `none` does not. Absent fields have no reading. Accept by sending the current value and place; manual entries have null place. Null value explicitly means none. Skip removes the paper permanently from the queue, not the question from the card. Reject stale revisions and undo that would overwrite a newer decision. Re-fetch catalog, open detail and active search after writes.
 

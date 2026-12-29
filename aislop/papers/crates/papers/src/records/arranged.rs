@@ -89,6 +89,10 @@ async fn save_lines(db: &mut PgConnection, id: i64, paper: &ToTag, answer: &Tagg
 
 pub(crate) async fn save(db: &mut PgConnection, id: i64, paper: &ToTag, answer: Tagged) -> sqlx::Result<()> {
     save_lines(db, id, paper, &answer).await?;
+    save_fields(db, id, answer).await
+}
+
+pub(crate) async fn save_fields(db: &mut PgConnection, id: i64, answer: Tagged) -> sqlx::Result<()> {
     sqlx::query("DELETE FROM arranged_guesses WHERE filing_id=$1")
         .bind(id)
         .execute(&mut *db)

@@ -137,6 +137,10 @@ pub(super) async fn title(db: &mut PgConnection, home: &str, id: i64) -> Result<
     Ok(row.card(false)["title"].as_str().ok_or(GONE)?.to_owned())
 }
 
+pub(super) async fn detail(db: &mut PgConnection, home: &str, id: i64) -> Result<Value> {
+    Ok(rows(db, home, Some(&[id])).await?.pop().ok_or(GONE)?.card(true))
+}
+
 pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<Value>> {
     let today = home.today().await?;
     let mut db = home.pool.acquire().await?;
@@ -157,7 +161,11 @@ pub(super) async fn every(home: &Home) -> Result<Vec<Value>> {
 }
 
 pub(super) async fn paper(State(home): State<Home>, Path(id): Path<i64>) -> Result<Json<Value>> {
+    let reread = super::reread::status(&home, id).await?;
     let mut paper = cards(&home, &[id], true).await?.pop().ok_or(GONE)?;
+    if let Some(reread) = reread {
+        paper["reread"] = reread;
+    }
     let sources: Vec<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('id',s.id::text,'name',s.name)
          FROM visible_pages v JOIN home_papers s ON v.source_id=s.id

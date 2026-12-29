@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
@@ -102,8 +103,9 @@ function accept(value: Value, choose: Edit['choose']) {
   else if (value.state === 'none') choose(null);
 }
 
-export function Unsure({ doc, field, more, wide, decisions, undo }: {
+export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice }: {
   doc: Paper; field: Key; more: boolean; wide: boolean; decisions: Decisions; undo?: () => void;
+  reread: ComponentChildren; notice: ComponentChildren;
 }) {
   const [viewing, setViewing] = useState(false);
   const shownAt = useRef(performance.now());
@@ -128,7 +130,11 @@ export function Unsure({ doc, field, more, wide, decisions, undo }: {
       <button class="pages" onClick={() => setViewing(true)}>{pageCount(doc.pages)}</button>
     </div></div>
     <div class="check-side">
-      <div class="check-head"><h1>Unsure</h1>{undo && <button onClick={undo} disabled={busy}>Undo</button>}</div>
+      <div class="check-head">
+        <h1>Unsure</h1>{undo && <button onClick={undo} disabled={busy}>Undo</button>}
+        {reread}
+        {notice}
+      </div>
       <div class="asking">
         <h2>{doc.title}{field !== 'date' && doc.date && <small>{shown('date', doc.date)}</small>}</h2>
         <div class="value-asked"><span>{line?.name ?? label(field)}</span><b>{canAccept ? shown(field, value.value) : 'Unknown'}<i>?</i></b></div>

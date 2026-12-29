@@ -6,7 +6,7 @@ mod search;
 
 use crate::{
     serve,
-    wire::{About, Tagged, ToTag},
+    wire::{About, SONNET, Tagged, ToTag, VISION_PAGES},
 };
 use anyhow::Result;
 use axum::{
@@ -44,6 +44,8 @@ pub fn answer(paper: &ToTag) -> Tagged {
 pub fn seen(paper: &ToTag, answer: &Tagged) -> u32 {
     if answer.by.name == about().name {
         paper.pages.len() as u32
+    } else if answer.by.name == SONNET {
+        paper.total.min(VISION_PAGES)
     } else {
         haiku::seen(paper)
     }
@@ -79,6 +81,7 @@ pub(crate) fn routes(client: Option<Client>) -> Router {
     let by = if client.is_some() { haiku::about() } else { about() };
     Router::new()
         .route("/healthz", get(move || async move { Json(by) }))
+        .route("/reread", post(haiku::vision::reread))
         .route(
             "/tag",
             post(

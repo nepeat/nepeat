@@ -1,7 +1,7 @@
 use super::rules::{self, Paper};
 use crate::{
     records::{TAGGED_PAGES, check},
-    wire::{About, Field, Guess, State, Tagged, ToTag, money, parse_money},
+    wire::{About, Field, Guess, SONNET, State, Tagged, ToTag, money, parse_money},
 };
 use anyhow::{Context, Result, ensure};
 use claude_budget::{Client, MODEL, Unusable};
@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 mod bill;
 #[cfg(test)]
 mod tests;
+pub(super) mod vision;
 
 const SYSTEM: &str = include_str!("haiku.txt");
 
@@ -29,10 +30,11 @@ fn rows(paper: &ToTag) -> impl Iterator<Item = (u32, &[Line])> {
         .flat_map(|page| page.lines.chunk_by(|a, b| a.row == b.row).map(|row| (page.number, row)))
 }
 
-/// What the model sees of a paper, and how many pages of it.
-fn beginning(paper: &ToTag) -> (String, u32) {
+/// What the model sees of a paper, and how many pages and rows of it.
+fn beginning(paper: &ToTag) -> (String, u32, usize) {
     let mut body = String::new();
     let mut seen = 0;
+    let mut count = 0;
     for (i, (page, cells)) in rows(paper).enumerate() {
         if i != 0 {
             body.push('\n');
@@ -43,11 +45,12 @@ fn beginning(paper: &ToTag) -> (String, u32) {
             body.push_str(&line.text);
         }
         seen = page;
+        count = i + 1;
         if body.len() >= 6000 && body.chars().count() >= 6000 {
             break;
         }
     }
-    (body.chars().take(6000).collect(), seen)
+    (body.chars().take(6000).collect(), seen, count)
 }
 
 pub(super) fn seen(paper: &ToTag) -> u32 {
@@ -186,11 +189,15 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
 }
 
 fn interpret(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
+    interpret_as(about(), paper, rules, answer)
+}
+
+fn interpret_as(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
     let mut guesses = guesses(paper, rules, answer)?;
     // Lines that make no sense are not worth losing the rest for.
-    let bill = bill::read(paper, rules, answer, &mut guesses).unwrap_or_else(|_| rules.bill.clone());
+    let bill = bill::read(paper, rules, answer, &mut guesses, by.name == SONNET).unwrap_or_else(|_| rules.bill.clone());
     Ok(Tagged {
-        by: about(),
+        by,
         guesses,
         bill,
         retry: false,

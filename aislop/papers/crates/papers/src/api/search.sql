@@ -34,6 +34,7 @@ WITH terms AS MATERIALIZED (
     FROM (SELECT id,max(reading) FILTER (WHERE number=1) AS reading,count(*)::integer AS total FROM ordered GROUP BY id) v
     JOIN home_papers h ON h.id=v.id
     LEFT JOIN (SELECT reading_id,id AS tagging FROM latest_taggings) t ON t.reading_id=v.reading AND h.paper_id IS NOT NULL
+        AND NOT EXISTS (SELECT FROM arranged_tagging a WHERE a.filing_id=v.id)
 )
 SELECT p.id, m.term, v.number, NULL AS field, p.total FROM matches m
 JOIN ordered v ON v.reading=m.reading_id AND v.source_page=m.number JOIN visible p ON p.id=v.id
@@ -44,6 +45,10 @@ WHERE p.id IS NOT NULL OR EXISTS (
     SELECT FROM home_papers h JOIN jobs j ON j.key=h.paper_id::text
     WHERE h.id=d.id AND j.kind IN ('paper','long') AND (j.given_up OR j.tries>1 AND j.error IS NOT NULL)
 )
+UNION ALL
+SELECT p.id,n::integer,r.number,NULL,p.total FROM reread_text r JOIN visible p ON p.id=r.filing_id
+JOIN unnest($1::text[]) WITH ORDINALITY AS words(word,n) ON
+    CASE WHEN $2[n] THEN holds(r.text,word) ELSE searchable_words(r.text) @@ plainto_tsquery('english',word) END
 UNION ALL
 SELECT p.id, g.term, 0, g.field, p.total FROM guessed g JOIN visible p ON p.tagging=g.tagging_id
 WHERE NOT EXISTS (SELECT FROM current_corrections c WHERE c.filing_id=p.id AND c.field=g.field)

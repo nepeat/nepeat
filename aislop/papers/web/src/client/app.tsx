@@ -11,9 +11,10 @@ import { api, Gone, Refused } from './api.js';
 import { ArrangeDialog, type Action } from './arrange.js';
 import { Connections } from './connections.js';
 import { Unsure, type Decisions } from './decisions.js';
-import { messageOf, useLoad, useMedia } from './hooks.js';
+import { messageOf, poll, useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { PaperView } from './paper.js';
+import { useReread } from './reread.js';
 import { searchState, timeline } from './rules.js';
 import { Scan } from './scan.js';
 import { fitPaper, uploadParts } from './uploads.js';
@@ -53,18 +54,6 @@ function destination(papers: Card[]): Spot {
   const page = Number(new URLSearchParams(location.search).get('page'));
   const passage = Number.isInteger(page) && page > 0 && page <= doc.pages ? { page, text: '', places: [] } : undefined;
   return { view: 'time', selected: { id: doc.id, passage } };
-}
-
-/** Asks until the server answers. A phone that was locked for a while has lost a question or two. */
-async function progress(job: string) {
-  for (let wait = 1000; ; wait = Math.min(2 * wait, 15000)) {
-    await new Promise(resolve => setTimeout(resolve, wait));
-    try {
-      return await api.progress(job);
-    } catch (err) {
-      if (err instanceof Refused) throw err;
-    }
-  }
 }
 
 type Selection = { id: string; passage?: Hit['passages'][number] };
@@ -375,7 +364,7 @@ function Desk({ catalog, version, refresh, failed }: {
           started = true;
           refresh();
         }
-        job = await progress(id);
+        job = await poll(() => api.progress(id));
       }
       if (job.state === 'failed') setError(job.error ?? 'Upload failed');
       return job.papers;
@@ -467,6 +456,8 @@ function Desk({ catalog, version, refresh, failed }: {
   const title = <span class="wordmark">papers</span>;
   const back = () => select(undefined);
   const doc = detail?.data;
+  const { reread, notice } = useReread(doc, busy, refresh);
+  const reviewing = view === 'unsure' && !selected;
   return <div class={`desk${selected ? ' split' : ''}`}>
     {wide && <aside class="side">{title}{menu}{strip}{account}</aside>}
     <header ref={head} class="head" inert={covered}>
@@ -491,16 +482,17 @@ function Desk({ catalog, version, refresh, failed }: {
           </>}
       <div hidden={searching || view === 'library'}>{lists.dates}</div>
     </main>
-    {view === 'unsure' && !question && !selected && <main class="check check-done nothing"><Icon name="check" /><h1>That’s all</h1>
+    {reviewing && !question && <main class="check check-done nothing"><Icon name="check" /><h1>That’s all</h1>
+      {notice}
       {last?.view === 'unsure' && <button disabled={busy} onClick={undo}>Undo</button>}
       <button class="primary" onClick={() => visit('time')}>Timeline</button></main>}
     {(selected || question) && !doc && <main class={selected ? 'paper' : 'check nothing'}>
       {selected && <button onClick={back}>Back</button>}
       {detail?.error ? <ErrorMessage error={detail.error} retry={retry} /> : <span role="status">Loading…</span>}
     </main>}
-    {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key}
+    {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key} reread={reread} notice={notice}
       more={catalog.queue.length > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}
-    {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions}
+    {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={reread}
       passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
     {action && <ArrangeDialog doc={doc} start={action} papers={catalog.papers} error={error} done={arranged} failed={unarranged} close={() => {
@@ -525,6 +517,7 @@ function Desk({ catalog, version, refresh, failed }: {
     }} />}
     {drag && <div class="drop"><span><Icon name="drop" />Add</span></div>}
     <div class="corner" aria-live="polite">
+      {!reviewing && notice}
       {sending ? <div class="uploading"><span>{sending.total > 1 ? `Uploading ${sending.current} of ${sending.total}` : 'Uploading…'}
         <progress value={sending.total > 1 ? sending.current - 1 : undefined} max={sending.total} />
       </span></div> : jobs.length > 0 && <div class="uploading">

@@ -7,6 +7,7 @@ mod files;
 mod mcp;
 mod photos;
 mod rates;
+mod reread;
 mod search;
 mod site;
 mod uploads;
@@ -158,6 +159,7 @@ fn routes(home: Home, places: Arc<Semaphore>) -> Router {
         .route("/search", post(search::search))
         .route("/seen", post(catalog::seen))
         .route("/papers/{id}/changes", post(decisions::change))
+        .route("/papers/{id}/reread", post(reread::start))
         .route("/undo/{token}", post(decisions::undo))
         .route(
             "/uploads",

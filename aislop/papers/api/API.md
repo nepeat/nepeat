@@ -15,7 +15,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | Request | Response |
 | --- | --- |
 | GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen dot and its watermark |
-| GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines |
+| GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines and optional `reread` |
+| POST `/papers/{id}/reread` without body | 202 `Reread`: start a Sonnet scan of a complete paper or return the current run or used try. Poll detail until `done` or `failed`. Only `failed` with `used: false` allows another try. |
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |
 | GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 image, upright, uncropped, same aspect ratio; page numbers start at 1 |
 | POST `/search` with `Query` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
