@@ -7,7 +7,7 @@ mod wire;
 
 use anyhow::{Context, Result, bail, ensure};
 use axum::Router;
-use std::{collections::BTreeMap, env, path::Path};
+use std::{collections::BTreeMap, env, net::SocketAddr, path::Path};
 
 const HELP: &str = "papers SERVICE or COMMAND
 
@@ -20,12 +20,18 @@ Services, each listening on PAPERS_LISTEN:
 Commands on the records, with DATABASE_URL:
   again reading|tagging    read or tag all papers again, after an improvement
   measure                  how often each version guessed what a person said
+  sign-out                 signs everybody out everywhere, for example after a phone was lost
 
 Command on one file:
   read FILE                show the text and the guesses";
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // The message of a panic can hold what stands in a paper.
+    std::panic::set_hook(Box::new(|panic| match panic.location() {
+        Some(at) => eprintln!("panicked at {at}"),
+        None => eprintln!("panicked"),
+    }));
     let args: Vec<String> = env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["reader"] => reader::run().await,
@@ -35,6 +41,7 @@ async fn main() -> Result<()> {
         ["api"] => api::run().await,
         ["again", what @ ("reading" | "tagging")] => records::again(what).await,
         ["measure"] => records::measure().await,
+        ["sign-out"] => api::sign_out().await,
         ["read", file] => read(file),
         _ => bail!("{HELP}"),
     }
@@ -59,19 +66,13 @@ fn home_currency() -> Result<String> {
 }
 
 async fn serve(app: Router) -> Result<()> {
-    let app = match (env::args().nth(1).as_deref(), env::var_os("PAPERS_WEB")) {
-        (Some("api"), Some(folder)) if !folder.is_empty() => {
-            app.fallback_service(tower_http::services::ServeDir::new(folder))
-        }
-        _ => app,
-    };
     let listen = env::var("PAPERS_LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let socket = tokio::net::TcpListener::bind(&listen)
         .await
         .with_context(|| format!("listening on {listen}"))?;
     println!("listening on {listen}");
     let mut stop = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
-    axum::serve(socket, app)
+    axum::serve(socket, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async move {
             tokio::select! { _ = stop.recv() => (), _ = tokio::signal::ctrl_c() => () }
         })

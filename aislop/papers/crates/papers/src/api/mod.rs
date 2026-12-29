@@ -6,6 +6,7 @@ mod files;
 mod photos;
 mod rates;
 mod search;
+mod site;
 mod uploads;
 
 #[cfg(test)]
@@ -22,9 +23,30 @@ use axum::{
 };
 use chrono::NaiveDate;
 use serde_json::{Value, json};
+use sign_in::{Door, Look, Settings, SignedIn};
 use sqlx::PgPool;
-use std::{env, sync::Arc};
+use std::{env, path::Path, sync::Arc};
+use tokio::sync::Semaphore;
 use tower_http::compression::CompressionLayer;
+
+const LOOK: Look = Look {
+    name: "papers",
+    files: &[
+        ("style.css", include_bytes!("look/style.css")),
+        (
+            "barlow-semi-condensed-600.woff2",
+            include_bytes!("look/barlow-semi-condensed-600.woff2"),
+        ),
+        (
+            "barlow-semi-condensed-700.woff2",
+            include_bytes!("look/barlow-semi-condensed-700.woff2"),
+        ),
+        (
+            "libre-franklin-400.woff2",
+            include_bytes!("look/libre-franklin-400.woff2"),
+        ),
+    ],
+};
 
 #[derive(Clone)]
 struct Home {
@@ -62,15 +84,45 @@ pub async fn run() -> anyhow::Result<()> {
         .await
         .map_err(|_| anyhow::anyhow!("cannot read today's date in PAPERS_ZONE"))?;
     tokio::spawn(rates::refresh(home.pool.clone()));
-    crate::serve(
-        Router::new()
-            .nest("/api/v1", routes(home))
-            .route("/healthz", get(|| async { "ok" })),
-    )
-    .await
+    // Also with half of the settings, so that a slip cannot open a server that others can reach.
+    anyhow::ensure!(
+        !home.local || crate::setting("PUBLIC_URL").is_err(),
+        "PAPERS_LOCAL=1 lets everybody in, so it cannot be used together with PUBLIC_URL"
+    );
+    let site = match crate::setting("PAPERS_WEB") {
+        Ok(folder) => site::routes(Path::new(&folder))?,
+        Err(_) => Router::new(),
+    };
+    let settings = Settings::read(|name| env::var(name).ok());
+    crate::serve(app(home, site, settings).await?).await
+}
+
+/// Signs everybody out everywhere.
+pub async fn sign_out() -> anyhow::Result<()> {
+    let store = crate::records::store::Store::open(&crate::setting("DATABASE_URL")?).await?;
+    println!("{} sessions ended", sign_in::end_all(&store.pool()).await?);
+    Ok(())
+}
+
+/// Everything that is answered. Only `/healthz` is in front of the door.
+async fn app(home: Home, site: Router, settings: std::result::Result<Settings, Vec<String>>) -> anyhow::Result<Router> {
+    let (pool, is_local) = (home.pool.clone(), home.local);
+    let inside = site.nest("/api/v1", routes(home));
+    let app = match settings {
+        _ if is_local => sign_in::harden(inside, false),
+        Ok(settings) => Door::open(pool, settings, &LOOK).await?.close(inside),
+        Err(problems) => {
+            problems
+                .iter()
+                .for_each(|problem| eprintln!("closed to everybody: {problem}"));
+            sign_in::shut(LOOK.name)
+        }
+    };
+    Ok(app.route("/healthz", get(|| async { "ok" })))
 }
 
 fn routes(home: Home) -> Router {
+    let places = Arc::new(Semaphore::new(uploads::AT_ONCE));
     Router::new()
         .route("/catalog", get(catalog::catalog))
         .route("/arrange", post(arrange::arrange))
@@ -78,13 +130,15 @@ fn routes(home: Home) -> Router {
         .route("/papers/{id}", get(catalog::paper))
         .route("/papers/{id}/pages/{number}", get(files::page))
         .route("/papers/{id}/original", get(files::original))
-        .route("/search", get(search::search))
+        .route("/search", get(search::search).post(search::ask))
         .route("/seen", post(catalog::seen))
         .route("/papers/{id}/changes", post(decisions::change))
         .route("/undo/{token}", post(decisions::undo))
         .route(
             "/uploads",
-            post(uploads::upload).layer(DefaultBodyLimit::max(128 << 20)),
+            post(uploads::upload)
+                .layer(DefaultBodyLimit::max(128 << 20))
+                .layer(middleware::from_fn_with_state(places, uploads::few_at_once)),
         )
         .route("/uploads/{job}", get(uploads::status))
         .fallback(|| async { GONE })
@@ -101,7 +155,7 @@ fn routes(home: Home) -> Router {
 }
 
 async fn identify(State(home): State<Home>, request: Request, next: Next) -> Response {
-    let mut response = if home.local {
+    let mut response = if home.local || request.extensions().get::<SignedIn>().is_some() {
         next.run(request).await
     } else {
         Failure(StatusCode::UNAUTHORIZED, "Sign in to see papers").into_response()
@@ -144,7 +198,9 @@ impl IntoResponse for Failure {
 
 impl From<sqlx::Error> for Failure {
     fn from(error: sqlx::Error) -> Self {
-        eprintln!("screens: {error}");
+        // Its text can hold what somebody searched for or typed.
+        let code = error.as_database_error().and_then(|error| error.code());
+        eprintln!("screens: the database failed: {}", code.unwrap_or("no answer".into()));
         UNAVAILABLE
     }
 }

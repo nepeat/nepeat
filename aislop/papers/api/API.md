@@ -1,6 +1,6 @@
 # Papers screen API v1
 
-Run `papers api` on its own listener beside `records`, `reader` and `tagger`. Compose exposes it on loopback port 17082. Requests are refused until sign-in is implemented. For an isolated local test only, `PAPERS_LOCAL=1` opens one `PAPERS_HOME` (default `home`); `PAPERS_ZONE` is an IANA zone, default `America/Los_Angeles`. Never expose this mode to a network. Do not proxy the records listener to the browser.
+Run `papers api` on its own listener beside `records`, `reader` and `tagger`. Compose exposes it on loopback port 17082. Requests without a session get 401, and without the settings under "Signing in" in the README it is closed to everybody. For an isolated local test only, `PAPERS_LOCAL=1` opens one `PAPERS_HOME` (default `home`); `PAPERS_ZONE` is an IANA zone, default `America/Los_Angeles`. Never expose this mode to a network. Do not proxy the records listener to the browser.
 
 The API and records services use the same `DATABASE_URL`, `READER_URL` and file settings. For a local directory, create `PAPERS_FOLDER` before starting both services. For an S3-compatible claim, set `BUCKET_HOST`, `BUCKET_PORT` (443 for HTTPS, otherwise HTTP), `BUCKET_NAME`, `BUCKET_REGION` (default `us-east-1`), `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The bucket must support conditional create (`If-None-Match: *`). An original is published only when complete. The same content is stored once, and the same home gets its existing card back. After a paper was split or joined, that is every card with a page of the file. A paper in Deleted comes back with its corrections when its file comes again, also after the 30 days. Uploading identical bytes into another home shares the reading, not the filename or any decision.
 
@@ -18,7 +18,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines |
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |
 | GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 image, upright, uncropped, same aspect ratio; page numbers start at 1 |
-| GET `/search?q=…` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
+| POST `/search` with `Query` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference. `GET /search?q=…` answers the same, but proxies write addresses into their logs |
 | POST `/seen` with `Seen` | 204, acknowledge through that watermark only |
 | POST `/papers/{id}/changes` with `Change` | 200 `Changed` |
 | POST `/arrange` with `Arrange` | 200 `Arranged`: undo token and resulting active cards in order (empty for delete) |

@@ -45,6 +45,10 @@ pub(super) async fn original(State(home): State<Home>, Path(id): Path<i64>) -> R
         .collect();
     let encoded = utf8_percent_encode(&name, NON_ALPHANUMERIC);
     let disposition = format!("attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}");
+    let media = match media.as_str() {
+        "application/pdf" | "image/jpeg" | "image/png" | "image/webp" => media,
+        _ => "application/octet-stream".into(),
+    };
     Ok((
         [
             (header::CONTENT_TYPE, media),

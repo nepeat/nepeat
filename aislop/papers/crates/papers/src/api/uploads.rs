@@ -1,11 +1,19 @@
 use super::{Failure, GONE, Home, INVALID, Result, UNAVAILABLE, catalog, files::filename};
 use axum::{
     Json,
-    extract::{Multipart, Path, State, multipart::MultipartError},
+    extract::{Multipart, Path, Request, State, multipart::MultipartError},
     http::StatusCode,
+    middleware::Next,
+    response::Response,
 };
 use serde_json::{Value, json};
 use sqlx::FromRow;
+use std::{sync::Arc, time::Duration};
+use tokio::{sync::Semaphore, time::timeout};
+
+pub(super) const AT_ONCE: usize = 3;
+/// Traefik waits as long for a whole request.
+const LONGEST: Duration = Duration::from_secs(5 * 60);
 
 struct File {
     name: String,
@@ -29,6 +37,17 @@ fn assemble(mut files: Vec<File>) -> anyhow::Result<File> {
         media: "application/pdf",
         content: super::photos::from_pictures(&pictures)?.into(),
     })
+}
+
+/// An upload is in memory until it is answered, so a few large or slow ones would take all of it.
+pub(super) async fn few_at_once(places: State<Arc<Semaphore>>, request: Request, next: Next) -> Result<Response> {
+    let busy = Failure(
+        StatusCode::TOO_MANY_REQUESTS,
+        "Other papers are arriving. Try again in a minute.",
+    );
+    let _place = places.try_acquire().map_err(|_| busy)?;
+    let slow = Failure(StatusCode::SERVICE_UNAVAILABLE, "The upload took too long");
+    timeout(LONGEST, next.run(request)).await.map_err(|_| slow)
 }
 
 pub(super) async fn upload(State(home): State<Home>, mut form: Multipart) -> Result<(StatusCode, Json<Value>)> {

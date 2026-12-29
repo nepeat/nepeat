@@ -65,6 +65,13 @@ services:
       READER_URL: http://reader:8080
       PAPERS_FOLDER: /files/originals
       HOME_CURRENCY: ${HOME_CURRENCY:-USD}
+      # Without these it is closed to everybody. See "Signing in" in the README.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      SIGN_IN_EMAILS: ${SIGN_IN_EMAILS:-}
+      TRUST_TRAEFIK: ${TRUST_TRAEFIK:-}
+      # 1 lets everybody in who reaches it. For invented papers only.
       PAPERS_LOCAL: ${PAPERS_LOCAL:-}
       PAPERS_ZONE: ${TZ:-America/Los_Angeles}
     ports:
