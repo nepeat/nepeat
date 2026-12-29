@@ -9,7 +9,7 @@ import type { Scan3d } from '../../shared/scan3d.js';
 import { CheckSummary, Deadline } from '../return-checks.js';
 import { otherNumbers, productName, withoutVendor } from '../../shared/products.js';
 import { openingOf } from '../../shared/tree.js';
-import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail } from '../../shared/types.js';
+import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail, ThingNote } from '../../shared/types.js';
 import { isGone, isPart, isShelf, isUsedUp, LEVELS } from '../../shared/types.js';
 import { AddToPicks } from '../add-to-picks.js';
 import { AmmoCase } from '../ammo.js';
@@ -17,7 +17,7 @@ import { api, Refused } from '../api.js';
 import { Attributes } from '../attributes.js';
 import { CurrencySelect } from '../currency.js';
 import { DateHint } from '../date-hint.js';
-import { ask } from '../dialog.js';
+import { ask, Dialog, useContent } from '../dialog.js';
 import { FactoryLoginPanel } from '../factory-login.js';
 import { PlaceHint } from '../hints.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
@@ -65,6 +65,8 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   useListPosition(key, pages.current, longHistory);
   const { busy, error, run } = useAction();
   const pick = useRepeatedSave('pick');
+  const undoNote = useRepeatedSave('undo-note');
+  const [editing, setEditing] = useDraft<ThingNote | null>('note', null);
   const [isPrinting, setPrinting] = useState(false);
   const [splitting, setSplitting] = useState<ThingDetail>();
   const [organizing, setOrganizing] = useState<ThingDetail>();
@@ -80,6 +82,18 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       await reload();
     });
   const { loan } = thing;
+  const latest = data.history.find((event) => event.thing.id === thing.id);
+  const noteChange = latest?.detail.noteChange;
+  const notes = (critical: boolean) => thing.notes?.filter((note) => note.critical === critical).map((note) => (
+    <div key={note.id} class={`thing-note${critical ? ' critical-note' : ''}`} role={critical ? 'alert' : undefined}>
+      <header>
+        <strong>{critical ? 'Critical note' : 'Note'}</strong>
+        {!loan && <button class="link" type="button" onClick={() => setEditing(note)}>Edit note</button>}
+      </header>
+      <p>{note.text}</p>
+      {note.ai && <small><b>AI</b> · {note.model}</small>}
+    </div>
+  ));
   const isOut = isUsedUp(thing);
   const isRack = isShelf(thing);
   const holds = loan ? thing.holdsThings : isRack || !holderProblem(thing);
@@ -101,10 +115,11 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         </h1>
         <Share title={placedName(thing)} path={`/${thing.code}`} />
       </header>
+      {notes(true)}
       <p class="title-line">
         <Tag code={thing.code} />
         {thing.oldCode && <small>Old code {thing.oldCode}</small>}
-        {!loan && <Badges thing={thing} mobility={false} />}
+        {!loan && <Badges thing={thing} mobility={false} notes={false} />}
         {!loan && <DateHint place={thing} />}
       </p>
       <p class="kind">
@@ -128,6 +143,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {!loan && !isOut && <DrawerReach {...data} />}
       {!drawBin && reach}
       {thing.description && <p class="description">{thing.description}</p>}
+      {notes(false)}
       <Problem text={error} reveal />
       {!loan && <ScriptOffer thing={thing.code} />}
 
@@ -187,6 +203,12 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           <a class="button" href={`/${thing.code}/edit`}>
             Edit
           </a>
+          <button type="button" onClick={() => setEditing({ id: 0, text: '', critical: false, ai: false })}>Add note</button>
+          {latest && noteChange && noteChange !== 'undone' && (
+            <button type="button" disabled={busy} onClick={() => act(() => undoNote((key) => api.note(thing.id, { undo: latest.id }, key)))}>
+              {noteChange === 'removed' ? 'Undo note removal' : noteChange === 'added' ? 'Undo new note' : 'Undo note edit'}
+            </button>
+          )}
           <AddToPicks things={[thing]} />
         </div>
       )}
@@ -240,12 +262,55 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         })} /> : recent.more}
       </Section>
       {isPrinting && <PrintDialog thing={thing} onClose={() => setPrinting(false)} />}
+      {editing && (
+        <Dialog title={editing.id ? 'Edit note' : 'Add note'} onClose={() => setEditing(null)}>
+          {(close, finish) => <NoteForm thing={thing.id} note={editing} close={close} finish={finish} />}
+        </Dialog>
+      )}
       {splitting && <SplitDialog data={splitting} refresh={reload} onClose={() => setSplitting(undefined)} />}
       {organizing && <OrganizerDialog data={organizing} refresh={reload} onClose={() => setOrganizing(undefined)} />}
       {isAdding && (
         <AddDialog into={thing} offer={(added[0] && openingOf(added[0])) ?? 'asset'} onAdded={setAdded} onUndone={() => setAdded([])} onClose={() => setAdding(false)} />
       )}
     </main>
+  );
+}
+
+function NoteForm({ thing, note, close, finish }: { thing: string; note: ThingNote; close: () => void; finish: () => void }) {
+  const [draft, setDraft] = useDraft('note-fields', note);
+  const save = useRepeatedSave('save-note');
+  const { busy, error, run } = useAction();
+  const { id, text, critical, ai, model = '' } = draft;
+  const dirty = text !== note.text || critical !== note.critical || ai !== note.ai || (ai && model !== note.model);
+  useContent({ isUnsaved: dirty, isSending: busy });
+  const submit = (remove: boolean) => run(async () => {
+    if (remove && !await ask({ question: 'Remove this note?', yes: 'Remove note' })) return;
+    await save((key) => api.note(thing, remove ? { id, remove } : {
+      ...(id && { id }), text, critical, ai, ...(ai && { model }),
+    }, key));
+    finish();
+  });
+  return (
+    <form class="form note-form" onSubmit={(event) => { event.preventDefault(); void submit(false); }}>
+      <Field label="Note">
+        <textarea rows={3} required maxLength={4000} value={text} onInput={(event) => setDraft({ ...draft, text: event.currentTarget.value })} />
+      </Field>
+      <div class="ticks">
+        <label><input type="checkbox" checked={critical} onChange={() => setDraft({ ...draft, critical: !critical })} />Critical</label>
+        <label><input type="checkbox" checked={ai} onChange={() => setDraft({ ...draft, ai: !ai })} />AI</label>
+      </div>
+      {ai && (
+        <Field label="Model">
+          <input required maxLength={200} value={model} onInput={(event) => setDraft({ ...draft, model: event.currentTarget.value })} />
+        </Field>
+      )}
+      <Problem text={error} reveal />
+      <div class="buttons">
+        <button class="primary" type="submit" disabled={busy || !text.trim() || (ai && !model.trim())}>Save note</button>
+        <button type="button" disabled={busy} onClick={close}>Cancel</button>
+        {!!id && <button class="danger" type="button" disabled={busy} onClick={() => submit(true)}>Remove note</button>}
+      </div>
+    </form>
   );
 }
 

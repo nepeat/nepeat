@@ -175,6 +175,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
       return to ? `${added} to ${place}` : added;
     }
     case 'edited':
+      if (detail.noteChange) return { added: 'Added a note', edited: 'Edited a note', removed: 'Removed a note', undone: 'Undid a note change' }[detail.noteChange];
       if (detail.toolbox !== undefined) return detail.toolbox ? `Has ${plural(detail.toolbox.slots, 'slot')} for cases now` : 'Removed the slots for cases';
       if (detail.grid !== undefined) return detail.grid ? 'Changed compartments' : 'Removed compartments';
       return detail.organizer === null ? 'Removed rows' : detail.organizer ? 'Changed drawer rows' : 'Edited details';

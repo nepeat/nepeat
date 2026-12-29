@@ -15,6 +15,10 @@ interface Tools {
 export async function data({ call, find }: Tools) {
   const add = (input: ThingInput) => call('POST', '/api/things', input) as Promise<Thing>;
   const garage = await find('Garage');
+  const drive = await add({
+    name: 'Spare drive', parent: garage,
+    notes: [{ text: 'Batch B14 failed inspection. Check the serial number before use.', critical: true, ai: true, model: 'example/inspector-2' }],
+  });
   const [stand, level] = await call('POST', '/api/shelves', { name: 'Project shelf', parent: garage, tiers: 2 }) as Thing[];
   const ammo = await add({ type: 'bin', name: 'Adapters', parent: level!.id, binColor: 'gray', binLook: 'ammo' });
   for (const name of ['Cables', 'Plugs']) await add({ type: 'bin', name, parent: level!.id });
@@ -48,7 +52,7 @@ export async function data({ call, find }: Tools) {
     bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
     drawer: drawer.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
     pantry: bin(pantry), food: food.code, date: date(60),
-    ammo: ammo.code, stand: stand!.code,
+    ammo: ammo.code, stand: stand!.code, drive: drive.code,
   };
 }
 
@@ -119,6 +123,15 @@ export const tours: Record<string, Step[]> = {
   ],
   thing: [
     { name: 'asset', path: ({ thing }) => `/${thing}`, do: (p) => p.getByRole('heading', { name: 'Cordless drill' }).waitFor() },
+    { name: 'warning', path: ({ drive }) => `/${drive}`, do: (p) => p.getByRole('heading', { name: 'Spare drive' }).waitFor() },
+    {
+      name: 'note', path: ({ drive }) => `/${drive}`,
+      async do(page) {
+        await page.getByRole('heading', { name: 'Spare drive' }).waitFor();
+        await page.getByRole('button', { name: 'Edit note', exact: true }).click();
+        await page.getByRole('dialog').getByLabel('Model').waitFor();
+      },
+    },
     {
       name: 'print', path: ({ thing }) => `/${thing}`,
       async do(page) {

@@ -86,6 +86,7 @@ const stepsTo = ({ path, compartment }: Thing) => path.flatMap((node) => [...(no
 
 export const summary = (thing: Thing, url: string) => ({
   code: thing.code, name: thing.name, type: thing.type, url: `${url}/${thing.code}`,
+  ...(thing.notes?.some((note) => note.critical) && { critical: true }),
   ...(isUsedUp(thing)
     ? { place: null, path: [], usedUp: true, lastPlace: thing.path.at(-1)?.code ?? null, lastPath: thing.path.map(placedName) }
     : { place: thing.path.at(-1)?.code ?? null, path: stepsTo(thing) }),
@@ -106,6 +107,7 @@ export const cleared = ({ sighting }: Thing) => sighting === 'seen' ? {} : { was
 /** Something new, with what a person checks before it is saved. */
 export const entered = (thing: Thing, url: string) => ({
   ...summary(thing, url),
+  notes: thing.notes,
   product: thing.product, barcode: thing.barcode || undefined,
   serialNumber: thing.serialNumber || undefined, assetTag: thing.assetTag || undefined,
   identifiers: thing.identifiers.length ? thing.identifiers : undefined, lots: thing.lots,
@@ -121,6 +123,7 @@ export const holdsLogin = (description: string) => /ilo factory defaults,/i.test
 export const describe = (thing: Thing, url: string) => ({
   ...summary(thing, url),
   description: holdsLogin(thing.description) ? '' : thing.description,
+  notes: thing.notes ?? [],
   product: thing.product, oneOffKind: thing.oneOffKind, serialNumber: thing.serialNumber, serialUnknown: thing.serialUnknown,
   identifiers: thing.identifiers, assetTag: thing.assetTag, barcode: thing.barcode, binColor: thing.binColor,
   elevation: thing.elevation, portable: thing.portable, holdsThings: thing.holdsThings, split: thing.split, look: thing.look,

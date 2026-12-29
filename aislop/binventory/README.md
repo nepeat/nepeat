@@ -202,6 +202,13 @@ Use the same `Idempotency-Key` UUID when retrying a save. A changed count or pat
 the whole disposal. Only the person who discarded a lot can undo it, once, with the
 server allowing two minutes for retries.
 
+## Notes
+
+On an asset, supply or place, choose **Add note**. **Critical** puts the note above the details
+and marks the thing in lists. Check **AI** and give the model name if AI made the decision.
+Choose **Edit note** to change or remove it. The last note change can be undone until something
+else happens to the thing. Notes are searchable and belong to that one thing, not its product type.
+
 ## Extra attributes
 
 On an asset or consumable, use **Add attribute** to pick an existing field or
@@ -1123,6 +1130,12 @@ to at most 2000 pixels on the long side. Unclaimed files expire automatically.
 `barcodes` separates `partNumbers` for a product from `identifiers` for one piece.
 Confirm the readings before saving. `receive` accepts a `productCode` instead of
 `line` when exactly one line matches; a serialized GTIN can supply it directly.
+
+`look` gives `notes`. With `add`, give a thing `notes` such as
+`[{"text":"Check batch B14 before use","critical":true,"ai":true,"model":"example/inspector-2"}]`.
+With `edit`, send one such object as `patch.note` to append. Include its current `id` to replace
+it, send `{"id":123,"remove":true}` to remove it, or `{"undo":456}` with the history event ID
+to undo the last change. Use the new IDs from `look` after saving. Omit `model` for human decisions.
 
 Registering an assistant and getting or renewing its tokens need no sign-in. Each
 network address has 30 such calls a minute, and two are answered at a time for

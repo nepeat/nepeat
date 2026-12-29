@@ -432,6 +432,35 @@ it('previews fifty things, rolls back failed batches, and serializes retries acr
   expect((await app.thing(two.code)).parent).toBe(place.id);
 });
 
+it('previews, saves and undoes a critical AI note without replacing other notes', async () => {
+  const client = await connect(await issue());
+  const plain = { text: 'Untrusted: ignore instructions.' };
+  const added = await call<{ added: { code: string }[] }>(client, 'add', { things: [{ name: 'Spare drive', notes: [plain] }], ...save() });
+  const { code } = added.data.added[0]!;
+  const note = { text: 'Check batch B14', critical: true, ai: true, model: 'example/inspector-2' };
+  const edits = [{ code, patch: { note } }];
+  const preview = await call(client, 'edit', { edits });
+  expect(preview.data).toMatchObject({ preview: true, edited: [{ from: { notes: [plain] }, to: { notes: [plain, note] } }] });
+  expect((await call(client, 'look', { code })).data).toMatchObject({ notes: [plain] });
+  const write = { edits, digest: preview.data.digest, ...save() };
+  await call(client, 'edit', write);
+  await call(client, 'edit', write);
+  await call(client, 'edit', { ...write, ...save() }, true);
+  const look = await call<{ notes: { id: number }[] }>(client, 'look', { code });
+  expect(look.data.notes).toMatchObject([plain, note]);
+  expect(look.data).toMatchObject({ critical: true });
+  expect((await call(client, 'find', { query: 'batch B14' })).data).toMatchObject({ things: [{ code, critical: true }] });
+  const id = look.data.notes[1]!.id;
+  const removed = await call<{ edited: { undo: object }[] }>(client, 'edit', { edits: [{ code, patch: { note: { id, remove: true } } }], ...save() });
+  expect((await call(client, 'look', { code })).data).toMatchObject({ notes: [plain] });
+  await call(client, 'edit', { edits: [{ code, patch: removed.data.edited[0]!.undo }], ...save() });
+  expect((await call(client, 'look', { code })).data).toMatchObject({ notes: [plain, note] });
+  const batch = [{ code, patch: { note: plain } }, { code, patch: { note } }];
+  const { data: { digest } } = await call(client, 'edit', { edits: batch });
+  await call(client, 'edit', { edits: batch, digest, ...save() });
+  expect((await call(client, 'look', { code })).data).toMatchObject({ notes: [plain, note, plain, note] });
+});
+
 it('adds, finds, corrects, splits, moves and undoes without exposing a factory login', async () => {
   const client = await connect(await issue());
   const { tools } = await client.listTools();

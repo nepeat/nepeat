@@ -9,6 +9,7 @@ import type {
   LiquidateInput,
   MoveInput,
   MoveItemsInput,
+  NoteChange,
   OrganizerInput,
   PickInput,
   ProductInput,
@@ -275,6 +276,7 @@ export const api = {
   /** Answers with each shelf, followed by its levels from the top down. */
   createShelves: (input: ShelvesInput, requestId: string) => send<Thing[]>('POST', '/api/shelves', input, requestId),
   update: (thing: string, patch: ThingPatch, requestId?: string) => send<Thing>('PATCH', `/api/things/${thing}`, patch, requestId),
+  note: (thing: string, change: NoteChange, requestId: string) => send<void>('POST', `/api/things/${thing}/note`, change, requestId),
   split: (thing: string, input: SplitInput, requestId: string) => send<void>('POST', `/api/things/${thing}/split`, input, requestId),
   organize: (thing: string, input: OrganizerInput, requestId: string) => send<void>('POST', `/api/things/${thing}/organizer`, input, requestId),
   remove: (thing: string, version?: string) => remove(`/api/things/${thing}`, version),
