@@ -203,9 +203,86 @@ enum Entry {
     Line(BillLine),
     /// What is left of the last bill, and what was paid. It counts only when the total is not right without it.
     Old(BillLine),
+    Subtotal(i64),
+    Savings(Place),
     Total(Printed),
     /// A row without an amount.
     Unread(Place),
+}
+
+#[derive(Default)]
+pub(in crate::tagger) struct Explanations {
+    places: Vec<Place>,
+    pub(in crate::tagger) unsure: bool,
+}
+
+impl Explanations {
+    pub(in crate::tagger) fn includes(&self, page: u32, start: [f32; 2]) -> bool {
+        self.places.iter().any(|p| p.page == page && p.quad[0] == start)
+    }
+}
+
+impl Paper {
+    pub(in crate::tagger) fn explanations(&self) -> Explanations {
+        if self
+            .lines
+            .iter()
+            .any(|l| ["original", "saving", "saved"].iter().any(|s| l.low.contains(s)))
+        {
+            explanations(&entries(&rows(self), &Columns::default(), false))
+        } else {
+            Explanations::default()
+        }
+    }
+}
+
+fn explanations(entries: &[Entry]) -> Explanations {
+    let mut notes = Explanations::default();
+    for entry in entries {
+        if let Entry::Savings(place) = entry {
+            notes.places.push(place.clone());
+        }
+    }
+    let end = entries
+        .iter()
+        .position(|e| matches!(e, Entry::Subtotal(_)))
+        .unwrap_or(entries.len());
+    let above = &entries[..end];
+    let mut with: i128 = lines(above, false).map(|l| i128::from(l.amount)).sum();
+    let mut discounts = vec![];
+    for group in above.windows(3) {
+        let [Entry::Line(item), Entry::Line(price), Entry::Line(discount)] = group else {
+            continue;
+        };
+        if item.kind == LineKind::Item
+            && item.place.page == discount.place.page
+            && super::letters(&price.name) == "originalprice"
+            && discount.kind == LineKind::Discount
+            && ["discount", "coupon"]
+                .iter()
+                .any(|s| discount.name.to_ascii_lowercase().contains(s))
+            && discount.amount <= 0
+            && price.amount.checked_add(discount.amount) == Some(item.amount)
+        {
+            with -= i128::from(price.amount);
+            discounts.push((price, discount));
+        }
+    }
+    if discounts.is_empty() {
+        return notes;
+    }
+    let without = with - discounts.iter().map(|(_, d)| i128::from(d.amount)).sum::<i128>();
+    let fits = |sum| matches!(entries.get(end), Some(Entry::Subtotal(amount)) if i128::from(*amount) == sum);
+    notes.unsure = fits(with) == fits(without);
+    if !notes.unsure {
+        for (price, discount) in discounts {
+            notes.places.push(price.place.clone());
+            if fits(without) {
+                notes.places.push(discount.place.clone());
+            }
+        }
+    }
+    notes
 }
 
 /// The second is whether the total may be another one: later pages have amounts that it does not speak for, or digits beside
@@ -236,7 +313,16 @@ pub(super) fn bill(paper: &Paper) -> Option<(Bill, bool)> {
     // The heading is the best place to begin, but some bills have an old balance above it.
     let columns = head.map(|h| Columns::new(&rows[h])).unwrap_or_default();
     let starts = head.map(|h| h + 1).into_iter().chain([0]);
-    let tries: Vec<Vec<Entry>> = starts.map(|start| entries(&rows[start..], &columns, whole)).collect();
+    let mut unsure = false;
+    let tries: Vec<Vec<Entry>> = starts
+        .map(|start| {
+            let mut read = entries(&rows[start..], &columns, whole);
+            let notes = explanations(&read);
+            unsure |= notes.unsure;
+            read.retain(|e| !matches!(e, Entry::Line(l) if notes.includes(l.place.page, l.place.quad[0])));
+            read
+        })
+        .collect();
     let fits = tries
         .iter()
         .find_map(|entries| fitting(entries).map(|(total, old)| (entries, total, old)));
@@ -288,7 +374,7 @@ pub(super) fn bill(paper: &Paper) -> Option<(Bill, bool)> {
         // Wrong lines can come to the total too.
         sure: false,
     };
-    Some((bill, open || cut))
+    Some((bill, open || cut || unsure))
 }
 
 /// Takes the balance out of the rows below a heading such as "Charge … Balance".
@@ -395,6 +481,14 @@ fn entries(rows: &[Row], columns: &Columns, whole: bool) -> Vec<Entry> {
                 line.unit_price = Some(amount);
                 continue;
             }
+        }
+        if matches!(words.as_str(), "subtotal" | "sub-total") {
+            out.push(Entry::Subtotal(amount));
+            continue;
+        }
+        if words.starts_with("additionalsavings") || words.starts_with("yousaved") {
+            out.push(Entry::Savings(row.place()));
+            continue;
         }
         if PARTS.iter().any(|w| words.contains(w)) {
             continue;
@@ -507,7 +601,17 @@ fn rows(paper: &Paper) -> Vec<Row<'_>> {
         if row.cells.len() > 1 && row.cells.last().is_some_and(|c| flag(c)) {
             row.cells.pop();
         }
-        row.amount = row.cells.last().and_then(|c| money::at_end(&c.text));
+        let last = row.cells.last().expect("a row has a cell");
+        row.amount = money::at_end(&last.text).or_else(|| {
+            let start = last.text.rfind('(')?;
+            let label = &last.low[..start];
+            if !label.contains("discount") && !label.contains("coupon") {
+                return None;
+            }
+            let mut amount = money::at_end(&last.text[start..])?;
+            amount.bytes = amount.bytes.start + start..amount.bytes.end + start;
+            Some(amount)
+        });
     }
     rows
 }
@@ -650,6 +754,75 @@ mod tests {
 
     fn told(bill: &Bill) -> Vec<(LineKind, &str, i64)> {
         bill.lines.iter().map(|l| (l.kind, l.name.as_str(), l.amount)).collect()
+    }
+
+    #[test]
+    fn the_price_at_the_item_can_already_include_the_coupon() {
+        let bill = read(&[
+            "PAPER FINCH",
+            "***** COUPON DISCOUNT *****",
+            "42 Pencil | $0.00",
+            "Original Price: | $1.85",
+            "COUPON DISCOUNT: | ($1.85)",
+            "Coupon Number: 937206",
+            "Notebook $6.50",
+            "Original Price: $9.00",
+            "Coupon discount: ($2.50)",
+            "Ribbon | $3.10",
+            "Subtotal | $9.60",
+            "Sales tax | $0.48",
+            "Total | $10.08",
+            "Additional Savings: $4.35",
+        ])
+        .unwrap();
+        assert_eq!(
+            told(&bill),
+            [
+                (LineKind::Item, "42 Pencil", 0),
+                (LineKind::Item, "Notebook", 650),
+                (LineKind::Item, "Ribbon", 310),
+                (LineKind::Tax, "Sales tax", 48),
+            ]
+        );
+        assert!(bill.adds_up());
+    }
+
+    #[test]
+    fn discounts_in_the_sum_stay_and_savings_at_the_end_do_not() {
+        let bill = read(&[
+            "Satchel $21.00",
+            "Discount -$3.00",
+            "Subtotal $18.00",
+            "Coupon -$2.00",
+            "Additional savings -$5.00",
+            "You saved $5.00",
+            "Total $16.00",
+        ])
+        .unwrap();
+        assert_eq!(
+            told(&bill),
+            [
+                (LineKind::Item, "Satchel", 2100),
+                (LineKind::Discount, "Discount", -300),
+                (LineKind::Discount, "Coupon", -200),
+            ]
+        );
+        assert!(bill.adds_up());
+    }
+
+    #[test]
+    fn a_pair_needs_both_the_item_and_a_decisive_subtotal() {
+        for (original, discount, subtotal, keep) in [
+            ("Original price $9.00", "Coupon -$2.00", "Subtotal $5.00", true),
+            ("Original price $9.00", "Coupon -$2.00", "Subtotal $6.00", true),
+            ("Original price $7.00", "Coupon $0.00", "Subtotal $7.00", true),
+            ("Original price $9.01", "Coupon -$2.00", "Subtotal $7.00", true),
+            ("Original price $9.00", "Coupon -$2.00", "Subtotal $7.00", false),
+        ] {
+            let bill = read(&["Pen $7.00", original, discount, subtotal, "Total $7.00"]).unwrap();
+            assert_eq!(bill.lines.iter().any(|l| l.kind == LineKind::Discount), keep);
+            assert!(bill.unsure());
+        }
     }
 
     #[test]

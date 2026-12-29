@@ -118,6 +118,57 @@ fn an_obedient_model_can_only_poison_guesses_for_the_paper_it_read() {
 }
 
 #[test]
+fn a_model_cannot_subtract_an_item_coupon_twice() {
+    let (paper, _) = with(&[
+        "Town Market",
+        "Receipt 2026-10-01",
+        "Tea $2.00",
+        "Original price $3.25",
+        "Coupon discount: ($1.25)",
+        "Milk $3.00",
+        "Subtotal $5.00",
+        "Total $5.00",
+        "You saved $1.25",
+        "Additional savings $1.25",
+    ]);
+    let mut answer = receipt();
+    answer["bill"]["total_row"] = json!(8);
+    answer["bill"]["lines"] = json!([
+        {"name":"Tea","kind":"item","row":3,"amount":"2.00"},
+        {"name":"Coupon discount","kind":"discount","row":5,"amount":"-1.25"},
+        {"name":"Milk","kind":"item","row":6,"amount":"3.00"},
+        {"name":"You saved","kind":"discount","row":9,"amount":"-1.25"},
+        {"name":"Savings","kind":"discount","row":10,"amount":"-1.25"},
+    ]);
+    let local = tagger::answer(&paper);
+    let bill = interpret(&paper, &local, &answer).unwrap().bill.unwrap();
+    assert_eq!(bill.lines, local.bill.unwrap().lines);
+    assert!(bill.adds_up());
+    assert!(!bill.unsure());
+}
+
+#[test]
+fn an_inconclusive_coupon_keeps_the_question_even_if_the_total_fits() {
+    for (price, discount, subtotal) in [("2.00", "0.00", "5.00"), ("3.00", "1.00", "4.50")] {
+        let (paper, local) = with(&[
+            "Town Market",
+            "Receipt 2026-10-01",
+            "Tea $2.00",
+            &format!("Original price ${price}"),
+            &format!("Coupon -${discount}"),
+            "Milk $3.00",
+            &format!("Subtotal ${subtotal}"),
+            "Total $5.00",
+        ]);
+        let mut answer = receipt();
+        answer["bill"]["total_row"] = json!(8);
+        answer["bill"]["lines"][1]["row"] = json!(6);
+        let bill = interpret(&paper, &local, &answer).unwrap().bill.unwrap();
+        assert!(bill.adds_up() && bill.unsure());
+    }
+}
+
+#[test]
 fn an_agreeing_sum_alone_does_not_prove_the_lines() {
     let paper = sample();
     let mut local = tagger::answer(&paper);

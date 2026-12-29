@@ -450,6 +450,16 @@ impl Store {
     ) -> sqlx::Result<()> {
         let mut all = self.pool.begin().await?;
         super::marks::save(&mut all, moved).await?;
+        Self::save_guesses(&mut all, reading, tagged, begun).await?;
+        all.commit().await
+    }
+
+    async fn save_guesses(
+        all: &mut PgConnection,
+        reading: i64,
+        tagged: &Tagged,
+        begun: DateTime<Utc>,
+    ) -> sqlx::Result<()> {
         let tagging: i64 = sqlx::query_scalar(
             "INSERT INTO taggings (reading_id, tagger, version, made_at, retry, paystub)
              VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
@@ -481,9 +491,9 @@ impl Store {
             .await?;
         }
         if let Some(bill) = &tagged.bill {
-            save_bill(&mut all, tagging, bill).await?;
+            save_bill(all, tagging, bill).await?;
         }
-        all.commit().await
+        Ok(())
     }
 
     /// The newest guesses for the newest reading that has any, also when a newer one waits for its own. What counts is when
@@ -693,6 +703,74 @@ impl Store {
             references.push(row.id);
         }
         Ok(references)
+    }
+
+    pub(super) async fn check_discounts(&self, currency: &str, apply: bool) -> sqlx::Result<Vec<i64>> {
+        #[derive(FromRow)]
+        struct Candidate {
+            id: i64,
+            revision: String,
+            tagging: i64,
+            reading: Option<i64>,
+            made_at: DateTime<Utc>,
+            value: String,
+        }
+        let candidates = sqlx::query_as::<_, Candidate>(
+            "SELECT p.id,p.revision,t.id AS tagging,CASE WHEN a.filing_id IS NULL THEN t.reading_id END AS reading,
+                    t.made_at,f.value
+             FROM visible_papers p JOIN home_papers h ON h.id=p.id
+             LEFT JOIN arranged_tagging a ON a.filing_id=p.id
+             JOIN taggings t ON t.id=coalesce(a.line_tagging,p.tagging)
+             JOIN bills b ON b.tagging_id=t.id
+             JOIN effective_fields f ON f.filing_id=p.id AND f.field='amount' AND f.value IS NOT NULL AND NOT f.corrected
+             WHERE p.ready=p.total AND NOT t.retry AND b.difference<>0 AND t.paystub IS NULL
+               AND (a.filing_id IS NULL OR (a.finished_at IS NOT NULL AND a.line_pages>=p.total))
+               AND NOT EXISTS (SELECT FROM current_corrections c WHERE c.paper_id=h.paper_id AND c.field='amount')
+               AND NOT EXISTS (SELECT FROM visible_bill_lines l WHERE l.filing_id=p.id AND l.corrected)
+               AND NOT EXISTS (SELECT FROM lines l JOIN current_line_corrections c ON c.line_id=l.id WHERE l.paper_id=h.paper_id)
+             ORDER BY p.id",
+        ).fetch_all(&self.pool).await?;
+        let mut changed = vec![];
+        for c in candidates {
+            let mut tx = self.pool.begin().await?;
+            let paper = super::arranged::input(&mut tx, c.id, currency.to_owned()).await?;
+            let Some(bill) = self
+                .bill(c.tagging)
+                .await?
+                .filter(|b| b.told().as_ref() == Some(&c.value))
+            else {
+                continue;
+            };
+            let Some(bill) = crate::tagger::repair_discounts(&paper, bill) else {
+                continue;
+            };
+            if apply {
+                let locked = sqlx::query("UPDATE home_papers SET revision=gen_random_uuid()::text WHERE id=$1 AND revision=$2 AND state='active'")
+                    .bind(c.id).bind(c.revision).execute(&mut *tx).await?;
+                if locked.rows_affected() == 0 {
+                    continue;
+                }
+                let mut tagged = Tagged {
+                    by: About {
+                        name: "discounts".into(),
+                        version: "1".into(),
+                    },
+                    guesses: vec![],
+                    retry: false,
+                    bill: Some(bill),
+                    paystub: None,
+                };
+                if let Some(reading) = c.reading {
+                    tagged.guesses = self.guesses_for(c.tagging).await?;
+                    Self::save_guesses(&mut tx, reading, &tagged, c.made_at).await?;
+                } else {
+                    super::arranged::save_lines(&mut tx, c.id, &paper, &tagged).await?;
+                }
+                tx.commit().await?;
+            }
+            changed.push(c.id);
+        }
+        Ok(changed)
     }
 
     pub(super) async fn check_dates(&self, currency: &str, apply: bool) -> sqlx::Result<DateChanges> {

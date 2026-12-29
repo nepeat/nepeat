@@ -22,6 +22,7 @@ Commands on the records, with DATABASE_URL:
   again reading|tagging    read or tag all papers again, after an improvement
   again pay-slips [--apply]  count or save local checks of pay on existing statements
   again references [--apply]  list or reclassify documentation using saved text
+  again discounts [--apply]  preview or remove savings already in item prices
   again dates [--apply]    preview or save printed months and years from existing readings
   again photos             recover grouped photos and re-read pre-scan photos (requires reader and file settings)
   measure                  how often each version guessed what a person said
@@ -49,6 +50,7 @@ async fn main() -> Result<()> {
         ["api"] => api::run().await,
         ["again", "pay-slips"] | ["again", "pay-slips", "--apply"] => records::pay_slips(args.len() == 3).await,
         ["again", "references"] | ["again", "references", "--apply"] => records::references(args.len() == 3).await,
+        ["again", "discounts"] | ["again", "discounts", "--apply"] => records::discounts(args.len() == 3).await,
         ["again", "dates"] | ["again", "dates", "--apply"] => records::dates(args.len() == 3).await,
         ["again", what @ ("reading" | "tagging" | "photos")] => records::again(what).await,
         ["measure"] => records::measure().await,

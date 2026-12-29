@@ -562,6 +562,79 @@ async fn reference_preview_is_repeatable_and_skips_corrections() {
 }
 
 #[tokio::test]
+async fn discount_preview_only_repairs_unedited_bills_that_now_add_up() {
+    let store = Store::open(&database().await).await.unwrap();
+    Queue::open(store.pool()).await.unwrap();
+    for name in ["receipt", "reread", "amount", "line", "already", "still wrong"] {
+        let id = store.take_in(name).await.unwrap();
+        sqlx::query(
+            "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('test',$1,'sale.pdf','application/pdf')",
+        )
+        .bind(id)
+        .execute(&store.pool())
+        .await
+        .unwrap();
+        let mut read = made_up(&World::default(), "sale:1", 1..=1);
+        read.pages[0] = crate::api::tests::page(
+            1,
+            "RECEIPT\nMug $4.00\nOriginal price $6.00\nDiscount -$2.00\nSubtotal $4.00\nTotal $4.00",
+        );
+        let now = store.now().await.unwrap();
+        let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
+        let mut tx = store.pool().begin().await.unwrap();
+        let paper = arranged::input(&mut tx, id, "USD".into()).await.unwrap();
+        let mut tagged = crate::tagger::answer(&paper);
+        let bill = tagged.bill.as_mut().unwrap();
+        assert!(bill.adds_up());
+        if name != "already" {
+            let mut coupon = bill.lines[0].clone();
+            coupon.kind = LineKind::Discount;
+            coupon.name = "Discount".into();
+            coupon.place.quad = read.pages[0].lines[3].quad;
+            coupon.amount_place = coupon.place.clone();
+            coupon.amount = -200;
+            bill.lines.push(coupon);
+            if name == "still wrong" {
+                bill.lines[0].amount -= 1;
+            }
+            bill.difference = Some(bill.lines[0].amount - 600);
+        }
+        store.add_guesses(reading, &tagged, now).await.unwrap();
+        match name {
+            "amount" => store
+                .correct(id, "test", "amount", Some("USD4.00"), None)
+                .await
+                .unwrap(),
+            "line" => {
+                sqlx::query("WITH d AS (INSERT INTO decisions(filing_id,previous,skipped_before) VALUES($1,'before',false) RETURNING token)
+                    INSERT INTO line_corrections(home,line_id,decision,value)
+                    SELECT 'test',l.id,d.token,'USD4.00' FROM lines l,d WHERE l.paper_id=$1 LIMIT 1")
+                    .bind(id).execute(&mut *tx).await.unwrap();
+            }
+            "reread" => {
+                sqlx::query("INSERT INTO arranged_tagging(filing_id,finished_at) VALUES($1,now())")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+                arranged::save(&mut tx, id, &paper, tagged).await.unwrap();
+            }
+            _ => {}
+        }
+        tx.commit().await.unwrap();
+    }
+    assert_eq!(store.check_discounts("USD", false).await.unwrap(), [1, 2]);
+    assert_eq!(store.check_discounts("USD", true).await.unwrap(), [1, 2]);
+    assert!(store.check_discounts("USD", false).await.unwrap().is_empty());
+    let counts: Vec<i64> =
+        sqlx::query_scalar("SELECT count(*) FROM visible_bill_lines GROUP BY filing_id ORDER BY filing_id")
+            .fetch_all(&store.pool())
+            .await
+            .unwrap();
+    assert_eq!(counts, [1, 1, 2, 2, 1, 2]);
+}
+
+#[tokio::test]
 async fn printed_dates_can_be_previewed_saved_and_previewed_again() {
     let store = Store::open(&database().await).await.unwrap();
     Queue::open(store.pool()).await.unwrap();
