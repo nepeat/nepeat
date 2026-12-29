@@ -290,6 +290,8 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .bought b { display: inline-flex; align-items: center; gap: 0.35rem; font: 600 1.05rem/1.35 var(--condensed); }
 
 .library { container-type: inline-size; }
+.sign-out { color: var(--quiet); }
+.trash-link + .sign-out { display: flex; margin-top: 1.5rem; }
 .shelves { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem 1.5rem; padding-top: 0.5rem; }
 .shelf-row { min-width: 0; }
 @container (min-width: 36rem) {
@@ -387,6 +389,7 @@ progress::-moz-progress-bar { background: var(--ink); }
   .side nav button[aria-current] { border-color: var(--label); background: var(--fill); color: var(--ink); }
   .side nav .icon { width: 1.25rem; height: 1.25rem; }
   .side .dot { margin-left: auto; }
+  .side .sign-out { align-self: flex-start; padding: 0 1rem; }
   .tabs { display: none; }
   .head { position: static; display: flex; grid-row: 1; grid-column: 2 / -1; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 1rem; border-bottom: 1px solid var(--line); }
   .head .search { flex: 1; max-width: 46rem; }

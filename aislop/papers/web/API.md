@@ -12,7 +12,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines |
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |
 | GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 image, upright, uncropped, same aspect ratio; page numbers start at 1 |
-| GET `/search?q=…` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
+| POST `/search` with `Query` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
 | POST `/seen` with `Seen` | 204, acknowledge through that watermark only |
 | POST `/papers/{id}/changes` with `Change` | 200 `Changed` |
 | POST `/arrange` with `Arrange` | 200 `Arranged`: undo token and resulting active cards in order (empty for delete) |

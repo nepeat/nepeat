@@ -12,7 +12,7 @@ export function middleware(): Connect.NextHandleFunction {
     return response;
   });
   return (req, res, next) => {
-    if (!req.url?.startsWith('/api/v1/')) return next();
+    if (!req.url?.startsWith('/api/v1/') && req.url !== '/auth/sign-out') return next();
     void handle(req, res);
   };
 }

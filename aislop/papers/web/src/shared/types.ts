@@ -99,6 +99,7 @@ export type Change = { revision: string } & (
 );
 export interface Changed { undo: string }
 export interface Seen { through: string }
+export interface Query { q: string }
 export interface Upload {
   job: string;
   state: 'waiting' | 'reading' | 'done' | 'failed';

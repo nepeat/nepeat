@@ -26,3 +26,12 @@ test('an error says whether the server refused or may have done it', async () =>
   answer(() => new Response('<!doctype html>'));
   await expect(api.catalog()).rejects.toThrow('Unexpected answer');
 });
+
+test('oversize PDFs and photo batches are refused before a request is sent', async () => {
+  const sent = vi.fn();
+  transport.request = sent;
+  const photo = (size: number) => ({ size, name: 'photo.jpg' }) as File;
+  await expect(api.upload([photo(95_000_000)])).rejects.toThrow('95 MB');
+  await expect(api.upload([photo(48_000_000), photo(47_000_000)])).rejects.toThrow('95 MB');
+  expect(sent).not.toHaveBeenCalled();
+});

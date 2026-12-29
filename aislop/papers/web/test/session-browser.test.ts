@@ -1,0 +1,97 @@
+import { expect, test, vi } from 'vitest';
+import { api, transport } from '../src/client/api.js';
+import { browserTests, failure, type Home } from './browser.js';
+
+const open = browserTests();
+const SIGNED_OUT = /\/auth\/signed-out\?to=%2F(\w|%|$)/;
+const ended = () => failure(401, 'Sign in to see papers');
+
+/** The server's own page. It has to be all that is left. */
+async function signedOut({ page }: Pick<Home, 'page'>) {
+  await page.waitForURL(SIGNED_OUT);
+  expect(await page.locator('body').textContent()).toBe('Signed out');
+}
+async function prepare(options: Parameters<typeof open>[0] = {}) {
+  const home = await open(options);
+  await home.page.context().route(SIGNED_OUT, route => route.fulfill({ contentType: 'text/html', body: 'Signed out' }));
+  return home;
+}
+
+test('Sign out is at the end of Library on a phone, also on its side, and leaves nothing behind', async () => {
+  for (const [width, height] of [[382, 580], [594, 368], [844, 390]] as const) {
+    const home = await prepare({ width, height });
+    const { page, button } = home;
+    let asked = 0;
+    await page.context().route('**/auth/sign-out', route => {
+      asked++;
+      expect(route.request().method()).toBe('POST');
+      return route.fulfill({ status: 204 });
+    });
+    expect(await page.locator('.tabs button').count()).toBe(4);
+    expect(await button('Sign out').count()).toBe(0);
+    await home.visit('Library');
+    await button('Sign out').click();
+    await signedOut(home);
+    expect(asked).toBe(1);
+  }
+});
+
+test('Sign out is at the end of the sidebar on a desktop, and says when it did not work', async () => {
+  const home = await prepare({ width: 1280, height: 800 });
+  const { page, button } = home;
+  await page.context().route('**/auth/sign-out', route => route.fulfill({ status: 503, json: { error: 'papers is not available right now' } }));
+  await button('Sign out').click();
+  await page.getByRole('alert').getByText('Could not sign out').waitFor();
+  expect(await page.locator('.today').count()).toBe(1);
+  await page.context().route('**/auth/sign-out', route => route.fulfill({ status: 204 }));
+  await button('Sign out').click();
+  await signedOut(home);
+});
+
+test('a session that has ended takes the papers off the screen, in every tab', async () => {
+  const home = await prepare();
+  const { page } = home;
+  const other = await page.context().newPage();
+  await other.route('**/api/v1/**', route => route.abort());
+  await other.goto(page.url());
+  await other.getByRole('button', { name: 'Try again' }).waitFor();
+  home.between = ended;
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')); });
+  await signedOut(home);
+  await signedOut({ page: other });
+});
+
+test('the address is kept for after signing in again', async () => {
+  const home = await prepare();
+  const { page } = home;
+  await page.evaluate(() => history.replaceState(history.state, '', '/papers/12?page=43'));
+  home.between = ended;
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')); });
+  await signedOut(home);
+  expect(new URL(page.url()).searchParams.get('to')).toBe('/papers/12?page=43');
+});
+
+test('a picture that fails because the session has ended is enough, and any other failure is not', async () => {
+  const home = await prepare();
+  const { page } = home;
+  const pictures = (answer: () => Response) => (_: string, path: string) => path.includes('/pages/') ? answer() : undefined;
+  home.between = pictures(() => failure(503));
+  await home.visit('Library');
+  await expect.poll(() => home.log.filter(line => line.startsWith('HEAD ')).length).toBeGreaterThan(0);
+  expect(await page.locator('.library').count()).toBe(1);
+  home.between = pictures(ended);
+  await page.locator('.shelves').evaluate(node => node.lastElementChild!.scrollIntoView());
+  await signedOut(home);
+});
+
+test('what somebody searches for is not in an address', async () => {
+  const request = transport.request;
+  const asked = vi.fn(async () => Response.json({ understood: '', words: [], found: [], almost: [] }));
+  transport.request = asked;
+  try {
+    await api.search('biopsy results');
+    expect(asked).toHaveBeenCalledWith('/api/v1/search', expect.objectContaining({ method: 'POST', body: '{"q":"biopsy results"}' }));
+  } finally {
+    transport.request = request;
+  }
+});

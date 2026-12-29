@@ -14,6 +14,25 @@ async function choose({ page, button }: Home, files: typeof photos) {
 }
 const add = ({ page }: Home) => page.locator('.scan .main').click();
 
+sending('a 95 MB batch warns before sending and keeps photos for correction', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await page.evaluate(() => {
+    const size = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!.get!;
+    Object.defineProperty(File.prototype, 'size', {
+      configurable: true,
+      get(this: File) { return this.name === 'oversize.pdf' ? 95_000_000 : size.call(this) as number; },
+    });
+  });
+  await choose(home, [photos[0]!, { ...manual, name: 'oversize.pdf' }]);
+  await page.locator('.scan').getByRole('alert').getByText('95 MB').waitFor();
+  expect(await page.locator('.scan .main').isDisabled()).toBe(true);
+  expect(await page.locator('.scan li').count()).toBe(2);
+  await button('Remove oversize.pdf').click();
+  expect(await page.locator('.scan .main').isEnabled()).toBe(true);
+  expect(await page.locator('.scan li').count()).toBe(1);
+});
+
 sending('photos stay when the upload breaks off, and go through the second time', async () => {
   const home = await open();
   const { page } = home;
