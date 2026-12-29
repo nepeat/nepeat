@@ -293,12 +293,11 @@ const LIST_FILTERS: Record<Exclude<List, 'dates'>, string> = {
 
 export async function matchingThings(
   db: Queries, where: string, values: SqlValue[], order: string, limit: number,
-  include?: (matches: Set<string>) => Promise<void>, offset = 0,
+  include?: (matches: Set<string>) => Promise<void>, offset = 0, { before = '', from = 'things' } = {},
 ): Promise<Page<Thing>> {
   const bounded = !include && Number.isFinite(limit);
   const found = await db.all<{ id: string; total: number }>(
-    `SELECT t.id, COUNT(*) OVER () AS total FROM things t
-     LEFT JOIN products p ON p.id = t.product LEFT JOIN vendors v ON v.id = p.vendor
+    `${before} SELECT t.id, COUNT(*) OVER () AS total FROM ${from} t
      WHERE t.removed_at IS NULL AND ${where} ORDER BY ${order}${bounded ? ` LIMIT ?${values.length + 1}` : ''}`,
     ...values, ...(bounded ? [limit] : []),
   );
