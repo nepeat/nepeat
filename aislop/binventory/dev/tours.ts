@@ -201,6 +201,23 @@ export const tours: Record<string, Step[]> = {
     { name: 'match', path: '/scan', do: scan },
   ],
   search: [{ name: 'results', path: '/?q=cable', do: (p) => p.getByRole('link', { name: /Ethernet cable/ }).waitFor() }],
-  history: [{ name: 'activity', path: '/history', do: (p) => p.locator('.history').getByRole('link', { name: 'Oat bars' }).waitFor() }],
+  history: [
+    { name: 'activity', path: '/history', do: (p) => p.locator('.history').getByRole('link', { name: 'Oat bars' }).waitFor() },
+    {
+      name: 'pace', path: '/pace',
+      prepare: async (page) => {
+        const recent = [18, 27, 22, 39, 35, 25, 30, 36].map((perHour, i) => ({
+          start: `2025-06-0${i + 1}T17:15:00Z`, end: `2025-06-0${i + 1}T18:15:00Z`,
+          perHour, things: perHour, seconds: 3600, medianSeconds: Math.round(3000 / perHour), labelsPrinted: 12,
+        }));
+        const latest = recent.at(-1);
+        await page.route('**/api/pace?*', (route) => route.fulfill({ json: {
+          recent, latest, best: recent[3], active: true, daily: latest,
+          all: { things: 232, seconds: 28800, perHour: 29, medianSeconds: 102, labelsPrinted: null },
+        } }));
+      },
+      do: (p) => p.locator('.pace-best').waitFor(),
+    },
+  ],
   admin: [{ name: 'households', path: '/admin/households', do: (p) => p.getByRole('switch', { name: 'Premium for Home' }).waitFor() }],
 };

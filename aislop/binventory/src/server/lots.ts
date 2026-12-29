@@ -166,8 +166,8 @@ export const undoRestock = (actor: Actor, id: string, input: { stowedAt: number 
   changeOnce(actor, ['undo restock', id, input], async (actor) => {
     const { db, now } = actor;
     const thing = await requirePresentItem(db, id);
-    const last = await db.first<{ to_id: string | null; detail: string }>(
-      'SELECT to_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+    const last = await db.first<{ id: number; to_id: string | null; detail: string }>(
+      'SELECT id, to_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
     const { out, lots = [] } = JSON.parse(last?.detail ?? '{}') as EventDetail;
     if (!last || !out || thing.lastSeenAt !== input.stowedAt || thing.parent !== last.to_id ||
         JSON.stringify(thing.lots) !== JSON.stringify(withAdded(out.lots ?? [], lots))) {
@@ -177,7 +177,7 @@ export const undoRestock = (actor: Actor, id: string, input: { stowedAt: number 
     await db.run('UPDATE things SET parent_id = ?, quantity = ?, level = ?, stock_lots = ?, food = ?, misses = ?, last_seen_at = ? WHERE id = ?',
       place?.id ?? null, out.quantity, out.level, out.lots ? JSON.stringify(out.lots) : null, Number(out.food ?? false),
       MISSES[out.sighting], Math.max(now, thing.lastSeenAt + 1), id);
-    await recordEvent(actor, { type: 'picked', thing: id, from: thing.parent, detail: { lots, take: totalOf(lots), left: 0 } });
+    await recordEvent(actor, { type: 'picked', thing: id, from: thing.parent, restores: last.id, detail: { lots, take: totalOf(lots), left: 0 } });
   });
 
 /** Takes back what used something up, as if it had not happened. Refused once anything else has happened to it. */
@@ -199,7 +199,7 @@ export const undoUse = (actor: Actor, id: string, input: { usedAt: number }) =>
     const isDisposal = last.type === 'discarded';
     await recordEvent(actor, {
       type: isDisposal ? 'restored' : last.type === 'counted' ? 'counted' : 'restocked', thing: id, to: thing.parent,
-      ...(isDisposal && { restores: last.id }),
+      restores: last.id,
       detail: last.type === 'counted' && used.lots ? { lots: used.lots, left } : {
         ...(lot && { lot, lotLeft: left }), ...(used.level ? { level: used.level } : { add: left, left }),
         ...(isDisposal && { place: thing.path.map(({ name }) => name).join(' › ') }),

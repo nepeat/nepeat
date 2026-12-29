@@ -44,14 +44,17 @@ export const activityAddress = (activity: Activity, code?: string) => {
 
 export function ActivityFilter({ activity }: { activity: Activity }) {
   return (
-    <select
-      class="activity-filter"
-      aria-label="Filter history"
-      value={activity}
-      onChange={(event) => navigate(activityAddress(event.currentTarget.value as Activity), { replace: true })}
-    >
-      {Object.entries(ACTIVITIES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-    </select>
+    <>
+      <select
+        class="activity-filter"
+        aria-label="Filter history"
+        value={activity}
+        onChange={(event) => navigate(activityAddress(event.currentTarget.value as Activity), { replace: true })}
+      >
+        {Object.entries(ACTIVITIES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select>
+      <a class="pace-link" href="/pace">Pace</a>
+    </>
   );
 }
 

@@ -159,16 +159,16 @@ export async function undoGather(actor: Actor<Queries>, { kind, before, after }:
     if (kind === 'move' && (parent !== thing.parent || state === thing.state)) {
       if (drawer && parent) await placeDrawer(db, thing, parent, drawer);
       await putBackInCase(db, id, parent, compartment);
-      await recordEvent(actor, { type: 'moved', thing: id, from: thing.parent, to: parent, detail: { ...(drawer && { toDrawer: drawer }), ...(compartment && { toCompartment: compartment }) } });
+      await recordEvent(actor, { type: 'moved', thing: id, from: thing.parent, to: parent, restores: 'previous', detail: { ...(drawer && { toDrawer: drawer }), ...(compartment && { toCompartment: compartment }) } });
     }
     if (taken) {
-      await recordEvent(actor, { type: 'restocked', thing: id, to: parent, detail: { add: taken, left: quantity! } });
+      await recordEvent(actor, { type: 'restocked', thing: id, to: parent, restores: 'previous', detail: { add: taken, left: quantity! } });
     } else if (state !== thing.state) {
-      if (state === 'in_use') await recordEvent(actor, { type: 'picked', thing: id, from: parent, detail: { state } });
+      if (state === 'in_use') await recordEvent(actor, { type: 'picked', thing: id, from: parent, restores: 'previous', detail: { state } });
       else if (kind === 'for_sale' || state === 'for_sale') {
-        await recordEvent(actor, { type: 'liquidated', thing: id, from: parent, detail: { state } });
+        await recordEvent(actor, { type: 'liquidated', thing: id, from: parent, restores: 'previous', detail: { state } });
       } else {
-        await recordEvent(actor, { type: parent ? 'stowed' : 'moved', thing: id, to: parent });
+        await recordEvent(actor, { type: parent ? 'stowed' : 'moved', thing: id, to: parent, restores: 'previous' });
       }
     }
   }
