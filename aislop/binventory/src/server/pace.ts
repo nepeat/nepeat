@@ -14,6 +14,7 @@ interface Session {
   start: number;
   end: number;
   firsts: number[];
+  steps: number[];
   labels: number;
 }
 
@@ -23,13 +24,15 @@ function sessions(entries: Entry[]) {
   for (const { at, done } of entries) {
     let run = runs.at(-1);
     if (!run || at - run.end > BREAK) {
-      run = { start: at, end: at, firsts: [], labels: 0 };
+      run = { start: at, end: at, firsts: [], steps: [], labels: 0 };
       runs.push(run);
       seen.clear();
     }
     run.end = at;
     if (done && !seen.has(done)) {
       seen.add(done);
+      const previous = run.steps.at(-1);
+      if (previous === undefined || Math.floor(previous / 1000) !== Math.floor(at / 1000)) run.steps.push(at);
       run.firsts.push(at);
     }
   }
@@ -47,13 +50,14 @@ function median(gaps: number[]) {
 function measure(runs: Session[], labelsPrinted: number | null, from = -Infinity, until = Infinity): Pace {
   let things = 0, elapsed = 0, timed = 0, duration = 0;
   const gaps: number[] = [];
-  for (const { start, end, firsts } of runs) {
+  const within = (at: number) => at >= from && at < until;
+  for (const { start, end, firsts, steps: actions } of runs) {
     if (end < from || start >= until) continue;
     const span = Math.min(end, until) - Math.max(start, from);
-    const times = firsts.filter((at) => at >= from && at < until);
+    const times = firsts.filter(within);
     things += times.length;
     elapsed += span;
-    const steps = times.filter((at, i) => !i || Math.floor(at / 1000) !== Math.floor(times[i - 1]! / 1000));
+    const steps = actions.filter(within);
     if (steps.length < 3) continue;
     timed += times.length;
     duration += span;
@@ -111,13 +115,18 @@ export async function pace({ db, now }: Actor, timeZone: string, requested?: str
     if (run && at >= run.start - BREAK && at <= run.end + BREAK) run.labels++;
   }
   let best: PaceSession | null = null;
+  let fastest = 0;
   const recent: PaceSession[] = [];
   for (const run of runs) {
     const session = {
       ...measure([run], run.start < kept ? null : run.labels),
       start: new Date(run.start).toISOString(), end: new Date(run.end).toISOString(),
     };
-    if (run.end - run.start >= BREAK && session.medianSeconds !== null && session.medianSeconds < (best?.medianSeconds ?? Infinity)) best = session;
+    const span = run.end - run.start;
+    if (span >= BREAK && session.perHour !== null && run.steps.length * 2 >= session.things && session.things / span > fastest) {
+      best = session;
+      fastest = session.things / span;
+    }
     if (session.perHour !== null || run === runs.at(-1)) recent.push(session);
   }
   return {

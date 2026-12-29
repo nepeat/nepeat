@@ -54,7 +54,9 @@ both entries. Today splits time at local midnight without counting a thing twice
 
 Three distinct seconds of first touches make a rate. Batches count in things per hour,
 but supply one time for takt (the median gap between touches). Totals include short runs;
-rates use only timed runs. Best is the lowest median in a session of at least 20 minutes.
+rates use only timed runs. Best is the highest things per hour over at least 20 minutes.
+To keep batches from setting records, at least half the things need distinct first-touch
+seconds. A batch-heavy session still appears in the chart and totals.
 Printed labels are confirmed jobs, credited to the nearest session within 20 minutes of
 the request. Counts older than the seven-day print history are unavailable.
 

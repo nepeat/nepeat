@@ -18,6 +18,7 @@ it('opens pace from History, compares sessions and returns on a phone and deskto
       await page.getByRole('link', { name: 'Pace' }).click();
       await page.getByText('In progress').waitFor();
       expect(await page.locator('.pace-rate b').textContent()).toBe('18');
+      expect(await page.locator('.pace-best b').textContent()).toBe('6 / hr');
       await page.locator('.pace-bars button').first().click();
       await page.getByText('Past session').waitFor();
       expect(await page.locator('.pace-rate b').textContent()).toBe('6');
