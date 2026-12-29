@@ -40,6 +40,27 @@ describe('a rack seen from the side', () => {
     expect(arrange({ ...rack, levels, bins }).map(s => s.level)).toEqual(['top', 'low']);
   });
 
+  it('keeps three levels in order with only the middle beam labelled, without proposing any moves', () => {
+    const levels = [{ id: 'top' }, { id: 'mid', label: square(.15, .62) }, { id: 'low' }];
+    const bins = levels.flatMap(({ id }, i) => [.25, .7].map((x, n) => bin(`${id}-${n}`, x, .2 + i * .3, id)));
+    const places = arrange({ ...rack, levels, bins });
+    expect(places.map(p => p.level)).toEqual(bins.map(b => b.level));
+    const unplaced = bins.map(b => ({ ...b, level: null }));
+    expect(arrange({ ...rack, levels, bins: unplaced }).map(p => p.level)).toEqual(bins.map(b => b.level));
+  });
+
+  it('keeps a single stack on its known level if one label gives no distance between levels', () => {
+    const levels = [{ id: 'top', label: square(.05, .25) }, { id: 'mid' }, { id: 'low' }];
+    const bins = [.4, .55, .7].map((y, i) => bin(String(i), .35, y, 'mid'));
+    expect(arrange({ ...rack, levels, bins }).map(p => p.level)).toEqual(['mid', 'mid', 'mid']);
+  });
+
+  it('counts up from the chosen level in an unmarked partial view, leaving stacks together', () => {
+    const bins = [bin('a', .2, .15), bin('b', .5, .15), bin('c', .4, .56), bin('d', .4, .71)];
+    const places = arrange({ ...rack, bins, fromBottom: true });
+    expect(places.map(b => b.level)).toEqual(['mid', 'mid', 'low', 'low']);
+  });
+
   it('uses previous sightings to line up a close-up without adding unseen bins', () => {
     const previous: Spot[] = ['a', 'b', 'c'].map((id, i) => ({
       id, level: 'low', left: .2 * i, width: .2, at: 20, photo: 'earlier', box: square(.1 + i * .2, .8, .1),

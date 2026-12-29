@@ -2,7 +2,7 @@ import { isNamedBy } from '../shared/codes.js';
 import { canPlace, type Anchor, type Placement, type Point, type Quad, type Spot } from '../shared/rack-photo.js';
 import { isShelf, isTier, type RackView, type Thing } from '../shared/types.js';
 import { api } from './api.js';
-import { redrawPhoto } from './photos.js';
+import { openRackImage, redrawPhoto } from './photos.js';
 import { arrange, readRack } from './rack-scan/index.js';
 import { front, sample } from './rack-scan/front.js';
 
@@ -27,7 +27,7 @@ export interface ScanResult {
 
 export async function reviewRack(start: RackView, file: File, signal: AbortSignal,
   progress: (value: number, image: Blob, boxes: Proposal[]) => void): Promise<ScanResult> {
-  const [image, { places }] = await Promise.all([redrawPhoto(file), api.overview()]);
+  const [image, { places }] = await Promise.all([redrawPhoto(file, 2000, openRackImage), api.overview()]);
   if (!image) throw new Error('Could not open the photo. Choose another one.');
   signal.throwIfAborted();
   const picture = await sample(image.photo);
@@ -84,11 +84,12 @@ export async function reviewRack(start: RackView, file: File, signal: AbortSigna
       const middle = front(picture, label, bin.binColor);
       const existing = bins.get(bin.id);
       if (existing) existing.middle = [(existing.middle[0] + middle[0]) / 2, (existing.middle[1] + middle[1]) / 2];
-      else bins.set(bin.id, { id: bin.id, label, middle, level: null, code: thing.code });
+      else bins.set(bin.id, { id: bin.id, label, middle, level: anchored && here(bin.parent) ? bin.parent : null, code: thing.code });
     }
     const previous: Spot[] = rack.levels.flatMap(({ things }) => things.flatMap(({ spot }) => spot ?? []));
-    const measured = chosen ? [{ id: chosen }] : rack.levels.map(({ level: { id } }) => ({ id, ...(labels.has(id) && { label: labels.get(id)! }) }));
-    const proposals = arrange({ width, height, bins: [...bins.values()], levels: measured, previous, usePreviousLevel: false }).map((placement) => {
+    const measured = chosen ? rack.levels.slice(0, rack.levels.findIndex(({ level }) => level.id === chosen) + 1).map(({ level }) => ({ id: level.id }))
+      : rack.levels.map(({ level: { id } }) => ({ id, ...(labels.has(id) && { label: labels.get(id)! }) }));
+    const proposals = arrange({ width, height, bins: [...bins.values()], levels: measured, previous, usePreviousLevel: false, fromBottom: !!chosen }).map((placement) => {
       const bin = known.get(placement.id)!;
       const code = bins.get(bin.id)!.code;
       return { ...placement, bin, code, level: bin.type === 'asset' ? bin.parent! : placement.level };

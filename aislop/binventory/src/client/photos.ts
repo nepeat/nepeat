@@ -2,8 +2,11 @@ import { withTrueType } from '../shared/file-types.js';
 
 const LONGEST_SIDE = 2000;
 
-export async function redrawPhoto(file: File, longestSide = LONGEST_SIDE): Promise<{ photo: Blob; shrunk: boolean } | null> {
-  const image = await createImageBitmap(file).catch(() => null);
+export const openRackImage = (file: Blob) => createImageBitmap(file).catch(() =>
+  createImageBitmap(file, { resizeWidth: 4032, resizeQuality: 'high' }));
+
+export async function redrawPhoto(file: File, longestSide = LONGEST_SIDE, open = (file: Blob) => createImageBitmap(file)): Promise<{ photo: Blob; shrunk: boolean } | null> {
+  const image = await open(file).catch(() => null);
   if (!image) return null;
   const scale = Math.min(1, longestSide / Math.max(image.width, image.height));
   const canvas = document.createElement('canvas');
