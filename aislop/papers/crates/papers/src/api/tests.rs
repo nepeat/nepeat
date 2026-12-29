@@ -1099,6 +1099,26 @@ async fn an_answer_that_comes_late_does_not_stop_an_undo() {
 }
 
 #[tokio::test]
+async fn a_part_is_dated_as_on_the_day_the_paper_came() {
+    let pool = database("arrived").await;
+    let hands = hands(&pool).await;
+    let bill = "Brightwater Utilities\nBill\nMarch 3, 2020\nPayment due by March 24, 2020\nTotal $28.40";
+    let lease = "Lease\nApril 1, 2020\nThe rooms are let from this day.";
+    seed(&pool, "one", &[page(1, "First"), page(2, bill), page(3, lease)], &[]).await;
+    sqlx::raw_sql("UPDATE papers SET arrived_at='2020-03-10'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let split = json!({"action":"split","paper":hands.revision(&json!("1")).await,"starts":[2, 3],"keep":1});
+    let parts = hands.arrange(split).await;
+    // Years later that day to pay would be in doubt, and the day the lease begins would be the one it was written on.
+    let bill = &parts["papers"][1];
+    assert_eq!(bill["due"], "2020-03-24");
+    assert!(!bill["unsure"].as_array().unwrap().contains(&json!("due")), "{bill}");
+    assert_eq!(parts["papers"][2]["date"], Value::Null, "{parts}");
+}
+
+#[tokio::test]
 #[ignore = "Needs the invented corpus in PAPERS_CORPUS and a disposable TEST_DATABASE_URL"]
 async fn measure_search() -> anyhow::Result<()> {
     let pool = database("measure").await;

@@ -157,7 +157,7 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
         }
     }
     for (pages, keep) in outputs {
-        let id = derive(&mut tx, &home.name, &ids, &pages, keep, skipped, today).await?;
+        let id = derive(&mut tx, &home.name, &ids, &pages, keep, skipped).await?;
         sqlx::query(
             "INSERT INTO arranged_papers(token,filing_id,revision,prior_state)
             SELECT $1,id,revision,'superseded' FROM home_papers WHERE id=$2",
@@ -198,7 +198,6 @@ async fn derive(
     pages: &[PageRef],
     keep: bool,
     skipped: bool,
-    today: NaiveDate,
 ) -> Result<i64> {
     let id:i64=sqlx::query_scalar(
         "INSERT INTO home_papers(home,name,media_type,skipped) VALUES($1,'paper.pdf','application/pdf',$2) RETURNING id"
@@ -234,9 +233,17 @@ async fn derive(
         "SELECT v.number,p.layout FROM visible_pages v JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
          WHERE v.id=$1 ORDER BY v.number LIMIT $2"
     ).bind(id).bind(TAGGED_PAGES as i32).fetch_all(&mut *db).await?;
+    // A date without a year is the last one before the paper came, and not before it was split.
+    let arrived: NaiveDate = sqlx::query_scalar(
+        "SELECT max(f.arrived_at)::date FROM paper_pages p JOIN home_papers s ON s.id=p.source_id JOIN papers f ON f.id=s.paper_id
+         WHERE p.filing_id=$1",
+    )
+    .bind(id)
+    .fetch_one(&mut *db)
+    .await?;
     let source = ToTag {
         total: pages.len() as u32,
-        arrived: today,
+        arrived,
         home_currency: crate::home_currency().map_err(|_| UNAVAILABLE)?,
         again: false,
         pages: layouts
