@@ -7,11 +7,13 @@ import {
   house,
   kitchen,
   lift,
+  middle,
   notice,
   open,
   OPEN_PHONE_ON_ITS_SIDE,
   over,
   page,
+  pathOf,
   PHONE,
   PHONE_ON_ITS_SIDE,
   row,
@@ -56,6 +58,58 @@ describe('dragging with a finger', () => {
   ]);
 
   it('scrolls the page near its edges', () => testEdges(finger, '/places', PHONE));
+
+  it('only moves the box held and pulled after scrolling back from a previous move', async () => {
+    const first = await app.running.add({ type: 'bin', name: 'Box 1' });
+    const next = await app.running.add({ type: 'bin', name: 'Box 2' });
+    for (let n = 1; n <= 20; n++) await app.running.add({ type: 'bin', name: `Spare ${n}`, parent: house.id });
+    await open('/places', { width: 951, height: 669 });
+    const pointer = await finger();
+    await lift(pointer, first);
+    await over(pointer, house);
+    await pointer.up();
+    await expect.poll(() => pathOf(first)).toEqual(['House']);
+
+    await page.clock.install();
+    await page.evaluate('scrollTo(0, 0)');
+    const [x, y] = await middle(next);
+    const offset = (await middle(shelf))[1] - y;
+    const back = () => page.evaluate('scrollTo(0, 0)');
+    const down = async () => {
+      await page.evaluate(`scrollTo(0, ${offset})`);
+      await pointer.down(x, y);
+    };
+    await down();
+    await back();
+    await page.clock.runFor(500);
+    expect(await carried().count()).toBe(0);
+    await pointer.up();
+
+    await down();
+    await carried().getByText(shown(shelf)).waitFor();
+    await back();
+    await pointer.up();
+    await carried().waitFor({ state: 'detached' });
+    await lift(pointer, next);
+    expect(await carried().locator('b').textContent()).toContain(next.name);
+    await over(pointer, house);
+    await pointer.up();
+    await expect.poll(() => pathOf(next)).toEqual(['House']);
+    expect(await pathOf(shelf)).toEqual(['House', 'Garage']);
+  });
+
+  it('replaces a stale press when a new finger comes down', async () => {
+    await open('/places', PHONE);
+    const [clientX, clientY] = await middle(tote);
+    await row(kitchen).getByRole('link').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 123, isPrimary: true, clientX, clientY });
+    await carried().getByText(shown(tote)).waitFor();
+    const pointer = await finger();
+    await lift(pointer, shelf);
+    await carried().getByText(shown(shelf)).waitFor();
+    await pointer.up();
+    await carried().waitFor({ state: 'detached' });
+    expect(await pathOf(tote)).toEqual(['House', 'Garage']);
+  });
 
   it('does not open a place that is only held for a while', async () => {
     await open('/places', PHONE);
