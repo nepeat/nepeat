@@ -707,8 +707,8 @@ mod tests {
         // As a PDF has it: each word has its own place, and the thousands stand left of the middle of the columns.
         for line in &mut paper.lines {
             if line.quad[1][0] == 0.29 {
-                line.quad[1][0] = 0.33;
-                line.quad[2][0] = 0.33;
+                line.quad[1][0] = 0.35;
+                line.quad[2][0] = 0.35;
             }
         }
         let result = parse(&paper).unwrap();
@@ -735,7 +735,7 @@ mod tests {
         for line in &mut paper.lines {
             let x = match line.quad[1][0] {
                 0.38 => 0.10,
-                0.48 => -0.10,
+                0.48 => -0.06,
                 _ => continue,
             };
             for p in &mut line.quad {
