@@ -29,7 +29,8 @@ async function post() {
   }
   if (event.action === 'closed' || pr.head.sha !== head) return;
 
-  const sheets: Sheet[] = JSON.parse(readFileSync('pictures/sheets.json', 'utf8'));
+  const drawn = process.env['DRAW_RESULT'] === 'success';
+  const sheets: Sheet[] = drawn ? JSON.parse(readFileSync('pictures/sheets.json', 'utf8')) : [];
   const lines = [marker, `## Binventory pictures · ${head.slice(0, 7)}`];
   if (sheets.length) {
     const tree = [];
@@ -50,16 +51,19 @@ async function post() {
     }
   } else {
     if (exists) await github(`git/refs/${ref}`, 'DELETE');
-    lines.push('No visible changes in the selected views.');
+    lines.push(drawn ? 'No visible changes in the selected views.' :
+      `[Could not draw the selected tours](https://github.com/${repo}/actions/runs/${process.env['GITHUB_RUN_ID']}).`);
   }
-  const unchanged = readFileSync('pictures/unchanged.txt', 'utf8').trim();
+  const unchanged = drawn && readFileSync('pictures/unchanged.txt', 'utf8').trim();
   if (unchanged) lines.push(`<details><summary>Unchanged (both themes unless noted)</summary>\n\n${unchanged.replaceAll('\n', '  \n')}\n\n</details>`);
   const path = `issues/${number}/comments`;
-  const comments: { user: { login: string }; body: string; id: number }[] = await github(`${path}?per_page=100`);
-  const previous = comments.find((item) => item.user.login === 'github-actions[bot]' && item.body.startsWith(marker));
   const body = lines.join('\n\n');
-  if (previous) await github(`issues/comments/${previous.id}`, 'PATCH', { body });
-  else await github(path, 'POST', { body });
+  for (let page = 1; ; page++) {
+    const comments: { user: { login: string }; body: string; id: number }[] = await github(`${path}?per_page=100&page=${page}`);
+    const previous = comments.find((item) => item.user.login === 'github-actions[bot]' && item.body.startsWith(marker));
+    if (previous) return github(`issues/comments/${previous.id}`, 'PATCH', { body });
+    if (comments.length < 100) return github(path, 'POST', { body });
+  }
 }
 
 await post();
