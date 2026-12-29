@@ -1,4 +1,14 @@
 ALTER TABLE uploads ADD COLUMN joined boolean;
+-- The photos of a long page until they are joined.
+CREATE TABLE upload_photos (
+    job text NOT NULL REFERENCES uploads,
+    number integer NOT NULL,
+    sha256 text NOT NULL,
+    name text NOT NULL,
+    media_type text NOT NULL,
+    bytes bigint NOT NULL,
+    PRIMARY KEY (job, number)
+);
 ALTER TABLE photo_files ADD COLUMN extra_for integer CHECK (extra_for > 0 AND extra_for < number);
 
 CREATE OR REPLACE VIEW visible_photos AS

@@ -70,10 +70,16 @@ about a third of each shot with the last. The guide shows the previous end. The 
 and the largest still it can take, otherwise it saves the video frame. Use **Phone camera** for fine print when the
 stream is soft, or **Choose photos** for pictures already taken. Review, retake or remove shots before sending.
 
-The reader tries to join 2–10 photos during upload. It follows the two sides, corrects perspective and light, and
-aligns patches of ink in three columns. It needs a unique order and a low-ink seam inside every confirmed overlap.
-Keep the print upright between shots. Gaps, duplicate shots, ambiguous matches or a result over 24,000 pixels tall
-keep the photos as separate pages in upload order. Originals remain available either way.
+The app sends up to 30 MB at once and the photos are joined behind the answer, as a job of `papers records` that waits
+for a reader that is off. The reader takes one photo after the other: it follows the two sides, corrects perspective and
+light, turns a strip that is upside down and reads its rows. Two strips belong together only when every row that both
+should show is there on both, with the same numbers, and when there is no second way to lay them over each other. Only
+rows that a photo cuts off at its end may differ, and one row in sixteen, for letters that were misread. The cut goes
+through blank paper between two rows that follow each other on both strips, so no row is lost or doubled. A photo
+that shows nothing new is left out. In all other cases, such as a gap, fewer than four common rows, photos of two receipts, many
+equal rows, words beside the strip or a result over 24,000 pixels tall, the photos stay separate pages in upload order.
+Originals remain available either way. Photos on both sides of a gap that end and begin with exactly the same rows
+cannot be told from an overlap.
 
 The joined file is one JPEG, 1,344 pixels wide. The viewer keeps that width, and the reader cuts near whitespace
 into non-overlapping sections for OCR, mapping rows and highlights back to one page. **Photos** lists its originals.

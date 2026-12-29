@@ -10,6 +10,7 @@ pub(crate) mod store;
 mod tests;
 
 use crate::{
+    api::uploads::long_page::{self, JOIN},
     files::{self, Files},
     home_currency, serve, setting,
     wire::{Bill, Field, Guess, KINDS, LARGEST_FILE, Place, State as Found, money, parse_money},
@@ -107,18 +108,21 @@ pub async fn run() -> Result<()> {
     });
     // Long files have a worker of their own, so letters never wait for them.
     arranged::resume(&records.store.pool(), &records.queue).await?;
-    for kinds in [&[PAPER, ARRANGED][..], &[PAPER, ARRANGED], &[LONG]] {
+    for kinds in [&[PAPER, ARRANGED][..], &[PAPER, ARRANGED], &[LONG], &[JOIN]] {
         let records = records.clone();
         tokio::spawn(async move {
             let work = |job: job_queue::Job| {
                 let records = records.clone();
                 async move {
-                    let kind = job.kind.clone();
-                    let Ok(paper) = job.key.parse() else {
-                        return Outcome::Failed("the key is no number".into());
-                    };
+                    let (kind, key) = (job.kind.clone(), job.key.clone());
                     // A task of its own, so that a panic is a failed job and not a dead worker.
                     let done = tokio::spawn(async move {
+                        if kind == JOIN {
+                            return records.join_photos(&key).await;
+                        }
+                        let paper = key
+                            .parse()
+                            .map_err(|_| Trouble::Failed("the key is no number".into()))?;
                         match kind.as_str() {
                             LONG => records.read_a_part(paper).await,
                             ARRANGED => records.tag_arranged(paper).await,
@@ -132,7 +136,7 @@ pub async fn run() -> Result<()> {
                         Err(_) => Outcome::Failed("the work on it broke off".into()),
                     };
                     if let Outcome::Outage(text) | Outcome::Failed(text) = &outcome {
-                        eprintln!("{} {paper}: {text}", job.kind);
+                        eprintln!("{} {}: {text}", job.kind, job.key);
                     }
                     outcome
                 }
@@ -152,6 +156,21 @@ pub async fn run() -> Result<()> {
         .layer(DefaultBodyLimit::max(LARGEST_FILE))
         .with_state(records);
     serve(app).await
+}
+
+impl Records {
+    async fn join_photos(&self, upload: &str) -> Result<Outcome, Trouble> {
+        long_page::join(
+            &self.store.pool(),
+            self.files.as_ref(),
+            &self.http,
+            &self.reader,
+            upload,
+        )
+        .await
+        .map(|()| Outcome::Done)
+        .map_err(|error| Trouble::Outage(format!("joining photos: {error:#}")))
+    }
 }
 
 async fn metrics(State(records): State<Shared>) -> Result<impl IntoResponse, StatusCode> {

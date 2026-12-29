@@ -154,7 +154,6 @@ mod tests {
             pool: PgPool::connect(&env::var("TEST_DATABASE_URL").unwrap()).await.unwrap(),
             zone: "UTC".into(),
             local: true,
-            reader: None,
             tagger: None,
             files: Arc::new(crate::files::Folder(Default::default())),
         };

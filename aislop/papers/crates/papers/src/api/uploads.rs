@@ -1,4 +1,4 @@
-use super::{Failure, GONE, Home, INVALID, Result, UNAVAILABLE, catalog, files::filename};
+use super::{Failure, Home, INVALID, Result, UNAVAILABLE, catalog, files::filename};
 use axum::{
     Json,
     extract::{Extension, Multipart, Path, Request, State, multipart::MultipartError},
@@ -9,11 +9,10 @@ use axum::{
 use serde_json::{Value, json};
 use sign_in::{Connection, SignedIn};
 use sqlx::{FromRow, PgConnection};
-use std::{
-    sync::{Arc, LazyLock},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 use tokio::{sync::Semaphore, time::timeout};
+
+pub(crate) mod long_page;
 
 pub(super) const AT_ONCE: usize = 3;
 /// Traefik waits as long for a whole request.
@@ -105,54 +104,15 @@ impl Input {
     }
 }
 
-async fn stitch(reader: &str, files: &[Input]) -> Option<Vec<u8>> {
-    static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
-    let mut body = Vec::with_capacity(files.iter().map(|input| 4 + input.file.content.len()).sum());
-    for input in files {
-        let bytes = &input.file.content;
-        body.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
-        body.extend_from_slice(bytes);
-    }
-    let response = HTTP
-        .post(format!("{reader}/stitch"))
-        .timeout(Duration::from_secs(120))
-        .header("Content-Type", "application/octet-stream")
-        .body(body)
-        .send()
-        .await
-        .ok()?;
-    if response.status() != StatusCode::OK || response.headers().get("Content-Type")? != "image/jpeg" {
-        return None;
-    }
-    let bytes = response.bytes().await.ok()?;
-    (page_reader::media_type(&bytes) == Some("image/jpeg") && bytes.ends_with(b"\xff\xd9")).then(|| bytes.to_vec())
-}
-
-fn assemble(mut files: Vec<Input>, long_page: bool, scan: Option<Vec<u8>>) -> anyhow::Result<(File, Vec<File>)> {
+fn assemble(mut files: Vec<Input>) -> anyhow::Result<(File, Vec<File>)> {
     if files.len() == 1 {
         return Ok((files.remove(0).original(), vec![]));
-    }
-    let identity = long_page.then(|| {
-        let hashes: String = files
-            .iter()
-            .map(|input| crate::files::sha256(&input.original.as_ref().unwrap_or(&input.file).content))
-            .collect();
-        crate::files::sha256(hashes.as_bytes())
-    });
-    if let (Some(mut scan), Some(hash)) = (scan, &identity) {
-        scan.extend_from_slice(hash.as_bytes());
-        let file = File {
-            name: "scan.jpg".into(),
-            media: "image/jpeg",
-            content: scan.into(),
-        };
-        return Ok((file, files.into_iter().map(Input::original).collect()));
     }
     let pictures: Vec<&[u8]> = files.iter().map(|f| f.file.content.as_ref()).collect();
     let pdf = File {
         name: "scan.pdf".into(),
         media: "application/pdf",
-        content: super::photos::document(&pictures, identity)?.into(),
+        content: super::photos::document(&pictures, None)?.into(),
     };
     Ok((pdf, files.into_iter().map(Input::original).collect()))
 }
@@ -186,11 +146,13 @@ pub(super) async fn upload(
 pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> Result<String> {
     let mut files: Vec<Input> = vec![];
     let mut starts: Option<Vec<usize>> = None;
-    let mut long_page: Option<bool> = None;
+    let mut long_page = long_page::Form::default();
     while let Some(part) = form.next_field().await.map_err(multipart_error)? {
-        if part.name() == Some("long_page") && long_page.is_none() && part.file_name().is_none() {
-            long_page =
-                Some(serde_json::from_slice(&part.bytes().await.map_err(multipart_error)?).map_err(|_| INVALID)?);
+        if let Some(name @ ("long_page" | "job" | "more")) = part.name()
+            && part.file_name().is_none()
+        {
+            let name = name.to_owned();
+            long_page.set(&name, &part.text().await.map_err(multipart_error)?)?;
             continue;
         }
         if part.name() == Some("starts") && starts.is_none() && part.file_name().is_none() {
@@ -220,14 +182,16 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         }
     }
     let starts = starts.unwrap_or_default();
-    let long_page = long_page.unwrap_or(false);
+    if long_page.is_set() {
+        if !starts.is_empty() || files.iter().any(|f| f.file.media == "application/pdf") {
+            return Err(INVALID);
+        }
+        let photos = files.into_iter().map(Input::original).collect();
+        return long_page.take(home, photos, sender).await;
+    }
     if files.is_empty()
         || starts.windows(2).any(|w| w[0] >= w[1])
         || starts.iter().any(|i| !(2..=files.len()).contains(i))
-        || long_page
-            && (!(2..=10).contains(&files.len())
-                || !starts.is_empty()
-                || files.iter().any(|f| f.file.media == "application/pdf"))
     {
         return Err(INVALID);
     }
@@ -249,17 +213,8 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         ));
     }
     let mut assembled = vec![];
-    let mut joined = None;
     for group in groups {
-        let scan = if long_page && let Some(reader) = &home.reader {
-            stitch(reader, &group).await
-        } else {
-            None
-        };
-        if long_page {
-            joined = Some(scan.is_some());
-        }
-        let file = tokio::task::spawn_blocking(move || assemble(group, long_page, scan))
+        let file = tokio::task::spawn_blocking(move || assemble(group))
             .await
             .map_err(|_| UNAVAILABLE)?
             .map_err(|_| UNREADABLE)?;
@@ -288,12 +243,11 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         _ => (None, None),
     };
     let job: String = sqlx::query_scalar(
-        "INSERT INTO uploads(job,home,through,joined) VALUES(coalesce($1,gen_random_uuid()::text),$2,$3,$4) RETURNING job",
+        "INSERT INTO uploads(job,home,through) VALUES(coalesce($1,gen_random_uuid()::text),$2,$3) RETURNING job",
     )
     .bind(job)
     .bind(&home.name)
     .bind(through)
-    .bind(joined)
     .fetch_one(&mut *tx)
     .await?;
     if through.is_some() {
@@ -309,41 +263,7 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         _ => "Screen",
     };
     for (i, file, originals, size) in parts {
-        let paper: i64 = sqlx::query_scalar(
-            "INSERT INTO papers(sha256,bytes) VALUES($1,$2) ON CONFLICT(sha256) DO UPDATE SET bytes=excluded.bytes RETURNING id",
-        )
-        .bind(file.hash)
-        .bind(size)
-        .fetch_one(&mut *tx)
-        .await?;
-        let filing: i64 = sqlx::query_scalar(
-            "INSERT INTO home_papers(home,paper_id,name,media_type,origin) VALUES($1,$2,$3,$4,$5)
-             ON CONFLICT(home,paper_id) DO UPDATE SET home=excluded.home RETURNING id",
-        )
-        .bind(&home.name)
-        .bind(paper)
-        .bind(file.name)
-        .bind(file.media)
-        .bind(origin)
-        .fetch_one(&mut *tx)
-        .await?;
-        for (number, photo) in (1_i32..).zip(originals) {
-            sqlx::query(
-                "INSERT INTO photo_files(filing_id,number,sha256,name,media_type,extra_for) VALUES($1,$2,$3,$4,$5,$6)
-                 ON CONFLICT(filing_id,number) DO UPDATE SET sha256=excluded.sha256,name=excluded.name,
-                     media_type=excluded.media_type,recovered=false WHERE photo_files.recovered",
-            )
-            .bind(filing)
-            .bind(number)
-            .bind(photo.hash)
-            .bind(photo.name)
-            .bind(photo.media)
-            .bind((joined == Some(true) && number > 1).then_some(1_i32))
-            .execute(&mut *tx)
-            .await?;
-        }
-        super::arrange::bring_back(&mut tx, filing).await?;
-        crate::records::store::ask_in(&mut tx, paper).await?;
+        let filing = enter(&mut tx, &home.name, origin, file, size, originals, false).await?;
         sqlx::query("INSERT INTO upload_parts(job,position,filing_id) VALUES($1,$2,$3)")
             .bind(&job)
             .bind(i as i32)
@@ -353,6 +273,54 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
     }
     tx.commit().await?;
     Ok(job)
+}
+
+/// Makes a stored file a paper of this home and has it read. `joined`: all photos show its only page.
+async fn enter(
+    db: &mut PgConnection,
+    home: &str,
+    origin: &str,
+    file: Stored,
+    size: i64,
+    originals: Vec<Stored>,
+    joined: bool,
+) -> Result<i64> {
+    let paper: i64 = sqlx::query_scalar(
+        "INSERT INTO papers(sha256,bytes) VALUES($1,$2) ON CONFLICT(sha256) DO UPDATE SET bytes=excluded.bytes RETURNING id",
+    )
+    .bind(file.hash)
+    .bind(size)
+    .fetch_one(&mut *db)
+    .await?;
+    let filing: i64 = sqlx::query_scalar(
+        "INSERT INTO home_papers(home,paper_id,name,media_type,origin) VALUES($1,$2,$3,$4,$5)
+         ON CONFLICT(home,paper_id) DO UPDATE SET home=excluded.home RETURNING id",
+    )
+    .bind(home)
+    .bind(paper)
+    .bind(file.name)
+    .bind(file.media)
+    .bind(origin)
+    .fetch_one(&mut *db)
+    .await?;
+    for (number, photo) in (1_i32..).zip(originals) {
+        sqlx::query(
+            "INSERT INTO photo_files(filing_id,number,sha256,name,media_type,extra_for) VALUES($1,$2,$3,$4,$5,$6)
+             ON CONFLICT(filing_id,number) DO UPDATE SET sha256=excluded.sha256,name=excluded.name,
+                 media_type=excluded.media_type,recovered=false WHERE photo_files.recovered",
+        )
+        .bind(filing)
+        .bind(number)
+        .bind(photo.hash)
+        .bind(photo.name)
+        .bind(photo.media)
+        .bind((joined && number > 1).then_some(1_i32))
+        .execute(&mut *db)
+        .await?;
+    }
+    super::arrange::bring_back(&mut *db, filing).await?;
+    crate::records::store::ask_in(&mut *db, paper).await?;
+    Ok(filing)
 }
 
 #[derive(FromRow)]
@@ -389,7 +357,7 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
     .fetch_all(&home.pool)
     .await?;
     if sent.is_empty() {
-        return Err(GONE);
+        return long_page::waits(&home, &job).await;
     }
     let shown = |file: &Sent| file.parts.clone().unwrap_or_else(|| vec![file.id]);
     let ids: Vec<_> = sent.iter().flat_map(shown).collect();

@@ -19,7 +19,7 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use page_reader::{Line, Quad, Reader};
 use serde::{Deserialize, Serialize};
-use std::{env, io, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
+use std::{env, io, ops::Range, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     process::{Child, ChildStdin, ChildStdout, Command},
@@ -54,7 +54,8 @@ fn number<T: std::str::FromStr>(name: &str) -> Option<T> {
 #[derive(Debug, Deserialize, Serialize)]
 enum Ask {
     Look,
-    Stitch,
+    Strip,
+    Join,
     Read { from: u32, to: u32 },
     Picture(Picture),
     Marks { page: u32, quads: Vec<Quad> },
@@ -62,20 +63,8 @@ enum Ask {
 
 fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
     let answer = match ask {
-        Ask::Stitch => {
-            let mut photos = Vec::new();
-            let mut rest = file;
-            while !rest.is_empty() {
-                ensure!(photos.len() < 10, "Too many photos");
-                let (size, bytes) = rest.split_first_chunk::<4>().context("Missing photo length")?;
-                let (photo, next) = bytes
-                    .split_at_checked(u32::from_le_bytes(*size) as usize)
-                    .context("Truncated photo")?;
-                photos.push(photo);
-                rest = next;
-            }
-            reader.stitch(&photos)?
-        }
+        Ask::Strip => reader.strip(file)?,
+        Ask::Join => reader.join(&parts(file)?.into_iter().map(|part| &file[part]).collect::<Vec<_>>())?,
         Ask::Look => serde_json::to_vec(&reader.look(file)?)?,
         Ask::Picture(Picture {
             page,
@@ -120,6 +109,33 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
         })?,
     };
     Ok(answer)
+}
+
+/// Several files in one, each with its length before it.
+pub(crate) fn together(files: &[impl AsRef<[u8]>]) -> Vec<u8> {
+    let mut all = Vec::with_capacity(files.iter().map(|file| 4 + file.as_ref().len()).sum());
+    for file in files {
+        all.extend((file.as_ref().len() as u32).to_le_bytes());
+        all.extend(file.as_ref());
+    }
+    all
+}
+
+/// Where each of them is.
+fn parts(all: &[u8]) -> Result<Vec<Range<usize>>> {
+    let mut parts = vec![];
+    let mut at = 0;
+    while at < all.len() {
+        let length = all[at..].first_chunk().context("a file without its length")?;
+        let part = at + 4..at + 4 + u32::from_le_bytes(*length) as usize;
+        ensure!(
+            part.end <= all.len() && parts.len() < 10,
+            "not the files of a long page"
+        );
+        at = part.end;
+        parts.push(part);
+    }
+    Ok(parts)
 }
 
 /// The second process. It gets a question and a file, gives a word and an answer, and ends with the service.
@@ -307,11 +323,15 @@ pub async fn run() -> Result<()> {
             "/stitch",
             post({
                 let pictures = pictures.clone();
+                // One photo after the other, so that whoever wants to see a page meanwhile waits for one of them only.
                 move |file: Bytes| async move {
-                    pictures
-                        .ask(Ask::Stitch, file)
-                        .await
-                        .map(|jpeg| ([(CONTENT_TYPE, "image/jpeg")], jpeg))
+                    let photos = parts(&file).map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
+                    let mut strips = vec![];
+                    for photo in photos {
+                        strips.push(pictures.ask(Ask::Strip, file.slice(photo)).await?);
+                    }
+                    let page = pictures.ask(Ask::Join, together(&strips).into()).await?;
+                    Ok::<_, Refused>(([(CONTENT_TYPE, "image/jpeg")], page))
                 }
             }),
         )

@@ -56,7 +56,6 @@ async fn files_from_another_archive_come_one_by_one_and_each_once() {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: false,
-        reader: None,
         tagger: None,
         files: Arc::new(crate::files::Folder(kept.path().into())),
     };
