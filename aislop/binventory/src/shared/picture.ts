@@ -3,10 +3,10 @@ import { ID_CHARACTERS } from './codes.js';
 import { encodeLabel, labelAddress, QUIET_MODULES } from './label.js';
 import { BIG_LENGTH, SMALL_LENGTH } from './printers.js';
 import { canPart, isEastern, joined, lettersOf, wordsOf } from './letters.js';
-import { DOTS_PER_MM, PICTURE_WIDTH, type LabelLength, type LabelPair } from './printing.js';
+import { DOTS_PER_MM, PICTURE_WIDTH, type ItemLabel, type LabelLength, type LabelPair } from './printing.js';
 import { slotsOf, type Split } from './slots.js';
 import { CASE } from './cases.js';
-import { isPart, type Reference, type Thing } from './types.js';
+import { isPart, isPlaceType, type Reference, type Thing } from './types.js';
 import { zebraWidth } from './zpl.js';
 
 const MARGIN = 12;
@@ -70,15 +70,18 @@ interface SlotMap {
 
 /** What the printer page and the form know about a label, also before the thing exists. */
 export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'> & {
+  labelSerial?: string | undefined;
   consumable?: Reference;
   slotMap?: SlotMap;
   printerCode?: string;
 };
 export type LabelDesign = LabelPair | 'pole' | undefined;
 
-export type LabelSource = Pick<Thing, 'type' | 'tier' | 'slot' | 'path' | 'name' | 'assetTag' | 'code' | 'drawer' | 'drawerSize'>;
+export type LabelSource = Pick<Thing, 'type' | 'tier' | 'slot' | 'path' | 'name' | 'assetTag' | 'code' | 'drawer' | 'drawerSize'> & Partial<Pick<Thing, 'serialNumber'>>;
 
-export function labelOf(thing: LabelSource, design?: LabelDesign): LabelContent {
+export function labelOf(thing: LabelSource, design?: LabelDesign, itemLabel: ItemLabel = 'serial'): LabelContent {
+  const serial = thing.serialNumber?.trim();
+  if (!design && !isPlaceType(thing.type) && itemLabel === 'serial' && serial) return { ...thing, labelSerial: serial };
   const pair = design && design !== 'pole' ? design : undefined;
   // Four cases that are only called that need the name of their box to be told from those of another one.
   if (!pair && thing.name === CASE && thing.drawer && thing.path.length > 0) return { ...thing, name: `${thing.path.at(-1)!.name.replace(/\s+/g, ' ')}\n${CASE}` };
@@ -93,8 +96,8 @@ export function labelOf(thing: LabelSource, design?: LabelDesign): LabelContent 
   return { ...label, slotMap: { split: parent.split, position: part.slot, name: part.name, bin: parent.name } };
 }
 
-export const textOf = ({ name, assetTag, consumable, slotMap }: LabelContent) =>
-  [name, assetTag, consumable?.name, slotMap?.bin, slotMap?.name].join('\n');
+export const textOf = ({ name, assetTag, consumable, slotMap, labelSerial }: LabelContent) =>
+  [name, assetTag, consumable?.name, slotMap?.bin, slotMap?.name, labelSerial].join('\n');
 
 const useFont = (pen: Pen, weight: number, size: number) => (pen.font = `${weight} ${size}px "Label code", ${FONT}`);
 
@@ -437,8 +440,14 @@ function drawNames(
   }
 }
 
-function drawBarCode(pen: Pen, code: string, width: number, height: number, size: number) {
-  const printed = code.toUpperCase();
+export function labelHeading({ code, labelSerial }: LabelContent, length: LabelLength) {
+  if (!labelSerial) return code.toUpperCase();
+  const letters = lettersOf(labelSerial);
+  const limit = length === SMALL_LENGTH ? 17 : 15;
+  return letters.length <= limit ? labelSerial : `${letters.slice(0, 4).join('')}…${letters.slice(-4).join('')}`;
+}
+
+function drawBarCode(pen: Pen, printed: string, width: number, height: number, size: number) {
   pen.fillRect(0, 0, width, height);
   pen.fillStyle = '#ffffff';
   useFont(pen, 700, size);
@@ -469,7 +478,7 @@ const isUnnamed = ({ name, code, slotMap }: LabelContent) => !slotMap && (!name.
 
 function drawSmall(pen: Pen, thing: LabelContent, publicUrl: string, bars: Uint8ClampedArray | undefined, size: typeof SMALL) {
   const { width } = pen.canvas;
-  drawBarCode(pen, thing.code, width, size.bar, size.code);
+  drawBarCode(pen, labelHeading(thing, SMALL_LENGTH), width, size.bar, size.code);
   if (bars) drawBars(pen, bars, width / 2, width, size.bar, size.bars, size.barDots);
   drawCodeIn(pen, thing.printerCode ?? labelAddress(publicUrl, thing.code), size.qrLeft, size.qrTop, size.qr, size.square);
 
@@ -492,7 +501,7 @@ function drawSmall(pen: Pen, thing: LabelContent, publicUrl: string, bars: Uint8
 function drawBig(pen: Pen, thing: LabelContent, publicUrl: string, bars?: Uint8ClampedArray) {
   const { height } = pen.canvas;
   const { column, bar, qr } = BIG;
-  drawBarCode(pen, thing.code, column, bar, BIG.code);
+  drawBarCode(pen, labelHeading(thing, BIG_LENGTH), column, bar, BIG.code);
   drawCodeIn(pen, thing.printerCode ?? labelAddress(publicUrl, thing.code), Math.round((column - qr) / 2), bar, qr, 9);
   if (bars) drawBars(pen, bars, column / 2, BIG.names, bar + qr, BIG.bars);
 

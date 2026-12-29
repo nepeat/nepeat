@@ -1,7 +1,7 @@
 import { createPortal, type ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { BIG_LENGTH, sizeName, type PrinterTarget } from '../../shared/printers.js';
-import { MAX_ANSWER_JOBS, type AnswerInput, type PrintJob, type PrintOverview } from '../../shared/printing.js';
+import { MAX_ANSWER_JOBS, type AnswerInput, type ItemLabel, type PrintJob, type PrintOverview } from '../../shared/printing.js';
 import { isSame } from '../../shared/codes.js';
 import { fullName, tagged } from '../../shared/names.js';
 import { isPart, type Thing } from '../../shared/types.js';
@@ -16,7 +16,7 @@ import { PAGE_SIZE } from '../../shared/pages.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { useComputer } from './computer.js';
 import { batchOf, restoreRequests, type Requests } from './batch.js';
-import { LabelDesign, readSent, saveSent } from './label.js';
+import { ItemLabelChoice, LabelDesign, readSent, saveSent } from './label.js';
 import { useDesigns } from './pairs.js';
 import { PrinterPicker, usePrinter } from './picker.js';
 import { forgetNewLabel, sendNewLabel, useNewLabels, type NewLabel } from './new-label.js';
@@ -357,7 +357,11 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
   const [pending] = useDraft<Requests>('print requests', {}, restoreRequests);
   const last = useRef<{ batch: string; at: number }>(undefined);
   const isStopped = useRef(false);
-  const batch = printer && batchOf(things.map((thing) => ({ thing, design: designFor(thing.id) })), printer, length, pending);
+  const [override, setOverride] = useState<ItemLabel>();
+  const itemLabel = override ?? overview?.defaultItemLabel ?? 'serial';
+  const choice = things.some((thing) => thing.serialNumber && !designFor(thing.id)) &&
+    <ItemLabelChoice value={itemLabel} onChange={setOverride} />;
+  const batch = printer && batchOf(things.map((thing) => ({ thing, design: designFor(thing.id) })), printer, length, pending, itemLabel);
 
   const send = async () => {
     if (busy || !batch || !publicUrl || designs.invalid) return;
@@ -397,7 +401,7 @@ export function useLabelSender(things: Thing[], publicUrl: string | undefined, o
   const stop = () => void (isStopped.current = true);
   const unsent = batch?.remaining() ?? things.length;
 
-  return { overview, setOverview, moreJobs, loadError, picker, ...designs, send, stop, unsent, busy, sent, jobs, error };
+  return { overview, setOverview, moreJobs, loadError, picker, ...designs, itemLabel, choice, send, stop, unsent, busy, sent, jobs, error };
 }
 
 /** Prints the label of one thing without leaving its page. */
@@ -445,7 +449,8 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
           </div>
         </div>
         {printer && (
-          <LabelDesign printer={printer} thing={thing} design={design} publicUrl={publicUrl} length={length} onLength={setLength} bigOnly={bigOnly}>
+          <LabelDesign printer={printer} thing={thing} design={design} publicUrl={publicUrl} length={length} onLength={setLength} bigOnly={bigOnly} itemLabel={sender.itemLabel}>
+            {sender.choice}
             {sender.share(thing.id)}
             <Problem text={sender.pairError} />
           </LabelDesign>

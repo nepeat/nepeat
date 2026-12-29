@@ -1715,10 +1715,18 @@ backup was made stays deleted.
 Shared labels use the strongest QR error correction. In tests such a label still
 read with 15% of its QR code covered, but not with damage to one of its three
 corner squares. The others use level M, which makes the squares larger, and have the short code
-as a barcode too. The code is printed beside both for the case that neither reads. A label holds
+as a barcode too. A label holds
 the address and the code. If the address changes later, the app's
 own scanner still reads old labels, because it looks only at the code. The
 phone's normal camera app follows the old address.
+
+The black bar on an item label shows its **Serial number** when available, otherwise its **ID**.
+The serial keeps its case. Above 17 characters on Small or 15 on Big (which has a narrower bar),
+only the first and last four appear, separated by an ellipsis. This never changes either scan code.
+Choose **ID** in the print dialog or on **Print labels** for one batch. Under **Manage printers**,
+choose the household default. An assistant can call `labels` with no arguments to read it, use
+`itemLabel: "serial"` or `"id"` for one batch, or preview `setDefault` alone and repeat with
+`save`, `key` and the preview `digest` to save the setting without printing.
 
 The QR code holds the address in capitals, such as
 `HTTPS://BINVENTORY.EXAMPLE.COM/BIN-K7F3QX`, because capitals need fewer squares. With

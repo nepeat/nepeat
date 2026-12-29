@@ -8,6 +8,7 @@ import {
   type FromComputer,
   type JobForComputer,
   type JobState,
+  type ItemLabel,
   type LabelPair,
   type PrintOverview,
   type sendLabelInput,
@@ -53,6 +54,15 @@ export async function labelPairs(db: Queries): Promise<LabelPair[]> {
   return rows.map((row) => ({ bin: readReference(row, 'bin')!, consumable: readReference(row, 'item')! }));
 }
 
+export async function defaultItemLabel(db: Queries) {
+  const row = await db.first<{ item_label: ItemLabel }>('SELECT item_label FROM households WHERE id = ?', requireHousehold());
+  return row!.item_label;
+}
+
+export async function setItemLabel(db: Queries, value: ItemLabel) {
+  await db.run('UPDATE households SET item_label = ? WHERE id = ?', value, requireHousehold());
+}
+
 export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>): Promise<{ id: number }> {
   return change(actor, async ({ db, userId, now }) => {
     const previous = await db.first<{ id: number; sent_by: number }>('SELECT id, sent_by FROM print_jobs WHERE request = ?', input.request);
@@ -77,8 +87,8 @@ export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>):
     } else await getThing(db, input.thing);
     await db.run("DELETE FROM print_jobs WHERE state IN ('printed', 'cancelled') AND changed_at < ?", now - KEPT_FOR);
     await db.run(
-      `INSERT INTO print_jobs (request, thing_id, consumable_id, pole, length, picture, sent_by, created_at, asked_at, changed_at, printer_id, sticker_id)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8, ?9, ?10)`,
+      `INSERT INTO print_jobs (request, thing_id, consumable_id, pole, length, picture, sent_by, created_at, asked_at, changed_at, printer_id, sticker_id, label_serial)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8, ?9, ?10, ?11)`,
       input.request,
       sticker ? null : input.thing,
       input.consumable ?? null,
@@ -89,6 +99,7 @@ export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>):
       now,
       printer.id,
       sticker,
+      input.labelSerial ?? null,
     );
     if (!actor.assistant) await remember(db, userId, printer.id);
     return (await db.first<{ id: number }>('SELECT id FROM print_jobs WHERE request = ?', input.request))!;
@@ -175,6 +186,7 @@ export function answerJobs(actor: Actor, input: z.output<typeof answerInput>): P
 
 interface JobRow {
   id: number;
+  label_serial: string | null;
   printer_id: number;
   sticker_id: number | null;
   sticker_name: string | null;
@@ -197,7 +209,7 @@ export const recentPrintJobs = (db: Queries, now: number, limit = SHOWN_JOBS) =>
        LIMIT ?
      )
      SELECT j.id, j.printer_id, j.sticker_id, s.name AS sticker_name, j.attempt, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}, j.pole, j.length, j.state, j.problem, u.name AS sent_by_name,
-            j.created_at, j.asked_at, c.name AS computer_name, shown.total
+            j.created_at, j.asked_at, j.label_serial, c.name AS computer_name, shown.total
      FROM print_jobs j
      JOIN shown ON shown.id = j.id
      LEFT JOIN things t ON t.id = j.thing_id
@@ -253,6 +265,7 @@ export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JO
   }
   return {
     ...settings,
+    defaultItemLabel: await defaultItemLabel(db),
     ...(moreWaiting.length > 0 && {
       moreWaiting: moreWaiting.map(({ id, attempt, asked_at }) => ({ id, attempt, isOld: asked_at < now - FRESH_MILLISECONDS })),
     }),
@@ -260,6 +273,7 @@ export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JO
     ...(rows[0] && rows[0].total > rows.length && { jobTotal: rows[0].total }),
     jobs: rows.map((row) => ({
       id: row.id,
+      ...(row.label_serial && { labelSerial: row.label_serial }),
       attempt: row.attempt,
       printerId: row.printer_id,
       ...(row.sticker_id && { stickerId: row.sticker_id }),

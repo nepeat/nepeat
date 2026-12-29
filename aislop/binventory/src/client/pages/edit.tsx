@@ -31,7 +31,7 @@ import { fillIn, useAction, useLoad, useRepeatedSave } from '../hooks.js';
 import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import type { ConfirmedLabel } from '../../shared/label-values.js';
-import { cleanUnitNumber, isUnitNumberOf, readSerialIn, serialToStore } from '../../shared/units.js';
+import { cleanUnitNumber, isUnitNumberOf, readSerial, readSerialIn, serialToStore } from '../../shared/units.js';
 import { decideLine, linesOf } from '../lines.js';
 import { Lookup } from '../lookup.js';
 import { fillPackage, LotEditor, newLot, packageValue } from '../lot-fields.js';
@@ -632,7 +632,8 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   );
   const names = isRack ? numberedNames(name, draft.shelves, taken ?? []) : [name];
   const print = useLabelOption(
-    { type, tier, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '' },
+    { type, tier, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '',
+      serialNumber: type === 'asset' ? readSerial(cleanUnitNumber(serialToStore(draft))).serialNumber : '' },
     isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable, look: draft.look }
       : toolbox && { name: name || unnamed, cases: caseNames(draft, toolbox.slots), portable },
     draft.offer === 'bin' && Boolean(draft.split),

@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { PAUSED, SHORT_FEED_LIMIT, USUAL_FEED_LIMIT } from '../../shared/tspl.js';
+import { api } from '../api.js';
 import { useAction } from '../hooks.js';
 import {
   canUsePrinter,
@@ -15,6 +16,7 @@ import {
   useComputer,
 } from '../printing/computer.js';
 import { Jobs, usePrinting, useSentLabels } from '../printing/jobs.js';
+import { ItemLabelChoice } from '../printing/label.js';
 import { Printers } from '../printing/printers.js';
 import { PrinterIcon } from '../printing/status.js';
 import type { Result } from '../printing/print.js';
@@ -208,6 +210,7 @@ function ThisComputer() {
 
 export function PrinterPage() {
   useTitle('Label printer');
+  const preference = useAction();
   const { overview, error, setOverview, load, moreJobs } = usePrinting(true, undefined, true);
   const sent = useSentLabels(overview);
   const { settings, printer, printing, isWaitingForTab } = useComputer();
@@ -217,6 +220,19 @@ export function PrinterPage() {
       {sent.link}
       <Problem text={error} />
       {overview && <Printers overview={overview} reload={load} />}
+      {overview && (
+        <div inert={preference.busy}>
+          <ItemLabelChoice
+            label="Household default for item labels"
+            value={overview.defaultItemLabel ?? 'serial'}
+            onChange={(value) => preference.run(async () => {
+              await api.setItemLabel(value);
+              await load();
+            })}
+          />
+          <Problem text={preference.error} />
+        </div>
+      )}
       {canUsePrinter ? (
         <ThisComputer />
       ) : (

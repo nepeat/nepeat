@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fullName, plainText } from '../../shared/names.js';
 import type { PrinterTarget } from '../../shared/printers.js';
-import type { LabelLength } from '../../shared/printing.js';
+import type { ItemLabel, LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { countLabels } from '../format.js';
 import { Icon } from '../icons.js';
@@ -70,6 +70,7 @@ export function useRemoval(things: readonly Thing[], onTick: (things: readonly T
 }
 
 interface QueueProps {
+  itemLabel?: ItemLabel;
   printer: PrinterTarget;
   things: readonly Thing[];
   publicUrl: string;
@@ -80,11 +81,11 @@ interface QueueProps {
 }
 
 /** Every label as it will be printed, in the order in which they come out. */
-export const Queue = ({ printer, things, publicUrl, length, designFor, disabled, removal: { queue, remove } }: QueueProps) => (
+export const Queue = ({ printer, things, publicUrl, length, itemLabel, designFor, disabled, removal: { queue, remove } }: QueueProps) => (
   <ul class="labels" ref={queue}>
     {things.map((thing) => (
       <li key={thing.id} data-label={thing.id}>
-        <LabelPicture printer={printer} {...previewOf(thing, designFor(thing.id))} publicUrl={publicUrl} length={length} scale={0.5} />
+        <LabelPicture printer={printer} {...previewOf(thing, designFor(thing.id), itemLabel)} publicUrl={publicUrl} length={length} scale={0.5} />
         <button
           type="button"
           class="leave-out"

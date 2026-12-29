@@ -11,7 +11,7 @@ import { takeJob, welcome } from '../src/server/printing.js';
 import { labelPicture } from '../src/server/label-canvas.js';
 import { labelKey } from '../src/shared/codes.js';
 import { labelAddress } from '../src/shared/label.js';
-import { drawLabel, drawZebra, readPicture } from '../src/shared/picture.js';
+import { drawLabel, drawZebra, labelHeading, labelOf, readPicture } from '../src/shared/picture.js';
 import { DOTS_PER_MM, PICTURE_WIDTH } from '../src/shared/printing.js';
 import { SETTINGS, startApp, type TestApp } from './helpers.js';
 import { readJobs } from './printing.js';
@@ -55,6 +55,29 @@ async function read(png: string, length: number) {
   const hits = await readBarcodes(pixels, { formats: ['QRCode', 'Code128'] });
   return { codes: hits.map(({ text }) => text), picture: readPicture(canvas), pixels };
 }
+
+it.each([30, 100] as const)('changes only the heading on a %i mm item label and keeps both scan codes', async (length) => {
+  const serialNumber = 'Demo456789aBcD';
+  const item = await app.add({ name: 'Test drive', serialNumber });
+  const args = { length, labels: [{ code: item.code }] };
+  const serial = await run(args);
+  const id = await run({ ...args, itemLabel: 'id' });
+  const original = await read(id.images![0]!, length);
+  const changed = await read(serial.images![0]!, length);
+  expect(changed.codes.sort()).toEqual([item.code.toUpperCase(), labelAddress(SETTINGS.publicUrl, item.code)].sort());
+  expect(changed.picture === original.picture).toBe(false);
+  const afterBar = (length === 30 ? 46 : 48) * changed.pixels.width * 4;
+  expect(Buffer.from(changed.pixels.data.subarray(afterBar)).equals(original.pixels.data.subarray(afterBar))).toBe(true);
+  expect(labelHeading(labelOf(item), length)).toBe(serialNumber);
+  expect(labelHeading(labelOf({ ...item, serialNumber: '' }), length)).toBe(item.code.toUpperCase());
+  expect(labelHeading(labelOf({ ...item, serialNumber: 'aBcd123456789012345eFgH' }), length)).toBe('aBcd…eFgH');
+  expect(labelHeading(labelOf({ ...item, serialNumber: 'aBcd12345678eFgH' }), length)).toBe(length === 30 ? 'aBcd12345678eFgH' : 'aBcd…eFgH');
+  await run({ ...args, digest: serial.data['digest'] }, false);
+  expect((await app.send('PUT', '/api/print/item-label', { value: 'id' })).status).toBe(204);
+  expect((await run(args)).images).toEqual(id.images);
+  await expect(run({ ...args, digest: serial.data['digest'] }, false)).rejects.toThrow('labels changed');
+  expect(await readJobs(app)).toMatchObject([{ labelSerial: serialNumber }]);
+});
 
 it('centres one matching name below two readable codes on a Big label', async () => {
   const length = 100;

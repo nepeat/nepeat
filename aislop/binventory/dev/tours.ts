@@ -164,10 +164,16 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   labels: [{
-    name: 'preview', path: ({ bin }) => `/labels?codes=${bin}`,
+    name: 'preview', path: ({ thing }) => `/labels?codes=${thing}`,
     async do(page) {
       await drawnLabel(page);
       await page.locator('canvas.label-preview').first().scrollIntoViewIfNeeded();
+    },
+  }, {
+    name: 'dialog', path: ({ thing }) => `/${thing}`,
+    async do(page) {
+      await page.getByRole('button', { name: 'Print', exact: true }).click();
+      await drawnLabel(page);
     },
   }],
   printer: [{ name: 'setup', path: '/printer', do: (p) => p.getByRole('heading', { name: 'Printers', exact: true }).waitFor() }],

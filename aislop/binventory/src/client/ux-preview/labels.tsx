@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { pairingLabel } from '../../daemon/pairing-label.js';
 import { BIG_LENGTH, DOTS_PER_MM, LABEL_LENGTHS, PICTURE_WIDTH, pictureBytes, sizeName, SMALL_LENGTH, type PrinterTarget } from '../../shared/printers.js';
-import type { LabelLength, LabelPair } from '../../shared/printing.js';
+import type { ItemLabel, LabelLength, LabelPair } from '../../shared/printing.js';
 import { slotsOf, type Split } from '../../shared/slots.js';
 import { nestsIn } from '../../shared/tree.js';
 import type { Thing } from '../../shared/types.js';
 import { zebraWidth } from '../../shared/zpl.js';
 import { LabelChoice, type Ticks } from '../printing/choice.js';
-import { LabelDesign, LabelPicture, previewOf, stickerOf } from '../printing/label.js';
+import { ItemLabelChoice, LabelDesign, LabelPicture, previewOf, stickerOf } from '../printing/label.js';
 import { tapeSize, type LabelDesign as Design } from '../printing/picture.js';
 import { Queue, useRemoval } from '../printing/queue.js';
 import { Block, Kept } from './block.js';
@@ -151,6 +151,9 @@ export const Labels = () => (
     </Block>
     <Block name="Station without a connection" wide>
       <div class="ux-labels">{STATION.map((size) => <StationLabel key={size.name} size={size} notice={OFFLINE} />)}</div>
+    </Block>
+    <Block name="Item label">
+      <Kept initial={'serial' as ItemLabel}>{(value, onChange) => <ItemLabelChoice value={value} onChange={onChange} />}</Kept>
     </Block>
     <Block name="Size and preview">
       <Kept initial={100 as LabelLength}>

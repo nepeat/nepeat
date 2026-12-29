@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isEastern } from '../../shared/letters.js';
 import { BIG_LENGTH, printerCode, sizeName, SMALL_LENGTH, type PrinterTarget } from '../../shared/printers.js';
-import { LABEL_LENGTHS, savedLabelLength, type LabelLength } from '../../shared/printing.js';
+import { LABEL_LENGTHS, savedLabelLength, type ItemLabel, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { zebraWidth } from '../../shared/zpl.js';
 import { api, Refused } from '../api.js';
@@ -41,6 +41,7 @@ export function useLabelLength() {
 }
 
 interface DesignProps {
+  itemLabel?: ItemLabel | undefined;
   printer: PrinterTarget;
   thing: LabelSource;
   design: Design;
@@ -64,17 +65,21 @@ export const SizeChoice = ({ length, onLength, bigOnly }: Pick<DesignProps, 'len
   />
 );
 
+export const ItemLabelChoice = ({ value, onChange, label = 'Item label' }: { value: ItemLabel; onChange: (next: ItemLabel) => void; label?: string }) => (
+  <Choice label={label} value={value} options={[['serial', 'Serial number'], ['id', 'ID']]} onChange={onChange} />
+);
+
 /** The size of the label, and how it will look. */
-export const LabelDesign = ({ printer, thing, design, publicUrl, length, onLength, bigOnly, children }: DesignProps) => (
+export const LabelDesign = ({ printer, thing, design, publicUrl, length, onLength, bigOnly, children, itemLabel }: DesignProps) => (
   <>
     {printer.media === 'tape' && <SizeChoice length={length} onLength={onLength} bigOnly={bigOnly} />}
     {children}
-    {publicUrl && <LabelPicture printer={printer} {...previewOf(thing, design)} publicUrl={publicUrl} length={length} />}
+    {publicUrl && <LabelPicture printer={printer} {...previewOf(thing, design, itemLabel)} publicUrl={publicUrl} length={length} />}
   </>
 );
 
-export const previewOf = (thing: LabelSource, design: Design) => ({
-  label: labelOf(thing, design), pole: design === 'pole',
+export const previewOf = (thing: LabelSource, design: Design, itemLabel?: ItemLabel) => ({
+  label: labelOf(thing, design, itemLabel), pole: design === 'pole',
 });
 
 interface PictureProps {
@@ -123,7 +128,7 @@ const pictureIn = (canvas: HTMLCanvasElement, { printer, length }: PictureProps)
 
 function pictureKey({ printer, label, publicUrl, length, pole = false }: PictureProps) {
   const { code, name, assetTag, consumable, slotMap, printerCode } = label;
-  return JSON.stringify([printer.kind, printer.dpi, length, pole, publicUrl, code, name, assetTag, consumable?.code, consumable?.name, slotMap, printerCode]);
+  return JSON.stringify([printer.kind, printer.dpi, length, pole, publicUrl, code, name, assetTag, consumable?.code, consumable?.name, slotMap, printerCode, label.labelSerial]);
 }
 
 const previews = new Map<string, { ready: Promise<ReturnType<typeof pictureIn> | undefined>; show: (whole: HTMLCanvasElement) => void }>();
@@ -182,6 +187,7 @@ export function LabelPicture({ printer, label, publicUrl, length, scale = 1, pol
 }
 
 interface SendOptions {
+  itemLabel?: ItemLabel | undefined;
   printer: PrinterTarget;
   publicUrl: string;
   length: LabelLength;
@@ -206,13 +212,14 @@ async function send(thing: string, label: LabelContent, { printer, publicUrl, le
   const { id } = await api.sendLabel({
     request, thing: pair?.bin.id ?? thing, consumable: pair?.consumable.id, pole, printerId: printer.id,
     stickerCode: label.printerCode,
+    labelSerial: label.labelSerial,
     ...await pictureFor({ printer, label, publicUrl, length: savedLabelLength(length), pole }),
   });
   saveSent([...readSent(), id]);
   return id;
 }
 
-export const sendLabel = (thing: Thing, options: SendOptions) => send(thing.id, labelOf(thing, options.design), options);
+export const sendLabel = (thing: Thing, options: SendOptions) => send(thing.id, labelOf(thing, options.design, options.itemLabel), options);
 
 export const stickerOf = (source: PrinterTarget): LabelContent => ({
   code: printerCode(source), name: source.name, assetTag: '', printerCode: printerCode(source),

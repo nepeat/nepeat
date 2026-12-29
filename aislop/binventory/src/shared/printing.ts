@@ -6,6 +6,9 @@ import type { Reference } from './types.js';
 /** Label lengths in mm that the label printer can be asked for. */
 export { LABEL_LENGTHS, DOTS_PER_MM, PICTURE_WIDTH, pictureBytes } from './printers.js';
 export type LabelLength = (typeof LABEL_LENGTHS)[number];
+export const itemLabel = z.enum(['serial', 'id']);
+export type ItemLabel = z.output<typeof itemLabel>;
+export const labelSerial = z.string().trim().min(1).max(200).optional();
 export const savedLabelLength = (length: number): LabelLength =>
   length === SMALL_LENGTH || length === 42 ? SMALL_LENGTH : BIG_LENGTH;
 
@@ -22,6 +25,7 @@ export type JobState = (typeof JOB_STATES)[number];
 
 export interface PrintJob {
   id: number;
+  labelSerial?: string;
   printerId: number;
   stickerId?: number;
   /** Goes up each time someone asks for the label again. */
@@ -48,6 +52,7 @@ export interface PrintComputer {
 export const SILENT_TAB = 'The printer tab is not responding';
 
 export interface PrintOverview {
+  defaultItemLabel?: ItemLabel;
   printers: PrinterTarget[];
   daemons: PrintDaemon[];
   lastPrinterId: number;
@@ -66,6 +71,7 @@ export const sendLabelInput = z
     request: z.uuid(),
     thing: z.union([idInput, z.string().regex(STICKER_CODE)]),
     stickerCode: z.string().max(19).optional(),
+    labelSerial,
     printerId: z.int().positive().optional(),
     consumable: idInput.optional(),
     pole: z.boolean().optional(),

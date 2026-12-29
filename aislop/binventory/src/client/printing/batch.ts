@@ -1,5 +1,5 @@
 import type { PrinterTarget } from '../../shared/printers.js';
-import { savedLabelLength, type LabelLength } from '../../shared/printing.js';
+import { savedLabelLength, type ItemLabel, type LabelLength } from '../../shared/printing.js';
 import type { Thing } from '../../shared/types.js';
 import { sendLabel } from './label.js';
 import type { LabelDesign } from './picture.js';
@@ -18,10 +18,12 @@ export function restoreRequests(requests: Requests) {
 
 export function batchOf(
   labels: { thing: Thing; design: LabelDesign; request?: string }[], printer: PrinterTarget, length: LabelLength, requests: Requests = {},
+  itemLabel: ItemLabel = 'serial',
 ) {
   const keys = labels.map(({ thing, design }) => {
     const content = !design || design === 'pole' ? `${thing.id}/${design ?? 'qr'}` : `${design.bin.id}/${design.consumable.id}`;
-    return `${printer.id}/${content}/${printer.kind === 'zebra' ? 25 : length}`;
+    const serial = !design && thing.serialNumber && itemLabel === 'serial' ? '/serial' : '';
+    return `${printer.id}/${content}${serial}/${printer.kind === 'zebra' ? 25 : length}`;
   });
   const send = async (publicUrl: string, next?: (index: number) => boolean, sent?: (job: number) => void) => {
     for (const [index, { thing, design, request }] of labels.entries()) {
@@ -29,7 +31,7 @@ export function batchOf(
       const key = keys[index]!;
       const label = requests[key] ??= { request: request ?? crypto.randomUUID() };
       if (label.job !== undefined) continue;
-      label.job = await sendLabel(thing, { printer, publicUrl, length, request: label.request, design });
+      label.job = await sendLabel(thing, { printer, publicUrl, length, request: label.request, design, itemLabel });
       sent?.(label.job);
     }
     return requests[keys.at(-1)!]?.job;
