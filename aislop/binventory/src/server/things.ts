@@ -415,8 +415,8 @@ async function saveIdentifiers(db: Queries, id: string, serialNumber: string, va
   }
 }
 
-const nameFor = async (db: Queries, type: ThingType, product: number | null, tier: number | null = null, box: Pick<Thing, 'toolbox' | 'grid'> = {}) =>
-  defaultName({ type, product: product === null ? null : await getProduct(db, product), tier, ...box });
+const nameFor = async (db: Queries, type: ThingType, product: number | null, tier: number | null = null, { toolbox, grid }: { toolbox?: object | undefined; grid?: object | undefined } = {}) =>
+  defaultName({ type, product: product === null ? null : await getProduct(db, product), tier, toolbox, grid });
 
 export const createThing = (actor: Actor, input: z.output<typeof thingInput>): Promise<string> =>
   changeOnce(actor, ['add', input], (actor) => addThing(actor, input));

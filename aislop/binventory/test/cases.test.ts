@@ -60,6 +60,7 @@ describe('a toolbox and its cases', () => {
     expect(whole.name).toBe('Toolbox');
     expect((await contents(whole)).map(({ drawer }) => drawer)).toEqual(['1', '2']);
     expect(labelOf(cases[1]!)).toMatchObject({ name: 'Fuses', code: cases[1]!.code });
+    expect(labelOf(cases[0]!)).toMatchObject({ name: 'Fasteners\nCase', code: cases[0]!.code });
   });
 
   it('keeps an empty slot, trades cases and takes both back', async () => {
