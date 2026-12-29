@@ -1,10 +1,55 @@
 # Papers on sea1
 
-**Merging this directory into master publishes papers.owo.me.** Keep the
-deployment in draft until the owner approves. The image build alone does
-not deploy anything. Argo CD owns `nepeat-papers` and reverts live edits.
+**papers.owo.me runs from this directory.** What reaches master here is rolled
+out within a few minutes. The image build alone does not deploy anything.
+Argo CD owns `nepeat-papers` and reverts live edits.
 
-## Before merging
+## Rolling out a new version
+
+From this directory, on a new branch from `origin/master`:
+
+```sh
+k() { kubectl --context vkube-admin@sea1 -n nepeat-papers "$@"; }
+gh run list -R nepeat/nepeat -w papers.yml -b master -e push -s success -L 3
+./pin-image RUN_ID
+git diff --name-only "$(git show HEAD:./kustomization.yaml | sed -n 's/.*newTag: sha-\([0-9a-f]*\)@.*/\1/p')" \
+    "$(sed -n 's/.*newTag: sha-\([0-9a-f]*\)@.*/\1/p' kustomization.yaml)" -- ':(top)aislop/papers/crates/papers/migrations'
+
+job=before-$(date +%s)
+k create job "$job" --from=cronjob/papers-base
+k wait "job/$job" --for=condition=Complete --timeout=65m
+
+git commit -am "papers: roll out ..." && git push -u origin HEAD && gh pr create --fill
+gh pr checks --watch && gh pr merge --rebase --match-head-commit "$(git rev-parse HEAD)"
+```
+
+A file named by `git diff` is a change of the tables. It decides the way back.
+Then watch and check:
+
+```sh
+image=$(sed -n 's/^    newTag: //p' kustomization.yaml)
+until k get deploy papers-api -o yaml | grep -q "image: .*$image"; do sleep 10; done
+for part in reader tagger records api; do k rollout status "deploy/papers-$part"; done
+k get cluster papers-db
+k logs deploy/papers-records --tail=20
+k logs deploy/papers-api --tail=20
+curl -so /dev/null -w '%{http_code}\n' https://papers.owo.me/api/v1/catalog
+```
+
+Both database instances are ready, the last line is 401, and no `Papers` alert
+fires. The old pods stay until the new ones are ready, so a version that does not
+start leaves papers online.
+
+### The way back
+
+- **The tables did not change:** `git revert` the pin on a new branch and merge
+  it in the same way.
+- **The tables changed:** an older version does not start on newer tables. Fix it
+  with a new version. The copy from before the rollout is the last resort: see
+  the [incident cutover](RECOVERY.md#incident-cutover-only). Everything that came
+  in since is lost with it.
+
+## Before the first merge
 
 1. Wait for the API, production client, sign-in, tagger and image workflow
    on master. Pick a successful **push** run of `papers.yml` that contains
@@ -93,8 +138,7 @@ Limits leave room for larger decodes, storage transfers and overlaps.
 These are sequential local measurements, not a concurrent load test.
 
 To withdraw public access, remove the Ingress through Git and check DNS.
-Fence writers before a data change. For a bad release, return to the prior
-tested digest only if it understands the current schema; otherwise fix
-forward or use the [recovery procedure](RECOVERY.md). Keep the namespace,
+Fence writers before a data change. For a bad release see
+[the way back](#the-way-back). Keep the namespace,
 database, OBC, spool, archive, keys and scheduled protection. Do not roll
 back by deleting the directory, namespace or Terraform resources.
