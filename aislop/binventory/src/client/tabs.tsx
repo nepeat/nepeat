@@ -4,7 +4,7 @@ import { adminAddress, multipleHomes } from './account-storage.js';
 import { BackButton, UpdateButton } from './app-controls.js';
 import { HouseholdList } from './pages/household.js';
 import { Icon, type IconName } from './icons.js';
-import { useLongBar, useStandalone } from './wide/use-wide.js';
+import { useLayout, useLongBar, useStandalone } from './wide/use-wide.js';
 
 type Entry = readonly [address: string, icon: IconName, label: string];
 
@@ -100,7 +100,8 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
   const nav = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const inset = useInsetRail(installed);
-  const isLong = useLongBar() || inset;
+  const layout = useLayout();
+  const isLong = useLongBar() && (!inset || layout === 'pair');
   const tabs = isLong ? RAIL_TABS : TABS;
   const more = isLong ? [STOW, ...OTHERS] : [STOW, COUNT, ...OTHERS];
   const mark = (entry: Entry) => (isOpen(entry, url) ? 'page' : undefined);

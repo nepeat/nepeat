@@ -692,7 +692,7 @@ to reach the other tabs. Without that inset, the usual layout below applies.
 | 1104 wide | The desktop layout below |
 
 The last tab, **More**, opens a menu with every page that has no tab of its own.
-**Count** is a tab where seven fit, and in the menu elsewhere. **Add** starts in the
+**Count** is a tab on the unfolded landscape screen and other long bars, and in the menu elsewhere. **Add** starts in the
 place that is open. Return to **Add** to continue an unfinished item, including
 its photos, until the page reloads.
 

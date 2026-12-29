@@ -385,7 +385,7 @@ it('lines up the tabs, their rule and More with the page beside a status strip',
   }
 });
 
-it('uses the camera column for all eight tabs, including after turning without a resize', async () => {
+it('uses the camera column for the tabs, including after turning without a resize', async () => {
   const session = await page.context().newCDPSession(page);
   await page.goto('/places');
   const tabs = page.locator('.tabs > a, .tabs > .back, .more > button');
@@ -397,13 +397,15 @@ it('uses the camera column for all eight tabs, including after turning without a
   ] as const) {
     await page.setViewportSize({ width, height });
     await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left, right, bottom: 34 } });
-    await expect.poll(async () => (await page.locator('.tabs').boundingBox())?.x).toBe(left ? 0 : width - right);
-    await expect.poll(() => tabs.allTextContents()).toEqual(['Back', 'Find', 'Places', 'Scan', 'Add', 'Move', 'Count', 'More']);
+    await expect.poll(async () => (await page.locator('.tabs').boundingBox())?.x).toBe(left ? 14 : width - right);
+    const open = width === 951;
+    await expect.poll(() => tabs.allTextContents()).toEqual(['Back', 'Find', 'Places', 'Scan', 'Add', 'Move', ...(open ? ['Count'] : []), 'More']);
     const boxes = await tabs.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
     let previous = start;
     for (const box of boxes) {
-      expect(box.left).toBeGreaterThanOrEqual(left ? 0 : width - right);
-      expect(box.right).toBeLessThanOrEqual(left || width);
+      expect(box.left + box.width / 2).toBe(left ? 49 : width - 49);
+      expect(box.left).toBeGreaterThanOrEqual(left ? 0 : width - right + 6);
+      expect(box.right).toBeLessThanOrEqual(left ? left - 6 : width);
       expect(box.top).toBeGreaterThanOrEqual(previous);
       expect(box.bottom).toBeLessThanOrEqual(end);
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -412,8 +414,14 @@ it('uses the camera column for all eight tabs, including after turning without a
     }
     const main = (await page.locator('main').boundingBox())!;
     expect([main.x, main.width]).toEqual([left, width - left - right]);
+    const pill = await tab('Places').evaluate((link) => {
+      const style = link.ownerDocument.defaultView!.getComputedStyle(link, '::before');
+      return [style.top, style.bottom];
+    });
+    expect(pill).toEqual(height === 466 ? ['3px', '3px'] : ['4px', '4px']);
     await button('More').tap();
     const menu = (await page.locator('.more-pages').boundingBox())!;
+    expect(await page.locator('.more-pages a[href="/count"]').count()).toBe(open ? 0 : 1);
     expect(menu.x).toBeGreaterThan(left);
     expect(menu.x + menu.width).toBeLessThan(width - right);
     await page.keyboard.press('Escape');
@@ -422,6 +430,88 @@ it('uses the camera column for all eight tabs, including after turning without a
   await page.setViewportSize({ width: 669, height: 869 });
   await expect.poll(async () => (await page.locator('.tabs').boundingBox())?.width).toBe(669);
   expect(await tab('Count').count()).toBe(0);
+});
+
+it('keeps the bar fixed while scrolling through History across a fold and a turn', async () => {
+  const session = await page.context().newCDPSession(page);
+  for (let i = 0; i < 24; i++) await app.running.add({ name: `Cable ${i}` });
+  await page.goto('/');
+  await button('More').tap();
+  await tab('History').tap();
+  await page.locator('.history li').first().waitFor();
+  for (const [width, height, top, right] of [
+    [951, 669, 0, 84], [669, 869, 82, 0], [951, 587, 0, 84], [466, 678, 0, 84],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom: 34 } });
+    const tabs = page.locator('.tabs');
+    await expect.poll(async () => (await tabs.boundingBox())?.width).toBe(right ? 70 : width);
+    const before = (await tabs.boundingBox())!;
+    await page.evaluate(`scrollTo(0, document.documentElement.scrollHeight)`);
+    await expect.poll(() => page.evaluate<number>('scrollY')).toBeGreaterThan(0);
+    const after = (await tabs.boundingBox())!;
+    expect(after).toEqual(before);
+    expect(after.y + after.height).toBeCloseTo(right ? height - 42 : height, 0);
+  }
+});
+
+it('only shortens the camera column for an actual keyboard, not a transient viewport during folding', async () => {
+  const session = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 466, height: 678 });
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { right: 84, bottom: 34 } });
+  await page.goto('/new?as=asset');
+  const tabs = page.locator('.tabs');
+  const height = () => tabs.evaluate((bar) => bar.clientHeight);
+  const shrink = (visible: number) => page.evaluate(`Object.defineProperty(visualViewport, 'height', { value: ${visible}, configurable: true });
+    visualViewport.dispatchEvent(new Event('resize'))`);
+  await expect.poll(height).toBe(466);
+  await shrink(-33554432);
+  expect(await height()).toBe(466);
+  expect(await page.locator('main').evaluate((el) => el.scrollHeight)).toBeLessThan(4000);
+  await shrink(120);
+  expect(await height()).toBe(466);
+  await page.locator('input[name=name]').focus();
+  await shrink(335);
+  await expect.poll(height).toBe(132);
+  await tabs.evaluate((bar) => { bar.scrollTop = bar.scrollHeight; });
+  await button('More').tap();
+  await page.locator('.more-pages').waitFor();
+  await shrink(678);
+  await expect.poll(height).toBe(466);
+});
+
+it('restores cover once after a turn loses the status band, keeping the dialog and its field', async () => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 951, height: 587 });
+  await page.goto('/picks');
+  await button('New list').click();
+  const name = page.getByRole('dialog').getByRole('textbox').first();
+  await name.fill('Workshop');
+  const original = await page.locator('meta[name=viewport]').getAttribute('content');
+  await page.evaluate(`window.changes = [];
+    const tag = document.querySelector('meta[name=viewport]');
+    new MutationObserver(() => changes.push(tag.content)).observe(tag, { attributes: true });`);
+  const turn = async (height: number, width = 951, scale = 1) => {
+    await page.evaluate(`Object.defineProperties(window, {
+      outerHeight: { value: ${height}, configurable: true },
+      outerWidth: { value: ${width}, configurable: true }
+    });
+    Object.defineProperty(visualViewport, 'scale', { value: ${scale}, configurable: true });
+    dispatchEvent(new Event('orientationchange'));
+    dispatchEvent(new Event('resize'))`);
+    await page.clock.runFor(800);
+  };
+  await turn(587);
+  await turn(651);
+  await turn(669, 951, 1.25);
+  await turn(669, 1024);
+  await turn(951, 669);
+  expect(await page.evaluate('changes')).toEqual([]);
+  await turn(669);
+  await turn(669);
+  expect(await page.evaluate('changes')).toEqual(['width=900, initial-scale=1.01', original]);
+  expect(await name.inputValue()).toBe('Workshop');
+  expect(await name.evaluate((input) => input.ownerDocument.activeElement === input)).toBe(true);
 });
 
 it('keeps ordinary landscape navigation with two phone insets, or on a tablet', async () => {
