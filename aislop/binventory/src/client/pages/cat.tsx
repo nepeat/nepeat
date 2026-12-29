@@ -14,11 +14,11 @@ const titles = [
   'Tin whisperer', 'Baron of barcodes', 'Royal can opener', 'Captain of crumbs', 'Duke of the fog',
   'Secret shelf', 'Earl of lint', 'Judge of jars', 'High priest of tape', 'Cosmic loaf',
 ];
-const names: Record<Seat, string> = { bin: 'Bin', carton: 'Box', melon: 'Melon', moon: 'Moon', crown: 'Crown' };
+export const seatNames: Record<Seat, string> = { bin: 'Bin', carton: 'Box', melon: 'Melon', moon: 'Moon', crown: 'Crown' };
 const noises = { full: 'prrrr', content: 'mrrp?', peckish: 'mew…', hungry: 'MROOOOW', asleep: 'zzz' };
 
 export function CatPage() {
-  const { cat, eating, error } = useContext(Pet);
+  const { cat, eating, error, change = api.changeCat } = useContext(Pet);
   const [name, rename] = useState<string>();
   const { busy, run, error: problem } = useAction();
   useTitle(cat?.name ?? 'Account');
@@ -29,7 +29,6 @@ export function CatPage() {
   const earned = reward(level);
   const next = pointsAt(level + 1);
   const start = pointsAt(level);
-  const change = (seat: Seat) => run(() => api.changeCat({ seat }));
   return (
     <main class="cat-page">
       <div class="section-head">
@@ -40,7 +39,7 @@ export function CatPage() {
         {(_, finish) => <form onSubmit={(e) => {
           e.preventDefault();
           void run(async () => {
-            await api.changeCat({ name: name.trim() });
+            await change({ name: name.trim() });
             finish();
           });
         }}>
@@ -69,9 +68,9 @@ export function CatPage() {
         <div class="cat-seats">
           {(Object.keys(seats) as Seat[]).map((key) => {
             const locked = level < seats[key];
-            return <button key={key} type="button" aria-pressed={cat.seat === key} disabled={locked || busy} onClick={() => change(key)}>
+            return <button key={key} type="button" aria-pressed={cat.seat === key} disabled={locked || busy} onClick={() => run(() => change({ seat: key }))}>
               <Emma seat={key} mood="content" />
-              {locked ? `Level ${seats[key]}` : names[key]}
+              {locked ? `Level ${seats[key]}` : seatNames[key]}
             </button>;
           })}
         </div>

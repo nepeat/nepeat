@@ -1,0 +1,85 @@
+.game-bar {
+  position: sticky;
+  top: -1rem;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 4rem;
+  margin: 0 -1rem 1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--ground);
+}
+
+.game-bar .ux-theme {
+  margin-left: auto;
+}
+
+.game-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.game .ux-tabs {
+  margin-top: 0.75rem;
+}
+
+.game .cat-check {
+  margin-block: 0.5rem 0;
+}
+
+.game .cat-check + .game-buttons {
+  margin-top: 0.5rem;
+}
+
+.game-level {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem;
+  align-items: end;
+  gap: 1rem;
+}
+
+.game-slider {
+  display: block;
+  font-weight: 600;
+}
+
+.game-slider input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--ink);
+}
+
+.game-outfits {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.game-outfits + .game-outfits {
+  margin-top: 0.9rem;
+}
+
+.game-outfits b {
+  grid-column: 1 / -1;
+}
+
+.game-outfits button {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.5rem 0.1rem;
+  background: var(--surface);
+}
+
+.game-still :is(.emma, .emma *) {
+  animation: none !important;
+}

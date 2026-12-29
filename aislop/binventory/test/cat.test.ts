@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { moodAt, visitCat } from '../src/server/cat.js';
+import { visitCat } from '../src/server/cat.js';
 import { recordEvent } from '../src/server/history.js';
 import { inShared, startHousehold } from '../src/server/households.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
-import { levelAt, pointsAt, type Cat } from '../src/shared/cat.js';
+import { levelAt, moodAt, pointsAt, type Cat } from '../src/shared/cat.js';
 import { save, startAssistant } from './assistant.js';
 import { ask, newLogin, png } from './crossing-data.js';
 import { SERVER, startApp, type TestApp } from './helpers.js';

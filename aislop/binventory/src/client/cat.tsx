@@ -1,6 +1,6 @@
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { looks, type Cat, type Mood, type Seat } from '../shared/cat.js';
+import { looks, type Cat, type CatChange, type Mood, type Seat } from '../shared/cat.js';
 import { api, LABEL_SENT, SAVED } from './api.js';
 import { accountId } from './account-storage.js';
 import { messageOf } from './hooks.js';
@@ -10,8 +10,8 @@ import './cat.css';
 const SOUND = 'binventory:cat-sound';
 let audio: AudioContext | undefined;
 const soundsOn = () => localStorage.getItem(SOUND) === 'on';
-const wake = () => {
-  if (!soundsOn() || !window.AudioContext) return;
+const wake = (isAsked = false) => {
+  if (!(isAsked || soundsOn()) || !window.AudioContext) return;
   try {
     const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
     if (session && session.type !== 'ambient') session.type = 'ambient';
@@ -21,11 +21,25 @@ const wake = () => {
     return;
   }
 };
-function play(sound: Parameters<typeof import('./cat-sounds.js').play>[1]) {
+type Sound = Parameters<typeof import('./cat-sounds.js').play>[1];
+function play(sound: Sound) {
   if (!audio || !soundsOn()) return;
   void import('./cat-sounds.js').then(({ play }) => {
     if (audio && soundsOn() && audio.state === 'running') play(audio, sound);
   }).catch(() => undefined);
+}
+
+/** For a tap that asks for this sound, also while the switch is off. */
+export async function playNow(sound: Sound) {
+  wake(true);
+  const asked = audio;
+  if (!asked) return;
+  try {
+    const [{ play }] = await Promise.all([import('./cat-sounds.js'), asked.resume()]);
+    play(asked, sound);
+  } catch {
+    return;
+  }
 }
 
 export function CatSound() {
@@ -56,16 +70,45 @@ interface State {
   error?: string;
   eating?: boolean;
   up?: boolean;
+  change?: (input: CatChange) => Promise<void>;
 }
 export const Pet = createContext<State>({});
 
-export function useCat() {
+/** What it does about each new answer. `place` puts another cat there without a word. */
+export function useReactions() {
   const [state, setState] = useState<State>({});
   const last = useRef<Cat | null>(null);
+  const timer = useRef<number>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const place = (cat: Cat | null) => {
+    last.current = cat;
+    clearTimeout(timer.current);
+    if (!cat) stop();
+    setState({ cat });
+  };
+  const show = (cat: Cat | null, news: { up?: boolean; snack?: boolean } = {}) => {
+    if (!cat) return place(cat);
+    const old = last.current;
+    last.current = cat;
+    const up = !!news.up || (!!old && old.level < cat.level);
+    const eating = !!news.snack || (!!old && cat.points > old.points);
+    const done = old?.day === cat.day && old.done < cat.goal && cat.done === cat.goal;
+    if (up || done || eating) {
+      play(up || done ? 'win' : 'munch');
+      setState((state) => ({ cat, eating: true, up: up || state.up }));
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setState({ cat: last.current }), up ? 4200 : 1150);
+    } else setState((state) => ({ ...state, cat, error: undefined }));
+  };
+  const fail = (error: string) => setState((state) => ({ ...state, error }));
+  return { state, place, show, fail, hasCat: () => !!last.current };
+}
+
+export function useCat() {
+  const { state, show, fail, hasCat } = useReactions();
   useEffect(() => {
     if (!accountId) return;
     let request = 0;
-    let timer: number;
     let pending = false;
     let again = false;
     let visited = false;
@@ -78,28 +121,12 @@ export function useCat() {
       const id = ++request;
       pending = true;
       try {
-        const result = open ? await api.visitCat() : await api.cat();
+        const result: { cat: Cat | null; up?: boolean; snack?: boolean } = open ? await api.visitCat() : await api.cat();
         if (id !== request) return;
         if (open) visited = true;
-        const { cat } = result;
-        const old = last.current;
-        last.current = cat;
-        if (!cat) {
-          stop();
-          setState({ cat });
-          return;
-        }
-        const up = ('up' in result && !!result.up) || (!!old && old.level < cat.level);
-        const eating = ('snack' in result && !!result.snack) || (!!old && cat.points > old.points);
-        const done = old?.day === cat.day && old.done < cat.goal && cat.done === cat.goal;
-        if (up || done || eating) {
-          play(up || done ? 'win' : 'munch');
-          setState((state) => ({ cat, eating: true, up: up || state.up }));
-          clearTimeout(timer);
-          timer = window.setTimeout(() => setState({ cat: last.current }), up ? 4200 : 1150);
-        } else setState((state) => ({ ...state, cat, error: undefined }));
+        show(result.cat, result);
       } catch (error) {
-        if (id === request) setState((state) => ({ ...state, error: messageOf(error) }));
+        if (id === request) fail(messageOf(error));
       } finally {
         if (id === request) {
           pending = false;
@@ -112,7 +139,7 @@ export function useCat() {
     };
     const open = () => void load(true);
     const update = () => void load(!visited && !pending);
-    const hear = () => { if (last.current) wake(); };
+    const hear = () => { if (hasCat()) wake(); };
     open();
     const interval = setInterval(update, 10 * 60_000);
     document.addEventListener('visibilitychange', open);
@@ -120,7 +147,6 @@ export function useCat() {
     for (const event of [SAVED, RETURNED, LABEL_SENT]) addEventListener(event, update);
     return () => {
       request++;
-      clearTimeout(timer);
       clearInterval(interval);
       document.removeEventListener('visibilitychange', open);
       document.removeEventListener('click', hear, true);

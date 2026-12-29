@@ -264,7 +264,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       const missing = await page('/nothing-here');
       const body = await missing.text();
       expect(body).not.toContain('admin');
-      for (const suffix of ['', '/households', '/people', '/invite-codes', '/ux-preview']) {
+      for (const suffix of ['', '/households', '/people', '/invite-codes', '/ux-preview', '/ux-preview/game']) {
         const response = await page('/admin' + suffix);
         expect(response.status).toBe(missing.status);
         expect(await response.text()).toBe(body);

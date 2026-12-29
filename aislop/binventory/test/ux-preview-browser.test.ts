@@ -165,3 +165,94 @@ it('reaches nothing real, whatever is pressed', async () => {
   expect([...new Set(asked)].sort()).toEqual(ALLOWED);
   expect(failed).toEqual([]);
 }, LONG);
+
+const game = '/admin/ux-preview/game';
+
+it('plays with a cat of its own, and feeds and saves nothing whatever is pressed', async () => {
+  const { db } = app.running;
+  const real = () => Promise.all([db.first('SELECT cat_points, cat_visit, gamification FROM users WHERE id = 1'), db.first('SELECT cat_name, cat_seat, cat_fed_until, cat_work FROM households WHERE id = 1')]);
+  const before = await real();
+  await page.goto('/admin/ux-preview');
+  await drawn();
+  await page.getByRole('link', { name: 'Game', exact: true }).click();
+  await page.waitForURL('**' + game);
+  await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
+  asked = [];
+  await page.evaluate('window.isSame = true');
+  expect(await page.evaluate<number>(PRESS)).toBeGreaterThan(40);
+  await page.waitForLoadState('networkidle');
+  expect(await page.evaluate('window.isSame')).toBe(true);
+  expect(asked.filter((each) => each !== 'GET /api/admin/build')).toEqual([]);
+  expect(await real()).toEqual(before);
+  expect(failed).toEqual([]);
+}, LONG);
+
+it('sets off each moment of the cat on every tap, at any level', async () => {
+  await page.goto(game);
+  const bar = page.locator('.game-bar .cat-link');
+  const says = (text: string) => expect.poll(() => bar.getAttribute('aria-label')).toBe(text);
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const news = page.locator('.cat-news');
+  await says('Emma, Content, level 4');
+  await press('Mission done');
+  await page.getByText('✓ Done').waitFor();
+  expect(await page.locator('.tabs .emma.munch').count()).toBe(1);
+  expect(await news.count()).toBe(0);
+  await press('New look');
+  await expect.poll(() => news.innerText()).toMatch(/Level 5!\s+Paws/);
+  await press('Next level');
+  await expect.poll(() => news.innerText()).toMatch(/Level 6!$/);
+  await press('3 levels at once');
+  await expect.poll(() => news.innerText()).toMatch(/Level 9!$/);
+  await page.getByRole('spinbutton', { name: 'Level' }).fill('30');
+  await page.keyboard.press('Tab');
+  await page.getByText('Level 30 · Nothing new').waitFor();
+  await page.getByRole('heading', { name: /^Level 30 · / }).waitFor();
+  await page.getByRole('slider', { name: /^Food/ }).fill('3');
+  await says('Emma, Famished!, level 30');
+  await press('Asleep');
+  await says('Emma, Asleep, level 30');
+  await press('Crown, Peckish');
+  await says('Emma, Peckish, level 30');
+  await page.getByRole('switch', { name: 'Gamification' }).uncheck();
+  await expect.poll(() => bar.count()).toBe(0);
+  await press('New look');
+  expect(await page.locator('.cat-news, .game-bar .emma, .tabs .emma').count()).toBe(0);
+  expect(failed).toEqual([]);
+});
+
+it('plays a sound that is asked for while the switch is off, and none of its own', async () => {
+  await context.addInitScript(`window.notes = 0; const { start } = OscillatorNode.prototype;
+    OscillatorNode.prototype.start = function (...when) { window.notes++; return start.apply(this, when); }`);
+  await page.goto(game);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.locator('.emma.munch').first().waitFor({ state: 'attached' });
+  expect(await page.evaluate('performance.getEntriesByType("resource").filter(({ name }) => name.includes("cat-sounds")).length')).toBe(0);
+  let notes = 0;
+  for (const name of ['Meow', 'Munch', 'Sulk', 'Win']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect.poll(() => page.evaluate<number>('window.notes')).toBeGreaterThan(notes);
+    notes = await page.evaluate<number>('window.notes');
+  }
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.locator('.emma.munch').first().waitFor({ state: 'attached' });
+  expect(await page.evaluate('window.notes')).toBe(notes);
+});
+
+it('stands still with its switch and fits every size', async () => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(game);
+  const still = page.getByRole('switch', { name: 'Reduce motion' });
+  const moving = () => page.evaluate<number>('document.getAnimations().filter(({ effect }) => effect.target.closest(".emma")).length');
+  await page.getByRole('button', { name: 'New look' }).click();
+  await expect.poll(moving).toBeGreaterThan(0);
+  await still.check();
+  await expect.poll(moving).toBe(0);
+  await page.getByRole('button', { name: 'New look' }).click();
+  await page.locator('.emma.munch').first().waitFor({ state: 'attached' });
+  expect(await moving()).toBe(0);
+  for (const [width, height] of [[382, 580], [669, 867], [951, 585], [1280, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate<number>('Math.max(document.documentElement.scrollWidth, document.querySelector("main").scrollWidth - document.querySelector("main").clientWidth + innerWidth)')).toBeLessThanOrEqual(width);
+  }
+});

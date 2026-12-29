@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { levelAt, pointsAt, seats, type Cat, type CatChange, type Mood, type Seat } from '../shared/cat.js';
+import { levelAt, moodAt, pointsAt, seats, type Cat, type CatChange, type Mood, type Seat } from '../shared/cat.js';
 import type { EventType } from '../shared/types.js';
 import { changeOnce, fail, type Actor } from './context.js';
 import { requireHousehold } from './households.js';
@@ -8,13 +8,6 @@ import type { Database, Queries } from './storage.js';
 const HOUR = 3_600_000;
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: process.env['CAT_TIME_ZONE'] || 'UTC', hourCycle: 'h23',
   year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-
-export function moodAt(hours: number, hour: number): Mood {
-  if (hours <= 8) return 'hungry';
-  if (hours <= 18) return 'peckish';
-  if (hour < 6 || hour >= 23) return 'asleep';
-  return hours >= 36 ? 'full' : 'content';
-}
 
 const missions = [
   { task: 'Put 5 things away', goal: 5, counts: ['added', 'moved', 'stowed', 'restocked'] },
