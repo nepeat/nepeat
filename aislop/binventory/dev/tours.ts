@@ -139,7 +139,13 @@ export const tours: Record<string, Step[]> = {
       },
     },
   ],
-  labels: [{ name: 'preview', path: ({ bin }) => `/labels?codes=${bin}`, do: drawnLabel }],
+  labels: [{
+    name: 'preview', path: ({ bin }) => `/labels?codes=${bin}`,
+    async do(page) {
+      await drawnLabel(page);
+      await page.locator('canvas.label-preview').first().scrollIntoViewIfNeeded();
+    },
+  }],
   printer: [{ name: 'setup', path: '/printer', do: (p) => p.getByRole('heading', { name: 'Printers', exact: true }).waitFor() }],
   scan: [
     { name: 'ready', path: '/scan', do: (p) => p.getByRole('button', { name: 'Open camera' }).waitFor() },
