@@ -151,7 +151,12 @@ async function longPage(page: Page, scene: 'choice' | 'guide' | 'review' | 'orig
   }
   if (await join.count()) {
     await join.click();
+    const previous = await page.locator('.proof img').getAttribute('src');
     await button(page, 'Photo 2').click();
+    await page.waitForFunction(src => {
+      const image = document.querySelector<HTMLImageElement>('.proof img');
+      return image && image.src !== src && image.complete && image.naturalWidth > 0;
+    }, previous);
   }
   if (scene !== 'original') return;
   await page.locator('.scan .main').click();
