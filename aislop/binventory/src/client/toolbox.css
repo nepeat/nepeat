@@ -58,6 +58,12 @@
   white-space: nowrap;
 }
 
+/* Where a slot is chosen, nothing can be read here. */
+.toolbox-top:empty {
+  min-height: 1.3rem;
+  padding: 0;
+}
+
 .toolbox-latch {
   position: absolute;
   top: 0.75rem;
@@ -193,6 +199,11 @@
   color: #14181a;
 }
 
+/* The one that is moving, next to where it can go. */
+.toolbox-case.toolbox-mark:has(> :disabled) {
+  background: #ffefa9;
+}
+
 .toolbox-mark small,
 .toolbox-case:has(> [aria-pressed='true']) small {
   color: inherit;
@@ -216,6 +227,38 @@
   .toolbox-hole:hover,
   .toolbox-top:hover {
     filter: brightness(1.06);
+  }
+}
+
+.drawer-panel > .section-head:not(:has(button)) {
+  margin-bottom: 0.55rem;
+}
+
+/* All cases of a box with four of them are in sight on a closed phone. */
+@media (max-height: 640px) {
+  .toolbox-lid {
+    height: 1.2rem;
+  }
+
+  .toolbox-latch {
+    top: 0.55rem;
+    height: 1.15rem;
+  }
+
+  .toolbox-top:not(:empty) {
+    min-height: 2.75rem;
+    padding-block: 0.4rem 0.3rem;
+    line-height: 1.1;
+  }
+
+  .toolbox-flap {
+    gap: 0.22rem;
+    padding-block: 0.3rem;
+  }
+
+  .toolbox-case,
+  .toolbox-hole {
+    min-height: 2.75rem;
   }
 }
 
@@ -276,4 +319,36 @@
   height: 0.28em;
   border-radius: 0 0 0.12em 0.12em;
   background: var(--body);
+}
+
+/* On a shelf the drawing is the whole box, and the name stands on its upper part. */
+.rack .box:has(> .toolbox-sketch) {
+  justify-content: flex-start;
+  padding: calc(0.75 * var(--unit)) calc(0.45 * var(--unit)) 0;
+  color: light-dark(#14181a, #edf1f1);
+}
+
+.rack .box[data-bin-color]:has(> .toolbox-sketch) {
+  color: var(--plastic-ink);
+}
+
+.box:has(> .toolbox-sketch) .words {
+  -webkit-line-clamp: 1;
+}
+
+.rack .box:has(> .toolbox-sketch)::before {
+  content: none;
+}
+
+.box > .toolbox-sketch {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  grid-template-rows: 14% 41% minmax(0, 1fr) 5%;
+  width: auto;
+  height: auto;
+}
+
+.box > .toolbox-sketch > i {
+  height: auto;
 }

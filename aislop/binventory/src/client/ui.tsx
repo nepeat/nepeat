@@ -100,12 +100,12 @@ interface PathProps {
 export const Path = ({ path, compartment, links = false, isLast = false }: PathProps) => (
   <ol class="path" aria-label={isLast ? 'Where it was last' : 'Where it is'}>
     {isLast && <li class="path-last">Last in</li>}
-    {path.map((node) => (
+    {path.map((node, index) => (
       <li key={node.id} class={isPart(node) ? 'path-part' : undefined}>
         {links ? <a href={`/${node.code}`}><PathStep node={node} /></a> : <PathStep node={node} />}
+        {compartment && index === path.length - 1 && <b class="path-spot">{compartment}</b>}
       </li>
     ))}
-    {compartment && <li class="path-part"><b>{compartment}</b></li>}
   </ol>
 );
 

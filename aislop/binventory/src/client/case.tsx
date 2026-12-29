@@ -52,14 +52,15 @@ export function CaseDrawing({ grid, binColor, things = [], marked, selected, exc
           {compartmentsOf(grid).map((part) => {
             const { name } = part;
             const inside = things.filter(({ compartment }) => compartment === name);
-            const isMarked = inside.some(({ id }) => isSame(id, marked));
+            const found = inside.find(({ id }) => isSame(id, marked));
+            const isMarked = found !== undefined;
+            const first = found ?? inside[0];
             const look = `cell ${inside.length ? 'cell-full' : ''} ${isMarked ? 'cell-mark' : ''}`;
-            const [only] = inside.length === 1 ? inside : [];
+            const more = inside.length > 1 ? `+${inside.length - 1}` : first && stockOf(first);
             const text = (
               <>
-                <b>{name}</b>
-                {inside.length > 0 && <span lang="en">{inside.map((thing) => thing.name).join(', ')}</span>}
-                {inside.length > 1 ? <small>{inside.length} things</small> : only && stockOf(only) && <small>{stockOf(only)}</small>}
+                <span class="cell-head"><b>{name}</b>{more && <small>{more}</small>}</span>
+                {first && <span class="cell-name" lang="en">{first.name}</span>}
               </>
             );
             if (!choose) return <div key={name} class={look} style={areaOf(part)}>{text}</div>;
