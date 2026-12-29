@@ -16,14 +16,14 @@ flowchart LR
 | --- | --- |
 | `papers records` | Takes a file in, keeps it once, and has it read and tagged by jobs that survive a restart. Keeps every reading, guess and correction with the version that made it. |
 | `papers reader` | A file goes in, lines of text with their place on the page come out. PP-OCRv6 small on ONNX Runtime. A PDF page with a good text layer is not read again. It keeps nothing. |
-| `papers tagger` | The first five pages go in, guesses come out, each with how sure it is and where it stands, and the lines of a bill. Rules for now. It keeps nothing. |
+| `papers tagger` | Guesses and itemized bills from the first five pages. Claude Haiku 5.5 when configured, otherwise local rules. Only the spending ledger is kept by this service. |
 
 The services speak plain HTTP, and [`wire.rs`](crates/papers/src/wire.rs) is all of it. Another reader or tagger only has
 to answer `/healthz` and `/look` with `/read`, or `/tag`. Originals go through [`files.rs`](crates/papers/src/files.rs),
 under the SHA-256 of what is in them.
 
-Two crates know nothing about papers and are there for others too: [`job-queue`](crates/job-queue) (work in PostgreSQL
-that is not forgotten) and [`page-reader`](crates/page-reader).
+Three crates have no dependency on papers: [`job-queue`](crates/job-queue), [`page-reader`](crates/page-reader)
+and [`claude-budget`](crates/claude-budget) (Messages, workload identity and a monthly spending limit).
 
 ## Run it
 
@@ -71,9 +71,68 @@ with more than eight pages to read from pictures is read in parts, and others ge
 The reader does its work in a second process. One that takes longer than `READER_SECONDS` (300) for a part, or dies, costs
 that part a try and nobody else. Pictures above 600 MB of points and PDFs with more than 5,000 pages are refused.
 
+## Claude
+
+Without credentials, tagging and search are local. Setting up Claude sends **every paper**, including tax and health
+papers, as up to 6,000 characters of numbered text from the first five pages, plus `HOME_CURRENCY`. Not the file
+itself. Search first returns PostgreSQL matches. When `refine` is true, a second request with `&refine=true` sends the
+query, today's date and the list of kinds, not the search results. Additional terms can bring in papers; kind, sender
+and date hints boost matches without filtering out the original hits.
+
+The [versioned prompt](crates/papers/src/tagger/haiku.txt) treats the paper as untrusted data. The model has no
+tools. Its confidence is not requested or used. The tagger checks names, dates and amounts against the reading,
+keeps locations from that reading, and flags conflicts with reliable local dates and totals. `ends` is the printed
+end or expiry date. The summary and everyday search words are indexed with the guesses. Haiku reads the lines of
+every bill, receipt and statement. The printed total, the sum of the lines, any extended prices and the local
+breakdown must agree before the lines can be marked sure.
+
+On timeout, refusal, invalid output, rate limit or exhausted budget, the rules supply the values. `tagger.retry` in
+the records response means the same job will try again after a minute and then hourly without repeating OCR or
+overwriting corrections. A failed search refinement just returns the local answer.
+
+The API and tagger use the same PostgreSQL database (`DATABASE_URL`) and `CLAUDE_MONTHLY_BUDGET_CENTS` (500 by
+default, UTC calendar months, across all workers). Give them permission to create the `claude_budget` table. Each
+call reserves its upper bound first. Reported usage replaces that reservation, even on refusal. When the charge
+is unknown, the full reservation counts until next month. Set a limit in Claude Console as well.
+
+### Workload identity on sea1
+
+1. In Claude Console create a workspace for papers and a service account with access to Haiku in that workspace.
+   Reuse the cluster's existing Kubernetes OIDC provider. Create a federation rule for audience
+   `https://api.anthropic.com` and subject `system:serviceaccount:papers:papers-claude`, scoped to that account and
+   workspace. Do not reuse another application's rule or create a static key.
+2. In namespace `papers` create the `papers-claude` ServiceAccount. Only the tagger and API pods need it. Allow
+   HTTPS to `api.anthropic.com`, and set `ANTHROPIC_ORGANIZATION_ID` (UUID), `ANTHROPIC_FEDERATION_RULE_ID`
+   (`fdrl_…`), `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_…`), `ANTHROPIC_WORKSPACE_ID` (`wrkspc_…`) and
+   `ANTHROPIC_IDENTITY_TOKEN_FILE=/var/run/secrets/anthropic.com/token` on those two containers. Leave
+   `ANTHROPIC_API_KEY` unset. Apply these pod settings for each, using its actual container name:
+
+```yaml
+serviceAccountName: papers-claude
+automountServiceAccountToken: false
+volumes:
+  - name: anthropic-token
+    projected:
+      sources:
+        - serviceAccountToken:
+            audience: https://api.anthropic.com
+            expirationSeconds: 600
+            path: token
+containers:
+  - name: tagger
+    volumeMounts:
+      - name: anthropic-token
+        mountPath: /var/run/secrets/anthropic.com
+        readOnly: true
+```
+
+The worker reuses its short-lived access token and rereads the projected file at refresh. A restart within one pod
+may have to wait for Kubernetes to rotate a token that has already been exchanged. For local Compose only, opt in
+by supplying `PAPERS_ANTHROPIC_API_KEY`. An ambient Anthropic key is not forwarded by Compose.
+
 ## After an improvement
 
-Raise `VERSION` in `reader.rs` or the one in `tagger/mod.rs`, and then:
+Raise the changed version in `reader.rs`, `tagger/mod.rs` or `tagger/haiku.rs`, and then:
 
 ```sh
 docker compose exec records papers again reading    # or: tagging

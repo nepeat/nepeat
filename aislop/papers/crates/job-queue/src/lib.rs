@@ -53,6 +53,7 @@ pub enum Outcome {
     Done,
     /// One part is done. The job goes behind the others that are waiting.
     More,
+    Later(Duration),
     /// Something the job needs is switched off, so it is tried again until that is back.
     Outage(String),
     /// The job itself failed.
@@ -173,6 +174,7 @@ impl Queue {
         }
         let (tries, error, pause) = match outcome {
             Outcome::Done | Outcome::More => (0, None, Duration::ZERO),
+            Outcome::Later(pause) => (0, None, pause),
             Outcome::Outage(error) => (job.tries - 1, Some(error), PAUSE_IN_AN_OUTAGE),
             Outcome::Failed(error) => (job.tries, Some(error), pause(job.tries)),
         };

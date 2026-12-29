@@ -1,5 +1,6 @@
-//! The tagger service: a reading goes in, guesses come out. It keeps nothing.
+//! The tagger service: a reading goes in, guesses come out. Only the cost is kept.
 
+mod haiku;
 mod rules;
 
 use crate::{
@@ -9,9 +10,10 @@ use crate::{
 use anyhow::Result;
 use axum::{
     Json, Router,
-    extract::DefaultBodyLimit,
+    extract::{DefaultBodyLimit, State},
     routing::{get, post},
 };
+use claude_budget::Client;
 
 pub(crate) use rules::tag;
 
@@ -26,18 +28,31 @@ pub fn answer(paper: &ToTag) -> Tagged {
     let (guesses, bill) = tag(paper);
     Tagged {
         by: about(),
+        retry: false,
         guesses,
         bill,
     }
 }
 
+async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<ToTag>) -> Json<Tagged> {
+    paper.pages.truncate(crate::records::TAGGED_PAGES as usize);
+    let mut rules = answer(&paper);
+    if let Some(client) = client {
+        if let Ok(tagged) = haiku::tag(&client, &paper, &rules).await {
+            return Json(tagged);
+        }
+        rules.retry = true;
+    }
+    Json(rules)
+}
+
 pub async fn run() -> Result<()> {
+    let client = Client::from_env().await?;
+    let by = if client.is_some() { haiku::about() } else { about() };
     let app = Router::new()
-        .route("/healthz", get(|| async { Json(about()) }))
-        .route(
-            "/tag",
-            post(|Json(paper): Json<ToTag>| async move { Json(answer(&paper)) }),
-        )
-        .layer(DefaultBodyLimit::max(64 << 20));
+        .route("/healthz", get(move || async move { Json(by) }))
+        .route("/tag", post(classify))
+        .layer(DefaultBodyLimit::max(64 << 20))
+        .with_state(client);
     serve(app).await
 }

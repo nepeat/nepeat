@@ -15,6 +15,7 @@ anyhow.workspace = true
 async-trait = "0.1"
 axum = { version = "0.8", features = ["multipart"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+claude-budget = { path = "../claude-budget" }
 image.workspace = true
 job-queue = { path = "../job-queue" }
 lopdf = { version = "0.48", default-features = false }
