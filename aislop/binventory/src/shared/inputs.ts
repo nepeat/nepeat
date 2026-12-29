@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { clearAsin } from './amazon.js';
 import { ATTRIBUTE_TYPES } from './attributes.js';
 import { isWholeId, readAddressed } from './codes.js';
+import { isGrid, MAX_GRID_COLUMNS, MAX_GRID_ROWS, MAX_SLOTS } from './cases.js';
 import { MAX_COLUMNS, MAX_ROWS } from './drawers.js';
 import { MAX_KIND } from './kinds.js';
 import { totalOf } from './lots.js';
@@ -161,16 +162,36 @@ const organizer = z.array(z.strictObject({
   columns: z.int().min(1).max(MAX_COLUMNS),
   height: z.int().min(1).max(3),
 })).min(1).max(MAX_ROWS);
-const drawer = z.string().regex(/^[A-Z][1-9]\d?$/, 'Use a drawer position such as B2.');
+const drawer = z.string().regex(/^(?:[A-Z][1-9]\d?|[1-9])$/, 'Use a drawer position such as B2, or the number of a case.');
+const cell = z.string().regex(/^[A-Z][1-9]\d?$/, 'Use a compartment such as B4.');
+const grid = z.strictObject({
+  rows: z.int().min(1).max(MAX_GRID_ROWS),
+  columns: z.int().min(1).max(MAX_GRID_COLUMNS),
+  joined: z.array(z.string().regex(/^[A-Z][1-9]\d?:[A-Z][1-9]\d?$/)).max(MAX_GRID_ROWS * MAX_GRID_COLUMNS / 2).optional()
+    .describe('Neighbors without a divider between them, as the first and last cell of the rectangle that they make, such as A1:A2.'),
+}).refine(isGrid, 'Join only neighbors that make a rectangle, and each one once.').describe('Compartments of a case from above. Rows go from A at the back, columns from 1 at the left.');
+const slots = z.int().min(1).max(MAX_SLOTS);
+const toolbox = z.strictObject({ slots });
+const newToolbox = z.strictObject({
+  slots,
+  grid: grid.optional().describe('Of every case that has none of its own. 3 rows of 6 without it.'),
+  cases: z.array(z.strictObject({ name: name.default(''), grid: grid.optional() }).nullable()).max(MAX_SLOTS).optional()
+    .describe('From the top down, null for an empty slot. Without it, every slot gets a case.'),
+}).refine(({ slots, cases = [] }) => cases.length <= slots, 'There are more cases than slots.')
+  .describe('A box with an open compartment on top and slots below for cases, which are made too.');
+/** One of the three, or null for an ordinary bin again. */
 export const organizerInput = z.object({
   version: z.string().length(64),
-  organizer: organizer.nullable(),
-});
+  organizer: organizer.nullable().optional(),
+  toolbox: toolbox.nullable().optional(),
+  grid: grid.nullable().optional(),
+}).refine(({ organizer, toolbox, grid }) => [organizer, toolbox, grid].filter((each) => each !== undefined).length === 1, 'Give rows, slots or compartments.');
 export const thingInput = thingPatch
   .omit({ version: true, tiers: true, look: true, doors: true, levels: true })
   .extend({
     name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(),
     split: layout.optional(), organizer: organizer.optional(), drawer: drawer.optional(),
+    toolbox: newToolbox.optional(), grid: grid.optional(), compartment: cell.optional().describe('Where it lies in the case that it goes into, such as B4.'),
   });
 /** One or more shelves that are the same, each with all of its tiers. */
 export const shelvesInput = z.object({
@@ -188,6 +209,8 @@ export const moveInput = z.object({
   from: id.nullable().optional(),
   fromDrawer: drawer.nullable().optional(),
   drawer: drawer.nullable().optional(),
+  fromCompartment: cell.nullable().optional(),
+  compartment: cell.nullable().optional(),
   swap: id.optional(),
   fromState: z.enum(STATES).optional(),
   to: id.nullable(),
@@ -234,6 +257,7 @@ export const moveItemsInput = z.object({
   items: z.array(placed.extend(reviewedThing.omit({ parent: true }).shape)).min(1).max(300)
     .refine((items) => new Set(items.map(({ id }) => id)).size === items.length, 'Choose each item once.'),
   to: placed,
+  compartment: cell.nullable().optional(),
 });
 export type MoveItemsInput = z.input<typeof moveItemsInput>;
 

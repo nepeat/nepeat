@@ -1,4 +1,5 @@
 import type { AttributeEdit, AttributeValue } from './attributes.js';
+import type { Grid, Toolbox } from './cases.js';
 import type { DrawerRow } from './drawers.js';
 import type { Hint } from './hints.js';
 import type { Loan, LoanTerms } from './loans.js';
@@ -87,7 +88,13 @@ export interface PathNode {
   slot?: string;
   split?: Split;
   organizer?: DrawerRow[];
+  toolbox?: Toolbox;
+  /** Where it is in the organizer or toolbox around it, such as B2, or 3 for the third case from the top. */
   drawer?: string;
+  /** Only a case has one. */
+  grid?: Grid;
+  /** Where it lies in the case around it, such as B4. */
+  compartment?: string;
   firstDate?: Lot;
 }
 
@@ -166,8 +173,12 @@ export interface FileInfo {
 export interface EventDetail {
   fromDrawer?: string;
   toDrawer?: string;
+  fromCompartment?: string;
+  toCompartment?: string;
   traded?: string;
   organizer?: DrawerRow[] | null;
+  toolbox?: Toolbox | null;
+  grid?: Grid | null;
   loan?: LoanTerms;
   /** It was inside what the loan is about. The history of everything leaves it out. */
   along?: true;

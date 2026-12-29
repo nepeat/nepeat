@@ -1,4 +1,5 @@
-import type { Thing } from './types.js';
+import type { Grid, Toolbox } from './cases.js';
+import type { PathNode, Thing } from './types.js';
 
 export interface DrawerRow {
   columns: number;
@@ -18,9 +19,23 @@ export function drawerSize(rows: DrawerRow[] | null | undefined, place: string) 
   return row && Number(place.slice(1)) <= row.columns ? sizeOf(row) : undefined;
 }
 
-/** A size only means something between rows that have it, so a bin from other rows goes anywhere. */
-export const fitsDrawer = ({ drawerSize: size }: Pick<Thing, 'drawerSize'>, rows: DrawerRow[] | null | undefined, place: string) =>
-  !size || size === drawerSize(rows, place) || !rows?.some((row) => sizeOf(row) === size);
+/** What has numbered or lettered places for bins of their own: an organizer for drawers, or a toolbox for cases. */
+export type Frame = Pick<PathNode, 'organizer' | 'toolbox'>;
+export const isFrame = ({ organizer, toolbox }: Frame) => Boolean(organizer ?? toolbox);
 
-export const looseDrawers = (contents: Thing[], rows: DrawerRow[] | null) =>
-  contents.filter((thing) => thing.drawer && drawerSize(rows, thing.drawer) !== thing.drawerSize);
+/** The size of every case. All of them go into every toolbox. */
+export const CASE_SIZE = 'case';
+const slotsIn = ({ slots }: Toolbox) => Array.from({ length: slots }, (_, index) => String(index + 1));
+
+/** All places of a frame in order. */
+export const framePlaces = ({ organizer, toolbox }: Frame) => (toolbox ? slotsIn(toolbox) : drawerPlaces(organizer ?? []).flat());
+
+export const sizeAt = ({ organizer, toolbox }: Frame, place: string) =>
+  toolbox ? (slotsIn(toolbox).includes(place) ? CASE_SIZE : undefined) : drawerSize(organizer, place);
+
+/** A size only means something between rows that have it, so a bin from other rows goes anywhere. A toolbox takes only cases. */
+export const fitsFrame = ({ drawerSize: size, grid }: Pick<Thing, 'drawerSize'> & { grid?: Grid }, frame: Frame, place: string) =>
+  frame.toolbox ? Boolean(grid) : !size || size === drawerSize(frame.organizer, place) || !frame.organizer?.some((row) => sizeOf(row) === size);
+
+export const looseIn = (contents: Thing[], frame: Frame) =>
+  contents.filter((thing) => thing.drawer && sizeAt(frame, thing.drawer) !== thing.drawerSize);

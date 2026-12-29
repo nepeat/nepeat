@@ -1,3 +1,4 @@
+import { CASE } from './cases.js';
 import { shortIdOf } from './codes.js';
 import { productName, productTitle } from './products.js';
 import { isPart, isTier, type PathNode, type Product, type Reference, type Thing, type ThingType } from './types.js';
@@ -11,6 +12,8 @@ interface Unnamed {
   product: Named | null;
   tier?: number | null;
   slot?: string;
+  toolbox?: object | null;
+  grid?: object | null;
 }
 
 const shorten = (name: string) => name.slice(0, MAX_NAME).trim();
@@ -18,8 +21,14 @@ const shorten = (name: string) => name.slice(0, MAX_NAME).trim();
 /** Stands in front of a tag, takes no room and is never heard. A # that someone typed has none. */
 const MARK = '\u2060';
 
+/** The name after the place in an organizer or a toolbox: B2: Clasps, Case 3: Fuses, or only Case 3. */
+export function placedName({ name, drawer }: Pick<PathNode, 'name' | 'drawer'>): string {
+  if (!drawer) return name;
+  if (!/^\d/.test(drawer)) return `${drawer}: ${name}`;
+  return name === CASE ? `${CASE} ${drawer}` : `${CASE} ${drawer}: ${name}`;
+}
+
 /** The name of a thing, with the start of its ID as a tag that tells it apart from others: Sleepy Walrus#k7f3qx. */
-export const placedName = ({ name, drawer }: Pick<PathNode, 'name' | 'drawer'>) => drawer ? `${drawer}: ${name}` : name;
 export const tagged = (thing: Pick<Reference, 'name' | 'code'> & { drawer?: string }) =>
   `${placedName(thing)}${MARK}#${shortIdOf(thing.code)}`;
 
@@ -33,8 +42,10 @@ export const plainText = (text: string) => text.replaceAll(MARK, '');
 export const nameFromType = (product: Named) => shorten(productTitle(product));
 
 /** What a thing is called when nobody gave it a name. Its tag tells it apart from the others. */
-export function defaultName({ type, product, tier = null, slot }: Unnamed): string {
+export function defaultName({ type, product, tier = null, slot, toolbox, grid }: Unnamed): string {
   if (slot) return slot;
+  if (grid) return CASE;
+  if (toolbox) return 'Toolbox';
   if (type === 'asset' && product) return nameFromType(product);
   if (isTier({ tier })) return `Level ${tier}`;
   const kind = tier === 0 ? 'shelf' : type;
