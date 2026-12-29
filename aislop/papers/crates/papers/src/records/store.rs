@@ -850,6 +850,28 @@ impl Store {
         Ok(count)
     }
 
+    /// Those that were read before there were scans, and what was split or joined from them.
+    pub async fn outdate_photos(&self, photos: &[i64]) -> sqlx::Result<usize> {
+        let mut all = self.pool.begin().await?;
+        let photos: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM papers p WHERE id=ANY($1) AND EXISTS (SELECT FROM readings r WHERE r.paper_id=p.id
+                AND NOT r.abandoned AND r.started_at>=p.read_after AND r.version IN ('1','2')) ORDER BY id FOR UPDATE",
+        )
+        .bind(photos)
+        .fetch_all(&mut *all)
+        .await?;
+        let arranged: Vec<i64> = sqlx::query_scalar(
+            "SELECT DISTINCT p.filing_id FROM paper_pages p JOIN home_papers s ON s.id=p.source_id
+             WHERE s.paper_id=ANY($1) AND p.filing_id<>s.id",
+        )
+        .bind(&photos)
+        .fetch_all(&mut *all)
+        .await?;
+        let count = Self::outdate_in(&mut all, true, Some((&photos, &arranged))).await?;
+        all.commit().await?;
+        Ok(count)
+    }
+
     pub(crate) async fn outdate_in(
         db: &mut PgConnection,
         readings: bool,

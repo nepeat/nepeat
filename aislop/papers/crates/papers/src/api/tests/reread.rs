@@ -17,7 +17,7 @@ impl Files for Pictures {
     async fn put(&self, _: Bytes) -> anyhow::Result<String> {
         unreachable!()
     }
-    async fn picture(&self, _: &str, _: u32, thumb: bool) -> anyhow::Result<Bytes> {
+    async fn picture(&self, _: &str, _: u32, thumb: bool, _: bool) -> anyhow::Result<Bytes> {
         assert!(!thumb);
         Ok(PICTURE.into())
     }

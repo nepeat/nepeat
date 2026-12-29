@@ -779,6 +779,94 @@ async fn a_second_pay_slip_check_reaches_skipped_and_reread_papers() {
 }
 
 #[tokio::test]
+async fn only_old_photos_and_their_arrangements_need_new_readings() {
+    let (records, _) = start().await;
+    let store = &records.store;
+    let pool = store.pool();
+    let jpeg = include_bytes!("../../tests/papers/vet-bill.jpg");
+    let mut png = std::io::Cursor::new(vec![]);
+    let rgb = image::RgbImage::from_pixel(45, 33, image::Rgb([11, 70, 180]));
+    rgb.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let group = crate::api::photos::from_pictures(&[jpeg, png.get_ref()]).unwrap();
+    for (file, name, media, total) in [
+        (jpeg.as_slice(), "one.jpg", "image/jpeg", 1),
+        (&group, "scan.pdf", "application/pdf", 2),
+        (
+            include_bytes!("../../tests/papers/manual.pdf").as_slice(),
+            "scan.pdf",
+            "application/pdf",
+            1,
+        ),
+    ] {
+        let hash = records.files.put(Bytes::copy_from_slice(file)).await.unwrap();
+        let id = store.take_in(&hash).await.unwrap();
+        sqlx::query("INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('home',$1,$2,$3)")
+            .bind(id)
+            .bind(name)
+            .bind(media)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let read = made_up(
+            &World {
+                version: 1,
+                ..World::default()
+            },
+            &format!("file:{total}"),
+            1..=total,
+        );
+        store
+            .add_pages(id, None, &read, store.now().await.unwrap())
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO home_papers(home,name,media_type) VALUES('home','arranged',''),('home','another','');
+         INSERT INTO paper_pages VALUES(4,1,2,2),(5,1,3,1);
+         INSERT INTO arranged_tagging(filing_id,finished_at) VALUES(4,now()),(5,now());
+         DELETE FROM jobs",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    store.correct(1, HOME, "title", Some("My bill"), None).await.unwrap();
+    let photos = crate::api::photos::backfill(&pool, records.files.as_ref())
+        .await
+        .unwrap();
+    assert_eq!(photos, [1, 2]);
+    assert_eq!(store.outdate_photos(&photos).await.unwrap(), 3);
+    assert_eq!(store.outdate_photos(&photos).await.unwrap(), 0);
+    assert!(
+        crate::api::photos::backfill(&pool, records.files.as_ref())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(store.reading(3, true).await.unwrap().is_some());
+    let jobs: Vec<(String, String)> = sqlx::query_as("SELECT kind,key FROM jobs ORDER BY kind,key")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        jobs,
+        [
+            ("arranged".into(), "4".into()),
+            ("paper".into(), "1".into()),
+            ("paper".into(), "2".into())
+        ]
+    );
+    let recovered: Vec<String> = sqlx::query_scalar("SELECT sha256 FROM visible_photos WHERE id=2 ORDER BY number")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(recovered[0], files::sha256(jpeg));
+    let pixels = records.files.original(&recovered[1]).await.unwrap().unwrap();
+    assert_eq!(image::load_from_memory(&pixels).unwrap().into_rgb8(), rgb);
+    let said = store.corrections(1, HOME).await.unwrap();
+    assert_eq!(said[&Field::Title].value.as_deref(), Some("My bill"));
+}
+
+#[tokio::test]
 async fn a_correction_outlives_new_guesses_and_the_same_file_coming_again() {
     let (records, _) = start().await;
     let paper = put_in(&records, "bill:1").await;

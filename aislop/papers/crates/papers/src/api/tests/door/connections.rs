@@ -368,6 +368,40 @@ async fn an_assistant_finds_and_reads_the_papers_of_this_home() {
 }
 
 #[tokio::test]
+async fn an_assistant_can_get_one_uploaded_photo_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = Arc::new(crate::files::Folder(folder.path().into()));
+    let papers = Papers::with_files("mcp_photos", store).await;
+    let front = include_bytes!("../../../../tests/papers/vet-bill.jpg");
+    let back = include_bytes!("../../../../tests/papers/cn-water.jpg");
+    let pdf = photos::from_pictures(&[front, back]).unwrap();
+    seed(
+        &papers.pool,
+        &crate::files::sha256(&pdf),
+        &[page(1, "A"), page(2, "B")],
+        &[],
+    )
+    .await;
+    let visitor = papers.start();
+    let access = visitor.connect(&visitor.sign_in().await).await.1.access;
+    let (upload, _) = visitor.offer(&access).await;
+    response(visitor.send(&upload, &[front, back]), 202).await;
+    let read = visitor.call(&access, "read_paper", json!({"paper":"1"})).await.unwrap();
+    assert_eq!(read["photos"], json!([1, 2]));
+    let ask = |page| visitor.call(&access, "original_file", json!({"paper":"1","page":page}));
+    assert!(ask(3).await.is_err());
+    let original = ticket(&ask(2).await.unwrap()["curl"][0]);
+    let fetch = || {
+        visitor
+            .client
+            .get(format!("{}/mcp/files", visitor.origin))
+            .bearer_auth(&original)
+    };
+    assert_eq!(fetch().send().await.unwrap().bytes().await.unwrap().as_ref(), back);
+    response(fetch(), 401).await;
+}
+
+#[tokio::test]
 async fn an_assistant_adds_papers_and_no_more_than_the_limits() {
     let papers = Papers::new("mcp_add").await;
     let pool = papers.pool.clone();

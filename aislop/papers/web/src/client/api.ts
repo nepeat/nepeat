@@ -8,7 +8,8 @@ export const uploadIsTooLarge = (files: File[]) => uploadBytes(files) > MAX_UPLO
 
 export const transport = {
   request: (path: string, init?: RequestInit) => fetch(path, { ...init, credentials: 'same-origin' }),
-  image: (id: string, n: number, size: 'thumb' | 'full') => `${base}${paper(id)}/pages/${n}?size=${size}`,
+  image: (id: string, n: number, size: 'thumb' | 'full', original = false) =>
+    `${base}${paper(id)}/pages/${n}?size=${size}${original ? '&original=true' : ''}`,
   /**
    * To the server's own page, which leads back here after signing in. What was on the screen and in memory goes with
    * this page.
@@ -94,17 +95,22 @@ export const api = {
   detail: (id: string) => request<Paper>(paper(id)),
   reread: (id: string) => post<Reread>(`${paper(id)}/reread`),
   original: (id: string) => `${base}${paper(id)}/original`,
+  photo: (id: string, n: number) => `${base}${paper(id)}/pages/${n}/original`,
   search: (q: string) => post<Results>('/search', { q }),
   change: (id: string, change: Change) => post<Changed>(`${paper(id)}/changes`, change),
   undo: (token: string) => post<void>(`/undo/${encodeURIComponent(token)}`),
   seen: (through: string) => post<void>('/seen', { through }),
   deleted: () => request<Deleted[]>('/deleted'),
   arrange: (body: Arrange) => post<Arranged>('/arrange', body),
-  upload(files: File[], starts: number[] = []) {
-    if (uploadIsTooLarge(files)) return Promise.reject(new Refused('This upload exceeds 95 MB'));
+  upload(files: File[], starts: number[] = [], originals = files) {
+    if (uploadIsTooLarge(originals)) return Promise.reject(new Refused('This upload exceeds 95 MB'));
+    if (uploadIsTooLarge([...files, ...originals.filter((file, i) => file !== files[i])])) files = originals;
     const body = new FormData();
     if (starts.length) body.append('starts', JSON.stringify(starts));
-    for (const file of files) body.append('file', file);
+    for (const [i, file] of files.entries()) {
+      body.append('file', file);
+      if (file !== originals[i]) body.append('original', originals[i]!);
+    }
     return request<Upload>('/uploads', { method: 'POST', body });
   },
   progress: (job: string) => request<Upload>(`/uploads/${encodeURIComponent(job)}`),

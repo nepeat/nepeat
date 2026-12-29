@@ -10,8 +10,8 @@ export type ShowLink = (link: Link) => void;
 /** The second tap of a double tap comes within this time. */
 export const DOUBLE_TAP = 350;
 
-export function Dialog({ title, close, children, look = '' }: {
-  title: string; close: () => void; children: ComponentChildren; look?: string;
+export function Dialog({ title, close, children, look = '', tools }: {
+  title: string; close: () => void; children: ComponentChildren; look?: string; tools?: ComponentChildren;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -39,7 +39,7 @@ export function Dialog({ title, close, children, look = '' }: {
       if (!e.repeat) close();
     }}
     onClick={e => { if (outside(e) && performance.now() - shownAt.current > DOUBLE_TAP) close(); }}>
-    <header class="dialog-head"><h2>{title}</h2><button aria-label="Close" onClick={close}><Icon name="close" /></button></header>
+    <header class="dialog-head"><h2>{title}</h2>{tools}<button aria-label="Close" onClick={close}><Icon name="close" /></button></header>
     {children}
   </dialog>;
 }

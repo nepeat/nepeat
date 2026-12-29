@@ -24,7 +24,7 @@ pub trait Files: Send + Sync {
     async fn original(&self, sha256: &str) -> Result<Option<Bytes>>;
     /// Keeps a file and returns its SHA-256. The same file again changes nothing, unless the one that is there is damaged.
     async fn put(&self, file: Bytes) -> Result<String>;
-    async fn picture(&self, hash: &str, number: u32, thumb: bool) -> Result<Bytes> {
+    async fn picture(&self, hash: &str, number: u32, thumb: bool, original: bool) -> Result<Bytes> {
         static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
         // An open paper asks for ten pages at once. The reader draws one after the other, so the others wait here with
         // nothing in memory, and the file is fetched once for all of them.
@@ -38,7 +38,10 @@ pub trait Files: Send + Sync {
         };
         *last = Some((hash.to_owned(), bytes.clone()));
         drop(last);
-        let url = format!("{}/picture?page={number}&thumb={thumb}", setting("READER_URL")?);
+        let url = format!(
+            "{}/picture?page={number}&thumb={thumb}&original={original}",
+            setting("READER_URL")?
+        );
         Ok(HTTP
             .post(url)
             .timeout(Duration::from_secs(120))
@@ -271,7 +274,7 @@ mod tests {
         let asked = (1..=10).map(|page| {
             let files = files.clone();
             // There is no reader here to answer.
-            tokio::spawn(async move { files.picture("a long paper", page, true).await.is_err() })
+            tokio::spawn(async move { files.picture("a long paper", page, true, false).await.is_err() })
         });
         for asked in asked.collect::<Vec<_>>() {
             asked.await.unwrap();

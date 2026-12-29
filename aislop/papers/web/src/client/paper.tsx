@@ -147,6 +147,6 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
             {!doc.date && <small>{p.date ? long(p.date) : pageCount(p.pages)}</small>}</span>
         </button>
       </li>)}</ul></>}
-    {viewing && <Viewer doc={current} ready={ready} start={viewing} places={marks} close={() => setViewing(undefined)} />}
+    {viewing && <Viewer doc={edition ? current : doc} ready={ready} start={viewing} places={marks} close={() => setViewing(undefined)} />}
   </main>;
 }

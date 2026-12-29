@@ -6,7 +6,7 @@ mod decisions;
 mod file_in;
 mod files;
 mod mcp;
-mod photos;
+pub(crate) mod photos;
 mod rates;
 mod reread;
 mod search;
@@ -158,6 +158,7 @@ fn routes(home: Home, places: Arc<Semaphore>) -> Router {
         .route("/deleted", get(arrange::deleted))
         .route("/papers/{id}", get(catalog::paper))
         .route("/papers/{id}/pages/{number}", get(files::page))
+        .route("/papers/{id}/pages/{number}/original", get(files::photo))
         .route("/papers/{id}/original", get(files::original))
         .route("/search", post(search::search))
         .route("/seen", post(catalog::seen))

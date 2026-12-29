@@ -65,22 +65,54 @@ struct File {
     content: axum::body::Bytes,
 }
 
+struct Stored {
+    hash: String,
+    name: String,
+    media: &'static str,
+}
+
+impl File {
+    async fn keep(self, home: &Home) -> Result<Stored> {
+        let hash = home.files.put(self.content).await.map_err(|error| {
+            eprintln!("the file store: {error:#}");
+            UNAVAILABLE
+        })?;
+        Ok(Stored {
+            hash,
+            name: self.name,
+            media: self.media,
+        })
+    }
+}
+
 const UNREADABLE: Failure = Failure(StatusCode::UNSUPPORTED_MEDIA_TYPE, "One of the photos cannot be read");
 
 fn multipart_error(e: MultipartError) -> Failure {
     Failure(e.status(), "Could not read the upload")
 }
 
-fn assemble(mut files: Vec<File>) -> anyhow::Result<File> {
-    if files.len() == 1 {
-        return Ok(files.remove(0));
+struct Input {
+    file: File,
+    original: Option<File>,
+}
+
+impl Input {
+    fn original(self) -> File {
+        self.original.unwrap_or(self.file)
     }
-    let pictures: Vec<&[u8]> = files.iter().map(|f| f.content.as_ref()).collect();
-    Ok(File {
+}
+
+fn assemble(mut files: Vec<Input>) -> anyhow::Result<(File, Vec<File>)> {
+    if files.len() == 1 {
+        return Ok((files.remove(0).original(), vec![]));
+    }
+    let pictures: Vec<&[u8]> = files.iter().map(|f| f.file.content.as_ref()).collect();
+    let pdf = File {
         name: "scan.pdf".into(),
         media: "application/pdf",
         content: super::photos::from_pictures(&pictures)?.into(),
-    })
+    };
+    Ok((pdf, files.into_iter().map(Input::original).collect()))
 }
 
 /// An upload is in memory until it is answered, so a few large or slow ones would take all of it.
@@ -110,14 +142,15 @@ pub(super) async fn upload(
 
 /// Keeps what is in the form and returns the number of the upload.
 pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> Result<String> {
-    let mut files = vec![];
+    let mut files: Vec<Input> = vec![];
     let mut starts: Option<Vec<usize>> = None;
     while let Some(part) = form.next_field().await.map_err(multipart_error)? {
         if part.name() == Some("starts") && starts.is_none() && part.file_name().is_none() {
             starts = Some(serde_json::from_slice(&part.bytes().await.map_err(multipart_error)?).map_err(|_| INVALID)?);
             continue;
         }
-        if part.name() != Some("file") {
+        let original = part.name() == Some("original") && !matches!(sender, Sender::Program(..));
+        if !original && part.name() != Some("file") {
             return Err(INVALID);
         }
         let name = filename(part.file_name().ok_or(INVALID)?);
@@ -125,9 +158,18 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         // By what is in it, as the reader does. Some phones do not say what they send.
         let media = page_reader::media_type(&content).ok_or(Failure(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "Expected a PDF, PNG or JPEG",
+            "Expected a PDF, PNG, JPEG or WebP",
         ))?;
-        files.push(File { name, media, content });
+        let file = File { name, media, content };
+        if original {
+            let input = files.last_mut().ok_or(INVALID)?;
+            if media == "application/pdf" || input.file.media != "image/jpeg" || input.original.is_some() {
+                return Err(INVALID);
+            }
+            input.original = Some(file);
+        } else {
+            files.push(Input { file, original: None });
+        }
     }
     let starts = starts.unwrap_or_default();
     if files.is_empty()
@@ -136,15 +178,16 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
     {
         return Err(INVALID);
     }
-    let mut groups: Vec<Vec<File>> = vec![];
-    for (i, file) in files.into_iter().enumerate() {
-        if file.media == "application/pdf"
+    let bytes: usize = files.iter().map(|input| input.file.content.len()).sum();
+    let mut groups: Vec<Vec<Input>> = vec![];
+    for (i, input) in files.into_iter().enumerate() {
+        if input.file.media == "application/pdf"
             || starts.binary_search(&(i + 1)).is_ok()
-            || groups.last().is_none_or(|g| g[0].media == "application/pdf")
+            || groups.last().is_none_or(|g| g[0].file.media == "application/pdf")
         {
             groups.push(vec![]);
         }
-        groups.last_mut().unwrap().push(file);
+        groups.last_mut().unwrap().push(input);
     }
     if matches!(sender, Sender::Program(..)) && groups.len() != 1 {
         return Err(Failure(
@@ -161,18 +204,21 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         assembled.push(file);
     }
     sender.check().await?;
-    let bytes: usize = assembled.iter().map(|file| file.content.len()).sum();
     let mut uploaded = vec![];
-    for file in assembled {
+    for (file, photos) in assembled {
         let size = file.content.len() as i64;
         // Whoever sends photos forgets them once they are taken. So all of them are kept, or the whole batch is refused.
-        let hash = home.files.put(file.content).await.map_err(|error| {
-            eprintln!("the file store: {error:#}");
-            UNAVAILABLE
-        })?;
-        uploaded.push((uploaded.len(), hash, file.name, file.media, size));
+        uploaded.push((uploaded.len(), file.keep(home).await?, photos, size));
     }
-    uploaded.sort_by(|a, b| a.1.cmp(&b.1));
+    let mut parts = vec![];
+    for (i, file, photos, size) in uploaded {
+        let mut originals = vec![];
+        for photo in photos {
+            originals.push(photo.keep(home).await?);
+        }
+        parts.push((i, file, originals, size));
+    }
+    parts.sort_by(|a, b| a.1.hash.cmp(&b.1.hash));
     let mut tx = home.pool.begin().await?;
     sender.hold(&mut tx).await?;
     let (job, through) = match sender {
@@ -199,11 +245,11 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         Sender::FileIn => "File-in",
         _ => "Screen",
     };
-    for (i, hash, name, media, size) in uploaded {
+    for (i, file, originals, size) in parts {
         let paper: i64 = sqlx::query_scalar(
             "INSERT INTO papers(sha256,bytes) VALUES($1,$2) ON CONFLICT(sha256) DO UPDATE SET bytes=excluded.bytes RETURNING id",
         )
-        .bind(hash)
+        .bind(file.hash)
         .bind(size)
         .fetch_one(&mut *tx)
         .await?;
@@ -213,11 +259,25 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         )
         .bind(&home.name)
         .bind(paper)
-        .bind(name)
-        .bind(media)
+        .bind(file.name)
+        .bind(file.media)
         .bind(origin)
         .fetch_one(&mut *tx)
         .await?;
+        for (number, photo) in (1_i32..).zip(originals) {
+            sqlx::query(
+                "INSERT INTO photo_files(filing_id,number,sha256,name,media_type) VALUES($1,$2,$3,$4,$5)
+                 ON CONFLICT(filing_id,number) DO UPDATE SET sha256=excluded.sha256,name=excluded.name,
+                     media_type=excluded.media_type,recovered=false WHERE photo_files.recovered",
+            )
+            .bind(filing)
+            .bind(number)
+            .bind(photo.hash)
+            .bind(photo.name)
+            .bind(photo.media)
+            .execute(&mut *tx)
+            .await?;
+        }
         super::arrange::bring_back(&mut tx, filing).await?;
         crate::records::store::ask_in(&mut tx, paper).await?;
         sqlx::query("INSERT INTO upload_parts(job,position,filing_id) VALUES($1,$2,$3)")

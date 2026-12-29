@@ -35,3 +35,16 @@ test('oversize PDFs and photo batches are refused before a request is sent', asy
   await expect(api.upload([photo(48_000_000), photo(47_000_000)])).rejects.toThrow('95 MB');
   expect(sent).not.toHaveBeenCalled();
 });
+
+test('a reduced page travels with the untouched photo it came from', async () => {
+  const reduced = new File(['small'], 'front.jpg');
+  const photo = new File(['taken'], 'front.png');
+  const back = new File(['next'], 'back.jpg');
+  transport.request = async (_, init) => {
+    const body = init!.body as FormData;
+    expect([...body.keys()]).toEqual(['file', 'original', 'file']);
+    expect(await (body.get('original') as File).text()).toBe('taken');
+    return Response.json({ job: '1' });
+  };
+  await api.upload([reduced, back], [], [photo, back]);
+});

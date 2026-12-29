@@ -178,14 +178,14 @@ fn tools() -> Value {
         ),
         tool(
             "original_file",
-            "An address from which the file itself can be fetched once, within 15 minutes, with the curl command that comes with it.",
+            "Fetch the filed document, or one of the photo pages listed in read_paper.photos, once within 15 minutes with the supplied curl command.",
             true,
             &["paper"],
-            json!({"paper":paper})
+            json!({"paper":paper,"page":number("An original photo instead of the document")})
         ),
         tool(
             "add_paper",
-            "Adds one paper. Gives an address to which its file is sent once, within 15 minutes, with the curl command that comes with it: a PDF, or JPEG or PNG photos as the pages of one paper in their order, together up to 95 MB. The same file again stays one paper.",
+            "Adds one paper. Gives an address to which its file is sent once, within 15 minutes, with the curl command that comes with it: a PDF, or JPEG, PNG or WebP photos as the pages of one paper in their order, together up to 95 MB. The same file again stays one paper.",
             false,
             &[],
             json!({})
@@ -277,6 +277,7 @@ struct Picture {
 #[serde(deny_unknown_fields)]
 struct Paper {
     paper: String,
+    page: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -379,6 +380,9 @@ impl Way {
                         out[key] = value.clone();
                     }
                 }
+                if let Some(photos) = paper.get("photos") {
+                    out["photos"] = photos.clone();
+                }
                 let lines = paper["lines"].as_array().into_iter().flatten().map(|line| {
                     json!({"name":line["name"],"kind":line["kind"],"quantity":line["quantity"],"amount":line["amount"]["value"]})
                 });
@@ -397,30 +401,34 @@ impl Way {
             }
             "page_picture" => {
                 let Picture { paper, page } = arguments(given)?;
-                let picture = files::picture(home, id(&paper)?, page, false).await?;
+                let picture = files::picture(home, id(&paper)?, page, false, false).await?;
                 json!({"type":"image","mimeType":"image/jpeg","data":BASE64_STANDARD.encode(picture)})
             }
             "original_file" => {
-                let Paper { paper } = arguments(given)?;
-                let Json(found) = catalog::paper(State(home.clone()), Path(id(&paper)?)).await?;
+                let Paper { paper, page } = arguments(given)?;
+                let id = id(&paper)?;
+                let Json(found) = catalog::paper(State(home.clone()), Path(id)).await?;
                 // A paper that was split or joined has the files that its pages are from.
-                let files: Vec<i64> = match found["sources"].as_array() {
-                    Some(sources) => sources
+                let files: Vec<i64> = match (page, found["sources"].as_array()) {
+                    (Some(n), _) if !found["photos"].as_array().is_some_and(|p| p.contains(&json!(n))) => {
+                        return Err(GONE);
+                    }
+                    (None, Some(sources)) => sources
                         .iter()
                         .filter_map(|one| one["id"].as_str()?.parse().ok())
                         .collect(),
-                    None => vec![id(&paper)?],
+                    _ => vec![id],
                 };
                 let mut addresses = vec![];
                 for file in files {
-                    let (_, ticket) = self.ticket(connection, Some(file)).await?;
+                    let (_, ticket) = self.ticket(connection, Some(file), page).await?;
                     addresses.push(json!(format!("curl --fail-with-body -OJ {}", self.address(&ticket))));
                 }
                 text(&json!({"curl":addresses,"works":"once, within 15 minutes"}))
             }
             "add_paper" => {
                 let Nothing {} = arguments(given)?;
-                let (upload, ticket) = self.ticket(connection, None).await?;
+                let (upload, ticket) = self.ticket(connection, None, None).await?;
                 let address = self.address(&ticket);
                 text(&json!({
                     "upload": upload,
@@ -474,7 +482,12 @@ impl Way {
     }
 
     /// For one file that comes in, or for this one that goes out.
-    async fn ticket(&self, connection: &Connection, filing: Option<i64>) -> Result<(String, String)> {
+    async fn ticket(
+        &self,
+        connection: &Connection,
+        filing: Option<i64>,
+        page: Option<i32>,
+    ) -> Result<(String, String)> {
         let mut tx = self.home.pool.begin().await?;
         if !connection.hold(&mut tx).await? {
             return Err(ENDED);
@@ -495,12 +508,13 @@ impl Way {
         }
         let ticket = sign_in::secret();
         let job: String = sqlx::query_scalar(
-            "INSERT INTO tickets(home,connection,filing_id,ticket_hash) VALUES($1,$2,$3,$4) RETURNING job",
+            "INSERT INTO tickets(home,connection,filing_id,ticket_hash,photo_page) VALUES($1,$2,$3,$4,$5) RETURNING job",
         )
         .bind(&self.home.name)
         .bind(connection.id)
         .bind(filing)
         .bind(sign_in::hash(&ticket))
+        .bind(page)
         .fetch_one(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -544,6 +558,7 @@ struct Admitted {
     connection: Connection,
     job: String,
     filing: Option<i64>,
+    page: Option<i32>,
 }
 
 /// Each ticket is good for one try, also when that fails.
@@ -558,8 +573,8 @@ async fn admit(State(way): State<Way>, request: Request, next: Next) -> Result<R
     if way.door.is_guessing(&parts) {
         return Err(Failure(StatusCode::TOO_MANY_REQUESTS, "Too many tries. Wait a minute."));
     }
-    let found: Option<(String, i64, Option<i64>)> = sqlx::query_as(
-        "SELECT job,connection,filing_id FROM tickets WHERE ticket_hash=$1 AND home=$2 AND taken_at IS NULL
+    let found: Option<(String, i64, Option<i64>, Option<i32>)> = sqlx::query_as(
+        "SELECT job,connection,filing_id,photo_page FROM tickets WHERE ticket_hash=$1 AND home=$2 AND taken_at IS NULL
          AND made_at > now()-interval '15 minutes' AND (filing_id IS NULL)=$3",
     )
     .bind(&ticket)
@@ -567,7 +582,7 @@ async fn admit(State(way): State<Way>, request: Request, next: Next) -> Result<R
     .bind(is_upload)
     .fetch_optional(&way.home.pool)
     .await?;
-    let Some((job, connection, filing)) = found else {
+    let Some((job, connection, filing, page)) = found else {
         way.door.note_guess(&parts);
         return Err(TICKET);
     };
@@ -619,6 +634,7 @@ async fn admit(State(way): State<Way>, request: Request, next: Next) -> Result<R
         connection,
         job,
         filing,
+        page,
     });
     timeout(uploads::LONGEST, next.run(Request::from_parts(parts, body)))
         .await
@@ -637,7 +653,11 @@ async fn upload(
 }
 
 async fn download(State(way): State<Way>, Extension(ticket): Extension<Admitted>) -> Result<Response> {
-    let file = files::original(State(way.home), Path(ticket.filing.ok_or(GONE)?), None).await?;
+    let id = ticket.filing.ok_or(GONE)?;
+    let file = match ticket.page {
+        Some(page) => files::photo(State(way.home), Path((id, page)), None).await?,
+        None => files::original(State(way.home), Path(id), None).await?,
+    };
     if !ticket.connection.is_active().await? {
         return Err(ENDED);
     }

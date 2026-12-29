@@ -131,7 +131,10 @@ impl Files for Local {
     async fn original(&self, hash: &str) -> anyhow::Result<Option<Bytes>> {
         Ok((hash == "one").then(|| Bytes::from_static(include_bytes!("../../tests/papers/manual.pdf"))))
     }
-    async fn picture(&self, _: &str, _: u32, thumb: bool) -> anyhow::Result<Bytes> {
+    async fn picture(&self, _: &str, _: u32, thumb: bool, original: bool) -> anyhow::Result<Bytes> {
+        if original {
+            return Ok("original".into());
+        }
         Ok(if thumb { "small".into() } else { "large".into() })
     }
     async fn put(&self, content: Bytes) -> anyhow::Result<String> {
@@ -211,6 +214,7 @@ async fn screen_requests() {
         "deleted",
         "papers/1",
         "papers/1/pages/1?size=thumb",
+        "papers/1/pages/1/original",
         "papers/1/original",
         "uploads/a",
     ] {
@@ -343,12 +347,17 @@ async fn screen_requests() {
         original.bytes().await.unwrap().as_ref(),
         include_bytes!("../../tests/papers/manual.pdf")
     );
-    for (size, bytes) in [("thumb", "small"), ("full", "large")] {
+    for (size, bytes) in [
+        ("thumb", "small"),
+        ("full", "large"),
+        ("full&original=true", "original"),
+    ] {
         let picture = get(&format!("papers/1/pages/2?size={size}")).send().await.unwrap();
         assert_eq!(picture.headers()["content-type"], "image/jpeg");
         assert_eq!(picture.text().await.unwrap(), bytes);
     }
     response(get("papers/1/pages/0?size=full"), 404).await;
+    response(get("papers/1/pages/1/original"), 404).await;
     response(get("papers/1/pages/1?size=tiny"), 400).await;
     response(get("uploads/absent"), 404).await;
     response(post("uploads").multipart(Form::new().text("file", "abc")), 400).await;
@@ -446,6 +455,75 @@ async fn screen_requests() {
             ("Failure", &failure),
         ],
     );
+}
+
+#[tokio::test]
+async fn grouped_photos_keep_their_bytes_and_follow_their_pages() {
+    let pool = database("photographs").await;
+    let folder = tempfile::tempdir().unwrap();
+    let store = Arc::new(crate::files::Folder(folder.path().into()));
+    let home = Home {
+        name: "test".into(),
+        pool: pool.clone(),
+        zone: "UTC".into(),
+        local: true,
+        tagger: None,
+        files: store.clone(),
+    };
+    let api = serve(home, true).await;
+    let client = Client::new();
+    let get = |path: &str| client.get(format!("{api}/papers/{path}"));
+    let encode = |format| {
+        let mut bytes = std::io::Cursor::new(vec![]);
+        image::RgbaImage::from_pixel(10, 20, image::Rgba([1, 3, 5, 70]))
+            .write_to(&mut bytes, format)
+            .unwrap();
+        bytes.into_inner()
+    };
+    let png = encode(image::ImageFormat::Png);
+    let webp = encode(image::ImageFormat::WebP);
+    let jpg = include_bytes!("../../tests/papers/vet-bill.jpg");
+    let pdf = photos::from_pictures(&[jpg, &webp]).unwrap();
+    seed(&pool, &crate::files::sha256(&pdf), &[page(1, "A"), page(2, "B")], &[]).await;
+    seed(&pool, &crate::files::sha256(jpg), &[page(1, "C")], &[]).await;
+    sqlx::query("UPDATE home_papers SET name='single.jpg', media_type='image/jpeg' WHERE id=2")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        let form = Form::new()
+            .part("file", Part::bytes(jpg.as_slice()).file_name("front.jpg"))
+            .part("original", Part::bytes(png.clone()).file_name("front.png"))
+            .part("file", Part::bytes(webp.clone()).file_name("back.webp"))
+            .part("file", Part::bytes(jpg.as_slice()).file_name("single.jpg"))
+            .text("starts", "[3]");
+        let job = response(client.post(format!("{api}/uploads")).multipart(form), 202).await;
+        assert_eq!(job["papers"][0]["id"], "1");
+        assert_eq!(job["papers"][1]["id"], "2");
+    }
+    assert_eq!(get("1/original").send().await.unwrap().bytes().await.unwrap(), pdf);
+    let group = response(get("1"), 200).await;
+    assert_eq!(group["photos"], json!([1, 2]));
+    assert_eq!(response(get("2"), 200).await["photos"], json!([1]));
+    for (path, name, media, bytes) in [
+        ("1/pages/1/original", "front.png", "image/png", png.as_slice()),
+        ("1/pages/2/original", "back.webp", "image/webp", webp.as_slice()),
+        ("2/pages/1/original", "single.jpg", "image/jpeg", jpg.as_slice()),
+    ] {
+        let file = get(path).send().await.unwrap();
+        assert_eq!(file.headers()["cache-control"], "private, no-store");
+        assert_eq!(file.headers()["content-type"], media);
+        assert!(file.headers()["content-disposition"].to_str().unwrap().contains(name));
+        assert_eq!(file.bytes().await.unwrap(), bytes);
+    }
+    response(get("1/pages/3/original"), 404).await;
+    let split = json!({"action":"split","paper":{"id":"1","revision":group["revision"]},"starts":[2],"keep":1});
+    let parts = response(client.post(format!("{api}/arrange")).json(&split), 200).await;
+    let back = parts["papers"][1]["id"].as_str().unwrap();
+    assert_eq!(response(get(back), 200).await["photos"], json!([1]));
+    let file = get(&format!("{back}/pages/1/original")).send().await.unwrap();
+    assert_eq!(file.bytes().await.unwrap(), webp);
+    response(get("1/pages/2/original"), 404).await;
 }
 
 #[tokio::test]

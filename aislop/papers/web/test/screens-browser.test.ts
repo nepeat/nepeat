@@ -79,6 +79,44 @@ test('pages that are not read yet say so, and come when they are', async () => {
   await second.locator('img').waitFor();
 });
 
+test('photo comparison starts on the scan and shows search marks only on that image', async () => {
+  const place = { page: 1, box: [.2, .05, .6, .04] };
+  const home = await open({ between: (_, path) => {
+    if (path === '/search') return Response.json({
+      understood: 'market', words: ['market'], almost: [],
+      found: [{ id: 'groceries', passages: [{ page: 1, text: 'Market', places: [place] }], lines: [] }],
+    });
+  } });
+  const { page, button } = home;
+  await page.getByRole('searchbox').fill('market');
+  await page.locator('.results [data-id="groceries"] .over').click();
+  await button('Page 1').click();
+  const viewer = page.getByRole('dialog');
+  const scan = viewer.getByRole('button', { name: 'Scan' });
+  const original = viewer.getByRole('button', { name: 'Original' });
+  const path = '/api/v1/papers/groceries/pages/1?size=full';
+  expect(await scan.getAttribute('aria-pressed')).toBe('true');
+  expect(await viewer.locator('img').getAttribute('src')).toBe(path);
+  expect(await viewer.locator('.spot').count()).toBe(1);
+  expect(home.log.some(request => request.includes('original=true'))).toBe(false);
+  await original.press('Space');
+  expect(await original.getAttribute('aria-pressed')).toBe('true');
+  expect(await viewer.locator('img').getAttribute('src')).toBe(`${path}&original=true`);
+  expect(await viewer.locator('.spot').count()).toBe(0);
+  await scan.tap();
+  expect(await viewer.locator('.spot').count()).toBe(1);
+  await original.tap();
+  await button('Next').click();
+  expect(await scan.getAttribute('aria-pressed')).toBe('true');
+  const link = viewer.getByRole('link', { name: 'Download original photo' });
+  expect(await link.getAttribute('href')).toBe('/api/v1/papers/groceries/pages/2/original');
+  expect(await link.evaluate((node: HTMLAnchorElement) => node.hasAttribute('download'))).toBe(true);
+  const disposition = await link.evaluate(async (node: HTMLAnchorElement) => (await fetch(node.href)).headers.get('Content-Disposition'));
+  expect(disposition).toContain('groceries-2.svg');
+  await button('Close').click();
+  expect(await page.getByRole('link', { name: 'Download original' }).getAttribute('href')).toBe('/api/v1/papers/groceries/original');
+});
+
 test('opening the phone in the middle of a correction keeps it', async () => {
   const home = await open();
   const { page, button } = home;

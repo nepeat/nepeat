@@ -2,7 +2,7 @@ import type { AdminEnd, AdminJob, Arrange, Arranged, Catalog, Change, Changed, C
 import { createAdmin } from './admin.js';
 import { arrange, validStarts, type Plan } from './arrange.js';
 import { samples, today } from './fixtures.js';
-import { draw } from './pages.js';
+import { draw, svg } from './pages.js';
 import { card, correct, filed, samplePaper, type Entry } from './papers.js';
 import { search } from './search.js';
 import { attachment, pdfPage, prepare } from './uploads.js';
@@ -15,6 +15,17 @@ const invalid = () => error(400, 'Invalid request');
 const missing = () => error(404, 'Not found');
 const stale = () => error(409, 'This paper has changed');
 const svgType = 'image/svg+xml';
+
+function receiptPhotos(doc: typeof samples[number]) {
+  return Array.from({ length: doc.pages }, (_, i) => {
+    const picture = svg(`<rect width="100%" height="100%" fill="#b9ad9c"/>
+      <g transform="rotate(5 425 550) translate(51 66) scale(.88)">${draw(doc, i + 1).svg}</g>
+      <linearGradient id="shade" x2="1" y2="1"><stop stop-opacity="0"/><stop offset="1" stop-opacity=".38"/></linearGradient>
+      <rect width="100%" height="100%" fill="url(#shade)"/>`);
+    const file = new File([picture], `${doc.id}-${i + 1}.svg`, { type: svgType });
+    return { uri: `data:${svgType},${encodeURIComponent(picture)}`, file };
+  });
+}
 
 function read<T>(body: RequestInit['body']): T | undefined {
   if (typeof body !== 'string') return;
@@ -38,7 +49,8 @@ export function createMock() {
   const admin = createAdmin(connections);
   let seen = 0, arrivals = 1, serial = 0;
   for (const doc of samples) {
-    entries.set(doc.id, { ...filed(samplePaper(doc), doc), arrived: arrivals, rank: ++serial });
+    const photos = doc.paper.tpl === 'receipt' ? receiptPhotos(doc) : undefined;
+    entries.set(doc.id, { ...filed(samplePaper(doc), doc, undefined, photos), arrived: arrivals, rank: ++serial });
   }
   function localDate() {
     const now = new Date();
@@ -93,14 +105,15 @@ export function createMock() {
     };
   }
 
-  function page(id: string, n: number) {
+  function page(id: string, n: number, original = false) {
     const entry = entries.get(id) ?? active().find(e => e.paper.editions?.some(v => v.id === id));
     if (!entry || entry.deleted || !Number.isInteger(n) || n < 1) return;
     const edition = entry.paper.editions?.findIndex(v => v.id === id) ?? 0;
     const ref = edition ? entry.pages.filter(p => p.n <= p.source.sample!.editions![edition]!.pages)[n - 1] : entry.pages[n - 1];
     if (!ref) return;
     const { source } = ref;
-    return source.photos?.[ref.n - 1] ?? (source.sample ? draw(source.sample, ref.n, edition).svg : pdfPage);
+    if (original) return source.photos?.[ref.n - 1];
+    return source.sample ? draw(source.sample, ref.n, edition).svg : source.photos?.[ref.n - 1] ?? pdfPage;
   }
 
   function original(id: string) {
@@ -113,8 +126,8 @@ export function createMock() {
     if (typeof svg === 'string' && !entries.has(id)) return new File([svg], `${id}.svg`, { type: svgType });
   }
 
-  function image(id: string, n: number, _size: 'thumb' | 'full'): string {
-    const source = page(id, n);
+  function image(id: string, n: number, _size: 'thumb' | 'full', original = false): string {
+    const source = page(id, n, original);
     return typeof source === 'string' ? `data:${svgType},${encodeURIComponent(source)}` : source?.uri ?? '';
   }
 
@@ -202,9 +215,10 @@ export function createMock() {
       return empty();
     }
     if (!pathname.startsWith('/api/v1/')) return missing();
-    const [route, id, operation, number, extra] = pathname.slice('/api/v1/'.length).split('/');
+    const [route, id, operation, number, extra, tail] = pathname.slice('/api/v1/'.length).split('/');
     const method = (init.method ?? 'GET').toUpperCase();
-    if (extra !== undefined) return missing();
+    const download = method === 'GET' && route === 'papers' && operation === 'pages' && extra === 'original';
+    if (extra !== undefined && (!download || tail !== undefined)) return missing();
     expire();
     if (method === 'GET' && route === 'uploads' && id && !operation) {
       const result = jobs.get(id)?.(true);
@@ -219,16 +233,22 @@ export function createMock() {
       if (route !== 'papers' || !id) return missing();
       if (operation === 'pages' && number) {
         const size = searchParams.get('size');
-        if (!/^\d+$/.test(number) || (size !== 'thumb' && size !== 'full')) return invalid();
-        const source = page(id, Number(number));
+        if (!/^\d+$/.test(number) || (!download && size !== 'thumb' && size !== 'full')) return invalid();
+        const source = page(id, Number(number), download || searchParams.get('original') === 'true');
         if (!source) return missing();
+        if (download && typeof source !== 'string') {
+          return new Response(source.file, { headers: { ...headers, 'Content-Disposition': attachment(source.file) } });
+        }
         return typeof source === 'string'
           ? new Response(source, { headers: { ...headers, 'Content-Type': svgType } })
           : new Response(source.file, { headers });
       }
       const entry = entries.get(id);
       if (number) return missing();
-      if (!operation && entry && !entry.deleted) return json({ ...entry.paper, reread: rereads.get(id) });
+      if (!operation && entry && !entry.deleted) {
+        const photos = entry.pages.flatMap(({ source, n }, i) => source.photos?.[n - 1] ? [i + 1] : []);
+        return json({ ...entry.paper, photos: photos.length ? photos : undefined, reread: rereads.get(id) });
+      }
       if (operation === 'original') {
         const file = original(id);
         if (!file) return missing();

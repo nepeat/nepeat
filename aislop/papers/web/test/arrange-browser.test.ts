@@ -108,6 +108,29 @@ test('a change to the other paper in another tab does not end a join, and the or
   expect(JSON.stringify(await home.paper(joined.id))).toContain('Sender from elsewhere');
 });
 
+test('only the photos in a mixed join get comparison and individual downloads', async () => {
+  const home = await open({ width: 1280, height: 800 });
+  const { page, button } = home;
+  await start(home, 'vet', 'Join');
+  await page.locator('.match .row').filter({ hasText: 'Groceries' }).first().click();
+  await button('Move A · Page 2 down').click();
+  await submit(home);
+  await page.getByText('Papers joined').waitFor();
+  const joined = (await home.catalog()).papers.find(paper => paper.id.startsWith('join-'))!;
+  await button('Page 1').click();
+  const viewer = page.getByRole('dialog');
+  expect(await viewer.getByRole('group', { name: 'Page view' }).count()).toBe(0);
+  await button('Next').click();
+  await button('Original').click();
+  const path = `/api/v1/papers/${joined.id}/pages/2`;
+  expect(await viewer.locator('img').getAttribute('src')).toBe(`${path}?size=full&original=true`);
+  expect(await viewer.getByRole('link').getAttribute('href')).toBe(`${path}/original`);
+  await button('Next').click();
+  expect(await viewer.locator('img').getAttribute('src')).toBe(`/api/v1/papers/${joined.id}/pages/3?size=full`);
+  expect(await button('Original').count()).toBe(0);
+  expect(await viewer.getByRole('link').count()).toBe(0);
+});
+
 test('long titles leave the buttons of a join within the dialog', async () => {
   const home = await open();
   const { page, button } = home;
