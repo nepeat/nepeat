@@ -90,6 +90,7 @@ interface ThingRow extends LoanColumns {
   holds_things: number;
   tier: number | null;
   color: BinColor | null;
+  bin_look: string | null;
   split: string | null;
   slot: string | null;
   organizer: string | null;
@@ -156,6 +157,7 @@ const toThing = (row: ThingRow, compartment = compartmentOf(row)): Thing => ({
   elevation: row.elevation,
   tier: row.tier,
   ...(row.color && { binColor: row.color }),
+  ...(row.bin_look === 'ammo' && { binLook: row.bin_look }),
   ...(row.slot && { slot: row.slot }),
   ...(row.split && { split: JSON.parse(row.split) as Split }),
   ...(row.organizer && { organizer: JSON.parse(row.organizer) as DrawerRow[] }),
@@ -450,6 +452,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   checkNumbers(input);
   const type = input.type ?? 'asset';
   const kinds = [input.split, input.organizer, input.toolbox, input.grid].filter(Boolean).length;
+  if (input.binLook && (type !== 'bin' || kinds)) throw fail(409, 'Only a bin with one open space can be an ammo case.');
   if (kinds > 1 || (kinds > 0 && type !== 'bin')) throw fail(409, 'A bin is split, an organizer, a toolbox or a case, and nothing else is.');
   if (input.drawer && (type !== 'bin' || !input.parent)) throw fail(409, 'A drawer must be a bin in an organizer.');
   if (input.compartment && !input.parent) throw fail(409, 'Choose the case with this compartment.');
@@ -468,8 +471,8 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   await db.run(
     `INSERT INTO things (id, type, name, description, parent_id, portable, elevation, serial_number, asset_tag,
                          barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product, currency,
-                         holds_things, one_off_kind, bin_color, stock_lots, food)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)`,
+                         holds_things, one_off_kind, bin_color, stock_lots, food, bin_look)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)`,
     id,
     type,
     input.name || (await nameFor(db, type, product, null, input)),
@@ -493,6 +496,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     input.binColor ?? null,
     tracked.json,
     tracked.food,
+    input.binLook ?? null,
   );
   await saveIdentifiers(db, id, serialNumber, input.identifiers ?? []);
   if (input.organizer) await db.run('UPDATE things SET organizer = ? WHERE id = ?', JSON.stringify(input.organizer), id);
@@ -586,10 +590,11 @@ export async function listShelves(db: Queries, ids: string[], tiers: number): Pr
 }
 
 const standing = ({
-  id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split, binColor, firstDate, directDates, organizer, drawer, toolbox, grid,
+  id, code, type, name, elevation, portable, sighting, tier, state, contentCount, split, binColor, binLook, firstDate, directDates, organizer, drawer, toolbox, grid,
 }: Thing): Standing => ({
   id, code, type, name, elevation, portable, sighting, tier, state, contentCount,
   ...(split && { split }), ...(binColor && { binColor }), ...(firstDate && { firstDate }),
+  ...(binLook && { binLook }),
   ...(directDates && { directDates }),
   ...(organizer && { organizer }), ...(drawer && { drawer }), ...(toolbox && { toolbox }), ...(grid && { grid }),
 });
@@ -701,7 +706,7 @@ export async function splitDetails(db: Queries, bin: Thing, contents: Thing[]) {
     ? await findThings(db, `t.parent_id IN (SELECT id FROM things WHERE parent_id = ? AND slot IS NOT NULL) AND ${hasSome('t')}`, [bin.id])
     : [];
   const places = [...contents, ...slotContents].map(({ id, parent, name, slot, drawer, compartment }) => [id, parent, name, slot, drawer, compartment]);
-  return { slotContents, splitVersion: fingerprint([bin.id, bin.split, bin.organizer, bin.toolbox, bin.grid, places]) };
+  return { slotContents, splitVersion: fingerprint([bin.id, bin.split, bin.organizer, bin.toolbox, bin.grid, places, ...(bin.binLook ? [bin.binLook] : [])]) };
 }
 
 export async function placeDrawer(db: Queries, bin: Thing, parent: string, drawer: string) {
@@ -759,13 +764,13 @@ export function arrangeBin(actor: Actor, id: string, input: Arrangement & { vers
     }
     const plain = { type: bin.type, product: null };
     const renamed = bin.name === defaultName({ ...plain, [kind]: bin[kind] }) ? defaultName({ ...plain, [kind]: layout }) : bin.name;
-    await db.run(`UPDATE things SET ${kind} = ?, name = ? WHERE id = ?`, layout && JSON.stringify(layout), renamed, id);
+    await db.run(`UPDATE things SET ${kind} = ?, name = ?, bin_look = ? WHERE id = ?`, layout && JSON.stringify(layout), renamed, layout ? null : bin.binLook ?? null, id);
     await recordEvent(actor, { type: 'edited', thing: id, detail: next });
   });
 }
 
 async function applySplit(
-  actor: Actor<Queries>, bin: Pick<Thing, 'id' | 'split'>, contents: Thing[], inside: Thing[], split: Split | null, into?: string,
+  actor: Actor<Queries>, bin: Pick<Thing, 'id' | 'split' | 'binLook'>, contents: Thing[], inside: Thing[], split: Split | null, into?: string,
 ) {
   const { db, now } = actor;
   const { wanted, loose, leaving, keeping } = splitPlan(bin, contents, split);
@@ -797,7 +802,7 @@ async function applySplit(
     await recordEvent(actor, { type: 'added', thing: id, to: bin.id });
   }
   if (into) for (const thing of loose) await rehome(thing, places.get(into)!);
-  await db.run('UPDATE things SET split = ? WHERE id = ?', split ? JSON.stringify(split) : null, bin.id);
+  await db.run('UPDATE things SET split = ?, bin_look = ? WHERE id = ?', split ? JSON.stringify(split) : null, split ? null : bin.binLook ?? null, bin.id);
   return removeHints(db, leaving);
 }
 
@@ -825,6 +830,7 @@ export const editVersion = (thing: Thing, contents: Thing[], attributes: Attribu
   ...(thing.doors ? [thing.doors] : []),
   ...(thing.type === 'location' ? contents.filter((place) => place.type === 'location').map(({ id, name, portable }) => [id, name, portable]) : []),
   ...(thing.binColor && !thing.slot ? [thing.binColor] : []),
+  ...(thing.binLook ? [thing.binLook] : []),
   ...(thing.oneOffKind ? [thing.oneOffKind] : []),
   ...(thing.lots ? [thing.food, thing.lots] : []),
   ...attributes,
@@ -878,7 +884,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     const current = await getThing(db, id);
     requireAvailable(current);
     checkNumbers(patch);
-    const { version, product: choice, tiers, levels, factoryLogin, attributes, binColor, lots, food, ...rest } = patch;
+    const { version, product: choice, tiers, levels, factoryLogin, attributes, binColor, binLook, lots, food, ...rest } = patch;
     const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
     const contents = version !== undefined || (isShelf(current) && tiers === undefined) ? await listContents(db, id) : [];
     if (version !== undefined && version !== editVersion(current, contents, await thingAttributes(db, current), login)) {
@@ -914,6 +920,9 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     if (next.type !== current.type && (current.slot || current.split)) throw fail(409, 'A split bin and its slots cannot become anything else.');
     if (next.type !== current.type && (isFrame(current) || current.grid || current.drawerSize)) throw fail(409, 'An organizer, toolbox, drawer or case must stay a bin.');
     if (binColor !== undefined && !isBin(next)) throw fail(409, 'Only a bin can have its own color.');
+    if (binLook !== undefined && (!isBin(next) || next.split || isFrame(next) || next.grid)) {
+      throw fail(409, 'Only a bin with one open space can be an ammo case.');
+    }
     const previousBinColor = isBin(current) ? current.binColor : undefined;
     const color = isBin(next) && binColor === undefined ? previousBinColor ?? null : binColor ?? null;
     if ((tiers !== undefined || patch.look !== undefined || patch.doors !== undefined) && !isShelf(next)) throw fail(409, `${tagged(current)} is not a shelf`);
@@ -961,7 +970,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
-                         quantity = ?, level = ?, holds_things = ?, tier = ?, look = ?, doors = ?, one_off_kind = ?, bin_color = ?, stock_lots = ?, food = ?
+                         quantity = ?, level = ?, holds_things = ?, tier = ?, look = ?, doors = ?, one_off_kind = ?, bin_color = ?, stock_lots = ?, food = ?, bin_look = ?
        WHERE id = ?`,
       product,
       next.type,
@@ -986,6 +995,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       color,
       tracked.json,
       tracked.food,
+      isBin(next) && binLook === undefined ? current.binLook ?? null : binLook ?? null,
       id,
     );
     if ((stock.quantity ?? 1) > 0 && stock.level !== 'out') await comeBack(db, current);

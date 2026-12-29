@@ -24,6 +24,24 @@ afterEach(() => close());
 type Preview = { digest: string; preview: boolean; note: string };
 const CHANGED = 'something changed since then';
 
+it('previews an ammo case and changes the look of a full bin without replacing it', async () => {
+  const things = [{ type: 'bin', name: 'Field kit', binLook: 'ammo' }];
+  expect(await assistant('add', { things })).toMatchObject({ added: [{ binLook: 'ammo' }] });
+  const edits = [{ code: bin.code, patch: { binLook: 'ammo' } }];
+  const preview = await assistant<Preview>('edit', { edits });
+  expect(preview).toMatchObject({ edited: [{ from: { binLook: null }, to: { binLook: 'ammo' } }] });
+  expect((await app.thing(bin.id)).binLook).toBeUndefined();
+  await assistant('edit', { edits, digest: preview.digest, ...save() });
+  expect(await assistant('look', { code: bin.code })).toMatchObject({ binLook: 'ammo', inside: 2 });
+  expect((await app.search('ammo case')).map(({ id }) => id)).toContain(bin.id);
+  expect((await app.thing(drill.id)).path.at(-1)).toMatchObject({ code: bin.code, binLook: 'ammo' });
+  expect((await app.send('PATCH', `/api/things/${drill.code}`, { binLook: 'ammo' })).status).toBe(409);
+  expect((await app.send('POST', '/api/things', { ...things[0], toolbox: { slots: 2 } })).status).toBe(409);
+  const layout = [{ code: bin.code, patch: { grid: { rows: 2, columns: 2 } } }];
+  expect(await assistant('edit', { edits: layout, ...save() })).toMatchObject({ edited: [{ from: { binLook: 'ammo' }, to: { binLook: null } }] });
+  expect((await app.thing(bin.id)).binLook).toBeUndefined();
+});
+
 it('previews drawer moves and shows which drawer becomes loose before removing a row', async () => {
   const organizer = [{ columns: 8, height: 1 }];
   const edits = [{ code: bin.code, patch: { organizer } }];

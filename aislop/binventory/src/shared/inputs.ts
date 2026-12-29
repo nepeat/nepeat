@@ -121,6 +121,7 @@ export const thingPatch = z
     description: text,
     portable: z.boolean(),
     binColor: z.enum(BIN_COLORS).nullable(),
+    binLook: z.literal('ammo').nullable().describe('An ammo case is a bin with one open space. Null restores the ordinary bin drawing.'),
     elevation: short,
     holdsThings: z.boolean(),
     product: productChoice.nullable(),

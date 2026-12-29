@@ -333,6 +333,13 @@ code says tier, because `level` there is how much is left of a consumable. The s
 `src/shared/move.ts` and `src/server/things.ts`. A rack position such as U20 is something else: a text on a bin or
 an asset in an IT rack, which sorts it.
 
+## Bin looks
+
+Choose **Ammo case** under **Bin look** on **Add → Bin** or **Edit**. This changes the drawing,
+not the code or contents. Search for `ammo case` to find them. Splitting the bin or giving it
+drawers, slots or compartments replaces this look. On `add` or `edit`, use `"binLook": "ammo"`
+for a bin with one open space, or `"binLook": null` to return to **Plain bin**.
+
 ## Bin colors
 
 On **Add → Bin** or **Edit**, tap the color of the bin, or **None** to leave it uncolored.

@@ -79,7 +79,7 @@ export const isPlace = (node: Pick<PathNode, 'type'>) => node.type === 'location
 
 const PathStep = ({ node }: { node: PathNode }) => (
   <>
-    {isPlace(node) && !isPart(node) && (node.binColor ? <ThingIcon thing={node} /> :
+    {isPlace(node) && !isPart(node) && (node.binColor || node.binLook ? <ThingIcon thing={node} /> :
       <Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} />)}
     {node.elevation && <b>{node.elevation} </b>}
     {node.slot && node.name !== node.slot && `${node.slot}: `}

@@ -14,6 +14,10 @@ interface Tools {
 export async function data({ call, find }: Tools) {
   const add = (input: ThingInput) => call('POST', '/api/things', input) as Promise<Thing>;
   const garage = await find('Garage');
+  const [stand, level] = await call('POST', '/api/shelves', { name: 'Project shelf', parent: garage, tiers: 2 }) as Thing[];
+  const ammo = await add({ type: 'bin', name: 'Adapters', parent: level!.id, binColor: 'gray', binLook: 'ammo' });
+  for (const name of ['Cables', 'Plugs']) await add({ type: 'bin', name, parent: level!.id });
+  for (const name of ['HDMI adapter', 'USB adapter']) await add({ type: 'asset', name, parent: ammo.id });
   const drawer = await add({
     type: 'bin', name: 'Small parts', parent: garage,
     organizer: [{ columns: 4, height: 1 }, { columns: 4, height: 1 }, { columns: 2, height: 2 }],
@@ -43,6 +47,7 @@ export async function data({ call, find }: Tools) {
     bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
     drawer: drawer.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
     pantry: bin(pantry), food: food.code, date: date(60),
+    ammo: ammo.code, stand: stand!.code,
   };
 }
 
@@ -123,6 +128,11 @@ export const tours: Record<string, Step[]> = {
   dates: [{ name: 'food', path: '/list/dates', do: (p) => p.getByText('Lot OB-29').waitFor() }],
   drawer: [{ name: 'organizer', path: ({ drawer }) => `/${drawer}`, do: (p) => p.getByRole('button', { name: /^A1: Nuts/ }).waitFor() }],
   toolbox: [{ name: 'cases', path: ({ toolbox }) => `/${toolbox}`, do: (p) => p.getByRole('link', { name: /^Case 1: Fuses/ }).waitFor() }],
+  ammo: [
+    { name: 'front', path: ({ ammo }) => `/${ammo}`, do: (p) => p.getByRole('heading', { name: 'Adapters', exact: true }).first().waitFor() },
+    { name: 'shelf', path: ({ stand }) => `/${stand}`, do: (p) => p.getByRole('list', { name: 'Project shelf from the front' }).first().waitFor() },
+    { name: 'choice', path: ({ ammo }) => `/${ammo}/edit`, do: (p) => p.getByText('Bin color', { exact: true }).waitFor() },
+  ],
   case: [{ name: 'compartments', path: (d) => `/${d.case}`, do: (p) => p.getByRole('button', { name: /^A1: .*Glass/ }).waitFor() }],
   shelf: [{ name: 'levels', path: ({ shelf }) => `/${shelf}`, do: (p) => p.getByRole('list', { name: 'Tower from the front' }).waitFor() }],
   types: [{ name: 'vendor', path: '/types?vendor=Example', do: (p) => p.getByRole('link', { name: /Network card/ }).waitFor() }],

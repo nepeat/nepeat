@@ -17,6 +17,7 @@ export function pathTo(places: ReadonlyMap<string, TreeNode>, parent: string | n
     path.unshift({
       id, code, type, name, elevation, portable, sighting, tier, ...(binColor && { binColor }), ...(slot && { slot }),
       ...(place.look === 'built-in' && { look: place.look, doors: place.doors ?? [] }),
+      ...(place.binLook && { binLook: place.binLook }),
       ...(split && { split }), ...(organizer && { organizer }), ...(drawer && { drawer }),
       ...(toolbox && { toolbox }), ...(grid && { grid }), ...(compartment && { compartment }),
     });
