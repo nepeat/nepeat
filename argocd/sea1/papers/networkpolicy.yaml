@@ -6,7 +6,7 @@ specs:
   - endpointSelector:
       matchLabels: {app: papers-reader}
     ingress:
-      - fromEndpoints:
+      - fromEndpoints: &clients
           - matchExpressions:
               - {key: app, operator: In, values: [papers-api, papers-records]}
         toPorts: &http
@@ -16,8 +16,7 @@ specs:
   - endpointSelector:
       matchLabels: {app: papers-tagger}
     ingress:
-      - fromEndpoints:
-          - matchLabels: {app: papers-records}
+      - fromEndpoints: *clients
         toPorts: *http
     egress:
       - &dns
@@ -54,7 +53,8 @@ specs:
         toEntities: [host, remote-node, kube-apiserver]
         toPorts:
           - ports: [{port: "7480", protocol: TCP}]
-      - toEndpoints:
+      - &workers
+        toEndpoints:
           - matchExpressions:
               - {key: app, operator: In, values: [papers-reader, papers-tagger]}
         toPorts: *http
@@ -71,9 +71,7 @@ specs:
       - *dns
       - *database
       - *ceph
-      - toEndpoints:
-          - matchLabels: {app: papers-reader}
-        toPorts: *http
+      - *workers
       - toFQDNs:
           - matchName: accounts.google.com
           - matchName: oauth2.googleapis.com
