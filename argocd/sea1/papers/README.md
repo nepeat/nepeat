@@ -27,8 +27,9 @@ not deploy anything. Argo CD owns `nepeat-papers` and reverts live edits.
    first. Verify namespace, service accounts, VaultAuth, Traefik egress and
    monitoring sync. Apply the papers-only Vault policy and role, provision
    the locked archive and escrow the crypt fields per [Recovery](RECOVERY.md).
-   Allow for missing-series alerts at initial startup. Manually created Jobs
-   do not update the CronJobs' last-success timestamps.
+   Write the changed shared policy `k8s-read` as well: it keeps every other
+   namespace away from `app/papers`. The alerts stay quiet until the database
+   has existed for half an hour.
 3. Set the following KV v2 entries on the `secret` mount. Use separate
    credentials; the operators generate the DB and OBC Secrets.
 
@@ -38,16 +39,16 @@ not deploy anything. Argo CD owns `nepeat-papers` and reverts live edits.
    | `app/papers/google` | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` for a Google Web application with redirect `https://papers.owo.me/auth/callback`; `SIGN_IN_EMAILS`: comma-separated verified household accounts |
    | `app/papers/claude` | `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_FEDERATION_RULE_ID` |
 
-   No local access mode or API key is imported. Configure Google before
-   admitting users; without the sign-in configuration nobody gets access.
+   No local access mode or API key is imported. The API does not start without
+   `papers-google`, nor the tagger without `papers-claude`. Both start on their
+   own once the values are in Vault.
    Use the cluster's service-account issuer for Claude, exact subject
    `system:serviceaccount:nepeat-papers:papers-tagger`, audience
    `https://api.anthropic.com`. Only the tagger gets a projected token
    (600 seconds); it does not get the originals bucket.
 4. Check that no conflicting DNS record exists. ExternalDNS manages a
    proxied CNAME to the same Traefik target as the other household apps.
-   Confirm the zone's upload limit before promising 128 MiB requests:
-   an upstream proxy may reject them before they reach the API.
+   An upload is at most 95 MB, below Cloudflare's 100 MB.
 
 ## At launch
 
