@@ -22,8 +22,9 @@ The services speak plain HTTP, and [`wire.rs`](crates/papers/src/wire.rs) is all
 to answer `/healthz` and `/look` with `/read`, or `/tag`. Originals go through [`files.rs`](crates/papers/src/files.rs),
 under the SHA-256 of what is in them.
 
-Three crates have no dependency on papers: [`job-queue`](crates/job-queue), [`page-reader`](crates/page-reader)
-and [`claude-budget`](crates/claude-budget) (Messages, workload identity and a monthly spending limit).
+Four crates have no dependency on papers: [`job-queue`](crates/job-queue), [`page-reader`](crates/page-reader),
+[`sign-in`](crates/sign-in) and [`claude-budget`](crates/claude-budget) (Messages, workload identity and a monthly
+spending limit).
 
 ## Run it
 
@@ -53,6 +54,31 @@ wrong ones can come to the total too. A line keeps its `id` when the paper is re
 
 A bare `$` means the currency in `HOME_CURRENCY` (USD), and `03/04` is the day as it is written there, unless the paper points
 to another country: with a currency code, an address, a tax like GST, or its language. A paper that points to two is unsure.
+
+## Signing in
+
+`papers api` is closed to everybody until it knows who may come in. [`sign-in`](crates/sign-in) is its door: Google says
+who somebody is, a list says who may come in, and a session of our own remembers it for 30 days. Everything is behind it,
+also pages, pictures, originals and uploads. In front of it are only `/healthz` and `/auth/`.
+
+| Setting | Value |
+| --- | --- |
+| `PUBLIC_URL` | Where people open it, such as `https://papers.example.com`, without a path |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | A client of the type **Web application** in the Google Cloud console, with the redirect URI `PUBLIC_URL/auth/callback` |
+| `SIGN_IN_EMAILS` | The addresses of the Google accounts that may come in, with commas between them |
+| `TRUST_TRAEFIK` | `1` behind a proxy that replaces `X-Real-IP`, and only if nothing else reaches the port. Without it, all visitors behind a proxy share the limits for tries. |
+| `PAPERS_WEB` | The folder with the screens, `web/dist` after `pnpm run build`. The image has them and sets this. |
+
+A setting that is missing or wrong closes it, and the log says which one. `PAPERS_LOCAL=1` lets everybody in who reaches
+the port, and does not start together with `PUBLIC_URL`. Use it for invented papers only.
+
+- **Somebody new:** add the address and restart. **Somebody less:** take it out and restart. That ends their sessions.
+- **A lost phone:** `docker compose exec api papers sign-out` signs everybody out everywhere.
+- **A new Google account with an old address:** after the first sign-in only the account counts, not its address. Forget
+  the old one with `DELETE FROM sign_in_logins WHERE address = '…'`.
+
+To try it without Google, run `cargo run --package sign-in --example stand_in` and give `papers api` what it prints. Then
+`http://localhost:8080` is a good `PUBLIC_URL`, because browsers keep the cookies there without https.
 
 ## When something is off
 
@@ -164,11 +190,11 @@ The last one puts papers in, switches every part off once, and stops the records
 
 The Compose integration test builds `papers` and exercises it with one
 service down at a time. `sh dev/check-image.sh` starts that same image
-on a fresh database and checks monitoring, the production client and
-unauthenticated access. When `web/` is present its frozen pnpm build goes
-into `/srv/papers`; only `papers api` serves `PAPERS_WEB`, after its own
-routes. Do not point this at anything other than public static assets.
-Only the Vite output is served, never the development API.
+on a fresh database and checks monitoring, that a stranger gets only the
+sign-in page, and that a session gets the production client. When `web/`
+is present its frozen pnpm build goes into `/srv/papers`; only
+`papers api` serves `PAPERS_WEB`, behind the sign-in. Only the Vite
+output is served, never the development API.
 
 After both jobs pass on a push to master, CI publishes that image as
 `ghcr.io/nepeat/nepeat/papers:sha-<full commit>`. Pull requests and manual

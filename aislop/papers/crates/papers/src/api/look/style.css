@@ -1,0 +1,26 @@
+/* The sign-in page, in the colours and letters of web/src/client/styles.css. Everything in this folder is public. */
+@font-face { font-family: 'Barlow Semi Condensed'; font-weight: 600; font-display: swap; src: url('barlow-semi-condensed-600.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-weight: 700; font-display: swap; src: url('barlow-semi-condensed-700.woff2') format('woff2'); }
+@font-face { font-family: 'Libre Franklin'; font-weight: 400; font-display: swap; src: url('libre-franklin-400.woff2') format('woff2'); }
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#e9ecec, #111516);
+  --surface: light-dark(#ffffff, #1b2123);
+  --ink: light-dark(#14181a, #edf1f1);
+  --quiet: light-dark(#536064, #a0adb0);
+  --label: #ffd21f;
+  --condensed: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { display: grid; place-items: center; min-height: 100dvh; margin: 0; padding: 1.5rem; background: var(--ground); color: var(--ink); font: 1rem/1.45 'Libre Franklin', system-ui, sans-serif; }
+main { display: grid; gap: 1.5rem; width: min(22rem, 100%); }
+h1, h2, .button { font-family: var(--condensed); }
+h1 { margin: 0; font-size: 3rem; font-weight: 700; line-height: 1; }
+h1::after { display: block; width: 3.2rem; height: 0.4rem; margin-top: 0.7rem; background: var(--label); content: ''; }
+h2 { margin: 0; font-size: 1.35rem; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+p { margin: 0.2rem 0 0; color: var(--quiet); }
+section { padding: 0.9rem 1rem; border-radius: 0.6rem; background: var(--surface); }
+.button { display: flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: 0.5rem 1rem; border-radius: 0.6rem; background: var(--label); color: #14181a; font-size: 1.2rem; font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; touch-action: manipulation; }
+.button:hover { filter: brightness(0.96); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }

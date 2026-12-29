@@ -123,7 +123,7 @@ pub async fn run() -> Result<()> {
                         Ok(Ok(outcome)) => outcome,
                         Ok(Err(Trouble::Outage(text))) => Outcome::Outage(text),
                         Ok(Err(Trouble::Failed(text))) => Outcome::Failed(text),
-                        Err(error) => Outcome::Failed(error.to_string()),
+                        Err(_) => Outcome::Failed("the work on it broke off".into()),
                     };
                     if let Outcome::Outage(text) | Outcome::Failed(text) = &outcome {
                         eprintln!("paper {paper}: {text}");

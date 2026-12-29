@@ -1,3 +1,5 @@
+mod door;
+
 use super::*;
 use crate::{records::text as records_text, tagger, wire::ToTag};
 use async_trait::async_trait;

@@ -23,6 +23,11 @@ pub(super) async fn search(State(home): State<Home>, Query(query): Query<Search>
         .map(Json)
 }
 
+/// The same with the words in the body, because proxies write addresses into their logs.
+pub(super) async fn ask(home: State<Home>, Json(query): Json<Search>) -> Result<Json<Value>> {
+    search(home, Query(query)).await
+}
+
 fn east_asian(word: &str) -> bool {
     word.chars()
         .any(|c| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{20000}'..='\u{323af}'))
