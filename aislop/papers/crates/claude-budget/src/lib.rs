@@ -11,9 +11,36 @@ use reqwest::{Response, Url};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
-use std::time::Duration;
+use std::{
+    error::Error,
+    fmt,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
+use tokio::time::Instant;
 
 pub const MODEL: &str = "claude-haiku-5-5";
+
+/// Claude answered and that was paid for, but the answer is of no use. Asking the same again costs the same again.
+#[derive(Debug)]
+pub struct Unusable(pub &'static str);
+
+impl fmt::Display for Unusable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl Error for Unusable {}
+
+const LONGEST_PAUSE: Duration = Duration::from_secs(3600);
+
+/// How often in a row Claude gave no answer, and until when nobody needs to try.
+#[derive(Default)]
+struct Away {
+    failures: u32,
+    until: Option<Instant>,
+}
 
 #[derive(Clone)]
 pub struct Client {
@@ -22,6 +49,7 @@ pub struct Client {
     base: Url,
     auth: Auth,
     cents: u32,
+    away: Arc<Mutex<Away>>,
 }
 
 #[derive(Deserialize)]
@@ -71,7 +99,8 @@ impl Client {
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
             .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(15))
+            // The longest answers of the tagger have 4,096 tokens.
+            .timeout(Duration::from_secs(30))
             .build()?;
         budget::init(&pool).await?;
         Ok(Self {
@@ -80,13 +109,35 @@ impl Client {
             base,
             auth,
             cents,
+            away: Arc::default(),
         })
     }
 
-    /// Ask for JSON. The caller supplies the desired shape in the prompt and validates the result.
+    /// Whether Claude gave no answer lately, for a minute after the first time and up to an hour after more. Whoever can do
+    /// without it need not wait for the next failure, which may also hold back a part of the budget.
+    pub fn is_away(&self) -> bool {
+        let away = self.away.lock().unwrap_or_else(PoisonError::into_inner);
+        away.until.is_some_and(|until| Instant::now() < until)
+    }
+
+    /// Ask for JSON. The caller supplies the desired shape in the prompt and validates the result. An answer that was paid
+    /// for and is of no use is the error [`Unusable`].
     pub async fn ask(&self, system: &str, user: &str, max_tokens: u32) -> Result<String> {
         ensure!(max_tokens > 0, "Claude needs a positive output limit");
         ensure!(system.len() + user.len() <= 96_000, "Claude prompt too large");
+        let answer = self.send(system, user, max_tokens).await;
+        let mut away = self.away.lock().unwrap_or_else(PoisonError::into_inner);
+        *away = match &answer {
+            Err(error) if !error.is::<Unusable>() => Away {
+                failures: away.failures + 1,
+                until: Some(Instant::now() + Duration::from_secs(60 << away.failures.min(6)).min(LONGEST_PAUSE)),
+            },
+            _ => Away::default(),
+        };
+        answer
+    }
+
+    async fn send(&self, system: &str, user: &str, max_tokens: u32) -> Result<String> {
         let ticket = Reservation::reserve(&self.pool, self.cents, max_tokens).await?;
         let sign_in = self.auth.messages(&self.http, &self.base);
         let Ok(Ok(request)) = tokio::time::timeout(Duration::from_secs(5), sign_in).await else {
@@ -118,7 +169,8 @@ impl Client {
         };
         let status = response.status();
         if !status.is_success() {
-            if matches!(status.as_u16(), 400 | 401 | 403 | 404 | 413 | 422 | 429) {
+            // Requests that were turned away before the model saw them, also because it has too much to do (529).
+            if matches!(status.as_u16(), 400..=404 | 409 | 413 | 422 | 429 | 529) {
                 ticket.settle(0, 0).await?;
             }
             bail!("Claude returned HTTP {}", status.as_u16());
@@ -126,12 +178,18 @@ impl Client {
         let message: Value = read_json(response).await?;
         let usage = Usage::deserialize(&message["usage"]).map_err(|_| anyhow!("Invalid Claude usage"))?;
         ticket.settle(usage.input_tokens, usage.output_tokens).await?;
-        ensure!(message["stop_reason"] != "refusal", "Claude refused");
-        ensure!(message["stop_reason"] == "end_turn", "Incomplete Claude answer");
+        ensure!(message["stop_reason"] != "refusal", Unusable("Claude refused"));
+        ensure!(
+            message["stop_reason"] == "end_turn",
+            Unusable("Incomplete Claude answer")
+        );
         let block = &message["content"][0];
-        ensure!(block["type"] == "text", "Expected Claude text");
-        let text = block["text"].as_str().ok_or_else(|| anyhow!("Missing Claude text"))?;
-        ensure!(serde_json::from_str::<Value>(text).is_ok(), "Invalid Claude JSON");
+        ensure!(block["type"] == "text", Unusable("Expected Claude text"));
+        let text = block["text"].as_str().ok_or(Unusable("Missing Claude text"))?;
+        ensure!(
+            serde_json::from_str::<Value>(text).is_ok(),
+            Unusable("Invalid Claude JSON")
+        );
         Ok(text.to_owned())
     }
 }

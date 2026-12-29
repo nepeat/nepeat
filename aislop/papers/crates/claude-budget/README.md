@@ -17,7 +17,13 @@ The client creates `claude_budget` at startup. For workload identity, set:
 Clones share a short-lived access token and refresh it from the file before
 expiry. Alternatively, `ANTHROPIC_API_KEY` takes precedence. `ANTHROPIC_BASE_URL`
 defaults to `https://api.anthropic.com`; use only trusted HTTPS endpoints
-or loopback HTTP for tests. Sign-in has a 5-second deadline, Messages 15 seconds.
+or loopback HTTP for tests. Sign-in has a 5-second deadline, Messages 30 seconds,
+which is enough for 4,096 output tokens.
+
+An answer that was paid for and is of no use (a refusal, cut short, no JSON) is
+the error `Unusable`. After any other error `client.is_away()` is true for a
+minute, and for up to an hour when more follow. `ask` does not look at it: ask
+first when you can do without an answer.
 
 `CLAUDE_MONTHLY_BUDGET_CENTS` defaults to 500. Use the same setting on every
 replica. Before HTTP, the client reserves 100,000 input tokens plus the output
@@ -25,8 +31,10 @@ limit against the current UTC month. Text is limited to 96,000 UTF-8 bytes
 combined, leaving room for message framing below the long-prompt tier.
 `claude-haiku-5-5` costs $0.10 per million input tokens and $0.50 per million
 output tokens. The monthly total in nanodollars includes outstanding reservations.
-Reported usage replaces the reservation even for refusals. Unbilled rejections
-release it; interrupted requests, unknown charges and crashes keep it.
+Reported usage replaces the reservation even for refusals. Requests that were
+turned away release it, also with 529 (overloaded); interrupted requests, other
+server errors, unknown charges and crashes keep it. In Los Angeles the new month
+begins at 16:00 or 17:00 on the last day of the old one.
 
 Set `TEST_DATABASE_URL` to a disposable PostgreSQL database with permission
 to create schemas and run `cargo test -p claude-budget`. All HTTP is mocked.
