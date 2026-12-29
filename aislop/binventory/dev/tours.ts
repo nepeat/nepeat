@@ -117,7 +117,16 @@ export const tours: Record<string, Step[]> = {
       do: (p) => p.locator('a.row', { hasText: 'Ethernet cable' }).scrollIntoViewIfNeeded(),
     },
   ],
-  thing: [{ name: 'asset', path: ({ thing }) => `/${thing}`, do: (p) => p.getByRole('heading', { name: 'Cordless drill' }).waitFor() }],
+  thing: [
+    { name: 'asset', path: ({ thing }) => `/${thing}`, do: (p) => p.getByRole('heading', { name: 'Cordless drill' }).waitFor() },
+    {
+      name: 'print', path: ({ thing }) => `/${thing}`,
+      async do(page) {
+        await page.getByRole('button', { name: 'Print', exact: true }).click();
+        await drawnLabel(page);
+      },
+    },
+  ],
   add: [{ name: 'asset', path: '/new?as=asset', do: (p) => p.getByLabel('Name', { exact: true }).fill('Soldering iron') }],
   stow: [
     { name: 'bin', path: ({ pantry }) => `/stow/${pantry}`, do: (p) => p.getByLabel('What are you putting in?').waitFor() },
@@ -168,12 +177,6 @@ export const tours: Record<string, Step[]> = {
     async do(page) {
       await drawnLabel(page);
       await page.locator('canvas.label-preview').first().scrollIntoViewIfNeeded();
-    },
-  }, {
-    name: 'dialog', path: ({ thing }) => `/${thing}`,
-    async do(page) {
-      await page.getByRole('button', { name: 'Print', exact: true }).click();
-      await drawnLabel(page);
     },
   }],
   printer: [{ name: 'setup', path: '/printer', do: (p) => p.getByRole('heading', { name: 'Printers', exact: true }).waitFor() }],

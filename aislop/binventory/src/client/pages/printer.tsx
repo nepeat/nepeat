@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import type { ItemLabel } from '../../shared/printing.js';
 import { PAUSED, SHORT_FEED_LIMIT, USUAL_FEED_LIMIT } from '../../shared/tspl.js';
 import { api } from '../api.js';
 import { useAction } from '../hooks.js';
@@ -211,6 +212,7 @@ function ThisComputer() {
 export function PrinterPage() {
   useTitle('Label printer');
   const preference = useAction();
+  const [saving, setSaving] = useState<ItemLabel>();
   const { overview, error, setOverview, load, moreJobs } = usePrinting(true, undefined, true);
   const sent = useSentLabels(overview);
   const { settings, printer, printing, isWaitingForTab } = useComputer();
@@ -224,10 +226,15 @@ export function PrinterPage() {
         <div inert={preference.busy}>
           <ItemLabelChoice
             label="Household default for item labels"
-            value={overview.defaultItemLabel ?? 'serial'}
+            value={saving ?? overview.defaultItemLabel ?? 'serial'}
             onChange={(value) => preference.run(async () => {
-              await api.setItemLabel(value);
-              await load();
+              setSaving(value);
+              try {
+                await api.setItemLabel(value);
+                await load();
+              } finally {
+                setSaving(undefined);
+              }
             })}
           />
           <Problem text={preference.error} />

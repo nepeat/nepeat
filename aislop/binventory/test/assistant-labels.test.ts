@@ -67,7 +67,7 @@ it.each([30, 100] as const)('changes only the heading on a %i mm item label and 
   expect(changed.codes.sort()).toEqual([item.code.toUpperCase(), labelAddress(SETTINGS.publicUrl, item.code)].sort());
   expect(changed.picture === original.picture).toBe(false);
   const afterBar = (length === 30 ? 46 : 48) * changed.pixels.width * 4;
-  expect(Buffer.from(changed.pixels.data.subarray(afterBar)).equals(original.pixels.data.subarray(afterBar))).toBe(true);
+  expect(Buffer.from(changed.pixels.data.subarray(afterBar)).equals(Buffer.from(original.pixels.data.subarray(afterBar)))).toBe(true);
   expect(labelHeading(labelOf(item), length)).toBe(serialNumber);
   expect(labelHeading(labelOf({ ...item, serialNumber: '' }), length)).toBe(item.code.toUpperCase());
   expect(labelHeading(labelOf({ ...item, serialNumber: 'aBcd123456789012345eFgH' }), length)).toBe('aBcd…eFgH');
