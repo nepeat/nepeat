@@ -91,6 +91,12 @@ pub(super) async fn change(
     Json(body): Json<Change>,
 ) -> Result<Json<Value>> {
     let mut tx = home.pool.begin().await?;
+    // In the order in which an upload takes them, or one would wait for the other when the same file comes again now.
+    sqlx::query("SELECT FROM papers WHERE id=(SELECT paper_id FROM home_papers WHERE id=$1 AND home=$2) FOR KEY SHARE")
+        .bind(id)
+        .bind(&home.name)
+        .execute(&mut *tx)
+        .await?;
     let (revision, skipped, total, paper): (String, bool, i32, i64) = sqlx::query_as(
         "SELECT d.revision, d.skipped, v.total, d.paper_id FROM home_papers d JOIN visible_papers v ON v.id=d.id
          WHERE d.id=$1 AND d.home=$2 FOR UPDATE OF d",

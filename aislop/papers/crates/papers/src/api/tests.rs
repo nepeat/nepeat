@@ -715,6 +715,33 @@ async fn a_currency_without_rates_has_no_estimate_from_years_before() {
 }
 
 #[tokio::test]
+async fn the_same_file_can_come_again_while_its_paper_is_corrected() {
+    let pool = database("both").await;
+    let home = Home {
+        name: "test".into(),
+        pool: pool.clone(),
+        zone: "UTC".into(),
+        local: true,
+        files: Arc::new(Local::default()),
+    };
+    seed(&pool, "one", &[page(1, "Letter")], &[]).await;
+    let revision = catalog::cards(&home, &[1], true).await.unwrap()[0]["revision"].clone();
+    let api = serve(home, true).await;
+    let mut upload = pool.begin().await.unwrap();
+    let take = "INSERT INTO papers(sha256) VALUES('one') ON CONFLICT(sha256) DO UPDATE SET sha256=excluded.sha256";
+    sqlx::query(take).execute(&mut *upload).await.unwrap();
+    let change = json!({"action":"correct","revision":revision,"key":"title","value":"Lease","place":null});
+    let change = Client::new().post(format!("{api}/papers/1/changes")).json(&change);
+    let change = tokio::spawn(response(change, 200));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let file = "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('test',1,'a.pdf','application/pdf')
+                ON CONFLICT(home,paper_id) DO UPDATE SET home=excluded.home";
+    sqlx::query(file).execute(&mut *upload).await.unwrap();
+    upload.commit().await.unwrap();
+    change.await.unwrap();
+}
+
+#[tokio::test]
 #[ignore = "Needs the invented corpus in PAPERS_CORPUS and a disposable TEST_DATABASE_URL"]
 async fn measure_search() -> anyhow::Result<()> {
     let pool = database("measure").await;
