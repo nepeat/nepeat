@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
 import { isAmount, isDate, label, pageCount, shown, valueOf } from './rules.js';
@@ -24,8 +24,19 @@ type Edit = ReturnType<typeof editor>;
 
 const unread: Value = { state: 'missing', value: null, sure: 0, unsure: true, corrected: false, place: null, choices: [] };
 
+/** Whether this value has only just taken the place of another one, so that a tap was still meant for that. */
+function useJustChanged(value: string | null | undefined) {
+  const last = useRef({ value, at: -Infinity });
+  useLayoutEffect(() => {
+    if (last.current.value !== value) last.current = { value, at: performance.now() };
+  }, [value]);
+  return () => performance.now() - last.current.at <= DOUBLE_TAP;
+}
+
 export function Answers({ edit, confirm = true, write = false }: { edit: Edit; confirm?: boolean; write?: boolean }) {
   const { field, doc, choose, value, busy } = edit;
+  const justChanged = useJustChanged(value?.value);
+  const pick = (choice: Choice | null) => { if (!justChanged()) choose(choice); };
   const [writing, setWriting] = useState(write);
   const input = useRef<HTMLInputElement>(null);
   const message = useRef<HTMLTextAreaElement>(null);
@@ -82,11 +93,11 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     <button class="primary" onClick={save} disabled={busy}>Save</button>
   </div>;
   return <div class="answers" role="group" aria-label={label(field)}>
-    {confirm && value?.value && <button class="main" disabled={busy} onClick={() => choose({ value: value.value!, place: value.place })}><Icon name="check" />Yes</button>}
+    {confirm && value?.value && <button class="main" disabled={busy} onClick={() => pick({ value: value.value!, place: value.place })}><Icon name="check" />Yes</button>}
     {value?.choices.filter((c, i, all) => c.value !== value.value && all.findIndex(one => one.value === c.value) === i).map(choice =>
-      <button disabled={busy} key={choice.value} class={confirm ? '' : 'on-surface'} onClick={() => choose(choice)}>{shown(field, choice.value)}</button>)}
+      <button disabled={busy} key={choice.value} class={confirm ? '' : 'on-surface'} onClick={() => pick(choice)}>{shown(field, choice.value)}</button>)}
     {(isDate(field) || ['message', 'tracking', 'event', 'recipient'].includes(field) || doc.kind === 'Postcard' && field === 'sender') &&
-      <button disabled={busy} class={confirm ? '' : 'on-surface'} onClick={() => choose(null)}>{shown(field, null)}</button>}
+      <button disabled={busy} class={confirm ? '' : 'on-surface'} onClick={() => pick(null)}>{shown(field, null)}</button>}
     <button class="outlined" disabled={busy} onClick={() => setWriting(true)}><Icon name="edit" />Other</button>
   </div>;
 }
@@ -109,8 +120,9 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
 }) {
   const [viewing, setViewing] = useState(false);
   const shownAt = useRef(performance.now());
+  const justChanged = useJustChanged(valueOf(doc, field)?.value);
   const save: Decisions['save'] = (...decision) => {
-    if (performance.now() - shownAt.current > DOUBLE_TAP) decisions.save(...decision);
+    if (performance.now() - shownAt.current > DOUBLE_TAP && !justChanged()) decisions.save(...decision);
   };
   const edit = editor(doc, field, { ...decisions, save });
   const { value = unread, choose, busy } = edit;
