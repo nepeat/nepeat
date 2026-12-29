@@ -70,6 +70,19 @@ pub(crate) async fn is_active(pool: &PgPool, settings: &Settings, token: &str) -
     .await
 }
 
+/// A request admitted before natural expiry may finish, but not after sign-out or removal.
+pub(crate) async fn is_not_revoked(pool: &PgPool, settings: &Settings, token: &str) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM sign_in_sessions s JOIN sign_in_logins l ON l.id = s.login_id
+         WHERE s.token_hash = $1 AND l.issuer = $2 AND l.address = ANY($3))",
+    )
+    .bind(hash(token))
+    .bind(&settings.issuer)
+    .bind(&settings.people)
+    .fetch_one(pool)
+    .await
+}
+
 /// A new session in place of the one this browser had, or nothing for somebody who is not on the list.
 pub(crate) async fn admit(
     pool: &PgPool,
