@@ -40,6 +40,17 @@ BEGIN
     RETURN NEW;
 END $$;
 
+-- Only new guesses for a paper that is shown change it for a person. A reading alone does not, and an answer about a paper in
+-- the trash must not stand in the way of an undo.
+DROP TRIGGER new_reading ON readings;
+CREATE OR REPLACE FUNCTION new_reading_or_tagging() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE home_papers SET revision = gen_random_uuid()::text WHERE state='active' AND paper_id =
+        (SELECT paper_id FROM readings WHERE id = NEW.reading_id);
+    RETURN NEW;
+END $$;
+ALTER FUNCTION new_reading_or_tagging RENAME TO new_tagging;
+
 CREATE OR REPLACE VIEW visible_pages AS
 SELECT h.id, h.home, p.number, p.source_id, p.source_page, r.id AS reading
 FROM home_papers h JOIN paper_pages p ON h.id=p.filing_id
