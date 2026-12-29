@@ -284,3 +284,31 @@ async fn a_correction_begun_before_the_answer_is_taken() {
     assert_eq!(stack.paper(2).await["title"], "Machine title");
     stack.undo(&split, 409).await;
 }
+
+#[tokio::test]
+async fn a_part_waits_for_the_new_text_of_its_pages() {
+    let mut stack = Stack::start().await;
+    stack.split().await;
+    let task = stack.run(2);
+    stack.request().await.answer("Old text", false);
+    task.await.unwrap();
+    let pool = stack.records.store.pool();
+    assert_eq!(stack.records.store.outdate(true).await.unwrap(), 3);
+    assert!(matches!(stack.run(2).await.unwrap(), Outcome::Later(_)));
+    assert!(stack.calls.try_recv().is_err());
+    sqlx::raw_sql(
+        "INSERT INTO readings(paper_id,reader,version,total,started_at,finished_at) VALUES(1,'new','2',3,now(),now());
+         INSERT INTO pages(reading_id,number,text,layout)
+            SELECT 2,number,'New',jsonb_set(layout,'{lines,0,text}','\"New\"') FROM pages WHERE reading_id=1;
+         INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES(2,'new','2',now());",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let task = stack.run(2);
+    let call = stack.request().await;
+    assert_eq!(call.input.pages[0].lines[0].text, "New");
+    call.answer("New text", false);
+    task.await.unwrap();
+    assert_eq!(stack.paper(2).await["title"], "New text");
+}

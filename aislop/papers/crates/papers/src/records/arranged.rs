@@ -79,6 +79,17 @@ pub(crate) async fn save(db: &mut PgConnection, id: i64, guesses: Vec<Guess>) ->
 }
 
 impl Records {
+    /// Whether one of its pages is about to get a newer text.
+    async fn is_read_again(&self, id: i64) -> sqlx::Result<bool> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM visible_pages v JOIN readings r ON r.id=v.reading JOIN papers p ON p.id=r.paper_id
+             WHERE v.id=$1 AND r.started_at<p.read_after)",
+        )
+        .bind(id)
+        .fetch_one(&self.store.pool())
+        .await
+    }
+
     pub(super) async fn tag_arranged(&self, id: i64) -> Result<Outcome, Trouble> {
         let pool = self.store.pool();
         let task: Option<(String, Option<f64>, Option<String>)> = sqlx::query_as(
@@ -95,6 +106,7 @@ impl Records {
         let mut paper = input(&mut *pool.acquire().await?, id, self.home_currency.clone()).await?;
         if paper.pages.len() != paper.total.min(TAGGED_PAGES) as usize
             || !paper.pages.iter().zip(1..).all(|(p, n)| p.number == n)
+            || self.is_read_again(id).await?
         {
             return Ok(Outcome::Later(Duration::from_secs(60)));
         }
