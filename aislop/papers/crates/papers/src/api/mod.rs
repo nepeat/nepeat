@@ -60,6 +60,8 @@ struct Home {
     files: Arc<dyn Files>,
     zone: String,
     local: bool,
+    /// Every way to search goes through this, so none can forget it.
+    tagger: Option<search::Tagger>,
 }
 
 impl Home {
@@ -83,6 +85,10 @@ pub async fn run() -> anyhow::Result<()> {
         files,
         zone: env::var("PAPERS_ZONE").unwrap_or_else(|_| "America/Los_Angeles".into()),
         local: env::var("PAPERS_LOCAL").as_deref() == Ok("1"),
+        tagger: crate::setting("TAGGER_URL")
+            .ok()
+            .map(|url| search::Tagger::new(&url))
+            .transpose()?,
     };
     crate::home_currency()?;
     home.today()

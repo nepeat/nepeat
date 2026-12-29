@@ -1,7 +1,7 @@
 use super::{Home, INVALID, Result, bills, place};
 use crate::wire::{Hints, Place, Question, money};
 use axum::{
-    Extension, Json,
+    Json,
     extract::{Query, State},
 };
 use chrono::{Datelike, NaiveDate};
@@ -11,7 +11,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{PgPool, types::Json as DbJson};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+use tokio::time::Instant;
 
 mod refine;
 
@@ -19,6 +21,8 @@ mod refine;
 pub(super) struct Tagger {
     http: reqwest::Client,
     url: String,
+    /// Until when nobody tries, because it could not be reached.
+    lost: Arc<Mutex<Option<Instant>>>,
 }
 
 impl Tagger {
@@ -26,16 +30,26 @@ impl Tagger {
         Ok(Self {
             http: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_millis(300))
                 .build()?,
             url: format!("{}/search", base.trim_end_matches('/')),
+            lost: Arc::default(),
         })
     }
 
+    fn lost(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+        self.lost.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     async fn better(&self, home: &Home, question: Question) -> Option<Value> {
+        if self.lost().is_some_and(|until| Instant::now() < until) {
+            return None;
+        }
         let exact: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM visible_papers p JOIN effective_fields f ON f.filing_id=p.id
-             WHERE p.home=$1 AND f.field IN ('title','sender','maker','model')
-             AND lower(f.value COLLATE pg_c_utf8) = lower($2::text COLLATE pg_c_utf8))",
+             WHERE p.home=$1 AND CASE WHEN f.field IN ('sender','maker','model')
+             THEN strpos(' ' || lower(f.value COLLATE pg_c_utf8) || ' ', ' ' || lower($2::text COLLATE pg_c_utf8) || ' ') > 0
+             ELSE f.field='title' AND lower(f.value COLLATE pg_c_utf8) = lower($2::text COLLATE pg_c_utf8) END)",
         )
         .bind(&home.name)
         .bind(&question.query)
@@ -45,15 +59,11 @@ impl Tagger {
         if exact {
             return None;
         }
-        let response = self
-            .http
-            .post(&self.url)
-            .json(&question)
-            .send()
-            .await
-            .ok()?
-            .error_for_status()
-            .ok()?;
+        let Ok(response) = self.http.post(&self.url).json(&question).send().await else {
+            *self.lost() = Some(Instant::now() + Duration::from_secs(60));
+            return None;
+        };
+        let response = response.error_for_status().ok()?;
         let hints = response.json::<Option<Hints>>().await.ok()??;
         let (_, when) = interpret(&question.query, question.today);
         ranked(&home.pool, &home.name, hints.words.clone(), when, Some(&hints))
@@ -67,25 +77,24 @@ pub(super) struct Search {
     q: String,
 }
 
-pub(super) async fn search(
-    State(home): State<Home>,
-    Query(query): Query<Search>,
-    tagger: Option<Extension<Tagger>>,
-) -> Result<Json<Value>> {
+pub(super) async fn search(State(home): State<Home>, Query(query): Query<Search>) -> Result<Json<Value>> {
     let today = home.today().await?;
-    let mut local = find(&home.pool, &home.name, &query.q, today).await?;
-    if let Some(Extension(tagger)) = tagger {
-        let question = Question {
-            query: query.q.split_whitespace().collect::<Vec<_>>().join(" "),
-            today,
-        };
-        if question.worth_asking()
-            && let Ok(Some(more)) = tokio::time::timeout(Duration::from_secs(1), tagger.better(&home, question)).await
-        {
-            local = refine::combine(local, more);
-        }
-    }
-    Ok(Json(local))
+    let question = Question {
+        home: home.name.clone(),
+        query: query.q.split_whitespace().collect::<Vec<_>>().join(" "),
+        today,
+    };
+    let more = async {
+        let tagger = home.tagger.as_ref().filter(|_| question.worth_asking())?;
+        let better = tagger.better(&home, question);
+        tokio::time::timeout(Duration::from_secs(1), better).await.ok()?
+    };
+    let plain = find(&home.pool, &home.name, &query.q, today);
+    let (local, more) = tokio::try_join!(plain, async { Ok(more.await) })?;
+    Ok(Json(match more {
+        Some(more) => refine::combine(local, more),
+        None => local,
+    }))
 }
 
 /// The same with the words in the body, because proxies write addresses into their logs.

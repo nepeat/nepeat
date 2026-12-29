@@ -191,6 +191,7 @@ async fn screen_requests() {
         pool: pool.clone(),
         zone: "America/Los_Angeles".into(),
         local: false,
+        tagger: None,
         files: files.clone(),
     };
     let closed = serve(home.clone(), false).await;
@@ -445,6 +446,7 @@ async fn arrangements_follow_pages_and_undo_as_one_decision() {
         pool: pool.clone(),
         zone: "America/Los_Angeles".into(),
         local: true,
+        tagger: None,
         files: Arc::new(Local::default()),
     };
     let today = home.today().await.unwrap();
@@ -594,6 +596,7 @@ async fn homes_share_only_the_file_and_its_reading() {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        tagger: None,
         files: Arc::new(Local::default()),
     };
     seed(&pool, "one", &[page(1, "Visible in both homes")], &[]).await;
@@ -684,6 +687,7 @@ async fn an_upload_ends_when_there_is_a_title_or_a_file_that_cannot_be_read() {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        tagger: None,
         files: Arc::new(crate::files::Folder(folder.clone())),
     };
     let api = serve(home, true).await;
@@ -807,6 +811,7 @@ async fn a_paper_that_is_read_again_keeps_its_title_until_the_new_reading_has_on
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        tagger: None,
         files: Arc::new(Local::default()),
     };
     let guesses: Vec<crate::wire::Guess> = serde_json::from_value(json!([
@@ -859,6 +864,7 @@ async fn guesses_for_the_time_being_are_shown_only_without_better_ones() {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        tagger: None,
         files: Arc::new(Local::default()),
     };
     let shown = async || {
@@ -931,6 +937,7 @@ async fn the_same_file_can_come_again_while_its_paper_is_corrected() {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        tagger: None,
         files: Arc::new(Local::default()),
     };
     seed(&pool, "one", &[page(1, "Letter")], &[]).await;
@@ -1004,6 +1011,7 @@ async fn hands(pool: &PgPool) -> Hands {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
+        tagger: None,
         files: Arc::new(Local::default()),
     };
     Hands {

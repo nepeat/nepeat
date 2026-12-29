@@ -17,13 +17,18 @@ pub struct About {
 
 #[derive(Deserialize, Serialize)]
 pub struct Question {
+    /// Keeps the answers of the homes apart. Claude does not get it.
+    pub home: String,
     pub query: String,
     pub today: NaiveDate,
 }
 
 impl Question {
+    /// One word is searched for as it is, and so is a number such as that of an account.
     pub fn worth_asking(&self) -> bool {
+        let long = |word: &str| word.chars().filter(char::is_ascii_digit).count() >= 5;
         self.query.len() <= 512
+            && !self.query.split_whitespace().any(long)
             && !self.query.chars().any(char::is_control)
             && self
                 .query

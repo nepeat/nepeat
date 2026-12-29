@@ -163,17 +163,26 @@ by supplying `PAPERS_ANTHROPIC_API_KEY`. An ambient Anthropic key is not forward
 
 ### Search
 
-Set `TAGGER_URL` on the API to the internal tagger address (`http://tagger:8080` in Compose).
-Only the tagger needs Claude credentials and internet access to Claude. The API does the normal database
-search first. For a multiword question, unless it is an exact title, sender, maker or model, the API can ask
-the tagger for search terms and filters with `POST /search`. Only the question, today's date and the fixed
-list of kinds go to Claude, not papers or results. Do not record query strings in proxy access logs.
+Set `TAGGER_URL` on the API to the internal tagger address (`http://tagger:8080` in Compose). Only the tagger needs Claude
+credentials and internet access to Claude. For a question of several words the API searches the database as always and at
+the same time asks the tagger for search terms and filters with `POST /search`. It does not ask when the question is a
+title, stands in the name of a sender, maker or model, or has a word with five digits or more. Only the question, today's
+date and the fixed list of kinds go to Claude, not papers, results or the name of the home. Neither service logs a
+question. Do not record query strings in proxy access logs.
 
-The database uses those extra terms to promote or add matches, never to remove the ordinary results. After
-one second the API returns the ordinary results even if the tagger is still working. The tagger finishes
-accounting for the request and can use the answer next time. It shares concurrent requests and caches up
-to 128 sets of hints in memory for 15 minutes, not the results or the original question. Searches and tagging
-share the monthly limit. With Claude unavailable or the budget exhausted, search stays local.
+The terms bring in and lift papers, and are only ever bound values in the SQL. They never remove a paper: the only one
+with every word stays first, and the first three of the ordinary search stay among the first eight.
+
+After one second the API returns the ordinary results even if the tagger is still working. The tagger finishes accounting
+for the request and can use the answer next time. While Claude needs longer than a second for one question, it is asked no
+other. An API that cannot reach the tagger leaves it alone for a minute. The tagger keeps up to 128 sets of terms in memory
+for 15 minutes, also that there were none, under a hash of the home, the day and the question.
+
+Searches may use the first half of the monthly limit, counting what tagging has used. The other half is only for papers.
+Failed searches do not make tagging pause.
+
+The tagger has no sign-in of its own: whoever reaches its port can spend the budget. Let only the API and the records
+service reach it.
 
 ## After an improvement
 

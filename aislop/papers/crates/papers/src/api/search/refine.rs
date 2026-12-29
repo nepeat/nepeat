@@ -48,6 +48,9 @@ pub(super) fn combine(mut local: Value, mut more: Value) -> Value {
         _ => vec![],
     };
     let better = take(&mut more, "found");
+    if better.is_empty() {
+        return local;
+    }
     let mut plain = take(&mut local, "found");
     let full = plain.len();
     plain.append(&mut take(&mut local, "almost"));
@@ -59,7 +62,7 @@ pub(super) fn combine(mut local: Value, mut more: Value) -> Value {
     let lead = 3;
     let mut order: Vec<&String> = typed[..full].iter().filter(|_| full == 1).collect();
     order.extend(asked.iter().take(lead));
-    for i in 0..if asked.is_empty() { 0 } else { lead } {
+    for i in 0..lead {
         order.extend(typed.get(i).into_iter().chain(asked.get(lead + i)));
     }
     order.extend(asked.iter().chain(&typed[..full]));
