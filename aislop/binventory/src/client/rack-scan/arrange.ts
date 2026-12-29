@@ -7,6 +7,7 @@ interface Input {
   levels: { id: string; label?: Quad }[];
   previous: Spot[];
   usePreviousLevel?: boolean;
+  fromBottom?: boolean;
 }
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(v, hi));
@@ -75,10 +76,10 @@ interface Located {
   before?: Spot;
 }
 
-function rows(bins: Located[], levels: Input['levels'], anchors: Point[], size: number) {
+function rows(bins: Located[], levels: Input['levels'], anchors: Point[], size: number, fromBottom: boolean) {
   const sorted = [...bins].sort((a, b) => a.y - b.y);
   const gaps = sorted.slice(1).map((b, i) => ({ i, gap: b.y - sorted[i]!.y }));
-  const separation = Math.min(size * 4, .5 / levels.length);
+  const separation = fromBottom ? size * 9 : Math.min(size * 4, .5 / levels.length);
   const breaks = gaps.filter(({ gap }) => gap > separation).sort((a, b) => b.gap - a.gap).slice(0, levels.length - 1);
   const groups: Located[][] = [[]];
   for (const [i, bin] of sorted.entries()) {
@@ -97,17 +98,32 @@ function rows(bins: Located[], levels: Input['levels'], anchors: Point[], size: 
   const origin = median(offsets, centres[0]!);
   const rows = levels.map((): Located[] => []);
   if (anchors.length === 1) {
-    rows[anchors[0]![0]] = sorted;
-    return { rows, step: Math.max(step, size * 10) };
+    const [anchor, y] = anchors[0]!;
+    const nearest = centres.reduce((best, v, i) => Math.abs(v - y) < Math.abs(centres[best]! - y) ? i : best, 0);
+    const beside = pole ? nearest : centres.reduce((last, v, i) => v <= y + size ? i : last, -1);
+    const several = new Set(known.map(([i]) => i)).size > 1;
+    const clear = groups.length > 1 && spacing > 5 * size && (several || !known.length);
+    for (const [i, group] of groups.entries()) {
+      const index = clear ? anchor + i - beside : anchor;
+      for (const bin of group) {
+        const confirmed = clear && index === anchor && group.some(other => other.known === anchor);
+        const destination = bin.known >= 0 && !confirmed ? bin.known : index;
+        rows[clamp(destination, 0, levels.length - 1)]!.push(bin);
+      }
+    }
+    return { rows, step: clear ? step : Math.max(step, size * 10) };
   }
   for (const [i, group] of groups.entries()) {
-    const index = offsets.length ? Math.round((centres[i]! - origin) / step) : i;
-    rows[clamp(index, 0, levels.length - 1)]!.push(...group);
+    for (const bin of group) {
+      const y = pole ? bin.y : centres[i]!;
+      const index = offsets.length ? Math.round((y - origin) / step) : fromBottom ? levels.length - groups.length + i : i;
+      rows[clamp(index, 0, levels.length - 1)]!.push(bin);
+    }
   }
   return { rows, step };
 }
 
-export function arrange({ width, height, bins, levels, previous, usePreviousLevel = true }: Input) {
+export function arrange({ width, height, bins, levels, previous, usePreviousLevel = true, fromBottom = false }: Input) {
   if (!bins.length || !levels.length) return [];
   const { flatten, photo } = rackPlane(bins.map(b => b.label));
   const old = new Map(previous.map(spot => [spot.id, spot]));
@@ -122,7 +138,7 @@ export function arrange({ width, height, bins, levels, previous, usePreviousLeve
     if (label) anchors.push([i, flatten(centre(label))[1]]);
   });
   const size = Math.max(1 / height, median(bins.map(({ label }) => flatten(label[3])[1] - flatten(label[0])[1])));
-  const { rows: grouped, step } = rows(located, levels, anchors, size);
+  const { rows: grouped, step } = rows(located, levels, anchors, size, fromBottom);
   const across = Math.max(1 / width, median(bins.map(({ label }) => flatten(label[1])[0] - flatten(label[0])[0])));
   const gaps = grouped.flatMap(row => {
     row.sort((a, b) => a.x - b.x);

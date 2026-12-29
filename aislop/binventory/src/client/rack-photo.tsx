@@ -91,7 +91,7 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
         const level = scan.levels.find((level) => level.id === value);
         if (level || value === 'whole') void run(async () => setReview(await scan.choose(level ?? null)));
       }}>
-        <option value="">Choose a level</option>
+        <option value="">Choose the lowest level in view</option>
         {start.levels.length > 1 && <option value="whole">Whole rack · {start.shelf.name}</option>}
         {scan.levels.map((level) => <option key={level.id} value={level.id}>{plainText(fullName(level))}</option>)}
       </select>
@@ -123,7 +123,8 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
       <strong>{proposals.length} found · {moves.length} to move · {unread.length} not seen</strong>
       {moves.length > 0 && <div class="photo-row">
         {moves.map(({ id, bin, level }) => (
-          <p key={id}><Name of={bin} />: <Names text={nameOfPlace(bin.path) ?? 'no place'} /> → {rack.shelf.name}, {rack.levels.find((entry) => entry.level.id === level)?.level.name}</p>
+          <p key={id}><Name of={bin} />: {onRack(bin) ? bin.path.at(-1)?.name :
+            <Names text={nameOfPlace(bin.path) ?? 'no place'} />} → {!onRack(bin) && `${rack.shelf.name}, `}{rack.levels.find((entry) => entry.level.id === level)?.level.name}</p>
         ))}
       </div>}
       {proposals.length > 0 && <details>

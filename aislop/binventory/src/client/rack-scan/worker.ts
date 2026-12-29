@@ -1,11 +1,12 @@
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
 import { prepareZXingModule } from 'zxing-wasm/reader';
+import { openRackImage } from '../photos.js';
 import { readTiles } from './read.js';
 
 prepareZXingModule({ overrides: { locateFile: () => wasmUrl } });
 
 async function scan(file: Blob) {
-  const image = await createImageBitmap(file);
+  const image = await openRackImage(file);
   try {
     const canvas = new OffscreenCanvas(1, 1);
     const context = canvas.getContext('2d', { willReadFrequently: true })!;
