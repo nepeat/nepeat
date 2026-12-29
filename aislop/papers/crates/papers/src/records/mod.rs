@@ -112,7 +112,7 @@ pub async fn run() -> Result<()> {
             let work = |job: job_queue::Job| {
                 let records = records.clone();
                 async move {
-                    let kind = job.kind;
+                    let kind = job.kind.clone();
                     let Ok(paper) = job.key.parse() else {
                         return Outcome::Failed("the key is no number".into());
                     };
@@ -131,7 +131,7 @@ pub async fn run() -> Result<()> {
                         Err(_) => Outcome::Failed("the work on it broke off".into()),
                     };
                     if let Outcome::Outage(text) | Outcome::Failed(text) = &outcome {
-                        eprintln!("paper {paper}: {text}");
+                        eprintln!("{} {paper}: {text}", job.kind);
                     }
                     outcome
                 }
@@ -346,7 +346,9 @@ pub(crate) fn check(field: Field, value: &str) -> Result<(), &'static str> {
 async fn problems(State(records): State<Shared>) -> Result<Json<Value>, Refusal> {
     let (unread, untagged) = records.store.unfinished().await?;
     let troubles = records.queue.troubles().await?.into_iter().map(|t| {
-        json!({ "paper": t.key.parse::<i64>().ok(), "error": t.error, "given_up": t.given_up, "since": t.added_at })
+        // What was split or joined has a number of its own, which is not that of a file.
+        let name = if t.kind == ARRANGED { ARRANGED } else { "paper" };
+        json!({ (name): t.key.parse::<i64>().ok(), "error": t.error, "given_up": t.given_up, "since": t.added_at })
     });
     let troubles: Vec<Value> = troubles.collect();
     Ok(Json(
