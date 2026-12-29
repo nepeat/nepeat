@@ -131,9 +131,9 @@ pub(super) async fn layout(
     let source: Source = sqlx::query_as(
         "SELECT f.sha256 AS hash,photo.sha256 AS photo,v.source_page,r.version,p.layout
          FROM visible_pages v JOIN readings r ON r.id=v.reading JOIN papers f ON f.id=r.paper_id
-         LEFT JOIN visible_photos photo ON $4 AND photo.home=v.home AND photo.id=v.id AND photo.number=v.number
+         LEFT JOIN visible_photos photo ON $4 AND photo.home=v.home AND photo.id=v.id AND photo.number=$2 AND photo.page=v.number
          LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
-         WHERE v.id=$1 AND v.number=$2 AND v.home=$3 AND (NOT $4 OR photo.sha256 IS NOT NULL)",
+         WHERE v.id=$1 AND v.home=$3 AND CASE WHEN $4 THEN photo.number ELSE v.number END=$2",
     )
     .bind(id)
     .bind(number)

@@ -440,7 +440,10 @@ async fn an_assistant_can_get_one_uploaded_photo_once() {
 
 #[tokio::test]
 async fn an_assistant_can_request_one_long_page_and_see_when_it_was_kept_as_pages() {
-    let papers = Papers::new("mcp_long").await;
+    let folder = tempfile::tempdir().unwrap();
+    let files = Arc::new(crate::files::Folder(folder.path().into()));
+    let papers = Papers::with_files("mcp_long", files.clone()).await;
+    let pool = papers.pool.clone();
     let visitor = papers.start();
     let access = visitor.connect(&visitor.sign_in().await).await.1.access;
     let offer = visitor.call(&access, "add_paper", json!({})).await.unwrap();
@@ -453,11 +456,15 @@ async fn an_assistant_can_request_one_long_page_and_see_when_it_was_kept_as_page
         .part("file", photo());
     let send = visitor.client.post(format!("{}/mcp/files", visitor.origin));
     response(send.bearer_auth(ticket(&offer["curl"])).multipart(form), 202).await;
-    let status = visitor
-        .call(&access, "upload_status", json!({"upload":offer["upload"]}))
+    let status = || visitor.call(&access, "upload_status", json!({"upload":offer["upload"]}));
+    assert_eq!(status().await.unwrap(), json!({"state":"received","papers":[]}));
+    let unsure = Router::new().route("/stitch", post(|| async { StatusCode::UNPROCESSABLE_ENTITY }));
+    let reader = search_tests::listen(unsure).await;
+    let upload = offer["upload"].as_str().unwrap();
+    uploads::long_page::join(&pool, files.as_ref(), &Client::new(), &reader, upload)
         .await
         .unwrap();
-    assert_eq!(status["joined"], false);
+    assert_eq!(status().await.unwrap()["joined"], false);
 }
 
 #[tokio::test]

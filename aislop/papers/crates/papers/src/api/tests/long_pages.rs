@@ -31,7 +31,7 @@ async fn stitch(bytes: Bytes) -> impl IntoResponse {
         photos.push(photo);
         input = rest;
     }
-    if photos == [photo(20), photo(10)] {
+    if photos.len() == 2 && photos[0] != photo(0) && photos[1] == photo(10) {
         ([(header::CONTENT_TYPE, "image/jpeg")], photo(30)).into_response()
     } else {
         StatusCode::UNPROCESSABLE_ENTITY.into_response()
@@ -56,13 +56,26 @@ impl Files for Stored {
     }
 }
 
-async fn start(pool: &PgPool, folder: &tempfile::TempDir) -> Hands {
+/// Has the photos of an upload joined, as the records service does.
+async fn join(pool: &PgPool, folder: &tempfile::TempDir, sent: &Value) -> anyhow::Result<()> {
     let reader = search_tests::listen(Router::new().route("/stitch", post(stitch))).await;
+    let job = sent["job"].as_str().unwrap();
+    let files = Folder(folder.path().into());
+    uploads::long_page::join(pool, &files, &Client::new(), &reader, job).await
+}
+
+async fn waiting(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar("SELECT key FROM jobs WHERE kind='join' ORDER BY added_at")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+async fn start(pool: &PgPool, folder: &tempfile::TempDir) -> Hands {
     let home = Home {
         name: "test".into(),
         pool: pool.clone(),
         files: Arc::new(Stored(Folder(folder.path().into()))),
-        reader: Some(reader),
         zone: "UTC".into(),
         local: true,
         tagger: None,
@@ -89,8 +102,12 @@ impl Hands {
         file.bytes().await.unwrap()
     }
 
-    async fn finish(&self, pool: &PgPool, sent: &Value, pages: &[Page]) -> Value {
+    async fn finish(&self, pool: &PgPool, folder: &tempfile::TempDir, sent: &Value, pages: &[Page]) -> Value {
         let job = sent["job"].as_str().unwrap();
+        assert_eq!(*sent, json!({"job":job,"state":"waiting","papers":[]}));
+        assert!(waiting(pool).await.iter().any(|key| key == job));
+        assert_eq!(self.get(&format!("uploads/{job}")).await, *sent);
+        join(pool, folder, sent).await.unwrap();
         let id = sqlx::query_scalar(
             "SELECT paper_id FROM home_papers h JOIN upload_parts p ON p.filing_id=h.id WHERE p.job=$1",
         )
@@ -102,8 +119,8 @@ impl Hands {
         reading(&mut tx, id, pages, &[]).await;
         tx.commit().await.unwrap();
         let status = self.get(&format!("uploads/{job}")).await;
-        assert_eq!(status["joined"], sent["joined"]);
         assert_eq!(status["state"], "done");
+        assert_eq!(status["joined"], pages.len() == 1);
         let id = status["papers"][0]["id"].as_str().unwrap();
         self.get(&format!("papers/{id}")).await
     }
@@ -115,8 +132,7 @@ async fn the_same_scan_with_different_originals_keeps_both_sets_through_a_join_a
     let folder = tempfile::tempdir().unwrap();
     let api = start(&pool, &folder).await;
     let first = api.send_form(form(40), 202).await;
-    assert_eq!(first["joined"], true);
-    let one = api.finish(&pool, &first, &[page(1, "First")]).await;
+    let one = api.finish(&pool, &folder, &first, &[page(1, "First")]).await;
     assert_eq!(one["pages"], 1);
     assert_eq!(one["joined"], true);
     assert_eq!(one["photos"], json!([1, 2]));
@@ -128,9 +144,11 @@ async fn the_same_scan_with_different_originals_keeps_both_sets_through_a_join_a
     assert!(image::load_from_memory(&scan).is_ok());
     assert_eq!(page_reader::media_type(&scan), Some("image/jpeg"));
     let again = api.send_form(form(40), 202).await;
+    join(&pool, &folder, &again).await.unwrap();
+    let again = api.get(&format!("uploads/{}", again["job"].as_str().unwrap())).await;
     assert_eq!(again["papers"][0]["id"], one["id"]);
     let second = api.send_form(form(80), 202).await;
-    let two = api.finish(&pool, &second, &[page(1, "Second")]).await;
+    let two = api.finish(&pool, &folder, &second, &[page(1, "Second")]).await;
     assert_ne!(one["id"], two["id"]);
     let join = api
         .arrange(json!({
@@ -165,6 +183,7 @@ async fn only_one_group_of_overlapping_photos_can_become_a_long_page() {
     for invalid in [
         photos(1).text("long_page", "true"),
         photos(11).text("long_page", "true"),
+        photos(11).text("long_page", "true").text("more", "true"),
         form(40).text("starts", "[2]"),
         form(40).text("long_page", "true"),
         photos(2).text("long_page", "sometimes"),
@@ -173,8 +192,9 @@ async fn only_one_group_of_overlapping_photos_can_become_a_long_page() {
         api.send_form(invalid, 400).await;
     }
     let sent = api.send_form(photos(2).text("long_page", "true"), 202).await;
-    assert_eq!(sent["joined"], false);
-    let paper = api.finish(&pool, &sent, &[page(1, "One"), page(2, "Two")]).await;
+    let paper = api
+        .finish(&pool, &folder, &sent, &[page(1, "One"), page(2, "Two")])
+        .await;
     assert_eq!(paper["pages"], 2);
     assert_eq!(paper["photos"], json!([1, 2]));
     assert!(paper.get("joined").is_none());
@@ -185,8 +205,62 @@ async fn only_one_group_of_overlapping_photos_can_become_a_long_page() {
     assert!(normal.get("joined").is_none());
     let changed = photos(2).part("original", part(50)).text("long_page", "true");
     let other = api.send_form(changed, 202).await;
-    let other = api.finish(&pool, &other, &[page(1, "One"), page(2, "Two")]).await;
+    let other = api
+        .finish(&pool, &folder, &other, &[page(1, "One"), page(2, "Two")])
+        .await;
     assert_ne!(other["id"], paper["id"]);
     let id = other["id"].as_str().unwrap();
     assert_eq!(api.bytes(&format!("{id}/pages/2/original")).await, photo(50));
+}
+
+#[tokio::test]
+async fn a_long_page_can_come_in_several_requests_and_waits_for_a_reader_that_is_off() {
+    let pool = database("long_parts").await;
+    let folder = tempfile::tempdir().unwrap();
+    let api = start(&pool, &folder).await;
+    let some = |shade| Form::new().part("file", part(shade)).text("long_page", "true");
+    let first = api.send_form(some(70).text("more", "true"), 202).await;
+    let job = first["job"].as_str().unwrap().to_owned();
+    assert_eq!(first["state"], "waiting");
+    assert!(waiting(&pool).await.is_empty());
+    api.send_form(some(10).text("job", "another"), 404).await;
+    let last = api.send_form(some(10).text("job", job.clone()), 202).await;
+    assert_eq!(last["job"], job);
+    assert_eq!(waiting(&pool).await, std::slice::from_ref(&job));
+    api.send_form(some(20).text("job", job.clone()), 404).await;
+    let files = Folder(folder.path().into());
+    let off = uploads::long_page::join(&pool, &files, &Client::new(), "http://127.0.0.1:1", &job).await;
+    assert!(off.is_err());
+    let paper = api.finish(&pool, &folder, &last, &[page(1, "Whole")]).await;
+    assert_eq!(paper["photoPages"], json!([1, 1]));
+    assert_eq!(api.bytes("1/pages/1/original").await, photo(70));
+    assert_eq!(api.bytes("1/pages/2/original").await, photo(10));
+    api.send_form(some(20).text("job", job), 404).await;
+}
+
+#[tokio::test]
+async fn each_photo_of_a_long_page_comes_with_its_own_lines() {
+    let pool = database("long_lines").await;
+    let api = hands(&pool).await;
+    seed(&pool, "one", &[page(1, "Whole"), page(2, "Next")], &[]).await;
+    sqlx::query(
+        "INSERT INTO photo_files(filing_id,number,sha256,name,media_type,extra_for) VALUES
+         (1,1,'top','1.jpg','image/jpeg',NULL),(1,2,'camera','2.jpg','image/jpeg',1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let paper = api.get("papers/1").await;
+    assert_eq!(paper["photos"], json!([1, 3]));
+    assert_eq!(paper["photoPages"], json!([1, 1]));
+    let layout = |number| format!("papers/1/pages/{number}/layout?size=full");
+    let whole = api.get(&layout(1)).await;
+    assert_eq!(whole["lines"][0]["text"], "Whole");
+    assert_eq!(api.get(&layout(2)).await["lines"][0]["text"], "Next");
+    let second = api.get(&format!("{}&original=true", layout(3))).await;
+    assert_eq!(second["image"], "camera:1:false:true:1");
+    assert_eq!(second["lines"][0]["text"], "Uncropped");
+    for missing in [layout(3), format!("{}&original=true", layout(2))] {
+        response(api.client.get(format!("{}/{missing}", api.api)), 404).await;
+    }
 }

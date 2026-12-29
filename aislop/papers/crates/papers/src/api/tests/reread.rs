@@ -92,7 +92,6 @@ impl Scan {
         let client = claude_budget::Client::for_test(pool.clone(), &url).await.unwrap();
         let tagger = listen(tagger::routes(Some(client))).await;
         let home = Home {
-            reader: None,
             name: "test".into(),
             pool: pool.clone(),
             zone: "UTC".into(),

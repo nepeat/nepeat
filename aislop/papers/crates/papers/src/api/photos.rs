@@ -95,7 +95,8 @@ pub fn from_pictures(files: &[&[u8]]) -> Result<Vec<u8>> {
     document(files, None)
 }
 
-pub(super) fn document(files: &[&[u8]], identity: Option<String>) -> Result<Vec<u8>> {
+/// `identity` makes another file of the same pictures.
+pub(super) fn document(files: &[impl AsRef<[u8]>], identity: Option<String>) -> Result<Vec<u8>> {
     let mut out = vec![];
     let mut pdf = pictures(files)?;
     if let Some(identity) = identity {
@@ -105,13 +106,14 @@ pub(super) fn document(files: &[&[u8]], identity: Option<String>) -> Result<Vec<
     Ok(out)
 }
 
-fn pictures(files: &[&[u8]]) -> Result<Document> {
+fn pictures(files: &[impl AsRef<[u8]>]) -> Result<Document> {
     ensure!(!files.is_empty(), "no pictures");
     let mut pdf = Document::with_version("1.7");
     let pages = pdf.new_object_id();
     let mut kids: Vec<Object> = vec![];
     let mut size = 0;
     for file in files {
+        let file = file.as_ref();
         kids.push(add_picture(&mut pdf, pages, file, image::guess_format(file)?, &mut size)?.into());
     }
     pdf.set_object(

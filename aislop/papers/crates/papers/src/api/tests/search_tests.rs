@@ -17,7 +17,6 @@ pub(super) async fn homes(pool: &PgPool, tagger: &str) -> (String, String) {
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
-        reader: None,
         tagger: None,
         files: Arc::new(Local::default()),
     };
