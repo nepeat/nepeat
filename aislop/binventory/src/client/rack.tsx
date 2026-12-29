@@ -164,17 +164,29 @@ function shelfSize(width: number, { em, isNamed }: Size) {
   return { width, scale, size, isSeen: size.em >= SEEN_FROM };
 }
 
+type Span = { left: number; width: number };
+const overlaps = (a: Span, b: Span) => Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left) > 0.0001;
+
 function positionsOf(things: OnLevel[], minimum: number) {
-  const measured = things.flatMap((thing) => thing.spot ? [{ thing, spot: thing.spot }] : []);
-  const ends: number[] = [];
-  return measured.sort((a, b) => a.spot.left - b.spot.left).map(({ thing, spot }) => {
-    const span = Math.min(1, Math.max(spot.width, minimum));
-    const left = Math.max(0, Math.min(spot.left, 1 - span));
-    let row = ends.findIndex((end) => end <= left + 0.0001);
-    if (row < 0) row = ends.length;
-    ends[row] = left + span;
-    return { thing, left, span, row: row + 1 };
+  const measured = things.flatMap((thing) => {
+    const { spot } = thing;
+    if (!spot) return [];
+    const width = Math.min(1, Math.max(spot.width, minimum));
+    const left = Math.max(0, Math.min(spot.left, 1 - width));
+    return [{ thing, spot, left, width, stack: spot.stack ?? 0 }];
   });
+  const rows: (typeof measured)[] = [];
+  const placed = measured.sort((a, b) => a.stack - b.stack || a.spot.left - b.spot.left).map((bin) => {
+    let fromBottom = 0;
+    for (const [index, row] of rows.entries()) {
+      if (row.some((other) => other.stack < bin.stack && overlaps(other.spot, bin.spot))) fromBottom = index + 1;
+    }
+    while (rows[fromBottom]?.some((other) => overlaps(other, bin))) fromBottom++;
+    (rows[fromBottom] ??= []).push(bin);
+    return { ...bin, fromBottom };
+  });
+  return placed.sort((a, b) => a.spot.left - b.spot.left || b.stack - a.stack)
+    .map(({ thing, left, width, fromBottom }) => ({ thing, left, span: width, row: rows.length - fromBottom }));
 }
 
 /** What is drawn of a level, and how large the shelves on it are. */

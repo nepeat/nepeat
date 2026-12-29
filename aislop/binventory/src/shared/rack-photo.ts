@@ -14,6 +14,8 @@ export interface Placement {
   label?: Quad | undefined;
   left: number;
   width: number;
+  stack?: number | undefined;
+  code?: string | undefined;
 }
 
 export interface RackPhoto {

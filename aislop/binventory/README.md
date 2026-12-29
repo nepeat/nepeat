@@ -349,7 +349,18 @@ nothing is added.
   **Edit → Location** on a shelf turns it and its levels back into locations, for a mistake or another order.
 - Alone in the history or on its label, a level names its shelf too: `Metal rack 1, Level 2`.
 
-The page of a shelf draws it from the front, with everything where it stands. A box opens the thing, and the free part
+**Take rack photo** on the shelf page opens the camera or a picture from the device. The phone reads
+printed codes at full size before it makes a smaller copy. Check the suggested levels, change a level or
+skip a bin, then save once. A move goes into history just like a move by hand. Nothing is counted.
+Without a readable level label, choose the level or the whole rack. Bins not seen keep their places.
+For a large rack, take overlapping pictures. **Undo last photo** removes
+the picture and reverses its moves together, unless a later change prevents that.
+
+The drawing follows the photographed order. Widths and outlines are estimates. After a move, the bin's
+position is unknown until another photo places it. Open a bin or something in it and choose **Show on rack**
+to see its outline on the dated picture. Tap another outline to get its name and open the bin.
+
+The page of a shelf draws it from the front. A box opens the thing, and the free part
 of a level opens the level. A tote is a tub with a lid, a stationary bin has the front of a drawer, and
 anything without a bin is a small box. What does not fit is a number, such as `+5`. The page of a place shows its
 shelves small and beside each other, and lists only what stands there without a shelf. The page of

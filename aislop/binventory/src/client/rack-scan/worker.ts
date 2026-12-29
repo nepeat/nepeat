@@ -16,7 +16,7 @@ async function scan(file: Blob) {
       context.fillRect(0, 0, w, h);
       context.drawImage(image, x, y, w, h, 0, 0, w, h);
       return context.getImageData(0, 0, w, h);
-    }, fraction => postMessage(fraction));
+    }, (fraction, reading) => postMessage({ fraction, reading }));
   } finally {
     image.close();
   }

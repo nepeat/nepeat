@@ -3,9 +3,10 @@ import type { Point, Quad, Spot } from '../../shared/rack-photo.js';
 interface Input {
   width: number;
   height: number;
-  bins: { id: string; level: string | null; label: Quad }[];
+  bins: { id: string; level: string | null; label: Quad; middle?: Point }[];
   levels: { id: string; label?: Quad }[];
   previous: Spot[];
+  usePreviousLevel?: boolean;
 }
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(v, hi));
@@ -90,9 +91,15 @@ function rows(bins: Located[], levels: Input['levels'], anchors: Point[], size: 
   const markers = anchors.length > 1 ? anchors : known;
   const pitch = fit(markers, spacing, 0).slope;
   const step = pitch > separation * .75 ? pitch : spacing;
-  const offsets = anchors.length ? anchors.map(([i, y]) => y - (i + .16) * step) : known.map(([i, y]) => y - i * step);
+  const pole = levels.some(({ label }) => label && (centre(label)[0] > .85 ||
+    Math.abs(label[3][1] - label[0][1]) > 3 * Math.abs(label[1][0] - label[0][0])));
+  const offsets = anchors.length ? anchors.map(([i, y]) => y - (i + (pole ? .05 : .42)) * step) : known.map(([i, y]) => y - i * step);
   const origin = median(offsets, centres[0]!);
   const rows = levels.map((): Located[] => []);
+  if (anchors.length === 1) {
+    rows[anchors[0]![0]] = sorted;
+    return { rows, step: Math.max(step, size * 10) };
+  }
   for (const [i, group] of groups.entries()) {
     const index = offsets.length ? Math.round((centres[i]! - origin) / step) : i;
     rows[clamp(index, 0, levels.length - 1)]!.push(...group);
@@ -100,14 +107,14 @@ function rows(bins: Located[], levels: Input['levels'], anchors: Point[], size: 
   return { rows, step };
 }
 
-export function arrange({ width, height, bins, levels, previous }: Input) {
+export function arrange({ width, height, bins, levels, previous, usePreviousLevel = true }: Input) {
   if (!bins.length || !levels.length) return [];
   const { flatten, photo } = rackPlane(bins.map(b => b.label));
   const old = new Map(previous.map(spot => [spot.id, spot]));
-  const located = bins.map(({ id, level, label }) => {
-    const [x, y] = flatten(centre(label));
+  const located = bins.map(({ id, level, label, middle }) => {
+    const [x, y] = flatten(middle ?? centre(label));
     const before = old.get(id);
-    const known = levels.findIndex(l => l.id === (level ?? before?.level));
+    const known = levels.findIndex(l => l.id === (level ?? (usePreviousLevel && before?.level)));
     return { id, label, x, y, before, known };
   });
   const anchors: Point[] = [];
@@ -139,19 +146,21 @@ export function arrange({ width, height, bins, levels, previous }: Input) {
   const hi = Math.max(1, last * slope + offset);
   const fraction = (x: number) => clamp((x * slope + offset - lo) / (hi - lo));
   return grouped.flatMap((row, i) => row.map(({ id, label, x, y }) => {
-    let left = x - span * .48, right = x + span * .48;
-    let top = y - step * .27, bottom = y + step * .27;
+    const column = row.filter(b => Math.abs(b.x - x) < span * .42 && (b.id === id || Math.abs(b.y - y) > 2 * size));
+    const middle = median(column.map(b => b.x));
+    const heights = column.filter(b => b.id !== id).map(b => Math.abs(b.y - y));
+    const pitch = Math.min(...heights, step * .65, 8 * size);
+    let left = middle - span * .48, right = middle + span * .48;
+    const top = y - pitch * .62, bottom = y + pitch * .32;
     for (const other of row) {
-      if (other.id === id) continue;
-      if (Math.abs(x - other.x) < span * .4 && Math.abs(y - other.y) > 2 * size) {
-        const half = Math.abs(other.y - y) / 2;
-        top = Math.max(top, y - half);
-        bottom = Math.min(bottom, y + half);
-      } else if (other.x < x) left = Math.max(left, (other.x + x) / 2);
-      else right = Math.min(right, (other.x + x) / 2);
+      if (column.includes(other)) continue;
+      if (other.x < middle) left = Math.max(left, (other.x + middle) / 2);
+      else right = Math.min(right, (other.x + middle) / 2);
     }
     const box: Quad = [photo(left, top), photo(right, top), photo(right, bottom), photo(left, bottom)];
     const start = fraction(left);
-    return { id, level: levels[i]!.id, box, label, left: start, width: fraction(right) - start };
+    const floor = Math.max(...row.map(b => b.y));
+    const stack = clamp((floor - y) / Math.max(step, floor - Math.min(...row.map(b => b.y))));
+    return { id, level: levels[i]!.id, box, label, stack, left: start, width: fraction(right) - start };
   }));
 }

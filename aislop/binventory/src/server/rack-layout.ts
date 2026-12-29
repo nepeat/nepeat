@@ -41,10 +41,10 @@ export async function placeBins(db: Queries, views: RackView[]) {
     const view = racks.get(rack)!;
     const input = JSON.parse(layout) as RackInput;
     (view.photos ??= []).push({ photo, at, anchors: input.anchors });
-    for (const { id, level, box, label, left, width } of input.bins) {
+    for (const { id, level, box, label, left, width, stack, code } of input.bins) {
       const current = bins.get(id);
       if (current?.level === level && !current.bin.spot && (moves.get(id) ?? 0) <= through_event) {
-        current.bin.spot = { id, level, box, label, left, width, photo, at };
+        current.bin.spot = { id, level, box, label, left, width, stack, code, photo, at };
       }
     }
   }

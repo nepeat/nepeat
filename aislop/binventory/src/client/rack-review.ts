@@ -1,52 +1,108 @@
-import { completeCode, isNamedBy, readAddressed } from '../shared/codes.js';
-import { canPlace, type Anchor, type Placement, type Quad, type Spot } from '../shared/rack-photo.js';
+import { isNamedBy } from '../shared/codes.js';
+import { canPlace, type Anchor, type Placement, type Point, type Quad, type Spot } from '../shared/rack-photo.js';
 import { isShelf, isTier, type RackView, type Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { redrawPhoto } from './photos.js';
 import { arrange, readRack } from './rack-scan/index.js';
+import { front, sample } from './rack-scan/front.js';
 
 export interface Proposal extends Placement {
   bin: Thing;
 }
 
 export interface Review {
-  image: Blob;
+  rack: RackView;
   proposals: Proposal[];
   anchors: Anchor[];
   ignored: string[];
   otherRack: string[];
 }
 
-export async function reviewRack(rack: RackView, file: File, signal: AbortSignal, progress: (value: number) => void): Promise<Review> {
-  const [{ width, height, codes }, { places }] = await Promise.all([readRack(file, signal, progress), api.overview()]);
-  signal.throwIfAborted();
-  const image = await redrawPhoto(file);
+export interface ScanResult {
+  image: Blob;
+  levels: Thing[];
+  review: Review | null;
+  choose: (level: Thing | null) => Promise<Review>;
+}
+
+export async function reviewRack(start: RackView, file: File, signal: AbortSignal,
+  progress: (value: number, image: Blob, boxes: Proposal[]) => void): Promise<ScanResult> {
+  const [image, { places }] = await Promise.all([redrawPhoto(file), api.overview()]);
   if (!image) throw new Error('Could not open the photo. Choose another one.');
+  signal.throwIfAborted();
+  const picture = await sample(image.photo);
+  const { width, height, codes } = await readRack(file, signal, (value, reading) => {
+    const bins = reading.codes.flatMap(({ code, label }) => {
+      const bin = places.find((place) => isNamedBy(code, place));
+      return bin && canPlace(bin) ? [{ id: bin.id, label, level: null }] : [];
+    });
+    const boxes = arrange({ ...reading, bins, levels: start.levels.map(({ level }) => level), previous: [] })
+      .map((box) => ({ ...box, bin: places.find(({ id }) => id === box.id)! }));
+    progress(value, image.photo, boxes);
+  });
+  signal.throwIfAborted();
   const labels = new Map<string, Quad>();
-  const bins: { id: string; level: string | null; label: Quad }[] = [];
-  const anchors: Anchor[] = [];
   const ignored: string[] = [];
-  const otherRack: string[] = [];
-  const here = (id: string | null) => rack.levels.some(({ level }) => level.id === id);
+  const known = new Map(places.map((place) => [place.id, place]));
   for (const { code, label } of codes) {
-    const key = completeCode(code, location.host) ?? readAddressed(code);
-    if (!key) continue;
-    const thing = places.find((place) => isNamedBy(key, place));
+    const thing = places.find((place) => isNamedBy(code, place)) ??
+      (/^itm-/i.test(code) ? (await api.scan(code)).find((item) => isNamedBy(code, item)) : undefined);
     if (!thing) {
-      ignored.push(key);
+      ignored.push(code);
       continue;
     }
-    const { id, parent } = thing;
-    if (labels.has(id)) continue;
-    labels.set(id, label);
-    if (id === rack.shelf.id || here(id)) anchors.push({ id, label });
-    else if (isShelf(thing) || isTier(thing)) otherRack.push(thing.name);
-    else if (canPlace(thing)) bins.push({ id, label, level: here(parent) ? parent : null });
-    else ignored.push(thing.name);
+    known.set(thing.id, thing);
+    labels.set(thing.id, label);
   }
-  const previous: Spot[] = rack.levels.flatMap(({ things }) => things.flatMap(({ spot }) => spot ?? []));
-  const levels = rack.levels.map(({ level: { id } }) => ({ id, ...(labels.has(id) && { label: labels.get(id)! }) }));
-  const proposals = arrange({ width, height, bins, levels, previous })
-    .map((placement) => ({ ...placement, bin: places.find(({ id }) => id === placement.id)! }));
-  return { image: image.photo, proposals, anchors, ignored, otherRack };
+
+  const levels = places.filter(isTier).sort((a, b) => Number(b.parent === start.shelf.id) - Number(a.parent === start.shelf.id));
+  const found = [...labels].map(([id, label]) => ({ thing: known.get(id)!, label }));
+  const propose = (rack: RackView, chosen?: string): Review => {
+    const anchors: Anchor[] = [];
+    const otherRack: string[] = [];
+    const bins = new Map<string, { id: string; level: string | null; label: Quad; code: string; middle: Point }>();
+    const here = (id: string | null) => rack.levels.some(({ level }) => level.id === id);
+    const others = new Set<string>();
+    for (const { thing, label } of found) {
+      if (thing.id === rack.shelf.id || here(thing.id)) anchors.push({ id: thing.id, label });
+      else if (isShelf(thing) || isTier(thing)) {
+        otherRack.push(thing.name);
+        others.add(isShelf(thing) ? thing.id : thing.parent!);
+      }
+    }
+    const skipped = [...ignored];
+    for (const { thing, label } of found) {
+      if (isTier(thing) || isShelf(thing)) continue;
+      const owner = thing.slot || thing.type !== 'bin' ? thing.path.filter(canPlace).at(-1) : undefined;
+      if (owner && (labels.has(owner.id) || !thing.slot)) continue;
+      const bin = owner ? known.get(owner.id) : thing;
+      if (!bin || (!canPlace(bin) && !(bin.type === 'asset' && here(bin.parent))) ||
+          bin.path.some(({ id }) => others.has(id))) {
+        skipped.push(thing.name);
+        continue;
+      }
+      const middle = front(picture, label, bin.binColor);
+      const existing = bins.get(bin.id);
+      if (existing) existing.middle = [(existing.middle[0] + middle[0]) / 2, (existing.middle[1] + middle[1]) / 2];
+      else bins.set(bin.id, { id: bin.id, label, middle, level: null, code: thing.code });
+    }
+    const previous: Spot[] = rack.levels.flatMap(({ things }) => things.flatMap(({ spot }) => spot ?? []));
+    const measured = chosen ? [{ id: chosen }] : rack.levels.map(({ level: { id } }) => ({ id, ...(labels.has(id) && { label: labels.get(id)! }) }));
+    const proposals = arrange({ width, height, bins: [...bins.values()], levels: measured, previous, usePreviousLevel: false }).map((placement) => {
+      const bin = known.get(placement.id)!;
+      const code = bins.get(bin.id)!.code;
+      return { ...placement, bin, code, level: bin.type === 'asset' ? bin.parent! : placement.level };
+    });
+    return { rack, proposals, anchors, ignored: skipped, otherRack };
+  };
+  const anchored = start.levels.some(({ level }) => labels.has(level.id));
+  return {
+    image: image.photo, levels, review: anchored ? propose(start) : null,
+    choose: async (level) => {
+      if (!level) return propose(start);
+      const rack = level.parent === start.shelf.id ? start : (await api.detail(level.parent!)).racks?.[0];
+      if (!rack || rack.shelf.id !== level.parent) throw new Error('This shelf changed. Open it again.');
+      return propose(rack, level.id);
+    },
+  };
 }

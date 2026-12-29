@@ -1,6 +1,7 @@
 import { hash } from 'node:crypto';
 import type { Context } from 'hono';
 import { z } from 'zod';
+import { readAddressed } from '../shared/codes.js';
 import { idInput } from '../shared/inputs.js';
 import { destinationProblem } from '../shared/move.js';
 import { canPlace, type RackInput } from '../shared/rack-photo.js';
@@ -21,9 +22,10 @@ const rackInput: z.ZodType<RackInput> = z.strictObject({
   anchors: z.array(z.strictObject({ id: idInput, label: quad })).max(100),
   bins: z.array(z.strictObject({
     id: idInput, level: idInput, box: quad, label: quad.optional(), left: unit, width: unit.positive(),
+    stack: unit.optional(), code: z.string().max(32).refine(readAddressed).optional(),
     from: idInput.nullable(), lastSeenAt: z.int().nonnegative(),
-  }).refine(({ left, width }) => left + width <= 1.00001)).min(1).max(250),
-});
+  }).refine(({ left, width }) => left + width <= 1.00001)).max(250),
+}).refine(({ bins, anchors }) => bins.length + anchors.length > 0);
 
 async function readPhoto(c: Context) {
   const invalid = () => fail(400, 'Send one rack photo and its layout.');
@@ -61,12 +63,14 @@ async function place(actor: Actor<Queries>, rack: string, input: RackInput) {
   const levels = new Map((await findThings(db, 't.parent_id = ?', [rack])).filter(isTier).map((level) => [level.id, level]));
   if (input.anchors.some(({ id }) => id !== rack && !levels.has(id))) throw changed();
   const ids = input.bins.map(({ id }) => id);
+  if (!ids.length) return [];
   const bins = await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids);
   const moves: Move[] = [];
   for (const { id, level, from, lastSeenAt } of input.bins) {
     const bin = bins.find((bin) => bin.id === id);
     const destination = levels.get(level);
-    if (!bin || !canPlace(bin) || !destination || bin.parent !== from || bin.lastSeenAt !== lastSeenAt) throw changed();
+    if (!bin || (!canPlace(bin) && !(bin.type === 'asset' && from === level)) ||
+        !destination || bin.parent !== from || bin.lastSeenAt !== lastSeenAt) throw changed();
     requireAvailable(bin);
     if (from === level) continue;
     const problem = destinationProblem(bin, destination);
