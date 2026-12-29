@@ -32,6 +32,16 @@ pub(super) struct Money {
     pub cut: bool,
 }
 
+/// The last amount in a line. In a line that is nothing but a number, all of its digits belong to it.
+pub(super) fn last(text: &str) -> Option<Money> {
+    let last = all(text).pop()?;
+    if last.cut {
+        whole(text).or(Some(last))
+    } else {
+        Some(last)
+    }
+}
+
 /// All amounts in a line. A bare number is none: it may be a year or a part of an address.
 pub(super) fn all(text: &str) -> Vec<Money> {
     MONEY
@@ -44,7 +54,7 @@ pub(super) fn all(text: &str) -> Vec<Money> {
 pub(super) fn at_end(text: &str) -> Option<Money> {
     static FLAG: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^\s*(?:[A-Z]{1,2}|[*※外内軽])?\s*$").expect("a valid pattern"));
-    all(text).pop().filter(|last| FLAG.is_match(&text[last.bytes.end..]))
+    last(text).filter(|last| FLAG.is_match(&text[last.bytes.end..]))
 }
 
 /// A line that is nothing but a number, for a column of amounts without a sign.
@@ -65,7 +75,8 @@ pub(super) fn whole(text: &str) -> Option<Money> {
             hundredths
         },
         signs: vec![],
-        cut: false,
+        // "2 120.00" can be two for 120.00.
+        cut: found[2].contains(' ') && !found[2].contains(','),
         bytes: start..found.get(2)?.end(),
     })
 }
@@ -205,7 +216,7 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
         .collect();
     let mixed = currency::differ(&signs);
     for (at, line) in paper.lines.iter().enumerate() {
-        let Some(amount) = all(&line.text).pop() else {
+        let Some(amount) = last(&line.text) else {
             continue;
         };
         let own = line.low.get(..amount.bytes.start).unwrap_or_default().trim();
@@ -349,6 +360,12 @@ mod tests {
         ] {
             assert_eq!(all(text).pop().map(|a| a.cut), Some(cut), "{text}");
         }
-        assert_eq!(whole("1 200.00").map(|a| a.hundredths), Some(120_000));
+        for (text, cut) in [("1 200.00", true), ("1 200,00", false)] {
+            assert_eq!(
+                at_end(text).map(|a| (a.hundredths, a.cut)),
+                Some((120_000, cut)),
+                "{text}"
+            );
+        }
     }
 }
