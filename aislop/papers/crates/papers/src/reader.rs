@@ -61,7 +61,7 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
         Ask::Look => serde_json::to_vec(&reader.look(file)?)?,
         Ask::Read { from, to } => serde_json::to_vec(&Read {
             by: about(),
-            total: reader.look(file)?.pages,
+            total: reader.count(file)?,
             pages: reader.read(file, from.max(1)..=to)?,
         })?,
     };

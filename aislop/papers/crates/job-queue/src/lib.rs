@@ -100,8 +100,20 @@ impl Queue {
         // A claim counts until it is finished, also after its lease: a slow worker may still report.
         sqlx::query(
             "INSERT INTO jobs (kind, key) VALUES ($1, $2) ON CONFLICT (kind, key) DO UPDATE SET
-             due_at = least(jobs.due_at, now()), again = jobs.taken_until IS NOT NULL,
-             tries = CASE WHEN jobs.taken_until > now() THEN jobs.tries ELSE 0 END, given_up = false",
+             due_at = least(jobs.due_at, now()), again = jobs.taken_until IS NOT NULL, tries = 0, given_up = false",
+        )
+        .bind(kind)
+        .bind(key)
+        .execute(connection)
+        .await
+        .map(drop)
+    }
+
+    /// Gives a job that is known already all its tries again, now, as a part of a transaction. An unknown one stays unknown.
+    pub async fn retry_in(connection: &mut PgConnection, kind: &str, key: &str) -> sqlx::Result<()> {
+        sqlx::query(
+            "UPDATE jobs SET due_at = least(due_at, now()), again = taken_until IS NOT NULL, tries = 0, given_up = false
+             WHERE kind = $1 AND key = $2",
         )
         .bind(kind)
         .bind(key)
@@ -151,46 +163,36 @@ impl Queue {
 
     pub async fn finish(&self, job: &Job, outcome: Outcome) -> sqlx::Result<()> {
         // The ticket is another one when somebody else took the job after the lease ran out.
-        let (sql, error, pause) = match outcome {
-            Outcome::Done => {
-                sqlx::query("DELETE FROM jobs WHERE kind = $1 AND key = $2 AND ticket = $3 AND NOT again")
-                    .bind(&job.kind)
-                    .bind(&job.key)
-                    .bind(job.ticket)
-                    .execute(&self.pool)
-                    .await?;
-                (AGAIN, None, Duration::ZERO)
-            }
-            Outcome::More => (AGAIN, None, Duration::ZERO),
-            Outcome::Outage(error) => (
-                "UPDATE jobs SET taken_until = NULL, due_at = now() + make_interval(secs => $5), error = $4, tries = tries - 1
-                 WHERE kind = $1 AND key = $2 AND ticket = $3",
-                Some(error),
-                PAUSE_IN_AN_OUTAGE,
-            ),
-            Outcome::Failed(error) if job.tries >= MOST_TRIES => (
-                "UPDATE jobs SET taken_until = NULL, error = $4, given_up = NOT again, tries = CASE WHEN again THEN 0 ELSE tries END,
-                 due_at = now() + make_interval(secs => $5) WHERE kind = $1 AND key = $2 AND ticket = $3",
-                Some(error),
-                Duration::ZERO,
-            ),
-            Outcome::Failed(error) => (
-                "UPDATE jobs SET taken_until = NULL, error = $4,
-                 due_at = now() + CASE WHEN again THEN interval '0' ELSE make_interval(secs => $5) END
-                 WHERE kind = $1 AND key = $2 AND ticket = $3",
-                Some(error),
-                pause(job.tries),
-            ),
+        if matches!(outcome, Outcome::Done) {
+            sqlx::query("DELETE FROM jobs WHERE kind = $1 AND key = $2 AND ticket = $3 AND NOT again")
+                .bind(&job.kind)
+                .bind(&job.key)
+                .bind(job.ticket)
+                .execute(&self.pool)
+                .await?;
+        }
+        let (tries, error, pause) = match outcome {
+            Outcome::Done | Outcome::More => (0, None, Duration::ZERO),
+            Outcome::Outage(error) => (job.tries - 1, Some(error), PAUSE_IN_AN_OUTAGE),
+            Outcome::Failed(error) => (job.tries, Some(error), pause(job.tries)),
         };
-        sqlx::query(sql)
-            .bind(&job.kind)
-            .bind(&job.key)
-            .bind(job.ticket)
-            .bind(error)
-            .bind(pause.as_secs_f64())
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+        // Whoever asked while the job was running gets all tries from now on, however this one ended.
+        sqlx::query(
+            "UPDATE jobs SET taken_until = NULL, error = $4, tries = CASE WHEN again THEN 0 ELSE $5 END,
+             given_up = NOT again AND $5 >= $6,
+             due_at = now() + CASE WHEN again THEN interval '0' ELSE make_interval(secs => $7) END
+             WHERE kind = $1 AND key = $2 AND ticket = $3",
+        )
+        .bind(&job.kind)
+        .bind(&job.key)
+        .bind(job.ticket)
+        .bind(error)
+        .bind(tries)
+        .bind(MOST_TRIES)
+        .bind(pause.as_secs_f64())
+        .execute(&self.pool)
+        .await
+        .map(drop)
     }
 
     /// Everything that failed or waits for something that is off, the oldest first.
@@ -257,9 +259,6 @@ impl Queue {
         }
     }
 }
-
-const AGAIN: &str = "UPDATE jobs SET taken_until = NULL, due_at = now(), tries = 0, error = $4
-    WHERE kind = $1 AND key = $2 AND ticket = $3 AND $5 = 0";
 
 fn pause(tries: i32) -> Duration {
     Duration::from_secs(match tries {

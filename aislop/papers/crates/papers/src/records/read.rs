@@ -19,6 +19,7 @@ impl Records {
         let mut reading = self.store.reading(paper, false).await?;
         if reading.is_none() {
             let file = self.fetch(paper).await?;
+            let _turn = self.turn.lock().await;
             let look = self.look(paper, &file).await?;
             if look.pictures.len() <= PICTURES_AT_ONCE {
                 reading = Some(self.read(paper, &file, &look).await?);
@@ -62,14 +63,11 @@ impl Records {
                 file
             }
         };
+        let _turn = self.turn.lock().await;
         let look = self.look(paper, &file).await?;
         let ready = reading.as_ref().map_or(0, |r| r.ready);
         let begun = self.store.now().await?;
-        let read = self.read_pages(&file, ready + 1, &look).await?;
-        if read.total != look.pages {
-            self.store.forget(paper).await?;
-            return Err(other_pages());
-        }
+        let read = self.read_pages(paper, &file, ready + 1, &look).await?;
         let added = self.store.add_pages(paper, reading.map(|r| r.id), &read, begun).await?;
         if added.is_some() && ready < TAGGED_PAGES {
             self.queue.add(PAPER, &paper.to_string()).await?;
@@ -107,12 +105,10 @@ impl Records {
         let mut from = 1;
         while from <= look.pages {
             let begun = self.store.now().await?;
-            let read = self.read_pages(file, from, look).await?;
-            from = read.pages.last().map_or(from, |page| page.number + 1);
-            if read.total == look.pages {
-                reading = self.store.add_pages(paper, reading, &read, begun).await?;
-            }
-            if read.total != look.pages || reading.is_none() {
+            let read = self.read_pages(paper, file, from, look).await?;
+            from += read.pages.len() as u32;
+            reading = self.store.add_pages(paper, reading, &read, begun).await?;
+            if reading.is_none() {
                 self.store.forget(paper).await?;
                 return Err(other_pages());
             }
@@ -121,10 +117,19 @@ impl Records {
         reading.ok_or_else(|| Trouble::Failed("it is to be read again already".into()))
     }
 
-    /// The reader may give fewer pages than it is asked for, when they are very full.
-    async fn read_pages(&self, file: &Bytes, from: u32, look: &Look) -> Result<Read, Trouble> {
+    /// The reader may give fewer pages than it is asked for, when they are very full. None at all is a failure, because
+    /// asking for the same ones again would never end.
+    async fn read_pages(&self, paper: i64, file: &Bytes, from: u32, look: &Look) -> Result<Read, Trouble> {
         let url = format!("{}/read?from={from}&to={}", self.reader, last_page(look, from));
-        understood("the reader", self.http.post(url).body(file.clone()).send().await).await
+        let read: Read = understood("the reader", self.http.post(url).body(file.clone()).send().await).await?;
+        if read.total != look.pages {
+            self.store.forget(paper).await?;
+            return Err(other_pages());
+        }
+        if read.pages.is_empty() || !(from..).zip(&read.pages).all(|(number, page)| page.number == number) {
+            return Err(other_pages());
+        }
+        Ok(read)
     }
 }
 

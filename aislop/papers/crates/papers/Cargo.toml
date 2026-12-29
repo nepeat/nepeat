@@ -24,6 +24,7 @@ serde_json.workspace = true
 sha2 = "0.11"
 sqlx.workspace = true
 subtle = "2"
+tempfile = "3"
 tokio.workspace = true
 
 [dev-dependencies]

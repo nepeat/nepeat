@@ -40,6 +40,7 @@ CREATE TABLE taggings (
     reading_id bigint NOT NULL REFERENCES readings,
     tagger text NOT NULL,
     version text NOT NULL,
+    -- When the tagger was asked. The answer can come later than one that was asked for after it.
     made_at timestamptz NOT NULL
 );
 CREATE INDEX taggings_of_reading ON taggings (reading_id, id);

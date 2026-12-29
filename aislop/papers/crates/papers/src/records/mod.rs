@@ -57,6 +57,9 @@ pub struct Records {
     key: String,
     /// The long file that is being read, so that it is not fetched again for every part.
     file: Mutex<Option<(i64, Bytes)>>,
+    /// Whose turn it is with the reader. Turns go in the order in which they were asked for, and a paper has one for all
+    /// its questions, so it waits for one part of a long file and not for two.
+    turn: Mutex<()>,
 }
 
 type Shared = Arc<Records>;
@@ -95,6 +98,7 @@ pub async fn run() -> Result<()> {
         tagger: setting("TAGGER_URL")?,
         key: setting("PAPERS_KEY")?,
         file: Mutex::default(),
+        turn: Mutex::default(),
     });
     // Long files have a worker of their own, so letters never wait for them.
     for kind in [PAPER, PAPER, LONG] {

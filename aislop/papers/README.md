@@ -55,7 +55,8 @@ Whoever gets a number for a paper can throw the file away: it is kept, and the j
 | Database or file store | The paper is refused with an error. What is kept already waits and goes on. |
 | Records service | Nothing is taken in. Half-read files go on where they stopped, after a crash within a minute. |
 
-An outage is waited for without an end. A paper that fails by itself is tried five times and then listed as given up. A file
+An outage is waited for without an end. A paper that fails by itself is tried five times and then listed as given up. It
+gets five new tries when the same file comes again, which also replaces a damaged original, or with `papers again`. A file
 with more than eight pages to read from pictures is read in parts, and others get their turn between them.
 
 The reader does its work in a second process. One that takes longer than `READER_SECONDS` (300) for a part, or dies, costs
