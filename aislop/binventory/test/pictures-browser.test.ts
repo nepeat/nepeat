@@ -126,6 +126,12 @@ describe('choosing a photo', () => {
     await page.keyboard.press('Escape');
     await picker.waitFor({ state: 'detached' });
     await press('Add a PDF or photo');
+    await picker.waitFor();
+    await expect.poll(async () => {
+      await page.touchscreen.tap(4, 4);
+      return picker.count();
+    }).toBe(0);
+    await press('Add a PDF or photo');
     const upload = await choose('Upload photo');
     expect(upload).toMatchObject({ accept: 'image/*,application/pdf', capture: null, multiple: false });
     await picker.waitFor({ state: 'detached' });

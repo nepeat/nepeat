@@ -455,7 +455,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
 
   const photoButton = (
     <PhotoButton multiple disabled={busy} onFiles={read}>
-      {busy ? stage : photos.length > 0 ? 'Add another photo' : options.photoPrompt ?? 'Add a photo of the labels'}
+      {busy ? stage : photos.length > 0 ? 'Add another photo' : options.photoPrompt ?? 'Read label photos'}
     </PhotoButton>
   );
   const panel = (

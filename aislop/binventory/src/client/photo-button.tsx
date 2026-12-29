@@ -87,7 +87,7 @@ export function PhotoButton({ children, class: look = '', icon, inputLabel, disa
           if (first) onFiles([first, ...others]);
         }} />
       {open && createPortal(
-        <Dialog title={open === 'webcam' ? 'Camera' : pdf ? 'Add a photo or PDF' : 'Add a photo'} class="photo-picker"
+        <Dialog title={open === 'webcam' ? 'Camera' : pdf ? 'Add a photo or PDF' : 'Add a photo'} class="photo-picker" focusNothing
           onClose={() => setOpen(undefined)}
           action={<form method="dialog"><button class="link" aria-label="Close"><Icon name="close" /></button></form>}>
           {(_, finish) => {

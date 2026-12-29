@@ -1309,7 +1309,7 @@ without first resolving the share-alike obligations and other providers' terms.
 
 ## Adding things from a photo of their labels
 
-**Add a photo of the labels** on the add and edit pages reads every barcode on
+**Read label photos** on the add and edit pages reads every barcode on
 the device, and suggests the serial number, asset tag, part numbers and vendor. The person
 answers Yes or No to each value. Nothing reaches the form that the person did not accept, and
 nothing is saved before the form is.
