@@ -1,0 +1,195 @@
+use super::{INVALID, Result, place};
+use crate::wire::{Place, money, parse_money};
+use serde_json::{Value, json};
+use sqlx::{FromRow, PgConnection, types::Json};
+use std::collections::HashMap;
+
+#[derive(FromRow)]
+pub(super) struct Line {
+    filing_id: i64,
+    line_id: i64,
+    #[sqlx(try_from = "i32")]
+    page: u32,
+    kind: String,
+    name: String,
+    quantity: Option<String>,
+    currency: String,
+    printed_currency: Option<String>,
+    amount: i64,
+    #[sqlx(json)]
+    place: Place,
+    sure: bool,
+    corrected: bool,
+    value: Option<String>,
+    #[sqlx(json(nullable))]
+    corrected_place: Option<Place>,
+}
+
+/// The lines of these papers, or of all, each with its paper and in the order of the pages.
+pub(super) async fn lines(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<HashMap<i64, Vec<Line>>> {
+    let rows: Vec<Line> = sqlx::query_as(
+        "SELECT * FROM visible_bill_lines WHERE home=$1 AND ($2 IS NULL OR filing_id=ANY($2)) ORDER BY page,number,line_id",
+    )
+    .bind(home)
+    .bind(ids)
+    // Planned each time: one plan for both one paper and all of them takes ten times as long for all.
+    .persistent(false)
+    .fetch_all(db)
+    .await?;
+    let mut lines = HashMap::<_, Vec<_>>::new();
+    for line in rows {
+        lines.entry(line.filing_id).or_default().push(line);
+    }
+    Ok(lines)
+}
+
+pub(super) fn in_currency(currency: &str, value: &str) -> Option<String> {
+    let (code, number) = value.split_at_checked(3)?;
+    if currency == code {
+        return Some(value.to_owned());
+    }
+    let (_, minor) = parse_money(&format!("{currency}{number}"))?;
+    Some(money(currency, minor))
+}
+
+impl Line {
+    fn guess(&self) -> Option<String> {
+        let printed = money(self.printed_currency.as_deref()?, self.amount);
+        in_currency(&self.currency, &printed)
+    }
+
+    fn value(&self) -> Option<String> {
+        if self.corrected {
+            in_currency(&self.currency, self.value.as_deref()?)
+        } else {
+            self.guess()
+        }
+    }
+
+    fn shown(&self, key: &str, value: Option<&str>, unsure: bool) -> Value {
+        let mut printed = self.place.clone();
+        printed.page = self.page;
+        let mut confirmed = self.corrected_place.clone();
+        if let Some(at) = &mut confirmed {
+            at.page = self.page;
+        }
+        let location = if self.corrected {
+            confirmed.as_ref()
+        } else {
+            Some(&printed)
+        };
+        let mut choices = vec![];
+        if self.corrected
+            && let Some(guess) = self.guess()
+            && (value != Some(guess.as_str()) || location.is_none())
+        {
+            choices.push(json!({"value":guess,"place":place(&printed)}));
+        }
+        let mut line = json!({
+            "key":key, "kind":self.kind, "name":self.name,
+            "amount":{
+                "state":if value.is_some() {"found"} else if unsure {"missing"} else {"none"}, "value":value,
+                "sure":if unsure {0} else {1}, "unsure":unsure, "corrected":self.corrected,
+                "place":location.map(place), "choices":choices
+            }
+        });
+        if let Some(quantity) = &self.quantity {
+            line["quantity"] = json!(quantity);
+        }
+        line
+    }
+}
+
+/// The line that makes the others not come to the total: one that is too many, or one with the wrong sign. Nothing when more
+/// than one could be it.
+fn reason(lines: &[Line], amounts: &[Option<i128>], total: i128) -> Option<usize> {
+    let more = amounts.iter().copied().sum::<Option<i128>>()? - total;
+    let mut found = (0..lines.len()).filter(|&i| {
+        let amount = amounts[i].unwrap_or_default();
+        amount != 0 && !lines[i].corrected && (amount == more || 2 * amount == more)
+    });
+    found.next().filter(|_| found.next().is_none())
+}
+
+/// Adds the lines to a paper, and to its questions what a person has to decide about them. Lines that come to the total are
+/// one question, which is the total: whoever says yes to it means all of them. `said`: a person has given the total.
+pub(super) fn add(card: &mut Value, lines: &[Line], detail: bool, said: bool, questions: &mut Vec<String>) {
+    if lines.is_empty() {
+        return;
+    }
+    let values: Vec<_> = lines.iter().map(Line::value).collect();
+    let total = card["amount"].as_str().and_then(parse_money);
+    let amounts: Vec<_> = values
+        .iter()
+        .map(|value| {
+            let (code, minor) = parse_money(value.as_deref()?)?;
+            total
+                .is_some_and(|(currency, _)| currency == code)
+                .then_some(i128::from(minor))
+        })
+        .collect();
+    let total = total.map(|(_, minor)| i128::from(minor));
+    let agrees = total.is_some() && amounts.iter().copied().sum::<Option<i128>>() == total;
+    let key = |line: &Line| format!("line:{}", line.line_id);
+    if agrees {
+        let amount = "amount".to_owned();
+        if !said && lines.iter().any(|line| !line.corrected && !line.sure) && !questions.contains(&amount) {
+            questions.push(amount);
+        }
+    } else if let Some(line) = total.and_then(|total| reason(lines, &amounts, total)) {
+        questions.push(key(&lines[line]));
+    }
+    let mut shown = vec![];
+    for (line, value) in lines.iter().zip(values) {
+        // What a person said about this line does not fit the currency any more.
+        let lost = line.value.is_some() && value.is_none();
+        if lost {
+            questions.push(key(line));
+        }
+        if detail {
+            shown.push(line.shown(&key(line), value.as_deref(), lost || !agrees && !line.corrected));
+        }
+    }
+    if detail {
+        card["lines"] = Value::Array(shown);
+    }
+}
+
+pub(super) async fn correct(
+    db: &mut PgConnection,
+    home: &str,
+    filing: i64,
+    token: &str,
+    line: i64,
+    value: Option<String>,
+    location: Option<Place>,
+) -> Result<()> {
+    let (currency, page): (String, i32) = sqlx::query_as(
+        "SELECT l.currency,l.page FROM visible_bill_lines l
+         WHERE l.home=$1 AND l.filing_id=$2 AND l.line_id=$3",
+    )
+    .bind(home)
+    .bind(filing)
+    .bind(line)
+    .fetch_optional(&mut *db)
+    .await?
+    .ok_or(INVALID)?;
+    if location.as_ref().is_some_and(|p| p.page != page as u32) {
+        return Err(INVALID);
+    }
+    let value = value
+        .map(|v| {
+            let (code, minor) = parse_money(&v).ok_or(INVALID)?;
+            (code == currency).then(|| money(code, minor)).ok_or(INVALID)
+        })
+        .transpose()?;
+    sqlx::query("INSERT INTO line_corrections(home,line_id,decision,value,place) VALUES($1,$2,$3,$4,$5)")
+        .bind(home)
+        .bind(line)
+        .bind(token)
+        .bind(value)
+        .bind(location.map(Json))
+        .execute(db)
+        .await?;
+    Ok(())
+}

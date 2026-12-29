@@ -1,5 +1,5 @@
-use super::{Home, INVALID, Result, place};
-use crate::wire::Place;
+use super::{Home, INVALID, Result, bills, place};
+use crate::wire::{Place, money};
 use axum::{
     Json,
     extract::{Query, State},
@@ -231,8 +231,31 @@ struct Match {
     weights: BTreeMap<usize, f64>,
     pages: BTreeMap<i32, HashSet<usize>>,
     fields: HashSet<usize>,
+    lines: Vec<Value>,
     day: Option<NaiveDate>,
     length: i32,
+}
+
+impl Match {
+    fn include(&mut self, index: usize, weight: f64, counts: &mut [f64]) {
+        if let Some(old) = self.weights.get_mut(&index) {
+            *old = old.max(weight);
+        } else {
+            self.weights.insert(index, weight);
+            counts[index] += 1.;
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct Purchase {
+    filing_id: i64,
+    name: String,
+    amount: i64,
+    printed_currency: Option<String>,
+    currency: String,
+    value: Option<String>,
+    terms: Vec<i32>,
 }
 
 pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -> Result<Value> {
@@ -294,16 +317,53 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
             Some(_) => 1.5,
             None => 1.,
         } * if n < words.len() { 1.0 } else { 0.62 };
-        if let Some(old) = m.weights.get_mut(&index) {
-            *old = old.max(weight);
-        } else {
-            m.weights.insert(index, weight);
-            counts[index] += 1.;
-        }
+        m.include(index, weight, &mut counts);
         if page > 0 {
             m.pages.entry(page).or_default().insert(index);
         } else {
             m.fields.insert(index);
+        }
+    }
+    if !words.is_empty() {
+        let purchases: Vec<Purchase> = sqlx::query_as(
+            "WITH terms AS MATERIALIZED (
+                SELECT n::int AS term,word,$2[n] AS asian,plainto_tsquery('english',word) AS query
+                FROM unnest($1::text[]) WITH ORDINALITY AS w(word,n)
+             ), candidates AS MATERIALIZED (
+                SELECT b.line_id FROM terms t JOIN bill_lines b
+                    ON searchable_words(b.name || ' ' || coalesce(b.quantity,'')) @@ t.query WHERE NOT asian
+                UNION SELECT b.line_id FROM terms t JOIN bill_lines b ON holds(b.name,t.word) WHERE asian
+                UNION SELECT line_id FROM line_corrections WHERE home=$3
+             )
+             SELECT l.filing_id,l.name,l.amount,l.printed_currency,l.currency,l.value,matched.terms
+             FROM visible_bill_lines l CROSS JOIN LATERAL (
+                SELECT array_agg(term) AS terms FROM terms WHERE CASE WHEN asian THEN holds(l.name,word)
+                    ELSE searchable_words(concat_ws(' ',l.name,l.quantity,l.value,substr(l.value,4))) @@ query END
+             ) matched
+             WHERE l.home=$3 AND l.line_id IN (SELECT line_id FROM candidates)
+                AND (NOT l.corrected OR l.value IS NOT NULL) AND matched.terms IS NOT NULL
+             ORDER BY l.filing_id,l.page,l.number,l.line_id",
+        )
+        .bind(&expanded)
+        .bind(&asian)
+        .bind(home)
+        .fetch_all(pool)
+        .await?;
+        for row in purchases {
+            let raw = row
+                .value
+                .unwrap_or_else(|| money(row.printed_currency.as_deref().unwrap_or(&row.currency), row.amount));
+            let Some(amount) = bills::in_currency(&row.currency, &raw) else {
+                continue;
+            };
+            let m = matches.entry(row.filing_id).or_default();
+            for term in row.terms {
+                let n = term as usize - 1;
+                let index = indices[n];
+                let weight = if n < words.len() { 1.5 } else { 0.93 };
+                m.include(index, weight, &mut counts);
+            }
+            m.lines.push(json!({"name":row.name,"amount":amount}));
         }
     }
     for (id, day) in dates {
@@ -345,7 +405,7 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
     let mut pages = vec![];
     let mut ids = vec![];
     for (_, id, off, m) in ranked {
-        let mut hit = json!({"id":id.to_string(),"passages":[],"lines":[]});
+        let mut hit = json!({"id":id.to_string(),"passages":[],"lines":m.lines});
         let target = if let Some(reason) = off {
             hit["off"] = json!(reason);
             if almost.len() >= 10 {

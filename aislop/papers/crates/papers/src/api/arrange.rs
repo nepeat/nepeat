@@ -301,6 +301,13 @@ pub(super) async fn undo(home: &Home, token: &str) -> Result<bool> {
     if found.is_none() {
         return Ok(false);
     }
+    let done: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM arrangements WHERE reverses=$1)")
+        .bind(token)
+        .fetch_one(&mut *tx)
+        .await?;
+    if done {
+        return Ok(true);
+    }
     let rows: Vec<(bool, bool)> = sqlx::query_as(
         "SELECT p.revision=a.revision,coalesce(coalesce(p.deleted_on,a.prior_deleted)+30<=$2,false)
          FROM arranged_papers a JOIN home_papers p ON p.id=a.filing_id WHERE a.token=$1 ORDER BY p.id FOR UPDATE OF p",

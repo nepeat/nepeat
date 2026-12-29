@@ -4,7 +4,7 @@
 
 **2026-12-29 update:** ordered multi-file uploads with multiple results (`papers`), original download, optional detail lines and chapters. Omit `ends`, `lines`, `editions` and `chapters` until available.
 
-Same origin, `/api/v1` prefix. JSON in both directions except files and empty responses. See [types.ts](src/shared/types.ts) for all bodies. Omit optional properties when unknown. IDs, revisions and tokens are opaque URL-safe strings issued by Papers. No storage-provider identifiers, links, keys or redirects. Scope everything (including images and jobs) to the signed-in home; private/no-store. Errors: `Failure`, including 400 invalid, 401 sign in, 404 gone, 409 stale or already undone, 413 too large, 415 unsupported.
+Same origin, `/api/v1` prefix. JSON in both directions except files and empty responses. See [types.ts](src/shared/types.ts) for all bodies. Omit optional properties when unknown. IDs, revisions and tokens are opaque URL-safe strings issued by Papers. No storage-provider identifiers, links, keys or redirects. Scope everything (including images and jobs) to the signed-in home; private/no-store. Errors: `Failure`, including 400 invalid, 401 sign in, 404 gone, 409 stale, 413 too large, 415 unsupported.
 
 | Request | Response |
 | --- | --- |
@@ -17,7 +17,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | POST `/papers/{id}/changes` with `Change` | 200 `Changed` |
 | POST `/arrange` with `Arrange` | 200 `Arranged`: undo token and resulting active cards in order (empty for delete) |
 | GET `/deleted` | 200 `Deleted[]`, restorable papers only, newest deletion first |
-| POST `/undo/{token}` without body | 204, restore the prior decision (including unconfirmed guesses and queue membership) |
+| POST `/undo/{token}` without body | 204, restore the prior decision (including unconfirmed guesses and queue membership). Again 204 without a change when it is undone already |
 | POST `/uploads` multipart, repeated `file` fields (one or more, JPEG, PNG or PDF) in capture order | 202 `Upload`; one job per batch. Keep each PDF intact; group consecutive photos into papers on the server |
 | GET `/uploads/{job}` | 200 `Upload`; poll once a second to done (at least one card) or failed (error required). `papers` includes every card available so far in input order, including successes on partial failure |
 

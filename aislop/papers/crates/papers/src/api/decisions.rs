@@ -1,4 +1,4 @@
-use super::{Failure, GONE, Home, INVALID, Result};
+use super::{Failure, GONE, Home, INVALID, Result, bills};
 use crate::{
     records,
     wire::{Field, KINDS, Place, money, parse_money},
@@ -26,7 +26,7 @@ pub(super) struct Change {
 enum Action {
     Skip,
     Correct {
-        key: Field,
+        key: String,
         #[serde(deserialize_with = "Deserialize::deserialize")]
         value: Option<String>,
         #[serde(deserialize_with = "Deserialize::deserialize")]
@@ -109,6 +109,7 @@ pub(super) async fn change(
     if revision != body.revision {
         return Err(STALE);
     }
+    let mut line_change = None;
     let correction = match body.action {
         Action::Skip if skipped => return Err(STALE),
         Action::Skip => None,
@@ -116,21 +117,31 @@ pub(super) async fn change(
             if value.is_none() && place.is_some() {
                 return Err(INVALID);
             }
-            let value = value.map(|v| checked(key, &v)).transpose()?;
             let place = place.map(|p| p.checked(total)).transpose()?;
-            let correction: i64 = sqlx::query_scalar(
-                "INSERT INTO corrections(paper_id, field, value, place, home, derived_id)
-                 VALUES($1,$2,$3,$4,$5,$6) RETURNING id",
-            )
-            .bind(paper)
-            .bind(key.name())
-            .bind(value)
-            .bind(place.map(DbJson))
-            .bind(&home.name)
-            .bind(paper.is_none().then_some(id))
-            .fetch_one(&mut *tx)
-            .await?;
-            Some(correction)
+            if let Some(line) = key.strip_prefix("line:") {
+                let id = line.parse::<i64>().map_err(|_| INVALID)?;
+                if id.to_string() != line {
+                    return Err(INVALID);
+                }
+                line_change = Some((id, value, place));
+                None
+            } else {
+                let field = Field::ALL.into_iter().find(|f| f.name() == key).ok_or(INVALID)?;
+                let value = value.map(|v| checked(field, &v)).transpose()?;
+                let correction: i64 = sqlx::query_scalar(
+                    "INSERT INTO corrections(paper_id, field, value, place, home, derived_id)
+                     VALUES($1,$2,$3,$4,$5,$6) RETURNING id",
+                )
+                .bind(paper)
+                .bind(key)
+                .bind(value)
+                .bind(place.map(DbJson))
+                .bind(&home.name)
+                .bind(paper.is_none().then_some(id))
+                .fetch_one(&mut *tx)
+                .await?;
+                Some(correction)
+            }
         }
     };
     let (token, next): (String,String) = sqlx::query_as(
@@ -142,10 +153,14 @@ pub(super) async fn change(
     .bind(revision)
     .fetch_one(&mut *tx)
     .await?;
+    let skipping = correction.is_none() && line_change.is_none();
+    if let Some((line, value, place)) = line_change {
+        bills::correct(&mut tx, &home.name, id, &token, line, value, place).await?;
+    }
     sqlx::query("UPDATE home_papers SET decision=$2, skipped=$3, revision=$4 WHERE id=$1")
         .bind(id)
         .bind(&token)
-        .bind(skipped || correction.is_none())
+        .bind(skipped || skipping)
         .bind(next)
         .execute(&mut *tx)
         .await?;
@@ -167,7 +182,7 @@ pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) ->
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(GONE)?;
-    let next: String = sqlx::query_scalar(
+    let next: Option<String> = sqlx::query_scalar(
         "INSERT INTO decisions(filing_id, skipped_before, previous, reverses)
          SELECT id, skipped, revision, $2 FROM home_papers WHERE id=$1 AND decision=$2 AND state='active'
          FOR UPDATE ON CONFLICT DO NOTHING RETURNING revision",
@@ -175,8 +190,15 @@ pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) ->
     .bind(id)
     .bind(&token)
     .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(STALE)?;
+    .await?;
+    let Some(next) = next else {
+        // The answer to the first undo can get lost. Asking for it again is not a new wish.
+        let done: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM decisions WHERE reverses=$1)")
+            .bind(&token)
+            .fetch_one(&mut *tx)
+            .await?;
+        return if done { Ok(StatusCode::NO_CONTENT) } else { Err(STALE) };
+    };
     sqlx::query("UPDATE home_papers SET decision=NULL, skipped=$2, revision=$3 WHERE id=$1")
         .bind(id)
         .bind(skipped)

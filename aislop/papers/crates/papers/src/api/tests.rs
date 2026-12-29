@@ -1,5 +1,5 @@
+mod bills;
 mod door;
-
 use super::*;
 use crate::{records::text as records_text, tagger, wire::ToTag};
 use async_trait::async_trait;
@@ -255,7 +255,7 @@ async fn screen_requests() {
     assert_eq!(response(search("river"), 200).await["found"], json!([]));
     let undo = format!("undo/{}", changed["undo"].as_str().unwrap());
     response(post(&undo), 204).await;
-    response(post(&undo), 409).await;
+    response(post(&undo), 204).await;
     let restored = response(get("papers/1"), 200).await;
     assert_eq!(restored["fields"], paper["fields"]);
     let results = response(search("filter clean"), 200).await;
@@ -514,7 +514,7 @@ async fn arrangements_follow_pages_and_undo_as_one_decision() {
     assert_eq!(hit["found"][0]["id"], last);
     assert_eq!(hit["found"][0]["passages"][0]["page"], 2);
     response(undo(&parts), 204).await;
-    response(undo(&parts), 409).await;
+    response(undo(&parts), 204).await;
     assert_eq!(response(get("catalog"), 200).await["queue"], before["queue"]);
     let restored = response(get("papers/1"), 200).await;
     assert_eq!(restored["fields"], one["fields"]);
@@ -1144,6 +1144,33 @@ async fn a_list_is_sent_small() {
         .get(format!("{}/papers/1/original", hands.api))
         .header("accept-encoding", "gzip");
     assert!(!picture.send().await.unwrap().headers().contains_key("content-encoding"));
+}
+
+#[tokio::test]
+async fn an_undo_can_be_asked_for_again_and_changes_nothing_then() {
+    let pool = database("undo_again").await;
+    let hands = hands(&pool).await;
+    seed(&pool, "one", &[page(1, "Letter")], &[]).await;
+    let name = async |title: &str| {
+        let revision = hands.revision(&json!("1")).await["revision"].clone();
+        let change = json!({"action":"correct","key":"title","value":title,"place":null,"revision":revision});
+        let url = format!("{}/papers/1/changes", hands.api);
+        response(hands.client.post(url).json(&change), 200).await
+    };
+    let first = name("First").await;
+    hands.undo(&first, 204).await;
+    name("Second").await;
+    hands.undo(&first, 204).await;
+    assert_eq!(hands.get("papers/1").await["title"], "Second");
+    let delete = async || {
+        let paper = hands.revision(&json!("1")).await;
+        hands.arrange(json!({"action":"delete","paper":paper})).await
+    };
+    let gone = delete().await;
+    hands.undo(&gone, 204).await;
+    delete().await;
+    hands.undo(&gone, 204).await;
+    assert_eq!(hands.shown().await, [] as [Value; 0]);
 }
 
 #[tokio::test]

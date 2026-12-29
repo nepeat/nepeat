@@ -1,4 +1,4 @@
-use super::{GONE, Home, INVALID, Result, place, rates};
+use super::{GONE, Home, INVALID, Result, bills, place, rates};
 use crate::wire::{Field, Place, SURE};
 use axum::{
     Json,
@@ -20,6 +20,8 @@ struct Row {
     plain: bool,
     #[sqlx(json)]
     fields: Vec<Reading>,
+    #[sqlx(skip)]
+    lines: Vec<bills::Line>,
 }
 
 #[derive(Deserialize)]
@@ -46,7 +48,7 @@ impl Row {
             let key = f.field.name();
             let ask = f.sure < SURE || f.state == "missing";
             if ask {
-                unsure.push(key);
+                unsure.push(key.to_owned());
             }
             if let Some(value) = &f.value {
                 card[key] = json!(value);
@@ -64,6 +66,17 @@ impl Row {
                 });
             }
         }
+        let said = |f: &Reading| f.field == Field::Amount && f.corrected;
+        bills::add(
+            &mut card,
+            &self.lines,
+            detail,
+            self.fields.iter().any(said),
+            &mut unsure,
+        );
+        if detail && unsure.iter().any(|key| key == "amount") {
+            fields["amount"]["unsure"] = json!(true);
+        }
         card["unsure"] = json!(unsure);
         if detail {
             card["revision"] = json!(self.revision);
@@ -74,7 +87,7 @@ impl Row {
 }
 
 async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<Vec<Row>> {
-    Ok(sqlx::query_as(
+    let mut rows: Vec<Row> = sqlx::query_as(
         "SELECT p.id, p.revision, p.skipped, p.total,
             p.ready,
             coalesce(r.plain, false) AS plain,
@@ -89,8 +102,13 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
     )
     .bind(ids)
     .bind(home)
-    .fetch_all(db)
-    .await?)
+    .fetch_all(&mut *db)
+    .await?;
+    let mut lines = bills::lines(db, home, ids).await?;
+    for row in &mut rows {
+        row.lines = lines.remove(&row.id).unwrap_or_default();
+    }
+    Ok(rows)
 }
 
 pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<Value>> {
