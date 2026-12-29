@@ -43,9 +43,9 @@ with one to three base64 JPEGs followed by the user text. Validate the JPEGs
 before calling. Sonnet uses low effort with adaptive thinking, and has 150 seconds
 for Messages. The whole exchange, including reservation and sign-in, has 170
 seconds, then up to 10 seconds to settle. It does not affect Haiku's backoff.
-Use a new UUID for each explicit attempt. Once reserved, the same ID cannot be
-sent again, even after a refusal, overload, restart or change of month. There
-are no automatic retries.
+Use a new UUID for each explicit attempt. The same ID cannot be sent again, even
+after a refusal, a restart or a change of month, unless Claude turned it away
+without a charge, as when it is overloaded. There are no automatic retries.
 
 Both models spend from the same monthly limit. At [Sonnet's rates](https://platform.claude.com/docs/en/about-claude/pricing)
 of $2 per million input tokens and $10 per million output tokens, `vision`

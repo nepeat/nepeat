@@ -297,3 +297,34 @@ async fn no_budget_and_overload_leave_a_try_but_an_unusable_answer_consumes_it()
     assert_eq!(failed["title"], "Obsolete");
     assert_eq!(scan.start(1).await, failed["reread"]);
 }
+
+#[tokio::test]
+async fn an_overload_that_nobody_heard_of_leaves_the_try() {
+    let mut scan = Scan::new("vision_restart", 1, vec![529, 200]).await;
+    let request: String = sqlx::query_scalar(
+        "INSERT INTO paper_rereads(filing_id,model,started_at) VALUES(1,$1,now()-interval '1 hour') RETURNING request_id",
+    )
+    .bind(SONNET)
+    .fetch_one(&scan.pool)
+    .await
+    .unwrap();
+    scan.start(1).await;
+    scan.pictures().await;
+    // The API stops here. Claude turns the request away, and the tagger has nobody to tell.
+    sqlx::query("UPDATE paper_rereads SET started_at=now()-interval '1 hour'")
+        .execute(&scan.pool)
+        .await
+        .unwrap();
+    let interrupted = scan.finish(1).await;
+    assert_eq!(interrupted["reread"]["state"], "failed");
+    assert_eq!(interrupted["reread"]["used"], false);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let kept: String = sqlx::query_scalar("SELECT request_id FROM paper_rereads")
+        .fetch_one(&scan.pool)
+        .await
+        .unwrap();
+    assert_eq!(kept, request);
+    scan.start(1).await;
+    scan.pictures().await;
+    assert_eq!(scan.finish(1).await["reread"]["state"], "done");
+}

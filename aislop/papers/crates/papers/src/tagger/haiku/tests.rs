@@ -809,7 +809,7 @@ async fn reread_checks_pages_sends_the_pictures_and_distinguishes_no_answer_from
             1 => ("refusal", "private refusal".to_owned()),
             2 => ("end_turn", "private invalid JSON".to_owned()),
             3 => ("end_turn", json!({"private":true}).to_string()),
-            4 => return Err(axum::http::StatusCode::from_u16(529).unwrap()),
+            4 | 5 => return Err(axum::http::StatusCode::from_u16(529).unwrap()),
             _ => panic!("unexpected send"),
         };
         Ok(Json(json!({"stop_reason":reason,"usage":{"input_tokens":100,"output_tokens":80},
@@ -884,12 +884,13 @@ async fn reread_checks_pages_sends_the_pictures_and_distinguishes_no_answer_from
         req.request_id = id().await;
         fail(post(&tagger, &json!(req)).await, charged);
     }
-    assert!(fail(post(&tagger, &json!(req)).await, true).contains("already"));
+    // It was turned away, so the same request can go again.
+    fail(post(&tagger, &json!(req)).await, false);
     sqlx::query("UPDATE claude_budget SET nanodollars=5000000000")
         .execute(&db)
         .await
         .unwrap();
     req.request_id = id().await;
     assert!(fail(post(&tagger, &json!(req)).await, false).contains("budget"));
-    assert_eq!(calls.load(Ordering::SeqCst), 5);
+    assert_eq!(calls.load(Ordering::SeqCst), 6);
 }
