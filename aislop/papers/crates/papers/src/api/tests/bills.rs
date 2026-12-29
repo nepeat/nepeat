@@ -56,10 +56,18 @@ async fn extended_amounts_and_adjustments_follow_the_effective_total() {
     let off = paper().await;
     assert_eq!(off["amount"], "USD460.00");
     assert_eq!(off["fields"]["amount"]["unsure"], false);
-    assert_eq!(off["unsure"], json!(["line:1", "line:2", "line:3"]));
+    // Nobody can tell which line is wrong, so none is asked for. All of them have the mark when the bill is open.
+    assert_eq!(off["unsure"], json!([]));
+    assert!(
+        off["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|line| line["amount"]["unsure"] == true)
+    );
     let catalog = response(client.get(format!("{api}/catalog")), 200).await;
     assert_eq!(catalog["papers"][0]["unsure"], off["unsure"]);
-    assert_eq!(catalog["queue"][2]["key"], "line:3");
+    assert_eq!(catalog["queue"], json!([]));
     assert!(catalog["papers"][0].get("lines").is_none());
     response(
         client.post(format!("{api}/undo/{}", correction["undo"].as_str().unwrap())),
@@ -72,16 +80,23 @@ async fn extended_amounts_and_adjustments_follow_the_effective_total() {
         json!({"action":"correct","key":"line:1","revision":original["revision"],"value":"USD458.37","place":null});
     response(client.post(format!("{api}/papers/1/changes")).json(&line), 200).await;
     let corrected = paper().await;
-    assert_eq!(corrected["unsure"], json!(["line:2", "line:3"]));
+    let marks = |paper: &Value| {
+        let lines = paper["lines"].as_array().unwrap().iter();
+        lines
+            .map(|line| line["amount"]["unsure"].as_bool().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(marks(&corrected), [false, true, true]);
     let total =
         json!({"action":"correct","key":"amount","revision":corrected["revision"],"value":"USD460.00","place":null});
     response(client.post(format!("{api}/papers/1/changes")).json(&total), 200).await;
-    assert_eq!(paper().await["unsure"], json!([]));
+    assert_eq!(marks(&paper().await), [false; 3]);
     sqlx::query("UPDATE bills SET sure=false")
         .execute(&home.pool)
         .await
         .unwrap();
-    assert_eq!(paper().await["unsure"], corrected["unsure"]);
+    // The person who gave the total has answered for the lines that come to it.
+    assert_eq!(paper().await["unsure"], json!([]));
     sqlx::query("UPDATE bills SET currency=NULL")
         .execute(&home.pool)
         .await
@@ -145,7 +160,7 @@ async fn a_line_is_a_home_decision_even_when_read_again() {
     let changed = response(edit(&change), 200).await;
     response(edit(&change), 409).await;
     let edited = paper().await;
-    assert_eq!(edited["unsure"], json!(["line:2", "line:3"]));
+    assert_eq!(edited["lines"][1]["amount"]["unsure"], true);
     assert_eq!(edited["lines"][0]["amount"]["corrected"], true);
     assert!(edited["lines"][0]["amount"]["place"].is_null());
     let hits = search("müller towel").await;
@@ -199,4 +214,66 @@ async fn a_line_is_a_home_decision_even_when_read_again() {
         "bill-answers.ts",
         &[("Paper", &edited), ("Results", &hits), ("Change", &accept)],
     );
+}
+
+#[tokio::test]
+async fn a_bill_that_adds_up_is_one_question() {
+    let (home, api) = fixture("bill_one_question").await;
+    let client = Client::new();
+    let paper = || response(client.get(format!("{api}/papers/1")), 200);
+    let queue = async || {
+        let catalog = response(client.get(format!("{api}/catalog")), 200).await;
+        catalog["queue"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| q["key"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(queue().await, [] as [&str; 0]);
+    // Only the rules have read it.
+    sqlx::query("UPDATE bills SET sure=false")
+        .execute(&home.pool)
+        .await
+        .unwrap();
+    assert_eq!(queue().await, ["amount"]);
+    let read = paper().await;
+    assert_eq!(read["fields"]["amount"]["unsure"], true);
+    assert!(
+        read["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|line| line["amount"]["unsure"] == false)
+    );
+    let yes = json!({"action":"correct","key":"amount","revision":read["revision"],
+        "value":read["amount"],"place":read["fields"]["amount"]["place"]});
+    let said = response(client.post(format!("{api}/papers/1/changes")).json(&yes), 200).await;
+    assert_eq!(queue().await, [] as [&str; 0]);
+    assert_eq!(paper().await["fields"]["amount"]["unsure"], false);
+    let undo = client.post(format!("{api}/undo/{}", said["undo"].as_str().unwrap()));
+    response(undo, 204).await;
+    assert_eq!(queue().await, ["amount"]);
+
+    // One line was read twice, or a discount was added: then this one line is the question.
+    for (line, amount) in [(3, 1663), (2, 1500)] {
+        let before: i64 = sqlx::query_scalar("SELECT amount FROM bill_lines WHERE number=$1")
+            .bind(line)
+            .fetch_one(&home.pool)
+            .await
+            .unwrap();
+        let total = 46163 - if line == 3 { before } else { 0 };
+        sqlx::query("UPDATE guesses SET value=$1 WHERE field='amount'")
+            .bind(crate::wire::money("USD", total))
+            .execute(&home.pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE bill_lines SET amount=$1 WHERE number=$2")
+            .bind(amount)
+            .bind(line)
+            .execute(&home.pool)
+            .await
+            .unwrap();
+        assert_eq!(queue().await, [format!("line:{line}")]);
+    }
 }
