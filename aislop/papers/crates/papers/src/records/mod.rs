@@ -142,9 +142,21 @@ pub async fn run() -> Result<()> {
         .route("/problems", get(problems))
         .layer(middleware::from_fn_with_state(records.clone(), check_key))
         .route("/healthz", get(|| async { "ok" }))
+        .route("/metrics", get(metrics))
         .layer(DefaultBodyLimit::max(LARGEST_FILE))
         .with_state(records);
     serve(app).await
+}
+
+async fn metrics(State(records): State<Shared>) -> Result<impl IntoResponse, StatusCode> {
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE given_up")
+        .fetch_one(&records.store.pool())
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok((
+        [(axum::http::header::CONTENT_TYPE, "text/plain; version=0.0.4")],
+        format!("# TYPE papers_jobs_given_up gauge\npapers_jobs_given_up {count}\n"),
+    ))
 }
 
 async fn check_key(State(records): State<Shared>, request: Request, next: Next) -> Response {
