@@ -97,6 +97,7 @@ describe.skipIf(!SERVER)('PostgreSQL', () => {
     expect(await names('name IN (?, ?) AND created_at = ?', 'Ann', 'Cid', 0)).toEqual(['Ann', 'Cid']);
     expect(await names('id NOT IN (?, ?)', 1, 3)).toEqual(['Ben']);
     expect(await names('id IN (?2, ?1) AND name <> ?3', 1, 3, 'Ann')).toEqual(['Cid']);
+    expect(await names('id IN (?, ?) AND name <> ?3', 1, 3, 'Ann')).toEqual(['Cid']);
     expect(await names('name IN (?)', 'a "quoted", {odd} \\ name')).toEqual([]);
   });
 
