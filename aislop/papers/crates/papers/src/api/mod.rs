@@ -1,4 +1,5 @@
 mod arrange;
+mod bills;
 mod catalog;
 mod decisions;
 mod files;
