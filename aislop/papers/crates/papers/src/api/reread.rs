@@ -1,4 +1,4 @@
-use super::{Failure, GONE, Home, Result, UNAVAILABLE, catalog, files};
+use super::{Failure, GONE, Home, Result, UNAVAILABLE, arrange, catalog, files};
 use crate::{
     records::arranged,
     wire::{Field, Reread, RereadResult, SONNET, Tagged, VISION_PAGES},
@@ -15,6 +15,10 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use std::time::Duration;
 use tokio::{sync::Semaphore, time::timeout};
+
+/// How long a scan can wait for its turn and its pictures. With the 200 seconds that the tagger has, it ends before a tap
+/// takes it for interrupted.
+const PATIENCE: Duration = Duration::from_secs(150);
 
 pub(super) async fn status(home: &Home, id: i64) -> Result<Option<Value>> {
     Ok(sqlx::query_scalar(
@@ -67,16 +71,16 @@ pub(super) async fn start(State(home): State<Home>, Path(id): Path<i64>) -> Resu
             request_id,
             started,
         };
-        tokio::spawn(job.run());
+        tokio::spawn(job.run(PATIENCE));
     }
     Ok((StatusCode::ACCEPTED, Json(status(&home, id).await?.ok_or(GONE)?)))
 }
 
-struct Job {
-    home: Home,
-    id: i64,
-    request_id: String,
-    started: DateTime<Utc>,
+pub(super) struct Job {
+    pub(super) home: Home,
+    pub(super) id: i64,
+    pub(super) request_id: String,
+    pub(super) started: DateTime<Utc>,
 }
 
 fn jpeg(bytes: Bytes) -> Option<String> {
@@ -98,8 +102,7 @@ fn jpeg(bytes: Bytes) -> Option<String> {
 }
 
 impl Job {
-    async fn ask(&self) -> std::result::Result<(Reread, RereadResult), &'static str> {
-        let tagger = self.home.tagger.as_ref().ok_or("Sonnet isn’t configured.")?;
+    async fn request(&self) -> std::result::Result<Reread, &'static str> {
         let currency = crate::home_currency().map_err(|_| "Check the home currency.")?;
         let mut paper = {
             let mut db = self.home.pool.acquire().await.map_err(|_| "Papers is unavailable.")?;
@@ -124,33 +127,41 @@ impl Job {
                     .ok_or("Couldn’t prepare the page picture.")?,
             );
         }
-        let request = Reread {
+        Ok(Reread {
             paper,
             images,
             request_id: self.request_id.clone(),
-        };
+        })
+    }
+
+    async fn ask(&self, request: &Reread) -> std::result::Result<RereadResult, &'static str> {
+        let tagger = self.home.tagger.as_ref().ok_or("Sonnet isn’t configured.")?;
         let response = tagger
             .reread()
-            .json(&request)
+            .json(request)
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|_| "Couldn’t reach the tagger. Try again.")?;
-        let answer = response
+        response
             .json()
             .await
-            .map_err(|_| "The tagger’s reply was interrupted. Try again.")?;
-        Ok((request, answer))
+            .map_err(|_| "The tagger’s reply was interrupted. Try again.")
     }
 
-    async fn run(self) {
+    pub(super) async fn run(self, patience: Duration) {
         static TURNS: Semaphore = Semaphore::const_new(2);
-        let result = timeout(Duration::from_secs(360), async {
-            let _turn = TURNS.acquire().await.unwrap();
-            self.ask().await
+        let ready = timeout(patience, async {
+            let turn = TURNS.acquire().await.unwrap();
+            Ok((turn, self.request().await?))
         })
         .await
-        .unwrap_or(Err("The scan timed out. Try again."));
+        .unwrap_or(Err("Papers is busy with other scans. Try again."));
+        // What is sent can be paid for, so from here on nothing but the tagger's own limit ends the wait.
+        let result = match ready {
+            Ok((_turn, request)) => self.ask(&request).await.map(|answer| (request, answer)),
+            Err(error) => Err(error),
+        };
         let (used, message, reset) = match result {
             Err(error) => (false, error.to_owned(), false),
             Ok((_, RereadResult::Failed { used, error })) => (used, error, !used),
@@ -190,12 +201,17 @@ impl Job {
         }
         let mut tx = self.home.pool.begin().await?;
         let id = self.id;
-        sqlx::query("SELECT FROM home_papers WHERE id=$1 AND home=$2 AND state='active' FOR UPDATE")
-            .bind(id)
-            .bind(&self.home.name)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(GONE)?;
+        arrange::hold_files(&mut tx, &self.home.name, &[id]).await?;
+        // The tagger of split and joined papers comes to this row later than to the others, and must not wait for it.
+        let state: String =
+            sqlx::query_scalar("SELECT state FROM home_papers WHERE id=$1 AND home=$2 FOR NO KEY UPDATE")
+                .bind(id)
+                .bind(&self.home.name)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(GONE)?;
+        // The answer is paid for, so a paper that was deleted, split or joined meanwhile has it when it comes back.
+        set_state(&mut tx, id, "active").await?;
         let before = catalog::detail(&mut tx, &self.home.name, id).await?;
         sqlx::query(
             "INSERT INTO arranged_tagging(filing_id,finished_at,tagger,version,line_tagging,line_pages)
@@ -224,9 +240,19 @@ impl Job {
         .bind(changes)
         .fetch_one(&mut *tx)
         .await?;
+        set_state(&mut tx, id, &state).await?;
         tx.commit().await?;
         Ok(())
     }
+}
+
+async fn set_state(db: &mut PgConnection, id: i64, state: &str) -> Result<()> {
+    sqlx::query("UPDATE home_papers SET state=$2 WHERE id=$1 AND state<>$2")
+        .bind(id)
+        .bind(state)
+        .execute(db)
+        .await?;
+    Ok(())
 }
 
 fn keep_lines(before: &Value, tagged: &Tagged) -> bool {
