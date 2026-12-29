@@ -161,6 +161,20 @@ The worker reuses its short-lived access token and rereads the projected file at
 may have to wait for Kubernetes to rotate a token that has already been exchanged. For local Compose only, opt in
 by supplying `PAPERS_ANTHROPIC_API_KEY`. An ambient Anthropic key is not forwarded by Compose.
 
+### Search
+
+Set `TAGGER_URL` on the API to the internal tagger address (`http://tagger:8080` in Compose).
+Only the tagger needs Claude credentials and internet access to Claude. The API does the normal database
+search first. For a multiword question, unless it is an exact title, sender, maker or model, the API can ask
+the tagger for search terms and filters with `POST /search`. Only the question, today's date and the fixed
+list of kinds go to Claude, not papers or results. Do not record query strings in proxy access logs.
+
+The database uses those extra terms to promote or add matches, never to remove the ordinary results. After
+one second the API returns the ordinary results even if the tagger is still working. The tagger finishes
+accounting for the request and can use the answer next time. It shares concurrent requests and caches up
+to 128 sets of hints in memory for 15 minutes, not the results or the original question. Searches and tagging
+share the monthly limit. With Claude unavailable or the budget exhausted, search stays local.
+
 ## After an improvement
 
 Raise the changed version in `reader.rs`, `tagger/mod.rs` or `tagger/haiku.rs`, and then:

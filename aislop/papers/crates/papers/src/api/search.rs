@@ -1,7 +1,7 @@
 use super::{Home, INVALID, Result, bills, place};
-use crate::wire::{Place, money};
+use crate::wire::{Hints, Place, Question, money};
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Query, State},
 };
 use chrono::{Datelike, NaiveDate};
@@ -11,16 +11,81 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{PgPool, types::Json as DbJson};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::Duration;
+
+mod refine;
+
+#[derive(Clone)]
+pub(super) struct Tagger {
+    http: reqwest::Client,
+    url: String,
+}
+
+impl Tagger {
+    pub(super) fn new(base: &str) -> anyhow::Result<Self> {
+        Ok(Self {
+            http: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?,
+            url: format!("{}/search", base.trim_end_matches('/')),
+        })
+    }
+
+    async fn better(&self, home: &Home, question: Question) -> Option<Value> {
+        let exact: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM visible_papers p JOIN effective_fields f ON f.filing_id=p.id
+             WHERE p.home=$1 AND f.field IN ('title','sender','maker','model')
+             AND lower(f.value COLLATE pg_c_utf8) = lower($2::text COLLATE pg_c_utf8))",
+        )
+        .bind(&home.name)
+        .bind(&question.query)
+        .fetch_one(&home.pool)
+        .await
+        .ok()?;
+        if exact {
+            return None;
+        }
+        let response = self
+            .http
+            .post(&self.url)
+            .json(&question)
+            .send()
+            .await
+            .ok()?
+            .error_for_status()
+            .ok()?;
+        let hints = response.json::<Option<Hints>>().await.ok()??;
+        let (_, when) = interpret(&question.query, question.today);
+        ranked(&home.pool, &home.name, hints.words.clone(), when, Some(&hints))
+            .await
+            .ok()
+    }
+}
 
 #[derive(Deserialize)]
 pub(super) struct Search {
     q: String,
 }
 
-pub(super) async fn search(State(home): State<Home>, Query(query): Query<Search>) -> Result<Json<Value>> {
-    find(&home.pool, &home.name, &query.q, home.today().await?)
-        .await
-        .map(Json)
+pub(super) async fn search(
+    State(home): State<Home>,
+    Query(query): Query<Search>,
+    tagger: Option<Extension<Tagger>>,
+) -> Result<Json<Value>> {
+    let today = home.today().await?;
+    let mut local = find(&home.pool, &home.name, &query.q, today).await?;
+    if let Some(Extension(tagger)) = tagger {
+        let question = Question {
+            query: query.q.split_whitespace().collect::<Vec<_>>().join(" "),
+            today,
+        };
+        if question.worth_asking()
+            && let Ok(Some(more)) = tokio::time::timeout(Duration::from_secs(1), tagger.better(&home, question)).await
+        {
+            refine::combine(&mut local, more);
+        }
+    }
+    Ok(Json(local))
 }
 
 /// The same with the words in the body, because proxies write addresses into their logs.
@@ -274,6 +339,10 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
     if words.len() > 24 {
         return Err(INVALID);
     }
+    ranked(pool, home, words, when, None).await
+}
+
+async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints: Option<&Hints>) -> Result<Value> {
     let mut understood = words.clone();
     let timed = when.year.is_some() || !when.months.is_empty();
     if timed {
@@ -371,8 +440,23 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
             matches.entry(id).or_default().day = Some(day);
         }
     }
+    let boosts = if let Some(hints) = hints {
+        hints.boosts(pool, home, &matches).await?
+    } else {
+        HashMap::new()
+    };
     let size = matches.len() as f64;
-    let rarity: Vec<_> = counts.iter().map(|n| 1. + ((size + 1.) / (n + 1.)).ln()).collect();
+    let rarity: Vec<_> = counts
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            if hints.is_some() {
+                (1. + size / (0.5 + n)).ln() / (1. + 0.12 * i as f64)
+            } else {
+                1. + ((size + 1.) / (n + 1.)).ln()
+            }
+        })
+        .collect();
     let mut ranked = vec![];
     for (id, m) in matches {
         let date_ok = !timed || m.day.is_some_and(|d| when.matches(d));
@@ -382,7 +466,9 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
             .filter(|(i, _)| !m.weights.contains_key(i))
             .map(|(_, w)| w.as_str())
             .collect();
-        let off = if !date_ok {
+        let off = if hints.is_some() {
+            None
+        } else if !date_ok {
             Some(m.day.map_or_else(|| "No date".into(), |d| format!("Dated {d}")))
         } else if !missing.is_empty() {
             Some(format!("Missing: {}", missing.join(", ")))
@@ -395,7 +481,8 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
             .iter()
             .map(|(&i, w)| rarity[i] * w / if m.fields.contains(&i) { 1. } else { length })
             .sum::<f64>()
-            * if timed && date_ok { 1.7 } else { 1. };
+            * if timed && date_ok { 1.7 } else { 1. }
+            * boosts.get(&id).copied().unwrap_or(1.);
         ranked.push((score, id, off, m));
     }
     // Only a time was asked for when all are equal. Then the newest comes first.
@@ -413,7 +500,8 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
             }
             &mut almost
         } else {
-            if found.len() >= 100 {
+            let limit = if hints.is_some() { 10 } else { 100 };
+            if found.len() >= limit {
                 continue;
             }
             &mut found

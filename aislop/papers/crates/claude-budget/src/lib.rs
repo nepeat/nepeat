@@ -189,6 +189,11 @@ impl Client {
         let block = &message["content"][0];
         ensure!(block["type"] == "text", Unusable("Expected Claude text"));
         let text = block["text"].as_str().ok_or(Unusable("Missing Claude text"))?;
+        let text = text.trim();
+        let text = text
+            .strip_prefix("```json\n")
+            .and_then(|inner| inner.strip_suffix("\n```"))
+            .unwrap_or(text);
         ensure!(
             serde_json::from_str::<Value>(text).is_ok(),
             Unusable("Invalid Claude JSON")

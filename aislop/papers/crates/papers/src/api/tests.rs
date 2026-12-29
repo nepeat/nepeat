@@ -12,6 +12,8 @@ use reqwest::{
 use sqlx::types::Json as DbJson;
 use std::{fs, path::PathBuf, sync::Mutex, time::Instant};
 
+mod search_tests;
+
 async fn database(name: &str) -> PgPool {
     let url = env::var("TEST_DATABASE_URL").unwrap();
     let db = PgPool::connect(&url).await.unwrap();
