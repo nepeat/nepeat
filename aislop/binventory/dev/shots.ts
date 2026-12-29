@@ -1,16 +1,16 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { options, save } from './shot-options.js';
 import { chromium, webkit, type Browser, type Page } from 'playwright-core';
 import { build } from 'vite';
 import { freePort } from './database.js';
 import { startLocal } from './local.js';
 import { changedSince, parting, git } from './master.js';
-import { capture, compareSteps, devices, SIZES, type Sheet, type Size, type Step } from './contact.js';
-import { affected, areas, directive, select, sizes, split } from './selection.js';
+import { capture, compareSteps, devices, SIZES, type Size, type Step } from './contact.js';
+import { affected, areas, select } from './selection.js';
 import { data, tours } from './tours.js';
 
 export { SIZES };
@@ -132,43 +132,19 @@ async function openWebkit(): Promise<{ browser: Browser; stop: () => void }> {
   return { browser: await webkit.connect(`ws://127.0.0.1:${port}/`), stop };
 }
 
-function save(out: string, sheets: Sheet[], unchanged: string[]) {
-  const index = join(out, 'sheets.json');
-  if (existsSync(index)) {
-    const previous = JSON.parse(readFileSync(index, 'utf8')) as Sheet[];
-    for (const { file } of previous) {
-      if (dirname(file) === out && file.endsWith('.webp') && !sheets.some((sheet) => sheet.file === file)) rmSync(file, { force: true });
-    }
-  }
-  writeFileSync(index, JSON.stringify(sheets));
-  writeFileSync(join(out, 'unchanged.txt'), unchanged.join('\n'));
-  for (const sheet of sheets) console.log(sheet.file);
-  for (const line of unchanged) console.log('Unchanged: ' + line);
-}
-
 async function main(args: string[]) {
-  const { positionals, values } = parseArgs({
-    args, allowPositionals: true,
-    options: {
-      help: { type: 'boolean' }, webkit: { type: 'boolean' }, demo: { type: 'boolean' }, check: { type: 'boolean' },
-      base: { type: 'string' }, devices: { type: 'string' }, sizes: { type: 'string' }, crop: { type: 'string' },
-      out: { type: 'string' }, pr: { type: 'boolean' },
-    },
-  });
+  const values = options(args);
+  const { positionals, names, wanted, demo } = values;
   if (values.help) return console.log(HELP);
   const started = performance.now();
   const elapsed = () => ((performance.now() - started) / 1000).toFixed(1) + 's';
-  const pr = values.pr ? directive(process.env['PR_BODY'] ?? '') : undefined;
   const base = values.base ?? parting();
   const file = positionals[0]?.endsWith('.mjs') ? positionals[0] : undefined;
   const local = !file && positionals[0]?.startsWith('/') ? positionals[0] : undefined;
-  const names = pr?.names ?? positionals.flatMap(split);
   const selected = names.length ? names : affected(changedSince(base));
   const list: List = file ? await import(pathToFileURL(resolve(file)).href) as List
     : local ? { shots: [{ name: 'page', path: local }] }
     : { data, shots: select(tours, selected) };
-  const wanted = sizes(pr?.devices ?? values.devices ?? values.sizes);
-  const demo = values.demo || pr?.demo || values.check;
   const out = resolve(values.out ?? (file ? join(dirname(resolve(file)), basename(file, '.mjs')) : 'dist/shots'));
   if (!values.check) mkdirSync(out, { recursive: true });
   if (!list.shots.length) {
@@ -202,7 +178,7 @@ async function main(args: string[]) {
       const input = await list.data?.({ call, find });
       const steps: Step[] = list.shots.map((shot) => ({
         name: shot.name, path: typeof shot.path === 'string' ? shot.path : shot.path(input!), prepare: shot.prepare,
-        do: shot.do && ((page) => shot.do!(page, input!)), sizes: wanted ?? shot.sizes, crop: pr?.crop ?? values.crop ?? shot.crop,
+        do: shot.do && ((page) => shot.do!(page, input!)), sizes: wanted ?? shot.sizes, crop: values.crop ?? shot.crop,
       }));
       const own = values.webkit ? await openWebkit() : undefined;
       const browser = own?.browser ?? await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));

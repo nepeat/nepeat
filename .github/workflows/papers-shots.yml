@@ -1,0 +1,20 @@
+name: papers pictures
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, closed]
+    paths:
+      - "aislop/papers/web/src/**"
+      - "aislop/papers/web/dev/**"
+      - ".github/workflows/papers-shots.yml"
+
+permissions: {}
+
+jobs:
+  pictures:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/binventory-shots.yml
+    with:
+      papers: true

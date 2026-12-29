@@ -25,10 +25,10 @@ export function affected(files: string[]) {
   return [...names];
 }
 
-export function select<T extends { name: string }>(catalog: Record<string, T[]>, names: string[]) {
+export function select<T extends { name: string }>(catalog: Record<string, T[]>, names: string[], groups: Record<string, { tours: string[] }> = areas) {
   const chosen = new Map<string, T>();
   for (const name of names) {
-    const area = Object.hasOwn(areas, name) ? areas[name as keyof typeof areas] : undefined;
+    const area = Object.hasOwn(groups, name) ? groups[name] : undefined;
     const keys = name === 'all' ? Object.keys(catalog) : area?.tours ?? [name.replace(/^tour:/, '')];
     for (const key of keys) {
       const [tour, step, extra] = key.split('.');
