@@ -70,8 +70,8 @@ function LinkPicker({ start, close, finish, refresh }: Refresh & { start: Start;
           </li>
         ))}
         {types.size > PAGE_SIZE && <li>{products.more}</li>}
-        {things?.map((thing) => (
-          <ThingRow key={thing.id} thing={thing} numbers={numbers(thing)} onChoose={choose} />
+        {things?.map((thing, index) => (
+          <ThingRow key={thing.id} thing={thing} previous={things[index - 1]} searchResult numbers={numbers(thing)} onChoose={choose} />
         ))}
       </ul>
       {more}

@@ -90,20 +90,21 @@ const counted = (place: Thing) => (place.lastCountedAt ? `counted ${ago(place.la
 
 const LOOKS_LIKE_A_CODE = /^\S*\d\S*$/;
 
-export function SearchPane({ query, opened }: { query: string; opened: string | null }) {
-  const { rows: data, total, more, error } = usePaged(searchKey(query), (pages) => api.matches(query, pages));
-  const { heading, rows: results } = useRowOrder('search', data);
+export function SearchPane({ query, opened, scanned }: { query: string; opened: string | null; scanned: boolean }) {
+  const { rows: data, total, more, error } = usePaged(searchKey(query, scanned), (pages) => api.matches(query, pages, scanned));
+  const { heading, rows } = useRowOrder('search', data);
+  const results = rows?.some((thing) => thing.closeMatch) ? [...rows].sort((a, b) => Number(!!a.closeMatch) - Number(!!b.closeMatch)) : rows;
   const hints = useHintSearch(query);
   const note = <span role="status">{results && `${total} found`}</span>;
   return (
-    <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchLink(query)} note={note} opened={opened} shows={results} items={results} total={total}>
+    <Pane title={`“${query}”`} name={`Search for ${query}`} address={searchLink(query, '/', scanned)} note={note} opened={opened} shows={results} items={results} total={total}>
       <Problem text={error} />
       {results && results.length > 0 && (
         <ThingList
           things={results}
           query={query}
           canTake
-          dense={{ heading, open: ({ code }) => searchLink(query, `/${code}`), opened, lookInside: ({ code }) => placeAddress(code) }}
+          dense={{ heading, open: ({ code }) => searchLink(query, `/${code}`, scanned), opened, lookInside: ({ code }) => placeAddress(code) }}
         />
       )}
       {more}
@@ -288,7 +289,7 @@ function AllPlaces({ places, filter }: { places: Thing[] | undefined; filter: st
   return (
     <Pane title="All places" name="Places" address={filterAddress('/places', filter)} note={count} above={input} opened={null} shows={places}>
       {matches?.length === 0 ? <p class="empty" role="status">No matching places.</p> : (
-        <ThingList things={all ?? []} dense={{ open: ({ code }) => placeAddress(code), date: 'counted' }} />
+        <ThingList things={all ?? []} searchResult={!!matches} dense={{ open: ({ code }) => placeAddress(code), date: 'counted' }} />
       )}
     </Pane>
   );

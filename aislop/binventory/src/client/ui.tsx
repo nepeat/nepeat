@@ -7,7 +7,7 @@ import { loanLabel } from '../shared/loans.js';
 import { wholeYear } from '../shared/lots.js';
 import type { Problem as Refusal } from '../shared/move.js';
 import { nameOfPlace, placedName, plainText, splitTags, tagged } from '../shared/names.js';
-import { isGone, isPart, isUsedUp, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
+import { isGone, isPart, isTier, isUsedUp, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
 import { AddToPicks, canAddToPicks } from './add-to-picks.js';
 import { DateBadge, DateHint, dateHint, dateWarning } from './date-hint.js';
 import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, labelNumbers, numbersForSearch, STATE_NAMES, type LabelNumber } from './format.js';
@@ -143,9 +143,74 @@ const noPlace = (thing: Thing) => {
   return isPlace(thing) ? 'On its own' : 'No location recorded';
 };
 
-/** A row has no room for more than the closest place, and that is the one that counts. */
-export const Whereabouts = ({ thing, links = false }: { thing: Thing; links?: boolean }) =>
+function ShelfMarker({ shelf, level }: { shelf: PathNode; level: number }) {
+  const count = shelf.levelCount;
+  if (!count || level > count) return null;
+  const builtIn = shelf.look === 'built-in';
+  const step = Math.min(9, 30 / count);
+  const height = step * count;
+  return (
+    <svg class="shelf-marker" role="img" aria-label={`Level ${level} of ${count}`} viewBox={`0 0 24 ${height + 4}`}>
+      <rect x="2" width="20" y={2 + (count - level) * step} height={step} fill="var(--label)" />
+      <g stroke="currentColor" fill="none">
+        {builtIn ? <rect x="1" y="1" width="22" height={height + 2} stroke-width="2" /> :
+          <path d={`M2 0v${height + 4}M22 0v${height + 4}`} stroke-width="2" />}
+        {Array.from({ length: count }, (_, i) => (
+          <path key={i} d={`M2 ${2 + (i + 1) * step}h20`} stroke-width={Math.min(1.4, step * 0.3)} />
+        ))}
+        {builtIn && shelf.doors?.map(({ from, to }) => (
+          <path key={from} d={`M18 ${2 + (count - to) * step}v${(to - from + 1) * step}`} />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+function SearchPath({ thing }: { thing: Thing }) {
+  const { compartment } = thing;
+  const room = thing.path.map((node) => node.type).lastIndexOf('location');
+  const path = thing.path.slice(Math.max(room, 0));
+  const at = isTier(thing) ? path.length : path.map(isTier).lastIndexOf(true);
+  const shelf = path[at - 1];
+  const level = at === path.length ? thing : path[at];
+  const split = level ? at + 1 : Math.ceil(path.length / 2);
+  const lines = split > 1 && split < path.length ? [path.slice(0, split), path.slice(split)] : [path];
+  const last = isUsedUp(thing);
+  const title = [...thing.path.map(describeNode), compartment].filter(Boolean).join(' › ');
+  return (
+    <span class="path search-path" title={plainText(title)}>
+      {shelf && level && <ShelfMarker shelf={shelf} level={level.tier!} />}
+      <span class="directions">
+        {lines.map((line, index) => (
+          <ol key={index}>
+            {line.map((node) => (
+              <li key={node.id} class={isTier(node) ? 'search-level' : undefined}>
+                {last && node === path.at(-1) && <span class="path-last">Last in </span>}
+                {node.binColor && !node.slot && <><ThingIcon thing={node} decorative /><span>{node.binColor} </span></>}
+                {node.organizer && <span class="organizer-mark" aria-hidden="true">
+                  {node.organizer.map(({ columns, height }, row) => (
+                    <span key={row} style={{ flex: height, backgroundSize: `${100 / columns}% 100%` }} />
+                  ))}
+                </span>}
+                {node.elevation && <span>{node.elevation} </span>}
+                {node.compartment && <span>{node.compartment}: </span>}
+                {node.slot && node.name !== node.slot && <span>{node.slot}: </span>}
+                {isTier(node) && node.name !== `Level ${node.tier}` && <span>Level {node.tier}: </span>}
+                <span class="words">{placedName(node)}</span>
+                {node.sighting !== 'seen' && <em> ({node.sighting})</em>}
+              </li>
+            ))}
+            {index === lines.length - 1 && compartment && <li class="search-cell">{compartment}</li>}
+          </ol>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+export const Whereabouts = ({ thing, links = false, searchResult = false }: { thing: Thing; links?: boolean; searchResult?: boolean }) =>
   thing.loan ? <p class="path loan-label">{loanLabel(thing.loan)}</p> :
+  searchResult && thing.path.length ? <SearchPath thing={thing} /> :
   isUsedUp(thing) && thing.path.length > 0 ? (links ? <Path path={thing.path} links isLast /> : <p class="path"><Names text={lastPlace(thing)} /></p>) :
   thing.path.length > 0 ? <Path path={thing.path} compartment={thing.compartment} links={links} /> : <p class="path">{noPlace(thing)}</p>;
 
@@ -186,6 +251,8 @@ export interface DenseRows {
 
 interface RowProps {
   thing: Thing;
+  searchResult?: boolean;
+  previous?: Thing | undefined;
   showPath?: boolean;
   showNumbers?: boolean;
   numbers?: LabelNumber[] | undefined;
@@ -246,13 +313,14 @@ function RowKind({ thing, showType }: { thing: Thing; showType?: boolean }) {
 
 interface DenseRowProps {
   thing: Thing;
+  searchResult?: boolean | undefined;
   showPath: boolean;
   dense: DenseRows;
   beside: ComponentChildren;
   numbers: LabelNumber[];
 }
 
-function DenseRow({ thing, showPath, dense, beside, numbers }: DenseRowProps) {
+function DenseRow({ thing, showPath, dense, beside, numbers, searchResult }: DenseRowProps) {
   const loan = thing.loan && loanLabel(thing.loan);
   const hint = dateHint(thing);
   const status = (
@@ -280,7 +348,7 @@ function DenseRow({ thing, showPath, dense, beside, numbers }: DenseRowProps) {
           </span>
           {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}
         </span>
-        {showPath && !loan && <ShortPath thing={thing} />}
+        {showPath && !loan && (searchResult && thing.path.length ? <SearchPath thing={thing} /> : <ShortPath thing={thing} />)}
         {loan && <span class="row-loan" title={loan}>{loan}</span>}
         <span class="row-stock">
           <Quantity thing={thing} isInsideShown={dense.lookInside !== undefined} />
@@ -312,10 +380,21 @@ function CountedRow(props: RowProps) {
   return <PlainRow {...props} thing={thing} beside={<TakeOrStow thing={thing} tally={tally} />} />;
 }
 
-export const ThingRow = ({ canTake, ...props }: RowProps) =>
-  canTake && !props.thing.loan && props.thing.type === 'consumable' && props.thing.quantity !== null && !isGone(props.thing.state)
-    ? <CountedRow {...props} />
-    : <PlainRow {...props} />;
+export const closeHeading = (text?: string, previous?: string) => text && text !== previous && (
+  <li class="close-match"><span role="status">Showing results for <b>{text}</b></span></li>
+);
+
+export function ThingRow({ canTake, previous, ...props }: RowProps) {
+  const { thing } = props;
+  return (
+    <>
+      {props.searchResult && closeHeading(thing.closeMatch, previous?.closeMatch)}
+      {canTake && !thing.loan && thing.type === 'consumable' && thing.quantity !== null && !isGone(thing.state)
+        ? <CountedRow {...props} />
+        : <PlainRow {...props} />}
+    </>
+  );
+}
 
 function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
   const { thing, showPath = true, showNumbers, numbers = [], note, problem, onChoose, onAllow, open, isOpened, dense } = props;
@@ -325,7 +404,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
       <AddToPicks things={[thing]} compact />
     </div>
   ) : props.beside;
-  if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} beside={beside} numbers={numbers} />;
+  if (dense) return <DenseRow thing={thing} showPath={showPath} dense={dense} beside={beside} numbers={numbers} searchResult={props.searchResult} />;
   const showKind = onChoose && !isPart(thing) && (!props.numbers || isPlace(thing) || (thing.type === 'asset' && !numbers.length));
   const body = (
     <>
@@ -336,7 +415,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
           {thing.elevation && <b class="elevation">{thing.elevation}</b>}
           {showNumbers ? placedName(thing) : <Name of={thing} />}
         </span>
-        {(showPath || thing.loan) && <Whereabouts thing={thing} />}
+        {(showPath || thing.loan) && <Whereabouts thing={thing} searchResult={!!props.searchResult} />}
         <span class="row-meta">
           {showNumbers && <Numbers thing={thing} />}
           {numbers.length > 0 && <Labels numbers={numbers} />}
@@ -430,16 +509,18 @@ interface ListProps extends Omit<RowProps, 'thing' | 'isOpened' | 'numbers'> {
   query?: string;
 }
 
-export function ThingList({ things, dense, showPath = true, showNumbers, onChoose, open, canTake, query }: ListProps) {
+export function ThingList({ things, dense, showPath = true, showNumbers, onChoose, open, canTake, query, searchResult = !!query }: ListProps) {
   const isWide = useWide();
   const numbers = query ? numbersForSearch(query) : undefined;
   if (!dense || !isWide) {
     return (
       <ul class={query ? 'rows rows-search' : canTake ? 'rows rows-inside' : 'rows'}>
-        {things.map((thing) => (
+        {things.map((thing, index) => (
           <ThingRow
             key={thing.id}
             thing={thing}
+            previous={things[index - 1]}
+            searchResult={searchResult}
             showPath={showPath}
             showNumbers={showNumbers}
             numbers={numbers?.(thing)}
@@ -461,7 +542,7 @@ export function ThingList({ things, dense, showPath = true, showNumbers, onChoos
     <ul class={`rows rows-dense rows-${date ?? 'seen'} ${query ? 'rows-search' : showPath ? '' : 'rows-one-place'}`}>
       <DenseHead showPath={showPath} dense={dense} columns={columns} />
       {things.map((thing, index) => (
-        <ThingRow key={thing.id} thing={thing} showPath={showPath} dense={{ ...dense, tabStop }} canTake={canTake} canPick={!!query} numbers={labels[index]} />
+        <ThingRow key={thing.id} thing={thing} previous={things[index - 1]} searchResult={searchResult} showPath={showPath} dense={{ ...dense, tabStop }} canTake={canTake} canPick={!!query} numbers={labels[index]} />
       ))}
     </ul>
   );

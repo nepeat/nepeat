@@ -29,7 +29,7 @@ interface SearchOptions {
   remember?: boolean;
 }
 
-export const searchKey = (text: string) => `search:${text}`;
+export const searchKey = (text: string, scanned = false) => `${scanned ? 'scan' : 'search'}:${text}`;
 
 export function useSearch(query: string, { scanned = false, oneOffs, places, except, remember = false }: SearchOptions = {}) {
   const [settled, setSettled] = useState(query);
@@ -360,12 +360,14 @@ export function ThingPicker({
         </p>
         {shown.length + browsed.length + added.length > 0 && (
           <ul class={wanted ? 'rows rows-search' : 'rows'} aria-label={wanted ? 'Matches' : 'Places'}>
-            {[...shown, ...placesPage.rows].map((thing) => {
+            {[...shown, ...placesPage.rows].map((thing, index) => {
               const problem = problemOf(thing);
               return (
                 <ThingRow
                   key={thing.id}
                   thing={thing}
+                  previous={shown[index - 1]}
+                  searchResult={!!wanted}
                   numbers={numbers?.(thing)}
                   canTake={canTake}
                   note={thing === recent ? 'Last stow' : problem?.tiers ? 'Choose a level next' : undefined}

@@ -89,7 +89,7 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
     case 'home':
       return <HomePane overview={overview} />;
     case 'search':
-      return <SearchPane key={view.query} query={view.query} opened={view.opened} />;
+      return <SearchPane key={view.query} query={view.query} opened={view.opened} scanned={url.searchParams.has('scanned')} />;
     case 'list':
       if (view.list === 'history') {
         const activity = activityOf(url.searchParams.get('activity'));

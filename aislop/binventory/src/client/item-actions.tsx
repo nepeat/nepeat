@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAddress } from '../shared/addresses.js';
 import type { UndoNotes } from '../shared/inputs.js';
 import { canMoveTogether, destinationProblem, nestedSelection } from '../shared/move.js';
-import { fullName, nameOfPlace } from '../shared/names.js';
+import { fullName } from '../shared/names.js';
 import { isUsedUp, type Thing } from '../shared/types.js';
 import { AddPicksDialog, canAddToPicks } from './add-to-picks.js';
 import { api, Refused } from './api.js';
@@ -13,7 +13,7 @@ import { messageOf, useAction } from './hooks.js';
 import { tell } from './moved.js';
 import { blankNote, completeNote, NoteFields, noteOf } from './notes.js';
 import { RETURNED } from './returns.js';
-import { Name, Names, Path, Problem } from './ui.js';
+import { Name, Path, Problem, Whereabouts } from './ui.js';
 import './item-actions.css';
 
 export function SelectItems({ things, total }: { things: Thing[] | undefined; total?: number | undefined }) {
@@ -62,13 +62,13 @@ export function SelectItems({ things, total }: { things: Thing[] | undefined; to
 }
 
 function ItemLine({ item }: { item: Thing }) {
-  const where = nameOfPlace(item.path);
   const numbers = [item.serialNumber, item.assetTag, describeStock(item), item.contentCount ? `${item.contentCount} inside` : ''].filter(Boolean);
   return (
     <span class="item-line">
       <b><Name of={item} /></b>
       {numbers.length > 0 && <span>{numbers.join(' · ')}</span>}
-      {where && <small><Names text={where} /></small>}
+      {item.path.length > 0 && <Whereabouts thing={item} searchResult />}
+      {item.closeMatch && <small>Showing results for {item.closeMatch}</small>}
     </span>
   );
 }

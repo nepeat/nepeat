@@ -467,8 +467,12 @@
     font-weight: inherit;
   }
 
-  .rows-dense .row-path {
+  .rows-dense :is(.row-path, .search-path) {
     grid-column: where;
+  }
+
+  .rows-dense .row > .search-path:has(ol + ol, .shelf-marker) {
+    padding-block: 0.25rem;
   }
 
   .rows-dense .row-stock {
@@ -907,6 +911,16 @@
       display: none;
     }
 
+    .rows-dense .row > .search-path {
+      grid-column: name / stock;
+      grid-row: 2;
+      padding: 0 0.5rem 0.25rem 2.5rem;
+    }
+
+    .rows-search .row:has(.search-path) .row-numbers {
+      grid-row: 3;
+    }
+
     .rows-search .row-title {
       font-family: var(--condensed);
       font-size: 1rem;
@@ -940,6 +954,10 @@
 
     .rows-search:has(.date-badge) .row .row-numbers {
       grid-row: 3;
+    }
+
+    .rows-search:has(.date-badge) .row .search-path {
+      grid-row: 4;
     }
   }
 

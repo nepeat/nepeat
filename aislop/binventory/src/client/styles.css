@@ -750,40 +750,87 @@ ol.path {
   flex: 1;
 }
 
-/* Without `pre`, the gap behind a rack position is lost. */
-.rows-search .path li:has(> .named-last) {
+.rows .close-match {
+  padding: 0.55rem 1rem;
+  color: var(--quiet);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.close-match > span {
+  grid-column: 1 / -1;
+}
+
+.search-path {
   display: flex;
   align-items: center;
-  white-space: pre;
+  gap: 0.45rem;
+  min-width: 0;
+  font: 0.925rem/1.3 var(--condensed);
+  white-space: nowrap;
 }
 
-.rows-search .path {
-  height: 1.45em;
-  align-content: flex-end;
+.shelf-marker {
+  flex: none;
+  width: 1.45rem;
+  max-height: 2rem;
+  color: var(--quiet);
 }
 
-.rows-search .path li {
-  max-width: 100%;
+.organizer-mark {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 1.2rem;
+  height: 0.9rem;
+  margin-right: 0.25rem;
+  border: 1px solid;
+}
+
+.organizer-mark span {
+  background-image: linear-gradient(to right, transparent calc(100% - 1px), currentColor 0);
+  border-bottom: 1px solid;
+}
+
+.directions {
+  min-width: 0;
+}
+
+.directions ol,
+.directions li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.directions .words {
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.rows-search .path:has(> .path-part:last-child) {
-  font-family: var(--condensed);
+.directions li > :not(.words) {
+  flex: none;
 }
 
-.rows-search .path:has(> .path-part:last-child) > li:nth-last-child(3) {
-  flex-basis: 100%;
+.directions li:not(:last-child)::after {
+  margin-inline: 0.28rem;
 }
 
-/* A case alone does not say enough, so the box around it has a line too. */
-.rows-search .path:has(> li > .path-spot) .name-tag {
-  display: none;
+.directions li:not(:first-child, :last-child, .search-level) {
+  flex-shrink: 4;
 }
 
-@container search (width < 36rem) {
-  .rows-search .path:has(> li > .path-spot) {
-    height: 2.9em;
-  }
+.directions :is(.search-level, .search-cell, .path-last) {
+  flex: none;
+  font-weight: 600;
+}
+
+.directions .search-level:has(> span + .words) {
+  flex-shrink: 1;
+}
+
+.directions li > .words:not(:first-child) {
+  margin-left: 0.2em;
 }
 
 .rows-search .row {

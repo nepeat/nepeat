@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { settle } from '../shared/match.js';
+import { canSuggest, settle } from '../shared/match.js';
 import type { PickEntry, PickList } from '../shared/picks.js';
 import type { Thing } from '../shared/types.js';
 import { AddPicksDialog, canAddToPicks, rememberPickList } from './add-to-picks.js';
@@ -24,7 +24,7 @@ function GatherScan({ found }: { found: (thing: Thing) => void }) {
   return (
     <>
       <ScanPanel label="Enter a code" closeCameraAfter={choices} onCode={(code) => run(async () => {
-        const results = await api.search(code);
+        const results = await api.search(code, canSuggest(code));
         const exact = settle(code, results, { host: location.host });
         if (exact && settle(code, results, { host: location.host, scanned: true }) === exact) found(exact);
         else setChoices(results);
@@ -33,7 +33,7 @@ function GatherScan({ found }: { found: (thing: Thing) => void }) {
       {choices && (
         <>
           <p role="status">{choices.length ? 'Choose the matching thing.' : 'No match. Check the code and try again.'}</p>
-          <ThingList things={choices} showNumbers onChoose={found} />
+          <ThingList things={choices} showNumbers searchResult onChoose={found} />
         </>
       )}
     </>

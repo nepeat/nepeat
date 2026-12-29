@@ -92,6 +92,7 @@ interface ThingRow extends LoanColumns {
   countable_count: number;
   holds_things: number;
   tier: number | null;
+  level_count: number | null;
   color: BinColor | null;
   bin_look: string | null;
   split: string | null;
@@ -123,6 +124,7 @@ const COUNTABLE = `c.parent_id = t.id AND c.portable = 1 AND c.type <> 'location
 
 const SELECT_THINGS = `
   SELECT t.*, ${LOAN_COLUMNS}, p.name AS product_name, p.model AS product_model, COALESCE(v.name, '') AS product_vendor,
+    CASE WHEN t.tier = 0 THEN (SELECT COUNT(*) FROM things l WHERE l.parent_id = t.id AND l.tier > 0 AND l.removed_at IS NULL) END AS level_count,
     CASE WHEN t.slot IS NULL THEN t.bin_color ELSE (SELECT b.bin_color FROM things b WHERE b.id = t.parent_id) END AS color,
     CASE WHEN t.compartment_owner = t.parent_id THEN (SELECT b.grid FROM things b WHERE b.id = t.parent_id) END AS case_grid,
     CASE WHEN t.drawer_owner = t.parent_id AND t.name IN ('Bin', 'Case') THEN
@@ -160,6 +162,7 @@ const toThing = (row: ThingRow, compartment = compartmentOf(row)): Thing => ({
   portable: row.portable === 1,
   elevation: row.elevation,
   tier: row.tier,
+  ...(row.level_count && { levelCount: row.level_count }),
   ...(row.color && { binColor: row.color }),
   ...(row.bin_look === 'ammo' && { binLook: row.bin_look }),
   ...(row.slot && { slot: row.slot }),
@@ -324,7 +327,8 @@ const LIST_FILTERS: Record<Exclude<List, 'dates'>, string> = {
 
 export async function matchingThings(
   db: Queries, where: string, values: SqlValue[], order: string, limit: number,
-  include?: (matches: Set<string>) => Promise<void>, offset = 0, { before = '', from = 'things' } = {},
+  include?: (matches: Set<string>) => Promise<void>, offset = 0,
+  { before = '', from = 'things', suggest }: { before?: string; from?: string; suggest?: ((matches: Set<string>) => Promise<void>) | undefined } = {},
 ): Promise<Page<Thing>> {
   const bounded = !include && Number.isFinite(limit);
   const found = await db.all<{ id: string; total: number }>(
@@ -334,6 +338,8 @@ export async function matchingThings(
   );
   const matches = new Set(found.map(({ id }) => id));
   await include?.(matches);
+  const total = include ? matches.size : (found[0]?.total ?? 0);
+  if (total < 2) await suggest?.(matches);
   const ids = [...matches].slice(offset, limit);
   const byId = new Map<string, Thing>();
   for (let start = 0; start < ids.length; start += PAGE_SIZE) {
@@ -342,8 +348,7 @@ export async function matchingThings(
     for (const thing of things) byId.set(thing.id, thing);
   }
   const rows = ids.flatMap((id) => byId.get(id) ?? []);
-  const total = include ? matches.size : (found[0]?.total ?? 0);
-  return { rows, total: total - (ids.length - rows.length) };
+  return { rows, total: Math.max(total, matches.size) - (ids.length - rows.length) };
 }
 
 export async function listThings(db: Queries, list: List, day = today(), limit = PAGE_SIZE) {
