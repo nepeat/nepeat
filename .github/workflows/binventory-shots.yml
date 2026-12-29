@@ -1,6 +1,11 @@
 name: binventory pictures
 
 on:
+  workflow_call:
+    inputs:
+      papers:
+        type: boolean
+        default: false
   pull_request:
     types: [opened, reopened, synchronize, edited, closed]
     paths:
@@ -13,26 +18,28 @@ on:
 permissions: {}
 
 concurrency:
-  group: binventory-pictures-${{ github.event.number }}
+  group: ${{ inputs.papers && 'papers' || 'binventory' }}-pictures-${{ github.event.number }}
   cancel-in-progress: true
 
 jobs:
   draw:
     if: github.event.action != 'closed'
-    name: Binventory pictures (draw)
+    name: ${{ inputs.papers && 'Papers' || 'Binventory' }} pictures (draw)
     permissions:
       contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     defaults: &app
       run:
-        working-directory: aislop/binventory
+        working-directory: ${{ inputs.papers && 'aislop/papers/web' || 'aislop/binventory' }}
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: aislop/binventory
+          sparse-checkout: |
+            ${{ inputs.papers && 'aislop/papers/web' || 'aislop/binventory' }}
+            aislop/binventory/dev
           fetch-depth: 2
       - &node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -46,16 +53,16 @@ jobs:
       - name: Compare the merge with its first parent
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: pnpm exec tsx dev/shots.ts --pr --base HEAD^
+        run: pnpm exec tsx dev/shots.ts --pr --base HEAD^ --out "$RUNNER_TEMP/shots"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pictures
-          path: aislop/binventory/dist/shots
+          path: ${{ runner.temp }}/shots
           retention-days: 1
           compression-level: 0
 
   check:
-    name: Binventory pictures (check)
+    name: ${{ inputs.papers && 'Papers' || 'Binventory' }} pictures (check)
     if: github.event.action != 'closed' && github.event.action != 'edited'
     permissions:
       contents: read
@@ -71,7 +78,7 @@ jobs:
         run: pnpm exec tsx dev/shots.ts all --check --devices closed,desktop --base HEAD
 
   publish:
-    name: Binventory pictures (publish)
+    name: ${{ inputs.papers && 'Papers' || 'Binventory' }} pictures (publish)
     needs: draw
     if: >-
       ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository &&
@@ -96,3 +103,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRAW_RESULT: ${{ needs.draw.result }}
+          PICTURES_APP: ${{ inputs.papers && 'Papers' || 'Binventory' }}

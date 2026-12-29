@@ -6,8 +6,10 @@ const repo = process.env['GITHUB_REPOSITORY']!;
 const event = JSON.parse(readFileSync(process.env['GITHUB_EVENT_PATH']!, 'utf8'));
 const number: number = event.number;
 const head: string = event.pull_request.head.sha;
-const marker = '<!-- binventory-pictures -->';
-const ref = `binventory-pictures/${number}`;
+const app = process.env['PICTURES_APP'] === 'Papers' ? 'Papers' : 'Binventory';
+const namespace = `${app.toLowerCase()}-pictures`;
+const marker = `<!-- ${namespace} -->`;
+const ref = `${namespace}/${number}`;
 
 async function github<T = { sha: string }>(path: string, method = 'GET', body?: object): Promise<T> {
   const response = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
@@ -31,7 +33,7 @@ async function post() {
 
   const drawn = process.env['DRAW_RESULT'] === 'success';
   const sheets: Sheet[] = drawn ? JSON.parse(readFileSync('pictures/sheets.json', 'utf8')) : [];
-  const lines = [marker, `## Binventory pictures · ${head.slice(0, 7)}`];
+  const lines = [marker, `## ${app} pictures · ${head.slice(0, 7)}`];
   if (sheets.length) {
     const tree = [];
     for (const sheet of sheets) {
@@ -41,7 +43,7 @@ async function post() {
       tree.push({ path, mode: '100644', type: 'blob', sha });
     }
     const root = await github('git/trees', 'POST', { tree });
-    const { sha } = await github('git/commits', 'POST', { tree: root.sha, message: `Binventory pictures for PR ${number}`, parents: [] });
+    const { sha } = await github('git/commits', 'POST', { tree: root.sha, message: `${app} pictures for PR ${number}`, parents: [] });
     if (exists) await github(`git/refs/${ref}`, 'PATCH', { sha, force: true });
     else await github('git/refs', 'POST', { ref: `refs/${ref}`, sha });
     for (const { file, caption } of sheets) {
