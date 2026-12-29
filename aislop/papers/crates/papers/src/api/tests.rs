@@ -234,6 +234,13 @@ async fn screen_requests() {
     let paper = response(get("papers/1"), 200).await;
     assert_eq!(paper["estimate"]["rate"], 1.25);
     assert_eq!(paper["fields"]["sender"]["place"]["page"], 1);
+    sqlx::raw_sql(
+        "INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES(1,'slow','1',now()-interval '1 day');
+         INSERT INTO guesses(tagging_id,field,state,value,sure) SELECT max(id),'title','found','Outdated',1 FROM taggings"
+    ).execute(&pool).await.unwrap();
+    let paper = response(get("papers/1"), 200).await;
+    assert_eq!(paper["title"], "Washer");
+    assert_eq!(response(get("search?q=outdated"), 200).await["found"], json!([]));
     let change = json!({"revision":paper["revision"],"action":"correct","key":"sender","value":"Ocean","place":null});
     let changed = response(post("papers/1/changes").json(&change), 200).await;
     response(post("papers/1/changes").json(&change), 409).await;
@@ -277,7 +284,7 @@ async fn screen_requests() {
     let token = response(post("papers/2/changes").json(&accept), 200).await;
     sqlx::raw_sql(
         "INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES(2,'test','2',now());
-         INSERT INTO guesses(tagging_id,field,state,value,sure) VALUES(3,'sender','found','Canal',0.2)",
+         INSERT INTO guesses(tagging_id,field,state,value,sure) SELECT max(id),'sender','found','Canal',0.2 FROM taggings",
     )
     .execute(&pool)
     .await

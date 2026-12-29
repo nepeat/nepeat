@@ -66,8 +66,8 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
         }
         Ask::Read { from, to } => serde_json::to_vec(&Read {
             by: about(),
+            total: reader.count(file)?,
             plain: from <= 1 && reader.plain(file).unwrap_or(false),
-            total: reader.look(file)?.pages,
             pages: reader.read(file, from.max(1)..=to)?,
         })?,
     };

@@ -7,8 +7,9 @@ use object_store::{ObjectStore, ObjectStoreExt, PutMode, aws::AmazonS3Builder};
 use sha2::{Digest, Sha256};
 use std::{
     env,
+    fs::File,
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, LazyLock},
     time::Duration,
 };
@@ -89,25 +90,28 @@ impl Files for Folder {
         }
     }
     async fn put(&self, file: Bytes) -> Result<String> {
-        let root = self.0.clone();
-        tokio::task::spawn_blocking(move || -> Result<String> {
-            let key = sha256(&file);
-            let path = root.join(&key);
-            let mut tmp = tempfile::NamedTempFile::new_in(&root)?;
-            tmp.write_all(&file)?;
-            tmp.as_file().sync_all()?;
-            match tmp.persist_noclobber(&path) {
-                Ok(_) => std::fs::File::open(root)?.sync_all()?,
-                Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => ensure!(
-                    sha256(&std::fs::read(path)?) == key,
-                    "Stored file does not match its key"
-                ),
-                Err(e) => return Err(e.into()),
-            }
-            Ok(key)
+        self.check().await?;
+        let folder = self.0.clone();
+        tokio::task::spawn_blocking(move || {
+            let name = sha256(&file);
+            keep(&folder, &name, &file).map(|()| name)
         })
         .await?
+        .context("keeping a file")
     }
+}
+
+fn keep(folder: &Path, name: &str, file: &[u8]) -> std::io::Result<()> {
+    let to = folder.join(name);
+    if !std::fs::read(&to).is_ok_and(|there| there == file) {
+        // It gets its name when it is whole, so that a crash leaves no half file under it.
+        let mut part = tempfile::NamedTempFile::new_in(folder)?;
+        part.write_all(file)?;
+        part.as_file().sync_all()?;
+        part.persist(to)?;
+    }
+    // Also for a file that was there, because whoever brought it may not be done with this yet.
+    File::open(folder)?.sync_all()
 }
 
 struct Bucket(Arc<dyn ObjectStore>);
@@ -138,19 +142,28 @@ impl Files for Bucket {
         let hash = crate::files::sha256(&content);
         match self
             .0
-            .put_opts(&path(&hash)?, content.into(), PutMode::Create.into())
+            .put_opts(&path(&hash)?, content.clone().into(), PutMode::Create.into())
             .await
         {
             Ok(_) => (),
             Err(object_store::Error::AlreadyExists { .. }) => {
-                ensure!(self.original(&hash).await?.is_some(), "Original disappeared");
+                let key = path(&hash)?;
+                let object = self.0.get(&key).await?;
+                let version = object_store::UpdateVersion {
+                    e_tag: object.meta.e_tag.clone(),
+                    version: object.meta.version.clone(),
+                };
+                if object.bytes().await? != content {
+                    ensure!(version.e_tag.is_some(), "Missing ETag on damaged original");
+                    self.0
+                        .put_opts(&key, content.into(), PutMode::Update(version).into())
+                        .await?;
+                }
             }
             Err(error) => return Err(error.into()),
         }
         Ok(hash)
     }
-    // Also for a file that was there, because whoever brought it may not be done with this yet.
-    File::open(folder)?.sync_all()
 }
 
 #[cfg(test)]
@@ -178,6 +191,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_same_file_can_come_at_once_and_replaces_a_damaged_one() {
+        let folder = Folder(std::env::temp_dir().join(format!("papers-files-at-once-{}", std::process::id())));
+        fs::create_dir(&folder.0).await.unwrap();
+        let file = Bytes::from(vec![7; 1 << 20]);
+        let name = sha256(&file);
+        for _ in 0..20 {
+            let (a, b, c) = tokio::join!(
+                folder.put(file.clone()),
+                folder.put(file.clone()),
+                folder.put(file.clone())
+            );
+            for put in [a, b, c] {
+                assert_eq!(put.unwrap(), name);
+            }
+            assert_eq!(folder.original(&name).await.unwrap().as_ref(), Some(&file));
+            assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 1);
+            // As long as before, but not the same.
+            fs::write(folder.0.join(&name), vec![8; 1 << 20]).await.unwrap();
+        }
+        fs::remove_dir_all(&folder.0).await.unwrap();
+    }
+
+    #[tokio::test]
     async fn simultaneous_file_uploads_publish_one_intact_original() -> Result<()> {
         let root = env::temp_dir().join(format!("papers-race-{}", std::process::id()));
         std::fs::create_dir_all(&root)?;
@@ -193,9 +229,25 @@ mod tests {
         assert_eq!(std::fs::read_dir(file.parent().unwrap())?.count(), 1);
         std::fs::write(&file, b"broken")?;
         assert!(store.original(&hash).await.is_err());
-        assert!(store.put(data).await.is_err());
-        assert_eq!(std::fs::read(&file)?, b"broken");
+        assert_eq!(store.put(data.clone()).await?, hash);
+        assert_eq!(std::fs::read(&file)?, data);
         std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_repeat_upload_repairs_only_the_damaged_object() -> Result<()> {
+        let bucket = Bucket(Arc::new(object_store::memory::InMemory::new()));
+        let data = Bytes::from_static(b"An invented receipt");
+        let hash = bucket.put(data.clone()).await?;
+        let key = path(&hash)?;
+        let before = bucket.0.head(&key).await?.e_tag;
+        assert_eq!(bucket.put(data.clone()).await?, hash);
+        assert_eq!(bucket.0.head(&key).await?.e_tag, before);
+        bucket.0.put(&key, Bytes::from_static(b"damaged").into()).await?;
+        assert!(bucket.original(&hash).await.is_err());
+        assert_eq!(bucket.put(data.clone()).await?, hash);
+        assert_eq!(bucket.original(&hash).await?, Some(data));
         Ok(())
     }
 

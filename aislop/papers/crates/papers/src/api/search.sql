@@ -24,7 +24,7 @@ WITH terms AS MATERIALIZED (
 ), visible AS MATERIALIZED (
     SELECT v.id, t.tagging, v.total
     FROM (SELECT id,max(reading) FILTER (WHERE number=1) AS reading,count(*)::integer AS total FROM ordered GROUP BY id) v
-    LEFT JOIN (SELECT reading_id,max(id) AS tagging FROM taggings GROUP BY reading_id) t ON t.reading_id=v.reading
+    LEFT JOIN (SELECT reading_id,id AS tagging FROM latest_taggings) t ON t.reading_id=v.reading
 )
 SELECT p.id, m.term, v.number, NULL AS field, p.total FROM matches m
 JOIN ordered v ON v.reading=m.reading_id AND v.source_page=m.number JOIN visible p ON p.id=v.id

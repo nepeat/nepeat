@@ -129,7 +129,7 @@ const READING: &str = "SELECT id, reader, version, total, finished_at IS NOT NUL
     AND (finished_at IS NOT NULL OR NOT $2) ORDER BY started_at DESC, id DESC LIMIT 1";
 
 /// Asks for all the work on a paper, also for what was given up.
-async fn ask_in(connection: &mut PgConnection, paper: i64) -> sqlx::Result<()> {
+pub(crate) async fn ask_in(connection: &mut PgConnection, paper: i64) -> sqlx::Result<()> {
     let paper = paper.to_string();
     Queue::add_in(connection, super::PAPER, &paper).await?;
     Queue::retry_in(connection, super::LONG, &paper).await
