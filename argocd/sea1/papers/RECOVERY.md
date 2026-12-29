@@ -38,7 +38,7 @@ An intact database does not contain the original file bytes.
    fire half an hour after the database appeared if a first copy is missing.
    Check the WAL timestamp advances, run the combined restore below using
    synthetic data, and confirm the first scheduled jobs. Do not assume the
-   daily schedules have already run.
+   schedules have already run.
 
 From this directory, with Bash, `jq` and `kubectl`:
 
@@ -157,12 +157,15 @@ and rehearse a new base and file snapshot before retiring old storage.
   `archive_timeout=5min`, allow about five minutes plus upload time for recent
   commits. A replica is not an archive.
 - The daily 04:05 UTC base includes its own WAL and is verified before and
-  after upload. The 04:06 UTC original-file copy is a full, download-checked
-  snapshot, not an atomic transaction with PostgreSQL. Allow a day plus copy
+  after upload. The original-file copy at 04:06, 10:06, 16:06 and 22:06 UTC is a
+  full, download-checked snapshot, not an atomic transaction with PostgreSQL.
+  Allow six hours plus copy
   time for files. Objects created and deleted between snapshots can be lost.
-  There is no mirror. Storage scales with about 32 full daily copies plus WAL.
+  There is no mirror. Storage scales with about 128 full copies of the
+  files (four a day for 32 days), 32 daily bases and WAL.
 - Monitor `papers_wal_archived_timestamp_seconds` for absence or age over one
-  hour, spool usage and both CronJobs for no success in 26 hours. After a
+  hour, spool usage and no success in 26 hours for
+  `papers-base` or 8 hours for `papers-files`. After a
   switchover, restart or credential change, confirm the receiver has reconnected
   and the metric is advancing. Restart the WAL deployment after rotating the
   bucket token if needed; existing environment variables do not refresh.
