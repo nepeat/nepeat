@@ -25,6 +25,8 @@ const PATHS = {
   count: 'M9 6h12M9 12h12M9 18h12M3 6l1.5 1.5L7 4.5M3 12l1.5 1.5L7 10.5M3 18l1.5 1.5L7 16.5',
   location: 'M12 21s7-6.3 7-11.5A7 7 0 0 0 5 9.500C5 14.700 12 21 12 21zM12 7.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
   bin: 'M3 5h18v4H3zM4.500 9l1.200 11h12.600L19.500 9M9.500 13h5',
+  toolbox: 'M8 6V3h8v3M3 6h18v5H3zM4.500 11v10h15V11M4.500 14.500h15M4.500 18h15',
+  case: 'M3 5h18v14H3zM9 5v14M15 5v14M3 12h18',
   shelf: 'M4.500 3v18M19.500 3v18M4.500 6h15M4.500 12h15M4.500 18h15',
   level: 'M3 13v8M21 13v8M3 17h18M6 17V8h6.500v9M15 17v-5h3.500v5',
   asset: 'M4 5h16v11H4zM9 20h6M12 16v4',
@@ -52,10 +54,10 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 export const ICONS = Object.keys(PATHS) as IconName[];
 
-type ForIcon = Pick<Thing, 'type' | 'tier' | 'portable' | 'oneOffKind' | 'slot' | 'binColor' | 'food'>;
+type ForIcon = Pick<Thing, 'type' | 'tier' | 'portable' | 'oneOffKind' | 'slot' | 'binColor' | 'food' | 'toolbox' | 'grid'>;
 
 export function ThingIcon({ thing, decorative }: { thing: ForIcon; decorative?: boolean }) {
-  const name = thing.food ? 'food' : thing.oneOffKind ? 'oneOff' : isShelf(thing) ? 'shelf' : isTier(thing) ? 'level' : thing.type;
+  const name = thing.food ? 'food' : thing.oneOffKind ? 'oneOff' : isShelf(thing) ? 'shelf' : isTier(thing) ? 'level' : thing.toolbox ? 'toolbox' : thing.grid ? 'case' : thing.type;
   return <Icon name={name} binColor={thing.binColor} label={decorative ? undefined : describeType(thing)} />;
 }
 

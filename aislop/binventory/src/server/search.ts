@@ -1,6 +1,8 @@
 import { clearAsin, pieceLabel, retailForms } from '../shared/amazon.js';
 import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { SEARCH_LIMIT } from '../shared/match.js';
+import { compartmentAt } from '../shared/cases.js';
+import { placedName } from '../shared/names.js';
 import type { Page } from '../shared/pages.js';
 import { looksLikePairing } from '../shared/pairing.js';
 import { STICKER_CODE } from '../shared/printers.js';
@@ -9,6 +11,7 @@ import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Database, Queries } from './storage.js';
 import { PAIRING_KEYS, pairingMatches } from './attributes.js';
 import { findThings, listPlaces, matchingThings, named, SHORT_ID } from './things.js';
+import { hasSome } from './used-up.js';
 
 const PART = '(t.tier > 0 OR t.slot IS NOT NULL)';
 const GONE = "t.state IN ('sold', 'given_away', 'thrown_out')";
@@ -24,8 +27,8 @@ const haystack = (kind: Database['kind'], assistant: boolean) => `lower(COALESCE
   || ' ' || COALESCE(CASE WHEN t.stock_lots IS NOT NULL THEN (SELECT string_agg((value ->> 'number') || ' ' || (value ->> 'date'), ' ')
                        FROM ${kind === 'sqlite' ? 'json_each(t.stock_lots)' : 'json_array_elements(t.stock_lots::json)'}) END, '')
   || ' ' || COALESCE(t.slot, '')
-  || CASE WHEN t.drawer_owner = t.parent_id THEN ' drawer ' || t.drawer ELSE '' END
-  || CASE WHEN t.organizer IS NOT NULL THEN ' organizer' ELSE '' END
+  || CASE WHEN t.drawer_owner = t.parent_id THEN CASE t.drawer_size WHEN 'case' THEN ' case ' ELSE ' drawer ' END || t.drawer ELSE '' END
+  || CASE WHEN t.organizer IS NOT NULL THEN ' organizer' WHEN t.toolbox IS NOT NULL THEN ' toolbox' WHEN t.grid IS NOT NULL THEN ' case' ELSE '' END
   ${assistant ? '' : "|| ' ' || COALESCE(login.hostname, '')"}
   || ' ' || COALESCE(notes.text, '')
   || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.model, '')
@@ -181,11 +184,28 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   const parts = phrase.split(/[\s,]+/).filter(Boolean);
   const address = parts.some((word) => /^[a-z][1-9]\d?$/.test(word));
   const include = !oneOffs && (places || address) ? async (matches: Set<string>) => {
-    for (const place of await listPlaces(db)) {
+    const all = await listPlaces(db);
+    const pathOf = (place: Thing) => [place, ...place.path].map((node) => `${placedName(node)} ${node.elevation} ${node.compartment ?? ''}`).join(' ').toLowerCase();
+    for (const place of all) {
       if (place.id === except) continue;
       if (!places && (!place.drawer || !parts.includes(place.drawer.toLowerCase()))) continue;
-      const path = [place, ...place.path].map((node) => `${node.name} ${node.elevation} ${node.drawer ?? ''}`).join(' ').toLowerCase();
+      const path = pathOf(place);
       if (parts.every((word) => path.includes(word))) matches.add(place.id);
+    }
+    if (places) return;
+    // A compartment has no row of its own, so what lies in it is found by its cell and by the names of the places around it.
+    const cases = new Map(all.filter(({ grid }) => grid).map((place) => [place.id, place]));
+    const cells = cases.size ? await db.all<{ id: string; name: string; parent_id: string; compartment: string }>(
+      `SELECT t.id, t.name, t.parent_id, t.compartment FROM things t
+       WHERE t.removed_at IS NULL AND t.compartment IS NOT NULL AND t.compartment_owner = t.parent_id AND ${hasSome('t')} ORDER BY lower(t.name), t.id`,
+    ) : [];
+    for (const { id, name, parent_id, compartment } of cells) {
+      const around = cases.get(parent_id);
+      const lies = around && compartmentAt(around.grid, compartment);
+      if (!lies || id === except) continue;
+      const wanted = parts.filter((word) => compartmentAt(around.grid, word.toUpperCase()) === lies);
+      const path = `${name.toLowerCase()} ${pathOf(around)}`;
+      if (wanted.length > 0 && parts.every((word) => wanted.includes(word) || path.includes(word))) matches.add(id);
     }
   } : undefined;
   const legacy = limit === undefined ? `LIMIT CASE WHEN EXISTS (SELECT 1 FROM things WHERE removed_at IS NULL AND lower(one_off_kind) = ${whole})

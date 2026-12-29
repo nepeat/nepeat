@@ -1,4 +1,5 @@
 import { AddPicksDialog } from '../add-to-picks.js';
+import { CompartmentDestination, SpotDialog } from '../compartments.js';
 import { Dialog, Question } from '../dialog.js';
 import { DEFAULT_ROWS, DrawerDestination, OrganizerDialog } from '../drawers.js';
 import { MoveQuestion } from '../move-question.js';
@@ -16,13 +17,14 @@ import { StowAgain } from '../stow-again.js';
 import { NewTypeDialog } from '../type-form.js';
 import { Block, DialogBlock, later, nothing } from './block.js';
 import {
-  basement, beans, cables, car, detailOf, drill, garage, LATER, organizer, overview, PAST, screws, splitBin, usedUp, usedUpFood,
+  basement, beans, cables, car, detailOf, drill, garage, LATER, organizer, overview, PAST, screws, splitBin, toolbox, usedUp, usedUpFood,
 } from './data.js';
 import { ENTRIES, PICKS } from './lists.js';
 import { readCan, SCAN } from './scan.js';
 
 const halves = splitBin('Hardware tote', { axis: 'across', cuts: [3] });
 const small = organizer('Small parts', DEFAULT_ROWS, 20);
+const fasteners = toolbox('Fasteners', 'yellow');
 const TYPE = { typeName: '', vendor: '', model: '', partNumbers: '' };
 
 export const Dialogs = () => (
@@ -47,6 +49,12 @@ export const Dialogs = () => (
     <DialogBlock name="Change a split">{(close) => <SplitDialog data={detailOf(halves.whole, { splitVersion: '1', contents: halves.contents })} refresh={later} onClose={close} />}</DialogBlock>
     <DialogBlock name="Rows of an organizer">{(close) => <OrganizerDialog data={small} refresh={later} onClose={close} />}</DialogBlock>
     <DialogBlock name="Move a drawer">{(close) => <DrawerDestination owner={small.thing} bin={small.contents[4]!} busy={false} move={nothing} cancel={close} />}</DialogBlock>
+    <DialogBlock name="Move a case">{(close) => <DrawerDestination owner={fasteners.box.thing} bin={fasteners.open.thing} busy={false} move={nothing} cancel={close} />}</DialogBlock>
+    <DialogBlock name="Compartments of a case">{(close) => <OrganizerDialog data={fasteners.open} refresh={later} onClose={close} />}</DialogBlock>
+    <DialogBlock name="Compartment with things">{(close) => <SpotDialog data={fasteners.open} spot="B4" refresh={later} onClose={close} />}</DialogBlock>
+    <DialogBlock name="Empty compartment">{(close) => <SpotDialog data={fasteners.open} spot="B5" next="B6" refresh={later} onClose={close} />}</DialogBlock>
+    <DialogBlock name="Top compartment">{(close) => <SpotDialog data={fasteners.box} refresh={later} onClose={close} />}</DialogBlock>
+    <DialogBlock name="Put into a compartment">{(close) => <CompartmentDestination owner={fasteners.open.thing} thing={screws} busy={false} move={nothing} cancel={close} />}</DialogBlock>
     <DialogBlock name="3D scan">{(close) => <ScanDialog name="Moth & Kettle Soup can" scan={SCAN} onClose={close} />}</DialogBlock>
     <DialogBlock name="Add a 3D scan">{(close) => <AddScanDialog product={1} name="Moth & Kettle Soup can" read={readCan} onClose={close} />}</DialogBlock>
     <Block name="Height of a 3D scan"><ScanHeight size={SCAN.size} busy={false} onHeight={nothing} close={nothing} /></Block>

@@ -5,7 +5,12 @@ import { BinColors } from '../pages/edit.js';
 import { BinDrawing, SplitPicker, SplitSketch } from '../slots.js';
 import { SlotLinks, ThingList } from '../ui.js';
 import { Block, Kept, later } from './block.js';
-import { basement, bin, cables, detailOf, FRAMES, organizer, rackOf, splitBin } from './data.js';
+import { basement, bin, cables, detailOf, FRAMES, organizer, rackOf, splitBin, toolbox } from './data.js';
+import { DEFAULT_GRID, type Grid } from '../../shared/cases.js';
+import { CaseSketch } from '../case.js';
+import { Compartments } from '../compartments.js';
+import { GridPicker, LayoutPicker, NewCases, type BinLayout } from '../layouts.js';
+import { ToolboxSketch } from '../toolbox.js';
 
 const HALF: Split = { axis: 'across', cuts: [3] };
 const SPLITS: [string, Split][] = [
@@ -29,9 +34,13 @@ const flat = Array.from({ length: 10 }, () => ({ columns: 6, height: 1 }));
 const small = organizer('Small parts', DEFAULT_ROWS, 34);
 const even = organizer('Resistor cabinet', flat, 60);
 
+const fasteners = toolbox('Fasteners', 'yellow');
+const plain = toolbox('Bits and bobs');
+const parts = fasteners.open.contents;
+
 const rack = rackOf(FRAMES[0]!, 2, () => []);
 const KINDS = [
-  cables, bin('Tool chest', { portable: false }), splits[0]!.whole, splits[0]!.contents[0]!, small.thing, small.contents[0]!, rack.shelf, rack.levels[0]!.level, basement,
+  cables, bin('Tool chest', { portable: false }), splits[0]!.whole, splits[0]!.contents[0]!, small.thing, small.contents[0]!, fasteners.box.thing, fasteners.open.thing, rack.shelf, rack.levels[0]!.level, basement,
 ];
 
 export const Bins = () => (
@@ -60,5 +69,25 @@ export const Bins = () => (
     </Block>
     <Block name="Where to reach, in an organizer"><DrawerReach {...detailOf(small.contents[9]!, { nearbyDrawers: small.contents })} /></Block>
     <Block name="Rows of an organizer"><Kept initial={DEFAULT_ROWS}>{(rows, change) => <RowPicker rows={rows} change={change} />}</Kept></Block>
+    <Block name="Toolbox"><Drawers data={fasteners.box} refresh={later} marked={fasteners.open.thing.id} /></Block>
+    <Block name="Toolbox without a color"><Drawers data={plain.box} refresh={later} /></Block>
+    <Block name="Case from above"><Compartments data={fasteners.open} refresh={later} marked={parts[6]!.id} /></Block>
+    <Block name="Where to reach, in a toolbox"><DrawerReach {...detailOf(parts[6]!, { nearbyDrawers: fasteners.open.nearbyDrawers! })} /></Block>
+    <Block name="Where to reach, for a case"><DrawerReach {...fasteners.open} /></Block>
+    <Block name="Things in compartments"><ThingList things={parts.slice(0, 3)} showPath={false} canTake /></Block>
+    <Block name="Cases to stow in"><SlotLinks action="stow" contents={fasteners.box.contents} /></Block>
+    <Block name="Toolboxes and cases, small">
+      <div class="ux-row">
+        {[undefined, ...BIN_COLORS].map((color) => <figure key={color}><ToolboxSketch toolbox={{ slots: 4 }} binColor={color} /><figcaption>{color ?? 'no color'}</figcaption></figure>)}
+        <figure><CaseSketch grid={fasteners.open.thing.grid!} full={['A1', 'A5']} marked="B4" /><figcaption>Case</figcaption></figure>
+      </div>
+    </Block>
+    <Block name="Dividers of a case"><Kept initial={DEFAULT_GRID}>{(grid, change) => <GridPicker grid={grid} change={change} />}</Kept></Block>
+    <Block name="Kinds of organizers"><Kept initial={{ toolbox: { slots: 4 } } as BinLayout}>{(layout, change) => <LayoutPicker layout={layout} binColor="yellow" change={change} canTurn />}</Kept></Block>
+    <Block name="Cases of a new toolbox">
+      <Kept initial={{ names: ['Screws', 'Fuses'], grid: DEFAULT_GRID as Grid }}>
+        {({ names, grid }, change) => <NewCases slots={4} names={names} grid={grid} change={(next) => change({ names, grid, ...next })} />}
+      </Kept>
+    </Block>
   </>
 );

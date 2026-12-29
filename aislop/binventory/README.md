@@ -408,6 +408,34 @@ On a move, `to` is the organizer, `drawer` the new position, `fromDrawer` the ex
 if loose), and `swap` the other bin's ID for a trade. The assistant accepts the same rows in `add` and
 `edit`, a position in `add` and `move`, and the other drawer's code as `swap`. Preview edits before saving.
 
+## Toolboxes and cases
+
+A toolbox has an open compartment under its lid and slots below for cases. Choose **Organizer → Toolbox** on
+**Add**, say how many cases there are, name them if you like and set the compartments that each has. The box
+and every case get a code and a label of their own. **Organizer → Case** adds a case without a box, and
+**Make an organizer** turns a bin into either.
+
+Tap a case in the box to open it. **…** beside it moves it, trades it with another one, stows or counts.
+A case that is taken out leaves its slot empty, and goes back into any free one. What is in the box but in no
+case lies in the top compartment. **Change slots** shows which cases would become loose.
+
+A case is drawn from above with its front at the bottom. Rows go from A at the back, columns from 1 at the
+left, so B4 is the fourth in the second row. Tap a compartment to see, move or add what is in it. Compartments
+are places in the case and have no code or label. **Add & next** goes on to the next empty one. **Stow here**
+scans things into the chosen one, and a move into a case asks for it.
+
+**Dividers** changes the number of compartments and takes single dividers out. Two neighbors become one with
+the name of the first if they make a rectangle together. Each thing keeps the cell it was put into, so both
+contents are in the joined compartment, and go back to their own sides with the divider. What loses its
+compartment in a smaller case is loose in it.
+
+`POST /api/things` takes `toolbox` (`{ "slots": 4 }`, 1–8, with an optional `grid` for all cases and `cases`
+from the top down, such as `[{ "name": "Fuses" }, null]`), `grid` for a case (`{ "rows": 3, "columns": 6,
+"joined": ["A1:A2"] }`, up to 10 by 12) and `compartment` with the case as `parent`. `POST
+/api/things/:thing/organizer` takes `toolbox` or `grid` in place of `organizer`. On a move, `drawer` is the
+slot (`"3"`) and `compartment` the one in the case, or null for loose. The assistant takes the same fields in
+`add`, `edit` and `move`, and `add` answers with the code of each case.
+
 ## Moving a place by dragging it
 
 In the tree, on the Places page and next to the page, a location or bin can be dragged
