@@ -28,6 +28,7 @@ struct Dated {
     tagging: Option<i64>,
     made: Option<DateTime<Utc>>,
     arranged: bool,
+    tax_form: bool,
     value: Option<String>,
     corrected: bool,
 }
@@ -664,7 +665,8 @@ impl Store {
     pub(super) async fn check_dates(&self, currency: &str, apply: bool) -> sqlx::Result<DateChanges> {
         let papers: Vec<Dated> = sqlx::query_as(
             "SELECT p.id,p.revision,p.reading,p.tagging,t.made_at AS made,a.filing_id IS NOT NULL AS arranged,
-                    f.value,coalesce(f.corrected,false) AS corrected
+                    f.value,coalesce(f.corrected,false) AS corrected,
+                    EXISTS (SELECT FROM effective_fields k WHERE k.filing_id=p.id AND k.field='kind' AND k.value='Tax form') AS tax_form
              FROM visible_papers p LEFT JOIN taggings t ON t.id=p.tagging
              LEFT JOIN arranged_tagging a ON a.filing_id=p.id
              LEFT JOIN effective_fields f ON f.filing_id=p.id AND f.field='date'
@@ -683,6 +685,9 @@ impl Store {
             let Some(value) = date.value.as_deref().filter(|s| s.len() < 10 && !date.unsure()) else {
                 continue;
             };
+            if p.tax_form && value.len() == 4 {
+                continue;
+            }
             if let Some(old) = &p.value {
                 if !old.starts_with(value) || (value.len() == 4 && !old.ends_with("-01-01")) {
                     continue;

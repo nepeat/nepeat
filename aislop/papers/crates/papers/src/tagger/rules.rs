@@ -179,6 +179,15 @@ impl Paper {
         self.lines.iter().any(|l| dates::any(&l.text))
     }
 
+    pub(super) fn year_is_period(&self) -> bool {
+        kind(self).0 == "Tax form"
+            || pay_slip::matches(self)
+            || self
+                .lines
+                .iter()
+                .any(|line| line.low.trim() == "w-2" || pay_slip::heading(line.low.trim()))
+    }
+
     pub(super) fn has_amount(&self) -> bool {
         self.lines.iter().any(|l| !money::all(&l.text).is_empty())
     }
@@ -286,7 +295,11 @@ fn height(quad: Quad, ratio: f32) -> f32 {
 }
 
 pub(crate) fn printed_date(from: &ToTag) -> Option<Guess> {
-    let (date, sure, place) = dates::written(&Paper::new(from))?;
+    let paper = Paper::new(from);
+    if let Some(guesses) = reference::read(&paper) {
+        return guesses.into_iter().find(|g| g.field == Field::Date);
+    }
+    let (date, sure, place) = dates::written(&paper)?;
     Some(found(Field::Date, date.to_string(), sure, Some(place)))
 }
 
@@ -970,6 +983,24 @@ mod tests {
         });
         let guess = guesses.into_iter().find(|g| g.field == field).expect("a guess");
         (guess.value.clone(), !guess.unsure())
+    }
+
+    #[test]
+    fn a_tax_or_payroll_year_is_not_the_issue_date() {
+        for lines in [
+            &["Form W-2", "2023", "Wage and Tax Statement"][..],
+            &["W-2", "2023"],
+            &["Pay slip", "2023"],
+            &["Pay stub", "2023", "Net pay $50.00"],
+        ] {
+            assert_eq!(guess(Field::Date, lines).0, None, "{lines:?}");
+        }
+        assert_eq!(
+            guess(Field::Date, &["Form W-2", "2023", "Issued: 2024-01-25"])
+                .0
+                .as_deref(),
+            Some("2024-01-25")
+        );
     }
 
     #[test]

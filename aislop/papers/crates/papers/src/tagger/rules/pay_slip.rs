@@ -56,13 +56,15 @@ pub(crate) fn merge(guesses: &mut Vec<Guess>, slip: impl Iterator<Item = Guess>)
     }
 }
 
+pub(super) fn heading(text: &str) -> bool {
+    matches!(
+        text,
+        "earnings statement" | "pay statement" | "pay slip" | "payslip" | "pay stub" | "paystub"
+    )
+}
+
 fn recognized(rows: &[Row<'_>]) -> bool {
-    let heading = rows.iter().any(|r| {
-        matches!(
-            r.text.as_str(),
-            "earnings statement" | "pay statement" | "pay slip" | "payslip" | "pay stub" | "paystub"
-        )
-    });
+    let heading = rows.iter().any(|r| heading(&r.text));
     let day = rows
         .iter()
         .any(|r| r.after("pay date").is_some() || r.after("check date").is_some());

@@ -94,7 +94,7 @@ struct Found {
 fn partial(text: &str) -> Option<Found> {
     static SHORT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(&format!(
-            r"(?ix)^\s*(?:(?:(?:invoice|bill|statement|issue|publication|release|print|pay|due)\s+date|date(?:\s+of\s+issue)?|issued|published|revised|printed|revision|edition|payment\s+due|due|pay\s+by|expires|valid\s+until|ends|発行日|発行|日付|日期|支払期限)\s*[:：-]?\s*)?
+            r"(?ix)^\s*(?:(?:(?:invoice|bill|statement|issue|publication|release|print|pay|due)\s+date|date(?:\s+of\s+issue)?|(?:rates\s+)?effective|issued|published|revised|printed|revision|edition|payment\s+due|due|pay\s+by|expires|valid\s+until|ends|発行日|発行|日付|日期|支払期限)\s*[:：-]?\s*)?
             (?P<value>(?:{MONTH}\s*,?\s+|(\d{{1,2}})/)?((?:19|20)\d{{2}})(?:[-/](\d{{1,2}})|\s*年(?:\s*(\d{{1,2}})\s*月)?)?)\s*[.]?\s*$"
         )).unwrap()
     });
@@ -446,7 +446,7 @@ pub(super) fn payroll(paper: &Paper) -> (Option<(Date, f32, Place)>, Option<Stri
         matches.all(|c| c.date == first.date).then_some(first)
     };
     let day = named(&["pay date", "check date", "payment date"])
-        .filter(|c| c.date.first <= paper.arrived)
+        .filter(|c| c.date.precision != Precision::Year && c.date.first <= paper.arrived)
         .map(|c| (c.date, c.sure, c.place.clone()));
     let start = named(&["period beginning", "pay period start"]);
     let end = named(&["period ending", "pay period end"]);
@@ -509,7 +509,7 @@ pub(super) fn written(paper: &Paper) -> Option<(Date, f32, Place)> {
     scored.retain(|(_, c)| c.date.precision == precision);
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     let (score, best) = scored.first()?;
-    if *score < 0.0 {
+    if precision == Precision::Year && paper.year_is_period() {
         return None;
     }
     let other = scored.iter().find(|s| s.1.date != best.date).map_or(-1.0, |s| s.0);

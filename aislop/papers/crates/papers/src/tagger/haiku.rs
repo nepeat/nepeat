@@ -120,7 +120,9 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             guesses.push(guess.clone());
             continue;
         }
-        let value = value(answer, field)?;
+        let value = value(answer, field)?.filter(|v| {
+            !(field == Field::Date && v.len() == 4 && (answer["kind"] == "Tax form" || page.year_is_period()))
+        });
         if matches!(field, Field::Date | Field::Due)
             && let Some(guess) = local.filter(|g| !g.unsure())
             && let Some(printed) = &guess.value
