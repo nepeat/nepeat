@@ -212,7 +212,7 @@ kind: CronJob
 metadata:
   name: papers-files
 spec:
-  schedule: "6 4 * * *"
+  schedule: "6 4,10,16,22 * * *"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
