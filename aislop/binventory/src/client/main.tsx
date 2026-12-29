@@ -22,6 +22,7 @@ import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
 import { EditPage, NewPage } from './pages/edit.js';
 import { HistoryPage } from './pages/history.js';
+import { PacePage } from './pages/pace.js';
 import { HomePage } from './pages/home.js';
 import { LabelsPage } from './pages/labels.js';
 import { ListPage } from './pages/list.js';
@@ -110,6 +111,8 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
       return second ? <ScriptPage key={url.pathname + url.search} id={Number(second) || null} thing={url.searchParams.get('for')} /> : <ScriptsPage />;
     case 'history':
       return <HistoryPage activity={activityOf(url.searchParams.get('activity'))} />;
+    case 'pace':
+      return <PacePage />;
     case 'loans':
       return <LoansPage />;
     case 'attributes':

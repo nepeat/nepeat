@@ -965,6 +965,16 @@ ol.path {
   overflow-wrap: anywhere;
 }
 
+.section-head:has(.activity-filter) h1 {
+  flex: none;
+}
+
+.pace-link {
+  order: 2;
+  font: 600 1.1rem var(--condensed);
+  padding-block: 0.65rem;
+}
+
 .activity-filter {
   width: auto;
   min-width: 0;

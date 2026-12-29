@@ -1,0 +1,106 @@
+.pace {
+  font-variant-numeric: tabular-nums;
+}
+
+.pace-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pace-run,
+.pace-totals {
+  margin-top: 0.75rem;
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.pace-run {
+  background: #202a2e;
+  color: #f7fbfa;
+}
+
+.pace time,
+.pace-stats,
+.pace-best strong {
+  font-size: 0.85rem;
+}
+
+.pace-run time,
+.pace-stats {
+  color: #c4d1d5;
+}
+
+.pace-rate {
+  margin-block: 0.65rem;
+  font: 600 1.25rem var(--condensed);
+}
+
+.pace-rate b {
+  margin-right: 0.25rem;
+  color: var(--label);
+  font: 800 4.5rem/0.95 var(--condensed);
+  letter-spacing: -0.025em;
+}
+
+.pace-bars {
+  display: flex;
+  margin: 0 -0.2rem 0.85rem;
+}
+
+.pace-bars button {
+  display: flex;
+  align-items: end;
+  flex: 1;
+  min-width: 0;
+  height: 3.5rem;
+  padding: 0 0.2rem;
+  background: none;
+  border: 0;
+}
+
+.pace-bars span {
+  width: 100%;
+  min-height: 3px;
+  border-radius: 0.24rem 0.24rem 0 0;
+  background: #87aaa9;
+}
+
+.pace-bars button[aria-pressed='true'] span {
+  background: var(--label);
+}
+
+.pace-bars button:hover span {
+  filter: brightness(1.15);
+}
+
+.pace-stats b,
+.pace-total b {
+  display: block;
+  color: #fff;
+  font: 700 1.45rem var(--condensed);
+}
+
+.pace-total b {
+  color: var(--ink);
+  font-size: 1.25rem;
+}
+
+.pace-total > :last-child {
+  text-align: right;
+}
+
+.pace-total + *,
+.pace-best {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.pace-best > :first-child {
+  color: var(--good);
+  margin-bottom: 0.25rem;
+}

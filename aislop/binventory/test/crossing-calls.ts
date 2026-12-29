@@ -61,6 +61,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/search', '/api/search', { query: o.pairing }),
     on('POST /api/search', '/api/search', { query: o.pairing, exact: true }),
     on('GET /api/hints', `/api/hints?q=${o.marker}`),
+    on('GET /api/pace', '/api/pace?timeZone=UTC'),
     ...['', '?disposals=1', '?activity=mine', '?activity=others', `?before=${o.event + 1}`].map((query) => on('GET /api/history', `/api/history${query}`)),
     ...['low', 'missing', 'to_scan', 'for_sale', 'in_use', 'unplaced', 'gone', 'dates'].map((list) => on('GET /api/things', `/api/things?list=${list}`)),
     ...['account', 'assistants', 'attributes', 'dates', 'household', 'household/invites', 'household/people', 'kinds', 'labels', 'loans', 'loans/borrowers', 'orders', 'overview', 'picks', 'print', 'print/font', 'print/pairs',

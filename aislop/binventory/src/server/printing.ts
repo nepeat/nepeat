@@ -26,7 +26,7 @@ const DAY = 24 * 60 * 60 * SECOND;
 /** Computers report every 20 seconds. */
 const READY_WITHIN = 45 * SECOND;
 const GONE_AFTER = 60 * SECOND;
-const KEPT_FOR = 7 * DAY;
+export const PRINT_HISTORY = 7 * DAY;
 const SHOWN_FOR = 60 * 60 * SECOND;
 const SHOWN_JOBS = 500;
 const MAX_WAITING = 500;
@@ -85,7 +85,7 @@ export function sendLabel(actor: Actor, input: z.output<typeof sendLabelInput>):
       const pair = await db.first(`SELECT 1 ${PAIRS} AND b.id = ? AND i.id = ?`, input.thing, input.consumable);
       if (!pair) throw fail(409, 'That consumable is not in this bin. Choose the label again.');
     } else await getThing(db, input.thing);
-    await db.run("DELETE FROM print_jobs WHERE state IN ('printed', 'cancelled') AND changed_at < ?", now - KEPT_FOR);
+    await db.run("DELETE FROM print_jobs WHERE state IN ('printed', 'cancelled') AND changed_at < ?", now - PRINT_HISTORY);
     await db.run(
       `INSERT INTO print_jobs (request, thing_id, consumable_id, pole, length, picture, sent_by, created_at, asked_at, changed_at, printer_id, sticker_id, label_serial)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8, ?9, ?10, ?11)`,

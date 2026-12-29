@@ -159,12 +159,12 @@ export const undoFlow = (actor: Actor, order: number, requestId: string): Promis
     const thing = await receiptThing(db, receipt);
     if (await receiptVersion(db, thing) !== receipt.version) throw fail(409, 'This item changed since it arrived. Check it before unlinking it.');
     await db.run('DELETE FROM arrivals WHERE id = ?', receipt.arrival);
-    if (receipt.status === 'received') await markRemoved(actor, thing);
+    if (receipt.status === 'received') await markRemoved(actor, thing, 'previous');
     if (receipt.used) {
       const { parent, quantity, level, lots, food } = receipt.used;
       const [last] = parent ? await findThings(db, 't.id = ?', [parent]) : [];
       await db.run('UPDATE things SET parent_id = ?, quantity = ?, level = ?, stock_lots = ?, food = ? WHERE id = ?',
         last?.id ?? null, quantity, level, lots ? JSON.stringify(lots) : null, Number(food ?? false), thing.id);
-      await recordEvent(actor, { type: 'picked', thing: thing.id, from: thing.parent, detail: level ? { level } : { take: thing.quantity ?? 0, left: 0 } });
+      await recordEvent(actor, { type: 'picked', thing: thing.id, from: thing.parent, restores: 'previous', detail: level ? { level } : { take: thing.quantity ?? 0, left: 0 } });
     }
   });

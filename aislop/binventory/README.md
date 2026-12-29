@@ -44,6 +44,20 @@ For several assets of the same type, choose or describe the type on **Add** or *
 serial number. The Enter of a scanner does not save it yet, so that its asset tag can follow.
 Use **Add** for the last one.
 
+## Pace
+
+**History → Pace** shows the current or last household session. Tap a bar to see an earlier
+one. A gap longer than 20 minutes starts a session; time runs from first to last entry,
+including edits and label requests in History. Each thing counts at its first addition,
+receipt, stock change, count, find, move or disposal in the session. Linked undos cancel
+both entries. Today splits time at local midnight without counting a thing twice.
+
+Three distinct seconds of first touches make a rate. Batches count in things per hour,
+but supply one time for takt (the median gap between touches). Totals include short runs;
+rates use only timed runs. Best is the lowest median in a session of at least 20 minutes.
+Printed labels are confirmed jobs, credited to the nearest session within 20 minutes of
+the request. Counts older than the seven-day print history are unavailable.
+
 ## One-offs
 
 For a manual, a paper or a book, choose **One-off** under **What is it?** Give it a
@@ -1090,7 +1104,8 @@ Each connection acts as you. **Account → Connected assistants** shows access
 and last use and lets you revoke a connection. Connections end after 90 days
 without use, when the issuing login goes away or when you leave the household.
 
-Use `find`, `look`, `orders`, `picks` and `jobs` to read. Something that is lent
+Use `find`, `look`, `orders`, `picks`, `jobs` and `pace` to read. Give `pace` the viewer's
+IANA `timeZone` and optionally a `day` (`YYYY-MM-DD`) instead of today. Something that is lent
 or was not seen in a count says so there, next to its place. Write tools preview
 by default. Send `save: true`, a unique `key` and the `digest` of the preview
 to commit; retry with the same arguments and key. With the digest, a save is refused

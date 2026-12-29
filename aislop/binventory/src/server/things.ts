@@ -1160,7 +1160,7 @@ export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMo
       );
       if (fromDrawer && to) await placeDrawer(db, await getThing(db, thing.id), to, fromDrawer);
       await putBackInCase(db, thing.id, to, fromCompartment);
-      await recordEvent(actor, { type: 'moved', thing: thing.id, from: thing.parent, to,
+      await recordEvent(actor, { type: 'moved', thing: thing.id, from: thing.parent, to, restores: 'previous',
         detail: {
           ...(thing.drawer && { fromDrawer: thing.drawer }), ...(fromDrawer && { toDrawer: fromDrawer }),
           ...(thing.compartment && { fromCompartment: thing.compartment }), ...(fromCompartment && { toCompartment: fromCompartment }),
@@ -1333,14 +1333,14 @@ export async function applyLiquidation(actor: Actor<Queries>, thing: Thing, inpu
   });
 }
 
-export async function markRemoved(actor: Actor<Queries>, thing: Thing) {
+export async function markRemoved(actor: Actor<Queries>, thing: Thing, restores?: 'previous') {
   requireAvailable(thing);
   const removed = await actor.db.all<{ id: string }>(
     'UPDATE things SET removed_at = ?1, parent_id = NULL WHERE id = ?2 OR (parent_id = ?2 AND (tier > 0 OR slot IS NOT NULL)) RETURNING id',
     actor.now, thing.id,
   );
   await keepLastPlace(actor.db, removed, null);
-  await recordEvent(actor, { type: 'removed', thing: thing.id, from: thing.parent });
+  await recordEvent(actor, { type: 'removed', thing: thing.id, from: thing.parent, ...(restores && { restores }) });
   return isPlaceType(thing.type) ? removeHints(actor.db, removed) : [];
 }
 
