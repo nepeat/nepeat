@@ -99,3 +99,22 @@ fn a_process_that_dies_costs_one_file() {
     );
     assert_eq!(service.read("manual.pdf", "from=40&to=40").0, StatusCode::OK);
 }
+
+#[test]
+fn a_page_is_drawn_while_a_scan_is_read() {
+    let service = Service::start(120);
+    let file = fs::read(format!("{}/tests/papers/rent-letter.pdf", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    std::thread::scope(|scope| {
+        let scan = scope.spawn(|| service.read("long-scan.pdf", "from=1&to=14"));
+        std::thread::sleep(Duration::from_secs(1));
+        let drawn = Client::new()
+            .post(format!("{}/picture?page=1&thumb=true", service.url))
+            .body(file)
+            .send()
+            .unwrap();
+        assert_eq!(drawn.status(), StatusCode::OK);
+        assert!(drawn.bytes().unwrap().starts_with(&[0xff, 0xd8]));
+        assert!(!scan.is_finished(), "the page came after the scan");
+        assert_eq!(scan.join().unwrap().0, StatusCode::OK);
+    });
+}

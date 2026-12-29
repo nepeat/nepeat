@@ -13,7 +13,10 @@ use std::{
     sync::{Arc, LazyLock},
     time::Duration,
 };
-use tokio::fs;
+use tokio::{
+    fs,
+    sync::{Mutex, Semaphore},
+};
 
 #[async_trait::async_trait]
 pub trait Files: Send + Sync {
@@ -23,7 +26,18 @@ pub trait Files: Send + Sync {
     async fn put(&self, file: Bytes) -> Result<String>;
     async fn picture(&self, hash: &str, number: u32, thumb: bool) -> Result<Bytes> {
         static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
-        let bytes = self.original(hash).await?.context("Missing original")?;
+        // An open paper asks for ten pages at once. The reader draws one after the other, so the others wait here with
+        // nothing in memory, and the file is fetched once for all of them.
+        static TURNS: Semaphore = Semaphore::const_new(2);
+        static LAST: Mutex<Option<(String, Bytes)>> = Mutex::const_new(None);
+        let _turn = TURNS.acquire().await?;
+        let mut last = LAST.lock().await;
+        let bytes = match last.take() {
+            Some((of, bytes)) if of == hash => bytes,
+            _ => self.original(hash).await?.context("Missing original")?,
+        };
+        *last = Some((hash.to_owned(), bytes.clone()));
+        drop(last);
         let url = format!("{}/picture?page={number}&thumb={thumb}", setting("READER_URL")?);
         Ok(HTTP
             .post(url)
@@ -233,6 +247,33 @@ mod tests {
         assert_eq!(std::fs::read(&file)?, data);
         std::fs::remove_dir_all(root)?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn ten_pages_of_a_paper_at_once_fetch_it_once() {
+        #[derive(Default)]
+        struct Counting(std::sync::atomic::AtomicUsize);
+        #[async_trait::async_trait]
+        impl Files for Counting {
+            async fn original(&self, _: &str) -> Result<Option<Bytes>> {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                tokio::task::yield_now().await;
+                Ok(Some(Bytes::from_static(b"%PDF-")))
+            }
+            async fn put(&self, _: Bytes) -> Result<String> {
+                unreachable!()
+            }
+        }
+        let files = Arc::new(Counting::default());
+        let asked = (1..=10).map(|page| {
+            let files = files.clone();
+            // There is no reader here to answer.
+            tokio::spawn(async move { files.picture("a long paper", page, true).await.is_err() })
+        });
+        for asked in asked.collect::<Vec<_>>() {
+            asked.await.unwrap();
+        }
+        assert_eq!(files.0.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 
     #[tokio::test]
