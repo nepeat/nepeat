@@ -176,7 +176,7 @@ test('the Enter that ends a Japanese conversion does not save or search', async 
 
 test('coming back to the page shows what another tab changed', async () => {
   const { page, elsewhere } = await open();
-  await elsewhere('warranty', { key: 'title', value: 'Changed elsewhere' });
+  await elsewhere('vet', { key: 'title', value: 'Changed elsewhere' });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await page.locator('[data-id="warranty"] h3').first().filter({ hasText: 'Changed elsewhere' }).waitFor();
+  await page.locator('[data-id="vet"] h3').first().filter({ hasText: 'Changed elsewhere' }).waitFor();
 });

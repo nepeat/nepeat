@@ -6,7 +6,7 @@ import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/libre-franklin/latin-400.css';
 import '@fontsource/libre-franklin/latin-600.css';
 import './styles.css';
-import type { Card, Catalog, Hit, Link, Upload } from '../shared/types.js';
+import type { Card, Catalog, Change, Hit, Link, Paper, Upload } from '../shared/types.js';
 import { api, Refused } from './api.js';
 import { Unsure, type Decisions } from './decisions.js';
 import { messageOf, useLoad, useMedia } from './hooks.js';
@@ -132,13 +132,13 @@ function Desk({ catalog, version, refresh, failed }: {
     target.current = undefined;
     const dest = [...list.current!.querySelectorAll<HTMLElement>('[data-month]')].find(el => el.dataset.month! <= key);
     if (key > catalog.today.slice(0, 7)) scroller().scrollTop = 0;
-    else (dest ?? list.current!.lastElementChild)?.scrollIntoView({ block: 'start' });
+    else (dest ?? [...list.current!.querySelectorAll('[data-month]')].at(-1))?.scrollIntoView({ block: 'start' });
   });
 
   useLayoutEffect(() => {
     if (!selected) return;
-    const entry = list.current!.querySelector(`[data-id="${CSS.escape(selected.id)}"]`);
-    entry?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const entries = [...list.current!.querySelectorAll<HTMLElement>(`[data-id="${CSS.escape(selected.id)}"]`)];
+    entries.find(entry => entry.offsetParent)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selected, wide, catalog]);
 
   useEffect(() => {
@@ -211,25 +211,21 @@ function Desk({ catalog, version, refresh, failed }: {
     setArrived(undefined);
     select({ id: doc.id, passage });
   };
-  const decisions: Decisions = {
-    busy,
-    done: done.current,
-    async save(doc, change, message) {
-      if (busy) return;
-      setSaving(true);
-      setError(undefined);
-      try {
-        setLast({ ...await api.change(doc.id, change), message, view });
-        setNeeded(refresh());
-      } catch (err) {
-        if (!(err instanceof Refused)) setLast(undefined);
-        setError(messageOf(err));
-        refresh();
-      } finally {
-        setSaving(false);
-      }
-    },
-  };
+  async function save(doc: Paper, change: Change, message: string) {
+    if (busy) return;
+    setSaving(true);
+    setError(undefined);
+    try {
+      setLast({ ...await api.change(doc.id, change), message, view });
+      setNeeded(refresh());
+    } catch (err) {
+      if (!(err instanceof Refused)) setLast(undefined);
+      setError(messageOf(err));
+      refresh();
+    } finally {
+      setSaving(false);
+    }
+  }
   async function undo() {
     if (!last || busy) return;
     setSaving(true);
@@ -246,9 +242,10 @@ function Desk({ catalog, version, refresh, failed }: {
       setSaving(false);
     }
   }
-  /** What an upload does to the page when it gets further, which is long after the render that started it. */
-  const latest = useRef<{ show: (doc: Card) => void; idle: () => boolean }>(null!);
+  /** For what is called long after the render it was made in: by an upload that gets further, and by the kept lists. */
+  const latest = useRef<{ save: typeof save; type: typeof type; show: (doc: Card) => void; idle: () => boolean }>(null!);
   latest.current = {
+    save, type,
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
@@ -305,7 +302,19 @@ function Desk({ catalog, version, refresh, failed }: {
   const strip = <Strip time={time} today={catalog.today} upright={wide} seen={seen}
     matches={searching ? new Set(results?.data?.found.map(hit => hit.id)) : undefined}
     travel={key => { target.current = key; visit('time'); setSeen(key); }} />;
-  const listProps = { decisions, open, version, current: selected?.id };
+  const decisions = useMemo<Decisions>(() => ({
+    busy, done: done.current, save: (...decision) => void latest.current.save(...decision),
+  }), [busy, done.current]);
+  const current = selected?.id;
+  // With thousands of papers, drawing a list again for each letter that is typed takes seconds.
+  const lists = useMemo(() => {
+    const props = { decisions, open, version, current };
+    return {
+      dates: <Dates {...props} time={time} today={catalog.today} wide={wide} />,
+      library: <Library {...props} catalog={catalog} showLink={showLink} />,
+      found: results?.data && <Found {...props} results={results.data} catalog={catalog} clear={() => latest.current.type('')} />,
+    };
+  }, [decisions, version, current, time, catalog, wide, results?.data]);
   const retry = () => refresh();
   const title = <span class="wordmark">papers</span>;
   const back = () => select(undefined);
@@ -325,11 +334,10 @@ function Desk({ catalog, version, refresh, failed }: {
       {wide ? <button class="primary" disabled={sending} onClick={() => setScan([])}><Icon name="add" />Add</button> : view !== 'library' && strip}
     </header>
     <main class="time" ref={list} inert={covered || view === 'unsure'}>
-      {!searching ? view === 'library' ? <Library {...listProps} catalog={catalog} showLink={showLink} /> :
-        <Dates {...listProps} time={time} today={catalog.today} /> :
-        results?.error && !results.data && settled === query.trim() ? <ErrorMessage error={results.error} retry={retry} /> :
-          !results?.data || (state === 'typing' && !results.data.found.length) ? <div class="nothing" role="status">Searching…</div> :
-            <Found {...listProps} results={results!.data!} catalog={catalog} clear={() => type('')} />}
+      {searching ? results?.error && !results.data && settled === query.trim() ? <ErrorMessage error={results.error} retry={retry} /> :
+        !results?.data || (state === 'typing' && !results.data.found.length) ? <div class="nothing" role="status">Searching…</div> :
+          lists.found : view === 'library' && lists.library}
+      <div hidden={searching || view === 'library'}>{lists.dates}</div>
     </main>
     {view === 'unsure' && !question && !selected && <main class="check check-done nothing"><Icon name="check" /><h1>That’s all</h1>
       {last?.view === 'unsure' && <button disabled={busy} onClick={undo}>Undo</button>}

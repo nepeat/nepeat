@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { TargetedPointerEvent } from 'preact';
 import type { Card, Catalog, Hit, Key, Link, Results } from '../shared/types.js';
 import { api } from './api.js';
@@ -134,7 +134,31 @@ function Entry({ doc, open, first, current, decisions, version, hit, words = [] 
   </li>;
 }
 
-export function Dates({ time, today, ...list }: ListProps & { time: Timeline; today: string }) {
+/** Draws its papers when they come near, and keeps them from then on. Until then each has an empty place. */
+function Period({ month, papers, gap, wide, ...list }: ListProps & {
+  month: string; papers: Card[]; gap: number; wide: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const drawn = near || papers.some(doc => doc.id === list.current);
+  useEffect(() => {
+    if (drawn) return setNear(true);
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setNear(true);
+    }, { root: wide ? ref.current!.closest('.time') : null, rootMargin: '100% 0px' });
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, [drawn, wide]);
+  return <div class="period" ref={ref}>
+    {gap > 0 && <div class="gap" style={{ '--gap': `${Math.min(gap, 4) * .6}rem` }} />}
+    <section class="month" data-month={month}><h2>{monthName(month)} <span>{month.slice(0, 4)}</span></h2>
+      <ul class="cards">{papers.map((doc, n) => drawn ?
+        <Entry key={doc.id} {...list} doc={doc} first={papers[n - 1]?.date !== doc.date} /> : <li key={doc.id} class="entry later" data-id={doc.id} />)}</ul>
+    </section>
+  </div>;
+}
+
+export function Dates({ time, today, wide, ...list }: ListProps & { time: Timeline; today: string; wide: boolean }) {
   const [all, setAll] = useState(false);
   const small = useMedia('(width < 35rem)');
   const ahead = small && !all ? time.ahead.slice(-2) : time.ahead;
@@ -150,12 +174,7 @@ export function Dates({ time, today, ...list }: ListProps & { time: Timeline; to
     <div class="today"><i /><b>Today</b><span>{weekday(today)}, {short(today)}</span></div>
     {months.map(([month, papers], i) => {
       const gap = i ? monthIndex(months[i - 1]![0]) - monthIndex(month) - 1 : 0;
-      return <div key={month} class="period">
-        {gap > 0 && <div class="gap" style={{ '--gap': `${Math.min(gap, 4) * .6}rem` }} />}
-        <section class="month" data-month={month}><h2>{monthName(month)} <span>{month.slice(0, 4)}</span></h2>
-          <ul class="cards">{papers.map((doc, n) => <Entry key={doc.id} {...list} doc={doc} first={papers[n - 1]?.date !== doc.date} />)}</ul>
-        </section>
-      </div>;
+      return <Period key={month} {...list} month={month} papers={papers} gap={gap} wide={wide} />;
     })}
   </>;
 }
