@@ -144,9 +144,22 @@ test('a double tap or a second Enter does not answer the next question', async (
     await asks(home, 'Dental');
     const again = () => width === 1280 ? page.keyboard.press('Enter') : page.locator('.decide .main').click();
     if (width === 1280) await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    // In the page itself, because a slow computer takes longer than a double tap to get there.
+    const second = page.evaluate(isKey => new Promise<void>(resolve => {
+      const act = () => {
+        if (isKey) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        else document.querySelector<HTMLElement>('.decide .main')!.click();
+        resolve();
+      };
+      const watch = new MutationObserver(() => {
+        if (!document.querySelector('.asking h2')?.textContent?.includes('Glasses')) return;
+        watch.disconnect();
+        setTimeout(act, 100);
+      });
+      watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    }), width === 1280);
     await again();
-    await question(page).filter({ hasText: 'Glasses' }).waitFor();
-    await again();
+    await second;
     await page.waitForTimeout(400);
     expect(answered(home)).toHaveLength(1);
     expect(await question(page).innerText()).toContain('Glasses');
