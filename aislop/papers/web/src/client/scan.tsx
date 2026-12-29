@@ -29,7 +29,8 @@ export function Scan({ close, upload, files, set, wide, error, initialStarts }: 
   }, [files.length, pending]);
   function remove(i: number) {
     const remaining = files.filter((_, n) => n !== i);
-    mark([...new Set(marks.map(n => n > i + 1 ? n - 1 : n).filter(n => n > 1 && n <= remaining.length))]);
+    const last = remaining.length + Number(pending);
+    mark([...new Set(marks.map(n => n > i + 1 ? n - 1 : n).filter(n => n > 1 && n <= last))]);
     set(remaining);
   }
   const add = (input: HTMLInputElement) => {
