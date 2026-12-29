@@ -282,6 +282,8 @@ export interface Overview {
   returns?: { orders: number; first: string };
   places: Thing[];
   lists: Record<List, number>;
+  /** Only in the answer for Home, where `places` has no more than the next ones to count. An older server sends them all. */
+  home?: { toCount: number; hasPlaces: boolean };
 }
 
 /** What a drawing shows of something that stands on a shelf. */
