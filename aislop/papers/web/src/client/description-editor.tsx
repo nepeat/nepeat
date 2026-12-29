@@ -1,0 +1,73 @@
+import { Editor } from '@aislop/frontend/editor';
+import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { EditorView, highlightActiveLine, keymap } from '@codemirror/view';
+import { tags } from '@lezer/highlight';
+import { useLayoutEffect, useRef } from 'preact/hooks';
+
+const extensions = [
+  markdownLanguage,
+  highlightActiveLine(),
+  EditorView.theme({ '.cm-line': { paddingRight: '0.6rem' } }),
+  keymap.of(markdownKeymap),
+  EditorView.contentAttributes.of({ autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true' }),
+  syntaxHighlighting(HighlightStyle.define([
+    { tag: tags.list, color: 'var(--good)' },
+    { tag: tags.quote, color: 'var(--quiet)', fontStyle: 'italic' },
+    { tag: [tags.heading, tags.strong], color: 'var(--code-keyword)', fontWeight: 'bold' },
+    { tag: tags.emphasis, color: 'var(--warn)', fontStyle: 'italic' },
+    { tag: [tags.link, tags.url], color: 'var(--code-name)', textDecoration: 'underline' },
+    { tag: tags.monospace, color: 'var(--warn)', background: 'var(--fill)' },
+  ])),
+];
+
+interface DescriptionEditorProps {
+  initial: string;
+  readOnly: boolean;
+  onChange: (value: string) => void;
+}
+
+export function DescriptionEditor({ initial, readOnly, onChange }: DescriptionEditorProps) {
+  const view = useRef<EditorView>(null);
+  useLayoutEffect(() => {
+    const editor = view.current!;
+    const panel = editor.dom.closest<HTMLElement>('.description')!;
+    const paper = panel.closest<HTMLElement>('.paper')!;
+    const viewport = window.visualViewport;
+    function reveal() {
+      if (!editor.hasFocus) return;
+      const height = viewport && viewport.height > 0 ? viewport.height : innerHeight;
+      const bounds = paper.getBoundingClientRect();
+      const inset = parseFloat(getComputedStyle(paper).getPropertyValue('--inset-top')) || 0;
+      const top = Math.max(viewport?.offsetTop ?? 0, bounds.top, inset) + 16;
+      const bottom = Math.min((viewport?.offsetTop ?? 0) + height, bounds.bottom) - 16;
+      panel.style.setProperty('--available', `${bottom - top}px`);
+      const rect = panel.getBoundingClientRect();
+      if (rect.bottom > bottom) paper.scrollTop += rect.bottom - bottom;
+      else if (rect.top < top) paper.scrollTop += rect.top - top;
+    }
+    editor.focus();
+    reveal();
+    let frame: number;
+    const resize = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        reveal();
+        if (editor.hasFocus) editor.dispatch({ scrollIntoView: true });
+      });
+    });
+    resize.observe(paper);
+    resize.observe(editor.dom);
+    editor.scrollDOM.addEventListener('scroll', reveal);
+    viewport?.addEventListener('resize', reveal);
+    viewport?.addEventListener('scroll', reveal);
+    return () => {
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+      editor.scrollDOM.removeEventListener('scroll', reveal);
+      viewport?.removeEventListener('resize', reveal);
+      viewport?.removeEventListener('scroll', reveal);
+    };
+  }, []);
+  return <Editor view={view} label="Description" initial={initial} extensions={extensions} readOnly={readOnly} onChange={onChange} />;
+}

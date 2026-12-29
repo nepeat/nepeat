@@ -5,6 +5,8 @@ The household timeline and its Library. Search covers both. Scan on a phone or A
 ## Descriptions
 
 Open a paper and choose **+ Description**. Save with **Save** or Ctrl/⌘+Enter. An empty description removes it.
+The editor highlights Markdown, wraps long lines and continues a list on Enter. Escape cancels.
+Descriptions can be up to 20,000 characters.
 The summary above it is still a guess or correction. Search includes both, and connected assistants can read both.
 
 One newline makes a line break. Use Markdown for emphasis, lists, headings, quotes, code and web links.

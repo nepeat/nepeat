@@ -137,6 +137,7 @@ test('description and Save stay padded above the keyboard in every pose', async 
   await turn(closed);
   await open('warranty');
   await button('Add description').click();
+  await page.getByRole('textbox', { name: 'Description' }).waitFor();
   const poses: Pose[] = [left, right, closed, landscape, upright];
   for (const pose of poses) {
     await turn(pose);
@@ -144,6 +145,7 @@ test('description and Save stay padded above the keyboard in every pose', async 
     await visible(page, height);
     await expect.poll(async () => {
       const rect = await box(page, '.description.writing');
+      expect(await page.locator('html.keyboard').count()).toBe(1);
       return [rect.left >= (pose.left ?? 0) + 16, rect.right <= pose.width - (pose.right ?? 0) - 16,
         rect.top >= (pose.top ?? 0) + 12, rect.bottom <= height - 12];
     }, { message: `Keyboard at ${pose.width} × ${pose.height}` }).toEqual([true, true, true, true]);

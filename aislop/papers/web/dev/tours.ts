@@ -62,7 +62,8 @@ async function description(page: Page, save: boolean) {
   const add = button(page, 'Add description');
   if (await add.count()) {
     await add.click();
-    await page.getByRole('textbox', { name: 'Description' }).fill(
+    await page.getByRole('textbox', { name: 'Description' }).waitFor();
+    await page.keyboard.insertText(
       '**Pump replaced** on May 8.\nService ticket `W7-312`.\n\n- Keep the [repair slip](https://example.invalid/slip)\n- Check the filter in November');
     if (save) {
       await button(page, 'Save').click();

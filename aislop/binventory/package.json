@@ -13,6 +13,7 @@
     "dev": "vite build && vite build --config vite.splash.config.ts && tsx dev/start.ts"
   },
   "dependencies": {
+    "@aislop/frontend": "workspace:*",
     "@anthropic-ai/sdk": "^1.24.0",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-javascript": "^6.2.5",
@@ -51,7 +52,6 @@
     "zxing-wasm": "^3.1.9"
   },
   "devDependencies": {
-    "@aislop/frontend": "workspace:*",
     "@eslint/js": "10.0.1",
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^24.19.5",
