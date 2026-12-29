@@ -26,24 +26,24 @@ services:
   create-bucket:
     image: node:24-alpine
     network_mode: host
-    working_dir: /app
+    working_dir: /app/binventory
     environment:
       S3_TEST_ENDPOINT: http://127.0.0.1:17070
       S3_TEST_BUCKET: binventory
       S3_TEST_KEY: preview-key
       S3_TEST_SECRET: preview-secret
     command: ["node_modules/.bin/tsx", "dev/create-bucket.ts"]
-    volumes: ["..:/app:ro"]
+    volumes: &workspace ["..:/app/binventory:ro", "../../node_modules:/app/node_modules:ro", "../../frontend:/app/frontend:ro"]
     depends_on: [bucket]
 
   seed:
     image: node:24-alpine
-    working_dir: /app
+    working_dir: /app/binventory
     environment:
       <<: *sign-in
       DATA_DIR: /data
     command: ["node_modules/.bin/tsx", "dev/seed-database.ts"]
-    volumes: ["..:/app:ro", "data:/data"]
+    volumes: ["..:/app/binventory:ro", "../../node_modules:/app/node_modules:ro", "../../frontend:/app/frontend:ro", "data:/data"]
     user: "1000:1000"
     depends_on:
       owner: { condition: service_completed_successfully }
@@ -56,17 +56,18 @@ services:
   idp:
     image: node:24-alpine
     network_mode: host
-    working_dir: /app
+    working_dir: /app/binventory
     environment:
       <<: *sign-in
       IDP_PORT: "8792"
     command: ["node_modules/.bin/tsx", "dev/idp-server.ts"]
-    volumes: ["..:/app:ro"]
+    volumes: *workspace
 
   app:
     image: binventory:preview
     build:
-      context: ..
+      context: ../..
+      dockerfile: binventory/Dockerfile
       args: { COMMIT: "${COMMIT:-preview}" }
     network_mode: host
     environment:

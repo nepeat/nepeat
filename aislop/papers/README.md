@@ -392,8 +392,9 @@ The last one puts papers in, switches every part off once, and stops the records
 The Compose integration test builds `papers` and exercises it with one
 service down at a time. `sh dev/check-image.sh` starts that same image
 on a fresh database and checks monitoring, that a stranger gets only the
-sign-in page, and that a session gets the production client. When `web/`
-is present its frozen pnpm build goes into `/srv/papers`; only
+sign-in page, and that a session gets the production client. The build context is `aislop/`
+(`docker build -f papers/Dockerfile .` there). The frozen workspace build of `web/` and
+its shared frontend goes into `/srv/papers`; only
 `papers api` serves `PAPERS_WEB`, behind the sign-in. Only the Vite
 output is served, never the development API.
 

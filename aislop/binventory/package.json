@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.31.0",
   "description": "Self-hosted home inventory where everything is a bin",
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/client && tsc --noEmit -p src/splash",
@@ -52,6 +51,7 @@
     "zxing-wasm": "^3.1.9"
   },
   "devDependencies": {
+    "@aislop/frontend": "workspace:*",
     "@eslint/js": "10.0.1",
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^24.19.5",

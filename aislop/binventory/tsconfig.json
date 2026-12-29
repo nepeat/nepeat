@@ -1,17 +1,11 @@
 {
+  "extends": "@aislop/frontend/tsconfig.json",
   "compilerOptions": {
     "target": "ES2025",
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
     "lib": ["ES2025"],
     "types": ["node"],
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "noEmit": true,
-    "skipLibCheck": true,
     "esModuleInterop": true,
-    "resolveJsonModule": true,
-    "verbatimModuleSyntax": true
+    "resolveJsonModule": true
   },
   "include": ["src/shared/**/*.ts", "src/server/**/*.ts", "src/daemon/**/*.ts", "dev/**/*.ts", "test/**/*.ts", "*.config.ts"]
 }

@@ -231,6 +231,14 @@ it('replaces only the image in the kustomization', () => {
 });
 
 describe('from a pull request to sea1', () => {
+  it.each(['aislop/frontend/src/ui.tsx', 'aislop/pnpm-lock.yaml', 'aislop/package.json', 'aislop/pnpm-workspace.yaml'])('includes %s in the image', async (filename) => {
+    const { ship, did } = world({ files: [{ filename, status: 'modified' }], carried: filename });
+    const commit = await ship().merge(7);
+    expect(commit).not.toBeNull();
+    await ship().release(commit!);
+    expect(did).toContain(`pin ${tag('e')}`);
+  });
+
   it('does not require a manual image for automatic pictures or wait on their jobs', async () => {
     const { ship, did } = world({ files: [{ filename: `${APP}/src/client/ui.tsx`, status: 'modified' }] });
     await ship().merge(7);

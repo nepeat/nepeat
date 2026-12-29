@@ -803,10 +803,11 @@ polling. A rollback works the same way. The old page keeps working in the meanti
 
 ## Run it locally
 
-Node 22.18 or newer and pnpm:
+Node 22.18 or newer and pnpm. Run these here; the workspace in `aislop/` also installs
+`papers/web` and `@aislop/frontend`. `bench/` keeps its own lockfile.
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 

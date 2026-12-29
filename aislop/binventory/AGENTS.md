@@ -5,6 +5,10 @@ long. Do not read it whole: `rg -n '^#' README.md`, then the one section that yo
 
 ## Commands
 
+Run `pnpm install --frozen-lockfile` here. The workspace, pnpm version and lockfile live in
+`aislop/`, alongside `frontend/` (`@aislop/frontend`) and `papers/web/`. `bench/` is independent.
+From `aislop/`, build this image with `docker build -f binventory/Dockerfile .`.
+
 Each prints its help with `--help`, and little else than what went wrong.
 
 | Command | What it does |

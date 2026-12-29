@@ -1,0 +1,14 @@
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!frontend/package.json
+!frontend/tsconfig.json
+!frontend/src
+!binventory/migrations
+!binventory/src
+!binventory/package.json
+!binventory/tsconfig.json
+!binventory/vite.config.ts
+!binventory/vite.splash.config.ts
+!binventory/vite.server.config.ts

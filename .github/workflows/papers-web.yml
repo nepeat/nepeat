@@ -3,11 +3,19 @@ name: papers web
 on:
   pull_request:
     paths:
+      - "aislop/frontend/**"
+      - "aislop/package.json"
+      - "aislop/pnpm-lock.yaml"
+      - "aislop/pnpm-workspace.yaml"
       - "aislop/papers/web/**"
       - ".github/workflows/papers-web.yml"
   push:
     branches: [master]
     paths:
+      - "aislop/frontend/**"
+      - "aislop/package.json"
+      - "aislop/pnpm-lock.yaml"
+      - "aislop/pnpm-workspace.yaml"
       - "aislop/papers/web/**"
       - ".github/workflows/papers-web.yml"
   workflow_dispatch:
@@ -33,12 +41,13 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            aislop/frontend
             aislop/papers/web
             aislop/binventory/dev
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: npm install --global --no-audit --no-fund "$(node -p "require('./package.json').packageManager")"
+      - run: npm install --global --no-audit --no-fund "$(node -p "require(process.env.GITHUB_WORKSPACE + '/aislop/package.json').packageManager")"
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
       - run: pnpm test

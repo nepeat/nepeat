@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -121,7 +121,7 @@ async function openWebkit(): Promise<{ browser: Browser; stop: () => void }> {
   const port = await freePort();
   const name = `binventory-webkit-${port}`;
   const { version } = (await import('playwright-core/package.json', { with: { type: 'json' } })).default;
-  const server = spawn('docker', ['run', '--rm', '--name', name, '--network', 'host', '--volume', `${resolve('node_modules')}:/app/node_modules:ro`,
+  const server = spawn('docker', ['run', '--rm', '--name', name, '--network', 'host', '--volume', `${realpathSync('node_modules/playwright-core')}:/app/node_modules/playwright-core:ro`,
     '--workdir', '/app', `mcr.microsoft.com/playwright:v${version}-noble`, 'node', 'node_modules/playwright-core/cli.js', 'run-server', '--host', '127.0.0.1', '--port', String(port)],
   { stdio: ['ignore', 'pipe', 'inherit'] });
   const stop = () => void spawn('docker', ['kill', name], { stdio: 'ignore' });
