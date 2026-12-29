@@ -119,6 +119,30 @@ sending('one long page survives a retry and each original remains accessible in 
   expect(await page.locator('.viewer .turn').count()).toBe(0);
 });
 
+sending('a long page over 30 MB is sent in parts of one upload, with its photos unchanged and in order', async () => {
+  const requests: FormData[] = [];
+  const { page, button } = await open({ between: (_, path, _next, body) => {
+    if (path !== '/uploads' || !(body instanceof FormData)) return;
+    requests.push(body);
+    if (requests.length === 2) return 'lost';
+  } });
+  await button('Scan').click();
+  const large = photos.map((photo, i) => ({ ...photo, buffer: Buffer.concat([png, Buffer.alloc(10_100_000, i)]) }));
+  await page.locator('input[multiple]').setInputFiles(large, { timeout: 30_000 });
+  await button('One long page').click();
+  await button('Add 1 page').click();
+  await page.locator('.long-page [role=alert]').waitFor();
+  expect(await page.locator('.thumbnails button').count()).toBe(3);
+  await button('Add 1 page').click();
+  await expect.poll(() => requests.length, { timeout: 30_000 }).toBe(4);
+  const parts = requests.slice(2);
+  expect(parts.map(body => [body.get('more'), body.has('job'), body.getAll('file').map(f => (f as File).name)])).toEqual([
+    ['true', false, ['bottom.png', 'top.png']], ['false', true, ['middle.png']],
+  ]);
+  expect(parts.flatMap(body => body.getAll('file')).map(f => (f as File).size)).toEqual(large.map(f => f.buffer.length));
+  expect(parts.some(body => body.has('original'))).toBe(false);
+});
+
 sending('a failed join identifies the fallback while keeping all pages', async () => {
   const { page, button } = await open({ between: async (_, path, next, body) => {
     if (path === '/uploads' && body instanceof FormData) body.delete('long_page');
