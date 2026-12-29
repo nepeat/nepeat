@@ -7,6 +7,9 @@ mod dates;
 mod money;
 pub(super) mod pay_slip;
 pub(super) mod postcard;
+pub(super) mod reference;
+#[cfg(test)]
+mod reference_tests;
 
 use crate::wire::{Bill, Field, Guess, Place, State, ToTag};
 use chrono::NaiveDate;
@@ -289,6 +292,9 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>) {
     }
     if let Some(card) = postcard::read(&paper, postcard::is_chaos(from)) {
         return (card, None);
+    }
+    if let Some(reference) = reference::read(&paper) {
+        return (reference, None);
     }
     let (mut kind, mut kind_sure, mut kind_place) = kind(&paper);
     let (bill, open) = bill::bill(&paper).unzip();

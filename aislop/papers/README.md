@@ -155,6 +155,12 @@ earnings statements with separate cents and a zero remaining check, all checking
 Claude. With `--apply` it appends guesses for pay slips, replacing only the amount, summary and mistaken purchase
 breakdown. It leaves corrections alone and skips papers with corrected kind, amount, summary or lines.
 
+Rate sheets, price lists, standards, public guides, blank forms and worked examples belong in Library as
+`Reference`, even with an effective date. A worked total is not a purchase. To recheck active originals using
+only their saved text, run `papers again references`, review the paper numbers, then `papers again references --apply`
+and `papers again references` again. This appends new guesses without calling Claude. Corrections to the paper or
+its lines, pending retries, and separate readings of arranged papers are left alone.
+
 Splitting or joining queues each resulting paper for the same tagger, in the new page order. The rules give it
 provisional values immediately. A late answer changes guesses only. It never refuses a correction or an undo that somebody
 makes meanwhile. `papers again` includes active split and joined papers, and waits with them for the new text.

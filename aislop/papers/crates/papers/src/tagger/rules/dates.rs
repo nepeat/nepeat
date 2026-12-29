@@ -389,6 +389,13 @@ fn candidates(paper: &Paper) -> Vec<Candidate> {
     out
 }
 
+pub(super) fn effective(paper: &Paper) -> Option<(NaiveDate, f32, Place)> {
+    let mut dates = candidates(paper).into_iter().filter(|c| c.before.contains("effective"));
+    let first = dates.next()?;
+    let sure = if dates.any(|c| c.date != first.date) { 0.6 } else { 0.95 };
+    Some((first.date, first.sure * sure, first.place))
+}
+
 pub(super) fn payroll(paper: &Paper) -> (Option<(NaiveDate, f32, Place)>, Option<String>) {
     let dates = candidates(paper);
     let named = |labels: &[&str]| {

@@ -530,6 +530,63 @@ impl Store {
         Ok((slips, proved))
     }
 
+    pub(super) async fn check_references(&self, currency: &str, apply: bool) -> sqlx::Result<Vec<i64>> {
+        #[derive(FromRow)]
+        struct Candidate {
+            id: i64,
+            reading: i64,
+            tagging: i64,
+            total: i32,
+            arrived_at: DateTime<Utc>,
+            made_at: DateTime<Utc>,
+        }
+        let candidates = sqlx::query_as::<_, Candidate>(
+            "SELECT min(h.id) AS id, r.id AS reading, t.id AS tagging, r.total, p.arrived_at, t.made_at
+             FROM papers p JOIN source_readings r ON r.paper_id=p.id
+             JOIN latest_taggings l ON l.reading_id=r.id JOIN taggings t ON t.id=l.id
+             JOIN guesses g ON g.tagging_id=t.id AND g.field='kind' AND g.value NOT IN ('Reference','Postcard')
+             JOIN home_papers h ON h.paper_id=p.id AND h.state='active'
+             WHERE NOT t.retry AND t.tagger<>'pay-slip'
+               AND NOT EXISTS (SELECT FROM arranged_tagging a WHERE a.filing_id=h.id)
+               AND NOT EXISTS (SELECT FROM current_corrections c WHERE c.paper_id=p.id)
+               AND NOT EXISTS (SELECT FROM lines b JOIN current_line_corrections c ON c.line_id=b.id WHERE b.paper_id=p.id)
+             GROUP BY r.id, t.id, r.total, p.arrived_at, t.made_at ORDER BY min(h.id)",
+        ).fetch_all(&self.pool).await?;
+        let mut references = vec![];
+        for row in candidates {
+            let paper = ToTag {
+                pages: self.pages(row.reading, super::TAGGED_PAGES).await?,
+                total: row.total as u32,
+                arrived: row.arrived_at.date_naive(),
+                home_currency: currency.to_owned(),
+                again: false,
+            };
+            let Some(mut guesses) = crate::tagger::reference(&paper) else {
+                continue;
+            };
+            if apply {
+                for previous in self.guesses_for(row.tagging).await? {
+                    if matches!(previous.field, Field::Sender | Field::Date)
+                        && previous.value.is_some()
+                        && !guesses.iter().any(|g| g.field == previous.field && g.value.is_some())
+                    {
+                        guesses.retain(|g| g.field != previous.field);
+                        guesses.push(previous);
+                    }
+                }
+                let tagged = Tagged {
+                    by: crate::tagger::about(),
+                    guesses,
+                    retry: false,
+                    bill: None,
+                };
+                self.add_guesses(row.reading, &tagged, row.made_at).await?;
+            }
+            references.push(row.id);
+        }
+        Ok(references)
+    }
+
     async fn bill(&self, tagging: i64) -> sqlx::Result<Option<Bill>> {
         let bill: Option<BillRow> = sqlx::query_as(
             "SELECT currency, total, total_place, difference, unread, sure FROM bills WHERE tagging_id = $1",

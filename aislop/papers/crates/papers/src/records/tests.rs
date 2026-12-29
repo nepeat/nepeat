@@ -447,6 +447,74 @@ async fn what_is_to_be_done_again_has_its_job_and_is_a_problem_until_it_is_done(
 }
 
 #[tokio::test]
+async fn reference_preview_is_repeatable_and_skips_corrections() {
+    let store = Store::open(&database().await).await.unwrap();
+    Queue::open(store.pool()).await.unwrap();
+    for name in ["rates", "corrected", "line", "bill"] {
+        let id = store.take_in(name).await.unwrap();
+        let filing: i64 = sqlx::query_scalar(
+            "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('test',$1,'example.pdf','application/pdf') RETURNING id",
+        )
+        .bind(id)
+        .fetch_one(&store.pool())
+        .await
+        .unwrap();
+        let mut read = made_up(&World::default(), "example:2", 1..=2);
+        let invoice = crate::api::tests::page(
+            1,
+            "INVOICE\nBill to: Ari Moss\nEnergy $8.00\nMeter $2.00\nAmount due $10.00",
+        );
+        let mut tagged = crate::tagger::answer(&ToTag {
+            pages: vec![invoice.clone()],
+            total: 1,
+            arrived: "2026-12-29".parse().unwrap(),
+            home_currency: "USD".into(),
+            again: false,
+        });
+        assert!(tagged.bill.is_some());
+        tagged.guesses.push(Guess {
+            field: Field::Due,
+            ..title("2026-12-30")
+        });
+        read.pages[0] = if name == "bill" {
+            invoice
+        } else {
+            crate::api::tests::page(1, "Tariff No. 9\nRates effective 2026-04-10")
+        };
+        read.pages[1] = crate::api::tests::page(2, "How a bill is calculated\nTotal bill $10.00");
+        let now = store.now().await.unwrap();
+        let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
+        store.add_guesses(reading, &tagged, now).await.unwrap();
+        if name == "corrected" {
+            store.correct(id, "test", "amount", None, None).await.unwrap();
+        } else if name == "line" {
+            sqlx::query(
+                "WITH d AS (INSERT INTO decisions(filing_id,previous,skipped_before) VALUES($1,'before',false) RETURNING token)
+                 INSERT INTO line_corrections(home,line_id,decision,value)
+                 SELECT 'test',l.id,d.token,'USD1.00' FROM lines l,d WHERE l.paper_id=$2 LIMIT 1",
+            ).bind(filing).bind(id).execute(&store.pool()).await.unwrap();
+        }
+    }
+    assert_eq!(store.check_references("USD", false).await.unwrap(), [1]);
+    assert!(store.guesses(1).await.unwrap().unwrap().2.is_some());
+    assert_eq!(store.check_references("USD", true).await.unwrap(), [1]);
+    assert!(store.check_references("USD", false).await.unwrap().is_empty());
+    let (_, guesses, bill) = store.guesses(1).await.unwrap().unwrap();
+    assert!(bill.is_none());
+    assert!(!guesses.iter().any(|g| matches!(g.field, Field::Due | Field::Amount)));
+    for (field, value) in [(Field::Kind, "Reference"), (Field::Date, "2026-04-10")] {
+        assert!(
+            guesses
+                .iter()
+                .any(|g| g.field == field && g.value.as_deref() == Some(value))
+        );
+    }
+    for id in 2..=4 {
+        assert!(store.guesses(id).await.unwrap().unwrap().2.is_some());
+    }
+}
+
+#[tokio::test]
 async fn pay_slips_can_be_checked_once_without_a_model_or_changing_corrections() {
     let store = Store::open(&database().await).await.unwrap();
     Queue::open(store.pool()).await.unwrap();

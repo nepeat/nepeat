@@ -393,6 +393,17 @@ pub async fn pay_slips(apply: bool) -> Result<()> {
     Ok(())
 }
 
+pub async fn references(apply: bool) -> Result<()> {
+    let store = Store::open(&setting("DATABASE_URL")?).await?;
+    let papers = store.check_references(&home_currency()?, apply).await?;
+    for id in &papers {
+        println!("paper {id}");
+    }
+    let action = if apply { "saved" } else { "would save" };
+    println!("{action} {} references", papers.len());
+    Ok(())
+}
+
 /// Corrections are the right answers that people gave us. This counts how often each version had guessed them.
 pub async fn measure() -> Result<()> {
     let store = Store::open(&setting("DATABASE_URL")?).await?;
