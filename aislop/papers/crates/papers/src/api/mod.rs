@@ -14,7 +14,7 @@ use crate::files::Files;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request, State},
-    http::{StatusCode, header},
+    http::{Extensions, HeaderMap, StatusCode, Version, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -23,6 +23,7 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::{env, sync::Arc};
+use tower_http::compression::CompressionLayer;
 
 #[derive(Clone)]
 struct Home {
@@ -87,6 +88,14 @@ fn routes(home: Home) -> Router {
         .route("/uploads/{job}", get(uploads::status))
         .fallback(|| async { GONE })
         .layer(middleware::from_fn_with_state(home.clone(), identify))
+        // The screens load the whole list again after each decision. Pictures and originals are small enough already.
+        .layer(CompressionLayer::new().compress_when(
+            |_: StatusCode, _: Version, headers: &HeaderMap, _: &Extensions| {
+                headers
+                    .get(header::CONTENT_TYPE)
+                    .is_some_and(|kind| kind == "application/json")
+            },
+        ))
         .with_state(home)
 }
 

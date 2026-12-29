@@ -1119,6 +1119,32 @@ async fn a_part_is_dated_as_on_the_day_the_paper_came() {
 }
 
 #[tokio::test]
+async fn a_list_is_sent_small() {
+    let pool = database("small").await;
+    let hands = hands(&pool).await;
+    for name in ["one".to_owned()]
+        .into_iter()
+        .chain((0..50).map(|i| format!("paper {i}")))
+    {
+        seed(&pool, &name, &[page(1, "Letter")], &[]).await;
+    }
+    let plain = hands.client.get(format!("{}/catalog", hands.api));
+    let small = plain
+        .try_clone()
+        .unwrap()
+        .header("accept-encoding", "gzip, deflate, br");
+    let plain = plain.send().await.unwrap().bytes().await.unwrap();
+    let small = small.send().await.unwrap();
+    assert_eq!(small.headers()["content-encoding"], "gzip");
+    assert!(small.bytes().await.unwrap().len() * 4 < plain.len());
+    let picture = hands
+        .client
+        .get(format!("{}/papers/1/original", hands.api))
+        .header("accept-encoding", "gzip");
+    assert!(!picture.send().await.unwrap().headers().contains_key("content-encoding"));
+}
+
+#[tokio::test]
 #[ignore = "Needs the invented corpus in PAPERS_CORPUS and a disposable TEST_DATABASE_URL"]
 async fn measure_search() -> anyhow::Result<()> {
     let pool = database("measure").await;
