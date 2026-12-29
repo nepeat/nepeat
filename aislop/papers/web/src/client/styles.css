@@ -476,6 +476,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .upright { touch-action: none; }
 .upright .year > b { align-self: start; max-height: 100%; overflow: hidden; }
 .upright .year { overflow: hidden; }
+.upright.sparse :is(.year, .year > b) { max-height: none; overflow: visible; }
 .shelf-row h2, .row-main, .answers button, .corner, .words, .paper, .asking, .coming, .cover { overflow-wrap: anywhere; }
 .check { overflow-y: auto; }
 .check-page { min-height: 6rem; }
