@@ -1,0 +1,101 @@
+//! Reads the invented papers. It needs the files that `dev/fetch.sh` gets, and MODELS_PATH, PDFIUM_PATH and ORT_DYLIB_PATH.
+
+use image::{DynamicImage, ImageFormat, imageops};
+use page_reader::{Line, Page, Reader, Source};
+use std::{
+    io::Cursor,
+    path::PathBuf,
+    sync::{LazyLock, Mutex, MutexGuard},
+};
+
+static READER: LazyLock<Mutex<Reader>> = LazyLock::new(|| {
+    let path = |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set")));
+    Mutex::new(Reader::open(&path("MODELS_PATH"), &path("PDFIUM_PATH"), 4).unwrap())
+});
+
+fn reader() -> MutexGuard<'static, Reader> {
+    READER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn paper(name: &str) -> Vec<u8> {
+    std::fs::read(format!("{}/../papers/tests/papers/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+
+fn line<'a>(page: &'a Page, text: &str) -> &'a Line {
+    page.lines.iter().find(|l| l.text.contains(text)).unwrap_or_else(|| {
+        panic!(
+            "{text:?} is not in {:?}",
+            page.lines.iter().map(|l| &l.text).collect::<Vec<_>>()
+        )
+    })
+}
+
+#[test]
+fn a_photo_in_each_language_is_read_with_its_places() {
+    for (name, texts) in [
+        ("vet-bill.jpg", ["Mossfoot Veterinary", "$286.40"]),
+        ("jp-power.jpg", ["再生可能エネルギー発電促進賦課金", "2027年1月8日"]),
+        ("cn-water.jpg", ["居民生活用水", "2026年11月5日"]),
+    ] {
+        let page = reader().read(&paper(name), 1..=1).unwrap().remove(0);
+        assert_eq!(page.source, Source::Picture);
+        for text in texts {
+            let line = line(&page, text);
+            assert_eq!(line.edges.len(), line.text.chars().count() + 1);
+            assert!(line.edges.is_sorted(), "{:?}", line.edges);
+            assert!(line.sure > 0.8);
+        }
+    }
+    let bill = reader().read(&paper("vet-bill.jpg"), 1..=1).unwrap().remove(0);
+    assert_eq!(
+        line(&bill, "Pain relief").row,
+        line(&bill, "$23.40").row,
+        "they stand beside each other"
+    );
+    assert!(line(&bill, "$23.40").quad[0][0] > line(&bill, "Pain relief").quad[1][0]);
+}
+
+#[test]
+fn a_page_that_lies_on_its_side_is_read_where_it_lies() {
+    let upright = image::load_from_memory(&paper("vet-bill.jpg")).unwrap().into_rgb8();
+    for (turned, corner) in [
+        (imageops::rotate90(&upright), [1.0, 0.0]),
+        (imageops::rotate180(&upright), [1.0, 1.0]),
+        (imageops::rotate270(&upright), [0.0, 1.0]),
+    ] {
+        let mut file = Cursor::new(vec![]);
+        DynamicImage::ImageRgb8(turned)
+            .write_to(&mut file, ImageFormat::Jpeg)
+            .unwrap();
+        let page = reader().read(file.get_ref(), 1..=1).unwrap().remove(0);
+        // The sender's name begins near the corner that was the top left one.
+        let start = line(&page, "Cedarline Billing").quad[0];
+        for (at, corner) in start.iter().zip(corner) {
+            assert!((at - corner).abs() < 0.35, "{start:?} is not near {corner:?}");
+        }
+    }
+}
+
+#[test]
+fn a_manual_with_text_is_not_read_from_pictures() {
+    let manual = paper("manual.pdf");
+    let look = reader().look(&manual).unwrap();
+    assert_eq!((look.pages, look.pictures), (40, vec![]));
+    let pages = reader().read(&manual, 39..=100).unwrap();
+    assert_eq!(pages.iter().map(|p| p.number).collect::<Vec<_>>(), [39, 40]);
+    assert_eq!(pages[1].source, Source::Text);
+    let foot = line(&pages[1], "page 40");
+    assert!(foot.quad[0][1] > 0.9, "{foot:?}");
+}
+
+#[test]
+fn a_scan_is_read_page_by_page_and_a_broken_file_is_refused() {
+    let scan = paper("long-scan.pdf");
+    assert_eq!(reader().look(&scan).unwrap().pictures.len(), 14);
+    let pages = reader().read(&scan, 13..=13).unwrap();
+    line(&pages[0], "Mark 1443 was read aloud");
+    let small = image::load_from_memory(&reader().thumbnail(&scan, 500).unwrap()).unwrap();
+    assert_eq!(small.width(), 500);
+    assert!(reader().look(b"%PDF-1.7 and nothing else").is_err());
+    assert!(reader().read(b"no picture at all", 1..=1).is_err());
+}

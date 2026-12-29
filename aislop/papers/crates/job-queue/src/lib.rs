@@ -1,0 +1,227 @@
+//! Work that must not get lost, in a table of PostgreSQL.
+//!
+//! A job is a kind and a key, and there is at most one of each, so asking twice for the same work is free.
+//! A job says how it ended: an outage of something it needs is waited for without an end, while a failure of the
+//! job itself is tried a few times and then kept as given up, where a person can see it.
+
+use sqlx::{FromRow, PgPool};
+use std::{future::Future, sync::Arc, time::Duration};
+use tokio::sync::Notify;
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS jobs (
+    kind text NOT NULL,
+    key text NOT NULL,
+    due_at timestamptz NOT NULL DEFAULT now(),
+    tries integer NOT NULL DEFAULT 0,
+    ticket bigint NOT NULL DEFAULT 0,
+    taken_until timestamptz,
+    again boolean NOT NULL DEFAULT false,
+    given_up boolean NOT NULL DEFAULT false,
+    error text,
+    added_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (kind, key)
+);
+CREATE INDEX IF NOT EXISTS jobs_due ON jobs (due_at) WHERE NOT given_up;
+";
+
+/// Failures before a job is given up. The pauses between them add up to about three hours.
+const MOST_TRIES: i32 = 5;
+const PAUSE_IN_AN_OUTAGE: Duration = Duration::from_secs(10);
+
+#[derive(Clone)]
+pub struct Queue {
+    pool: PgPool,
+    added: Arc<Notify>,
+}
+
+#[derive(Clone, Debug, FromRow)]
+pub struct Job {
+    pub kind: String,
+    pub key: String,
+    /// Counts from 1. Outages do not count.
+    pub tries: i32,
+    ticket: i64,
+}
+
+/// How a job ended.
+#[derive(Debug)]
+pub enum Outcome {
+    Done,
+    /// One part is done. The job goes behind the others that are waiting.
+    More,
+    /// Something the job needs is switched off, so it is tried again until that is back.
+    Outage(String),
+    /// The job itself failed.
+    Failed(String),
+}
+
+/// A job that did not end well so far.
+#[derive(Clone, Debug, FromRow)]
+pub struct Trouble {
+    pub kind: String,
+    pub key: String,
+    pub tries: i32,
+    pub error: String,
+    pub given_up: bool,
+    /// In seconds since 1970.
+    pub added_at: i64,
+}
+
+impl Queue {
+    pub async fn open(pool: PgPool) -> sqlx::Result<Self> {
+        sqlx::raw_sql(SCHEMA).execute(&pool).await?;
+        Ok(Self {
+            pool,
+            added: Arc::default(),
+        })
+    }
+
+    /// Asks for work now, also when it was given up or is waiting for its next try. When the job is running, it runs once
+    /// more after that, because it may have missed what is new.
+    pub async fn add(&self, kind: &str, key: &str) -> sqlx::Result<()> {
+        sqlx::query(
+            "INSERT INTO jobs (kind, key) VALUES ($1, $2) ON CONFLICT (kind, key) DO UPDATE SET
+             due_at = least(jobs.due_at, now()), again = jobs.taken_until > now() IS TRUE,
+             tries = CASE WHEN jobs.given_up THEN 0 ELSE jobs.tries END, given_up = false",
+        )
+        .bind(kind)
+        .bind(key)
+        .execute(&self.pool)
+        .await?;
+        self.added.notify_waiters();
+        Ok(())
+    }
+
+    /// Asks for work that a search found missing. A job that is known already keeps its pause.
+    pub async fn ensure(&self, kind: &str, key: &str) -> sqlx::Result<()> {
+        sqlx::query("INSERT INTO jobs (kind, key) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+            .bind(kind)
+            .bind(key)
+            .execute(&self.pool)
+            .await?;
+        self.added.notify_waiters();
+        Ok(())
+    }
+
+    /// The job that is due for the longest time. It is free for others again after `lease`, in case this process dies.
+    pub async fn take(&self, kinds: &[&str], lease: Duration) -> sqlx::Result<Option<Job>> {
+        loop {
+            let job: Option<Job> = sqlx::query_as(
+                "UPDATE jobs SET taken_until = now() + make_interval(secs => $2), tries = tries + 1, ticket = ticket + 1,
+                 again = false WHERE (kind, key) = (
+                     SELECT kind, key FROM jobs WHERE kind = ANY($1) AND NOT given_up AND due_at <= now()
+                     AND (taken_until IS NULL OR taken_until < now()) ORDER BY due_at LIMIT 1 FOR UPDATE SKIP LOCKED
+                 ) RETURNING kind, key, tries, ticket",
+            )
+            .bind(kinds)
+            .bind(lease.as_secs_f64())
+            .fetch_optional(&self.pool)
+            .await?;
+            match job {
+                // Nobody reported how the last tries ended, so the job takes the whole process down with it.
+                Some(job) if job.tries > MOST_TRIES => {
+                    self.finish(
+                        &job,
+                        Outcome::Failed("the process ended while it worked on this".into()),
+                    )
+                    .await?;
+                }
+                job => return Ok(job),
+            }
+        }
+    }
+
+    pub async fn finish(&self, job: &Job, outcome: Outcome) -> sqlx::Result<()> {
+        // The ticket is another one when somebody else took the job after the lease ran out.
+        let (sql, error, pause) = match outcome {
+            Outcome::Done => {
+                sqlx::query("DELETE FROM jobs WHERE kind = $1 AND key = $2 AND ticket = $3 AND NOT again")
+                    .bind(&job.kind)
+                    .bind(&job.key)
+                    .bind(job.ticket)
+                    .execute(&self.pool)
+                    .await?;
+                (AGAIN, None, Duration::ZERO)
+            }
+            Outcome::More => (AGAIN, None, Duration::ZERO),
+            Outcome::Outage(error) => (
+                "UPDATE jobs SET taken_until = NULL, due_at = now() + make_interval(secs => $5), error = $4, tries = tries - 1
+                 WHERE kind = $1 AND key = $2 AND ticket = $3",
+                Some(error),
+                PAUSE_IN_AN_OUTAGE,
+            ),
+            Outcome::Failed(error) if job.tries >= MOST_TRIES => (
+                "UPDATE jobs SET taken_until = NULL, error = $4, given_up = NOT again, tries = CASE WHEN again THEN 0 ELSE tries END,
+                 due_at = now() + make_interval(secs => $5) WHERE kind = $1 AND key = $2 AND ticket = $3",
+                Some(error),
+                Duration::ZERO,
+            ),
+            Outcome::Failed(error) => (
+                "UPDATE jobs SET taken_until = NULL, error = $4,
+                 due_at = now() + CASE WHEN again THEN interval '0' ELSE make_interval(secs => $5) END
+                 WHERE kind = $1 AND key = $2 AND ticket = $3",
+                Some(error),
+                pause(job.tries),
+            ),
+        };
+        sqlx::query(sql)
+            .bind(&job.kind)
+            .bind(&job.key)
+            .bind(job.ticket)
+            .bind(error)
+            .bind(pause.as_secs_f64())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Everything that failed or waits for something that is off, the oldest first.
+    pub async fn troubles(&self) -> sqlx::Result<Vec<Trouble>> {
+        sqlx::query_as(
+            "SELECT kind, key, tries, error, given_up, extract(epoch FROM added_at)::bigint AS added_at FROM jobs
+             WHERE error IS NOT NULL ORDER BY given_up DESC, jobs.added_at",
+        )
+        .fetch_all(&self.pool)
+        .await
+    }
+
+    /// Works on jobs of these kinds one after the other, for ever.
+    pub async fn work<F, Work>(&self, kinds: &[&str], lease: Duration, work: F)
+    where
+        F: Fn(Job) -> Work,
+        Work: Future<Output = Outcome>,
+    {
+        loop {
+            let added = self.added.notified();
+            let pause = match self.take(kinds, lease).await {
+                Ok(Some(job)) => {
+                    let outcome = work(job.clone()).await;
+                    // When the database is off now, the job is done again after its lease.
+                    if let Err(error) = self.finish(&job, outcome).await {
+                        eprintln!("job {} {}: its end was not noted: {error}", job.kind, job.key);
+                    }
+                    continue;
+                }
+                Ok(None) => Duration::from_secs(1),
+                Err(error) => {
+                    eprintln!("jobs: {error}");
+                    Duration::from_secs(5)
+                }
+            };
+            let _ = tokio::time::timeout(pause, added).await;
+        }
+    }
+}
+
+const AGAIN: &str = "UPDATE jobs SET taken_until = NULL, due_at = now(), tries = 0, error = $4
+    WHERE kind = $1 AND key = $2 AND ticket = $3 AND $5 = 0";
+
+fn pause(tries: i32) -> Duration {
+    Duration::from_secs(match tries {
+        ..=1 => 15,
+        2 => 120,
+        3 => 1800,
+        _ => 7200,
+    })
+}

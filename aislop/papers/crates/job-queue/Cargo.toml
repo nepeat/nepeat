@@ -1,0 +1,15 @@
+[package]
+name = "job-queue"
+description = "Work that must not get lost: a queue in PostgreSQL that survives restarts and tells an outage from a failure"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sqlx.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,80 @@
+name: papers
+
+on:
+  pull_request:
+    paths:
+      - "aislop/papers/**"
+      - ".github/workflows/papers.yml"
+  push:
+    branches: [master]
+    paths:
+      - "aislop/papers/**"
+      - ".github/workflows/papers.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: papers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  POSTGRES_IMAGE: postgres:18.7-alpine
+  RUST_VERSION: 1.99.0
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    working-directory: aislop/papers
+
+jobs:
+  test:
+    name: Lint and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:17432/postgres
+      MODELS_PATH: ${{ github.workspace }}/aislop/papers/models
+      PDFIUM_PATH: ${{ github.workspace }}/aislop/papers/models/libpdfium.so
+      ORT_DYLIB_PATH: ${{ github.workspace }}/aislop/papers/models/libonnxruntime.so
+    steps:
+      - name: Start PostgreSQL
+        working-directory: .
+        run: |
+          docker run --detach --name database --publish 127.0.0.1:17432:5432 --tmpfs /var/lib/postgresql \
+            --env POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" -c fsync=off
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: aislop/papers
+      - &install_rust
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt && rustup default "$RUST_VERSION"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            aislop/papers/target
+            aislop/papers/models
+          key: papers-test-${{ env.RUST_VERSION }}-${{ hashFiles('aislop/papers/Cargo.lock', 'aislop/papers/dev/fetch.sh') }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- --deny warnings
+      - run: sh dev/fetch.sh models
+      - run: cargo test --workspace --locked
+
+  paperless:
+    name: Test with Paperless
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - *checkout
+      - *install_rust
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            aislop/papers/target
+          key: papers-paperless-${{ env.RUST_VERSION }}-${{ hashFiles('aislop/papers/Cargo.lock') }}
+      # Paperless in the pinned version with our plugin, a paper of each kind, and every part switched off once.
+      - run: cargo test --package papers --test paperless --locked -- --ignored --nocapture
