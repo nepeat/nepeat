@@ -1614,6 +1614,7 @@ html:has(.dialog[open]) {
 
 .photo-picker .link {
   min-width: 2.75rem;
+  outline-offset: -3px;
 }
 
 .photo-sources {
