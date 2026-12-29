@@ -6,7 +6,7 @@ import { HINT_LENGTH, type Hint, type HintInput, type HintMatch } from '../share
 import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Page } from '../shared/pages.js';
 import { isPlaceType, type ThingType } from '../shared/types.js';
-import { feed } from './cat.js';
+import { feedLater } from './cat.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { storeFile } from './files.js';
 import { dropFiles, queueRemovals } from './pending-files.js';
@@ -106,7 +106,8 @@ async function readHint(c: Context) {
 
 type Previous = { [K in keyof HintRow]: HintRow[K] | null } & { type: ThingType; saved: string | null };
 
-export async function saveHint({ db, userId, requestId, now }: Actor, store: FileStore, thing: string, c: Context) {
+export async function saveHint(actor: Actor, store: FileStore, thing: string, c: Context) {
+  const { db, userId, requestId, now } = actor;
   if (!requestId) throw fail(400, 'An Idempotency-Key is required.');
   const { input, photo } = await readHint(c);
   const key = fingerprint(['hint', thing, input, photo?.type, photo && hash('sha256', await photo.bytes())]);
@@ -133,6 +134,7 @@ export async function saveHint({ db, userId, requestId, now }: Actor, store: Fil
     removed.push({ id });
     await queueRemovals(tx, [{ id }]);
   };
+  let bite: 'attached' | 'note' | undefined;
   const write = async (tx: Queries, upload?: { id: string; size: number }) => {
     const old = await previous(tx);
     if (!old || old instanceof HTTPException) {
@@ -155,9 +157,7 @@ export async function saveHint({ db, userId, requestId, now }: Actor, store: Fil
         upload?.id ?? kept?.photo_id ?? null, photo?.type ?? kept?.content_type ?? null, upload?.size ?? kept?.size ?? null,
         upload ? at : kept?.photo_at ?? null, upload ? userId : kept?.photo_actor ?? null,
       );
-      if (upload || (input.note && input.note !== old.note)) {
-        await feed({ db: tx, userId, now }, { bites: [upload ? 'attached' : 'note'] });
-      }
+      if (upload || (input.note && input.note !== old.note)) bite = upload ? 'attached' : 'note';
     }
     await tx.run(
       "INSERT INTO saved_requests (actor, request_id, fingerprint, result) VALUES (?, ?, ?, 'null')",
@@ -177,6 +177,7 @@ export async function saveHint({ db, userId, requestId, now }: Actor, store: Fil
   } else {
     refusal = await db.transaction(write);
   }
+  if (bite) void feedLater(actor, { bites: [bite], unlisted: 1 });
   await dropFiles(db, store, removed);
   if (refusal) throw refusal;
 }

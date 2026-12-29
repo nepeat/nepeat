@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { PAGE_HEADER } from '../shared/changes.js';
 import { OUTDATED } from '../shared/inputs.js';
 import { PAGE_SIZE, PAGES_HEADER, type Page } from '../shared/pages.js';
-import { feed, type Meal } from './cat.js';
+import { feedLater, type Meal } from './cat.js';
 import type { Membership } from './households.js';
 import type { ActiveSession } from './sessions.js';
 import { requireRoom } from './storage-usage.js';
@@ -23,16 +23,16 @@ export interface Actor<Db extends Queries = Database> {
   meal?: Meal;
 }
 
-export const change = <T>(actor: Actor, work: (actor: Actor<Queries>) => Promise<T>): Promise<T> =>
-  actor.db.transaction(async (db) => {
+/** Who brings a meal feeds the cat with it, after everything is saved. */
+export async function change<T>(actor: Actor, work: (actor: Actor<Queries>) => Promise<T>): Promise<T> {
+  const meal = actor.meal ?? { bites: [], unlisted: 0 };
+  const result = await actor.db.transaction(async (db) => {
     await requireRoom(db);
-    if (actor.meal) return work({ ...actor, db });
-    const meal: Meal = { bites: [] };
-    const current = { ...actor, db, meal };
-    const result = await work(current);
-    if (meal.bites.length) await feed(current, meal);
-    return result;
+    return work({ ...actor, db, meal });
   });
+  if (!actor.meal) void feedLater(actor, meal);
+  return result;
+}
 
 export function inTransaction(db: Database, tx: Queries): Database {
   return { ...db, ...tx, transaction: (work) => work(tx) };

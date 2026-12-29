@@ -8,7 +8,7 @@ import { PAGE_SIZE, type Page } from '../shared/pages.js';
 import type { Lot } from '../shared/lots.js';
 import type { Thing } from '../shared/types.js';
 import { readSerial } from '../shared/units.js';
-import { feed } from './cat.js';
+import { feedLater } from './cat.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { sendFile, storeFile, type Upload } from './files.js';
 import { recordEvent } from './history.js';
@@ -345,11 +345,9 @@ export const attachOrderFile = (order: number, upload: Pick<Upload, 'name' | 'co
 export async function addOrderFile(actor: Actor, store: FileStore, order: number, upload: Omit<Upload, 'kind'>): Promise<string> {
   const { db, now } = actor;
   await getOrder(db, order);
-  return storeFile(db, store, upload, 'That order does not exist', async (tx, id, size) => {
-    const added = await attachOrderFile(order, upload, now)(tx, id, size);
-    if (added && upload.contentType.startsWith('image/')) await feed({ ...actor, db: tx }, { bites: ['attached'] });
-    return added;
-  });
+  const id = await storeFile(db, store, upload, 'That order does not exist', attachOrderFile(order, upload, now));
+  if (upload.contentType.startsWith('image/')) void feedLater(actor, { bites: ['attached'], unlisted: 1 });
+  return id;
 }
 
 export async function readOrderFile(db: Queries, store: FileStore, order: number, id: string): Promise<Response> {

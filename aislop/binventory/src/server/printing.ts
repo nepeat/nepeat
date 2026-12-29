@@ -113,7 +113,10 @@ export function sendLabel(actor: Actor, input: InventoryJob | CustomJob): Promis
       'custom' in input ? JSON.stringify(input.custom) : null,
     );
     if (!actor.assistant) await remember(db, userId, printer.id);
-    meal?.bites.push('label');
+    if (meal) {
+      meal.bites.push('label');
+      meal.unlisted++;
+    }
     return (await db.first<{ id: number }>('SELECT id FROM print_jobs WHERE request = ?', input.request))!;
   });
 }

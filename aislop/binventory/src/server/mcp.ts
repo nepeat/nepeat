@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -10,7 +11,7 @@ import { chargeAssistant, readAssistant, requireAssistant, type Assistant } from
 import { explainArguments, type Answer, type Task, type ToolContext } from './assistant-tool.js';
 import { tools } from './assistant-tools.js';
 import { offerUpload, putPhoto } from './assistant-uploads.js';
-import { feed, type Meal } from './cat.js';
+import { keptCat, tellCat, type Meal } from './cat.js';
 import { changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
 import { inHousehold } from './households.js';
 import { inTurn } from './limit-calls.js';
@@ -49,6 +50,8 @@ async function execute(
   return inTurn(() => runChange(actor, context, task, name, assistant.operationKey));
 }
 
+/** An answer goes without the cat if it takes longer. */
+const LONGEST_BITE = 250;
 /** Everyone else's saves wait for a change, and give up after eight seconds. */
 const LONGEST_CHANGE = 6000;
 function limited(queries: Queries): Queries {
@@ -60,12 +63,18 @@ function limited(queries: Queries): Queries {
   return { all: inTime(queries.all) as Queries['all'], first: inTime(queries.first) as Queries['first'], run: inTime(queries.run) };
 }
 
+async function withCat(actor: Actor, meal: Meal, { cat: _, ...answer }: Answer['data']) {
+  const isRetry = !meal.listed && !meal.bites.length;
+  const cat = await Promise.race([isRetry ? keptCat(actor) : tellCat(actor, meal, answer), sleep(LONGEST_BITE, undefined, { ref: false })]);
+  return { ...answer, ...(cat && { cat }) };
+}
+
 async function runChange(actor: Actor, context: ToolContext, task: Task, name: string, operationKey: string) {
   const preview = new Error('Preview');
   let result: Answer | undefined;
   const digest = createHmac('sha256', operationKey).update(JSON.stringify(task.args)).digest('hex');
   try {
-    const meal: Meal = { bites: [] };
+    const meal: Meal = { bites: [], unlisted: 0 };
     const saved = await changeOnce({ ...actor, meal, requestId: task.save ? actor.requestId : undefined }, ['assistant', name, digest], async ({ db }) => {
       await requireAssistant(db, context.tokenId);
       const current = { ...actor, meal, db: inTransaction(actor.db, limited(db)), requestId: undefined };
@@ -77,12 +86,11 @@ async function runChange(actor: Actor, context: ToolContext, task: Task, name: s
         result = { ...answer, data: { preview: true, note, digest: seen, ...answer.data } };
         throw preview;
       }
-      const { cat, up } = await feed(current, meal);
-      return { saved: true, ...answer.data, ...(cat && { cat: { mood: cat.mood, level: cat.level, up } }) };
+      return { saved: true, ...answer.data };
     });
+    const data = await withCat(actor, meal, saved);
     await actor.db.announce('');
-    if (saved.cat && !await actor.db.first('SELECT 1 FROM users WHERE id = ? AND gamification = 1', actor.userId)) delete saved.cat;
-    return { data: saved };
+    return { data };
   } catch (error) {
     if (error === preview && result) return result;
     throw error;

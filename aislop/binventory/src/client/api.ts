@@ -107,7 +107,7 @@ interface RequestOptions {
 
 function call<T>(method: string, path: string, body?: BodyInit, contentType?: string, options: RequestOptions = {}): Promise<T> {
   const result = request<T>(method, path, body, contentType, options);
-  if (method === 'GET' || /^\/api\/(lookup|scripts\/(try|offer))\b/.test(path)) return result;
+  if (method === 'GET' || /^\/api\/(lookup|scripts\/(try|offer)|cat\/visit)\b/.test(path)) return result;
   const what = path.includes('/files?kind=photo') ? 'your photo'
     : path.includes('/files?') ? 'your file'
     : path === '/api/print/jobs' ? 'your labels'

@@ -51,8 +51,8 @@ export async function serveBrowserApp(site: string, input: Partial<AppOptions> |
       address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       files: openDirectory(running.directory),
       /** Puts another build of the app in place of this one. */
-      update: (next: string) => {
-        app = running.open({ site: next, ...options });
+      update: (next: string, more: Partial<AppOptions> = {}) => {
+        app = running.open({ site: next, ...options, ...more });
       },
       close: async () => {
         await new Promise((resolve) => {
