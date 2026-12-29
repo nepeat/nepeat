@@ -4,6 +4,7 @@ import { asin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.
 import { SCANNED, type AttributeValue } from '../shared/attributes.js';
 import { codeOf, isNamedBy, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
 import { compartmentAt, DEFAULT_GRID, type Grid, type Toolbox } from '../shared/cases.js';
+import { countQueue } from '../shared/count.js';
 import { CASE_SIZE, fitsFrame, isFrame, looseIn, sizeAt, type DrawerRow } from '../shared/drawers.js';
 import { knownKind, STARTER_KINDS } from '../shared/kinds.js';
 import { lotStatus, today } from '../shared/lots.js';
@@ -33,6 +34,7 @@ import type {
   EventType,
   Level,
   List,
+  Overview,
   PathNode,
   RackView,
   Standing,
@@ -110,6 +112,11 @@ interface ThingRow extends LoanColumns {
   identifiers: string | null;
 }
 
+/** SQL for each thing in a place that a count of it asks for. */
+const COUNTABLE = `c.parent_id = t.id AND c.portable = 1 AND c.type <> 'location'
+        AND c.state IN ('stored', 'for_sale') AND c.misses < 2 AND ${hasSome('c')}
+        AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = c.id)`;
+
 const SELECT_THINGS = `
   SELECT t.*, ${LOAN_COLUMNS}, p.name AS product_name, p.model AS product_model, COALESCE(v.name, '') AS product_vendor,
     CASE WHEN t.slot IS NULL THEN t.bin_color ELSE (SELECT b.bin_color FROM things b WHERE b.id = t.parent_id) END AS color,
@@ -124,10 +131,7 @@ const SELECT_THINGS = `
                (SELECT COUNT(*) FROM things c JOIN things s ON s.id = c.parent_id
                 WHERE s.parent_id = t.id AND (s.tier > 0 OR s.slot IS NOT NULL) AND ${hasSome('c')})
              ELSE 0 END AS content_count,
-    (SELECT COUNT(*) FROM things c
-      WHERE c.parent_id = t.id AND c.portable = 1 AND c.type <> 'location'
-        AND c.state IN ('stored', 'for_sale') AND c.misses < 2 AND ${hasSome('c')}
-        AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = c.id)) AS countable_count
+    (SELECT COUNT(*) FROM things c WHERE ${COUNTABLE}) AS countable_count
   FROM things t
   ${LOAN_JOINS}
   LEFT JOIN products p ON p.id = t.product
@@ -208,6 +212,27 @@ export async function listPlaces(db: Queries): Promise<Thing[]> {
   return [...places.values()]
     .map((place) => ({ ...place, path: pathTo(places, place.parent) }))
     .sort(compareThings);
+}
+
+/** As many as Home shows on the tallest screen. */
+const NEXT_TO_COUNT = 18;
+
+/** What Home shows of the places: the first of the `countQueue` of them all, and how many are in it. */
+export async function nextToCount(db: Queries): Promise<Pick<Overview, 'places' | 'home'>> {
+  const rows = await db.all<Pick<ThingRow, 'id' | 'type' | 'name' | 'elevation' | 'tier' | 'slot' | 'drawer' | 'created_at' | 'last_counted_at'>>(
+    `SELECT t.id, t.type, t.name, t.elevation, t.tier, t.slot, t.created_at, t.last_counted_at,
+       CASE WHEN t.drawer_owner = t.parent_id THEN t.drawer END AS drawer
+     FROM things t
+     WHERE t.removed_at IS NULL AND t.type IN ('location', 'bin') AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = t.id)
+       AND EXISTS (SELECT 1 FROM things c WHERE ${COUNTABLE})`,
+  );
+  const waiting = rows.map(({ id, type, name, elevation, tier, slot, drawer, last_counted_at, created_at }) => ({
+    id, type, name, elevation, tier, ...(slot && { slot }), ...(drawer && { drawer }), countableCount: 1, lastCountedAt: last_counted_at, createdAt: created_at,
+  }));
+  const ids = countQueue(waiting.sort(compareThings)).slice(0, NEXT_TO_COUNT).map(({ id }) => id);
+  const next = ids.length ? await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids) : [];
+  const hasPlaces = rows.length > 0 || Boolean(await db.first("SELECT 1 FROM things WHERE removed_at IS NULL AND type IN ('location', 'bin') LIMIT 1"));
+  return { places: ids.flatMap((id) => next.find((place) => place.id === id) ?? []), home: { toCount: rows.length, hasPlaces } };
 }
 
 const BY_NAME = 'lower(t.name), t.created_at, t.id';

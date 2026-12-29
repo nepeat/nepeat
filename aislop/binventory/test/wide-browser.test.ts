@@ -60,6 +60,35 @@ describe('the wide layout', () => {
     expect(await tree.locator('.branch a:focus').allInnerTexts()).toEqual([expect.stringContaining('Shelf')]);
   });
 
+  it('loads all places only where they are shown, and says on Home how many there are to count', async () => {
+    for (let index = 1; index <= 20; index++) {
+      const crate = await app.running.add({ type: 'bin', name: `Crate ${index}` });
+      await app.running.add({ name: `Drill ${index}`, parent: crate.id });
+    }
+    const loads: string[] = [];
+    page.on('request', (request) => {
+      const { pathname, search } = new URL(request.url());
+      if (pathname === '/api/overview') loads.push(search);
+    });
+    const side = (name: string) => page.locator('.side').getByRole('link', { name, exact: true });
+    await open('/');
+    const queue = page.locator('.panel', { hasText: 'Count next' });
+    await queue.locator('header b', { hasText: '22' }).waitFor();
+    const shownFirst = await queue.locator('.row').count();
+    expect(shownFirst).toBeGreaterThan(4);
+    expect(shownFirst).toBeLessThan(19);
+    expect(new Set(loads)).toEqual(new Set(['?home']));
+
+    await side('Places').click();
+    await expect.poll(() => page.locator('.pane-list .row').count()).toBe(22);
+    expect(loads.at(-1)).toBe('');
+    await side('Count').click();
+    await expect.poll(() => page.locator('.pane-list .row').count()).toBe(22);
+    await side('Home').click();
+    await queue.locator('header b', { hasText: '22' }).waitFor();
+    await expect.poll(() => loads.at(-1)).toBe('?home');
+  });
+
   it('keeps deeply nested place names visible and clickable in the list and the side tree', async () => {
     let parent = bin;
     for (let i = 1; i <= 15; i++) {
