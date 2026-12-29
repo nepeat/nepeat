@@ -104,7 +104,7 @@ async fn start(name: &str) -> Setup {
 }
 
 async fn get(url: &str, q: &str) -> Value {
-    response(Client::new().get(format!("{url}/search")).query(&[("q", q)]), 200).await
+    response(question(url, q), 200).await
 }
 
 #[tokio::test]

@@ -135,7 +135,7 @@ async fn only_current_lines_with_known_currency_can_be_confirmed() {
     response(client.post(format!("{api}/papers/1/changes")).json(&total), 200).await;
     let canadian = response(client.get(format!("{api}/papers/1")), 200).await;
     assert_eq!(canadian["lines"][1]["amount"]["value"], "CAD-1500.00");
-    let hit = response(client.get(format!("{api}/search?q=discount")), 200).await;
+    let hit = response(question(&api, "discount"), 200).await;
     assert_eq!(hit["found"][0]["lines"][0]["amount"], "CAD-1500.00");
 }
 
@@ -145,7 +145,7 @@ async fn a_line_is_a_home_decision_even_when_read_again() {
     let client = Client::new();
     let paper = || response(client.get(format!("{api}/papers/1")), 200);
     let edit = |body: &Value| client.post(format!("{api}/papers/1/changes")).json(body);
-    let search = |q: &str| response(client.get(format!("{api}/search")).query(&[("q", q)]), 200);
+    let search = |q: &str| response(question(&api, q), 200);
     let before = paper().await;
     for (key, value) in [
         ("line:4", "USD1.00"),
@@ -198,7 +198,7 @@ async fn a_line_is_a_home_decision_even_when_read_again() {
     let untouched = response(client.get(format!("{other}/papers/2")), 200).await;
     assert_eq!(untouched["lines"], before["lines"]);
     for (q, found) in [("458.37", 0), ("towels", 1)] {
-        let hits = response(client.get(format!("{other}/search?q={q}")), 200).await;
+        let hits = response(question(&other, q), 200).await;
         assert_eq!(hits["found"].as_array().unwrap().len(), found);
     }
     let token = changed["undo"].as_str().unwrap();
@@ -329,5 +329,5 @@ async fn lines_follow_their_pages() {
     assert_eq!(lines(id).await, all);
     let paper = hands.revision(id).await;
     hands.arrange(json!({"action":"delete","paper":paper})).await;
-    assert_eq!(hands.get("search?q=towel").await["found"], json!([]));
+    assert_eq!(response(question(&hands.api, "towel"), 200).await["found"], json!([]));
 }

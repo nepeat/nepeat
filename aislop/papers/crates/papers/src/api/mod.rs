@@ -141,7 +141,7 @@ fn routes(home: Home) -> Router {
         .route("/papers/{id}", get(catalog::paper))
         .route("/papers/{id}/pages/{number}", get(files::page))
         .route("/papers/{id}/original", get(files::original))
-        .route("/search", get(search::search).post(search::ask))
+        .route("/search", post(search::search))
         .route("/seen", post(catalog::seen))
         .route("/papers/{id}/changes", post(decisions::change))
         .route("/undo/{token}", post(decisions::undo))

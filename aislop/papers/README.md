@@ -168,7 +168,7 @@ credentials and internet access to Claude. For a question of several words the A
 the same time asks the tagger for search terms and filters with `POST /search`. It does not ask when the question is a
 title, stands in the name of a sender, maker or model, or has a word with five digits or more. Only the question, today's
 date and the fixed list of kinds go to Claude, not papers, results or the name of the home. Neither service logs a
-question. Do not record query strings in proxy access logs.
+question, and it reaches the API in the body of a `POST`, never in an address.
 
 The terms bring in and lift papers, and are only ever bound values in the SQL. They never remove a paper: the only one
 with every word stays first, and the first three of the ordinary search stay among the first eight.

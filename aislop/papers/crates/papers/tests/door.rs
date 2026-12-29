@@ -168,7 +168,7 @@ async fn nothing_private_is_written_down() {
         .unwrap();
     assert_eq!(sent.status(), 202);
     for (request, status) in [
-        (client.get(api("search?q=Xylotherapy")), 200),
+        (client.get(api("search?q=Xylotherapy")), 405),
         (client.post(api("search")).json(&json!({"q": "Xylotherapy bill"})), 200),
         (client.post(api("search")).json(&json!({"Xylotherapy": 1})), 400),
         (client.get(api("papers/Xylotherapy")), 400),
