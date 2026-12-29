@@ -16,8 +16,9 @@ fn pictures(files: &[&[u8]]) -> Result<Document> {
     let mut pdf = Document::with_version("1.7");
     let pages = pdf.new_object_id();
     let mut kids: Vec<Object> = vec![];
+    let mut size = 0;
     for file in files {
-        kids.push(add_picture(&mut pdf, pages, file, image::guess_format(file)?)?.into());
+        kids.push(add_picture(&mut pdf, pages, file, image::guess_format(file)?, &mut size)?.into());
     }
     pdf.set_object(
         pages,
@@ -28,7 +29,13 @@ fn pictures(files: &[&[u8]]) -> Result<Document> {
     Ok(pdf)
 }
 
-fn add_picture(pdf: &mut Document, pages: ObjectId, file: &[u8], format: ImageFormat) -> Result<ObjectId> {
+fn add_picture(
+    pdf: &mut Document,
+    pages: ObjectId,
+    file: &[u8],
+    format: ImageFormat,
+    size: &mut usize,
+) -> Result<ObjectId> {
     let mut decoder = image::ImageReader::with_format(Cursor::new(file), format).into_decoder()?;
     let turn = decoder.orientation()?;
     let (width, height) = decoder.dimensions();
@@ -59,6 +66,8 @@ fn add_picture(pdf: &mut Document, pages: ObjectId, file: &[u8], format: ImageFo
             stream
         }
     };
+    *size += picture.content.len();
+    ensure!(*size <= 128 << 20, "Assembled document too large");
     picture.allows_compression = false;
     for (name, value) in [
         ("Type", "XObject".into()),

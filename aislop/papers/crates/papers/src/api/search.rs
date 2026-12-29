@@ -181,7 +181,7 @@ fn related(word: &str) -> &'static [&'static str] {
         "book" => &["library"],
         "ticket" => &["citation", "violation"],
         "complain" => &["complaint", "complaints"],
-        "doctor's" | "prescription" => &["rx"],
+        "prescription" => &["rx"],
         "price" | "cost" => &["charge", "rate", "total"],
         "increase" => &["change", "adjustment"],
         "error" => &["fault", "failure"],
@@ -231,11 +231,19 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
         .bind(&expanded)
         .bind(&asian)
         .bind(home)
+        .bind(timed)
         .fetch_all(pool)
         .await?;
     let mut matches = HashMap::<i64, Match>::new();
     let mut counts = vec![0.; words.len()];
+    let mut dates = vec![];
     for (id, n, page, field, total) in rows {
+        if n == 0 {
+            if let Some(day) = field.and_then(|v| v.parse::<NaiveDate>().ok()) {
+                dates.push((id, day));
+            }
+            continue;
+        }
         let m = matches.entry(id).or_default();
         m.length = total;
         let n = n as usize - 1;
@@ -259,16 +267,9 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
             m.fields.insert(index);
         }
     }
-    if timed {
-        let dates: Vec<(i64,String)> = sqlx::query_as(
-            "SELECT f.filing_id, f.value FROM effective_fields f JOIN visible_papers p ON f.filing_id=p.id WHERE p.home=$1 AND f.field='date' AND f.value IS NOT NULL"
-        ).bind(home).fetch_all(pool).await?;
-        for (id, day) in dates {
-            if let Ok(day) = day.parse()
-                && (matches.contains_key(&id) || words.is_empty() && when.matches(day))
-            {
-                matches.entry(id).or_default().day = Some(day);
-            }
+    for (id, day) in dates {
+        if matches.contains_key(&id) || words.is_empty() && when.matches(day) {
+            matches.entry(id).or_default().day = Some(day);
         }
     }
     let size = matches.len() as f64;

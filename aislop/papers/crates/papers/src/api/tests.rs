@@ -499,7 +499,6 @@ async fn measure_search() -> anyhow::Result<()> {
     let questions = read("questions.json")?;
     let today: NaiveDate = "2026-12-28".parse()?;
     let mut names = std::collections::HashMap::new();
-    let mut short = vec![];
     for item in key.as_array().unwrap() {
         let file = item["file"].as_str().unwrap();
         let total = item["pages"].as_u64().unwrap() as u32;
@@ -515,27 +514,30 @@ async fn measure_search() -> anyhow::Result<()> {
         });
         let id = seed(&pool, file, &pages, &tagged.guesses).await;
         names.insert(id.to_string(), item["id"].as_str().unwrap());
-        if total <= 10 {
-            short.push(id);
-        }
     }
     for count in [names.len(), 5000] {
         if count == 5000 {
+            let mut filler = read("filler.json")?;
+            for f in filler.as_array_mut().unwrap() {
+                f["layout"] = json!(page(1, f["text"].as_str().unwrap()));
+            }
             let mut tx = pool.begin().await?;
-            sqlx::query("CREATE TEMP TABLE copies AS SELECT i::bigint, ($1::bigint[])[1+(i%cardinality($1))] AS old FROM generate_series($2::integer,5000) i")
-                .bind(&short).bind(names.len() as i32 + 1).execute(&mut *tx).await?;
+            sqlx::query("CREATE TEMP TABLE copies AS SELECT i::bigint, f.item
+                FROM generate_series($2::integer,5000) i JOIN jsonb_array_elements($1::jsonb) WITH ORDINALITY AS f(item,n)
+                ON f.n=1+(i%$3)")
+                .bind(DbJson(&filler)).bind(names.len() as i32 + 1).bind(filler.as_array().unwrap().len() as i32).execute(&mut *tx).await?;
             sqlx::raw_sql(
                 "INSERT INTO papers(id,sha256) OVERRIDING SYSTEM VALUE SELECT i,i::text FROM copies;
                  INSERT INTO home_papers(id,home,paper_id,name,media_type) OVERRIDING SYSTEM VALUE
                     SELECT i,'test',i,'copy.pdf','application/pdf' FROM copies;
-                 INSERT INTO readings(id,paper_id,reader,version,total,started_at) OVERRIDING SYSTEM VALUE SELECT i,i,reader,version,total,now() FROM copies JOIN readings ON id=old;
-                 INSERT INTO pages(reading_id,number,text,layout) SELECT i,number,text,layout FROM copies JOIN pages ON reading_id=old;
+                 INSERT INTO readings(id,paper_id,reader,version,total,started_at) OVERRIDING SYSTEM VALUE SELECT i,i,'test','1',1,now() FROM copies;
+                 INSERT INTO pages(reading_id,number,text,layout) SELECT i,1,item->>'text',item->'layout' FROM copies;
                  INSERT INTO taggings(id,reading_id,tagger,version,made_at) OVERRIDING SYSTEM VALUE SELECT i,i,'test','1',now() FROM copies;
-                 INSERT INTO guesses SELECT i,field,state,value,sure,place FROM copies JOIN guesses ON tagging_id=old;"
+                 INSERT INTO guesses SELECT i,field,'found',item->>field,1,NULL FROM copies CROSS JOIN unnest(ARRAY['title','sender','kind','date']) field;"
             ).execute(&mut *tx).await?;
             tx.commit().await?;
         }
-        sqlx::raw_sql("ANALYZE papers, home_papers, readings, pages, taggings, guesses, corrections")
+        sqlx::raw_sql("ANALYZE papers, home_papers, paper_pages, readings, pages, taggings, guesses, corrections")
             .execute(&pool)
             .await?;
         let (mut first, mut three) = (0, 0);
@@ -548,12 +550,12 @@ async fn measure_search() -> anyhow::Result<()> {
             if count == 5000 {
                 println!("{} {:.1} ms", test["n"], times.last().unwrap());
             }
-            if count < 5000 {
+            {
                 let hits = ["found", "almost"]
                     .into_iter()
                     .flat_map(|k| answer[k].as_array().unwrap())
                     .take(3)
-                    .map(|hit| names[hit["id"].as_str().unwrap()])
+                    .map(|hit| names.get(hit["id"].as_str().unwrap()).copied().unwrap_or("filler"))
                     .collect::<Vec<_>>();
                 let rank = hits
                     .iter()

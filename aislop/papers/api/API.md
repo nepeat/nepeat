@@ -1,5 +1,13 @@
 # Papers screen API v1
 
+Run `papers api` on its own listener beside `records`, `reader` and `tagger`. Compose exposes it on loopback port 17082. Requests are refused until sign-in is implemented. For an isolated local test only, `PAPERS_LOCAL=1` opens one `PAPERS_HOME` (default `home`); `PAPERS_ZONE` is an IANA zone, default `America/Los_Angeles`. Never expose this mode to a network. Do not proxy the records listener to the browser.
+
+The API and records services use the same `DATABASE_URL`, `READER_URL` and file settings. For a local directory, create `PAPERS_FOLDER` before starting both services. For an S3-compatible claim, set `BUCKET_HOST`, `BUCKET_PORT` (443 for HTTPS, otherwise HTTP), `BUCKET_NAME`, `BUCKET_REGION` (default `us-east-1`), `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The bucket must support conditional create (`If-None-Match: *`). An original is published only when complete. The same content is stored once, and the same home gets its existing card back. Uploading identical bytes into another home shares the reading, not the filename or any decision.
+
+File batches are limited to 128 MiB including the form. Use optional `starts` (a text field containing a JSON array) to mark new letters between photos. Numbers are one-based, strictly increasing, from 2 through the file count. A PDF always stands alone. A single photo keeps its bytes; a group becomes one PDF. The batch keeps input order even if a later paper is ready first.
+
+`cargo test --workspace --locked` needs `TEST_DATABASE_URL` and the reader models. It writes `target/answers.ts` from real HTTP responses and the screen types (`web/src/shared/types.ts` when present, otherwise the copy here). Check with `npm exec --yes --package typescript@5.9.3 -- tsc --noEmit --strict target/answers.ts`. The optional `measure_search` test uses an invented corpus in `PAPERS_CORPUS` with `key.json`, `questions.json`, `filler.json` and `pages/<file>.p<n>.txt`. Use a disposable database.
+
 **2026-12-29 update:** ordered multi-file uploads with multiple results (`papers`), original download, optional detail lines and chapters. Omit `ends`, `lines`, `editions` and `chapters` until available.
 
 Same origin, `/api/v1` prefix. JSON in both directions except files and empty responses. See [types.ts](types.ts) for all bodies. Omit optional properties when unknown. IDs, revisions and tokens are opaque URL-safe strings issued by Papers. No storage-provider identifiers, links, keys or redirects. Scope everything (including images and jobs) to the signed-in home; private/no-store. Errors: `Failure`, including 400 invalid, 401 sign in, 404 gone, 409 stale or already undone, 413 too large, 415 unsupported.
