@@ -2,12 +2,21 @@
 
 The household timeline and its Library. Search covers both. Scan on a phone or Add on a desktop collects photos and PDFs in order. Unsure shows one decision at a time: accepting or correcting a value updates the paper, while skipping leaves its question visible without putting it back in the queue.
 
+## Descriptions
+
+Open a paper and choose **+ Description**. Save with **Save** or Ctrl/⌘+Enter. An empty description removes it.
+The summary above it is still a guess or correction. Search includes both, and connected assistants can read both.
+
+One newline makes a line break. Use Markdown for emphasis, lists, headings, quotes, code and web links.
+HTML displays as text. Images show only their alternative text. Only HTTP and HTTPS links open, in a new tab.
+
 ## Putting pages in order
 
 Choose **Next letter** between photos or mark a break in the stack before adding it. Each PDF stands alone. On the resulting papers, switch between members of the batch or choose **Split** to mark another first page.
 
 A paper's **…** menu also offers Split, Join and Delete. Join lets you put either paper first or move individual pages. Corrections follow their source pages. If you split a paper with corrections that have no location, choose which part keeps them. On a join, choose which paper wins conflicting corrections. Downloads under Original still point to the unchanged sources.
 
+On a split, choose which part keeps the description. Joining combines both descriptions in paper order.
 Delete moves the paper immediately to **Deleted** at the end of Library. Use Undo for the last change or restore a deleted paper within 30 days. Restarting the development server or reloading the offline demo resets everything, including Deleted.
 
 ## Run locally

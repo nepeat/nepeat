@@ -122,6 +122,12 @@ export function createMock() {
     if (edit.action === 'skip') {
       next.skipped = new Set(entry.paper.unsure);
       next.readings = entry.readings.map(r => ({ ...r, skipped: r.value.unsure }));
+    } else if (edit.action === 'describe') {
+      const { description } = edit;
+      const limit = Math.max(entry.paper.description?.length ?? 0, 20_000);
+      if (typeof description !== 'string' || description.includes('\0') || description.length > limit) return invalid();
+      if (description.trim()) next.paper.description = description;
+      else delete next.paper.description;
     } else if (edit.action !== 'correct' || !correct(next, edit)) return invalid();
     next.paper.revision = `r${serial + 1}`;
     const undo = commit({ before: [entry], after: [next] });

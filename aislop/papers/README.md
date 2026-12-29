@@ -1,7 +1,7 @@
 # papers
 
 Takes household papers in, reads and tags them, and keeps the originals and everything that was found, guessed and
-corrected. There are no screens yet.
+corrected. The [screens](web/README.md) also keep a searchable Markdown description for each paper in a home.
 
 ```mermaid
 flowchart LR
@@ -93,7 +93,9 @@ To try it without Google, run `cargo run --package sign-in --example stand_in` a
 
 An assistant that speaks the Model Context Protocol connects to `PUBLIC_URL/mcp` (streamable HTTP, OAuth, automatic
 registration). It leads to a page here on which a signed-in person says yes. Then it can search, list and read papers with
-their pages and originals, and add new ones, for this home only. It cannot change or delete any.
+their pages and originals, and add new ones, for this home only. It cannot change or delete any. `read_paper`
+returns the household's optional `description` separately from the summary and page text. Reading and tagging
+never receive or replace descriptions.
 
 - **Files** go through an address that a tool hands out, with a ticket in a header: for one file, one try and 15 minutes.
 - **Limits:** a connection can add 30 papers and 200 MB an hour, one at a time, and make 120 requests a minute. What comes

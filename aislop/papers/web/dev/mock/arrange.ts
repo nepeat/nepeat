@@ -64,6 +64,8 @@ function derive(inputs: Entry[], order: SourcePage[], keep: boolean, id: string,
     thing: first.sample?.thing, original: first.sample?.original, unsure: [], fields: {},
     sources: sources.map(({ id, name }) => ({ id, name })),
   };
+  const description = inputs.map(entry => entry.paper.description).filter(Boolean).join('\n\n');
+  if (keep && description) paper.description = description;
   if (sources.length === 1 && first.sample?.editions) {
     paper.editions = first.sample.editions.map(({ name, pages: total }, i) => ({
       id: i ? `${id}-${i}` : id, name, pages: pages.filter(p => p.n <= total).length,

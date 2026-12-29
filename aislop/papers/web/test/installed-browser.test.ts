@@ -118,6 +118,24 @@ test('pages, sticky actions, viewer, camera and Unsure stay within the remaining
   }
 });
 
+test('description and Save stay padded above the keyboard in every pose', async () => {
+  const { page, turn, open, button } = await phone();
+  await turn(closed);
+  await open('warranty');
+  await button('Add description').click();
+  const poses: Pose[] = [left, right, closed, landscape, upright];
+  for (const pose of poses) {
+    await turn(pose);
+    const height = pose.height - (pose.height === 466 ? 218 : 343);
+    await visible(page, height);
+    await expect.poll(async () => {
+      const rect = await box(page, '.description.writing');
+      return [rect.left >= (pose.left ?? 0) + 16, rect.right <= pose.width - (pose.right ?? 0) - 16,
+        rect.top >= (pose.top ?? 0) + 12, rect.bottom <= height - 12];
+    }, { message: `Keyboard at ${pose.width} × ${pose.height}` }).toEqual([true, true, true, true]);
+  }
+});
+
 test('a broken visual viewport transfers the scroll position without moving the rail or inventing a keyboard', async () => {
   const { page, turn, visit } = await phone();
   await turn(closed);

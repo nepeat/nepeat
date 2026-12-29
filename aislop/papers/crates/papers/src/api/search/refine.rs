@@ -70,6 +70,9 @@ pub(super) fn combine(mut local: Value, mut more: Value) -> Value {
     let mut hits: HashMap<_, _> = ids(&better).into_iter().zip(better).collect();
     for (id, mut hit) in ids(&plain).into_iter().zip(plain) {
         if let Some(known) = hits.get_mut(&id) {
+            if hit["inDescription"] == true {
+                known["inDescription"] = Value::Bool(true);
+            }
             for field in ["passages", "lines"] {
                 if hit[field].as_array().is_some_and(|values| !values.is_empty()) {
                     known[field] = hit[field].take();

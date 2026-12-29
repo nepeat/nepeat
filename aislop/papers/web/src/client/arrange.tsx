@@ -50,7 +50,8 @@ function Split({ doc, submit, busy }: Controls & { doc: Paper }) {
       })}</ol>
     </div>
     <footer>
-      {unplaced && starts.length > 0 && <label class="keep">Corrections without a page
+      {(unplaced || doc.description) && starts.length > 0 && <label class="keep">
+        {doc.description ? unplaced ? 'Description and corrections without a page' : 'Description' : 'Corrections without a page'}
         <select value={keep} onChange={e => setKeep(Number(e.currentTarget.value))}>
           {parts.map((start, i) => <option key={start} value={i + 1}>Paper {i + 1}</option>)}
         </select>

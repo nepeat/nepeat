@@ -35,6 +35,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 
 **Money.** ISO code immediately followed by signed decimal in major units (`USD28.40`, `EUR-2.00`, `JPY570`). `amount` is the total; lines are extended amounts in that currency, adjustments included once, no subtotal. An inferred amount is a guess marked unsure. Empty lines mean total only. Optional estimate is USD at USD/unit on `day`, last available rate on or before the paper date (store it), or today for a bill still due. No invented fallback rate.
 
+**Description.** `Paper.description` is the home's Markdown, absent when empty and never included on catalog cards. Send `{ "action": "describe", "revision": "…", "description": "…" }` as a change (up to 20,000 UTF-16 units, no NUL, blank clears it). Like other decisions it has undo and revision checks. It never changes the summary, corrections, page text or review queue. `Hit.inDescription` marks a match without inventing a page. On split it follows `keep`; on join both descriptions are kept in `papers` order, separated by a blank line. A joined description over the limit can still be edited without making it longer.
+
 ## Arranging papers
 
 - **Next letter:** optional multipart text field `starts`, a JSON array of strictly increasing **one-based file numbers** at which another letter starts, excluding 1. `[3]` with five photos means pages 1–2 and 3–5. A PDF always stands alone. Reject out-of-range starts; default `[]`.

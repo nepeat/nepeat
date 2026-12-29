@@ -31,7 +31,7 @@ export function filed(paper: Paper, sample?: Sample, original?: File, photos?: S
   return { paper, pages, readings, skipped: new Set(), arrived: 0, rank: 0 };
 }
 
-export function card({ fields, lines, chapters, revision, sources, ...rest }: Paper): Card {
+export function card({ fields, lines, chapters, revision, sources, description, ...rest }: Paper): Card {
   return rest;
 }
 

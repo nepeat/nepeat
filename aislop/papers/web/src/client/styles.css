@@ -256,6 +256,29 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .paper .row b { flex: none; width: 3.4rem; font-family: var(--condensed); }
 .paper .row[aria-current] { background: var(--fill); box-shadow: inset 4px 0 var(--label); }
 .summary { margin-bottom: 1rem; }
+.summary > span { display: block; color: var(--quiet); font: 600 1rem/1.5 var(--condensed); }
+.description { margin-bottom: 1rem; }
+.description > button, .description label { font: 600 1.15rem/1.3 var(--condensed); }
+.description > button { gap: 0.45rem; }
+.description .icon { width: 1.1rem; height: 1.1rem; }
+.description.writing { display: grid; gap: 0.6rem; }
+.desk:has(.description.writing) .corner > .undo { display: none; }
+.description [role='alert'] { color: var(--bad); }
+.description textarea {
+  transition-property: none;
+  width: 100%; min-width: 0; max-height: max(3rem, var(--available, 100dvh) - 6rem); resize: vertical;
+  padding: 0.75rem; border: 1.5px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: inherit; font: inherit;
+}
+.description .answers { align-items: center; justify-content: flex-end; }
+.description small { margin-right: auto; }
+.description pre { white-space: pre-wrap; margin: 0; }
+.markdown { padding: 1rem; background: var(--surface); border-radius: var(--radius); }
+.markdown > * + * { margin-top: 0.6rem; }
+.markdown :is(ol, ul) { list-style: revert; padding-left: 1.4rem; }
+.markdown blockquote { margin-inline: 0; margin-bottom: 0; border-left: 3px solid var(--line); padding-left: 0.75rem; }
+.markdown code { background: var(--fill); font-size: 0.95em; }
+.markdown hr { margin-bottom: 0; border: 0; border-top: 1px solid var(--line); }
 .facts .open { padding-bottom: 0.75rem; }
 .facts .choices { grid-column: 1 / -1; }
 

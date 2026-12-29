@@ -164,6 +164,10 @@ async fn an_assistant_finds_and_reads_the_papers_of_this_home() {
         guess(Field::Date, "2026-12-01"),
     ];
     seed(&papers.pool, "one", &[page(1, bill), page(2, "Second page")], &guesses).await;
+    sqlx::query("UPDATE home_papers SET description='**Reimbursed**' WHERE id=1")
+        .execute(&papers.pool)
+        .await
+        .unwrap();
     seed(&papers.pool, "foreign", &[page(1, "Dental secret")], &guesses).await;
     sqlx::query("UPDATE home_papers SET home='other' WHERE id=2")
         .execute(&papers.pool)
@@ -209,6 +213,8 @@ async fn an_assistant_finds_and_reads_the_papers_of_this_home() {
     assert_eq!((&hit["id"], &hit["title"]), (&json!("1"), &json!("Dental bill")));
     assert_eq!(hit["passages"][0]["page"], 1);
     assert!(!found.to_string().contains("secret"));
+    let by_description = call("search", json!({"query":"reimbursed"})).await.unwrap();
+    assert_eq!(by_description["papers"][0]["in_description"], true);
     let close = call("search", json!({"query":"dental spaceship"})).await.unwrap();
     assert_eq!(close["papers"][0]["off"], "Missing: spaceship");
 
@@ -229,6 +235,7 @@ async fn an_assistant_finds_and_reads_the_papers_of_this_home() {
     assert_eq!(call("list", json!({"page":2})).await.unwrap()["papers"], json!([]));
 
     let read = call("read_paper", json!({"paper":"1"})).await.unwrap();
+    assert_eq!(read["description"], "**Reimbursed**");
     assert_eq!((&read["sender"], read.get("text")), (&json!("River Dental"), None));
     let read = call("read_paper", json!({"paper":"1","from_page":1,"to_page":900}))
         .await

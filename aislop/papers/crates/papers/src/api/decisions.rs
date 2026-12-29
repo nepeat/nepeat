@@ -25,6 +25,9 @@ pub(super) struct Change {
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
     Skip,
+    Describe {
+        description: String,
+    },
     Correct {
         key: String,
         #[serde(deserialize_with = "Deserialize::deserialize")]
@@ -97,12 +100,17 @@ pub(super) async fn change(
         .bind(&home.name)
         .execute(&mut *tx)
         .await?;
-    let (revision, skipped, total, paper): (String, bool, i32, Option<i64>) = sqlx::query_as(
-        "SELECT d.revision, d.skipped, v.total, d.paper_id FROM home_papers d JOIN visible_papers v ON v.id=d.id
-         WHERE d.id=$1 AND d.home=$2 AND d.state='active' FOR UPDATE OF d",
+    let describing = matches!(body.action, Action::Describe { .. });
+    let (revision, skipped, total, paper, previous): (String, bool, i32, Option<i64>, Option<String>) = sqlx::query_as(
+        "SELECT d.revision, d.skipped, coalesce(v.total,0), d.paper_id, CASE WHEN $3 THEN d.description END
+         FROM home_papers d LEFT JOIN visible_papers v ON v.id=d.id
+         WHERE d.id=$1 AND d.home=$2 AND d.state='active' AND (v.id IS NOT NULL OR $3 AND EXISTS (
+            SELECT FROM jobs WHERE kind IN ('paper','long') AND key=d.paper_id::text
+            AND (given_up OR tries>1 AND error IS NOT NULL))) FOR UPDATE OF d",
     )
     .bind(id)
     .bind(&home.name)
+    .bind(describing)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(GONE)?;
@@ -110,9 +118,24 @@ pub(super) async fn change(
         return Err(STALE);
     }
     let mut line_change = None;
+    let mut description = None;
+    let skipping = matches!(body.action, Action::Skip);
     let correction = match body.action {
         Action::Skip if skipped => return Err(STALE),
         Action::Skip => None,
+        Action::Describe { description: text } => {
+            let limit = previous
+                .as_deref()
+                .unwrap_or_default()
+                .encode_utf16()
+                .count()
+                .max(20_000);
+            if text.contains('\0') || text.encode_utf16().count() > limit {
+                return Err(INVALID);
+            }
+            description = Some(if text.trim().is_empty() { String::new() } else { text });
+            None
+        }
         Action::Correct { key, value, place } => {
             if value.is_none() && place.is_some() {
                 return Err(INVALID);
@@ -144,26 +167,30 @@ pub(super) async fn change(
             }
         }
     };
-    let (token, next): (String,String) = sqlx::query_as(
-        "INSERT INTO decisions(filing_id, correction_id, skipped_before, previous) VALUES ($1,$2,$3,$4) RETURNING token, revision",
+    let (token, next): (String, String) = sqlx::query_as(
+        "INSERT INTO decisions(filing_id, correction_id, skipped_before, previous, description_before)
+         VALUES ($1,$2,$3,$4,$5) RETURNING token, revision",
     )
     .bind(id)
     .bind(correction)
     .bind(skipped)
     .bind(revision)
+    .bind(previous)
     .fetch_one(&mut *tx)
     .await?;
-    let skipping = correction.is_none() && line_change.is_none();
     if let Some((line, value, place)) = line_change {
         bills::correct(&mut tx, &home.name, id, &token, line, value, place).await?;
     }
-    sqlx::query("UPDATE home_papers SET decision=$2, skipped=$3, revision=$4 WHERE id=$1")
-        .bind(id)
-        .bind(&token)
-        .bind(skipped || skipping)
-        .bind(next)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE home_papers SET decision=$2, skipped=$3, revision=$4, description=coalesce($5,description) WHERE id=$1",
+    )
+    .bind(id)
+    .bind(&token)
+    .bind(skipped || skipping)
+    .bind(next)
+    .bind(description)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Json(json!({"undo":token})))
 }
@@ -173,8 +200,8 @@ pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) ->
         return Ok(StatusCode::NO_CONTENT);
     }
     let mut tx = home.pool.begin().await?;
-    let (id, skipped): (i64, bool) = sqlx::query_as(
-        "SELECT d.id, x.skipped_before FROM decisions x JOIN home_papers d ON d.id=x.filing_id
+    let (id, skipped, description): (i64, bool, Option<String>) = sqlx::query_as(
+        "SELECT d.id, x.skipped_before, x.description_before FROM decisions x JOIN home_papers d ON d.id=x.filing_id
             WHERE x.token=$1 AND d.home=$2",
     )
     .bind(&token)
@@ -199,10 +226,11 @@ pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) ->
             .await?;
         return if done { Ok(StatusCode::NO_CONTENT) } else { Err(STALE) };
     };
-    sqlx::query("UPDATE home_papers SET decision=NULL, skipped=$2, revision=$3 WHERE id=$1")
+    sqlx::query("UPDATE home_papers SET decision=NULL, skipped=$2, revision=$3, description=coalesce($4,description) WHERE id=$1")
         .bind(id)
         .bind(skipped)
         .bind(next)
+        .bind(description)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;

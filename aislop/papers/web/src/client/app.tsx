@@ -538,7 +538,7 @@ function Desk({ catalog, version, refresh, failed }: {
       {error ? <div role="alert">{error}<button onClick={() => setError(undefined)}>Close</button></div> :
         place.unavailable ? <div role="alert">Paper unavailable<button onClick={() => visit('time')}>Timeline</button></div> :
         stale && <div role="alert">{stale}<button onClick={retry}>Try again</button></div>}
-      {last && view !== 'unsure' && <div><span>{last.message}</span><button disabled={busy} onClick={undo}>Undo</button>
+      {last && view !== 'unsure' && <div class="undo"><span>{last.message}</span><button disabled={busy} onClick={undo}>Undo</button>
         <button aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button></div>}
     </div>
   </div>;

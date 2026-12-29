@@ -19,6 +19,7 @@ struct Row {
     ready: i64,
     plain: bool,
     unreadable: Option<String>,
+    description: Option<String>,
     #[sqlx(json)]
     fields: Vec<Reading>,
     #[sqlx(skip)]
@@ -86,6 +87,9 @@ impl Row {
         if detail {
             card["revision"] = json!(self.revision);
             card["fields"] = fields;
+            if let Some(description) = &self.description {
+                card["description"] = json!(description);
+            }
         }
         card
     }
@@ -96,7 +100,8 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
         "SELECT p.id, p.revision, p.skipped, p.total,
             p.ready,
             coalesce(r.plain, false) AS plain, NULL::text AS unreadable,
-            coalesce(f.fields, '[]') AS fields
+            coalesce(f.fields, '[]') AS fields,
+            CASE WHEN $1 IS NOT NULL THEN (SELECT nullif(description,'') FROM home_papers WHERE id=p.id) END AS description
          FROM visible_papers p JOIN readings r ON r.id = p.reading
          LEFT JOIN (
             SELECT filing_id, jsonb_agg(to_jsonb(f) ORDER BY field) AS fields
@@ -105,7 +110,8 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
          ) f ON f.filing_id = p.id
          WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1))
          UNION ALL
-         SELECT h.id,h.revision,true,0,0::bigint,false,h.name,'[]'::jsonb
+         SELECT h.id,h.revision,true,0,0::bigint,false,h.name,'[]'::jsonb,
+            CASE WHEN $1 IS NOT NULL THEN nullif(h.description,'') END
          FROM home_papers h
          WHERE h.home=$2 AND h.state='active' AND ($1 IS NULL OR h.id=ANY($1))
             AND EXISTS (SELECT FROM jobs WHERE kind IN ('paper','long') AND key=h.paper_id::text

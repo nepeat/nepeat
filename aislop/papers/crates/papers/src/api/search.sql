@@ -20,6 +20,13 @@ WITH terms AS MATERIALIZED (
     UNION ALL
     SELECT c.id, n::integer FROM corrections c
     JOIN unnest($1::text[]) WITH ORDINALITY AS words(word, n) ON $2[n] AND holds(c.value, word)
+), described AS MATERIALIZED (
+    SELECT h.id, t.term FROM terms t JOIN home_papers h ON searchable_words(h.description) @@ t.query
+    WHERE h.home=$3 AND h.state='active' AND h.description<>''
+    UNION ALL
+    SELECT h.id, n::integer FROM home_papers h
+    JOIN unnest($1::text[]) WITH ORDINALITY AS words(word,n) ON $2[n] AND holds(h.description,word)
+    WHERE h.home=$3 AND h.state='active' AND h.description<>''
 ), ordered AS MATERIALIZED (
     SELECT id,reading,number,source_page FROM visible_pages WHERE home=$3
 ), visible AS MATERIALIZED (
@@ -30,6 +37,13 @@ WITH terms AS MATERIALIZED (
 )
 SELECT p.id, m.term, v.number, NULL AS field, p.total FROM matches m
 JOIN ordered v ON v.reading=m.reading_id AND v.source_page=m.number JOIN visible p ON p.id=v.id
+UNION ALL
+SELECT d.id, d.term, 0, 'description', coalesce(p.total,0) FROM described d
+LEFT JOIN visible p ON p.id=d.id
+WHERE p.id IS NOT NULL OR EXISTS (
+    SELECT FROM home_papers h JOIN jobs j ON j.key=h.paper_id::text
+    WHERE h.id=d.id AND j.kind IN ('paper','long') AND (j.given_up OR j.tries>1 AND j.error IS NOT NULL)
+)
 UNION ALL
 SELECT p.id, g.term, 0, g.field, p.total FROM guessed g JOIN visible p ON p.tagging=g.tagging_id
 WHERE NOT EXISTS (SELECT FROM current_corrections c WHERE c.filing_id=p.id AND c.field=g.field)

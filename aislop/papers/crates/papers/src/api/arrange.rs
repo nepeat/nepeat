@@ -218,9 +218,17 @@ async fn derive(
     keep: bool,
     skipped: bool,
 ) -> Result<i64> {
-    let id:i64=sqlx::query_scalar(
-        "INSERT INTO home_papers(home,name,media_type,skipped) VALUES($1,'paper.pdf','application/pdf',$2) RETURNING id"
-    ).bind(home).bind(skipped).fetch_one(&mut *db).await?;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO home_papers(home,name,media_type,skipped,description)
+         SELECT $1,'paper.pdf','application/pdf',$2,coalesce(string_agg(description,E'\\n\\n' ORDER BY array_position($3,id)),'')
+         FROM home_papers WHERE $4 AND id=ANY($3) AND description<>'' RETURNING id",
+    )
+    .bind(home)
+    .bind(skipped)
+    .bind(inputs)
+    .bind(keep)
+    .fetch_one(&mut *db)
+    .await?;
     let (old, numbers): (Vec<_>, Vec<_>) = pages.iter().copied().unzip();
     let copied=sqlx::query(
         "INSERT INTO paper_pages(filing_id,number,source_id,source_page)
