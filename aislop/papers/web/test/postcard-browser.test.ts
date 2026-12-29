@@ -1,0 +1,23 @@
+import { expect, test } from 'vitest';
+import { browserTests } from './browser.js';
+
+const start = browserTests();
+
+test('a handwritten card can be filed without a date or address and transcribed over several lines', async () => {
+  const home = await start();
+  const { page, button } = home;
+  await home.elsewhere('note', { key: 'kind', value: 'Postcard' });
+  await home.visit('Library');
+  await home.open('note');
+  const row = page.locator('.facts > div').filter({ hasText: /^Message/ });
+  await row.getByRole('button', { name: 'Add' }).click();
+  const message = page.getByRole('textbox', { name: 'Message' });
+  await message.fill('The lighthouse\nat dawn');
+  await button('Save').click();
+  await button('Dismiss').click();
+  expect(await row.locator('.value').innerText()).toBe('The lighthouse\nat dawn');
+  expect((await home.paper('note')).message).toBe('The lighthouse\nat dawn');
+  await row.locator('.value').click();
+  await button('Other').click();
+  expect(await message.inputValue()).toBe('The lighthouse\nat dawn');
+});

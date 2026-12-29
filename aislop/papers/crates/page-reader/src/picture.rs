@@ -1,6 +1,6 @@
 //! Reads the picture of a page with PP-OCRv6.
 
-use crate::{Line, Page, Quad, Source};
+use crate::{Line, Page, Quad, Source, matrix};
 use anyhow::{Context, Result, ensure};
 use image::{DynamicImage, ImageDecoder, ImageReader, RgbImage};
 use oar_ocr::{
@@ -54,7 +54,7 @@ impl Ocr {
             .predict_with_rows(&[picture])?
             .pop()
             .context("the reader gave no page")?;
-        let lines = found
+        let mut lines: Vec<_> = found
             .page
             .text_regions
             .iter()
@@ -86,6 +86,9 @@ impl Ocr {
                 })
             })
             .collect();
+        if matrix::is_label(&lines) {
+            matrix::append(&mut lines, &found.page.input_img);
+        }
         let (width, height) = size.unwrap_or((width, height));
         Ok(Page {
             number,
@@ -110,7 +113,7 @@ fn along(quad: &Quad, point: [f32; 2], ratio: f32) -> f32 {
 }
 
 /// The reader's starts of the letters when it has one for each, and otherwise letters of about the usual widths.
-fn edges(text: &str, starts: Vec<f32>) -> Vec<f32> {
+pub(crate) fn edges(text: &str, starts: Vec<f32>) -> Vec<f32> {
     let count = text.chars().count();
     if starts.len() >= count {
         let mut last = 0.0;

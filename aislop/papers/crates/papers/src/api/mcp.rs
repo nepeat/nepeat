@@ -212,7 +212,21 @@ fn arguments<T: DeserializeOwned>(value: Value) -> Result<T> {
 fn short(card: &Value) -> Value {
     let mut out = json!({});
     for key in [
-        "id", "title", "kind", "sender", "date", "amount", "due", "ends", "maker", "model", "summary", "pages",
+        "id",
+        "title",
+        "kind",
+        "sender",
+        "recipient",
+        "event",
+        "tracking",
+        "date",
+        "amount",
+        "due",
+        "ends",
+        "maker",
+        "model",
+        "summary",
+        "pages",
     ] {
         if let Some(value) = card.get(key).filter(|value| !value.is_null()) {
             out[key] = value.clone();
@@ -365,6 +379,9 @@ impl Way {
                 let lines: Vec<Value> = lines.collect();
                 if !lines.is_empty() {
                     out["bill_lines"] = json!(lines);
+                }
+                if let Some(message) = paper.get("message") {
+                    out["message"] = message.clone();
                 }
                 if let Some(from) = from_page {
                     let to = to_page.unwrap_or(from).clamp(from, from.saturating_add(4));

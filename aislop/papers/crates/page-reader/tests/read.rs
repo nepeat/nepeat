@@ -78,6 +78,54 @@ fn a_page_that_lies_on_its_side_is_read_where_it_lies() {
 }
 
 #[test]
+fn a_chaos_post_label_keeps_the_print_and_locates_the_data_matrix() {
+    let reader = reader();
+    let label = include_bytes!("chaos-post.pdf");
+    let pdf = reader.read(label, 1..=1).unwrap().remove(0);
+    assert_eq!(pdf.source, Source::Text);
+    let upright = image::load_from_memory(&reader.picture(label, 1, 1680).unwrap())
+        .unwrap()
+        .into_rgb8();
+    let mut file = Cursor::new(vec![]);
+    imageops::rotate90(&upright)
+        .write_to(&mut file, ImageFormat::Png)
+        .unwrap();
+    let rotated = reader.read(file.get_ref(), 1..=1).unwrap().remove(0);
+    assert_eq!(rotated.source, Source::Picture);
+    for (page, corner) in [(pdf, [0.053, 0.08]), (rotated, [0.92, 0.053])] {
+        line(&page, "Mira Test");
+        let (code, print) = page.lines.split_last().unwrap();
+        assert_eq!(code.text, "Data Matrix: 88MOONBEAM0000TEST99");
+        assert_eq!(code.edges.len(), code.text.len() + 1);
+        assert!(print.iter().any(|l| l.text == "88MOONBEAM0000TEST99"));
+        assert!(print.iter().all(|l| l.row < code.row && l.text != code.text));
+        for (at, expected) in code.quad[0].iter().zip(corner) {
+            assert!((at - expected).abs() < 0.02, "{:?}", code.quad);
+        }
+    }
+}
+
+#[test]
+fn the_same_matrix_on_its_own_is_not_a_chaos_post_label() {
+    let reader = reader();
+    let jpeg = reader.picture(include_bytes!("chaos-post.pdf"), 1, 1680).unwrap();
+    let mut scan = image::load_from_memory(&jpeg).unwrap().into_rgb8();
+    let symbol = imageops::crop_imm(&scan, 65, 60, 345, 345).to_image();
+    imageops::replace(&mut scan, &symbol, 1260, 60);
+    let read_codes = |scan: &image::RgbImage| {
+        let mut file = Cursor::new(vec![]);
+        scan.write_to(&mut file, ImageFormat::Png).unwrap();
+        let page = reader.read(file.get_ref(), 1..=1).unwrap().remove(0);
+        page.lines
+            .iter()
+            .filter(|l| l.text.starts_with("Data Matrix: "))
+            .count()
+    };
+    assert_eq!(read_codes(&scan), 2);
+    assert_eq!(read_codes(&symbol), 0);
+}
+
+#[test]
 fn a_manual_with_text_is_not_read_from_pictures() {
     let manual = paper("manual.pdf");
     let look = reader().look(&manual).unwrap();

@@ -6,6 +6,7 @@ mod currency;
 mod dates;
 mod money;
 pub(super) mod pay_slip;
+pub(super) mod postcard;
 
 use crate::wire::{Bill, Field, Guess, Place, State, ToTag};
 use chrono::NaiveDate;
@@ -182,6 +183,9 @@ impl Paper {
     /// Whether a name stands where a paper names the one it was sent to: in a greeting, or first of all above an address
     /// when another address or the likely sender stands further up.
     pub(super) fn is_addressed_to(&self, name: &str, sender: Option<&Place>) -> bool {
+        if postcard::addresses(&self.lines).is_some_and(|a| a.is_recipient(name)) {
+            return true;
+        }
         static GREETING: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(r"^\s*(?:dear|to|(?:bill|ship|sold) to|attn|尊敬的|親愛的(?:客戶)?|亲爱的)\b[\s:.]*")
                 .expect("a valid pattern")
@@ -282,6 +286,9 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>) {
     let paper = Paper::new(from);
     if let Some(slip) = pay_slip::read(&paper) {
         return (slip, None);
+    }
+    if let Some(card) = postcard::read(&paper, postcard::is_chaos(from)) {
+        return (card, None);
     }
     let (mut kind, mut kind_sure, mut kind_place) = kind(&paper);
     let (bill, open) = bill::bill(&paper).unzip();
@@ -591,6 +598,10 @@ static NAME_BOX: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 fn sender(paper: &Paper) -> Option<Name> {
+    let addresses = postcard::addresses(&paper.lines);
+    if let Some(sender) = addresses.as_ref().and_then(|a| a.sender()) {
+        return Some(sender);
+    }
     let usual = usual_size(paper);
     // A tax office's form is sent by the bank or the employer that filled it in.
     let mut boxes: Vec<(usize, &Line)> = paper
@@ -631,6 +642,9 @@ fn sender(paper: &Paper) -> Option<Name> {
     }
     let mut best: Option<(f32, Name)> = None;
     for line in paper.first_page() {
+        if addresses.as_ref().is_some_and(|a| a.is_recipient(&line.text)) {
+            continue;
+        }
         let text = line.text.trim();
         // "Stowaway Storage · 2 Cannery Road" and "Alderfinch Property, 3 Juniper Court" begin with the name.
         let mut head = text

@@ -17,7 +17,7 @@ const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "2".into(),
+        version: "3".into(),
     }
 }
 
@@ -65,11 +65,19 @@ fn string(v: &Value) -> Result<&str> {
 }
 
 fn value(answer: &Value, field: Field) -> Result<Option<String>> {
+    if field.postal() && (answer["kind"] != "Postcard" || answer[field.name()].is_null()) {
+        return Ok(None);
+    }
     let raw = answer.get(field.name()).context("missing field")?;
     if raw.is_null() && !matches!(field, Field::Title | Field::Kind | Field::Summary | Field::Words) {
         return Ok(None);
     }
     let value = match field {
+        Field::Message => {
+            let text = raw.as_str().context("expected message")?.trim();
+            ensure!(!text.is_empty() && !text.contains('\0'), "invalid message");
+            text.to_owned()
+        }
         Field::Words => {
             let words = raw.as_array().context("expected words")?;
             ensure!((1..=8).contains(&words.len()), "invalid number of words");
@@ -87,10 +95,18 @@ fn value(answer: &Value, field: Field) -> Result<Option<String>> {
 
 fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> {
     let page = Paper::new(paper);
+    let card = rules.is_postcard();
     let mut guesses = Vec::new();
     for field in Field::ALL {
-        let value = value(answer, field)?;
         let local = rules.guesses.iter().find(|g| g.field == field);
+        if card
+            && (field == Field::Sender || field.postal())
+            && let Some(guess) = local.filter(|g| g.value.is_some())
+        {
+            guesses.push(guess.clone());
+            continue;
+        }
+        let value = value(answer, field)?;
         let printed = local.and_then(|g| g.value.as_ref());
         let same = local.filter(|_| printed.is_some() && printed == value.as_ref());
         let found = value.as_ref().and_then(|v| page.locate(field, v));
@@ -104,7 +120,10 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
         };
         let contrary = differs && local.is_some_and(|g| !g.unsure());
         let expected = match field {
-            Field::Sender => !matches!(answer["kind"].as_str(), Some("Note" | "Manual" | "Datasheet")),
+            Field::Sender => !matches!(
+                answer["kind"].as_str(),
+                Some("Note" | "Manual" | "Datasheet" | "Postcard")
+            ),
             Field::Date => match answer["kind"].as_str() {
                 Some("Bill" | "Receipt" | "Statement") => true,
                 // Many letters have no day on them, and then there is nothing to look for.
@@ -126,6 +145,7 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             State::None
         };
         let unverified = match (field, &value) {
+            (Field::Recipient | Field::Message | Field::Tracking | Field::Event, Some(_)) => !proven,
             (Field::Sender, Some(name)) => {
                 let other = local.filter(|_| same.is_none()).and_then(|g| g.place.as_ref());
                 !proven || page.is_addressed_to(name, other)
@@ -182,5 +202,7 @@ pub(super) async fn tag(client: &Client, paper: &ToTag, rules: &Tagged) -> Resul
     // Why it does not fit may quote the paper.
     let read = serde_json::from_str(&answer).map_err(anyhow::Error::from);
     let read = read.and_then(|answer| interpret(paper, rules, &answer));
-    read.map_err(|_| Unusable("Claude's answer does not fit the paper").into())
+    let mut tagged = read.map_err(|_| Unusable("Claude's answer does not fit the paper"))?;
+    tagged.guesses.retain(|g| g.value.is_some() || !g.field.postal());
+    Ok(tagged)
 }
