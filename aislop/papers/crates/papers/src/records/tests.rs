@@ -63,6 +63,7 @@ fn made_up(world: &World, file: &str, numbers: std::ops::RangeInclusive<u32>) ->
         }],
     };
     Read {
+        plain: false,
         by: about("reader", world.version),
         total: pages(file),
         pages: numbers.map(page).collect(),

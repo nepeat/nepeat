@@ -18,6 +18,8 @@ pub struct About {
 /// The reader's answer to `POST /read?from=1&to=10` with the file as the body.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Read {
+    #[serde(default)]
+    pub plain: bool,
     #[serde(flatten)]
     pub by: About,
     /// All pages of the file, also those that were not asked for.

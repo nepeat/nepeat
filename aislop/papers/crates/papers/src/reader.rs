@@ -54,14 +54,20 @@ fn number<T: std::str::FromStr>(name: &str) -> Option<T> {
 enum Ask {
     Look,
     Read { from: u32, to: u32 },
+    Picture { page: u32, thumb: bool },
 }
 
 fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
     let answer = match ask {
         Ask::Look => serde_json::to_vec(&reader.look(file)?)?,
+        Ask::Picture { page, thumb } => {
+            ensure!((1..=i32::MAX as u32).contains(&page), "Invalid page");
+            reader.picture(file, page, if thumb { 500 } else { 1800 })?
+        }
         Ask::Read { from, to } => serde_json::to_vec(&Read {
             by: about(),
-            total: reader.count(file)?,
+            plain: from <= 1 && reader.plain(file).unwrap_or(false),
+            total: reader.look(file)?.pages,
             pages: reader.read(file, from.max(1)..=to)?,
         })?,
     };
@@ -206,6 +212,12 @@ struct Pages {
     to: u32,
 }
 
+#[derive(Deserialize)]
+struct Picture {
+    page: u32,
+    thumb: bool,
+}
+
 pub async fn run() -> Result<()> {
     let service = Service {
         // Starting it now shows at once whether the models are there.
@@ -215,6 +227,12 @@ pub async fn run() -> Result<()> {
     let json = |answer: Vec<u8>| ([(CONTENT_TYPE, "application/json")], answer).into_response();
     let app = Router::new()
         .route("/healthz", get(|| async { Json(about()) }))
+        .route(
+            "/picture",
+            post(|State(service):State<Service>,Query(Picture{page,thumb}):Query<Picture>,file:Bytes|async move {
+                service.ask(Ask::Picture{page,thumb},file).await.map(|jpeg| ([(CONTENT_TYPE,"image/jpeg")],jpeg))
+            }),
+        )
         .route(
             "/look",
             post(move |State(service): State<Service>, file: Bytes| async move {
