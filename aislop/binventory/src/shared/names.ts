@@ -12,8 +12,8 @@ interface Unnamed {
   product: Named | null;
   tier?: number | null;
   slot?: string;
-  toolbox?: object | null;
-  grid?: object | null;
+  toolbox?: object | null | undefined;
+  grid?: object | null | undefined;
 }
 
 const shorten = (name: string) => name.slice(0, MAX_NAME).trim();

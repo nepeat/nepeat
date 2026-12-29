@@ -5,13 +5,19 @@ import { chooseThing, confirmedMove, destinationProblem, movedSince, moveQuestio
 import { isBin, type Thing } from '../../shared/types.js';
 import { api, Refused } from '../api.js';
 import { ThingPicker } from '../finder.js';
+import { CompartmentDestination } from '../compartments.js';
 import { DrawerDestination } from '../drawers.js';
+import { isFrame } from '../../shared/drawers.js';
 import { labelNumbers } from '../format.js';
 import { messageOf, useAction } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
 import { MoveQuestion } from '../move-question.js';
 import { isPlace, Name, NameLink, Names, Notice, Path, ThingRow, useTitle } from '../ui.js';
 import { reveal } from '../wide/kept-place.js';
+
+/** Whether a place asks where in it something goes: a drawer, a slot for a case or a compartment. */
+const asksWhere = (source: Thing, to: Thing | null): to is Thing =>
+  !!to && (!!to.grid || (isFrame(to) && isBin(source) && (!to.toolbox || !!source.grid)));
 
 export function MovePage({ from }: { from: string | null }) {
   return <Move key={from ?? ''} from={from} />;
@@ -37,10 +43,10 @@ function Move({ from }: { from: string | null }) {
     revision.current++;
     setFlow(startMove);
   };
-  const save = async (ready: MoveFlow & { step: 'ready' }, drawer?: string | null, swap?: string) => {
+  const save = async (ready: MoveFlow & { step: 'ready' }, spot: { drawer?: string | null; swap?: string | undefined; compartment?: string | null } = {}) => {
     const { source, destination } = ready;
     try {
-      setMoved(await api.move(source.id, { ...confirmedMove(source, destination), drawer, swap }));
+      setMoved(await api.move(source.id, { ...confirmedMove(source, destination), ...spot }));
       setFlow(startMove);
     } catch (failure) {
       setFlow(reportProblem(ready, { text: messageOf(failure) }));
@@ -66,12 +72,12 @@ function Move({ from }: { from: string | null }) {
   const problemAt = (thing: Thing) => {
     if (flow.step === 'source') return loanProblem(thing);
     const problem = destinationProblem(flow.source, thing);
-    return problem?.alreadyThere && isBin(flow.source) && thing.organizer ? null : problem;
+    return problem?.alreadyThere && asksWhere(flow.source, thing) ? null : problem;
   };
   const choose = async (thing: Thing | null) => {
     // The question is still open, and a scan is no answer to it.
     if (flow.step === 'ready' || picker !== revision.current) return;
-    if (flow.step === 'destination' && thing?.organizer && isBin(flow.source) && !problemAt(thing)) {
+    if (flow.step === 'destination' && asksWhere(flow.source, thing) && !problemAt(thing)) {
       return setFlow({ step: 'ready', source: flow.source, destination: thing });
     }
     const next = chooseThing(flow, thing);
@@ -132,7 +138,7 @@ function Move({ from }: { from: string | null }) {
               </b>{' '}
               {restored ? 'is back here:' : 'is now here:'}
             </p>
-            {receipt.path.length > 0 ? <Path path={receipt.path} links /> : <p>On its own</p>}
+            {receipt.path.length > 0 ? <Path path={receipt.path} compartment={receipt.compartment} links /> : <p>On its own</p>}
             {moved && isPlace(moved) && (
               <button type="button" disabled={busy} onClick={() => undo(moved)}>Undo move</button>
             )}
@@ -168,9 +174,13 @@ function Move({ from }: { from: string | null }) {
           )}
         </Notice>
       )}
-      {flow.step === 'ready' && (flow.destination?.organizer && isBin(flow.source) ? (
+      {flow.step === 'ready' && (asksWhere(flow.source, flow.destination) ? flow.destination.grid ? (
+        <CompartmentDestination owner={flow.destination} thing={flow.source} busy={busy}
+          move={(compartment) => run(() => save(flow, { compartment }))}
+          cancel={() => setFlow({ step: 'destination', source: flow.source, problem: null })} />
+      ) : (
         <DrawerDestination owner={flow.destination} bin={flow.source} busy={busy}
-          move={(drawer, swap) => run(() => save(flow, drawer, swap))}
+          move={(drawer, swap) => run(() => save(flow, { drawer, swap }))}
           cancel={() => setFlow({ step: 'destination', source: flow.source, problem: null })} />
       ) : (
         <MoveQuestion

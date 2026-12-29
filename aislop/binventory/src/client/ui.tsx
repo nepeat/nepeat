@@ -2,6 +2,7 @@ import { createContext, type ComponentChildren, type RefObject } from 'preact';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isPlaceCode } from '../shared/addresses.js';
 import { isSame } from '../shared/codes.js';
+import { CASE_SIZE } from '../shared/drawers.js';
 import { loanLabel } from '../shared/loans.js';
 import { wholeYear } from '../shared/lots.js';
 import type { Problem as Refusal } from '../shared/move.js';
@@ -82,12 +83,21 @@ const PathStep = ({ node }: { node: PathNode }) => (
       <Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} />)}
     {node.elevation && <b>{node.elevation} </b>}
     {node.slot && node.name !== node.slot && `${node.slot}: `}
+    {node.compartment && `${node.compartment}: `}
     <Name of={node} />
     {node.sighting !== 'seen' && <em> ({node.sighting})</em>}
   </>
 );
 
-export const Path = ({ path, links = false, isLast = false }: { path: PathNode[]; links?: boolean; isLast?: boolean }) => (
+interface PathProps {
+  path: PathNode[];
+  /** Of the last place, which is a case then. */
+  compartment?: string | undefined;
+  links?: boolean;
+  isLast?: boolean;
+}
+
+export const Path = ({ path, compartment, links = false, isLast = false }: PathProps) => (
   <ol class="path" aria-label={isLast ? 'Where it was last' : 'Where it is'}>
     {isLast && <li class="path-last">Last in</li>}
     {path.map((node) => (
@@ -95,17 +105,19 @@ export const Path = ({ path, links = false, isLast = false }: { path: PathNode[]
         {links ? <a href={`/${node.code}`}><PathStep node={node} /></a> : <PathStep node={node} />}
       </li>
     ))}
+    {compartment && <li class="path-part"><b>{compartment}</b></li>}
   </ol>
 );
 
 const describeNode = (node: PathNode) =>
-  [node.elevation, node.slot && node.name !== node.slot && `${node.slot}:`, tagged(node), node.sighting !== 'seen' && `(${node.sighting})`].filter(Boolean).join(' ');
+  [node.elevation, node.slot && node.name !== node.slot && `${node.slot}:`, node.compartment && `${node.compartment}:`, tagged(node), node.sighting !== 'seen' && `(${node.sighting})`].filter(Boolean).join(' ');
 
 export function SlotLinks({ contents, action }: { contents: Thing[]; action: 'stow' | 'count' }) {
   const drawers = contents.filter((thing) => thing.drawer);
+  const kind = drawers[0]?.drawerSize === CASE_SIZE ? 'case' : 'drawer';
   if (drawers.length) return (
     <details>
-      <summary>{action === 'stow' ? 'Stow in a drawer' : 'Count a drawer'}</summary>
+      <summary>{action === 'stow' ? `Stow in a ${kind}` : `Count a ${kind}`}</summary>
       <ThingList things={drawers} showPath={false} open={(bin) => `/${action}/${bin.code}`} />
     </details>
   );
@@ -121,6 +133,9 @@ export function SlotLinks({ contents, action }: { contents: Thing[]; action: 'st
   );
 }
 
+/** The compartment that something lies in, where the case around it goes without saying. */
+export const Spot = ({ of: { compartment } }: { of: Pick<Thing, 'compartment'> }) => (compartment ? <b class="elevation">{compartment}</b> : null);
+
 const lastPlace = ({ path }: Thing) => `Last in ${nameOfPlace(path)}`;
 
 const noPlace = (thing: Thing) => {
@@ -132,7 +147,7 @@ const noPlace = (thing: Thing) => {
 export const Whereabouts = ({ thing, links = false }: { thing: Thing; links?: boolean }) =>
   thing.loan ? <p class="path loan-label">{loanLabel(thing.loan)}</p> :
   isUsedUp(thing) && thing.path.length > 0 ? (links ? <Path path={thing.path} links isLast /> : <p class="path"><Names text={lastPlace(thing)} /></p>) :
-  thing.path.length > 0 ? <Path path={thing.path} links={links} /> : <p class="path">{noPlace(thing)}</p>;
+  thing.path.length > 0 ? <Path path={thing.path} compartment={thing.compartment} links={links} /> : <p class="path">{noPlace(thing)}</p>;
 
 function Stock({ thing }: { thing: Thing }) {
   const stock = describeStock(thing);
@@ -189,7 +204,7 @@ interface RowProps {
 
 /** The path on one line. When it does not fit, the outer places are left out and the closest one stays. */
 function ShortPath({ thing }: { thing: Thing }) {
-  const names = thing.path.length === 0 ? [noPlace(thing)] : isUsedUp(thing) ? [lastPlace(thing)] : thing.path.map(describeNode);
+  const names = thing.path.length === 0 ? [noPlace(thing)] : isUsedUp(thing) ? [lastPlace(thing)] : [...thing.path.map(describeNode), ...(thing.compartment ? [thing.compartment] : [])];
   return (
     <span class="row-path" title={plainText(names.join(' › '))}>
       <span class="unseen">{plainText(names.join(', '))}</span>
@@ -257,6 +272,7 @@ function DenseRow({ thing, showPath, dense, beside, numbers }: DenseRowProps) {
         <span class="row-name">
           <span class="row-title" title={plainText(tagged(thing))}>
             <ThingIcon thing={thing} />
+            {!showPath && <Spot of={thing} />}
             {thing.elevation && <b class="elevation">{thing.elevation}</b>}
             <Name of={thing} />
             <RowKind thing={thing} />
@@ -315,6 +331,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
       <ThingIcon thing={thing} />
       <span class="row-main">
         <span class="row-title">
+          {!showPath && <Spot of={thing} />}
           {thing.elevation && <b class="elevation">{thing.elevation}</b>}
           {showNumbers ? placedName(thing) : <Name of={thing} />}
         </span>

@@ -61,7 +61,7 @@ const TYPE = { typeName: 'Network card', vendor: 'Example', model: 'NC-2', partN
 const ITEM: Draft = {
   ...EMPTY_TYPE, offer: 'asset', oneOffKind: '', name: '', isNameTyped: false, readName: '', description: '', elevation: '', holdsThings: false, product, serialNumber: '',
   serialUnknown: false, identifiers: '', assetTag: '', barcode: '', purchaseDate: '', price: '', currency: 'USD', seller: '', quantity: '', level: 'plenty',
-  trackLots: false, lots: null, look: 'steel', doors: null, tiers: 4, binColor: null, split: null, organizer: null, shelves: 1,
+  trackLots: false, lots: null, look: 'steel', doors: null, tiers: 4, binColor: null, split: null, layout: null, caseGrid: null, caseNames: null, shelves: 1,
 };
 const ORDER: OrderForm = {
   seller: '', orderNumber: '', purchaseDate: '', paymentDate: '', billingAddress: '', shippingAddress: '', currency: 'USD', tax: '', shipping: '', total: '', fees: [], lines: [emptyLine()],

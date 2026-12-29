@@ -10,7 +10,9 @@ import { isSame } from '../../shared/codes.js';
 import { holderProblem } from '../../shared/move.js';
 import { isGone, isShelf, isTier, isUsedUp, type List, type Overview, type Thing } from '../../shared/types.js';
 import { BinDrawing } from '../slots.js';
+import { Compartments } from '../compartments.js';
 import { Drawers } from '../drawers.js';
+import { isFrame } from '../../shared/drawers.js';
 import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
 import { searchKey, ThingPicker } from '../finder.js';
@@ -220,8 +222,9 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
       <Problem text={error} />
       {place && <Drawings thing={place} racks={data.racks} marked={marked ?? opened ?? undefined} />}
       {data && place?.split && <BinDrawing bin={place} contents={data.contents} inside={data.slotContents ?? []} marked={marked ?? opened ?? undefined} dense={dense} />}
-      {data && place?.organizer && <Drawers key={code} data={data} marked={marked ?? opened ?? undefined} refresh={reload} />}
-      {(place?.split || place?.organizer) && contents && contents.length > 0 && <h2 class="loose-heading">Loose in the bin</h2>}
+      {data && place && isFrame(place) && <Drawers key={code} data={data} marked={marked ?? opened ?? undefined} refresh={reload} />}
+      {data && place?.grid && <Compartments key={code} data={data} marked={marked ?? opened ?? undefined} refresh={reload} />}
+      {place && (place.split || isFrame(place)) && contents && contents.length > 0 && <h2 class="loose-heading">{place.toolbox ? 'Top compartment' : 'Loose in the bin'}</h2>}
       {contents && contents.length > 0 && (
         <ThingList
           things={contents}
@@ -230,7 +233,7 @@ export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
           dense={{ ...dense, heading }}
         />
       )}
-      {!place?.organizer && data?.contents.length === 0 && <p class="empty">{data.hint ? 'No items recorded here.' : 'Nothing in here yet.'}</p>}
+      {place && !isFrame(place) && !place.grid && data?.contents.length === 0 && <p class="empty">{data.hint ? 'No items recorded here.' : 'Nothing in here yet.'}</p>}
     </Pane>
   );
 }

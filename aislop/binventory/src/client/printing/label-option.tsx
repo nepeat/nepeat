@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { prefixOf } from '../../shared/codes.js';
+import { CASE, DEFAULT_GRID } from '../../shared/cases.js';
 import { defaultName } from '../../shared/names.js';
 import { placesOf, type Nest } from '../../shared/tree.js';
 import { isTier, type Thing, type ThingType } from '../../shared/types.js';
@@ -20,13 +21,28 @@ import type { LabelContent } from './picture.js';
 const NEVER: Record<ThingType, boolean> = { location: false, bin: false, asset: false, consumable: false };
 const DRAW_AFTER = 150;
 
-type Unsaved = Omit<LabelContent, 'code'> & Pick<Thing, 'type' | 'tier' | 'drawer'>;
+type Unsaved = Omit<LabelContent, 'code'> & Pick<Thing, 'type' | 'tier' | 'drawer' | 'grid'>;
 
 export interface NewShelves {
   names: readonly string[];
   tiers: number;
   portable: boolean;
   look?: Thing['look'];
+}
+
+/** A toolbox and its cases, from the top down. */
+export interface NewToolbox {
+  name: string;
+  cases: readonly string[];
+  portable: boolean;
+}
+
+function toolboxOf({ name, cases, portable }: NewToolbox): Nest {
+  const place = { type: 'bin', tier: null, portable, elevation: '' } as const;
+  return {
+    place: { ...place, id: 'toolbox', name, toolbox: { slots: cases.length } },
+    inside: cases.map((name, index) => ({ place: { ...place, id: `case/${index}`, name: name || CASE, drawer: String(index + 1), grid: DEFAULT_GRID, portable: true }, inside: [] })),
+  };
 }
 
 /** Shelves have no ID before they are saved, so their number stands in for it. */
@@ -43,26 +59,29 @@ const nestsOf = ({ names, tiers, portable, look = null }: NewShelves): Nest[] =>
     return part(0, name, levels.map((tier) => part(tier, defaultName({ type: 'bin', product: null, tier }))));
   });
 
-export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, split: boolean, offered: boolean, parent?: Thing | null) {
+export function useLabelOption(thing: Unsaved, several: NewShelves | NewToolbox | undefined, split: boolean, offered: boolean, parent?: Thing | null) {
+  const shelves = several && 'tiers' in several ? several : undefined;
   const [wanted, save] = useSaved(thing.drawer ? 'print-drawer' : 'print-added', NEVER);
-  const [ticks, setTicks] = useKeptDraft<Ticks>('labels', {});
+  const [turned, setTicks] = useKeptDraft<Ticks>('labels', {});
   const [isChoosing, setChoosing] = useState(false);
   const [printBin, setPrintBin] = useState(false);
   const isWanted = offered && (split ? printBin : wanted[thing.type]);
-  const nests = shelves ? nestsOf(shelves) : [];
+  const nests = shelves ? nestsOf(shelves) : several ? [toolboxOf(several as NewToolbox)] : [];
   const parts = nests.flatMap(placesOf);
+  // A toolbox and each of its cases get one at first.
+  const ticks = shelves ? turned : { ...Object.fromEntries(parts.map(({ id }) => [id, true])), ...turned };
   const chosen = parts.filter((part) => isTicked(ticks, part));
   const isEachLevel = parts.every((part) => isTicked(ticks, part) === isTier(part));
-  const printing = isWanted && (!shelves || chosen.length > 0);
+  const printing = isWanted && (!several || chosen.length > 0);
   const { overview: data, error, load: reload } = usePrinting(printing);
   const picker = usePrinter(data, { reload });
   const { printer } = picker;
   const { data: session, error: sessionError } = useLoad(() => printing ? api.session() : Promise.resolve(null), [printing]);
   const example = { ...thing, id: thing.type, code: `${prefixOf(thing)}-example`, path: parent ? [...parent.path, parent] : [] };
-  const designs = useDesigns(shelves ? chosen : [example], printer?.media === 'tape', { adding: example });
+  const designs = useDesigns(several ? chosen : [example], printer?.media === 'tape', { adding: example });
   const { length, setLength, bigOnly, designFor, share, bulk } = designs;
   const shown = chosen.find(({ id }) => id === designs.preview) ?? chosen[0];
-  const shelf = nests.find(({ inside }) => inside.some(({ place }) => place === shown))?.place;
+  const shelf = shelves && nests.find(({ inside }) => inside.some(({ place }) => place === shown))?.place;
   const name = shown && shelf ? `${shelf.name}\n${shown.name}` : shown?.name ?? thing.name;
   const text = useSettled(name, thing.assetTag);
   const design = designFor(shown?.id ?? example.id);
@@ -71,7 +90,7 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
       <div class="ticks">
         <label>
           <input type="checkbox" checked={isWanted} onChange={() => split ? setPrintBin(!isWanted) : save({ ...wanted, [thing.type]: !isWanted })} />
-          <span>{shelves ? `Print ${countLabels(chosen.length)}${isEachLevel ? ', one for each level' : ''}` : 'Print its label'}</span>
+          <span>{several ? `Print ${countLabels(chosen.length)}${isEachLevel ? ', one for each level' : ''}` : 'Print its label'}</span>
         </label>
       </div>
       {printing && (
@@ -80,13 +99,13 @@ export function useLabelOption(thing: Unsaved, shelves: NewShelves | undefined, 
           {error && <><Problem text={error} /><button type="button" onClick={reload}>Try again</button></>}
           {printer && (
             <LabelDesign printer={printer} thing={{ ...example, ...text }} design={design} publicUrl={session?.publicUrl} length={length} onLength={setLength} bigOnly={bigOnly}>
-              {shelves ? bulk?.(undefined, parts) : share(example.id)}
+              {several ? bulk?.(undefined, parts) : share(example.id)}
             </LabelDesign>
           )}
           <Problem text={sessionError} />
         </>
       )}
-      {isWanted && shelves && (
+      {isWanted && several && (
         <>
           <button type="button" class="link" aria-expanded={isChoosing} onClick={() => setChoosing(!isChoosing)}>
             {isChoosing ? 'Hide the list' : 'Choose which labels'}

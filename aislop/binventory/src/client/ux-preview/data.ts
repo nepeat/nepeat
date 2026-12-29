@@ -1,9 +1,10 @@
 import { codeOf, ID_CHARACTERS, ID_LENGTH, isWholeId } from '../../shared/codes.js';
 import { DEFAULT_CURRENCY } from '../../shared/money.js';
-import { drawerPlaces, drawerSize, type DrawerRow } from '../../shared/drawers.js';
+import type { Grid } from '../../shared/cases.js';
+import { CASE_SIZE, drawerPlaces, drawerSize, type DrawerRow } from '../../shared/drawers.js';
 import { today, type Lot } from '../../shared/lots.js';
 import { slotsOf, type Split } from '../../shared/slots.js';
-import { BIN_COLORS, LOOKS, type Door, type HistoryEvent, type Look, type OnLevel, type Product, type RackView, type Reference, type Thing, type ThingDetail } from '../../shared/types.js';
+import { BIN_COLORS, LOOKS, type BinColor, type Door, type HistoryEvent, type Look, type OnLevel, type Product, type RackView, type Reference, type Thing, type ThingDetail } from '../../shared/types.js';
 import { DEFAULT_ROWS } from '../drawers.js';
 import type { PrintJob, PrintOverview } from '../../shared/printing.js';
 import type { PrinterTarget } from '../../shared/printers.js';
@@ -127,7 +128,7 @@ function mixed(tier: number): Thing[] {
     case 1: return [tote(0), tote(1), bin('Tool chest', { portable: false })];
     case 2: return [tote(0), thing('Desk lamp'), supply('Masking tape', { quantity: 4 }), supply('Glue', { quantity: 1 })];
     case 3: return [];
-    case 4: return [bin('Drawers', { organizer: DEFAULT_ROWS, portable: false }), bin('Split tote', { binColor: 'clear', split: { axis: 'across', cuts: [2, 4] } })];
+    case 4: return [bin('Drawers', { organizer: DEFAULT_ROWS, portable: false }), bin('Split tote', { binColor: 'clear', split: { axis: 'across', cuts: [2, 4] } }), bin('Fasteners', { toolbox: { slots: 4 }, binColor: 'yellow' }), bin('Fuses', { grid: { rows: 3, columns: 6 } })];
     default: return Array.from({ length: 9 }, (_, at) => tote(at));
   }
 }
@@ -180,6 +181,25 @@ export function organizer(name: string, rows: DrawerRow[], count: number) {
   const detail = detailOf(whole, { contents, splitVersion: '1' });
   organizers.set(whole.id, detail);
   return detail;
+}
+
+const PARTS: [string, string, number | null][] = [
+  ['A1', 'M3 nuts', 40], ['A2', 'M3 washers', 60], ['A3', 'M3 × 8 screws', 35], ['A5', 'Heat shrink tubing', 12], ['B1', 'Crimp ferrules', 90], ['B2', 'Fuses 5 A', 8],
+  ['B4', 'Lever connectors', 14], ['B4', 'Splices', 6], ['C1', 'Zip ties', null], ['C6', 'LEDs, warm white', 22],
+];
+/** A toolbox with a case missing, and what is in the case in its second slot. */
+export function toolbox(name: string, binColor?: BinColor) {
+  const grid: Grid = { rows: 3, columns: 6, joined: ['A5:A6', 'C1:C2'] };
+  const whole = put(garage, bin(name, { toolbox: { slots: 4 }, ...(binColor && { binColor }) }))[0]!;
+  const cases = put(whole, ...([['1', 'Case'], ['2', 'Fuses and connectors'], ['4', 'Picture hanging']] as const).map(([drawer, name]) =>
+    bin(name, { drawer, drawerSize: CASE_SIZE, grid })));
+  Object.assign(cases[0]!, { firstInside: 'Wood screws', contentCount: 11 });
+  const top = put(whole, thing('Utility knife'), thing('Tape measure'));
+  const inside = put(cases[1]!, ...PARTS.map(([compartment, name, quantity]) => supply(name, { compartment, quantity, level: quantity === null ? 'low' : null })), thing('Tweezers'));
+  const box = detailOf(whole, { contents: [...cases, ...top], splitVersion: '1' });
+  const open = detailOf(cases[1]!, { contents: inside, splitVersion: '1', nearbyDrawers: cases });
+  for (const each of [box, open]) organizers.set(each.thing.id, each);
+  return { box, open };
 }
 
 export const detailOf = (about: Thing, more: Partial<ThingDetail> = {}): ThingDetail => ({
