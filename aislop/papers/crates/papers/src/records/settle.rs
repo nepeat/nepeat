@@ -9,7 +9,7 @@ use axum::body::Bytes;
 use job_queue::Outcome;
 use page_reader::{Look, MEDIA_TYPES};
 use std::collections::BTreeMap;
-use store::Reading;
+use store::{Filed, Reading};
 
 /// The most text pages in one call to the reader.
 const PAGES_AT_ONCE: u32 = 100;
@@ -59,7 +59,7 @@ impl Records {
             let tagged: Tagged = understood("the tagger", answer("the tagger", sent).await?).await?;
             self.store.add_guesses(reading.id, &tagged).await?;
         }
-        let modified = self.settle_values(id, paper, &document, &filed.written).await?;
+        let modified = self.settle_values(id, paper, &document, &filed).await?;
         if reading.finished
             && !self
                 .settle_text(id, paper, &document, &reading, filed.written_text.as_deref(), ours)
@@ -110,13 +110,8 @@ impl Records {
     }
 
     /// Writes what we guess and what people said. Returns when Paperless last changed the document.
-    async fn settle_values(
-        &self,
-        id: i32,
-        paper: i64,
-        document: &Document,
-        written: &BTreeMap<Field, String>,
-    ) -> Result<String, Trouble> {
+    async fn settle_values(&self, id: i32, paper: i64, document: &Document, filed: &Filed) -> Result<String, Trouble> {
+        let Filed { asked, written, .. } = filed;
         let guesses = self.store.guesses(paper).await?.map(|g| g.1).unwrap_or_default();
         // Of what is not there only the date is told, because Paperless shows one in any case.
         let mut wanted: BTreeMap<Field, Option<String>> = guesses
@@ -145,15 +140,24 @@ impl Records {
                 wanted.insert(field, there.cloned());
             }
         }
-        wanted.retain(|field, value| document.values.get(field) != value.as_ref());
-        let after = if wanted.is_empty() {
+        // Paperless keeps some values in a form of its own. Asking for the same again would never end.
+        let taken = |field: &Field, value: &Option<String>| {
+            let there = document.values.get(field);
+            there == value.as_ref() || (asked.get(field) == Some(value) && there == written.get(field))
+        };
+        let change: BTreeMap<_, _> = wanted
+            .iter()
+            .filter(|(field, value)| !taken(field, value))
+            .map(|(f, v)| (*f, v.clone()))
+            .collect();
+        let after = if change.is_empty() {
             None
         } else {
-            Some(self.paperless.write(id, document, &wanted).await?)
+            Some(self.paperless.write(id, document, &change).await?)
         };
         let after = after.as_ref().unwrap_or(document);
-        if after.values != *written {
-            self.store.wrote(id, &after.values).await?;
+        if after.values != *written || wanted != *asked {
+            self.store.wrote(id, &wanted, &after.values).await?;
         }
         Ok(after.modified.clone())
     }

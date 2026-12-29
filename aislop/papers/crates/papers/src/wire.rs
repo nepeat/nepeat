@@ -125,6 +125,20 @@ impl Guess {
     }
 }
 
+/// Currencies without a smaller unit.
+const WHOLE: [&str; 2] = ["JPY", "KRW"];
+
+/// The one form of an amount: `USD45.00` and `JPY8642`.
+pub fn amount(currency: &str, number: &str) -> String {
+    let number = number.replace(',', "");
+    let (whole, cents) = number.split_once('.').unwrap_or((&number, "00"));
+    if WHOLE.contains(&currency) {
+        format!("{currency}{whole}")
+    } else {
+        format!("{currency}{whole}.{cents}")
+    }
+}
+
 pub const KINDS: [&str; 12] = [
     "Bill",
     "Receipt",
@@ -139,3 +153,15 @@ pub const KINDS: [&str; 12] = [
     "Manual",
     "Datasheet",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_amount_has_one_form() {
+        assert_eq!(amount("USD", "1,204"), "USD1204.00");
+        assert_eq!(amount("USD", "73.15"), "USD73.15");
+        assert_eq!(amount("JPY", "8,642.00"), "JPY8642");
+    }
+}

@@ -1,7 +1,7 @@
 //! Finds the amount that matters: what is to be paid, or what was.
 
 use super::{Paper, found};
-use crate::wire::{Field, Guess};
+use crate::wire::{Field, Guess, amount};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -83,8 +83,7 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
         } else {
             weight
         };
-        let currency = currency(&m, paper);
-        let value = format!("{currency}{}", number.as_str().replace(',', ""));
+        let value = amount(currency(&m, paper), number.as_str());
         let start = m.get(1).map_or(number.start(), |s| s.start());
         let end = m.get(3).map_or(number.end(), |s| s.end());
         let guess = found(

@@ -1,6 +1,6 @@
 //! Paperless-ngx through its REST API, version 10. Nothing else in this program knows Paperless.
 
-use crate::wire::Field;
+use crate::wire::{Field, amount};
 use anyhow::{Context, Result};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -244,6 +244,10 @@ impl Paperless {
             let ours = fields.values.iter().find(|f| *f.1 == custom.field);
             match (ours, custom.value) {
                 (Some((field, _)), Value::String(value)) if !value.is_empty() => {
+                    let value = match value.split_at_checked(3) {
+                        Some((currency, number)) if *field == Field::Amount => amount(currency, number),
+                        _ => value,
+                    };
                     values.insert(*field, value);
                 }
                 (Some(_), _) => (),

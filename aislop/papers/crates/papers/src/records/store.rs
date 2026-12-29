@@ -44,6 +44,8 @@ pub struct Said {
 #[derive(Default, FromRow)]
 pub struct Filed {
     #[sqlx(json)]
+    pub asked: BTreeMap<Field, Option<String>>,
+    #[sqlx(json)]
     pub written: BTreeMap<Field, String>,
     pub written_text: Option<String>,
 }
@@ -328,9 +330,10 @@ impl Store {
         sqlx::query_as(
             "INSERT INTO documents AS d (paperless_id, paper_id) VALUES ($1, $2) ON CONFLICT (paperless_id) DO UPDATE SET
              paper_id = $2, gone_at = NULL, modified = NULL,
+             asked = CASE WHEN d.paper_id = $2 THEN d.asked ELSE '{}' END,
              written = CASE WHEN d.paper_id = $2 THEN d.written ELSE '{}' END,
              written_text = CASE WHEN d.paper_id = $2 THEN d.written_text END
-             RETURNING written, written_text",
+             RETURNING asked, written, written_text",
         )
         .bind(document)
         .bind(paper)
@@ -338,9 +341,15 @@ impl Store {
         .await
     }
 
-    pub async fn wrote(&self, document: i32, written: &BTreeMap<Field, String>) -> sqlx::Result<()> {
-        sqlx::query("UPDATE documents SET written = $2 WHERE paperless_id = $1")
+    pub async fn wrote(
+        &self,
+        document: i32,
+        asked: &BTreeMap<Field, Option<String>>,
+        written: &BTreeMap<Field, String>,
+    ) -> sqlx::Result<()> {
+        sqlx::query("UPDATE documents SET asked = $2, written = $3 WHERE paperless_id = $1")
             .bind(document)
+            .bind(Json(asked))
             .bind(Json(written))
             .execute(&self.pool)
             .await
