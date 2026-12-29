@@ -946,6 +946,117 @@ async fn the_same_file_can_come_again_while_its_paper_is_corrected() {
     change.await.unwrap();
 }
 
+/// Splits, joins and uploads as the screens do.
+struct Hands {
+    api: String,
+    client: Client,
+}
+
+impl Hands {
+    async fn get(&self, path: &str) -> Value {
+        response(self.client.get(format!("{}/{path}", self.api)), 200).await
+    }
+    async fn arrange(&self, body: Value) -> Value {
+        response(self.client.post(format!("{}/arrange", self.api)).json(&body), 200).await
+    }
+    async fn undo(&self, event: &Value, status: u16) {
+        let url = format!("{}/undo/{}", self.api, event["undo"].as_str().unwrap());
+        response(self.client.post(url), status).await;
+    }
+    async fn revision(&self, id: &Value) -> Value {
+        let paper = self.get(&format!("papers/{}", id.as_str().unwrap())).await;
+        json!({"id":paper["id"], "revision":paper["revision"]})
+    }
+    /// Sends these files and returns the papers that the screen gets for them.
+    async fn upload(&self, files: &[&'static [u8]]) -> Vec<Value> {
+        let mut form = Form::new();
+        for file in files {
+            form = form.part("file", Part::bytes(*file).file_name("again.pdf"));
+        }
+        let url = format!("{}/uploads", self.api);
+        let upload = response(self.client.post(url).multipart(form), 202).await;
+        assert_eq!(upload["state"], "done", "{upload}");
+        upload["papers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|card| card["id"].clone())
+            .collect()
+    }
+    async fn shown(&self) -> Vec<Value> {
+        let catalog = self.get("catalog").await;
+        catalog["papers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|card| card["id"].clone())
+            .collect()
+    }
+}
+
+async fn hands(pool: &PgPool) -> Hands {
+    let home = Home {
+        name: "test".into(),
+        pool: pool.clone(),
+        zone: "UTC".into(),
+        local: true,
+        files: Arc::new(Local::default()),
+    };
+    Hands {
+        api: serve(home, true).await,
+        client: Client::new(),
+    }
+}
+
+#[tokio::test]
+async fn a_file_can_come_again_after_its_paper_was_deleted_split_or_joined() {
+    let pool = database("comes_back").await;
+    let hands = hands(&pool).await;
+    let title: Vec<crate::wire::Guess> =
+        serde_json::from_value(json!([{"field":"title","state":"found","value":"Lease","sure":1}])).unwrap();
+    let pages = [page(1, "First"), page(2, "Second"), page(3, "Third")];
+    seed(&pool, "one", &pages, &title).await;
+    seed(&pool, "two", &[page(1, "Other")], &title).await;
+    let one: &[u8] = include_bytes!("../../tests/papers/manual.pdf");
+    let two: &[u8] = include_bytes!("../../tests/papers/rent-letter.pdf");
+
+    for days in [0, 31] {
+        let gone = hands
+            .arrange(json!({"action":"delete","paper":hands.revision(&json!("1")).await}))
+            .await;
+        sqlx::query("UPDATE home_papers SET deleted_on=deleted_on-$1 WHERE id=1")
+            .bind(days)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(hands.shown().await, ["2"]);
+        assert_eq!(hands.upload(&[one]).await, ["1"]);
+        assert_eq!(hands.shown().await, ["2", "1"]);
+        assert_eq!(hands.get("deleted").await, json!([]));
+        hands.undo(&gone, 409).await;
+    }
+
+    // Each page is shown once, in the paper where it is now.
+    let split = json!({"action":"split","paper":hands.revision(&json!("1")).await,"starts":[2],"keep":1});
+    let parts = hands.arrange(split).await;
+    let [first, rest] = [0, 1].map(|i| parts["papers"][i]["id"].clone());
+    assert_eq!(hands.upload(&[one]).await, [first.clone(), rest.clone()]);
+    assert_eq!(hands.shown().await, [rest.clone(), first.clone(), json!("2")]);
+    let order = json!([{"id":rest,"page":2},{"id":"2","page":1},{"id":rest,"page":1}]);
+    let papers = json!([hands.revision(&rest).await, hands.revision(&json!("2")).await]);
+    let joined = hands
+        .arrange(json!({"action":"join","papers":papers,"order":order}))
+        .await;
+    let joined = joined["papers"][0]["id"].clone();
+    assert_eq!(hands.upload(&[one, two]).await, [first.clone(), joined.clone()]);
+
+    let paper = hands.revision(&first).await;
+    hands.arrange(json!({"action":"delete","paper":paper})).await;
+    assert_eq!(hands.shown().await, std::slice::from_ref(&joined));
+    assert_eq!(hands.upload(&[one]).await, [first.clone(), joined.clone()]);
+    assert_eq!(hands.shown().await, [joined, first]);
+}
+
 #[tokio::test]
 #[ignore = "Needs the invented corpus in PAPERS_CORPUS and a disposable TEST_DATABASE_URL"]
 async fn measure_search() -> anyhow::Result<()> {

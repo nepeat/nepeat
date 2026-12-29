@@ -261,6 +261,28 @@ async fn derive(
     Ok(id)
 }
 
+/// Takes the papers with pages of a file that came again out of the trash, also after the 30 days. Pages that are in a paper
+/// already stay there, so that every page is shown once and none is missing.
+pub(super) async fn bring_back(db: &mut PgConnection, filing: i64) -> Result<()> {
+    sqlx::query(
+        "WITH missing AS (
+            SELECT source_id,source_page FROM paper_pages own WHERE filing_id=$1 AND NOT EXISTS (
+                SELECT FROM paper_pages p JOIN home_papers h ON h.id=p.filing_id
+                WHERE h.state='active' AND p.source_id=own.source_id AND p.source_page=own.source_page)
+         ), back AS (
+            SELECT DISTINCT ON (source_page) p.filing_id FROM missing JOIN paper_pages p USING(source_id,source_page)
+            JOIN home_papers h ON h.id=p.filing_id WHERE h.state='deleted' ORDER BY source_page,h.deleted_at DESC
+         )
+         UPDATE home_papers SET state='active',revision=gen_random_uuid()::text,decision=NULL,
+            deleted_title=NULL,deleted_on=NULL,deleted_at=NULL
+         WHERE state='deleted' AND id IN (SELECT filing_id FROM back)",
+    )
+    .bind(filing)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 pub(super) async fn undo(home: &Home, token: &str) -> Result<bool> {
     let today = home.today().await?;
     let mut tx = home.pool.begin().await?;
