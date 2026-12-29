@@ -16,7 +16,7 @@ use axum::{
     response::IntoResponse,
     routing::{get, post},
 };
-use page_reader::Reader;
+use page_reader::{Quad, Reader};
 use serde::{Deserialize, Serialize};
 use std::{env, io, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
 use tokio::{
@@ -55,6 +55,7 @@ enum Ask {
     Look,
     Read { from: u32, to: u32 },
     Picture(Picture),
+    Marks { page: u32, quads: Vec<Quad> },
 }
 
 fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
@@ -68,6 +69,10 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
             } else {
                 reader.picture(file, page, width)?
             }
+        }
+        Ask::Marks { page, quads } => {
+            ensure!((1..=i32::MAX as u32).contains(&page), "Invalid page");
+            serde_json::to_vec(&reader.on_scan(file, page, quads)?)?
         }
         Ask::Read { from, to } => serde_json::to_vec(&Read {
             by: about(),
@@ -225,6 +230,12 @@ struct Picture {
     original: bool,
 }
 
+#[derive(Deserialize)]
+struct Marks {
+    page: u32,
+    quads: String,
+}
+
 pub async fn run() -> Result<()> {
     let service = Service {
         // Starting it now shows at once whether the models are there.
@@ -245,6 +256,15 @@ pub async fn run() -> Result<()> {
                 let drawn = pictures.ask(Ask::Picture(picture), file).await;
                 drawn.map(|jpeg| ([(CONTENT_TYPE, "image/jpeg")], jpeg))
             }),
+        )
+        .route(
+            "/marks",
+            post(
+                move |State(service): State<Service>, Query(Marks { page, quads }): Query<Marks>, file: Bytes| async move {
+                    let quads = serde_json::from_str(&quads).map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
+                    service.ask(Ask::Marks { page, quads }, file).await.map(json)
+                },
+            ),
         )
         .route(
             "/look",

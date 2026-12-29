@@ -71,10 +71,13 @@ fn at(proof: &GrayImage, p: Point) -> f32 {
     proof.get_pixel(x, y)[0].into()
 }
 
+/// More than from corner to corner of a proof.
+const FAR: usize = 1080;
+
 /// A signed Hough vote: a stroke has a dark edge too, whereas a sheet gets lighter
 /// towards the middle. Keep several lines on each side for busy backgrounds.
 fn candidates(proof: &GrayImage, center: Point) -> [Vec<Edge>; 4] {
-    let mut votes = vec![0u32; 360 * 540];
+    let mut votes = vec![0u32; 360 * FAR];
     let normals: [Point; 360] = std::array::from_fn(|a| {
         let (sin, cos) = (a as f32).to_radians().sin_cos();
         Point(cos, sin)
@@ -94,7 +97,7 @@ fn candidates(proof: &GrayImage, center: Point) -> [Vec<Edge>; 4] {
                 let bin = a.rem_euclid(360) as usize;
                 let distance = p.dot(normals[bin]);
                 if distance > 12. {
-                    let index = bin * 540 + distance.round() as usize;
+                    let index = bin * FAR + distance.round() as usize;
                     votes[index] += contrast.clamp(36, 60) as u32;
                 }
             }
@@ -103,9 +106,9 @@ fn candidates(proof: &GrayImage, center: Point) -> [Vec<Edge>; 4] {
     std::array::from_fn(|side| {
         let mut peaks = vec![];
         for angle in (side + 1) * 90 - 58..=(side + 1) * 90 + 58 {
-            let start = (angle % 360) * 540;
+            let start = (angle % 360) * FAR;
             let inward = normals[angle % 360];
-            for (i, w) in votes[start..start + 540].windows(9).enumerate() {
+            for (i, w) in votes[start..start + FAR].windows(9).enumerate() {
                 let count = w.iter().sum::<u32>();
                 if count > 1200 {
                     let d = (i + 4) as f32;
@@ -836,6 +839,12 @@ mod tests {
         let (page, _) = scan(&card, seen(0.13..0.87, 90. / 680. ..590. / 680.)).unwrap();
         assert_eq!(page.get_pixel(50, 250)[0], page.get_pixel(300, 250)[0]);
         assert!((45..65).contains(&page.get_pixel(300, 250)[0]));
+    }
+
+    #[test]
+    fn an_edge_can_be_as_far_away_as_the_other_corner() {
+        let photo = RgbImage::from_fn(720, 720, |x, y| Rgb([if x > 690 && y > 690 { 220 } else { 60 }; 3]));
+        scan(&photo, seen(0. ..0.03, 0. ..0.03));
     }
 
     #[test]

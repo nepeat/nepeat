@@ -4,7 +4,7 @@ use super::*;
 mod arrangements;
 use crate::wire::{About, BillLine, LineKind, Printed, Read, Tagged, ToTag};
 use axum::extract::Query;
-use page_reader::{Line, Look, Source};
+use page_reader::{Line, Look, Quad, Source};
 use sqlx::PgPool;
 use std::sync::{
     Mutex,
@@ -864,6 +864,101 @@ async fn only_old_photos_and_their_arrangements_need_new_readings() {
     assert_eq!(image::load_from_memory(&pixels).unwrap().into_rgb8(), rgb);
     let said = store.corrections(1, HOME).await.unwrap();
     assert_eq!(said[&Field::Title].value.as_deref(), Some("My bill"));
+}
+
+#[tokio::test]
+async fn what_stands_on_a_photo_moves_along_to_its_scan() {
+    let (records, _) = start().await;
+    let mut records = Arc::into_inner(records).unwrap();
+    let pool = records.store.pool();
+    let hash = records.files.put(Bytes::from_static(b"a photo")).await.unwrap();
+    let id = records.store.take_in(&hash).await.unwrap();
+    let at = |x: f32, y: f32| Place {
+        page: 1,
+        quad: [[x, y], [x + 0.2, y], [x + 0.2, y + 0.02], [x, y + 0.02]],
+    };
+    let line = |place: Place| BillLine {
+        id: None,
+        kind: LineKind::Item,
+        name: "Tea".into(),
+        quantity: None,
+        unit_price: None,
+        amount: 400,
+        amount_place: place.clone(),
+        place,
+    };
+    let tagged = |place: Place| Tagged {
+        by: about("tagger", 1),
+        guesses: vec![title("Tea")],
+        retry: false,
+        bill: Some(Bill {
+            currency: Some("USD".into()),
+            total: None,
+            difference: None,
+            lines: vec![line(place)],
+            unread: vec![],
+            sure: false,
+        }),
+    };
+    let read = async |version: u32| {
+        let mut read = made_up(&World::default(), "file:1", 1..=1);
+        read.by = about("pp-ocrv6-small", version);
+        let now = records.store.now().await.unwrap();
+        (
+            records.store.add_pages(id, None, &read, now).await.unwrap().unwrap(),
+            now,
+        )
+    };
+    let (photo, then) = read(2).await;
+    let first = tagged(at(0.4, 0.5));
+    records.store.add_guesses(photo, &first, then).await.unwrap();
+    for (field, place) in [("title", at(0.4, 0.3)), ("sender", at(0.4, 0.01))] {
+        let store = &records.store;
+        store
+            .correct(id, HOME, field, Some("Mine"), Some(&place))
+            .await
+            .unwrap();
+    }
+    let (scan, now) = read(3).await;
+    records.reader = "http://127.0.0.1:1".into();
+    assert!(records.moved(id, scan).await.is_err());
+    let app = Router::new().route(
+        "/marks",
+        post(|Query(ask): Query<BTreeMap<String, String>>, file: Bytes| async move {
+            assert_eq!((ask["page"].as_str(), &file[..]), ("1", b"a photo".as_slice()));
+            let quads: Vec<Quad> = serde_json::from_str(&ask["quads"]).unwrap();
+            let moved = quads
+                .into_iter()
+                .map(|q| (q[0][1] > 0.1).then(|| q.map(|[x, y]| [x * 2. - 0.5, y * 0.5])));
+            Json(moved.collect::<Vec<_>>())
+        }),
+    );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    records.reader = format!("http://{}", socket.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    let moved = records.moved(id, scan).await.unwrap();
+    records
+        .store
+        .add_guesses_and_move(scan, &tagged(at(0.3, 0.25)), now, &moved)
+        .await
+        .unwrap();
+    assert!(records.moved(id, scan).await.unwrap().is_empty(), "only once");
+    let left: Vec<Option<f64>> = sqlx::query_scalar(
+        "SELECT round((place->'quad'->0->>1)::numeric,2)::double precision FROM (
+            SELECT 1 AS n,place FROM corrections WHERE field='title'
+            UNION ALL SELECT 2,place FROM corrections WHERE field='sender'
+            UNION ALL SELECT 3,place FROM lines UNION ALL SELECT 4,amount_place FROM lines) x ORDER BY n",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        left,
+        [Some(0.15), None, Some(0.25), Some(0.25)],
+        "and the line is still one line"
+    );
+    let values = records.store.corrections(id, HOME).await.unwrap();
+    assert_eq!(values[&Field::Sender].value.as_deref(), Some("Mine"));
 }
 
 #[tokio::test]

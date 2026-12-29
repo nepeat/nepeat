@@ -1,5 +1,6 @@
 //! The tables. Readings, guesses and corrections are only ever added.
 
+use super::marks::Mark;
 use crate::wire::{About, Bill, BillLine, Field, Guess, LineKind, Place, Printed, Read, State, Tagged, ToTag};
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
@@ -427,7 +428,18 @@ impl Store {
     }
 
     pub async fn add_guesses(&self, reading: i64, tagged: &Tagged, begun: DateTime<Utc>) -> sqlx::Result<()> {
+        self.add_guesses_and_move(reading, tagged, begun, &[]).await
+    }
+
+    pub(super) async fn add_guesses_and_move(
+        &self,
+        reading: i64,
+        tagged: &Tagged,
+        begun: DateTime<Utc>,
+        moved: &[Mark],
+    ) -> sqlx::Result<()> {
         let mut all = self.pool.begin().await?;
+        super::marks::save(&mut all, moved).await?;
         let tagging: i64 = sqlx::query_scalar(
             "INSERT INTO taggings (reading_id, tagger, version, made_at, retry) VALUES ($1, $2, $3, $4, $5) RETURNING id",
         )

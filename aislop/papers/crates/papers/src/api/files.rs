@@ -130,8 +130,10 @@ pub(super) async fn page(
 }
 
 pub(super) async fn picture(home: &Home, id: i64, number: i32, thumb: bool, original: bool) -> Result<Bytes> {
-    let (hash, source): (String, i32) = sqlx::query_as(
-        "SELECT coalesce(photo.sha256,f.sha256),CASE WHEN photo.sha256 IS NULL THEN v.source_page ELSE 1 END
+    // What was read before there were scans has its places on the photo.
+    let (hash, source, original): (String, i32, bool) = sqlx::query_as(
+        "SELECT coalesce(photo.sha256,f.sha256),CASE WHEN photo.sha256 IS NULL THEN v.source_page ELSE 1 END,
+            $4 OR EXISTS (SELECT FROM readings r WHERE r.id=v.reading AND r.reader='pp-ocrv6-small' AND r.version IN ('1','2'))
          FROM visible_pages v JOIN home_papers h ON h.id=v.source_id JOIN papers f ON f.id=h.paper_id
          LEFT JOIN photo_files photo ON $4 AND photo.filing_id=h.id AND photo.number=v.source_page
          WHERE v.id=$1 AND v.number=$2 AND v.home=$3",

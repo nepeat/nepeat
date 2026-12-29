@@ -3,6 +3,7 @@
 //! A paper and the job for it are noted together, so whatever is off, or stops in the middle, is done later.
 
 pub(crate) mod arranged;
+mod marks;
 mod read;
 pub(crate) mod store;
 #[cfg(test)]
@@ -381,13 +382,14 @@ pub async fn again(what: &str) -> Result<()> {
     let store = Store::open(&setting("DATABASE_URL")?).await?;
     Queue::open(store.pool()).await?;
     let papers = if what == "photos" {
-        let reader: crate::wire::About = reqwest::get(format!("{}/healthz", setting("READER_URL")?))
+        let reader = setting("READER_URL")?;
+        let about: crate::wire::About = reqwest::get(format!("{reader}/healthz"))
             .await?
             .error_for_status()?
             .json()
             .await?;
         anyhow::ensure!(
-            reader == crate::reader::about(),
+            about == crate::reader::about(),
             "Upgrade the reader before re-reading photos"
         );
         let photos = crate::api::photos::backfill(&store.pool(), files::open()?.as_ref()).await?;
