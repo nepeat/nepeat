@@ -1,0 +1,22 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { build } from 'vite';
+import preact from '@preact/preset-vite';
+
+const outDir = '.data/demo';
+await build({
+  configFile: false,
+  plugins: [preact()],
+  build: {
+    target: 'safari16.4', outDir,
+    lib: { entry: 'dev/standalone.tsx', name: 'Papers', formats: ['iife'], fileName: () => 'demo.js', cssFileName: 'demo' },
+  },
+});
+const [template, script, style] = await Promise.all([
+  readFile('src/client/index.html', 'utf8'),
+  readFile(`${outDir}/demo.js`, 'utf8'),
+  readFile(`${outDir}/demo.css`, 'utf8'),
+]);
+await mkdir('.data', { recursive: true });
+await writeFile('.data/papers.html', template
+  .replace('</head>', () => `<style>${style}</style></head>`)
+  .replace(/<script .*<\/script>/, () => `<script>${script.replace(/<\/script/gi, '<\\/script')}</script>`));

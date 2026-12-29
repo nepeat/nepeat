@@ -1,0 +1,306 @@
+import { render } from 'preact';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import '@fontsource/barlow-semi-condensed/latin-500.css';
+import '@fontsource/barlow-semi-condensed/latin-600.css';
+import '@fontsource/barlow-semi-condensed/latin-700.css';
+import '@fontsource/libre-franklin/latin-400.css';
+import '@fontsource/libre-franklin/latin-600.css';
+import './styles.css';
+import type { Card, Catalog, Hit, Link, Upload } from '../shared/types.js';
+import { api } from './api.js';
+import { Unsure, type Decisions } from './decisions.js';
+import { messageOf, useLoad, useMedia } from './hooks.js';
+import { Icon } from './icons.js';
+import { PaperView } from './paper.js';
+import { searchState, timeline } from './rules.js';
+import { Scan } from './scan.js';
+import { Dates, Found, Library, Strip } from './timeline.js';
+import { Dialog, ErrorMessage, type Open } from './ui.js';
+
+type View = 'time' | 'library' | 'unsure';
+type Selection = { id: string; passage?: Hit['passages'][number] };
+
+function App() {
+  const [version, setVersion] = useState(0);
+  const refresh = () => setVersion(v => v + 1);
+  const catalog = useLoad('catalog', version, api.catalog);
+  if (catalog?.error) return <ErrorMessage error={catalog.error} retry={refresh} />;
+  if (!catalog?.data) return <div role="status" class="nothing">Loading…</div>;
+  return <Desk catalog={catalog.data} version={catalog.version} refresh={refresh} pending={catalog.version !== version} />;
+}
+
+function Desk({ catalog, version, refresh, pending }: {
+  catalog: Catalog; version: number; refresh: () => void; pending: boolean;
+}) {
+  const wide = useMedia('(min-width: 69rem)');
+  const [view, setView] = useState<View>('time');
+  const [selected, select] = useState<Selection>();
+  const [link, showLink] = useState<Link>();
+  const [scan, setScan] = useState<File[]>();
+  const [drag, setDrag] = useState(false);
+  const [upload, setUpload] = useState<Upload>();
+  const [sending, setSending] = useState(false);
+  const [query, setQuery] = useState('');
+  const [settled, settle] = useState('');
+  const [seen, setSeen] = useState(catalog.today.slice(0, 7));
+  const [ack, setAck] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [last, setLast] = useState<{ undo: string; message: string }>();
+  const [error, setError] = useState<string>();
+  const head = useRef<HTMLElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLElement>(null);
+  const positions = useRef({ time: 0, library: 0, unsure: 0 });
+  const target = useRef<string | undefined>(undefined);
+  const time = useMemo(() => timeline(catalog), [catalog]);
+  const question = view === 'unsure' ? catalog.queue[0] : undefined;
+  const detail = useLoad(selected?.id || question?.id, version, api.detail);
+  const results = useLoad(settled || undefined, version, api.search);
+  const state = searchState(query, settled, results?.data);
+  const searching = !!settled;
+  const covered = !wide && (!!selected || view === 'unsure');
+  const news = catalog.unseen && ack !== catalog.through;
+  const busy = pending || saving || (!!detail && detail.version !== version);
+
+  useEffect(() => {
+    const timer = setTimeout(() => settle(query.trim()), 400);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    if (view !== 'unsure' || !news) return;
+    void api.seen(catalog.through).then(() => setAck(catalog.through), err => setError(messageOf(err)));
+  }, [view, news, catalog.through]);
+
+  useLayoutEffect(() => {
+    const node = head.current!;
+    if (wide) {
+      document.documentElement.style.removeProperty('--head');
+      return;
+    }
+    const observer = new ResizeObserver(() => document.documentElement.style.setProperty('--head', `${node.offsetHeight}px`));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [wide]);
+
+  const scroller = () => wide ? list.current! : document.scrollingElement!;
+  useLayoutEffect(() => {
+    if (view !== 'unsure') scroller().scrollTop = searching ? 0 : positions.current[view];
+  }, [view, settled, wide]);
+
+  useLayoutEffect(() => {
+    const key = target.current;
+    if (!key || searching || view !== 'time') return;
+    target.current = undefined;
+    const dest = [...list.current!.querySelectorAll<HTMLElement>('[data-month]')].find(el => el.dataset.month! <= key);
+    if (key > catalog.today.slice(0, 7)) scroller().scrollTop = 0;
+    else (dest ?? list.current!.lastElementChild)?.scrollIntoView({ block: 'start' });
+  });
+
+  useLayoutEffect(() => {
+    if (!selected) return;
+    const entry = list.current!.querySelector(`[data-id="${CSS.escape(selected.id)}"]`);
+    entry?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selected, wide, catalog]);
+
+  useEffect(() => {
+    const watch = () => {
+      if (view !== 'time' || searching) return;
+      const y = head.current!.getBoundingClientRect().bottom + 40;
+      const months = list.current!.querySelectorAll<HTMLElement>('[data-month]');
+      let key = catalog.today.slice(0, 7);
+      for (const month of months) {
+        if (month.getBoundingClientRect().top > y) break;
+        key = month.dataset.month!;
+      }
+      setSeen(key);
+    };
+    const node = wide ? list.current! : window;
+    node.addEventListener('scroll', watch);
+    watch();
+    return () => node.removeEventListener('scroll', watch);
+  }, [wide, view, searching, catalog]);
+
+  useEffect(() => {
+    function press(e: KeyboardEvent) {
+      if (document.querySelector('dialog[open]') || e.target instanceof HTMLInputElement) return;
+      if (e.key === 'Escape') select(undefined);
+      if (e.key === '/' && !covered) { e.preventDefault(); search.current?.focus(); }
+    }
+    function over(e: DragEvent) {
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      if (!sending) setDrag(true);
+    }
+    function leave(e: DragEvent) { if (!e.relatedTarget) setDrag(false); }
+    function drop(e: DragEvent) {
+      e.preventDefault();
+      setDrag(false);
+      if (e.dataTransfer?.files.length && !sending) setScan(before => [...before ?? [], ...e.dataTransfer!.files]);
+    }
+    window.addEventListener('keydown', press);
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('keydown', press);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, [covered, sending]);
+
+  function remember() {
+    if (!searching && view !== 'unsure') positions.current[view] = scroller().scrollTop;
+  }
+  function visit(next: View) {
+    remember();
+    if (view === next && !selected && !searching) scroller().scrollTop = 0;
+    select(undefined);
+    setView(next);
+    setQuery('');
+    settle('');
+  }
+  function type(text: string) {
+    if (!searching && !query) remember();
+    if (view === 'unsure') setView('time');
+    select(undefined);
+    setQuery(text);
+    if (!text.trim()) settle('');
+  }
+  const open: Open = (doc, passage) => {
+    showLink(undefined);
+    select({ id: doc.id, passage });
+  };
+  const decisions: Decisions = {
+    busy,
+    async save(doc, change, message) {
+      if (busy) return;
+      setSaving(true);
+      setError(undefined);
+      try {
+        setLast({ ...await api.change(doc.id, change), message });
+      } catch (err) {
+        setError(messageOf(err));
+      } finally {
+        refresh();
+        setSaving(false);
+      }
+    },
+  };
+  async function undo() {
+    if (!last || busy) return;
+    setSaving(true);
+    try {
+      await api.undo(last.undo);
+      setLast(undefined);
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      refresh();
+      setSaving(false);
+    }
+  }
+  async function take(files: File[]) {
+    setScan(undefined);
+    setSending(true);
+    setError(undefined);
+    try {
+      let job = await api.upload(files);
+      let started = false;
+      while (job.state === 'waiting' || job.state === 'reading') {
+        setUpload(job);
+        if (!started && job.papers[0]) {
+          started = true;
+          visit(job.papers[0].date ? 'time' : 'library');
+          refresh();
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        job = await api.progress(job.job);
+      }
+      if (job.state === 'failed') setError(job.error ?? 'Upload failed');
+      const first = job.papers[0];
+      if (first) {
+        visit(first.date ? 'time' : 'library');
+        open(first);
+      }
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      refresh();
+      setSending(false);
+      setUpload(undefined);
+    }
+  }
+
+  function nav(name: View, text: string, dot = false) {
+    return <button aria-current={name === view ? 'page' : undefined} aria-label={dot ? `${text}, new` : undefined}
+      onClick={() => visit(name)}><Icon name={name} />{text}{dot && <i class="dot" />}</button>;
+  }
+  const menu = <nav class={wide ? '' : 'tabs'} aria-label="Main">
+    {nav('time', 'Timeline')}{nav('library', 'Library')}
+    {!wide && <button onClick={() => setScan([])} disabled={sending}><Icon name="camera" />Scan</button>}
+    {nav('unsure', 'Unsure', news)}
+  </nav>;
+  const strip = <Strip time={time} today={catalog.today} upright={wide} seen={seen}
+    matches={searching ? new Set(results?.data?.found.map(hit => hit.id)) : undefined}
+    travel={key => { target.current = key; visit('time'); setSeen(key); }} />;
+  const listProps = { decisions, open, version, current: selected?.id };
+  const retry = () => refresh();
+  const title = <span class="wordmark">papers</span>;
+  const back = () => select(undefined);
+  const doc = detail?.data;
+  return <div class={`desk${selected ? ' split' : ''}`}>
+    {wide && <aside class="side">{title}{menu}{strip}</aside>}
+    <header ref={head} class="head" inert={covered}>
+      {!wide && title}
+      <div class="search" role="search"><Icon name="find" />
+        <input type="search" ref={search} placeholder="Who, what or when" aria-label="Find a paper" value={query}
+          onInput={e => type(e.currentTarget.value)} onKeyDown={e => {
+            if (e.key === 'Enter') settle(query.trim());
+            if (e.key === 'Escape') { type(''); search.current?.blur(); }
+          }} />
+        {query ? <button class="clear" aria-label="Clear" onClick={() => type('')}><Icon name="close" /></button> : wide && <kbd>/</kbd>}
+      </div>
+      {wide ? <button class="primary" disabled={sending} onClick={() => setScan([])}><Icon name="add" />Add</button> : view !== 'library' && strip}
+    </header>
+    <main class="time" ref={list} inert={covered || view === 'unsure'}>
+      {!searching ? view === 'library' ? <Library {...listProps} catalog={catalog} showLink={showLink} /> :
+        <Dates {...listProps} time={time} today={catalog.today} /> :
+        results?.error && settled === query.trim() ? <ErrorMessage error={results.error} retry={retry} /> :
+          !results?.data || (state === 'typing' && !results.data.found.length) ? <div class="nothing" role="status">Searching…</div> :
+            <Found {...listProps} results={results!.data!} catalog={catalog} clear={() => type('')} />}
+    </main>
+    {view === 'unsure' && !question && <main class="check check-done nothing"><Icon name="check" /><h1>That’s all</h1>
+      {last && <button disabled={busy} onClick={undo}>Undo</button>}
+      <button class="primary" onClick={() => visit('time')}>Timeline</button></main>}
+    {(selected || question) && !doc && <main class={selected ? 'paper' : 'check nothing'}>
+      {selected && <button onClick={back}>Back</button>}
+      {detail?.error ? <ErrorMessage error={detail.error} retry={retry} /> : <span role="status">Loading…</span>}
+    </main>}
+    {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key}
+      more={catalog.queue.length > 1} wide={wide} decisions={decisions} undo={last ? undo : undefined} />}
+    {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions}
+      passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink} />}
+    {!wide && menu}
+    {link && <Dialog title={link.name} close={() => showLink(undefined)}>
+      <p class="path">{[...link.path, link.model, link.tag].filter(Boolean).join(' › ')}</p>
+      <ul class="rows">{catalog.papers.filter(p => p.thing?.tag === link.tag || p.original?.tag === link.tag).map(p =>
+        <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" />{p.title}</button></li>)}</ul>
+    </Dialog>}
+    {scan && <Scan files={scan} set={setScan} wide={wide} close={() => setScan(undefined)} upload={take} />}
+    {drag && <div class="drop"><span><Icon name="drop" />Add</span></div>}
+    <div class="corner" aria-live="polite">
+      {sending && <div>{upload?.papers.length ? upload.papers.map((p: Card) => <span key={p.id}>
+        {p.title} · {p.ready} of {p.pages}<progress value={p.ready} max={p.pages} />
+      </span>) : <>Uploading…<progress /></>}</div>}
+      {error && <div role="alert">{error}<button onClick={() => setError(undefined)}>Close</button></div>}
+      {last && view !== 'unsure' && <div><span>{last.message}</span><button disabled={busy} onClick={undo}>Undo</button>
+        <button aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button></div>}
+    </div>
+  </div>;
+}
+
+export function mount() {
+  render(<App />, document.getElementById('app')!);
+}
