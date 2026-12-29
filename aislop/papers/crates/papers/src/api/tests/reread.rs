@@ -325,6 +325,37 @@ async fn no_budget_and_overload_leave_a_try_but_an_unusable_answer_consumes_it()
 }
 
 #[tokio::test]
+async fn a_reference_reread_drops_example_charges_beyond_the_pictures() {
+    let mut scan = Scan::new("vision_reference", 5, vec![200]).await;
+    sqlx::query("UPDATE pages SET layout=$1 WHERE reading_id=1 AND number=1")
+        .bind(DbJson(page(1, "Residential rate sheet\nRates effective 2026-10-01")))
+        .execute(&scan.pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO bills(tagging_id,currency,total,difference,unread,sure) VALUES(1,'USD',2200,0,'[]',false);
+         INSERT INTO lines(paper_id,place,amount_place)
+         SELECT 1,p,p FROM (VALUES ('{\"page\":4,\"quad\":[[0,0],[1,0],[1,0.1],[0,0.1]]}'::jsonb)) boxes(p);
+         INSERT INTO bill_lines(tagging_id,number,line_id,kind,name,amount,place,amount_place)
+         SELECT 1,1,id,'item','Energy',2200,place,amount_place FROM lines;
+         INSERT INTO guesses SELECT 1,field,'found',value,0.9,place FROM lines
+         CROSS JOIN (VALUES ('due','2026-12-01'),('amount','USD22.00')) v(field,value)",
+    )
+    .execute(&scan.pool)
+    .await
+    .unwrap();
+    scan.start(1).await;
+    assert_eq!(scan.pictures().await, 3);
+    let done = scan.finish(1).await;
+    assert_eq!(done["kind"], "Reference");
+    assert_eq!(done["date"], "2026-10-01");
+    for key in ["lines", "amount", "due"] {
+        assert!(done[key].is_null(), "{key}");
+    }
+    assert_eq!(done["unsure"], json!([]));
+}
+
+#[tokio::test]
 async fn what_stands_behind_the_pages_that_sonnet_sees_stays() {
     let mut scan = Scan::new("vision_behind", 5, vec![200]).await;
     sqlx::raw_sql(

@@ -23,7 +23,7 @@ pub(crate) use rules::tag;
 pub fn about() -> About {
     About {
         name: "rules".into(),
-        version: "7".into(),
+        version: "8".into(),
     }
 }
 
