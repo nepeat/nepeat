@@ -82,7 +82,8 @@ export function useLabelOption(thing: Unsaved, several: NewShelves | NewToolbox 
   const { length, setLength, bigOnly, designFor, share, bulk } = designs;
   const shown = chosen.find(({ id }) => id === designs.preview) ?? chosen[0];
   const shelf = shelves && nests.find(({ inside }) => inside.some(({ place }) => place === shown))?.place;
-  const name = shown && shelf ? `${shelf.name}\n${shown.name}` : shown?.name ?? thing.name;
+  const around = shelf ?? (shown?.drawer && shown.name === CASE ? nests[0]!.place : undefined);
+  const name = shown && around ? `${around.name}\n${shown.name}` : shown?.name ?? thing.name;
   const text = useSettled(name, thing.assetTag);
   const design = designFor(shown?.id ?? example.id);
   const panel = (

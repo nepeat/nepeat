@@ -5,6 +5,7 @@ import { BIG_LENGTH, SMALL_LENGTH } from './printers.js';
 import { canPart, isEastern, joined, lettersOf, wordsOf } from './letters.js';
 import { DOTS_PER_MM, PICTURE_WIDTH, type LabelLength, type LabelPair } from './printing.js';
 import { slotsOf, type Split } from './slots.js';
+import { CASE } from './cases.js';
 import { isPart, type Reference, type Thing } from './types.js';
 import { zebraWidth } from './zpl.js';
 
@@ -79,6 +80,8 @@ export type LabelSource = Pick<Thing, 'type' | 'tier' | 'slot' | 'path' | 'name'
 
 export function labelOf(thing: LabelSource, design?: LabelDesign): LabelContent {
   const pair = design && design !== 'pole' ? design : undefined;
+  // Four cases that are only called that need the name of their box to be told from those of another one.
+  if (!pair && thing.name === CASE && thing.drawer && thing.path.length > 0) return { ...thing, name: `${thing.path.at(-1)!.name.replace(/\s+/g, ' ')}\n${CASE}` };
   if (!pair && !isPart(thing)) return thing;
   const fromItem = pair && thing.type === 'consumable';
   const part = fromItem ? thing.path.at(-1) : thing;
