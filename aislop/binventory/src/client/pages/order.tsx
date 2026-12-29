@@ -15,6 +15,7 @@ import { CheckedArrivals, Deadline } from '../return-checks.js';
 import { PhotoButton } from '../photo-button.js';
 import { FileList } from '../pictures.js';
 import { navigate } from '../router.js';
+import { Share } from '../share.js';
 import { Arrived, Facts, Name, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { WrongTotal } from './order-form.js';
 
@@ -48,8 +49,9 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
   return (
     <main>
       <p class="eyebrow">Order</p>
-      <header class="section-head">
+      <header class="share-head">
         <h1>{title}</h1>
+        <Share title={title} path={`/orders/${order.id}`} />
         {!wanted && (
           <button type="button" class="primary" onClick={() => navigate(`/orders/${id}/receive`)}>
             Receive

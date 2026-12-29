@@ -1085,6 +1085,43 @@ ol.path {
   flex: none;
 }
 
+.share-head {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.share-head > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.share {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.share button {
+  min-width: max(44px, 2.75rem);
+  min-height: max(44px, 2.75rem);
+  padding: 0;
+}
+
+.share [role='status']:not(:empty) {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  width: max-content;
+  padding: 0.4rem 0.65rem;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--ground);
+  pointer-events: none;
+}
+
 .section-head {
   display: flex;
   align-items: baseline;
@@ -2094,6 +2131,7 @@ html:has(.dialog[open]) {
 }
 
 @media print {
+  .share,
   .factory-login,
   .factory-fields {
     display: none;

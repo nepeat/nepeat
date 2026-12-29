@@ -1,6 +1,7 @@
 import { filterAddress, filterOf, typeAddress, vendorAddress } from '../../shared/addresses.js';
 import { FilterField } from '../filter-field.js';
 import { navigate } from '../router.js';
+import { Share } from '../share.js';
 import { countTypes, newTypeAddress, NoTypes, openVendor, typesOf, TypeRows, useTypes, Vendors, vendorTitle } from '../type-list.js';
 import { Problem } from '../ui.js';
 import { Pane } from './panes.js';
@@ -43,6 +44,7 @@ export function TypePanes({ url, vendor: asked, opened }: TypePanesProps) {
           title={isKnown ? vendorTitle(vendor) : 'Types'}
           name={vendor === null ? 'Types' : vendorTitle(vendor)}
           address={filter ? filterAddress('/types', filter) : vendorAddress(vendor)}
+          share={vendor && <Share title={vendor} path={vendorAddress(vendor)} />}
           note={shown && countTypes(shown.length)}
           above={(!isPair || filter) && (!!types?.length || filter) && (
             <FilterField label="Filter types" placeholder="Name, vendor or number" value={filter} onChange={setFilter} />
