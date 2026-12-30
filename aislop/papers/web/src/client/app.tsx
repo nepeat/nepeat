@@ -485,7 +485,7 @@ function Desk({ catalog, version, refresh, failed }: {
     {nav('time', 'Timeline')}{nav('library', 'Library')}
     {!wide && add.button(<><Icon name="add" />Add</>)}
     {nav('unsure', 'Unsure')}
-    {!wide && <MoreMenu icon={<Icon name="more" />} mark={match && 'redaction on'}>{account}</MoreMenu>}
+    {!wide && <MoreMenu icon={<Icon name="more" />}>{account}</MoreMenu>}
   </nav>;
   const matches = useMemo(() => found && (searching || filters) ? new Set(found.shown.map(doc => doc.id)) : undefined, [found]);
   const strip = <Strip time={time} today={catalog.today} wide={wide} seen={seen}

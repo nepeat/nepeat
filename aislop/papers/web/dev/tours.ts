@@ -347,8 +347,8 @@ async function redaction(page: Page, show: 'settings' | 'receipt' | 'page' | 'lo
   const settings = button(page, 'Settings');
   const available = await settings.count();
   if (available) {
-    await page.locator('.account input').check();
     await settings.click();
+    await page.locator('.settings').getByRole('checkbox', { name: 'Redaction' }).check();
     if (show === 'rules') return button(page, 'Add rule').waitFor();
     if (show === 'looks') {
       await page.locator('.appearance').click();
@@ -520,17 +520,6 @@ export const tours: Record<string, Step[]> = {
     step('menu', async page => {
       await account(page);
       await button(page, 'Sign out').scrollIntoViewIfNeeded();
-    }),
-    step('redacted', async page => {
-      await account(page);
-      await page.locator('.account input').check();
-      await page.locator('.redacting').waitFor();
-    }),
-    step('marked', async page => {
-      await account(page);
-      await page.locator('.account input').check();
-      if (page.viewportSize()!.width < 1104) await button(page, 'Timeline').click();
-      await page.locator('.redacting').waitFor();
     }),
   ],
   library: [step('shelves', async page => {

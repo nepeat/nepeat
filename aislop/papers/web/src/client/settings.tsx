@@ -106,11 +106,10 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
   }
   const again = () => { fail(''); retry(n => n + 1); };
   const status = error ? <ErrorMessage error={error} retry={again} /> : <p class="nothing" role="status">Loading settings…</p>;
-  const redaction = (icon?: ComponentChildren) => <label class="switch"><input type="checkbox" checked={active}
-    onChange={e => toggle(e.currentTarget.checked)} />{icon}Redaction</label>;
-  const master = redaction();
+  const master = <label class="switch"><input type="checkbox" checked={active}
+    onChange={e => toggle(e.currentTarget.checked)} />Redaction</label>;
   if (active && !settings) return <div class="gate">{status}{error && master}</div>;
-  const menu = <>{redaction(<Icon name="covered" />)}<button class="plain" onClick={() => show(true)}><Icon name="settings" />Settings</button></>;
+  const menu = <button class="plain" onClick={() => show(true)}><Icon name="settings" />Settings</button>;
   return <Controls.Provider value={menu}><Redaction.Provider value={match}><Style.Provider value={appearance}>
     {children}
     {open && <Dialog title="Settings" look="settings" close={() => { if (!busy) show(false); }}>

@@ -60,10 +60,19 @@ export function browserTests() {
     await page.goto(`http://127.0.0.1:${port}/`);
     await page.locator('.today').waitFor();
     const get = async <T>(path: string): Promise<T> => (await mock.request(`/api/v1${path}`)).json();
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const visit = (name: string) => page.locator('nav button').filter({ hasText: name }).click();
     return Object.assign(home, {
       page,
-      button: (name: string) => page.getByRole('button', { name, exact: true }),
-      visit: (name: string) => page.locator('nav button').filter({ hasText: name }).click(),
+      button,
+      visit,
+      /** Turns redaction on. */
+      redact: async () => {
+        if (width < 1104) await visit('More');
+        await button('Settings').click();
+        await page.locator('.settings').getByRole('checkbox', { name: 'Redaction' }).check();
+        await button('Close').click();
+      },
       open: async (id: string) => {
         const card = page.locator(`[data-id="${id}"]`).first();
         await card.evaluate(node => node.scrollIntoView({ block: 'center' }));

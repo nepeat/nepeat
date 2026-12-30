@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { browserTests } from './browser.js';
 
 const open = browserTests();
-const names = ['Redaction', 'Settings', 'Connections', 'Admin', 'Sign out'];
+const names = ['Settings', 'Connections', 'Admin', 'Sign out'];
 const more = (page: Page) => page.locator('.more-menu > button');
 
 test.each([[382, 580], [466, 678], [594, 368], [669, 951], [844, 390], [951, 669]] as const)(
@@ -13,6 +13,7 @@ test.each([[382, 580], [466, 678], [594, 368], [669, 951], [844, 390], [951, 669
     expect(await page.locator('.account').count()).toBe(0);
     await more(page).click();
     expect((await page.locator('.more-pages .account > *').allInnerTexts()).map(text => text.trim())).toEqual(names);
+    expect(new Set(await page.locator('.more-pages .icon').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().x))).size).toBe(1);
     const menu = (await page.locator('.more-pages').boundingBox())!;
     expect([menu.x >= 8, menu.y >= 8, menu.x + menu.width <= width - 8, menu.y + menu.height <= height - 8]).toEqual([true, true, true, true]);
     expect(await page.locator('.more-pages').evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(0);
@@ -28,20 +29,29 @@ test.each([[382, 580], [466, 678], [594, 368], [669, 951], [844, 390], [951, 669
     expect(lines).toEqual([true, true, true, true, true]);
   });
 
-test('one tap turns redaction on, and More says so while its menu is closed', async () => {
-  const { page } = await open();
-  await more(page).click();
-  const redaction = page.getByRole('checkbox', { name: 'Redaction' });
-  await page.locator('.more-pages .switch').click();
-  expect(await redaction.isChecked()).toBe(true);
+test.each([[382, 580], [1280, 720]])('redaction is switched on and off in Settings, and stays after a reload (%i × %i)', async (width, height) => {
+  const home = await open({ width, height });
+  const { page, button } = home;
+  await home.redact();
   await page.locator('.desk.redacting').waitFor();
-  await page.mouse.click(60, 200);
-  await page.locator('.more-pages').waitFor({ state: 'detached' });
-  await page.locator('.more-icon i').waitFor();
-  await page.getByRole('button', { name: 'More, redaction on' }).click();
-  await page.locator('.more-pages .switch').click();
-  expect(await redaction.isChecked()).toBe(false);
-  expect(await page.locator('.more-icon i').count()).toBe(0);
+  await page.reload();
+  await page.locator('.desk.redacting').waitFor();
+  if (width < 1104) await more(page).click();
+  expect(await page.locator('.account input').count()).toBe(0);
+  await button('Settings').click();
+  const first = page.locator('.preferences input').first();
+  expect(await first.isChecked()).toBe(true);
+  await first.uncheck();
+  await page.locator('.desk:not(.redacting)').waitFor();
+});
+
+test.each([[true, 2], [false, 1]])('the foot of the sidebar leaves no gap (admin %s: %i lines)', async (admin, lines) => {
+  const { page } = await open({ width: 1280, height: 720 });
+  if (!admin) await page.locator('.side .account a').evaluate(node => node.remove());
+  const boxes = await page.locator('.side .account > *').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON() as DOMRect));
+  expect(boxes.length).toBe(admin ? 4 : 3);
+  expect(new Set(boxes.map(box => box.y)).size).toBe(lines);
+  if (admin) expect(new Set(boxes.map(box => box.x)).size).toBe(2);
 });
 
 test('a tap outside, Escape, Back, another tab and a choice close More, and nothing else happens', async () => {

@@ -110,8 +110,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .tabs:has(.more-pages) { z-index: 10; }
 .more-pages { right: calc(0.5rem + var(--inset-right)); bottom: calc(var(--bar) + 0.5rem); max-height: calc(100dvh - var(--bar) - var(--inset-top) - 1rem); }
 .more-pages .account { flex-direction: column; flex-wrap: nowrap; gap: 0; }
-.more-pages :is(button, a, .switch) { display: flex; justify-content: flex-start; width: 100%; gap: 0.75rem; min-height: 2.75rem; padding: 0 0.9rem; color: var(--ink); font: 600 1.15rem/1.2 var(--condensed); }
-.more-pages .switch input { order: 1; margin-left: auto; }
+.more-pages .account > * { display: flex; justify-content: flex-start; width: 100%; gap: 0.75rem; min-height: 2.75rem; padding: 0 0.9rem; color: var(--ink); font: 600 1.15rem/1.2 var(--condensed); }
 .more-pages .icon { color: var(--quiet); }
 .more-icon .icon { stroke-width: 3.5; }
 .side .account .icon { display: none; }
@@ -459,9 +458,9 @@ progress::-moz-progress-bar { background: var(--ink); }
   .side nav button:hover { color: var(--ink); filter: none; }
   .side nav button[aria-current] { border-color: var(--label); background: var(--fill); color: var(--ink); }
   .side nav .icon { width: 1.25rem; height: 1.25rem; }
-  .side .account { flex: none; gap: 0 1rem; margin-top: auto; padding: 0 1rem; }
-  .side .account > * { min-height: 2rem; }
-  .side .account > .switch { flex-basis: 100%; }
+  .side .account { flex: none; justify-content: space-between; gap: 0 0.5rem; margin-top: auto; padding: 0 1rem; }
+  .side .account:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
+  .side .account > * { justify-content: flex-start; min-height: 2rem; }
   .tabs { display: none; }
   .head { position: static; display: flex; grid-row: 1; grid-column: 2 / -1; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 1rem; border-bottom: 1px solid var(--line); }
   .head .search { flex: 1; max-width: 46rem; }

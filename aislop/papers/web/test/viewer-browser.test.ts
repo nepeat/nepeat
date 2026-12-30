@@ -116,8 +116,7 @@ test('covered text cannot be found, selected or read in the text layer', async (
     Response.json({ profile: 'local', revision: 1, rules }) : undefined });
   const { page, button } = home;
   await home.visit('Library');
-  await home.visit('More');
-  await page.locator('.account input').check();
+  await home.redact();
   await home.visit('Timeline');
   await home.open('groceries');
   await page.locator('.paper .leaves button').first().click();
@@ -186,8 +185,7 @@ test('copying under redaction takes the text only, and a new rule holds at once'
     Response.json({ profile: 'local', revision: 1, rules: [rule('Oat milk'), { ...rule('Yeast'), replacement: 'Cabbage' }] }) : undefined });
   const { page, button } = home;
   await home.visit('Library');
-  await home.visit('More');
-  await page.locator('.account input').check();
+  await home.redact();
   await home.visit('Timeline');
   await home.open('groceries');
   await button('Page 1').click();
@@ -317,9 +315,7 @@ test('a rule that covers what was found ends the jump to it', async () => {
   } });
   const { page, button } = home;
   await home.visit('Library');
-  await home.visit('More');
-  await page.locator('.account input').check();
-  await page.keyboard.press('Escape');
+  await home.redact();
   await page.locator('[data-id="w-manual"] .over').first().click();
   await button('Page 1').click();
   await button('Find').click();
@@ -371,8 +367,7 @@ test('with redaction on, a page that is not read says so and does not hold back 
   } });
   const { page, button } = home;
   await home.visit('Library');
-  await home.visit('More');
-  await page.locator('.account input').check();
+  await home.redact();
   await home.visit('Timeline');
   await home.open('vet');
   await button('Page 2').click();

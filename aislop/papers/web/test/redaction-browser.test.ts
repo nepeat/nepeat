@@ -128,8 +128,7 @@ test('the dashboard, dated references and the open amount editor use the same ru
   } });
   const { page } = home;
   await home.visit('Library');
-  await home.visit('More');
-  await page.locator('.account input').check();
+  await home.redact();
   await page.locator('.library [data-id=vet] .dust').first().waitFor();
   await protectedPage(page);
   await home.visit('Unsure');
@@ -188,8 +187,7 @@ test('viewers wait for page geometry and only uncover one hit temporarily', asyn
   } });
   const { page } = home;
   await home.visit('Library');
-  await home.visit('More');
-  await page.locator('.account input').check();
+  await home.redact();
   await home.visit('Timeline');
   await home.open('groceries');
   await page.locator('.paper .leaves .dust').first().waitFor();
@@ -274,8 +272,7 @@ test('only covers in front are drawn, and they go on after a dialog without cove
   };
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await home.visit('Library');
-  await home.visit('More');
-  await page.locator('.account input').check();
+  await home.redact();
   await home.visit('Timeline');
   await page.locator('.entry canvas').first().waitFor();
   expect(await places()).toEqual(['time']);
@@ -307,8 +304,7 @@ test('a covered page comes once it is read, and after a lost connection', async 
   } });
   const { page } = home;
   await home.visit('Library');
-  await home.visit('More');
-  await page.locator('.account input').check();
+  await home.redact();
   await home.visit('Timeline');
   const card = page.locator('.entry[data-id=vet]').first();
   const show = () => card.evaluate(node => node.scrollIntoView({ block: 'center' }));
@@ -338,7 +334,7 @@ test('no matched text in the history, in the list of papers to join or for the p
       { id: 'vet', lines: [], passages: [{ page: 1, places: [], text: `Hello, ${name}` }] }] });
   } });
   const { page, button } = home;
-  await page.locator('.account input').check();
+  await home.redact();
   await page.getByRole('searchbox').fill('vet');
   await page.getByRole('searchbox').press('Enter');
   await page.locator('.results .over').click({ position: { x: 72, y: 45 } });
@@ -403,8 +399,7 @@ test('a paystub covers its rows, figures and period, and corrects the real gross
   } });
   const { page, button } = home;
   await home.visit('Library');
-  await home.visit('More');
-  await page.locator('.account input').check();
+  await home.redact();
   await home.visit('Timeline');
   await home.open('pay');
   await page.locator('.paystub .dust').first().waitFor();
@@ -432,9 +427,7 @@ test('a partly covered name stays one text beside its icon or mark', async () =>
       [...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent!.trim()))
     .map(node => node.outerHTML));
   await home.visit('Library');
-  await home.visit('More');
-  await page.locator('.account input').check();
-  await page.keyboard.press('Escape');
+  await home.redact();
   await page.locator('.shelf-row h2 button').first().click();
   await page.locator('dialog .dust').first().waitFor();
   expect(await torn()).toEqual([]);
