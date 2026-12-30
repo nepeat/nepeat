@@ -10,7 +10,7 @@ import type { Picture } from '../scanning/types.js';
 export interface Reading {
   width: number;
   height: number;
-  codes: { code: string; label: Quad }[];
+  codes: { code: string; label: Quad; recovered?: boolean }[];
 }
 
 function clockwise(corners: Point[]): Quad {
@@ -62,11 +62,11 @@ function* poleViews(picture: Picture): Generator<Strip> {
   }
 }
 
-async function readTile(picture: Picture, add: (result: ReadResult, locate?: (point: Point) => Point) => boolean) {
+async function readTile(picture: Picture, add: (result: ReadResult, locate?: (point: Point) => Point, first?: boolean) => boolean) {
   const detections = await readWith(picture, {
     ...qr, formats: ['QRCode', 'Code128'], returnErrors: true, tryDownscale: true, downscaleFactor: 2,
   });
-  for (const result of detections) add(result);
+  for (const result of detections) add(result, undefined, true);
   const hints = detections.filter(r => !r.isValid && r.format === 'QRCode' && r.symbol.width >= 15);
   const { stripes, matrixCentre } = analyseEdges(picture);
   if (hints.length || matrixCentre()) {
@@ -102,15 +102,17 @@ export async function readTiles(
   let done = 0;
   const found = new Map<string, Quad>();
   const linear = new Set<string>();
-  const reading = () => ({ width, height, codes: Array.from(found, ([code, label]) => ({ code, label })) });
+  const easy = new Set<string>();
+  const reading = () => ({ width, height, codes: Array.from(found, ([code, label]) => ({ code, label, ...(!easy.has(code) && { recovered: true }) })) });
   for (let y = 0; y === 0 || y + overlap < height; y += side - overlap) {
     for (let x = 0; x === 0 || x + overlap < width; x += side - overlap) {
       const original = tile(x, y, Math.min(side, width - x), Math.min(side, height - y));
-      await readTile(original, (result, locate = point => point) => {
+      await readTile(original, (result, locate = point => point, first) => {
         const bars = result.format === 'Code128';
         if (bars ? !result.isValid : result.format !== 'QRCode' || !reliable(result)) return false;
         const code = completeCode(result.text, host);
         if (!code) return false;
+        if (first) easy.add(code);
         if (found.has(code) && (bars || !linear.has(code))) return true;
         const { topLeft, topRight, bottomRight, bottomLeft } = result.position;
         const corners = clockwise([topLeft, topRight, bottomRight, bottomLeft].map(p => locate([p.x, p.y])));

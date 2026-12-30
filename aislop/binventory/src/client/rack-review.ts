@@ -1,10 +1,11 @@
 import { isNamedBy } from '../shared/codes.js';
-import { canPlace, type Anchor, type Placement, type Point, type Quad, type Spot } from '../shared/rack-photo.js';
+import { canPlace, type Anchor, type Placement, type Point, type Quad, type RackEvidence, type Spot } from '../shared/rack-photo.js';
 import { isShelf, isTier, type RackView, type Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { openRackImage, redrawPhoto } from './photos.js';
 import { arrange, readRack } from './rack-scan/index.js';
 import { front, sample } from './rack-scan/front.js';
+import { binColor, oldDesign } from './rack-scan/evidence.js';
 
 export interface Proposal extends Placement {
   bin: Thing;
@@ -13,6 +14,7 @@ export interface Proposal extends Placement {
 export interface Review {
   rack: RackView;
   available: Thing[];
+  evidence: (proposal: Proposal) => RackEvidence;
   proposals: Proposal[];
   anchors: Anchor[];
   ignored: string[];
@@ -98,7 +100,14 @@ export async function reviewRack(start: RackView, file: File, signal: AbortSigna
       return { ...placement, bin, code, level: bin.type === 'asset' ? bin.parent! : placement.level };
     });
     const available = places.filter(bin => canPlace(bin) && here(bin.parent));
-    return { rack, proposals, available, anchors, ignored: skipped, otherRack };
+    const evidence = ({ code, bin, box, label }: Proposal): RackEvidence => {
+      if (!canPlace(bin) || !code || !label) return {};
+      const color = binColor(picture, box);
+      const labelIssue = !isNamedBy(code, bin) ? undefined : code === bin.oldCode ? 'code' :
+        oldDesign(picture, label) ? 'design' : codes.find(c => c.code === code)?.recovered ? 'illegible' : undefined;
+      return { color: color === bin.binColor ? undefined : color, labelIssue };
+    };
+    return { rack, proposals, available, anchors, ignored: skipped, otherRack, evidence };
   };
   const anchored = start.levels.some(({ level }) => labels.has(level.id));
   return {

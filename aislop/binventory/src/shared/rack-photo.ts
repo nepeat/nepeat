@@ -1,4 +1,4 @@
-import { isBin, type PathNode } from './types.js';
+import { isBin, type BinColor, type PathNode } from './types.js';
 
 export type Point = readonly [number, number];
 export type Quad = [Point, Point, Point, Point];
@@ -33,10 +33,16 @@ export interface RackCorrection {
 
 export type Spot = Placement & Pick<RackPhoto, 'photo' | 'at'>;
 
+export interface RackEvidence {
+  color?: BinColor | undefined;
+  labelIssue?: 'code' | 'design' | 'illegible' | undefined;
+  later?: boolean | undefined;
+}
+
 export interface RackInput {
   base: string | null;
   anchors: Anchor[];
-  bins: (Placement & { from: string | null; lastSeenAt: number })[];
+  bins: (Placement & RackEvidence & { from: string | null; lastSeenAt: number })[];
 }
 
 export const canPlace = (thing: PathNode) => isBin(thing) && !thing.drawer && !thing.compartment;
