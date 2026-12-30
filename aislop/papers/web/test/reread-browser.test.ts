@@ -6,6 +6,96 @@ const open = browserTests();
 const read = 'Reparse';
 const day = '2026-10-06';
 
+test('Unsure keeps the result when the paper is loaded before the list', async () => {
+  let done = false;
+  const { page, button, visit } = await open({ between: async (method, path, next) => {
+    if (path.endsWith('/reread')) done = true;
+    if (path !== '/catalog' || !done) return;
+    await new Promise(resolve => setTimeout(resolve, 500));
+    return next();
+  } });
+  await visit('Unsure');
+  await button(read).click();
+  await question(page).filter({ hasText: 'Glasses' }).waitFor();
+  expect(await page.locator('.reread-notice').innerText()).toContain('Sender: Mossfoot Veterinary');
+});
+
+test('Unsure keeps the result when the list could not be loaded at first', async () => {
+  let failures = 0;
+  let done = false;
+  const { page, button, visit } = await open({ between: async (_, path) => {
+    if (path.endsWith('/reread')) done = true;
+    if (path === '/catalog' && done && !failures++) return Response.error();
+  } });
+  await visit('Unsure');
+  await button(read).click();
+  await button('Try again').click();
+  await question(page).filter({ hasText: 'Glasses' }).waitFor();
+  expect(await page.locator('.reread-notice').innerText()).toContain('Sender: Mossfoot Veterinary');
+});
+
+test('a result that was dismissed stays away, also after leaving Unsure while it was read', async () => {
+  const { page, button, visit, log } = await open();
+  await visit('Unsure');
+  await button(read).click();
+  await page.getByRole('progressbar', { name: 'Reparsing' }).waitFor();
+  await visit('Timeline');
+  await visit('Unsure');
+  await question(page).filter({ hasText: 'Glasses' }).waitFor();
+  await button('Dismiss').click();
+  const asked = log.length;
+  await page.waitForTimeout(2500);
+  expect(await page.locator('.reread-notice').count()).toBe(0);
+  expect(log.slice(asked)).toEqual([]);
+});
+
+test('a new try is not replaced by the failure before it while the paper is loaded again', async () => {
+  let done = false;
+  let asked = 0;
+  const { page, button, open: show } = await open({ between: async (_, path, next) => {
+    if (path !== '/papers/warranty') return;
+    if (done) return Response.error();
+    const paper = await (await next()).json();
+    if (!asked++) paper.reread = { state: 'failed', day, used: false, error: 'Monthly limit reached' };
+    done = paper.reread?.state === 'done';
+    return Response.json(paper);
+  } });
+  await show('warranty');
+  await page.getByText('Monthly limit reached').first().waitFor();
+  await button(read).click();
+  await expect.poll(() => done, { timeout: 5000 }).toBe(true);
+  await page.waitForTimeout(400);
+  expect(await page.locator('.paper .reread').innerText()).toContain('Read by Sonnet');
+  expect(await button(read).count()).toBe(0);
+});
+
+test('a result that was dismissed stays away after coming back before the paper was loaded again', async () => {
+  let release!: () => void;
+  const released = new Promise<void>(resolve => { release = resolve; });
+  let started = false;
+  let done = false;
+  const { page, button, visit } = await open({ between: async (_, path, next) => {
+    if (path.endsWith('/reread')) started = true;
+    if (path === '/catalog' && started || path === '/papers/vet' && done) await released;
+    if (path !== '/papers/vet') return;
+    const paper = await (await next()).json();
+    done ||= paper.reread?.state === 'done';
+    return Response.json(paper);
+  } });
+  await visit('Unsure');
+  await button(read).click();
+  await page.getByRole('progressbar', { name: 'Reparsing' }).waitFor();
+  for (const place of ['Timeline', 'Unsure']) await visit(place);
+  await page.getByText('Read by Sonnet').waitFor();
+  for (const place of ['Timeline', 'Unsure']) await visit(place);
+  await page.waitForTimeout(250);
+  release();
+  await question(page).filter({ hasText: 'Glasses' }).waitFor();
+  await button('Dismiss').click();
+  await page.waitForTimeout(1700);
+  expect(await page.locator('.reread-notice').count()).toBe(0);
+});
+
 test.each([true, false])('Unsure keeps the result when the paper leaves the queue (more: %s)', async more => {
   const home = await open({ between: async (_, path, next) => {
     if (more || path !== '/catalog') return;
