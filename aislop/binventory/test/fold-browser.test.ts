@@ -430,6 +430,34 @@ describe('the menu with the other pages', () => {
     await page.waitForURL('**/orders');
   });
 
+  it.each([['closed', CLOSED], ['closed on its side', CLOSED_ON_ITS_SIDE]])(
+    'moves with the arrow keys and the first letter when the phone is %s', async (_, size) => {
+      await open('/history', size);
+      const press = async (...keys: string[]) => {
+        for (const key of keys) await page.keyboard.press(key);
+        return page.evaluate('document.activeElement.textContent.trim()');
+      };
+      const top = await page.evaluate('scrollY');
+      await more().focus();
+      await press('Enter');
+      await menu().waitFor();
+      expect(await press('ArrowDown')).toBe('Stow');
+      const first = await box(page.locator(':focus'));
+      expect(await press('ArrowRight')).not.toBe('Stow');
+      const right = await box(page.locator(':focus'));
+      expect([right.y, right.x > first.x]).toEqual([first.y, true]);
+      expect(await press('ArrowLeft')).toBe('Stow');
+      expect(await press('ArrowDown')).toBe('Orders');
+      const below = await box(page.locator(':focus'));
+      expect([below.x, below.y > first.y]).toEqual([first.x, true]);
+      expect(await press('ArrowUp', 'ArrowUp')).toBe('Admin');
+      expect(await press('l', 'l', 'l')).toBe('Label printer');
+      expect(await page.evaluate('scrollY')).toBe(top);
+      await press('Escape');
+      await menu().waitFor({ state: 'detached' });
+      expect(await press()).toBe('More');
+    });
+
   it('stays open and on the screen when the phone is folded, and so does the page behind it', async () => {
     await open('/new');
     await field('Name').fill('Half finished');

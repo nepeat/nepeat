@@ -15,6 +15,7 @@
     "./filters": "./src/filters.tsx",
     "./filters.css": "./src/filters.css",
     "./icons": "./src/icons.tsx",
+    "./menu": "./src/menu.ts",
     "./more": "./src/more.tsx",
     "./more.css": "./src/more.css",
     "./installed": "./src/installed.ts",

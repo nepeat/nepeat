@@ -1,10 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { moveInMenu } from './menu.js';
 
 /** The last button of a phone's bar, with a menu of what has no button there. */
 export function MoreMenu({ icon, children }: { icon: ComponentChildren; children: ComponentChildren }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const pages = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   function close() {
     setOpen(false);
@@ -14,7 +16,7 @@ export function MoreMenu({ icon, children }: { icon: ComponentChildren; children
     if (!open) return;
     const back = () => setOpen(false);
     const press = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape') return moveInMenu(event, pages.current!);
       event.preventDefault();
       event.stopPropagation();
       close();
@@ -41,7 +43,7 @@ export function MoreMenu({ icon, children }: { icon: ComponentChildren; children
     </button>
     {open && <>
       <div class="more-outside" onClick={close} />
-      <div id="more-pages" class="more-pages"
+      <div id="more-pages" class="more-pages" ref={pages}
         onClickCapture={event => {
           // Before a dialog opens, which gives the focus back to where it was.
           if (chosen(event)) button.current?.focus();
