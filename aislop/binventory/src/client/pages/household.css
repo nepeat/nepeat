@@ -1,23 +1,4 @@
-/* The household's name in the bar and the choice of households in the More menu, which follow the folding phone. */
-.current-home {
-  display: flex;
-  align-items: center;
-  gap: .45rem;
-  font: 600 1.05rem/1.2 var(--condensed);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.current-home .icon {
-  flex: none;
-  width: 1.15rem;
-  height: 1.15rem;
-}
-
-.bar .current-home {
-  max-width: 15rem;
-}
-
+/* Where the household's name and the choice of households in the More menu follow the folding phone. */
 #app > .current-home {
   position: fixed;
   z-index: 5;
@@ -37,31 +18,6 @@
   .current-home + div > :is(main, .pane) {
     padding-top: calc(1rem + var(--inset-top));
   }
-}
-
-@media print {
-  .current-home { display: none; }
-}
-
-.household-list {
-  margin-bottom: 0.75rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--line);
-}
-
-.household-list small {
-  display: block;
-  padding: 0.5rem 1rem;
-  font: 0.85rem system-ui, sans-serif;
-}
-
-.household-list bdi {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.household-list .icon {
-  flex: none;
 }
 
 .more-pages .household-list {

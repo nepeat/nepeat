@@ -114,34 +114,6 @@ pre,
   color: var(--bad);
 }
 
-.reference pre {
-  margin: 0.5rem 0;
-  padding: 0.6rem 0.8rem;
-  white-space: pre-wrap;
-  border-radius: var(--radius);
-  background: var(--fill);
-}
-
-.reference dl > div {
-  padding: 0.6rem 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.reference dt {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 1rem;
-}
-
-.reference dt code:last-child {
-  color: var(--quiet);
-}
-
-.reference dd {
-  margin: 0;
-}
-
 .search {
   min-height: 3.5rem;
   border: 2px solid var(--ink);
@@ -2803,7 +2775,6 @@ small.kind .icon {
   background: var(--surface);
 }
 
-.logins li,
 .attribute-list li {
   display: flex;
   align-items: center;
@@ -2821,13 +2792,11 @@ small.kind .icon {
   flex: 1;
 }
 
-.logins div,
 .attribute-list div {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.logins small,
 .attribute-list small {
   display: block;
 }
@@ -2876,14 +2845,10 @@ small.kind .icon {
   line-height: inherit;
 }
 
-.update-mark,
-.update {
+.update-mark {
   background: var(--label);
   color: #14181a;
   white-space: nowrap;
-}
-
-.update-mark {
   padding: 0 0.25rem;
   border-radius: 0.3rem;
   font-size: 0.85rem;

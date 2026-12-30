@@ -1,3 +1,4 @@
+import { panel as card } from '@aislop/frontend/parts';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { encode } from 'uqr';
 import { pairingHint, readPairing, type Pairing } from '../shared/pairing.js';
@@ -7,7 +8,10 @@ import { useCameraSwitch } from './scanning/camera-switch.js';
 import { Camera } from './scanning/camera.js';
 import { useDelivery } from './scanning/delivery.js';
 import { Notice } from './ui.js';
-import './pairing.css';
+
+const box = `${card} mt-4 border border-line wrap-anywhere`;
+const line = 'flex items-center justify-between gap-2';
+const small = 'flex-none px-3';
 
 interface CodeProps {
   name: Pairing['name'];
@@ -77,10 +81,10 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
     if (scanning) panel.current?.scrollIntoView({ block: 'center' });
   }, [scanning]);
   return (
-    <div class="pairing pairing-field" ref={panel}>
-      <div class="pairing-line">
-        <label for={id}>{name}</label>
-        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove}><Icon name="close" /></button>
+    <div class={`pairing-field scroll-mt-4 scroll-mb-[10rem] [&_.camera]:scroll-mt-4 [&_.camera]:scroll-mb-[10rem] [&_.camera]:rounded-md [&_video]:max-h-[42dvh] ${box}`} ref={panel}>
+      <div class={line}>
+        <label class="font-semibold" for={id}>{name}</label>
+        <button type="button" class={small} aria-label={`Remove ${name}`} onClick={onRemove}><Icon name="close" /></button>
       </div>
       {scanning ? (
         <>
@@ -89,8 +93,9 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
         </>
       ) : (
         <>
-          <div class="pairing-line">
+          <div class={`pairing-line ${line}`}>
             <input
+              class="min-w-0 flex-1 scroll-mt-4 scroll-mb-[10rem] aria-[invalid=true]:border-warn"
               id={id}
               value={value}
               autocomplete="off"
@@ -105,13 +110,13 @@ export function PairingField({ name, value, onChange, onScan, onRemove, offer }:
               }}
               onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}
             />
-            <button type="button" onClick={() => {
+            <button type="button" class={small} onClick={() => {
               setRefusal(undefined);
               setScanning(true);
             }}><Icon name="camera" /> Scan QR</button>
           </div>
           {status !== undefined && (
-            <small id={`${id}-status`} role="status" class={refusal || problem ? 'suspect' : valid ? 'valid' : ''}>
+            <small id={`${id}-status`} role="status" class={refusal || problem ? 'text-warn' : valid ? 'text-good tabular-nums [&>.icon]:size-4 [&>.icon]:align-text-bottom' : ''}>
               {status}
             </small>
           )}
@@ -130,7 +135,7 @@ function Copy({ label, text }: { label: string; text: string }) {
     return () => clearTimeout(timer);
   }, [status]);
   return (
-    <button type="button" aria-label={`Copy ${label}`} aria-live="polite" onClick={async () => {
+    <button type="button" class={small} aria-label={`Copy ${label}`} aria-live="polite" onClick={async () => {
       try {
         await navigator.clipboard.writeText(text);
         setStatus('Copied');
@@ -141,7 +146,7 @@ function Copy({ label, text }: { label: string; text: string }) {
   );
 }
 
-function PairingQR({ payload }: { payload: string }) {
+function PairingQR({ payload, width = 'w-[min(100%,18rem)]' }: { payload: string; width?: string }) {
   let qr;
   try {
     qr = encode(payload, { border: 4, ecc: 'L' });
@@ -150,7 +155,7 @@ function PairingQR({ payload }: { payload: string }) {
   }
   const { data, size } = qr;
   return (
-    <svg class="pairing-qr" role="img" aria-label="Pairing QR code" viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges">
+    <svg class={`justify-self-center rounded-md ${width}`} role="img" aria-label="Pairing QR code" viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges">
       <rect width={size} height={size} fill="white" />
       <path fill="black" d={data.map((row, y) => row.map((bit, x) => bit ? `M${x},${y}h1v1h-1z` : '').join('')).join('')} />
     </svg>
@@ -159,8 +164,8 @@ function PairingQR({ payload }: { payload: string }) {
 
 function MatterLabel({ code }: { code: Pairing }) {
   return (
-    <div class="matter-label" role="group" aria-label="Matter setup label">
-      <svg class="matter-mark" viewBox="0 0 340 76" aria-hidden="true">
+    <div class="matter-label @container grid w-[min(100%,19rem)] justify-items-center justify-self-center rounded-[1.5rem] border-[0.28rem] border-[#17191d] bg-white py-[1.45rem] text-[#111722] shadow-[0_0_0_2px_white]" role="group" aria-label="Matter setup label">
+      <svg class="matter-mark w-[78%]" viewBox="0 0 340 76" aria-hidden="true">
         {[0, 120, 240].map((angle) => (
           <path key={angle} transform={`rotate(${angle} 38 43)`} fill="currentColor"
             d="M15 24 23 19 Q28 22.5 34 23.5 V4 L38 1.7 42 4 V23.5 Q48 22.5 53 19 L61 24 Q38 43 15 24Z" />
@@ -172,8 +177,8 @@ function MatterLabel({ code }: { code: Pairing }) {
           <path d="M310 53a17 17 0 1 1 3-10h-34M326 61V39q0-13 13-13" />
         </g>
       </svg>
-      {code.payload && <PairingQR payload={code.payload} />}
-      <strong dir="ltr">{code.grouped}</strong>
+      {code.payload && <PairingQR payload={code.payload} width="w-[96%]" />}
+      <strong dir="ltr" class={`max-w-[92%] text-center font-mono text-[9.6cqi] leading-[1.15] font-semibold text-balance text-black select-all ${code.payload ? '' : 'mt-3'}`}>{code.grouped}</strong>
     </div>
   );
 }
@@ -183,20 +188,20 @@ export function PairingCard({ name, value }: CodeProps) {
   const code = checked?.code?.name === name ? checked.code : undefined;
   const matter = code?.name === 'Matter code';
   return (
-    <section class="pairing pairing-card" aria-label={name}>
-      <div class="pairing-line">
+    <section class={box} aria-label={name}>
+      <div class={line}>
         <h2>{name}</h2>
         {matter && <Copy label={name} text={code.number} />}
       </div>
       {checked && !code && <Notice tone="warn">This code didn’t pass the check.</Notice>}
       {matter ? <MatterLabel code={code} /> : (
-        <div class="pairing-line">
-          <strong>{code?.grouped ?? value}</strong>
+        <div class={line}>
+          <strong class="text-[1.35rem] leading-tight tracking-[0.025em] tabular-nums select-all">{code?.grouped ?? value}</strong>
           <Copy label={name} text={code?.number ?? value} />
         </div>
       )}
       {code?.eui && (
-        <div class="pairing-line">
+        <div class={line}>
           <span>EUI64 · {code.eui}</span>
           <Copy label="EUI64" text={code.eui} />
         </div>
@@ -204,11 +209,11 @@ export function PairingCard({ name, value }: CodeProps) {
       {code?.payload && (
         <>
           {!matter && <PairingQR payload={code.payload} />}
-          <div class="pairing-line">
+          <div class={line}>
             <span>QR text</span>
             <Copy label="QR text" text={code.payload} />
           </div>
-          <code>{code.payload}</code>
+          <code class="text-sm text-quiet select-all">{code.payload}</code>
         </>
       )}
       <small>Anyone with this code can connect while the device is in pairing mode.</small>
