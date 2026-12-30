@@ -73,7 +73,7 @@
 .filters .trash-link { justify-self: start; margin: 0; }
 .filter-panel .days { grid-template-columns: minmax(0, 1fr); }
 .with-panel { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
-.filter-panel { position: sticky; top: var(--panel-top, var(--head)); max-height: calc(100dvh - var(--panel-top, var(--head)) - var(--bar) - var(--foot)); margin: 0 -0.3rem; padding: 0.5rem 0.3rem 1rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.filter-panel { position: sticky; top: var(--head); max-height: calc(100dvh - var(--head) - var(--bar) - var(--foot)); margin: 0 -0.3rem; padding: 0.5rem 0.3rem 1rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 
 .filter-sheet[open] {
   display: flex; flex-direction: column; gap: 0.75rem; overflow: hidden;
@@ -90,9 +90,9 @@
 }
 
 @media (min-width: 69rem) {
-  .library { --shelf: 16.5rem; --panel-top: 3.5rem; }
+  .library { --shelf: 16.5rem; }
   .time > .tools { position: sticky; top: 0; z-index: 5; margin: 0 -0.2rem; padding: 0.65rem 0.2rem; background: var(--ground); }
-  .filter-panel { max-height: calc(100dvh - 7.5rem); }
+  .side > .filter-panel { position: static; flex: 1 1 0; min-height: 9rem; max-height: none; margin: 0; padding: 0.75rem 1rem; border-block: 1px solid var(--line); }
   .bounds :is(input, button), .day-field > input { min-height: 2.5rem; height: 2.5rem; }
   .day-field > .icon { bottom: 0.68rem; }
   .library .shelves { padding-top: 0.25rem; }

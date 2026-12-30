@@ -95,7 +95,7 @@ function useNames(papers: Card[]) {
   }, [papers]);
 }
 
-function Filters({ papers, ask, change, counts, deleted }: {
+export function Filters({ papers, ask, change, counts, deleted }: {
   papers: Card[]; ask: Ask; change: Change; counts: Answer['counts']; deleted?: () => void;
 }) {
   const { hide } = useRedaction();
