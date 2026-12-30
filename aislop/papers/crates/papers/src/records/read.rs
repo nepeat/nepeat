@@ -39,6 +39,7 @@ impl Records {
         if !matches!(previous, Some((false, _))) {
             let begun = self.store.now().await?;
             let mut first = ToTag {
+                known: self.store.known_for(paper).await?,
                 pages: self.store.pages(reading.id, TAGGED_PAGES).await?,
                 total: reading.total,
                 arrived: self.store.arrived(paper).await?,

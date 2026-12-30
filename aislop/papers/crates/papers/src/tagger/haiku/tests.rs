@@ -31,6 +31,7 @@ fn sample() -> ToTag {
         })
         .collect();
     ToTag {
+        known: vec![],
         pages: vec![Page {
             number: 1,
             width: 600.,
@@ -317,6 +318,7 @@ fn with(lines: &[&str]) -> (ToTag, Tagged) {
     };
     paper.pages[0].lines = lines.iter().enumerate().map(line).collect();
     let nothing = Tagged {
+        choices: vec![],
         paystub: None,
         by: tagger::about(),
         guesses: vec![],

@@ -45,6 +45,7 @@ pub(crate) async fn input(db: &mut PgConnection, id: i64, home_currency: String)
          WHERE v.id=$1 ORDER BY v.number LIMIT $2"
     ).bind(id).bind(TAGGED_PAGES as i32).fetch_all(db).await?;
     Ok(ToTag {
+        known: vec![],
         total: total as u32,
         arrived,
         home_currency,
@@ -97,9 +98,10 @@ pub(crate) async fn save(db: &mut PgConnection, id: i64, paper: &ToTag, answer: 
 pub(crate) async fn save_fields(db: &mut PgConnection, id: i64, answer: Tagged) -> sqlx::Result<()> {
     sqlx::query("UPDATE arranged_tagging SET paystub=$2 WHERE filing_id=$1")
         .bind(id)
-        .bind(answer.paystub.map(Json))
+        .bind(answer.paystub.as_ref().map(Json))
         .execute(&mut *db)
         .await?;
+    super::names::save_choices(db, id, &answer).await?;
     sqlx::query("DELETE FROM arranged_guesses WHERE filing_id=$1")
         .bind(id)
         .execute(&mut *db)
@@ -208,6 +210,11 @@ impl Records {
             return Ok(self.recover_lines(id, &request, &paper).await?);
         }
         paper.again = age.is_some();
+        let home: String = sqlx::query_scalar("SELECT home FROM home_papers WHERE id=$1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await?;
+        paper.known = super::names::known(&mut *pool.acquire().await?, &home, id).await?;
         if paper.is_wordless() {
             let pages: Vec<(String, i32)> = sqlx::query_as(
                 "SELECT f.sha256,v.source_page FROM visible_pages v JOIN home_papers h ON h.id=v.source_id

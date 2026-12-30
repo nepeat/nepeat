@@ -75,6 +75,9 @@ pub struct ToTag {
     /// It was sent before and has guesses for the time being. Then an answer that is of no use is the last one.
     #[serde(default)]
     pub again: bool,
+    /// The names on the other papers of this home.
+    #[serde(default)]
+    pub known: Vec<Known>,
     /// Its first pages as base64 JPEGs, when it [has no text](Self::is_wordless).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
@@ -99,6 +102,18 @@ impl ToTag {
         }
         self.pages.len() == self.total as usize && sure < FEWEST_LETTERS && all < PAGE_OF_LETTERS
     }
+}
+
+/// A sender, maker or model that other papers have.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Known {
+    pub field: Field,
+    pub name: String,
+    /// How many of them.
+    pub papers: u32,
+    /// Whether a person wrote it.
+    pub confirmed: bool,
+    pub kinds: Vec<String>,
 }
 
 pub fn dollars() -> String {
@@ -132,6 +147,9 @@ pub struct Tagged {
     pub bill: Option<Bill>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paystub: Option<Paystub>,
+    /// What else an unsure value can be, for a person to choose.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<(Field, String)>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]

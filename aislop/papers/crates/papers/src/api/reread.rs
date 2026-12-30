@@ -1,6 +1,6 @@
 use super::{Failure, GONE, Home, Result, UNAVAILABLE, arrange, bills, catalog, files};
 use crate::{
-    records::arranged,
+    records::{arranged, names},
     wire::{Bill, Field, Guess, Reread, RereadResult, SONNET, Tagged, VISION_PAGES, money, parse_money},
 };
 use axum::{
@@ -143,9 +143,13 @@ impl Job {
         let currency = crate::home_currency().map_err(|_| "Check the home currency.")?;
         let mut paper = {
             let mut db = self.home.pool.acquire().await.map_err(|_| "Papers is unavailable.")?;
-            arranged::input(&mut db, self.id, currency)
+            let mut paper = arranged::input(&mut db, self.id, currency)
                 .await
-                .map_err(|_| "Couldn’t load the paper.")?
+                .map_err(|_| "Couldn’t load the paper.")?;
+            paper.known = names::known(&mut db, &self.home.name, self.id)
+                .await
+                .map_err(|_| "Couldn’t load the names on the other papers.")?;
+            paper
         };
         paper.pages.truncate(VISION_PAGES as usize);
         if paper.pages.len() != paper.total.min(VISION_PAGES) as usize {
@@ -251,6 +255,11 @@ impl Job {
         // The answer is paid for, so a paper that was deleted, split or joined meanwhile has it when it comes back.
         set_state(&mut tx, id, "active").await?;
         let before = catalog::detail(&mut tx, &self.home, id).await?;
+        // What the tagger was not sure about is asked anew.
+        sqlx::query("DELETE FROM reread_choices WHERE filing_id=$1 AND field IN ('sender','maker','model')")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         sqlx::query(
             "INSERT INTO reread_choices(filing_id,field,value,place)
              SELECT filing_id,field,guessed,guessed_place FROM effective_fields

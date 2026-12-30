@@ -307,6 +307,7 @@ mod tests {
             }
         }
         ToTag {
+            known: vec![],
             pages: vec![
                 Page {
                     lines: vec![],

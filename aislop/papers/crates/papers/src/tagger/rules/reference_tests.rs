@@ -84,6 +84,7 @@ fn examples_are_not_personal_charges() {
             .map(|(i, t)| page(i as u32 + 1, t))
             .collect();
         let tagged = answer(&ToTag {
+            known: vec![],
             total: pages.len() as u32,
             pages,
             arrived: "2026-12-29".parse().unwrap(),

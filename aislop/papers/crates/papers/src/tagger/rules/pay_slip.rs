@@ -45,6 +45,7 @@ pub(in crate::tagger) fn matches(paper: &Paper) -> bool {
 pub(in crate::tagger) fn has_adp(paper: &crate::wire::ToTag) -> bool {
     paper.pages.iter().any(|page| {
         adp::matches(&Paper::new(&crate::wire::ToTag {
+            known: vec![],
             pages: vec![page.clone()],
             total: 1,
             arrived: paper.arrived,

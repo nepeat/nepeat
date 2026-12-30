@@ -1,6 +1,8 @@
 //! The tagger service: a reading goes in, guesses come out. Only the cost is kept.
 
+mod compare;
 mod haiku;
+pub(crate) mod names;
 mod rules;
 mod search;
 
@@ -17,13 +19,16 @@ use axum::{
 };
 use claude_budget::{Client, Sent, Unusable};
 
+pub(crate) use compare::names as compare_names;
+#[cfg(test)]
+pub(crate) use compare::page as plain_page;
 pub(crate) use rules::pay_slip::merge as merge_pay_slip;
 pub(crate) use rules::{printed_date, tag};
 
 pub fn about() -> About {
     About {
         name: "rules".into(),
-        version: "11".into(),
+        version: "12".into(),
     }
 }
 
@@ -57,6 +62,7 @@ pub(crate) fn reference(paper: &ToTag) -> Option<Vec<crate::wire::Guess>> {
 pub fn answer(paper: &ToTag) -> Tagged {
     let (guesses, bill, paystub) = tag(paper);
     Tagged {
+        choices: vec![],
         by: about(),
         retry: false,
         guesses,
@@ -80,6 +86,7 @@ async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<To
     paper.pages.truncate(crate::records::TAGGED_PAGES as usize);
     let mut rules = answer(&paper);
     if rules::pay_slip::has_adp(&paper) || rules::postcard::is_chaos(&paper) {
+        names::settle(&paper, &mut rules, &[], None);
         return Json(rules);
     }
     if let Some(client) = client {
@@ -105,6 +112,7 @@ async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<To
             }
         }
     }
+    names::settle(&paper, &mut rules, &[], None);
     Json(rules)
 }
 

@@ -246,6 +246,7 @@ async fn a_list_places_undated_papers_by_their_upload_and_does_not_call_that_the
 async fn an_assistant_finds_postcards_and_reads_the_full_message() {
     let papers = Papers::new("mcp_postcard").await;
     let input = crate::wire::ToTag {
+        known: vec![],
         pages: vec![page(
             1,
             "Chaos Post\n40C3\n88MOONBEAM0000TEST99\nTo: Mira DECT 1234\nFrom: Robin\nMessage: Hi\nSee you there!",
@@ -279,6 +280,7 @@ async fn an_assistant_finds_postcards_and_reads_the_full_message() {
 async fn an_assistant_gets_paystub_rows_only_on_the_paper() {
     let papers = Papers::new("mcp_paystub").await;
     let input = crate::wire::ToTag {
+        known: vec![],
         pages: vec![page(
             1,
             "Paystub\nEmployer: Moon Station\nPay Date: 2026-03-20\nGross Pay $200.00\nNet Pay $165.00\nDirect Deposit $165.00",
