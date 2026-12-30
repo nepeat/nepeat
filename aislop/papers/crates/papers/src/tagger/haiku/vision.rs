@@ -63,7 +63,7 @@ pub(super) fn read(paper: &ToTag, response: &str) -> Result<RereadResult> {
         version: "7".into(),
     };
     let rules = tagger::answer(paper);
-    if photo::is_photo(&answer) && !rules.is_postcard() {
+    if photo::is_photo(&answer) && !rules.is_postcard() && rules.paystub.is_none() {
         let mut tagged = photo::photo(by, &answer)?;
         tagged.guesses.retain(super::keep);
         return Ok(RereadResult::Answer {

@@ -55,6 +55,9 @@ pub(super) fn read(paper: &ToTag, rules: &Tagged, response: &str) -> Result<Tagg
         photo(about(), &answer)?
     } else {
         let mut tagged = interpret(paper, rules, &answer)?;
+        if !tagged.is_postcard() {
+            tagged.guesses.retain(|guess| !guess.field.postal());
+        }
         // Nothing on it was read, so a person should look at it.
         for guess in &mut tagged.guesses {
             if matches!(guess.field, Field::Title | Field::Kind | Field::Summary) {
