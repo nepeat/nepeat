@@ -1,10 +1,10 @@
-import { Chips, Choices, Segments, type Chip } from '@aislop/frontend/filters';
+import { Chips, Choices, FindChoice, Segments, type Chip } from '@aislop/frontend/filters';
 import { paths } from '@aislop/frontend/icons';
 import '@aislop/frontend/filters.css';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Card, Catalog, Hit, Link, Results } from '../shared/types.js';
-import { columns, coverResults, defaultSort, everything, facets, filterCount, nextSort, NO_DATE, sift, type Answer, type Ask, type Column, type Facet, type Shape, type Sort } from './asking.js';
+import { columns, coverResults, defaultSort, everything, facets, filterCount, finder, nextSort, NO_DATE, sift, type Answer, type Ask, type Column, type Facet, type Shape, type Sort } from './asking.js';
 import { useRedaction } from './cover.js';
 import { Icon, PATHS } from './icons.js';
 import { Sheet } from './pages.js';
@@ -98,7 +98,12 @@ function useNames(papers: Card[]) {
 export function Filters({ papers, ask, change, counts, deleted }: {
   papers: Card[]; ask: Ask; change: Change; counts: Answer['counts']; deleted?: () => void;
 }) {
-  const { hide } = useRedaction();
+  const { match, hide } = useRedaction();
+  const [typed, type] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const forget = () => { if (match?.(typed).length) type(''); };
+  useEffect(forget, [match]);
+  const fits = useMemo(() => finder(typed), [typed]);
   const nameOf = useNames(papers);
   const all = useMemo(() => {
     const { counts } = sift(papers, everything('list'));
@@ -106,25 +111,46 @@ export function Filters({ papers, ask, change, counts, deleted }: {
       facet === 'year' ? Number(a === NO_DATE) - Number(b === NO_DATE) || b.localeCompare(a) : m - n || nameOf(facet, a).localeCompare(nameOf(facet, b)));
     return Object.fromEntries(facets.map(facet => [facet, order(facet).map(([value]) => value)])) as Record<Facet, string[]>;
   }, [papers, nameOf]);
-  const group = (facet: Facet) => <Choices key={facet} title={capital(facet)}
-    toggle={value => change({ [facet]: ask[facet].includes(value) ? ask[facet].filter(own => own !== value) : [...ask[facet], value] })}
-    choices={[...ask[facet].filter(value => !all[facet].includes(value)), ...all[facet]].map(value => {
+  const safeName = useMemo(() => {
+    const kept = new Map<string, string>();
+    return (name: string) => {
+      if (!kept.has(name)) kept.set(name, hide(name, true));
+      return kept.get(name)!;
+    };
+  }, [match]);
+  const groups = facets.map(facet => {
+    const choices = [...ask[facet].filter(value => !all[facet].includes(value)), ...all[facet]].map(value => {
       const name = nameOf(facet, value);
-      return { value, name, count: counts[facet].get(value) ?? 0, checked: ask[facet].includes(value) };
-    }).filter(choice => choice.count || choice.checked).map(choice => ({ ...choice, name: hide(choice.name, true), shown: hide(choice.name) }))} />;
-  return <div class="filters">
-    {(counts.look > 0 || ask.look) && <Choices toggle={() => change({ look: ask.look ? undefined : true })}
-      choices={[{ value: 'look', name: 'Needs a look', count: counts.look, checked: !!ask.look }]} />}
-    {group('kind')}{group('sender')}{group('thing')}{group('year')}
-    <fieldset class="filter-group bounds days"><legend>Date</legend>
+      return { value, name: safeName(name), given: name, count: counts[facet].get(value) ?? 0, checked: ask[facet].includes(value) };
+    }).filter(choice => choice.count || choice.checked);
+    // Only what can be read is searched, so typing a covered name does not find it.
+    const found = fits && new Set(choices.filter(choice => fits(choice.name)).map(choice => choice.value));
+    return { facet, found, choices: choices.filter(choice => !found || choice.checked || found.has(choice.value)) };
+  });
+  const look = 'Needs a look';
+  const canLook = (counts.look > 0 || !!ask.look) && (!fits || !!ask.look || fits(look));
+  const isNone = fits && !fits(look) && groups.every(({ found }) => !found!.size);
+  return <div class="filters" ref={box}>
+    <FindChoice value={typed} blur={forget} type={text => {
+      type(text);
+      box.current!.parentElement!.scrollTop = 0;
+    }} />
+    {isNone && <p class="filter-none" role="status">No match</p>}
+    {canLook && <Choices toggle={() => change({ look: ask.look ? undefined : true })}
+      choices={[{ value: 'look', name: look, count: counts.look, checked: !!ask.look }]} />}
+    {groups.map(({ facet, found, choices }) => <Choices key={facet} title={capital(facet)} found={found}
+      toggle={value => change({ [facet]: ask[facet].includes(value) ? ask[facet].filter(own => own !== value) : [...ask[facet], value] })}
+      toggleAll={(values, on) => change({ [facet]: [...ask[facet].filter(own => !values.includes(own)), ...on ? values : []] })}
+      choices={choices.map(({ given, ...choice }) => ({ ...choice, shown: hide(given) }))} />)}
+    {(!fits || ask.from || ask.to) && <fieldset class="filter-group bounds days"><legend>Date</legend>
       <Bound label="From" type="date" value={ask.from} shown={ask.from && long(ask.from)} set={from => change({ from: from || undefined })} />
       <Bound label="To" type="date" value={ask.to} shown={ask.to && long(ask.to)} set={to => change({ to: to || undefined })} />
-    </fieldset>
-    <fieldset class="filter-group bounds"><legend>Amount</legend>
+    </fieldset>}
+    {(!fits || ask.min !== undefined || ask.max !== undefined) && <fieldset class="filter-group bounds"><legend>Amount</legend>
       <Bound label="From" type="amount" value={ask.min?.toString()} set={text => change({ min: amountOf(text) })} />
       <Bound label="To" type="amount" value={ask.max?.toString()} set={text => change({ max: amountOf(text) })} />
-    </fieldset>
-    {deleted && <button class="plain trash-link" onClick={deleted}><Icon name="restore" />Deleted</button>}
+    </fieldset>}
+    {deleted && !fits && <button class="plain trash-link" onClick={deleted}><Icon name="restore" />Deleted</button>}
   </div>;
 }
 
@@ -324,12 +350,42 @@ export function Library({ catalog, ask, change, results: given, found, wide, roo
   </div>;
 }
 
+/** Keeps the sheet in what a keyboard leaves free. Safari lays it over the page without a word to the styles. */
+function useKeyboardRoom(content: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const sheet = content.current!.closest('dialog')!;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const fit = () => {
+      const isTyping = sheet.contains(document.activeElement) && !!document.activeElement?.matches('input');
+      const hidden = isTyping && viewport.scale === 1 && viewport.height > 0 ? innerHeight - viewport.height : 0;
+      const top = Math.max(0, viewport.offsetTop);
+      sheet.toggleAttribute('data-keyboard', hidden > 1);
+      sheet.style.setProperty('--over', `${hidden > 1 ? top : 0}px`);
+      sheet.style.setProperty('--under', `${hidden > 1 ? Math.max(0, hidden - top) : 0}px`);
+    };
+    const later = () => requestAnimationFrame(fit);
+    viewport.addEventListener('resize', fit);
+    viewport.addEventListener('scroll', fit);
+    sheet.addEventListener('focusin', fit);
+    sheet.addEventListener('focusout', later);
+    return () => {
+      viewport.removeEventListener('resize', fit);
+      viewport.removeEventListener('scroll', fit);
+      sheet.removeEventListener('focusin', fit);
+      sheet.removeEventListener('focusout', later);
+    };
+  }, []);
+}
+
 export function FilterSheet({ catalog, ask, change, found, deleted, close }: {
   catalog: Catalog; ask: Ask; change: Change; found: Answer; deleted?: () => void; close: () => void;
 }) {
+  const content = useRef<HTMLDivElement>(null);
+  useKeyboardRoom(content);
   return <Dialog title="Filters" look="filter-sheet" close={close}
     tools={filterCount(ask) > 0 && <button class="plain" onClick={() => change(nothing)}>Clear all</button>}>
-    <div class="scroll"><Filters papers={catalog.papers} ask={ask} change={change} counts={found.counts} deleted={deleted} /></div>
+    <div class="scroll" ref={content}><Filters papers={catalog.papers} ask={ask} change={change} counts={found.counts} deleted={deleted} /></div>
     <button class="primary" onClick={close}>{count(found.shown.length)}</button>
   </Dialog>;
 }

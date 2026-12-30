@@ -21,7 +21,7 @@ import { useNotice } from './notice.js';
 import { PaperView } from './paper.js';
 import { useReread } from './reread.js';
 import { useReview } from './review.js';
-import { answer, everything, filterCount, fromAddress, toAddress, type Ask, type Shape } from './asking.js';
+import { answer, everything, filterCount, fromAddress, spelled, toAddress, type Ask, type Shape } from './asking.js';
 import { COLUMNS, Filters, FilterSheet, Library, PANEL, Tools, useRoom } from './library.js';
 import { timeline } from './rules.js';
 import { MoreMenu } from '@aislop/frontend/more';
@@ -127,7 +127,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const covered: Covered = text => !!match?.(text).length;
   const [place, go] = useState(() => destination(catalog.papers, covered));
   const { view, selected } = place;
-  const ask = view === 'library' ? place.ask ?? everything(rememberedShape()) : undefined;
+  const ask = view === 'library' ? spelled(place.ask ?? everything(rememberedShape()), catalog.papers) : undefined;
   const select = (selected?: Selection) => {
     latest.current.hold(selected);
     go(({ unavailable: _, ...before }) => ({ ...before, selected }));

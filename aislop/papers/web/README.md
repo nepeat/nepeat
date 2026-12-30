@@ -8,6 +8,8 @@ One page for everything: shelves or a list, narrowed down by the search and the 
 
 View, words, filters and sorting stand in the address after `#`, which the browser never sends, because proxies write addresses into their logs. `?q=` works too when opening a link. With redaction on, a covered value stands there as a short code: a filter is found again from it on any device, a search only in the same tab's history. A link that is opened while signed out loses what is after the `#`.
 
+Senders and kinds that differ only in case, punctuation and spaces are one filter under their most frequent spelling. The papers keep what they say. The field above the filters searches only what redaction leaves readable.
+
 `src/client/asking.ts` has the rules, `library.tsx` the page. Choices, chips and the view switch are in `@aislop/frontend/filters`.
 
 On a phone, **More** in the bar holds Settings, Connections, Admin and Sign out. On a desktop they are in the sidebar. The Redaction switch is at the top of Settings. The menu comes from `@aislop/frontend/more`.

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { answer, coverResults, coverWords, everything, fromAddress, nextSort, sift, sorted, toAddress, type Ask } from '../src/client/asking.js';
+import { answer, coverResults, coverWords, everything, finder, fromAddress, nextSort, sift, sorted, toAddress, type Ask } from '../src/client/asking.js';
 import { compile } from '../src/client/matches.js';
 import type { Card } from '../src/shared/types.js';
 
@@ -109,4 +109,31 @@ test('the reason for a near miss does not name what redaction covers', () => {
   const covered = coverResults(results, 'Morgan Example boat', name);
   expect(covered.understood).toBe('Redacted, boat');
   expect(covered.almost.map(hit => hit.off)).toEqual(['Missing: Redacted, boat', 'Dated May 2025', 'kind']);
+});
+
+test('names that differ only in case, punctuation and spaces are one choice under the most frequent spelling', () => {
+  const docs = [
+    card('a', { sender: 'Tall Heron LLC' }), card('b', { sender: 'Tall Heron, LLC' }), card('c', { sender: 'TALL HERON, LLC.' }),
+    card('d', { sender: 'Tall Heron, LLC', maker: 'TALL HERON LLC' }), card('e', { sender: 'Tall Heron' }),
+    card('f', { sender: 'Unit 1-2' }), card('g', { sender: 'Unit 12' }), card('h', { sender: '???' }), card('i', { sender: '!' }),
+    card('j', { sender: 'Caf\u00e9' }), card('k', { sender: 'Cafe' }),
+  ];
+  expect([...sift(docs, everything('list')).counts.sender]).toEqual([['Tall Heron, LLC', 4], ['Tall Heron', 1],
+    ['Unit 1-2', 1], ['Unit 12', 1], ['???', 1], ['!', 1], ['Caf\u00e9', 1], ['Cafe', 1]]);
+  const old = fromAddress('view=list&sender=Tall+Heron+LLC&sender=tall+heron%2C+llc', docs, 'list');
+  expect(old.sender).toEqual(['Tall Heron, LLC']);
+  expect(ids(sift(docs, old).shown)).toBe('abcd');
+  expect(ids(sift(docs, ask({ sender: ['Tall Heron LLC'] })).shown)).toBe('abcd');
+  const results = { understood: '', words: [], found: [{ id: 'a', passages: [], lines: [] }], almost: [] };
+  expect([...answer(docs, ask({ q: 'x' }), results).counts.sender]).toEqual([['Tall Heron, LLC', 1]]);
+});
+
+test('typing finds a name without a look at case, accents and punctuation', () => {
+  const fits = (typed: string, name: string) => finder(typed)!(name);
+  expect(fits('okafor d', 'Dr. In\u00e9s Okafor, Dentist')).toBe(true);
+  expect(fits('INES', 'Dr. In\u00e9s Okafor, Dentist')).toBe(true);
+  expect(fits("o'brien", 'OBrien & Sons')).toBe(true);
+  expect(fits('wifi', 'Wi-Fi')).toBe(true);
+  expect(fits('so', 'Ines Okafor')).toBe(false);
+  expect(finder(' ., ')).toBeUndefined();
 });
