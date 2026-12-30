@@ -9,12 +9,11 @@ import { lotWarning } from './date-hint.js';
 import { Dialog, useContent } from './dialog.js';
 import { useAction, useRepeatedSave } from './hooks.js';
 import { useLabelPhotos } from './label-photos.js';
-import { fillPackage, LotFields, newLot, packageValue, warningColor } from './lot-fields.js';
+import { fillPackage, LotFields, lotOptions, newLot, packageValue, warningColor } from './lot-fields.js';
 import { RETURNED } from './returns.js';
 import { useStowPlace } from './stow-place.js';
 import { Choice, Notice, Problem, Section } from './ui.js';
 import { sayUsedUp } from './used-up.js';
-import './lot-stock.css';
 
 const VERB = { take: 'Take', stow: 'Stow', count: 'Count', discard: 'Discard' };
 const PAST = { best_by: 'Past best-by date', use_by: 'Past use-by date', expires: 'Expired' };
@@ -171,7 +170,7 @@ export function LotForm({ action, lots, thing, into, amount: first, cancel, fini
       <div ref={fields} inert={busy || uncertain}>
         {action === 'stow' && where.field}
         {options.length > 1 ? (
-          <div class="lot-options">
+          <div class={lotOptions}>
             <Choice label="Lot" options={options} value={choice} onChange={choose} />
           </div>
         ) : (

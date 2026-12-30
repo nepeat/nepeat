@@ -29,7 +29,7 @@ import { SelectItems } from '../item-actions.js';
 import { LendButton, LendDialog, LoanPanel } from '../loans.js';
 import { LotStock } from '../lot-stock.js';
 import { ManualReminder, ThingManuals } from '../manuals.js';
-import { blankNote, completeNote, NoteFields, noteOf } from '../notes.js';
+import { blankNote, completeNote, criticalNote, NoteFields, noteOf } from '../notes.js';
 import { queries } from '../server.js';
 import { More, useListPosition, usePages, usePortion } from '../pages.js';
 import { PhotoButton } from '../photo-button.js';
@@ -90,12 +90,12 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const latest = data.history.find((event) => event.thing.id === thing.id);
   const noteChange = latest?.detail.noteChange;
   const notes = (critical: boolean) => thing.notes?.filter((note) => note.critical === critical).map((note) => (
-    <div key={note.id} class={`thing-note${critical ? ' critical-note' : ''}`} role={critical ? 'alert' : undefined}>
-      <header>
+    <div key={note.id} class={`my-3 grid gap-2 rounded-md p-4 wrap-anywhere ${critical ? criticalNote : 'border border-line bg-surface'}`} role={critical ? 'alert' : undefined}>
+      <header class="flex items-center justify-between gap-2">
         <strong>{critical ? 'Critical note' : 'Note'}</strong>
         {!loan && <button class="link" type="button" onClick={() => setEditing(note)}>Edit note</button>}
       </header>
-      <p>{note.text}</p>
+      <p class="m-0 whitespace-pre-wrap">{note.text}</p>
       {note.ai && <small><b>AI</b> · {note.model}</small>}
     </div>
   ));
@@ -118,7 +118,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           {thing.elevation && <b class="elevation">{thing.elevation}</b>}
           {placedName(thing)}
         </h1>
-        {!loan && <button type="button" class="add-note" onClick={() => setEditing({ id: 0, ...blankNote })}>Add note</button>}
+        {!loan && <button type="button" class="flex-none px-3" onClick={() => setEditing({ id: 0, ...blankNote })}>Add note</button>}
         <Share title={placedName(thing)} path={`/${thing.code}`} />
       </header>
       {notes(true)}
@@ -128,10 +128,10 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         {!loan && <Badges thing={thing} mobility={false} notes={false} />}
         {!loan && <DateHint place={thing} />}
       </p>
-      <p class="kind">
+      <p class="kind flex flex-wrap items-center gap-x-2 gap-y-1">
         <ThingIcon thing={thing} decorative />
         {describeType(thing)}
-        {!loan && !isOut && thing.parent && !isPart(thing) && <small>Last seen here {ago(thing.lastSeenAt)}</small>}
+        {!loan && !isOut && thing.parent && !isPart(thing) && <small class="basis-full">Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
       {loan ? <LoanPanel key={loan.id} detail={data} loan={loan}>{newHint}</LoanPanel> : !isOut && <Sighting thing={thing} />}
       {!loan && !isOut && !!data.suggestions?.length && <Suggestions rows={data.suggestions} />}
@@ -150,7 +150,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {!loan && !isOut && <DrawerReach {...data} />}
       {!drawBin && reach}
       {!loan && data.racks?.[0] && reach && <RackPhotos key={thing.id} rack={data.racks[0]} thing={thing} marked={marked} />}
-      {thing.description && <p class="description">{thing.description}</p>}
+      {thing.description && <p class="whitespace-pre-line wrap-anywhere">{thing.description}</p>}
       {notes(false)}
       <Problem text={error} reveal />
       {!loan && <ScriptOffer thing={thing.code} />}
@@ -349,7 +349,7 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
   }
   if (isUsedUp(thing) && thing.parent) {
     return (
-      <div class="stock">
+      <div class="stock mt-5 grid grid-cols-[1.3fr_1fr_1fr] gap-2">
         <button type="button" class="primary" disabled={busy} onClick={() => void stowAgain(thing)}>Stow</button>
       </div>
     );
@@ -368,7 +368,7 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
     );
   }
   return (
-    <div class="stock">
+    <div class="stock mt-5 grid grid-cols-[1.3fr_1fr_1fr] gap-2">
       <Stepper label="amount" value={amount} onChange={setAmount} />
       <button type="button" class="primary" disabled={busy || thing.quantity === 0} onClick={() => change({ take: amount })}>
         Take {amount}

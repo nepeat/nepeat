@@ -24,14 +24,14 @@ export function ActivityFilter({ activity }: { activity: Activity }) {
   return (
     <>
       <select
-        class="activity-filter"
+        class="order-1 ml-auto w-auto min-w-0"
         aria-label="Filter history"
         value={activity}
         onChange={(event) => navigate(activityAddress(event.currentTarget.value as Activity), { replace: true })}
       >
         {Object.entries(ACTIVITIES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
       </select>
-      <a class="pace-link" href="/pace">Pace</a>
+      <a class="order-2 py-3 font-condensed text-lg leading-[normal] font-semibold" href="/pace">Pace</a>
     </>
   );
 }
@@ -42,7 +42,7 @@ export function HistoryPage({ activity }: { activity: Activity }) {
   return (
     <main class="lines">
       <header class="section-head">
-        <h1>History</h1>
+        <h1 class="flex-none">History</h1>
         <ActivityFilter activity={activity} />
       </header>
       <Problem text={error} />

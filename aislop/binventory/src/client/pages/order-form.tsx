@@ -111,7 +111,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
           <Field label="Shipping">{amount('shipping')}</Field>
         </div>
         {form.fees.map((fee) => (
-          <div key={fee.key} class="fee">
+          <div key={fee.key} class="grid grid-cols-[1.6fr_1fr_auto] items-end gap-2 [&>.field]:min-w-0">
             <Field label="Other fee">
               <input
                 type="text"
@@ -190,8 +190,8 @@ function SuggestedType({ line, products, onChange }: Pick<LineProps, 'line' | 'p
 }
 
 const LineFields = ({ line, number, products, onChange, onNewType, onRemove }: LineProps) => (
-  <fieldset class="line">
-    <legend>Line {number}</legend>
+  <fieldset class="mx-0 my-4 min-w-0 rounded-md border border-line px-4 pt-0 pb-4">
+    <legend class="-ml-2 px-2 font-semibold">Line {number}</legend>
     <Field label="Description">
       <textarea
         rows={2} required value={line.description}
@@ -202,7 +202,7 @@ const LineFields = ({ line, number, products, onChange, onNewType, onRemove }: L
         }}
       />
     </Field>
-    <div class="triple">
+    <div class="grid grid-cols-[4.5rem_1fr_1fr] gap-3 [&>.field]:min-w-0">
       <Field label="Quantity">
         <input
           type="text"

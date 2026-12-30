@@ -53,8 +53,8 @@ export function Vendors({ types, current }: VendorsProps) {
         return (
           <li key={vendor === null ? 'all' : `vendor:${vendor}`}>
             <div class="branch">
-              <a href={vendorAddress(vendor)} tabIndex={isKeyed ? (isCurrent ? 0 : -1) : undefined} aria-current={isCurrent ? 'true' : undefined}>
-                <span class="row-title" title={name}>{name}</span>
+              <a class="flex items-center gap-4" href={vendorAddress(vendor)} tabIndex={isKeyed ? (isCurrent ? 0 : -1) : undefined} aria-current={isCurrent ? 'true' : undefined}>
+                <span class="row-title min-w-0 flex-1" title={name}>{name}</span>
                 <small>{count}</small>
               </a>
             </div>

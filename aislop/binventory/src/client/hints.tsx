@@ -11,19 +11,21 @@ import { queries } from './server.js';
 import { AddDialog } from './pages/edit.js';
 import { FileList } from './pictures.js';
 import { Name, Problem, Whereabouts } from './ui.js';
-import './hints.css';
 
+export const hintHead = 'my-1 flex items-center justify-between gap-2 [&>.button]:shrink-0';
+export const hintTools = 'flex flex-wrap items-center gap-x-4';
+const files = '[&>.files]:m-0 [&>.files]:block [&>.files]:flex-[0_0_min(36%,11rem)] [&>.files_img]:aspect-[4/3]';
 const calendar = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 export function Attribution({ hint }: { hint: Hint }) {
   const { photo } = hint;
   return (
-    <small class="hint-by">
+    <small class="hint-by block">
       {photo && <>Seen in a photo on {calendar.format(photo.at)} by {photo.actor}</>}
       {(!photo || (hint.note && (hint.at !== photo.at || hint.actor !== photo.actor))) && (
-        <span>{hint.empty ? 'Looked on' : 'Noted on'} {calendar.format(hint.at)} by {hint.actor}</span>
+        <span class="block">{hint.empty ? 'Looked on' : 'Noted on'} {calendar.format(hint.at)} by {hint.actor}</span>
       )}
-      {hint.changed && <strong>Contents have changed since.</strong>}
+      {hint.changed && <strong class="block text-warn">Contents have changed since.</strong>}
     </small>
   );
 }
@@ -31,7 +33,7 @@ export function Attribution({ hint }: { hint: Hint }) {
 function Observation({ hint, search = false }: { hint: Hint; search?: boolean }) {
   const { photo } = hint;
   return (
-    <div class="observation">
+    <div class={`my-2 flex items-center gap-3 ${files}`}>
       {photo && (
         <FileList files={[{
           ...photo,
@@ -42,7 +44,7 @@ function Observation({ hint, search = false }: { hint: Hint; search?: boolean })
         }]} />
       )}
       <div>
-        {hint.empty ? <b>Looked inside · It was empty</b> : hint.note && <p>{hint.note}</p>}
+        {hint.empty ? <b>Looked inside · It was empty</b> : hint.note && <p class="mt-0 mb-1 whitespace-pre-line">{hint.note}</p>}
         <Attribution hint={hint} />
       </div>
     </div>
@@ -64,13 +66,13 @@ export function HintResults({ hits, query, unavailable, more }: ReturnType<typeo
   const problem = unavailable && <p><small>Could not check photos and notes for “{query.trim()}”.</small></p>;
   if (!hits?.length) return problem;
   return (
-    <section class="hint-results">
+    <section class="hint-results wrap-anywhere">
       <h2>Hints from photos and notes</h2>
       <ul>
         {hits.map(({ thing, hint }) => (
-          <li key={thing.id}>
-            <a class="hint-path" href={`/${thing.code}?q=${encodeURIComponent(query.trim())}`}>
-              <b><Name of={thing} /></b>
+          <li key={thing.id} class="border-b border-line py-3">
+            <a class="hint-path block no-underline" href={`/${thing.code}?q=${encodeURIComponent(query.trim())}`}>
+              <b class="underline"><Name of={thing} /></b>
               <Whereabouts thing={thing} searchResult />
             </a>
             <Observation hint={hint} search />
@@ -105,23 +107,23 @@ export function PlaceHint({ thing, hint }: { thing: Thing; hint: Hint | null }) 
     });
   });
   return (
-    <div class="place-hint">
-      <div class="hint-head">
+    <div class="place-hint mt-4 border-y border-line py-2 wrap-anywhere">
+      <div class={hintHead}>
         <h2>Contents hint</h2>
         {action}
       </div>
       <Observation hint={hint} />
-      <div class="hint-tools">
-        {hint.note && !thing.loan && <button type="button" class="link" onClick={() => setAdding(true)}>Add an item here</button>}
+      <div class={hintTools}>
+        {hint.note && !thing.loan && <button type="button" class="link min-h-touch" onClick={() => setAdding(true)}>Add an item here</button>}
         {ready && !draft && (
           <>
             {hint.photo && hint.note && (
               <>
-                <button type="button" class="link" disabled={busy} onClick={() => remove('photo')}>Remove photo</button>
-                <button type="button" class="link" disabled={busy} onClick={() => remove('note')}>Remove note</button>
+                <button type="button" class="link min-h-touch" disabled={busy} onClick={() => remove('photo')}>Remove photo</button>
+                <button type="button" class="link min-h-touch" disabled={busy} onClick={() => remove('note')}>Remove note</button>
               </>
             )}
-            <button type="button" class="link" disabled={busy} onClick={() => remove('both')}>Remove hint</button>
+            <button type="button" class="link min-h-touch" disabled={busy} onClick={() => remove('both')}>Remove hint</button>
           </>
         )}
       </div>

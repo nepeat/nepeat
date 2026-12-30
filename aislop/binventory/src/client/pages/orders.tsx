@@ -33,8 +33,8 @@ export function OrdersPage({ link }: { link: string | null }) {
               <a href={`/orders/${id}${link ? `?link=${link}` : ''}`}>
                 <span>
                   <b>{description}</b>
-                  {lines > 1 && <small> and {lines - 1} more</small>}
-                  <small>
+                  {lines > 1 && <small class="block"> and {lines - 1} more</small>}
+                  <small class="block">
                     {[seller, orderNumber, purchaseDate && formatDate(purchaseDate)].filter(Boolean).join(' · ')}
                   </small>
                   <Arrived received={received} quantity={quantity} />

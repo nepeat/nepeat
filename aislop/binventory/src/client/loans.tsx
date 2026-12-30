@@ -11,10 +11,14 @@ import { ThingPicker } from './finder.js';
 import { describeContents, formatDate, today } from './format.js';
 import { useAction, useRepeatedSave } from './hooks.js';
 import { useOnce } from './server.js';
+import { lotOptions } from './lot-fields.js';
 import { RETURNED } from './returns.js';
 import { usePortion } from './pages.js';
 import { Choice, Field, isPlace, Name, Names, Problem } from './ui.js';
-import './loans.css';
+
+const card = 'mt-4 rounded-md bg-surface wrap-anywhere';
+const line = 'flex flex-wrap items-center gap-x-4';
+const form = 'form wrap-anywhere [&_.entry_button]:flex-none';
 
 interface BorrowerProps {
   value: string;
@@ -40,9 +44,9 @@ export function BorrowerField({ value, onChange }: BorrowerProps) {
         />
       </Field>
       {matches.length > 0 && !matches.includes(value) && (
-        <div class="buttons loan-names">
+        <div class="buttons mt-2">
           {rows.map((name) => (
-            <button key={name} type="button" onClick={() => onChange(name)}>{name}</button>
+            <button key={name} type="button" class="max-w-full px-3" onClick={() => onChange(name)}>{name}</button>
           ))}
           {more}
         </div>
@@ -104,8 +108,8 @@ function Amount({ label, value, min, max, onChange }: AmountProps) {
   return (
     <div class="field">
       <span>{label}</span>
-      <div class="loan-amount">
-        <div class="stepper">
+      <div class={line}>
+        <div class="stepper w-[11rem]">
           <button type="button" aria-label="Less" disabled={amount <= min} onClick={() => onChange(String(amount - 1))}>−</button>
           <input
             type="number"
@@ -130,9 +134,9 @@ function GoesAlong({ detail }: { detail: ThingDetail }) {
   const inside = [...detail.contents.filter((thing) => !thing.slot), ...(detail.slotContents ?? [])];
   if (!inside.length) return isPlace(detail.thing) ? <p>This bin is empty.</p> : null;
   return (
-    <div class="loan-contents">
+    <div class={`${card} px-4 py-3`}>
       <b>{detail.thing.loan ? 'Check what came back' : 'Everything inside goes too'}</b>
-      <ul>
+      <ul class="mt-2 max-h-[25dvh] space-y-1 overflow-auto">
         {inside.map((thing) => (
           <li key={thing.id}>
             {thing.quantity !== null && `${thing.quantity} × `}<Name of={thing} />
@@ -168,7 +172,7 @@ function LendForm({ detail, cancel, finish }: FormProps & { detail: ThingDetail 
   }, key));
   return (
     <form
-      class="form loan-form"
+      class={form}
       onSubmit={(event) => {
         event.preventDefault();
         if (valid) void lend();
@@ -178,7 +182,7 @@ function LendForm({ detail, cancel, finish }: FormProps & { detail: ThingDetail 
         <BorrowerField value={name} onChange={setName} />
         <GoesAlong detail={detail} />
         {lots.length > 1 ? (
-          <div class="lot-options">
+          <div class={lotOptions}>
             <Choice
               label="Lot"
               value={choice}
@@ -219,18 +223,18 @@ export function LoanPanel({ detail, loan, children }: LoanProps & { children: Co
   const root = thing.id === loan.root.id;
   const place = nameOfPlace(thing.path);
   return (
-    <section class="loan-panel">
+    <section class={`${card} p-4`}>
       <h2>{loanLabel(loan)}</h2>
       {loan.remaining !== undefined && (
         <p>
           <b>{loan.remaining} still out</b>
           {!!thing.quantity && <> · {thing.quantity} {place ? <>in <Names text={place} /></> : 'here'}</>}
-          {loan.lot && <small>{lotLabel(loan.lot)}</small>}
+          {loan.lot && <small class="block">{lotLabel(loan.lot)}</small>}
         </p>
       )}
       {loan.due && <small>{loan.due < today() ? 'Was due' : 'Due'} <time dateTime={loan.due}>{formatDate(loan.due)}</time></small>}
-      {loan.note && <p class="description">{loan.note}</p>}
-      <div class="buttons">
+      {loan.note && <p class="whitespace-pre-line">{loan.note}</p>}
+      <div class="buttons mt-3 items-baseline gap-x-5 gap-y-2">
         {root ? (
           <>
             <button type="button" class="primary" disabled={busy} onClick={() => setReturning({ detail, loan })}>It is back</button>
@@ -278,13 +282,13 @@ function ReturnForm({ detail, loan, cancel, finish }: LoanProps & FormProps) {
     ...(remaining !== undefined && { remaining, quantity, keepRest: missing > 0 && !writeOff }),
   }, key));
   return (
-    <div class="form loan-form">
+    <div class={form}>
       <div inert={locked}>
         {loan.note && <p>Went along: {loan.note}</p>}
         <GoesAlong detail={detail} />
         {remaining !== undefined && (
           <>
-            <p>{remaining} with {loan.borrower}{loan.lot && <small>{lotLabel(loan.lot)}</small>}</p>
+            <p>{remaining} with {loan.borrower}{loan.lot && <small class="block">{lotLabel(loan.lot)}</small>}</p>
             <Amount label="How many came back?" value={amount} min={0} max={remaining} onChange={setAmount} />
             {missing > 0 && quantity > 0 && (
               <Choice
@@ -298,7 +302,7 @@ function ReturnForm({ detail, loan, cancel, finish }: LoanProps & FormProps) {
         )}
         {quantity > 0 && (
           <>
-            <div class="loan-place">
+            <div class={`${line} mt-4 justify-between`}>
               <b>{place ? <>Put back in <Name of={place} /></> : isPlace(thing) ? 'On its own' : 'No location recorded'}</b>
               <button type="button" class="link" onClick={() => setChoosing(!choosing)}>
                 {choosing ? 'Keep this place' : 'Change place'}

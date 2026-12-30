@@ -37,6 +37,10 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
       await reload();
     });
   const show = (minor: number | null) => (minor === null || !order.currency ? null : formatMoney(minor, order.currency));
+  const cost = (minor: number | null) => {
+    const amount = show(minor);
+    return amount && <span class="block text-right tabular-nums">{amount}</span>;
+  };
   const check = checkTotal(order);
   const remove = async () => {
     const note = 'What has arrived stays in the inventory.';
@@ -65,8 +69,8 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
           ['Bought', order.purchaseDate && formatDate(order.purchaseDate)],
           ['Paid', order.paymentDate && formatDate(order.paymentDate)],
           ['Return by', order.returnBy && <Deadline date={order.returnBy} checks={order.checks} />],
-          ['Shipping address', order.shippingAddress && <span class="address">{order.shippingAddress}</span>],
-          ['Billing address', order.billingAddress && <span class="address">{order.billingAddress}</span>],
+          ['Shipping address', order.shippingAddress && <span class="whitespace-pre-line">{order.shippingAddress}</span>],
+          ['Billing address', order.billingAddress && <span class="whitespace-pre-line">{order.billingAddress}</span>],
         ]}
       />
       <Problem text={error ?? linkError} reveal />
@@ -85,10 +89,10 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
       <Section title="Costs">
         <Facts
           facts={[
-            ['Tax', show(order.taxMinor)],
-            ['Shipping', show(order.shippingMinor)],
-            ...order.fees.map(({ name, amountMinor }) => [name, show(amountMinor)] as const),
-            ['Total', show(order.totalMinor)],
+            ['Tax', cost(order.taxMinor)],
+            ['Shipping', cost(order.shippingMinor)],
+            ...order.fees.map(({ name, amountMinor }) => [name, cost(amountMinor)] as const),
+            ['Total', cost(order.totalMinor)],
           ]}
         />
         {check?.result === 'wrong' && <WrongTotal {...check} show={(minor) => show(minor) ?? ''} />}
@@ -156,7 +160,7 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
       <p>
         {quantity} × {each ?? 'no price'}
         {each && ` = ${show(line.lineMinor)}`}
-        {landed && landed !== each && <small class="landed">{landed} each with its share of tax, shipping and other fees</small>}
+        {landed && landed !== each && <small class="block">{landed} each with its share of tax, shipping and other fees</small>}
       </p>
       <Arrived received={received} quantity={quantity} />
       {isOpen && link && (
@@ -179,7 +183,7 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
       ) : arrivals.length > 0 && (
         <ul class="arrivals" aria-label="Arrived">
           {arrivals.map((arrival) => (
-            <li key={arrival.id}>
+            <li key={arrival.id} class="last:pb-0">
               <a href={`/${arrival.code}`}>
                 <Name of={arrival} />
                 <small>{arrival.type === 'consumable' ? `${arrival.quantity} added` : arrival.oneOffKind ?? describeSerial(arrival)}</small>

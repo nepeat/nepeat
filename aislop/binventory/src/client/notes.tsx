@@ -8,6 +8,7 @@ export const blankNote: NoteDraft = { text: '', critical: false, ai: false };
 export const completeNote = ({ text, ai, model }: NoteDraft) => !!text.trim() && (!ai || !!model?.trim());
 export const noteOf = ({ text, critical, ai, model }: NoteDraft): NoteDraft => ({ text, critical, ai, ...(ai && { model }) });
 
+export const criticalNote = 'critical-note border-2 border-bad bg-[color-mix(in_srgb,var(--bad)_8%,var(--surface))] [&_strong]:text-bad';
 const tick = 'items-center gap-2! p-3!';
 
 interface Fields {
@@ -59,7 +60,7 @@ export function NewNote({ note, change, label = 'Write note' }: NewNoteProps) {
   }}><Icon name="add" />{label}</button>;
   if (editing || !completeNote(note)) return <div ref={box}><NoteFields note={note} change={change} clear={clear} /></div>;
   return (
-    <div class={`carried-note mt-3 flex items-center gap-3 rounded-md px-3 py-1 ${note.critical ? 'critical-note' : 'bg-surface'}`}>
+    <div class={`carried-note mt-3 flex items-center gap-3 rounded-md px-3 py-1 ${note.critical ? criticalNote : 'bg-surface'}`}>
       <button type="button" class="min-w-0 flex-1 justify-start bg-transparent p-0 [font:inherit]" onClick={() => setEditing(true)}>
         <strong>{note.critical ? 'Critical' : 'Note'}{note.ai && ' · AI'}</strong>
         <span class="truncate">{note.text}</span>
