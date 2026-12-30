@@ -47,16 +47,21 @@ const isDigit = (letter = '') => /\p{N}/u.test(letter);
 const sameName = (name: string) => name.normalize('NFKC').toLowerCase()
   .replace(/[\p{P}\s]+/gu, (gap, at: number, text: string) => isDigit(text[at - 1]) && isDigit(text[at + gap.length]) ? ' ' : '') || name;
 
-function read(papers: Card[]) {
+function read(papers: Card[], match?: Match) {
   const uses = { kind: new Map<string, number>(), sender: new Map<string, number>() };
   for (const doc of papers) for (const facet of ['kind', 'sender'] as const) {
     for (const name of valuesOf(doc, facet)) uses[facet].set(name, (uses[facet].get(name) ?? 0) + 1);
   }
   const best = (uses: Map<string, number>) => {
     const names = new Map<string, string>();
+    const open = new Set<string>();
     for (const [name] of [...uses].sort(([a, n], [b, m]) => m - n || (a < b ? -1 : 1))) {
       const same = sameName(name);
-      if (!names.has(same)) names.set(same, name);
+      // One that redaction covers goes first. Else the choice would name whose papers those are.
+      if (names.has(same) && !(open.has(same) && match?.(name).length)) continue;
+      names.set(same, name);
+      if (match?.(name).length) open.delete(same);
+      else open.add(same);
     }
     const kept = new Map<string, string>();
     return (name: string) => {
@@ -76,17 +81,17 @@ function read(papers: Card[]) {
   return { spell, known };
 }
 
-const catalogs = new WeakMap<Card[], ReturnType<typeof read>>();
+const catalogs = new WeakMap<Card[], { match?: Match } & ReturnType<typeof read>>();
 /** Every name under its most frequent spelling in all papers. */
-function reading(papers: Card[]) {
+function reading(papers: Card[], match?: Match) {
   let kept = catalogs.get(papers);
-  if (!kept) catalogs.set(papers, kept = read(papers));
+  if (!kept || kept.match !== match) catalogs.set(papers, kept = { match, ...read(papers, match) });
   return kept;
 }
 
 /** The same filters under the spellings of these papers, each once. */
-export function spelled(ask: Ask, papers: Card[]): Ask {
-  const { spell } = reading(papers);
+export function spelled(ask: Ask, papers: Card[], match?: Match): Ask {
+  const { spell } = reading(papers, match);
   const next = { ...ask };
   for (const facet of facets) next[facet] = [...new Set(ask[facet].map(value => spell(facet, value)))];
   return facets.every(facet => next[facet].join('\n') === ask[facet].join('\n')) ? ask : next;
@@ -100,9 +105,10 @@ export function finder(typed: string) {
   const text = plain(typed);
   if (!text) return undefined;
   const joined = text.replaceAll(' ', '');
+  const isLoose = joined.length > 2 || joined !== text;
   return (name: string) => {
     const own = plain(name);
-    return own.includes(text) || joined.length > 2 && own.replaceAll(' ', '').includes(joined);
+    return own.includes(text) || isLoose && own.replaceAll(' ', '').includes(joined);
   };
 }
 
@@ -160,8 +166,8 @@ export type Counts = Record<Facet, Map<string, number>> & { look: number };
  * The papers that fit. The number behind a choice says how many there are with it and everything else that is set, so a
  * paper that only fails in one place still counts there. `all`: the papers that names are spelled after.
  */
-export function sift(papers: Card[], ask: Ask, all = papers) {
-  const { spell, known } = reading(all);
+export function sift(papers: Card[], ask: Ask, match?: Match, all = papers) {
+  const { spell, known } = reading(all, match);
   const counts: Counts = { kind: new Map(), sender: new Map(), thing: new Map(), year: new Map(), look: 0 };
   const wanted = Object.fromEntries(facets.map(facet => [facet, new Set(ask[facet].map(value => spell(facet, value)))])) as Record<Facet, Set<string>>;
   const shown: Card[] = [];
@@ -212,17 +218,17 @@ export function nextSort(ask: Ask, column: Column): Sort | undefined {
   return now === first ? second : now === second ? undefined : first;
 }
 
-export function answer(papers: Card[], ask: Ask, results: Results | undefined) {
+export function answer(papers: Card[], ask: Ask, results: Results | undefined, match?: Match) {
   const sort = defaultSort(ask);
   const order = (docs: Card[]) => sort ? sorted(docs, sort) : docs;
   if (!results) {
-    const { shown, counts } = sift(papers, ask);
+    const { shown, counts } = sift(papers, ask, match);
     return { shown: order(shown), almost: [], counts };
   }
   const byId = new Map(papers.map(doc => [doc.id, doc]));
   const pick = (ids: string[]) => ids.map(id => byId.get(id)).filter(doc => doc !== undefined);
-  const { shown, counts } = sift(pick([...results.found.map(hit => hit.id), ...results.rest ?? []]), ask, papers);
-  return { shown: order(shown), almost: order(sift(pick(results.almost.map(hit => hit.id)), ask, papers).shown), counts };
+  const { shown, counts } = sift(pick([...results.found.map(hit => hit.id), ...results.rest ?? []]), ask, match, papers);
+  return { shown: order(shown), almost: order(sift(pick(results.almost.map(hit => hit.id)), ask, match, papers).shown), counts };
 }
 
 export type Answer = ReturnType<typeof answer>;

@@ -569,4 +569,17 @@ test('two spellings of a sender are one choice, also from an old link', async ()
   await page.reload();
   await button('Remove Tansy Credit Union').waitFor();
   expect(await rows(home).count()).toBe(4);
+  // As the version before kept it.
+  await page.evaluate(() => {
+    const ask = { ...history.state.papers.ask, sender: ['TANSY Credit-Union.'] };
+    history.replaceState({ papers: { ...history.state.papers, ask } }, '', '#view=list&sender=TANSY+Credit-Union.');
+  });
+  await button('List').click();
+  await home.visit('Timeline');
+  const length = await page.evaluate(() => history.length);
+  await page.goBack();
+  await button('Remove Tansy Credit Union').waitFor();
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  await page.goForward();
+  await page.locator('.today').waitFor();
 });

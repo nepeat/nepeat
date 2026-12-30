@@ -82,6 +82,7 @@
 /* So that the field stays where it is while the choices get fewer. */
 .filter-sheet:has(.filter-find input:is(:focus, :not(:placeholder-shown))) { height: 100dvh; }
 .filter-sheet[data-keyboard] > .primary { display: none; }
+@media (width < 35rem) or (height <= 30rem) { .filter-sheet[data-keyboard] > .dialog-head { display: none; } }
 .filter-sheet > .dialog-head { flex: none; margin: 0; }
 .filter-sheet .dialog-head h2 { margin-right: auto; }
 .filter-sheet .dialog-head .plain { padding-inline: 0.5rem; background: none; }
