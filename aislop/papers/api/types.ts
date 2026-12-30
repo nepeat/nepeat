@@ -157,6 +157,8 @@ export interface Results {
   understood: string;
   words: string[];
   found: Hit[];
+  /** The papers that match after those in `found`, best first, when there are more than 100. */
+  rest?: string[];
   almost: Hit[];
 }
 export type Change = { revision: string } & (

@@ -515,6 +515,7 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
     ranked.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(b.3.day.cmp(&a.3.day)).then(b.1.cmp(&a.1)));
     let mut found = vec![];
     let mut almost = vec![];
+    let mut rest = vec![];
     let mut pages = vec![];
     let mut ids = vec![];
     for (_, id, off, m) in ranked {
@@ -531,6 +532,7 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
         } else {
             let limit = if hints.is_some() { 10 } else { 100 };
             if found.len() >= limit {
+                rest.push(id.to_string());
                 continue;
             }
             &mut found
@@ -577,7 +579,11 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
             hit["passages"].as_array_mut().unwrap().push(passage);
         }
     }
-    Ok(json!({"understood":understood.join(", "), "words":marks,"found":found,"almost":almost}))
+    let mut results = json!({"understood":understood.join(", "), "words":marks,"found":found,"almost":almost});
+    if !rest.is_empty() {
+        results["rest"] = json!(rest);
+    }
+    Ok(results)
 }
 
 fn passage(

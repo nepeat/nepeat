@@ -119,16 +119,21 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
         "SELECT p.id, p.revision, p.skipped, p.total,
             p.ready,
             coalesce(r.plain, false) AS plain, NULL::text AS unreadable,
-            coalesce(f.fields, '[]') AS fields,
+            coalesce(f.fields, '[]'::json) AS fields,
             CASE WHEN $1 IS NOT NULL THEN CASE WHEN a.filing_id IS NULL THEN t.paystub ELSE a.paystub END END AS paystub,
             CASE WHEN $1 IS NOT NULL THEN (SELECT nullif(description,'') FROM home_papers WHERE id=p.id) END AS description
          FROM visible_papers p JOIN readings r ON r.id = p.reading
          LEFT JOIN taggings t ON t.id=p.tagging
          LEFT JOIN arranged_tagging a ON a.filing_id=p.id
          LEFT JOIN (
-            SELECT filing_id, jsonb_agg(to_jsonb(f) ORDER BY field) AS fields
+            SELECT filing_id, json_agg(to_json(f) ORDER BY field) AS fields
             FROM (
-                SELECT e.*, c.value AS previous, c.place AS previous_place
+                SELECT e.filing_id, e.field, e.state, e.value, e.sure, e.corrected,
+                    -- Only one paper shows these. For all of them they take longer than the rest.
+                    CASE WHEN $1 IS NOT NULL THEN e.place END AS place,
+                    CASE WHEN $1 IS NOT NULL THEN e.guessed END AS guessed,
+                    CASE WHEN $1 IS NOT NULL THEN e.guessed_place END AS guessed_place,
+                    c.value AS previous, c.place AS previous_place
                 FROM effective_fields e LEFT JOIN reread_choices c
                   ON $1::bigint[] IS NOT NULL AND c.filing_id=e.filing_id AND c.field=e.field
                 WHERE $1 IS NULL OR e.filing_id = ANY($1)
@@ -137,7 +142,7 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
          ) f ON f.filing_id = p.id
          WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1))
          UNION ALL
-         SELECT h.id,h.revision,true,0,0::bigint,false,h.name,'[]'::jsonb,NULL::jsonb,
+         SELECT h.id,h.revision,true,0,0::bigint,false,h.name,'[]'::json,NULL::jsonb,
             CASE WHEN $1 IS NOT NULL THEN nullif(h.description,'') END
          FROM home_papers h
          WHERE h.home=$2 AND h.state='active' AND ($1 IS NULL OR h.id=ANY($1))
@@ -148,6 +153,8 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
     )
     .bind(ids)
     .bind(home)
+    // All of them are planned each time. The plan that is kept is for one paper.
+    .persistent(ids.is_some())
     .fetch_all(&mut *db)
     .await?;
     let mut lines = bills::lines(db, home, ids).await?;

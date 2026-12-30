@@ -67,6 +67,9 @@ pub(super) fn combine(mut local: Value, mut more: Value) -> Value {
     }
     order.extend(asked.iter().chain(&typed[..full]));
 
+    if let Some(rest) = local.get_mut("rest").and_then(Value::as_array_mut) {
+        rest.retain(|id| !asked.iter().any(|known| id == known));
+    }
     let mut hits: HashMap<_, _> = ids(&better).into_iter().zip(better).collect();
     for (id, mut hit) in ids(&plain).into_iter().zip(plain) {
         if let Some(known) = hits.get_mut(&id) {
@@ -110,7 +113,9 @@ mod tests {
                     hit
                 })
                 .collect();
-            let local = json!({"found":hits(0..full).collect::<Value>(),"almost":near,"words":["word"]});
+            let local = json!({
+                "found":hits(0..full).collect::<Value>(),"almost":near,"words":["word"],"rest":["109","110"]
+            });
             let both = combine(local, more.clone());
             let ids = |key: &str| -> Vec<u32> {
                 let hits = both[key].as_array().unwrap().iter();
@@ -129,6 +134,7 @@ mod tests {
                 assert_eq!(hit.get("off").is_some(), (full..100).contains(&id));
             }
             assert_eq!(both["words"], json!(["word", "wrong"]));
+            assert_eq!(both["rest"], json!(["110"]));
         }
     }
 }
