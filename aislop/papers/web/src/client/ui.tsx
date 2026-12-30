@@ -31,7 +31,8 @@ export function Dialog({ title, short, close, children, look = '', tools }: {
 /** A dialog that stands still around the one part that scrolls. */
 export const still = 'open:flex flex-col gap-3 overflow-hidden wrap-anywhere *:m-0 *:shrink-0 short:gap-2 short:p-3 ' +
   '[&_:is(button,select):focus-visible]:-outline-offset-[3px]';
-export const scroll = 'min-h-0 shrink! overflow-y-auto overscroll-contain [scrollbar-width:thin]';
+/** The name is for installed.ts, which keeps the place in it. */
+export const scroll = 'scroll min-h-0 shrink! overflow-y-auto overscroll-contain [scrollbar-width:thin]';
 /** A button that is only an icon, at the end of a row. */
 export const small = 'min-h-touch w-touch flex-none p-0';
 
