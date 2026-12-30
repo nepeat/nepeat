@@ -107,3 +107,4 @@ test('words are marked in Latin letters as a whole and in Japanese or Chinese in
 test('the strip names fewer years when there are many', () => {
   expect([yearStep(4, 9), yearStep(18, 9), yearStep(66, 9), yearStep(66, 24)]).toEqual([1, 2, 10, 5]);
 });
+// trial
