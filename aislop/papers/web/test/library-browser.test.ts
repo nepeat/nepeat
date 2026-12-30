@@ -327,3 +327,47 @@ test('the heading above results does not show a part of a covered name', async (
     expect(await page.locator('.library').innerHTML()).not.toMatch(/morgan|example/i);
   }
 });
+
+test('on a phone the filter sheet has the same distance on all sides, and its date fields are as wide as those for amounts', async () => {
+  const home = await open({ width: 382, height: 580 });
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('Filters').tap();
+  const box = (await page.locator('.filter-sheet').boundingBox())!;
+  expect([box.x, box.y, 382 - box.x - box.width, 580 - box.y - box.height].map(Math.round)).toEqual([16, 16, 16, 16]);
+  const fields = page.locator('.bounds input');
+  const sizes = () => fields.evaluateAll(all => all.map(field => {
+    const { width, height } = field.getBoundingClientRect();
+    const { appearance, minWidth } = getComputedStyle(field);
+    return [Math.round(width), Math.round(height), appearance === 'none' || (field as HTMLInputElement).type === 'text', minWidth];
+  }));
+  const empty = await sizes();
+  expect(empty).toEqual(Array(4).fill([empty[2]![0], 44, true, '0px']));
+  await fields.first().fill('2026-09-30');
+  await page.locator('.filter-sheet .dialog-head .plain').waitFor();
+  expect(await sizes()).toEqual(empty);
+  const tops = await fields.evaluateAll(all => all.map(field => field.getBoundingClientRect().top));
+  expect([tops[0], tops[2]]).toEqual([tops[1], tops[3]]);
+  expect(await page.locator('.day-field > .icon').count()).toBe(2);
+});
+
+test('a dialog that opens by touch shows no ring, and one that opens by the keyboard does', async () => {
+  const home = await open();
+  const { page, button } = home;
+  const ring = () => page.evaluate(() => {
+    const { outlineStyle } = getComputedStyle(document.activeElement!);
+    return [document.activeElement!.getAttribute('aria-label'), document.activeElement!.matches(':focus-visible') && outlineStyle !== 'none'];
+  });
+  await home.visit('Library');
+  await button('Filters').tap();
+  await page.locator('.filter-sheet').waitFor();
+  expect(await ring()).toEqual(['Close', false]);
+  await page.keyboard.press('Tab');
+  expect((await ring())[1]).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.locator('.filter-sheet').waitFor({ state: 'detached' });
+  await button('Filters').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.filter-sheet').waitFor();
+  expect(await ring()).toEqual(['Close', true]);
+});

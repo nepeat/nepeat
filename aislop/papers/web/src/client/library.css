@@ -1,7 +1,7 @@
 .tools { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .tools > small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tools > .segments { margin-left: auto; }
-.tools select { flex: 0 1 auto; min-width: 0; min-height: var(--control); padding: 0.25rem 0.5rem; border: 0; border-radius: var(--radius); background: var(--fill); color: inherit; font: 600 1.05rem var(--condensed); }
+.tools select { flex: 0 1 auto; min-width: 0; min-height: var(--control); padding: 0.25rem 2rem 0.25rem 0.75rem; border: 0; border-radius: var(--radius); background-color: var(--fill); color: inherit; font: 600 1.05rem var(--condensed); }
 .filters-button { flex: none; padding-inline: 0.75rem; }
 .filters-button .icon { width: 1.2rem; height: 1.2rem; }
 .filters-button b { min-width: 1.4rem; padding: 0.1rem 0.4rem; border-radius: 1rem; background: var(--ink); color: var(--ground); font-size: 0.95rem; line-height: 1.2; }
@@ -63,24 +63,38 @@
 .shelf-row h2 button { text-align: left; }
 .bounds label { display: grid; gap: 0.15rem; min-width: 0; color: var(--quiet); font-size: 0.9rem; }
 .bounds :is(input, button) { min-width: 0; width: 100%; min-height: 2.75rem; padding: 0.35rem 0.5rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: 500 1rem var(--condensed); text-align: left; }
+.day-field { position: relative; }
+.day-field > .icon { position: absolute; right: 0.55rem; bottom: 0.8rem; width: 1.15rem; height: 1.15rem; pointer-events: none; }
+/* iOS gives its own date field a least width of its own, and shows nothing at all while it is empty. */
+.day-field > input { appearance: none; height: 2.75rem; }
+.day-field > input::-webkit-date-and-time-value { min-height: 1.2em; margin: 0; text-align: left; }
+.day-field > input::-webkit-calendar-picker-indicator { width: 1.15rem; height: 1.15rem; margin: 0; padding: 0; opacity: 0; }
+@supports (-moz-appearance: none) { .day-field > .icon { display: none; } }
 .filters .trash-link { justify-self: start; margin: 0; }
 .filter-panel .days { grid-template-columns: minmax(0, 1fr); }
 .with-panel { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 .filter-panel { position: sticky; top: var(--panel-top, var(--head)); max-height: calc(100dvh - var(--panel-top, var(--head)) - var(--bar) - var(--foot)); margin: 0 -0.3rem; padding: 0.5rem 0.3rem 1rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 
-.filter-sheet[open] { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: max(0.75rem, var(--inset-bottom)); overflow: hidden; }
+.filter-sheet[open] {
+  display: flex; flex-direction: column; gap: 0.75rem; overflow: hidden;
+  width: min(34rem, 100% - 2rem); max-width: none; max-height: calc(100dvh - 2rem - var(--inset-top) - var(--inset-bottom)); margin-bottom: calc(1rem + var(--inset-bottom));
+}
 .filter-sheet > .dialog-head { flex: none; margin: 0; }
 .filter-sheet .dialog-head h2 { margin-right: auto; }
 .filter-sheet .dialog-head .plain { padding-inline: 0.5rem; background: none; }
 .filter-sheet > .scroll { flex: 0 1 auto; min-height: 0; margin: 0 -0.3rem; padding: 0.2rem 0.3rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .filter-sheet > .primary { flex: none; }
 
-[data-duo] .filter-sheet[open] { margin-bottom: 0.75rem; }
+[data-duo] .filter-sheet[open] {
+  width: min(34rem, var(--cover-width, 100vw) - var(--rail, 0px) - 2rem); max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 2rem); margin-bottom: 1rem;
+}
 
 @media (min-width: 69rem) {
   .library { --shelf: 16.5rem; --panel-top: 3.5rem; }
   .time > .tools { position: sticky; top: 0; z-index: 5; margin: 0 -0.2rem; padding: 0.65rem 0.2rem; background: var(--ground); }
   .filter-panel { max-height: calc(100dvh - 7.5rem); }
+  .bounds :is(input, button), .day-field > input { min-height: 2.5rem; height: 2.5rem; }
+  .day-field > .icon { bottom: 0.68rem; }
   .library .shelves { padding-top: 0.25rem; }
   .library .shown { padding-top: 0.25rem; }
   .slip:hover { background: var(--fill); }

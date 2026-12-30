@@ -79,6 +79,10 @@ dl {
   outline-offset: 2px;
 }
 
+:root[data-touch] :focus-visible:not(input, textarea, select, [contenteditable]) {
+  outline: none;
+}
+
 .icon {
   flex: none;
   width: 1.4rem;
