@@ -8,10 +8,11 @@ import { isPart, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { ago, countLabels } from '../format.js';
-import { messageOf, useAction, useDraft, useLoad } from '../hooks.js';
+import { messageOf, useAction, useDraft } from '../hooks.js';
 import { sending } from '../reload.js';
 import { Icon } from '../icons.js';
 import { More } from '../pages.js';
+import { useOnce } from '../server.js';
 import { PAGE_SIZE } from '../../shared/pages.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { useComputer } from './computer.js';
@@ -417,7 +418,7 @@ export const PrintDialog = ({ thing, onClose }: { thing: Thing; onClose: () => v
 );
 
 function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
-  const { data: session, error: sessionError } = useLoad(api.session, []);
+  const { data: session, error: sessionError } = useOnce(['session'], api.session);
   const publicUrl = session?.publicUrl;
   const sender = useLabelSender([thing], publicUrl);
   const { printer } = sender.picker;

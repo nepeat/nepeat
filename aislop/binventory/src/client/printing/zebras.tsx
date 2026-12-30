@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { encode } from 'uqr';
 import { printerAddress } from '../../shared/printers.js';
 import {
@@ -7,8 +7,9 @@ import {
 import { api } from '../api.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { ago } from '../format.js';
-import { messageOf, useAction, useLoad } from '../hooks.js';
+import { messageOf, useAction } from '../hooks.js';
 import { ScanPanel } from '../scanner.js';
+import { client, queries, useServer } from '../server.js';
 import { Field, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 
 const card = 'min-w-0 rounded-md border border-line bg-surface wrap-anywhere';
@@ -155,16 +156,17 @@ function PrinterInfo({ printer: p }: { printer: ZebraPrinter }) {
 
 export function ZebraPage() {
   useTitle('Mobile Zebras');
-  const { data, error, reload, refresh } = useLoad(api.zebras, []);
+  const { data, error, reload: load } = useServer(queries.zebras);
+  /** An answer that is still on its way is from before the printer was set up. */
+  const reload = async () => {
+    await client.cancelQueries({ queryKey: queries.zebras.queryKey });
+    await load();
+  };
   const { busy, error: problem, run } = useAction();
   const [hostId, setHostId] = useState<number>();
   const [review, setReview] = useState<{ serial: string; restore: boolean }>();
   const [notice, setNotice] = useState('');
   const [previous, remember] = useState('');
-  useEffect(() => {
-    const timer = setInterval(() => { if (!document.hidden) void refresh(); }, 4000);
-    return () => clearInterval(timer);
-  }, [refresh]);
   if (!data) return <PendingPage error={error} />;
   const host = data.hosts.find((h) => h.id === hostId) ?? data.hosts.find((h) => h.online) ?? data.hosts[0];
   const selected = data.printers.find((p) => p.serial === review?.serial);

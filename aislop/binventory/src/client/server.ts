@@ -77,6 +77,10 @@ export const queries = {
   assistants: own(['assistants'], api.assistants),
   household: own(['household'], api.household),
   invites: (limit: number, onlyOpen: boolean) => own(['invites', limit, onlyOpen], () => api.invites(limit, onlyOpen)),
+  labelPairs: saved(['label pairs'], api.labelPairs),
+  recentLabels: (printed: string) => saved(['recent labels', printed], api.recentLabels),
+  /** Printers say more about themselves without anything being saved. */
+  zebras: { ...saved(['zebras'], api.zebras), refetchInterval: 4000 },
   types: saved(['types'], api.products),
   type: (id: number) => saved(['type', id], () => api.product(id)),
   manualsOfType: (id: number) => saved(['type', id, 'manuals'], () => api.productManuals(id)),

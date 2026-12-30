@@ -5,8 +5,9 @@ import { sizeName, SMALL_LENGTH, type PrinterTarget } from '../../shared/printer
 import { customBatch, type PrintBatch, type PrintedLabel, type PrintOverview } from '../../shared/printing.js';
 import { api } from '../api.js';
 import { ago, countLabels } from '../format.js';
-import { messageOf, type useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
+import { messageOf, type useAction, useDraft, useRepeatedSave } from '../hooks.js';
 import { sending } from '../reload.js';
+import { queries, useServer } from '../server.js';
 import { Field, Problem, Section, Stepper } from '../ui.js';
 import { canPrintNow } from './jobs.js';
 import { readSent, saveSent, SizeChoice, useLabelLength } from './label.js';
@@ -133,7 +134,7 @@ function printName({ custom, thing, consumable, stickerName, pole }: PrintedLabe
 }
 
 function Recent({ printer, busy, send, printed, status }: Task & { printed: string }) {
-  const { data, error, reload } = useLive(api.recentLabels, [printed]);
+  const { data, error, reload } = useServer(queries.recentLabels(printed), 'asked');
   const [chosen, choose] = useState<number[]>([]);
   const compatible = (row: PrintedLabel) => (row.length === 25) === (printer.media === '2x1');
   const selected = data?.filter((row) => !row.removed && compatible(row) && chosen.includes(row.id)).map(({ id }) => id) ?? [];

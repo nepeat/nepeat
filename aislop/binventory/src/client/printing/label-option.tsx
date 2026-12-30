@@ -6,7 +6,8 @@ import { placesOf, type Nest } from '../../shared/tree.js';
 import { isTier, type Thing, type ThingType } from '../../shared/types.js';
 import { api } from '../api.js';
 import { countLabels } from '../format.js';
-import { useLoad, useSaved } from '../hooks.js';
+import { useSaved } from '../hooks.js';
+import { useOnce } from '../server.js';
 import { Problem } from '../ui.js';
 import { useKeptDraft } from '../unfinished.js';
 import { batchOf } from './batch.js';
@@ -76,7 +77,7 @@ export function useLabelOption(thing: Unsaved, several: NewShelves | NewToolbox 
   const { overview: data, error, load: reload } = usePrinting(printing);
   const picker = usePrinter(data, { reload });
   const { printer } = picker;
-  const { data: session, error: sessionError } = useLoad(() => printing ? api.session() : Promise.resolve(null), [printing]);
+  const { data: session, error: sessionError } = useOnce(['session'], printing && api.session);
   const example = { ...thing, id: thing.type, code: `${prefixOf(thing)}-example`, path: parent ? [...parent.path, parent] : [] };
   const designs = useDesigns(several ? chosen : [example], printer?.media === 'tape', { adding: example });
   const { length, setLength, bigOnly, designFor, share, bulk } = designs;
