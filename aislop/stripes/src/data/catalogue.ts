@@ -3,6 +3,11 @@ import settings from './settings.json';
 
 export type Risk = 'none' | 'host' | 'link' | 'lockout';
 
+/** A command key, or a setting and its value. */
+export type Step = [string] | [number, number];
+/** The setting barcodes that undo it, in scanning order and readable in that state; or what else does. */
+export type Back = Step[] | 'computer' | 'pair' | 'trigger';
+
 export interface Setting {
   /** Attribute number, the guide's "Parameter #". */
   id: number;
@@ -28,6 +33,11 @@ export interface Setting {
   risk: Risk;
   /** What goes wrong. Only with a risk. */
   why?: string;
+  back?: Back;
+  /** Values that carry no risk. */
+  safe?: number[];
+  /** A value with a risk also stops the reading of setting barcodes. */
+  mutes?: boolean;
   /** Where the guide has it. */
   page?: string;
 }
@@ -46,6 +56,8 @@ export interface Command {
   help?: string;
   risk: Risk;
   why?: string;
+  back?: Back;
+  mutes?: boolean;
   page?: string;
 }
 
@@ -54,6 +66,15 @@ export const COMMANDS = commands as Command[];
 
 /** `model` is attribute 533, such as DS2208-SR00007ZZWW. */
 export const defaultOf = (setting: Setting, model = '') => setting.defaults?.[model.slice(0, 6)] ?? setting.default;
+
+export const riskOf = ({ risk, safe }: Setting, value: unknown): Risk => safe?.includes(value as number) ? 'none' : risk;
+
+/** Whether a number is a value that the setting takes. */
+export function allowed(value: number, { type, range, options }: Setting): boolean {
+  if (options?.some(option => option.value === value)) return true;
+  if (range) return Number.isInteger(value) && value >= range.min && value <= range.max && (value - range.min) % (range.step ?? 1) === 0;
+  return !options?.length && (type !== 'flag' || value === 0 || value === 1);
+}
 
 const byId = new Map(SETTINGS.map(setting => [setting.id, setting]));
 export const settingById = (id: number) => byId.get(id);

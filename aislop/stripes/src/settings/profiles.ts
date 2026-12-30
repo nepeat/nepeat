@@ -1,6 +1,6 @@
 import { defaultOf, settingById, SETTINGS } from '../data/catalogue.js';
 import type { AttributeType } from '../protocol/types.js';
-import { FIRMWARE, fits, IDENTITY_IDS, MODEL, same, SERIAL, type Value, type Values } from './values.js';
+import { FIRMWARE, fits, MODEL, same, SERIAL, writable, type Value, type Values } from './values.js';
 
 export interface Profile {
   key: string;
@@ -28,7 +28,7 @@ export function profileFrom(values: Values, about: Values, { name, note = '', se
   const number = identity(all, SERIAL);
   const kept: Profile['values'] = {};
   for (const [id, { type, value, element }] of values) {
-    if (IDENTITY_IDS.has(id) || type === 'X' || (!settingById(id) && (type === 'S' || type === 'A'))) continue;
+    if (!writable(id) || type === 'X' || (!settingById(id) && (type === 'S' || type === 'A'))) continue;
     if (number && typeof value === 'string' && value.includes(number)) continue;
     if (fits(type, value)) kept[id] = { type, value, ...(element && { element }) };
   }
@@ -87,7 +87,7 @@ function check(source: unknown): Profile {
     const { value, element } = entry;
     if (!fits(type, value)) throw new Error(`Bad value of attribute ${id}`);
     if (element !== undefined && (typeof element !== 'string' || element.length !== 1)) throw new Error(`Bad type of attribute ${id}`);
-    values[id] = { type, value, ...(element !== undefined && { element }) };
+    if (writable(id)) values[id] = { type, value, ...(element !== undefined && { element }) };
   }
   const serial = words(source, 'serial', 100);
   return {

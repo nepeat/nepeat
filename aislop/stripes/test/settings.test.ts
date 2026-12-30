@@ -126,9 +126,9 @@ describe('applyProfile', () => {
     const { scanner, writes } = fakeScanner([byte(HOST_TYPE, 12), byte(CODE_128, 1), byte(CODE_39, 1), byte(VOLUME, 1), byte(145, 1), byte(UNKNOWN, 1)], { deaf: [CODE_39] });
     const results = await applyProfile(scanner, profile([byte(HOST_TYPE, 21), byte(CODE_128, 0), byte(CODE_39, 0), byte(VOLUME, 2), byte(145, 1), byte(UNKNOWN, 2), byte(533, 1)]));
     expect(results.map(one => [one.id, one.status])).toEqual([
-      [CODE_39, 'failed'], [VOLUME, 'written'], [145, 'same'], [UNKNOWN, 'skipped'], [CODE_128, 'written'], [HOST_TYPE, 'written'],
+      [VOLUME, 'written'], [145, 'same'], [UNKNOWN, 'skipped'], [CODE_39, 'failed'], [CODE_128, 'written'], [HOST_TYPE, 'written'],
     ]);
-    expect(writes.map(([id]) => id)).toEqual([CODE_39, VOLUME, CODE_128, HOST_TYPE]);
+    expect(writes.map(([id]) => id)).toEqual([VOLUME, CODE_39, CODE_128, HOST_TYPE]);
   });
 
   test('writes unknown attributes when asked and only the chosen ones', async () => {

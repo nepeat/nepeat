@@ -1,6 +1,6 @@
 /** What a code on screen or on a sheet stands for, and the sheet itself. */
 import { group, settingCode, COMBINED } from '../../barcode/setting-code.js';
-import { command, COMMANDS, defaultOf, settingById, type Command, type Risk, type Setting } from '../../data/catalogue.js';
+import { allowed as fits, command, COMMANDS, defaultOf, riskOf, settingById, type Back, type Command, type Risk, type Setting } from '../../data/catalogue.js';
 
 /** A setting's value, a command with the digits typed after it, or null for a page break. */
 export type Entry = [number, number] | [string] | [string, string] | null;
@@ -16,6 +16,7 @@ export interface Sheet {
 }
 
 export const RESET = 'set-factory-defaults';
+export { fits };
 
 export const emptySheet = (): Sheet => ({ title: '', note: '', small: false, reset: false, combine: false, items: [] });
 
@@ -26,6 +27,9 @@ export interface Code {
   codes: string[];
   risk: Risk;
   why?: string;
+  back?: Back;
+  /** No setting barcode is read after this one. */
+  mutes?: boolean;
   untested?: boolean;
 }
 
@@ -34,11 +38,6 @@ export const optionLabel = (setting: Setting, value: number) =>
 
 const digitCodes = (digits: string) => [...digits].map(digit => command(`digit-${digit}`)!.code);
 
-export function fits(value: number, { range, options }: Setting): boolean {
-  if (options?.some(option => option.value === value)) return true;
-  return !!range && Number.isInteger(value) && value >= range.min && value <= range.max && (value - range.min) % (range.step ?? 1) === 0;
-}
-
 export function resolve(entry: Exclude<Entry, null>): Code | undefined {
   const [key, argument] = entry;
   if (typeof key === 'string') {
@@ -46,11 +45,15 @@ export function resolve(entry: Exclude<Entry, null>): Code | undefined {
     if (!one) return undefined;
     const typed = typeof argument === 'string' && one.digits && /^\d+$/.test(argument) ? argument.padStart(one.digits, '0') : '';
     if (typed && typed.length !== one.digits) return undefined;
-    return { name: one.name, value: typed, codes: [one.code, ...digitCodes(typed)], risk: one.risk, why: one.why };
+    return { name: one.name, value: typed, codes: [one.code, ...digitCodes(typed)], risk: one.risk, why: one.why, back: one.back, mutes: one.mutes };
   }
   const setting = settingById(key);
   if (!setting || typeof argument !== 'number') return undefined;
-  const about = { name: setting.name, value: optionLabel(setting, argument), risk: setting.risk, why: setting.why };
+  const risk = riskOf(setting, argument);
+  const about = {
+    name: setting.name, value: optionLabel(setting, argument), risk,
+    ...(risk !== 'none' && { why: setting.why, back: setting.back, mutes: setting.mutes }),
+  };
   if (setting.entry === 'digits') {
     const typed = String(argument).padStart(setting.digits ?? 0, '0');
     if (!setting.code || !fits(argument, setting) || !/^\d+$/.test(typed) || (setting.digits && typed.length !== setting.digits)) return undefined;
@@ -60,12 +63,15 @@ export function resolve(entry: Exclude<Entry, null>): Code | undefined {
   return code ? { ...about, codes: [code] } : undefined;
 }
 
-/** First the reset, then the rest, then what can cut the connection, host changes at the very end. Breaks stay with the rest. */
+/**
+ * First the reset, then the rest, then what can stop reading, then host changes, then what can cut the link,
+ * and at the very end what stops the reading of setting barcodes. Breaks stay with the rest.
+ */
 export function rank(entry: Entry): number {
   if (!entry) return 1;
   if (entry[0] === RESET || entry[0] === 'restore-defaults') return 0;
-  const risk = resolve(entry)?.risk;
-  return risk === 'host' ? 3 : risk === 'link' ? 2 : 1;
+  const code = resolve(entry);
+  return code?.mutes ? 5 : { none: 1, lockout: 2, host: 3, link: 4 }[code?.risk ?? 'none'];
 }
 
 export const arrange = (items: Entry[]) => items.map(entry => ({ entry, at: rank(entry) })).sort((a, b) => a.at - b.at).map(one => one.entry);
@@ -149,7 +155,8 @@ function isEntry(value: unknown): value is Entry {
 export function readSheet(json: unknown): Sheet {
   const from = json as Partial<Sheet> | null;
   if (!from || !Array.isArray(from.items) || !from.items.every(isEntry)) throw new Error('Not a sheet');
-  const items = from.items.filter(entry => !entry || resolve(entry));
+  // A command without its digits would leave the scanner waiting for them.
+  const items = from.items.filter(entry => !entry || (resolve(entry) && !(typeof entry[0] === 'string' && command(entry[0])!.digits && !entry[1])));
   return {
     title: String(from.title ?? ''), note: String(from.note ?? ''),
     small: from.small === true, reset: from.reset === true, combine: from.combine === true,
