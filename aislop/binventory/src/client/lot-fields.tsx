@@ -3,7 +3,8 @@ import type { PackageField } from '../shared/label-values.js';
 import { DATE_LABELS, lotKey, totalOf, wholeYear, type DateKind, type Lot } from '../shared/lots.js';
 import { lotWarning } from './date-hint.js';
 import { Field } from './ui.js';
-import './lot-fields.css';
+
+export const warningColor = { past: 'text-bad', soon: 'text-warn' };
 
 export const newLot = (food: boolean, quantity = 1): Lot => ({
   number: '', date: '', kind: food ? 'best_by' : 'expires', quantity,
@@ -28,7 +29,7 @@ export function LotFields({ lot, onChange }: LotProps) {
   const [fullDate, setFullDate] = useState('');
   const month = lot.date.length === 7 || (monthOnly && lot.date.length !== 10);
   return (
-    <div class="lot-fields">
+    <div class="lot-fields [&_:is(.field,input)]:min-w-0">
       <Field label="Lot number">
         <input
           type="text"
@@ -40,7 +41,7 @@ export function LotFields({ lot, onChange }: LotProps) {
           onInput={(event) => onChange({ ...lot, number: event.currentTarget.value })}
         />
       </Field>
-      <div class="lot-date">
+      <div class="lot-date @container col-span-full grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-end gap-x-3 @max-[19rem]:[&_:is(select,input)]:px-2 @max-[17rem]:[&_.field]:col-span-full">
         <Field label="Date type">
           <select value={lot.kind} onChange={(event) => onChange({ ...lot, kind: event.currentTarget.value as DateKind })}>
             {Object.entries(DATE_LABELS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
@@ -64,9 +65,10 @@ export function LotFields({ lot, onChange }: LotProps) {
             }}
           />
         </Field>
-        <label class="lot-precision">
+        <label class="lot-precision col-span-full flex min-h-touch cursor-pointer items-center gap-2 justify-self-end">
           <input
             type="checkbox"
+            class="m-0 size-6 min-h-0 accent-ink"
             checked={month}
             onChange={() => {
               setMonthOnly(!month);
@@ -126,7 +128,7 @@ export function LotEditor({ lots, food, onChange, onRemoveFirst, warns = false }
   };
   const first = new Map<string, number>();
   return (
-    <div class="lot-editor">
+    <div>
       {lots.map((lot, index) => {
         const change = (next: Lot) => onChange(lots.map((each, i) => i === index ? next : each));
         const key = lotKey({ ...lot, number: lot.number.trim() });
@@ -134,18 +136,18 @@ export function LotEditor({ lots, food, onChange, onRemoveFirst, warns = false }
         if (same === undefined) first.set(key, index);
         const warning = warns && lotWarning(lot);
         return (
-          <fieldset key={rows[index]}>
-            <legend>Lot {index + 1}</legend>
+          <fieldset key={rows[index]} class="relative mx-0 mt-4 mb-0 min-w-0 rounded-md border border-line px-3 pt-0 pb-3">
+            <legend class="-ml-1 px-1 font-bold">Lot {index + 1}</legend>
             {lots.length > 1 && (
-              <button type="button" class="link" aria-label={`Remove lot ${index + 1}`} onClick={() => remove(index)}>
+              <button type="button" class="link absolute top-[calc(0.5rem-var(--control))] right-2 bg-ground px-2" aria-label={`Remove lot ${index + 1}`} onClick={() => remove(index)}>
                 Remove
               </button>
             )}
-            <div class="lot-entry">
+            <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-end gap-x-3 [&_.field]:mt-3 [&_.field]:min-w-0 [&>.lot-fields]:contents">
               <LotQuantity lot={lot} onChange={change} />
               <LotFields lot={lot} onChange={change} />
             </div>
-            {warning && <strong class={`lot-${warning.status}`}>{warning.text}</strong>}
+            {warning && <strong class={warningColor[warning.status]}>{warning.text}</strong>}
             {same !== undefined && (
               <button type="button" class="wide" onClick={(event) => {
                 if (!event.currentTarget.form?.reportValidity()) return;
@@ -157,7 +159,7 @@ export function LotEditor({ lots, food, onChange, onRemoveFirst, warns = false }
           </fieldset>
         );
       })}
-      <div class="lot-total">
+      <div class="mt-3 flex items-center justify-between">
         <strong aria-live="polite">Total: {totalOf(lots)}</strong>
         <button type="button" disabled={lots.length >= 200} onClick={add}>Add lot</button>
       </div>

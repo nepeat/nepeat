@@ -139,8 +139,8 @@ export function ProductFields({ draft, onChange }: { draft: Draft; onChange: (ch
   const known = product && !products.some(({ id }) => id === product.id) ? [product, ...products] : products;
   const choose = (chosen: Product) => onChange({ product: chosen, partNumbers: withoutStartsOf(chosen, draft.partNumbers) });
   return (
-    <fieldset class="product">
-      <legend>Type</legend>
+    <fieldset class="mx-0 mt-5 mb-0 border-0 p-0 wrap-anywhere">
+      <legend class="mb-1 p-0 font-semibold">Type</legend>
       {problem}
       {known.length > 0 && (
         <select

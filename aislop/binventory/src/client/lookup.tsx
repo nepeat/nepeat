@@ -15,8 +15,8 @@ import { Camera } from './scanning/camera.js';
 import { listenForScans } from './scanning/keys.js';
 import type { Report } from './scanning/types.js';
 import { Problem, Questions, type Decision } from './ui.js';
-import './lookup.css';
 
+const panel = 'scroll-pt-4 scroll-pb-[5rem] [&_.proposals]:mt-0 [&_.proposals_li]:py-2 [&_.proposals_li]:leading-[1.3] [&_.proposals_li:first-child]:border-t-0';
 const statusText = { found: '', empty: 'no match', offline: 'unavailable', limit: 'limit reached' };
 
 function asinList(text: string) {
@@ -27,7 +27,7 @@ function asinList(text: string) {
 function Sources({ sources }: { sources: LookupStatus[] }) {
   if (!sources.length) return null;
   return (
-    <ul class="lookup-sources" aria-label="Sources">
+    <ul class="flex flex-wrap gap-x-4 gap-y-0.5 border-t border-line pt-2" aria-label="Sources">
       {sources.map(({ name, credit, url, status }) => (
         <li key={name}>
           <small class={status === 'offline' || status === 'limit' ? 'needs-check' : undefined}>
@@ -124,12 +124,14 @@ function LookupPanel({ target, close, finish }: PanelProps) {
     }
   };
 
+  const hasQuestions = !!review?.questions.length;
   return (
     <>
-      <div class="lookup-entry">
+      <div class={`my-3 flex gap-2 ${hasQuestions ? '' : 'max-phone:flex-wrap'}`}>
         <input
           ref={input}
           type="text"
+          class="min-w-0 flex-1 px-2"
           aria-label="Product, model or barcode"
           placeholder="Product, model or barcode"
           maxLength={4096}
@@ -151,10 +153,10 @@ function LookupPanel({ target, close, finish }: PanelProps) {
             }
           }}
         />
-        <button type="button" aria-label="Scan product barcode" aria-pressed={camera} onClick={() => setCamera(!camera)}>
+        <button type="button" class="px-3" aria-label="Scan product barcode" aria-pressed={camera} onClick={() => setCamera(!camera)}>
           <Icon name="scan" />
         </button>
-        <button ref={submit} type="button" class="primary" disabled={busy || !query.trim() || ids.length > 1} onClick={lookup}>Look up</button>
+        <button ref={submit} type="button" class={`primary px-3 ${hasQuestions ? '' : 'max-phone:w-full'}`} disabled={busy || !query.trim() || ids.length > 1} onClick={lookup}>Look up</button>
       </div>
       {ids.length > 1 && (
         <div class="buttons" role="group" aria-label="Choose an ASIN">
@@ -179,7 +181,7 @@ function LookupPanel({ target, close, finish }: PanelProps) {
           {' '}in a new tab to change shared details or add a barcode.
         </p>
       )}
-      {!!review?.questions.length && (
+      {hasQuestions && (
         <Questions
           questions={questions.rows}
           decisions={decisions}
@@ -198,9 +200,9 @@ function LookupPanel({ target, close, finish }: PanelProps) {
       )}
       {questions.more}
       {result && <Sources sources={result.sources} />}
-      <div class="buttons sticky">
+      <div class="buttons sticky mt-1">
         <button type="button" onClick={close}>Cancel</button>
-        {!!review?.questions.length && (
+        {hasQuestions && (
           <button type="button" class="primary" disabled={!review.count} onClick={() => {
             finish();
             review.apply();
@@ -217,11 +219,11 @@ export function Lookup(target: LookupTarget) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" class="lookup-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button type="button" class="lookup-button [.form>&]:mt-4 [.form>&]:w-full" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Icon name="find" /> Look up <span class="unseen">a product</span>
       </button>
       {open && createPortal(
-        <Dialog title="Look up a product" class="lookup" onClose={() => setOpen(false)}>
+        <Dialog title="Look up a product" class={panel} onClose={() => setOpen(false)}>
           {(close, finish) => <LookupPanel target={target} close={close} finish={finish} />}
         </Dialog>,
         document.body,

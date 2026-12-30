@@ -72,12 +72,12 @@ export function AttributesPage() {
       </div>
       <Problem text={error} />
       <Problem text={failed} reveal />
-      <ul class="attribute-list">
+      <ul>
         {data?.map((attribute) => (
-          <li key={attribute.id}>
-            <div>
+          <li key={attribute.id} class="flex items-center justify-between gap-2 border-b border-line py-3">
+            <div class="min-w-0 flex-1 wrap-anywhere">
               <b>{attribute.name}</b>
-              <small>{ATTRIBUTE_TYPES[attribute.type]} · {count(attribute.things)}</small>
+              <small class="block">{ATTRIBUTE_TYPES[attribute.type]} · {count(attribute.things)}</small>
             </div>
             {attribute.id === SCANNED || pairingName(attribute.name) ? <small>Built in</small> : (
               <>

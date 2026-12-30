@@ -9,7 +9,7 @@ import { lotWarning } from './date-hint.js';
 import { Dialog, useContent } from './dialog.js';
 import { useAction, useRepeatedSave } from './hooks.js';
 import { useLabelPhotos } from './label-photos.js';
-import { fillPackage, LotFields, newLot, packageValue } from './lot-fields.js';
+import { fillPackage, LotFields, newLot, packageValue, warningColor } from './lot-fields.js';
 import { RETURNED } from './returns.js';
 import { useStowPlace } from './stow-place.js';
 import { Choice, Notice, Problem, Section } from './ui.js';
@@ -36,7 +36,7 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
   const available = lots.filter((lot) => lot.quantity > 0);
   const isOut = isUsedUp(thing);
   const buttons = (
-    <div class={compact ? 'take-or-stow' : 'lot-stock-actions'}>
+    <div class={compact ? 'take-or-stow' : 'flex gap-2'}>
       <button
         type="button"
         class={compact || isOut ? undefined : 'primary'}
@@ -62,18 +62,19 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
       {compact ? buttons : (
         <Section title="Lots" action={buttons}>
           {!lots.length && <p class="empty">No lots yet. Stow some to add a lot.</p>}
-          <ul class="lot-stock">
+          <ul class="lot-stock mt-3 divide-y divide-line rounded-md bg-surface">
             {lots.map((lot) => {
               const warning = lotWarning(lot);
               return (
-                <li key={lotKey(lot)}>
+                <li key={lotKey(lot)} class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3 wrap-anywhere">
                   <div>
-                    <b>{lot.quantity} left</b> · {warning ? <strong class={`lot-${warning.status}`}>{warning.text}</strong> : dateLabel(lot)}
-                    {lot.number && <small>Lot {lot.number}</small>}
+                    <b>{lot.quantity} left</b> · {warning ? <strong class={warningColor[warning.status]}>{warning.text}</strong> : dateLabel(lot)}
+                    {lot.number && <small class="block">Lot {lot.number}</small>}
                   </div>
-                  <div class="lot-stock-actions">
+                  <div class="flex gap-2">
                     <button
                       type="button"
+                      class="px-3"
                       aria-label={`Count ${lotLabel(lot)}`}
                       disabled={busy}
                       onClick={() => setSelection({ action: 'count', lots: [lot] })}
@@ -82,6 +83,7 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
                     </button>
                     <button
                       type="button"
+                      class="px-3"
                       aria-label={`Discard ${lotLabel(lot)}`}
                       disabled={busy || !lot.quantity}
                       onClick={() => setSelection({ action: 'discard', lots: [lot] })}
@@ -161,7 +163,7 @@ export function LotForm({ action, lots, thing, into, amount: first, cancel, fini
   const label = action === 'count' ? 'New count' : `How many to ${action}?`;
   return (
     <div
-      class="form lot-stock-form"
+      class="form wrap-anywhere"
       onKeyDown={(event) => {
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') event.stopPropagation();
       }}

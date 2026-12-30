@@ -10,7 +10,10 @@ import { useAction, useLive } from './hooks.js';
 import { usePortion } from './pages.js';
 import { ScanPanel } from './scanner.js';
 import { Badges, Choice, Name, Notice, PickerEntry, Problem, Section, ThingRow, Whereabouts } from './ui.js';
-import './manuals.css';
+
+const list = 'manual-list divide-y divide-line rounded-md bg-surface';
+const line = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2 wrap-anywhere [&_.notice]:col-span-full';
+const typeLink = 'flex min-h-touch items-center py-1';
 
 type Owner = { thing: Thing } | { product: Product };
 type Start = Owner | { manual: Thing };
@@ -61,7 +64,7 @@ function LinkPicker({ start, close, finish, refresh }: Refresh & { start: Start;
       {things && text.trim() && !types.size && !things.length && (
         <p role="status">{fromManual ? 'No matching things or types.' : 'No matching one-offs.'}</p>
       )}
-      <ul class="rows manual-matches">
+      <ul class="rows min-w-0 wrap-anywhere empty:hidden">
         {products.rows.map((type) => (
           <li key={type.id}>
             <button type="button" class="row" disabled={busy} onClick={() => fromManual && link(start.manual, { product: type })}>
@@ -89,7 +92,7 @@ function LinkButton({ start, ...rest }: Refresh & { start: Start }) {
     <>
       <button type="button" class="link" onClick={() => setOpen(true)}>{title}</button>
       {open && (
-        <Dialog title={title} onClose={() => setOpen(false)}>
+        <Dialog title={title} class="[&_.choice]:mt-2 [&_.choice]:mb-4 [&_.choice]:min-w-0" onClose={() => setOpen(false)}>
           {(close, finish) => <LinkPicker start={start} close={close} finish={finish} {...rest} />}
         </Dialog>
       )}
@@ -116,7 +119,7 @@ function Unlink({ manual, owner, refresh }: Refresh & { manual: Thing; owner: Ow
 
 function Paper({ item }: { item: Thing }) {
   return (
-    <a class="manual-paper" href={`/${item.code}`}>
+    <a class="manual-paper block py-1 no-underline wrap-anywhere [.notice>&]:pb-2 [&_.path]:m-0" href={`/${item.code}`}>
       <b><Name of={item} /></b>
       {!isGone(item.state) && <Badges thing={item} mobility={false} />}
       <Whereabouts thing={item} />
@@ -134,12 +137,12 @@ function Manuals({ owner, links, ...rest }: Refresh & { owner: Owner; links: Man
   const product = 'thing' in owner && owner.thing.product;
   return (
     <Section title="Manuals" action={<LinkButton start={owner} {...rest} />}>
-      <ul class="manual-list">
+      <ul class={list}>
         {papers(links).map(({ item, direct, shared }) => (
-          <li key={item.id}>
+          <li key={item.id} class={line}>
             <div>
               <Paper item={item} />
-              {shared && product && <a href={`/types/${product.id}`}>For every {describeProduct(product)}</a>}
+              {shared && product && <a class={`${typeLink} text-sm text-quiet`} href={`/types/${product.id}`}>For every {describeProduct(product)}</a>}
             </div>
             {direct && <Unlink manual={item} owner={owner} {...rest} />}
           </li>
@@ -163,15 +166,15 @@ export function ThingManuals({ data, ...rest }: Refresh & { data: ThingDetail })
       )}
       {!!belongs && (
         <Section title="Belongs to" action={<LinkButton start={{ manual: thing }} {...rest} />}>
-          <ul class="manual-list">
+          <ul class={list}>
             {forTypes?.map((product) => (
-              <li key={product.id}>
-                <a href={`/types/${product.id}`}>Every {describeProduct(product)}</a>
+              <li key={product.id} class={line}>
+                <a class={typeLink} href={`/types/${product.id}`}>Every {describeProduct(product)}</a>
                 <Unlink manual={thing} owner={{ product }} {...rest} />
               </li>
             ))}
             {forThings?.map((owner) => (
-              <li key={owner.id}>
+              <li key={owner.id} class={line}>
                 <Paper item={owner} />
                 <Unlink manual={thing} owner={{ thing: owner }} {...rest} />
               </li>
