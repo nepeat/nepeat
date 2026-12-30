@@ -1,11 +1,11 @@
 import { useState } from 'preact/hooks';
-import { isSame } from '../shared/codes.js';
 import { compartmentAt, DEFAULT_GRID } from '../shared/cases.js';
-import { drawerPlaces, fitsFrame, framePlaces, isFrame, looseIn, MAX_COLUMNS, MAX_ROWS, rowName, type DrawerRow } from '../shared/drawers.js';
+import { fitsFrame, framePlaces, isFrame, looseIn, MAX_COLUMNS, MAX_ROWS, rowName, type DrawerRow } from '../shared/drawers.js';
 import { confirmedMove, destinationProblem } from '../shared/move.js';
 import { MAX_NAME, placedName } from '../shared/names.js';
-import { isBin, type Standing, type Thing, type ThingDetail } from '../shared/types.js';
+import { isBin, type Thing, type ThingDetail } from '../shared/types.js';
 import { api } from './api.js';
+import { DrawerSketch, Front } from './bin-sketches.js';
 import { Dialog, useContent } from './dialog.js';
 import { ThingPicker } from './finder.js';
 import { useAction, useLoad, useRepeatedSave } from './hooks.js';
@@ -22,50 +22,7 @@ export const DEFAULT_ROWS = [...repeat(4, 8), ...repeat(2, 2, 2)];
 const presets = [DEFAULT_ROWS, repeat(10, 6)];
 const total = (rows: DrawerRow[]) => rows.reduce((sum, row) => sum + row.columns, 0);
 
-interface FrontProps {
-  rows: DrawerRow[];
-  drawers?: (Standing & { firstInside?: string })[] | undefined;
-  marked?: string | undefined;
-  selected?: string | undefined;
-  moving?: Thing | undefined;
-  choose?: (place: string) => void;
-}
-
-function Front({ rows, drawers, marked, selected, moving, choose }: FrontProps) {
-  const bins = new Map(drawers?.map((thing) => [thing.drawer, thing]));
-  const canTrade = moving?.drawer && bins.get(moving.drawer)?.id === moving.id;
-  return (
-    <span class={`drawer-front${choose ? '' : ' drawer-sketch'}`} aria-hidden={!choose || undefined}>
-      {drawerPlaces(rows).map((places, i) => (
-        <span class="drawer-row" key={i} style={{ '--height': rows[i]!.height }}>
-          {places.map((place) => {
-            const bin = bins.get(place);
-            const here = bin && isSame(bin.id, marked);
-            const name = bin?.firstInside || bin?.name;
-            const title = bin ? `${place}: ${name}${bin.contentCount ? '' : ', empty drawer'}` : `${place}: no drawer`;
-            const look = `drawer-face${!bin && drawers ? ' drawer-hole' : ''}${here ? ' drawer-mark' : ''}`;
-            if (!choose) return <span class={look} key={place} />;
-            return (
-              <button
-                key={place} type="button" class={look} title={title} aria-label={title}
-                aria-current={here ? 'location' : undefined} aria-pressed={selected === place}
-                disabled={!!moving && (moving.id === bin?.id || (!!bin && !canTrade) || !fitsFrame(moving, { organizer: rows }, place))}
-                onClick={() => choose(place)}
-              >
-                <b>{place}</b>
-                {bin && <span>{name}</span>}
-              </button>
-            );
-          })}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-export function DrawerSketch({ rows }: { rows: DrawerRow[] }) {
-  return <Front rows={rows} />;
-}
+export { DrawerSketch };
 
 /** Where to reach: the drawer in its organizer, the case in its toolbox, and the compartment in its case. */
 export function DrawerReach({ thing, nearbyDrawers }: ThingDetail) {

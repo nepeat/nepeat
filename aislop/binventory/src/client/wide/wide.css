@@ -471,7 +471,7 @@
     grid-column: where;
   }
 
-  .rows-dense .row > .search-path:has(ol + ol, .shelf-marker) {
+  .rows-dense .row > .search-path:has(ol + ol, .shelf-marker, .place-marker) {
     padding-block: 0.25rem;
   }
 

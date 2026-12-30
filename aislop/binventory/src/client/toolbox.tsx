@@ -14,16 +14,18 @@ interface SketchProps {
   /** Without them, there is one in every slot. */
   cases?: readonly Standing[] | undefined;
   marked?: string | undefined;
+  place?: string | undefined;
 }
 
 /** A small one with nothing to read. */
-export const ToolboxSketch = ({ toolbox, binColor, cases, marked }: SketchProps) => (
+export const ToolboxSketch = ({ toolbox, binColor, cases, marked, place: selected }: SketchProps) => (
   <span class="toolbox-sketch" data-bin-color={binColor} aria-hidden="true">
     <i /><i />
     <span>
       {framePlaces({ toolbox }).map((place) => {
         const here = cases?.find((each) => each.drawer === place);
-        return <i key={place} class={cases && !here ? 'toolbox-hole' : here && isSame(here.id, marked) ? 'toolbox-mark' : undefined} />;
+        const lit = here ? isSame(here.id, marked) : place === selected;
+        return <i key={place} class={cases && !here ? 'toolbox-hole' : lit ? 'toolbox-mark' : undefined} />;
       })}
     </span>
     <i />

@@ -123,6 +123,8 @@ it('shows the room, rack, level, color and drawer without suggesting where along
     await page.getByText('Showing results for washers').waitFor();
     const path = row(item).locator('.search-path');
     expect((await path.innerText()).replace(/\s+/g, ' ')).toMatch(/Library.*West rack.*Level 2.*yellow.*Parts.*B2.*Brass/);
+    expect(await path.locator('b.search-cell').innerText()).toBe('B2');
+    expect(await path.locator('.place-marker').count()).toBe(0);
     const drawing = path.getByRole('img', { name: 'Level 2 of 5' });
     expect(await drawing.locator('path').count()).toBe(5);
     expect(await drawing.locator('rect[fill]').getAttribute('y')).toBe('20');
@@ -135,6 +137,67 @@ it('shows the room, rack, level, color and drawer without suggesting where along
   await page.goto('/?q=network');
   await row(first).waitFor();
   expect(await row(first).locator('.shelf-marker').count()).toBe(0);
+});
+
+it('marks the same drawer for the drawer and its contents, but none for the organizer', async () => {
+  const { add } = app.running;
+  const room = await add({ type: 'location', name: 'Lab' });
+  const frame = await add({
+    type: 'bin', name: 'Signal organizer', binColor: 'black', parent: room.id,
+    organizer: [8, 8, 8, 8, 2, 2].map((columns) => ({ columns, height: columns === 2 ? 2 : 1 })),
+  });
+  const drawer = await add({ type: 'bin', name: 'Signal leads', parent: frame.id, drawer: 'F1' });
+  const item = await add({ name: 'Signal splitter', parent: drawer.id });
+  for (const size of [closed, { width: 951, height: 669 }, desk]) {
+    await page.setViewportSize(size);
+    await page.goto('/?q=signal');
+    await row(item).waitFor();
+    const path = row(item).locator('.search-path');
+    const lines = await path.locator('ol').allInnerTexts();
+    expect(lines.map((s) => s.replace(/\s+/g, ' '))).toEqual(['Lab Signal organizer', 'F1 Signal leads']);
+    expect(await path.locator('b.search-cell').innerText()).toBe('F1');
+    for (const thing of [drawer, item]) {
+      const route = row(thing).locator('.search-path');
+      const drawing = route.getByRole('img', { name: 'Drawer F1' });
+      expect(await route.locator('.icon').count()).toBe(0);
+      expect(await drawing.locator('.drawer-row').evaluateAll((rows) => rows.map((r) => r.childElementCount)))
+        .toEqual([8, 8, 8, 8, 2, 2]);
+      expect(await drawing.locator('.drawer-mark').count()).toBe(1);
+      const lit = drawing.locator('.drawer-row:last-child > .drawer-mark:first-child');
+      expect(await lit.evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).backgroundColor)).toBe('rgb(255, 210, 31)');
+      expect((await lit.boundingBox())!.height).toBeGreaterThanOrEqual(4);
+      expect(await route.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    }
+    const unlit = row(frame).locator('.search-path .drawer-sketch');
+    expect(await unlit.count()).toBe(1);
+    expect(await unlit.locator('.drawer-mark').count()).toBe(0);
+  }
+});
+
+it('pairs case, compartment and slot addresses with their places and spaces an ordinary colored bin', async () => {
+  const { add, detail } = app.running;
+  const box = await add({ type: 'bin', name: 'Parts', toolbox: { slots: 4, cases: [null, { name: 'Meter kit' }] } });
+  const [kit] = (await detail(box.code)).contents;
+  const fuse = await add({ name: 'Meter fuse', parent: kit!.id, compartment: 'B4' });
+  const split = await add({ type: 'bin', name: 'Leads', split: { axis: 'deep', cuts: [2] } });
+  const [front] = (await detail(split.code)).contents;
+  const probe = await add({ name: 'Meter probe', parent: front!.id });
+  const tote = await add({ type: 'bin', name: 'Tools', binColor: 'blue' });
+  const stand = await add({ name: 'Meter stand', parent: tote.id });
+  await page.setViewportSize(closed);
+  await page.goto('/?q=meter');
+  await row(fuse).waitFor();
+  expect(await row(kit!).locator('.toolbox-mark:nth-child(2)').count()).toBe(1);
+  const path = row(fuse).locator('.search-path');
+  expect(await path.locator('.search-cell').allInnerTexts()).toEqual(['Case 2:', 'B4']);
+  expect(await path.locator('.cell-mark').evaluate((el) => [el.style.gridRowStart, el.style.gridColumnStart]))
+    .toEqual(['2', '4']);
+  expect(await row(probe).locator('.search-cell').innerText()).toBe('Front');
+  expect(await row(probe).locator('.split-sketch rect[fill]').getAttribute('y')).toBe('16');
+  expect(await row(stand).locator('.directions li').evaluate((el) => {
+    const [icon, color, name] = [...el.children].map((child) => child.getBoundingClientRect());
+    return icon!.right < color!.left && color!.right < name!.left;
+  })).toBe(true);
 });
 
 it('shows close names in the Places and Types filters without guessing at part numbers', async () => {

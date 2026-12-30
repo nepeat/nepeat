@@ -3,19 +3,13 @@ import { isSame } from '../shared/codes.js';
 import { plainText, tagged } from '../shared/names.js';
 import { slotsOf, type Split } from '../shared/slots.js';
 import type { BinColor, Thing } from '../shared/types.js';
+import { SplitSketch } from './bin-sketches.js';
 import { DateHint, DrawingHint } from './date-hint.js';
 import { describeCount } from './format.js';
 import { Choice, Name, ThingList, type DenseRows } from './ui.js';
 import './slots.css';
 
-export const SplitSketch = ({ split: { axis, cuts, steps } }: { split: Split }) => (
-  <svg class="split-sketch" viewBox="-1 -1 38 26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-    <rect width="36" height="24" rx="3" />
-    {cuts.map((cut) => (
-      <path key={cut} d={axis === 'across' ? `M${cut * 6} 0v24` : `M0 ${24 - (cut * 24) / (steps ?? 6)}h36`} />
-    ))}
-  </svg>
-);
+export { SplitSketch };
 
 const SIZES: [string, number[]][] = [
   ['Halves', [3]],
