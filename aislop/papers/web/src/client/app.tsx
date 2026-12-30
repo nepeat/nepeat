@@ -511,6 +511,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const drawn = useRef(lists);
   if (lists.library || !ask) drawn.current = lists;
   const retry = () => refresh();
+  const lost = results?.data ? undefined : results?.error;
   const tools = ask && <Tools ask={ask} change={change} choose={choose} filters={filters} opened={wide || roomy ? !folded : undefined}
     sortable={ask.view === 'list' && room - (panel ? PANEL : 0) < COLUMNS} open={() => {
       if (!wide && !roomy) {
@@ -528,7 +529,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const arrivedBox = useNotice(arrival, () => setArrived(undefined));
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
     {wide && <aside class="side">{title}{menu}
-      {ask && !folded && <section class="filter-panel" aria-label="Filters">{drawn.current.filters}</section>}{account}</aside>}
+      {ask && !folded && !lost && <section class="filter-panel" aria-label="Filters">{drawn.current.filters}</section>}{account}</aside>}
     <header ref={head} class="head" inert={isOver}>
       {!wide && title}
       <div class="search" role="search"><Icon name="find" />
@@ -545,7 +546,7 @@ function Desk({ catalog, version, refresh, failed }: {
     <main class="time" ref={list} inert={isOver || view === 'unsure'}>
       {ask && <>
         {wide && tools}
-        {results?.error && !results.data ? <ErrorMessage error={results.error} retry={retry} /> :
+        {lost ? <ErrorMessage error={lost} retry={retry} /> :
           drawn.current.library || <div class="nothing" role="status">Searching…</div>}
       </>}
       <div hidden={view === 'library'}>{lists.dates}</div>

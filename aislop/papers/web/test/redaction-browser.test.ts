@@ -194,7 +194,7 @@ test('viewers wait for page geometry and only uncover one hit temporarily', asyn
   await home.open('groceries');
   await page.locator('.paper .leaves .dust').first().waitFor();
   await page.locator('.paper .leaves button').first().click();
-  await page.locator('.viewer').getByText('Page hidden').waitFor();
+  await page.locator('.viewer').getByText('Page hidden').first().waitFor();
   expect(await page.locator('.viewer img').count()).toBe(0);
   await home.button('Close').click();
   home.between = undefined;

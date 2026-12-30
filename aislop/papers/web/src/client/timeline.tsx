@@ -60,6 +60,7 @@ function scale(time: Timeline, today: string) {
 export function Strip({ time, today, wide, seen, matches, travel }: {
   time: Timeline; today: string; wide: boolean; seen: string; matches?: Set<string>; travel: (key: string) => void;
 }) {
+  const { hide } = useRedaction();
   const [at, setAt] = useState<{ key: string; share: number }>();
   const [over, setOver] = useState<{ key: string; share: number }>();
   const { years, months, older, at: monthAt, under, low, high } = useMemo(() => scale(time, today), [time, today]);
@@ -100,7 +101,7 @@ export function Strip({ time, today, wide, seen, matches, travel }: {
   const pointed = at ?? (wide ? over : undefined);
   return <div class={`strip${step > 1 ? ' sparse' : ''}`} onPointerDown={slide} onPointerMove={slide} onPointerLeave={() => setOver(undefined)}
     onLostPointerCapture={() => setAt(undefined)} role="slider" tabIndex={0} aria-label="Month" aria-valuemin={low}
-    aria-valuemax={high} aria-valuenow={monthIndex(focus)} aria-valuetext={periodName(focus)}
+    aria-valuemax={high} aria-valuenow={monthIndex(focus)} aria-valuetext={hide(periodName(focus), true)}
     aria-orientation="horizontal" onKeyDown={e => {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
       e.preventDefault();
@@ -112,8 +113,8 @@ export function Strip({ time, today, wide, seen, matches, travel }: {
     <div class="years">{[...years].map(([year, entries]) => <span key={year} class={named(year) ? '' : 'unnamed'} style={{ flex: weight(entries) }}>
       {named(year) && <b>{year}</b>}
     </span>)}</div>
-    {wide && !matches && <b class="here" style={under(focus)}>{periodName(focus)}</b>}
-    {pointed && <b class="bubble" style={{ left: `${pointed.share * 100}%`, translate: `${-pointed.share * 100}% 0` }}>{periodName(pointed.key)}</b>}
+    {wide && !matches && <b class="here" style={under(focus)}>{hide(periodName(focus))}</b>}
+    {pointed && <b class="bubble" style={{ left: `${pointed.share * 100}%`, translate: `${-pointed.share * 100}% 0` }}>{hide(periodName(pointed.key))}</b>}
   </div>;
 }
 

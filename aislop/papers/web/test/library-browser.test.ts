@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Card } from '../src/shared/types.js';
-import { browserTests, type Home } from './browser.js';
+import { browserTests, failure, type Home } from './browser.js';
 
 const open = browserTests();
 const rows = ({ page }: Home) => page.locator('.slip');
@@ -430,4 +430,28 @@ test('a notice stands above the bar of years', async () => {
   await button('Delete').click();
   const notice = (await page.locator('.corner .undo').boundingBox())!;
   expect(notice.y + notice.height).toBeLessThan((await page.locator('.years-bar').boundingBox())!.y);
+});
+
+test('the bar of years covers a month that a rule names', async () => {
+  const home = await open({ width: 1280, height: 720, between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, rules: [
+    { kind: 'text', text: 'December 2026', label: '', enabled: true },
+  ] }) : undefined });
+  const { page } = home;
+  const strip = page.locator('.strip');
+  expect(await strip.locator('.here').textContent()).toBe('December 2026');
+  await page.locator('.account input').check();
+  const now = (await strip.locator('i.now').boundingBox())!;
+  await page.mouse.move(now.x + now.width / 2, now.y + 8);
+  await strip.locator('.bubble').waitFor();
+  expect(await strip.evaluate(node => node.outerHTML)).not.toContain('December 2026');
+});
+
+test('no filters of the search before stand beside one that failed', async () => {
+  const home = await open({ width: 1280, height: 720, between: (_, path) => path === '/search' ? failure(503) : undefined });
+  const { page } = home;
+  await home.visit('Library');
+  await page.locator('.side .filter-panel').waitFor();
+  await page.getByRole('searchbox').fill('washing machine');
+  await page.locator('.time [role=alert]').waitFor();
+  expect(await page.locator('.filter-panel').count()).toBe(0);
 });
