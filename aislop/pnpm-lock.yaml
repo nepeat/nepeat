@@ -237,8 +237,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       '@fontsource/barlow-semi-condensed':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.1
       '@gltf-transform/core':
         specifier: ^4.5.1
         version: 4.5.1
@@ -434,8 +434,8 @@ importers:
         specifier: ^6.44.4
         version: 6.44.5
       '@fontsource/barlow-semi-condensed':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.1
       '@fontsource/libre-franklin':
         specifier: ^6.0.1
         version: 6.0.1
@@ -906,6 +906,9 @@ packages:
 
   '@fontsource/barlow-semi-condensed@5.3.1':
     resolution: {integrity: sha512-Yhp9eZeIW1jqcDDjxipJgK6PoVu0yk80TJbQQR45NEdJny9A9EanULALvAQoh3IKKk/67HTUDkFVl63QHZh89A==}
+
+  '@fontsource/barlow-semi-condensed@6.0.1':
+    resolution: {integrity: sha512-tbW/TEKQV400JHtHOIgYiCDXdItyPAUUfBImF1L2LgCkEgMR5HmhASmTAdqXP+Qrsju3yeP7qA/FZ0T4WqIvBw==}
 
   '@fontsource/libre-franklin@6.0.1':
     resolution: {integrity: sha512-Fxcd3ySBhSdEZ3ZEI5PUr1bkF9QivdCnoWo0tCDMDLydoG4xyj3eMNsz0JsKBdkaSmkyTRdcFazxzfpgJAf/Bw==}
@@ -3394,6 +3397,8 @@ snapshots:
   '@fontsource-variable/noto-sans-tc@6.0.0': {}
 
   '@fontsource/barlow-semi-condensed@5.3.1': {}
+
+  '@fontsource/barlow-semi-condensed@6.0.1': {}
 
   '@fontsource/libre-franklin@6.0.1': {}
 
