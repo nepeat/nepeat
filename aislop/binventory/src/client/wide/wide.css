@@ -239,6 +239,15 @@
     height: calc(var(--control) + 0.25rem);
   }
 
+  :is(.beside, .pick-target) > .field + button {
+    min-height: calc(var(--control) + 0.25rem);
+  }
+
+  .share button {
+    min-width: var(--control);
+    min-height: var(--control);
+  }
+
   .link {
     min-height: var(--control);
     padding: 0;
@@ -302,6 +311,10 @@
     align-items: baseline;
     gap: 0.1rem 0.75rem;
     padding: 0.7rem 1rem 0.5rem;
+  }
+
+  .pane-head:has(.share) {
+    row-gap: 0.4rem;
   }
 
   .pane-head .place-filter {
