@@ -1296,6 +1296,23 @@ fn a_picture_is_a_photo_or_a_document_that_somebody_has_to_look_at() {
                 .all(|g| g.field != Field::Sender || g.value.is_none())
         );
     }
+    let (card, _) = with(&["Postcard", "To: Ada"]);
+    answer["kind"] = json!("Note");
+    let note = photo::read(&card, &tagger::answer(&card), &answer.to_string()).unwrap();
+    assert!(note.is_kind("Note") && note.guesses.iter().all(|g| !g.field.postal()));
+    let (slip, _) = with(&[
+        "Pay Stub",
+        "Pay Date: 2026-03-02",
+        "Gross Pay $13.00",
+        "Net Pay $10.00",
+        "Direct Deposit $10.00",
+    ]);
+    let mut answer = receipt();
+    (answer["kind"], answer["bill"], answer["text"]) = (json!("Photo"), Value::Null, json!([""]));
+    let RereadResult::Answer { tagged, .. } = vision::read(&slip, &answer.to_string()).unwrap() else {
+        panic!()
+    };
+    assert!(tagged.is_kind("Paystub") && tagged.paystub.is_some());
     for (key, wrong) in [
         ("kind", json!("Cat")),
         ("kind", Value::Null),
