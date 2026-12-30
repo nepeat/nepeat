@@ -74,11 +74,11 @@ function CameraView({ rack, initial, close }: { rack: RackView; initial: string 
 }
 
 function CameraButton({ rack, target }: { rack: RackView; target?: string | undefined }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<{ rack: RackView; target: string | undefined }>();
   return <>
-    <button type="button" onClick={() => setOpen(true)}><Icon name="camera" />{target ? 'Find' : 'Live view'}</button>
-    {open && <Dialog title={rack.shelf.name} class="rack-photo-dialog" onClose={() => setOpen(false)} focusNothing>
-      {(close) => <CameraView rack={rack} initial={target} close={close} />}
+    <button type="button" onClick={() => setOpen({ rack, target })}><Icon name="camera" />{target ? 'Find' : 'Live view'}</button>
+    {open && <Dialog title={open.rack.shelf.name} class="rack-photo-dialog" onClose={() => setOpen(undefined)} focusNothing>
+      {(close) => <CameraView rack={open.rack} initial={open.target} close={close} />}
     </Dialog>}
   </>;
 }

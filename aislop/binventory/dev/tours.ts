@@ -240,6 +240,9 @@ export const tours: Record<string, Step[]> = {
   case: [{ name: 'compartments', path: (d) => `/${d.case}`, do: (p) => p.getByRole('button', { name: /^A1: .*Glass/ }).waitFor() }],
   shelf: [{ name: 'levels', path: ({ shelf }) => `/${shelf}`, do: (p) => p.getByRole('list', { name: 'Tower from the front' }).waitFor() }],
   rack: [
+    { name: 'on-bin', path: ({ middle }) => `/${middle}`, sizes: ['closed'], do: (p) => p.locator('.photo-target').waitFor() },
+    { name: 'on-rack', path: ({ rack }) => `/${rack}`, sizes: ['closed'], do: (p) =>
+      p.locator('.rack-tools').evaluate(el => el.scrollIntoView({ block: 'center' })) },
     { name: 'drawing', path: ({ rack }) => `/${rack}`, do: async (p) => {
       await p.locator('.rack-full .box').first().scrollIntoViewIfNeeded();
       await p.locator('.rack-full').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));

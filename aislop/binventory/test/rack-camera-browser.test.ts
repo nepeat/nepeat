@@ -45,6 +45,12 @@ it('lights a bin behind a covered label using its neighbours, and stops the came
       const found = (await lit.boundingBox())!;
       expect(Math.abs((found.x + found.width / 2 - video.x) / video.width - .5)).toBeLessThan(.06);
       const track = await page.evaluateHandle<{ readyState: string }>("document.querySelector('.live-rack video').srcObject.getVideoTracks()[0]");
+      const renamed = await running.send('PATCH', `/api/things/${bins[1]!.id}`, { name: 'Tempered glass' });
+      expect(renamed.ok).toBe(true);
+      await expect.poll(() => page.locator('main h1').allInnerTexts()).toContain('Tempered glass');
+      expect(await track.evaluate((t) => t.readyState)).toBe('live');
+      expect(await page.evaluate('document.querySelector(".live-rack video").srcObject.getVideoTracks()[0].readyState')).toBe('live');
+      expect(await lit.getAttribute('aria-label')).toContain('Glass');
       await dialog.getByRole('button', { name: 'Close' }).click();
       await expect.poll(() => track.evaluate((t) => t.readyState)).toBe('ended');
     } finally {
