@@ -12,8 +12,9 @@ export type ShowLink = (link: Link) => void;
 export { DOUBLE_TAP } from '@aislop/frontend/dialog';
 export { isEnter } from '@aislop/frontend/events';
 
-export function Dialog({ title, close, children, look = '', tools }: {
-  title: string; close: () => void; children: ComponentChildren; look?: string; tools?: ComponentChildren;
+/** `short` stands for the title where there is little room. */
+export function Dialog({ title, short, close, children, look = '', tools }: {
+  title: string; short?: string; close: () => void; children: ComponentChildren; look?: string; tools?: ComponentChildren;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -22,7 +23,7 @@ export function Dialog({ title, close, children, look = '', tools }: {
     return () => dialog.close();
   }, []);
   return <dialog class={`dialog ${look}`} ref={ref} aria-label={title} {...useDismiss(close)}>
-    <header class="dialog-head"><h2>{title}</h2>{tools}<button aria-label="Close" onClick={close}><Icon name="close" /></button></header>
+    <header class="dialog-head"><h2>{short ? <><span class="long">{title}</span><span class="short" aria-hidden="true">{short}</span></> : title}</h2>{tools}<button aria-label="Close" onClick={close}><Icon name="close" /></button></header>
     {children}
   </dialog>;
 }

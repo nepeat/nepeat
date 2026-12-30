@@ -25,6 +25,13 @@ interface Style {
   value?: string;
 }
 
+/** Where each letter begins when a line is as wide as `text` makes it, and where the last one ends. */
+function edges(text: string) {
+  let at = 0;
+  const ends = Array.from(text, letter => at += /[irlt.,' ]/.test(letter) ? .28 : .59);
+  return [0, ...ends.map(end => end / at)];
+}
+
 export function draw(doc: Sample, n: number, edition = 0) {
   const p = doc.paper;
   const from = p.from ? senders[p.from] : { name: '', color: ink, address: '', mark: '' };
@@ -41,7 +48,7 @@ export function draw(doc: Sample, n: number, edition = 0) {
     const width = Math.min(max, size * s.replace(/[irlt.,' ]/g, '').length * .31 + size * s.length * .28);
     const left = (x - (anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0)) / 850;
     const right = left + width / 850, top = (y - size) / 1100, bottom = (y + .28 * size) / 1100;
-    lines.push({ text: s, quad: [[left, top], [right, top], [right, bottom], [left, bottom]], edges: [], sure: 1 });
+    lines.push({ text: s, quad: [[left, top], [right, top], [right, bottom], [left, bottom]], edges: edges(s), sure: 1 });
     out.push(`<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="${font}" font-size="${size}" font-weight="${weight}" fill="${fill}" textLength="${width}" lengthAdjust="spacingAndGlyphs">${escape(s)}</text>`);
     if (key) mark(key, x - (anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0) - 7,
       y - size * .94, width + 14, size * 1.28, value ?? s);

@@ -8,10 +8,11 @@ import { Bill, Price } from './bill.js';
 import { Answers, Correction, editor, type Decisions } from './decisions.js';
 import { Description } from './description.js';
 import { Icon } from './icons.js';
-import { Sheet, Viewer } from './pages.js';
+import { Sheet } from './pages.js';
 import { Paystub } from './paystub.js';
 import { label, long, pageCount, shelves, short, shown } from './rules.js';
 import type { Open, ShowLink } from './ui.js';
+import { Viewer } from './viewer.js';
 
 function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide } = useRedaction();

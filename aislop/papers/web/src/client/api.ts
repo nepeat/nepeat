@@ -1,4 +1,4 @@
-import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Paper, Query, Reread, Results, Seen, Upload } from '../shared/types.js';
+import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Pages, Paper, Query, Reread, Results, Seen, Upload } from '../shared/types.js';
 import type { Layout } from './covered-page.js';
 import type { Settings } from './settings.js';
 
@@ -98,6 +98,11 @@ export const api = {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings),
   }),
   layout: (path: string) => request<Layout>(`/papers/${path}`, { signal: AbortSignal.timeout(PICTURE_WITHIN) }),
+  /** Only the text of a page and where it is, without the picture. */
+  lines: (id: string, page: number) =>
+    request<Layout>(`${paper(id)}/pages/${page}/layout?size=full&image=false`).then(({ lines }) => lines),
+  sizes: (id: string) => request<Pages>(`${paper(id)}/pages`),
+  text: (id: string) => request<Pages>(`${paper(id)}/pages?text=true`),
   catalog: () => request<Catalog>('/catalog'),
   admin: () => request<Admin>('/admin'),
   adminJob: (job: AdminJob) => post<AdminEstimate>('/admin/action', job),

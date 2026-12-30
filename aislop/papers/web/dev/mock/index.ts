@@ -116,12 +116,18 @@ export function createMock() {
     });
   }
 
-  function page(id: string, n: number, original = false) {
+  function leaves(id: string) {
     const entry = entries.get(id) ?? active().find(e => e.paper.editions?.some(v => v.id === id));
-    if (!entry || entry.deleted || !Number.isInteger(n) || n < 1) return;
+    if (!entry || entry.deleted) return { pages: [], edition: 0 };
+    const edition = Math.max(0, entry.paper.editions?.findIndex(v => v.id === id) ?? 0);
+    return { entry, edition, pages: edition ? entry.pages.filter(p => p.n <= p.source.sample!.editions![edition]!.pages) : entry.pages };
+  }
+
+  function page(id: string, n: number, original = false) {
+    const { entry, pages, edition } = leaves(id);
+    if (!entry || !Number.isInteger(n) || n < 1) return;
     if (original) return originals(entry).find(photo => photo.index === n)?.photo;
-    const edition = entry.paper.editions?.findIndex(v => v.id === id) ?? 0;
-    const ref = edition ? entry.pages.filter(p => p.n <= p.source.sample!.editions![edition]!.pages)[n - 1] : entry.pages[n - 1];
+    const ref = pages[n - 1];
     if (!ref) return;
     const { source } = ref;
     if (source.joined) return source.joined;
@@ -261,10 +267,19 @@ export function createMock() {
       }
       return json({ profile: 'local', ...settings, level });
     }
+    if (route === 'papers' && id && operation === 'pages' && !number) {
+      const found = leaves(id);
+      return found.pages.length ? json(found.pages.map(({ source, n }) => source.sample && {
+        ratio: 850 / 1100,
+        lines: searchParams.get('text') === 'true' ? draw(source.sample, n, found.edition).lines.map(line => line.text) : undefined,
+      }).map(page => page ?? null)) : missing();
+    }
     if (route === 'papers' && id && operation === 'pages' && number && extra === 'layout') {
-      const ref = entries.get(id)?.pages[Number(number) - 1];
+      const { pages, edition } = leaves(id);
+      const ref = pages[Number(number) - 1];
       if (!ref?.source.sample) return missing();
-      const { svg, lines } = draw(ref.source.sample, ref.n);
+      const { svg, lines } = draw(ref.source.sample, ref.n, edition);
+      if (searchParams.get('image') === 'false') return json({ lines });
       const original = searchParams.get('original') === 'true';
       const photo = original && ref.source.photos?.[ref.n - 1];
       if (original && !photo) return missing();

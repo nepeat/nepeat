@@ -123,10 +123,10 @@ test('only the photos in a mixed join get comparison and individual downloads', 
   await button('Next').click();
   await button('Original').click();
   const path = `/api/v1/papers/${joined.id}/pages/2`;
-  expect(await viewer.locator('img').getAttribute('src')).toBe(`${path}?size=full&original=true`);
+  expect(await viewer.locator('[aria-current=page] img').getAttribute('src')).toBe(`${path}?size=full&original=true`);
   expect(await viewer.getByRole('link').getAttribute('href')).toBe(`${path}/original`);
   await button('Next').click();
-  expect(await viewer.locator('img').getAttribute('src')).toBe(`/api/v1/papers/${joined.id}/pages/3?size=full`);
+  expect(await viewer.locator('[aria-current=page] img').getAttribute('src')).toBe(`/api/v1/papers/${joined.id}/pages/3?size=full`);
   expect(await button('Original').count()).toBe(0);
   expect(await viewer.getByRole('link').count()).toBe(0);
 });

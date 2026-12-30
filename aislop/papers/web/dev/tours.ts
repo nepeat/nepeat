@@ -52,6 +52,32 @@ async function manual(page: Page) {
   await button(page, 'Page 118').waitFor();
 }
 
+/** Before there was one column, `at` shows nothing but the page. */
+async function viewer(page: Page, at?: 'between' | 'found' | 'selected') {
+  await manual(page);
+  await open(page, 'w-manual');
+  await page.locator('.turn b').filter({ hasText: '43 /' }).waitFor();
+  await button(page, 'Page 43').click();
+  await page.locator('.viewer img').first().waitFor();
+  if (!await page.locator('.viewer .column').count()) return;
+  const leaf = page.locator('.leaf[data-page="43"]');
+  await leaf.locator('.page-text').waitFor();
+  if (at === 'between') {
+    await leaf.evaluate(node => { node.closest('.preview')!.scrollTop += node.clientHeight * .6; });
+    await page.locator('.leaf[data-page="44"] .page-text').waitFor();
+  }
+  if (at === 'found') {
+    await button(page, 'Find').click();
+    await page.getByRole('searchbox', { name: 'Find in this paper' }).fill('E18');
+    await leaf.locator('.hit.now').waitFor();
+    await page.locator('.find output').filter({ hasText: '/' }).waitFor();
+  }
+  if (at === 'selected') await leaf.locator('.page-text').evaluate(node => {
+    const lines = node.querySelectorAll(':scope > div');
+    getSelection()!.setBaseAndExtent(lines[3]!, 0, lines[7]!, lines[7]!.childNodes.length);
+  });
+}
+
 async function receipt(page: Page) {
   await open(page, 'groceries');
   await button(page, '36 more').waitFor();
@@ -113,7 +139,7 @@ async function dental(page: Page) {
 async function scan(page: Page) {
   await receipt(page);
   await button(page, 'Page 1').click();
-  await page.locator('.viewer img').waitFor();
+  await page.locator('.viewer img').first().waitFor();
 }
 
 let shots: ReturnType<typeof receiptPhotos>;
@@ -164,7 +190,7 @@ async function longPage(page: Page, scene: 'choice' | 'guide' | 'review' | 'orig
   const photos = button(page, 'Photos (3)');
   if (await photos.count()) await photos.click();
   else await button(page, 'Original').click();
-  await page.locator('.viewer img').waitFor();
+  await page.locator('.viewer img').first().waitFor();
 }
 
 async function actions(page: Page) {
@@ -232,7 +258,7 @@ async function redaction(page: Page, show: 'settings' | 'receipt' | 'page' | 'lo
   if (available) await page.locator('.leaves .dust').first().waitFor();
   if (show === 'page') {
     await page.locator('.leaves button').first().click();
-    await page.locator('.viewer img').waitFor();
+    await page.locator('.viewer img').first().waitFor();
   }
 }
 
@@ -406,6 +432,12 @@ export const tours: Record<string, Step[]> = {
       await page.locator('.paper .spot').first().waitFor();
     }),
   ],
+  viewer: [
+    step('page', page => viewer(page)),
+    step('between', page => viewer(page, 'between')),
+    step('found', page => viewer(page, 'found')),
+    step('selected', page => viewer(page, 'selected')),
+  ],
   postcard: [step('label', postcard)],
   paystub: [
     step('card', async page => {
@@ -464,6 +496,7 @@ export const areas = {
   postal: { tours: ['postcard'], files: /chaos-post|\/(paper|decisions)\b/ },
   payroll: { tours: ['paystub'], files: /\/paystub\b/ },
   papers: { tours: ['reader', 'receipt'], files: /\/(paper|pages|artwork)\b/ },
+  reading: { tours: ['viewer'], files: /\/(viewer|page-text|pages|covered-page)\b/ },
 };
 
 export const pages = /^(src\/|dev\/(mock\/|standalone\.)|vite\.config\.)/;

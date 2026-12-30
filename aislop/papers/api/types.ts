@@ -177,3 +177,6 @@ export interface Upload {
 /** From `/auth/connections`. The times are ISO 8601. */
 export interface Connection { id: string; name: string; made: string; used: string }
 export interface Failure { error: string }
+
+/** For each page its width by its height and, if asked for, its text. Null for one that is not read yet. */
+export type Pages = ({ ratio: number; lines?: string[] } | null)[];

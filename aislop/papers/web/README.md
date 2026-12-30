@@ -12,6 +12,15 @@ The summary above it is still a guess or correction. Search includes both, and c
 One newline makes a line break. Use Markdown for emphasis, lists, headings, quotes, code and web links.
 HTML displays as text. Images show only their alternative text. Only HTTP and HTTPS links open, in a new tab.
 
+## Reading
+
+A page opens the viewer: all pages in one column, with a slider to jump. Text can be selected on PDFs and scans, not on the
+original photo, whose lines are not kept. The magnifier or Ctrl/⌘+F searches the whole paper, also pages that are not loaded.
+Enter goes to the next hit, Shift+Enter to the one before. With redaction on, covered text cannot be selected or found.
+
+Pages load one after the other from the one being read, and not while they rush past. The small picture stands in until the
+large one is there. Text comes separately, without the picture, once the column stands still.
+
 ## Putting pages in order
 
 Choose **Next letter** between photos or mark a break in the stack before adding it. Each PDF stands alone. On the resulting papers, switch between members of the batch or choose **Split** to mark another first page.

@@ -96,12 +96,12 @@ test('photo comparison starts on the scan and shows search marks only on that im
   const original = viewer.getByRole('button', { name: 'Original' });
   const path = '/api/v1/papers/groceries/pages/1?size=full';
   expect(await scan.getAttribute('aria-pressed')).toBe('true');
-  expect(await viewer.locator('img').getAttribute('src')).toBe(path);
+  expect(await viewer.locator('[aria-current=page] img').getAttribute('src')).toBe(path);
   expect(await viewer.locator('.spot').count()).toBe(1);
   expect(home.log.some(request => request.includes('original=true'))).toBe(false);
   await original.press('Space');
   expect(await original.getAttribute('aria-pressed')).toBe('true');
-  expect(await viewer.locator('img').getAttribute('src')).toBe(`${path}&original=true`);
+  expect(await viewer.locator('[aria-current=page] img').getAttribute('src')).toBe(`${path}&original=true`);
   expect(await viewer.locator('.spot').count()).toBe(0);
   await scan.tap();
   expect(await viewer.locator('.spot').count()).toBe(1);

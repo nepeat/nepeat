@@ -105,12 +105,70 @@ pub(super) struct Picture {
     size: Size,
     #[serde(default)]
     original: bool,
+    /// `false` gives only the lines of a layout.
+    image: Option<bool>,
 }
 
 #[derive(Serialize)]
 pub(super) struct Layout {
-    image: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    image: Option<String>,
     lines: Vec<Line>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Contents {
+    #[serde(default)]
+    text: bool,
+}
+
+#[derive(Serialize)]
+pub(super) struct Contained {
+    /// Width by height.
+    ratio: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lines: Option<Vec<String>>,
+}
+
+/// What is needed to lay out and search a whole paper before its pages are loaded. Null is a page without a reading.
+pub(super) async fn pages(
+    State(home): State<Home>,
+    Path(id): Path<i64>,
+    Query(Contents { text }): Query<Contents>,
+    signed: Option<Extension<SignedIn>>,
+) -> Result<Json<Vec<Option<Contained>>>> {
+    let layout = if text {
+        "p.layout"
+    } else {
+        "p.layout - 'lines' || '{\"lines\":[]}'"
+    };
+    let pages: Vec<Option<sqlx::types::Json<Page>>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {layout} FROM visible_pages v LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+         WHERE v.id=$1 AND v.home=$2 ORDER BY v.number",
+    )))
+    .bind(id)
+    .bind(&home.name)
+    .fetch_all(&home.pool)
+    .await?;
+    check_session(signed).await?;
+    if pages.is_empty() {
+        return Err(GONE);
+    }
+    let contained = |sqlx::types::Json(page): sqlx::types::Json<Page>| Contained {
+        ratio: f64::from(page.width) / f64::from(page.height),
+        lines: text.then(|| match shown(page) {
+            lines if lines.iter().all(usable) => lines.into_iter().map(|line| line.text).collect(),
+            _ => vec![],
+        }),
+    };
+    Ok(Json(pages.into_iter().map(|page| page.map(contained)).collect()))
+}
+
+/// A PDF can have text outside of its page, which no picture shows.
+fn shown(page: Page) -> Vec<Line> {
+    let is_text = page.source == page_reader::Source::Text;
+    let is_shown = |line: &Line| !is_text || !is_outside(line);
+    page.lines.into_iter().filter(is_shown).collect()
 }
 
 #[derive(sqlx::FromRow)]
@@ -146,6 +204,19 @@ pub(super) async fn layout(
     if page.number != source.source_page as u32 {
         return Err(UNAVAILABLE);
     }
+    if query.image == Some(false) {
+        // The lines of an original photo are not kept, and reading it again takes seconds.
+        if query.original {
+            return Err(super::INVALID);
+        }
+        check_session(signed).await?;
+        let mut lines = shown(page);
+        if !lines.iter().all(usable) {
+            return Err(UNAVAILABLE);
+        }
+        lines.iter_mut().for_each(shorten);
+        return Ok(Json(Layout { image: None, lines }));
+    }
     let (hash, number) = match source.photo {
         Some(hash) => (hash, 1),
         None => (source.hash, page.number),
@@ -158,24 +229,29 @@ pub(super) async fn layout(
         .map_err(|_| UNAVAILABLE)?;
     check_session(signed).await?;
     let lines = match geometry {
-        Geometry::Stored => {
-            // A PDF can have text outside of its page, which no picture shows.
-            let is_text = page.source == page_reader::Source::Text;
-            let shown = |line: &Line| !is_text || !is_outside(line);
-            page.lines.into_iter().filter(shown).collect()
-        }
+        Geometry::Stored => shown(page),
         Geometry::Original(lines) => lines,
     };
     if image.is_empty() || lines.is_empty() || !lines.iter().all(usable) {
         return Err(UNAVAILABLE);
     }
-    Ok(Json(Layout { image, lines }))
+    Ok(Json(Layout {
+        image: Some(image),
+        lines,
+    }))
 }
 
 /// Places are kept inside the page, so that what is outside has no width or no height left.
 fn is_outside(line: &Line) -> bool {
     let [start, _, end, _] = line.quad;
     start[0] == end[0] || start[1] == end[1]
+}
+
+/// To a tenth of a thousandth of the page, which nobody can see, for half of the bytes.
+fn shorten(line: &mut Line) {
+    for part in line.quad.iter_mut().flatten().chain(&mut line.edges) {
+        *part = (*part * 1e4).round() / 1e4;
+    }
 }
 
 fn usable(line: &Line) -> bool {
