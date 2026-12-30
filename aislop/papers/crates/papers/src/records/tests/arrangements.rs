@@ -677,12 +677,18 @@ async fn a_new_text_repairs_the_lines_beside_an_answer_of_sonnet_and_nothing_els
             "Corner Shop\nReceipt\nGarden hose $19.90\nSales Tax $2.07\nTotal $21.97",
             true,
         ),
+        // Two lines can be the one that a person said yes to, so it would count twice.
+        (
+            "Corner Shop\nReceipt\nGarden hose $17.83\nTwine $2.07\nSales Tax $2.07\nTotal $21.97",
+            false,
+        ),
         ("Corner Shop\nJATOT", false),
     ] {
         let mut stack = Stack::start().await;
         let pool = stack.records.store.pool();
         let now = stack.records.store.now().await.unwrap();
-        let tax = itemized(&[("Sales Tax", 207, 1, 3)], 2197);
+        // The bad text had the tax on another row.
+        let tax = itemized(&[("Sales Tax", 207, 1, 60)], 2197);
         stack.records.store.add_guesses(1, &tax, now).await.unwrap();
         sqlx::raw_sql(
             "INSERT INTO arranged_tagging(filing_id,finished_at,tagger,version,line_tagging,line_pages)
@@ -694,6 +700,9 @@ async fn a_new_text_repairs_the_lines_beside_an_answer_of_sonnet_and_nothing_els
         .execute(&pool)
         .await
         .unwrap();
+        let yes = json!({"action":"correct","key":"line:1","value":"USD2.07","place":null,
+            "revision":stack.revision(1).await["revision"]});
+        stack.post("papers/1/changes", yes).await;
         stack.records.store.read_again(&[1]).await.unwrap();
         assert!(
             matches!(stack.run(1).await.unwrap(), Outcome::Later(_)),
@@ -722,8 +731,13 @@ async fn a_new_text_repairs_the_lines_beside_an_answer_of_sonnet_and_nothing_els
         if repaired {
             assert_eq!(names(&paper), ["Garden hose", "Sales Tax"]);
         } else {
-            assert!(paper["lines"].is_null());
+            assert_eq!(names(&paper), ["Sales Tax"], "what a person said stays");
         }
+        let tax = paper["lines"].as_array().unwrap().last().unwrap();
+        assert_eq!(
+            (&tax["key"], &tax["amount"]["corrected"]),
+            (&json!("line:1"), &json!(true))
+        );
         assert!(matches!(stack.run(1).await.unwrap(), Outcome::Done));
         assert!(stack.calls.try_recv().is_err());
     }

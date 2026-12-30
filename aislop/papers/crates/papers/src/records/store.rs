@@ -1,7 +1,7 @@
 //! The tables. Readings, guesses and corrections are only ever added.
 
 use super::marks::Mark;
-use crate::wire::{About, Bill, BillLine, Field, Guess, LineKind, Place, Printed, Read, State, Tagged};
+use crate::wire::{About, Bill, BillLine, Field, Guess, LineKind, Place, Printed, Read, State, Tagged, money};
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use job_queue::Queue;
@@ -160,8 +160,14 @@ fn a_line_is_the_same_one_whichever_way_its_page_lies() {
     assert!(apart(&line(0.5, 0), (&line(0.48, 2).place, &line(0.48, 2).amount_place)).is_some());
 }
 
-/// The number of each line. One that an earlier tagging found at the same place keeps its number.
-async fn line_ids(connection: &mut PgConnection, tagging: i64, lines: &[BillLine]) -> sqlx::Result<Vec<i64>> {
+/// Its number, its file, where it and its amount stand, and what people said that the amount is.
+type KnownLine = (i64, i64, Json<Place>, Json<Place>, Vec<String>);
+
+/// The number of each line. One that an earlier tagging found at the same place keeps its number. A tagger that got a bad
+/// text can have put a line on another row, so one with the amount that a person said is that line too, when it is the only
+/// one. Otherwise it would count twice.
+async fn line_ids(connection: &mut PgConnection, tagging: i64, bill: &Bill) -> sqlx::Result<Vec<i64>> {
+    let lines = &bill.lines;
     let pages: Vec<_> = lines.iter().map(|l| l.amount_place.page as i32).collect();
     let sources: Vec<(i64, i32)> = sqlx::query_as(
         "SELECT coalesce(r.paper_id,s.paper_id),coalesce(p.source_page,u.page)
@@ -184,19 +190,38 @@ async fn line_ids(connection: &mut PgConnection, tagging: i64, lines: &[BillLine
             .execute(&mut *connection)
             .await?;
     }
-    let mut known: Vec<(i64, i64, Json<Place>, Json<Place>)> =
-        sqlx::query_as("SELECT id, paper_id, place, amount_place FROM lines WHERE paper_id = ANY($1) ORDER BY id")
-            .bind(papers)
-            .fetch_all(&mut *connection)
-            .await?;
-    let mut ids = vec![];
+    let mut known: Vec<KnownLine> = sqlx::query_as(
+        "SELECT id, paper_id, place, amount_place,
+            ARRAY(SELECT value FROM current_line_corrections c WHERE c.line_id=l.id AND value IS NOT NULL)
+         FROM lines l WHERE paper_id = ANY($1) ORDER BY id",
+    )
+    .bind(papers)
+    .fetch_all(&mut *connection)
+    .await?;
+    let mut placed = vec![];
     for (mut line, (paper, page)) in lines.iter().cloned().zip(sources) {
         line.place.page = page as u32;
         line.amount_place.page = page as u32;
         let same = known.iter().enumerate().filter(|(_, row)| row.1 == paper);
-        let same = same.filter_map(|(at, (_, _, place, amount))| Some((at, apart(&line, (place, amount))?)));
-        let id = match same.min_by(|a, b| a.1.total_cmp(&b.1)) {
-            Some((at, _)) => known.remove(at).0,
+        let same = same.filter_map(|(at, (_, _, place, amount, _))| Some((at, apart(&line, (place, amount))?)));
+        let same = same.min_by(|a, b| a.1.total_cmp(&b.1));
+        placed.push((same.map(|(at, _)| known.remove(at).0), paper, line));
+    }
+    let mut ids = vec![];
+    for (id, paper, line) in &placed {
+        let is_like = |(id, of, other): &(Option<i64>, i64, BillLine)| {
+            id.is_none() && of == paper && other.place.page == line.place.page && other.amount == line.amount
+        };
+        let told = bill.currency.as_deref().map(|currency| money(currency, line.amount));
+        let mut said = known.iter().enumerate().filter(|(_, (_, of, place, _, values))| {
+            of == paper && place.page == line.place.page && told.as_ref().is_some_and(|told| values.contains(told))
+        });
+        let said = match (said.next(), said.next()) {
+            (Some((at, _)), None) if placed.iter().filter(|other| is_like(other)).count() == 1 => Some(at),
+            _ => None,
+        };
+        let id = match id.or_else(|| said.map(|at| known.remove(at).0)) {
+            Some(id) => id,
             None => {
                 sqlx::query_scalar("INSERT INTO lines (paper_id, place, amount_place) VALUES ($1, $2, $3) RETURNING id")
                     .bind(paper)
@@ -224,7 +249,7 @@ pub(super) async fn save_bill(db: &mut PgConnection, tagging: i64, bill: &Bill) 
     .bind(bill.sure)
     .execute(&mut *db)
     .await?;
-    let ids = line_ids(db, tagging, &bill.lines).await?;
+    let ids = line_ids(db, tagging, bill).await?;
     for ((number, line), id) in (1..).zip(&bill.lines).zip(ids) {
         sqlx::query(
             "INSERT INTO bill_lines (tagging_id, number, line_id, kind, name, quantity, unit_price, amount, place, amount_place)
