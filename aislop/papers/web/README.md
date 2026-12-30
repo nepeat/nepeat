@@ -61,6 +61,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+A file named in `src/client/utilities.css` uses Tailwind's classes with the scale in
+`../../frontend/src/theme.css` instead of CSS of its own.
+
 Shared controls, CSS defaults, device measurements and the editor live in `../../frontend/src/`.
 This app keeps its own typefaces, layouts, navigation, API and Markdown behavior.
 Run `pnpm --filter @aislop/frontend run lint` to check the shared package itself.

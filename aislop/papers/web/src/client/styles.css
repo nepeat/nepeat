@@ -116,7 +116,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .side .account .icon { display: none; }
 .more-pages .sign-out { min-height: 3.25rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--line); border-radius: 0; }
 .more-pages :focus-visible { outline-offset: -3px; }
-.side { display: none; }
+.side { display: none; overflow-y: auto; }
 @media screen and (min-width: 380px) and (width < 35rem) and (min-aspect-ratio: 3/5) {
   .tabs { padding-inline: var(--start) var(--end); border-top-color: transparent; background: var(--ground); box-shadow: 0 -0.3rem var(--ground); }
   .tabs::before { position: absolute; inset: -1px var(--end) auto var(--start); height: 1px; background: var(--line); content: ''; }

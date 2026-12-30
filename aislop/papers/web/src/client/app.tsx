@@ -31,6 +31,7 @@ import './arrange.css';
 import { phoneScroller, watchInsets } from './installed.js';
 import './installed.css';
 import './review.css';
+import './utilities.css';
 
 type View = 'time' | 'library' | 'unsure';
 /**
