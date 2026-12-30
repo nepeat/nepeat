@@ -499,6 +499,28 @@ sending('when another person signs in, an upload stops, and only its owner gets 
   await expect.poll(() => names(page)).toEqual(['rest.png']);
 }, 60_000);
 
+sending('what was sent as one person is not followed for the next', async () => {
+  let profile = 'one';
+  let release!: () => void;
+  const answered = new Promise<void>(resolve => { release = resolve; });
+  const { page, log } = await open({ width: 1280, height: 800, between: async (_, path, next) => {
+    if (path === '/catalog') return Response.json({ ...await (await next()).json(), profile });
+    if (path !== '/uploads') return;
+    const response = await next();
+    await answered;
+    return response;
+  } });
+  await page.locator('input[multiple]').setInputFiles([manual]);
+  await page.locator('.upload .main').click();
+  await expect.poll(() => log.includes('POST /uploads')).toBe(true);
+  profile = 'two';
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')); });
+  await page.locator('.uploading').waitFor({ state: 'detached' });
+  release();
+  await page.waitForTimeout(1500);
+  expect(log.filter(line => line.startsWith('GET /uploads/'))).toEqual([]);
+});
+
 test('without room on the device the dialog says so', async () => {
   const { page } = await open({ width: 1280, height: 800 });
   await page.evaluate(() => {
