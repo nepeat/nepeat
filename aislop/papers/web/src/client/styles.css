@@ -150,7 +150,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .time { padding: 0 var(--end) calc(var(--bar) + var(--foot) + 1.5rem) var(--start); }
 .month > h2 { position: sticky; top: var(--head); z-index: 3; padding: 0.55rem 0 0.35rem 3.3rem; background: var(--ground); }
 .month > h2 span { color: var(--quiet); font-weight: 500; }
-.month > h2 button { float: right; min-height: 2.75rem; margin-block: -0.7rem; color: var(--quiet); font-size: 1rem; }
+.month > h2 button { float: right; min-height: 2.75rem; margin-block: -0.5rem -0.7rem; color: var(--quiet); font-size: 1rem; }
 .month { scroll-margin-top: var(--head); }
 .month > h2::before, .month > ul::before, .today::before, .gap { position: absolute; top: 0; bottom: 0; left: calc(1.3rem - 1px); border-left: 2px solid var(--line); content: ''; }
 .month > h2::after { position: absolute; top: 1.05rem; left: 0.95rem; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--line); content: ''; }
@@ -360,6 +360,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .account { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .account :is(button, a) { color: var(--quiet); }
 .account a { padding: 0; }
+.connection { padding-right: 0; }
 .connection button { min-width: 2.75rem; min-height: 2.75rem; }
 .through { margin-top: 0.6rem; }
 .shelves { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem 1.5rem; padding-top: 0.5rem; }
@@ -372,8 +373,9 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
   .shelves { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .shelf-row.long { grid-column: span 2; }
 }
-.shelf-row > .near > h2 { display: flex; align-items: center; gap: 0.6rem; min-height: 2.2rem; }
-.shelf-row > .near > h2 button { min-height: 2.75rem; margin-block: -0.3rem; gap: 0.45rem; font-size: 1.25rem; font-weight: 700; }
+.shelf-row > .near > h2 { display: grid; grid-auto-flow: column; align-content: center; align-items: baseline; justify-content: start; gap: 0.6rem; min-height: 2.2rem; }
+.shelf-row > .near > h2 button { align-items: baseline; margin-block: -0.7rem; padding-block: 0.7rem; min-height: 0; gap: 0.45rem; font-size: 1.25rem; font-weight: 700; }
+.shelf-row > .near > h2 .icon { align-self: center; }
 .shelf-row > .near > h2 .path { font-family: 'Libre Franklin', system-ui, sans-serif; font-weight: 400; }
 .covers { --cover: 6.4rem; display: flex; gap: 1rem; margin: 0 calc(-1 * var(--end)) 0 calc(-1 * var(--start)); padding: 0.7rem var(--end) 0.2rem var(--start); overflow-x: auto; scrollbar-width: none; scroll-padding-inline: var(--start) var(--end); background: linear-gradient(light-dark(#59676c, #83949a) 0 0.12rem, light-dark(#2c3437, #56656b) 0 78%, light-dark(#232a2c, #455156) 0) 0 calc(0.7rem + var(--cover) * 1.2941) / 100% 0.55rem no-repeat; }
 .cover { position: relative; flex: none; width: var(--cover); scroll-margin-top: calc(var(--head) + 3.6rem); }
