@@ -680,7 +680,10 @@ async fn a_page_without_text_or_reading_comes_with_its_picture() {
         let shown = h.get(&format!("{path}?size={size}")).await;
         assert_eq!(shown, json!({"image": image, "lines": []}));
     }
-    sqlx::query("DELETE FROM pages WHERE number=2").execute(&pool).await.unwrap();
+    sqlx::query("DELETE FROM pages WHERE number=2")
+        .execute(&pool)
+        .await
+        .unwrap();
     for (size, image) in pictures {
         assert_eq!(h.get(&format!("{path}?size={size}")).await, json!({"image": image}));
     }
