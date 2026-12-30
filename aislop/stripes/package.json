@@ -10,7 +10,9 @@
     "build": "vite build",
     "probe": "vite build -c vite.probe.config.ts",
     "lint": "tsc --noEmit && eslint . --max-warnings 0",
-    "test": "vitest run"
+    "test": "vitest run --exclude test/browser.test.ts",
+    "browser": "vitest run test/browser.test.ts",
+    "shots": "tsx dev/shots.ts"
   },
   "dependencies": {
     "@aislop/frontend": "workspace:*",
