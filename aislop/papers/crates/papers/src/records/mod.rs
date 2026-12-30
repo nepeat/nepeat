@@ -435,32 +435,39 @@ pub async fn garbled(papers: &[i64]) -> Result<()> {
         return Ok(());
     }
     let (files, http, currency) = (files::open()?, reqwest::Client::new(), home_currency()?);
-    for old in &found {
-        let file = files.original(&old.sha256).await?.context("the file is gone")?;
-        let read: crate::wire::Read = http
-            .post(format!("{reader}/read?from={0}&to={0}", old.source_page))
-            .body(file)
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
-        let mut page = read.pages.into_iter().next().context("the reader gave no page")?;
-        page.number = old.number as u32;
-        let [(before, sure), (after, surer)] = [&old.layout.lines, &page.lines].map(|l| page_reader::legibility(l));
-        let mut paper = arranged::input(&mut *store.pool().acquire().await?, old.id, currency.clone()).await?;
-        if let Some(place) = paper.pages.iter_mut().find(|p| p.number == page.number) {
-            *place = page;
+    for paper in found.chunk_by(|a, b| a.id == b.id) {
+        let id = paper[0].id;
+        let mut input = arranged::input(&mut *store.pool().acquire().await?, id, currency.clone()).await?;
+        let mut seen = false;
+        for old in paper {
+            let file = files.original(&old.sha256).await?.context("the file is gone")?;
+            let read: crate::wire::Read = http
+                .post(format!("{reader}/read?from={0}&to={0}", old.source_page))
+                .body(file)
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await?;
+            let mut page = read.pages.into_iter().next().context("the reader gave no page")?;
+            page.number = old.number as u32;
+            let [(before, sure), (after, surer)] = [&old.layout.lines, &page.lines].map(|l| page_reader::legibility(l));
+            println!(
+                "paper {id} page {}: {before} letters, {sure:.2} sure; new {after} letters, {surer:.2} sure",
+                old.number
+            );
+            if let Some(place) = input.pages.iter_mut().find(|p| p.number == page.number) {
+                *place = page;
+                seen = true;
+            }
         }
-        let bill = match crate::tagger::answer(&paper).bill {
-            Some(bill) if bill.adds_up() => "its lines come to the total",
-            Some(_) => "its lines do not come to the total",
+        let bill = match crate::tagger::answer(&input).bill {
+            _ if !seen => "the tagger does not see these pages",
+            Some(bill) if bill.adds_up() => "the new lines come to the total",
+            Some(_) => "the new lines do not come to the total",
             None => "no bill",
         };
-        println!(
-            "paper {} page {}: {before} letters, {sure:.2} sure; new {after} letters, {surer:.2} sure, {bill}",
-            old.id, old.number
-        );
+        println!("paper {id}: {bill}");
     }
     println!("{} pages make no sense", found.len());
     Ok(())

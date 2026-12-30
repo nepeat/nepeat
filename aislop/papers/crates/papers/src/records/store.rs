@@ -114,18 +114,50 @@ struct LineRow {
 
 /// How far one line of a bill is above or below another one, when both can be the same line. A line is known by where it
 /// stands, because another reader or tagger may give it another name, or read another amount.
+///
+/// A page can lie on its side or upside down on its picture, so "above" follows the direction of the text.
 fn apart(line: &BillLine, (place, amount): (&Place, &Place)) -> Option<f32> {
-    let [top, bottom] = [[0, 1], [2, 3]].map(|c| move |p: &Place| (p.quad[c[0]][1] + p.quad[c[1]][1]) / 2.0);
+    let [start, end, ..] = line.place.quad;
+    let is_sideways = (end[1] - start[1]).abs() > (end[0] - start[0]).abs();
+    let (along, down) = if is_sideways { (1, 0) } else { (0, 1) };
+    let [top, bottom] = [[0, 1], [2, 3]].map(|c| move |p: &Place| (p.quad[c[0]][down] + p.quad[c[1]][down]) / 2.0);
     let sides = |p: &Place| {
-        let x = p.quad.map(|corner| corner[0]);
+        let x = p.quad.map(|corner| corner[along]);
         (x.into_iter().fold(1.0, f32::min), x.into_iter().fold(0.0, f32::max))
     };
     let ((left, right), (from, to)) = (sides(&line.place), sides(place));
     let middle = |p: &Place| (top(p) + bottom(p)) / 2.0;
-    let height = |p: &Place| bottom(p) - top(p);
+    let height = |p: &Place| (bottom(p) - top(p)).abs();
     let apart = (middle(&line.amount_place) - middle(amount)).abs();
     let near = apart < height(&line.amount_place).max(height(amount)) / 2.0;
     (line.amount_place.page == amount.page && left < to && from < right && near).then_some(apart)
+}
+
+#[test]
+fn a_line_is_the_same_one_whichever_way_its_page_lies() {
+    let place = |quad| Place { page: 1, quad };
+    let line = |top: f32, turns: usize| {
+        let mut quad = [[0.1, top], [0.9, top], [0.9, top + 0.02], [0.1, top + 0.02]];
+        for _ in 0..turns {
+            quad = quad.map(|[x, y]| [1.0 - y, x]);
+        }
+        BillLine {
+            id: None,
+            kind: LineKind::Item,
+            name: String::new(),
+            quantity: None,
+            unit_price: None,
+            amount: 0,
+            place: place(quad),
+            amount_place: place(quad),
+        }
+    };
+    for turns in 0..4 {
+        let is_same = |a: &BillLine, b: &BillLine| apart(a, (&b.place, &b.amount_place)).is_some();
+        assert!(is_same(&line(0.5, turns), &line(0.505, turns)), "{turns} quarters");
+        assert!(!is_same(&line(0.5, turns), &line(0.53, turns)), "{turns} quarters");
+    }
+    assert!(apart(&line(0.5, 0), (&line(0.48, 2).place, &line(0.48, 2).amount_place)).is_some());
 }
 
 /// The number of each line. One that an earlier tagging found at the same place keeps its number.
@@ -1008,7 +1040,7 @@ impl Store {
     }
 
     /// Reads the files of these papers again. An answer of Sonnet stays, but not lines beside it that miss the total.
-    pub(super) async fn read_again(&self, papers: &[i64]) -> sqlx::Result<()> {
+    pub(super) async fn read_again(&self, papers: &[i64]) -> Result<()> {
         let mut all = self.pool.begin().await?;
         let files: Vec<i64> = sqlx::query_scalar(
             "SELECT DISTINCT s.paper_id FROM paper_pages p JOIN home_papers s ON s.id=p.source_id
@@ -1024,19 +1056,24 @@ impl Store {
         .fetch_all(&mut *all)
         .await?;
         Self::outdate_in(&mut all, true, Some((&files, &filings))).await?;
-        let lines: Vec<i64> = sqlx::query_scalar(
-            "UPDATE arranged_tagging a SET line_tagging=NULL FROM home_papers h
-             WHERE h.id=a.filing_id AND h.state='active' AND a.filing_id=ANY($1) AND a.finished_at IS NOT NULL
-               AND EXISTS (SELECT FROM bills b WHERE b.tagging_id=a.line_tagging AND b.difference<>0)
-             RETURNING a.filing_id",
+        let reread: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT h.id,h.home FROM arranged_tagging a JOIN home_papers h ON h.id=a.filing_id
+             WHERE h.state='active' AND h.id=ANY($1) AND a.finished_at IS NOT NULL AND a.line_tagging IS NOT NULL",
         )
         .bind(&filings)
         .fetch_all(&mut *all)
         .await?;
-        for filing in lines {
-            Queue::add_in(&mut all, super::ARRANGED, &filing.to_string()).await?;
+        for (filing, home) in reread {
+            if crate::api::lines_miss_the_total(&mut all, &home, filing).await? {
+                // Until there are new ones, the lines are those that were found in the file.
+                sqlx::query("UPDATE arranged_tagging SET line_tagging=NULL,line_pages=0 WHERE filing_id=$1")
+                    .bind(filing)
+                    .execute(&mut *all)
+                    .await?;
+                Queue::add_in(&mut all, super::ARRANGED, &filing.to_string()).await?;
+            }
         }
-        all.commit().await
+        Ok(all.commit().await?)
     }
 
     pub(crate) async fn outdate_in(
