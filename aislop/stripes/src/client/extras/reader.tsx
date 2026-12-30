@@ -28,7 +28,7 @@ export function Reader() {
   const text = pasted ? typed(pasted) : latest?.text;
   return <div class="grid grid-cols-1 gap-4">
     <Panel>
-      <textarea class="resize-y font-mono text-sm" aria-label="Code text" placeholder="Scan or paste" rows={3} spellcheck={false} value={pasted} onInput={event => setPasted(event.currentTarget.value)} />
+      <textarea class="resize-y font-mono" aria-label="Code text" placeholder="Scan or paste" rows={3} spellcheck={false} value={pasted} onInput={event => setPasted(event.currentTarget.value)} />
       {!pasted && latest && <p><small>{latest.codeName} · {new Date(latest.at).toLocaleTimeString()}</small></p>}
     </Panel>
     {text && <div key={pasted ? pasted : latest?.at} class={columns}>
