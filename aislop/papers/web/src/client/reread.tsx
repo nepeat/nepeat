@@ -1,3 +1,4 @@
+import { useQuery } from '@aislop/frontend/query';
 import { useRedaction } from './cover.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Paper, Reread } from '../shared/types.js';
@@ -6,7 +7,7 @@ import { messageOf, poll } from './hooks.js';
 import { Icon } from './icons.js';
 import { useNotice } from './notice.js';
 import { long } from './rules.js';
-import { refresh } from './server.js';
+import { client, queries, refresh } from './server.js';
 
 function Result({ result }: { result: Reread }) {
   const { hide } = useRedaction();
@@ -17,10 +18,16 @@ function Result({ result }: { result: Reread }) {
   </span>;
 }
 
+const loadedAt = (query: { queryKey: readonly unknown[] }) => client.getQueryState(query.queryKey)?.dataUpdatedAt ?? 0;
+
 export function useReread(doc: Paper | undefined, busy: boolean) {
   const { hide } = useRedaction();
   const active = useRef(new Set<string>());
+  /** When the result of a paper was there. What was loaded before that knows nothing of it. */
+  const ended = useRef(new Map<string, number>());
+  const isNews = (paper: Paper) => loadedAt(queries.paper(paper.id)) >= (ended.current.get(paper.id) ?? 0);
   const [running, setRunning] = useState<string[]>([]);
+  const { dataUpdatedAt: listedAt } = useQuery({ ...queries.catalog, enabled: false }, client);
   const [last, setLast] = useState<{ id: string; title: string; result: Reread }>();
   const [problem, setProblem] = useState<{ id: string; message: string }>();
 
@@ -45,7 +52,10 @@ export function useReread(doc: Paper | undefined, busy: boolean) {
         paper = await poll(() => api.detail(id));
         result = paper.reread;
       }
-      if (result) setLast({ id, title: paper.title, result });
+      if (result) {
+        ended.current.set(id, Date.now());
+        setLast({ id, title: paper.title, result });
+      }
     } catch (err) {
       if (!(err instanceof Gone)) setProblem({ id, message: messageOf(err) });
     } finally {
@@ -56,9 +66,12 @@ export function useReread(doc: Paper | undefined, busy: boolean) {
   }
 
   useEffect(() => {
-    if (doc?.reread?.state === 'running') void follow(doc, false);
-    else if (doc?.reread && last?.id === doc.id) setLast(undefined);
+    if (doc?.reread?.state === 'running' && isNews(doc)) void follow(doc, false);
   }, [doc]);
+  // The paper can be there before the list that says it is not asked about any more, and then its result is still to be shown.
+  useEffect(() => {
+    if (doc?.reread && doc.reread.state !== 'running' && last?.id === doc.id && isNews(doc) && listedAt >= ended.current.get(doc.id)!) setLast(undefined);
+  }, [doc, listedAt]);
 
   const result = last && last.id === doc?.id ? last.result : doc?.reread;
   const pending = doc && (running.includes(doc.id) || result?.state === 'running');
