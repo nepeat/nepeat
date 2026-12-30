@@ -51,7 +51,7 @@ function Taps({ thing, tally }: TakeOrStowProps) {
         </span>
       </div>
       {change && (
-        <p class="unsaved" role="alert">
+        <p class="unsaved col-span-full m-0 px-4 pb-3 font-semibold text-warn" role="alert">
           {change}: {tally.problem}
         </p>
       )}

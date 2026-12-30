@@ -11,7 +11,6 @@ import { useReloadLoss } from './reload.js';
 import { Icon } from './icons.js';
 import { RETURNED } from './returns.js';
 import { Field, Name, Path, PendingPage, Problem, useTitle } from './ui.js';
-import './return-checks.css';
 
 const labels = { untested: 'Untested', passed: 'Passed', problem: 'Problem' };
 const time = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
@@ -30,7 +29,7 @@ export function Deadline({ date, checks }: { date: string; checks?: ReturnCheck[
   return (
     <>
       <time dateTime={date}>{formatDate(date)}</time> · <strong>{left(date)}</strong>
-      {!!checks?.length && <small class="check-totals">{counts.join(' · ') || 'All passed'}</small>}
+      {!!checks?.length && <small class="block">{counts.join(' · ') || 'All passed'}</small>}
     </>
   );
 }
@@ -66,14 +65,19 @@ export function ReturnAttention({ due }: { due: Overview['returns'] }) {
   );
 }
 
+const spread = 'flex justify-between gap-2 wrap-anywhere';
+const picture = 'mb-1 grid h-[5rem] w-[7rem] rounded-md bg-fill object-contain';
+const outcome = { untested: undefined, passed: 'text-good', problem: 'text-bad' };
+const chosen = { untested: '', passed: 'bg-good!', problem: 'bg-bad!' };
+
 function CheckedBy({ check }: { check: TestResult }) {
   return check.by && check.at !== null ? <small>{check.by} · {time.format(check.at)}</small> : null;
 }
 
 export function CheckSummary({ check }: { check: TestResult }) {
   return (
-    <span class={`check-summary check-${check.result}`}>
-      <b>{labels[check.result]}</b>{check.note && ` · ${check.note}`}
+    <span class="check-summary wrap-anywhere [&_small]:block">
+      <b class={outcome[check.result]}>{labels[check.result]}</b>{check.note && ` · ${check.note}`}
       <CheckedBy check={check} />
     </span>
   );
@@ -81,9 +85,9 @@ export function CheckSummary({ check }: { check: TestResult }) {
 
 function Unit({ unit }: { unit: TestUnit }) {
   return (
-    <div class="check-unit">
+    <div class="min-w-0 wrap-anywhere [&>.path]:my-1">
       <a href={`/${unit.code}`}><Name of={unit} /></a>
-      <strong>{unit.type === 'consumable' ? `${unit.quantity} added` : unit.serialNumber || unit.oneOffKind || describeSerial(unit)}</strong>
+      <strong class="block">{unit.type === 'consumable' ? `${unit.quantity} added` : unit.serialNumber || unit.oneOffKind || describeSerial(unit)}</strong>
       {unit.loan ? <small>{loanLabel(unit.loan)}</small> : unit.path.length ? <Path path={unit.path} links /> :
         <small>{isGone(unit.state) ? STATE_NAMES[unit.state] : 'No location recorded'}</small>}
     </div>
@@ -101,7 +105,7 @@ export function ReturnChecksPage() {
       {data.map((order) => (
         <section key={order.id}>
           <h2>Return by <Deadline date={order.returnBy} /></h2>
-          <a class="check-order" href={`/orders/${order.id}`}>
+          <a class={`check-order min-h-touch items-center ${spread}`} href={`/orders/${order.id}`}>
             {[order.seller ?? 'Order', order.orderNumber].filter(Boolean).join(' · ')}
             <Icon name="chevron" />
           </a>
@@ -127,12 +131,12 @@ function Evidence({ order, check }: { order: Order; check: ReturnCheck }) {
     }))),
   ];
   return (
-    <div class="check-evidence">
-      <strong>{[order.seller, order.orderNumber && `Order ${order.orderNumber}`].filter(Boolean).join(' · ')}</strong>
-      <p>{check.note}</p>
+    <div class="check-evidence mt-2 flex flex-wrap items-end gap-x-4 gap-y-1 rounded-md bg-ground p-3 wrap-anywhere">
+      <strong class="w-full">{[order.seller, order.orderNumber && `Order ${order.orderNumber}`].filter(Boolean).join(' · ')}</strong>
+      <p class="m-0 w-full">{check.note}</p>
       {files.map(({ id, url, label, contentType, name }) => (
-        <a href={url} key={id} target="_blank" rel="noreferrer">
-          {contentType.startsWith('image/') ? <img src={url} alt="" loading="lazy" /> : <span class="document">PDF</span>}
+        <a class="max-w-full pt-1 pb-2 text-sm" href={url} key={id} target="_blank" rel="noreferrer">
+          {contentType.startsWith('image/') ? <img class={picture} src={url} alt="" loading="lazy" /> : <span class={`document ${picture}`}>PDF</span>}
           {label}{name.toLowerCase() !== label.toLowerCase() && ` · ${name}`}
         </a>
       ))}
@@ -171,10 +175,10 @@ function ResultForm({ order, check, draft, setDraft }: {
   });
   return (
     <>
-      <div class="check-buttons" role="group" aria-label="Test result">
+      <div class="check-buttons my-2 grid grid-cols-3 gap-1" role="group" aria-label="Test result">
         {(['untested', 'passed', 'problem'] as const).map((result) => (
           <button
-            type="button" key={result} class={`check-${result}`} aria-pressed={check.result === result} disabled={busy}
+            type="button" key={result} class={`px-1 ${check.result === result ? chosen[result] : 'border border-line bg-transparent'}`} aria-pressed={check.result === result} disabled={busy}
             onClick={() => {
               if (result === 'problem') {
                 if (!draft) setDraft({ version: check.version, note: check.note ?? '' });
@@ -212,11 +216,11 @@ export function CheckedArrivals({ order, line, busy, unlink }: {
   return (
     <ul aria-label="Arrived">
       {order.checks?.filter((check) => check.line === line).map((check) => (
-        <li key={check.arrival} class="check-row">
+        <li key={check.arrival} class="check-row mt-4 border-t border-line pt-3">
           {check.units.map((unit) => (
-            <div class="check-heading" key={unit.id}>
+            <div class={`items-start ${spread}`} key={unit.id}>
               <Unit unit={unit} />
-              <button type="button" class="link" disabled={busy} aria-label={`Unlink ${unit.name}`} onClick={() => unlink(unit)}>
+              <button type="button" class="link flex-none text-sm text-quiet" disabled={busy} aria-label={`Unlink ${unit.name}`} onClick={() => unlink(unit)}>
                 Unlink
               </button>
             </div>

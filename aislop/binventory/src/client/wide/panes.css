@@ -47,7 +47,6 @@
     right: max(1rem, var(--inset-right));
   }
 
-  .flow-bin,
   .date-result {
     top: var(--inset-top);
   }

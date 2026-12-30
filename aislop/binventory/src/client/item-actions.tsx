@@ -38,7 +38,7 @@ export function SelectItems({ things, total }: { things: Thing[] | undefined; to
   return (
     <>
       {available && available.length > 1 && (
-        <button type="button" class="select-items" onClick={() => setSelection({
+        <button type="button" class="select-items ml-auto flex-none [.cat-brand>&]:bg-transparent [.cat-brand>&]:px-0 [.cat-brand>&]:underline [.cat-brand>&]:underline-offset-[0.2em]" onClick={() => setSelection({
           choices: available, total: things && total && total > things.length ? total : undefined,
         })}>Select items</button>
       )}
@@ -52,7 +52,7 @@ export function SelectItems({ things, total }: { things: Thing[] | undefined; to
           dismiss();
         }} />
       ) : selection && (
-        <Dialog title={moving ? 'Move selected items' : 'Select items'} class="item-actions" onClose={dismiss}>
+        <Dialog title={moving ? 'Move selected items' : 'Select items'} class="w-[min(46rem,100vw-1.5rem-var(--inset-left)-var(--inset-right))] [&_.buttons]:m-0 [&_.buttons_button]:flex-1" onClose={dismiss}>
           {(close, finish) => <ItemActions {...selection} moving={moving} goOn={() => setMoving(true)} goBack={goBack} close={close} finish={finish}
             ticked={ticked} setTicked={setTicked} pick={setPicking} note={setNoting} />}
         </Dialog>
@@ -64,11 +64,11 @@ export function SelectItems({ things, total }: { things: Thing[] | undefined; to
 function ItemLine({ item }: { item: Thing }) {
   const numbers = [item.serialNumber, item.assetTag, describeStock(item), item.contentCount ? `${item.contentCount} inside` : ''].filter(Boolean);
   return (
-    <span class="item-line">
+    <span class="item-line flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 wrap-anywhere [&>b]:font-condensed [&>span]:font-condensed [&>span]:tabular-nums">
       <b><Name of={item} /></b>
       {numbers.length > 0 && <span>{numbers.join(' · ')}</span>}
       {item.path.length > 0 && <Whereabouts thing={item} searchResult />}
-      {item.closeMatch && <small>Showing results for {item.closeMatch}</small>}
+      {item.closeMatch && <small class="ml-auto">Showing results for {item.closeMatch}</small>}
     </span>
   );
 }
@@ -109,7 +109,7 @@ function ItemActions({ choices, total, moving, goOn, goBack, close, finish, tick
       <ul class="ticks">
         {choices.map((item) => (
           <li key={item.id}>
-            <label>
+            <label class="items-center gap-3! px-3! py-2! has-checked:bg-fill has-checked:shadow-[inset_4px_0_var(--label)]">
               <input type="checkbox" checked={ticked.has(item.id)} onChange={() => toggle(item.id)} />
               <ItemLine item={item} />
             </label>
@@ -119,7 +119,7 @@ function ItemActions({ choices, total, moving, goOn, goBack, close, finish, tick
       <div class="sticky">
         {total !== undefined && <div role="status">{selected.length} of {total} selected</div>}
         <Problem text={problem ?? undefined} />
-        <div class="buttons selection-actions">
+        <div class="buttons grid grid-cols-2 min-[44rem]:grid-cols-4">
           <button type="button" onClick={close}>Cancel</button>
           <button type="button" disabled={!selected.some(canAddToPicks)} onClick={() => pick(selected)}>Add to pick list</button>
           <button type="button" disabled={!selected.length} onClick={() => note(selected)}>Add note</button>
@@ -215,7 +215,7 @@ function MoveSelection({ items, back, finish, saving }: MoveProps) {
         <>
           <h3>Move {count} to <Name of={to} />?</h3>
           {to.path.length > 0 && <Path path={to.path} />}
-          <ul class="ticks">
+          <ul class="ticks [&>li>.item-line]:items-center [&>li>.item-line]:gap-x-3 [&>li>.item-line]:px-3 [&>li>.item-line]:py-2">
             {items.map((item) => <li key={item.id}><ItemLine item={item} /></li>)}
           </ul>
         </>

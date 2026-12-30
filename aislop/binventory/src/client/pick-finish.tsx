@@ -21,6 +21,8 @@ export const actions = {
   nothing: 'Leave inventory unchanged',
 };
 
+const rows = 'mt-3 divide-y divide-line rounded-md bg-surface *:p-3';
+
 interface Props {
   list: PickList;
   close: () => void;
@@ -36,7 +38,7 @@ function Review({ list, action, back, close }: Props & { action: GatherAction; b
       <Problem text={error ?? save.error} />
       {data && (
         <>
-          <ul class="pick-review">
+          <ul class={rows}>
             {data.lines.map((line) => <li key={line}><Names text={line} /></li>)}
           </ul>
           <p>{left ? `${left} ${left === 1 ? 'entry stays' : 'entries stay'} on the list.` : 'This closes the list.'} You can undo this step.</p>
@@ -70,7 +72,7 @@ export function FinishPicks({ list, close }: Props) {
     : kind && { kind };
   const reset = () => { setKind(undefined); setPlace(undefined); setReview(false); };
   return (
-    <main class="picks">
+    <main class="wrap-anywhere">
       <div class="section-head">
         <small>{list.name}</small>
         <button class="link" onClick={close}>Cancel</button>
@@ -79,9 +81,9 @@ export function FinishPicks({ list, close }: Props) {
       {!kind && (
         <>
           <p>Nothing has changed in inventory yet. Choose an action to review.</p>
-          <div class="pick-actions">
+          <div class="mt-4 grid gap-2">
             {(['move', 'in_use', 'lend', 'for_sale', 'nothing'] as const).map((choice) => (
-              <button key={choice} onClick={() => setKind(choice)}>{actions[choice]} <Icon name="chevron" /></button>
+              <button key={choice} class="min-h-[3.5rem] justify-between bg-surface [&>.icon]:w-4 [&>.icon]:text-quiet" onClick={() => setKind(choice)}>{actions[choice]} <Icon name="chevron" /></button>
             ))}
           </div>
         </>
@@ -125,20 +127,20 @@ export function FinishedPicks({ list }: { list: PickList }) {
       <h2>Finished</h2>
       <Problem text={error} />
       {list.finishes.map(({ action, lines, marks, actor, at }, index) => (
-        <div class="pick-finished" key={at}>
+        <div class="[&_small]:block" key={at}>
           <Notice tone="good">
             <b>{actions[action.kind]}</b>
             <small>{actor} · {new Date(at).toLocaleString()}</small>
             {index === 0 && (
-              <button disabled={busy} onClick={() => void run(async () => {
+              <button class="mt-3" disabled={busy} onClick={() => void run(async () => {
                 await api.changePick(list.id, { kind: 'undo', revision: list.revision }, key);
                 setKey(crypto.randomUUID());
               })}>Undo finish</button>
             )}
           </Notice>
-          <details open={list.closedAt !== null}>
+          <details class="mt-3" open={list.closedAt !== null}>
             <summary>{marks.length} gathered</summary>
-            <ul class="pick-review">
+            <ul class={rows}>
               {marks.map((mark, i) => (
                 <li key={mark.code}>
                   <Names text={lines[i] ?? mark.name} />

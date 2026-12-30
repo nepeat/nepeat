@@ -16,6 +16,8 @@ import { isPlace, Name, NameLink, Names, Notice, Path, ThingRow, useTitle } from
 import { reveal } from '../wide/kept-place.js';
 
 /** Whether a place asks where in it something goes: a drawer, a slot for a case or a compartment. */
+const step = "border-t-4 border-line pt-2 text-quiet [counter-increment:step] before:content-[counter(step)_'._'] aria-[current]:border-label aria-[current]:font-semibold aria-[current]:text-ink";
+
 const asksWhere = (source: Thing, to: Thing | null): to is Thing =>
   !!to && (!!to.grid || (isFrame(to) && isBin(source) && (!to.toolbox || !!source.grid)));
 
@@ -125,9 +127,9 @@ function Move({ from }: { from: string | null }) {
   return (
     <main>
       <h1>Move</h1>
-      <ol class="steps">
-        <li aria-current={flow.step === 'source' ? 'step' : undefined}>What is moving?</li>
-        <li aria-current={flow.step !== 'source' ? 'step' : undefined}>Where to?</li>
+      <ol class="my-3 grid grid-cols-2 gap-2 [counter-reset:step]">
+        <li class={step} aria-current={flow.step === 'source' ? 'step' : undefined}>What is moving?</li>
+        <li class={step} aria-current={flow.step !== 'source' ? 'step' : undefined}>Where to?</li>
       </ol>
       {receipt && flow.step === 'source' && (
         <div ref={result}>

@@ -128,7 +128,7 @@ export function MovedNotice() {
   const { about, text, tone, undo, link } = message;
   return (
     <div
-      class="moved"
+      class="moved [&>.notice]:m-0 [&>.notice]:flex [&>.notice]:flex-wrap [&>.notice]:items-center [&>.notice]:gap-2 [&>.notice]:shadow-[0_0.5rem_1.5rem_rgb(0_0_0/0.35)]"
       onPointerEnter={() => setInUse(true)}
       onPointerLeave={() => setInUse(false)}
       onFocusIn={(event) => {
@@ -138,7 +138,7 @@ export function MovedNotice() {
       onFocusOut={() => setInUse(false)}
     >
       <Notice tone={tone}>
-        <p>
+        <p class="m-0 flex-[1_1_10rem] wrap-anywhere">
           {about && <NameLink of={about} />}
           <Names text={text} />
         </p>
@@ -152,7 +152,7 @@ export function MovedNotice() {
             {link.label}
           </a>
         )}
-        <button type="button" class="dismiss" onClick={() => tell(undefined)}>
+        <button type="button" class="dismiss min-w-touch bg-transparent p-0 text-quiet" onClick={() => tell(undefined)}>
           <Icon name="close" label="Close" />
         </button>
       </Notice>

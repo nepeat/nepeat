@@ -2,65 +2,6 @@
   flex-wrap: wrap;
 }
 
-.home .cat-brand > .select-items {
-  padding-inline: 0;
-  background: transparent;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.pick-target {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 0.5rem;
-}
-
-.pick-destination {
-  overflow-wrap: anywhere;
-}
-
-.pick-selection {
-  margin-top: 1rem;
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.pick-selection li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  padding: 0.75rem;
-  overflow-wrap: anywhere;
-}
-
-.pick-selection li + li {
-  border-top: 1px solid var(--line);
-}
-
-.pick-selection li > :first-child small {
-  display: block;
-  color: var(--warn);
-}
-
-.pick-amount {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.pick-selection .stepper {
-  width: 10.5rem;
-}
-
-/* As wide in every row, so that the steppers stand below each other. */
-.pick-amount small {
-  min-width: 4rem;
-}
-
 .row-picks {
   display: grid;
   grid-template-columns: auto auto;
@@ -75,21 +16,6 @@
 
 .row-picks .unsaved {
   contain: inline-size;
-}
-
-.row-picks .pick-shortcut {
-  grid-column: 2;
-  width: 2.75rem;
-  min-height: var(--line-height, 2.75rem);
-  padding: 0;
-  background: none;
-  color: var(--quiet);
-  outline-offset: -3px;
-}
-
-.pick-shortcut:hover {
-  background: var(--fill);
-  color: var(--ink);
 }
 
 .rows-dense .row-picks {
