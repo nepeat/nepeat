@@ -14,7 +14,12 @@
 .settings .dialog-head { margin-bottom: .5rem; }
 .settings .rows .row { padding-block: .38rem; }
 .settings .row button { flex: 1; min-width: 0; color: var(--quiet); }
-.settings .row button span { color: var(--ink); text-align: left; overflow-wrap: anywhere; }
+.settings .row button span {
+  display: -webkit-box; flex: 1; overflow: hidden; color: var(--ink); text-align: left; overflow-wrap: anywhere;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+.settings .row button small { color: var(--bad); }
+.preferences label small { color: var(--quiet); font-weight: 400; }
 .settings .answers { justify-content: end; }
 .settings .remove { color: var(--bad); margin-right: auto; }
 .settings [role=alert] { color: var(--bad); }
@@ -28,7 +33,6 @@
 .settings:has(.optional, .tuning) .preferences > .preference:first-child { display: none; }
 .appearance { background: var(--surface); padding: .75rem 1rem; }
 .tuning { display: grid; gap: .65rem; }
-.tuning .switch small { display: block; }
 .tuning .row { justify-content: space-between; font: 600 1.1rem var(--condensed); min-height: 2.9rem; }
 .tuning .row:disabled { color: var(--quiet); opacity: 1; }
 .tuning .row small { margin-right: auto; font-weight: 400; }
