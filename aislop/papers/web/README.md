@@ -2,6 +2,8 @@
 
 The household timeline and its Library. Search covers both. Scan on a phone or Add on a desktop collects photos and PDFs in order. Unsure shows one decision at a time: accepting or correcting a value updates the paper, while skipping leaves its question visible without putting it back in the queue.
 
+On a phone, **More** in the bar holds the Redaction switch, Settings, Connections, Admin and Sign out. On a desktop they are in the sidebar. The menu comes from `@aislop/frontend/more`.
+
 ## Descriptions
 
 Open a paper and choose **+ Description**. Save with **Save** or Ctrl/⌘+Enter. An empty description removes it.

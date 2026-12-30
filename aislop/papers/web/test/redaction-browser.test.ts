@@ -42,6 +42,7 @@ test.each([[382, 580], [1280, 800]])('personal rules on a %i-wide screen stay ou
   } });
   const { page, button } = home;
   await home.visit('Library');
+  if (width < 1104) await home.visit('More');
   await button('Settings').click();
   expect(await page.locator('.settings .rows').innerText()).toContain('Credit card');
   await button('Add rule').click();
@@ -127,6 +128,7 @@ test('the dashboard, dated references and the open amount editor use the same ru
   } });
   const { page } = home;
   await home.visit('Library');
+  await home.visit('More');
   await page.locator('.account input').check();
   await page.locator('.library [data-id=vet] .dust').first().waitFor();
   await protectedPage(page);
@@ -173,6 +175,7 @@ test('no first paint before the rules; offline copy, sign out and missing settin
   await home.visit('Library');
   await page.context().route('**/auth/sign-out', route => route.fulfill({ status: 204 }));
   await page.context().route('**/auth/signed-out**', route => route.fulfill({ body: 'Signed out' }));
+  await home.visit('More');
   await home.button('Sign out').click();
   await page.waitForURL('**/auth/signed-out**');
   expect(await page.evaluate(() => localStorage.getItem('papers.rules'))).toBeNull();
@@ -185,6 +188,7 @@ test('viewers wait for page geometry and only uncover one hit temporarily', asyn
   } });
   const { page } = home;
   await home.visit('Library');
+  await home.visit('More');
   await page.locator('.account input').check();
   await home.visit('Timeline');
   await home.open('groceries');
@@ -216,6 +220,7 @@ test('appearance and duration follow the person, not the active device switch', 
   const home = await open();
   const { page, button } = home;
   await home.visit('Library');
+  await home.visit('More');
   await button('Settings').click();
   await page.locator('.appearance').click();
   expect(await page.locator('.tuning .row:disabled').count()).toBe(5);
@@ -227,6 +232,7 @@ test('appearance and duration follow the person, not the active device switch', 
   await button('Save').click();
   await page.locator('.appearance').filter({ hasText: 'Paws' }).waitFor();
   await page.reload();
+  await home.visit('More');
   await button('Settings').click();
   expect(await page.locator('.settings .preference input').isChecked()).toBe(false);
   await page.locator('.appearance').click();
@@ -249,6 +255,7 @@ test('a level link unlocks all looks up to its level once, then offers immediate
   await page.getByText('Already unlocked').waitFor();
   await button('Back to papers').click();
   await button('Library').click();
+  await page.locator('.more-menu > button').click();
   await button('Settings').click();
   await page.locator('.appearance').filter({ hasText: 'Paws' }).click();
   expect(await page.locator('.tuning .row:disabled').count()).toBe(2);
@@ -276,6 +283,7 @@ test('only covers in front are drawn, and they go on after a dialog without cove
   };
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await home.visit('Library');
+  await home.visit('More');
   await page.locator('.account input').check();
   await home.visit('Timeline');
   await page.locator('.entry canvas').first().waitFor();
@@ -308,6 +316,7 @@ test('a covered page comes once it is read, and after a lost connection', async 
   } });
   const { page } = home;
   await home.visit('Library');
+  await home.visit('More');
   await page.locator('.account input').check();
   await home.visit('Timeline');
   const card = page.locator('.entry[data-id=vet]').first();
@@ -369,6 +378,7 @@ test('the list hides names and texts without a label, and the editor shows every
   const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ ...saved, rules }) : undefined });
   const { page, button } = home;
   await home.visit('Library');
+  await home.visit('More');
   await button('Settings').click();
   const rows = page.locator('.settings .rows .row');
   await rows.first().waitFor();
@@ -402,6 +412,7 @@ test('a paystub covers its rows, figures and period, and corrects the real gross
   } });
   const { page, button } = home;
   await home.visit('Library');
+  await home.visit('More');
   await page.locator('.account input').check();
   await home.visit('Timeline');
   await home.open('pay');
@@ -430,7 +441,9 @@ test('a partly covered name stays one text beside its icon or mark', async () =>
       [...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent!.trim()))
     .map(node => node.outerHTML));
   await home.visit('Library');
+  await home.visit('More');
   await page.locator('.account input').check();
+  await page.keyboard.press('Escape');
   await page.locator('.shelf-row h2 button').first().click();
   await page.locator('dialog .dust').first().waitFor();
   expect(await torn()).toEqual([]);

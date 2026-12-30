@@ -17,7 +17,7 @@ async function prepare(options: Parameters<typeof open>[0] = {}) {
   return home;
 }
 
-test('Sign out is at the end of Library on a phone, also on its side, and leaves nothing behind', async () => {
+test('Sign out is at the end of More on a phone, also on its side, and leaves nothing behind', async () => {
   for (const [width, height] of [[382, 580], [594, 368], [844, 390]] as const) {
     const home = await prepare({ width, height });
     const { page, button } = home;
@@ -27,9 +27,9 @@ test('Sign out is at the end of Library on a phone, also on its side, and leaves
       expect(route.request().method()).toBe('POST');
       return route.fulfill({ status: 204 });
     });
-    expect(await page.locator('.tabs button').count()).toBe(4);
+    expect(await page.locator('.tabs button').count()).toBe(5);
     expect(await button('Sign out').count()).toBe(0);
-    await home.visit('Library');
+    await home.visit('More');
     await button('Sign out').click();
     await signedOut(home);
     expect(asked).toBe(1);

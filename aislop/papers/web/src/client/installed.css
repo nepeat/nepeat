@@ -81,7 +81,7 @@
 }
 :root[data-duo=left] .tabs { right: auto; left: 14px; }
 [data-duo]:not([data-duo=top]) .tabs::before { display: none; }
-[data-duo]:not([data-duo=top]) .tabs button {
+[data-duo]:not([data-duo=top]) :is(.tabs, .more-menu) > button {
   isolation: isolate;
   scroll-snap-align: start;
   flex: 1 1 0;
@@ -96,7 +96,7 @@
   font: 600 0.8125rem/1.1 var(--condensed);
   outline-offset: -3px;
 }
-[data-duo]:not([data-duo=top]) .tabs button[aria-current]::before {
+[data-duo]:not([data-duo=top]) :is(.tabs, .more-menu) > button:is([aria-current], [aria-expanded=true])::before {
   position: absolute;
   inset: var(--pill-inset) 0;
   z-index: -1;
@@ -105,3 +105,8 @@
   box-shadow: inset 0 0 0 1px var(--line);
   content: '';
 }
+[data-duo]:not([data-duo=top]) .more-pages {
+  inset: auto calc(var(--rail-right) + 8px) calc(var(--inset-bottom) + 8px) auto;
+  max-height: calc(100dvh - var(--inset-bottom) - var(--inset-top) - 16px);
+}
+:root[data-duo=left] .more-pages { right: auto; left: calc(var(--rail-left) + 8px); }

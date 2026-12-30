@@ -23,6 +23,7 @@ import { useReview } from './review.js';
 import { searchState, timeline } from './rules.js';
 import { Scan } from './scan.js';
 import { isLarge, photoParts, uploadParts } from './uploads.js';
+import { MoreMenu } from '@aislop/frontend/more';
 import { Dates, Found, Library, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
 import './arrange.css';
@@ -465,10 +466,21 @@ function Desk({ catalog, version, refresh, failed }: {
       onClick={() => visit(name)}>{!unsure || wide ? <Icon name={name} /> : null}{text}
       {unsure && <b class={`review-count${news ? ' new' : ''}`}>{review.count}</b>}</button>;
   }
+  const signOut = <button class="plain sign-out" onClick={() => {
+    setError(undefined);
+    void api.signOut().catch(err => setError(messageOf(err)));
+  }}><Icon name="leave" />Sign out</button>;
+  const account = <div class="account">
+    <SettingsMenu />
+    <button class="plain" onClick={() => setConnecting(true)}><Icon name="connections" />Connections</button>
+    {catalog.admin && <a class="button plain" href={location.protocol === 'file:' ? '?admin' : '/admin'}><Icon name="admin" />Admin</a>}
+    {signOut}
+  </div>;
   const menu = <nav class={wide ? '' : 'tabs'} aria-label="Main">
     {nav('time', 'Timeline')}{nav('library', 'Library')}
     {!wide && <button onClick={() => setScan([])} disabled={!!sending}><Icon name="camera" />Scan</button>}
     {nav('unsure', 'Unsure')}
+    {!wide && <MoreMenu icon={<Icon name="more" />} mark={match && 'redaction on'}>{account}</MoreMenu>}
   </nav>;
   const strip = <Strip time={time} today={catalog.today} upright={wide} seen={seen}
     matches={searching ? new Set(results?.data?.found.map(hit => hit.id)) : undefined}
@@ -487,16 +499,6 @@ function Desk({ catalog, version, refresh, failed }: {
     };
   }, [decisions, version, current, time, catalog, wide, goal, results?.data]);
   const retry = () => refresh();
-  const signOut = <button class="plain sign-out" onClick={() => {
-    setError(undefined);
-    void api.signOut().catch(err => setError(messageOf(err)));
-  }}>Sign out</button>;
-  const account = <div class="account">
-    <SettingsMenu />
-    <button class="plain" onClick={() => setConnecting(true)}>Connections</button>
-    {catalog.admin && <a class="button plain" href={location.protocol === 'file:' ? '?admin' : '/admin'}>Admin</a>}
-    {signOut}
-  </div>;
   const title = <span class="wordmark">papers</span>;
   const back = () => select(undefined);
   const doc = detail?.data;
@@ -524,7 +526,6 @@ function Desk({ catalog, version, refresh, failed }: {
           lists.found : view === 'library' && <>
             {lists.library}
             <button class="plain trash-link" onClick={() => arrange('deleted')}><Icon name="restore" />Deleted</button>
-            {!wide && account}
           </>}
       <div hidden={searching || view === 'library'}>{lists.dates}</div>
     </main>

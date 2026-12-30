@@ -1,0 +1,38 @@
+/* The button lies in the bar like the ones beside it. Each app says where its menu opens. */
+.more-menu {
+  display: contents;
+}
+
+.more-icon {
+  position: relative;
+  display: grid;
+}
+
+.more-icon i {
+  position: absolute;
+  top: -0.1rem;
+  right: -0.45rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--label);
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+
+.more-outside {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+}
+
+.more-pages {
+  position: fixed;
+  min-width: 13rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.35);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

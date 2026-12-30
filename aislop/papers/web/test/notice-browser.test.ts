@@ -95,7 +95,7 @@ test('in Unsure, Undo is no notice and stays', async () => {
   await button('Skip').click();
   await button('Undo').waitFor();
   await page.clock.runFor(20_000);
-  expect(await button('Undo').count()).toBe(1);
+  await expect.poll(() => button('Undo').count()).toBe(1);
 });
 
 sending('a finished upload is confirmed for some seconds, and a running one stays', async () => {
