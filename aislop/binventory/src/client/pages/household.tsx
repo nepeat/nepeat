@@ -7,7 +7,7 @@ import { api, leaveAfter } from '../api.js';
 import { ask, Dialog } from '../dialog.js';
 import { openHousehold } from '../app-controls.js';
 import { useAction } from '../hooks.js';
-import { queries, useServer } from '../server.js';
+import { queries, useOwn, useServer } from '../server.js';
 import { Icon } from '../icons.js';
 import { isPlainClick } from '../router.js';
 import { Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
@@ -188,7 +188,7 @@ export function InviteList({ rows, total, limit, setLimit, reload, revoke }: {
 
 function InviteHistory({ owner, onlyOpen }: { owner: boolean; onlyOpen: boolean }) {
   const [limit, setLimit] = useState(RECENT_INVITES);
-  const { data, error, reload } = useServer(queries.invites(limit, onlyOpen), true);
+  const { data, error, reload } = useOwn(queries.invites(limit, onlyOpen), 'asked');
   return (
     <>
       <Problem text={error} reveal />
@@ -223,7 +223,7 @@ function HouseholdLink({ data }: { data: Household }) {
 }
 
 export function HouseholdSection() {
-  const { data, error } = useServer(queries.household);
+  const { data, error } = useOwn(queries.household);
   if (!data) return <Problem text={error} />;
   if (data.role === 'member') return <HouseholdLink data={data} />;
   return <Invites data={data} shortcut />;
@@ -302,7 +302,7 @@ function ManagePerson({ person, home, onClose }: { person: Person; home: string;
 }
 
 export function HouseholdPage() {
-  const { data, error } = useServer(queries.household);
+  const { data, error } = useOwn(queries.household);
   useTitle(data?.name ?? 'Household');
   const [form, setForm] = useState<'edit' | 'close'>();
   const [chosen, setChosen] = useState<number>();

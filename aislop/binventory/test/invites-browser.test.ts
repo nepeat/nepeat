@@ -557,3 +557,33 @@ it('keeps an unfinished receipt and count on the first account across a switch i
   await page.getByRole('button', { name: 'Change bin' }).waitFor();
   expect(await page.evaluate(`localStorage.getItem('count:${bin.code}')`)).toBe('{"seen":["test"]}');
 });
+
+it('shows no invite and no address again after leaving Account without a connection', async () => {
+  const { code } = await issue();
+  const page = await open();
+  await page.goto('/');
+  await login(page, EMAIL);
+  await page.evaluate("history.pushState(null, '', '/account'); dispatchEvent(new PopStateEvent('popstate'))");
+  await page.locator('main').getByText(EMAIL).first().waitFor();
+  await page.locator('main').getByText(code).first().waitFor();
+  await page.goBack();
+  await expect.poll(() => page.locator('main').getByText(EMAIL).count()).toBe(0);
+  await page.context().setOffline(true);
+  await page.goForward();
+  await page.locator('main').getByRole('alert').first().waitFor();
+  const shown = await page.locator('main').innerText();
+  expect(shown).not.toContain(EMAIL);
+  expect(shown).not.toContain(code);
+});
+
+it('says that older invites could not be loaded, and keeps the ones it has', async () => {
+  for (let made = 0; made < 5; made++) await issue();
+  const page = await open();
+  await page.goto('/');
+  await login(page, EMAIL);
+  await page.goto('/account');
+  await page.route('**/api/household/invites?*limit=8*', (route) => route.fulfill({ status: 429, json: { error: 'Try later' } }));
+  await page.getByRole('button', { name: 'Show older invites' }).click();
+  await page.getByRole('alert').getByText('Try later').waitFor();
+  expect(await page.locator('.invite-history li').count()).toBe(4);
+});

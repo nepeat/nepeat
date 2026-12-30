@@ -6,7 +6,7 @@ import { Pet } from '../cat.js';
 import { ask } from '../dialog.js';
 import { ago } from '../format.js';
 import { useAction } from '../hooks.js';
-import { queries, useServer } from '../server.js';
+import { queries, useOwn } from '../server.js';
 import { Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { AssistantsSection, Login } from './assistants.js';
 import { HouseholdSection } from './household.js';
@@ -19,7 +19,7 @@ const NOTICES: Record<string, string> = {
 
 export function AccountPage({ outcome }: { outcome: string | null }) {
   useTitle('Account');
-  const { data: account, error, reload } = useServer(queries.account);
+  const { data: account, error, reload } = useOwn(queries.account);
   const { busy, error: actionError, run } = useAction();
   const { cat, error: catError } = useContext(Pet);
   const [preference, setPreference] = useState<boolean>();

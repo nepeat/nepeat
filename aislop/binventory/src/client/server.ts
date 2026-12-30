@@ -1,6 +1,6 @@
 import { createServer, hashKey, type QueryKey, type UseQueryOptions } from '@aislop/frontend/query';
 import { messageOf } from '@aislop/frontend/events';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Activity } from '../shared/activity.js';
 import type { Page } from '../shared/pages.js';
 import type { HintMatch } from '../shared/hints.js';
@@ -34,6 +34,9 @@ export const saved = <T>(key: QueryKey, load: () => Promise<T>, when = LIVE): Qu
     retryDelay: (count: number) => ASK_AGAIN_AFTER[count] ?? 0,
   };
 };
+
+/** What is private. Each place loads its own, so that it is never shown from an earlier visit, and it goes with the place. */
+export const own = <T>(key: QueryKey, load: () => Promise<T>) => (place: number): Query<T> => ({ ...saved([...key, { place }], load), gcTime: 1000 });
 
 const NOTHING: Page<never> = { rows: [], total: 0 };
 export interface Search {
@@ -70,10 +73,10 @@ export const queries = {
   attributes: saved(['attributes'], api.attributes),
   scripts: saved(['scripts'], api.scripts),
   session: saved(['session'], api.session),
-  account: saved(['account'], api.account),
-  assistants: saved(['assistants'], api.assistants),
-  household: saved(['household'], api.household),
-  invites: (limit: number, onlyOpen: boolean) => saved(['invites', limit, onlyOpen], () => api.invites(limit, onlyOpen)),
+  account: own(['account'], api.account),
+  assistants: own(['assistants'], api.assistants),
+  household: own(['household'], api.household),
+  invites: (limit: number, onlyOpen: boolean) => own(['invites', limit, onlyOpen], () => api.invites(limit, onlyOpen)),
   types: saved(['types'], api.products),
   type: (id: number) => saved(['type', id], () => api.product(id)),
   manualsOfType: (id: number) => saved(['type', id, 'manuals'], () => api.productManuals(id)),
@@ -115,11 +118,11 @@ let holding: (() => void) | undefined;
 /**
  * For everything that shows what is saved. A load that fails in the background says nothing, because it is tried again
  * and what is there stays. `reload` is for a button, and says when it failed. With `keepsLast`, another query shows what
- * the one before it had until its own answer is there.
+ * the one before it had until its own answer is there. When the person `asked` for the other one, its first failure is said.
  */
-export function useServer<T>(query: Query<T>, keepsLast = false) {
+export function useServer<T>(query: Query<T>, keepsLast: boolean | 'asked' = false) {
   const last = useRef<T | undefined>(undefined);
-  const answer = server.useServer(keepsLast && last.current !== undefined ? { ...query, retry: askAgain } : query);
+  const answer = server.useServer(keepsLast === true && last.current !== undefined ? { ...query, retry: askAgain } : query);
   const { error, loadedAt } = answer;
   const data = answer.data === undefined && keepsLast && !answer.gone ? last.current : answer.data;
   last.current = data;
@@ -167,16 +170,29 @@ export function useServer<T>(query: Query<T>, keepsLast = false) {
     // One that failed waits before it tries again, and nobody should wait for that.
     if (state?.fetchStatus !== 'fetching' || state.fetchFailureCount) ask();
   });
-  return { data, error: data === undefined ? error ? messageOf(error) : undefined : failure, reload };
+  return { data, error: answer.data === undefined && error ? messageOf(error) : failure, reload };
+}
+
+let places = 0;
+export function useOwn<T>(query: (place: number) => Query<T>, keepsLast?: 'asked') {
+  const [place] = useState(() => ++places);
+  return useServer(query(place), keepsLast);
 }
 
 /**
  * For a form, and for what is private: loaded when it opens, never again while it is open, so that nothing changes under
- * the person, and gone when it closes. Nothing is asked for without a `load`. `reload` is for when the form itself asks.
+ * the person, and gone when it closes. Nothing is asked for without a `load`, and with one again it is asked anew.
+ * `reload` is for when the form itself asks.
  */
 export function useOnce<T>(key: QueryKey, load: (() => Promise<T>) | false | undefined) {
   const { data, error, refetch } = server.useOwn<T, QueryKey>({
     queryKey: ['once', ...key], queryFn: load || (() => Promise.reject(new Error())), enabled: !!load, staleTime: Infinity,
   });
+  const isWanted = !!load;
+  const wasWanted = useRef(isWanted);
+  useEffect(() => {
+    if (isWanted && !wasWanted.current && data !== undefined) void refetch();
+    wasWanted.current = isWanted;
+  }, [isWanted]);
   return { data, error: error ? messageOf(error) : undefined, reload: async () => void await refetch() };
 }

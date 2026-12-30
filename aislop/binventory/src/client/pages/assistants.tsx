@@ -4,7 +4,7 @@ import type { AssistantInput, AssistantQuestion } from '../../shared/assistants.
 import { api } from '../api.js';
 import { ago } from '../format.js';
 import { useAction } from '../hooks.js';
-import { queries, useOnce, useServer } from '../server.js';
+import { queries, useOnce, useOwn } from '../server.js';
 import { Choice, Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { useKeptPlace } from '../wide/kept-place.js';
 
@@ -84,7 +84,7 @@ export const Login = ({ action, children }: { action?: ComponentChildren; childr
 );
 
 export function AssistantsSection() {
-  const { data, error, reload } = useServer(queries.assistants);
+  const { data, error, reload } = useOwn(queries.assistants);
   const { busy, error: problem, run } = useAction();
   return (
     <Section title="Connected assistants">
