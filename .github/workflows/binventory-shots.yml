@@ -8,9 +8,7 @@ on:
       - "aislop/package.json"
       - "aislop/pnpm-lock.yaml"
       - "aislop/pnpm-workspace.yaml"
-      - "aislop/binventory/src/client/**"
-      - "aislop/binventory/src/shared/**"
-      - "aislop/binventory/src/splash/**"
+      - "aislop/binventory/src/**"
       - "aislop/binventory/dev/**"
       - "aislop/binventory/vite.*"
       - ".github/workflows/binventory-shots.yml"
@@ -22,6 +20,8 @@ permissions: {}
 
 jobs:
   changes:
+    # ship.ts knows this name and does not wait for it.
+    name: Choose pictures
     if: github.event.action != 'closed'
     permissions:
       contents: read
