@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Paper } from '../shared/types.js';
 import type { Decisions } from './decisions.js';
 import { Icon } from './icons.js';
-import { isEnter } from './ui.js';
+import { answers, isEnter, outlined } from './ui.js';
 import { useRedaction } from './cover.js';
 
 const list = 'list-[revert] pl-6';
@@ -12,7 +12,7 @@ const code = 'bg-fill text-[0.95em]';
 const plainText = 'm-0! whitespace-pre-wrap';
 const markdown = 'markdown rounded-md bg-surface p-4 [&>*+*]:mt-2';
 const heading = 'font-condensed text-lg leading-[1.3] font-semibold';
-const buttons = 'answers items-center justify-end';
+const buttons = `${answers} items-center justify-end`;
 /** The names are for the editor and for installed.ts. */
 const writing = 'description writing mb-4 grid grid-cols-1 gap-2 [&_[role=alert]]:text-bad ' +
   '[&_.cm-editor]:h-[clamp(3rem,var(--available,100dvh)_-_6rem,14rem)] [&_.cm-editor]:transition-none [&_.cm-editor]:[--editor-min-height:0]';
@@ -96,7 +96,7 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
   }, [editing, editor]);
   if (draft !== undefined && covered) return <section class={writing}>
     <div class={buttons}>
-      <button class="outlined" onClick={close}>Cancel</button>
+      <button class={outlined} onClick={close}>Cancel</button>
       <button class="primary" onClick={() => reveal(true)}>Show original to edit</button>
     </div>
   </section>;
@@ -132,7 +132,7 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
       unavailable ? <small role="alert">Could not load the editor. Reload the page to try again.</small> : <small role="status">Loading…</small>}
     <div class={buttons}>
       <small class="mr-auto">Markdown</small>
-      <button class="outlined" disabled={decisions.busy} onClick={close}>Cancel</button>
+      <button class={outlined} disabled={decisions.busy} onClick={close}>Cancel</button>
       <button class="primary" disabled={decisions.busy || !canSave} onClick={save}>Save</button>
     </div>
   </section>;

@@ -15,6 +15,7 @@ import { label, long, pageCount, shelves, short, shown } from './rules.js';
 import { queries, useServer } from './server.js';
 import type { Open, ShowLink } from './ui.js';
 import { Viewer } from './viewer.js';
+import { answers, outlined, path, slider } from './ui.js';
 
 /** Also without the paper, while it loads. */
 export const look = 'paper fixed top-0 right-0 bottom-(--bar) left-(--rail) z-5 overflow-y-auto overscroll-contain bg-ground pt-[max(0.75rem,var(--inset-top))] pr-(--end) pb-[calc(var(--foot)+1.25rem)] pl-(--start) wrap-anywhere focus-visible:outline-none ' +
@@ -49,7 +50,7 @@ function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
     })}</dl>
     {!doc.date && !doc.fields.date?.unsure && (active === 'date' ?
       <Answers edit={editor(doc, 'date', decisions)} write /> :
-      <div class="answers dating mt-3"><button class="outlined" onClick={() => setActive('date')}><Icon name="add" />Date</button></div>)}
+      <div class={`dating mt-3 ${answers}`}><button class={outlined} onClick={() => setActive('date')}><Icon name="add" />Date</button></div>)}
   </>;
 }
 
@@ -57,7 +58,7 @@ function Linked({ link, icon, showLink }: { link: Link; icon: 'asset' | 'bin'; s
   const { hide } = useRedaction();
   return <li><button class="row" onClick={() => showLink(link)}><Icon name={icon} />
     <span class="row-main"><span class="row-title">{hide(link.name)} <span class="name-tag">{hide(link.tag)}</span></span>
-      <span class="path">{hide([...link.path, link.model].filter(Boolean).join(' › '))}</span></span>
+      <span class={path}>{hide([...link.path, link.model].filter(Boolean).join(' › '))}</span></span>
     <Icon name="chevron" />
   </button></li>;
 }
@@ -131,9 +132,9 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
         {Math.abs(at - i - 1) < 5 ? <Sheet doc={current} page={i + 1} shape={sizes?.[i]?.ratio} unread={i >= ready} places={marks?.filter(place => place.page === i + 1)} /> : <span class="sheet" />}
       </button>)}
     </div>
-    {pages > 6 && <div class="turn">
+    {pages > 6 && <div class={`mb-1 ${slider}`}>
       <input type="range" min="1" max={pages} value={at} aria-label="Page" onInput={e => go(+e.currentTarget.value)} />
-      <b>{at} / {pages}</b>
+      <b class="min-w-[4.6rem] flex-none text-right font-condensed text-[1.05rem] leading-none font-semibold tabular-nums">{at} / {pages}</b>
     </div>}
     {!wide && title}
     {batch && (batch.ids.length > 1 || batch.scan && doc.pages > 1) && <div class="just-scanned my-3 flex flex-wrap items-center gap-2">
@@ -167,7 +168,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
         <li key={source.id}><a class="row" href={api.original(source.id)} download><Icon name="drop" /><span>{hide(source.name)}</span></a></li>) :
         <li><a class="row" href={api.original(current.id)} download><Icon name="drop" />Download original</a></li>}
     </ul>
-    {doc.through && <p class="path mt-2">Added by {hide(doc.through)}</p>}
+    {doc.through && <p class={`mt-2 ${path}`}>Added by {hide(doc.through)}</p>}
     {beside.some(p => p.id !== doc.id) && <><h2 class={heading}>{doc.date ? 'Around that time' : 'Beside it'}</h2>
       <ul class="rows">{beside.map(p => <li key={p.id}>
         <button class="row aria-[current]:bg-fill aria-[current]:shadow-[inset_4px_0_var(--label)] [&>.sheet]:w-[2.4rem] [&>.sheet]:flex-none" aria-current={p.id === doc.id ? 'true' : undefined} onClick={() => open(p)}>

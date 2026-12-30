@@ -5,7 +5,7 @@ import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
 import { isAmount, isDate, label, lastDay, monthName, pageCount, shown, valueOf } from './rules.js';
 import { Focus } from './pages.js';
-import { DOUBLE_TAP, isEnter } from './ui.js';
+import { DOUBLE_TAP, answers, fields, isEnter, outlined } from './ui.js';
 import { Viewer } from './viewer.js';
 
 export interface Decisions {
@@ -45,7 +45,7 @@ function DateInput({ edit, draft, change }: { edit: Edit; draft: boolean; change
   const [day, setDay] = useState(d ?? '');
   const days = month && year.length === 4 ? Number(lastDay(`${year}-${month}`).slice(8)) : 31;
   const numbers = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1).padStart(2, '0'));
-  return <div class="@container"><form class="answers writing date-input grid grid-cols-[4.6rem_minmax(6rem,1fr)_4rem_auto] @max-[21rem]:grid-cols-[4.6rem_minmax(0,1fr)_4rem]" data-draft={draft || undefined} onInput={change} onSubmit={e => {
+  return <div class="@container"><form class={`${fields} writing date-input grid grid-cols-[4.6rem_minmax(6rem,1fr)_4rem_auto] @max-[21rem]:grid-cols-[4.6rem_minmax(0,1fr)_4rem]`} data-draft={draft || undefined} onInput={change} onSubmit={e => {
     e.preventDefault();
     if (!edit.busy) edit.choose({ value: [year, month, day].filter(Boolean).join('-'), place: null });
   }}>
@@ -121,8 +121,8 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     }
     choose({ value: `${code}${units}${digits ? '.' + fraction.padEnd(digits, '0') : ''}`, place: null });
   };
-  if (editing && covered) return <div class="answers writing" data-draft={writing || draft || undefined}>
-    <button class="outlined flex-none whitespace-nowrap" onClick={() => reveal(true)}>Show original to edit</button>
+  if (editing && covered) return <div class={`${answers} writing`} data-draft={writing || draft || undefined}>
+    <button class={`${outlined} flex-none whitespace-nowrap`} onClick={() => reveal(true)}>Show original to edit</button>
   </div>;
   const choices = value?.choices.filter((c, i, all) => c.value !== value.value && all.findIndex(one => one.value === c.value) === i);
   if (isDate(field) && value?.unsure && value.value?.length === 10) {
@@ -131,15 +131,15 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
   }
   const nullable = isDate(field) || ['message', 'tracking', 'event', 'recipient'].includes(field) || doc.kind === 'Postcard' && field === 'sender';
   return <>
-    {(!editing || missing && (!!choices?.length || nullable)) && <div class="answers" role="group" aria-label={label(field, doc.kind)}>
+    {(!editing || missing && (!!choices?.length || nullable)) && <div class={answers} role="group" aria-label={label(field, doc.kind)}>
       {!editing && confirm && value?.value && <button class="main" disabled={busy} onClick={() => pick({ value: value.value!, place: value.place })}><Icon name="check" />Yes</button>}
       {choices?.map(choice =>
         <button disabled={busy} key={choice.value} class={confirm ? '' : 'on-surface'} onClick={() => pick(choice)}>{hide(shown(field, choice.value))}</button>)}
       {nullable && <button disabled={busy} class={confirm ? '' : 'on-surface'} onClick={() => pick(null)}>{shown(field, null)}</button>}
-      {!editing && <button class="outlined" disabled={busy} onClick={() => setWriting(true)}><Icon name="edit" />Other</button>}
+      {!editing && <button class={outlined} disabled={busy} onClick={() => setWriting(true)}><Icon name="edit" />Other</button>}
     </div>}
     {editing && isDate(field) && <DateInput edit={edit} draft={writing || draft} change={() => setDraft(true)} />}
-    {editing && !isDate(field) && <div class={`answers writing ${field === 'message' ? 'flex-col' : ''} flex-nowrap`} data-draft={writing || draft || undefined} onInput={() => setDraft(true)}>
+    {editing && !isDate(field) && <div class={`${fields} writing flex flex-nowrap ${field === 'message' ? 'flex-col' : ''}`} data-draft={writing || draft || undefined} onInput={() => setDraft(true)}>
       {currency && <input class="currency min-w-0 flex-[0_0_4.5rem]" aria-label="Currency" required pattern="[A-Z]{3}" maxLength={3} value={code} disabled={field.startsWith('line:')}
         onInput={e => { input.current?.setCustomValidity(''); setCode(e.currentTarget.value.toUpperCase()); }} />}
       {field === 'message' ? <textarea class="w-full resize-y rounded-md border-[1.5px] border-line bg-surface p-3 text-inherit [font:inherit]" ref={message} rows={5} required aria-label="Message" defaultValue={value?.value ?? ''} /> :

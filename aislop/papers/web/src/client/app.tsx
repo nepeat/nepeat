@@ -27,7 +27,7 @@ import { COLUMNS, Filters, FilterSheet, Library, PANEL, Tools, useRoom } from '.
 import { timeline } from './rules.js';
 import { MoreMenu } from '@aislop/frontend/more';
 import { Dates, Strip } from './timeline.js';
-import { Dialog, ErrorMessage, filterList, isEnter, type Open } from './ui.js';
+import { Dialog, ErrorMessage, type Open, blank, filterList, isEnter, path } from './ui.js';
 import { phoneScroller, watchInsets } from './installed.js';
 import './installed.css';
 import './review.css';
@@ -126,7 +126,7 @@ function App() {
   const { data, error, retry } = useServer(queries.catalog);
   if (data) return <Personal key={data.profile} profile={data.profile ?? 'local'}><Desk /></Personal>;
   if (error) return <ErrorMessage error={error} retry={retry} />;
-  return <div role="status" class="nothing">Loading…</div>;
+  return <div role="status" class={`py-12 ${blank}`}>Loading…</div>;
 }
 
 function Desk() {
@@ -490,7 +490,7 @@ function Desk() {
     return <button class={wide ? sideButton : ''} aria-current={name === view ? 'page' : undefined}
       aria-label={unsure ? `${text}, ${review.count}${news ? ', new' : ''}` : undefined}
       onClick={() => visit(name)}>{!unsure || wide ? <Icon name={name} /> : null}{text}
-      {unsure && <b class={`review-count${news ? ' new' : ''}`}>{review.count}</b>}</button>;
+      {unsure && <b class={`review-count min-w-6 rounded-[1rem] px-1 font-condensed text-base leading-[1.4] font-bold tabular-nums ${wide ? 'ml-auto' : '-order-1'} ${news ? 'new bg-label text-on-label' : wide ? 'bg-ground text-ink' : 'bg-fill text-ink'}`}>{review.count}</b>}</button>;
   }
   const signOut = <button class={`plain ${wide ? '' : 'mt-2 min-h-[3.25rem]! rounded-none border-t border-line pt-2'}`} disabled={!!sending} onClick={() => {
     setError(undefined);
@@ -567,16 +567,16 @@ function Desk() {
       {ask && <>
         {wide && tools}
         {lost ? <ErrorMessage error={lost} retry={retry} /> :
-          drawn.current.library || <div class="nothing" role="status">Searching…</div>}
+          drawn.current.library || <div class={`py-12 ${blank}`} role="status">Searching…</div>}
       </>}
       <div hidden={view === 'library'}>{lists.dates}</div>
     </main>
     {reviewing && review.panel}
-    {reviewing && !question && <main class="check check-done nothing">{review.menu}<Icon name="check" /><h1>That’s all</h1>
+    {reviewing && !question && <main class={`check check-done ${blank}`}>{review.menu}<Icon name="check" /><h1>That’s all</h1>
       {notice}
       {last?.view === 'unsure' && <button disabled={busy} onClick={undo}>Undo</button>}
       <button class="primary" onClick={() => visit('time')}>Timeline</button></main>}
-    {(selected || question) && !doc && <main class={selected ? paperLook : 'check nothing'}>
+    {(selected || question) && !doc && <main class={selected ? paperLook : `check ${blank}`}>
       {question && review.menu}
       {selected && <button onClick={back}>Back</button>}
       {detail.error ? <ErrorMessage error={detail.error} retry={retry} /> : <span role="status">Loading…</span>}
@@ -595,7 +595,7 @@ function Desk() {
     }} />}
     {!wide && menu}
     {link && <Dialog title={hide(link.name, true)} close={() => showLink(undefined)}>
-      <p class="path">{hide([...link.path, link.model, link.tag].filter(Boolean).join(' › '))}</p>
+      <p class={path}>{hide([...link.path, link.model, link.tag].filter(Boolean).join(' › '))}</p>
       <ul class="rows">{catalog.papers.filter(p => p.thing?.tag === link.tag || p.original?.tag === link.tag).map(p =>
         <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" /><span>{hide(p.title)}</span></button></li>)}</ul>
     </Dialog>}
