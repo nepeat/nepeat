@@ -3,6 +3,11 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './icons.js';
 import { Preview } from './preview.js';
 
+/** The dark ground of the picture. */
+export const stage = 'min-h-[8rem] flex-1 overflow-hidden rounded-md bg-[#111516] flat:col-start-1! flat:row-span-full flat:min-h-0';
+/** Stands where the picture would be. */
+export const instead = 'blocked grid h-full content-center justify-items-center gap-2 font-condensed text-xl leading-tight font-semibold wrap-anywhere text-[#edf1f1] [&>.icon]:size-[2.6rem]!';
+
 async function cameraPhoto(track: MediaStreamTrack) {
   const camera = new ImageCapture(track);
   const settings = await camera.getPhotoCapabilities?.().catch(() => undefined);
@@ -105,23 +110,24 @@ export function Camera({ previous, take, native, paused, resume, busy, setBusy, 
   }
   const note = full ? '10 photos' : failed ? 'No photo taken' : '';
   return <>
-    <div class="finder">
-      <div class="frame" hidden={!!blocked} style={{ '--ratio': ratio || 1 }}>
-        <video playsInline muted ref={video} onResize={e => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 0)} />
-        {previous && !!ratio && <div class={`overlap${up ? ' reverse' : ''}`}>
+    <div class={`${stage} relative grid place-items-center [container-type:size]`}>
+      <div class="relative aspect-(--ratio) w-[min(100cqw,100cqh*var(--ratio))]" hidden={!!blocked} style={{ '--ratio': ratio || 1 }}>
+        <video class="block size-full object-contain" playsInline muted ref={video} onResize={e => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 0)} />
+        {previous && !!ratio && <div class={`overlap absolute inset-x-0 h-1/3 overflow-hidden border-0 border-dashed border-label [&>img]:absolute [&>img]:h-[300%] [&>img]:w-full [&>img]:object-cover [&>img]:opacity-50 ${up ?
+          'reverse bottom-0 border-t-2 [&>img]:top-0 [&>img]:object-top' : 'top-0 border-b-2 [&>img]:bottom-0 [&>img]:object-bottom'}`}>
           <Preview file={previous} alt="Overlap with previous photo" />
-          <button onClick={() => setUp(!up)} aria-label={up ? 'Move down the page' : 'Move up the page'}>
+          <button class={`absolute left-2 bg-on-label/80 px-2 text-base text-white ${up ? 'bottom-2' : 'top-2'}`} onClick={() => setUp(!up)} aria-label={up ? 'Move down the page' : 'Move up the page'}>
             <Icon name={up ? 'up' : 'down'} />Overlap
           </button>
         </div>}
       </div>
-      {blocked && <p class="blocked" role="status"><Icon name="camera" />{blocked}</p>}
-      {note && <p class="note" role="alert">{note}</p>}
+      {blocked && <p class={instead} role="status"><Icon name="camera" />{blocked}</p>}
+      {note && <p class="absolute inset-x-4 bottom-4 rounded-md bg-ground px-4 py-3 font-semibold text-bad" role="alert">{note}</p>}
     </div>
     {children}
-    <div class="shutter">
+    <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-3 *:min-w-0 *:gap-1 *:px-1 *:text-base *:whitespace-nowrap flat:grid-cols-2 flat:self-end">
       {left}
-      <button class="main" aria-label="Take photo" disabled={busy || full || !ratio && !blocked && !paused} onClick={shoot}><Icon name="camera" /></button>
+      <button class="main size-[4rem] rounded-full flat:-order-1 flat:col-span-full flat:justify-self-center [&>.icon]:size-[1.9rem]!" aria-label="Take photo" disabled={busy || full || !ratio && !blocked && !paused} onClick={shoot}><Icon name="camera" /></button>
       {right}
     </div>
   </>;

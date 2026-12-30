@@ -19,10 +19,13 @@ export function PickFiles({ receive, children, look }: { receive: (files: File[]
   </>;
 }
 
+/** The bar between the photos of a long page. */
+const bar = "relative before:absolute before:-top-2 before:left-8 before:h-4 before:w-1 before:rounded-sm before:bg-label before:content-['']";
+
 export function Discard({ what, keep, close }: { what: string; keep: () => void; close: () => void }) {
   return <div class="answers" role="group" aria-label="Discard">
-    <button onClick={keep}>Keep</button>
-    <button class="primary" onClick={close}>Discard {what}</button>
+    <button class="flex-[1_0_auto]" onClick={keep}>Keep</button>
+    <button class="primary flex-[1_0_auto]" onClick={close}>Discard {what}</button>
   </div>;
 }
 
@@ -58,21 +61,21 @@ export function UploadList({ draft, change, close, send, receive, sending, prepa
     return letter.map(({ file }, n) => {
       const i = at++;
       const cut = i > 0 && !pdf(file) && !pdf(sheets[i - 1]!.file) && !(long && n);
-      return <li key={i} class={long && n ? 'joined' : ''}>
+      return <li key={i} class={long && n ? 'border-t-0!' : ''}>
         {cut && <button class="letter-break" aria-pressed={!n} onClick={() => mark(i, 'start')}>
           {n ? 'Split here' : 'New letter'}</button>}
-        <div class="row">{match ? <Icon name="paper" /> : <Thumb file={file} />}
+        <div class={`row ${long && n ? bar : ''}`}>{match ? <Icon name="paper" /> : <Thumb file={file} />}
           <span class="row-main"><span class="row-title">{hide(file.name)}</span><small>{size(file.size)}</small></span>
           <button aria-label={`Remove ${hide(file.name, true)}`} onClick={() => remove(i)}><Icon name="close" /></button>
         </div>
-        {n === letter.length - 1 && (long || canBeLong(letter)) && <button class="join-photos" aria-pressed={long}
+        {n === letter.length - 1 && (long || canBeLong(letter)) && <button class="min-h-touch w-full rounded-none bg-transparent text-base text-quiet aria-pressed:bg-label aria-pressed:text-on-label [&>.icon]:size-[1.15rem]" aria-pressed={long}
           onClick={() => mark(first, 'long')}><Icon name="join" />Long page</button>}
       </li>;
     });
   });
   return <Dialog title="Upload" close={() => setLeaving(!leaving)} look="upload">
-    <ul class="rows" ref={list}>{rows}</ul>
-    {wrong && <p role="alert">{hide(wrong)}</p>}
+    <ul class="rows empty:hidden" ref={list}>{rows}</ul>
+    {wrong && <p class="font-semibold text-bad" role="alert">{hide(wrong)}</p>}
     {note && <small role="status">{note}</small>}
     {leaving ? <Discard what={count === 1 ? '1 file' : `${count} files`} keep={() => setLeaving(false)} close={close} /> :
       <div class="answers">

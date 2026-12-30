@@ -11,6 +11,10 @@ import { append, batches, type Batch, type Draft } from './sheets.js';
 import { Dialog } from './ui.js';
 import { PickFiles, UploadList } from './upload.js';
 
+/** The two ways to add papers, as two large buttons. */
+const ways = 'ways open:grid w-[min(24rem,100%-1.5rem)] grid-cols-2 gap-3 [&>header]:col-span-full [&>header]:m-0';
+const way = 'min-h-[8.5rem] flex-col bg-surface text-xl font-bold [&>.icon]:size-[2.6rem] [&>.icon]:stroke-[1.6]';
+
 const empty = (mode: Draft['mode']): Draft => ({ id: crypto.randomUUID(), at: Date.now(), mode, sheets: [] });
 
 /** The files that waited go first. */
@@ -255,12 +259,12 @@ export function useAdd({ wide, profile, refresh, fail, done }: {
     note: unkept ? 'Not saved on this device' : undefined,
   };
   const dialogs = <>
-    {choosing && <Dialog title="Add" look="ways" close={() => choose(false)}>
-      <button onClick={() => {
+    {choosing && <Dialog title="Add" look={ways} close={() => choose(false)}>
+      <button class={way} onClick={() => {
         choose(false);
         show(empty('scan'));
       }}><Icon name="camera" />Scan</button>
-      <PickFiles receive={receive}><Icon name="upload" />Upload</PickFiles>
+      <PickFiles receive={receive} look={way}><Icon name="upload" />Upload</PickFiles>
     </Dialog>}
     {props && (props.draft.mode === 'scan' ? <Scan {...props} setError={setError} /> : <UploadList {...props} receive={receive} />)}
     {drag && <div class="drop"><span><Icon name="drop" />Add</span></div>}
