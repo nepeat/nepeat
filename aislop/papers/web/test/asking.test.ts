@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { answer, coverResults, coverWords, everything, finder, fromAddress, nextSort, sift, sorted, toAddress, type Ask } from '../src/client/asking.js';
+import { answer, coverResults, coverWords, everything, finder, fromAddress, nextSort, sift, sorted, spelled, toAddress, type Ask } from '../src/client/asking.js';
 import { compile } from '../src/client/matches.js';
 import type { Card } from '../src/shared/types.js';
 
@@ -134,6 +134,19 @@ test('typing finds a name without a look at case, accents and punctuation', () =
   expect(fits('INES', 'Dr. In\u00e9s Okafor, Dentist')).toBe(true);
   expect(fits("o'brien", 'OBrien & Sons')).toBe(true);
   expect(fits('wifi', 'Wi-Fi')).toBe(true);
+  expect(fits('a-b', 'AB')).toBe(true);
   expect(fits('so', 'Ines Okafor')).toBe(false);
   expect(finder(' ., ')).toBeUndefined();
+});
+
+test('two spellings are covered as one when a rule covers only the rare one', () => {
+  const docs = [card('a', { sender: 'Tall-Heron' }), card('b', { sender: 'Tall-Heron' }), card('c', { sender: 'Tall Heron' })];
+  const match = compile([{ kind: 'text', text: 'Tall Heron' }]);
+  expect([...sift(docs, everything('list')).counts.sender]).toEqual([['Tall-Heron', 3]]);
+  expect([...sift(docs, everything('list'), match).counts.sender]).toEqual([['Tall Heron', 3]]);
+  const now = spelled(ask({ sender: ['Tall-Heron'] }), docs, match);
+  expect(now.sender).toEqual(['Tall Heron']);
+  const text = toAddress(now, text => match(text).length > 0);
+  expect(decodeURIComponent(text)).not.toMatch(/heron/i);
+  expect(ids(answer(docs, fromAddress(text, docs, 'list'), undefined, match).shown)).toBe('abc');
 });

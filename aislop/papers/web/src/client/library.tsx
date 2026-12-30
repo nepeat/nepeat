@@ -106,11 +106,11 @@ export function Filters({ papers, ask, change, counts, deleted }: {
   const fits = useMemo(() => finder(typed), [typed]);
   const nameOf = useNames(papers);
   const all = useMemo(() => {
-    const { counts } = sift(papers, everything('list'));
+    const { counts } = sift(papers, everything('list'), match);
     const order = (facet: Facet) => [...counts[facet]].sort(([a, n], [b, m]) =>
       facet === 'year' ? Number(a === NO_DATE) - Number(b === NO_DATE) || b.localeCompare(a) : m - n || nameOf(facet, a).localeCompare(nameOf(facet, b)));
     return Object.fromEntries(facets.map(facet => [facet, order(facet).map(([value]) => value)])) as Record<Facet, string[]>;
-  }, [papers, nameOf]);
+  }, [papers, nameOf, match]);
   const safeName = useMemo(() => {
     const kept = new Map<string, string>();
     return (name: string) => {

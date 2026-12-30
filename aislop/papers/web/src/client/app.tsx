@@ -127,7 +127,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const covered: Covered = text => !!match?.(text).length;
   const [place, go] = useState(() => destination(catalog.papers, covered));
   const { view, selected } = place;
-  const ask = view === 'library' ? spelled(place.ask ?? everything(rememberedShape()), catalog.papers) : undefined;
+  const ask = view === 'library' ? spelled(place.ask ?? everything(rememberedShape()), catalog.papers, match) : undefined;
   const select = (selected?: Selection) => {
     latest.current.hold(selected);
     go(({ unavailable: _, ...before }) => ({ ...before, selected }));
@@ -169,7 +169,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const room = useRoom(list, !!selected);
   const roomy = room >= 48;
   const filters = ask ? filterCount(ask) : 0;
-  const found = useMemo(() => ask && (!ask.q || results?.data) ? answer(catalog.papers, ask, results?.data) : undefined, [catalog, screen, results?.data]);
+  const found = useMemo(() => ask && (!ask.q || results?.data) ? answer(catalog.papers, ask, results?.data, match) : undefined, [catalog, screen, results?.data, match]);
   const isOver = !wide && (!!selected || view === 'unsure');
   const news = catalog.unseen && ack !== catalog.through;
   const busy = saving || version < needed || (!!detail?.data && detail.version < needed);
@@ -279,7 +279,7 @@ function Desk({ catalog, version, refresh, failed }: {
     const now: Spot = place.unavailable ? { view, selected } : ask ? { ...place, ask } : place;
     const url = address(now, covered);
     const same = before?.view === view && before.selected?.id === selected?.id && before.selected?.passage?.page === selected?.passage?.page &&
-      JSON.stringify(before.ask) === JSON.stringify(now.ask);
+      JSON.stringify(before.ask && spelled(before.ask, catalog.papers, match)) === JSON.stringify(now.ask);
     if (!before || place.unavailable || refines.current && !same) history.replaceState({ papers: now }, '', url);
     else if (!same) history.pushState({ papers: now }, '', url);
     else if (url && url !== here()) history.replaceState({ papers: now }, '', url);
