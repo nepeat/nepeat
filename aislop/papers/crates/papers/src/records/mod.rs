@@ -473,6 +473,17 @@ pub async fn garbled(papers: &[i64]) -> Result<()> {
     Ok(())
 }
 
+pub async fn tag_again(paper: i64) -> Result<()> {
+    let store = Store::open(&setting("DATABASE_URL")?).await?;
+    Queue::open(store.pool()).await?;
+    anyhow::ensure!(
+        store.outdate_tagging(paper).await?,
+        "Paper {paper} does not exist, was deleted, or has an answer from Sonnet that stays"
+    );
+    println!("paper {paper} will be tagged again by the records service");
+    Ok(())
+}
+
 pub async fn pay_slips(apply: bool) -> Result<()> {
     let store = Store::open(&setting("DATABASE_URL")?).await?;
     let report = store.check_pay_slips(&home_currency()?, apply).await?;

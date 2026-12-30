@@ -44,6 +44,7 @@ async fn daily_costs_follow_reservations_including_cancellations_and_denials() {
         id: None,
         max_tokens: 4096,
         search,
+        images: &[],
     };
     let tag = Reservation::reserve(&pool, 500, haiku(false)).await.unwrap();
     let search = Reservation::reserve(&pool, 250, haiku(true)).await.unwrap();

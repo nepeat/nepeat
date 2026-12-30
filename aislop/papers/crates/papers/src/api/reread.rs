@@ -97,7 +97,7 @@ fn jpeg(image: &image::RgbImage) -> Option<String> {
     Some(BASE64_STANDARD.encode(bytes))
 }
 
-fn pictures(bytes: Bytes, single: bool) -> Option<Vec<String>> {
+pub(crate) fn pictures(bytes: Bytes, single: bool) -> Option<Vec<String>> {
     let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg)
         .ok()?
         .into_rgb8();

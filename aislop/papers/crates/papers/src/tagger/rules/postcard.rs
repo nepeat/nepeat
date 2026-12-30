@@ -318,6 +318,7 @@ mod tests {
             arrived: "2026-12-28".parse().unwrap(),
             home_currency: "USD".into(),
             again: false,
+            images: vec![],
         }
     }
 

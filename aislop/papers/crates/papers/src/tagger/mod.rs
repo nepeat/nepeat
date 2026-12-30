@@ -85,7 +85,12 @@ async fn classify(State(client): State<Option<Client>>, Json(mut paper): Json<To
     if let Some(client) = client {
         rules.retry = true;
         if !client.is_away() {
-            match haiku::tag(&client, &paper, &rules).await {
+            let tagged = if paper.images.is_empty() {
+                haiku::tag(&client, &paper, &rules).await
+            } else {
+                haiku::photo::tag(&client, &paper, &rules).await
+            };
+            match tagged {
                 Ok(tagged) if rules.is_postcard() && !tagged.is_postcard() => rules.retry = false,
                 Ok(tagged) => return Json(tagged),
                 Err(error) => {

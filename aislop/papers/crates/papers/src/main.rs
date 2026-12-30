@@ -20,6 +20,7 @@ Services, each listening on PAPERS_LISTEN:
 
 Commands on the records, with DATABASE_URL:
   again reading|tagging    read or tag all papers again, after an improvement
+  again tagging PAPER      tag one paper again, by the number in its address
   again pay-slips [--apply]  count or save local checks of pay on existing statements
   again references [--apply]  list or reclassify documentation using saved text
   again discounts [--apply]  preview or remove savings already in item prices
@@ -61,6 +62,7 @@ async fn main() -> Result<()> {
             records::garbled(&papers.collect::<Result<Vec<i64>>>()?).await
         }
         ["again", what @ ("reading" | "tagging" | "photos")] => records::again(what).await,
+        ["again", "tagging", paper] => records::tag_again(paper.parse().context("PAPER is a number")?).await,
         ["measure"] => records::measure().await,
         ["sign-out"] => api::sign_out().await,
         ["file-in", ref files @ ..] if !files.is_empty() => api::file_in(files).await,
@@ -113,6 +115,7 @@ fn read(file: &str) -> Result<()> {
         arrived: chrono::Local::now().date_naive(),
         home_currency: home_currency()?,
         again: false,
+        images: vec![],
     };
     let tagged = tagger::answer(&paper);
     let text: BTreeMap<u32, String> = pages.iter().map(|p| (p.number, records::text(p))).collect();

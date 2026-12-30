@@ -29,6 +29,7 @@ enum Request<'a> {
         id: Option<&'a str>,
         max_tokens: u32,
         search: bool,
+        images: &'a [String],
     },
     Sonnet {
         id: &'a str,
@@ -46,24 +47,27 @@ impl Request<'_> {
 
     fn body(self, system: &str, user: &str) -> Value {
         let mut body = json!({"system":system, "max_tokens":self.max_tokens()});
-        let content = match self {
-            Self::Haiku { .. } => {
+        let images = match self {
+            Self::Haiku { images, .. } => {
                 body["model"] = json!(MODEL);
                 body["thinking"] = json!({"type":"disabled"});
-                json!(user)
+                images
             }
             Self::Sonnet { images, .. } => {
                 body["model"] = json!(SONNET);
                 body["output_config"] = json!({"effort":"low"});
-                let mut blocks = Vec::with_capacity(images.len() + 1);
-                for image in images {
-                    blocks.push(
-                        json!({"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":image}}),
-                    );
-                }
-                blocks.push(json!({"type":"text","text":user}));
-                Value::Array(blocks)
+                images
             }
+        };
+        let content = if images.is_empty() {
+            json!(user)
+        } else {
+            let mut blocks = Vec::with_capacity(images.len() + 1);
+            for image in images {
+                blocks.push(json!({"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":image}}));
+            }
+            blocks.push(json!({"type":"text","text":user}));
+            Value::Array(blocks)
         };
         body["messages"] = json!([{"role":"user","content":content}]);
         body
@@ -233,12 +237,24 @@ impl Client {
     /// Ask for JSON. The caller supplies the desired shape in the prompt and validates the result. An answer that was paid
     /// for and is of no use is the error [`Unusable`].
     pub async fn ask(&self, system: &str, user: &str, max_tokens: u32) -> Result<String> {
-        ensure!(max_tokens > 0, "Claude needs a positive output limit");
         ensure!(system.len() + user.len() <= 96_000, "Claude prompt too large");
+        self.ask_haiku(system, user, &[], max_tokens).await
+    }
+
+    /// The same with one to three JPEGs in base64 before the text.
+    pub async fn look(&self, system: &str, user: &str, images: &[String], max_tokens: u32) -> Result<String> {
+        ensure!((1..=3).contains(&images.len()), "Invalid image count");
+        ensure!(system.len() + user.len() <= 44_000, "Claude prompt too large");
+        self.ask_haiku(system, user, images, max_tokens).await
+    }
+
+    async fn ask_haiku(&self, system: &str, user: &str, images: &[String], max_tokens: u32) -> Result<String> {
+        ensure!(max_tokens > 0, "Claude needs a positive output limit");
         let request = Request::Haiku {
             id: self.request_id.as_deref(),
             max_tokens,
             search: self.search,
+            images,
         };
         let answer = self.send(system, user, request).await;
         if answer.as_ref().is_err_and(|error| error.is::<Sent>()) {

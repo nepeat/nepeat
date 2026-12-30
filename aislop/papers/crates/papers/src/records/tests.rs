@@ -46,6 +46,13 @@ impl Files for Mutex<World> {
         world.files.insert(name.clone(), file);
         Ok(name)
     }
+
+    /// A paper with a few words only is shown to the tagger.
+    async fn picture(&self, _: &str, _: u32, _: bool, _: bool) -> Result<Bytes> {
+        let mut jpeg = std::io::Cursor::new(vec![]);
+        image::RgbImage::new(8, 8).write_to(&mut jpeg, image::ImageFormat::Jpeg)?;
+        Ok(jpeg.into_inner().into())
+    }
 }
 
 fn pages(file: &str) -> u32 {
@@ -473,6 +480,7 @@ async fn reference_preview_is_repeatable_and_skips_corrections() {
             arrived: "2026-12-29".parse().unwrap(),
             home_currency: "USD".into(),
             again: false,
+            images: vec![],
         });
         assert!(tagged.bill.is_some());
         tagged.guesses.push(Guess {
@@ -844,6 +852,7 @@ async fn a_second_pay_slip_check_reaches_skipped_and_reread_papers() {
         arrived: now.date_naive(),
         home_currency: "USD".into(),
         again: false,
+        images: vec![],
     });
     prior.by = about("pay-slip", 1);
     prior.paystub = None;

@@ -14,6 +14,7 @@ type Print = { from?: keyof typeof senders } & (
   | { tpl: 'form'; subject: string; year: string; boxes: Rows }
   | { tpl: 'paystub'; gross: string; data: NonNullable<Paper['paystub']> }
   | { tpl: 'note'; lines: string[] }
+  | { tpl: 'photo' }
   | { tpl: 'manual'; model: string; cover: string; figure: keyof typeof figures; photo?: keyof typeof scenes }
   | { tpl: 'datasheet'; part: string; what: string; figure: keyof typeof figures; table: Rows; pictured?: boolean }
   | { tpl: 'recipe'; cover: string; under: string; items: string[]; steps: string[] }
@@ -240,6 +241,9 @@ export const samples: Sample[] = [
   { id: 'soup', title: 'Lentil soup', uploaded: '2026-12-12', kind: 'Recipe', pages: 1, original: BOX,
     summary: '300 g red lentils, 2 carrots, cumin, lemon at the end.', words: 'cooking dinner handwritten',
     paper: { tpl: 'note', lines: ['Lentil soup', '300 g red lentils', '2 carrots, 1 onion', 'cumin, a lot', '40 min, then lemon', '', 'Freeze half!'] } },
+  { id: 'cat', title: 'Calico cat on a blanket', uploaded: '2026-10-03', kind: 'Photo', pages: 1,
+    summary: 'A calico cat sleeps on a striped blanket.', words: 'pet animal kitten nap',
+    paper: { tpl: 'photo' } },
   { id: 'bread', title: 'Rye bread, 24 hours', uploaded: '2026-11-21', kind: 'Recipe', pages: 2,
     summary: '500 g rye flour, 400 ml water, 10 g salt, 2 g yeast.', words: 'baking dough',
     paper: { tpl: 'recipe', cover: 'Rye bread', under: '24 hours, 1 loaf', items: ['500 g rye flour', '400 ml water', '10 g salt', '2 g yeast'], steps: ['Stir everything together, no kneading.', 'Cover it and wait for 20 hours.', 'Fold it twice and put it in a pot.', 'Bake at 230 °C, 30 minutes with the lid, 20 without.'] } },

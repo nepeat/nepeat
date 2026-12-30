@@ -3,7 +3,7 @@
 use super::{LONG, PAPER, PICTURES_AT_ONCE, Records, TAGGED_PAGES, Trouble, store::Reading};
 use crate::{
     files::sha256,
-    wire::{Read, Tagged, ToTag},
+    wire::{Read, Tagged, ToTag, VISION_PAGES},
 };
 use axum::{body::Bytes, http::StatusCode};
 use job_queue::Outcome;
@@ -38,13 +38,20 @@ impl Records {
         let previous = self.store.tagging_needs_retry(reading.id).await?;
         if !matches!(previous, Some((false, _))) {
             let begun = self.store.now().await?;
-            let first = ToTag {
+            let mut first = ToTag {
                 pages: self.store.pages(reading.id, TAGGED_PAGES).await?,
                 total: reading.total,
                 arrived: self.store.arrived(paper).await?,
                 home_currency: self.home_currency.clone(),
                 again: previous.is_some(),
+                images: vec![],
             };
+            if first.is_wordless() {
+                let name = self.store.sha256_of(paper).await?;
+                let name = name.ok_or_else(|| Trouble::Failed("there is no such paper".into()))?;
+                let pages: Vec<_> = first.pages.iter().map(|page| (name.clone(), page.number)).collect();
+                first.images = self.pictures(&pages).await?;
+            }
             let tagged = self.tag(&first, None).await?;
             if !tagged.retry || previous.is_none() {
                 let moved = match previous {
@@ -62,6 +69,29 @@ impl Records {
             }
         }
         Ok(Outcome::Done)
+    }
+
+    /// The first pages as the screens show them, small enough for Claude. None when the reader cannot draw one of them.
+    pub(super) async fn pictures(&self, pages: &[(String, u32)]) -> Result<Vec<String>, Trouble> {
+        let mut pictures = vec![];
+        for (name, number) in pages.iter().take(VISION_PAGES as usize) {
+            let drawn = match self.files.picture(name, *number, false, false).await {
+                Ok(drawn) => drawn,
+                Err(error) => {
+                    let status = error.downcast_ref::<reqwest::Error>().and_then(reqwest::Error::status);
+                    if status == Some(StatusCode::UNPROCESSABLE_ENTITY) {
+                        return Ok(vec![]);
+                    }
+                    return Err(Trouble::Outage(format!("the picture of page {number}: {error:#}")));
+                }
+            };
+            let small = tokio::task::spawn_blocking(move || crate::api::reread::pictures(drawn, false)).await;
+            let Some(small) = small.ok().flatten() else {
+                return Ok(vec![]);
+            };
+            pictures.extend(small);
+        }
+        Ok(pictures)
     }
 
     pub(super) async fn tag(&self, paper: &ToTag, request: Option<&str>) -> Result<Tagged, Trouble> {

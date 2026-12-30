@@ -599,6 +599,14 @@ export const tours: Record<string, Step[]> = {
       await page.locator('.turn b').filter({ hasText: '43 /' }).waitFor();
       await page.locator('.paper .spot').first().waitFor();
     }),
+    step('photo', async page => {
+      await button(page, 'Library').click();
+      const over = (title: RegExp) => page.locator('.shelves .over, .slip .over').and(page.getByRole('button', { name: title }));
+      await over(/^Lentil soup/).first().waitFor();
+      const cat = over(/^Calico cat/);
+      await (await cat.count() ? cat : over(/^Lentil soup/)).first().click();
+      await page.locator('.paper h1').waitFor();
+    }),
   ],
   viewer: [
     step('page', page => viewer(page)),

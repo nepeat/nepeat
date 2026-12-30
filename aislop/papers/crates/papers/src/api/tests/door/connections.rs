@@ -254,6 +254,7 @@ async fn an_assistant_finds_postcards_and_reads_the_full_message() {
         arrived: "2026-12-29".parse().unwrap(),
         home_currency: "USD".into(),
         again: false,
+        images: vec![],
     };
     let guesses = crate::tagger::answer(&input).guesses;
     seed(&papers.pool, "card", &[page(1, "Photo")], &guesses).await;
@@ -286,6 +287,7 @@ async fn an_assistant_gets_paystub_rows_only_on_the_paper() {
         arrived: "2026-12-29".parse().unwrap(),
         home_currency: "USD".into(),
         again: false,
+        images: vec![],
     };
     let answer = crate::tagger::answer(&input);
     seed(&papers.pool, "paystub", &input.pages, &answer.guesses).await;

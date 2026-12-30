@@ -207,7 +207,14 @@ that part a try and nobody else. Pictures above 600 MB of points and PDFs with m
 
 Without credentials, tagging is local. Setting up Claude sends **every paper**, including tax and health
 papers, as up to 6,000 characters of numbered text from the first five pages, plus `HOME_CURRENCY`. Not the file
-itself.
+itself, except for papers without text.
+
+**Papers without text** go to Haiku as pictures: those of at most five pages with fewer than 16 letters and digits that the
+reader is sure of (0.9 or more), and fewer than 100 in all. It gets the first three pages as the screens show them, reduced to at most 1,568 pixels on a side and 1.15
+megapixels, and the few letters. The [prompt](crates/papers/src/tagger/haiku/photo.txt) asks for kind, title, summary and
+search words only. A picture that is not a document gets the kind `Photo` and is not a question for Unsure. For a
+document, such as a handwritten note or a faint receipt, title, kind and summary stay unsure. People are described in
+general words and never named. The call has the same limits, budget and retries as the others.
 
 **Reparse** in the menu of a paper or in Unsure sends Claude the first three pages at most, in their current order,
 as JPEGs with numbered text. It uses the same pictures as the screen, reduced to at most 1,568 pixels on a side and
@@ -378,6 +385,7 @@ Raise the changed version in `reader.rs`, `tagger/mod.rs` or `tagger/haiku.rs`, 
 
 ```sh
 docker compose exec records papers again reading    # or: tagging
+docker compose exec records papers again tagging 12 # only the paper with 12 in its address
 docker compose exec records papers measure          # each version against what people corrected
 ```
 

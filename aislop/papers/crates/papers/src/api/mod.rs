@@ -9,7 +9,7 @@ mod mcp;
 pub(crate) mod photos;
 mod rates;
 mod redaction;
-mod reread;
+pub(crate) mod reread;
 mod search;
 mod site;
 pub(crate) mod uploads;
