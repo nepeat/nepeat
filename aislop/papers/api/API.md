@@ -38,7 +38,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |
 | GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 JPEG of the page as read. Add `&original=true` for the uncropped photo. Page numbers start at 1 |
 | GET `/papers/{id}/pages/{n}/original` | 200 photo attachment with its filename and media type, or 404 for a non-photo page |
-| POST `/search` with `Query` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
+| POST `/search` with `Query` | 200 `Results`: interpreted heading, literal words to mark, up to 100 ranked hits, the IDs of the other matches in `rest`, and near misses with `off` explaining the difference |
 | POST `/seen` with `Seen` | 204, acknowledge through that watermark only |
 | POST `/papers/{id}/changes` with `Change` | 200 `Changed` |
 | POST `/arrange` with `Arrange` | 200 `Arranged`: undo token and resulting active cards in order (empty for delete) |

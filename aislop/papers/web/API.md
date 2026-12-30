@@ -21,7 +21,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 page image (the scan for a photo); page numbers start at 1 |
 | GET `/papers/{id}/pages/{n}?size=full&original=true` | 200 original photo for viewing |
 | GET `/papers/{id}/pages/{n}/original` | 200 unaltered photo file, with original Content-Type and attachment headers as for the whole paper |
-| POST `/search` with `Query` | 200 `Results`: interpreted heading, literal words to mark, ranked hits and near misses with `off` explaining the difference |
+| POST `/search` with `Query` | 200 `Results`: interpreted heading, literal words to mark, up to 100 ranked hits, the IDs of the other matches in `rest`, and near misses with `off` explaining the difference |
 | POST `/seen` with `Seen` | 204, acknowledge through that watermark only |
 | POST `/papers/{id}/changes` with `Change` | 200 `Changed` |
 | POST `/arrange` with `Arrange` | 200 `Arranged`: undo token and resulting active cards in order (empty for delete) |
@@ -52,7 +52,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 
 **Decisions.** `box` = left, top, width, height as fractions of the displayed page. Sure is 0–1. `found` has a value; `missing` expects one, `none` does not. Absent fields have no reading. Accept by sending the current value and place; manual entries have null place. Null value explicitly means none. Skip removes the paper from the queue, not the question from the card. Reject stale revisions and undo that would overwrite a newer decision. Re-fetch catalog, open detail and active search after writes.
 
-**What the client relies on.** A 4xx means that nothing was changed. After a 5xx, a broken connection or 20 seconds without an answer (uploads have no limit) it takes the outcome as unknown, loads again and shows what the server has. So an upload can arrive twice: the same files in the same order must return the same papers, assembled photos included. A new `revision` only follows a new value or decision, not reading progress. Search returns the best hits, not thousands. The catalog is loaded after each decision, so compress it.
+**What the client relies on.** A 4xx means that nothing was changed. After a 5xx, a broken connection or 20 seconds without an answer (uploads have no limit) it takes the outcome as unknown, loads again and shows what the server has. So an upload can arrive twice: the same files in the same order must return the same papers, assembled photos included. A new `revision` only follows a new value or decision, not reading progress. Search returns the best hits, not thousands, and only the IDs of the rest. The catalog is loaded after each decision, so compress it.
 
 **Postcards.** Optional reading and correction keys: `recipient` (including a DECT number), `message` (multiline text), `event`, `tracking`. `sender` is FROM. Only detail includes the full message. An unsent postcard can have none of these.
 

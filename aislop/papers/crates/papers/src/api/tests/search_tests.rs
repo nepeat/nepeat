@@ -282,3 +282,22 @@ async fn failed_search_or_exhausted_budget_leaves_the_local_result_alone() {
     );
     assert!(setup.calls.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn what_matches_after_the_best_hundred_is_named() {
+    let pool = database("rest").await;
+    for n in 0..103 {
+        seed(&pool, &format!("n{n}"), &[page(1, "Harbor notice")], &[]).await;
+    }
+    let (plain, _) = homes(&pool, "http://127.0.0.1:9").await;
+    let answer = get(&plain, "harbor").await;
+    let ids = |hits: &Value| -> Vec<String> {
+        let id = |hit: &Value| hit["id"].as_str().or(hit.as_str()).unwrap().to_owned();
+        hits.as_array().unwrap().iter().map(id).collect()
+    };
+    assert_eq!(answer["found"].as_array().unwrap().len(), 100);
+    let mut all = [ids(&answer["found"]), ids(&answer["rest"])].concat();
+    all.sort_by_key(|id| id.parse::<i64>().unwrap());
+    assert_eq!(all, (1..104).map(|id| id.to_string()).collect::<Vec<_>>());
+    assert!(get(&plain, "missing").await.get("rest").is_none());
+}
