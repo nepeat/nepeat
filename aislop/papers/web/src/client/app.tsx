@@ -54,6 +54,31 @@ function store(key: string, value: string) {
 const SHAPE = 'papers.view', FOLDED = 'papers.filters';
 const rememberedShape = () => stored<Shape>(SHAPE, ['shelves', 'list']);
 
+/**
+ * The months above one that was jumped to are drawn just after, and get higher. Safari does not make up for that by
+ * itself. This ends as soon as somebody moves on.
+ */
+function holdStill(month: HTMLElement, scroller: () => Element) {
+  const top = month.getBoundingClientRect().top;
+  const observer = new ResizeObserver(() => {
+    if (!month.offsetParent) return stop();
+    const by = month.getBoundingClientRect().top - top;
+    if (Math.abs(by) >= 1) scroller().scrollTop += by;
+  });
+  for (let period = month.closest('.period'); period; period = period.previousElementSibling) observer.observe(period);
+  const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
+  function stop() {
+    observer.disconnect();
+    clearTimeout(timer);
+    for (const event of events) window.removeEventListener(event, moved, true);
+  }
+  // A finger that goes along the years jumps again and again, and does not scroll.
+  const moved = ({ target }: Event) => { if (!(target instanceof Element && target.closest('.strip'))) stop(); };
+  const timer = setTimeout(stop, 1000);
+  for (const event of events) window.addEventListener(event, moved, { capture: true, passive: true });
+  return stop;
+}
+
 type Covered = (text: string) => boolean;
 function address({ view, selected, ask }: Spot, covered: Covered) {
   if (location.protocol === 'file:') return;
@@ -260,14 +285,20 @@ function Desk({ catalog, version, refresh, failed }: {
     return () => events.forEach(event => node.removeEventListener(event, move));
   }, []);
 
+  const letGo = useRef<() => void>(undefined);
   useLayoutEffect(() => {
     const key = target.current;
     if (!key || view !== 'time') return;
     target.current = undefined;
+    letGo.current?.();
     const dest = [...list.current!.querySelectorAll<HTMLElement>('[data-month]')].find(el => el.dataset.month! <= key);
-    if (key > catalog.today.slice(0, 7)) scroller().scrollTop = 0;
-    else (dest ?? [...list.current!.querySelectorAll('[data-month]')].at(-1))?.scrollIntoView({ block: 'start' });
+    if (key > catalog.today.slice(0, 7)) return void (scroller().scrollTop = 0);
+    const month = dest ?? [...list.current!.querySelectorAll<HTMLElement>('[data-month]')].at(-1);
+    if (!month) return;
+    month.scrollIntoView({ block: 'start' });
+    letGo.current = holdStill(month, scroller);
   });
+  useEffect(() => () => letGo.current?.(), []);
 
   useLayoutEffect(() => {
     if (!selected) return;
