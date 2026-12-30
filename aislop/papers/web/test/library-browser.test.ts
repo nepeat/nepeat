@@ -290,6 +290,23 @@ test('after another paper was opened beside the list, Back stays with that one',
   expect(Math.abs(await y() - before)).toBeLessThanOrEqual(1);
 });
 
+test('scrolling right after a paper was closed is not undone when the window changes', async () => {
+  const home = await open({ width: 1280, height: 800 });
+  const { page, button } = home;
+  await home.visit('Library');
+  await page.locator('.cover .over').first().click();
+  await page.locator('.paper h1').waitFor();
+  await page.locator('.time').hover();
+  await button('Back').click();
+  await page.locator('.paper').waitFor({ state: 'detached' });
+  await page.locator('.time').hover();
+  await page.mouse.wheel(0, 500);
+  await page.waitForFunction(() => document.querySelector('.time')!.scrollTop > 300);
+  await page.setViewportSize({ width: 1240, height: 800 });
+  await page.waitForTimeout(300);
+  expect(await page.locator('.time').evaluate(node => node.scrollTop)).toBeGreaterThan(300);
+});
+
 test('the heading above results does not show a part of a covered name', async () => {
   const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, level: 25, rules: [
     { kind: 'name', text: 'Morgan Example', label: '', enabled: true },
