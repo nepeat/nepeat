@@ -1100,6 +1100,15 @@ form, the label that was confirmed and the script that Claude wrote, but not pho
    `OIDC_ISSUER` to `https://accounts.google.com`, and set `FIRST_USER` and
    `FIRST_USER_EMAILS`.
 
+## Requests from other sites
+
+A page on another address may link to the app and cannot read or show anything from it with
+the login of the person, also not from a neighbour under the same domain, for which the browser
+sends the cookie. The server refuses signed-in reads by `Sec-Fetch-Site`, except when somebody is led
+to a page or a file. Changes need the header `X-Requested-With`, and WebSockets the app's own `Origin`.
+`Cross-Origin-Resource-Policy` covers the pictures that the browser has kept.
+Clients that send no `Sec-Fetch-Site` are not refused.
+
 ## The page before signing in
 
 Without a session, `/` shows the title, one button for each sign-in service and
