@@ -596,7 +596,7 @@ function Desk() {
     {!wide && menu}
     {link && <Dialog title={hide(link.name, true)} close={() => showLink(undefined)}>
       <p class={path}>{hide([...link.path, link.model, link.tag].filter(Boolean).join(' › '))}</p>
-      <ul class="rows">{catalog.papers.filter(p => p.thing?.tag === link.tag || p.original?.tag === link.tag).map(p =>
+      <ul class="rows mt-4">{catalog.papers.filter(p => p.thing?.tag === link.tag || p.original?.tag === link.tag).map(p =>
         <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" /><span>{hide(p.title)}</span></button></li>)}</ul>
     </Dialog>}
     {connecting && <Connections close={() => setConnecting(false)} />}
