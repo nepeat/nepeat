@@ -12,6 +12,7 @@ import { splitPlan } from '../shared/slots.js';
 import { isPlaceType, LEVELS, type Thing } from '../shared/types.js';
 import { labelArgs, labels } from './assistant-labels.js';
 import { barcodeArgs, barcodes } from './assistant-photos.js';
+import { suggestionTools } from './assistant-suggestions.js';
 import { attachPhoto, uploadedPhoto } from './assistant-uploads.js';
 import { orderTools, pickTools } from './assistant-work.js';
 import { thingAttributes } from './attributes.js';
@@ -310,4 +311,4 @@ const report = tool('pace', 'read',
     return { data };
   });
 
-export const tools = [find, look, report, add, edit, move, undo, stock, split, upload, scan, attach, ...orderTools, ...pickTools, print, jobs];
+export const tools = [find, look, report, ...suggestionTools, add, edit, move, undo, stock, split, upload, scan, attach, ...orderTools, ...pickTools, print, jobs];

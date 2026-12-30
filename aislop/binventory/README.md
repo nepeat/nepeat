@@ -1183,6 +1183,14 @@ addresses to their logs. Send the bytes directly, not through MCP. Use the uploa
 or `order`. Photos are turned upright, stripped of location data and reduced
 to at most 2000 pixels on the long side. Unclaimed files expire automatically.
 
+`suggestions` lists open suggestions, optionally by `code`. With **Read/Write**, use
+`suggest` for observations nobody requested, not in place of a requested `edit` or `move`.
+Send `items` with a code, a short `reason` and one of `name`, `binColor` and/or `binLook`,
+`to` (a bin's destination code), or `label` (`design`, `code`, `illegible` or `name`).
+Optional `photo` names an existing photo on that thing. Send `skip` alone with the suggestion
+ID only when asked. Both take effect without a preview, key or digest. Neither changes the
+inventory or prints. The person sees the connection name and reason.
+
 `barcodes` separates `partNumbers` for a product from `identifiers` for one piece.
 For UniFi it returns `vendor`, `serialNumber` and, when legible, `model`. A reading
 from print alone has `format: "Text"`. Neither `raw` nor `code` includes the setup code.

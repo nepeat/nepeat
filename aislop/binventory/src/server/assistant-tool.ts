@@ -58,7 +58,7 @@ export interface Task {
   run: (context: ToolContext) => Promise<Answer>;
 }
 
-type Mode = 'read' | 'write' | 'upload' | 'scan';
+type Mode = 'read' | 'write' | 'upload' | 'scan' | 'suggest';
 
 export function tool<S extends z.ZodObject>(
   name: string, mode: Mode, description: string, schema: S, run: (context: ToolContext, args: z.output<S>) => Promise<Answer>,
