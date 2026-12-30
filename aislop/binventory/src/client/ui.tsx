@@ -1,6 +1,7 @@
 import { createContext, type ComponentChildren, type RefObject } from 'preact';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isPlaceCode } from '../shared/addresses.js';
+import { CASE } from '../shared/cases.js';
 import { isSame } from '../shared/codes.js';
 import { CASE_SIZE } from '../shared/drawers.js';
 import { loanLabel } from '../shared/loans.js';
@@ -9,6 +10,8 @@ import type { Problem as Refusal } from '../shared/move.js';
 import { nameOfPlace, placedName, plainText, splitTags, tagged } from '../shared/names.js';
 import { isGone, isPart, isTier, isUsedUp, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
 import { AddToPicks, canAddToPicks } from './add-to-picks.js';
+import { DrawerSketch, SplitSketch } from './bin-sketches.js';
+import { CaseSketch } from './case.js';
 import { DateBadge, DateHint, dateHint, dateWarning } from './date-hint.js';
 import { ago, describeCount, describeEvent, describeStock, describeThing, describeType, labelNumbers, numbersForSearch, STATE_NAMES, type LabelNumber } from './format.js';
 import { RequestReload, useReloadLoss } from './reload.js';
@@ -16,6 +19,7 @@ import { Icon, ThingIcon } from './icons.js';
 import { needsReload } from './parts.js';
 import { TakeOrStow } from './take-or-stow.js';
 import { useTally } from './tally.js';
+import { ToolboxSketch } from './toolbox.js';
 import { reveal } from './wide/kept-place.js';
 import type { ThingHeading } from './wide/order.js';
 import { useWide } from './wide/use-wide.js';
@@ -171,37 +175,58 @@ function ShelfMarker({ shelf, level, spot }: { shelf: PathNode; level: number; s
   );
 }
 
+function PlaceMarker({ owner, child }: { owner: PathNode; child: PathNode | undefined }) {
+  const { organizer, toolbox, grid, split, binColor } = owner;
+  const place = child?.drawer;
+  const label = organizer ? (place ? `Drawer ${place}` : 'Drawer organizer')
+    : toolbox ? (place ? `Case ${place}` : 'Toolbox') : child?.compartment ?? child?.slot;
+  return (
+    <span class="place-marker" role="img" aria-label={label}>
+      {organizer && <DrawerSketch rows={organizer} place={place} />}
+      {toolbox && <ToolboxSketch toolbox={toolbox} binColor={binColor} place={place} />}
+      {grid && <CaseSketch grid={grid} binColor={binColor} marked={child?.compartment} />}
+      {split && <SplitSketch split={split} marked={child?.slot} />}
+    </span>
+  );
+}
+
 function SearchPath({ thing }: { thing: Thing }) {
   const { compartment } = thing;
   const room = thing.path.map((node) => node.type).lastIndexOf('location');
   const path = thing.path.slice(Math.max(room, 0));
-  const at = isTier(thing) ? path.length : path.map(isTier).lastIndexOf(true);
+  const route = [...path, thing];
+  const at = route.map(isTier).lastIndexOf(true);
   const shelf = path[at - 1];
-  const level = at === path.length ? thing : path[at];
-  const split = level ? at + 1 : Math.ceil(path.length / 2);
-  const lines = split > 1 && split < path.length ? [path.slice(0, split), path.slice(split)] : [path];
+  const level = route[at];
+  const mark = level ? -1 : route.map((node, i) => Boolean(node.organizer || node.toolbox ||
+    (node.grid && route[i + 1]?.compartment) || (node.split && route[i + 1]?.slot))).lastIndexOf(true);
+  const owner = route[mark];
+  const middle = Math.ceil(path.length / 2);
+  const split = level ? at + 1 : path[middle]?.slot ? middle - 1 : middle > 1 ? middle : 0;
+  const lines = split > 0 && split < path.length ? [path.slice(0, split), path.slice(split)] : [path];
   const last = isUsedUp(thing);
   const title = [...thing.path.map(describeNode), compartment].filter(Boolean).join(' › ');
   return (
     <span class="path search-path" title={plainText(title)}>
       {shelf && level && <ShelfMarker shelf={shelf} level={level.tier!} spot={thing.rackMark} />}
+      {owner && <PlaceMarker owner={owner} child={route[mark + 1]} />}
       <span class="directions">
         {lines.map((line, index) => (
           <ol key={index}>
             {line.map((node) => (
               <li key={node.id} class={isTier(node) ? 'search-level' : undefined}>
                 {last && node === path.at(-1) && <span class="path-last">Last in </span>}
-                {node.binColor && !node.slot && <><ThingIcon thing={node} decorative /><span>{node.binColor} </span></>}
-                {node.organizer && <span class="organizer-mark" aria-hidden="true">
-                  {node.organizer.map(({ columns, height }, row) => (
-                    <span key={row} style={{ flex: height, backgroundSize: `${100 / columns}% 100%` }} />
-                  ))}
-                </span>}
+                {node.binColor && !node.slot && !(node.organizer && node === owner) && <>
+                  {!node.organizer && node !== owner && <ThingIcon thing={node} decorative />}
+                  <span>{node.binColor} </span>
+                </>}
                 {node.elevation && <span>{node.elevation} </span>}
-                {node.compartment && <span>{node.compartment}: </span>}
-                {node.slot && node.name !== node.slot && <span>{node.slot}: </span>}
+                {node.compartment && <b class="search-cell">{node.compartment} </b>}
+                {node.slot && node.name !== node.slot && <b class="search-cell">{node.slot} </b>}
+                {node.drawer && <b class="search-cell">{node.grid && `${CASE} `}{node.drawer}{node.grid && node.name !== CASE && ':'} </b>}
                 {isTier(node) && node.name !== `Level ${node.tier}` && <span>Level {node.tier}: </span>}
-                <span class="words">{placedName(node)}</span>
+                {!(node.grid && node.drawer && node.name === CASE) &&
+                  <span class={node.slot && node.name === node.slot ? 'words search-cell' : 'words'}>{node.name}</span>}
                 {node.sighting !== 'seen' && <em> ({node.sighting})</em>}
               </li>
             ))}

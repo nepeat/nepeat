@@ -34,8 +34,8 @@ Serial numbers and asset tags are shown in full while counting and in search res
 so that things with the same name can be told apart. A search also shows the other
 number it found, such as a MAC address. On a wide screen, only the columns with
 numbers in them appear. On a narrow one, the numbers stand below the name.
-Results show the route to a thing, including the bin color and drawer or compartment.
-The little shelf highlights the level from the bottom, not a position along it.
+Results show the route to a thing, with the drawer, case, compartment or slot in bold.
+The little drawing highlights the place to look. On a shelf it shows the level first, counted from the bottom.
 With no match or just one partial match, typed words of four or more letters can also find a
 name, vendor, type or place one letter away. Scans and identifiers stay literal.
 

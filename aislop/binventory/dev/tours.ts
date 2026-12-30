@@ -4,7 +4,7 @@ import { codeOf } from '../src/shared/codes.js';
 import type { Cat, Mood } from '../src/shared/cat.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import type { OrderDraft } from '../src/shared/orders.js';
-import type { Thing } from '../src/shared/types.js';
+import type { Thing, ThingDetail } from '../src/shared/types.js';
 import { setInsets, type Size } from '@aislop/frontend/shots/contact';
 import { drawnLabel } from './drawn-label.js';
 import { rackScene } from './rack-scene.js';
@@ -41,6 +41,17 @@ export async function data({ call, find }: Tools) {
   for (const [compartment, name] of [['A1', 'Glass 5 A'], ['A2', 'Glass 10 A'], ['B4', 'Blade 20 A']] as const) {
     await add({ type: 'consumable', name, quantity: 6, parent: fuses, compartment });
   }
+  const frame = await add({
+    type: 'bin', name: 'Signal organizer', parent: garage, binColor: 'black',
+    organizer: [8, 8, 8, 8, 2, 2].map((columns) => ({ columns, height: columns === 2 ? 2 : 1 })),
+  });
+  const leads = await add({ type: 'bin', name: 'Signal leads', parent: frame.id, drawer: 'F1' });
+  await add({ name: 'Signal coupler', parent: leads.id });
+  await add({ name: 'Circuit relay', parent: fuses, compartment: 'B4' });
+  const split = await add({ type: 'bin', name: 'Connectors', parent: garage, binColor: 'blue', split: { axis: 'across', cuts: [3] } });
+  const { contents } = await call('GET', `/api/things/${split.code}`) as ThingDetail;
+  await add({ name: 'Circuit plug', parent: contents[1]!.id });
+  await add({ name: 'Circuit tester', parent: ammo.id });
   const pantry = await find('Pantry shelf');
   const date = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const food = await add({
@@ -365,6 +376,8 @@ export const tours: Record<string, Step[]> = {
     { name: 'results', path: '/?q=cable', do: (p) => p.getByRole('link', { name: /Ethernet cable/ }).waitFor() },
     { name: 'bin', path: '/?q=adapter', do: (p) => p.getByRole('link', { name: /^Asset HDMI adapter/ }).waitFor() },
     { name: 'drawer', path: '/?q=washers', do: (p) => p.getByRole('link', { name: /Brass washers/ }).waitFor() },
+    { name: 'nested', path: '/?q=signal', do: (p) => p.getByRole('link', { name: /Signal coupler/ }).waitFor() },
+    { name: 'parts', path: '/?q=circuit', do: (p) => p.getByRole('link', { name: /Circuit relay/ }).waitFor() },
     { name: 'typo', path: '/?q=adpater', do: (p) => p.getByRole('link', { name: /^Asset HDMI adapter/ }).waitFor() },
   ],
   history: [
