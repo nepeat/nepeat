@@ -4,7 +4,7 @@ import { useRedaction } from './cover.js';
 import { Icon } from './icons.js';
 import { Thumb } from './preview.js';
 import { canBeLong, isLong, letters, pdf, problem, toggle, without, type Draft } from './sheets.js';
-import { Dialog } from './ui.js';
+import { Dialog, LetterBreak, scroll, small, still } from './ui.js';
 
 /** Opens the picker of the device. An iPhone makes JPEG of its HEIC photos because only that is in the list. */
 export function PickFiles({ receive, children, look }: { receive: (files: File[]) => void; children: ComponentChildren; look?: string }) {
@@ -62,25 +62,24 @@ export function UploadList({ draft, change, close, send, receive, sending, prepa
       const i = at++;
       const cut = i > 0 && !pdf(file) && !pdf(sheets[i - 1]!.file) && !(long && n);
       return <li key={i} class={long && n ? 'border-t-0!' : ''}>
-        {cut && <button class="letter-break" aria-pressed={!n} onClick={() => mark(i, 'start')}>
-          {n ? 'Split here' : 'New letter'}</button>}
-        <div class={`row ${long && n ? bar : ''}`}>{match ? <Icon name="paper" /> : <Thumb file={file} />}
+        {cut && <LetterBreak pressed={!n} toggle={() => mark(i, 'start')}>{n ? 'Split here' : 'New letter'}</LetterBreak>}
+        <div class={`row py-2 short:py-1 [&>img]:max-h-[5rem] [&>img]:w-[2.35rem] [&>img]:object-contain short:[&>img]:w-[1.85rem] ${long && n ? bar : ''}`}>{match ? <Icon name="paper" /> : <Thumb file={file} />}
           <span class="row-main"><span class="row-title">{hide(file.name)}</span><small>{size(file.size)}</small></span>
-          <button aria-label={`Remove ${hide(file.name, true)}`} onClick={() => remove(i)}><Icon name="close" /></button>
+          <button class={small} aria-label={`Remove ${hide(file.name, true)}`} onClick={() => remove(i)}><Icon name="close" /></button>
         </div>
         {n === letter.length - 1 && (long || canBeLong(letter)) && <button class="min-h-touch w-full rounded-none bg-transparent text-base text-quiet aria-pressed:bg-label aria-pressed:text-on-label [&>.icon]:size-[1.15rem]" aria-pressed={long}
           onClick={() => mark(first, 'long')}><Icon name="join" />Long page</button>}
       </li>;
     });
   });
-  return <Dialog title="Upload" close={() => setLeaving(!leaving)} look="upload">
-    <ul class="rows empty:hidden" ref={list}>{rows}</ul>
+  return <Dialog title="Upload" close={() => setLeaving(!leaving)} look={`upload ${still}`}>
+    <ul class={`rows empty:hidden ${scroll}`} ref={list}>{rows}</ul>
     {wrong && <p class="font-semibold text-bad" role="alert">{hide(wrong)}</p>}
     {note && <small role="status">{note}</small>}
     {leaving ? <Discard what={count === 1 ? '1 file' : `${count} files`} keep={() => setLeaving(false)} close={close} /> :
       <div class="answers">
-        <PickFiles receive={receive}><Icon name="add" />More files</PickFiles>
-        <button class="main" disabled={!count || preparing || sending || !!problem(sheets)} onClick={send}>
+        <PickFiles receive={receive} look="grow"><Icon name="add" />More files</PickFiles>
+        <button class="main grow" disabled={!count || preparing || sending || !!problem(sheets)} onClick={send}>
           {preparing ? 'Preparing…' : <SendLabel sending={sending} error={error} text="Upload" />}</button>
       </div>}
   </Dialog>;
