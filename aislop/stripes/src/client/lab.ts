@@ -2,7 +2,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '@aislop/frontend/events';
 import type { Attribute, Picture, Scan, Scanner } from '../protocol/types.js';
+import { askForSerial, openSerial } from '../protocol/serial.js';
 import { SNAPI_PRODUCT, SnapiScanner } from '../protocol/snapi.js';
+import { SsiScanner } from '../protocol/ssi.js';
 import { askForHid, askForUsb, knownHid, openBulk, openHid } from '../protocol/web.js';
 
 export interface LabState {
@@ -59,7 +61,7 @@ export async function adopt(scanner: Scanner): Promise<void> {
   scanner.on('picture', picture => update({ pictures: [picture, ...state.pictures].slice(0, 12) }));
   scanner.on('fault', fail);
   scanner.on('close', () => { if (state.scanner === scanner) update({ scanner: undefined }); });
-  update({ scanner, error: undefined, attributes: new Map(), pictures: [] });
+  update({ scanner, attributes: new Map(), pictures: [] });
   if (scanner.can.manage) remember((await scanner.getAttributes(IDENTITY)).values());
 }
 
@@ -93,6 +95,17 @@ async function snapi(device: HIDDevice | undefined): Promise<Scanner | undefined
 }
 
 export const connect = () => start(async () => snapi(await askForHid()));
+export const connectSerial = () => start(async () => {
+  const port = await askForSerial();
+  if (!port) return undefined;
+  const scanner = new SsiScanner(await openSerial(port));
+  try {
+    await scanner.begin();
+  } catch (error) {
+    fail(error);
+  }
+  return scanner;
+});
 /** Without a question, when the browser already knows the scanner. */
 export const reconnect = () => start(async () => 'hid' in navigator ? snapi(await knownHid()) : undefined);
 export const simulate = () => start(async () => (await import('../sim/index.js')).simulatedScanner());

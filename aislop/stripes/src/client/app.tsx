@@ -1,6 +1,6 @@
 import type { ComponentType } from 'preact';
 import { Glyph } from '@aislop/frontend/icons';
-import { connect, disconnect, forgive, simulate, useLab } from './lab.js';
+import { connect, connectSerial, disconnect, forgive, simulate, useLab } from './lab.js';
 import { Codes } from './pages/codes.js';
 import { Extras } from './pages/extras.js';
 import { Imager } from './pages/imager.js';
@@ -21,6 +21,7 @@ function Connection() {
   if (!scanner) {
     return <div class="connection">
       <button class="main" disabled={busy} onClick={() => void connect()}>Connect</button>
+      <button disabled={busy || !('serial' in navigator)} onClick={() => void connectSerial()}>Serial</button>
       <button disabled={busy} onClick={() => void simulate()}>Simulate</button>
     </div>;
   }
