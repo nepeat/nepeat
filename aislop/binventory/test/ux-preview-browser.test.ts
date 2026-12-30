@@ -206,7 +206,7 @@ it('sets off each moment of the cat on every tap, at any level', async () => {
   await expect.poll(() => news.innerText()).toMatch(/Level 9!$/);
   await page.getByRole('spinbutton', { name: 'Level' }).fill('30');
   await page.keyboard.press('Tab');
-  await page.getByText('Level 30', { exact: true }).waitFor();
+  await page.locator('.game-level').getByText('Level 30', { exact: true }).waitFor();
   await page.getByRole('heading', { name: /^Level 30 · / }).waitFor();
   await page.getByRole('slider', { name: /^Food/ }).fill('3');
   await says('Emma, Famished!, level 30');
