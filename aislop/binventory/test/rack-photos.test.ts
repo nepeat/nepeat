@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { Quad, RackInput } from '../src/shared/rack-photo.js';
+import type { Suggestion } from '../src/shared/suggestions.js';
 import type { Thing } from '../src/shared/types.js';
 import { startApp, type TestApp } from './helpers.js';
 import { JPEG } from './photos.js';
@@ -31,6 +32,34 @@ const save = (bins: RackInput['bins'], base: string | null = null, key: string =
 const undo = (photo: string) => app.send('POST', `${path()}/undo`, { photo });
 const view = async () => (await app.detail(rack.id)).racks![0]!;
 const spot = async (thing: Thing) => (await view()).levels.flatMap(({ things }) => things).find(({ id }) => id === thing.id)?.spot;
+
+it('offers deferred moves, strong colour readings and hard labels without applying or reviving a skip', async () => {
+  const pending = { ...bin(blue), code: blue.code, later: true, color: 'blue', labelIssue: 'illegible' } as const;
+  const { photo } = await (await save([pending, bin(green)])).json() as { photo: string };
+  const suggestions = () => app.get<Suggestion[]>('/api/suggestions');
+  const rows = await suggestions();
+  expect(rows.map(s => [s.kind, s.value])).toEqual([['bin', { binColor: 'blue' }], ['label', 'illegible'], ['place', top.id]]);
+  for (const row of rows) expect(row).toMatchObject({ thing: blue.id, source: 'Rack photo', picture: { photo, box } });
+  expect(await app.thing(blue.id)).toEqual(blue);
+  expect(await spot(blue)).toBeUndefined();
+  expect((await app.thing(green.id)).parent).toBe(top.id);
+  const { id, version } = rows[0]!;
+  const skip = await app.request('/api/suggestions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+    body: JSON.stringify({ action: 'skip', items: [{ id, version }] }),
+  });
+  expect(skip.ok).toBe(true);
+  const newer = await (await save([pending], photo)).json() as { photo: string };
+  expect((await suggestions()).map(s => s.kind)).toEqual(['label', 'place']);
+  expect((await undo(newer.photo)).ok).toBe(true);
+  expect(await suggestions()).toEqual([]);
+});
+
+it('offers a replacement for a legacy code but not a different label on the same bin', async () => {
+  const old = await app.addOld('BIN-025', 'Timers', { parent_id: top.id });
+  await save([{ ...bin(old), code: old.oldCode!, labelIssue: 'code' }, { ...bin(red), code: blue.code, labelIssue: 'design' }]);
+  expect(await app.get('/api/suggestions')).toMatchObject([{ thing: old.id, kind: 'label', value: 'code' }]);
+});
 
 it('adjusts, adds and removes outlines without moving or counting, and rejects stale or cross-level changes', async () => {
   await save([bin(red), bin(blue, bottom)]);

@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { openRackImage, redrawPhoto } from './photos.js';
 import { arrange, readRack } from './rack-scan/index.js';
 import { front, sample } from './rack-scan/front.js';
-import { binColor, oldDesign } from './rack-scan/evidence.js';
+import { binColor, clearBorder, oldDesign } from './rack-scan/evidence.js';
 
 export interface Proposal extends Placement {
   bin: Thing;
@@ -104,7 +104,8 @@ export async function reviewRack(start: RackView, file: File, signal: AbortSigna
       if (!canPlace(bin) || !code || !label) return {};
       const color = binColor(picture, box);
       const labelIssue = !isNamedBy(code, bin) ? undefined : code === bin.oldCode ? 'code' :
-        oldDesign(picture, label) ? 'design' : codes.find(c => c.code === code)?.recovered ? 'illegible' : undefined;
+        oldDesign(picture, label) ? 'design' :
+          codes.find(c => c.code === code)?.recovered && clearBorder(picture, label) ? 'illegible' : undefined;
       return { color: color === bin.binColor ? undefined : color, labelIssue };
     };
     return { rack, proposals, available, anchors, ignored: skipped, otherRack, evidence };

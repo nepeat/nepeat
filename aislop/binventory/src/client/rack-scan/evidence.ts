@@ -47,3 +47,17 @@ export function oldDesign(picture: Picture, label: Quad) {
   return text > .48 && text < .93 && white(.02, -.23, .96, .18) > .95 && white(.02, 1.08, .96, .16) > .95 &&
     white(1.15, -.15, 1.6, .15) > .9 && white(-.75, .1, .48, .8) < .45;
 }
+
+export function clearBorder(picture: Picture, label: Quad) {
+  for (const edge of [0, 1, 2, 3]) {
+    let paper = 0;
+    for (let i = 0; i < 20; i++) {
+      const at = (i + .5) / 20;
+      const across = edge % 2 === 0 ? -.08 : 1.08;
+      const pixel = edge < 2 ? sample(picture, label, at, across) : sample(picture, label, across, at);
+      if (pixel && Math.min(...pixel) > 125 && Math.max(...pixel) - Math.min(...pixel) < 55) paper++;
+    }
+    if (paper < 17) return false;
+  }
+  return true;
+}

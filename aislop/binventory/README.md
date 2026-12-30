@@ -362,6 +362,10 @@ Without a readable level label, choose the level or the whole rack. Bins not see
 For a large rack, take overlapping pictures. **Undo last photo** removes
 the picture and reverses its moves together, unless a later change prevents that.
 
+Choose **Review later** on a move to leave it in **Suggestions** without moving the bin. Strong
+colour readings and old or hard-to-read labels can also appear there. These checks run on the device.
+They do not edit or print anything. Skipping a value keeps it quiet, even in another photo.
+
 The drawing follows the photographed order. Widths and outlines are estimates. After a move, the bin's
 position is unknown until another photo places it. Open a bin or something in it and choose **Show on rack**
 to see its outline on the dated picture. Tap another outline to get its name and open the bin.
