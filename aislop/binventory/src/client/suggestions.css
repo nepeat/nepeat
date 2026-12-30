@@ -10,7 +10,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   position: sticky;
-  top: 0;
+  top: var(--inset-top);
   background: var(--ground);
   z-index: 1;
   padding-block: 0.5rem;

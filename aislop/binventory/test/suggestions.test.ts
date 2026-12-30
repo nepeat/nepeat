@@ -45,6 +45,23 @@ it('groups kinds, edits before moving, retries once and undoes the batch through
   expect(await app.thing(thing)).toMatchObject({ name: 'Toolkit', parent: null });
   expect((await app.thing(thing)).binColor).toBeUndefined();
   expect((await app.thing(target.id)).name).toBe('Workshop');
+  expect((await open()).map(({ thing, kind, value, at }) => ({ thing, kind, value, at })))
+    .toEqual(rows.map(({ thing, kind, value, at }) => ({ thing, kind, value, at })));
+});
+
+it('undo restores the value without replacing a newer proposal or reviving a deleted photo', async () => {
+  await app.upload(thing, 'image/jpeg', JPEG);
+  const photo = (await app.detail(thing)).files[0]!.id;
+  await offer(rename('Drill'), { thing, source, kind: 'bin', value: { binColor: 'red' },
+    picture: { photo, box: [[0, 0], [1, 0], [1, 1], [0, 1]] } });
+  const rows = await open();
+  const key = crypto.randomUUID();
+  expect((await choose('apply', rows, key)).status).toBe(204);
+  await offer(rename('Drill bits'));
+  await app.send('DELETE', `/api/files/${photo}`);
+  expect((await choose('apply', rows, crypto.randomUUID(), key)).status).toBe(204);
+  expect((await app.thing(thing)).name).toBe('Toolkit');
+  expect(await open()).toMatchObject([{ kind: 'name', value: 'Drill bits' }]);
 });
 
 it('mutes the value, not the picture or the order of bin fields; undo never replaces a newer proposal', async () => {

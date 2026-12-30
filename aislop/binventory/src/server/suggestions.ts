@@ -31,12 +31,22 @@ function proposedValue(proposal: Proposal, thing: Thing, things: Map<string, Thi
   }
 }
 
+const insert = (db: Queries, { thing, kind, source, reason, picture }: Proposal, value: string, at: number) =>
+  db.run(
+    `INSERT INTO suggestions (id, thing_id, kind, value, source, reason, photo_id, box, created_at)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+     WHERE NOT EXISTS (SELECT 1 FROM suggestions WHERE thing_id = ?2 AND kind = ?3
+       AND (skipped_at IS NULL OR value = ?4 OR created_at > ?9))
+       AND (CAST(?7 AS TEXT) IS NULL OR EXISTS (SELECT 1 FROM files WHERE id = ?7))`,
+    randomUUID(), thing, kind, value, source, reason ?? null, picture?.photo ?? null, picture ? JSON.stringify(picture.box) : null, at,
+  );
+
 export async function propose({ db, now }: Actor<Queries>, proposals: readonly Proposal[]): Promise<void> {
   if (!proposals.length) return;
   const ids = [...new Set(proposals.flatMap(p => p.kind === 'place' ? [p.thing, p.value] : [p.thing]))];
   const things = new Map((await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids)).map(t => [t.id, t]));
   for (const proposal of proposals) {
-    const { thing, kind, source, reason, picture } = proposal;
+    const { thing, kind } = proposal;
     const current = things.get(thing);
     if (!current || current.loan || isGone(current.state) || isUsedUp(current)) continue;
     const value = proposedValue(proposal, current, things);
@@ -46,12 +56,7 @@ export async function propose({ db, now }: Actor<Queries>, proposals: readonly P
     if (prior && prior.created_at > now) continue;
     if (prior) await db.run('DELETE FROM suggestions WHERE thing_id = ? AND kind = ? AND skipped_at IS NULL', thing, kind);
     if (!value || fulfilled(kind === 'name' ? { kind, value } : proposal, current)) continue;
-    await db.run(
-      `INSERT INTO suggestions (id, thing_id, kind, value, source, reason, photo_id, box, created_at)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
-       WHERE NOT EXISTS (SELECT 1 FROM suggestions WHERE thing_id = ?2 AND kind = ?3 AND value = ?4 AND skipped_at IS NOT NULL)`,
-      randomUUID(), thing, kind, value, source, reason ?? null, picture?.photo ?? null, picture ? JSON.stringify(picture.box) : null, now,
-    );
+    await insert(db, proposal, value, now);
   }
 }
 
@@ -175,7 +180,9 @@ export async function chooseSuggestions(actor: Actor, { action, items, undo }: S
       const saved = await savedChange({ ...current, requestId: undo }, fingerprint(operation));
       if (!saved) throw changed();
       if (action === 'apply') {
-        await undoApplied(nested, (JSON.parse(saved.result) as { applied: Applied[] }).applied);
+        const { applied, proposals } = JSON.parse(saved.result) as { applied: Applied[]; proposals: Suggestion[] };
+        await undoApplied(nested, applied);
+        for (const row of proposals) await insert(db, row, row.kind === 'bin' ? JSON.stringify(row.value) : row.value, row.at);
       } else {
         for (const id of ids) {
           const row = await db.first<{ thing_id: string }>(
@@ -192,7 +199,7 @@ export async function chooseSuggestions(actor: Actor, { action, items, undo }: S
     }
     const selected = await suggestions(db, where, ids);
     if (items.some(item => !selected.some(s => s.id === item.id && s.version === item.version))) throw changed();
-    if (action === 'apply') return { applied: await apply(nested, selected) };
+    if (action === 'apply') return { applied: await apply(nested, selected), proposals: selected };
     await db.run(`UPDATE suggestions AS s SET skipped_at = ? WHERE ${where}`, now, ...ids);
     return {};
   });
