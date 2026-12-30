@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { signaturePicture } from '../../imager/signature.js';
 import { hex } from '../../protocol/bytes.js';
+import { SIGNATURE } from '../../protocol/code-types.js';
 import type { Scan, Scanner as Device } from '../../protocol/types.js';
 import { Guide, Trouble } from '../guide.js';
 import { clearScans, fail, remember, useLab } from '../lab.js';
