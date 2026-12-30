@@ -152,7 +152,7 @@ async function readLabel(label: Buffer) {
 }
 
 describe.concurrent('a label sent from a phone', () => {
-  it('uses the household setting in the item dialog and queue, with independent overrides', async ({ onTestFinished }) => {
+  it('uses the household setting in the item dialog and queue, with independent overrides', async ({ expect, onTestFinished }) => {
     const { running, openContext } = await setUp(onTestFinished);
     const serialNumber = 'Test1234567890aBcD';
     const item = await running.add({ name: 'Pocket SSD', serialNumber });
@@ -1208,7 +1208,7 @@ describe.concurrent('the page for several labels', () => {
     expect((await running.thing(first.code)).name).toBe('Level 3');
   });
 
-  it('dismisses Undo when the label selection is cleared', async ({ onTestFinished }) => {
+  it('dismisses Undo when the label selection is cleared', async ({ expect, onTestFinished }) => {
     const { bin, tote, openPage } = await setUpBasement(onTestFinished);
     const { page, button, leaveOut, queue } = await openPage(CLOSED, `/labels?codes=${bin.code},${tote.code}`);
     await leaveOut(bin).click();
