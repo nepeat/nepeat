@@ -163,14 +163,27 @@ describe('adding shelves', () => {
     expect(names(jobs.map(({ thing }) => thing))).toEqual([1, 2, 3, 4].map((level) => `Parts rack, Level ${level}`));
   });
 
-  it('counts on from the shelves that are there when Shelf is chosen again', async () => {
-    await open(`/new?in=${basement.code}&as=shelf`);
+  it.each(['is there', 'is still on its way'])('counts on from the shelves that are there when Shelf is chosen again, and the first answer %s', async (first) => {
+    const released = Promise.withResolvers<void>();
+    await open(`/${basement.code}`);
+    let asked = 0;
+    await page.route('**/api/overview', async (route) => {
+      const response = await route.fetch();
+      if (++asked === 1 && first !== 'is there') await released.promise;
+      await route.fulfill({ response }).catch(() => undefined);
+    });
+    await button('New item').click();
+    const form = page.getByRole('dialog');
+    await form.getByText('Shelf', { exact: true }).click();
     await nameField().fill('Metal rack');
     await button('More shelves').click();
     await page.getByText('Metal rack 1, Metal rack 2').waitFor();
-    await page.getByText('Location', { exact: true }).click();
+    await expect.poll(() => asked).toBe(1);
+    await form.getByText('Location', { exact: true }).click();
     await addShelf(4, 'Metal rack 1');
-    await page.getByText('Shelf', { exact: true }).click();
+    await form.getByText('Shelf', { exact: true }).click();
+    await expect.poll(() => asked).toBeGreaterThan(1);
+    released.resolve();
     await page.getByText('Metal rack 2, Metal rack 3').waitFor();
   });
 

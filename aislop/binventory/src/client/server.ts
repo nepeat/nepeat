@@ -1,6 +1,6 @@
 import { createServer, hashKey, type QueryKey, type UseQueryOptions } from '@aislop/frontend/query';
 import { messageOf } from '@aislop/frontend/events';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Activity } from '../shared/activity.js';
 import type { Page } from '../shared/pages.js';
 import type { HintMatch } from '../shared/hints.js';
@@ -185,14 +185,11 @@ export function useOwn<T>(query: (place: number) => Query<T>, keepsLast?: 'asked
  * `reload` is for when the form itself asks.
  */
 export function useOnce<T>(key: QueryKey, load: (() => Promise<T>) | false | undefined) {
+  const asked = useRef({ times: 0, isWanted: false }).current;
+  if (load && !asked.isWanted) asked.times++;
+  asked.isWanted = !!load;
   const { data, error, refetch } = server.useOwn<T, QueryKey>({
-    queryKey: ['once', ...key], queryFn: load || (() => Promise.reject(new Error())), enabled: !!load, staleTime: Infinity,
+    queryKey: ['once', ...key, asked.times], queryFn: load || (() => Promise.reject(new Error())), enabled: !!load, staleTime: Infinity,
   });
-  const isWanted = !!load;
-  const wasWanted = useRef(isWanted);
-  useEffect(() => {
-    if (isWanted && !wasWanted.current && data !== undefined) void refetch();
-    wasWanted.current = isWanted;
-  }, [isWanted]);
   return { data, error: error ? messageOf(error) : undefined, reload: async () => void await refetch() };
 }
