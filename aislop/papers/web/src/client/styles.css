@@ -458,8 +458,7 @@ progress::-moz-progress-bar { background: var(--ink); }
   .side nav button:hover { color: var(--ink); filter: none; }
   .side nav button[aria-current] { border-color: var(--label); background: var(--fill); color: var(--ink); }
   .side nav .icon { width: 1.25rem; height: 1.25rem; }
-  .side .account { flex: none; justify-content: space-between; gap: 0 0.5rem; margin-top: auto; padding: 0 1rem; }
-  .side .account:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
+  .side .account { display: grid; flex: none; grid-template-columns: 1fr 1fr; gap: 0 1rem; margin-top: auto; padding: 0 1rem; }
   .side .account > * { justify-content: flex-start; min-height: 2rem; }
   .tabs { display: none; }
   .head { position: static; display: flex; grid-row: 1; grid-column: 2 / -1; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 1rem; border-bottom: 1px solid var(--line); }

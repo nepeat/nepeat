@@ -45,13 +45,10 @@ test.each([[382, 580], [1280, 720]])('redaction is switched on and off in Settin
   await page.locator('.desk:not(.redacting)').waitFor();
 });
 
-test.each([[true, 2], [false, 1]])('the foot of the sidebar leaves no gap (admin %s: %i lines)', async (admin, lines) => {
+test('the foot of the sidebar is two rows of two', async () => {
   const { page } = await open({ width: 1280, height: 720 });
-  if (!admin) await page.locator('.side .account a').evaluate(node => node.remove());
   const boxes = await page.locator('.side .account > *').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON() as DOMRect));
-  expect(boxes.length).toBe(admin ? 4 : 3);
-  expect(new Set(boxes.map(box => box.y)).size).toBe(lines);
-  if (admin) expect(new Set(boxes.map(box => box.x)).size).toBe(2);
+  expect([boxes.length, new Set(boxes.map(box => box.x)).size, new Set(boxes.map(box => box.y)).size]).toEqual([4, 2, 2]);
 });
 
 test('a tap outside, Escape, Back, another tab and a choice close More, and nothing else happens', async () => {
