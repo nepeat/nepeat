@@ -21,7 +21,8 @@ const select = 'rounded-md border border-line bg-surface py-2 pr-8 pl-2 font-con
 const pair = 'join-pair grid grid-cols-1 gap-2';
 const one = 'flex items-center gap-3';
 const letter = 'grid size-6 flex-none place-content-center rounded-sm bg-ink font-condensed text-base leading-tight font-bold text-surface';
-const choice = 'row min-h-[3.25rem] font-condensed text-lg font-semibold [&>.icon]:w-4 [&>.icon]:text-quiet';
+const choice = 'row min-h-[3.25rem] font-condensed text-lg font-semibold [&>.icon]:w-4';
+const change = `${choice} [&>.icon]:text-quiet`;
 
 function revision({ id, revision }: Revision) {
   return { id, revision };
@@ -194,12 +195,12 @@ export function ArrangeDialog({ start, doc, reparse, papers, close, done, failed
   return <Dialog title={names[action]} look={`arrange ${still} [&>.dialog-head>h2]:text-[1.4rem] [&_[role=alert]]:text-bad`} close={() => { if (!busy) close(); }}>
     {error && <p role="alert">{hide(error)}</p>}
     {doc && action === 'menu' && <div class={scroll}><ul class="rows">
-      {doc.pages > 1 && <li><button class={choice} disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
-      {doc.pages > 0 && papers.length > 1 && <li><button class={choice} disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}
-      {doc.pages > 0 && <li><button class={choice} disabled={busy || !reparse.start} onClick={() => { reparse.start!(); close(); }}>
+      {doc.pages > 1 && <li><button class={change} disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
+      {doc.pages > 0 && papers.length > 1 && <li><button class={change} disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}
+      {doc.pages > 0 && <li><button class={change} disabled={busy || !reparse.start} onClick={() => { reparse.start!(); close(); }}>
         <Icon name="again" />Reparse<small class="ml-auto text-base text-quiet">{reparse.left ? '1 try' : 'No tries left'}</small>
       </button></li>}
-      <li><button class={`${choice} text-bad`} disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
+      <li><button class={`${choice} text-bad [&>.icon]:text-bad!`} disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
     </ul></div>}
     {doc && action === 'split' && <Split doc={doc} {...controls} />}
     {doc && action === 'join' && <Join doc={doc} papers={papers} {...controls} />}

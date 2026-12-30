@@ -7,7 +7,7 @@ import { Icon } from './icons.js';
 import { looks, names, standard, type Appearance } from './looks.js';
 import { compile, defaultAlone, examples, problem, type Rule } from './matches.js';
 import { client } from './server.js';
-import { Dialog, ErrorMessage } from './ui.js';
+import { Dialog, ErrorMessage, answers, blank } from './ui.js';
 
 type Entry = Rule & { enabled: boolean; label: string };
 export type Settings = {
@@ -17,7 +17,7 @@ const defaults: Entry[] = Object.entries(examples).map(([label, text]) => ({ lab
 const field = 'grid gap-1 text-sm font-semibold [&>input]:text-base [&>input]:font-normal [&_small]:font-normal [&_small]:text-quiet low:[&>input]:min-h-[2.65rem]';
 const toggle = 'inline-flex min-h-(--control) cursor-pointer items-center gap-2 [&>input]:m-0 [&>input]:size-[1.15rem] [&>input]:min-h-0 [&>input]:flex-none [&>input]:p-0 [&>input]:accent-ink';
 const line = 'preference flex items-center justify-between gap-3';
-const answers = 'answers justify-end';
+const buttons = `${answers} justify-end`;
 const Controls = createContext<ComponentChildren>(null);
 export const SettingsMenu = () => <>{useContext(Controls)}</>;
 
@@ -106,7 +106,7 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
   const error = unsaved?.loadedAt === dataUpdatedAt && unsaved ? unsaved.error instanceof Refused ? 'Could not save. Reload settings and try again.' : 'Could not save. Check your connection.' :
     failed && (settings && !(failed instanceof Refused) ? 'Using saved settings on this device.' : 'Could not load redaction settings.');
   const again = () => { setUnsaved(undefined); void refetch(); };
-  const status = error ? <ErrorMessage error={error} retry={again} /> : <p class="nothing" role="status">Loading settings…</p>;
+  const status = error ? <ErrorMessage error={error} retry={again} /> : <p class={`py-12 ${blank}`} role="status">Loading settings…</p>;
   const master = <label class={`${toggle} font-condensed text-xl font-bold`}><input type="checkbox" checked={active}
     onChange={e => turn(e.currentTarget.checked)} />Redaction</label>;
   if (active && !settings) return <div class="grid justify-items-center">{status}{error && master}</div>;
@@ -194,7 +194,7 @@ function Tune({ busy, cancel, save }: {
       <div class="flex rounded-md bg-fill *:flex-auto *:px-2 *:text-base">{[2, 4, 0].map(back => <button aria-pressed={back === value.back}
         onClick={() => update({ ...value, back })}>{back ? `${back} s` : 'Next tap'}</button>)}</div>
     </div>
-    <div class={answers}>
+    <div class={buttons}>
       <button disabled={busy} onClick={cancel}>Cancel</button>
       <button class="primary" disabled={busy} onClick={() => save(value)}>Save</button>
     </div>
@@ -232,7 +232,7 @@ function RuleEditor({ rule, update, submit, cancel, existing, busy }: {
         return hits.some(h => h.start <= index && index < h.end) ? <mark class="rounded-none p-0">{char}</mark> : char;
       })}</p>
     </div>}
-    <div class={answers}>
+    <div class={buttons}>
       {existing && <button class="mr-auto text-bad" disabled={busy} onClick={() => remove ? submit(true) : confirm(true)}>{remove ? 'Confirm delete' : 'Delete'}</button>}
       <button disabled={busy} onClick={cancel}>Cancel</button>
       <button class="primary" disabled={busy || !!error} onClick={() => submit(false)}>Save</button>

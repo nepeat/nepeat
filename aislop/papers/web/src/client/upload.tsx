@@ -4,7 +4,7 @@ import { useRedaction } from './cover.js';
 import { Icon } from './icons.js';
 import { Thumb } from './preview.js';
 import { canBeLong, isLong, letters, pdf, problem, toggle, without, type Draft } from './sheets.js';
-import { Dialog, LetterBreak, scroll, small, still } from './ui.js';
+import { Dialog, LetterBreak, answers, scroll, small, still } from './ui.js';
 
 /** Opens the picker of the device. An iPhone makes JPEG of its HEIC photos because only that is in the list. */
 export function PickFiles({ receive, children, look }: { receive: (files: File[]) => void; children: ComponentChildren; look?: string }) {
@@ -23,7 +23,7 @@ export function PickFiles({ receive, children, look }: { receive: (files: File[]
 const bar = "relative before:absolute before:-top-2 before:left-8 before:h-4 before:w-1 before:rounded-sm before:bg-label before:content-['']";
 
 export function Discard({ what, keep, close }: { what: string; keep: () => void; close: () => void }) {
-  return <div class="answers" role="group" aria-label="Discard">
+  return <div class={answers} role="group" aria-label="Discard">
     <button class="flex-[1_0_auto]" onClick={keep}>Keep</button>
     <button class="primary flex-[1_0_auto]" onClick={close}>Discard {what}</button>
   </div>;
@@ -77,7 +77,7 @@ export function UploadList({ draft, change, close, send, receive, sending, prepa
     {wrong && <p class="font-semibold text-bad" role="alert">{hide(wrong)}</p>}
     {note && <small role="status">{note}</small>}
     {leaving ? <Discard what={count === 1 ? '1 file' : `${count} files`} keep={() => setLeaving(false)} close={close} /> :
-      <div class="answers">
+      <div class={answers}>
         <PickFiles receive={receive} look="grow"><Icon name="add" />More files</PickFiles>
         <button class="main grow" disabled={!count || preparing || sending || !!problem(sheets)} onClick={send}>
           {preparing ? 'Preparing…' : <SendLabel sending={sending} error={error} text="Upload" />}</button>

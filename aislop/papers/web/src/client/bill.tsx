@@ -4,7 +4,7 @@ import type { Key, Paper } from '../shared/types.js';
 import { Answers, editor, type Decisions } from './decisions.js';
 import { Focus } from './pages.js';
 import { difference, long, money } from './rules.js';
-import { estimate } from './ui.js';
+import { Unsure, estimate, onPage } from './ui.js';
 
 const line = 'line grid min-h-touch w-full content-center items-baseline gap-3 rounded-none bg-transparent px-4 py-1 leading-tight focus-visible:-outline-offset-[3px]';
 
@@ -41,9 +41,9 @@ export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
     return <li key={id} class={total ? 'border-t-2! border-ink!' : ''}>
       <button class={`${line} grid-cols-[minmax(0,1fr)_auto] justify-stretch text-left ${total ? 'font-condensed text-xl font-bold' : `font-sans text-base font-normal ${extra ? 'text-quiet' : ''}`}`} aria-expanded={open === id} onClick={() => setOpen(open === id ? undefined : id)}>
         <span>{hide(name)}{quantity && <small class="ml-1 font-condensed text-sm leading-tight font-medium whitespace-nowrap"> {hide(quantity.replace(' x ', ' × '))}</small>}</span>
-        <b class={`inline-flex flex-none items-center gap-1 font-condensed leading-tight tabular-nums ${total ? 'text-xl font-bold' : `text-lg ${extra && !unsure ? 'font-medium' : 'font-semibold'}`} ${unsure ? 'text-warn' : ''}`}>{amount && hide(money(amount, id === 'amount'))}{unsure && <i class="mark-unsure">?</i>}</b>
+        <b class={`inline-flex flex-none items-center gap-1 font-condensed leading-tight tabular-nums ${total ? 'text-xl font-bold' : `text-lg ${extra && !unsure ? 'font-medium' : 'font-semibold'}`} ${unsure ? 'text-warn' : ''}`}>{amount && hide(money(amount, id === 'amount'))}{unsure && <Unsure />}</b>
       </button>
-      {open === id && <div class="on-page">
+      {open === id && <div class={onPage}>
         {value && <Focus doc={doc} value={value} />}
         <Answers edit={edit} confirm={unsure} />
       </div>}
