@@ -2,14 +2,19 @@
 
 use crate::{Line, Page, Quad, Source, matrix};
 use anyhow::{Context, Result, ensure};
-use image::{DynamicImage, ImageDecoder, ImageReader, RgbImage, imageops::FilterType};
+use image::{
+    DynamicImage, ImageDecoder, ImageReader, RgbImage,
+    imageops::{self, FilterType},
+};
 use oar_ocr::{
     core::config::OrtSessionConfig,
-    oarocr::{OAROCR, OAROCRBuilder, PageOrientation, ReadingOrder},
+    oarocr::{OAROCR, OAROCRBuilder, ReadingOrder},
+    predictors::DocumentOrientationPredictor,
+    processors::Point,
 };
 use rayon::prelude::*;
 use serde_json::json;
-use std::{io::Cursor, path::Path};
+use std::{io::Cursor, path::Path, slice};
 
 /// 200 dots per inch.
 pub(crate) const DOTS_PER_POINT: f32 = 200.0 / 72.0;
@@ -20,7 +25,44 @@ const MOST_BYTES: u64 = 600_000_000;
 /// The side of the picture in which lines are looked for. The letters are then read from the full picture.
 const SEARCH_SIDE: u32 = 2000;
 
-pub(crate) struct Ocr(OAROCR);
+/// Letters of a page that is read the right way up are nearly always surer than this, and those of one read upside down
+/// never are.
+const LEGIBLE: f32 = 0.87;
+
+pub(crate) struct Ocr {
+    ocr: OAROCR,
+    turn: DocumentOrientationPredictor,
+}
+
+/// What stands on a picture that was turned before it was read. The places are those on the picture as it was.
+struct Reading {
+    lines: Vec<Line>,
+    /// Most of the text runs up or down the turned picture.
+    sideways: bool,
+}
+
+/// How many letters there are, each counted by how sure it is.
+pub(crate) fn score(lines: &[Line]) -> f32 {
+    lines.iter().map(|line| letters(&line.text) * line.sure.powi(3)).sum()
+}
+
+fn letters(text: &str) -> f32 {
+    text.chars().filter(|c| c.is_alphanumeric()).count() as f32
+}
+
+/// How many letters there are, and how sure the reader is of them on average.
+pub fn legibility(lines: &[Line]) -> (usize, f32) {
+    let (count, sure) = lines.iter().fold((0.0, 0.0), |(count, sure), line| {
+        let n = letters(&line.text);
+        (count + n, sure + n * line.sure)
+    });
+    (count as usize, if count > 0.0 { sure / count } else { 1.0 })
+}
+
+/// Whether the text is mostly no words, as that of a page read upside down.
+pub fn is_nonsense(lines: &[Line]) -> bool {
+    legibility(lines).1 < LEGIBLE
+}
 
 impl Ocr {
     pub(crate) fn session(threads: usize) -> OrtSessionConfig {
@@ -41,25 +83,66 @@ impl Ocr {
         }))?;
         let ocr = OAROCRBuilder::new(model("det.onnx"), model("rec.onnx"), model("dict.txt"))
             .text_detection_config(search)
-            .with_document_image_orientation_classification(model("turn.onnx"))
-            .page_orientation(PageOrientation::Standard)
             .reading_order(ReadingOrder::TextColumns)
             .return_word_box(true)
             .ort_session(Self::session(threads))
             .build()
             .with_context(|| format!("loading the models from {}", models.display()))?;
-        Ok(Self(ocr))
+        let turn = DocumentOrientationPredictor::builder()
+            .with_ort_config(Self::session(threads))
+            .build(model("turn.onnx"))?;
+        Ok(Self { ocr, turn })
     }
 
-    /// `size` is the size of the PDF page the picture was drawn from.
-    pub(crate) fn read(&self, number: u32, picture: RgbImage, size: Option<(f32, f32)>) -> Result<Page> {
+    /// The model that sees which way up a page is takes some for another, also when it is asked twice. The letters know
+    /// better: a page that makes no sense is read the other way up too. Letters beside each other are read from both
+    /// sides, so the other two ways only matter for the order of the lines.
+    fn read_upright(&self, picture: &RgbImage) -> Result<Vec<Line>> {
+        let seen = self.turn.predict_refs(&[picture])?;
+        let mut turn = seen
+            .orientations
+            .first()
+            .and_then(|o| o.first())
+            .map_or(0, |o| o.class_id);
+        let mut best = self.read_turned(picture, turn)?;
+        if is_nonsense(&best.lines)
+            && let Ok(other) = self.read_turned(picture, (turn + 2) % 4)
+            && score(&other.lines) > score(&best.lines)
+        {
+            (best, turn) = (other, (turn + 2) % 4);
+        }
+        if best.sideways
+            && let Ok(other) = self.read_turned(picture, (turn + 1) % 4)
+            && !other.sideways
+            && score(&other.lines) > score(&best.lines) * 0.9
+        {
+            best = other;
+        }
+        Ok(best.lines)
+    }
+
+    /// `turn` counts the quarters that the page has been turned by, as the model does.
+    fn read_turned(&self, picture: &RgbImage, turn: usize) -> Result<Reading> {
         let (width, height) = (picture.width() as f32, picture.height() as f32);
+        let turned = match turn {
+            1 => Some(imageops::rotate270(picture)),
+            2 => Some(imageops::rotate180(picture)),
+            3 => Some(imageops::rotate90(picture)),
+            _ => None,
+        };
         let found = self
-            .0
-            .predict_with_rows(&[picture])?
+            .ocr
+            .predict_with_rows(slice::from_ref(turned.as_ref().unwrap_or(picture)))?
             .pop()
             .context("the reader gave no page")?;
-        let mut lines: Vec<_> = found
+        let back = |p: &Point| match turn {
+            1 => [width - p.y, p.x],
+            2 => [width - p.x, height - p.y],
+            3 => [p.y, height - p.x],
+            _ => [p.x, p.y],
+        };
+        let (mut all, mut tall) = (0.0, 0.0);
+        let lines: Vec<_> = found
             .page
             .text_regions
             .iter()
@@ -70,15 +153,26 @@ impl Ocr {
                     return None;
                 }
                 let corners = &region.bounding_box.points;
-                let quad: Quad = std::array::from_fn(|i| {
-                    corners
-                        .get(i)
-                        .map_or([0.0; 2], |p| [part(p.x / width), part(p.y / height)])
-                });
+                let side = |of: fn(&Point) -> f32| {
+                    let (least, most) = corners
+                        .iter()
+                        .map(of)
+                        .fold((f32::MAX, f32::MIN), |(a, b), x| (a.min(x), b.max(x)));
+                    most - least
+                };
+                all += letters(text);
+                if side(|p| p.y) > 1.5 * side(|p| p.x) {
+                    tall += letters(text);
+                }
+                let place = |p: &Point| {
+                    let [x, y] = back(p);
+                    [x / width, y / height]
+                };
+                let quad: Quad = std::array::from_fn(|i| corners.get(i).map_or([0.0; 2], |p| place(p).map(part)));
                 let starts = region.word_boxes.iter().flatten().map(|b| {
                     b.points
                         .iter()
-                        .map(|p| along(&quad, [p.x / width, p.y / height], width / height))
+                        .map(|p| along(&quad, place(p), width / height))
                         .fold(1.0, f32::min)
                 });
                 let edges = edges(text, starts.collect());
@@ -91,8 +185,18 @@ impl Ocr {
                 })
             })
             .collect();
+        Ok(Reading {
+            sideways: tall > all / 2.0,
+            lines,
+        })
+    }
+
+    /// `size` is the size of the PDF page the picture was drawn from.
+    pub(crate) fn read(&self, number: u32, picture: RgbImage, size: Option<(f32, f32)>) -> Result<Page> {
+        let (width, height) = (picture.width() as f32, picture.height() as f32);
+        let mut lines = self.read_upright(&picture)?;
         if matrix::is_label(&lines) {
-            matrix::append(&mut lines, &found.page.input_img);
+            matrix::append(&mut lines, &picture);
         }
         let (width, height) = size.unwrap_or((width, height));
         Ok(Page {

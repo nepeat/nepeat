@@ -1,7 +1,7 @@
 use super::{Failure, GONE, Home, Result, UNAVAILABLE, arrange, catalog, files};
 use crate::{
     records::arranged,
-    wire::{Field, Guess, Reread, RereadResult, SONNET, Tagged, VISION_PAGES},
+    wire::{Bill, Field, Guess, Reread, RereadResult, SONNET, Tagged, VISION_PAGES, parse_money},
 };
 use axum::{
     Json,
@@ -12,7 +12,7 @@ use axum::{
 use base64::{Engine, prelude::BASE64_STANDARD};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use sqlx::{PgConnection, types::Json as DbJson};
+use sqlx::{Connection, PgConnection, types::Json as DbJson};
 use std::time::Duration;
 use tokio::{sync::Semaphore, time::timeout};
 
@@ -267,11 +267,20 @@ impl Job {
              ON CONFLICT (filing_id) DO UPDATE SET finished_at=now(),tagger=$2,version=$3,request_id=gen_random_uuid()::text",
         )
         .bind(id).bind(SONNET).bind(&tagged.by.version).execute(&mut *tx).await?;
-        if keep_lines(&before, &tagged) {
-            arranged::save_fields(&mut tx, id, tagged).await?;
-        } else {
-            arranged::save(&mut tx, id, &request.paper, tagged).await?;
+        if !keep_lines(&before, &tagged) {
+            let mut lines = tx.begin().await?;
+            arranged::save_lines(&mut lines, id, &request.paper, &tagged).await?;
+            // A line that a person corrected stays beside the new ones, and may be one of them.
+            if before["lines"].is_null()
+                || before["fields"]["amount"]["corrected"] != true
+                || adds_up(&catalog::detail(&mut lines, &self.home.name, id).await?)
+            {
+                lines.commit().await?;
+            } else {
+                lines.rollback().await?;
+            }
         }
+        arranged::save_fields(&mut tx, id, tagged).await?;
         let repaired = add_text(&mut tx, id, text).await?;
         let after = catalog::detail(&mut tx, &self.home.name, id).await?;
         let mut changes = changes(&before, &after);
@@ -340,13 +349,32 @@ async fn keep_behind(db: &mut PgConnection, id: i64, tagged: &mut Tagged) -> Res
     Ok(())
 }
 
+fn adds_up(paper: &Value) -> bool {
+    let money = |value: &Value| {
+        let (currency, minor) = parse_money(value.as_str()?)?;
+        Some((currency.to_owned(), i128::from(minor)))
+    };
+    let Some((currency, total)) = money(&paper["amount"]) else {
+        return false;
+    };
+    let amounts = paper["lines"].as_array().into_iter().flatten().map(|line| {
+        money(&line["amount"]["value"])
+            .filter(|(code, _)| *code == currency)
+            .map(|(_, minor)| minor)
+    });
+    amounts.sum::<Option<i128>>() == Some(total)
+}
+
+/// Lines that come to the total a person has confirmed are part of what was confirmed. Others give way to better ones.
 fn keep_lines(before: &Value, tagged: &Tagged) -> bool {
     let Some(lines) = before["lines"].as_array() else {
         return false;
     };
     let currency = tagged.bill.as_ref().and_then(|b| b.currency.as_deref());
+    let fits = |bill: &Bill| bill.adds_up() && bill.told().as_deref() == before["amount"].as_str();
+    let better = !adds_up(before) && tagged.bill.as_ref().is_some_and(fits);
     tagged.bill.is_none() && !tagged.is_kind("Reference")
-        || before["fields"]["amount"]["corrected"] == true
+        || before["fields"]["amount"]["corrected"] == true && !better
         || lines.iter().any(|line| {
             let amount = &line["amount"];
             amount["corrected"] == true && amount["value"].as_str().and_then(|v| v.get(..3)) != currency

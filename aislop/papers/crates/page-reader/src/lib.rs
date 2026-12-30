@@ -10,6 +10,7 @@ mod scan;
 mod text;
 
 pub use long::sections;
+pub use picture::{is_nonsense, legibility};
 
 use anyhow::{Context, Result, bail, ensure};
 use image::ImageFormat;
@@ -233,14 +234,8 @@ impl Reader {
             Err(_) => return self.ocr.read(number, scan, None),
         };
         projection.locate(&mut original, turn);
-        let score = |page: &Page| {
-            page.lines
-                .iter()
-                .map(|line| line.text.chars().filter(|c| c.is_alphanumeric()).count() as f32 * line.sure.powi(3))
-                .sum::<f32>()
-        };
         match self.ocr.read(number, scan, None) {
-            Ok(page) if score(&page) > score(&original) * 1.03 => Ok(page),
+            Ok(page) if picture::score(&page.lines) > picture::score(&original.lines) * 1.03 => Ok(page),
             _ => Ok(original),
         }
     }

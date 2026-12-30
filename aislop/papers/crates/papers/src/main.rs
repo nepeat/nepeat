@@ -24,6 +24,8 @@ Commands on the records, with DATABASE_URL:
   again references [--apply]  list or reclassify documentation using saved text
   again discounts [--apply]  preview or remove savings already in item prices
   again dates [--apply]    preview or save printed months and years from existing readings
+  again garbled [PAPER...]  list papers whose text makes no sense and what a new reading gives, or read these again
+                           (requires reader and file settings)
   again photos             recover grouped photos and re-read pre-scan photos (requires reader and file settings)
   measure                  how often each version guessed what a person said
   sign-out                 signs everybody out everywhere and ends all connections, for example after a phone was lost
@@ -52,6 +54,12 @@ async fn main() -> Result<()> {
         ["again", "references"] | ["again", "references", "--apply"] => records::references(args.len() == 3).await,
         ["again", "discounts"] | ["again", "discounts", "--apply"] => records::discounts(args.len() == 3).await,
         ["again", "dates"] | ["again", "dates", "--apply"] => records::dates(args.len() == 3).await,
+        ["again", "garbled", ref papers @ ..] => {
+            let papers = papers
+                .iter()
+                .map(|id| id.parse().with_context(|| format!("{id} is no paper")));
+            records::garbled(&papers.collect::<Result<Vec<i64>>>()?).await
+        }
         ["again", what @ ("reading" | "tagging" | "photos")] => records::again(what).await,
         ["measure"] => records::measure().await,
         ["sign-out"] => api::sign_out().await,

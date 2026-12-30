@@ -15,7 +15,7 @@ use crate::{
     home_currency, serve, setting,
     wire::{Bill, Field, Guess, KINDS, LARGEST_FILE, Place, State as Found, money, parse_money},
 };
-use anyhow::Result;
+use anyhow::{Context, Result};
 use axum::{
     Json, Router,
     body::Bytes,
@@ -396,22 +396,73 @@ pub async fn again(what: &str) -> Result<()> {
     let store = Store::open(&setting("DATABASE_URL")?).await?;
     Queue::open(store.pool()).await?;
     let papers = if what == "photos" {
-        let reader = setting("READER_URL")?;
-        let about: crate::wire::About = reqwest::get(format!("{reader}/healthz"))
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
-        anyhow::ensure!(
-            about == crate::reader::about(),
-            "Upgrade the reader before re-reading photos"
-        );
+        upgraded_reader().await?;
         let photos = crate::api::photos::backfill(&store.pool(), files::open()?.as_ref()).await?;
         store.outdate_photos(&photos).await?
     } else {
         store.outdate(what == "reading").await?
     };
     println!("{papers} papers will be done again by the records service");
+    Ok(())
+}
+
+async fn upgraded_reader() -> Result<String> {
+    let reader = setting("READER_URL")?;
+    let about: crate::wire::About = reqwest::get(format!("{reader}/healthz"))
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    anyhow::ensure!(
+        about == crate::reader::about(),
+        "Upgrade the reader before re-reading photos"
+    );
+    Ok(reader)
+}
+
+/// Without papers it only shows what a new reading would give.
+pub async fn garbled(papers: &[i64]) -> Result<()> {
+    let store = Store::open(&setting("DATABASE_URL")?).await?;
+    let reader = upgraded_reader().await?;
+    let found = store.garbled().await?;
+    if !papers.is_empty() {
+        Queue::open(store.pool()).await?;
+        for id in papers {
+            anyhow::ensure!(found.iter().any(|p| p.id == *id), "the text of paper {id} makes sense");
+        }
+        store.read_again(papers).await?;
+        println!("{} papers will be read again by the records service", papers.len());
+        return Ok(());
+    }
+    let (files, http, currency) = (files::open()?, reqwest::Client::new(), home_currency()?);
+    for old in &found {
+        let file = files.original(&old.sha256).await?.context("the file is gone")?;
+        let read: crate::wire::Read = http
+            .post(format!("{reader}/read?from={0}&to={0}", old.source_page))
+            .body(file)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        let mut page = read.pages.into_iter().next().context("the reader gave no page")?;
+        page.number = old.number as u32;
+        let [(before, sure), (after, surer)] = [&old.layout.lines, &page.lines].map(|l| page_reader::legibility(l));
+        let mut paper = arranged::input(&mut *store.pool().acquire().await?, old.id, currency.clone()).await?;
+        if let Some(place) = paper.pages.iter_mut().find(|p| p.number == page.number) {
+            *place = page;
+        }
+        let bill = match crate::tagger::answer(&paper).bill {
+            Some(bill) if bill.adds_up() => "its lines come to the total",
+            Some(_) => "its lines do not come to the total",
+            None => "no bill",
+        };
+        println!(
+            "paper {} page {}: {before} letters, {sure:.2} sure; new {after} letters, {surer:.2} sure, {bill}",
+            old.id, old.number
+        );
+    }
+    println!("{} pages make no sense", found.len());
     Ok(())
 }
 
