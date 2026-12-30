@@ -13,7 +13,10 @@ export interface Setting {
   /** Code family, for symbologies. */
   family?: string;
   type: 'flag' | 'byte' | 'word' | 'string' | 'array' | 'unknown';
+  /** Of the DS2278, or of the only model in `models`. */
   default: number | string | null;
+  /** Where another model starts with a different value. */
+  defaults?: Record<string, number | string | null>;
   options?: { value: number; label: string; /** Text of the setting barcode, without FNC3. */ code?: string }[];
   range?: { min: number; max: number; step?: number; unit?: string };
   /** The value is typed with digit barcodes, after the barcode `code`. */
@@ -48,6 +51,9 @@ export interface Command {
 
 export const SETTINGS = settings as Setting[];
 export const COMMANDS = commands as Command[];
+
+/** `model` is attribute 533, such as DS2208-SR00007ZZWW. */
+export const defaultOf = (setting: Setting, model = '') => setting.defaults?.[model.slice(0, 6)] ?? setting.default;
 
 const byId = new Map(SETTINGS.map(setting => [setting.id, setting]));
 export const settingById = (id: number) => byId.get(id);
