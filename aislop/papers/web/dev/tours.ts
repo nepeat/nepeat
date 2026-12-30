@@ -531,7 +531,24 @@ export const tours: Record<string, Step[]> = {
       await button(page, 'Sign out').scrollIntoViewIfNeeded();
     }),
   ],
-  library: [step('shelves', async page => {
+  library: [step('note', async page => {
+    // A photo that was just added, and an older note of two pages.
+    await page.addInitScript(() => {
+      const json = Response.json;
+      Response.json = (body, init) => {
+        const papers = (body as Partial<Catalog>)?.papers;
+        for (const card of papers ?? []) {
+          if (card.id === 'soup') Object.assign(card, { kind: 'Note', title: 'Photo of a recipe card', added: '2026-12-28' });
+          if (card.id === 'bread') Object.assign(card, { kind: 'Note' });
+        }
+        return json(body, init);
+      };
+    });
+    await page.reload();
+    await ready(page);
+    await button(page, 'Library').click();
+    await page.locator('.cover[data-id="soup"]').evaluate(node => node.scrollIntoView({ block: 'center' }));
+  }), step('shelves', async page => {
     await button(page, 'Library').click();
     await page.locator('.drawn').first().waitFor();
   }), step('list', page => asList(page, false)), step('filters', page => asList(page, true)), step('sheet', async page => {

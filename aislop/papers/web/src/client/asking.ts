@@ -220,7 +220,8 @@ export function nextSort(ask: Ask, column: Column): Sort | undefined {
 }
 
 export function answer(papers: Card[], ask: Ask, results: Results | undefined, match?: Match) {
-  const sort = defaultSort(ask);
+  // Only the list has a choice of the order.
+  const sort = defaultSort(ask.view === 'shelves' ? { ...ask, sort: undefined } : ask);
   const order = (docs: Card[]) => sort ? sorted(docs, sort) : docs;
   if (!results) {
     const { shown, counts } = sift(papers, ask, match);

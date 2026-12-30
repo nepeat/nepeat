@@ -1,9 +1,10 @@
 import { useRedaction } from './cover.js';
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Card, Field, Hit, Link, Paper } from '../shared/types.js';
 import { api } from './api.js';
 import type { Action } from './arrange.js';
+import { sorted } from './asking.js';
 import { Bill, Price } from './bill.js';
 import { Answers, Correction, editor, type Decisions } from './decisions.js';
 import { Description } from './description.js';
@@ -52,7 +53,12 @@ function Linked({ link, icon, showLink }: { link: Link; icon: 'asset' | 'bin'; s
 }
 
 function related(doc: Paper, papers: Card[]) {
-  if (!doc.date) return shelves(papers).find(s => s.papers.some(p => p.id === doc.id))?.papers.filter(p => p.id !== doc.id) ?? [];
+  if (!doc.date) {
+    const shelf = shelves(sorted(papers, '-date')).find(s => s.papers.some(p => p.id === doc.id));
+    if (!shelf) return [];
+    const at = shelf.papers.findIndex(p => p.id === doc.id);
+    return shelf.papers.slice(Math.max(0, at - 3), at + 4).filter(p => p.id !== doc.id);
+  }
   const distance = (p: Card) => Math.abs(Date.parse(doc.date!) - Date.parse(p.date!));
   return papers.filter(p => p.date && distance(p) < 75 * 86400000)
     .sort((a, b) => distance(a) - distance(b)).slice(0, 5).sort((a, b) => b.date!.localeCompare(a.date!));
@@ -77,7 +83,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const pages = current.pages;
   const ready = edition ? pages : doc.ready;
   const sizes = useLoad(pages === 1 ? current.id : undefined, ready, api.sizes)?.data;
-  const beside = related(doc, papers);
+  const beside = useMemo(() => related(doc, papers), [doc, papers]);
   function step() {
     const first = strip.current!.children[0] as HTMLElement;
     const next = strip.current!.children[1] as HTMLElement;

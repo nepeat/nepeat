@@ -655,3 +655,39 @@ test.each([[382, 580], [1280, 720]])('papers without a date stand among the othe
   await page.locator('.today').waitFor();
   expect(Object.fromEntries(await months()).birth).toBe('1991-03');
 });
+
+test.each([[382, 580], [1280, 720]])('every paper stands on a shelf, the newest first, also a photo that was just added (%i × %i)', async (width, height) => {
+  const photo = { id: 'photo', title: 'Cat on a radiator', kind: 'Note', date: null, added: '2026-12-28', unsure: [], pages: 1, ready: 1, plain: false };
+  const notes = [{ ...photo, id: 'long', title: 'Garden plan', added: '2026-12-01', pages: 9, ready: 9 }, { ...photo, id: 'dated', title: 'List for the trip', date: '2026-12-20', added: undefined }];
+  const home = await open({ width, height, between: async (_, path, next) => {
+    if (path === '/papers/photo') return Response.json({ ...photo, revision: 'a', fields: {} });
+    if (path !== '/catalog') return;
+    const catalog = await (await next()).json() as { papers: Card[] };
+    catalog.papers.push(...notes, photo);
+    return Response.json(catalog);
+  } });
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('List').click();
+  await button(width < 1104 ? 'Shelves' : 'Sort by title').click();
+  if (width >= 1104) await button('Shelves').click();
+  const shelves = page.locator('.shelf-row');
+  await shelves.first().waitFor();
+  const count = await shelves.count();
+  const found: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const shelf = shelves.nth(i);
+    await shelf.scrollIntoViewIfNeeded();
+    await shelf.locator('.cover').first().waitFor();
+    found.push(...await shelf.locator('.cover[data-id]').evaluateAll(all => all.map(node => (node as HTMLElement).dataset.id!)));
+  }
+  const papers = [...(await home.catalog()).papers, ...notes, photo] as Card[];
+  expect([...found].sort()).toEqual(papers.map(p => p.id).sort());
+  const own = shelves.filter({ has: page.getByRole('heading', { name: /^Notes/ }) });
+  expect(await own.locator('.cover[data-id]').evaluateAll(all => all.map(node => (node as HTMLElement).dataset.id!))).toEqual(['photo', 'dated', 'long']);
+  expect(await own.locator('.cover small').allTextContents()).toEqual(['Added Dec 28, 2026', 'Dec 20, 2026', 'Added Dec 1, 2026']);
+  await own.locator('.cover[data-id="photo"] .over').click();
+  await page.locator('.paper h1').waitFor();
+  const beside = page.getByRole('heading', { name: 'Beside it' }).locator('+ .rows .row-title');
+  expect(await beside.allTextContents()).toEqual(['List for the trip', 'Garden plan']);
+});

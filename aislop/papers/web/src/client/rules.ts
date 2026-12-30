@@ -44,32 +44,26 @@ export function timeline({ today, papers }: Catalog) {
 
 export type Timeline = ReturnType<typeof timeline>;
 
-/** `all`: every paper gets a shelf, in the order given, and not only those that belong in the library. */
-export function shelves(papers: Card[], all = false) {
+/** Every paper stands on one shelf, in the order given. `ranked`: so do the shelves, and not by name. */
+export function shelves(papers: Card[], ranked = false) {
   const makers = new Map<string, number>();
-  const groups = new Map<string, { name: string; thing?: Card['thing']; papers: Card[] }>();
+  const groups = new Map<string, { key: string; name: string; thing?: Card['thing']; papers: Card[] }>();
   const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards', Paystub: 'Paystubs', Photo: 'Photos',
-    ...all ? { Bill: 'Bills', Receipt: 'Receipts', Letter: 'Letters', Statement: 'Statements', Contract: 'Contracts', Warranty: 'Warranties', Reference: 'References' } : {} };
-  const onShelf = (p: Card) => all || !p.date || ['Manual', 'Datasheet', 'Reference'].includes(p.kind);
-  const library = papers.filter(onShelf);
-  for (const doc of library) {
+    Bill: 'Bills', Receipt: 'Receipts', Letter: 'Letters', Statement: 'Statements', Contract: 'Contracts', Warranty: 'Warranties', Reference: 'References' };
+  for (const doc of papers) {
     const maker = doc.maker || doc.sender;
     if (!doc.thing && maker) makers.set(maker, (makers.get(maker) ?? 0) + 1);
   }
-  for (const doc of library) {
+  for (const doc of papers) {
     const maker = doc.maker || doc.sender;
     const byMaker = maker && makers.get(maker)! > 1;
     const name = doc.thing?.name ?? (byMaker ? maker : kinds[doc.kind] ?? doc.kind);
     const key = doc.thing ? `thing:${doc.thing.tag}` : byMaker ? `maker:${maker}` : `kind:${doc.kind}`;
-    if (!groups.has(key)) groups.set(key, { name, thing: doc.thing, papers: [] });
+    if (!groups.has(key)) groups.set(key, { key, name, thing: doc.thing, papers: [] });
     groups.get(key)!.papers.push(doc);
   }
-  if (all) return [...groups.values()];
-  for (const shelf of groups.values()) {
-    shelf.papers.sort((a, b) => b.pages - a.pages);
-    if (shelf.thing) shelf.papers.push(...papers.filter(p => !onShelf(p) && p.thing?.tag === shelf.thing?.tag));
-  }
-  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const rows = [...groups.values()];
+  return ranked ? rows : rows.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function searchState(input: string, settled: string, results?: Results) {

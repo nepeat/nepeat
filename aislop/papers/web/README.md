@@ -4,7 +4,7 @@ The household timeline and its Library. The search field on both opens the Libra
 
 ## Library
 
-One page for everything: shelves or a list, narrowed down by the search and the filters. With nothing typed or set, the shelves hold what belongs in a library and the list holds every paper. The view is remembered on the device.
+One page for everything: shelves or a list, narrowed down by the search and the filters. With nothing typed or set, both hold every paper. A shelf is for a thing, a sender with two papers or more, or a kind, and has its newest paper first. The view is remembered on the device.
 
 View, words, filters and sorting stand in the address after `#`, which the browser never sends, because proxies write addresses into their logs. `?q=` works too when opening a link. With redaction on, a covered value stands there as a short code: a filter is found again from it on any device, a search only in the same tab's history. A link that is opened while signed out loses what is after the `#`.
 
