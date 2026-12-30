@@ -36,11 +36,12 @@ function Dialog({ scans, close }: { scans: boolean; close: () => void }) {
   </dialog>;
 }
 
-/** The raw reports of this connection. `scans` starts with what was scanned included, which a capture that failed needs. */
-export function TraceButton({ scans = false }: { scans?: boolean }) {
+/** All reports and what the probe found. `scans` starts with what was scanned included, which a capture that failed needs.
+ * `always` shows it before any connection. */
+export function TraceButton({ scans = false, always = false }: { scans?: boolean; always?: boolean }) {
   const { traced } = useLab();
   const [open, setOpen] = useState(false);
-  if (!traced) return null;
+  if (!traced && !always) return null;
   return <>
     <button onClick={() => setOpen(true)}>Trace</button>
     {open && <Dialog scans={scans} close={() => setOpen(false)} />}

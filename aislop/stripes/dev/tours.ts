@@ -11,7 +11,7 @@ export const areas: Areas = {
   imager: { tours: ['imager'], files: /^src\/(imager\/|client\/pages\/imager)/ },
   codes: { tours: ['codes'], files: /^src\/(barcode\/|pairing\/|client\/pages\/(codes|pairing))/ },
   extras: { tours: ['extras'], files: /^src\/(extras\/|client\/(extras\/|pages\/extras))/ },
-  probe: { tours: ['probe'], files: /^src\/(probe\/|client\/probe)/ },
+  probe: { tours: ['probe'], files: /^src\/(probe\/|client\/pages\/probe)/ },
 };
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -117,5 +117,14 @@ export const tours: Record<string, Step[]> = {
     step('count', 'extras/count', page => onBench(page, 'EAN-13', 'Code 128')),
     step('reader', 'extras/reader', page => onBench(page, 'GS1 Data Matrix')),
   ],
-  probe: [{ name: 'page', path: '/probe.html' }],
+  probe: [
+    { name: 'start', path: '/#probe' },
+    step('checked', 'probe', async page => {
+      await onBench(page, 'Cradle answers');
+      await button(page, 'In the cradle').click();
+      await button(page, 'Look behind the cradle').click();
+      await page.getByText('Model by flag 32').waitFor();
+      await page.getByRole('status').waitFor({ state: 'detached' });
+    }),
+  ],
 };

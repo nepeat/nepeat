@@ -1,6 +1,6 @@
 /** A scanner without hardware: the real protocol code on top of simulated links. */
 import { SnapiScanner } from '../protocol/snapi.js';
-import type { HidLink, Scanner } from '../protocol/types.js';
+import type { BulkLink, HidLink, Scanner } from '../protocol/types.js';
 import type { Known } from './attributes.js';
 import { Device, type Faults, type Personality, type SimEvents, type SimState } from './device.js';
 
@@ -11,10 +11,10 @@ const device = new Device();
 
 export const simulatedLinks = () => ({ hid: device.hid(), bulk: device.bulk() });
 
-export async function simulatedScanner(wrap = (link: HidLink) => link): Promise<Scanner> {
+export async function simulatedScanner(wrap = (link: HidLink) => link, wrapPictures = (link: BulkLink) => link): Promise<Scanner> {
   const { hid, bulk } = simulatedLinks();
   const scanner = new SnapiScanner(wrap(hid));
-  scanner.attachPictures(bulk);
+  scanner.attachPictures(wrapPictures(bulk));
   // Asleep or out of range it connects like the real one, without management.
   await scanner.begin().catch(() => {});
   return scanner;

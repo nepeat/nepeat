@@ -23,6 +23,9 @@ export const collections = (list: readonly HIDCollectionInfo[]): Collection[] =>
   children: collections(one.children ?? []),
 }));
 
+/** A device that was chosen, whatever its USB mode. */
+export interface Picked { name: string; productId: number; mode: string; snapi: boolean; collections: Collection[] }
+
 const every = (list: Collection[]): Collection[] => list.flatMap(one => [one, ...every(one.children)]);
 
 /** By its reports, not its product ID: the ID can differ in SNAPI mode too. */
@@ -35,6 +38,11 @@ const MODES: Record<number, string> = { 0x1200: 'Bar code scanner, keyboard-like
 
 export const hex4 = (value: number) => value.toString(16).padStart(4, '0');
 export const modeName = (productId: number) => MODES[productId] ?? `Unknown mode (${hex4(productId)})`;
+
+export function picked(device: HIDDevice): Picked {
+  const tree = collections(device.collections);
+  return { name: device.productName, productId: device.productId, mode: modeName(device.productId), snapi: isSnapi(tree), collections: tree };
+}
 
 export function usbLayout(device: USBDevice) {
   return {

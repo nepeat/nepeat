@@ -16,11 +16,10 @@ Use Node 24 and the pnpm version in `../package.json`. From this directory:
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
-pnpm build      # static files in dist
-pnpm single     # adds dist/stripes.html and dist/stripes-probe.html, each a whole page in one file
+pnpm build      # dist/index.html, the whole app in one file, and the forwarding probe.html
 ```
 
-`dist` is static. Serve it over HTTPS or from localhost, where the browser allows device access.
+Serve `dist` over HTTPS or from localhost, or open `index.html` from the disk.
 
 ## Simulator
 
@@ -28,7 +27,7 @@ Add `?simulate` to the address, or press **Simulate**, for a made-up DS2278 behi
 
 ## Probe page
 
-`probe.html` asks a real scanner what it supports and exports the answers as JSON. Serial numbers and addresses are removed from the export; read it before sharing. `stripes-probe.html` is the same page in one file.
+`#probe` asks the connected scanner what it supports and which commands it follows. "Trace", there and on other pages, exports the answers and all reports as JSON. Serial number and own Bluetooth address are masked unless switched off; read the file before sharing. `probe.html` forwards to this page.
 
 ## What is proven
 

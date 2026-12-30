@@ -3,15 +3,17 @@ import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '@aislop/frontend/events';
 import { isCradle } from '../data/catalogue.js';
 import { signaturePicture } from '../imager/signature.js';
-import type { Attribute, BeepWay, HidLink, Picture, Scan, Scanner } from '../protocol/types.js';
+import type { Attribute, BeepWay, BulkLink, HidLink, Picture, Scan, Scanner } from '../protocol/types.js';
 import { askForSerial, openSerial } from '../protocol/serial.js';
-import { SnapiScanner } from '../protocol/snapi.js';
+import { hex } from '../protocol/bytes.js';
+import { In, SnapiScanner, VENDOR } from '../protocol/snapi.js';
 import { PartsMissing } from '../protocol/scan-parts.js';
 import { SsiScanner } from '../protocol/ssi.js';
 import { Secrets, Trace } from '../protocol/trace.js';
-import { collections, hex4 } from '../probe/device.js';
+import { openHint, picked, usbLayout } from '../probe/device.js';
+import { exportJson, nothing, type Found } from '../probe/record.js';
 import { BUILD } from './build.js';
-import { askForHid, askForUsb, knownHid, openBulk, openHid, speaksSnapi } from '../protocol/web.js';
+import { askForHid, askForUsb, knownHid, openBulk, openHid, speaksSnapi, supported } from '../protocol/web.js';
 
 export interface LabState {
   scanner?: Scanner;
@@ -19,6 +21,10 @@ export interface LabState {
   /** There is a trace to hand out. It stays after the scanner is gone. */
   traced: boolean;
   error?: string;
+  /** Something to copy that goes with the error, such as a udev rule. */
+  remedy?: string;
+  /** The browser's list was closed without a choice. */
+  unchosen?: boolean;
   /** A Zebra device that was chosen while in a USB mode other than SNAPI. */
   other?: HIDDevice;
   /** Attributes 533, 534, 535, 20004 and whatever pages have read since. */
@@ -60,32 +66,76 @@ export function remember(attributes: Iterable<Attribute>): void {
 
 export function clearScans(): void { update({ scans: [] }); }
 export function fail(error: unknown): void {
-  tape?.trace.note(error instanceof PartsMissing ? `${error.message}, code type ${error.codeType}` : messageOf(error));
-  update({ error: messageOf(error) });
+  current.trace.note(error instanceof PartsMissing ? `${error.message}, code type ${error.codeType}` : messageOf(error));
+  update({ error: messageOf(error), remedy: undefined, traced: true });
 }
-export function forgive(): void { update({ error: undefined }); }
+export function forgive(): void { update({ error: undefined, remedy: undefined }); }
 
-/** What went over the link since the scanner was connected. */
-let tape: { trace: Trace; device: object } | undefined;
+interface Transfer { endpoint: number; bytes: number; start: string }
 
-function record(link: HidLink, device: object = { name: link.name }): HidLink {
-  tape = { trace: new Trace(20000), device };
-  update({ traced: true });
-  return tape.trace.wrap(link);
+/** What went over the links and what was found out, over all connections since the page was opened. */
+export interface Session {
+  trace: Trace;
+  secrets: Secrets;
+  found: Found;
+  link?: HidLink;
+  /** What the picture interface sent, newest last. `came` is called for each. */
+  transfers: { list: Transfer[]; came: () => void };
+  /** What the person is asked to do right now, for the scans that come from it. */
+  step: string;
 }
 
-/** The trace as a file. `mask` replaces the serial number and Bluetooth addresses that are known by x. */
+const open = (): Session => ({
+  trace: new Trace(), secrets: new Secrets(), transfers: { list: [], came: () => {} }, step: '',
+  found: nothing({ agent: navigator.userAgent, platform: navigator.platform, supported: supported() }),
+});
+const sessions = { real: open(), simulated: open() };
+let current = sessions.real;
+export const session = () => current;
+
+function record(link: HidLink): HidLink {
+  current = link.simulated ? sessions.simulated : sessions.real;
+  current.trace.note(`Connected: ${link.name}`);
+  current.link = current.trace.wrap(link);
+  return current.link;
+}
+
+function recordPictures(link: BulkLink): BulkLink {
+  const { transfers } = current;
+  return {
+    async read(endpoint) {
+      const data = await link.read(endpoint);
+      transfers.list.push({ endpoint, bytes: data.length, start: hex(data.subarray(0, 8), ' ') });
+      if (transfers.list.length > 1000) transfers.list.shift();
+      transfers.came();
+      return data;
+    },
+    close: () => link.close(),
+  };
+}
+
+export function sawUsb(devices: USBDevice[]): void {
+  const { found, secrets } = sessions.real;
+  found.usb = devices.map(usbLayout);
+  for (const { serialNumber } of devices) secrets.add(serialNumber ?? '');
+}
+
+/** All that is known, as a file. `mask` replaces the serial number and Bluetooth addresses that are known by x. */
 export function traceJson(scans: boolean, mask: boolean): string {
-  if (!tape) return '';
-  const secrets = new Secrets();
-  tape.trace.learn(secrets);
+  const { trace, secrets, found } = current;
+  trace.learn(secrets);
   for (const attribute of state.attributes.values()) secrets.learn(attribute);
   const about = {
-    made: new Date().toISOString(), build: BUILD, browser: navigator.userAgent, device: tape.device,
-    identity: IDENTITY.flatMap(id => state.attributes.get(id) ?? []),
-    beepWay: state.scanner?.beepWay, beepWays: state.scanner?.beepWays, scans, mask,
+    build: BUILD, identity: IDENTITY.flatMap(id => state.attributes.get(id) ?? []),
+    beepWay: state.scanner?.beepWay, beepWays: state.scanner?.beepWays,
   };
-  return JSON.stringify({ ...(mask ? secrets.clean(about) as object : about), trace: tape.trace.export(mask ? secrets : undefined, scans) }, null, 1);
+  return exportJson(found, trace, secrets, { mask, scans, about });
+}
+
+function noteScan({ codeType, codeName, data }: Scan): void {
+  const { trace, found, step } = current;
+  const long = data.length > 30 ? trace.lines.filter(line => line.way === 'in' && line.id === In.longScan).at(-1)?.data : undefined;
+  found.scans.push({ step, codeType, codeName, length: data.length, ...(long && { counters: hex(long.subarray(0, 4), ' ') }) });
 }
 
 export const cradle = () => isCradle(state.attributes.get(533)?.value);
@@ -112,6 +162,7 @@ export async function adopt(scanner: Scanner): Promise<void> {
     if (scanner instanceof SnapiScanner && !scanner.can.manage) {
       void scanner.begin().then(async () => remember((await scanner.getAttributes(IDENTITY)).values())).catch(() => {});
     }
+    noteScan(scan);
     update({ scans: [scan, ...state.scans].slice(0, 500) });
     try {
       const picture = signaturePicture(scan);
@@ -122,9 +173,12 @@ export async function adopt(scanner: Scanner): Promise<void> {
   });
   scanner.on('picture', keep);
   scanner.on('fault', fail);
-  scanner.on('close', () => { if (state.scanner === scanner) update({ scanner: undefined }); });
-  if (!(scanner instanceof SnapiScanner)) tape = undefined;
-  update({ scanner, traced: tape !== undefined, attributes: new Map(), pictures: [] });
+  const { trace } = current;
+  scanner.on('close', () => {
+    trace.note('Disconnected');
+    if (state.scanner === scanner) update({ scanner: undefined });
+  });
+  update({ scanner, traced: trace.lines.length > 0, attributes: new Map(), pictures: [] });
   if (scanner.can.manage) remember((await scanner.getAttributes(IDENTITY)).values());
   // A cradle takes the action for itself and stays quiet. The report for the beeper goes on to the scanner.
   const way = localStorage.getItem(beepKey()) ?? (cradle() ? 'report' : '');
@@ -133,7 +187,7 @@ export async function adopt(scanner: Scanner): Promise<void> {
 
 async function start(find: () => Promise<Scanner | undefined>): Promise<void> {
   if (state.busy) return;
-  update({ busy: true, error: undefined, other: undefined });
+  update({ busy: true, error: undefined, remedy: undefined, other: undefined, unchosen: false });
   try {
     const scanner = await find();
     if (scanner) await adopt(scanner);
@@ -148,12 +202,23 @@ async function snapi(device: HIDDevice | undefined): Promise<Scanner | undefined
   if (!device) return undefined;
   if (!speaksSnapi(device)) {
     update({ other: device });
-    location.hash = 'scanner';
+    if (!location.hash.startsWith('#probe')) location.hash = 'scanner';
     return undefined;
   }
   // The same device opened twice would be shut by closing the first.
   await state.scanner?.close().catch(() => {});
-  const scanner = new SnapiScanner(record(await openHid(device), { name: device.productName, productId: hex4(device.productId), collections: collections(device.collections) }));
+  let link: HidLink;
+  try {
+    link = await openHid(device);
+  } catch (error) {
+    current = sessions.real;
+    const hint = openHint(navigator.userAgent);
+    fail(new Error(`Could not open: ${messageOf(error).replace(/\.$/, '')}${hint ? `. ${hint.text}` : ''}`));
+    current.found.errors.push(`Open: ${messageOf(error)}`);
+    update({ remedy: hint?.code });
+    return undefined;
+  }
+  const scanner = new SnapiScanner(record(link));
   try {
     await scanner.begin();
   } catch (error) {
@@ -162,11 +227,20 @@ async function snapi(device: HIDDevice | undefined): Promise<Scanner | undefined
   return scanner.closed ? undefined : scanner;
 }
 
-export const connect = () => start(async () => snapi(await askForHid()));
+export const connect = () => start(async () => {
+  const devices = await askForHid();
+  update({ unchosen: !devices.length });
+  if (!devices.length) return undefined;
+  sessions.real.found.hid = devices.map(picked);
+  if ('usb' in navigator) sawUsb((await navigator.usb.getDevices()).filter(device => device.vendorId === VENDOR));
+  return snapi(devices.find(speaksSnapi) ?? devices[0]);
+});
 export const connectSerial = () => start(async () => {
   const port = await askForSerial();
   if (!port) return undefined;
   const scanner = new SsiScanner(await openSerial(port));
+  current = sessions.real;
+  current.link = undefined;
   try {
     await scanner.begin();
   } catch (error) {
@@ -175,23 +249,28 @@ export const connectSerial = () => start(async () => {
   return scanner;
 });
 /** Without a question, when the browser already knows the scanner. */
-export const reconnect = () => start(async () => 'hid' in navigator ? snapi(await knownHid()) : undefined);
-export const simulate = () => start(async () => (await import('../sim/index.js')).simulatedScanner(record));
+export const reconnect = () => start(async () => {
+  const device = 'hid' in navigator ? await knownHid() : undefined;
+  if (device) sessions.real.found.hid = [picked(device)];
+  return snapi(device);
+});
+export const simulate = () => start(async () => (await import('../sim/index.js')).simulatedScanner(record, recordPictures));
 export const disconnect = async () => { await state.scanner?.close().catch(fail); };
 
 // Plugged in again, or back after a change of the USB mode.
 if ('hid' in navigator) {
   navigator.hid.addEventListener('connect', ({ device }) => {
-    if (!state.scanner && speaksSnapi(device)) void start(() => snapi(device));
+    if (state.scanner || !speaksSnapi(device)) return;
+    sessions.real.found.hid = [picked(device)];
+    void start(() => snapi(device));
   });
 }
 
 /** Pictures come over a second interface, which the browser asks for separately. */
-export async function connectPictures(): Promise<void> {
-  try {
-    state.scanner?.attachPictures(await openBulk(await askForUsb()));
-    update({});
-  } catch (error) {
-    fail(error);
-  }
+export async function attachPictures(device: USBDevice): Promise<void> {
+  sawUsb([device]);
+  state.scanner?.attachPictures(recordPictures(await openBulk(device)));
+  update({});
 }
+
+export const connectPictures = () => askForUsb().then(attachPictures).catch(fail);

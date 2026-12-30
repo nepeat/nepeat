@@ -57,12 +57,13 @@ export async function read({ scanner, link, trace, secrets, changed }: Context, 
     changed();
   };
 
+  const before = trace.messages().length;
   await check('Begin management', async () => {
     await scanner.begin();
     return {};
   });
   await check('Packet size', async () => {
-    const answer = trace.messages().map(one => response(one)).filter(one => one.command === Command.packetSize).at(-1);
+    const answer = trace.messages().slice(before).map(one => response(one)).filter(one => one.command === Command.packetSize).at(-1);
     if (!answer || answer.payload.length < 2) throw new Error('No answer');
     return { detail: `${readBe16(answer.payload, 0)} bytes, status ${answer.status}` };
   });

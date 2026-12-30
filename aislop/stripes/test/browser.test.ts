@@ -1,5 +1,5 @@
 /** The built app in Chromium against the simulated scanner. The steps share one page and build on each other. */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -35,7 +35,6 @@ async function flip(id: number, name: string) {
 
 beforeAll(async () => {
   build(out);
-  for (const page of ['index', 'probe']) build(out, process.cwd(), 'vite.single.config.ts', page);
   browser = await launchChromium();
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(10_000);
@@ -200,22 +199,49 @@ describe('the app with a simulated scanner', { timeout: 60_000 }, () => {
     await expect.poll(() => picture.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(400);
     await page.getByRole('button', { name: 'Trace' }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Trace' });
-    await expect.poll(() => dialog.locator('pre').innerText()).toContain('"scans": true');
+    await expect.poll(() => dialog.locator('pre').innerText()).toContain('"withScans": true');
     expect(await dialog.locator('pre').innerText()).not.toContain('SIM0000000001');
     await dialog.getByRole('button', { name: 'Close' }).click();
     expect(errors).toEqual([]);
   });
 
-  it('shows the probe page, also as one file', async () => {
-    for (const address of [`${SITE}/probe.html`, pathToFileURL(join(out, 'stripes-probe.html')).href]) {
-      await page.goto(address);
-      await page.getByRole('button', { name: 'Connect' }).waitFor();
-    }
+  it('probes the connected scanner and exports it with the trace', async () => {
+    await page.goto(`${SITE}/probe.html?simulate`);
+    await button('Disconnect').waitFor();
+    expect(new URL(page.url()).hash).toBe('#probe');
+    await button('In the cradle').click();
+    await page.getByText('4 of 4: 533, 534, 535, 20004').waitFor();
+    await button('Read everything').click();
+    await go('scanner');
+    await go('probe');
+    await page.getByText(/^(\d+) of \1 read$/).waitFor({ timeout: 30_000 });
+    const one = page.getByRole('listitem').filter({ hasText: 'One beep' });
+    await one.getByRole('button', { name: 'One beep' }).click();
+    await one.getByRole('button', { name: 'It did', exact: true }).click();
+    await bench(page).getByRole('button', { name: 'EAN-13', exact: true }).click();
+    await page.getByText('4006381333931').first().waitFor();
+    await button('Trace').click();
+    const dialog = page.getByRole('dialog', { name: 'Trace' });
+    const file = async () => {
+      const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download' }).click()]);
+      return readFileSync(await download.path(), 'utf8');
+    };
+    const masked = await file();
+    expect(masked).not.toContain('SIM0000000001');
+    expect(JSON.parse(masked)).toMatchObject({
+      mask: true, watched: { 'One beep': 'did' }, actions: [{ name: 'One beep', result: 'done' }],
+      scans: [{ step: 'Scan a code', data: 'x'.repeat(13) }],
+    });
+    await dialog.getByRole('checkbox', { name: /^Mask/ }).uncheck();
+    await expect.poll(file).toContain('SIM0000000001');
+    await dialog.getByRole('button', { name: 'Close' }).click();
     expect(errors).toEqual([]);
   });
 
-  it('runs from the disk as one file', async () => {
-    await page.goto(pathToFileURL(join(out, 'stripes.html')).href);
+  it('runs from the disk, also from the old probe address', async () => {
+    await page.goto(pathToFileURL(join(out, 'probe.html')).href);
+    await page.getByRole('heading', { name: 'Probe', exact: true }).waitFor();
+    await page.goto(pathToFileURL(join(out, 'index.html')).href);
     await page.getByRole('button', { name: 'Simulate' }).click();
     await bench(page).getByRole('button', { name: 'EAN-13', exact: true }).click();
     await page.getByText('4006381333931').first().waitFor();

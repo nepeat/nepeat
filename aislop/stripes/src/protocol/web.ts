@@ -77,10 +77,7 @@ const takes = (collections: readonly HIDCollectionInfo[], reportId: number): boo
 export const speaksSnapi = (device: HIDDevice) => device.vendorId === VENDOR && (device.productId === SNAPI_PRODUCT || takes(device.collections, Out.manage));
 
 /** All Zebra devices, so that a scanner in the wrong USB mode can be named instead of missing from the list. */
-export async function askForHid(): Promise<HIDDevice | undefined> {
-  const devices = await navigator.hid.requestDevice({ filters: [{ vendorId: VENDOR }] });
-  return devices.find(speaksSnapi) ?? devices[0];
-}
+export const askForHid = () => navigator.hid.requestDevice({ filters: [{ vendorId: VENDOR }] });
 
 export async function knownHid(): Promise<HIDDevice | undefined> {
   return (await navigator.hid.getDevices()).find(speaksSnapi);

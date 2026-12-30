@@ -5,6 +5,7 @@ import { connect, connectSerial, disconnect, forgive, simulate, useLab } from '.
 import { Codes } from './pages/codes.js';
 import { Extras } from './pages/extras.js';
 import { Imager } from './pages/imager.js';
+import { Probe } from './pages/probe.js';
 import { Scanner } from './pages/scanner.js';
 import { Settings } from './pages/settings.js';
 import { useRoute } from './route.js';
@@ -16,6 +17,7 @@ const PAGES: Record<string, { name: string; icon: string; Page: ComponentType }>
   imager: { name: 'Imager', icon: 'M3 7h4l2-3h6l2 3h4v13H3zM8 13a4 4 0 1 0 8 0 4 4 0 0 0-8 0', Page: Imager },
   codes: { name: 'Codes', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 14v6h-6', Page: Codes },
   extras: { name: 'Extras', icon: 'M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', Page: Extras },
+  probe: { name: 'Probe', icon: 'M3 12h4l3-8 4 16 3-8h4', Page: Probe },
 };
 
 function Connection() {
@@ -46,7 +48,7 @@ function Simulated() {
 
 export function App() {
   const [first = ''] = useRoute();
-  const { scanner, error } = useLab();
+  const { scanner, error, remedy } = useLab();
   const current = first in PAGES ? first : 'scanner';
   const { name, Page } = PAGES[current]!;
   return <>
@@ -59,7 +61,7 @@ export function App() {
         <a key={key} href={`#${key}`} aria-current={key === current ? 'page' : undefined}><Glyph path={icon} />{name}</a>)}
     </nav>
     <main class="page">
-      {error && <div class="fault" role="alert">{error}<span class="actions"><TraceButton scans={current === 'imager'} /><button aria-label="Dismiss" onClick={forgive}><Glyph path="M6 6l12 12M18 6 6 18" /></button></span></div>}
+      {error && <div class="fault" role="alert"><div>{error}{remedy && <pre>{remedy}</pre>}</div><span class="actions"><TraceButton scans={current === 'imager'} /><button aria-label="Dismiss" onClick={forgive}><Glyph path="M6 6l12 12M18 6 6 18" /></button></span></div>}
       <h1>{name}</h1>
       <Page />
     </main>
