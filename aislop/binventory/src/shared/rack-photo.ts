@@ -22,6 +22,13 @@ export interface RackPhoto {
   photo: string;
   at: number;
   anchors: Anchor[];
+  revision?: string;
+}
+
+export interface RackCorrection {
+  photo: string;
+  revision: string;
+  boxes: Pick<Placement, 'id' | 'level' | 'box' | 'left' | 'width' | 'stack'>[];
 }
 
 export type Spot = Placement & Pick<RackPhoto, 'photo' | 'at'>;

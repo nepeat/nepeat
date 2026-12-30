@@ -1,5 +1,6 @@
 import type { RackInput, Spot } from '../shared/rack-photo.js';
 import { isTier, type RackView, type Thing } from '../shared/types.js';
+import { fingerprint } from './context.js';
 import type { Queries } from './storage.js';
 
 interface Row {
@@ -20,8 +21,8 @@ export async function placeBins(db: Queries, views: RackView[]) {
   const bins = [...racks.values()].flatMap(({ levels }) => levels.flatMap(({ level, things }) =>
     things.map((bin) => ({ level: level.id, bin }))));
   const { photos, spots } = await layout(db, [...racks.keys()], new Map(bins.map(({ level, bin }) => [bin.id, level])));
-  for (const { rack, photo, at, anchors } of photos) {
-    (racks.get(rack)!.photos ??= []).push({ photo, at, anchors });
+  for (const { rack, photo, at, anchors, revision } of photos) {
+    (racks.get(rack)!.photos ??= []).push({ photo, at, anchors, revision });
   }
   for (const { bin } of bins) {
     const spot = spots.get(bin.id);
@@ -75,7 +76,7 @@ async function layout(db: Queries, racks: string[], bins: Map<string, string>) {
         spots.set(id, { id, level, box, label, left, width, stack, code, photo, at });
       }
     }
-    return { rack, photo, at, anchors: input.anchors };
+    return { rack, photo, at, anchors: input.anchors, revision: fingerprint(layout) };
   });
   return { photos: views, spots };
 }

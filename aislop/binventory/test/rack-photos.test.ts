@@ -32,6 +32,20 @@ const undo = (photo: string) => app.send('POST', `${path()}/undo`, { photo });
 const view = async () => (await app.detail(rack.id)).racks![0]!;
 const spot = async (thing: Thing) => (await view()).levels.flatMap(({ things }) => things).find(({ id }) => id === thing.id)?.spot;
 
+it('adjusts, adds and removes outlines without moving or counting, and rejects stale or cross-level changes', async () => {
+  await save([bin(red), bin(blue, bottom)]);
+  const { photo, revision } = (await view()).photos![0]!;
+  const adjust = (boxes: unknown[]) => app.send('POST', `${path()}/adjust`, { photo, revision, boxes });
+  const position = { id: red.id, level: top.id, box, left: .3, width: .2 };
+  expect((await adjust([{ ...position, level: bottom.id }])).status).toBe(409);
+  expect((await adjust([position, { ...position, id: green.id, level: bottom.id }])).status).toBe(204);
+  expect((await adjust([])).status).toBe(409);
+  expect(await spot(red)).toMatchObject({ left: .3 });
+  expect(await spot(green)).toMatchObject({ level: bottom.id });
+  expect(await spot(blue)).toBeUndefined();
+  for (const thing of [red, blue, green]) expect(await app.thing(thing.id)).toEqual(thing);
+});
+
 it('adds overlapping views, moves only the reviewed bins, and undoes the whole last photo', async () => {
   const first = await (await save([bin(red)])).json() as { photo: string };
   expect(await app.thing(red.id)).toEqual(red);

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { readAddressed } from '../shared/codes.js';
 import { idInput } from '../shared/inputs.js';
 import { destinationProblem } from '../shared/move.js';
-import { canPlace, type RackInput } from '../shared/rack-photo.js';
+import { canPlace, type RackCorrection, type RackInput } from '../shared/rack-photo.js';
 import { isShelf, isTier } from '../shared/types.js';
 import { prepareAttachment } from './attachments.js';
 import { changeOnce, fail, fingerprint, savedChange, type Actor } from './context.js';
@@ -17,14 +17,20 @@ import { findThings, getThing, moveTo, restoreMove } from './things.js';
 const unit = z.number().min(0).max(1);
 const point = z.tuple([unit, unit]);
 const quad = z.tuple([point, point, point, point]);
+const position = z.strictObject({
+  id: idInput, level: idInput, box: quad, left: unit, width: unit.positive(), stack: unit.optional(),
+});
+const fits = ({ left, width }: { left: number; width: number }) => left + width <= 1.00001;
+export const correction: z.ZodType<RackCorrection> = z.strictObject({
+  photo: z.uuid(), revision: z.string().length(64), boxes: z.array(position.refine(fits)).max(250),
+});
 const rackInput: z.ZodType<RackInput> = z.strictObject({
   base: z.uuid().nullable(),
   anchors: z.array(z.strictObject({ id: idInput, label: quad })).max(100),
-  bins: z.array(z.strictObject({
-    id: idInput, level: idInput, box: quad, label: quad.optional(), left: unit, width: unit.positive(),
-    stack: unit.optional(), code: z.string().max(32).refine(readAddressed).optional(),
+  bins: z.array(position.extend({
+    label: quad.optional(), code: z.string().max(32).refine(readAddressed).optional(),
     from: idInput.nullable(), lastSeenAt: z.int().nonnegative(),
-  }).refine(({ left, width }) => left + width <= 1.00001)).max(250),
+  }).refine(fits)).max(250),
 }).refine(({ bins, anchors }) => bins.length + anchors.length > 0);
 
 async function readPhoto(c: Context) {
@@ -122,4 +128,33 @@ export async function undoRackPhoto(actor: Actor, store: FileStore, rack: string
     return { id: photo };
   });
   await dropFiles(actor.db, store, [removed]);
+}
+
+export function correctRack(actor: Actor, rack: string, input: RackCorrection) {
+  return changeOnce(actor, ['adjust rack photo', rack, input], async ({ db }) => {
+    const row = await db.first<{ layout: string }>(
+      `SELECT p.layout FROM rack_photos p JOIN files f ON f.id = p.photo_id
+       WHERE p.photo_id = ? AND f.thing_id = ?`, input.photo, rack,
+    );
+    if (!row || fingerprint(row.layout) !== input.revision) throw changed();
+    const shelf = await getThing(db, rack);
+    requireAvailable(shelf);
+    if (!isShelf(shelf)) throw changed();
+    const before = JSON.parse(row.layout) as RackInput;
+    const ids = input.boxes.map(({ id }) => id);
+    if (new Set(ids).size !== ids.length) throw fail(400, 'Give each bin only one outline.');
+    const things = ids.length ? await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids) : [];
+    const bins = input.boxes.map((box) => {
+      const bin = things.find(({ id }) => id === box.id);
+      const previous = before.bins.find(({ id }) => id === box.id);
+      if (!bin || bin.parent !== box.level || bin.path.at(-2)?.id !== rack || !isTier(bin.path.at(-1)!) ||
+          !(canPlace(bin) || (previous && bin.type === 'asset'))) throw changed();
+      requireAvailable(bin);
+      return { ...previous, ...box, from: bin.parent, lastSeenAt: bin.lastSeenAt };
+    });
+    await db.run(
+      'UPDATE rack_photos SET layout = ?, through_event = (SELECT COALESCE(MAX(id), 0) FROM events) WHERE photo_id = ?',
+      JSON.stringify({ ...before, bins }), input.photo,
+    );
+  });
 }

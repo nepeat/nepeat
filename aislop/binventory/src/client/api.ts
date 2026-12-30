@@ -33,7 +33,7 @@ import type { Attribute, AttributeType } from '../shared/attributes.js';
 import type { LookupResult } from '../shared/lookup.js';
 import type { FlowInput, FlowResult } from '../shared/flow.js';
 import type { HintInput, HintMatch } from '../shared/hints.js';
-import type { RackInput } from '../shared/rack-photo.js';
+import type { RackCorrection, RackInput } from '../shared/rack-photo.js';
 import type { GatherAction, GatherPreview } from '../shared/gather.js';
 import type { PickAddition, PickChange, PickList, PickSummary } from '../shared/picks.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
@@ -267,6 +267,8 @@ export const api = {
   },
   undoRack: (rack: string, photo: string, requestId: string) =>
     send<void>('POST', `/api/things/${rack}/rack-photo/undo`, { photo }, requestId),
+  adjustRack: (rack: string, input: RackCorrection, requestId: string) =>
+    send<void>('POST', `/api/things/${rack}/rack-photo/adjust`, input, requestId),
   saveHint: (thing: string, input: HintInput, photo: Blob | undefined, requestId: string) => {
     const form = new FormData();
     form.append('input', JSON.stringify(input));
