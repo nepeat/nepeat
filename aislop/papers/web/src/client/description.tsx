@@ -7,6 +7,16 @@ import { Icon } from './icons.js';
 import { isEnter } from './ui.js';
 import { useRedaction } from './cover.js';
 
+const list = 'list-[revert] pl-6';
+const code = 'bg-fill text-[0.95em]';
+const plainText = 'm-0! whitespace-pre-wrap';
+const markdown = 'markdown rounded-md bg-surface p-4 [&>*+*]:mt-2';
+const heading = 'font-condensed text-lg leading-[1.3] font-semibold';
+const buttons = 'answers items-center justify-end';
+/** The names are for the editor and for installed.ts. */
+const writing = 'description writing mb-4 grid grid-cols-1 gap-2 [&_[role=alert]]:text-bad ' +
+  '[&_.cm-editor]:h-[clamp(3rem,var(--available,100dvh)_-_6rem,14rem)] [&_.cm-editor]:transition-none [&_.cm-editor]:[--editor-min-height:0]';
+
 function render(tokens: Token[]): ComponentChildren {
   return tokens.map(token => {
     const t = token as MarkedToken;
@@ -16,13 +26,13 @@ function render(tokens: Token[]): ComponentChildren {
       case 'strong': return <strong>{render(t.tokens)}</strong>;
       case 'em': return <em>{render(t.tokens)}</em>;
       case 'del': return <del>{render(t.tokens)}</del>;
-      case 'blockquote': return <blockquote>{render(t.tokens)}</blockquote>;
-      case 'list': return t.ordered ? <ol start={t.start || 1}>{render(t.items)}</ol> : <ul>{render(t.items)}</ul>;
+      case 'blockquote': return <blockquote class="mx-0 mb-0 border-0 border-l-3 border-line pl-3">{render(t.tokens)}</blockquote>;
+      case 'list': return t.ordered ? <ol class={list} start={t.start || 1}>{render(t.items)}</ol> : <ul class={list}>{render(t.items)}</ul>;
       case 'list_item': return <li>{render(t.tokens)}</li>;
       case 'checkbox': return t.checked ? '☑ ' : '☐ ';
-      case 'codespan': return <code>{t.text}</code>;
-      case 'code': return <pre><code>{t.text}</code></pre>;
-      case 'hr': return <hr />;
+      case 'codespan': return <code class={code}>{t.text}</code>;
+      case 'code': return <pre class={plainText}><code class={code}>{t.text}</code></pre>;
+      case 'hr': return <hr class="mb-0 border-0 border-t border-line" />;
       case 'br': return <br />;
       case 'link': {
         const url = URL.parse(t.href);
@@ -40,9 +50,9 @@ function render(tokens: Token[]): ComponentChildren {
 
 function Markdown({ text }: { text: string }) {
   try {
-    return <div class="markdown">{render(lexer(text, { gfm: true, breaks: true }))}</div>;
+    return <div class={markdown}>{render(lexer(text, { gfm: true, breaks: true }))}</div>;
   } catch {
-    return <pre>{text}</pre>;
+    return <pre class={plainText}>{text}</pre>;
   }
 }
 
@@ -84,18 +94,18 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     const timer = setTimeout(load, 0);
     return () => clearTimeout(timer);
   }, [editing, editor]);
-  if (draft !== undefined && covered) return <section class="description writing">
-    <div class="answers">
+  if (draft !== undefined && covered) return <section class={writing}>
+    <div class={buttons}>
       <button class="outlined" onClick={close}>Cancel</button>
       <button class="primary" onClick={() => reveal(true)}>Show original to edit</button>
     </div>
   </section>;
-  if (draft === undefined) return <section class="description">
-    <button class="plain" ref={toggle} aria-label={text ? 'Edit description' : 'Add description'}
+  if (draft === undefined) return <section class="description mb-4">
+    <button class={`plain gap-2 ${heading} [&>.icon]:size-[1.1rem]`} ref={toggle} aria-label={text ? 'Edit description' : 'Add description'}
       onClick={() => setDraft(text)} disabled={decisions.busy}>
       {text ? <>Description<Icon name="edit" /></> : <><Icon name="add" />Description</>}
     </button>
-    {text && (match ? <div class="markdown" style={{ whiteSpace: 'pre-wrap' }}>{hide(text)}</div> : <Markdown text={text} />)}
+    {text && (match ? <div class={`${markdown} whitespace-pre-wrap`}>{hide(text)}</div> : <Markdown text={text} />)}
   </section>;
   const description = draft.trim() ? draft : '';
   const limit = Math.max(text.length, 20_000);
@@ -105,7 +115,7 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     submitted.current = description;
     decisions.save(doc, { revision: doc.revision, action: 'describe', description }, description ? 'Description saved' : 'Description removed');
   }
-  return <section class="description writing" onKeyDownCapture={e => {
+  return <section class={writing} onKeyDownCapture={e => {
     if ((e.ctrlKey || e.metaKey) && isEnter(e)) {
       e.preventDefault();
       e.stopPropagation();
@@ -115,13 +125,13 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     e.stopPropagation();
     if (e.key === 'Escape' && !e.isComposing && !decisions.busy) close();
   }}>
-    <div><span class="description-label">Description</span>
+    <div><span class={heading}>Description</span>
       {description.length > limit && <small role="alert"> · Over {limit.toLocaleString()} characters</small>}
     </div>
     {editor ? <editor.DescriptionEditor initial={draft} readOnly={decisions.busy} onChange={setDraft} /> :
       unavailable ? <small role="alert">Could not load the editor. Reload the page to try again.</small> : <small role="status">Loading…</small>}
-    <div class="answers">
-      <small>Markdown</small>
+    <div class={buttons}>
+      <small class="mr-auto">Markdown</small>
       <button class="outlined" disabled={decisions.busy} onClick={close}>Cancel</button>
       <button class="primary" disabled={decisions.busy || !canSave} onClick={save}>Save</button>
     </div>

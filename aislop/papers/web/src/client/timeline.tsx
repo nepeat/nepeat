@@ -8,9 +8,13 @@ import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
 import { queries, useServer } from './server.js';
 import { dated, label, long, marked, money, monthIndex, monthKey, monthName, periodName, placed, short, weekday, yearStep, type Timeline } from './rules.js';
-import { Amount, ErrorMessage, type Open } from './ui.js';
+import { Amount, ErrorMessage, over, type Open } from './ui.js';
 
 const olderRoom = 7;
+
+/** The line of the timeline on a phone, along which the days stand. */
+const thread = "before:absolute before:inset-y-0 before:left-[calc(1.3rem-1px)] before:border-0 before:border-l-2 before:border-line before:content-[''] fold:before:hidden";
+const name = 'font-condensed text-lg leading-tight';
 
 function scale(time: Timeline, today: string) {
   const now = monthIndex(today);
@@ -56,6 +60,13 @@ function scale(time: Timeline, today: string) {
   return { years, months, older, at, under, low, high };
 }
 
+const bar = "relative h-full flex-1 before:absolute before:min-h-0.5 before:min-w-0.5 before:content-['']";
+const filled = 'before:inset-x-[18%] before:bottom-0 before:h-[max(2px,var(--size))] before:rounded-[2px] desk:before:inset-x-0 desk:before:mx-auto desk:before:w-[min(64%,1.1rem)]';
+const dot = 'before:inset-x-0 before:bottom-1 before:m-auto before:size-[0.45rem] before:rounded-full before:border-2 before:border-quiet before:bg-transparent!';
+const dim = 'before:bg-quiet before:opacity-55';
+const shown = 'seen before:bg-ink';
+const found = 'asked bg-label before:bg-on-label';
+
 /** `wide`: names the month that is in view, and the one under the mouse. */
 export function Strip({ time, today, wide, seen, matches, travel }: {
   time: Timeline; today: string; wide: boolean; seen: string; matches?: Set<string>; travel: (key: string) => void;
@@ -83,10 +94,11 @@ export function Strip({ time, today, wide, seen, matches, travel }: {
   }
   function month(key: string) {
     const docs = time.months.get(key) ?? [];
+    const asked = matches && docs.some(p => matches.has(p.id));
+    const ahead = key.length === 7 && key > today.slice(0, 7) && time.ahead.some(event => event.deadline.startsWith(key));
     const look = [
-      seen === key && !matches && 'seen', matches && docs.some(p => matches.has(p.id)) && 'asked',
-      key.length === 7 && key > today.slice(0, 7) && time.ahead.some(event => event.deadline.startsWith(key)) && 'ahead',
-      key === today.slice(0, 7) && 'now', wide && !at && over?.key === key && 'over',
+      bar, ahead ? dot : filled, asked ? found : seen === key && !matches ? shown : ahead ? '' : dim,
+      key === today.slice(0, 7) && 'now border-r-2 border-ink', wide && !at && over?.key === key && (asked ? 'over' : 'over bg-fill'),
     ].filter(Boolean).join(' ');
     return <i key={key} class={look} style={{ '--size': `${Math.min(85, docs.length * 14)}%` }} />;
   }
@@ -96,10 +108,10 @@ export function Strip({ time, today, wide, seen, matches, travel }: {
     if (entries !== older) return entries.map(month);
     const asked = matches && older.some(key => time.months.get(key)!.some(p => matches.has(p.id)));
     const active = older.includes(focus);
-    return <i class={asked ? 'asked' : active && !matches ? 'seen' : ''} style={{ flex: olderRoom, '--size': '20%' }} />;
+    return <i class={`${bar} ${filled} ${asked ? found : active && !matches ? shown : dim}`} style={{ flex: olderRoom, '--size': '20%' }} />;
   }
   const pointed = at ?? (wide ? over : undefined);
-  return <div class={`strip${step > 1 ? ' sparse' : ''}`} onPointerDown={slide} onPointerMove={slide} onPointerLeave={() => setOver(undefined)}
+  return <div class="strip relative mt-3 cursor-pointer touch-pan-y select-none desk:m-0" onPointerDown={slide} onPointerMove={slide} onPointerLeave={() => setOver(undefined)}
     onLostPointerCapture={() => setAt(undefined)} role="slider" tabIndex={0} aria-label="Month" aria-valuemin={low}
     aria-valuemax={high} aria-valuenow={monthIndex(focus)} aria-valuetext={hide(periodName(focus), true)}
     aria-orientation="horizontal" onKeyDown={e => {
@@ -109,16 +121,17 @@ export function Strip({ time, today, wide, seen, matches, travel }: {
       const next = months[months.indexOf(focus) + dir];
       if (next) travel(next);
     }}>
-    <div class="bars">{[...years.values()].map(bars)}</div>
-    <div class="years">{[...years].map(([year, entries]) => <span key={year} class={named(year) ? '' : 'unnamed'} style={{ flex: weight(entries) }}>
-      {named(year) && <b>{year}</b>}
+    <div class="flex h-8 items-end">{[...years.values()].map(bars)}</div>
+    <div class="years flex border-t-[1.5px] border-line font-condensed text-sm leading-tight font-semibold text-quiet">{[...years].map(([year, entries]) => <span key={year} class={`@container min-w-0 whitespace-nowrap ${named(year) ? 'border-l-[1.5px] border-line pl-1' : 'unnamed'}`} style={{ flex: weight(entries) }}>
+      {named(year) && <b class="font-semibold @max-[2rem]:invisible">{year}</b>}
     </span>)}</div>
-    {wide && !matches && <b class="here" style={under(focus)}>{hide(periodName(focus))}</b>}
-    {pointed && <b class="bubble" style={{ left: `${pointed.share * 100}%`, translate: `${-pointed.share * 100}% 0` }}>{hide(periodName(pointed.key))}</b>}
+    {wide && !matches && <b class="here pointer-events-none absolute bottom-0 bg-surface px-1 font-condensed text-base leading-tight font-bold whitespace-nowrap" style={under(focus)}>{hide(periodName(focus))}</b>}
+    {pointed && <b class="bubble pointer-events-none absolute bottom-full z-4 mb-2 rounded-md bg-ink px-3 py-1 font-condensed text-xl leading-tight font-bold whitespace-nowrap text-ground desk:px-2 desk:text-lg" style={{ left: `${pointed.share * 100}%`, translate: `${-pointed.share * 100}% 0` }}>{hide(periodName(pointed.key))}</b>}
   </div>;
 }
 
-const Day = ({ date, small }: { date: string; small: string }) => <span class="day"><b>{Number(date.slice(8))}</b><small>{small}</small></span>;
+const Day = ({ date, small, look }: { date: string; small: string; look: string }) => <span class={`grid justify-items-center bg-ground font-condensed leading-tight ${look}`}>
+  <b class="text-xl font-bold">{Number(date.slice(8))}</b><small class="text-xs font-semibold">{small}</small></span>;
 
 export function Passage({ text = '', words }: { text?: string; words: string[] }) {
   const { hide } = useRedaction();
@@ -132,6 +145,15 @@ export interface ListProps {
   current?: string;
   decisions: Decisions;
 }
+
+const entry = 'entry relative scroll-mt-[calc(var(--head)+2.5rem)] scroll-mb-[calc(var(--bar)+1rem)]';
+const place = `${entry} desk:max-w-[12rem]`;
+const card = `${place} grid grid-cols-[2.6rem_3.7rem_minmax(0,1fr)] gap-x-3 pt-2 pb-3 fold:block fold:p-0`;
+const hitCard = `${entry} found grid grid-cols-[6.2rem_minmax(0,1fr)] gap-x-4 rounded-md bg-surface p-3`;
+const pageFound = 'block font-condensed text-lg leading-tight font-bold';
+const correction = 'fix relative z-2 col-span-full mt-2 grid gap-3 rounded-md bg-surface p-3 [&_.pageview]:h-[8.5rem] max-fold:[&_.pageview]:h-[7.6rem] max-fold:[&_.answers_button]:px-2';
+/** Over the cards beside it. */
+const floating = 'fold:absolute fold:top-[5rem] fold:z-6 fold:m-0 fold:w-[22rem] fold:shadow-[0_0.75rem_2rem_rgb(0_0_0/0.4)] fold:max-desk:short:w-[min(22rem,(100vw-var(--rail))*2/3-1rem)]';
 
 export function Entry({ doc, open, first, current, decisions, hit, words = [] }: ListProps & {
   doc: Card; first?: boolean; hit?: Hit; words?: string[];
@@ -147,7 +169,9 @@ export function Entry({ doc, open, first, current, decisions, hit, words = [] }:
   }, [fix, detail.data, detail.error]);
   const firstHit = hit?.passages[0];
   const day = placed(doc);
-  const look = ['entry', hit && 'found', fix && 'fixing', right && 'right', current === doc.id && 'current'].filter(Boolean).join(' ');
+  const look = [hit ? hitCard : card, '[&>.sheet]:self-start', fix && !hit && 'max-fold:[&>.sheet]:hidden', current === doc.id && 'current'].filter(Boolean).join(' ');
+  const off = 'off font-semibold text-warn';
+  const date = `date font-condensed text-base leading-tight font-semibold ${hit?.off === 'date' ? 'off text-warn' : 'text-quiet'}`;
   function guess(key: Key, text: string) {
     if (!doc.unsure.includes(key)) return hide(text);
     return <button class="guess" aria-label={`${hide(text, true)}, not certain`} aria-expanded={fix === key} onClick={() => {
@@ -163,37 +187,42 @@ export function Entry({ doc, open, first, current, decisions, hit, words = [] }:
     ref.current!.querySelector<HTMLElement>('.guess[aria-expanded="true"]')?.focus();
     setFix(undefined);
   }}>
-    <button class="over" aria-label={hide(doc.title, true) + (firstHit ? `, page ${firstHit.page}` : '')}
+    <button class={over} aria-label={hide(doc.title, true) + (firstHit ? `, page ${firstHit.page}` : '')}
       aria-current={current === doc.id ? 'true' : undefined} onClick={() => open(doc, firstHit)} />
-    {!hit && (first && day?.length === 10 ? <Day date={day} small={weekday(day)} /> : <span class="day none" />)}
+    {!hit && (first && day?.length === 10 ? <Day date={day} small={weekday(day)} look="relative self-start pb-1 fold:hidden" /> : <span class="mt-2 size-[0.6rem] justify-self-center rounded-full bg-line fold:hidden" />)}
     <Sheet doc={doc} cover={hit && !firstHit ? doc : undefined} page={firstHit?.page} places={firstHit?.places} unread={doc.ready < (firstHit?.page ?? 1)} />
-    <div class="words">
-      {doc.date && <span class={`date${doc.unsure.includes('date') ? ' rough' : ''}${hit?.off === 'date' ? ' off' : ''}`}>{guess('date', hit ? long(doc.date) : short(doc.date))}</span>}
-      {!doc.date && doc.added && <span class={`date added${hit?.off === 'date' ? ' off' : ''}`}>{hide(dated(doc, hit ? long : short))}</span>}
-      {firstHit && <span class="page-found">Page {firstHit.page}</span>}
-      {hit?.inDescription && <span class="page-found">Description</span>}
-      <h3>{hide(doc.title)}</h3>
-      <div class="meta">
-        {doc.sender && <span>{guess('sender', doc.sender)}</span>}<span class={hit?.off === 'kind' ? 'off' : ''}>{guess('kind', doc.kind)}</span>
+    <div class={`min-w-0 wrap-anywhere ${hit ? '' : 'fold:mt-2'} ${fix && !hit ? 'max-fold:col-[2/-1]' : ''}`}>
+      {doc.date && <span class={`${date} ${hit || doc.unsure.includes('date') ? 'block' : 'hidden fold:block'}`}>{guess('date', hit ? long(doc.date) : short(doc.date))}</span>}
+      {!doc.date && doc.added && <span class={`${date} block`}>{hide(dated(doc, hit ? long : short))}</span>}
+      {firstHit && <span class={pageFound}>Page {firstHit.page}</span>}
+      {hit?.inDescription && <span class={pageFound}>Description</span>}
+      <h3 class="line-clamp-2 text-[1.15rem] leading-tight fold:text-[1.05rem]">{hide(doc.title)}</h3>
+      <div class={`meta flex flex-wrap items-center gap-x-2 text-[0.925rem] text-quiet ${hit ? '' : 'fold:text-sm'}`}>
+        {doc.sender && <span>{guess('sender', doc.sender)}</span>}<span class={hit?.off === 'kind' ? off : ''}>{guess('kind', doc.kind)}</span>
         {extra && guess(extra, label(extra, doc.kind))}
       </div>
       {!fix && <Amount doc={doc} />}
       {hit ? <>
-        {hit.off && !['date', 'kind'].includes(hit.off) && <small class="off">{hide(hit.off)}</small>}
-        {hit.lines.length ? <ul class="passage bought">{hit.lines.map((line, i) =>
+        {hit.off && !['date', 'kind'].includes(hit.off) && <small class={off}>{hide(hit.off)}</small>}
+        {hit.lines.length ? <ul class="passage bought mt-1 text-base leading-[1.4]">{hit.lines.map((line, i) =>
           <li key={i}><span><Passage text={line.name} words={words} /></span><b>{hide(money(line.amount))}</b></li>)}</ul> :
-          <p class="passage"><Passage text={firstHit?.text ?? doc.summary} words={words} /></p>}
+          <p class="passage mt-1 text-base leading-[1.4]"><Passage text={firstHit?.text ?? doc.summary} words={words} /></p>}
         {hit.passages.length > 1 && <div class="also">{hit.passages.slice(1, 4).map(p =>
           <button key={p.page} onClick={() => open(doc, p)}>Page {p.page}</button>)}</div>}
-      </> : !fix && <p class={`gist${doc.amount ? ' brief' : ''}`}>{hide(doc.summary)}</p>}
+      </> : !fix && <p class={`mt-0.5 text-sm leading-[1.35] ${doc.amount ? 'line-clamp-1' : 'line-clamp-2'} fold:line-clamp-3`}>{hide(doc.summary)}</p>}
     </div>
-    {fix && <div class="fix">
-      <button class="plain dismiss" aria-label="Cancel" onClick={() => setFix(undefined)}><Icon name="close" /></button>
+    {fix && <div class={`${correction} ${hit ? '' : `${floating} ${right ? 'fold:-right-2' : 'fold:-left-2'}`}`}>
+      <button class="absolute top-0 right-0 z-1 min-h-8 min-w-8 p-0" aria-label="Cancel" onClick={() => setFix(undefined)}><Icon name="close" /></button>
       {detail.data && <Correction key={fix} edit={editor(detail.data, fix, decisions)} />}
       {detail.error && !detail.data && <ErrorMessage error={detail.error} retry={() => setFix(undefined)} />}
     </div>}
   </li>;
 }
+
+const section = 'month scroll-mt-(--head) desk:grid desk:scroll-mt-0 desk:grid-cols-[7.5rem_minmax(0,1fr)] desk:gap-x-4 desk:py-5';
+const heading = `sticky top-(--head) z-3 bg-ground py-2 pl-[3.3rem] fold:pt-3 fold:pl-0 desk:top-0 desk:self-start desk:p-0 desk:text-xl ${thread} ` +
+  "after:absolute after:top-4 after:left-[0.95rem] after:size-[0.7rem] after:rounded-full after:bg-line after:content-[''] fold:after:hidden";
+const cards = `relative ${thread} fold:grid fold:grid-cols-[repeat(auto-fill,minmax(8.8rem,1fr))] fold:gap-x-4 fold:gap-y-5 fold:pb-3 desk:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] desk:p-0.5`;
 
 /** Draws its papers when they come near, and keeps them from then on. Until then each has an empty place. */
 function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
@@ -207,7 +236,7 @@ function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
   // The same entries again are not drawn again, which counts when the strip passes a hundred months.
   const entries = useMemo(() => papers.map((doc, n) => drawn ?
     <Entry key={doc.id} {...list} current={current} doc={doc} first={!n || placed(papers[n - 1]!) !== placed(doc)} /> :
-    <li key={doc.id} class="entry later" data-id={doc.id} />), [papers, drawn, current, list.decisions]);
+    <li key={doc.id} class={`${place} later h-[7rem] fold:h-[19rem]`} data-id={doc.id} />), [papers, drawn, current, list.decisions]);
   useEffect(() => {
     if (drawn) return setNear(true);
     const observer = new IntersectionObserver(entries => {
@@ -217,12 +246,15 @@ function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
     return () => observer.disconnect();
   }, [drawn, wide]);
   return <div class="period" ref={ref}>
-    {gap > 0 && <div class="gap" style={{ '--gap': `${Math.min(gap, 4) * .6}rem` }} />}
-    <section class="month" data-month={month}><h2>{month.length === 4 ? hide(month) : <>{hide(monthName(month))} <span>{hide(month.slice(0, 4))}</span></>}</h2>
-      <ul class="cards">{entries}</ul>
+    {gap > 0 && <div class="ml-[calc(1.3rem-1px)] border-0 border-l-2 border-dashed border-line fold:hidden" style={{ height: `${Math.min(gap, 4) * .6}rem` }} />}
+    <section class={`${section} border-line desk:[.period+.period_&]:border-t`} data-month={month}><h2 class={heading}>{month.length === 4 ? hide(month) : <>{hide(monthName(month))} <span class="font-medium text-quiet desk:block desk:text-lg">{hide(month.slice(0, 4))}</span></>}</h2>
+      <ul class={cards}>{entries}</ul>
     </section>
   </div>;
 }
+
+const coming = 'coming grid min-h-12 w-full justify-stretch gap-3 rounded-none bg-transparent p-0 text-left wrap-anywhere [font:inherit] fold:min-h-touch fold:px-4 fold:py-1 [&>.amount]:flex-nowrap [&>.amount]:whitespace-nowrap';
+const comingDay = 'self-center text-quiet *:text-quiet fold:flex fold:flex-row-reverse fold:justify-end fold:gap-1 fold:bg-transparent fold:*:text-lg fold:*:font-semibold fold:*:text-ink';
 
 /** Draw the target and the month above it before scrolling. Months below cannot shift the target. */
 export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Timeline; today: string; wide: boolean; at?: string }) {
@@ -239,15 +271,16 @@ export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Ti
       asked={i === goal || i === goal - 1} />;
   });
   return <>
-    {ahead.length > 0 && <section class="month ahead"><h2>Ahead
-      {ahead.length < time.ahead.length && <button class="plain" onClick={() => setAll(true)}>{time.ahead.length - ahead.length} more</button>}
-    </h2><ul>{ahead.map(({ doc, kind, date }) =>
-      <li key={doc.id + kind}><button class="coming" onClick={() => list.open(doc)}>
-        {date.length === 10 ? <Day date={date} small={short(date).slice(0, 3)} /> : <span class="period-date">{hide(long(date))}</span>}<span>{hide(doc.title)}</span>
-        {kind === 'due' && doc.amount ? <Amount doc={doc} /> : <b>{label(kind)}</b>}
+    {ahead.length > 0 && <section class={`${section} ahead`}><h2 class={`${heading} before:border-dashed after:bg-ground! after:shadow-[inset_0_0_0_2px_var(--line)]`}>Ahead
+      {ahead.length < time.ahead.length && <button class="float-right -mt-2 -mb-3 min-h-touch bg-transparent p-0 text-base text-quiet" onClick={() => setAll(true)}>{time.ahead.length - ahead.length} more</button>}
+    </h2><ul class={`relative ${thread} before:border-dashed fold:overflow-hidden fold:rounded-md fold:bg-surface desk:max-w-[46rem]`}>{ahead.map(({ doc, kind, date }) =>
+      <li key={doc.id + kind} class="border-line fold:not-first:border-t"><button class={`${coming} ${date.length === 10 ? 'grid-cols-[2.6rem_minmax(0,1fr)_auto] fold:grid-cols-[3.4rem_minmax(0,1fr)_auto]' : 'grid-cols-[auto_minmax(0,1fr)_auto]'}`} onClick={() => list.open(doc)}>
+        {date.length === 10 ? <Day date={date} small={short(date).slice(0, 3)} look={comingDay} /> : <span class="max-w-[6rem] font-condensed text-base leading-tight font-semibold text-balance text-quiet">{hide(long(date))}</span>}<span class="overflow-hidden text-balance">{hide(doc.title)}</span>
+        {kind === 'due' && doc.amount ? <Amount doc={doc} /> : <b class={`${name} font-semibold`}>{label(kind)}</b>}
       </button></li>)}</ul></section>}
     {periods.slice(0, past)}
-    <div key="today" class="today"><i /><b>Today</b><span>{weekday(today)}, {short(today)}</span></div>
+    <div key="today" class={`today relative flex min-h-10 items-center gap-2 pl-[3.3rem] ${thread} after:ml-1 after:h-0.5 after:flex-1 after:bg-ink after:content-[''] fold:mt-3 fold:pl-0 desk:m-0`}>
+      <i class="absolute left-[0.7rem] size-[1.2rem] flex-none rounded-full border-3 border-ink bg-label fold:static" /><b class="font-condensed text-xl leading-tight font-bold">Today</b><span class={`${name} font-medium text-quiet`}>{weekday(today)}, {short(today)}</span></div>
     {periods.slice(past)}
   </>;
 }

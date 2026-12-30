@@ -18,7 +18,7 @@ import { Unsure, type Decisions } from './decisions.js';
 import { messageOf, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { useNotice } from './notice.js';
-import { PaperView } from './paper.js';
+import { look as paperLook, PaperView } from './paper.js';
 import { useReread } from './reread.js';
 import { useReview } from './review.js';
 import { isCurrent, queries, refresh, useServer } from './server.js';
@@ -28,7 +28,6 @@ import { timeline } from './rules.js';
 import { MoreMenu } from '@aislop/frontend/more';
 import { Dates, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, filterList, isEnter, type Open } from './ui.js';
-import './arrange.css';
 import { phoneScroller, watchInsets } from './installed.js';
 import './installed.css';
 import './review.css';
@@ -54,6 +53,15 @@ function store(key: string, value: string) {
 }
 const SHAPE = 'papers.view', FOLDED = 'papers.filters';
 const rememberedShape = () => stored<Shape>(SHAPE, ['shelves', 'list']);
+
+const sideButton = 'min-h-[2.25rem] w-full justify-start gap-3 rounded-none border-0 border-l-4 border-transparent bg-transparent py-1 pr-4 pl-3 text-lg leading-tight text-quiet hover:text-ink hover:filter-none! aria-[current]:border-label aria-[current]:bg-fill aria-[current]:text-ink [&>.icon]:size-5';
+const tabs = 'tabs fixed inset-x-0 bottom-0 z-6 flex h-(--bar) justify-center border-0 border-t border-line bg-surface pr-(--inset-right) pb-(--inset-bottom) pl-(--inset-left) has-[.more-pages]:z-10 ' +
+  "broad:border-transparent broad:bg-ground broad:pr-(--end) broad:pl-(--start) broad:shadow-[0_-0.3rem_var(--ground)] broad:before:absolute broad:before:-top-px broad:before:right-(--end) broad:before:left-(--start) broad:before:h-px broad:before:bg-line broad:before:content-[''] " +
+  'rail:top-0 rail:right-auto rail:h-auto rail:w-(--rail) rail:flex-col rail:justify-start rail:border-t-0 rail:border-r rail:bg-ground rail:pt-(--inset-top) rail:pr-0';
+/** Settings has its button in a file of its own, so the look of each button stands here. */
+const sideAccount = 'mt-auto grid flex-none grid-cols-2 gap-x-4 px-4 [&_.icon]:hidden [&>:is(a,button)]:min-h-8 [&>:is(a,button)]:justify-start [&>:is(a,button)]:p-0 [&>:is(a,button)]:text-quiet';
+const moreAccount = 'flex flex-col [&_.icon]:text-quiet [&>:is(a,button)]:flex [&>:is(a,button)]:min-h-touch [&>:is(a,button)]:w-full [&>:is(a,button)]:justify-start [&>:is(a,button)]:gap-3 [&>:is(a,button)]:px-4 ' +
+  '[&>:is(a,button)]:font-condensed [&>:is(a,button)]:text-lg [&>:is(a,button)]:leading-tight [&>:is(a,button)]:font-semibold';
 
 /**
  * The months above one that was jumped to are drawn just after, and get higher. Safari does not make up for that by
@@ -479,22 +487,22 @@ function Desk() {
 
   function nav(name: View, text: string) {
     const unsure = name === 'unsure';
-    return <button aria-current={name === view ? 'page' : undefined}
+    return <button class={wide ? sideButton : ''} aria-current={name === view ? 'page' : undefined}
       aria-label={unsure ? `${text}, ${review.count}${news ? ', new' : ''}` : undefined}
       onClick={() => visit(name)}>{!unsure || wide ? <Icon name={name} /> : null}{text}
       {unsure && <b class={`review-count${news ? ' new' : ''}`}>{review.count}</b>}</button>;
   }
-  const signOut = <button class="plain sign-out" disabled={!!sending} onClick={() => {
+  const signOut = <button class={`plain ${wide ? '' : 'mt-2 min-h-[3.25rem]! rounded-none border-t border-line pt-2'}`} disabled={!!sending} onClick={() => {
     setError(undefined);
     void api.signOut(catalog.profile ?? 'local').catch(err => setError(messageOf(err)));
   }}><Icon name="leave" />Sign out</button>;
-  const account = <div class="account">
+  const account = <div class={`account ${wide ? sideAccount : moreAccount}`}>
     <SettingsMenu />
     <button class="plain" onClick={() => setConnecting(true)}><Icon name="connections" />Connections</button>
     {catalog.admin && <a class="button plain" href={location.protocol === 'file:' ? '?admin' : '/admin'}><Icon name="admin" />Admin</a>}
     {signOut}
   </div>;
-  const menu = <nav class={wide ? '' : 'tabs'} aria-label="Main">
+  const menu = <nav class={wide ? '' : tabs} aria-label="Main">
     {nav('time', 'Timeline')}{nav('library', 'Library')}
     {!wide && add.button(<><Icon name="add" />Add</>)}
     {nav('unsure', 'Unsure')}
@@ -534,28 +542,28 @@ function Desk() {
       store(FOLDED, folded ? 'open' : 'folded');
       fold(!folded);
     }}>{searching && !results.data && !results.error && <small role="status">Searching…</small>}</Tools>;
-  const title = <span class="wordmark">papers</span>;
+  const title = <span class={`wordmark ${wide ? 'px-4' : 'mb-2 flex min-h-[2.2rem] items-center fold:max-desk:short:hidden'}`}>papers</span>;
   const back = () => select(undefined);
   const { reread, outcome, reparse, notice } = useReread(doc, busy);
   const lastBox = useNotice(last, () => setLast(undefined), busy);
   const arrivedBox = useNotice(arrival, () => setArrived(undefined));
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
-    {wide && <aside class="side">{title}{menu}
+    {wide && <aside class="side col-start-1 row-span-full flex min-h-0 flex-col gap-3 overflow-y-auto border-r border-line bg-surface pt-3 pb-2">{title}{menu}
       {ask && !folded && !lost && <section class={`filter-panel min-h-[9rem] flex-[1_1_0] border-y border-line px-4 pb-3 [&_.filter-find]:bg-surface [&_.filter-find]:pt-3 ${filterList}`} aria-label="Filters">{drawn.current.filters}</section>}{account}</aside>}
-    <header ref={head} class="head" inert={isOver}>
+    <header ref={head} class="head sticky top-0 z-4 bg-ground pt-[max(0.75rem,var(--inset-top))] pr-(--end) pb-1 pl-(--start) desk:static desk:col-[2/-1] desk:row-start-1 desk:flex desk:items-center desk:justify-between desk:gap-3 desk:border-b desk:border-line desk:px-4 desk:py-[0.6rem]" inert={isOver}>
       {!wide && title}
-      <div class="search" role="search"><Icon name="find" />
-        <input type="search" ref={search} placeholder="Who, what or when" aria-label="Find a paper" value={focused ? query : hide(query, true)}
+      <div class="relative flex items-center desk:max-w-[46rem] desk:flex-1 [&>.icon]:pointer-events-none [&>.icon]:absolute [&>.icon]:left-4 [&>.icon]:text-quiet desk:[&>.icon]:left-3 desk:[&>.icon]:w-5" role="search"><Icon name="find" />
+        <input class="min-h-[3.25rem] border-2 border-ink px-12 text-lg text-ellipsis desk:min-h-10 desk:pl-10 desk:text-base" type="search" ref={search} placeholder="Who, what or when" aria-label="Find a paper" value={focused ? query : hide(query, true)}
           onFocus={() => focus(true)} onBlur={() => focus(false)}
           onInput={e => type(e.currentTarget.value)} onKeyDown={e => {
             if (isEnter(e)) look(query);
             if (e.key === 'Escape' && !e.isComposing) { type(''); search.current?.blur(); }
           }} />
-        {query ? <button class="clear" aria-label="Clear" onClick={() => type('')}><Icon name="close" /></button> : wide && <kbd>/</kbd>}
+        {query ? <button class="absolute right-1 min-h-touch min-w-touch bg-transparent p-0 text-quiet desk:min-h-8 desk:min-w-8" aria-label="Clear" onClick={() => type('')}><Icon name="close" /></button> : wide && <kbd class="pointer-events-none absolute right-3">/</kbd>}
       </div>
       {wide ? add.button(<><Icon name="add" />Add</>, 'primary') : view === 'library' ? tools : strip}
     </header>
-    <main class="time" ref={list} inert={isOver || view === 'unsure'}>
+    <main class="time pr-(--end) pb-[calc(var(--bar)+var(--foot)+1.5rem)] pl-(--start) desk:col-start-2 desk:row-start-2 desk:overflow-y-auto desk:px-5 desk:pb-12" ref={list} inert={isOver || view === 'unsure'}>
       {ask && <>
         {wide && tools}
         {lost ? <ErrorMessage error={lost} retry={retry} /> :
@@ -568,7 +576,7 @@ function Desk() {
       {notice}
       {last?.view === 'unsure' && <button disabled={busy} onClick={undo}>Undo</button>}
       <button class="primary" onClick={() => visit('time')}>Timeline</button></main>}
-    {(selected || question) && !doc && <main class={selected ? 'paper' : 'check nothing'}>
+    {(selected || question) && !doc && <main class={selected ? paperLook : 'check nothing'}>
       {question && review.menu}
       {selected && <button onClick={back}>Back</button>}
       {detail.error ? <ErrorMessage error={detail.error} retry={retry} /> : <span role="status">Loading…</span>}
@@ -578,7 +586,7 @@ function Desk() {
     {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={outcome}
       passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
-    {wide && <footer class="years-bar">{strip}</footer>}
+    {wide && <footer class="years-bar z-4 col-[2/-1] row-start-3 h-(--strip) border-t border-line bg-surface px-5 pt-2">{strip}</footer>}
     {sheet && !wide && !roomy && ask && found && <FilterSheet catalog={catalog} ask={ask} change={change} found={found} close={() => openSheet(false)}
       deleted={searching || filters || ask.view === 'list' ? () => { openSheet(false); arrange('deleted'); } : undefined} />}
     {action && <ArrangeDialog doc={doc} reparse={reparse} start={action} papers={catalog.papers} error={error} done={arranged} failed={unarranged} close={() => {
@@ -595,10 +603,10 @@ function Desk() {
     {add.dialogs}
     <div class="corner" aria-live="polite">
       {!reviewing && notice}
-      {add.preparing && <div class="uploading"><span>Preparing…<progress /></span></div>}
-      {sending ? <div class="uploading"><span>{sending.total > 1 ? `Uploading ${sending.current} of ${sending.total}` : 'Uploading…'}
+      {add.preparing && <div class="uploading grid! p-3!"><span>Preparing…<progress /></span></div>}
+      {sending ? <div class="uploading grid! p-3!"><span>{sending.total > 1 ? `Uploading ${sending.current} of ${sending.total}` : 'Uploading…'}
         <progress value={sending.total > 1 ? sending.current - 1 : undefined} max={sending.total} />
-      </span></div> : jobs.length > 0 && <div class="uploading">
+      </span></div> : jobs.length > 0 && <div class="uploading grid! p-3!">
         {jobs.some(job => !job.papers.length) && <span>Reading…<progress /></span>}
         {jobs.flatMap(job => job.papers.map(p => <span key={`${job.job}:${p.id}`}>
           {hide(p.title)} · {p.ready} of {p.pages}<progress value={p.ready} max={p.pages} />

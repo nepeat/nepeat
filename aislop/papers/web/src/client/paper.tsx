@@ -16,30 +16,40 @@ import { queries, useServer } from './server.js';
 import type { Open, ShowLink } from './ui.js';
 import { Viewer } from './viewer.js';
 
+/** Also without the paper, while it loads. */
+export const look = 'paper fixed top-0 right-0 bottom-(--bar) left-(--rail) z-5 overflow-y-auto overscroll-contain bg-ground pt-[max(0.75rem,var(--inset-top))] pr-(--end) pb-[calc(var(--foot)+1.25rem)] pl-(--start) wrap-anywhere focus-visible:outline-none ' +
+  'desk:static desk:col-start-3 desk:row-start-2 desk:border-l desk:border-line desk:p-5';
+const heading = 'mt-6 mb-2';
+const choices = 'choices mb-3 grid gap-2 [&_.pageview]:h-[9rem]';
+/** Text that is a button, and looks like one only under a mouse. */
+const editable = 'plain block min-h-0 text-left [font:inherit] hover:underline hover:decoration-dotted hover:underline-offset-[0.15em]';
+const action = 'min-w-touch p-0 desk:bg-transparent';
+const unsure = <b class="unsure ml-1 text-warn">?</b>;
+
 function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide } = useRedaction();
   const [active, setActive] = useState<Field>();
   const fields: Field[] = ['sender', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends'];
   if (doc.kind !== 'Paystub') fields.push('gross', 'amount');
   return <>
-    <dl class="facts">{fields.map(field => {
+    <dl class="facts border-t border-line">{fields.map(field => {
       const value = doc.fields[field];
       const writable = doc.kind === 'Postcard' && ['sender', 'recipient', 'message'].includes(field);
       if ((!value?.value && !value?.unsure && !writable && field !== 'kind') || (field === 'amount' && doc.lines?.length)) return null;
-      return <div key={field} class={active === field ? 'open' : ''}>
-        <dt>{label(field)}</dt>
-        <dd><button class="value" aria-expanded={active === field} onClick={() => setActive(active === field ? undefined : field)}>
-          <span>{value?.value ? hide(shown(field, value.value)) : value?.unsure ? 'Unknown' : field === 'kind' ? hide(doc.kind) : 'Add'}</span>
-          {value?.unsure && <b class="unsure">?</b>}<Icon name="edit" />
+      return <div key={field} class={`grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-3 border-b border-line ${active === field ? 'pb-3' : ''}`}>
+        <dt class="text-quiet">{label(field)}</dt>
+        <dd class="min-w-0"><button class="value min-h-touch w-full justify-start rounded-none bg-transparent px-0 py-1 text-left wrap-anywhere [font:inherit] [&>.icon]:ml-auto [&>.icon]:size-4 [&>.icon]:text-quiet" aria-expanded={active === field} onClick={() => setActive(active === field ? undefined : field)}>
+          <span class="min-w-0 whitespace-pre-wrap">{value?.value ? hide(shown(field, value.value)) : value?.unsure ? 'Unknown' : field === 'kind' ? hide(doc.kind) : 'Add'}</span>
+          {value?.unsure && unsure}<Icon name="edit" />
         </button></dd>
-        {active === field && <dd class="choices">{value?.value || value?.unsure
+        {active === field && <dd class={`${choices} col-span-full min-w-0 py-2`}>{value?.value || value?.unsure
           ? <Correction edit={editor(doc, field, decisions)} />
           : <Answers edit={editor(doc, field, decisions)} write />}</dd>}
       </div>;
     })}</dl>
     {!doc.date && !doc.fields.date?.unsure && (active === 'date' ?
       <Answers edit={editor(doc, 'date', decisions)} write /> :
-      <div class="answers dating"><button class="outlined" onClick={() => setActive('date')}><Icon name="add" />Date</button></div>)}
+      <div class="answers dating mt-3"><button class="outlined" onClick={() => setActive('date')}><Icon name="add" />Date</button></div>)}
   </>;
 }
 
@@ -97,23 +107,27 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     box.current!.scrollTop = 0;
     go(edition ? 1 : passage?.page ?? 1);
   }, [edition, passage, wide]);
-  const title = pages === 0 ? <h1>{hide(doc.title)}</h1> : <h1><button class="plain heading" onClick={() => setEditing(editing === 'title' ? undefined : 'title')}>
-    {hide(doc.title)}{doc.fields.title?.unsure && <b class="unsure">?</b>}
+  const titled = 'mt-1 mb-2 text-2xl desk:mt-0 desk:mr-[6rem] desk:min-h-[2.25rem] desk:pt-1';
+  const title = pages === 0 ? <h1 class={titled}>{hide(doc.title)}</h1> : <h1 class={titled}><button class={editable} onClick={() => setEditing(editing === 'title' ? undefined : 'title')}>
+    {hide(doc.title)}{doc.fields.title?.unsure && unsure}
   </button></h1>;
+  const single = pages === 1;
+  const leaves = 'leaves -mr-(--end) -ml-(--start) flex snap-x snap-proximity scroll-pr-(--end) scroll-pl-(--start) gap-3 overflow-x-auto pt-1 pr-(--end) pb-3 pl-(--start) [scrollbar-width:thin] desk:-mx-5 desk:mb-4 desk:scroll-px-5 desk:px-5' +
+    (single ? ' [&_.print]:w-full! [&_.sheet]:aspect-(--ratio) [&_.sheet]:w-[calc(clamp(15.5rem,55dvh,32rem)*var(--ratio))] [&_.sheet]:max-w-full' : '');
   const marks = !edition ? passage?.places : undefined;
-  return <main class={`paper${doc.date ? '' : ' book'}`} ref={box} tabIndex={-1} aria-label={hide(doc.title, true)}>
-    <div class="top">
-      <button aria-label="Back" onClick={close}><Icon name={wide ? 'close' : 'back'} /></button>
+  return <main class={look} ref={box} tabIndex={-1} aria-label={hide(doc.title, true)}>
+    <div class="top mb-2 flex min-h-[2.2rem] items-center justify-between gap-1 desk:float-right desk:m-0 desk:min-h-0 desk:flex-row-reverse">
+      <button class={action} aria-label="Back" onClick={close}><Icon name={wide ? 'close' : 'back'} /></button>
       {!wide && reread}
-      <button class="more" aria-label="Paper actions" disabled={decisions.busy} onClick={() => arrange('menu')}><Icon name="more" /></button>
+      <button class={`${action} [&>.icon]:stroke-[3.5]`} aria-label="Paper actions" disabled={decisions.busy} onClick={() => arrange('menu')}><Icon name="more" /></button>
     </div>
     {wide && <>{title}{reread}</>}
-    <div class={`leaves${pages === 1 ? ' single' : ''}`} ref={strip} onScroll={() => {
+    <div class={leaves} ref={strip} onScroll={() => {
       const node = strip.current!;
       setAt(node.scrollLeft > 0 && node.scrollWidth - node.clientWidth - node.scrollLeft <= 1 ?
         pages : Math.min(pages, 1 + Math.round(node.scrollLeft / step())));
     }}>
-      {Array.from({ length: pages }, (_, i) => <button key={`${current.id}:${i}`} aria-label={`Page ${i + 1}`} onClick={() => setViewing(i + 1)}>
+      {Array.from({ length: pages }, (_, i) => <button key={`${current.id}:${i}`} class={`snap-start bg-transparent p-0 ${single ? 'min-w-0 flex-initial' : 'w-[12rem] flex-none fold:w-[19rem] desk:w-[17rem]'}`} aria-label={`Page ${i + 1}`} onClick={() => setViewing(i + 1)}>
         {Math.abs(at - i - 1) < 5 ? <Sheet doc={current} page={i + 1} shape={sizes?.[i]?.ratio} unread={i >= ready} places={marks?.filter(place => place.page === i + 1)} /> : <span class="sheet" />}
       </button>)}
     </div>
@@ -122,30 +136,30 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
       <b>{at} / {pages}</b>
     </div>}
     {!wide && title}
-    {batch && (batch.ids.length > 1 || batch.scan && doc.pages > 1) && <div class="just-scanned">
-      {batch.ids.length > 1 && <div class="parts">{batch.ids.map((id, i) => {
+    {batch && (batch.ids.length > 1 || batch.scan && doc.pages > 1) && <div class="just-scanned my-3 flex flex-wrap items-center gap-2">
+      {batch.ids.length > 1 && <div class="parts flex basis-full gap-2 overflow-auto py-1">{batch.ids.map((id, i) => {
         const part = papers.find(p => p.id === id);
-        return part && <button key={id} aria-pressed={id === doc.id} onClick={() => open(part)}>Paper {i + 1}</button>;
+        return part && <button key={id} class="flex-none focus-visible:-outline-offset-[3px]" aria-pressed={id === doc.id} onClick={() => open(part)}>Paper {i + 1}</button>;
       })}</div>}
-      {batch.scan && doc.pages > 1 && <><span>{pageCount(pages)}</span>
+      {batch.scan && doc.pages > 1 && <><span class="text-quiet">{pageCount(pages)}</span>
         <button onClick={() => arrange('split')}><Icon name="split" />Split</button></>}
     </div>}
-    {!doc.date && doc.thing && <ul class="rows"><Linked link={doc.thing} icon="asset" showLink={showLink} /></ul>}
-    {doc.editions && <div class="editions" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
+    {!doc.date && doc.thing && <ul class="rows mt-4 [:is(h1,.turn)+&]:mt-3"><Linked link={doc.thing} icon="asset" showLink={showLink} /></ul>}
+    {doc.editions && <div class="editions mt-3 flex flex-wrap gap-2" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
       <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}><span>{hide(one.name)}</span></button>)}</div>}
     {doc.kind === 'Paystub' ? <Paystub key={`pay:${decisions.done}`} doc={doc} decisions={decisions} /> : <Price doc={doc} />}
-    {(doc.summary || doc.fields.summary?.unsure) && <button class="plain summary" onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
-      <span>Summary</span>{hide(doc.summary)}{doc.fields.summary?.unsure && <b class="unsure">?</b>}
+    {(doc.summary || doc.fields.summary?.unsure) && <button class={`summary mb-4 ${editable} [:is(.editions,.rows)+&]:mt-4`} onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
+      <span class="block font-condensed text-base leading-normal font-semibold text-quiet">Summary</span>{hide(doc.summary)}{doc.fields.summary?.unsure && unsure}
     </button>}
-    {editing && <div class="choices" key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>}
+    {editing && <div class={choices} key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>}
     <Description doc={doc} decisions={decisions} />
     {doc.kind !== 'Paystub' && <Bill key={`bill:${decisions.done}`} doc={doc} decisions={decisions} />}
     {pages === 0 ? <p>Could not read this file</p> : <Facts key={decisions.done} doc={doc} decisions={decisions} />}
-    {!edition && !!doc.chapters?.length && <><h2>Contents</h2><ul class="rows">{doc.chapters.map(({ name, page }) =>
+    {!edition && !!doc.chapters?.length && <><h2 class={heading}>Contents</h2><ul class="rows">{doc.chapters.map(({ name, page }) =>
       <li key={name}><button class="row" onClick={() => { go(page); box.current!.scrollTop = 0; }}>
-        <span class="row-main">{hide(name)}</span><b class="start">{page}</b>
+        <span class="row-main">{hide(name)}</span><b class="flex-none font-condensed tabular-nums">{page}</b>
       </button></li>)}</ul></>}
-    <h2>Original{match && <small> · Not redacted</small>}</h2>
+    <h2 class={heading}>Original{match && <small> · Not redacted</small>}</h2>
     <ul class="rows">
       {doc.original && <Linked link={doc.original} icon="bin" showLink={showLink} />}
       {doc.date && doc.thing && <Linked link={doc.thing} icon="asset" showLink={showLink} />}
@@ -153,11 +167,11 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
         <li key={source.id}><a class="row" href={api.original(source.id)} download><Icon name="drop" /><span>{hide(source.name)}</span></a></li>) :
         <li><a class="row" href={api.original(current.id)} download><Icon name="drop" />Download original</a></li>}
     </ul>
-    {doc.through && <p class="path through">Added by {hide(doc.through)}</p>}
-    {beside.some(p => p.id !== doc.id) && <><h2>{doc.date ? 'Around that time' : 'Beside it'}</h2>
+    {doc.through && <p class="path mt-2">Added by {hide(doc.through)}</p>}
+    {beside.some(p => p.id !== doc.id) && <><h2 class={heading}>{doc.date ? 'Around that time' : 'Beside it'}</h2>
       <ul class="rows">{beside.map(p => <li key={p.id}>
-        <button class="row" aria-current={p.id === doc.id ? 'true' : undefined} onClick={() => open(p)}>
-          {doc.date && p.date ? <b>{hide(short(p.date))}</b> : <Sheet doc={p} cover={p} />}
+        <button class="row aria-[current]:bg-fill aria-[current]:shadow-[inset_4px_0_var(--label)] [&>.sheet]:w-[2.4rem] [&>.sheet]:flex-none" aria-current={p.id === doc.id ? 'true' : undefined} onClick={() => open(p)}>
+          {doc.date && p.date ? <b class="w-[3.4rem] flex-none font-condensed">{hide(short(p.date))}</b> : <Sheet doc={p} cover={p} />}
           <span class="row-main"><span class="row-title one">{hide(p.title)}</span>
             {!doc.date && <small>{p.date ? hide(long(p.date)) : pageCount(p.pages)}</small>}</span>
         </button>
