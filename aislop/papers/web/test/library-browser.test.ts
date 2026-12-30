@@ -146,7 +146,7 @@ test('redaction covers names in filters, chips and the address', async () => {
     ] }) : undefined,
   });
   const { page, button } = home;
-  await page.locator('.account input').check();
+  await home.redact();
   await home.visit('Library');
   await button('List').click();
   await choice(home, 'Redacted Credit Union').click();
@@ -177,7 +177,7 @@ test('redaction that is switched on covers the words in the address, also in the
   expect(page.url()).toContain('q=Tansy');
   await home.visit('Library');
   await page.locator('.results').waitFor({ state: 'detached' });
-  await page.locator('.account input').check();
+  await home.redact();
   await page.goBack();
   await page.locator('.results').waitFor();
   expect(page.url()).toContain('q=');
@@ -313,9 +313,7 @@ test('the heading above results does not show a part of a covered name', async (
   ] }) : path === '/search' ? Response.json({ understood: 'morgan, example', words: ['morgan', 'example'], found: [],
     almost: [{ id: 'vet', passages: [], lines: [], off: 'Missing: example' }, { id: 'groceries', passages: [], lines: [], off: 'Missing: morgan' }] }) : undefined });
   const { page, button } = home;
-  await home.visit('More');
-  await page.locator('.account input').check();
-  await page.keyboard.press('Escape');
+  await home.redact();
   const field = page.getByRole('searchbox');
   await field.fill('Morgan Example');
   await page.locator('.results').waitFor();
@@ -439,7 +437,7 @@ test('the bar of years covers a month that a rule names', async () => {
   const { page } = home;
   const strip = page.locator('.strip');
   expect(await strip.locator('.here').textContent()).toBe('December 2026');
-  await page.locator('.account input').check();
+  await home.redact();
   const now = (await strip.locator('i.now').boundingBox())!;
   await page.mouse.move(now.x + now.width / 2, now.y + 8);
   await strip.locator('.bubble').waitFor();

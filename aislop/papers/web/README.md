@@ -10,7 +10,7 @@ View, words, filters and sorting stand in the address after `#`, which the brows
 
 `src/client/asking.ts` has the rules, `library.tsx` the page. Choices, chips and the view switch are in `@aislop/frontend/filters`.
 
-On a phone, **More** in the bar holds the Redaction switch, Settings, Connections, Admin and Sign out. On a desktop they are in the sidebar. The menu comes from `@aislop/frontend/more`.
+On a phone, **More** in the bar holds Settings, Connections, Admin and Sign out. On a desktop they are in the sidebar. The Redaction switch is at the top of Settings. The menu comes from `@aislop/frontend/more`.
 
 ## Descriptions
 

@@ -4,19 +4,7 @@
 }
 
 .more-icon {
-  position: relative;
   display: grid;
-}
-
-.more-icon i {
-  position: absolute;
-  top: -0.1rem;
-  right: -0.45rem;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: var(--label);
-  box-shadow: 0 0 0 1.5px var(--ink);
 }
 
 .more-outside {

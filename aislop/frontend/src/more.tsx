@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
-/** The last button of a phone's bar, with a menu of what has no button there. `mark` says what is on inside. */
-export function MoreMenu({ icon, mark, children }: { icon: ComponentChildren; mark?: string; children: ComponentChildren }) {
+/** The last button of a phone's bar, with a menu of what has no button there. */
+export function MoreMenu({ icon, children }: { icon: ComponentChildren; children: ComponentChildren }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -35,9 +35,9 @@ export function MoreMenu({ icon, mark, children }: { icon: ComponentChildren; ma
   return <div class="more-menu" ref={menu} onFocusOut={({ relatedTarget }) => {
     if (relatedTarget && !menu.current?.contains(relatedTarget as Node)) setOpen(false);
   }}>
-    <button type="button" ref={button} aria-expanded={open} aria-controls="more-pages" aria-label={mark ? `More, ${mark}` : undefined}
+    <button type="button" ref={button} aria-expanded={open} aria-controls="more-pages"
       onClick={() => setOpen(!open)}>
-      <span class="more-icon">{icon}{mark && <i />}</span>More
+      <span class="more-icon">{icon}</span>More
     </button>
     {open && <>
       <div class="more-outside" onClick={close} />

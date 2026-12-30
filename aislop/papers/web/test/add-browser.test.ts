@@ -398,10 +398,8 @@ test('Done waits for the photo that is being taken, and looking at a page meanwh
 test('a photo of the phone is known by its content, and a wrong one is named only as far as redaction allows', async () => {
   const rules = [{ kind: 'name', text: 'Morgan Example', label: '', enabled: true }];
   const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, rules }) : undefined });
-  const { page, button, visit } = home;
-  await visit('More');
-  await page.locator('.account input').check();
-  await page.keyboard.press('Escape');
+  const { page, button } = home;
+  await home.redact();
   await scan(home, false);
   const native = page.locator('input[capture]');
   await button('Long page').click();

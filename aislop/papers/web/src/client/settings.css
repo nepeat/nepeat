@@ -1,6 +1,5 @@
 .switch { display: inline-flex; align-items: center; gap: .55rem; min-height: var(--control); cursor: pointer; }
 .switch input { flex: none; width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; margin: 0; accent-color: var(--ink); }
-.account .switch { color: var(--quiet); font: 600 1.1rem var(--condensed); }
 .side { overflow-y: auto; }
 .gate { display: grid; justify-items: center; }
 .preferences { display: grid; gap: .85rem; grid-template-columns: minmax(0, 1fr); }
