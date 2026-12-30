@@ -17,6 +17,8 @@ interface Item {
   /** The value is typed here. */
   typed?: 'value' | 'digits';
   label: string;
+  /** For its button, under the setting's name. */
+  short?: string;
   usual?: boolean;
 }
 
@@ -29,11 +31,34 @@ interface Row {
   items: Item[];
 }
 
+const plain = (text: string) => text.toLowerCase().replace(/bar code/g, 'barcode').replace(/[^a-z0-9]+/g, '');
+
+/** Option labels without what the setting's name says already, or unchanged where that would not be clear. */
+export function shorten(name: string, labels: string[]): string[] {
+  const state = (label: string) => /^Disable\b|^Do Not\b|[ (]Disable\)?$/i.test(label) ? 'Off' : 'On';
+  const bare = (label: string) => plain(label.replace(/^(Enable|Disable|Do Not) |[ (](Enable|Disable)\)?$/gi, ''));
+  const [first = '', second = ''] = labels;
+  if (labels.length === 2 && bare(first) === bare(second) && state(first) !== state(second)) return labels.map(state);
+  const one = (text: string) => plain(text).replace(/s$/, '');
+  const own = one(name);
+  const cut = labels.map(label => {
+    const words = label.split(' ');
+    for (let at = 1; at < words.length; at++) {
+      if (one(words.slice(0, at).join(' ')) === own) return words.slice(at).join(' ').replace(/^Level (?=\d)/, '').replace(/^./, first => first.toUpperCase());
+      if (one(words.slice(at).join(' ')) === own) return words.slice(0, at).join(' ');
+    }
+    return label;
+  });
+  return new Set(cut).size === cut.length ? cut : labels;
+}
+
 function rows(model: string): Row[] {
   const has = (models: string[]) => !model || models.includes(model);
   const settings = SETTINGS.filter(setting => has(setting.models)).flatMap((setting): Row[] => {
     const usual = defaultOf(setting, model);
-    const items: Item[] = (setting.options ?? []).map(option => ({ id: `${setting.id}=${option.value}`, entry: [setting.id, option.value], label: option.label, usual: option.value === usual }));
+    const options = setting.options ?? [];
+    const short = shorten(setting.name, options.map(option => option.label));
+    const items: Item[] = options.map((option, index) => ({ id: `${setting.id}=${option.value}`, entry: [setting.id, option.value], label: option.label, short: short[index], usual: option.value === usual }));
     const range = setting.range;
     if (range && (setting.entry ? setting.code : setting.type !== 'flag')) {
       const start = typeof usual === 'number' && fits(usual, setting) ? usual : range.min;
@@ -165,7 +190,7 @@ export function Browse() {
             ? <button class="command" onClick={() => show(row.id)}>{row.name}{row.risk && <span class="mark" title="Risky">⚠</span>}</button>
             : <>
               <span>{row.name}{row.risk && <span class="mark" title="Risky">⚠</span>}</span>
-              <span class="values">{row.items.map(item => <button key={item.id} class={item.usual ? 'usual' : undefined} title={item.usual ? 'Default' : undefined} onClick={() => show(item.id)}>{item.label}</button>)}</span>
+              <span class="values">{row.items.map(item => <button key={item.id} class={item.usual ? 'usual' : undefined} title={item.usual ? 'Default' : undefined} aria-label={item.label} onClick={() => show(item.id)}>{item.short ?? item.label}</button>)}</span>
             </>}
         </li>)}
       </ul>

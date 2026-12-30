@@ -131,7 +131,7 @@ export function Dex() {
 
   const streak = streaks(dex.days, dayOf(Date.now()));
   const caught = SPECIES.filter(one => dex.caught[one.type]).length;
-  return <>
+  return <div class="view dex-view">
     {news && <p class="dex-news" role="status"><b>New catch</b> {news}</p>}
     <section class="panel">
       <div class="dex-head"><h2>{caught} / {SPECIES.length}</h2><progress value={caught} max={SPECIES.length} /></div>
@@ -168,5 +168,5 @@ export function Dex() {
       <button class="danger" disabled={!dex.scans} onClick={() => { if (confirm('Erase the collection?')) { skip(); keep(emptyDex()); } }}>Reset</button>
     </div>
     {open && <Entry species={open} dex={dex} close={() => setOpen(undefined)} />}
-  </>;
+  </div>;
 }

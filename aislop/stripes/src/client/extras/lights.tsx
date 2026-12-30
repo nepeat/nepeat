@@ -80,7 +80,7 @@ export function Lights() {
 
   const total = frames.reduce((sum, frame) => sum + frame.ms, 0);
 
-  return <div class="lights">
+  return <div class="view lights-view">
     <section class="panel">
       <div class={playing ? 'lamps playing' : 'lamps'}>
         {LEDS.map(one => <button key={one} class={`bulb ${one}`} aria-pressed={on.has(one)} disabled={!ready || playing} onClick={() => toggle(one)}>{NAMES[one]}</button>)}

@@ -5,6 +5,7 @@
 @import '@aislop/frontend/base.css';
 
 :root { --bar: 4.2rem; --gap: 1rem; }
+html { scroll-padding: 5rem 0 calc(var(--bar) + 1rem); }
 body { padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom, 0px)); font: 1rem/1.45 'Libre Franklin', system-ui, sans-serif; }
 h1, h2, h3, .wordmark, button, .button, .tabs { font-family: var(--condensed); }
 h1, h3, p { margin: 0; }
@@ -20,10 +21,11 @@ pre, code, .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monosp
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.6rem 1rem; border-bottom: 1px solid var(--line); background: var(--surface); }
 .wordmark { padding-right: 3.2rem; background: repeating-linear-gradient(100deg, var(--ink) 0 3px, transparent 3px 7px, var(--ink) 7px 12px, transparent 12px 15px) right center / 2.6rem 1.5rem no-repeat; font-size: 1.5rem; font-weight: 700; text-decoration: none; }
 .connection { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
-.connection b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.who { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 0.5rem; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 30rem) {
   .wordmark { padding-right: 0; background: none; }
   .connection button { padding-inline: 0.7rem; }
+  .who b { font-size: 0.9rem; }
 }
 .lamp { flex: none; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--good); }
 .badge { padding: 0.1rem 0.5rem; border-radius: 1rem; background: var(--label); color: #14181a; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
@@ -31,16 +33,18 @@ pre, code, .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monosp
 .tabs a { display: grid; flex: 1; justify-items: center; align-content: center; gap: 0.15rem; height: var(--bar); border-top: 4px solid transparent; color: var(--quiet); font-weight: 600; text-decoration: none; }
 .tabs a[aria-current] { border-color: var(--label); color: var(--ink); }
 
-.subtabs { display: flex; gap: 0.4rem; overflow-x: auto; }
-.subtabs a { flex: none; padding: 0.45rem 0.9rem; border-radius: 2rem; background: var(--fill); font-family: var(--condensed); font-weight: 600; text-decoration: none; }
+/* The padding keeps the focus outline inside the scrolling box. */
+.subtabs { display: flex; gap: 0.4rem; margin: -0.35rem; padding: 0.35rem; overflow-x: auto; }
+.subtabs a { display: grid; flex: none; place-content: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 0.9rem; border-radius: 2rem; background: var(--fill); font-family: var(--condensed); font-weight: 600; text-decoration: none; }
 .subtabs a[aria-current] { background: var(--ink); color: var(--ground); }
 
 .page { display: grid; gap: var(--gap); max-width: 72rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; }
-.page > * { min-width: 0; }
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+.page > *, .view > * { min-width: 0; }
 .panel { display: grid; gap: 0.75rem; align-content: start; min-width: 0; padding: 1rem; border-radius: var(--radius); background: var(--surface); }
 .panel button:not(.main, .danger, [aria-pressed='true']) { background: var(--fill); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.columns { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.columns { display: grid; align-items: start; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
 .facts > div { display: grid; grid-template-columns: minmax(7rem, 1fr) 2fr; gap: 0.75rem; padding: 0.45rem 0; }
 .facts > div + div { border-top: 1px solid var(--line); }
 .facts dt { color: var(--quiet); }
@@ -52,13 +56,14 @@ dialog { width: min(34rem, calc(100vw - 2rem)); padding: 1.25rem; border: 0; bor
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 
 @media (min-width: 60rem) {
+  html { scroll-padding-bottom: 1rem; }
   body { padding: 0 0 0 11rem; }
   .top { margin-left: -11rem; }
   .tabs { inset: 3.95rem auto 0 0; flex-direction: column; width: 11rem; padding: 1rem 0.6rem; border-top: 0; border-right: 1px solid var(--line); }
   .tabs a { flex: none; display: flex; align-items: center; gap: 0.7rem; height: 2.75rem; padding: 0 0.7rem; border-top: 0; border-left: 4px solid transparent; }
 }
 @media print {
-  .top, .tabs, .fault { display: none; }
+  .top, .tabs, .fault, .page > h1 { display: none; }
   body { padding: 0; background: #fff; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }

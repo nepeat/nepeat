@@ -391,8 +391,7 @@ export function Pairing() {
   const cradle = sorted(list.filter(entry => entry.kind === 'cradle'), 'used')[0];
   const shared: Shared = { list, cradle, onLarge, add: kind => edit(blank(kind)) };
 
-  return <>
-    <h2>Pairing</h2>
+  return <div class="view pairing-view">
     <Choices label="Connect" value={way} onChoose={go} options={[['cradle', 'To a cradle'], ['computer', 'To a computer or phone']]} />
     {way === 'cradle' ? <Cradle {...shared} /> : <Computer {...shared} />}
     <Saved {...shared} keep={keep} edit={edit} />
@@ -405,5 +404,5 @@ export function Pairing() {
     </div>
     {large && <Large code={large} close={() => enlarge(undefined)} />}
     {draft && <Editor start={draft} close={() => edit(undefined)} onSave={entry => { keep(merge(list, [entry])); edit(undefined); }} />}
-  </>;
+  </div>;
 }

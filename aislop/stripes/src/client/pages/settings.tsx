@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Subtabs } from '../subtabs.js';
 import { Glyph, paths } from '@aislop/frontend/icons';
 import { useLab } from '../lab.js';
 import { useRoute } from '../route.js';
@@ -9,7 +10,7 @@ import { Profiles } from './settings-profiles.js';
 import { canUndo, dismiss, follow, readScanner, undo, useStore } from './settings-store.js';
 import './settings.css';
 
-const TABS = { '': 'Settings', profiles: 'Profiles', compare: 'Compare' };
+const TABS = { '': 'All', profiles: 'Profiles', compare: 'Compare' };
 const BACKUP = 'Before changes, ';
 
 export function Settings() {
@@ -25,11 +26,8 @@ export function Settings() {
   const backup = state.profiles.find(one => one.name.startsWith(BACKUP));
   const failed = state.results?.filter(one => one.status === 'failed' || one.status === 'not run' || one.status === 'skipped') ?? [];
   const written = state.results?.filter(one => one.status === 'written' || one.status === 'disconnected').length ?? 0;
-  return <>
-    <h1>Settings</h1>
-    <nav class="subtabs">
-      {Object.entries(TABS).map(([key, name]) => <a key={key} href={key ? `#settings/${key}` : '#settings'} aria-current={key === current ? 'page' : undefined}>{name}</a>)}
-    </nav>
+  return <div class="view settings-view">
+    <Subtabs current={current} tabs={Object.entries(TABS).map(([key, name]) => [key, name, key ? `#settings/${key}` : '#settings'])} />
     <div class="actions">
       <button disabled={!state.scanner?.can.manage || state.writing || !!state.reading} onClick={() => void readScanner()}>Read again</button>
       <button disabled={!ready} onClick={() => setSaving(true)}>Save as profile</button>
@@ -55,5 +53,5 @@ export function Settings() {
     {saving && <SaveDialog close={() => setSaving(false)} />}
     {applying && state.values && <ApplyDialog state={state} profiles={state.profiles} initial={applying.key} close={() => setApplying(undefined)} />}
     {state.question && <Confirm {...state.question} />}
-  </>;
+  </div>;
 }
