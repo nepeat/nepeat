@@ -1,0 +1,31 @@
+.tunes-view {
+  display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); align-items: start;
+  button[aria-pressed='true'] { background: var(--ink); color: var(--ground); }
+  .check { display: flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; }
+  .trip, .count { color: var(--quiet); font-variant-numeric: tabular-nums; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.25rem, 1fr)); gap: 0.35rem; min-height: 2.75rem; margin: 0; padding: 0; list-style: none; }
+  .steps button { display: grid; place-items: center; width: 100%; min-width: 0; padding: 0 0.2rem; }
+  .steps button.now { background: var(--label); color: #14181a; }
+  .shape { display: flex; gap: 1px; align-items: stretch; justify-content: center; height: 1.4rem; max-width: 100%; }
+  .shape i { flex: 0 1 0.35rem; width: 0.35rem; height: 0.5rem; border-radius: 1px; background: currentColor; }
+  .shape i.long { flex-basis: 0.7rem; width: 0.7rem; }
+  .shape i.high { align-self: flex-start; }
+  .shape i.low { align-self: flex-end; }
+  .shape.rest { width: 0.9rem; height: 2px; background: var(--quiet); }
+  .tempo { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; }
+  .tempo input { flex: 1; min-width: 0; }
+  .tempo output { min-width: 3ch; font-variant-numeric: tabular-nums; text-align: right; }
+  .pad .row { display: grid; gap: 0.25rem; }
+  .pad .row > span { color: var(--quiet); }
+  .pad .keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem; }
+  .pad .keys button { display: grid; place-items: center; min-width: 0; padding: 0 0.2rem; }
+  .rules { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+  .rules:empty { display: none; }
+  .rules li { display: grid; gap: 0.35rem; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 0.5rem; border-left: 4px solid var(--line); }
+  .rules li.now { border-color: var(--label); }
+  .rules li > * { min-width: 0; width: 100%; }
+  @media (min-width: 60rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    .sequencer { grid-row: span 2; }
+  }
+}

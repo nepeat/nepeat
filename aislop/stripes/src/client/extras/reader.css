@@ -1,0 +1,7 @@
+.reader-view {
+  .reader-input { width: 100%; resize: vertical; }
+  .reader-reveal { min-height: 2.75rem; padding: 0.2rem 0.75rem; font-size: 1rem; }
+  .reader-bad { color: var(--bad); font-weight: 600; }
+  .reader-open { justify-self: start; background: var(--fill); }
+  .columns .facts dd { white-space: pre-wrap; }
+}
