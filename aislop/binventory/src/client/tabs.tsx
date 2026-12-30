@@ -1,4 +1,5 @@
 import { watchRail } from '@aislop/frontend/installed';
+import { moveInMenu } from '@aislop/frontend/menu';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { placeAt } from '../shared/addresses.js';
 import { adminAddress, multipleHomes } from './account-storage.js';
@@ -72,6 +73,7 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
   const [isMenuOpen, setMenuOpen] = useState(false);
   const nav = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLUListElement>(null);
   const inset = useInsetRail(installed);
   const layout = useLayout();
   const isLong = useLongBar() && (!inset || layout === 'pair');
@@ -87,13 +89,13 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
   useEffect(() => setMenuOpen(false), [url.href]);
   useLayoutEffect(() => {
     if (!isMenuOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+    const press = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return moveInMenu(event, menu.current!);
       event.preventDefault();
       close();
     };
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
+    document.addEventListener('keydown', press);
+    return () => document.removeEventListener('keydown', press);
   }, [isMenuOpen]);
 
   return (
@@ -132,7 +134,7 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
         {isMenuOpen && (
           <>
             <div class="more-outside" onClick={close} />
-            <ul id="more-pages" class="more-pages" onClick={() => setMenuOpen(false)}>
+            <ul id="more-pages" class="more-pages" ref={menu} onClick={() => setMenuOpen(false)}>
               {(update || installed) && <li><UpdateButton available={update} /></li>}
               {multipleHomes && <li><HouseholdList /></li>}
               {more.map((entry) => {

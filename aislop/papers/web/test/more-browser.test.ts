@@ -84,6 +84,34 @@ test('a tap outside, Escape, Back, another tab and a choice close More, and noth
   expect(await more(page).evaluate(node => node === document.activeElement)).toBe(true);
 });
 
+test('the arrow keys and the first letter move through More, and the page behind it stays', async () => {
+  const { page } = await open();
+  const focused = () => page.evaluate(() => document.activeElement!.textContent.trim());
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+    return focused();
+  };
+  const top = await page.evaluate(() => scrollY);
+  await more(page).focus();
+  await press('Enter');
+  await page.locator('.more-pages').waitFor();
+  expect(await press('ArrowDown')).toBe('Settings');
+  expect(await press('ArrowDown', 'ArrowDown')).toBe('Admin');
+  expect(await press('ArrowUp')).toBe('Connections');
+  expect(await press('s')).toBe('Sign out');
+  expect(await press('s')).toBe('Settings');
+  expect(await press('ArrowUp')).toBe('Sign out');
+  expect(await press('ArrowDown')).toBe('Settings');
+  expect(await press('x')).toBe('Settings');
+  expect(await page.evaluate(() => scrollY)).toBe(top);
+  await press('Escape');
+  await page.locator('.more-pages').waitFor({ state: 'detached' });
+  expect(await focused()).toBe('More');
+  await press('Enter');
+  expect(await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter')).not.toBe('More');
+  await page.getByRole('dialog').waitFor();
+});
+
 test('a notice does not lie over the menu', async () => {
   const { page, button, open: paper } = await open();
   await paper('vet');
