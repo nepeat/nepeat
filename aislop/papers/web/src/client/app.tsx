@@ -22,7 +22,7 @@ import { PaperView } from './paper.js';
 import { useReread } from './reread.js';
 import { useReview } from './review.js';
 import { answer, everything, filterCount, fromAddress, toAddress, type Ask, type Shape } from './asking.js';
-import { COLUMNS, FilterSheet, Library, PANEL, Tools, useRoom } from './library.js';
+import { COLUMNS, Filters, FilterSheet, Library, PANEL, Tools, useRoom } from './library.js';
 import { timeline } from './rules.js';
 import { MoreMenu } from '@aislop/frontend/more';
 import { Dates, Strip } from './timeline.js';
@@ -488,7 +488,7 @@ function Desk({ catalog, version, refresh, failed }: {
     {!wide && <MoreMenu icon={<Icon name="more" />} mark={match && 'redaction on'}>{account}</MoreMenu>}
   </nav>;
   const matches = useMemo(() => found && (searching || filters) ? new Set(found.shown.map(doc => doc.id)) : undefined, [found]);
-  const strip = <Strip time={time} today={catalog.today} upright={wide} seen={seen}
+  const strip = <Strip time={time} today={catalog.today} wide={wide} seen={seen}
     matches={matches}
     travel={key => { target.current = key; setGoal(key); visit('time'); setSeen(key); }} />;
   const decisions = useMemo<Decisions>(() => ({
@@ -496,21 +496,24 @@ function Desk({ catalog, version, refresh, failed }: {
   }), [busy, done.current]);
   const current = selected?.id;
   // With thousands of papers, drawing a list again for each letter that is typed takes seconds.
+  const panel = !folded && !wide && roomy;
   const lists = useMemo(() => {
     const props = { decisions, open, version, current };
     return {
       dates: <Dates {...props} time={time} today={catalog.today} wide={wide} at={goal} />,
       library: ask && found && <Library {...props} catalog={catalog} ask={ask} results={results?.data} found={found} wide={wide} room={room}
-        panel={roomy && !folded} change={next => latest.current.change(next)} showLink={showLink} deleted={() => arrange('deleted')} />,
+        panel={panel} change={next => latest.current.change(next)} showLink={showLink} deleted={() => arrange('deleted')} />,
+      filters: wide && !folded && ask && found && <Filters papers={catalog.papers} ask={ask} change={next => latest.current.change(next)} counts={found.counts}
+        deleted={searching || filters || ask.view === 'list' ? () => arrange('deleted') : undefined} />,
     };
   }, [decisions, version, current, time, catalog, wide, goal, found, room, roomy, folded]);
   // The page stays as it was until the answer to what was typed comes.
-  const drawn = useRef(lists.library);
-  if (lists.library || !ask) drawn.current = lists.library;
+  const drawn = useRef(lists);
+  if (lists.library || !ask) drawn.current = lists;
   const retry = () => refresh();
-  const tools = ask && <Tools ask={ask} change={change} choose={choose} filters={filters} opened={roomy ? !folded : undefined}
-    sortable={ask.view === 'list' && room - (roomy && !folded ? PANEL : 0) < COLUMNS} open={() => {
-      if (!roomy) {
+  const tools = ask && <Tools ask={ask} change={change} choose={choose} filters={filters} opened={wide || roomy ? !folded : undefined}
+    sortable={ask.view === 'list' && room - (panel ? PANEL : 0) < COLUMNS} open={() => {
+      if (!wide && !roomy) {
         filteredInSheet.current = false;
         return openSheet(true);
       }
@@ -524,7 +527,8 @@ function Desk({ catalog, version, refresh, failed }: {
   const lastBox = useNotice(last, () => setLast(undefined), busy);
   const arrivedBox = useNotice(arrival, () => setArrived(undefined));
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
-    {wide && <aside class="side">{title}{menu}{strip}{account}</aside>}
+    {wide && <aside class="side">{title}{menu}
+      {ask && !folded && <section class="filter-panel" aria-label="Filters">{drawn.current.filters}</section>}{account}</aside>}
     <header ref={head} class="head" inert={isOver}>
       {!wide && title}
       <div class="search" role="search"><Icon name="find" />
@@ -542,7 +546,7 @@ function Desk({ catalog, version, refresh, failed }: {
       {ask && <>
         {wide && tools}
         {results?.error && !results.data ? <ErrorMessage error={results.error} retry={retry} /> :
-          drawn.current ?? <div class="nothing" role="status">Searching…</div>}
+          drawn.current.library || <div class="nothing" role="status">Searching…</div>}
       </>}
       <div hidden={view === 'library'}>{lists.dates}</div>
     </main>
@@ -561,7 +565,8 @@ function Desk({ catalog, version, refresh, failed }: {
     {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={reread}
       passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
-    {sheet && !roomy && ask && found && <FilterSheet catalog={catalog} ask={ask} change={change} found={found} close={() => openSheet(false)}
+    {wide && <footer class="years-bar">{strip}</footer>}
+    {sheet && !wide && !roomy && ask && found && <FilterSheet catalog={catalog} ask={ask} change={change} found={found} close={() => openSheet(false)}
       deleted={searching || filters || ask.view === 'list' ? () => { openSheet(false); arrange('deleted'); } : undefined} />}
     {action && <ArrangeDialog doc={doc} start={action} papers={catalog.papers} error={error} done={arranged} failed={unarranged} close={() => {
       arrange(undefined);
