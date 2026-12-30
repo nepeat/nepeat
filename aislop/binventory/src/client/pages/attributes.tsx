@@ -3,7 +3,8 @@ import { pairingName } from '../../shared/pairing.js';
 import { api } from '../api.js';
 import { ATTRIBUTE_TYPES, DefinitionFields, NEW_ATTRIBUTE, type Definition } from '../attributes.js';
 import { ask, Dialog, useContent } from '../dialog.js';
-import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
+import { useAction, useDraft, useRepeatedSave } from '../hooks.js';
+import { queries, useServer } from '../server.js';
 import { Problem, useTitle } from '../ui.js';
 
 const count = (things: number) => `${things} ${things === 1 ? 'thing' : 'things'}`;
@@ -48,7 +49,7 @@ function DefinitionForm({ initial, onClose, onSave }: FormProps) {
 
 export function AttributesPage() {
   useTitle('Attributes');
-  const { data, error, reload } = useLive(api.attributes, []);
+  const { data, error, reload } = useServer(queries.attributes);
   const { busy, error: failed, run } = useAction();
   const [editing, setEditing] = useDraft<Attribute | 'new' | null>('attribute', null);
   const remove = async ({ id, name, things }: Attribute) => {

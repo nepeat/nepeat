@@ -5,7 +5,8 @@ import { api } from '../api.js';
 import { UpdateButton } from '../app-controls.js';
 import { ask } from '../dialog.js';
 import { ago } from '../format.js';
-import { useAction, useLive, useLoad } from '../hooks.js';
+import { useAction } from '../hooks.js';
+import { saved, useOnce, useServer } from '../server.js';
 import { Icon, type IconName } from '../icons.js';
 import { loadPart } from '../parts.js';
 import { RETURNED } from '../returns.js';
@@ -131,7 +132,7 @@ const loadPreview = () => loadPart(() => import('../ux-preview/page.js')).then((
 const loadGame = () => loadPart(() => import('../ux-preview/game.js')).then(({ Game }) => ({ Content: Game }));
 
 function Preview({ isGame, look, children }: { isGame: boolean; look: string; children: ComponentChildren }) {
-  const { data, error } = useLoad(isGame ? loadGame : loadPreview, []);
+  const { data, error } = useOnce<Awaited<ReturnType<typeof loadGame | typeof loadPreview>>>(['preview', isGame], isGame ? loadGame : loadPreview);
   if (data) return <data.Content>{children}</data.Content>;
   return <main class={look}>{children}{error ? <Problem text={error} /> : <p role="status">Loading…</p>}</main>;
 }
@@ -196,7 +197,7 @@ function Dashboard({ data }: { data: Awaited<ReturnType<typeof overview>> }) {
 }
 
 function People() {
-  const { data, error } = useLive(api.servicePeople, []);
+  const { data, error } = useServer(saved(['service', 'people'], api.servicePeople));
   if (!data) return <Problem text={error} />;
   return (
     <ul class={cards}>
@@ -225,7 +226,7 @@ function People() {
 function InvalidEntries() {
   const [pages, setPages] = useState(['']);
   const before = pages.at(-1)!;
-  const { data, error } = useLive(async () => ({ ...await api.invalidCodes(before), before }), [before]);
+  const { data, error } = useServer(saved(['service', 'codes', before], async () => ({ ...await api.invalidCodes(before), before })), true);
   return (
     <Section title="Mistyped invite codes">
       <Problem text={error} />
@@ -293,7 +294,7 @@ function Household({ home, busy, change, toggle }: {
 }
 
 function Overview({ dashboard }: { dashboard: boolean }) {
-  const { data, error } = useLive(overview, []);
+  const { data, error } = useServer(saved(['service', 'overview'], overview));
   const { busy, run, error: problem } = useAction();
   if (!data) return <Problem text={error} />;
   if (dashboard) return <Dashboard data={data} />;
@@ -328,7 +329,7 @@ function Overview({ dashboard }: { dashboard: boolean }) {
 
 function InviteCodes() {
   const [limit, setLimit] = useState(RECENT_INVITES);
-  const { data, error, reload } = useLive(() => api.startInvites(limit), [limit]);
+  const { data, error, reload } = useServer(saved(['service', 'invites', limit], () => api.startInvites(limit)), true);
   const { busy, run, error: problem } = useAction();
   return (
     <>

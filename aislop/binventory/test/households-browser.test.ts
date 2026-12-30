@@ -79,6 +79,8 @@ it('keeps what was typed when the sign-in ends', async () => {
   await page.getByLabel('Name', { exact: true }).fill('Red toolbox');
   await page.getByRole('link', { name: 'Find', exact: true }).click();
   await page.getByRole('searchbox').waitFor();
+  // Or what is still loaded finds out first, and leaves by itself.
+  await page.waitForLoadState('networkidle');
   await app.running.db.run('UPDATE sessions SET expires_at = 1');
   await page.getByRole('link', { name: 'Places', exact: true }).click();
   await page.waitForURL('**/?ended=1');

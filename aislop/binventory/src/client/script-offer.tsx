@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { api } from './api.js';
-import { useAction, useLoad } from './hooks.js';
+import { useAction } from './hooks.js';
+import { useOnce } from './server.js';
 import { confirmedLabelOf, forgetLabel, rememberProposal } from './label-follow-up.js';
 import { navigate } from './router.js';
 import { Notice, Problem } from './ui.js';
@@ -14,7 +15,7 @@ export function ScriptOffer({ thing }: { thing: string }) {
     codes: label.codes.map(({ text, format }) => ({ text, format })),
     values: label.values,
   };
-  const { data: offer } = useLoad(async () => (known ? api.wouldScriptHelp(known) : { isUseful: false }), [label]);
+  const { data: offer } = useOnce(['script offer', label], known && (() => api.wouldScriptHelp(known)));
   if (!known || !offer?.isUseful) return null;
 
   const write = () =>

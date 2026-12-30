@@ -5,7 +5,7 @@ import { describeProduct, findProducts, otherNumbers, withoutRegion } from '../s
 import type { CountedProduct, Product } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
 import { api } from './api.js';
-import { useLoad } from './hooks.js';
+import { useOnce } from './server.js';
 import { linesOf } from './lines.js';
 import { SimilarTypes } from './similar-types.js';
 import { Field, Notice } from './ui.js';
@@ -34,7 +34,7 @@ interface NewFieldsProps extends FieldsProps {
 
 /** The fields that describe a type, and the known types that look like it. */
 export function NewProductFields({ draft, onChange, nameHint, name = '', products, onUse, action = 'Use' }: NewFieldsProps) {
-  const { data: vendors } = useLoad(api.vendors, []);
+  const { data: vendors } = useOnce(['vendors'], api.vendors);
   const { typeName, vendor, model, partNumbers } = draft;
   const matches = useMemo(
     () => findProducts({ name: typeName.trim() || name, vendor, model, partNumbers: linesOf(partNumbers) }, products),
@@ -122,7 +122,7 @@ const withoutStartsOf = ({ model, partNumbers }: Product, typed: string) =>
 const NONE: CountedProduct[] = [];
 
 export function useKnownTypes(enabled = true) {
-  const { data: products = NONE, error, reload } = useLoad(async () => (enabled ? api.products() : NONE), [enabled]);
+  const { data: products = NONE, error, reload } = useOnce(['types'], enabled && api.products);
   const problem = error && (
     <Notice tone="bad">
       <p>Could not check existing types. {error}</p>

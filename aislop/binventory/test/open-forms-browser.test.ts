@@ -234,3 +234,33 @@ it('keeps the choices for a pick list, and does not offer a list that came later
   await elsewhere(() => app.running.send('POST', '/api/picks', { name: 'Camping', items: [] }));
   expect(await chosen.innerText()).toBe(before);
 });
+
+it('keeps the name of the household that is being changed', async () => {
+  await page.goto('/account/household');
+  await button('Edit').click();
+  await field('Household name').fill('Maple Lod');
+  await elsewhere(() => app.running.send('POST', '/api/household', { action: 'rename', name: 'Elm Street', country: 'Canada' }));
+  await page.locator('main').getByText('Elm Street').first().waitFor();
+  expect(await field('Household name').inputValue()).toBe('Maple Lod');
+});
+
+it('keeps the attributes of a thing that is being edited, also when one is added or renamed elsewhere', async () => {
+  const flavor = await (await app.running.send('POST', '/api/attributes', { name: 'Flavor', type: 'text' })).json() as { id: number };
+  const tea = await app.running.add({ name: 'Tea', attributes: [{ id: flavor.id, value: 'Mint' }] });
+  await page.goto(`/${tea.code}/edit`);
+  await field('Flavor').fill('Mint and lem');
+  await elsewhere(async () => {
+    await app.running.send('POST', '/api/attributes', { name: 'Pack size', type: 'text' });
+    await app.running.act(tea.code, 'use', {}).catch(() => undefined);
+  });
+  expect(await field('Flavor').inputValue()).toBe('Mint and lem');
+});
+
+it('keeps a barcode script that is being changed', async () => {
+  const { id } = await (await app.running.send('POST', '/api/scripts', { name: 'Example label', source: 'return null;' })).json() as { id: number };
+  await page.goto(`/scripts/${id}`);
+  await field('Name').fill('Example lab');
+  await elsewhere(() => app.running.send('PUT', `/api/scripts/${id}`, { name: 'Another label', source: 'return { serialNumber: "1" };' }));
+  expect(await field('Name').inputValue()).toBe('Example lab');
+  expect(await page.locator('.cm-content').innerText()).toContain('return null;');
+});

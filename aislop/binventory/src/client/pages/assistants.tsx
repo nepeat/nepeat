@@ -3,7 +3,8 @@ import { useState } from 'preact/hooks';
 import type { AssistantInput, AssistantQuestion } from '../../shared/assistants.js';
 import { api } from '../api.js';
 import { ago } from '../format.js';
-import { useAction, useLive, useLoad } from '../hooks.js';
+import { useAction } from '../hooks.js';
+import { queries, useOnce, useServer } from '../server.js';
 import { Choice, Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { useKeptPlace } from '../wide/kept-place.js';
 
@@ -15,7 +16,7 @@ export function ConnectPage() {
   useTitle('Connect an assistant');
   useKeptPlace();
   const ticket = location.hash.slice(1);
-  const { data, error } = useLoad(() => api.assistantQuestion(ticket), [ticket]);
+  const { data, error } = useOnce([ticket], () => api.assistantQuestion(ticket));
   if (!data) return <PendingPage error={error} />;
   return <Consent ticket={ticket} question={data} />;
 }
@@ -83,7 +84,7 @@ export const Login = ({ action, children }: { action?: ComponentChildren; childr
 );
 
 export function AssistantsSection() {
-  const { data, error, reload } = useLive(api.assistants, []);
+  const { data, error, reload } = useServer(queries.assistants);
   const { busy, error: problem, run } = useAction();
   return (
     <Section title="Connected assistants">
