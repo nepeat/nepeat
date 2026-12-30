@@ -626,6 +626,10 @@ async fn redaction_uses_the_visible_source_page_and_never_a_picture_without_layo
         serde_json::from_value::<Vec<Line>>(scan["lines"].clone()).unwrap(),
         back.lines
     );
+    let text = h.get(&format!("{path}?size=full&image=false")).await;
+    assert_eq!(text["lines"].as_array().unwrap().len(), back.lines.len());
+    assert_eq!(text["lines"][0]["text"], scan["lines"][0]["text"]);
+    assert!(text.get("image").is_none());
     let original = h.get(&format!("{path}?size=full&original=true")).await;
     assert_eq!(original["image"], "camera:1:false:true:1");
     assert_eq!(
@@ -634,6 +638,7 @@ async fn redaction_uses_the_visible_source_page_and_never_a_picture_without_layo
     );
     let get = |path: &str| h.client.get(format!("{}/{path}", h.api));
     response(get("papers/1/pages/2/layout?size=full"), 404).await;
+    response(get(&format!("{path}?size=full&image=false&original=true")), 400).await;
     let mut outside = back.lines[0].clone();
     outside.text = "Printed beside the page".into();
     outside.quad = [[1.0, 0.4], [1.0, 0.4], [1.0, 0.5], [1.0, 0.5]];
@@ -644,6 +649,13 @@ async fn redaction_uses_the_visible_source_page_and_never_a_picture_without_layo
         .await
         .unwrap();
     assert_eq!(h.get(&format!("{path}?size=thumb")).await, scan);
+    assert_eq!(h.get(&format!("{path}?size=full&image=false")).await, text);
+    let pages = format!("papers/{id}/pages");
+    let ratio = json!(612. / 792.);
+    assert_eq!(h.get(&pages).await, json!([{"ratio": ratio}]));
+    let lines: Vec<_> = back.lines.iter().map(|line| &line.text).collect();
+    let whole = h.get(&format!("{pages}?text=true")).await;
+    assert_eq!(whole, json!([{"ratio": ratio, "lines": lines}]));
     for change in [
         "UPDATE pages SET layout=jsonb_set(layout,'{source}','\"picture\"') WHERE number=2",
         "UPDATE pages SET layout=jsonb_set(layout #- '{lines,0}','{lines,0,edges}','[0,1]') WHERE number=2",
@@ -652,6 +664,9 @@ async fn redaction_uses_the_visible_source_page_and_never_a_picture_without_layo
         sqlx::query(change).execute(&pool).await.unwrap();
         let failure = response(get(&format!("{path}?size=full")), 503).await;
         assert!(failure.get("image").is_none() && failure.get("lines").is_none());
+        response(get(&format!("{path}?size=full&image=false")), 503).await;
+        let page = &h.get(&format!("{pages}?text=true")).await[0];
+        assert!(page.is_null() || page["lines"] == json!([]));
     }
 }
 

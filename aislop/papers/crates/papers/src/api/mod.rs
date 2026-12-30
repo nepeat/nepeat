@@ -165,6 +165,7 @@ fn routes(home: Home, places: Arc<Semaphore>) -> Router {
         .route("/arrange", post(arrange::arrange))
         .route("/deleted", get(arrange::deleted))
         .route("/papers/{id}", get(catalog::paper))
+        .route("/papers/{id}/pages", get(files::pages))
         .route("/papers/{id}/pages/{number}", get(files::page))
         .route("/papers/{id}/pages/{number}/original", get(files::photo))
         .route("/papers/{id}/pages/{number}/layout", get(files::layout))

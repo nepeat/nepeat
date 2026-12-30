@@ -4,8 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
 import { isAmount, isDate, label, lastDay, monthName, pageCount, shown, valueOf } from './rules.js';
-import { Focus, Viewer } from './pages.js';
+import { Focus } from './pages.js';
 import { DOUBLE_TAP, isEnter } from './ui.js';
+import { Viewer } from './viewer.js';
 
 export interface Decisions {
   save: (doc: Paper, change: Change, message: string) => void;

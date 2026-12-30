@@ -106,7 +106,7 @@ sending('one long page survives a retry and each original remains accessible in 
     expect(body.has('starts')).toBe(false);
     expect(body.getAll('file').map(f => (f as File).name)).toEqual(photos.map(f => f.name));
   }
-  expect(await page.locator('.viewer img').getAttribute('src')).toMatch(/\/pages\/1\?size=full$/);
+  expect(await page.locator('.viewer [aria-current=page] img').getAttribute('src')).toMatch(/\/pages\/1\?size=full$/);
   await button('Photos (3)').click();
   for (const [i, photo] of photos.entries()) {
     if (i) await button('Next').click();
@@ -115,7 +115,7 @@ sending('one long page survives a retry and each original remains accessible in 
     expect(await link.evaluate(async (a: HTMLAnchorElement) => (await fetch(a.href)).headers.get('Content-Disposition'))).toContain(photo.name);
   }
   await page.locator('.versions').getByText('Scan').click();
-  expect(await page.locator('.viewer img').getAttribute('src')).toMatch(/\/pages\/1\?size=full$/);
+  expect(await page.locator('.viewer [aria-current=page] img').getAttribute('src')).toMatch(/\/pages\/1\?size=full$/);
   expect(await page.locator('.viewer .turn').count()).toBe(0);
 });
 
@@ -169,7 +169,7 @@ test('arranged pages use the photo index for viewing and downloading, not the sc
   await button('Next').click();
   const link = page.getByRole('link', { name: 'Download original photo' });
   expect(await link.getAttribute('href')).toBe('/api/v1/papers/groceries/pages/3/original');
-  expect(await page.locator('.viewer img').getAttribute('src')).toBe('/api/v1/papers/groceries/pages/3?size=full&original=true');
+  expect(await page.locator('.viewer [aria-current=page] img').getAttribute('src')).toBe('/api/v1/papers/groceries/pages/3?size=full&original=true');
   await page.locator('.versions').getByText('Scan').click();
   await button('Next').click();
   await button('Original').click();

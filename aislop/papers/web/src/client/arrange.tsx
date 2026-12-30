@@ -4,9 +4,10 @@ import type { Arrange, Arranged, Card, Deleted, Paper, Revision, SourcePage } fr
 import { api } from './api.js';
 import { useLoad } from './hooks.js';
 import { Icon } from './icons.js';
-import { Sheet, Viewer } from './pages.js';
+import { Sheet } from './pages.js';
 import { long, pageCount } from './rules.js';
 import { Dialog, ErrorMessage } from './ui.js';
+import { Viewer } from './viewer.js';
 
 export type Action = 'menu' | 'split' | 'join' | 'deleted';
 type Submit = (action: Arrange) => void;

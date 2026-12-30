@@ -13,6 +13,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | POST `/admin/action` | `AdminEnd` → `{ count: number }`, or `AdminJob` → `AdminEstimate`. Omit `expected` for a preview, send the preview count to start. Omit `id` for all papers on `read` or `tag` only. |
 | GET, PUT, POST `/redaction` | Read or replace the signed-in person's rules and appearance, or unlock a level. [Personal settings](../api/API.md#redaction) |
 | GET `/papers/{id}/pages/{n}/layout?size=full` | 200 `{image, lines}`: base64 JPEG paired with its line quadrilaterals, text and fractional character edges. Use `size=thumb` for small pictures and `&original=true` for uncropped photo coordinates. No fallback picture when layout is unavailable. |
+| GET `/papers/{id}/pages/{n}/layout?size=full&image=false` | 200 `{lines}`: only the text and its places, to four decimals, for selecting and marking text over the picture. 400 with `original=true`, because the lines of a photo are not kept |
+| GET `/papers/{id}/pages` | 200 `Pages`: for each page in order `{ratio}`, its width by its height, or null while it is not read. `?text=true` adds `lines`, the same texts in the same order as in `layout`, so that the whole paper can be searched before its pages are loaded |
 | GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines, optional `reread` and `photos` |
 | POST `/papers/{id}/reread` without body | 202 `Reread`: ask Sonnet to read the paper again |
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |

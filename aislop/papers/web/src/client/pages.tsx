@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Card, Choice, Paper, Place, Value } from '../shared/types.js';
-import { api, transport } from './api.js';
-import { FIGURES, Icon } from './icons.js';
+import type { Card, Choice, Place, Value } from '../shared/types.js';
+import { transport } from './api.js';
+import { FIGURES } from './icons.js';
 import { useRedaction } from './cover.js';
 import { CoveredPage } from './covered-page.js';
-import { Dialog } from './ui.js';
 
 const colors = ['#1d5c63', '#a4461c', '#3b3f8f', '#2c6a3f', '#8a2b3f', '#5b4a8a', '#7a5200', '#1f5f94',
   '#5d6b1f', '#46545a', '#7b3a74', '#0f6b5c', '#8c4a2f', '#2f4f7a', '#6a5a14', '#93324f'];
@@ -34,10 +33,21 @@ function box({ box: [x, y, width, height] }: Place) {
   return { left: `${100 * x}%`, top: `${100 * y}%`, width: `${100 * width}%`, height: `${100 * height}%` };
 }
 
-/** `unread`: the server has not come to this page. It asks for it again once that changes. */
+interface Full { ratio: number; rough: boolean; done: (ratio?: number) => void }
+
+/** A picture that is still coming when its page goes should not hold up the next ones. */
+function cancel(img: HTMLImageElement | null) {
+  return img ? () => img.removeAttribute('src') : undefined;
+}
+
+/**
+ * `unread`: the server has not come to this page. It asks for it again once that changes. `full`: large, in a box of this
+ * ratio. `rough`: the small picture stands in for it. `done` gets the ratio of the picture, or nothing when there
+ * is none to see.
+ */
 export function Sheet({ doc, page = 1, places, cover, full, unread = false, original = false }: {
-  doc: Pick<Card, 'id'>; page?: number; places?: Place[]; cover?: Card; full?: boolean; unread?: boolean;
-  original?: boolean;
+  doc: Pick<Card, 'id'>; page?: number; places?: Place[]; cover?: Card; full?: Full;
+  unread?: boolean; original?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const { match } = useRedaction();
@@ -62,18 +72,24 @@ export function Sheet({ doc, page = 1, places, cover, full, unread = false, orig
       window.removeEventListener('focus', retry);
     };
   }, [failed]);
-  const [ratio, setRatio] = useState(850 / 1100);
+  const [own, setOwn] = useState(850 / 1100);
+  const ratio = full?.ratio ?? own;
+  const setRatio = full?.done ?? setOwn;
   const art = cover?.plain && ['Manual', 'Datasheet'].includes(cover.kind);
   const alt = full ? `${original ? 'Original photo' : 'Page'} ${page}` : '';
   const src = art || match ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb', original);
-  return <span ref={sheet} class={`sheet${full ? ' full' : ''}`} style={full ? { '--ratio': ratio } : undefined}>
+  return <span ref={sheet} class={`sheet${full ? ' full' : ''}`}>
     {cover?.pages === 0 ? <span class="missing">Unreadable</span> : art ? <Drawn doc={cover!} /> :
       failed ? <span class="missing">{unread ? 'Not read yet' : 'Page unavailable'}</span> :
-        <span class="print" style={{ aspectRatio: ratio, width: full ? '100%' : `${Math.min(1, ratio * 1100 / 850) * 100}%` }}>
+        <span class="print" style={{ background: full?.rough && src && !original && !unread ? `0 0 / 100% 100% url("${transport.image(doc.id, page, 'thumb')}")` : undefined,
+          aspectRatio: full ? undefined : ratio, width: full ? undefined : `${Math.min(1, ratio * 1100 / 850) * 100}%` }}>
           {match ? !unread &&
-            <CoveredPage id={doc.id} page={page} full={full} original={original} match={match} alt={alt} ratio={setRatio} /> :
-            <img src={src} alt={alt} loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
-            onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={() => setFailed(true)} />}
+            <CoveredPage id={doc.id} page={page} full={!!full} original={original} match={match} alt={alt} ratio={setRatio} hidden={full?.done} /> :
+            <img ref={full && cancel} src={src} alt={alt} decoding={full ? 'async' : undefined} loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
+            onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={() => {
+              setFailed(true);
+              full?.done();
+            }} />}
           {!original && places?.map((place, i) => <i key={i} class="spot" style={box(place)} />)}
         </span>}
     {cover && cover.ready < cover.pages && <i class="reading" />}
@@ -119,41 +135,4 @@ export function Focus({ doc, value, all, choose }: {
         <i key={i} class="spot" style={box(pick.place!)} />)}
     </div>
   </div>;
-}
-
-export function Viewer({ doc, start, close, places, ready = doc.pages }: {
-  doc: Pick<Paper, 'id' | 'pages' | 'photos' | 'joined' | 'photoPages'>; start: number; close: () => void; places?: Place[]; ready?: number;
-}) {
-  const { match } = useRedaction();
-  const download = match ? 'Download original photo · Not redacted' : 'Download original photo';
-  const [{ page, original }, show] = useState({ page: start, original: 0 });
-  const photos = doc.photos?.filter((n, i) => (doc.photoPages?.[i] ?? (doc.joined ? 1 : n)) === page) ?? [];
-  const multiple = photos.length > 1;
-  const index = photos[original - 1] ?? photos[0];
-  const tools = index && <>
-    <div class="versions" role="group" aria-label="Page view">
-      <button aria-pressed={!original} onClick={() => show({ page, original: 0 })}><Icon name="paper" />Scan</button>
-      <button aria-pressed={!!original} onClick={() => show({ page, original: original || 1 })}><Icon name="camera" />
-        {multiple ? `Photos (${photos.length})` : 'Original'}
-      </button>
-    </div>
-    {(!multiple || !!original) && <a class="button" href={api.photo(doc.id, index)} download aria-label={download} title={download}>
-      <Icon name="drop" /><span>{match ? 'Not redacted' : 'Download original photo'}</span>
-    </a>}
-  </>;
-  const browsing = multiple && !!original;
-  const at = browsing ? original : page;
-  const total = browsing ? photos.length : doc.pages;
-  const turn = (n: number) => show(browsing ? { page, original: n } : { page: n, original: 0 });
-  return <Dialog title={browsing ? `${at} / ${total}` : `Page ${page} of ${doc.pages}`} close={close} look={doc.photos?.length ? 'viewer photo' : 'viewer'} tools={tools}>
-    <div class={index && (!multiple || original) ? 'preview fit' : 'preview'} key={`${page}:${original}`}>
-      <Sheet doc={doc} page={original && index ? index : page} full original={!!original}
-        unread={page > ready} places={places?.filter(p => p.page === page)} />
-    </div>
-    {total > 1 && <div class="turn">
-      <button disabled={at === 1} onClick={() => turn(at - 1)}>Previous</button>
-      <input type="range" aria-label={browsing ? 'Go to photo' : 'Go to page'} min="1" max={total} value={at} onInput={e => turn(+e.currentTarget.value)} />
-      <button disabled={at === total} onClick={() => turn(at + 1)}>Next</button>
-    </div>}
-  </Dialog>;
 }

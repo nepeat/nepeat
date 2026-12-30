@@ -615,6 +615,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
         "/api/v1/arrange",
         "/api/v1/deleted",
         "/api/v1/papers/{id}",
+        "/api/v1/papers/{id}/pages",
         "/api/v1/papers/{id}/pages/{number}",
         "/api/v1/papers/{id}/pages/{number}/original",
         "/api/v1/papers/{id}/pages/{number}/layout",
@@ -673,6 +674,9 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
     for id in [2, 999_999] {
         for path in [
             format!("/api/v1/papers/{id}"),
+            format!("/api/v1/papers/{id}/pages"),
+            format!("/api/v1/papers/{id}/pages?text=true"),
+            format!("/api/v1/papers/{id}/pages/1/layout?size=full&image=false"),
             format!("/api/v1/papers/{id}/pages/1?size=thumb"),
             format!("/api/v1/papers/{id}/pages/1?size=full"),
             format!("/api/v1/papers/{id}/pages/1/original"),

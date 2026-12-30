@@ -1,0 +1,49 @@
+.viewer[open] { display: flex; flex-direction: column; width: min(60rem, 100% - 1.5rem); overflow: hidden; }
+.viewer > * { flex: none; }
+.viewer .preview { flex: 0 1 auto; min-height: 0; overflow: hidden auto; overflow-anchor: none; border-radius: 0.2rem; outline: none; }
+.viewer.photo .preview { display: grid; flex-grow: 1; align-content: safe center; }
+.viewer .column { position: relative; }
+.viewer .turn { margin: 1rem 0 0; }
+/* With less motion everything else has a transition of an instant, which would leave the column at its height from before. */
+.column, .leaf, .leaf :is(.sheet, .print, .page-text, .page-text *) { transition-property: none; }
+.leaf { position: absolute; inset-inline: 0; margin-inline: auto; contain: strict; }
+.leaf .sheet { height: 100%; box-shadow: none; }
+.leaf .print { height: 100%; }
+.leaf .on-image { z-index: 1; }
+.leaf img { pointer-events: none; }
+.page-text { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; overflow: hidden; color: transparent; cursor: default; user-select: text; -webkit-user-select: text; text-size-adjust: none; -webkit-text-size-adjust: none; }
+.page-text > div { position: absolute; transform-origin: 0 0; white-space: pre; direction: ltr; unicode-bidi: bidi-override; font-kerning: none; font-variant-ligatures: none; cursor: text; }
+.page-text > .page-text-end { inset: 100% 0 0; cursor: default; user-select: none; -webkit-user-select: none; }
+.page-text > .page-text-end.selecting { inset: 0; user-select: text; -webkit-user-select: text; }
+.page-text > div:not(.page-text-end) { z-index: 1; }
+.page-text ::selection { background: rgb(38 110 220 / 0.32); color: transparent; }
+.hit { position: absolute; background: rgb(255 210 31 / 0.55); mix-blend-mode: multiply; }
+.hit.now { background: rgb(255 130 20 / 0.75); }
+.viewer .find { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.find > div { position: relative; flex: 1; min-width: 0; }
+.find input { min-height: 2.75rem; padding-right: 5.5rem; }
+.find output { position: absolute; inset: 0 0.8rem 0 auto; display: flex; align-items: center; color: var(--quiet); font-variant-numeric: tabular-nums; pointer-events: none; }
+.find button { min-width: 2.75rem; min-height: 2.75rem; padding: 0; }
+.viewer .dialog-head { gap: 0.5rem; }
+.viewer .dialog-head h2 { margin: 0 auto 0 0; white-space: nowrap; }
+.viewer .finder-button[aria-pressed='true'] { background: var(--ink); }
+.viewer h2 .short { display: none; }
+@container (max-width: 24rem) {
+  .viewer.photo h2 .long { display: none; }
+  .viewer.photo h2 .short { display: inline; }
+  .viewer.photo .dialog-head { gap: 0.35rem; }
+  .viewer.photo .versions button { padding-inline: 0.45rem; }
+  .redacting .viewer.photo .dialog-head { display: grid; grid-template-columns: 1fr auto auto; }
+  .redacting .viewer.photo .dialog-head > :is(h2, .finder-button, button:last-child) { grid-row: 1; }
+  .redacting .viewer.photo a.button { grid-column: 2 / -1; }
+  .redacting .viewer.photo .versions button { flex: 1; }
+}
+@container (max-width: 19rem) {
+  .viewer.photo .dialog-head { display: grid; grid-template-columns: 1fr auto auto; }
+  .viewer.photo .dialog-head > :is(h2, .finder-button, button:last-child) { grid-row: 1; }
+  .viewer.photo a.button { grid-column: 2 / -1; }
+  .viewer.photo .versions button { flex: 1; }
+}
+@media (max-height: 30rem) {
+  .viewer:has(.find) .turn { display: none; }
+}

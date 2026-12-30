@@ -5,12 +5,13 @@ import { useLoad } from './hooks.js';
 
 type Point = [number, number];
 export type Layout = {
-  image: string;
+  /** Absent when only the lines were asked for. */
+  image?: string;
   mime?: 'image/svg+xml';
   lines: { text: string; quad: [Point, Point, Point, Point]; sure: number; edges: number[] }[];
 };
 
-function between(a: Point, b: Point, t: number): Point {
+export function between(a: Point, b: Point, t: number): Point {
   return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
 }
 
@@ -18,6 +19,16 @@ function expand(a: Point, b: Point, c: Point): Point {
   const away = (p: Point) => -.003 / Math.max(.003, Math.hypot(p[0] - a[0], p[1] - a[1]));
   const u = between(a, b, away(b)), v = between(a, c, away(c));
   return [u[0] + v[0] - a[0], u[1] + v[1] - a[1]];
+}
+
+/** Where these corners are on the page, for an element that covers just them. */
+export function shape(points: Point[]) {
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  const left = Math.min(...xs), top = Math.min(...ys);
+  const width = Math.max(...xs) - left, height = Math.max(...ys) - top;
+  const polygon = points.map(([x, y]) => `${100 * (x - left) / width}% ${100 * (y - top) / height}%`).join(',');
+  return { left: `${left * 100}%`, top: `${top * 100}%`, width: `${width * 100}%`, height: `${height * 100}%`,
+    clipPath: `polygon(${polygon})` };
 }
 
 export function covers(lines: Layout['lines'], match: Match) {
@@ -44,20 +55,15 @@ export function covers(lines: Layout['lines'], match: Match) {
       const r = edges[(positions.get(end - from) ?? scalar) + (text[end - from] === ' ' ? 1 : 0)] ?? 1;
       const corners = r > l ? [between(a, b, l), between(a, b, r), between(d, c, r), between(d, c, l)] : [a, b, c, d];
       const points = corners.map((point, i) => expand(point, corners[(i + 1) % 4]!, corners[(i + 3) % 4]!));
-      const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
-      const left = Math.min(...xs), top = Math.min(...ys);
-      const width = Math.max(...xs) - left, height = Math.max(...ys) - top;
-      const polygon = points.map(([x, y]) => `${100 * (x - left) / width}% ${100 * (y - top) / height}%`).join(',');
-      const style = { left: `${left * 100}%`, top: `${top * 100}%`, width: `${width * 100}%`, height: `${height * 100}%`,
-        clipPath: `polygon(${polygon})` };
-      masks.push({ style, replacement: replacement === '████' ? undefined : replacement });
+      masks.push({ style: shape(points), replacement: replacement === '████' ? undefined : replacement });
     }
     return masks;
   });
 }
 
-export function CoveredPage({ id, page, full, original, match, alt, ratio }: {
+export function CoveredPage({ id, page, full, original, match, alt, ratio, hidden }: {
   id: string; page: number; full?: boolean; original?: boolean; match: Match; alt: string; ratio: (n: number) => void;
+  hidden?: () => void;
 }) {
   const slot = useRef<HTMLSpanElement>(null);
   const [near, set] = useState(!!full);
@@ -84,7 +90,9 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio }: {
   }, [answer]);
   const layout = answer?.data;
   const bars = useMemo(() => layout && covers(layout.lines, match), [layout, match]);
-  if (!layout?.lines.some(l => l.text.trim())) return <span ref={slot} class="missing">{answer ? 'Page hidden' : '…'}</span>;
+  const isHidden = !!answer && !layout?.lines.some(l => l.text.trim());
+  useEffect(() => { if (isHidden) hidden?.(); }, [isHidden]);
+  if (!layout || isHidden) return <span ref={slot} class="missing">{answer ? 'Page hidden' : '…'}</span>;
   return <>
     <img src={`data:${layout.mime ?? 'image/jpeg'};base64,${layout.image}`} alt={alt} draggable={false}
       onLoad={({ currentTarget: img }) => ratio(img.naturalWidth / img.naturalHeight)} />
