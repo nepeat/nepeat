@@ -75,6 +75,30 @@ pub struct ToTag {
     /// It was sent before and has guesses for the time being. Then an answer that is of no use is the last one.
     #[serde(default)]
     pub again: bool,
+    /// Its first pages as base64 JPEGs, when it [has no text](Self::is_wordless).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
+}
+
+/// With fewer letters and digits than this that the reader is sure of, a paper is known by its picture.
+const FEWEST_LETTERS: usize = 16;
+/// With as many as this it is a page of text, however badly it was read.
+const PAGE_OF_LETTERS: usize = 100;
+
+impl ToTag {
+    /// Whether next to no text was found. That is only known when no page is left out. In a photo of things the reader
+    /// takes some shapes for letters, but is not sure of them.
+    pub fn is_wordless(&self) -> bool {
+        let (mut sure, mut all) = (0, 0);
+        for line in self.pages.iter().flat_map(|page| &page.lines) {
+            let letters = line.text.chars().filter(|c| c.is_alphanumeric()).count();
+            all += letters;
+            if line.sure >= 0.9 {
+                sure += letters;
+            }
+        }
+        self.pages.len() == self.total as usize && sure < FEWEST_LETTERS && all < PAGE_OF_LETTERS
+    }
 }
 
 pub fn dollars() -> String {
@@ -378,7 +402,7 @@ pub fn parse_money(value: &str) -> Option<(&str, i64)> {
     Some((currency, sign * minor))
 }
 
-pub const KINDS: [&str; 15] = [
+pub const KINDS: [&str; 16] = [
     "Bill",
     "Receipt",
     "Statement",
@@ -394,6 +418,7 @@ pub const KINDS: [&str; 15] = [
     "Manual",
     "Datasheet",
     "Reference",
+    "Photo",
 ];
 
 #[cfg(test)]

@@ -50,6 +50,7 @@ pub(in crate::tagger) fn has_adp(paper: &crate::wire::ToTag) -> bool {
             arrived: paper.arrived,
             home_currency: paper.home_currency.clone(),
             again: false,
+            images: vec![],
         }))
     })
 }

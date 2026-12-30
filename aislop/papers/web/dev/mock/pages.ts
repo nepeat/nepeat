@@ -153,6 +153,8 @@ export function draw(doc: Sample, n: number, edition = 0) {
     out.push('<rect width="850" height="1100" fill="#fdf6d8"/><path d="M110 0v1100" stroke="#e2a3a0" stroke-width="2"/>');
     for (let y = 190; y < 1060; y += 72) line(0, y, 850, '#b9cfdb', 2);
     p.lines.forEach((s, i) => text(140, 180 + i * 72, s, 56, { font: 'cursive', fill: '#23407a', max: 655 }));
+  } else if (p.tpl === 'photo') {
+    out.push('<rect width="850" height="1100" fill="#7d93a3"/><path d="M0 620h850v480H0z" fill="#b5483f"/><path d="M0 700h850M0 800h850M0 900h850M0 1000h850" stroke="#efd9b0" stroke-width="22"/><ellipse cx="450" cy="700" rx="300" ry="170" fill="#f6f1e7"/><path d="M430 540c110-30 250 10 300 120-90 40-230 0-300-120z" fill="#d9873c"/><path d="M560 850c90 30 200-40 190-150-60 60-120 80-190 150z" fill="#2f2a28"/><circle cx="235" cy="640" r="125" fill="#f6f1e7"/><path d="M130 575l-10-125 95 65z" fill="#2f2a28"/><path d="M265 515l95-55-5 120z" fill="#d9873c"/><path d="M185 655q22 20 44 0M255 655q22 20 44 0M232 700q10 12 20 0" stroke="#2f2a28" stroke-width="7" fill="none" stroke-linecap="round"/>');
   } else if (p.tpl === 'recipe') {
     out.push('<rect width="850" height="1100" fill="#fbf7ee"/>');
     if (n === 1) {

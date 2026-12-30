@@ -89,6 +89,7 @@ fn examples_are_not_personal_charges() {
             arrived: "2026-12-29".parse().unwrap(),
             home_currency: "USD".into(),
             again: false,
+            images: vec![],
         });
         let value = |field| {
             tagged

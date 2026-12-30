@@ -1029,6 +1029,23 @@ impl Store {
         Ok(count)
     }
 
+    /// One paper, by the number that people see. What Sonnet read stays, so asking again would be paid for nothing.
+    pub async fn outdate_tagging(&self, filing: i64) -> sqlx::Result<bool> {
+        let mut all = self.pool.begin().await?;
+        let file: Option<Option<i64>> = sqlx::query_scalar(
+            "SELECT paper_id FROM home_papers h WHERE id=$1 AND state='active'
+             AND NOT EXISTS (SELECT FROM paper_rereads r WHERE r.filing_id=h.id AND r.changes IS NOT NULL)",
+        )
+        .bind(filing)
+        .fetch_optional(&mut *all)
+        .await?;
+        let Some(file) = file else { return Ok(false) };
+        let files: Vec<i64> = file.into_iter().collect();
+        let count = Self::outdate_in(&mut all, false, Some((&files, &[filing]))).await?;
+        all.commit().await?;
+        Ok(count > 0)
+    }
+
     /// Those that were read before there were scans, and what was split or joined from them.
     pub async fn outdate_photos(&self, photos: &[i64]) -> sqlx::Result<usize> {
         let mut all = self.pool.begin().await?;

@@ -49,6 +49,7 @@ pub(crate) async fn input(db: &mut PgConnection, id: i64, home_currency: String)
         arrived,
         home_currency,
         again: false,
+        images: vec![],
         pages: layouts
             .into_iter()
             .map(|(n, Json(mut p))| {
@@ -207,6 +208,17 @@ impl Records {
             return Ok(self.recover_lines(id, &request, &paper).await?);
         }
         paper.again = age.is_some();
+        if paper.is_wordless() {
+            let pages: Vec<(String, i32)> = sqlx::query_as(
+                "SELECT f.sha256,v.source_page FROM visible_pages v JOIN home_papers h ON h.id=v.source_id
+                 JOIN papers f ON f.id=h.paper_id WHERE v.id=$1 ORDER BY v.number",
+            )
+            .bind(id)
+            .fetch_all(&pool)
+            .await?;
+            let pages: Vec<_> = pages.into_iter().map(|(name, page)| (name, page as u32)).collect();
+            paper.images = self.pictures(&pages).await?;
+        }
         let answer = self.tag(&paper, Some(&request)).await?;
         if answer.retry {
             sqlx::query("UPDATE arranged_tagging SET retry_since=coalesce(retry_since,now()) WHERE request_id=$1 AND finished_at IS NULL")

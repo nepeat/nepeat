@@ -233,6 +233,7 @@ async fn one_paystub_asks_one_question_and_gross_is_editable() {
         arrived: "2026-03-20".parse().unwrap(),
         home_currency: "USD".into(),
         again: false,
+        images: vec![],
     };
     let answer = tagger::answer(&input);
     seed(&pool, "paystub", &input.pages, &answer.guesses).await;
@@ -1691,6 +1692,7 @@ async fn measure_search() -> anyhow::Result<()> {
             arrived: today,
             home_currency: "USD".into(),
             again: false,
+            images: vec![],
         });
         let id = seed(&pool, file, &pages, &tagged.guesses).await;
         names.insert(id.to_string(), item["id"].as_str().unwrap());

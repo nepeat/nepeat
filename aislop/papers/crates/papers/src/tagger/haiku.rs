@@ -9,6 +9,7 @@ use page_reader::Line;
 use serde_json::{Value, json};
 
 mod bill;
+pub(super) mod photo;
 #[cfg(test)]
 mod tests;
 pub(super) mod vision;
@@ -18,7 +19,7 @@ const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "8".into(),
+        version: "9".into(),
     }
 }
 
@@ -157,7 +158,7 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             Field::Gross => payroll,
             Field::Sender => !matches!(
                 answer["kind"].as_str(),
-                Some("Note" | "Manual" | "Datasheet" | "Postcard" | "Reference")
+                Some("Note" | "Manual" | "Datasheet" | "Postcard" | "Reference" | "Photo")
             ),
             Field::Date => match answer["kind"].as_str() {
                 Some("Bill" | "Receipt" | "Statement" | "Paystub") => true,

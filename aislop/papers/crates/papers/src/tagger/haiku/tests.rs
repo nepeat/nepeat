@@ -42,6 +42,7 @@ fn sample() -> ToTag {
         arrived: "2026-12-18".parse().unwrap(),
         home_currency: "USD".into(),
         again: false,
+        images: vec![],
     }
 }
 
@@ -1228,4 +1229,84 @@ async fn reread_checks_pages_sends_the_pictures_and_distinguishes_no_answer_from
     req.request_id = id().await;
     assert!(fail(post(&tagger, &json!(req)).await, false).contains("budget"));
     assert_eq!(calls.load(Ordering::SeqCst), 6);
+}
+
+#[test]
+fn only_next_to_no_text_makes_a_paper_wordless() {
+    for (text, wordless) in [
+        ("", true),
+        ("- . , | ~ -- ... // __ :: ;;", true),
+        ("SONY 12 Ab-c", true),
+        ("Boiler, call Theo", true),
+        ("Boiler: call Theo 42", false),
+        ("12345678901234567", false),
+    ] {
+        let (mut paper, _) = with(&[text]);
+        assert_eq!(paper.is_wordless(), wordless, "{text}");
+        paper.total = 6;
+        assert!(!paper.is_wordless(), "the later pages can have some");
+    }
+    for (letters, wordless) in [(99, true), (100, false)] {
+        let (mut paper, _) = with(&[&"x".repeat(letters)]);
+        paper.pages[0].lines[0].sure = 0.89;
+        assert_eq!(paper.is_wordless(), wordless, "{letters} that are not sure");
+    }
+}
+
+#[test]
+fn a_picture_is_a_photo_or_a_document_that_somebody_has_to_look_at() {
+    let (paper, rules) = with(&["l1"]);
+    let mut answer = json!({"kind":"Photo","title":"Calico cat on a blanket","summary":"A cat lies on a blanket.",
+        "words":["pet","animal"],"sender":"Ellery County Court","amount":"USD99.00","due":"2027-01-01"});
+    let read = |answer: &Value| photo::read(&paper, &rules, &answer.to_string());
+    let photo = read(&answer).unwrap();
+    assert!(photo.is_kind("Photo") && photo.bill.is_none() && !photo.retry);
+    assert!(photo.guesses.iter().all(|g| !g.unsure()));
+    let found: Vec<_> = photo
+        .guesses
+        .iter()
+        .filter(|g| g.value.is_some())
+        .map(|g| g.field)
+        .collect();
+    assert_eq!(found, [Field::Title, Field::Kind, Field::Summary, Field::Words]);
+
+    for (kind, asked) in [
+        ("Note", vec![Field::Title, Field::Kind, Field::Summary]),
+        ("Postcard", vec![Field::Title, Field::Kind, Field::Summary]),
+        (
+            "Receipt",
+            vec![Field::Title, Field::Kind, Field::Sender, Field::Date, Field::Summary],
+        ),
+    ] {
+        answer["kind"] = json!(kind);
+        let tagged = read(&answer).unwrap();
+        assert!(tagged.is_kind(kind));
+        let unsure: Vec<_> = tagged.guesses.iter().filter(|g| g.unsure()).map(|g| g.field).collect();
+        assert_eq!(unsure, asked, "{kind}");
+        assert!(
+            tagged
+                .guesses
+                .iter()
+                .all(|g| g.field != Field::Sender || g.value.is_none())
+        );
+    }
+    for (key, wrong) in [
+        ("kind", json!("Cat")),
+        ("kind", Value::Null),
+        ("title", json!("")),
+        (
+            "title",
+            json!(
+                "a
+b"
+            ),
+        ),
+        ("words", json!([])),
+        ("summary", json!(7)),
+    ] {
+        let mut answer = answer.clone();
+        answer["kind"] = json!("Photo");
+        answer[key] = wrong;
+        assert!(read(&answer).is_err(), "{key}");
+    }
 }

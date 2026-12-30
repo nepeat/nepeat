@@ -48,7 +48,7 @@ export type Timeline = ReturnType<typeof timeline>;
 export function shelves(papers: Card[], all = false) {
   const makers = new Map<string, number>();
   const groups = new Map<string, { name: string; thing?: Card['thing']; papers: Card[] }>();
-  const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards', Paystub: 'Paystubs',
+  const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards', Paystub: 'Paystubs', Photo: 'Photos',
     ...all ? { Bill: 'Bills', Receipt: 'Receipts', Letter: 'Letters', Statement: 'Statements', Contract: 'Contracts', Warranty: 'Warranties', Reference: 'References' } : {} };
   const onShelf = (p: Card) => all || !p.date || ['Manual', 'Datasheet', 'Reference'].includes(p.kind);
   const library = papers.filter(onShelf);

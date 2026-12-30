@@ -11,7 +11,7 @@ const synonyms = new Map(Object.entries({
   washer: ['washer', 'washing machine'], electricity: ['power', 'electricity'], teeth: ['teeth', 'dental', 'dentist'],
   coffee: ['espresso', 'coffee'], heating: ['heating', 'boiler'], clean: ['clean', 'cleaning'], descale: ['descale', 'descaling'],
 }));
-const kinds = ['Letter', 'Bill', 'Receipt', 'Contract', 'Statement', 'Certificate', 'Warranty', 'Note', 'Manual', 'Datasheet', 'Reference', 'Recipe', 'Postcard', 'Paystub'];
+const kinds = ['Letter', 'Bill', 'Receipt', 'Contract', 'Statement', 'Certificate', 'Warranty', 'Note', 'Manual', 'Datasheet', 'Reference', 'Recipe', 'Postcard', 'Paystub', 'Photo'];
 const months = 'January February March April May June July August September October November December'.split(' ');
 const seasons = new Map([['spring', 3], ['summer', 6], ['fall', 9], ['autumn', 9]]);
 
