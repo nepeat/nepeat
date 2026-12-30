@@ -341,19 +341,18 @@ function App() {
           {Object.entries(found.browser.supported).map(([name, yes]) => <Line key={name} state={yes ? 'ok' : 'fail'} name={`Web${name === 'hid' ? 'HID' : name === 'usb' ? 'USB' : ' Serial'}`} />)}
         </ul>
         <small class="wrap">{found.browser.agent} · {found.browser.platform}</small>
+        {!snapi && <div class="codes">
+          <h3>Switch to SNAPI with imaging</h3>
+          <Barcode text="SXUAH20009" setting />
+          <p>A new scanner is a keyboard, which Chrome does not list. After this code it stops typing.</p>
+          <details><summary>Back to USB keyboard</summary><Barcode text="SXUAH20003" setting /></details>
+        </div>}
         <button class="main big" disabled={busy !== '' || !found.browser.supported.hid} onClick={() => void connect()}>Connect</button>
         {chosen?.length === 0 && <>
           <ul><Line state="fail" name="No device chosen" /></ul>
           <p>Nothing listed? A cradle that only charges does not show up.</p>
         </>}
         {chosen?.map((device, index) => <Device key={index} device={device} />)}
-        {chosen && chosen.length > 0 && !snapi && <div class="codes">
-          <h3>Switch to SNAPI with imaging</h3>
-          <Barcode text="SXUAH20009" setting />
-          <p>Stops it typing like a keyboard.</p>
-          <h3>Back to USB keyboard</h3>
-          <Barcode text="SXUAH20003" setting />
-        </div>}
         {found.browser.supported.serial && <button disabled={busy !== ''} onClick={() => void serial()}>Look for a serial port</button>}
         {(found.serial as { vendorId: string; productId: string }[]).map((port, index) => <p key={index}>Serial port {port.vendorId}:{port.productId}</p>)}
         {/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) && <details><summary>udev rule</summary><pre>{UDEV}</pre></details>}
