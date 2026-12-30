@@ -21,6 +21,8 @@
 .arrange footer button { flex: 1; min-height: 3rem; }
 .arrange.menu { max-width: 24rem; }
 .arrange.menu .row { min-height: 3.25rem; font-family: var(--condensed); font-size: 1.15rem; font-weight: 600; }
+.arrange.menu .row > .icon { width: 1rem; color: var(--quiet); }
+.arrange.menu .row small { margin-left: auto; color: var(--quiet); font-size: 1rem; }
 .arrange .danger, .arrange [role='alert'] { color: var(--bad); }
 .arrange .preview-page { flex: none; width: 100%; min-height: 0; border-radius: 0.2rem; }
 .arrange .preview-page:focus-visible { outline-offset: 2px; }

@@ -7,6 +7,7 @@ import type { Action } from './arrange.js';
 import { Bill, Price } from './bill.js';
 import { Answers, Correction, editor, type Decisions } from './decisions.js';
 import { Description } from './description.js';
+import { useLoad } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
 import { Paystub } from './paystub.js';
@@ -75,6 +76,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const current = doc.editions?.[edition] ?? doc;
   const pages = current.pages;
   const ready = edition ? pages : doc.ready;
+  const sizes = useLoad(pages === 1 ? current.id : undefined, ready, api.sizes)?.data;
   const beside = related(doc, papers);
   function step() {
     const first = strip.current!.children[0] as HTMLElement;
@@ -100,13 +102,13 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
       <button class="more" aria-label="Paper actions" disabled={decisions.busy} onClick={() => arrange('menu')}><Icon name="more" /></button>
     </div>
     {wide && <>{title}{reread}</>}
-    <div class="leaves" ref={strip} onScroll={() => {
+    <div class={`leaves${pages === 1 ? ' single' : ''}`} ref={strip} onScroll={() => {
       const node = strip.current!;
       setAt(node.scrollLeft > 0 && node.scrollWidth - node.clientWidth - node.scrollLeft <= 1 ?
         pages : Math.min(pages, 1 + Math.round(node.scrollLeft / step())));
     }}>
       {Array.from({ length: pages }, (_, i) => <button key={`${current.id}:${i}`} aria-label={`Page ${i + 1}`} onClick={() => setViewing(i + 1)}>
-        {Math.abs(at - i - 1) < 5 ? <Sheet doc={current} page={i + 1} unread={i >= ready} places={marks?.filter(place => place.page === i + 1)} /> : <span class="sheet" />}
+        {Math.abs(at - i - 1) < 5 ? <Sheet doc={current} page={i + 1} shape={sizes?.[i]?.ratio} unread={i >= ready} places={marks?.filter(place => place.page === i + 1)} /> : <span class="sheet" />}
       </button>)}
     </div>
     {pages > 6 && <div class="turn">

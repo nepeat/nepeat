@@ -3,7 +3,7 @@ import { answered, browserTests, question } from './browser.js';
 import type { Catalog, Paper, Reread } from '../src/shared/types.js';
 
 const open = browserTests();
-const read = 'Read again with Sonnet';
+const read = 'Reparse';
 
 async function amount(outcome: 'amount' | 'title' | 'unchanged' | 'failed', missing = true) {
   let started = false;
@@ -56,7 +56,7 @@ test.each(['amount', 'title', 'unchanged', 'failed'] as const)('Sonnet: %s while
   }
   await page.locator('.check .result').waitFor();
   if (outcome === 'title') await question(page).filter({ hasText: 'New title' }).waitFor();
-  if (outcome === 'failed') await button('Try Sonnet again').waitFor();
+  if (outcome === 'failed') await button(read).waitFor();
   const input = page.getByRole('textbox', { name: 'Amount' });
   expect(await input.isVisible()).toBe(true);
   expect(await input.evaluate(node => node === document.activeElement)).toBe(false);

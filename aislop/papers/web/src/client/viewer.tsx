@@ -3,7 +3,7 @@ import type { RefObject } from 'preact';
 import type { Paper, Place } from '../shared/types.js';
 import { api } from './api.js';
 import { useRedaction, type Match } from './cover.js';
-import type { Layout } from './covered-page.js';
+import type { Line } from './covered-page.js';
 import { useLoad } from './hooks.js';
 import { Icon } from './icons.js';
 import { find, fold, locate, PageText, redact, useSelected, wanted, whole, type Folded, type Hit } from './page-text.js';
@@ -12,7 +12,7 @@ import { Dialog } from './ui.js';
 import './viewer.css';
 
 type Doc = Pick<Paper, 'id' | 'pages' | 'photos' | 'joined' | 'photoPages'>;
-type Lines = Layout['lines'];
+type Lines = Line[];
 /** `jump`: the column goes there. Not when somebody moved on before it was found. */
 type Spot = { page: number; index: number; jump: boolean };
 

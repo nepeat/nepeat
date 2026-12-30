@@ -151,6 +151,15 @@ button,
   min-height: 2.9rem;
 }
 
+/* The gap is for an icon. Before a name it stands for a space. */
+:is(button, .button):has(> .named) {
+  gap: 0.3em;
+}
+
+:is(.beside, .pick-target) > .field + button {
+  min-height: 3rem;
+}
+
 .button input[type='file'] {
   position: absolute;
   width: 1px;
@@ -211,6 +220,10 @@ button,
 
 .sticky > * {
   flex: 1;
+}
+
+.sticky > button {
+  padding-inline: 0.3rem;
 }
 
 .tag {
@@ -1035,6 +1048,11 @@ ol.path {
   display: block;
 }
 
+.next-count > .icon:last-child {
+  width: 1rem;
+  color: var(--quiet);
+}
+
 .lists li + li {
   border-top: 1px solid var(--line);
 }
@@ -1104,6 +1122,10 @@ ol.path {
   flex: none;
 }
 
+.section-head:has(> :is(button:not(.link), .button:not(.link), .place-filter, input, select)) {
+  align-items: center;
+}
+
 /* All that can be done stands together at the end. */
 .section-head > :first-child:nth-last-child(n + 3) {
   margin-right: auto;
@@ -1117,11 +1139,11 @@ ol.path {
   background: var(--surface);
 }
 
-.notice > :first-child {
+:is(.notice, .suggestion) > :first-child {
   margin-top: 0;
 }
 
-.notice > :last-child {
+:is(.notice, .suggestion) > :last-child {
   margin-bottom: 0;
 }
 
@@ -1908,6 +1930,10 @@ html:has(.dialog[open]) {
   border-top: 1px solid var(--line);
 }
 
+.order-lines .arrivals li:last-child {
+  padding-bottom: 0;
+}
+
 .arrivals a {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -2574,6 +2600,11 @@ summary {
   height: 1.75rem;
   margin: 0;
   accent-color: var(--ink);
+}
+
+/* As high as the first line beside it. */
+ul.ticks input {
+  margin-block: -0.15rem;
 }
 
 .label-photos {

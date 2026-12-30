@@ -357,7 +357,7 @@ test('text that did not come the first time comes with the search', async () => 
   await page.locator('.leaf[data-page="1"] .page-text').waitFor();
 });
 
-test('with redaction on, a page that is not read says so and does not hold back the others', async () => {
+test('with redaction on, a page that is not read shows its picture and does not hold back the others', async () => {
   const home = await open({ between: async (_, path, next) => {
     if (path === '/redaction') return Response.json({ profile: 'local', revision: 1, rules: [{ kind: 'text', text: 'Biscuit', label: '', enabled: true }] });
     if (path !== '/catalog' && path !== '/papers/vet') return;
@@ -371,6 +371,6 @@ test('with redaction on, a page that is not read says so and does not hold back 
   await home.visit('Timeline');
   await home.open('vet');
   await button('Page 2').click();
-  await page.locator('.leaf[data-page="2"]').getByText('Not read yet').waitFor();
+  await page.locator('.leaf[data-page="2"]').locator('img').waitFor();
   await page.locator('.leaf[data-page="1"] .page-text').waitFor();
 });

@@ -7,6 +7,7 @@ use axum::{
     http::header,
     response::{IntoResponse, Response},
 };
+use base64::{Engine, prelude::BASE64_STANDARD as STANDARD};
 use futures_util::TryStreamExt;
 use page_reader::{Line, Page};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
@@ -114,7 +115,9 @@ pub(super) struct Picture {
 pub(super) struct Layout {
     #[serde(skip_serializing_if = "Option::is_none")]
     image: Option<String>,
-    lines: Vec<Line>,
+    /// Absent while the page is not read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lines: Option<Vec<Line>>,
 }
 
 #[derive(Deserialize)]
@@ -149,10 +152,7 @@ pub(super) async fn pages(
     );
     let contained = |sqlx::types::Json(page): sqlx::types::Json<Page>| Contained {
         ratio: f64::from(page.width) / f64::from(page.height),
-        lines: text.then(|| match shown(page) {
-            lines if lines.iter().all(usable) => lines.into_iter().map(|line| line.text).collect(),
-            _ => vec![],
-        }),
+        lines: text.then(|| placed(page.lines).into_iter().map(|line| line.text).collect()),
     };
     // The places are many times longer than the text, so they are not in memory for the whole paper.
     let pages: Vec<_> = sqlx::query_scalar(sqlx::AssertSqlSafe(query))
@@ -169,11 +169,27 @@ pub(super) async fn pages(
     Ok(Json(pages))
 }
 
-/// A PDF can have text outside of its page, which no picture shows.
-fn shown(page: Page) -> Vec<Line> {
-    let is_text = page.source == page_reader::Source::Text;
-    let is_shown = |line: &Line| !is_text || !is_outside(line);
-    page.lines.into_iter().filter(is_shown).collect()
+/// The lines with a place on the page. A PDF can have text outside of it, which no picture shows.
+fn placed(lines: Vec<Line>) -> Vec<Line> {
+    let whole = |mut line: Line| {
+        for part in line.quad.iter_mut().flatten() {
+            *part = part.clamp(0.0, 1.0);
+        }
+        let letters = line.text.chars().count();
+        let is_right = line.edges.len() == letters + 1
+            && line.edges.iter().all(|x| (0.0..=1.0).contains(x))
+            && line.edges.is_sorted()
+            && line.edges.last() == Some(&1.0);
+        if !is_right {
+            line.edges = (0..=letters).map(|i| i as f32 / letters.max(1) as f32).collect();
+        }
+        line
+    };
+    let is_placed = |line: &Line| {
+        let [a, b, c, d] = line.quad;
+        !line.text.is_empty() && (c[0] - a[0]) * (d[1] - b[1]) > (c[1] - a[1]) * (d[0] - b[0])
+    };
+    lines.into_iter().map(whole).filter(is_placed).collect()
 }
 
 #[derive(sqlx::FromRow)]
@@ -205,51 +221,52 @@ pub(super) async fn layout(
     .fetch_optional(&home.pool)
     .await?
     .ok_or(GONE)?;
-    let page = source.layout.ok_or(UNAVAILABLE)?.0;
-    if page.number != source.source_page as u32 {
-        return Err(UNAVAILABLE);
-    }
+    // Nothing while the page is not read, or when reading it failed.
+    let found = source.layout.map(|layout| layout.0);
+    let found = found.filter(|page| page.number == source.source_page as u32);
     if query.image == Some(false) {
         // The lines of an original photo are not kept, and reading it again takes seconds.
         if query.original {
             return Err(super::INVALID);
         }
         check_session(signed).await?;
-        let mut lines = shown(page);
-        if !lines.iter().all(usable) {
-            return Err(UNAVAILABLE);
-        }
+        let mut lines = placed(found.ok_or(UNAVAILABLE)?.lines);
         lines.iter_mut().for_each(shorten);
-        return Ok(Json(Layout { image: None, lines }));
+        return Ok(Json(Layout {
+            image: None,
+            lines: Some(lines),
+        }));
     }
-    let (hash, number) = match source.photo {
+    let (hash, page) = match source.photo {
         Some(hash) => (hash, 1),
-        None => (source.hash, page.number),
+        None => (source.hash, source.source_page as u32),
     };
     let thumb = matches!(query.size, Size::Thumb);
-    let Rendered { image, geometry, .. } = home
+    let drawn = home
         .files
-        .layout(&hash, number, thumb, query.original, &source.version)
-        .await
-        .map_err(|_| UNAVAILABLE)?;
-    check_session(signed).await?;
-    let lines = match geometry {
-        Geometry::Stored => shown(page),
-        Geometry::Original(lines) => lines,
+        .layout(&hash, page, thumb, query.original, &source.version)
+        .await;
+    let (image, lines) = match drawn {
+        Ok(Rendered { image, geometry, .. }) => match geometry {
+            Geometry::Stored => (image, found.map(|page| page.lines)),
+            Geometry::Original(lines) => (image, Some(lines)),
+        },
+        // An original photo is read for its places, which can fail where its picture does not. With text known to be
+        // on it, it does not come without them.
+        Err(_) if query.original && found.is_none_or(|page| page.lines.is_empty()) => {
+            let image = picture(&home, id, number, thumb, true).await?;
+            (STANDARD.encode(image), None)
+        }
+        Err(_) => return Err(UNAVAILABLE),
     };
-    if image.is_empty() || lines.is_empty() || !lines.iter().all(usable) {
+    check_session(signed).await?;
+    if image.is_empty() {
         return Err(UNAVAILABLE);
     }
     Ok(Json(Layout {
         image: Some(image),
-        lines,
+        lines: lines.map(placed),
     }))
-}
-
-/// Places are kept inside the page, so that what is outside has no width or no height left.
-fn is_outside(line: &Line) -> bool {
-    let [start, _, end, _] = line.quad;
-    start[0] == end[0] || start[1] == end[1]
 }
 
 /// To a tenth of a thousandth of the page, which nobody can see, for half of the bytes.
@@ -257,18 +274,6 @@ fn shorten(line: &mut Line) {
     for part in line.quad.iter_mut().flatten().chain(&mut line.edges) {
         *part = (*part * 1e4).round() / 1e4;
     }
-}
-
-fn usable(line: &Line) -> bool {
-    let part = |x: &f32| (0.0..=1.0).contains(x);
-    let [a, b, c, d] = line.quad;
-    !line.text.is_empty()
-        && line.quad.iter().flatten().all(part)
-        && (c[0] - a[0]) * (d[1] - b[1]) > (c[1] - a[1]) * (d[0] - b[0])
-        && line.edges.len() == line.text.chars().count() + 1
-        && line.edges.iter().all(part)
-        && line.edges.is_sorted()
-        && line.edges.last() == Some(&1.0)
 }
 
 pub(super) async fn page(

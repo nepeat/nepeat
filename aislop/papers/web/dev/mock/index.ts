@@ -269,9 +269,17 @@ export function createMock() {
       }).map(page => page ?? null)) : missing();
     }
     if (route === 'papers' && id && operation === 'pages' && number && extra === 'layout') {
-      const { pages, edition } = leaves(id);
+      const { entry, pages, edition } = leaves(id);
       const ref = pages[Number(number) - 1];
-      if (!ref?.source.sample) return missing();
+      if (!ref) return missing();
+      if (!ref.source.sample) {
+        const picture = page(id, Number(number), searchParams.get('original') === 'true');
+        if (!picture) return missing();
+        const file = typeof picture === 'string' ? new Blob([picture], { type: svgType }) : picture.file;
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        return json({ image: btoa(Array.from(bytes, n => String.fromCharCode(n)).join('')), mime: file.type,
+          lines: Number(number) > entry!.paper.ready ? undefined : [] });
+      }
       const { svg, lines } = draw(ref.source.sample, ref.n, edition);
       if (searchParams.get('image') === 'false') return json({ lines });
       const original = searchParams.get('original') === 'true';

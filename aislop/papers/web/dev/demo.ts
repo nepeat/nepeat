@@ -1,11 +1,12 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { build } from 'vite';
+import tailwind from '@tailwindcss/vite';
 import preact from '@preact/preset-vite';
 
 const outDir = '.data/demo';
 await build({
   configFile: false,
-  plugins: [preact()],
+  plugins: [preact(), tailwind()],
   build: {
     target: 'safari16.4', outDir,
     lib: { entry: 'dev/standalone.tsx', name: 'Papers', formats: ['iife'], fileName: () => 'demo.js', cssFileName: 'demo' },
