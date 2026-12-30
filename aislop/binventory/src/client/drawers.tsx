@@ -13,6 +13,7 @@ import { useOnce } from './server.js';
 import { CaseSketch } from './case.js';
 import { SpotDialog } from './compartments.js';
 import { LayoutPicker, layoutOf, type BinLayout } from './layouts.js';
+import { reach } from './reach.js';
 import { useLabelOption } from './printing/label-option.js';
 import { ToolboxFront, ToolboxSketch } from './toolbox.js';
 import { Field, Name, NameLink, Notice, Problem, ThingList, Whereabouts } from './ui.js';
@@ -37,19 +38,19 @@ export function DrawerReach({ thing, nearbyDrawers }: ThingDetail) {
   return (
     <>
       {bin && owner?.organizer && nearbyDrawers && (
-        <a class="reach drawer-reach" href={`/${owner.code}?at=${bin.code}`}>
+        <a class={`drawer-reach ${reach}`} href={`/${owner.code}?at=${bin.code}`}>
           <Front rows={owner.organizer} drawers={nearbyDrawers} marked={bin.code} />
           <span><b>Drawer {bin.drawer}</b><small><Name of={owner} /></small></span>
         </a>
       )}
       {box && bin !== holder && (
-        <a class="reach drawer-reach" href={`/${owner.code}?at=${bin.code}`}>
+        <a class={`drawer-reach ${reach}`} href={`/${owner.code}?at=${bin.code}`}>
           {box}
           <span><b>{placedName(bin)}</b><small><Name of={owner} /></small></span>
         </a>
       )}
       {holder?.grid && (
-        <a class="reach drawer-reach" href={`/${holder.code}?at=${path[lies]!.code}`}>
+        <a class={`drawer-reach ${reach}`} href={`/${holder.code}?at=${path[lies]!.code}`}>
           {bin === holder && box}
           <CaseSketch grid={holder.grid} binColor={holder.binColor} marked={path[lies]!.compartment} />
           <span>
@@ -73,34 +74,34 @@ export function RowPicker({ rows, change }: { rows: DrawerRow[]; change: (rows: 
     else groups.push({ columns, height, start, count: 1 });
   });
   return (
-    <div class="row-picker">
-      <div class="row-presets">
+    <div class="grid min-w-0 grid-cols-1 gap-3 [.dialog_.form>&:first-child]:mt-3">
+      <div class="flex gap-2">
         {presets.map((preset) => (
-          <button type="button" key={preset.length} aria-pressed={JSON.stringify(rows) === JSON.stringify(preset)} onClick={() => change(preset)}>
+          <button type="button" class="flex-1 px-1" key={preset.length} aria-pressed={JSON.stringify(rows) === JSON.stringify(preset)} onClick={() => change(preset)}>
             {total(preset)} drawers
           </button>
         ))}
       </div>
       <div class="row-preview"><DrawerSketch rows={rows} /></div>
-      <div class="row-fields">
+      <div class="grid grid-cols-[2.4rem_repeat(3,minmax(0,1fr))_var(--spacing-touch)] items-center gap-1 text-center [font:600_1rem_var(--condensed)]">
         <b>{total(rows)}</b><span>Rows</span><span>Across</span><span>Height</span><span />
         {groups.map(({ count, start, columns, height }) => {
           const end = start + count;
           const label = count === 1 ? rowName(start) : `${rowName(start)}–${rowName(end - 1)}`;
           const replace = (next: DrawerRow[]) => change([...rows.slice(0, start), ...next, ...rows.slice(end)]);
           return (
-            <div key={start} class="row-group">
+            <div key={start} class="contents">
               <b>{label}</b>
-              <select aria-label={`Rows ${label}`} value={count} onChange={(e) => replace(repeat(Number(e.currentTarget.value), columns, height))}>
+              <select class="min-w-0 px-2" aria-label={`Rows ${label}`} value={count} onChange={(e) => replace(repeat(Number(e.currentTarget.value), columns, height))}>
                 {numbers(MAX_ROWS - rows.length + count)}
               </select>
-              <select aria-label={`Drawers across ${label}`} value={columns} onChange={(e) => replace(repeat(count, Number(e.currentTarget.value), height))}>
+              <select class="min-w-0 px-2" aria-label={`Drawers across ${label}`} value={columns} onChange={(e) => replace(repeat(count, Number(e.currentTarget.value), height))}>
                 {numbers(MAX_COLUMNS)}
               </select>
-              <select aria-label={`Height ${label}`} value={height} onChange={(e) => replace(repeat(count, columns, Number(e.currentTarget.value)))}>
+              <select class="min-w-0 px-2" aria-label={`Height ${label}`} value={height} onChange={(e) => replace(repeat(count, columns, Number(e.currentTarget.value)))}>
                 {numbers(3)}
               </select>
-              <button type="button" aria-label={`Remove ${label}`} disabled={groups.length === 1} onClick={() => replace([])}>−</button>
+              <button type="button" class="p-0" aria-label={`Remove ${label}`} disabled={groups.length === 1} onClick={() => replace([])}>−</button>
             </div>
           );
         })}
@@ -236,8 +237,8 @@ export function Drawers({ data, refresh, marked }: PanelProps & { marked?: strin
   const places = framePlaces(data.thing);
   const next = places.slice(places.indexOf(place!) + 1).find((name) => !taken.has(name));
   return (
-    <section class="drawer-panel">
-      <div class="section-head">
+    <section class="drawer-panel mt-2">
+      <div class={`section-head ${rows ? '' : 'mb-2'}`}>
         <h2>{toolbox ? 'Cases' : 'Drawers'} <small>{drawers.length} of {places.length}</small></h2>
         {rows && <button type="button" class="link" aria-expanded={list} onClick={() => setList(!list)}>{list ? 'Show front' : 'Show names'}</button>}
       </div>
@@ -332,9 +333,9 @@ function DrawerForm({ data, place, next, close, done }: DrawerProps) {
             <ChoosePosition data={data} bin={original} busy={busy} move={(position, swap) => move(original, position, swap)} />
           ) : (
             <>
-              <div class="drawer-selected">
+              <div class="grid justify-items-start wrap-anywhere">
                 <NameLink of={original} />
-                <small>{original.contentCount ? `${original.contentCount} inside` : `Empty ${kind}`}</small>
+                <small class="px-1">{original.contentCount ? `${original.contentCount} inside` : `Empty ${kind}`}</small>
               </div>
               <div class="buttons">
                 <a class="button primary" href={`/${original.code}?in=${thing.code}`}>Open {kind}</a>

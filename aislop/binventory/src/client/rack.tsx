@@ -9,6 +9,7 @@ import { SplitSketch } from './slots.js';
 import { CaseSketch } from './case.js';
 import { AmmoSketch } from './ammo.js';
 import { DrawerSketch } from './drawers.js';
+import { reach } from './reach.js';
 import { ToolboxSketch } from './toolbox.js';
 import { Name, Names, Section } from './ui.js';
 import './rack.css';
@@ -453,15 +454,15 @@ function SmallRack({ rack, marked, letters }: DrawingProps & { letters?: string 
   );
 }
 
-/** The shelves of a place beside each other. */
+/** The shelves of a place beside each other. All stand on one floor, however high they are and however long their names. */
 export const Racks = ({ racks }: { racks: RackView[] }) => (
   <Section title="Shelves">
-    <ul class="racks">
+    <ul class="racks mt-3 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-[1.1rem] [&_.rack]:max-w-[15rem]">
       {racks.map((rack) => (
-        <li key={rack.shelf.id}>
-          <a href={`/${rack.shelf.code}`}>
+        <li key={rack.shelf.id} class="row-span-2 grid min-w-0 grid-rows-subgrid">
+          <a class="row-span-2 grid min-w-0 grid-rows-subgrid items-end no-underline" href={`/${rack.shelf.code}`}>
             <SmallRack rack={rack} />
-            <span class="rack-name">
+            <span class="mt-1 mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 self-start wrap-anywhere">
               <b>
                 <Name of={rack.shelf} />
               </b>
@@ -505,7 +506,7 @@ export function Reach({ thing, rack }: { thing: Thing; rack: RackView }) {
   const shelves = around.slice(floor, at).filter(isShelf);
   const door = front(shelves.at(-1)?.doors, level.tier!).name;
   return (
-    <a class="reach" href={`/${rack.shelf.code}?at=${box.code}`}>
+    <a class={reach} href={`/${rack.shelf.code}?at=${box.code}`}>
       <SmallRack rack={rack} marked={box.code} letters={`${lettersOf(rack, shelves.length - 1)}rem`} />
       <span>
         <b>

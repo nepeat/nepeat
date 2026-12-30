@@ -294,28 +294,6 @@
   font-size: 0.75rem;
 }
 
-.spot-add {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.7rem;
-}
-
-.spot-add > .buttons,
-.spot-add .field {
-  margin: 0;
-}
-
-.spot-add h3 {
-  margin: 0.4rem 0 0;
-  font: 600 1.05rem var(--condensed);
-}
-
-.spot-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 6rem;
-  gap: 0.6rem;
-}
-
 .stow-spot {
   display: flex;
   align-items: center;
