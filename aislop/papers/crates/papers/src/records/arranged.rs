@@ -2,7 +2,7 @@ use super::{ARRANGED, Records, TAGGED_PAGES, Trouble};
 use crate::wire::{Bill, Tagged, ToTag};
 use job_queue::{Outcome, Queue};
 use page_reader::Page;
-use sqlx::{PgConnection, PgPool, types::Json};
+use sqlx::{Connection, PgConnection, PgPool, types::Json};
 use std::time::Duration;
 
 pub(super) async fn resume(pool: &PgPool, queue: &Queue) -> sqlx::Result<()> {
@@ -121,14 +121,15 @@ impl Records {
     async fn recover_lines(&self, id: i64, request: &str, paper: &ToTag) -> sqlx::Result<Outcome> {
         let mut local = crate::tagger::answer(paper);
         let mut tx = self.store.pool().begin().await?;
-        let found: Option<(bool, Option<bool>, bool, Option<String>)> = sqlx::query_as(
+        type Found = (bool, Option<bool>, bool, Option<String>, String);
+        let found: Option<Found> = sqlx::query_as(
             "SELECT coalesce(a.tagger<>$2,false) AND EXISTS (SELECT FROM arranged_guesses WHERE filing_id=a.filing_id
                  AND field='kind' AND value IN ('Bill','Receipt','Statement'))
                  AND NOT EXISTS (SELECT FROM visible_bill_lines WHERE filing_id=a.filing_id),
                 (SELECT bool_and(l.sure) FROM visible_bill_lines l JOIN taggings t ON t.id=l.tagging_id
                  WHERE l.filing_id=a.filing_id AND t.tagger<>$2),
                 EXISTS (SELECT FROM paper_rereads r WHERE r.filing_id=a.filing_id AND r.changes IS NOT NULL),
-                (SELECT value FROM effective_fields f WHERE f.filing_id=a.filing_id AND f.field='amount')
+                (SELECT value FROM effective_fields f WHERE f.filing_id=a.filing_id AND f.field='amount'),h.home
              FROM arranged_tagging a JOIN home_papers h ON h.id=a.filing_id
              WHERE a.request_id=$1 AND h.state='active' AND a.finished_at IS NOT NULL AND a.line_tagging IS NULL
              FOR UPDATE OF a",
@@ -137,18 +138,27 @@ impl Records {
         .bind(&local.by.name)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((missing, better, reread, amount)) = found else {
+        let Some((missing, better, reread, amount, home)) = found else {
             return Ok(Outcome::Done);
         };
         // What somebody better read in the file stays, unless only the lines of the rules come to a total.
-        if better.is_some_and(|sure| sure || !local.bill.as_ref().is_some_and(Bill::adds_up)) {
+        if !reread && better.is_some_and(|sure| sure || !local.bill.as_ref().is_some_and(Bill::adds_up)) {
             local.bill = None;
         }
         // An answer that was paid for is not asked for again. Without lines that fit it, those of the file are shown.
         if reread {
             local.bill = local.bill.filter(|bill| bill.adds_up() && bill.told() == amount);
         }
-        save_lines(&mut tx, id, paper, &local).await?;
+        let mut lines = tx.begin().await?;
+        save_lines(&mut lines, id, paper, &local).await?;
+        // What a person corrected stays beside the new lines, and may be one of them.
+        if reread && local.bill.is_some() && crate::api::lines_miss_the_total(&mut lines, &home, id).await? {
+            lines.rollback().await?;
+            local.bill = None;
+            save_lines(&mut tx, id, paper, &local).await?;
+        } else {
+            lines.commit().await?;
+        }
         let ask = missing && !reread && local.bill.is_none();
         if ask {
             sqlx::query("UPDATE arranged_tagging SET request_id=gen_random_uuid()::text,retry_since=NULL,finished_at=NULL WHERE filing_id=$1")

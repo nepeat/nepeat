@@ -349,11 +349,12 @@ async fn keep_behind(db: &mut PgConnection, id: i64, tagged: &mut Tagged) -> Res
     Ok(())
 }
 
-/// Whether a paper has lines, and they do not come to the total that it shows.
-pub(crate) async fn lines_miss_the_total(db: &mut PgConnection, home: &str, id: i64) -> anyhow::Result<bool> {
+/// Whether a paper has a total and lines, and these do not come to it.
+pub(crate) async fn lines_miss_the_total(db: &mut PgConnection, home: &str, id: i64) -> sqlx::Result<bool> {
     let paper = catalog::detail(db, home, id).await;
-    let paper = paper.map_err(|_| anyhow::anyhow!("loading paper {id}"))?;
-    Ok(!paper["lines"].is_null() && !adds_up(&paper))
+    let paper = paper.map_err(|_| sqlx::Error::Protocol(format!("loading paper {id}")))?;
+    let has_total = paper["amount"].as_str().and_then(parse_money).is_some();
+    Ok(has_total && !paper["lines"].is_null() && !adds_up(&paper))
 }
 
 fn adds_up(paper: &Value) -> bool {
