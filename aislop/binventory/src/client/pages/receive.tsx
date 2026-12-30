@@ -13,12 +13,12 @@ import { Dialog } from '../dialog.js';
 import { useFactoryFields } from '../factory-login.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { describeSerial } from '../format.js';
-import { useAction, useDraft, useLive } from '../hooks.js';
+import { useAction, useDraft } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
 import { decideLine, linesOf } from '../lines.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
-import { RETURNED } from '../returns.js';
+import { queries, useServer } from '../server.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
 import { useStowPlace } from '../stow-place.js';
@@ -33,8 +33,11 @@ interface PageProps {
 /** Turns what is expected into things in the house. It can be left at any time and continued later. */
 export function ReceivePage({ id, lineId, place }: PageProps) {
   // What is received here loads the order again itself, together with an empty form for the next unit.
-  const { data: order, error, reload } = useLive(() => api.order(id), [id], [RETURNED]);
-  const { data: into, error: placeError } = useLive(async () => (place ? (await api.detail(place)).thing : null), [place]);
+  const [visit] = useState(() => crypto.randomUUID());
+  const { data: order, error, reload } = useServer(queries.orderToReceive(id, visit));
+  const { data: holder, error: placeError } = useServer({ ...queries.thing(place ?? ''), enabled: !!place }, true);
+  // The form of the unit stays while another place is loaded.
+  const into = place ? holder?.thing : undefined;
   const [chosen, setChosen] = useDraft<OrderLine['arrivals'][number]['type'] | undefined>('type', undefined);
   const [name, setName] = useDraft<string | undefined>('name', undefined);
   const [done, setDone] = useState<{ thing: Reference; note: string }[]>([]);
@@ -550,7 +553,8 @@ function Supply({ order, line, into, action, typed, suggested, onName, onDone }:
   const [requestId] = useDraft('supply request', crypto.randomUUID());
   const [target, setTarget] = useState<Reference | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
   useReloadLoss(target?.id !== line.arrivals.find(({ type }) => type === 'consumable')?.id && 'your choice of stock to receive');
-  const { data: stock, error: stockError } = useLive(async () => (target ? (await api.detail(target.id)).thing : null), [target?.id]);
+  const { data: held, error: stockError } = useServer({ ...queries.thing(target?.id ?? ''), enabled: !!target });
+  const stock = held?.thing;
   const { busy, error, run } = action;
   const quantity = Math.min(amount, open);
   const receive = (input: Parameters<typeof api.receive>[2]) =>

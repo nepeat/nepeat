@@ -9,10 +9,9 @@ import type { Order, OrderLine } from '../../shared/orders.js';
 import { sizeName } from '../../shared/printers.js';
 import type { BinColor, Reference, Thing } from '../../shared/types.js';
 import { readPpid, unitKey } from '../../shared/units.js';
-import { api } from '../api.js';
 import { ThingPicker } from '../finder.js';
 import { groupFlowUnits, productCode } from '../flow-photos.js';
-import { useLive } from '../hooks.js';
+import { queries, useServer } from '../server.js';
 import { useReloadLoss } from '../reload.js';
 import { LotFields, newLot } from '../lot-fields.js';
 import { PackagePhoto } from '../lot-stock.js';
@@ -40,7 +39,7 @@ const left = (line: OrderLine) => line.quantity - line.received;
 const sum = (receipts: Receipt[]) => receipts.reduce((n, entry) => n + entry.quantity, 0);
 
 export function FlowPage({ id }: { id: number }) {
-  const { data: order, error, reload } = useLive(() => api.order(id), [id]);
+  const { data: order, error, reload } = useServer(queries.order(id));
   useTitle(`Receive · ${order?.seller ?? 'Order'}`);
   if (!order) return <PendingPage error={error} />;
   return <Receiving order={order} refresh={reload} />;
@@ -54,7 +53,7 @@ interface Props {
 
 function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<void> }) {
   const { flow, update, storageError, failure, retry } = useReceiving(order);
-  const { data: overview } = useLive(api.overview, []);
+  const { data: overview } = useServer(queries.overview);
   const [changing, setChanging] = useState(false);
   const [scanningPrinter, setScanningPrinter] = useState(false);
   const [finished, setFinished] = useState(false);

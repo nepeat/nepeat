@@ -6,7 +6,8 @@ import { forAccount } from './account-storage.js';
 import { api, Refused } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { STATE_NAMES } from './format.js';
-import { useAction, useLoad } from './hooks.js';
+import { useAction } from './hooks.js';
+import { useOnce } from './server.js';
 import { Field, Name, Notice, Problem, Stepper } from './ui.js';
 import './add-to-picks.css';
 
@@ -79,7 +80,7 @@ interface DialogProps extends Selection {
 }
 
 export function AddPicksDialog({ close, ...props }: DialogProps) {
-  const { data, error, reload } = useLoad(api.pickLists, []);
+  const { data, error, reload } = useOnce(['pick lists'], api.pickLists);
   const [last] = useState(lastPickList);
   const lists = data?.filter((list) => list.closedAt === null).sort((a, b) => Number(b.id === last) - Number(a.id === last));
   const closed = lists && props.listId !== undefined && !lists.some((list) => list.id === props.listId);

@@ -7,8 +7,9 @@ import type { PickList } from '../shared/picks.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { ThingPicker } from './finder.js';
-import { useAction, useLoad } from './hooks.js';
+import { useAction } from './hooks.js';
 import { useReloadLoss } from './reload.js';
+import { useOnce } from './server.js';
 import { Icon } from './icons.js';
 import { BorrowerField } from './loans.js';
 import { Field, Names, Notice, Problem } from './ui.js';
@@ -29,7 +30,7 @@ interface Props {
 }
 
 function Review({ list, action, back, close }: Props & { action: GatherAction; back: () => void }) {
-  const { data, error } = useLoad(() => api.previewPicks(list.id, list.revision, action), []);
+  const { data, error } = useOnce(['picks', list.id, action], () => api.previewPicks(list.id, list.revision, action));
   const save = useAction();
   const [key] = useState(() => crypto.randomUUID());
   const left = list.entries.filter((entry) => entry.requested > entry.gathered).length;

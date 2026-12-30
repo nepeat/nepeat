@@ -5,7 +5,8 @@ import { api } from './api.js';
 import { ThingPicker } from './finder.js';
 import { forgetHint, putHint, retryHints, useHintQueue, type HintDraft } from './hint-queue.js';
 import { Attribution, hintHead, hintTools } from './hints.js';
-import { messageOf, useAction, useLoad } from './hooks.js';
+import { messageOf, useAction } from './hooks.js';
+import { useOnce } from './server.js';
 import { Icon } from './icons.js';
 import { PhotoButton } from './photo-button.js';
 import { navigate } from './router.js';
@@ -77,7 +78,7 @@ export function HintOutbox() {
 }
 
 export function HintPage({ code, offline }: { code: string; offline: boolean }) {
-  const { data, error } = useLoad(() => api.detail(code), [code]);
+  const { data, error } = useOnce([code], () => api.detail(code));
   const queue = useHintQueue();
   useTitle(data ? `Hint · ${data.thing.name}` : 'Contents hint');
   if (!data || !queue.ready) return <PendingPage error={error ?? queue.error} />;

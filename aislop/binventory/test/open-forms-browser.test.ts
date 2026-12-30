@@ -1,5 +1,6 @@
 import type { Page } from 'playwright-core';
-import { afterEach, beforeEach, expect, inject, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import type { Order, OrderInput } from '../src/shared/orders.js';
 import type { CountedProduct } from '../src/shared/types.js';
 import { DEFAULT_GRID } from '../src/shared/cases.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
@@ -118,4 +119,118 @@ it('keeps the factory login that is being edited', async () => {
   expect(await field('User name').inputValue()).toBe('Other');
   expect(await field('Password').inputValue()).toBe('Test-Login!42');
   expect(asked).toBe(0);
+});
+
+describe('an order', () => {
+  const line = { quantity: 3, unitMinor: null, lineMinor: null, productId: null };
+  const input: OrderInput = {
+    seller: 'example-surplus', orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null,
+    currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [],
+    lines: [{ ...line, description: 'Example fan' }, { ...line, description: 'Spare cables' }],
+  };
+  let order: Order;
+  beforeEach(async () => {
+    const response = await app.running.send('POST', '/api/orders', input);
+    expect(response.status).toBe(201);
+    order = await response.json() as Order;
+  });
+
+  it('keeps every field while it is edited', async () => {
+    await page.goto(`/orders/${order.id}/edit`);
+    await field('Seller').fill('Another sh');
+    await elsewhere(() => app.running.send('PUT', `/api/orders/${order.id}`, { ...input, orderNumber: 'A-1', lines: order.lines.map(({ id }, index) => ({ ...input.lines[index], id })) }));
+    expect(await field('Seller').inputValue()).toBe('Another sh');
+    expect(await field('Order number').inputValue()).toBe('');
+  });
+
+  it('keeps what is known of a unit that is received, also when another device receives one and when the place changes', async () => {
+    const [first, second] = [await app.running.add({ type: 'bin', name: 'Tote' }), await app.running.add({ type: 'bin', name: 'Crate' })];
+    const { id } = order.lines[0]!;
+    await page.goto(`/orders/${order.id}/receive/${id}?in=${first.code}`);
+    await page.getByLabel(/^Name/).last().fill('Quiet fan');
+    await elsewhere(() => app.running.send('POST', `/api/orders/${order.id}/lines/${id}/receive`, { as: 'asset', name: 'Example fan', parent: first.id, serialNumber: 'F-1' }));
+    await page.locator('main').getByText('1 of 3').first().waitFor();
+    expect(await page.getByLabel(/^Name/).last().inputValue()).toBe('Quiet fan');
+    await page.evaluate(`history.replaceState(history.state, '', '/orders/${order.id}/receive/${id}?in=${second.code}'); dispatchEvent(new PopStateEvent('popstate'))`);
+    await page.locator('main').getByText('Crate').first().waitFor();
+    expect(await page.getByLabel(/^Name/).last().inputValue()).toBe('Quiet fan');
+  });
+
+  describe('receiving', () => {
+    const serial = () => page.getByLabel('Serial number', { exact: true });
+    const next = (number: number) => page.getByRole('heading', { name: `Number ${number} of 3` });
+    /** Answers requests for the order with what is right when they are asked, but the first only once it is released. */
+    async function holdFirst() {
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let asked = 0;
+      await page.route(`**/api/orders/${order.id}`, async (route) => {
+        const isFirst = ++asked === 1;
+        const response = await route.fetch();
+        if (isFirst) await released;
+        await route.fulfill({ response }).catch(() => undefined);
+      });
+      return { release, wasAsked: () => expect.poll(() => asked).toBeGreaterThan(0) };
+    }
+    beforeEach(async () => {
+      const tote = await app.running.add({ type: 'bin', name: 'Tote' });
+      await page.routeWebSocket(/api\/changes/, () => {});
+      await page.goto(`/orders/${order.id}/receive/${order.lines[0]!.id}?in=${tote.code}`);
+      await serial().waitFor();
+      await page.waitForLoadState('networkidle');
+      await serial().fill('ABC-123');
+    });
+
+    it('goes on with the next unit also when the order was being loaded on saving', async () => {
+      const { release, wasAsked } = await holdFirst();
+      await page.evaluate("dispatchEvent(new Event('binventory:returned'))");
+      await wasAsked();
+      await button('Receive').click();
+      await next(2).waitFor();
+      release();
+      await page.waitForTimeout(300);
+      expect(await next(2).count()).toBe(1);
+      expect(await serial().inputValue()).toBe('');
+    });
+
+    it('goes on also when something else is saved while the order is loaded', async () => {
+      const { release, wasAsked } = await holdFirst();
+      await button('Receive').click();
+      await wasAsked();
+      await page.evaluate("dispatchEvent(new Event('binventory:saved'))");
+      await next(2).waitFor();
+      release();
+    });
+
+    it('does not start with what the visit before saw', async () => {
+      const { release, wasAsked } = await holdFirst();
+      await button('Receive').click();
+      await wasAsked();
+      await page.getByRole('link', { name: 'Back to the order' }).click();
+      await page.getByRole('link', { name: 'Receive with details' }).first().waitFor();
+      await page.route(`**/api/orders/${order.id}`, async (route) => {
+        await page.waitForTimeout(500);
+        await route.continue();
+      });
+      await page.goBack();
+      await page.waitForURL('**/receive/*?*');
+      await page.waitForTimeout(200);
+      expect(await next(1).count()).toBe(0);
+      await next(2).waitFor();
+      release();
+    });
+  });
+});
+
+it('keeps the choices for a pick list, and does not offer a list that came later', async () => {
+  const drill = await app.running.add({ name: 'Drill' });
+  await app.running.send('POST', '/api/picks', { name: 'Upstairs', items: [] });
+  await page.goto(`/${drill.code}`);
+  await button(/^Add to pick list/).click();
+  const chosen = page.locator('dialog');
+  await chosen.waitFor();
+  await page.waitForLoadState('networkidle');
+  const before = await chosen.innerText();
+  await elsewhere(() => app.running.send('POST', '/api/picks', { name: 'Camping', items: [] }));
+  expect(await chosen.innerText()).toBe(before);
 });

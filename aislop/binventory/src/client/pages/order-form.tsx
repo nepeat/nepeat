@@ -5,8 +5,9 @@ import { describeProduct, findByNumbers } from '../../shared/products.js';
 import type { Product } from '../../shared/types.js';
 import { api } from '../api.js';
 import { CurrencySelect } from '../currency.js';
-import { useAction, useDraft, useLoad } from '../hooks.js';
+import { useAction, useDraft } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
+import { useOnce } from '../server.js';
 import { Icon } from '../icons.js';
 import { tell } from '../moved.js';
 import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, toForm, toInput, typeIn, type LineDraft, type OrderForm } from '../order-draft.js';
@@ -19,9 +20,9 @@ import { Field, Notice, PendingPage, Problem, useTitle } from '../ui.js';
 const AMOUNT = { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '0.00', pattern: '-?[0-9., ]*' } as const;
 
 export function OrderFormPage({ id }: { id: number | null }) {
-  const { data, error } = useLoad(
+  const { data, error } = useOnce(
+    ['order', id],
     async () => ({ products: await api.products(), form: id === null ? emptyForm() : toForm(await api.order(id)) }),
-    [id],
   );
   useTitle(id === null ? 'Add an order' : 'Edit the order');
   if (!data) return <PendingPage error={error} />;

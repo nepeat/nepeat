@@ -7,13 +7,14 @@ import { api } from './api.js';
 import { loanLabel, loanProblem } from '../shared/loans.js';
 import { ThingPicker } from './finder.js';
 import { ago, STATE_NAMES } from './format.js';
-import { useAction, useLive } from './hooks.js';
+import { useAction } from './hooks.js';
 import { Icon } from './icons.js';
 import { FinishedPicks, FinishPicks } from './pick-finish.js';
 import { ListDialog } from './pick-lists.js';
 import { dismissMark, queueMark, usePendingMarks } from './pick-queue.js';
 import { PickDetails, PickStops } from './pick-stops.js';
 import { RETURNED } from './returns.js';
+import { queries, useServer } from './server.js';
 import { ScanPanel } from './scanner.js';
 import { Share } from './share.js';
 import { Name, Names, Notice, PendingPage, Problem, ThingList, useTitle } from './ui.js';
@@ -43,7 +44,7 @@ function GatherScan({ found }: { found: (thing: Thing) => void }) {
 type Mode = 'scan' | 'add' | 'edit' | 'list';
 
 export function PickListPage({ id }: { id: number }) {
-  const { data: list, error, reload } = useLive(() => api.pickList(id), [id]);
+  const { data: list, error, reload } = useServer(queries.pickList(id));
   const { run, error: problem } = useAction();
   const [mode, setMode] = useState<Mode>('list');
   const [details, setDetails] = useState<PickEntry>();
