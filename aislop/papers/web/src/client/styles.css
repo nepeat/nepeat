@@ -19,7 +19,7 @@ input { width: 100%; min-height: 3rem; padding: 0.6rem 0.8rem; border: 1.5px sol
 input[type='search'] { appearance: none; }
 input[type='search']::-webkit-search-cancel-button, input[type='search']::-webkit-search-decoration { display: none; }
 /* iOS adds a height, a padding and an arrow of its own to a native one. */
-select { appearance: none; padding-right: 1.7rem; background-image: linear-gradient(45deg, transparent 50%, var(--quiet) 50%), linear-gradient(-45deg, transparent 50%, var(--quiet) 50%); background-position: right 0.95rem center, right 0.62rem center; background-size: 0.34rem 0.34rem; background-repeat: no-repeat; text-overflow: ellipsis; }
+select { appearance: none; padding-right: 1.7rem; background-image: conic-gradient(from -45deg at 50% 100%, var(--quiet) 90deg, transparent 0); background-position: right 0.62rem center; background-size: 0.68rem 0.34rem; background-repeat: no-repeat; text-overflow: ellipsis; }
 button, .button { min-height: var(--control); line-height: 1.2; }
 .main { background: var(--label); color: #14181a; }
 .plain { padding: 0; background: none; }
