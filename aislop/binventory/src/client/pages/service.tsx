@@ -31,11 +31,11 @@ async function overview() {
   return { ...data, households: data.households.map((home) => ({ ...home, ownerEmails: addresses(people, home.id) })) };
 }
 
-const pages: [string, IconName, string][] = [
+const pages: [string, IconName, string, string?][] = [
   [adminPages.dashboard, 'types', 'Dashboard'],
   [adminPages.households, 'home', 'Households'],
   [adminPages.people, 'account', 'People'],
-  [adminPages.invites, 'key', 'Invite Codes'],
+  [adminPages.invites, 'key', 'Invite Codes', 'Invites'],
   [adminPages.preview, 'labels', 'UX Preview'],
 ];
 
@@ -79,7 +79,7 @@ export function ServicePage() {
   const isOpen = (href: string) => pathname === href || (isPreview && href === (wide ? adminPages.preview : adminPages.dashboard));
   const nav = (
     <nav aria-label="Admin">
-      {pages.filter(([href]) => wide || href !== adminPages.preview).map(([href, icon, label]) => (
+      {pages.filter(([href]) => wide || href !== adminPages.preview).map(([href, icon, name, label = name]) => (
         <a key={href} href={href} target={targetOf(href)} aria-current={pathname === href ? 'page' : isOpen(href) ? 'true' : undefined}>
           <Icon name={icon} />{label}
         </a>
