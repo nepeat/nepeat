@@ -36,7 +36,7 @@
   background: var(--surface);
 }
 
-.filter-choice[aria-checked='true'] .filter-box {
+.filter-choice:is([aria-checked='true'], [aria-checked='mixed']) .filter-box {
   border-color: var(--ink);
   background: var(--ink);
   color: var(--ground);
@@ -52,6 +52,58 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.filter-all {
+  font-weight: 700;
+}
+
+/* It stays in view while the choices scroll under it. */
+.filter-find {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  padding-block: 0.4rem;
+  background: var(--ground);
+}
+
+.filter-find input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.35rem 2.75rem 0.35rem 2.4rem;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.filter-find > .icon {
+  position: absolute;
+  left: 0.7rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  color: var(--quiet);
+  pointer-events: none;
+}
+
+.filter-find > button {
+  position: absolute;
+  right: 0;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  background: none;
+  color: var(--quiet);
+}
+
+.filter-none {
+  margin: 0;
+  color: var(--quiet);
 }
 
 .filter-choice small {
@@ -131,6 +183,11 @@
   .filter-choice,
   .filter-more {
     min-height: 2rem;
+  }
+
+  .filter-find input,
+  .filter-find > button {
+    min-height: 2.5rem;
   }
 
   .filter-chip,

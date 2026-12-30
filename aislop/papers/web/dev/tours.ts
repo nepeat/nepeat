@@ -532,6 +532,14 @@ export const tours: Record<string, Step[]> = {
       await filters.click();
       await page.locator('.filter-sheet').waitFor();
     }
+  }), step('typed', async page => {
+    await asList(page, false);
+    if (!await page.locator('.filter-panel').count()) await page.locator('.filters-button').click();
+    const field = page.getByRole('textbox', { name: 'Find a filter' });
+    if (await field.count()) {
+      await field.fill('er');
+      await page.getByRole('checkbox', { name: /in Sender$/ }).click();
+    }
   }), step('found', async page => {
     await asList(page, false);
     await manual(page);

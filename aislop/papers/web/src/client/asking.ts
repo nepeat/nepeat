@@ -41,11 +41,69 @@ export function valuesOf(doc: Card, facet: Facet): string[] {
   return [...new Set([doc.sender, doc.maker])].filter(name => !!name) as string[];
 }
 
-const facetsOf = new WeakMap<Card, string[][]>();
-function known(doc: Card) {
-  let values = facetsOf.get(doc);
-  if (!values) facetsOf.set(doc, values = facets.map(facet => valuesOf(doc, facet)));
-  return values;
+const isDigit = (letter = '') => /\p{N}/u.test(letter);
+
+/** The same for names that differ only in case, punctuation and spaces. "Unit 1-2" is not "Unit 12". */
+const sameName = (name: string) => name.normalize('NFKC').toLowerCase()
+  .replace(/[\p{P}\s]+/gu, (gap, at: number, text: string) => isDigit(text[at - 1]) && isDigit(text[at + gap.length]) ? ' ' : '') || name;
+
+function read(papers: Card[]) {
+  const uses = { kind: new Map<string, number>(), sender: new Map<string, number>() };
+  for (const doc of papers) for (const facet of ['kind', 'sender'] as const) {
+    for (const name of valuesOf(doc, facet)) uses[facet].set(name, (uses[facet].get(name) ?? 0) + 1);
+  }
+  const best = (uses: Map<string, number>) => {
+    const names = new Map<string, string>();
+    for (const [name] of [...uses].sort(([a, n], [b, m]) => m - n || (a < b ? -1 : 1))) {
+      const same = sameName(name);
+      if (!names.has(same)) names.set(same, name);
+    }
+    const kept = new Map<string, string>();
+    return (name: string) => {
+      let spelled = kept.get(name);
+      if (spelled === undefined) kept.set(name, spelled = names.get(sameName(name)) ?? name);
+      return spelled;
+    };
+  };
+  const names = { kind: best(uses.kind), sender: best(uses.sender) };
+  const spell = (facet: Facet, value: string) => facet === 'kind' || facet === 'sender' ? names[facet](value) : value;
+  const values = new WeakMap<Card, string[][]>();
+  function known(doc: Card) {
+    let own = values.get(doc);
+    if (!own) values.set(doc, own = facets.map(facet => [...new Set(valuesOf(doc, facet).map(value => spell(facet, value)))]));
+    return own;
+  }
+  return { spell, known };
+}
+
+const catalogs = new WeakMap<Card[], ReturnType<typeof read>>();
+/** Every name under its most frequent spelling in all papers. */
+function reading(papers: Card[]) {
+  let kept = catalogs.get(papers);
+  if (!kept) catalogs.set(papers, kept = read(papers));
+  return kept;
+}
+
+/** The same filters under the spellings of these papers, each once. */
+export function spelled(ask: Ask, papers: Card[]): Ask {
+  const { spell } = reading(papers);
+  const next = { ...ask };
+  for (const facet of facets) next[facet] = [...new Set(ask[facet].map(value => spell(facet, value)))];
+  return facets.every(facet => next[facet].join('\n') === ask[facet].join('\n')) ? ask : next;
+}
+
+const plain = (text: string) => text.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[\p{Pd}&/]/gu, ' ')
+  .replace(/\p{P}/gu, '').replace(/\s+/gu, ' ').trim();
+
+/** Whether a name contains what was typed, without a look at case, accents and punctuation. Nothing typed: `undefined`. */
+export function finder(typed: string) {
+  const text = plain(typed);
+  if (!text) return undefined;
+  const joined = text.replaceAll(' ', '');
+  return (name: string) => {
+    const own = plain(name);
+    return own.includes(text) || joined.length > 2 && own.replaceAll(' ', '').includes(joined);
+  };
 }
 
 /** Stands for a value that redaction covers. It is found again among the papers. */
@@ -81,6 +139,7 @@ export function fromAddress(text: string, papers: Card[], remembered: Shape): As
       new Map(papers.flatMap(doc => valuesOf(doc, facet)).map(value => [stand(value), value])) : undefined;
     ask[facet] = given.map(value => value.startsWith('~') ? stands!.get(value) : value).filter(value => !!value) as string[];
   }
+  Object.assign(ask, spelled(ask, papers));
   for (const key of ['from', 'to'] as const) {
     const day = params.get(key);
     if (isDay(day)) ask[key] = day;
@@ -99,11 +158,12 @@ export type Counts = Record<Facet, Map<string, number>> & { look: number };
 
 /**
  * The papers that fit. The number behind a choice says how many there are with it and everything else that is set, so a
- * paper that only fails in one place still counts there.
+ * paper that only fails in one place still counts there. `all`: the papers that names are spelled after.
  */
-export function sift(papers: Card[], ask: Ask) {
+export function sift(papers: Card[], ask: Ask, all = papers) {
+  const { spell, known } = reading(all);
   const counts: Counts = { kind: new Map(), sender: new Map(), thing: new Map(), year: new Map(), look: 0 };
-  const wanted = Object.fromEntries(facets.map(facet => [facet, new Set(ask[facet])])) as Record<Facet, Set<string>>;
+  const wanted = Object.fromEntries(facets.map(facet => [facet, new Set(ask[facet].map(value => spell(facet, value)))])) as Record<Facet, Set<string>>;
   const shown: Card[] = [];
   for (const doc of papers) {
     const own = known(doc);
@@ -161,8 +221,8 @@ export function answer(papers: Card[], ask: Ask, results: Results | undefined) {
   }
   const byId = new Map(papers.map(doc => [doc.id, doc]));
   const pick = (ids: string[]) => ids.map(id => byId.get(id)).filter(doc => doc !== undefined);
-  const { shown, counts } = sift(pick([...results.found.map(hit => hit.id), ...results.rest ?? []]), ask);
-  return { shown: order(shown), almost: order(sift(pick(results.almost.map(hit => hit.id)), ask).shown), counts };
+  const { shown, counts } = sift(pick([...results.found.map(hit => hit.id), ...results.rest ?? []]), ask, papers);
+  return { shown: order(shown), almost: order(sift(pick(results.almost.map(hit => hit.id)), ask, papers).shown), counts };
 }
 
 export type Answer = ReturnType<typeof answer>;

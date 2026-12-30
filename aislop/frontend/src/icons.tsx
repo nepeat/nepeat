@@ -7,6 +7,7 @@ export const paths = {
   add: 'M12 5v14M5 12h14',
   close: 'M6 6l12 12M18 6 6 18',
   check: 'M5 12.500l4.500 4.500L19 7.500',
+  some: 'M6 12h12',
   chevron: 'M9 5l7 7-7 7',
   bin: 'M3 5h18v4H3zM4.500 9l1.200 11h12.600L19.500 9M9.500 13h5',
   asset: 'M4 5h16v11H4zM9 20h6M12 16v4',

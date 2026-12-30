@@ -453,3 +453,120 @@ test('no filters of the search before stand beside one that failed', async () =>
   await page.locator('.time [role=alert]').waitFor();
   expect(await page.locator('.filter-panel').count()).toBe(0);
 });
+
+const field = ({ page }: Home) => page.getByRole('textbox', { name: 'Find a filter' });
+const choices = ({ page }: Home) => page.locator('.filters').getByRole('checkbox').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')!.replace(/, \d+$/, '')));
+
+test.each([[466, 678], [669, 951], [951, 669], [1280, 720]])('typing narrows the choices, and one row ticks what it found (%i × %i)', async (width, height) => {
+  const home = await open({ width, height });
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('List').click();
+  const isSheet = !await page.locator('.filter-panel').count();
+  if (isSheet) await button('Filters').click();
+  expect(await field(home).evaluate(node => node === document.activeElement)).toBe(false);
+  const before = await choices(home);
+  await field(home).fill('ALDER, ');
+  expect(await choices(home)).toEqual(['Alderfinch Property']);
+  expect(await page.locator('.filters legend').allTextContents()).toEqual(['Sender']);
+  await choice(home, 'Alderfinch Property').click();
+  await field(home).fill('tan');
+  expect(await choices(home)).toEqual(['All 2 in Sender', 'Tansy Credit Union', 'Tanabe Knives', 'Alderfinch Property']);
+  const every = page.getByRole('checkbox', { name: 'All 2 in Sender' });
+  await choice(home, 'Tansy Credit Union').click();
+  expect(await every.getAttribute('aria-checked')).toBe('mixed');
+  await every.click();
+  expect(await every.getAttribute('aria-checked')).toBe('true');
+  expect(await page.locator('.filter-chip').count()).toBe(3);
+  await every.click();
+  expect(await page.locator('.filter-chip').allTextContents()).toEqual(['Alderfinch Property']);
+  await field(home).fill('zebra');
+  expect(await page.locator('.filter-none').innerText()).toBe('No match');
+  expect(await choices(home)).toEqual(['Alderfinch Property']);
+  await choice(home, 'Alderfinch Property').click();
+  await field(home).press('Escape');
+  expect(await field(home).inputValue()).toBe('');
+  expect(await choices(home)).toEqual(before);
+  await field(home).fill('port');
+  await button('Clear text').click();
+  expect(await choices(home)).toEqual(before);
+  if (!isSheet) return;
+  await field(home).fill('port');
+  await button('Close').click();
+  await button('Filters').click();
+  expect(await field(home).inputValue()).toBe('');
+});
+
+test.each([[466, 678, 335], [382, 580, 300], [669, 951, 560]])('a keyboard in Safari leaves room for the choices (%i × %i)', async (width, height, free) => {
+  const home = await open({ width, height });
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('Filters').click();
+  await field(home).fill('er');
+  const keyboard = (left: number) => page.evaluate(left => {
+    Object.defineProperty(visualViewport, 'height', { value: left, configurable: true });
+    visualViewport!.dispatchEvent(new Event('resize'));
+  }, left);
+  await keyboard(free);
+  const sheet = (await page.locator('.filter-sheet').boundingBox())!;
+  expect([sheet.y, free - sheet.y - sheet.height].map(Math.round)).toEqual([16, 16]);
+  const list = (await page.locator('.filter-sheet .scroll').boundingBox())!;
+  const input = (await field(home).boundingBox())!;
+  expect(list.y + list.height - input.y - input.height).toBeGreaterThan(120);
+  await field(home).fill('alder');
+  expect((await field(home).boundingBox())!.y).toBe(input.y);
+  await field(home).press('Enter');
+  await keyboard(height);
+  expect((await page.locator('.filter-sheet').boundingBox())!.y + (await page.locator('.filter-sheet').boundingBox())!.height).toBe(height - 16);
+  await page.locator('.filter-sheet > .primary').click();
+});
+
+test.each([[466, 678], [951, 669]])('the counts have room beside a scroll bar that lies over them (%i × %i)', async (width, height) => {
+  const home = await open({ width, height });
+  const { page } = home;
+  await home.visit('Library');
+  if (!await page.locator('.filter-panel').count()) await home.button('Filters').click();
+  const list = (await page.locator('.filter-panel, .filter-sheet .scroll').boundingBox())!;
+  const number = (await page.locator('.filter-choice small').first().boundingBox())!;
+  expect(list.x + list.width - number.x - number.width).toBeGreaterThanOrEqual(14);
+});
+
+test('a covered name is not found by typing it, and does not stay in the field', async () => {
+  const home = await open({ width: 1280, height: 720, between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, rules: [
+    { kind: 'text', text: 'Tansy', label: '', enabled: true },
+  ] }) : undefined });
+  const { page } = home;
+  await home.visit('Library');
+  await field(home).fill('Tansy');
+  expect(await choices(home)).toEqual(['Tansy Credit Union']);
+  await home.redact();
+  await expect.poll(() => field(home).inputValue()).toBe('');
+  for (const typed of ['Tansy', 'tans']) {
+    await field(home).fill(typed);
+    expect(await choices(home)).toEqual([]);
+  }
+  await field(home).fill('credit');
+  expect(await choices(home)).toEqual(['Redacted Credit Union']);
+  await field(home).fill('Tansy');
+  await field(home).blur();
+  expect(await field(home).inputValue()).toBe('');
+  expect(await field(home).getAttribute('autocomplete')).toBe('off');
+  expect(await page.locator('datalist').count()).toBe(0);
+});
+
+test('two spellings of a sender are one choice, also from an old link', async () => {
+  const home = await open({ width: 1280, height: 720, between: async (_, path, next) => {
+    if (path !== '/catalog') return;
+    const catalog = await (await next()).json() as { papers: Card[] };
+    catalog.papers.filter(doc => doc.sender === 'Tansy Credit Union').forEach((doc, i) => { if (!i) doc.sender = 'TANSY Credit-Union.'; });
+    return Response.json(catalog);
+  } });
+  const { page, button } = home;
+  await home.visit('Library');
+  await field(home).fill('tansy');
+  expect(await page.locator('.filters [role=checkbox]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).toEqual(['Tansy Credit Union, 4']);
+  await page.evaluate(() => { location.hash = 'view=list&sender=TANSY+Credit-Union.'; });
+  await page.reload();
+  await button('Remove Tansy Credit Union').waitFor();
+  expect(await rows(home).count()).toBe(4);
+});
