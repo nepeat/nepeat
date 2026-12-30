@@ -4,6 +4,8 @@ import { DATE_LABELS, lotKey, totalOf, wholeYear, type DateKind, type Lot } from
 import { lotWarning } from './date-hint.js';
 import { Field } from './ui.js';
 
+/** Around a choice of lots, which can be a long list. */
+export const lotOptions = '[&_.choice]:min-w-0 [&_.choice>div]:-m-1 [&_.choice>div]:grid [&_.choice>div]:max-h-[35dvh] [&_.choice>div]:overflow-auto [&_.choice>div]:p-1';
 export const warningColor = { past: 'text-bad', soon: 'text-warn' };
 
 export const newLot = (food: boolean, quantity = 1): Lot => ({

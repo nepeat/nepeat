@@ -7,12 +7,12 @@ import { api, NoConnection } from '../api.js';
 import { ask } from '../dialog.js';
 import { describeStock } from '../format.js';
 import { useAction } from '../hooks.js';
+import { warningColor } from '../lot-fields.js';
 import { useReloadLoss } from '../reload.js';
 import { queries, useServer } from '../server.js';
 import { Reach } from '../rack.js';
 import { History, Name, Path, Problem, Stepper, useTitle } from '../ui.js';
 import { useHistory } from './history.js';
-import './dates.css';
 
 interface Row {
   item: Thing;
@@ -39,6 +39,12 @@ function when(lot: Lot) {
   return days < 0 ? `${interval} ago` : days > 0 ? `in ${interval}` : 'today';
 }
 
+const between = 'flex items-center justify-between gap-2';
+const action = 'min-h-touch px-3 py-2 wrap-anywhere';
+const buttons = 'flex flex-wrap items-center gap-1 [&_.stepper_button]:min-h-touch';
+const dated = 'group grid min-w-0 flex-[1_1_13rem] wrap-anywhere no-underline @min-[37rem]/dates:flex @min-[37rem]/dates:flex-wrap ' +
+  '@min-[37rem]/dates:items-baseline @min-[37rem]/dates:gap-x-3 @min-[37rem]/dates:gap-y-0.5 @min-[37rem]/dates:py-2 @min-[37rem]/dates:font-condensed';
+
 interface Actions {
   busy: boolean;
   dispose: (rows: Row[], amount?: number) => void;
@@ -49,19 +55,19 @@ function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) 
   const [quantity, setQuantity] = useState(1);
   useReloadLoss(part && 'the quantity you chose to throw out');
   return (
-    <li class="date-row">
-      <a href={`/${item.code}?list=dates`}>
-        <b><Name of={item} /> × {lot.quantity}</b>
-        <span>{dateLabel(lot)} · {when(lot)}</span>
+    <li class="date-row flex flex-wrap items-center justify-between gap-2 border-t border-line py-3 @min-[37rem]/dates:py-1">
+      <a class={dated} href={`/${item.code}?list=dates`}>
+        <b class="group-hover:underline"><Name of={item} /> × {lot.quantity}</b>
+        <span class={`font-condensed text-base leading-[1.4] font-semibold ${warningColor[lotStatus(lot)!]}`}>{dateLabel(lot)} · {when(lot)}</span>
         {lot.number && <small>Lot {lot.number}</small>}
         {item.loan && <small>{describeStock(item)}</small>}
       </a>
-      {item.loan ? <div class="date-actions"><a class="button" href={`/${item.code}`}>It is back</a></div> : <div class="date-actions">
+      {item.loan ? <div class={buttons}><a class="button" href={`/${item.code}`}>It is back</a></div> : <div class={`${buttons} ${!part && lot.quantity > 1 ? '@max-[26rem]/dates:flex-col @max-[26rem]/dates:items-stretch' : ''}`}>
         {part && <Stepper label="How many to throw out" most={lot.quantity} value={quantity} onChange={setQuantity} />}
-        <button type="button" disabled={busy} onClick={() => dispose([{ item, lot }], part ? quantity : lot.quantity)}>
+        <button type="button" class={`text-bad ${action}`} disabled={busy} onClick={() => dispose([{ item, lot }], part ? quantity : lot.quantity)}>
           Throw out {part ? quantity : lot.quantity}
         </button>
-        {lot.quantity > 1 && <button type="button" disabled={busy} onClick={() => setPart(!part)}>{part ? 'Cancel' : 'Some'}</button>}
+        {lot.quantity > 1 && <button type="button" class={action} disabled={busy} onClick={() => setPart(!part)}>{part ? 'Cancel' : 'Some'}</button>}
       </div>}
     </li>
   );
@@ -109,8 +115,8 @@ function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; ra
     })) actions.dispose(inside);
   };
   return (
-    <section class={`date-group ${past ? 'date-past' : 'date-soon'}`}>
-      <h2>{past ? 'Past date' : `Soon · next ${SOON_DAYS} days`} <span>{rows.length}</span></h2>
+    <section class={`mt-4 ${past ? 'date-past' : 'date-soon'}`}>
+      <h2 class={`border-b-2 border-line py-1 ${between}`}>{past ? 'Past date' : `Soon · next ${SOON_DAYS} days`} <span>{rows.length}</span></h2>
       {rows.length === 0 && <p class="empty">{past ? 'Nothing past its date.' : 'Nothing coming up.'}</p>}
       {[...groups].map(([id, inside]) => {
         const first = inside[0]!;
@@ -118,7 +124,7 @@ function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; ra
         const shelf = [...item.path].reverse().find(({ id }) => byShelf.has(id));
         const rack = shelf && byShelf.get(shelf.id);
         return (
-          <div key={id ?? ''} class="date-place">
+          <div key={id ?? ''} class="date-place border-line py-2 [.date-place+&]:border-t-2 [&>.path]:m-0 [&>.path]:text-base [&>.reach]:my-2">
             {id ? <Path path={item.path} links /> : <strong>No location recorded</strong>}
             {rack && <Reach thing={item} rack={rackForLots(rack, inside)} />}
             <ul>
@@ -127,7 +133,7 @@ function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; ra
             {item.path.map((place) => {
               const lots = scopes.get(place.id);
               return lots && inside.includes(lots[0]!) && lots.length > 1 && (
-                <button key={place.id} type="button" disabled={actions.busy} onClick={() => void confirm(place, lots)}>
+                <button key={place.id} type="button" class={`my-1 mr-2 ${action}`} disabled={actions.busy} onClick={() => void confirm(place, lots)}>
                   Throw out all {sum(lots)} past date in {place.name}…
                 </button>
               );
@@ -212,8 +218,8 @@ export function DatesPage({ url }: { url: URL }) {
     }
   }
   return (
-    <main class="date-page">
-      <div class="date-top">
+    <main class="@container/dates w-full max-w-[54rem]">
+      <div class={between}>
         <h1>Lot dates</h1>
         <button type="button" onClick={() => setHistory(!history)}>{history ? 'Show dates' : 'Disposed'}</button>
       </div>
@@ -222,10 +228,10 @@ export function DatesPage({ url }: { url: URL }) {
         <a href="/list/dates">All lot dates</a>
       </p>}
       <Problem text={error} />
-      {(undo || problem) && <div class="date-result">
+      {(undo || problem) && <div class="date-result [position:sticky] top-(--inset-top) z-4 border-b-2 border-ink bg-ground py-2">
         <Problem text={problem} />
         {retry ? <button type="button" disabled={busy} onClick={retry}>Try again</button> : undo && (
-          <div role="status">Threw out {units(undo.count)}.<button type="button" disabled={busy} onClick={() => restore(undo.events)}>Undo</button></div>
+          <div class={between} role="status">Threw out {units(undo.count)}.<button type="button" disabled={busy} onClick={() => restore(undo.events)}>Undo</button></div>
         )}
       </div>}
       {history ? <Disposed /> : data && (['past', 'soon'] as const).map((status) => (

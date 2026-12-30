@@ -18,6 +18,10 @@ export function LoansPage() {
   );
 }
 
+const row = 'grid min-h-touch grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 p-2 no-underline aria-[current=true]:bg-fill ' +
+  'aria-[current=true]:shadow-[inset_3px_0_var(--label)] [&>.icon:last-child]:w-4 [&>.icon:last-child]:text-quiet ' +
+  '@max-[310px]:grid-cols-[1fr_auto] @max-[310px]:gap-0 @max-[310px]:[&>.icon:first-child]:hidden';
+
 export function LoanList({ loans, opened }: { loans: Thing[]; opened: string | null }) {
   if (!loans.length) return <p class="empty">Nothing is lent out.</p>;
   const groups = new Map<string, Thing[]>();
@@ -27,24 +31,24 @@ export function LoanList({ loans, opened }: { loans: Thing[]; opened: string | n
     groups.get(key)!.push(thing);
   }
   return (
-    <div class="loan-list">
+    <div class="loan-list @container wrap-anywhere in-[.pane]:px-4">
       {[...groups.keys()].sort((a, b) => a.localeCompare(b)).map((key) => {
         const items = groups.get(key)!;
         return (
           <section key={key}>
-            <h2>{items[0]!.loan!.borrower}</h2>
-            <ul class="lists">
+            <h2 class="mt-4 mb-2">{items[0]!.loan!.borrower}</h2>
+            <ul class="mt-3 divide-y divide-line overflow-hidden rounded-md bg-surface">
               {items.sort((a, b) => (a.loan!.due ?? 'z').localeCompare(b.loan!.due ?? 'z')).map((thing) => {
                 const { due, remaining, since } = thing.loan!;
                 return (
                   <li key={thing.id}>
-                    <a href={`/${thing.code}?list=loans`} aria-current={isSame(opened, thing.id) ? 'true' : undefined}>
+                    <a class={row} href={`/${thing.code}?list=loans`} aria-current={isSame(opened, thing.id) ? 'true' : undefined}>
                       <ThingIcon thing={thing} />
-                      <span>
-                        <b>{remaining && `${remaining} × `}<Name of={thing} /></b>
-                        <small>Since {new Date(since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</small>
+                      <span class="min-w-0 items-baseline gap-3 @min-[560px]:flex">
+                        <b class="font-condensed text-[1.05rem]">{remaining && `${remaining} × `}<Name of={thing} /></b>
+                        <small class="block whitespace-nowrap">Since {new Date(since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</small>
                       </span>
-                      <span>{due ? `Due ${formatDate(due)}` : 'No date set'}</span>
+                      <span class="text-end font-condensed text-[0.95rem] @max-[310px]:row-start-2 @max-[310px]:text-start">{due ? `Due ${formatDate(due)}` : 'No date set'}</span>
                       <Icon name="chevron" />
                     </a>
                   </li>

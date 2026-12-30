@@ -4,7 +4,7 @@ import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { ThingPicker } from './finder.js';
 import { forgetHint, putHint, retryHints, useHintQueue, type HintDraft } from './hint-queue.js';
-import { Attribution } from './hints.js';
+import { Attribution, hintHead, hintTools } from './hints.js';
 import { messageOf, useAction, useLoad } from './hooks.js';
 import { Icon } from './icons.js';
 import { PhotoButton } from './photo-button.js';
@@ -24,7 +24,7 @@ export function HintScanner() {
         check={(thing) => isPlace(thing) ? null : { text: 'Choose a bin, shelf or location.' }}
         onPick={(thing) => navigate(`/hint/${thing.code}`, { replace: true })}
       />
-      <a class="button hint-scan" href="/scan">Done</a>
+      <a class="button mt-4" href="/scan">Done</a>
     </main>
   );
 }
@@ -57,16 +57,16 @@ export function HintOutbox() {
           <button type="button" onClick={retryHints}>Try again</button>
         </>
       )}
-      <ul class="hint-outbox">
+      <ul class="wrap-anywhere">
         {drafts.map(({ thing, code, name, status, input, photo, error }) => (
-          <li key={thing}>
+          <li key={thing} class="border-b border-line py-3">
             <b><Name of={{ name, code }} /></b>
             <p>{input.remove ? 'Remove hint' : input.empty ? 'Saw it empty' : input.note} {photo && '· Photo'}</p>
             <small>{error ?? (status === 'draft' ? 'Draft · not sent' : 'Waiting to send')}</small>
             {status !== 'pending' && (
-              <div class="hint-tools">
+              <div class={hintTools}>
                 <a class="button" href={`/hint/${code}`}>Resume</a>
-                <button type="button" class="link" disabled={action.busy} onClick={() => action.run(() => forgetHint(thing))}>Discard</button>
+                <button type="button" class="link min-h-touch" disabled={action.busy} onClick={() => action.run(() => forgetHint(thing))}>Discard</button>
               </div>
             )}
           </li>
@@ -84,9 +84,9 @@ export function HintPage({ code, offline }: { code: string; offline: boolean }) 
   const draft = queue.drafts.find(({ thing }) => thing === data.thing.id);
   if (!isPlace(data.thing) || data.hint === undefined) return <main><p>Hints are only available for places.</p></main>;
   return (
-    <main class="hint-page">
+    <main class="[&>.hint-by]:mb-2">
       <Whereabouts thing={data.thing} links />
-      <div class="hint-head">
+      <div class={hintHead}>
         <h1><a href={`/${data.thing.code}`}>{data.thing.name}</a></h1>
         <Tag code={data.thing.code} />
       </div>
@@ -107,6 +107,8 @@ function usePreview(photo: File | undefined) {
   }, [photo]);
   return url;
 }
+
+const overPhoto = 'absolute right-2 min-h-touch min-w-touch bg-[rgb(10_15_17/85%)] px-2 text-white';
 
 function Editor({ thing, hint, draft, offline }: { thing: Thing; hint: Hint | null; draft: HintDraft | undefined; offline: boolean }) {
   const { busy, error, run } = useAction();
@@ -155,39 +157,39 @@ function Editor({ thing, hint, draft, offline }: { thing: Thing; hint: Hint | nu
         </Notice>
       )}
       <Problem text={storageError ?? error ?? current.error} />
-      <div class="hint-capture">
-        {src && <img src={src} alt="Contents preview" />}
-        <PhotoButton icon disabled={busy} onFiles={([file]) => change({ keepPhoto: false, note: input.note === hint?.note ? '' : input.note }, file)}>
+      <div class="hint-capture relative my-2 grid h-[clamp(8rem,32dvh_-_var(--inset-top)_-_var(--inset-bottom),21rem)] place-items-center rounded-md bg-surface">
+        {src && <img class="absolute inset-0 size-full rounded-[inherit] bg-[#111516] object-contain" src={src} alt="Contents preview" />}
+        <PhotoButton icon class={src ? `bottom-2 ${overPhoto}` : ''} disabled={busy} onFiles={([file]) => change({ keepPhoto: false, note: input.note === hint?.note ? '' : input.note }, file)}>
           {src ? 'Replace photo' : 'Add a photo'}
         </PhotoButton>
         {src && (
-          <button type="button" aria-label="Clear photo" disabled={busy} onClick={() => change({ keepPhoto: false }, null)}>
+          <button type="button" class={`top-2 size-touch ${overPhoto}`} aria-label="Clear photo" disabled={busy} onClick={() => change({ keepPhoto: false }, null)}>
             <Icon name="close" />
           </button>
         )}
       </div>
-      <div class="hint-head">
+      <div class={hintHead}>
         <h2><label for="hint-note">What’s in here?</label></h2>
         {!photo && ((!draft && hint) || (!kept && !input.note)) && (
-          <button type="button" class="link" aria-pressed={input.empty} disabled={busy} onClick={() => change({ empty: !input.empty, keepPhoto: false, note: '' }, null)}>
+          <button type="button" class="link min-h-touch" aria-pressed={input.empty} disabled={busy} onClick={() => change({ empty: !input.empty, keepPhoto: false, note: '' }, null)}>
             {input.empty && <Icon name="check" />} Saw it empty
           </button>
         )}
       </div>
       <textarea
-        id="hint-note" rows={2} maxLength={HINT_LENGTH} value={input.note} disabled={busy}
+        id="hint-note" class="block resize-y text-base" rows={2} maxLength={HINT_LENGTH} value={input.note} disabled={busy}
         placeholder={input.empty ? 'It was empty' : 'VGA cables, red trackball…'}
         onInput={(event) => change({ note: event.currentTarget.value })}
       />
-      <small>Searchable hint. No items added or counted.</small>
-      <div class="hint-save">
-        <button type="button" class="primary" disabled={busy || !valid} onClick={() => save(true)}>
+      <small class="mt-1 mb-3 block">Searchable hint. No items added or counted.</small>
+      <div class="flex items-center gap-2">
+        <button type="button" class="primary min-h-touch flex-1" disabled={busy || !valid} onClick={() => save(true)}>
           <Icon name="scan" /> Save &amp; scan next
         </button>
-        <button type="button" disabled={busy || !valid} onClick={() => save(false)}>{input.remove ? 'Remove hint' : 'Save'}</button>
+        <button type="button" class="min-h-touch" disabled={busy || !valid} onClick={() => save(false)}>{input.remove ? 'Remove hint' : 'Save'}</button>
       </div>
       {draft && (
-        <button type="button" class="link" disabled={busy} onClick={() => run(async () => {
+        <button type="button" class="link mt-6 min-h-touch" disabled={busy} onClick={() => run(async () => {
           await forgetHint(thing.id);
           toPlace();
         })}>Discard draft</button>
