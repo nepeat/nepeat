@@ -38,6 +38,8 @@ export interface Card {
   model?: string;
   summary?: string;
   date: Day | null;
+  /** The day it was uploaded, only without a `date`. */
+  added?: Day;
   due?: Day;
   ends?: Day;
   amount?: Money;

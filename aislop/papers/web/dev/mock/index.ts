@@ -3,7 +3,7 @@ import { createAdmin } from './admin.js';
 import { arrange, validStarts, type Plan } from './arrange.js';
 import { samples, today } from './fixtures.js';
 import { draw, svg } from './pages.js';
-import { card, correct, filed, samplePaper, type Entry } from './papers.js';
+import { added, card, correct, filed, samplePaper, type Entry } from './papers.js';
 import { search } from './search.js';
 import { attachment, pdfPage, prepare } from './uploads.js';
 
@@ -102,7 +102,7 @@ export function createMock() {
     const list = active();
     const queue = list.flatMap(({ paper, skipped }) => paper.unsure.filter(key => !skipped.has(key)).map(key => ({ id: paper.id, key })));
     return {
-      admin: true, today: day(), papers: list.map(e => card(e.paper)), queue,
+      admin: true, today: day(), papers: list.map(e => card(e)), queue,
       unseen: queue.some(({ id }) => entries.get(id)!.arrived > seen), through: `seen-${arrivals}`,
     };
   }
@@ -319,7 +319,7 @@ export function createMock() {
       if (!operation && entry && !entry.deleted) {
         const photos = originals(entry);
         const joined = entry.pages.some(({ source }) => source.joined);
-        return json({ ...entry.paper, reread: rereads.get(id), photos: photos.length ? photos.map(p => p.index) : undefined,
+        return json({ ...entry.paper, added: added(entry), reread: rereads.get(id), photos: photos.length ? photos.map(p => p.index) : undefined,
           joined: joined || undefined, photoPages: joined ? photos.map(p => p.page) : undefined });
       }
       if (operation === 'original') {
@@ -346,7 +346,7 @@ export function createMock() {
         if (plan === 404) return missing();
         if (plan === 409) return stale();
         const undo = commit(plan);
-        return json({ undo, papers: plan.after.filter(e => !e.deleted).map(e => card(e.paper)) } satisfies Arranged);
+        return json({ undo, papers: plan.after.filter(e => !e.deleted).map(e => card(e)) } satisfies Arranged);
       }
       if (route === 'search' && !id) {
         const q = read<Query>(init.body)?.q;

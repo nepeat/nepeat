@@ -1,4 +1,4 @@
-use super::{Home, INVALID, Result, bills, place};
+use super::{Home, INVALID, Result, bills, catalog, place};
 use crate::date::{Date, Precision};
 use crate::wire::{Hints, Place, Question, money};
 use axum::{Json, extract::State};
@@ -7,7 +7,7 @@ use page_reader::{Line, Page};
 use rust_stemmers::{Algorithm, Stemmer};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{PgPool, types::Json as DbJson};
+use sqlx::types::Json as DbJson;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -76,9 +76,7 @@ impl Tagger {
         let response = response.error_for_status().ok()?;
         let hints = response.json::<Option<Hints>>().await.ok()??;
         let (_, when) = interpret(&question.query, question.today);
-        ranked(&home.pool, &home.name, hints.words.clone(), when, Some(&hints))
-            .await
-            .ok()
+        ranked(home, hints.words.clone(), when, Some(&hints)).await.ok()
     }
 }
 
@@ -100,7 +98,7 @@ pub(super) async fn search(State(home): State<Home>, Json(query): Json<Search>) 
         let better = tagger.better(&home, question);
         tokio::time::timeout(Duration::from_secs(1), better).await.ok()?
     };
-    let plain = find(&home.pool, &home.name, &query.q, today);
+    let plain = find(&home, &query.q, today);
     let (local, more) = tokio::try_join!(plain, async { Ok(more.await) })?;
     Ok(Json(match more {
         Some(more) => refine::combine(local, more),
@@ -320,6 +318,8 @@ struct Match {
     description: bool,
     lines: Vec<Value>,
     day: Option<Date>,
+    /// The day is that of the upload.
+    added: bool,
     length: i32,
 }
 
@@ -345,7 +345,7 @@ struct Purchase {
     terms: Vec<i32>,
 }
 
-pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -> Result<Value> {
+pub(super) async fn find(home: &Home, q: &str, today: NaiveDate) -> Result<Value> {
     if q.len() > 512 {
         return Err(INVALID);
     }
@@ -356,15 +356,16 @@ pub(super) async fn find(pool: &PgPool, home: &str, q: &str, today: NaiveDate) -
          WHERE numnode(plainto_tsquery('english',word))>0 ORDER BY n",
     )
     .bind(words)
-    .fetch_all(pool)
+    .fetch_all(&home.pool)
     .await?;
     if words.len() > 24 {
         return Err(INVALID);
     }
-    ranked(pool, home, words, when, None).await
+    ranked(home, words, when, None).await
 }
 
-async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints: Option<&Hints>) -> Result<Value> {
+async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hints>) -> Result<Value> {
+    let pool = &home.pool;
     let mut understood = words.clone();
     let timed = when.year.is_some() || !when.months.is_empty();
     if timed {
@@ -383,18 +384,16 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
     let rows: Vec<(i64, i32, i32, Option<String>, i32)> = sqlx::query_as(include_str!("search.sql"))
         .bind(&expanded)
         .bind(&asian)
-        .bind(home)
+        .bind(&home.name)
         .bind(timed)
         .fetch_all(pool)
         .await?;
     let mut matches = HashMap::<i64, Match>::new();
     let mut counts = vec![0.; words.len()];
-    let mut dates = vec![];
+    let mut dates = HashMap::new();
     for (id, n, page, field, total) in rows {
         if n == 0 {
-            if let Some(day) = field.and_then(|v| v.parse::<Date>().ok()) {
-                dates.push((id, day));
-            }
+            dates.insert(id, field.and_then(|v| v.parse::<Date>().ok()));
             continue;
         }
         let m = matches.entry(id).or_default();
@@ -438,7 +437,7 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
         )
         .bind(&expanded)
         .bind(&asian)
-        .bind(home)
+        .bind(&home.name)
         .fetch_all(pool)
         .await?;
         for row in purchases {
@@ -458,13 +457,28 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
             m.lines.push(json!({"name":row.name,"amount":amount}));
         }
     }
-    for (id, day) in dates {
-        if matches.contains_key(&id) || words.is_empty() && when.matches(day) {
-            matches.entry(id).or_default().day = Some(day);
+    let added = if timed || hints.is_some_and(Hints::timed) {
+        catalog::added(&mut *pool.acquire().await?, home, None).await?
+    } else {
+        HashMap::new()
+    };
+    if timed {
+        if words.is_empty() {
+            for id in dates.keys() {
+                matches.entry(*id).or_default();
+            }
+        }
+        for (id, m) in &mut matches {
+            let date = dates.get(id).copied().flatten();
+            m.added = date.is_none();
+            m.day = date.or_else(|| added.get(id).map(|&day| day.into()));
+        }
+        if words.is_empty() {
+            matches.retain(|_, m| m.day.is_some_and(|day| when.matches(day)));
         }
     }
     let boosts = if let Some(hints) = hints {
-        hints.boosts(pool, home, &matches).await?
+        hints.boosts(home, &matches, &added).await?
     } else {
         HashMap::new()
     };
@@ -492,9 +506,10 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
         let off = if hints.is_some() {
             None
         } else if !date_ok {
+            let how = if m.added { "Added" } else { "Dated" };
             Some(
                 m.day
-                    .map_or_else(|| "No date".into(), |d| format!("Dated {}", d.label())),
+                    .map_or_else(|| "No date".into(), |d| format!("{how} {}", d.label())),
             )
         } else if !missing.is_empty() {
             Some(format!("Missing: {}", missing.join(", ")))
@@ -563,7 +578,7 @@ async fn ranked(pool: &PgPool, home: &str, words: Vec<String>, when: When, hints
     )
     .bind(ids)
     .bind(pages)
-    .bind(home)
+    .bind(&home.name)
     .fetch_all(pool)
     .await?;
     let stemmer = Stemmer::create(Algorithm::English);

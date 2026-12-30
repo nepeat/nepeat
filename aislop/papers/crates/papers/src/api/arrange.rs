@@ -161,7 +161,7 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
         .await?;
     let mut active = vec![];
     if kind == "delete" {
-        let title = catalog::title(&mut tx, &home.name, ids[0]).await?;
+        let title = catalog::title(&mut tx, &home, ids[0]).await?;
         sqlx::query("UPDATE home_papers SET deleted_title=$2 WHERE id=$1")
             .bind(ids[0])
             .bind(title)

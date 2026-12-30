@@ -43,7 +43,7 @@ async function exercise(page: Page, prefix: string) {
   const search = page.getByRole('searchbox');
   const shot = (name: string) => capture(page, `${prefix}-${name}`);
   const open = async (id: string) => {
-    const entry = page.locator(`[data-id="${id}"]`);
+    const entry = page.locator(`[data-id="${id}"]`).filter({ visible: true }).first();
     await entry.evaluate(node => node.scrollIntoView({ block: 'start' }));
     await entry.locator('.over').waitFor();
     await entry.evaluate(node => node.scrollIntoView({ block: 'start' }));
