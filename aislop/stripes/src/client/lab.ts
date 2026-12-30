@@ -2,13 +2,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '@aislop/frontend/events';
 import type { Attribute, Picture, Scan, Scanner } from '../protocol/types.js';
-import { SnapiScanner } from '../protocol/snapi.js';
+import { SNAPI_PRODUCT, SnapiScanner } from '../protocol/snapi.js';
 import { askForHid, askForUsb, knownHid, openBulk, openHid } from '../protocol/web.js';
 
 export interface LabState {
   scanner?: Scanner;
   busy: boolean;
   error?: string;
+  /** A Zebra device that was chosen while in a USB mode other than SNAPI. */
+  other?: HIDDevice;
   /** Attributes 533, 534, 535, 20004 and whatever pages have read since. */
   attributes: ReadonlyMap<number, Attribute>;
   /** Newest first, at most 500. */
@@ -63,7 +65,7 @@ export async function adopt(scanner: Scanner): Promise<void> {
 
 async function start(find: () => Promise<Scanner | undefined>): Promise<void> {
   if (state.busy) return;
-  update({ busy: true, error: undefined });
+  update({ busy: true, error: undefined, other: undefined });
   try {
     const scanner = await find();
     if (scanner) await adopt(scanner);
@@ -76,6 +78,11 @@ async function start(find: () => Promise<Scanner | undefined>): Promise<void> {
 
 async function snapi(device: HIDDevice | undefined): Promise<Scanner | undefined> {
   if (!device) return undefined;
+  if (device.productId !== SNAPI_PRODUCT) {
+    update({ other: device });
+    location.hash = 'scanner';
+    return undefined;
+  }
   const scanner = new SnapiScanner(await openHid(device));
   try {
     await scanner.begin();
