@@ -16,6 +16,7 @@ import { Connections } from './connections.js';
 import { Unsure, type Decisions } from './decisions.js';
 import { messageOf, poll, useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
+import { useNotice } from './notice.js';
 import { PaperView } from './paper.js';
 import { useReread } from './reread.js';
 import { useReview } from './review.js';
@@ -500,6 +501,8 @@ function Desk({ catalog, version, refresh, failed }: {
   const back = () => select(undefined);
   const doc = detail?.data;
   const { reread, notice } = useReread(doc, busy, refresh);
+  const lastBox = useNotice(last, () => setLast(undefined), busy);
+  const arrivedBox = useNotice(arrival, () => setArrived(undefined));
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
     {wide && <aside class="side">{title}{menu}{strip}{account}</aside>}
     <header ref={head} class="head" inert={covered}>
@@ -572,12 +575,12 @@ function Desk({ catalog, version, refresh, failed }: {
           {hide(p.title)} · {p.ready} of {p.pages}<progress value={p.ready} max={p.pages} />
         </span>))}
       </div>}
-      {arrived && <div><span>{hide(arrived.title)}</span><button onClick={() => open(arrived)}>Open</button>
+      {arrived && <div {...arrivedBox}><span>{hide(arrived.title)}</span><button onClick={() => open(arrived)}>Open</button>
         <button aria-label="Dismiss" onClick={() => setArrived(undefined)}><Icon name="close" /></button></div>}
       {error ? <div role="alert">{hide(error)}<button onClick={() => setError(undefined)}>Close</button></div> :
         place.unavailable ? <div role="alert">Paper unavailable<button onClick={() => visit('time')}>Timeline</button></div> :
         stale && <div role="alert">{hide(stale)}<button onClick={retry}>Try again</button></div>}
-      {last && view !== 'unsure' && <div class="undo"><span>{hide(last.message)}</span><button disabled={busy} onClick={undo}>Undo</button>
+      {last && view !== 'unsure' && <div class="undo" {...lastBox}><span>{hide(last.message)}</span><button disabled={busy} onClick={undo}>Undo</button>
         <button aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button></div>}
     </div>
   </div>;

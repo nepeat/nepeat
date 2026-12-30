@@ -6,6 +6,7 @@ import { Personal } from './settings.js';
 import { messageOf, useLoad } from './hooks.js';
 import { Icon } from './icons.js';
 import { long, monthName } from './rules.js';
+import { useNotice } from './notice.js';
 import { Dialog, ErrorMessage } from './ui.js';
 import './admin.css';
 
@@ -207,7 +208,8 @@ function Confirm({ choice, close, done }: { choice: Choice; close: () => void; d
 export function Dashboard() {
   const [version, setVersion] = useState(0);
   const [choice, choose] = useState<Choice>();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useState<{ text: string }>();
+  const box = useNotice(message, () => setMessage(undefined));
   const result = useLoad('admin', version, api.admin);
   const refresh = () => setVersion(n => n + 1);
   const data = result?.data;
@@ -239,8 +241,8 @@ export function Dashboard() {
         </div>
       </div>}
     {choice && data && <Confirm choice={choice} close={() => { choose(undefined); refresh(); }}
-      done={text => { choose(undefined); setMessage(text); refresh(); }} />}
-    {message && <div class="corner"><div role="status"><span>{message}</span>
+      done={text => { choose(undefined); setMessage({ text }); refresh(); }} />}
+    {message && <div class="corner"><div role="status" {...box}><span>{message.text}</span>
       <button aria-label="Dismiss" onClick={() => setMessage(undefined)}><Icon name="close" /></button></div></div>}
   </main></Personal>;
 }
