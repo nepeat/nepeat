@@ -201,7 +201,7 @@ it('keeps Admin separate and can resume even the operator’s only household', a
   await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
   await page.getByText('Within limits').waitFor();
   expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
-  expect(await nav.getByRole('link').allTextContents()).toEqual(['Dashboard', 'Households', 'People', 'Invite Codes', 'Inventory']);
+  expect(await nav.getByRole('link').allTextContents()).toEqual(['Dashboard', 'Households', 'People', 'Invites', 'Inventory']);
   await nav.getByRole('link', { name: 'People' }).click();
   await page.getByText(EMAIL, { exact: true }).waitFor();
   expect(await page.locator('.service-roles').innerText()).toContain('#1 · Home');
@@ -239,7 +239,7 @@ it('keeps Admin separate and can resume even the operator’s only household', a
   await checkHome();
   await question.getByRole('button', { name: 'Turn on' }).click();
   await expect.poll(() => premium.getAttribute('aria-checked')).toBe('true');
-  await nav.getByRole('link', { name: 'Invite Codes' }).click();
+  await nav.getByRole('link', { name: 'Invites' }).click();
   await page.getByText('No mistyped codes yet.').waitFor();
   expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(382);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -249,13 +249,45 @@ it('keeps Admin separate and can resume even the operator’s only household', a
   await page.waitForURL(address + '/');
 });
 
+it('keeps every label of the Admin bar on one line, with the icons at one height, on a folding phone with its side inset', async () => {
+  const page = await open();
+  await page.setViewportSize({ width: 466, height: 678 });
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { right: 84, bottom: 34 } });
+  await page.goto('/');
+  await login(page, EMAIL);
+  await page.goto('/admin');
+  await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
+  const nav = page.getByRole('navigation', { name: 'Admin', exact: true });
+  expect(await nav.getByRole('link').allTextContents()).toEqual(['Dashboard', 'Households', 'People', 'Invites', 'Inventory']);
+  const bar = await nav.getByRole('link').evaluateAll((links) => links.map((link) => {
+    const icon = link.querySelector('svg')!.getBoundingClientRect();
+    const range = link.ownerDocument.createRange();
+    range.selectNodeContents([...link.childNodes].find((node) => node.nodeType === 3)!);
+    const label = range.getBoundingClientRect();
+    const lines = range.getClientRects().length;
+    const box = link.getBoundingClientRect();
+    return {
+      top: icon.top,
+      lines,
+      inside: label.left >= box.left && label.right <= box.right,
+      offCentre: Math.abs((label.left + label.right) / 2 - (icon.left + icon.right) / 2),
+    };
+  }));
+  const tops = bar.map((item) => item.top);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(0.5);
+  expect(bar.map((item) => item.lines)).toEqual([1, 1, 1, 1, 1]);
+  expect(bar.map((item) => item.inside)).toEqual([true, true, true, true, true]);
+  expect(Math.max(...bar.map((item) => item.offCentre))).toBeLessThan(1);
+});
+
 it.skipIf(!SERVER)('starts an empty household from a shared link, not from its preview', async () => {
   const owner = await open();
   await owner.goto('/');
   await login(owner, EMAIL);
   await owner.getByRole('button', { name: 'More', exact: true }).click();
   await owner.getByRole('link', { name: 'Admin', exact: true }).click();
-  await owner.getByRole('link', { name: 'Invite Codes', exact: true }).click();
+  await owner.getByRole('link', { name: 'Invites', exact: true }).click();
   await owner.getByRole('button', { name: 'Create invite' }).click();
   const link = await owner.locator('.invite-card span').innerText();
   await owner.reload();
