@@ -2,6 +2,7 @@
   "extends": "@aislop/frontend/tsconfig.json",
   "compilerOptions": {
     "target": "ES2022",
+    "resolveJsonModule": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client", "w3c-web-hid", "w3c-web-usb", "w3c-web-serial"],
     "jsx": "react-jsx",

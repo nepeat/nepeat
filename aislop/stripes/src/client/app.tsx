@@ -1,5 +1,4 @@
 import type { ComponentType } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
 import { Glyph } from '@aislop/frontend/icons';
 import { connect, disconnect, forgive, simulate, useLab } from './lab.js';
 import { Codes } from './pages/codes.js';
@@ -7,6 +6,7 @@ import { Extras } from './pages/extras.js';
 import { Imager } from './pages/imager.js';
 import { Scanner } from './pages/scanner.js';
 import { Settings } from './pages/settings.js';
+import { useRoute } from './route.js';
 
 const PAGES: Record<string, { name: string; icon: string; Page: ComponentType }> = {
   scanner: { name: 'Scanner', icon: 'M4 5v14M8 5v14M11 5v14M16 5v14M20 5v14', Page: Scanner },
@@ -15,19 +15,6 @@ const PAGES: Record<string, { name: string; icon: string; Page: ComponentType }>
   codes: { name: 'Codes', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 14v6h-6', Page: Codes },
   extras: { name: 'Extras', icon: 'M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', Page: Extras },
 };
-
-/** `#settings/profiles` gives ['settings', 'profiles']. */
-const route = () => location.hash.replace(/^#\/?/, '').split('/');
-
-export function useRoute(): string[] {
-  const [parts, show] = useState(route);
-  useEffect(() => {
-    const changed = () => show(route());
-    addEventListener('hashchange', changed);
-    return () => removeEventListener('hashchange', changed);
-  }, []);
-  return parts;
-}
 
 function Connection() {
   const { scanner, busy, attributes } = useLab();

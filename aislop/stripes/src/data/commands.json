@@ -1,0 +1,3 @@
+[
+  { "key": "host-snapi-imaging", "name": "USB: SNAPI with imaging", "code": "SXUAH20009", "group": "Host USB", "models": ["DS2278", "DS2208"], "risk": "host", "why": "The scanner stops typing like a keyboard." }
+]
