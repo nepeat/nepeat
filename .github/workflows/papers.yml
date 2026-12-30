@@ -1,11 +1,13 @@
 name: papers
 
 on:
-  # The image also contains the pages. papers-web.yml builds that part of it for a change to them.
+  # The image also contains the pages. papers-web.yml builds that part of it for a change to them. The Rust
+  # tests compare their answers with the types of the pages.
   pull_request:
     paths:
       - "aislop/papers/**"
       - "!aislop/papers/web/**"
+      - "aislop/papers/web/src/shared/types.ts"
       - ".github/workflows/papers.yml"
   push:
     branches: [master]

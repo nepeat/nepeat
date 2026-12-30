@@ -41,7 +41,7 @@ const SITE = 'https://inventory.owo.me';
 const WORKFLOW = '.github/workflows/binventory.yml';
 const TESTED = 'All tests passed';
 const PARSED = 'YAML and JSON parse';
-const PICTURE_JOB = /^(pictures \/ )?(Binventory|Papers|\$\{\{ inputs\.app \}\}) pictures \((check|draw|publish)\)$/;
+const PICTURE_JOB = /^Choose pictures \/ |^(pictures \/ )?(Binventory|Papers|\$\{\{ inputs\.app \}\}) pictures \((check|draw|publish)\)$/;
 /** What the Dockerfile puts into the image. A change to anything else needs no rollout. */
 const IN_IMAGE = new RegExp(`^${APP}/(src/|migrations/|Dockerfile|package\\.json|tsconfig\\.json|vite\\.)`);
 const inImage = (name: string) => IN_IMAGE.test(name) || (belongs(name) && !name.startsWith(`${APP}/`));

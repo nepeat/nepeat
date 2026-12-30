@@ -96,7 +96,8 @@ class Project:
     def shared_settings(self):
         """What the shared files say to every project."""
         settings = yaml.load(self.tree.read(SETTINGS), Loader=LOADER)
-        settings.pop("packages")
+        others = self.importers.keys() - set(self.linked)
+        settings["packages"] = sorted(set(settings["packages"]) - others)
         return {
             MANIFEST: json.loads(self.tree.read(MANIFEST)),
             SETTINGS: settings,
@@ -147,17 +148,19 @@ class Project:
         """
         folder = f"{WORKSPACE}/{self.name}"
         own = self.files_of(self.name)
+        documents = {path for path in own if path.endswith(".md")}
         sites = tuple(
             posixpath.dirname(path) + "/" for path in own if re.fullmatch(rf"{re.escape(folder)}/src/[^/]+/index\.html", path)
         )
         tour = f"{folder}/dev/shots.ts"
         if not sites or tour not in own:
             raise LookupError(f"{folder} has no pages in src/ or no dev/shots.ts")
-        todo = [path for path in own if path.startswith(sites)] + [tour]
+        todo = [path for path in own - documents if path.startswith(sites)] + [tour]
         if f"{folder}/vite.config.ts" in own:
             todo.append(f"{folder}/vite.config.ts")
         files = set(todo)
         named = {name: set() for name in self.linked}
+        exports = {}
         for path in todo:
             if not path.endswith(SOURCE):
                 continue
@@ -170,6 +173,7 @@ class Project:
                     named[self.name].add(name)
         for linked in self.linked[1:]:
             shared = f"{WORKSPACE}/{linked}/"
+            exports[f"the exports of {WORKSPACE}/{linked}"] = json.loads(self.tree.read(f"{shared}package.json")).get("exports")
             for path in self.files_of(linked):
                 if path.startswith((f"{shared}src/", f"{shared}shots/")):
                     files.add(path)
@@ -184,7 +188,7 @@ class Project:
             for linked, names in named.items()
         }
         # The same contents look the same, whatever else the lock file says about them.
-        return files, {key: package["resolution"] for key, (_, package) in self.packages(used).items()}
+        return files, exports | {key: package["resolution"] for key, (_, package) in self.packages(used).items()}
 
 
 def differing(before, after):
@@ -203,8 +207,9 @@ def decide(before, after, directory, workflow=""):
     loose = {path for path in changed if posixpath.dirname(path) == WORKSPACE} - {MANIFEST, SETTINGS, LOCK}
     tests = sorted(changed & (old.files() | new.files() | own | loose))
     tests += differing(old.shared_settings(), new.shared_settings())
-    if old.importers[old.name] != new.importers[new.name]:
-        tests.append(f"the dependencies of {directory}")
+    tests += [
+        f"the dependencies of {WORKSPACE}/{name}" for name in new.linked if old.importers.get(name) != new.importers[name]
+    ]
     tests += differing(old.packages(), new.packages())
     if old.lock["lockfileVersion"] != new.lock["lockfileVersion"]:
         return {"tests": tests, "pictures": tests}

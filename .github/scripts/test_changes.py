@@ -73,6 +73,7 @@ def workspace():
         "aislop/package.json": '{"packageManager": "pnpm@12.31.0"}',
         "aislop/pnpm-workspace.yaml": "packages: [binventory, papers/web, frontend]\nallowBuilds: {esbuild: true}\n",
         "aislop/frontend/README.md": "",
+        "aislop/frontend/package.json": '{"exports": {"./base.css": "./src/base.css"}}',
         "aislop/frontend/src/base.css": "",
         "aislop/frontend/src/controls.tsx": "import { h } from 'preact';",
         "aislop/frontend/src/vite.ts": "import { defineConfig } from 'vite';",
@@ -198,7 +199,7 @@ class Decisions(unittest.TestCase):
         self.expect(binventory="t", papers="-")
 
     def test_scripts_tests_and_documents(self):
-        for path in ("dev/ship.ts", "test/codes.test.ts", "README.md", "package.json", "vite.server.config.ts"):
+        for path in ("dev/ship.ts", "test/codes.test.ts", "README.md", "package.json", "vite.server.config.ts", "src/client/README.md"):
             with self.subTest(path):
                 self.setUp()
                 self.edit(f"aislop/binventory/{path}")
@@ -230,6 +231,18 @@ class Decisions(unittest.TestCase):
     def test_document_of_the_shared_frontend(self):
         self.edit("aislop/frontend/README.md")
         self.expect(binventory="t", papers="t")
+
+    def test_exports_of_the_shared_frontend(self):
+        self.texts["aislop/frontend/package.json"] = '{"exports": {"./base.css": "./src/installed.css"}}'
+        self.expect(binventory="tp", papers="tp")
+
+    def test_a_range_in_the_shared_frontend(self):
+        self.lock["importers"]["frontend"]["dependencies"]["preact"]["specifier"] = "11.3.0"
+        self.expect(binventory="t", papers="t")
+
+    def test_a_project_that_leaves_the_workspace(self):
+        self.texts["aislop/pnpm-workspace.yaml"] = "packages: [papers/web, frontend]\nallowBuilds: {esbuild: true}\n"
+        self.expect(binventory="t", papers="-")
 
     def test_rust(self):
         self.edit("aislop/papers/crates/papers/src/main.rs", "aislop/papers/Cargo.toml")
