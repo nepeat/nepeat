@@ -88,7 +88,7 @@ an overlap.
 
 The joined file is one JPEG, 1,344 pixels wide. The viewer keeps that width, and the reader cuts near whitespace
 into non-overlapping sections for OCR, mapping rows and highlights back to one page. **Photos** lists its originals.
-The ordinary text limit for Haiku still applies. On a single tall page, an optional Sonnet reread sends up to
+The ordinary text limit for Haiku still applies. On a single tall page, **Reparse** sends up to
 three consecutive sections as one page instead of shrinking the whole receipt into one picture. The integration
 test uses scaled versions of the invented North Pier photos from `web/dev/receipt.ts`.
 
@@ -153,7 +153,7 @@ To try it without Google, run `cargo run --package sign-in --example stand_in` a
 The Admin link appears after Connections. It needs a signed-in browser session, even in local mode.
 The API checks `RECORDS_URL`, `READER_URL` and `TAGGER_URL` at `/healthz`. The queue and collection counts
 cover the installation; only this home's failed paper numbers and actions are available. Read and tag run
-the normal workers, not a Sonnet reread. The preview is the maximum for one Haiku send per job. A retry
+the normal workers, not **Reparse**. The preview is the maximum for one Haiku send per job. A retry
 can cost extra, always subject to the shared limit. Changes to a person's answers are not part of these jobs.
 
 Set `CLAUDE_MONTHLY_BUDGET_CENTS` on the tagger and API together and restart both to change the limit.
@@ -200,7 +200,7 @@ Without credentials, tagging is local. Setting up Claude sends **every paper**, 
 papers, as up to 6,000 characters of numbered text from the first five pages, plus `HOME_CURRENCY`. Not the file
 itself.
 
-**Read again with Sonnet** on a paper or in Unsure sends Claude the first three pages at most, in their current order,
+**Reparse** in the menu of a paper or in Unsure sends Claude the first three pages at most, in their current order,
 as JPEGs with numbered text. It uses the same pictures as the screen, reduced to at most 1,568 pixels on a side and
 1.15 megapixels each. This covers the heading and usually the bill without paying for an entire book. Only a person
 can start it. The assistant's `read_paper` shows the result and any extra text under `sonnet` beside the original OCR.

@@ -524,7 +524,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const title = <span class="wordmark">papers</span>;
   const back = () => select(undefined);
   const doc = detail?.data;
-  const { reread, notice } = useReread(doc, busy, refresh);
+  const { reread, outcome, reparse, notice } = useReread(doc, busy, refresh);
   const lastBox = useNotice(last, () => setLast(undefined), busy);
   const arrivedBox = useNotice(arrival, () => setArrived(undefined));
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
@@ -563,13 +563,13 @@ function Desk({ catalog, version, refresh, failed }: {
     </main>}
     {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key} reread={reread} notice={notice}
       menu={review.menu} next={review.next} more={review.count > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}
-    {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={reread}
+    {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={outcome}
       passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
     {wide && <footer class="years-bar">{strip}</footer>}
     {sheet && !wide && !roomy && ask && found && <FilterSheet catalog={catalog} ask={ask} change={change} found={found} close={() => openSheet(false)}
       deleted={searching || filters || ask.view === 'list' ? () => { openSheet(false); arrange('deleted'); } : undefined} />}
-    {action && <ArrangeDialog doc={doc} start={action} papers={catalog.papers} error={error} done={arranged} failed={unarranged} close={() => {
+    {action && <ArrangeDialog doc={doc} reparse={reparse} start={action} papers={catalog.papers} error={error} done={arranged} failed={unarranged} close={() => {
       arrange(undefined);
       setError(undefined);
     }} />}

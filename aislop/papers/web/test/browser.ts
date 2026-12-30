@@ -79,6 +79,11 @@ export function browserTests() {
         await card.locator('.over').evaluate((node: HTMLElement) => node.click());
         await page.locator('.paper h1').waitFor();
       },
+      /** The entry in the menu of the open paper. */
+      reparse: async () => {
+        await button('Paper actions').click();
+        await page.locator('.arrange .row').filter({ hasText: 'Reparse' }).click();
+      },
       catalog: () => get<Catalog>('/catalog'),
       paper: (id: string) => get<Paper>(`/papers/${id}`),
       /** What another tab or person does. */

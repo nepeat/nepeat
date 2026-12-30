@@ -100,7 +100,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
       <button class="more" aria-label="Paper actions" disabled={decisions.busy} onClick={() => arrange('menu')}><Icon name="more" /></button>
     </div>
     {wide && <>{title}{reread}</>}
-    <div class="leaves" ref={strip} onScroll={() => {
+    <div class={`leaves${pages === 1 ? ' single' : ''}`} ref={strip} onScroll={() => {
       const node = strip.current!;
       setAt(node.scrollLeft > 0 && node.scrollWidth - node.clientWidth - node.scrollLeft <= 1 ?
         pages : Math.min(pages, 1 + Math.round(node.scrollLeft / step())));

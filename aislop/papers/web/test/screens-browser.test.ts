@@ -196,3 +196,31 @@ test('the bar and the pages keep clear of the edges of an iPhone', async () => {
   expect(yes.x + yes.width).toBeLessThanOrEqual(382 - 30);
   expect(yes.y + yes.height).toBeLessThanOrEqual((await page.locator('.tabs').boundingBox())!.y);
 });
+
+test.each(sizes)('a wide page is shown whole, alone and in a strip (%i × %i)', async (width, height) => {
+  let pages = 1;
+  const home = await open({ width, height, between: async (_, path, next) => {
+    if (path === '/papers/warranty') return Response.json({ ...await (await next()).json(), pages, ready: pages });
+    if (path.startsWith('/papers/warranty/pages/')) return new Response(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400"><rect width="1200" height="400" fill="#b9793a"/></svg>',
+      { headers: { 'Content-Type': 'image/svg+xml' } });
+  } });
+  const { page } = home;
+  const ratio = () => page.locator('.leaves img').first().evaluate(img => img.clientWidth / img.clientHeight);
+  const box = async (name: string) => (await page.locator(`.leaves ${name}`).first().boundingBox())!;
+  await home.open('warranty');
+  await expect.poll(ratio).toBeCloseTo(3, 1);
+  const room = await page.locator('.leaves').evaluate(node => {
+    const { paddingLeft, paddingRight } = getComputedStyle(node);
+    return node.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+  });
+  expect((await box('img')).width).toBeCloseTo(room, 0);
+  expect((await box('img')).height).toBeLessThan(height * 0.7);
+  pages = 3;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => page.locator('.leaves > button').count()).toBe(3);
+  await expect.poll(ratio).toBeCloseTo(3, 1);
+  const sheet = await box('.sheet'), picture = await box('img');
+  expect(picture.x).toBeGreaterThanOrEqual(sheet.x - 0.5);
+  expect(picture.x + picture.width).toBeLessThanOrEqual(sheet.x + sheet.width + 0.5);
+});

@@ -80,7 +80,7 @@ export function Sheet({ doc, page = 1, places, cover, full, unread = false, orig
   const art = cover?.plain && ['Manual', 'Datasheet'].includes(cover.kind);
   const alt = full ? `${original ? 'Original photo' : 'Page'} ${page}` : '';
   const src = art || match ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb', original);
-  return <span ref={sheet} class={`sheet${full ? ' full' : ''}`}>
+  return <span ref={sheet} class={`sheet${full ? ' full' : ''}`} style={{ '--ratio': full ? undefined : ratio }}>
     {cover?.pages === 0 ? <span class="missing">Unreadable</span> : art ? <Drawn doc={cover!} /> :
       failed || isWaiting ? <span class="missing">{unread ? 'Not read yet' : 'Page unavailable'}</span> :
         <span class="print" style={{ background: full?.rough && src && !original && !unread ? `0 0 / 100% 100% url("${transport.image(doc.id, page, 'thumb')}")` : undefined,
