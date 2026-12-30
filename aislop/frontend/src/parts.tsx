@@ -45,7 +45,7 @@ export function Switch(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'
 /** Names and values, one pair to a line. */
 export function Facts({ facts, class: more }: { facts: [name: string, value: ComponentChildren][]; class?: string }) {
   return <dl class={join('divide-y divide-line', more)}>
-    {facts.map(([name, value], index) => <div key={index} class="grid grid-cols-[minmax(7rem,1fr)_2fr] gap-3 py-2">
+    {facts.map(([name, value], index) => <div key={index} class="grid grid-cols-[minmax(7rem,1fr)_2fr] gap-3 py-2 last:pb-0">
       <dt class="text-quiet">{name}</dt><dd class="m-0 min-w-0 wrap-anywhere">{value}</dd>
     </div>)}
   </dl>;
