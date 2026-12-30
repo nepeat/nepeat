@@ -1,7 +1,6 @@
 packages:
   - binventory
   - papers/web
-  - stripes
   - frontend
 
 allowBuilds:
