@@ -584,6 +584,34 @@ test('two spellings of a sender are one choice, also from an old link', async ()
   await page.locator('.today').waitFor();
 });
 
+test.each([[382, 580], [951, 669], [1280, 720], [2560, 1200]])('the bar of years goes exactly to a month, and scrolling right after is not undone (%i × %i)', async (width, height) => {
+  const home = await open({ width, height });
+  const { page } = home;
+  if (width >= 1104) await home.visit('Library');
+  const strip = page.locator('.strip');
+  const { x, y, width: long } = (await strip.boundingBox())!;
+  // What a finger on the years sends as well.
+  await strip.evaluate(node => node.addEventListener('pointerup', () => node.dispatchEvent(new Event('touchmove', { bubbles: true }))));
+  await page.mouse.click(x + long * .45, y + 12);
+  const key = await strip.getAttribute('aria-valuetext');
+  const off = () => page.evaluate(() => {
+    const now = document.querySelector('.strip')!.getAttribute('aria-valuetext')!;
+    const month = [...document.querySelectorAll('.month:not(.ahead)')].find(node => node.querySelector('h2')!.textContent === now)!;
+    const list = document.querySelector('.time')!.getBoundingClientRect().top;
+    const head = document.querySelector('.head')!.getBoundingClientRect().bottom;
+    return Math.round(month.getBoundingClientRect().top - Math.max(list, head));
+  });
+  await page.waitForTimeout(400);
+  expect(await strip.getAttribute('aria-valuetext')).toBe(key);
+  expect(Math.abs(await off())).toBeLessThanOrEqual(1);
+  await page.mouse.move(width / 2, height / 2);
+  const place = () => page.locator('.time').evaluate(node => node.querySelector('.today')!.getBoundingClientRect().top);
+  const before = await place();
+  await page.mouse.wheel(0, 150);
+  await page.waitForTimeout(400);
+  expect(before - await place()).toBeGreaterThan(100);
+});
+
 test.each([[382, 580], [1280, 720]])('papers without a date stand among the others by their upload day until they get one (%i × %i)', async (width, height) => {
   const home = await open({ width, height });
   const { page, button } = home;
