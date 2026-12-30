@@ -1,4 +1,4 @@
-use super::{Failure, GONE, Home, Result, UNAVAILABLE, arrange, catalog, files};
+use super::{Failure, GONE, Home, Result, UNAVAILABLE, arrange, bills, catalog, files};
 use crate::{
     records::arranged,
     wire::{Bill, Field, Guess, Reread, RereadResult, SONNET, Tagged, VISION_PAGES, money, parse_money},
@@ -273,7 +273,7 @@ impl Job {
             // A line that a person corrected stays beside the new ones, and may be one of them.
             if before["lines"].is_null()
                 || before["fields"]["amount"]["corrected"] != true
-                || adds_up(&catalog::detail(&mut lines, &self.home.name, id).await?)
+                || !bills::lines_miss_the_total(&mut lines, &self.home.name, id).await?
             {
                 lines.commit().await?;
             } else {
@@ -347,14 +347,6 @@ async fn keep_behind(db: &mut PgConnection, id: i64, tagged: &mut Tagged) -> Res
         }
     }
     Ok(())
-}
-
-/// Whether a paper has a total and lines, and these do not come to it.
-pub(crate) async fn lines_miss_the_total(db: &mut PgConnection, home: &str, id: i64) -> sqlx::Result<bool> {
-    let paper = catalog::detail(db, home, id).await;
-    let paper = paper.map_err(|_| sqlx::Error::Protocol(format!("loading paper {id}")))?;
-    let has_total = paper["amount"].as_str().and_then(parse_money).is_some();
-    Ok(has_total && !paper["lines"].is_null() && !adds_up(&paper))
 }
 
 fn adds_up(paper: &Value) -> bool {
