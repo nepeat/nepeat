@@ -1,11 +1,12 @@
 import { hash } from 'node:crypto';
 import type { Context } from 'hono';
 import { z } from 'zod';
-import { readAddressed } from '../shared/codes.js';
+import { isNamedBy, readAddressed } from '../shared/codes.js';
 import { idInput } from '../shared/inputs.js';
 import { destinationProblem } from '../shared/move.js';
 import { canPlace, type RackCorrection, type RackInput } from '../shared/rack-photo.js';
-import { isShelf, isTier } from '../shared/types.js';
+import type { Proposal } from '../shared/suggestions.js';
+import { BIN_COLORS, isShelf, isTier } from '../shared/types.js';
 import { prepareAttachment } from './attachments.js';
 import { changeOnce, fail, fingerprint, savedChange, type Actor } from './context.js';
 import { attachFile, claimFile, discard, MAX_FILE_BYTES, stageFile } from './files.js';
@@ -13,6 +14,7 @@ import { requireAvailable } from './loan-items.js';
 import { dropFiles, queueRemovals } from './pending-files.js';
 import { hiddenByOverlap, type StoredLayout } from './rack-layout.js';
 import type { FileStore, Queries } from './storage.js';
+import { propose } from './suggestions.js';
 import { findThings, getThing, moveTo, restoreMove } from './things.js';
 
 const unit = z.number().min(0).max(1);
@@ -30,6 +32,8 @@ const rackInput: z.ZodType<RackInput> = z.strictObject({
   anchors: z.array(z.strictObject({ id: idInput, label: quad })).max(100),
   bins: z.array(position.extend({
     label: quad.optional(), code: z.string().max(32).refine(readAddressed).optional(),
+    later: z.boolean().optional(), color: z.enum(BIN_COLORS).optional(),
+    labelIssue: z.enum(['code', 'design', 'illegible']).optional(),
     from: idInput.nullable(), lastSeenAt: z.int().nonnegative(),
   }).refine(fits)).max(250),
 }).refine(({ bins, anchors }) => bins.length + anchors.length > 0);
@@ -62,7 +66,7 @@ interface Move {
   movedAt: number;
 }
 
-async function place(actor: Actor<Queries>, rack: string, input: RackInput) {
+async function place(actor: Actor<Queries>, rack: string, input: RackInput, photo: string) {
   const { db } = actor;
   const shelf = await getThing(db, rack);
   requireAvailable(shelf);
@@ -70,22 +74,34 @@ async function place(actor: Actor<Queries>, rack: string, input: RackInput) {
   const levels = new Map((await findThings(db, 't.parent_id = ?', [rack])).filter(isTier).map((level) => [level.id, level]));
   if (input.anchors.some(({ id }) => id !== rack && !levels.has(id))) throw changed();
   const ids = input.bins.map(({ id }) => id);
-  if (!ids.length) return [];
-  const bins = await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids);
+  const bins = ids.length ? await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids) : [];
   const moves: Move[] = [];
-  for (const { id, level, from, lastSeenAt } of input.bins) {
+  const suggestions: Proposal[] = [];
+  for (const { id, level, from, lastSeenAt, later, box, color, labelIssue, code, label } of input.bins) {
     const bin = bins.find((bin) => bin.id === id);
     const destination = levels.get(level);
     if (!bin || (!canPlace(bin) && !(bin.type === 'asset' && from === level)) ||
         !destination || bin.parent !== from || bin.lastSeenAt !== lastSeenAt) throw changed();
     requireAvailable(bin);
+    const source = { thing: id, source: 'Rack photo', picture: { photo, box } };
+    if (canPlace(bin) && label && code) {
+      if (color && color !== bin.binColor) suggestions.push({ ...source, kind: 'bin', value: { binColor: color } });
+      if (labelIssue && isNamedBy(code, bin) && (labelIssue !== 'code' || bin.oldCode === code)) {
+        suggestions.push({ ...source, kind: 'label', value: labelIssue, picture: { photo, box: label },
+          ...(labelIssue === 'illegible' && { reason: 'Read only on a second pass' }) });
+      }
+    }
     if (from === level) continue;
     const problem = destinationProblem(bin, destination);
     if (problem) throw fail(409, problem.text);
+    if (later) {
+      suggestions.push({ ...source, kind: 'place', value: level });
+      continue;
+    }
     const movedAt = await moveTo(actor, bin, level);
     moves.push({ id, movedAt });
   }
-  return moves;
+  return { moves, suggestions };
 }
 
 export async function saveRackPhoto(actor: Actor, store: FileStore, rack: string, c: Context) {
@@ -101,15 +117,17 @@ export async function saveRackPhoto(actor: Actor, store: FileStore, rack: string
   try {
     kept = await changeOnce(actor, operation, async (current) => {
       const tx = current.db;
-      const moves = await place(current, rack, input);
+      const { moves, suggestions } = await place(current, rack, input, id);
       if (!await claimFile(tx, id)) throw changed();
       const attach = attachFile(rack, { kind: 'photo', name: 'Rack photo', contentType: photo.type }, now);
       if (!await attach(tx, id, file.size)) throw changed();
+      const layout = { ...input, bins: input.bins.filter(bin => !bin.later || bin.level === bin.from) };
       await tx.run(
         `INSERT INTO rack_photos (photo_id, actor, through_event, layout, moves)
          VALUES (?, ?, (SELECT COALESCE(MAX(id), 0) FROM events), ?, ?)`,
-        id, actor.userId, JSON.stringify(input), JSON.stringify(moves),
+        id, actor.userId, JSON.stringify(layout), JSON.stringify(moves),
       );
+      await propose(current, suggestions);
       return id;
     });
     return kept;

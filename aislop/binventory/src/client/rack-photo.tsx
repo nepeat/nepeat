@@ -207,16 +207,13 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
   const moves = proposals.filter(({ level, bin }) => level !== bin.parent)
     .sort((a, b) => Number(onRack(a.bin)) - Number(onRack(b.bin)));
   const moving = moves.filter(({ id }) => !later.has(id)).length;
-  const evidence = proposals.map(review.evidence);
-  const suggestions = moves.length - moving + evidence.reduce((count, item) =>
-    count + Number(!!item.labelIssue) + Number(!!item.color), 0);
   const change = (next: Proposal[]) => {
     setReview({ ...review, proposals: next });
     setRequest(crypto.randomUUID());
   };
   const save = () => run(async () => {
-    const bins = proposals.map(({ bin, ...place }, i) => ({
-      ...place, ...evidence[i], from: bin.parent, lastSeenAt: bin.lastSeenAt,
+    const bins = proposals.map(({ bin, ...place }) => ({
+      ...place, ...review.evidence({ ...place, bin }), from: bin.parent, lastSeenAt: bin.lastSeenAt,
       ...(bin.parent !== place.level && later.has(bin.id) && { later: true }),
     }));
     await api.saveRack(rack.shelf.id, { base: rack.photos?.[0]?.photo ?? null, anchors, bins }, image, request);
@@ -281,7 +278,6 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
       </details>}
       {!!unread.length && <div><b>Not seen here · unchanged</b><div>{unread.map((bin, i) => <span key={bin.id}>{i > 0 && ', '}<Name of={bin} /></span>)}</div></div>}
       {!!ignored.length && <small>Other codes: {ignored.join(', ')}</small>}
-      {suggestions > 0 && <small>{suggestions} possible {suggestions === 1 ? 'suggestion' : 'suggestions'} · not applied</small>}
       {proposals.length > moves.length && <small>Same level · {proposals.length - moves.length} positions to update</small>}
       <Problem text={error} reveal />
       {!!(proposals.length || anchors.length) && <div class="buttons sticky">

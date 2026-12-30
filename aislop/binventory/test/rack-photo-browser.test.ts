@@ -76,6 +76,21 @@ it('asks for the level without a place label and moves a whole bin only on confi
   expect((await running.thing(lens.id)).path.map(({ id }) => id)).toEqual([rack.id, level.id, box.id]);
 });
 
+it('can leave a move for Suggestions while saving the picture', async () => {
+  const { running } = app;
+  const [rack, level] = await (await running.send('POST', '/api/shelves', { name: 'Bench', tiers: 1 })).json() as [Thing, Thing];
+  const bin = await running.add({ type: 'bin', name: 'Sleeves' });
+  const scene = rackScene([bin], [level]);
+  await page.goto(`/${rack.code}`);
+  await page.locator('.rack-tools input[type=file]').first().setInputFiles({ name: 'rack.jpg', mimeType: 'image/jpeg', buffer: scene.buffer });
+  const dialog = page.locator('.rack-photo-dialog');
+  await dialog.getByRole('checkbox', { name: 'Review later' }).check();
+  await dialog.getByRole('button', { name: 'Save rack photo' }).tap();
+  await page.locator('.rack-roll').waitFor();
+  expect((await running.thing(bin.id)).parent).toBeNull();
+  expect((await running.detail(bin.id)).suggestions).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'place', value: level.id })]));
+});
+
 it('drags a corner, assigns an unread bin and removes an outline on the saved picture', async () => {
   const { running } = app;
   const [rack, level] = await (await running.send('POST', '/api/shelves', { name: 'Workshop', tiers: 1 })).json() as [Thing, Thing];
