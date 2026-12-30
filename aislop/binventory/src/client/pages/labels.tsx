@@ -12,7 +12,7 @@ import { canPrintNow, Jobs, useLabelSender, useSentLabels } from '../printing/jo
 import { SizeChoice } from '../printing/label.js';
 import { PrinterPicker } from '../printing/picker.js';
 import { Queue, useRemoval } from '../printing/queue.js';
-import { MoreLabels } from '../printing/more-labels.js';
+import { MoreLabels, sendBar } from '../printing/more-labels.js';
 import { navigate } from '../router.js';
 import { Choice, Problem, Section, useTitle } from '../ui.js';
 import { useLayout } from '../wide/use-wide.js';
@@ -99,9 +99,9 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
   const action = useAction();
   const count = countLabels(things.length);
   const head = (
-      <div class="labels-head">
+      <div class={`labels-head ${mode === 'custom' ? 'max-[56rem]:-order-2' : ''}`}>
         <header class="section-head">
-          <h1>Print labels</h1>
+          <h1 class="flex-1">Print labels</h1>
           <a href="/printer">Manage printers</a>
         </header>
         <Problem text={loadError} />
@@ -117,12 +117,12 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
       </div>
   );
   const jobs = (
-    <div class="labels-sent" ref={sentLabels.section} tabIndex={-1}>
+    <div class="labels-sent focus:outline-none" ref={sentLabels.section} tabIndex={-1}>
       {overview && <Jobs overview={overview} onChange={setOverview} onCancelAll={stop} moreJobs={sender.moreJobs} />}
     </div>
   );
   if (mode !== 'inventory') return (
-    <main class="labels-page">
+    <main class={`labels-page ${mode === 'custom' ? 'max-[56rem]:flex max-[56rem]:flex-col' : ''}`}>
       {head}
       {printer && overview && <MoreLabels mode={mode} action={action} printer={printer} overview={overview}>{jobs}</MoreLabels>}
     </main>
@@ -162,7 +162,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
         )}
       </div>
 
-      <div class="labels-out">
+      <div class="labels-out max-[56rem]:contents">
         <Section title="Queue">
           {sessionError && things.length > 0 ? (
             <>
@@ -179,15 +179,15 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
             <p class="empty">{listed.length > 0 ? 'Nothing is chosen.' : 'Choose what to label.'}</p>
           )}
         </Section>
-        <div class="send-bar sticky" hidden={things.length === 0 && !removal.message && !sentLabels.link && !sendError}>
+        <div class={`${sendBar} sticky`} hidden={things.length === 0 && !removal.message && !sentLabels.link && !sendError}>
           <div role="status">{(!busy && removal.message) || sentLabels.link}</div>
           <Problem text={sendError} />
           {printer && overview && overview.printers.length > 1 && things.length > 0 && (
-            <small class="send-target">Printer: {printer.name}</small>
+            <small class="mb-1 block truncate">Printer: {printer.name}</small>
           )}
           {things.length > 0 && publicUrl && printer && (
-            <div class="buttons">
-              <p>
+            <div class="buttons mt-0 items-center">
+              <p class="m-0 flex-1 whitespace-nowrap">
                 <small>
                   {printer.media === '2x1' ? (
                     <>{unsent < things.length && !busy && `${countLabels(unsent)} left · `}2 × 1 in</>
@@ -204,7 +204,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
                   Stop
                 </button>
               )}
-              <button type="button" class="primary" disabled={busy || !isCurrent || sender.invalid} onClick={send}>
+              <button type="button" class="primary flex-[3_1_auto] px-2" disabled={busy || !isCurrent || sender.invalid} onClick={send}>
                 {busy ? `Sending ${sent} of ${things.length}` : canPrintNow(printer) ? `Send ${count} to the printer` : `Send ${count}, to print later`}
               </button>
             </div>

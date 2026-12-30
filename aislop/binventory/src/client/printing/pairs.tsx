@@ -13,6 +13,9 @@ import type { LabelDesign } from './picture.js';
 
 const ALL_SHELVES = 'shelves';
 const other = (pair: LabelPair, id: string) => pair.bin.id === id ? pair.consumable : pair.bin;
+const line = 'share-label flex items-center gap-2 wrap-anywhere';
+const alone = 'col-span-full mt-2 min-h-touch in-[.nests]:mt-0 in-[.nests]:mb-2 in-[.nests]:ml-8';
+const slim = 'mt-0 min-h-[2.25rem] min-w-0 whitespace-nowrap';
 const isPair = (value: string | undefined) => !!value && value !== 'pole';
 
 function byThing(pairs: LabelPair[]) {
@@ -66,9 +69,9 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
     setSkipped(undefined);
   };
   const picker = ({ id, name, inside }: Target, value: string, choose: (kind: string) => void) => (
-    <label class={name ? 'share-label compact' : 'share-label'}>
+    <label class={`${line} ${name ? `compact ${slim} col-start-2 w-[7.5rem]` : inside ? `${slim} flex-[1_1_11rem] justify-end` : alone}`}>
       <span class={name ? 'unseen' : undefined}>{name ? `Label kind for ${plainText(name)}` : 'Label kind'}</span>
-      <select aria-label={inside && `Label kind inside ${plainText(inside)}`} value={value} onChange={(event) => choose(event.currentTarget.value)}>
+      <select class={`min-w-0 text-ellipsis ${name || inside ? 'min-h-[2.25rem] px-1 py-1' : 'min-h-touch'} ${inside ? 'flex-[0_1_7.5rem]' : 'flex-1'}`} aria-label={inside && `Label kind inside ${plainText(inside)}`} value={value} onChange={(event) => choose(event.currentTarget.value)}>
         {value === 'mixed' && <option value="mixed" disabled>Mixed</option>}
         <option value="">QR code</option>
         <option value="pole">{name || inside ? 'Pole' : 'Pole · QR + barcode'}</option>
@@ -100,7 +103,7 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
     return (
       <>
         {picker({ inside: place?.name }, mixed ? 'mixed' : current, apply)}
-        {skipped === id && paired && <small role="status">Paired labels kept their kind. Change them individually.</small>}
+        {skipped === id && paired && <small class="basis-full" role="status">Paired labels kept their kind. Change them individually.</small>}
       </>
     );
   };
@@ -119,7 +122,7 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
     if (chosen && !designFor(id)) {
       if (!data) return null;
       return (
-        <div class="share-label">
+        <div class={`${line} ${alone}`}>
           <Problem text="These are no longer together." />
           <button type="button" onClick={() => choose('')}>Use this label alone</button>
         </div>

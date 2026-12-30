@@ -10,7 +10,9 @@ import { Field, Notice, Problem, Section } from '../ui.js';
 import { LabelPicture, sendSticker, stickerOf } from './label.js';
 import { PrinterPicker, usePrinter } from './picker.js';
 import { PrinterHint, PrinterIcon, printerState } from './status.js';
-import './printers.css';
+
+const row = 'printer-row flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line py-3 wrap-anywhere [.section-head+&]:mt-3';
+const form = 'flex flex-col gap-4';
 
 interface Page {
   overview: PrintOverview;
@@ -63,7 +65,7 @@ function PrinterForm({ overview, address, printer, onAdded, cancel }: Setup) {
   if (!daemons.length) return <><p>Pair a print daemon on the <a href="/printer">Label printer</a> page first.</p>{leave}</>;
   const save = <button class="primary" disabled={busy}>{printer ? 'Save printer' : 'Add printer'}</button>;
   return (
-    <form class="printer-form" onSubmit={(event) => {
+    <form class={`${form} ${leave ? '' : 'mb-2'}`} onSubmit={(event) => {
       event.preventDefault();
       void run(async () => onAdded(await api.savePrinter({
         name, kind, id: printer?.id, ...(version && { version }), connection: network ? 'network' : 'usb', daemonId: daemon!,
@@ -86,7 +88,7 @@ function PrinterForm({ overview, address, printer, onAdded, cancel }: Setup) {
         </select>
       </Field>
       {zebra && <>
-        <div class="printer-options">
+        <div class="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
           <Field label="Connection">
             <select value={network ? 'network' : 'usb'} disabled={!!address} onChange={(e) => setUsb(e.currentTarget.value === 'usb')}>
               <option value="network">Network · 9100</option>
@@ -108,7 +110,7 @@ function PrinterForm({ overview, address, printer, onAdded, cancel }: Setup) {
         </Field>
       </>}
       <Problem text={error} />
-      {leave ? <div class="buttons sticky">{leave}{save}</div> : save}
+      {leave ? <div class="buttons sticky mt-0">{leave}{save}</div> : save}
     </form>
   );
 }
@@ -132,14 +134,14 @@ function Access({ current, initial, done, cancel, reload }: {
     if (initial) void check();
   }, []);
   if (key) return (
-    <div class="printer-form">
+    <div class={`${form} mb-2`}>
       <Notice tone="warn">This key appears only once. Save it in the daemon’s key file, not in the Nix configuration.</Notice>
       <Field label="API key"><input readOnly value={key} onFocus={(e) => e.currentTarget.select()} /></Field>
       <button class="primary" type="button" onClick={done}>Done</button>
     </div>
   );
   return (
-    <form class="printer-form" autoComplete="off" onSubmit={(event) => {
+    <form class={form} autoComplete="off" onSubmit={(event) => {
       event.preventDefault();
       if (paired && !info) return void check();
       void run(async () => {
@@ -163,10 +165,10 @@ function Access({ current, initial, done, cancel, reload }: {
         </Field>
       )}
       {paired && info && (
-        <div class="fingerprint">
+        <div>
           <p>Check the first eight characters against the label.</p>
-          <code><b>{info.fingerprint.slice(0, 8)}</b>{info.fingerprint.slice(8)}</code>
-          <small>Expires at {new Date(info.expiresAt).toLocaleTimeString()}</small>
+          <code class="wrap-anywhere text-quiet"><b class="text-xl text-ink">{info.fingerprint.slice(0, 8)}</b>{info.fingerprint.slice(8)}</code>
+          <small class="mt-1 block">Expires at {new Date(info.expiresAt).toLocaleTimeString()}</small>
         </div>
       )}
       {(!paired || info) && <Field label="Daemon name">
@@ -174,7 +176,7 @@ function Access({ current, initial, done, cancel, reload }: {
       </Field>}
       {current && <Notice tone="warn">Replacing access for {current.name} disconnects its old login. Its printers stay in place.</Notice>}
       <Problem text={error} />
-      <div class="buttons sticky">
+      <div class="buttons sticky mt-0">
         <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
         <button class="primary" disabled={busy}>
           {paired && !info ? 'Check code' : paired ? 'Confirm and pair' : current ? 'Replace with API key' : 'Create API key'}
@@ -198,15 +200,15 @@ function Daemons({ overview, reload, initial }: Page & { initial?: string }) {
       {!overview.daemons.length && <p>Pair a home computer to print over USB or the local network without leaving a browser open.</p>}
       <Problem text={error} />
       {overview.daemons.map((d) => (
-        <div class="printer-row" key={d.id}>
+        <div class={row} key={d.id}>
           <div>
             <b>{d.name}</b>
-            <small>{d.method === 'key' ? 'API key' : 'Paired'} · {d.revoked ? 'Revoked' : d.online ? 'Online' : 'Offline'}</small>
-            <small title={d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : undefined}>
+            <small class="mt-1 block">{d.method === 'key' ? 'API key' : 'Paired'} · {d.revoked ? 'Revoked' : d.online ? 'Online' : 'Offline'}</small>
+            <small class="mt-0.5 block" title={d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : undefined}>
               {d.lastSeenAt ? `Last contact ${ago(d.lastSeenAt)}` : 'Not connected yet'}
             </small>
           </div>
-          <div class="buttons">
+          <div class="buttons mt-0">
             <button type="button" class="link" onClick={() => setEditing(d)}>Replace access</button>
             {!d.revoked && <button type="button" class="link" disabled={busy} onClick={() => revoke(d)}>Revoke</button>}
           </div>
@@ -229,12 +231,12 @@ function Sticker({ source, overview, reload, done, cancel }: Page & { source: Pr
   const request = useRef(crypto.randomUUID());
   useContent({ isUnsaved: false, isSending: busy });
   return (
-    <div class="printer-form">
+    <div class={form}>
       <p>Scan this label to choose <b>{source.name}</b>{source.address ? ' while it has this address.' : '.'}</p>
       <PrinterPicker {...picker} />
-      {data && printer && <LabelPicture label={stickerOf(source)} printer={printer} length={SMALL_LENGTH} publicUrl={data.publicUrl} />}
+      {data && printer && <LabelPicture class="self-start" label={stickerOf(source)} printer={printer} length={SMALL_LENGTH} publicUrl={data.publicUrl} />}
       <Problem text={loadError ?? error} />
-      <div class="buttons sticky">
+      <div class="buttons sticky mt-0">
         <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
         <button type="button" class="primary" disabled={!printer || !data || busy} onClick={() => run(async () => {
           await sendSticker(source, printer!, data!.publicUrl, request.current);
@@ -260,17 +262,17 @@ export function Printers({ overview, reload }: Page) {
           <button type="button" onClick={() => setEditing('new')}>Add printer</button>
         </>}>
         {printers.map((p) => (
-          <div class="printer-row" key={p.id}>
+          <div class={row} key={p.id}>
             <div>
-              <b role="status" aria-atomic="true"><PrinterIcon state={printerState(p)} />{p.name}</b>
-              <small>
+              <b role="status" aria-atomic="true"><PrinterIcon class="mr-2" state={printerState(p)} />{p.name}</b>
+              <small class="mt-0.5 block">
                 {p.media === 'tape' ? '2 in tape' : '2 × 1 in'} · {p.dpi} dpi · {p.address ? `${p.address}:${p.port}` : printerCode(p)}
                 {p.connection === 'usb' && ' · USB'}
                 {p.daemonId && isAdmin && ` · ${daemons.find((d) => d.id === p.daemonId)?.name ?? ''}`}
               </small>
               <PrinterHint printer={p} overview={overview} />
             </div>
-            <div class="buttons">
+            <div class="buttons mt-0">
               {isAdmin && p.connection !== 'browser' && <button type="button" class="link" onClick={() => setEditing(p)}>Edit</button>}
               <button type="button" class="link" onClick={() => setSticker(p.id)}>Print sticker</button>
             </div>

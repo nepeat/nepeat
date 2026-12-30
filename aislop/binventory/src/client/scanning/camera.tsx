@@ -10,6 +10,11 @@ import { grabFrame } from './pictures.js';
 import { prepareReader, readFrame } from './reader.js';
 import type { Report, Sighting } from './types.js';
 
+export const cameraBox = 'camera relative overflow-hidden rounded-t-md bg-on-label text-white';
+export const cameraVideo = 'aspect-[4/3] w-full object-cover';
+const round = 'absolute min-w-12 p-0';
+const shade = 'bg-on-label/70 text-white';
+
 const FRAME_INTERVAL = 50;
 const THOROUGH_EVERY = 4;
 const KEEP_OUTLINE_FOR = 300;
@@ -148,29 +153,29 @@ export function Camera({ report, onClose }: CameraProps) {
   });
 
   return (
-    <div class="camera">
-      <video ref={video} playsInline muted autoPlay hidden={Boolean(problem)} />
-      {!problem && <div key={hits} class={`sight ${hits > 0 ? 'sight-hit' : ''}`} />}
+    <div class={cameraBox}>
+      <video ref={video} class={`${cameraVideo} ${problem ? 'hidden' : 'block'}`} playsInline muted autoPlay hidden={Boolean(problem)} />
+      {!problem && <div key={hits} class={`pointer-events-none absolute inset-x-[18%] inset-y-[16%] rounded-md border-3 border-white/75 ${hits > 0 ? 'animate-[hit_0.6s_ease-out] motion-reduce:animate-none motion-reduce:border-label' : ''}`} />}
       {!problem && view && <Outlines {...view} />}
-      {!problem && trying && !view && !light.error && <span class="camera-hold" role="status">Hold still</span>}
+      {!problem && trying && !view && !light.error && <span class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-on-label/88 px-3 py-1 font-semibold whitespace-nowrap text-white before:mr-2 before:inline-block before:size-2 before:rounded-full before:bg-label before:content-['']" role="status">Hold still</span>}
       {!problem && hasLight && (
-        <button type="button" class="light" aria-pressed={isLit} disabled={light.busy} onClick={toggleLight}>
+        <button type="button" class={`${round} right-2 bottom-2 ${isLit ? 'bg-label! text-on-label!' : shade}`} aria-pressed={isLit} disabled={light.busy} onClick={toggleLight}>
           <Icon name="light" label={isLit ? 'Turn the light off' : 'Turn the light on'} />
         </button>
       )}
-      {!problem && light.error && <span class="light-problem" role="alert">Could not turn the light {isLit ? 'off' : 'on'}.</span>}
-      <button type="button" class="camera-close" onClick={onClose}>
+      {!problem && light.error && <span class="absolute right-[4rem] bottom-3 left-2 rounded-md bg-on-label/90 p-2 text-center" role="alert">Could not turn the light {isLit ? 'off' : 'on'}.</span>}
+      <button type="button" class={`camera-close ${round} top-2 right-2 ${shade}`} onClick={onClose}>
         <Icon name="close" label="Close the camera" />
       </button>
       {problem && needsReload(problem) && (
-        <div class="camera-problem" role="alert">
-          <p>{problem}</p>
+        <div class="camera-problem p-5 [&_.button]:bg-white [&_.button]:text-on-label" role="alert">
+          <p class="mt-0 mr-12">{problem}</p>
           <ReloadButton />
         </div>
       )}
       {problem && !needsReload(problem) && (
-        <div class="camera-problem" role="alert">
-          <p>{problem} You can type the code, or take a photo of it.</p>
+        <div class="camera-problem p-5 [&_.button]:bg-white [&_.button]:text-on-label" role="alert">
+          <p class="mt-0 mr-12">{problem} You can type the code, or take a photo of it.</p>
           <PhotoButton onFiles={([file]) => readPhoto(file)}>Add a photo</PhotoButton>
         </div>
       )}

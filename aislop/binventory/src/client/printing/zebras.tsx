@@ -10,7 +10,8 @@ import { ago } from '../format.js';
 import { messageOf, useAction, useLoad } from '../hooks.js';
 import { ScanPanel } from '../scanner.js';
 import { Field, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
-import './zebras.css';
+
+const card = 'min-w-0 rounded-md border border-line bg-surface wrap-anywhere';
 
 async function seal(publicKey: string, request: ZebraRequest, value: string) {
   const key = await crypto.subtle.importKey('spki', Uint8Array.from(atob(publicKey), (c) => c.charCodeAt(0)),
@@ -22,7 +23,7 @@ async function seal(publicKey: string, request: ZebraRequest, value: string) {
 function AddressCode({ address }: { address: string }) {
   const { data, size } = encode(address, { border: 4, ecc: 'L', maxVersion: 1 });
   return (
-    <svg width="87" height="87" role="img" aria-label={`Address code for ${address}`} viewBox={`0 0 ${size} ${size}`}>
+    <svg class="flex-none" width="87" height="87" role="img" aria-label={`Address code for ${address}`} viewBox={`0 0 ${size} ${size}`}>
       <rect width={size} height={size} fill="white" />
       <path fill="black" d={data.map((row, y) => row.map((bit, x) => bit ? `M${x},${y}h1v1h-1z` : '').join('')).join('')} />
     </svg>
@@ -66,18 +67,18 @@ function Review({ printer, host, restore, previous, onDone, close }: ReviewProps
 
   return (
     <>
-      <p class="zq-device"><strong>{printer.model}</strong> · {serial} · {address}</p>
+      <p class="wrap-anywhere"><strong>{printer.model}</strong> · {serial} · {address}</p>
       {restore ? (
         <p>Restore the name, label settings, menu and any Wi-Fi settings changed by this host. Remove the three binventory display files. Ethernet stays as it is.</p>
       ) : (
         <>
-          <div class="zq-fields">
+          <div class="mt-3 mb-1 grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-3 *:m-0 *:min-w-0">
             <Field label="Printer name">
               <input type="text" value={name} disabled={busy} maxLength={17} onInput={(event) => setName(event.currentTarget.value)} />
             </Field>
             {!!host.profiles.length && (
               <Field label="Wi-Fi profile">
-                <select disabled={busy || printer.network !== 'ethernet'} value={profile} onChange={(event) => {
+                <select class="px-2" disabled={busy || printer.network !== 'ethernet'} value={profile} onChange={(event) => {
                   setProfile(event.currentTarget.value);
                   setReplace(false);
                   setTyped(false);
@@ -92,17 +93,17 @@ function Review({ printer, host, restore, previous, onDone, close }: ReviewProps
           <small>{!host.profiles.length ? `No profiles on ${host.name}. Wi-Fi stays as it is.` :
             printer.network !== 'ethernet' ? 'Dock on Ethernet to change Wi-Fi.' :
               profile ? `${host.name} sends Wi-Fi last over Ethernet.` : 'Wi-Fi stays as it is.'}</small>
-          <div class="zq-preview">
+          <div class={`${card} my-2 flex items-center gap-3 p-2`}>
             <AddressCode address={address} />
             <div>
               <b>IPBarcode</b> on the right key
-              <small>Shows the active IP. Left key goes back.</small>
-              <small>2 × 1 in · 203 dpi · gap labels</small>
+              <small class="block">Shows the active IP. Left key goes back.</small>
+              <small class="block">2 × 1 in · 203 dpi · gap labels</small>
             </div>
           </div>
           <small>{profile ? 'Backup excludes Wi-Fi passwords. Keep yours.' : 'Settings backed up before sending.'}</small>
           {!!profile && profile === printer.profile && (
-            <label class="zq-replace"><input type="checkbox" disabled={busy} checked={replace} onChange={() => setReplace(!replace)} />Resend the host password</label>
+            <label class="flex min-h-touch items-center gap-3"><input type="checkbox" class="m-0 size-6 min-h-0 flex-none accent-ink" disabled={busy} checked={replace} onChange={() => setReplace(!replace)} />Resend the host password</label>
           )}
         </>
       )}
@@ -132,18 +133,18 @@ function PrinterInfo({ printer: p }: { printer: ZebraPrinter }) {
   const late = waiting && Date.now() - p.waitingSince! > 120_000;
   return (
     <>
-      <div class="zq-heading">
-        <b>{p.name}</b>
+      <div class="mb-2 flex items-center justify-between gap-3">
+        <b class="font-condensed text-xl leading-tight">{p.name}</b>
         <span class={`badge ${stale || p.drift.length || waiting ? 'badge-warn' : ''}`}>
           {stale ? 'Last known' : waiting ? 'Waiting for Wi-Fi' : p.drift.length ? 'Differs' : p.managed ? 'Settings match' : 'Not set up'}
         </span>
       </div>
-      <div class="zq-facts">
-        <div>{p.model} · {p.serial}<small>{p.firmware} · Link-OS {p.linkOs}</small></div>
-        <div>{p.address}<small>{network}{p.profile ? ` · ${p.profile}` : ''}</small></div>
-        <div>Battery {level(p.battery)} · Signal {level(p.signal)}<small><span class={p.paper === 'out' ? 'mistake' : ''}>Paper {p.paper}</span> · Seen {ago(p.seenAt)}</small></div>
+      <div class="grid gap-3 text-[0.95rem] tabular-nums min-[40rem]:grid-cols-[1fr_0.9fr_1.25fr]">
+        <div>{p.model} · {p.serial}<small class="block">{p.firmware} · Link-OS {p.linkOs}</small></div>
+        <div>{p.address}<small class="block">{network}{p.profile ? ` · ${p.profile}` : ''}</small></div>
+        <div>Battery {level(p.battery)} · Signal {level(p.signal)}<small class="block"><span class={p.paper === 'out' ? 'text-bad' : ''}>Paper {p.paper}</span> · Seen {ago(p.seenAt)}</small></div>
       </div>
-      {!!p.drift.length && <p class="zq-drift">Check: {p.drift.map((key) => differences[key]).join(', ')}</p>}
+      {!!p.drift.length && <p class="text-warn">Check: {p.drift.map((key) => differences[key]).join(', ')}</p>}
       {waiting && (
         <Notice tone="warn">{late ? 'Wi-Fi not confirmed. Check the new IP or dock again to retry the profile or restore.' :
           'Undock and turn the printer off and on. Waiting for the same serial number on Wi-Fi…'}</Notice>
@@ -197,7 +198,7 @@ export function ZebraPage() {
     setNotice('Settings checked against the printers.');
   });
   return (
-    <main class="zebras">
+    <main class="[&_.entry_button]:flex-none">
       <a href="/printer">Printers</a>
       <h1>Mobile Zebras</h1>
       <p>Dock a ZQ610 on trusted Ethernet. Scan or enter its IP to review settings.</p>
@@ -217,18 +218,18 @@ export function ZebraPage() {
       {!!data.printers.length && (
         <Section title={`Printers · ${data.printers.length}`} action={managed.length > 1 &&
           <button type="button" disabled={busy} onClick={() => resend(managed)}>Send again to all</button>}>
-          <ul class="zq-list">
+          <ul class="zq-list mt-3 grid gap-3">
             {data.printers.map((printer) => (
-              <li key={printer.id}>
+              <li key={printer.id} class={`${card} p-4`}>
                 <PrinterInfo printer={printer} />
-                <div class="buttons">
-                  <button type="button" disabled={busy} onClick={() => inspect(printer.address, printer.daemonId, false)}>Check</button>
-                  <button type="button" disabled={busy} onClick={() => setReview({ serial: printer.serial, restore: false })}>
+                <div class="buttons mt-2 gap-1">
+                  <button type="button" class="px-2" disabled={busy} onClick={() => inspect(printer.address, printer.daemonId, false)}>Check</button>
+                  <button type="button" class="px-2" disabled={busy} onClick={() => setReview({ serial: printer.serial, restore: false })}>
                     {printer.managed ? 'Edit setup' : 'Set up'}
                   </button>
                   {printer.managed && <>
-                    <button type="button" disabled={busy} onClick={() => resend([printer])}>Send again</button>
-                    <button type="button" class="link" disabled={busy} onClick={() => setReview({ serial: printer.serial, restore: true })}>Restore</button>
+                    <button type="button" class="px-2" disabled={busy} onClick={() => resend([printer])}>Send again</button>
+                    <button type="button" class="link px-1" disabled={busy} onClick={() => setReview({ serial: printer.serial, restore: true })}>Restore</button>
                   </>}
                 </div>
               </li>

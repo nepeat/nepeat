@@ -59,7 +59,7 @@ export const SizeChoice = ({ length, onLength, bigOnly }: Pick<DesignProps, 'len
     value={String(length)}
     options={LABEL_LENGTHS.filter((option) => !bigOnly || option === BIG_LENGTH).map((option) => [
       String(option),
-      <span class="label-size">{sizeName(option)} <small>{option} mm</small></span>,
+      <span class="label-size">{sizeName(option)} <small class="text-inherit opacity-75">{option} mm</small></span>,
     ])}
     onChange={(next) => onLength(LABEL_LENGTHS.find((option) => String(option) === next)!)}
   />
@@ -90,6 +90,7 @@ interface PictureProps {
   /** Many at once are kept smaller, because each dot takes memory. */
   scale?: number;
   pole?: boolean;
+  class?: string;
 }
 
 const isSmall = ({ printer, length }: Pick<PictureProps, 'printer' | 'length'>) => printer.kind !== 'zebra' && length === SMALL_LENGTH;
@@ -134,7 +135,7 @@ function pictureKey({ printer, label, publicUrl, length, pole = false }: Picture
 const previews = new Map<string, { ready: Promise<ReturnType<typeof pictureIn> | undefined>; show: (whole: HTMLCanvasElement) => void }>();
 
 /** The label as the printer gets it. */
-export function LabelPicture({ printer, label, publicUrl, length, scale = 1, pole = false }: PictureProps) {
+export function LabelPicture({ printer, label, publicUrl, length, scale = 1, pole = false, class: more = '' }: PictureProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string>();
   const { code, consumable } = label;
@@ -171,7 +172,7 @@ export function LabelPicture({ printer, label, publicUrl, length, scale = 1, pol
     <canvas
       key={key}
       ref={canvas}
-      class="label-preview"
+      class={`label-preview ${more}`}
       width={width * scale}
       height={Math.round(height * scale)}
       role="img"

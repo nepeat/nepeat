@@ -33,23 +33,27 @@ export const BinLook = ({ value, binColor, change }: Color & { value: 'ammo' | n
   </div>
 );
 
+const side = 'grid gap-1 font-condensed leading-tight font-semibold';
+const set = 'mx-0 mt-4 mb-0 grid min-w-0 gap-2 border-0 p-0';
+const title = 'mb-2 p-0 font-semibold';
+
 const upTo = (most: number) => Array.from({ length: most }, (_, index) => <option key={index}>{index + 1}</option>);
 
 /** How many compartments a case has, and which dividers are in it. */
 export function GridPicker({ grid, binColor, change }: Color & { grid: Grid; change: (grid: Grid) => void }) {
   const count = compartmentsOf(grid).length;
   return (
-    <div class="grid-picker">
-      <div class="grid-size">
-        <label>
+    <div class="grid-picker grid grid-cols-1 gap-3">
+      <div class="grid grid-cols-[repeat(2,minmax(0,5.5rem))_minmax(0,1fr)] items-end gap-2">
+        <label class={side}>
           Rows
           <select value={grid.rows} onChange={(event) => change(resizeGrid(grid, { ...grid, rows: Number(event.currentTarget.value) }))}>{upTo(MAX_GRID_ROWS)}</select>
         </label>
-        <label>
+        <label class={side}>
           Across
           <select value={grid.columns} onChange={(event) => change(resizeGrid(grid, { ...grid, columns: Number(event.currentTarget.value) }))}>{upTo(MAX_GRID_COLUMNS)}</select>
         </label>
-        <span><b>{count}</b> {count === 1 ? 'compartment' : 'compartments'}</span>
+        <span class="pb-3 font-condensed"><b>{count}</b> {count === 1 ? 'compartment' : 'compartments'}</span>
       </div>
       <CaseDrawing grid={grid} binColor={binColor} change={change} />
     </div>
@@ -104,20 +108,20 @@ interface NewCasesProps {
 /** What the cases of a new toolbox are called, and the compartments that all of them have. */
 export const NewCases = ({ slots, names, grid, change }: NewCasesProps) => (
   <>
-    <fieldset class="case-names">
-      <legend>Names of the cases</legend>
+    <fieldset class={set}>
+      <legend class={title}>Names of the cases</legend>
       {Array.from({ length: slots }, (_, index) => (
-        <label key={index}>
+        <label key={index} class="grid grid-cols-[1.1rem_minmax(0,1fr)] items-center gap-2 font-condensed">
           <b>{index + 1}</b>
           <input
-            type="text" aria-label={`Name of case ${index + 1}`} value={names[index] ?? ''} maxLength={MAX_NAME} placeholder="Case" autocomplete="off"
+            type="text" class="font-[family-name:system-ui,sans-serif]" aria-label={`Name of case ${index + 1}`} value={names[index] ?? ''} maxLength={MAX_NAME} placeholder="Case" autocomplete="off"
             onInput={(event) => change({ names: Array.from({ length: slots }, (_, each) => (each === index ? event.currentTarget.value : names[each] ?? '')) })}
           />
         </label>
       ))}
     </fieldset>
-    <fieldset class="case-names">
-      <legend>In each case</legend>
+    <fieldset class={set}>
+      <legend class={title}>In each case</legend>
       <GridPicker grid={grid} change={(grid) => change({ grid })} />
     </fieldset>
   </>

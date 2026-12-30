@@ -8,7 +8,6 @@ import { ScanPanel } from '../scanner.js';
 import { Problem } from '../ui.js';
 import { AddPrinter } from './printers.js';
 import { PrinterHint, PrinterIcon, printerState } from './status.js';
-import './picker.css';
 
 interface Options {
   initialId?: number;
@@ -85,12 +84,13 @@ export function PrinterPicker({ overview, printer, choose, tapeOnly, onScanning 
   };
   if (!overview) return <small role="status">Loading printers…</small>;
   return (
-    <div class="printer-picker">
-      <div class="printer-field">
-        <label for={`${status}-select`}>Printer</label>
-        <div class="printer-select">
+    <div class="mt-3 flex min-w-0 flex-wrap items-start gap-x-3 wrap-anywhere in-[.print-state]:[@media(max-height:40rem)]:mt-1 [&>[role=alert]]:mt-3 [&>[role=alert]]:basis-full">
+      <div class="flex min-w-0 flex-[1_1_21rem] gap-2">
+        <label class="leading-touch in-[.print-state]:[@media(max-height:40rem)]:hidden" for={`${status}-select`}>Printer</label>
+        <div class="printer-select relative min-w-0 flex-1">
           <select
             id={`${status}-select`}
+            class="peer absolute inset-x-0 top-0 h-touch min-h-touch cursor-pointer text-base opacity-0"
             aria-label="Printer"
             aria-describedby={status}
             title={printer && printerName(printer)}
@@ -113,19 +113,19 @@ export function PrinterPicker({ overview, printer, choose, tapeOnly, onScanning 
               );
             })}
           </select>
-          <span class="printer-value" aria-hidden="true">
-            <span>{printer ? printerName(printer) : 'Choose a printer'}</span>
+          <span class={`printer-value pointer-events-none flex h-touch items-center justify-between gap-2 rounded-md border-[1.5px] border-line bg-surface peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink [&>.icon]:size-4 [&>.icon]:rotate-90 ${printer ? 'pr-3 pl-10' : 'px-3'}`} aria-hidden="true">
+            <span class="truncate">{printer ? printerName(printer) : 'Choose a printer'}</span>
             <Icon name="chevron" />
           </span>
           <div id={status} role="status" aria-atomic="true">
             {printer && <>
-              <PrinterIcon state={printerState(printer)} />
+              <PrinterIcon class="pointer-events-none absolute top-0 left-3 h-touch items-center" state={printerState(printer)} />
               <PrinterHint printer={printer} overview={overview} link />
             </>}
           </div>
         </div>
       </div>
-      <button type="button" class="link" onClick={() => scan(true)}>
+      <button type="button" class="link flex min-h-touch items-center gap-2" onClick={() => scan(true)}>
         <Icon name="scan" />Scan or enter IP
       </button>
       {!printer && <Problem text="Printer not found. Choose another printer." />}

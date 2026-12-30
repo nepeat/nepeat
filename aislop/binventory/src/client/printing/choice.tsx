@@ -38,8 +38,8 @@ export function LabelChoice({ nests, disabled = false, canHide, ...branch }: Cho
   const [hidden, setHidden] = useState(false);
   const turnAll = (isWanted: boolean) => onChange(turn(ticks, nests.flatMap(placesOf), isWanted));
   return (
-    <fieldset class="nests" disabled={disabled} aria-label="Labels to print">
-      <div class="buttons">
+    <fieldset class="nests mx-0 mt-4 mb-0 min-w-0 border-0 p-0" disabled={disabled} aria-label="Labels to print">
+      <div class="buttons mt-0 mb-1">
         <button type="button" onClick={() => turnAll(true)}>
           All
         </button>
@@ -49,7 +49,7 @@ export function LabelChoice({ nests, disabled = false, canHide, ...branch }: Cho
         {canHide && (
           <button
             type="button"
-            class="link toggle-choices"
+            class="link ml-auto scroll-mt-[max(1rem,var(--inset-top))]"
             aria-expanded={!hidden}
             onClick={(event) => {
               if (!hidden) event.currentTarget.scrollIntoView({ block: 'start' });
@@ -69,6 +69,8 @@ export function LabelChoice({ nests, disabled = false, canHide, ...branch }: Cho
   );
 }
 
+const IN_GROUP = 'pointer-coarse:min-h-touch';
+
 function Branch({ nest: { place, inside }, isTop = false, ...branch }: BranchProps & { nest: Nest; isTop?: boolean }) {
   const { ticks, onChange, share, bulk, isFolded } = branch;
   const [turned, setTurned] = useState(false);
@@ -76,12 +78,13 @@ function Branch({ nest: { place, inside }, isTop = false, ...branch }: BranchPro
   const contents = inside.flatMap(placesOf);
   const levels = inside.map((each) => each.place).filter(isTier);
   const nested = levels.length ? contents.filter((each) => isTier(each) && !levels.includes(each)) : [];
-  const group = (parts: Labelled[], label: string) => {
+  const group = (parts: Labelled[], label: string, where: string) => {
     const ticked = parts.filter((level) => isTicked(ticks, level)).length;
     return parts.length > 0 && (
-      <label class="nest-levels">
+      <label class={`nest-levels flex min-h-[2.25rem] flex-none cursor-pointer items-center gap-2 rounded-md border-[1.5px] border-line bg-surface px-2 whitespace-nowrap ${where}`}>
         <input
           type="checkbox"
+          class="m-0 size-5 min-h-0 flex-none accent-ink"
           aria-label={`${label} of ${place.name}`}
           checked={ticked === parts.length}
           indeterminate={ticked > 0 && ticked < parts.length}
@@ -91,24 +94,25 @@ function Branch({ nest: { place, inside }, isTop = false, ...branch }: BranchPro
       </label>
     );
   };
-  const allLevels = group(levels, 'All levels');
+  const allLevels = group(levels, 'All levels', bulk ? IN_GROUP : 'max-fold:col-start-1 max-fold:row-start-2 max-fold:mb-1 max-fold:ml-6 max-fold:justify-self-start');
   // Without its shelf above it, a level needs the name of that too.
   const name = isTop && place.path ? nameWithShelf({ ...place, path: place.path }) : placedName(place);
   return (
-    <li>
-      <div class="nest">
-        <label>
+    <li class="has-[>.compact]:grid has-[>.compact]:grid-cols-[minmax(0,1fr)_auto] has-[>.compact]:items-center has-[>.compact]:gap-x-2">
+      <div class="nest flex items-center gap-2 max-fold:grid max-fold:grid-cols-[minmax(0,1fr)_auto] max-fold:gap-0">
+        <label class="flex min-h-touch min-w-0 flex-1 cursor-pointer items-center gap-2 whitespace-nowrap [--one-line:flex]">
           <input
             type="checkbox"
+            class="m-0 size-6 min-h-0 flex-none accent-ink"
             checked={isTicked(ticks, place)}
             onChange={() => onChange(turn(ticks, [place], !isTicked(ticks, place)))}
           />
           <ThingIcon thing={place} />
-          {place.elevation && <b class="elevation">{place.elevation}</b>}
-          {place.code ? <Name of={{ name, code: place.code }} /> : <span>{name}</span>}
+          {place.elevation && <b class="elevation mr-0">{place.elevation}</b>}
+          {place.code ? <Name of={{ name, code: place.code }} /> : <span class="truncate">{name}</span>}
         </label>
         {!isTop && isFolded && inside.length > 0 && (
-          <button type="button" class="fold" aria-expanded={isOpen} aria-label={`Show what is in ${place.name}`} onClick={() => setTurned(!isOpen)}>
+          <button type="button" class="fold order-1 min-h-touch" aria-expanded={isOpen} aria-label={`Show what is in ${place.name}`} onClick={() => setTurned(!isOpen)}>
             <Icon name="chevron" />
           </button>
         )}
@@ -116,14 +120,14 @@ function Branch({ nest: { place, inside }, isTop = false, ...branch }: BranchPro
       </div>
       {isTicked(ticks, place) && share?.(place.id, isTop && !inside.length ? undefined : name)}
       {((bulk && inside.length > 0) || nested.length > 0) && (
-        <div class="nest-group">
+        <div class="col-span-full mb-1 ml-6 flex flex-wrap items-center gap-x-3 gap-y-2">
           {bulk && allLevels}
-          {group(nested, 'Nested levels')}
+          {group(nested, 'Nested levels', IN_GROUP)}
           {bulk?.(place, contents)}
         </div>
       )}
       {isOpen && inside.length > 0 && (
-        <ul>
+        <ul class="col-span-full ml-3 border-l-2 border-line pl-3">
           {inside.map((each) => (
             <Branch key={each.place.id} nest={each} {...branch} />
           ))}

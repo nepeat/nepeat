@@ -107,7 +107,7 @@ function PrinterSettings({ canRead }: { canRead: boolean }) {
           </button>
         )}
       </div>
-      {text && <pre class="readings">{text}</pre>}
+      {text && <pre class="readings overflow-x-auto rounded-md bg-fill px-3 py-2">{text}</pre>}
     </Section>
   );
 }
@@ -135,13 +135,13 @@ function ThisComputer() {
   return (
     <Section title="This computer">
       <Problem text={error} />
-      <div role="status" class="computer-status">
+      <div role="status" class="computer-status my-3 wrap-anywhere">
         {isWaitingForTab ? (
           <p>Another tab of this browser has the printer. This tab takes over when that one is closed.</p>
         ) : (
           <>
             <b>
-              <PrinterIcon state={disconnected ? 'offline' : problem || !printer ? 'attention' : 'ready'} />
+              <PrinterIcon class="mr-2" state={disconnected ? 'offline' : problem || !printer ? 'attention' : 'ready'} />
               {printer ?? 'No printer'}
             </b>
             {isPrinting ? <p>Printing {printing}</p> : problem && <p>{problem}.</p>}
