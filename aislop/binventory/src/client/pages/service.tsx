@@ -89,7 +89,7 @@ export function ServicePage() {
   const isOpen = (href: string) => pathname === href || (isPreview && href === (wide ? adminPages.preview : adminPages.dashboard));
   const tab = 'flex max-w-[9rem] flex-1 flex-col items-center justify-center gap-1 border-t-4 border-transparent py-2 font-condensed text-[length:clamp(0.78rem,(100vw-var(--inset-left)-var(--inset-right))*0.036,1rem)] leading-tight font-semibold whitespace-nowrap text-quiet no-underline aria-[current]:border-label aria-[current]:text-ink';
   const page = `mx-auto w-full max-w-[68rem] overflow-y-auto p-(--gap) wrap-anywhere [--gap:1rem] min-[40rem]:[--gap:1.25rem] [&_h2]:leading-tight [&_small]:block ${
-    wide ? 'desk:p-6' : 'pr-[max(var(--gap),var(--inset-right))] pl-[max(var(--gap),var(--inset-left))]'}`;
+    wide ? 'desk:p-6' : 'pr-[max(var(--gap),var(--inset-right))]! pl-[max(var(--gap),var(--inset-left))]!'}`;
   const nav = (
     <nav aria-label="Admin" class={wide ? undefined : 'flex justify-center border-t border-line bg-surface pr-(--inset-right) pb-[max(var(--inset-bottom),var(--keyboard,0px))] pl-(--inset-left)'}>
       {pages.filter(([href]) => wide || href !== adminPages.preview).map(([href, icon, name, label = name]) => (
