@@ -76,6 +76,39 @@ it('asks for the level without a place label and moves a whole bin only on confi
   expect((await running.thing(lens.id)).path.map(({ id }) => id)).toEqual([rack.id, level.id, box.id]);
 });
 
+it('sends the same request again after losing the connection, and another one after a correction', async () => {
+  const { running } = app;
+  const [rack, level] = await (await running.send('POST', '/api/shelves', { name: 'Bench', tiers: 1 })).json() as [Thing, Thing];
+  const bin = await running.add({ type: 'bin', name: 'Sleeves' });
+  const scene = rackScene([bin], [level]);
+  await page.goto(`/${rack.code}`);
+  await page.locator('.rack-tools input[type=file]').first().setInputFiles({ name: 'rack.jpg', mimeType: 'image/jpeg', buffer: scene.buffer });
+  const dialog = page.locator('.rack-photo-dialog');
+  const save = dialog.getByRole('button', { name: /^Save/ });
+  await save.waitFor();
+  const keys: (string | undefined)[] = [];
+  await page.route('**/rack-photo', async (route) => {
+    keys.push(route.request().headers()['idempotency-key']);
+    await (keys.length < 4 ? route.abort() : route.continue());
+  });
+  for (let sent = 1; sent <= 2; sent++) {
+    await save.tap();
+    await expect.poll(() => keys.length).toBe(sent);
+    await dialog.getByText(/^No connection/).waitFor();
+  }
+  await dialog.getByRole('checkbox', { name: 'Review later' }).check();
+  await save.tap();
+  await expect.poll(() => keys.length).toBe(3);
+  await dialog.getByText(/^No connection/).waitFor();
+  await save.tap();
+  await page.locator('.rack-roll').waitFor();
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+  expect(keys[3]).toBe(keys[2]);
+  expect((await running.thing(bin.id)).parent).toBeNull();
+});
+
 it('can leave a move for Suggestions while saving the picture', async () => {
   const { running } = app;
   const [rack, level] = await (await running.send('POST', '/api/shelves', { name: 'Bench', tiers: 1 })).json() as [Thing, Thing];

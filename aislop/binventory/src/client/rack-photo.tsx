@@ -1,3 +1,4 @@
+import { useStore } from '@aislop/frontend/store';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isSame } from '../shared/codes.js';
 import { fullName, nameOfPlace, plainText, tagged } from '../shared/names.js';
@@ -5,10 +6,10 @@ import { canPlace, type Placement, type RackPhoto } from '../shared/rack-photo.j
 import type { OnLevel, RackView, Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { ask, Dialog, useContent } from './dialog.js';
-import { messageOf, useAction } from './hooks.js';
+import { useAction } from './hooks.js';
 import { Icon } from './icons.js';
 import { PhotoButton } from './photo-button.js';
-import type { Proposal, Review, ScanResult } from './rack-review.js';
+import { createRackScan } from './rack-photo-scan.js';
 import { useRackCamera } from './rack-scan/live.js';
 import { adjust } from './rack-scan/adjust.js';
 import { boxesOf } from './rack-scan/track.js';
@@ -156,53 +157,27 @@ function Editor<T extends OnLevel>({ rack, src, boxes, selected, select, change,
 }
 
 function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finish: () => void }) {
-  const [adjusting, setAdjusting] = useState(false);
-  const [later, setLater] = useState(new Set<string>());
-  const [progress, setProgress] = useState(0);
-  const [preview, setPreview] = useState<{ src: string; boxes: Proposal[] }>();
-  const [scan, setScan] = useState<ScanResult & { src: string }>();
-  const [review, setReview] = useState<Review | null>(null);
-  const [problem, setProblem] = useState<string>();
-  const [selected, select] = useState<string>();
-  const [request, setRequest] = useState(() => crypto.randomUUID());
-  const { busy, error, run } = useAction();
+  const [scan] = useState(() => createRackScan(start, file));
+  const { step, progress, picture, levels, review, later, selected, isAdjusting, isBusy: busy, error } = useStore(scan.store);
+  const { select, correct } = scan;
   useContent({ isSending: busy, isUnsaved: false });
-  useEffect(() => {
-    const controller = new AbortController();
-    let src: string | undefined;
-    void import('./rack-review.js').then(({ reviewRack }) => reviewRack(start, file, controller.signal, (value, image, boxes) => {
-      if (controller.signal.aborted) return;
-      src ??= URL.createObjectURL(image);
-      setPreview({ src, boxes });
-      setProgress(value);
-    }))
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        src ??= URL.createObjectURL(result.image);
-        setScan({ ...result, src });
-        setReview(result.review);
-      }).catch((failure) => setProblem(messageOf(failure)));
-    return () => {
-      controller.abort();
-      if (src) URL.revokeObjectURL(src);
-    };
-  }, []);
-  if (problem) return <Problem text={problem} />;
-  if (!scan) return <div class={sheet}>
-    {preview && <Picture {...preview} selected={selected} select={select} />}
+  useEffect(scan.start, []);
+  if (step === 'failed') return <Problem text={error} />;
+  if (step === 'reading' || !picture) return <div class={sheet}>
+    {picture && <Picture {...picture} selected={selected} select={select} />}
     <label>Reading labels… <progress max="1" value={progress} /></label>
   </div>;
-  const { image, src } = scan;
+  const { src } = picture;
   if (!review) return <div class={sheet}>
     <div class="rack-picture"><img src={src} alt="Rack" /></div>
     <label>Which level is this?
       <select value="" disabled={busy} onChange={({ currentTarget: { value } }) => {
-        const level = scan.levels.find((level) => level.id === value);
-        if (level || value === 'whole') void run(async () => setReview(await scan.choose(level ?? null)));
+        const level = levels.find((level) => level.id === value);
+        if (level || value === 'whole') void scan.choose(level ?? null);
       }}>
         <option value="">Choose the lowest level in view</option>
         {start.levels.length > 1 && <option value="whole">Whole rack · {start.shelf.name}</option>}
-        {scan.levels.map((level) => <option key={level.id} value={level.id}>{plainText(fullName(level))}</option>)}
+        {levels.map((level) => <option key={level.id} value={level.id}>{plainText(fullName(level))}</option>)}
       </select>
     </label>
     <Problem text={error} />
@@ -213,33 +188,22 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
   const moves = proposals.filter(({ level, bin }) => level !== bin.parent)
     .sort((a, b) => Number(onRack(a.bin)) - Number(onRack(b.bin)));
   const moving = moves.filter(({ id }) => !later.has(id)).length;
-  const change = (next: Proposal[]) => {
-    setReview({ ...review, proposals: next });
-    setRequest(crypto.randomUUID());
-  };
-  const save = () => run(async () => {
-    const bins = proposals.map(({ bin, ...place }) => ({
-      ...place, ...review.evidence({ ...place, bin }), from: bin.parent, lastSeenAt: bin.lastSeenAt,
-      ...(bin.parent !== place.level && later.has(bin.id) && { later: true }),
-    }));
-    await api.saveRack(rack.shelf.id, { base: rack.photos?.[0]?.photo ?? null, anchors, bins }, image, request);
+  const save = async () => {
+    if (!await scan.save()) return;
     finish();
     if (rack.shelf.id !== start.shelf.id) navigate(`/${rack.shelf.code}`);
-  });
+  };
   const picked = proposals.find(({ id }) => id === selected);
   return (
     <div class={sheet}>
-      {adjusting ? <Editor src={src} rack={rack} boxes={proposals} available={review.available} selected={selected} select={select} change={change} />
+      {isAdjusting ? <Editor src={src} rack={rack} boxes={proposals} available={review.available} selected={selected} select={select} change={correct} />
         : <Picture src={src} boxes={proposals} selected={selected} select={select} />}
-      {!adjusting && picked && <b><Name of={picked.bin} /></b>}
+      {!isAdjusting && picked && <b><Name of={picked.bin} /></b>}
       {!!otherRack.length && <Notice tone="warn">Another shelf label: {otherRack.join(', ')}. Saving puts these bins on <Name of={rack.shelf} />.</Notice>}
       {proposals.length === 0 && <Notice tone="warn">No bins found. Try a closer photo with more light.</Notice>}
       <div class={footer}>
         <strong>{proposals.length} found · {moving} to move · {unread.length} not seen</strong>
-        <button type="button" class="link" disabled={busy} onClick={() => {
-          if (!picked) select(proposals[0]?.id);
-          setAdjusting(!adjusting);
-        }}>{adjusting ? 'Done' : 'Adjust outlines'}</button>
+        <button type="button" class="link" disabled={busy} onClick={scan.adjust}>{isAdjusting ? 'Done' : 'Adjust outlines'}</button>
       </div>
       {moves.length > 0 && <div class={panel}>
         {moves.map(({ id, bin, level }) => (
@@ -247,13 +211,7 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
             <Name of={bin} />: {onRack(bin) ? bin.path.at(-1)?.name :
               <Names text={nameOfPlace(bin.path) ?? 'no place'} />} → {!onRack(bin) && `${rack.shelf.name}, `}{rack.levels.find((entry) => entry.level.id === level)?.level.name}
             <label class="flex min-h-touch items-center gap-2 text-[0.95rem]">
-              <input type="checkbox" class="m-0 size-5 min-h-0" checked={later.has(id)} disabled={busy} onChange={() => {
-                const next = new Set(later);
-                if (next.has(id)) next.delete(id);
-                else next.add(id);
-                setLater(next);
-                setRequest(crypto.randomUUID());
-              }} />Review later
+              <input type="checkbox" class="m-0 size-5 min-h-0" checked={later.has(id)} disabled={busy} onChange={() => scan.putOff(id)} />Review later
             </label>
           </p>
         ))}
@@ -269,7 +227,7 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
               <div key={id} class="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(6rem,40%)] items-center gap-x-3 gap-y-1">
                 <button type="button" class="link justify-start text-left" onClick={() => select(id)}><Name of={bin} /></button>
                 <select aria-label={`Level for ${bin.name}`} value={level.id} disabled={busy}
-                  onChange={({ currentTarget: { value } }) => change(value
+                  onChange={({ currentTarget: { value } }) => correct(value
                     ? proposals.map((each) => each.id === id ? { ...each, level: value } : each)
                     : proposals.filter((each) => each.id !== id))}>
                   {rack.levels.filter(({ level: option }) => bin.type === 'bin' || option.id === level.id)
