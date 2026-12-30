@@ -1,0 +1,453 @@
+/**
+ * A cradle with a DS2278 behind it, as far as the reports of PROTOCOL.md show it.
+ * It gets output reports and answers with input reports and bulk transfers.
+ */
+import { be16, join, readBe16 } from '../protocol/bytes.js';
+import { Emitter } from '../protocol/emitter.js';
+import { IMAGE_ENDPOINT, VIDEO_ENDPOINT } from '../protocol/pictures.js';
+import { Command, END } from '../protocol/rsm.js';
+import { In, Out, SNAPI_PRODUCT, VENDOR } from '../protocol/snapi.js';
+import type { BulkLink, HidLink, Led, Mode } from '../protocol/types.js';
+import { BATTERY_FULL, BEEPER_AND_LIGHTS, CAMERA_MODEL, CHARGING, factory, IN_CRADLE, MODEL, PLAIN_MODEL, RESTART, type Known } from './attributes.js';
+import { DECODE, ERROR, POWER_UP, SOUNDS, type Tone } from './beeps.js';
+import { photograph } from './pictures.js';
+
+export type Personality = 'ds2278' | 'camera';
+
+export interface SimState {
+  leds: Record<Led, boolean>;
+  aim: boolean;
+  light: boolean;
+  asleep: boolean;
+  outOfRange: boolean;
+  inCradle: boolean;
+  personality: Personality;
+  mode: Mode;
+}
+
+export interface SimEvents {
+  change: SimState;
+  beep: Tone[];
+}
+
+/** What the scanner takes of a management message. Longer answers are cut and asked for again. */
+const PACKET = 240;
+const ACK_PATIENCE = 500;
+const SCAN_CHUNK = 59;
+const LONG_CHUNK = 57;
+const MANAGE_CHUNK = 28;
+const TRANSFER = 16384;
+const SIZES: Record<number, number> = { [Out.ack]: 3, [Out.aim]: 1, [Out.mode]: 1, [Out.enable]: 1, [Out.trigger]: 1, [Out.manage]: 31 };
+const MODE_NOTICES = [0x10, 0x11, 0x12];
+const MODE_NAMES: Mode[] = ['barcode', 'image', 'video'];
+/** The values of attribute 6000 that switch a light on and off again. */
+const LEDS: [Led, number, number][] = [['green', 43, 42], ['yellow', 45, 46], ['red', 47, 48]];
+
+interface Line {
+  input?: (id: number, data: Uint8Array) => void;
+  packets?: boolean;
+  message: number[];
+  unacknowledged: { id: number; timer: ReturnType<typeof setTimeout> }[];
+}
+
+interface Pipe {
+  waiting: Map<number, { give: (data: Uint8Array) => void; fail: (error: Error) => void }>;
+  queued: Map<number, Uint8Array[]>;
+  open: boolean;
+}
+
+export class Device {
+  readonly events = new Emitter<SimEvents>();
+  private stored = factory();
+  private live = factory();
+  private readonly lines = new Set<Line>();
+  private readonly pipes = new Set<Pipe>();
+  private leds: SimState['leds'] = { green: false, yellow: false, red: false };
+  private aiming = false;
+  private pulled = false;
+  private flashing = false;
+  private sleeping = false;
+  private away = false;
+  private cradled = true;
+  private reading = true;
+  private mode: Mode = 'barcode';
+  private kind: Personality = 'ds2278';
+  private subject = '';
+  private filming = 0;
+  private flashTimer?: ReturnType<typeof setTimeout>;
+
+  state(): SimState {
+    const lit = this.pulled || this.flashing;
+    return {
+      leds: { ...this.leds, green: this.leds.green || this.flashing },
+      aim: this.aiming || lit, light: lit || this.mode === 'video',
+      asleep: this.sleeping, outOfRange: this.away, inCradle: this.cradled, personality: this.kind, mode: this.mode,
+    };
+  }
+
+  private changed(): void { this.events.emit('change', this.state()); }
+  private beep(tones: Tone[]): void { this.events.emit('beep', tones); }
+  private get reachable() { return !this.sleeping && !this.away; }
+
+  hid(): HidLink {
+    const line: Line = { message: [], unacknowledged: [] };
+    this.lines.add(line);
+    return {
+      name: 'Simulated CR2278',
+      vendorId: VENDOR,
+      productId: SNAPI_PRODUCT,
+      simulated: true,
+      outputSize: id => SIZES[id],
+      send: async (id, data) => {
+        if (!this.lines.has(line)) throw new Error('The connection is closed');
+        this.output(line, id, data.slice());
+      },
+      feature: async () => new Uint8Array(),
+      onReport: listener => {
+        line.input = listener;
+        return () => { line.input = undefined; };
+      },
+      onClose: () => () => {},
+      close: async () => {
+        for (const { timer } of line.unacknowledged) clearTimeout(timer);
+        this.lines.delete(line);
+        if (!this.lines.size) this.setMode('barcode');
+      },
+    };
+  }
+
+  bulk(): BulkLink {
+    const pipe: Pipe = { waiting: new Map(), queued: new Map(), open: true };
+    this.pipes.add(pipe);
+    return {
+      read: endpoint => {
+        if (!pipe.open) return Promise.reject(new Error('The connection is closed'));
+        const next = pipe.queued.get(endpoint)?.shift();
+        if (next) return Promise.resolve(next);
+        return new Promise((give, fail) => pipe.waiting.set(endpoint, { give, fail }));
+      },
+      close: async () => {
+        pipe.open = false;
+        this.pipes.delete(pipe);
+        for (const { fail } of pipe.waiting.values()) fail(new Error('The connection is closed'));
+      },
+    };
+  }
+
+  private input(line: Line, id: number, data: ArrayLike<number>): void {
+    const report = Uint8Array.from(data);
+    queueMicrotask(() => {
+      if (!this.lines.has(line)) return;
+      if (id !== In.status) {
+        const timer = setTimeout(() => {
+          line.unacknowledged = line.unacknowledged.filter(one => one.timer !== timer);
+          this.beep(ERROR);
+        }, ACK_PATIENCE);
+        line.unacknowledged.push({ id, timer });
+      }
+      line.input?.(id, report);
+    });
+  }
+
+  private output(line: Line, id: number, data: Uint8Array): void {
+    if (id === Out.ack) {
+      const at = data[1] === 1 ? line.unacknowledged.findIndex(one => one.id === data[0]) : -1;
+      if (at >= 0) clearTimeout(line.unacknowledged.splice(at, 1)[0]!.timer);
+      return;
+    }
+    if (!this.reachable) return;
+    const status = (code: number) => this.input(line, In.status, [id, code, 0]);
+    const on = data[0] === 1;
+    switch (id) {
+      case Out.aim:
+        this.aiming = on;
+        break;
+      case Out.enable:
+        this.reading = on;
+        break;
+      case Out.trigger:
+        status(1);
+        this.pull(on);
+        return;
+      case Out.mode: {
+        const mode = MODE_NAMES[data[0]!];
+        if (!mode || mode !== 'barcode' && this.kind !== 'camera') return status(3);
+        status(1);
+        this.setMode(mode);
+        this.input(line, In.notice, [MODE_NOTICES[data[0]!]!]);
+        return;
+      }
+      case Out.manage:
+        status(1);
+        this.manage(line, data);
+        return;
+      default:
+        return status(3);
+    }
+    status(1);
+    this.changed();
+  }
+
+  private manage(line: Line, data: Uint8Array): void {
+    if (data[0]! & 0x40) line.message = [];
+    const length = readBe16(data, 1);
+    line.message.push(...data.subarray(3, 3 + Math.min(MANAGE_CHUNK, length - line.message.length)));
+    if (data[0]! & 0x80) return;
+    const message = Uint8Array.from(line.message);
+    line.message = [];
+    const command = message[2]!;
+    if (command === Command.packetSize) line.packets = true;
+    if (!line.packets) return;
+    const { status, payload, then } = this.answer(command, message.subarray(4));
+    const whole = [...be16(payload.length + 4), command, status, ...payload];
+    setTimeout(() => {
+      for (let at = 0; at < whole.length; at += MANAGE_CHUNK) {
+        const part = whole.slice(at, at + MANAGE_CHUNK);
+        const report = new Uint8Array(MANAGE_CHUNK + 2);
+        report.set([at + MANAGE_CHUNK < whole.length ? 0x10 : 0, part.length, ...part]);
+        this.input(line, In.manage, report);
+      }
+      then?.();
+    });
+  }
+
+  private answer(command: number, payload: Uint8Array): { status: number; payload: number[]; then?: () => void } {
+    switch (command) {
+      case Command.packetSize: return { status: 0, payload: be16(PACKET) };
+      case Command.list: {
+        const from = readBe16(payload, 0);
+        const rest = [...this.live.keys()].filter(id => id >= from);
+        const page = rest.slice(0, (PACKET - 6) / 2);
+        return { status: 0, payload: [...page, ...(page.length === rest.length ? [END] : [])].flatMap(be16) };
+      }
+      case Command.get: {
+        const out: number[] = [];
+        for (let at = 0; at + 1 < payload.length; at += 2) {
+          const attribute = this.read(readBe16(payload, at));
+          if (attribute && !this.entry(out, attribute, 0)) return { status: 0, payload: out };
+        }
+        return { status: 0, payload: [...out, ...be16(END)] };
+      }
+      case Command.getOffset: {
+        const attribute = this.read(readBe16(payload, 0));
+        if (!attribute) return { status: 1, payload: [] };
+        const out: number[] = [];
+        return { status: 0, payload: this.entry(out, attribute, readBe16(payload, 2)) ? [...out, ...be16(END)] : out };
+      }
+      case Command.set:
+      case Command.store: return this.write(payload, command === Command.store);
+      default: return { status: 1, payload: [] };
+    }
+  }
+
+  private read(id: number): Known | undefined {
+    const attribute = this.live.get(id);
+    if (!attribute) return undefined;
+    if (id === IN_CRADLE || id === CHARGING) return { ...attribute, value: Number(this.cradled) };
+    if (id === BATTERY_FULL) return { ...attribute, value: 0 };
+    return attribute;
+  }
+
+  /** Appends one entry of a get response. False when the value did not fit, which ends the response. */
+  private entry(out: number[], { id, type, value, element, writable }: Known, offset: number): boolean {
+    out.push(...be16(id), type.charCodeAt(0), writable ? 7 : 1);
+    if (type !== 'S' && type !== 'A') {
+      const size = type === 'W' ? 2 : type === 'D' ? 4 : 1;
+      for (let i = size - 1; i >= 0; i--) out.push(Math.floor(Number(value) / 256 ** i) & 0xff);
+      return true;
+    }
+    const bytes = typeof value === 'string' ? [...value].map(char => char.charCodeAt(0) & 0xff) : value as number[];
+    if (type === 'A') out.push((element ?? 'B').charCodeAt(0));
+    const part = bytes.slice(offset, offset + PACKET - out.length - 10);
+    out.push(...be16(bytes.length), ...be16(offset), ...part);
+    return offset + part.length === bytes.length;
+  }
+
+  private write(payload: Uint8Array, store: boolean): { status: number; payload: number[]; then?: () => void } {
+    const changes: Known[] = [];
+    const actions: [number, number][] = [];
+    const refused = { status: 1, payload: [] };
+    for (let at = 0; at < payload.length;) {
+      const known = this.live.get(readBe16(payload, at));
+      const type = String.fromCharCode(payload[at + 2]!);
+      if (!known?.writable || known.type !== type) return refused;
+      at += 3;
+      let value: Known['value'];
+      if (type === 'S' || type === 'A') {
+        at += type === 'A' ? 2 : 1;
+        const length = readBe16(payload, at);
+        const bytes = [...payload.subarray(at + 4, at + 4 + length)];
+        if (bytes.length !== length) return refused;
+        at += 4 + length;
+        value = type === 'S' ? String.fromCharCode(...bytes) : bytes;
+      } else {
+        if (type === 'F' || type === 'B') at += 1;
+        const size = type === 'W' || type === 'X' ? 2 : type === 'D' ? 4 : 1;
+        if (at + size > payload.length) return refused;
+        const bytes = [...payload.subarray(at, at + size)];
+        value = (type === 'X' ? bytes.reverse() : bytes).reduce((sum, byte) => sum * 256 + byte, 0);
+        at += size;
+      }
+      if (type === 'X') actions.push([known.id, value as number]);
+      else changes.push({ ...known, value });
+    }
+    if (actions.some(([id, value]) => id === BEEPER_AND_LIGHTS && !this.known6000(value))) return refused;
+    for (const change of changes) {
+      this.live.set(change.id, change);
+      if (store) this.stored.set(change.id, change);
+    }
+    return { status: 0, payload: [], then: () => actions.forEach(([id, value]) => this.act(id, value)) };
+  }
+
+  private known6000(value: number): boolean {
+    return value < SOUNDS.length || LEDS.some(([, on, off]) => value === on || value === off);
+  }
+
+  private act(id: number, value: number): void {
+    if (id === RESTART) return this.restart();
+    const tones = SOUNDS[value];
+    if (tones) return this.beep(tones);
+    const [led, on] = LEDS.find(([, on, off]) => value === on || value === off)!;
+    this.leds[led] = value === on;
+    this.changed();
+  }
+
+  private flash(): void {
+    this.flashing = true;
+    clearTimeout(this.flashTimer);
+    this.flashTimer = setTimeout(() => {
+      this.flashing = false;
+      this.changed();
+    }, 350);
+    this.changed();
+  }
+
+  private pull(on: boolean): void {
+    const was = this.pulled;
+    this.pulled = on;
+    this.changed();
+    if (on && !was && this.mode === 'image' && this.reading) void this.still();
+  }
+
+  scan(text: string, codeType: number): void {
+    this.subject = text;
+    this.sleeping = false;
+    if (this.away) {
+      this.beep(ERROR);
+      return this.changed();
+    }
+    if (!this.reading || this.mode !== 'barcode') return this.press();
+    this.flash();
+    this.beep(DECODE);
+    const data = new TextEncoder().encode(text);
+    const long = data.length > 255;
+    const chunk = long ? LONG_CHUNK : SCAN_CHUNK;
+    const count = Math.max(1, Math.ceil(data.length / chunk));
+    for (let index = 0; index < count; index++) {
+      const part = data.subarray(index * chunk, (index + 1) * chunk);
+      const head = long ? [...be16(count), ...be16(index)] : [count, index];
+      for (const line of this.lines) this.input(line, long ? In.longScan : In.scan, [...head, part.length, codeType & 0xff, codeType >> 8, ...part]);
+    }
+  }
+
+  press(): void {
+    this.sleeping = false;
+    this.flashing = false;
+    if (this.reading && this.mode === 'image' && !this.away) void this.still();
+    this.flash();
+  }
+
+  private async still(): Promise<void> {
+    const picture = await photograph({ width: 1280, height: 960, subject: this.subject, light: true, aim: false });
+    if (!this.reachable) return;
+    this.beep(DECODE);
+    this.deliver(IMAGE_ENDPOINT, picture);
+  }
+
+  private async film(run: number): Promise<void> {
+    while (run === this.filming) {
+      const { light, aim } = this.state();
+      const picture = await photograph({ width: 320, height: 240, subject: this.subject, light, aim });
+      if (run !== this.filming) return;
+      this.deliver(VIDEO_ENDPOINT, picture);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  }
+
+  private deliver(endpoint: number, picture: Uint8Array): void {
+    const header = new Uint8Array(32);
+    new DataView(header.buffer).setUint32(0, picture.length, true);
+    const whole = join([header, picture]);
+    for (const pipe of this.pipes) {
+      const queue = pipe.queued.get(endpoint) ?? [];
+      pipe.queued.set(endpoint, queue);
+      if (queue.length > 64) continue;
+      for (let at = 0; at < whole.length; at += TRANSFER) queue.push(whole.slice(at, at + TRANSFER));
+      const reader = pipe.waiting.get(endpoint);
+      pipe.waiting.delete(endpoint);
+      reader?.give(queue.shift()!);
+    }
+  }
+
+  private setMode(mode: Mode): void {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    const run = ++this.filming;
+    if (mode === 'video') void this.film(run);
+    this.changed();
+  }
+
+  private dark(): void {
+    this.aiming = false;
+    this.pulled = false;
+    this.flashing = false;
+    clearTimeout(this.flashTimer);
+    this.leds = { green: false, yellow: false, red: false };
+    this.setMode('barcode');
+  }
+
+  get personality() { return this.kind; }
+
+  set personality(kind: Personality) {
+    this.kind = kind;
+    const model = kind === 'camera' ? CAMERA_MODEL : PLAIN_MODEL;
+    for (const table of [this.live, this.stored]) table.set(MODEL, { ...table.get(MODEL)!, value: model });
+    if (kind !== 'camera') this.setMode('barcode');
+    this.changed();
+  }
+
+  asleep(on: boolean): void {
+    this.sleeping = on;
+    if (on) this.dark();
+    this.changed();
+  }
+
+  outOfRange(on: boolean): void {
+    this.away = on;
+    if (on) {
+      this.cradled = false;
+      this.dark();
+    }
+    this.changed();
+  }
+
+  inCradle(on: boolean): void {
+    this.cradled = on;
+    if (on) {
+      this.away = false;
+      this.sleeping = false;
+      this.beep(DECODE);
+    }
+    this.changed();
+  }
+
+  restart(): void {
+    this.dark();
+    this.live = new Map(this.stored);
+    this.sleeping = false;
+    this.reading = true;
+    this.beep(POWER_UP);
+    for (const line of this.lines) this.input(line, In.notice, [0x03]);
+    this.changed();
+  }
+}

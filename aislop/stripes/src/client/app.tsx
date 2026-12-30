@@ -1,4 +1,5 @@
 import type { ComponentType } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import { Glyph } from '@aislop/frontend/icons';
 import { connect, disconnect, forgive, simulate, useLab } from './lab.js';
 import { Codes } from './pages/codes.js';
@@ -32,9 +33,16 @@ function Connection() {
   </div>;
 }
 
+/** Loaded only once a simulated scanner is connected. */
+function Simulated() {
+  const [Panel, setPanel] = useState<ComponentType>();
+  useEffect(() => void import('../sim/bench.js').then(({ Bench }) => setPanel(() => Bench)), []);
+  return Panel ? <Panel /> : null;
+}
+
 export function App() {
   const [first = ''] = useRoute();
-  const { error } = useLab();
+  const { scanner, error } = useLab();
   const current = first in PAGES ? first : 'scanner';
   const { Page } = PAGES[current]!;
   return <>
@@ -50,5 +58,6 @@ export function App() {
       {error && <p class="fault" role="alert">{error}<button aria-label="Dismiss" onClick={forgive}><Glyph path="M6 6l12 12M18 6 6 18" /></button></p>}
       <Page />
     </main>
+    {scanner?.simulated && <Simulated />}
   </>;
 }
