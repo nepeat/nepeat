@@ -671,6 +671,65 @@ async fn a_part_waits_for_the_new_text_of_its_pages() {
 }
 
 #[tokio::test]
+async fn a_new_text_repairs_the_lines_beside_an_answer_of_sonnet_and_nothing_else() {
+    for (text, repaired) in [
+        (
+            "Corner Shop\nReceipt\nGarden hose $19.90\nSales Tax $2.07\nTotal $21.97",
+            true,
+        ),
+        ("Corner Shop\nJATOT", false),
+    ] {
+        let mut stack = Stack::start().await;
+        let pool = stack.records.store.pool();
+        let now = stack.records.store.now().await.unwrap();
+        let tax = itemized(&[("Sales Tax", 207, 1, 3)], 2197);
+        stack.records.store.add_guesses(1, &tax, now).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO arranged_tagging(filing_id,finished_at,tagger,version,line_tagging,line_pages)
+             SELECT id,now(),'sonnet','1',tagging,total FROM visible_papers WHERE id=1;
+             INSERT INTO arranged_guesses VALUES(1,'title','found','By Sonnet',NULL,0.9),
+                (1,'kind','found','Receipt',NULL,0.9),(1,'amount','found','USD21.97',NULL,0.9);
+             INSERT INTO paper_rereads(filing_id,model,finished_at,used,changes) VALUES(1,'sonnet',now(),true,'{}')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        stack.records.store.read_again(&[1]).await.unwrap();
+        assert!(
+            matches!(stack.run(1).await.unwrap(), Outcome::Later(_)),
+            "the text is not there yet"
+        );
+        assert_eq!(names(&stack.paper(1).await), ["Sales Tax"]);
+        sqlx::raw_sql(
+            "INSERT INTO readings(paper_id,reader,version,total,started_at,finished_at) VALUES(1,'new','2',3,now(),now());
+             INSERT INTO pages(reading_id,number,text,layout) SELECT 2,number,text,layout FROM pages WHERE reading_id=1",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE pages SET layout=$1 WHERE reading_id=2 AND number=1")
+            .bind(sqlx::types::Json(crate::api::tests::page(1, text)))
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(matches!(stack.run(1).await.unwrap(), Outcome::Done));
+        assert!(stack.calls.try_recv().is_err(), "Claude is not asked");
+        let paper = stack.paper(1).await;
+        assert_eq!(
+            (&paper["title"], &paper["amount"]),
+            (&json!("By Sonnet"), &json!("USD21.97"))
+        );
+        if repaired {
+            assert_eq!(names(&paper), ["Garden hose", "Sales Tax"]);
+        } else {
+            assert!(paper["lines"].is_null());
+        }
+        assert!(matches!(stack.run(1).await.unwrap(), Outcome::Done));
+        assert!(stack.calls.try_recv().is_err());
+    }
+}
+
+#[tokio::test]
 async fn a_page_that_claude_does_not_see_keeps_its_lines() {
     let mut stack = Stack::start().await;
     let whole = itemized(&[("Wellness exam", 5800, 1, 3), ("Rabies vaccine", 2400, 3, 3)], 8200);

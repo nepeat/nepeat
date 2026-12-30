@@ -1,7 +1,7 @@
 use super::{Failure, GONE, Home, Result, UNAVAILABLE, arrange, catalog, files};
 use crate::{
     records::arranged,
-    wire::{Bill, Field, Guess, Reread, RereadResult, SONNET, Tagged, VISION_PAGES, parse_money},
+    wire::{Bill, Field, Guess, Reread, RereadResult, SONNET, Tagged, VISION_PAGES, money, parse_money},
 };
 use axum::{
     Json,
@@ -349,6 +349,13 @@ async fn keep_behind(db: &mut PgConnection, id: i64, tagged: &mut Tagged) -> Res
     Ok(())
 }
 
+/// Whether a paper has lines, and they do not come to the total that it shows.
+pub(crate) async fn lines_miss_the_total(db: &mut PgConnection, home: &str, id: i64) -> anyhow::Result<bool> {
+    let paper = catalog::detail(db, home, id).await;
+    let paper = paper.map_err(|_| anyhow::anyhow!("loading paper {id}"))?;
+    Ok(!paper["lines"].is_null() && !adds_up(&paper))
+}
+
 fn adds_up(paper: &Value) -> bool {
     let money = |value: &Value| {
         let (currency, minor) = parse_money(value.as_str()?)?;
@@ -371,7 +378,12 @@ fn keep_lines(before: &Value, tagged: &Tagged) -> bool {
         return false;
     };
     let currency = tagged.bill.as_ref().and_then(|b| b.currency.as_deref());
-    let fits = |bill: &Bill| bill.adds_up() && bill.told().as_deref() == before["amount"].as_str();
+    // The total can stand on a page that Sonnet did not see.
+    let fits = |bill: &Bill| {
+        let sum = bill.lines.iter().map(|line| line.amount).sum();
+        let told = bill.currency.as_deref().map(|currency| money(currency, sum));
+        told.is_some() && told.as_deref() == before["amount"].as_str()
+    };
     let better = !adds_up(before) && tagged.bill.as_ref().is_some_and(fits);
     tagged.bill.is_none() && !tagged.is_kind("Reference")
         || before["fields"]["amount"]["corrected"] == true && !better

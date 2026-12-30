@@ -1007,11 +1007,17 @@ async fn garbled_pages_are_found_and_only_lines_that_miss_the_total_are_made_aga
     }
     let found = store.garbled().await.unwrap();
     assert_eq!(found.iter().map(|p| (p.id, p.number)).collect::<Vec<_>>(), [(2, 1)]);
-    for (difference, again) in [(0, false), (-1990, true)] {
+    for (lines, again) in [(2197, false), (207, true)] {
         sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-            "DELETE FROM arranged_tagging; DELETE FROM jobs;
+            "DELETE FROM arranged_tagging; DELETE FROM jobs; DELETE FROM arranged_guesses;
              INSERT INTO taggings(filing_id,tagger,version,made_at) VALUES(2,'haiku','1',now());
-             INSERT INTO bills SELECT max(id),'USD',2197,NULL,{difference},'[]',false FROM taggings;
+             INSERT INTO bills SELECT max(id),'USD',9999,NULL,0,'[]',false FROM taggings;
+             INSERT INTO lines(paper_id,place,amount_place) SELECT 2,p,p
+             FROM (VALUES ('{{\"page\":1,\"quad\":[[0,0],[1,0],[1,0.1],[0,0.1]]}}'::jsonb)) v(p);
+             INSERT INTO bill_lines(tagging_id,number,line_id,kind,name,amount,place,amount_place)
+             SELECT t.id,1,l.id,'tax','Tax',{lines},l.place,l.amount_place
+             FROM (SELECT max(id) id FROM taggings) t,(SELECT * FROM lines ORDER BY id DESC LIMIT 1) l;
+             INSERT INTO arranged_guesses VALUES(2,'amount','found','USD21.97',NULL,0.9);
              INSERT INTO arranged_tagging(filing_id,finished_at,tagger,version,line_tagging,line_pages)
              SELECT 2,now(),'sonnet','1',max(id),1 FROM taggings;
              INSERT INTO paper_rereads(filing_id,model,finished_at,used,changes) VALUES(2,'sonnet',now(),true,'{{}}')
