@@ -408,6 +408,8 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
 
     const save = () => ({ save: true, key: randomUUID() });
     const { assetCode, binCode } = theirs;
+    await tool(theirs, 'suggest', { items: [{ code: assetCode, name: 'Other', reason: theirs.marker }] });
+    const { suggestions: [foreign] } = await tool(theirs, 'suggestions', { code: assetCode }) as { suggestions: [{ id: string }] };
     const uses: Record<string, Record<string, unknown>[]> = {
       find: [{ query: theirs.marker }, { query: theirs.serial }, { query: theirs.pairing }, { query: assetCode }, { places: true }],
       look: [{ code: assetCode }, { code: binCode }],
@@ -427,10 +429,18 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
       labels: [{ labels: [{ code: assetCode }], length: 30 }],
       jobs: [{ jobs: [theirs.job] }],
       pace: [{ timeZone: 'UTC' }],
+      suggestions: [{}, { code: assetCode }],
+      suggest: [{ skip: foreign.id }],
     };
     expect([...Object.keys(uses), 'upload'].sort()).toEqual(tools.map(({ spec }) => spec.name).sort());
     const contents = watch(theirs);
     const before = await contents();
+    expect(await tool(ours, 'suggest', { items: [
+      { code: assetCode, name: 'Mine', reason: 'Box' }, { code: ours.binCode, to: binCode, reason: 'Shelf' },
+    ] })).toEqual({ results: [
+      { code: assetCode, status: 'not possible', why: 'Thing not found' }, { code: ours.binCode, status: 'not possible', why: 'Place not found' },
+    ] });
+    expect(await contents()).toEqual(before);
     expect(await tool(ours, 'look', { code: ours.assetCode })).toMatchObject({ code: ours.assetCode });
     for (const [name, attempts] of Object.entries(uses)) {
       for (const args of attempts) {

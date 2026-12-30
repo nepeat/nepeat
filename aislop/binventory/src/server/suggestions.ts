@@ -17,47 +17,63 @@ const binFields = thingPatch.pick({ binColor: true, binLook: true }).strict();
 
 function proposedValue(proposal: Proposal, thing: Thing, things: Map<string, Thing>) {
   switch (proposal.kind) {
-    case 'name': return nameInput.parse(proposal.value);
+    case 'name': return { value: nameInput.parse(proposal.value) };
     case 'bin': {
       const value = binFields.parse(proposal.value);
-      if (!isBin(thing) || (value.binLook !== undefined && (thing.split || thing.grid || isFrame(thing)))) return;
-      return JSON.stringify(value);
+      if (!isBin(thing)) return { why: 'Not a bin' };
+      if (value.binLook !== undefined && (thing.split || thing.grid || isFrame(thing))) return { why: 'The bin needs one open space' };
+      return { value: JSON.stringify(value) };
     }
-    case 'label': return proposal.value;
+    case 'label': return { value: proposal.value };
     case 'place': {
+      if (!isBin(thing)) return { why: 'Only bins can have place suggestions' };
       const destination = things.get(proposal.value);
-      if (isBin(thing) && destination && !destinationProblem(thing, destination)) return proposal.value;
+      if (!destination) return { why: 'Place not found' };
+      const problem = destinationProblem(thing, destination);
+      return problem && !problem.alreadyThere ? { why: problem.text } : { value: proposal.value };
     }
   }
 }
 
 const insert = (db: Queries, { thing, kind, source, reason, picture }: Proposal, value: string, at: number) =>
-  db.run(
+  db.first<{ id: string }>(
     `INSERT INTO suggestions (id, thing_id, kind, value, source, reason, photo_id, box, created_at)
      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
      WHERE NOT EXISTS (SELECT 1 FROM suggestions WHERE thing_id = ?2 AND kind = ?3
        AND (skipped_at IS NULL OR value = ?4 OR created_at > ?9))
-       AND (CAST(?7 AS TEXT) IS NULL OR EXISTS (SELECT 1 FROM files WHERE id = ?7))`,
+       AND (CAST(?7 AS TEXT) IS NULL OR EXISTS (SELECT 1 FROM files WHERE id = ?7)) RETURNING id`,
     randomUUID(), thing, kind, value, source, reason ?? null, picture?.photo ?? null, picture ? JSON.stringify(picture.box) : null, at,
   );
 
-export async function propose({ db, now }: Actor<Queries>, proposals: readonly Proposal[]): Promise<void> {
-  if (!proposals.length) return;
+type Outcome = { status: 'left' | 'already so' | 'skipped before' } | { status: 'not possible'; why: string };
+
+export async function propose({ db, now, assistant }: Actor<Queries>, proposals: readonly Proposal[]): Promise<Outcome[]> {
+  if (!proposals.length) return [];
   const ids = [...new Set(proposals.flatMap(p => p.kind === 'place' ? [p.thing, p.value] : [p.thing]))];
   const things = new Map((await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids)).map(t => [t.id, t]));
-  for (const proposal of proposals) {
+  async function leave(proposal: Proposal): Promise<Outcome> {
     const { thing, kind } = proposal;
     const current = things.get(thing);
-    if (!current || current.loan || isGone(current.state) || isUsedUp(current)) continue;
-    const value = proposedValue(proposal, current, things);
-    const prior = await db.first<{ created_at: number }>(
-      'SELECT created_at FROM suggestions WHERE thing_id = ? AND kind = ? AND skipped_at IS NULL', thing, kind,
+    if (!current || isGone(current.state)) return { status: 'not possible', why: 'Thing not found' };
+    if (current.loan || isUsedUp(current)) return { status: 'not possible', why: current.loan ? 'Lent out' : 'Used up' };
+    const { value, why } = proposedValue(proposal, current, things);
+    if (!value) return { status: 'not possible', why: why ?? 'Empty value' };
+    if (fulfilled(kind === 'name' ? { kind, value } : proposal, current)) return { status: 'already so' };
+    const prior = await db.first<{ created_at: number; value: string; skipped_at: number | null; visible: number }>(
+      `SELECT p.created_at, p.value, p.skipped_at, CASE WHEN EXISTS (SELECT 1 ${open} AND s.id = p.id) THEN 1 ELSE 0 END AS visible
+       FROM suggestions p WHERE p.thing_id = ? AND p.kind = ? AND (p.skipped_at IS NULL OR p.value = ?)
+       ORDER BY p.skipped_at IS NULL LIMIT 1`, thing, kind, value,
     );
-    if (prior && prior.created_at > now) continue;
+    if (prior && prior.skipped_at !== null) return { status: 'skipped before' };
+    if (prior && ((assistant && prior.visible) || prior.created_at > now)) {
+      return prior.value === value ? { status: 'left' } : { status: 'not possible', why: 'Another suggestion is open' };
+    }
     if (prior) await db.run('DELETE FROM suggestions WHERE thing_id = ? AND kind = ? AND skipped_at IS NULL', thing, kind);
-    if (!value || fulfilled(kind === 'name' ? { kind, value } : proposal, current)) continue;
-    await insert(db, proposal, value, now);
+    return await insert(db, proposal, value, now) ? { status: 'left' } : { status: 'not possible', why: 'Stale suggestion' };
   }
+  const results = [];
+  for (const proposal of proposals) results.push(await leave(proposal));
+  return results;
 }
 
 const open = `FROM suggestions s JOIN things t ON t.id = s.thing_id
@@ -68,6 +84,27 @@ const open = `FROM suggestions s JOIN things t ON t.id = s.thing_id
     AND (s.kind <> 'place' OR (d.id IS NOT NULL AND d.removed_at IS NULL AND t.parent_id IS DISTINCT FROM d.id))`;
 
 export const suggestionCount = async (db: Queries) => (await db.first<{ n: number }>(`SELECT COUNT(*) AS n ${open}`))!.n;
+
+export async function suggestionPage(db: Queries, offset: number, thing?: string) {
+  const rows = await db.all<Pick<Row, 'id' | 'kind' | 'value' | 'source' | 'reason'>>(
+    `SELECT s.id, s.kind, s.value, s.source, s.reason, ${referenceTo('t', 'current')}, ${referenceTo('d', 'place')}
+     ${open} ${thing ? 'AND s.thing_id = ?' : ''} ORDER BY t.name, t.id, s.created_at, s.kind LIMIT 26 OFFSET ?`,
+    ...(thing ? [thing, offset] : [offset]),
+  );
+  return { more: rows.length > 25, suggestions: rows.slice(0, 25).map(row => {
+    const { code, name } = readReference(row, 'current')!;
+    const { kind, value } = readChange(row);
+    const place = readReference(row, 'place');
+    return { id: row.id, code, name, kind, value: place?.code ?? value, to: place?.name, source: row.source, reason: row.reason ?? undefined };
+  }) };
+}
+
+export async function skipSuggestion({ db, now }: Actor<Queries>, id: string) {
+  const skipped = await db.first(
+    `UPDATE suggestions SET skipped_at = ? WHERE id IN (SELECT s.id ${open} AND s.id = ?) RETURNING id`, now, id,
+  );
+  if (!skipped && !await db.first('SELECT 1 FROM suggestions WHERE id = ? AND skipped_at IS NOT NULL', id)) throw changed();
+}
 
 interface Row {
   id: string;

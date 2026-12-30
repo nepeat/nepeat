@@ -12,7 +12,7 @@ import { explainArguments, type Answer, type Task, type ToolContext } from './as
 import { tools } from './assistant-tools.js';
 import { offerUpload, putPhoto } from './assistant-uploads.js';
 import { keptCat, tellCat, type Meal } from './cat.js';
-import { changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
+import { change, changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
 import { inHousehold } from './households.js';
 import { inTurn } from './limit-calls.js';
 import { hash } from './sessions.js';
@@ -45,6 +45,14 @@ async function execute(
   if ((task.save || tool.mode === 'upload') && !task.key) throw fail(400, 'Give this operation a unique key. Reuse it only to retry.');
   await chargeAssistant(db, assistant.id, task.cost);
   if (tool.mode === 'scan') return task.run(context);
+  if (tool.mode === 'suggest') return inTurn(async () => {
+    const answer = await change(actor, async current => {
+      await requireAssistant(current.db, assistant.id);
+      return task.run({ ...context, actor: { ...current, db: inTransaction(db, limited(current.db)) } });
+    });
+    await db.announce('');
+    return answer;
+  });
   if (task.key) actor.requestId = `assistant:${assistant.id}:${hash(task.key)}`;
   if (tool.mode === 'upload') return task.run(context);
   return inTurn(() => runChange(actor, context, task, name, assistant.operationKey));
@@ -142,7 +150,7 @@ export function mcpRoutes(db: Database, files: FileStore, settings: SignInSettin
     if (!parsedBody || Array.isArray(parsedBody)) return c.json({ error: 'Send one JSON-RPC message at a time.' }, 400);
     const server = new Server({ name: 'binventory', version: '1.0.0' }, {
       capabilities: { tools: {} },
-      instructions: `Use find, then look. Changes preview by default; codes created in previews are provisional. Have the person confirm all readings from images or documents before saving. Never send unit identifiers or serials to lookup services. Save with save:true, a unique key and the digest of the preview. ${warning}`,
+      instructions: `Use find, then look. Inventory changes preview by default; codes created in previews are provisional. Have the person confirm all readings from images or documents before saving. Never send unit identifiers or serials to lookup services. Save with save:true, a unique key and the digest of the preview. With Read/Write, leave unsolicited observations quietly via suggest, without preview or save. ${warning}`,
     });
     server.setRequestHandler(ListToolsRequestSchema, () => ({
       tools: tools.filter(({ mode }) => mode === 'read' || assistant.access === 'change').map(({ spec }) => spec),
