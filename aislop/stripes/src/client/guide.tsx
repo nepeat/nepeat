@@ -1,5 +1,6 @@
 /** Getting a scanner connected, and what to check when nothing comes. */
 import { useState } from 'preact/hooks';
+import { Actions, Notice, Panel } from '@aislop/frontend/parts';
 import { command } from '../data/catalogue.js';
 import { Barcode } from './barcode.js';
 import { connect, useLab } from './lab.js';
@@ -15,51 +16,56 @@ export function usbMode({ productId, collections }: Pick<HIDDevice, 'productId' 
 
 function SettingBarcode({ name }: { name: string }) {
   const { code, name: label } = command(name)!;
-  return <Barcode text={code} setting label={label} />;
+  return <div class="w-full max-w-[28rem]"><Barcode text={code} setting label={label} class="w-full" /></div>;
 }
+
+const step = 'grid min-w-0 gap-3';
+const title = 'flex items-center gap-2';
+const Step = ({ children }: { children: string }) =>
+  <span aria-hidden="true" class="grid size-[1.8rem] shrink-0 place-items-center rounded-full bg-ink text-ground">{children}</span>;
 
 export function Guide() {
   const { busy, other } = useLab();
   const [back, setBack] = useState(false);
   const hid = 'hid' in navigator;
   return <>
-    {!hid && <p class="notice" role="alert">This browser has no WebHID. Use Chrome or Edge on a computer.</p>}
-    {other && <p class="notice" role="alert">The scanner is in {usbMode(other)} mode. Scan the SNAPI barcode.</p>}
-    <section class="panel guide">
+    {!hid && <Notice tone="warn" role="alert">This browser has no WebHID. Use Chrome or Edge on a computer.</Notice>}
+    {other && <Notice tone="warn" role="alert">The scanner is in {usbMode(other)} mode. Scan the SNAPI barcode.</Notice>}
+    <Panel>
       <h2>Connect</h2>
-      <ol>
-        <li>
-          <h3>{back ? 'Scan to type like a keyboard again' : 'Scan to switch to SNAPI'}</h3>
-          <div class="target">
+      <ol class="grid gap-6">
+        <li class={step}>
+          <h3 class={title}><Step>1</Step>{back ? 'Scan to type like a keyboard again' : 'Scan to switch to SNAPI'}</h3>
+          <div class="grid justify-items-center rounded-md bg-white px-2 py-10">
             {back
               ? <SettingBarcode name="host-usb-keyboard" />
               : <SettingBarcode name="host-snapi-imaging" />}
           </div>
-          <p class="warning">In SNAPI mode the scanner stops typing like a keyboard.</p>
-          <div class="actions">
+          <p class="font-semibold text-warn">In SNAPI mode the scanner stops typing like a keyboard.</p>
+          <Actions>
             <button aria-pressed={!back} onClick={() => setBack(false)}>SNAPI</button>
             <button aria-pressed={back} onClick={() => setBack(true)}>USB keyboard</button>
-          </div>
+          </Actions>
         </li>
-        <li>
-          <h3>Press Connect</h3>
-          <div class="actions"><button class="main" disabled={!hid || busy} onClick={() => void connect()}>Connect</button></div>
+        <li class={step}>
+          <h3 class={title}><Step>2</Step>Press Connect</h3>
+          <Actions><button class="main" disabled={!hid || busy} onClick={() => void connect()}>Connect</button></Actions>
         </li>
-        <li><h3>Choose the scanner in Chrome’s list</h3></li>
+        <li class={step}><h3 class={title}><Step>3</Step>Choose the scanner in Chrome’s list</h3></li>
       </ol>
-    </section>
+    </Panel>
     <Trouble />
   </>;
 }
 
 export function Trouble() {
-  return <section class="panel trouble">
+  return <Panel>
     <h2>Nothing appears</h2>
-    <ul>
+    <ul class="grid list-disc gap-2 pl-5">
       <li>Still in keyboard mode: scan the SNAPI barcode</li>
       <li>Cradle only charges, or the cable has no data wires</li>
       <li>Scanner not <a href="#codes/pairing">paired with the cradle</a></li>
       <li>Scanner asleep: pull the trigger</li>
     </ul>
-  </section>;
+  </Panel>;
 }

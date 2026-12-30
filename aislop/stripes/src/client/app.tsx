@@ -1,6 +1,7 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Glyph } from '@aislop/frontend/icons';
+import { Glyph, paths } from '@aislop/frontend/icons';
+import { Actions, Badge } from '@aislop/frontend/parts';
 import { connect, connectSerial, disconnect, forgive, simulate, useLab } from './lab.js';
 import { Codes } from './pages/codes.js';
 import { Extras } from './pages/extras.js';
@@ -8,6 +9,7 @@ import { Imager } from './pages/imager.js';
 import { Probe } from './pages/probe.js';
 import { Scanner } from './pages/scanner.js';
 import { Settings } from './pages/settings.js';
+import { Fault } from './parts.js';
 import { useRoute } from './route.js';
 import { TraceButton } from './trace.js';
 
@@ -20,20 +22,22 @@ const PAGES: Record<string, { name: string; icon: string; Page: ComponentType }>
   probe: { name: 'Probe', icon: 'M3 12h4l3-8 4 16 3-8h4', Page: Probe },
 };
 
+const connection = 'flex min-w-0 items-center gap-2 max-phone:[&_button]:px-3';
+
 function Connection() {
   const { scanner, busy, attributes } = useLab();
   if (!scanner) {
-    return <div class="connection">
+    return <div class={connection}>
       <button class="main" disabled={busy} onClick={() => void connect()}>Connect</button>
       <button disabled={busy || !('serial' in navigator)} onClick={() => void connectSerial()}>Serial</button>
       <button disabled={busy} onClick={() => void simulate()}>Simulate</button>
     </div>;
   }
-  return <div class="connection">
-    <span class="lamp" />
-    <span class="who">
-      <b>{String(attributes.get(533)?.value ?? scanner.name).trim()}</b>
-      {scanner.simulated && <span class="badge">Simulated</span>}
+  return <div class={connection}>
+    <span class="size-3 shrink-0 rounded-full bg-good" />
+    <span class="flex min-w-0 flex-wrap items-center justify-end gap-x-2 wrap-anywhere">
+      <b class="max-phone:text-sm">{String(attributes.get(533)?.value ?? scanner.name).trim()}</b>
+      {scanner.simulated && <Badge>Simulated</Badge>}
     </span>
     <button onClick={() => void disconnect()}>Disconnect</button>
   </div>;
@@ -52,17 +56,18 @@ export function App() {
   const current = first in PAGES ? first : 'scanner';
   const { name, Page } = PAGES[current]!;
   return <>
-    <header class="top">
+    <header class="sticky top-0 z-5 flex items-center justify-between gap-4 border-b border-line bg-surface px-4 py-2 print:hidden wide:-ml-(--side)">
       <a class="wordmark" href="#scanner">stripes</a>
       <Connection />
     </header>
-    <nav class="tabs">
+    <nav class="fixed inset-x-0 bottom-0 z-6 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom,0px)] font-condensed print:hidden wide:top-(--head) wide:right-auto wide:w-(--side) wide:flex-col wide:border-t-0 wide:border-r wide:px-2 wide:py-4">
       {Object.entries(PAGES).map(([key, { name, icon }]) =>
-        <a key={key} href={`#${key}`} aria-current={key === current ? 'page' : undefined}><Glyph path={icon} />{name}</a>)}
+        <a key={key} href={`#${key}`} aria-current={key === current ? 'page' : undefined}
+          class="grid h-(--bar) flex-1 content-center justify-items-center gap-0.5 border-t-4 border-transparent font-semibold text-quiet no-underline aria-[current]:border-label aria-[current]:text-ink wide:flex wide:h-touch wide:flex-none wide:items-center wide:gap-3 wide:border-t-0 wide:border-l-4 wide:px-3"><Glyph path={icon} />{name}</a>)}
     </nav>
-    <main class="page">
-      {error && <div class="fault" role="alert"><div>{error}{remedy && <pre>{remedy}</pre>}</div><span class="actions"><TraceButton scans={current === 'imager'} /><button aria-label="Dismiss" onClick={forgive}><Glyph path="M6 6l12 12M18 6 6 18" /></button></span></div>}
-      <h1>{name}</h1>
+    <main class="page mx-auto grid max-w-[72rem] grid-cols-1 gap-4 px-4 pt-5 pb-8">
+      {error && <Fault role="alert"><div class="min-w-0 wrap-anywhere">{error}{remedy && <pre class="my-2 whitespace-pre-wrap">{remedy}</pre>}</div><Actions><TraceButton scans={current === 'imager'} /><button class="w-touch p-0" aria-label="Dismiss" onClick={forgive}><Glyph path={paths.close} /></button></Actions></Fault>}
+      <h1 class="print:hidden">{name}</h1>
       <Page />
     </main>
     {scanner?.simulated && <Simulated />}

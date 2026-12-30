@@ -16,7 +16,11 @@ import './household.css';
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
-const when = (at: number) => <time dateTime={new Date(at).toISOString()}>{day.format(at)}, <span>{time.format(at)}</span></time>;
+const when = (at: number) => <time dateTime={new Date(at).toISOString()}>{day.format(at)}, <span class="whitespace-nowrap">{time.format(at)}</span></time>;
+
+const card = 'rounded-md bg-surface px-4';
+const line = 'flex items-center justify-between gap-2';
+const digits = 'tracking-[0.06em] tabular-nums';
 
 const grouped = (code: string) => code.match(/.../g)!.join(' ');
 
@@ -38,17 +42,17 @@ function ShareInvite({ invite }: { invite: NewInvite }) {
     }
   };
   return (
-    <div class="invite-card">
-      <div class="invite-line">
-        <strong>{grouped(invite.code)}</strong>
-        <button type="button" onClick={() => copy('Code', invite.code)}>Copy code</button>
+    <div class="invite-card mt-3 grid gap-3">
+      <div class={line}>
+        <strong class={`${digits} text-[clamp(1.1rem,5vw,1.4rem)] select-all`}>{grouped(invite.code)}</strong>
+        <button type="button" class="flex-none px-3" onClick={() => copy('Code', invite.code)}>Copy code</button>
       </div>
-      <div class="invite-line">
-        <span>{invite.link}</span>
-        <button type="button" onClick={() => copy('Link', invite.link)}>Copy link</button>
+      <div class={line}>
+        <span class="min-w-0 text-sm wrap-anywhere select-all">{invite.link}</span>
+        <button type="button" class="flex-none px-3" onClick={() => copy('Link', invite.link)}>Copy link</button>
       </div>
-      {typeof navigator.share === 'function' && <button type="button" class="wide primary" onClick={share}>Share link</button>}
-      <small role="status">{feedback}</small>
+      {typeof navigator.share === 'function' && <button type="button" class="primary" onClick={share}>Share link</button>}
+      <small role="status" class="empty:hidden">{feedback}</small>
     </div>
   );
 }
@@ -123,16 +127,16 @@ function InviteRow({ invite, cancel }: { invite: HouseholdInvite; cancel?: () =>
   const { id, createdAt, createdBy, expiresAt, usedBy, code, link, status } = invite;
   const open = status === 'open';
   return (
-    <li>
-      <div class="invite-line">
-        <div>
+    <li class="py-4 wrap-anywhere">
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div class="grid flex-[1_1_13rem] gap-1">
           {!code && <b>Code not saved</b>}
-          {code && !open && <strong>{grouped(code)}</strong>}
+          {code && !open && <strong class={digits}>{grouped(code)}</strong>}
           {open && <b>Open until {when(expiresAt)}</b>}
           <small>By <bdi>{createdBy}</bdi> · {when(createdAt)}</small>
         </div>
         {open && cancel && <button type="button" onClick={cancel}>Cancel</button>}
-        {!open && <span>{status === 'used' ? <>Used by <bdi>{usedBy}</bdi></> : status === 'expired' ? 'Expired' : 'Canceled'}</span>}
+        {!open && <span class="text-sm text-quiet">{status === 'used' ? <>Used by <bdi>{usedBy}</bdi></> : status === 'expired' ? 'Expired' : 'Canceled'}</span>}
       </div>
       {open && code && link && <ShareInvite invite={{ id, code, link }} />}
     </li>
@@ -165,7 +169,7 @@ export function InviteList({ rows, total, limit, setLimit, reload, revoke }: {
       <Problem text={problem} reveal />
       {total === 0 && !revoke && <p>No invites yet.</p>}
       {total > 0 && (
-        <ul class="invite-history">
+        <ul class={`invite-history mt-3 divide-y divide-line ${card}`}>
           {rows.map((invite) => (
             <InviteRow key={invite.id} invite={invite} {...(revoke && { cancel: () => void cancel(invite.id) })} />
           ))}
@@ -200,7 +204,7 @@ function Invites({ data, shortcut = false }: { data: Household; shortcut?: boole
       <button type="button" class="primary" disabled={busy} onClick={() => run(api.invite)}>Create invite</button>
     }>
       {shortcut && <HouseholdLink data={data} />}
-      {owner && <small class="invite-note">One person, valid for 7 days. They can see and edit everything{householdId === '1' && ', including factory logins'}.</small>}
+      {owner && <small class="mt-3 block">One person, valid for 7 days. They can see and edit everything{householdId === '1' && ', including factory logins'}.</small>}
       <Problem text={error} reveal />
       {(!shortcut || data.invites.length > 0) && <InviteHistory owner={owner} onlyOpen={shortcut} />}
     </Section>
@@ -209,10 +213,10 @@ function Invites({ data, shortcut = false }: { data: Household; shortcut?: boole
 
 function HouseholdLink({ data }: { data: Household }) {
   return (
-    <a class="household-link" href="/account/household">
+    <a class={`my-3 flex items-center gap-3 py-3 no-underline ${card}`} href="/account/household">
       <Icon name="home" />
-      <span><bdi>{data.name}</bdi><small>People and settings</small></span>
-      <Icon name="chevron" />
+      <span class="grid min-w-0 flex-1 font-semibold wrap-anywhere"><bdi>{data.name}</bdi><small class="font-normal">People and settings</small></span>
+      <span class="flex text-quiet [&>.icon]:size-4"><Icon name="chevron" /></span>
     </a>
   );
 }
@@ -288,7 +292,7 @@ function ManagePerson({ person, home, onClose }: { person: Person; home: string;
           <Problem text={error} reveal />
           {!admin && <button type="button" class="wide" disabled={busy} onClick={() => manage('promote')}>Make owner</button>}
           <button type="button" class="wide" disabled={busy} onClick={() => manage('handover')}>Hand over ownership</button>
-          <button type="button" class="wide household-danger" disabled={busy} onClick={() => manage('remove')}>Remove from household</button>
+          <button type="button" class="wide text-bad" disabled={busy} onClick={() => manage('remove')}>Remove from household</button>
           <button type="button" class="wide link" onClick={close}>Cancel</button>
         </>
       )}
@@ -312,22 +316,22 @@ export function HouseholdPage() {
     })) void run(() => leaveAfter(() => api.changeHousehold({ action: 'leave' })));
   };
   return (
-    <main class="household">
-      <small><a href="/account">Account</a> / Household</small>
+    <main>
+      <small class="mb-3 block"><a href="/account">Account</a> / Household</small>
       <div class="section-head">
         <h1><bdi>{data.name}</bdi></h1>
         {owner && <button type="button" onClick={() => setForm('edit')}>Edit</button>}
       </div>
       <Problem text={error || problem} reveal />
       <Section title="People">
-        <ul class="people">
+        <ul class={`mt-3 divide-y divide-line ${card}`}>
           {data.people.map(({ id, name, admin, emails }) => {
             const me = String(id) === accountId;
             return (
-              <li key={id}>
-                <div>
+              <li key={id} class="flex min-h-touch items-center gap-3 py-3">
+                <div class="min-w-0 flex-1 wrap-anywhere">
                   <b><bdi>{name}</bdi></b>{me && ' (you)'}
-                  <small>{admin ? 'Owner' : 'Member'}{emails.length > 0 && ` · ${emails.join(', ')}`}</small>
+                  <small class="block">{admin ? 'Owner' : 'Member'}{emails.length > 0 && ` · ${emails.join(', ')}`}</small>
                 </div>
                 {owner && !me && <button type="button" aria-label={`Manage ${name}`} onClick={() => setChosen(id)}>Manage</button>}
               </li>
@@ -336,10 +340,10 @@ export function HouseholdPage() {
         </ul>
       </Section>
       <Invites data={data} />
-      <div class="household-end">
+      <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line py-4">
         {!canLeave && data.people.length > 1 && <small>To leave, hand over ownership first.</small>}
-        {canLeave && <button class="link household-danger" type="button" disabled={busy} onClick={leave}>Leave household</button>}
-        {owner && <button class="link household-danger" type="button" onClick={() => setForm('close')}>Close household</button>}
+        {canLeave && <button class="link text-bad" type="button" disabled={busy} onClick={leave}>Leave household</button>}
+        {owner && <button class="link text-bad" type="button" onClick={() => setForm('close')}>Close household</button>}
       </div>
       {owner && form && <HouseholdForm data={data} closing={form === 'close'} onClose={() => setForm(undefined)} />}
       {owner && person && <ManagePerson person={person} home={data.name} onClose={() => setChosen(undefined)} />}

@@ -169,6 +169,18 @@ async function localSkip(page: Page) {
   });
 }
 
+async function household(page: Page) {
+  const at = Date.now();
+  await page.route('**/api/household/people', (route) => route.fulfill({ json: {
+    name: 'Home', country: 'United States', role: 'owner', invites: [{ id: 3, expiresAt: at + 6 * 86_400_000 }],
+    people: [{ id: 1, name: 'demo', admin: true, emails: ['demo@example.com'] }, { id: 2, name: 'friend', admin: false, emails: ['friend@example.com'] }],
+  } }));
+  const invite = { createdBy: 'demo', createdAt: at - 86_400_000, expiresAt: at + 6 * 86_400_000, code: 'abcdefghjkmn', link: 'https://inventory.example.com/join/abcdefghjkmn', usedBy: null };
+  await page.route('**/api/household/invites?*', (route) => route.fulfill({ json: { total: 2, rows: [
+    { ...invite, id: 3, status: 'open' }, { ...invite, id: 2, code: 'pqrstuvwxyz2', status: 'used', usedBy: 'friend' },
+  ] } }));
+}
+
 export const tours: Record<string, Step[]> = {
   suggestions: [
     { name: 'strip', path: ({ suggested }) => `/${suggested}`, do: (p) => p.getByRole('heading', { name: 'Crimpers' }).first().waitFor() },
@@ -440,6 +452,11 @@ export const tours: Record<string, Step[]> = {
       },
       do: (p) => p.locator('.pace-best').waitFor(),
     },
+  ],
+  household: [
+    { name: 'page', path: '/account/household', prepare: household, do: (p) => p.getByRole('heading', { name: 'People' }).waitFor() },
+    { name: 'person', path: '/account/household', prepare: household, do: (p) => p.getByRole('button', { name: 'Manage friend' }).click() },
+    { name: 'edit', path: '/account/household', prepare: household, do: (p) => p.getByRole('button', { name: 'Edit' }).click() },
   ],
   admin: [{ name: 'households', path: '/admin/households', do: (p) => p.getByRole('switch', { name: 'Premium for Home' }).waitFor() },
     { name: 'game', path: '/admin/ux-preview/game', do: (p) => p.getByRole('button', { name: 'Next level' }).waitFor() },

@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Glyph, paths } from '@aislop/frontend/icons';
+import { Actions, Check, Panel } from '@aislop/frontend/parts';
 import { fail, useLab } from '../lab.js';
 import { change, emptyStock, fromCsv, newList, scanned, toCsv, undo, type Item, type List, type Stock } from '../../extras/count.js';
 import { flash, signal, Signal } from '../../extras/dex-signal.js';
-import './count.css';
+
+const row = 'flex gap-2 *:first:flex-1';
+const head = 'px-1 pb-1 text-left text-sm font-semibold text-quiet first:pl-0 last:pr-0';
+const cell = 'border-t border-line px-1 py-2 align-top first:pl-0 last:pr-0 last:print:hidden';
+const amount = 'w-full appearance-[textfield] px-2 print:min-h-0 print:border-0 print:bg-transparent print:p-0 [&::-webkit-inner-spin-button]:appearance-none';
+
+/** How the count stands against its target. */
+const standing = ({ count, target }: Item) => target === undefined ? '' : count === target ? 'border-good bg-good/18' : count > target ? 'border-bad' : 'border-warn';
 
 const KEY = 'stripes.count';
 
@@ -96,15 +104,15 @@ export function Count() {
   };
 
   const sum = active.items.reduce((all, item) => all + item.count, 0);
-  return <div class="view count-view">
-    <section class="panel count-lists">
-      <div class="count-row">
+  return <div class="count-view grid grid-cols-1 gap-4">
+    <Panel class="print:hidden">
+      <div class={row}>
         <select aria-label="List" value={active.id} onChange={event => { setLast(undefined); keep({ ...stock, active: event.currentTarget.value }); }}>
           {stock.lists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}
         </select>
         <button onClick={() => open(newList(String(Date.now()), `List ${stock.lists.length + 1}`))}>New list</button>
       </div>
-      <div class="count-row">
+      <div class={row}>
         <input aria-label="List name" value={active.name} onChange={event => put({ ...active, name: event.currentTarget.value.trim() || active.name })} />
         <button aria-label="Delete list" onClick={() => {
           if (active.items.length && !confirm(`Delete "${active.name}"?`)) return;
@@ -113,45 +121,45 @@ export function Count() {
           keep({ ...stock, lists, active: lists[0]!.id });
         }}><Glyph path={paths.bin} /></button>
       </div>
-      <label class="count-check"><input type="checkbox" checked={active.unique} onChange={event => put({ ...active, unique: event.currentTarget.checked })} /> Each code once</label>
-    </section>
+      <Check checked={active.unique} onChange={unique => put({ ...active, unique })}>Each code once</Check>
+    </Panel>
 
-    {last && <p class={last.duplicate ? 'count-last duplicate' : 'count-last'} role="status">
-      <b>{last.duplicate ? 'Already counted' : stock.names[last.code] ?? last.code}</b>
+    {last && <p class={`flex justify-between gap-4 rounded-md border-2 bg-surface p-4 text-xl wrap-anywhere *:min-w-0 print:hidden ${last.duplicate ? 'border-warn text-warn' : 'border-good'}`} role="status">
+      <b class="max-h-[6em] overflow-auto">{last.duplicate ? 'Already counted' : stock.names[last.code] ?? last.code}</b>
       <span>{last.duplicate ? stock.names[last.code] ?? last.code : active.items.find(item => item.code === last.code)?.count}</span>
     </p>}
 
-    <section class="panel">
-      <div class="count-head">
-        <h2 class="count-title">{active.name}</h2>
+    <Panel class="print:p-0">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="hidden print:block">{active.name}</h2>
         <b>{active.items.length} codes · {sum} pieces</b>
       </div>
-      <form class="count-add" onSubmit={submit}>
+      <form class="grid grid-cols-[minmax(0,1fr)_5rem_auto] gap-2 print:hidden" onSubmit={submit}>
         <input name="code" aria-label="Code" placeholder="Code" autocomplete="off" />
         <input name="amount" type="number" min="1" inputMode="numeric" aria-label="Quantity" placeholder="1" />
         <button>Add</button>
       </form>
-      {active.items.length > 0 && <table class="count-table">
-        <thead><tr><th>Name</th><th>Count</th><th>Target</th><th><span class="hidden">Remove</span></th></tr></thead>
+      {active.items.length > 0 && <table class="w-full table-fixed border-collapse">
+        <thead><tr><th class={head}>Name</th><th class={`${head} w-[4.5rem]`}>Count</th><th class={`${head} w-[4.5rem]`}>Target</th><th class={`${head} w-12 print:hidden`}><span class="sr-only">Remove</span></th></tr></thead>
         <tbody>
-          {active.items.map(item => <tr key={item.code} class={item.target === undefined ? undefined : item.count === item.target ? 'met' : item.count > item.target ? 'over' : 'short'}>
-            <td>
-              <input aria-label={`Name of ${item.code}`} placeholder="Name" value={stock.names[item.code] ?? ''} onChange={event => name(item.code, event.currentTarget.value.trim())} />
-              <code>{item.code}</code>
+          {active.items.map(item => <tr key={item.code}>
+            <td class={cell}>
+              <input class="w-full print:min-h-0 print:border-0 print:bg-transparent print:p-0 print:placeholder:text-transparent" aria-label={`Name of ${item.code}`} placeholder="Name" value={stock.names[item.code] ?? ''} onChange={event => name(item.code, event.currentTarget.value.trim())} />
+              <code class="block pt-1 wrap-anywhere text-quiet">{item.code}</code>
             </td>
-            <td><input type="number" min="0" inputMode="numeric" aria-label={`Count of ${item.code}`} value={item.count} onChange={event => edit(item, { count: number(event.currentTarget.value) })} /></td>
-            <td><input type="number" min="0" inputMode="numeric" aria-label={`Target of ${item.code}`} value={item.target ?? ''} onChange={event => edit(item, { target: event.currentTarget.value ? number(event.currentTarget.value) : undefined })} /></td>
-            <td><button aria-label={`Remove ${item.code}`} onClick={() => put(change(active, item.code, undefined))}><Glyph path={paths.close} /></button></td>
+            <td class={cell}><input class={`${amount} ${standing(item)}`} type="number" min="0" inputMode="numeric" aria-label={`Count of ${item.code}`} value={item.count} onChange={event => edit(item, { count: number(event.currentTarget.value) })} /></td>
+            <td class={cell}><input class={amount} type="number" min="0" inputMode="numeric" aria-label={`Target of ${item.code}`} value={item.target ?? ''} onChange={event => edit(item, { target: event.currentTarget.value ? number(event.currentTarget.value) : undefined })} /></td>
+            <td class={cell}><button class="w-full p-0" aria-label={`Remove ${item.code}`} onClick={() => put(change(active, item.code, undefined))}><Glyph path={paths.close} /></button></td>
           </tr>)}
         </tbody>
       </table>}
-      <div class="actions count-tools">
+      <Actions class="print:hidden">
         <button disabled={!active.undo.length} onClick={() => { setLast(undefined); put(undo(active)); }}>Undo</button>
         <button disabled={!active.items.length} onClick={save}>Export CSV</button>
         <button onClick={() => file.current?.click()}>Import CSV</button>
         <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={event => void restore(event.currentTarget)} />
         <button disabled={!active.items.length} onClick={() => print()}>Print</button>
-      </div>
-    </section>
+      </Actions>
+    </Panel>
   </div>;
 }

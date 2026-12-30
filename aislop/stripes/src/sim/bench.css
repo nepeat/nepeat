@@ -1,11 +1,4 @@
-.bench, .bench-fold { position: fixed; z-index: 7; right: 0.75rem; bottom: calc(var(--bar) + env(safe-area-inset-bottom, 0px) + 0.75rem); }
-.bench-fold { border: 2px solid var(--label); background: var(--surface); box-shadow: 0 2px 10px rgb(0 0 0 / 0.3); }
-.bench { display: grid; gap: 0.5rem; width: min(17rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - var(--bar) - 5.5rem); overflow: hidden auto; padding: 0.75rem; border: 2px solid var(--label); border-radius: var(--radius); background: var(--surface); box-shadow: 0 4px 20px rgb(0 0 0 / 0.3); }
-.bench button { min-width: 0; padding: 0.35rem 0.4rem; font-size: 0.95rem; }
-.bench-head { display: flex; align-items: center; gap: 0.4rem; }
-.bench-head b { flex: 1; font-family: var(--condensed); font-size: 1.15rem; }
-.bench-head button { min-width: 2.75rem; }
-.bench .bench-scanner { display: block; padding: 0.25rem; background: var(--ground); }
+/* The drawing of the scanner, and where its panel lies. */
 .bench svg:not(.icon) { display: block; width: 100%; max-height: 9rem; }
 .bench .body, .bench .grip { fill: light-dark(#3a4245, #8b989b); }
 .bench .trigger { fill: var(--label); }
@@ -18,8 +11,9 @@
 .bench .light { fill: rgb(255 210 31 / 0.25); }
 .bench .aim { fill: none; stroke: #ff2a1a; stroke-width: 3; stroke-dasharray: 7 4; }
 .bench text { fill: var(--quiet); font-size: 16px; font-weight: 700; }
-.bench-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
 
+.bench, .bench-fold { position: fixed; z-index: 7; right: 0.75rem; bottom: calc(var(--bar) + env(safe-area-inset-bottom, 0px) + 0.75rem); }
+.bench { max-height: calc(100dvh - var(--bar) - 5.5rem); }
 body:has(.bench-fold) .page { padding-bottom: 5rem; }
 @media (min-width: 60rem) {
   .bench, .bench-fold { bottom: 0.75rem; }

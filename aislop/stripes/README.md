@@ -60,6 +60,6 @@ pnpm run shots  # pictures of every page, in .data/shots
 | `src/sim` | the simulated scanner |
 | `src/settings`, `src/data` | setting values, profiles, and the catalogue of settings and commands |
 | `src/barcode`, `src/pairing`, `src/imager`, `src/extras`, `src/probe` | logic behind the pages of those names |
-| `src/client` | the pages (Preact) and the one shared connection, `lab.ts` |
+| `src/client` | the pages (Preact) and the one shared connection, `lab.ts`; styled with Tailwind's classes from `../frontend/src/theme.css` and the parts in `../frontend/src/parts.tsx`; what is printed is in `paper.css` |
 | `dev` | tours for the pictures |
 | `test` | unit tests and the browser run |

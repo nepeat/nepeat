@@ -1,5 +1,7 @@
+import { Actions } from '@aislop/frontend/parts';
 import { compare, defaults, valuesOf } from '../../settings/profiles.js';
 import { IDENTITY_IDS, label, settingFor, type Values } from '../../settings/values.js';
+import { filters } from '../parts.js';
 import { modelOf, type State } from './settings-store.js';
 
 export interface Sides {
@@ -36,17 +38,17 @@ export function Compare({ state, sides, choose, onApply }: { state: State; sides
     {choices.map(one => <option key={one.key} value={one.key}>{one.name}</option>)}
   </select>;
   return <>
-    <div class="filters">{select('a', a)}{select('b', b)}</div>
-    <div class="actions">
+    <div class={filters}>{select('a', a)}{select('b', b)}</div>
+    <Actions>
       <b>{rows.length} {rows.length === 1 ? 'difference' : 'differences'}</b>
       {other && profileOf(other) && <button disabled={state.writing} onClick={() => onApply(other)}>Apply {nameOf(other)}</button>}
-    </div>
-    {rows.length > 0 && <ul class="differences">
+    </Actions>
+    {rows.length > 0 && <ul class="divide-y divide-line rounded-md bg-surface px-4 py-1">
       {rows.map(row => {
         const setting = settingFor(row.id);
-        return <li key={row.id}>
-          <span class="what"><b>{setting.name}</b><small>{row.id}</small></span>
-          {([[a, row.a], [b, row.b]] as const).map(([key, one], index) => <span key={index}>
+        return <li key={row.id} class="grid grid-cols-2 gap-x-4 gap-y-1 py-3 wrap-anywhere wide:grid-cols-[2fr_1fr_1fr]">
+          <span class="col-span-full flex min-w-0 flex-wrap items-baseline gap-2 wide:col-auto"><b>{setting.name}</b><small>{row.id}</small></span>
+          {([[a, row.a], [b, row.b]] as const).map(([key, one], index) => <span key={index} class="grid min-w-0 content-start">
             <small>{nameOf(key)}</small>
             {one ? label(setting, one.value, one.type) : '—'}
           </span>)}

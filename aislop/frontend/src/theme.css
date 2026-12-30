@@ -1,0 +1,63 @@
+/* Our colours, fonts and the one scale of distances, as names for Tailwind's classes. The colours themselves are in base.css.
+   Tailwind's own values are cleared: p-7 or text-red-500 do not exist here. Each app says which of its files are read. */
+@theme inline {
+  --*: initial;
+
+  --spacing-0: 0px;
+  --spacing-0_5: 0.125rem;
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-5: 1.25rem;
+  --spacing-6: 1.5rem;
+  --spacing-8: 2rem;
+  --spacing-10: 2.5rem;
+  --spacing-12: 3rem;
+  /* The least height of what is touched. */
+  --spacing-touch: 2.75rem;
+
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-quiet: var(--quiet);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-fill: var(--fill);
+  --color-label: var(--label);
+  --color-on-label: #14181a;
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-name: var(--code-name);
+  --color-white: #fff;
+  --color-black: #000;
+
+  --font-condensed: var(--condensed);
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-weight-normal: 400;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --text-xs: 0.8rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.6rem;
+  --text-3xl: 1.9rem;
+  --text-4xl: 2.5rem;
+  --leading-tight: 1.2;
+  --leading-normal: 1.45;
+
+  --radius-sm: 0.3rem;
+  --radius-md: var(--radius);
+
+  --breakpoint-phone: 30rem;
+  --breakpoint-fold: 35rem;
+  --breakpoint-wide: 60rem;
+  --breakpoint-desk: 69rem;
+
+  --default-transition-duration: 0.15s;
+  --default-transition-timing-function: ease;
+}

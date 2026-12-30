@@ -61,6 +61,8 @@ Read before you write something new: `ui.tsx` (rows, fields, notices, sections),
 (`Dialog`, `Question`, `ask`), `hooks.ts` (`useLive`, `useAction`, `useDraft`), `icons.tsx`,
 `format.ts`, and on the server `context.ts` (`changeOnce`, `readBody`, `fail`). Colors, spacing
 and buttons start in `../frontend/src/base.css`, with app rules in `src/client/styles.css`.
+A file named in `src/client/utilities.css` uses Tailwind's classes with the scale in `../frontend/src/theme.css`
+instead of CSS of its own; so far that is `pages/household.tsx`.
 The shared dialog events, icons, editor and folding-phone measurements live in `../frontend/src/`.
 All of it can be seen at
 `/admin/ux-preview`. A component that others can use gets a block there, in `src/client/ux-preview`,
