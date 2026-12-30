@@ -1,0 +1,1224 @@
+{
+ "known": [
+  {
+   "field": "sender",
+   "name": "Cedar Point Dental LLC",
+   "papers": 12,
+   "confirmed": true,
+   "kinds": [
+    "Bill",
+    "Receipt"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Cedar Point Dental, LLC",
+   "papers": 3,
+   "confirmed": false,
+   "kinds": [
+    "Bill"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Harbor Bank",
+   "papers": 9,
+   "confirmed": true,
+   "kinds": [
+    "Statement",
+    "Letter"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Harborview Bank",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Statement"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "First Bank of Ohio",
+   "papers": 3,
+   "confirmed": false,
+   "kinds": [
+    "Statement"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "First Bank of Iowa",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Statement"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Pacific Elm Gas & Electric",
+   "papers": 14,
+   "confirmed": false,
+   "kinds": [
+    "Bill"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Northside Veterinary Clinic",
+   "papers": 4,
+   "confirmed": false,
+   "kinds": [
+    "Bill",
+    "Receipt"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Southside Veterinary Clinic",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Bill"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Weston Plumbing Inc.",
+   "papers": 3,
+   "confirmed": false,
+   "kinds": [
+    "Bill"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Alder Supply LLC",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Bill"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Alder Supply Inc.",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Receipt"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Juniper Toy Works LLC",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Receipt"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Quickroot Parcel",
+   "papers": 5,
+   "confirmed": false,
+   "kinds": [
+    "Receipt",
+    "Letter"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Moon Station",
+   "papers": 18,
+   "confirmed": true,
+   "kinds": [
+    "Paystub"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Bluefinch Insurance Company",
+   "papers": 6,
+   "confirmed": false,
+   "kinds": [
+    "Bill",
+    "Contract"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Town of Larkspur",
+   "papers": 3,
+   "confirmed": false,
+   "kinds": [
+    "Bill",
+    "Letter"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Maple & Rye Market #12",
+   "papers": 4,
+   "confirmed": false,
+   "kinds": [
+    "Receipt"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Maple & Rye Market #14",
+   "papers": 3,
+   "confirmed": false,
+   "kinds": [
+    "Receipt"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Tern Mobile",
+   "papers": 7,
+   "confirmed": false,
+   "kinds": [
+    "Bill"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Robin Vale",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Letter"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Everglow Energy",
+   "papers": 4,
+   "confirmed": false,
+   "kinds": [
+    "Bill"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Lumen Ridge Credit Union",
+   "papers": 3,
+   "confirmed": false,
+   "kinds": [
+    "Statement"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Kestrel Air",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Receipt"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Oakline Property Management",
+   "papers": 5,
+   "confirmed": true,
+   "kinds": [
+    "Letter",
+    "Contract"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "IRIS",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Letter"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Pinegrove Pharmacy",
+   "papers": 8,
+   "confirmed": false,
+   "kinds": [
+    "Receipt"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Lakeshore Water District",
+   "papers": 6,
+   "confirmed": false,
+   "kinds": [
+    "Bill"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Greenhollow Medical Center",
+   "papers": 3,
+   "confirmed": false,
+   "kinds": [
+    "Bill",
+    "Report"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Zebrano Technologies",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Receipt"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Dover Dental",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Bill"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Studio 15",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Receipt"
+   ]
+  },
+  {
+   "field": "sender",
+   "name": "Fir Valley Kitchen",
+   "papers": 3,
+   "confirmed": false,
+   "kinds": [
+    "Receipt"
+   ]
+  },
+  {
+   "field": "maker",
+   "name": "Zebrano Technologies",
+   "papers": 6,
+   "confirmed": true,
+   "kinds": [
+    "Manual",
+    "Datasheet"
+   ]
+  },
+  {
+   "field": "maker",
+   "name": "Kitewell Audio",
+   "papers": 3,
+   "confirmed": false,
+   "kinds": [
+    "Manual"
+   ]
+  },
+  {
+   "field": "maker",
+   "name": "Orrin Tools",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Manual",
+    "Warranty"
+   ]
+  },
+  {
+   "field": "maker",
+   "name": "Pelican Forge",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Manual"
+   ]
+  },
+  {
+   "field": "model",
+   "name": "ZP410",
+   "papers": 3,
+   "confirmed": false,
+   "kinds": [
+    "Manual",
+    "Datasheet"
+   ]
+  },
+  {
+   "field": "model",
+   "name": "ZP411",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Manual"
+   ]
+  },
+  {
+   "field": "model",
+   "name": "WK-1000XM4",
+   "papers": 2,
+   "confirmed": false,
+   "kinds": [
+    "Manual"
+   ]
+  },
+  {
+   "field": "model",
+   "name": "S10+",
+   "papers": 1,
+   "confirmed": false,
+   "kinds": [
+    "Manual"
+   ]
+  },
+  {
+   "field": "model",
+   "name": "OT 18-200",
+   "papers": 1,
+   "confirmed": false,
+   "kinds": [
+    "Manual"
+   ]
+  },
+  {
+   "field": "model",
+   "name": "PF-86S",
+   "papers": 1,
+   "confirmed": false,
+   "kinds": [
+    "Manual"
+   ]
+  }
+ ],
+ "papers": [
+  {
+   "id": "spelling-1",
+   "text": "Cedar Point Dental, LLC\n12 Cove Road, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nCleaning and exam   $140.00\nTotal due   $140.00",
+   "expect": {
+    "sender": "Cedar Point Dental LLC"
+   },
+   "printed": [
+    "Cedar Point Dental, LLC"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-2",
+   "text": "CEDAR POINT DENTAL L.L.C.\n12 Cove Road, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nFilling, one surface   $185.00\nTotal due   $185.00",
+   "expect": {
+    "sender": "Cedar Point Dental LLC"
+   },
+   "printed": [
+    "CEDAR POINT DENTAL L.L.C."
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-3",
+   "text": "Cedar Point Dental\n12 Cove Road, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nNight guard   $320.00\nTotal due   $320.00",
+   "expect": {
+    "sender": "Cedar Point Dental LLC"
+   },
+   "printed": [
+    "Cedar Point Dental"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-4",
+   "text": "Weston Plumbing, Incorporated\n7 Pipe Street, Everett, WA 98203\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nReplace kitchen trap   $210.00\nTotal due   $210.00",
+   "expect": {
+    "sender": "Weston Plumbing Inc."
+   },
+   "printed": [
+    "Weston Plumbing, Incorporated"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-5",
+   "text": "WESTON PLUMBING\nLicensed and bonded\n7 Pipe Street, Everett, WA 98203\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nClear main drain   $275.00\nTotal due   $275.00",
+   "expect": {
+    "sender": "Weston Plumbing Inc."
+   },
+   "printed": [
+    "WESTON PLUMBING"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-6",
+   "text": "Pacific Elm Gas and Electric\nPO Box 400, Tacoma, WA 98401\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nElectric service, 412 kWh   $68.40\nTotal due   $68.40",
+   "expect": {
+    "sender": "Pacific Elm Gas & Electric"
+   },
+   "printed": [
+    "Pacific Elm Gas and Electric"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-7",
+   "text": "Pacific Elm Gas & Electric Company\nPO Box 400, Tacoma, WA 98401\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nGas service, 31 therms   $44.10\nTotal due   $44.10",
+   "expect": {
+    "sender": "Pacific Elm Gas & Electric"
+   },
+   "printed": [
+    "Pacific Elm Gas & Electric Company"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-8",
+   "text": "Juniper Toy Works, L.L.C.\n3 Mill Street\n\nSales receipt\nDecember 2, 2026\nWooden train set   $38.00\nSales tax   $3.80\nTotal   $41.80\nPaid by card\nThank you!",
+   "expect": {
+    "sender": "Juniper Toy Works LLC"
+   },
+   "printed": [
+    "Juniper Toy Works, L.L.C."
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-9",
+   "text": "OAKLINE PROPERTY MANAGEMENT, LLC\n500 Harbor Avenue\n\nDecember 5, 2026\n\nDear Robin Vale,\nThe water will be off on December 12 from 9 to 11 in the morning\nwhile we replace a valve in the basement.\n\nSincerely,\nThe office",
+   "expect": {
+    "sender": "Oakline Property Management"
+   },
+   "printed": [
+    "OAKLINE PROPERTY MANAGEMENT, LLC"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-10",
+   "text": "The Town of Larkspur\nUtility Office, 1 Main Street\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nGarbage and recycling, 4th quarter   $96.00\nTotal due   $96.00",
+   "expect": {
+    "sender": "Town of Larkspur"
+   },
+   "printed": [
+    "The Town of Larkspur"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-11",
+   "text": "BLUEFINCH INSURANCE CO.\nHome policy renewal\n\nPolicy holder: Robin Vale\nIssued October 1, 2026\nPolicy period November 1, 2026 to November 1, 2027\nAnnual premium   $912.00\nYour coverage renews automatically unless you tell us otherwise.",
+   "expect": {
+    "sender": "Bluefinch Insurance Company"
+   },
+   "printed": [
+    "BLUEFINCH INSURANCE CO."
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "spelling-12",
+   "text": "Pinegrove  Pharmacy, Inc.\nStore receipt\n11/30/2026 14:02\nCough drops   $4.29\nBandages   $6.49\nSubtotal   $10.78\nTax   $1.07\nTotal   $11.85\nVISA ending 0000",
+   "expect": {
+    "sender": "Pinegrove Pharmacy"
+   },
+   "printed": [
+    "Pinegrove  Pharmacy, Inc.",
+    "Pinegrove Pharmacy, Inc."
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-1",
+   "text": "PACIFlC ELM GAS & ELECTRlC\nPO Box 400, Tacoma, WA 98401\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nElectric service, 388 kWh   $64.92\nTotal due   $64.92",
+   "expect": {
+    "sender": "Pacific Elm Gas & Electric"
+   },
+   "printed": [
+    "PACIFlC ELM GAS & ELECTRlC"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-2",
+   "text": "Cedar P0int Dental LLC\n12 Cove Road, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nX-rays, bitewing   $72.00\nTotal due   $72.00",
+   "expect": {
+    "sender": "Cedar Point Dental LLC"
+   },
+   "printed": [
+    "Cedar P0int Dental LLC"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-3",
+   "text": "CEDARPOINTDENTALLLC\n12 Cove Road, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nCrown, first visit   $540.00\nTotal due   $540.00",
+   "expect": {
+    "sender": "Cedar Point Dental LLC"
+   },
+   "printed": [
+    "CEDARPOINTDENTALLLC"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-4",
+   "text": "Northside Veterinary C1inic\n40 Fern Way, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nRabies vaccine   $34.00\nTotal due   $34.00",
+   "expect": {
+    "sender": "Northside Veterinary Clinic"
+   },
+   "printed": [
+    "Northside Veterinary C1inic"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-5",
+   "text": "HARB0R BANK\nStatement of account\nStatement date November 30, 2026\nRobin Vale\nChecking ending 0000\nBeginning balance   $1,204.11\nDeposits   $800.00\nWithdrawals   $611.20\nEnding balance   $1,392.91\nPage 1 of 1",
+   "expect": {
+    "sender": "Harbor Bank"
+   },
+   "printed": [
+    "HARB0R BANK"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-6",
+   "text": "Lakeshore Water Dist rict\nP.O. Box 12, Larkspur, WA 98290\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nWater, 9 units   $51.30\nTotal due   $51.30",
+   "expect": {
+    "sender": "Lakeshore Water District"
+   },
+   "printed": [
+    "Lakeshore Water Dist rict"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-7",
+   "text": "Tem Mobile\nPO Box 77, Boise, ID 83701\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nUnlimited plan, one line   $45.00\nTotal due   $45.00",
+   "expect": {
+    "sender": "Tern Mobile"
+   },
+   "printed": [
+    "Tem Mobile"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-8",
+   "text": "Everg1ow Energy\n9 Turbine Road, Yakima, WA 98901\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nCommunity solar share   $27.75\nTotal due   $27.75",
+   "expect": {
+    "sender": "Everglow Energy"
+   },
+   "printed": [
+    "Everg1ow Energy"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-9",
+   "text": "Lumen Ridge Credlt Union\nMember statement\nNovember 30, 2026\nRobin Vale\nShare savings\nPrevious balance   $310.00\nDividend   $0.26\nNew balance   $310.26",
+   "expect": {
+    "sender": "Lumen Ridge Credit Union"
+   },
+   "printed": [
+    "Lumen Ridge Credlt Union"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-10",
+   "text": "GREENHOLLOW MEDlCAL CENTER\nLaboratory report\nPatient: Robin Vale\nCollected 10/20/2026   Reported 10/22/2026\nVitamin D   31 ng/mL   normal 30-100\nFerritin   54 ng/mL   normal 15-150\nNo action is needed.",
+   "expect": {
+    "sender": "Greenhollow Medical Center"
+   },
+   "printed": [
+    "GREENHOLLOW MEDlCAL CENTER"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-11",
+   "text": "KestreI Air\nPassenger receipt\nIssued December 1, 2026\nRobin Vale\nEverett (PAE) to Denver (DEN)   $129.00\nTaxes and fees   $21.40\nTotal charged   $150.40",
+   "expect": {
+    "sender": "Kestrel Air"
+   },
+   "printed": [
+    "KestreI Air"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "misread-12",
+   "text": "Pinegr0ve Pharrnacy\n12/08/2026 09:14\nAllergy tablets   $12.99\nTax   $1.30\nTotal   $14.29\nCash   $20.00\nChange   $5.71",
+   "expect": {
+    "sender": "Pinegrove Pharmacy"
+   },
+   "printed": [
+    "Pinegr0ve Pharrnacy"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "similar-1",
+   "text": "Cedar Pointe Dentures LLC\n90 Hill Road, Spokane, WA 99201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nPartial denture   $890.00\nTotal due   $890.00",
+   "expect": {
+    "sender": "Cedar Pointe Dentures LLC"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-2",
+   "text": "Harborview Bank\nStatement of account\nStatement date October 31, 2026\nRobin Vale\nSavings ending 1111\nBeginning balance   $90.00\nInterest   $0.04\nEnding balance   $90.04",
+   "expect": {
+    "sender": "Harborview Bank"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-3",
+   "text": "Harbour Bank of Cornwall\nStatement\n31 October 2026\nRobin Vale\nOpening balance   GBP 40.00\nClosing balance   GBP 40.00",
+   "expect": {
+    "sender": "Harbour Bank of Cornwall"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-4",
+   "text": "First Bank of Idaho\nStatement date October 31, 2026\nRobin Vale\nChecking ending 2222\nBeginning balance   $500.00\nService charge   $5.00\nEnding balance   $495.00",
+   "expect": {
+    "sender": "First Bank of Idaho"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-5",
+   "text": "Eastside Veterinary Clinic\n300 Lake Street, Bellevue, WA 98004\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nDog, annual exam   $78.00\nTotal due   $78.00",
+   "expect": {
+    "sender": "Eastside Veterinary Clinic"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-6",
+   "text": "Westin Plumbing Inc.\n61 Copper Court, Olympia, WA 98501\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nInstall water heater   $1,150.00\nTotal due   $1,150.00",
+   "expect": {
+    "sender": "Westin Plumbing Inc."
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-7",
+   "text": "Alder Supply Co.\n15 Yard Street, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nCedar boards, 8 ft   $96.00\nTotal due   $96.00",
+   "expect": {
+    "sender": "Alder Supply Co."
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-8",
+   "text": "Alder Supply Inc.\n4 Dock Road, Tacoma, WA 98402\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nFence staples   $18.00\nTotal due   $18.00",
+   "expect": {
+    "sender": "Alder Supply Inc."
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-9",
+   "text": "Town of Larkin\nOffice of the Clerk\n\nNovember 3, 2026\n\nNotice to residents\nLeaf collection begins on November 9. Please leave leaves in paper bags.\nTown of Larkin, PO Box 5, Larkin, WA 98299",
+   "expect": {
+    "sender": "Town of Larkin"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-10",
+   "text": "Maple & Rye Market #15\n12/11/2026 17:40\nRye loaf   $5.50\nButter   $4.25\nTotal   $9.75\nPaid by card",
+   "expect": {
+    "sender": "Maple & Rye Market #15"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-11",
+   "text": "Tern Motors\n900 Auto Row, Everett, WA 98204\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nOil change   $64.00\nTotal due   $64.00",
+   "expect": {
+    "sender": "Tern Motors"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-12",
+   "text": "Juniper Tool Works LLC\n21 Forge Lane, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nSharpen saw blades   $30.00\nTotal due   $30.00",
+   "expect": {
+    "sender": "Juniper Tool Works LLC"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-13",
+   "text": "Pacific Elm Glass & Electric\n8 Pane Street, Tacoma, WA 98402\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nReplace window pane   $130.00\nTotal due   $130.00",
+   "expect": {
+    "sender": "Pacific Elm Glass & Electric"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-14",
+   "text": "Everglow Candles\n77 Wick Way, Portland, OR 97201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nBeeswax pillars, 4   $36.00\nTotal due   $36.00",
+   "expect": {
+    "sender": "Everglow Candles"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-15",
+   "text": "Clover Dental\n5 Petal Way, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nFluoride treatment   $42.00\nTotal due   $42.00",
+   "expect": {
+    "sender": "Clover Dental"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-16",
+   "text": "Studio 1.5\nClass receipt\nDecember 7, 2026\nPottery evening for one   $35.00\nTotal   $35.00\nPaid by card",
+   "expect": {
+    "sender": "Studio 1.5"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-17",
+   "text": "Harbor Bank Trust of Vermont\nCustody statement\nNovember 30, 2026\nRobin Vale\nBonds   $700.00\nTotal value   $700.00",
+   "expect": {
+    "sender": "Harbor Bank Trust of Vermont"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-18",
+   "text": "Everglow Energy Drinks\n3 Fizz Street, Boise, ID 83702\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nCitrus, case of 24   $31.00\nTotal due   $31.00",
+   "expect": {
+    "sender": "Everglow Energy Drinks"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "similar-19",
+   "text": "Moon Station Cafe\n12/13/2026 08:11\nCocoa   $4.00\nScone   $3.50\nTotal   $7.50\nPaid in cash",
+   "expect": {
+    "sender": "Moon Station Cafe"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "misread-13",
+   "text": "Fir Valley Kitchem\n12/14/2026 19:20\nSoup of the day   $9.00\nBread   $3.00\nTotal   $12.00\nThank you",
+   "expect": {
+    "sender": "Fir Valley Kitchen"
+   },
+   "printed": [
+    "Fir Valley Kitchem"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "trap-1",
+   "text": "Hazel Notary Office\n70 Seal Street, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nCertified copy for Fir Valley Kitchen   $15.00\nTotal due   $15.00",
+   "expect": {
+    "sender": "Hazel Notary Office"
+   },
+   "printed": [],
+   "mentioned": [
+    "Fir Valley Kitchen"
+   ]
+  },
+  {
+   "id": "branch-1",
+   "text": "Harbor Bank\nEastside Branch, 44 Lake Street\n\nDecember 9, 2026\nDear Robin Vale,\nYour safe deposit box rent was renewed for one year.\nSincerely, the branch manager",
+   "expect": {
+    "sender": "Harbor Bank"
+   },
+   "printed": [
+    "Harbor Bank Eastside Branch"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "branch-2",
+   "text": "HARBOR BANK - DOWNTOWN BRANCH\nTeller receipt\n12/03/2026 10:22\nCash deposit   $200.00\nAccount ending 0000\nThank you for banking with us",
+   "expect": {
+    "sender": "Harbor Bank"
+   },
+   "printed": [
+    "HARBOR BANK - DOWNTOWN BRANCH",
+    "HARBOR BANK"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "branch-3",
+   "text": "Harbor Bank, N.A.\nHome Loan Servicing\nMortgage statement\nStatement date December 1, 2026\nRobin Vale\nPrincipal   $410.00\nInterest   $655.00\nEscrow   $210.00\nPayment due January 1, 2027   $1,275.00",
+   "expect": {
+    "sender": "Harbor Bank"
+   },
+   "printed": [
+    "Harbor Bank, N.A.",
+    "Harbor Bank, N.A. Home Loan Servicing"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "branch-4",
+   "text": "First Bank of Ohio, Dayton Office\nStatement date November 30, 2026\nRobin Vale\nMoney market ending 3333\nBeginning balance   $2,000.00\nInterest   $1.10\nEnding balance   $2,001.10",
+   "expect": {
+    "sender": "First Bank of Ohio"
+   },
+   "printed": [
+    "First Bank of Ohio, Dayton Office"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "branch-5",
+   "text": "Greenhollow Medical Center\nDepartment of Radiology\n1 Clinic Drive, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nWrist X-ray, two views   $118.00\nTotal due   $118.00",
+   "expect": {
+    "sender": "Greenhollow Medical Center"
+   },
+   "printed": [
+    "Greenhollow Medical Center Department of Radiology"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "branch-6",
+   "text": "Northside Veterinary Clinic - Mill Creek\n19 Creek Road, Mill Creek, WA 98012\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nCat, dental cleaning   $260.00\nTotal due   $260.00",
+   "expect": {
+    "sender": "Northside Veterinary Clinic"
+   },
+   "printed": [
+    "Northside Veterinary Clinic - Mill Creek"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "trap-2",
+   "text": "Fernhill Garden Service\n16 Moss Lane, Everett, WA 98201\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nHedge trimming   $95.00\nTotal due   $95.00\nPlease pay by transfer to Harbor Bank, account ending 9876",
+   "expect": {
+    "sender": "Fernhill Garden Service"
+   },
+   "printed": [],
+   "mentioned": [
+    "Harbor Bank"
+   ]
+  },
+  {
+   "id": "trap-3",
+   "text": "Copperleaf Books\nOrder receipt\nDecember 4, 2026\nShip to: Robin Vale\nThe Lantern Keeper, hardcover   $24.00\nShipping by Quickroot Parcel   $5.00\nTotal   $29.00",
+   "expect": {
+    "sender": "Copperleaf Books"
+   },
+   "printed": [],
+   "mentioned": [
+    "Quickroot Parcel"
+   ]
+  },
+  {
+   "id": "trap-4",
+   "text": "Ashgrove Mutual\nGroup health plan\n\nNovember 20, 2026\nDear Robin Vale,\nYour employer, Moon Station, has changed the plan for next year.\nYour new card is enclosed. It is valid from January 1, 2027.\n\nSincerely,\nMember services",
+   "expect": {
+    "sender": "Ashgrove Mutual"
+   },
+   "printed": [],
+   "mentioned": [
+    "Moon Station"
+   ]
+  },
+  {
+   "id": "trap-5",
+   "text": "Copperline Body Shop\nRepair estimate\nNovember 18, 2026\nCustomer: Robin Vale\nInsurance: Bluefinch Insurance Company, claim 00-000\nRear bumper   $480.00\nPaint   $220.00\nEstimate   $700.00",
+   "expect": {
+    "sender": "Copperline Body Shop"
+   },
+   "printed": [],
+   "mentioned": [
+    "Bluefinch Insurance Company"
+   ]
+  },
+  {
+   "id": "trap-6",
+   "text": "Pinegrove Pharmacy\n12/12/2026 12:01\nTern Mobile prepaid card   $25.00\nChewing gum   $1.99\nTotal   $26.99\nPaid by card",
+   "expect": {
+    "sender": "Pinegrove Pharmacy"
+   },
+   "printed": [],
+   "mentioned": [
+    "Tern Mobile"
+   ]
+  },
+  {
+   "id": "trap-7",
+   "text": "Larkspur Hauling\n2 Depot Road, Larkspur, WA 98290\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nHaul away old sofa   $85.00\nTotal due   $85.00\nDump fee paid to Town of Larkspur is included.",
+   "expect": {
+    "sender": "Larkspur Hauling"
+   },
+   "printed": [],
+   "mentioned": [
+    "Town of Larkspur"
+   ]
+  },
+  {
+   "id": "trap-8",
+   "text": "Dear Robin Vale,\n\nthank you for the plums. The jam turned out well and there is\na jar for you. Oakline Property Management let me leave it at the desk.\n\nYours,\nJune Marlow",
+   "expect": {
+    "sender": "June Marlow"
+   },
+   "printed": [],
+   "mentioned": [
+    "Robin Vale",
+    "Oakline Property Management"
+   ]
+  },
+  {
+   "id": "trap-9",
+   "text": "Silverbrook Collections\nPO Box 31, Reno, NV 89501\nOn behalf of Lakeshore Water District\n\nINVOICE\nInvoice date: November 14, 2026\nBill to:\nRobin Vale\n88 Birch Lane\nEverett, WA 98201\n\nPast due water account   $51.30\nTotal due   $51.30",
+   "expect": {
+    "sender": "Lakeshore Water District"
+   },
+   "printed": [],
+   "mentioned": [
+    "Silverbrook Collections"
+   ]
+  },
+  {
+   "id": "trap-10",
+   "text": "Mossy Rock Inn\nGuest receipt\nOctober 10, 2026\nRobin Vale, first floor\nOne night   $110.00\nLodging tax   $11.00\nTotal   $121.00\nNo charge for the first cup of coffee",
+   "expect": {
+    "sender": "Mossy Rock Inn"
+   },
+   "printed": [],
+   "mentioned": [
+    "IRIS"
+   ]
+  },
+  {
+   "id": "trap-11",
+   "text": "Brightwater Solar\nInterconnection letter\nNovember 6, 2026\nDear Robin Vale,\nPacific Elm Gas & Electric has approved your panels.\nYou may switch the system on. Keep this letter with your records.\nBrightwater Solar, 10 Sun Street, Tacoma, WA 98402",
+   "expect": {
+    "sender": "Brightwater Solar"
+   },
+   "printed": [],
+   "mentioned": [
+    "Pacific Elm Gas & Electric"
+   ]
+  },
+  {
+   "id": "trap-12",
+   "text": "Tidewater Travel\nBooking receipt\nDecember 6, 2026\nTraveler Robin Vale\nFlight with Kestrel Air, Everett to Denver   $150.40\nBooking fee   $12.00\nTotal   $162.40\nCharged to your Lumen Ridge Credit Union card",
+   "expect": {
+    "sender": "Tidewater Travel"
+   },
+   "printed": [],
+   "mentioned": [
+    "Kestrel Air",
+    "Lumen Ridge Credit Union"
+   ]
+  },
+  {
+   "id": "trap-13",
+   "text": "Ledgerwell Payroll Services\nprepared for Moon Station\n\nLetter to staff, December 1, 2026\nDear Robin Vale,\nMoon Station moves its pay day to every second Thursday from January 2027.\nYou need not do anything.\n\nMoon Station, 1 Crater Road",
+   "expect": {
+    "sender": "Moon Station"
+   },
+   "printed": [],
+   "mentioned": [
+    "Ledgerwell Payroll Services"
+   ]
+  },
+  {
+   "id": "device-1",
+   "text": "Zebrano Technologies\nZP411 Label Printer\n\nUser Manual\n\nBefore you begin\nRemove the printer from the box. The ZP411 needs direct thermal labels.\nDo not use ribbons made for the ZP410.",
+   "expect": {
+    "maker": "Zebrano Technologies",
+    "model": "ZP411"
+   },
+   "printed": [],
+   "mentioned": [
+    "ZP410"
+   ]
+  },
+  {
+   "id": "device-2",
+   "text": "Zebrano Technologies\nZP410 Label Printer\n\nUser Manual\n\nLoading labels\nOpen the cover and place the roll with the labels facing up.",
+   "expect": {
+    "maker": "Zebrano Technologies",
+    "model": "ZP410"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "device-3",
+   "text": "Zebrano Technologies\nZP41O Label Printer\n\nUser Manual\n\nCleaning\nClean the print head with alcohol after each roll.",
+   "expect": {
+    "maker": "Zebrano Technologies",
+    "model": "ZP410"
+   },
+   "printed": [
+    "ZP41O"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "device-4",
+   "text": "ZEBRAN0 TECHNOLOGIES\nZP420 Label Printer\n\nUser Manual\n\nSetup\nThe ZP420 prints up to 4 inches wide.",
+   "expect": {
+    "maker": "Zebrano Technologies",
+    "model": "ZP420"
+   },
+   "printed": [
+    "ZEBRAN0 TECHNOLOGIES"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "device-5",
+   "text": "Kitewell Audio\nWK-1000XM5 Wireless Headphones\n\nUser Manual\n\nPairing\nHold the power button for seven seconds until the light turns blue.",
+   "expect": {
+    "maker": "Kitewell Audio",
+    "model": "WK-1000XM5"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "device-6",
+   "text": "KITEWELL AUDIO INC.\nWK1000XM4 Wireless Headphones\n\nUser Manual\n\nCharging\nA full charge takes three hours.",
+   "expect": {
+    "maker": "Kitewell Audio",
+    "model": "WK-1000XM4"
+   },
+   "printed": [
+    "KITEWELL AUDIO INC.",
+    "WK1000XM4"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "device-7",
+   "text": "Pelican Forge\nPF-85S Bench Grinder\n\nUser Manual\n\nSafety\nWear eye protection. Let the wheel stop by itself.",
+   "expect": {
+    "maker": "Pelican Forge",
+    "model": "PF-85S"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "device-8",
+   "text": "Pelican Forge\nPF-8GS Bench Grinder\n\nUser Manual\n\nChanging the wheel\nUnplug the PF-8GS grinder before you change the wheel.",
+   "expect": {
+    "maker": "Pelican Forge",
+    "model": "PF-86S"
+   },
+   "printed": [
+    "PF-8GS"
+   ],
+   "mentioned": []
+  },
+  {
+   "id": "device-9",
+   "text": "Orrin Tools\nOT 18-20 Cordless Drill\n\nUser Manual\n\nBattery\nCharge the battery fully before first use.",
+   "expect": {
+    "maker": "Orrin Tools",
+    "model": "OT 18-20"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "device-10",
+   "text": "Orin Tools\nOT 30-100 Hand Plane\n\nUser Manual\n\nSharpening\nHone the blade on a flat stone.",
+   "expect": {
+    "maker": "Orin Tools",
+    "model": "OT 30-100"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "device-11",
+   "text": "Zebrano Technologies\nZP411R Label Printer with RFID\n\nUser Manual\n\nAntenna\nThe ZP411R writes tags as it prints.",
+   "expect": {
+    "maker": "Zebrano Technologies",
+    "model": "ZP411R"
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "device-12",
+   "text": "Pelican Forge\nPF-86 Bench Grinder\n\nUser Manual\n\nDressing\nThe PF-86 comes without the stand of the PF-86S.",
+   "expect": {
+    "maker": "Pelican Forge",
+    "model": "PF-86"
+   },
+   "printed": [],
+   "mentioned": [
+    "PF-86S"
+   ]
+  },
+  {
+   "id": "garbage-1",
+   "text": "sn6uw Áew1\n0Þ'81Z$ 1VL0L\nuoS ʇuǝq ɐ\n,,oo Il1 88 Ss5 ||\nʎuɐduoɔ ǝɔuɐɹnsuI\n+ -- 0 0 0 1 l I | 5 5 S\nmw rn vv cl d",
+   "expect": {
+    "sender": null
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "garbage-2",
+   "text": "l l | I 1 l | I\nrn m rn m vv w\nB8 8B B8\nO0 0O o0\n- - -\nIR IS I R I S",
+   "expect": {
+    "sender": null
+   },
+   "printed": [],
+   "mentioned": []
+  },
+  {
+   "id": "garbage-3",
+   "text": "uJoJ pue saxel\n86\\\\ lunowe lelol\nluewelels Allulnow\n0Z0Z 1equuaAoN\n:ol 11q\n81eA uiqo&\neue7 qoJ1a 88\npJeo Aq pled",
+   "expect": {
+    "sender": null
+   },
+   "printed": [],
+   "mentioned": []
+  }
+ ]
+}

@@ -206,8 +206,8 @@ that part a try and nobody else. Pictures above 600 MB of points and PDFs with m
 ## Claude
 
 Without credentials, tagging is local. Setting up Claude sends **every paper**, including tax and health
-papers, as up to 6,000 characters of numbered text from the first five pages, plus `HOME_CURRENCY`. Not the file
-itself, except for papers without text.
+papers, as up to 6,000 characters of numbered text from the first five pages, plus `HOME_CURRENCY` and the [known names](#the-same-name-in-several-spellings)
+that stand in it. Not the file itself, except for papers without text.
 
 **Papers without text** go to Haiku as pictures: those of at most five pages with fewer than 16 letters and digits that the
 reader is sure of (0.9 or more), and fewer than 100 in all. It gets the first three pages as the screens show them, reduced to at most 1,568 pixels on a side and 1.15
@@ -378,6 +378,30 @@ The tagger follows the direction of the text to separate TO and FROM columns, ev
 recognizes stacked labels, German An/Von, a ruled separator or a gap above the message, and explicitly named
 receipts. Stamps, handwriting and unclear boundaries can still need correction. Try `papers read` on
 `crates/page-reader/tests/chaos-post.pdf` or `web/dev/mock/chaos-post.png` with the settings under Test.
+
+## The same name in several spellings
+
+Senders, makers and models of a home's other papers go along to the tagger. Before Claude is asked, they are looked for in
+the text it will see, also with letters that the reader mixes up, other punctuation or another legal ending. Claude gets
+at most five for each field, with how many papers have the name, their kinds, whether a person wrote it, and the rows
+where it stands. So these names of other papers go to Claude too. Nothing is sent when none is found.
+
+[`names.rs`](crates/papers/src/tagger/names.rs) checks the answer. A name that differs only in case, punctuation or the
+way to write LLC gets the spelling that is there already, without a model. A listed name that Claude chose takes the place
+of the print only where that cannot be right, such as HARB0R BANK. Everything else becomes a question with both: letters
+that only look alike (Clover and Dover), another word, a longer name (Harbor Bank Trust), and every model that is not
+written the same. LLC and Inc., other numbers and other models are never joined. A paper whose file is in two homes gets
+no names. A name that goes on in the next row without a legal ending is not noticed.
+
+```sh
+docker compose exec records papers again names            # which existing spellings would be joined, and what only looks alike
+docker compose exec records papers again names --apply
+docker compose exec records papers again names join sender "FROM" "TO"    # one that only looks alike, with --apply to save
+```
+
+What a person wrote stays. `papers compare-names FILE` with the settings of the tagger asks Haiku twice about each of the 78 invented
+papers in [`names.json`](crates/papers/tests/names.json), without and with the names, prints the answers and counts right,
+wrongly joined and missed ones. It spends from the monthly limit, about 5 cents a run.
 
 ## After an improvement
 

@@ -743,6 +743,7 @@ mod tests {
             lines,
         };
         bill(&Paper::new(&ToTag {
+            known: vec![],
             pages: vec![page],
             total: 1,
             arrived: "2026-12-29".parse().unwrap(),

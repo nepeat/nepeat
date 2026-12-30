@@ -4,6 +4,7 @@
 
 pub(crate) mod arranged;
 mod marks;
+pub(crate) mod names;
 mod read;
 pub(crate) mod store;
 #[cfg(test)]
@@ -539,6 +540,33 @@ pub async fn dates(apply: bool) -> Result<()> {
     ] {
         println!("{label}: {} papers {ids:?}", ids.len());
     }
+    Ok(())
+}
+
+pub async fn names(chosen: Option<(&str, &str, &str)>, apply: bool) -> Result<()> {
+    let store = Store::open(&setting("DATABASE_URL")?).await?;
+    let chosen = chosen
+        .map(|(name, from, to)| {
+            let field = crate::tagger::names::FIELDS.into_iter().find(|f| f.name() == name);
+            Ok::<_, anyhow::Error>((field.context("the field is sender, maker or model")?, from, to))
+        })
+        .transpose()?;
+    let found = store.check_names(chosen, apply).await?;
+    for j in &found.joins {
+        let kept = match j.kept {
+            0 => String::new(),
+            n => format!(", {n} corrected by a person keep it"),
+        };
+        println!("{}: {:?} -> {:?}, papers {:?}{kept}", j.field, j.from, j.to, j.papers);
+    }
+    if !found.alike.is_empty() {
+        println!("look alike and stay apart, unless joined with: again names join FIELD FROM TO --apply");
+    }
+    for (field, (a, n), (b, m)) in &found.alike {
+        println!("{field}: {a:?} ({n}) and {b:?} ({m})");
+    }
+    let action = if apply { "joined" } else { "would join" };
+    println!("{action} {} spellings", found.joins.len());
     Ok(())
 }
 

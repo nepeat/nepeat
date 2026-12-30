@@ -1,4 +1,7 @@
-use super::rules::{self, Paper};
+use super::{
+    names,
+    rules::{self, Paper},
+};
 use crate::{
     records::{TAGGED_PAGES, check},
     wire::{About, Field, Guess, SONNET, State, Tagged, ToTag, money, parse_money},
@@ -14,12 +17,15 @@ pub(super) mod photo;
 mod tests;
 pub(super) mod vision;
 
-const SYSTEM: &str = include_str!("haiku.txt");
+/// The most letters of a paper that go to the model.
+const LONGEST: usize = 6000;
+
+pub(super) const SYSTEM: &str = include_str!("haiku.txt");
 
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "9".into(),
+        version: "10".into(),
     }
 }
 
@@ -47,19 +53,40 @@ fn beginning(paper: &ToTag) -> (String, u32, usize) {
         }
         seen = page;
         count = i + 1;
-        if body.len() >= 6000 && body.chars().count() >= 6000 {
+        if body.len() >= LONGEST && body.chars().count() >= LONGEST {
             break;
         }
     }
-    (body.chars().take(6000).collect(), seen, count)
+    (body.chars().take(LONGEST).collect(), seen, count)
 }
 
 pub(super) fn seen(paper: &ToTag) -> u32 {
     beginning(paper).1
 }
 
-fn input(paper: &ToTag) -> String {
-    json!({"home_currency":paper.home_currency,"paper":beginning(paper).0}).to_string()
+/// Known names in what the model sees of the paper.
+fn known(paper: &ToTag) -> Vec<names::Listed> {
+    if paper.known.is_empty() {
+        return vec![];
+    }
+    let (_, _, count) = beginning(paper);
+    let mut left = LONGEST;
+    let text = |(_, cells): (u32, &[Line])| {
+        let row: String = cells.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("  ");
+        let row: String = row.chars().take(left).collect();
+        left -= row.chars().count();
+        row
+    };
+    names::listed(paper, &rows(paper).take(count).map(text).collect::<Vec<_>>())
+}
+
+pub(super) fn input(paper: &ToTag) -> String {
+    let mut input = json!({"home_currency":paper.home_currency,"paper":beginning(paper).0});
+    let listed = known(paper);
+    if !listed.is_empty() {
+        input["known_names"] = names::shown(&listed);
+    }
+    input.to_string()
 }
 
 fn string(v: &Value) -> Result<&str> {
@@ -225,12 +252,22 @@ fn interpret(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
 }
 
 fn interpret_as(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
+    let listed = known(paper);
+    let mut answer = answer.clone();
+    let picks = names::picks(paper, &listed, &mut answer);
+    let mut tagged = checked(by, paper, rules, &answer)?;
+    names::settle(paper, &mut tagged, &picks, Some(&listed));
+    Ok(tagged)
+}
+
+fn checked(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
     let reference = answer["kind"] == "Reference";
     let charges = ["amount", "bill", "due"].iter().any(|key| !answer[key].is_null());
     if rules.is_kind("Reference") && (!reference || charges)
         || reference && !rules.is_kind("Reference") && rules::reference::personal(&Paper::new(paper))
     {
         return Ok(Tagged {
+            choices: vec![],
             by,
             guesses: rules.guesses.clone(),
             bill: rules.bill.clone(),
@@ -242,6 +279,7 @@ fn interpret_as(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Res
     // Lines that make no sense are not worth losing the rest for.
     let bill = bill::read(paper, rules, answer, &mut guesses, by.name == SONNET).unwrap_or_else(|_| rules.bill.clone());
     Ok(Tagged {
+        choices: vec![],
         by,
         guesses,
         bill,
@@ -251,9 +289,26 @@ fn interpret_as(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Res
 }
 
 pub(super) async fn tag(client: &Client, paper: &ToTag, rules: &Tagged) -> Result<Tagged> {
-    let answer = client.ask(SYSTEM.trim(), &input(paper), 4096).await?;
+    read(paper, rules, &ask(client, paper).await?)
+}
+
+pub(super) async fn ask(client: &Client, paper: &ToTag) -> Result<String> {
+    client.ask(SYSTEM.trim(), &input(paper), 4096).await
+}
+
+/// Whether the answer looks like a known name that was not on its list.
+pub(super) fn unlisted(paper: &ToTag, answer: &str) -> bool {
+    let listed = known(paper);
+    let answer: Value = serde_json::from_str(answer).unwrap_or_default();
+    names::FIELDS.iter().any(|&field| {
+        let value = answer[field.name()].as_str();
+        value.is_some_and(|value| names::unseen(&names::groups(&paper.known), &listed, field, value).is_some())
+    })
+}
+
+pub(super) fn read(paper: &ToTag, rules: &Tagged, answer: &str) -> Result<Tagged> {
     // Why it does not fit may quote the paper.
-    let read = serde_json::from_str(&answer).map_err(anyhow::Error::from);
+    let read = serde_json::from_str(answer).map_err(anyhow::Error::from);
     let read = read.and_then(|answer: Value| {
         ensure!(!photo::is_photo(&answer), "only a picture shows that");
         interpret(paper, rules, &answer)

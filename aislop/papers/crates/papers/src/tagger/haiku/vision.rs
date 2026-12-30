@@ -48,7 +48,7 @@ fn valid(request: &Reread) -> bool {
         })
 }
 
-pub(super) fn read(paper: &ToTag, response: &str) -> Result<RereadResult> {
+pub(in crate::tagger) fn read(paper: &ToTag, response: &str) -> Result<RereadResult> {
     let mut answer: Value = serde_json::from_str(response)?;
     let text: Vec<String> = serde_json::from_value(answer.get_mut("text").context("Missing page text")?.take())?;
     ensure!(
@@ -60,7 +60,7 @@ pub(super) fn read(paper: &ToTag, response: &str) -> Result<RereadResult> {
     );
     let by = About {
         name: SONNET.into(),
-        version: "7".into(),
+        version: "8".into(),
     };
     let rules = tagger::answer(paper);
     if photo::is_photo(&answer) && !rules.is_postcard() && rules.paystub.is_none() {

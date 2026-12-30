@@ -560,6 +560,14 @@ impl Store {
         if let Some(bill) = &tagged.bill {
             save_bill(all, tagging, bill).await?;
         }
+        let filings: Vec<i64> =
+            sqlx::query_scalar("SELECT h.id FROM readings r JOIN home_papers h ON h.paper_id=r.paper_id WHERE r.id=$1")
+                .bind(reading)
+                .fetch_all(&mut *all)
+                .await?;
+        for filing in filings {
+            super::names::save_choices(all, filing, tagged).await?;
+        }
         Ok(())
     }
 
@@ -584,7 +592,7 @@ impl Store {
         )))
     }
 
-    async fn guesses_for(&self, id: i64) -> sqlx::Result<Vec<Guess>> {
+    pub(super) async fn guesses_for(&self, id: i64) -> sqlx::Result<Vec<Guess>> {
         let rows: Vec<GuessRow> =
             sqlx::query_as("SELECT field, state, value, sure, place FROM guesses WHERE tagging_id = $1")
                 .bind(id)
@@ -646,6 +654,7 @@ impl Store {
             if apply {
                 let adp = stub.adp;
                 let mut tagged = Tagged {
+                    choices: vec![],
                     by: About {
                         name: "pay-slip".into(),
                         version: "3".into(),
@@ -742,6 +751,7 @@ impl Store {
                     }
                 }
                 let tagged = Tagged {
+                    choices: vec![],
                     by: crate::tagger::about(),
                     guesses,
                     retry: false,
@@ -818,6 +828,7 @@ impl Store {
                     continue;
                 }
                 let mut tagged = Tagged {
+                    choices: vec![],
                     by: About {
                         name: "discounts".into(),
                         version: "1".into(),
@@ -908,6 +919,7 @@ impl Store {
                 guesses.retain(|g| g.field != Field::Date);
                 guesses.push(date);
                 let tagged = Tagged {
+                    choices: vec![],
                     by: About {
                         name: "printed-date".into(),
                         version: "1".into(),
@@ -923,7 +935,7 @@ impl Store {
         Ok(changes)
     }
 
-    async fn bill(&self, tagging: i64) -> sqlx::Result<Option<Bill>> {
+    pub(super) async fn bill(&self, tagging: i64) -> sqlx::Result<Option<Bill>> {
         let bill: Option<BillRow> = sqlx::query_as(
             "SELECT currency, total, total_place, difference, unread, sure FROM bills WHERE tagging_id = $1",
         )

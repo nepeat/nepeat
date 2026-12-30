@@ -25,6 +25,8 @@ Commands on the records, with DATABASE_URL:
   again references [--apply]  list or reclassify documentation using saved text
   again discounts [--apply]  preview or remove savings already in item prices
   again dates [--apply]    preview or save printed months and years from existing readings
+  again names [--apply]    preview or join senders, makers and models that differ only in punctuation or case
+  again names join FIELD FROM TO [--apply]  the same for one name that only looks alike
   again garbled [PAPER...]  list papers whose text makes no sense and what a new reading gives, or read these again
                            (requires reader and file settings)
   again photos             recover grouped photos and re-read pre-scan photos (requires reader and file settings)
@@ -33,6 +35,9 @@ Commands on the records, with DATABASE_URL:
 
 Command with the settings of the api, for papers from another archive:
   file-in FILE...          sends files one by one, each when the one before is read and tagged
+
+Command with the settings of the tagger, on invented papers:
+  compare-names FILE [ANSWERS]  asks Claude with and without known names and counts, or counts answers from before
 
 Command on one file:
   read FILE                show the text and the guesses";
@@ -55,6 +60,9 @@ async fn main() -> Result<()> {
         ["again", "references"] | ["again", "references", "--apply"] => records::references(args.len() == 3).await,
         ["again", "discounts"] | ["again", "discounts", "--apply"] => records::discounts(args.len() == 3).await,
         ["again", "dates"] | ["again", "dates", "--apply"] => records::dates(args.len() == 3).await,
+        ["again", "names"] | ["again", "names", "--apply"] => records::names(None, args.len() == 3).await,
+        ["again", "names", "join", field, from, to] => records::names(Some((field, from, to)), false).await,
+        ["again", "names", "join", field, from, to, "--apply"] => records::names(Some((field, from, to)), true).await,
         ["again", "garbled", ref papers @ ..] => {
             let papers = papers
                 .iter()
@@ -64,6 +72,8 @@ async fn main() -> Result<()> {
         ["again", what @ ("reading" | "tagging" | "photos")] => records::again(what).await,
         ["again", "tagging", paper] => records::tag_again(paper.parse().context("PAPER is a number")?).await,
         ["measure"] => records::measure().await,
+        ["compare-names", file] => tagger::compare_names(Path::new(file), None).await,
+        ["compare-names", file, answers] => tagger::compare_names(Path::new(file), Some(Path::new(answers))).await,
         ["sign-out"] => api::sign_out().await,
         ["file-in", ref files @ ..] if !files.is_empty() => api::file_in(files).await,
         ["read", file] => read(file),
@@ -110,6 +120,7 @@ fn read(file: &str) -> Result<()> {
     let look = reader.look(&file)?;
     let pages = reader.read_scans(&file, 1..=look.pages)?;
     let paper = wire::ToTag {
+        known: vec![],
         pages: pages.iter().take(records::TAGGED_PAGES as usize).cloned().collect(),
         total: look.pages,
         arrived: chrono::Local::now().date_naive(),

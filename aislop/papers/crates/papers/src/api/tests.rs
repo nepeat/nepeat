@@ -5,10 +5,11 @@ mod file_in;
 mod long_pages;
 mod reread;
 use super::*;
+pub(crate) use crate::tagger::plain_page as page;
 use crate::{records::text as records_text, tagger, wire::ToTag};
 use async_trait::async_trait;
 use axum::body::Bytes;
-use page_reader::{Line, Page, Source};
+use page_reader::{Line, Page};
 use reqwest::{
     Client,
     multipart::{Form, Part},
@@ -39,33 +40,17 @@ fn question(api: &str, q: &str) -> reqwest::RequestBuilder {
     Client::new().post(format!("{api}/search")).json(&json!({"q":q}))
 }
 
-pub(crate) fn page(number: u32, text: &str) -> Page {
-    let mut lines = vec![];
-    for (i, text) in text.lines().enumerate() {
-        let start = text.len() - text.trim_start().len();
-        let text = text.trim();
-        if text.is_empty() {
-            continue;
-        }
-        let width = text.chars().count();
-        let x = start as f32 / 120.;
-        let y = i as f32 / 90.;
-        let end = (x + width as f32 / 120.).min(1.);
-        lines.push(Line {
-            text: text.into(),
-            sure: 1.,
-            row: i as u32,
-            quad: [[x, y], [end, y], [end, y + 0.01], [x, y + 0.01]],
-            edges: (0..=width).map(|i| i as f32 / width as f32).collect(),
-        });
-    }
-    Page {
-        number,
-        source: Source::Text,
-        width: 612.,
-        height: 792.,
-        lines,
-    }
+pub(crate) async fn detail_of(pool: &PgPool, name: &str, id: i64) -> Value {
+    let home = Home {
+        name: name.into(),
+        pool: pool.clone(),
+        zone: "UTC".into(),
+        local: true,
+        tagger: None,
+        files: Arc::new(Local::default()),
+    };
+    let mut db = pool.acquire().await.unwrap();
+    catalog::detail(&mut db, &home, id).await.ok().unwrap()
 }
 
 async fn seed(pool: &PgPool, name: &str, pages: &[Page], guesses: &[crate::wire::Guess]) -> i64 {
@@ -228,6 +213,7 @@ fn contract(file: &str, samples: &[(&str, &Value)]) {
 async fn one_paystub_asks_one_question_and_gross_is_editable() {
     let pool = database("paystub_questions").await;
     let input = ToTag {
+        known: vec![],
         pages: vec![page(1, "Pay Stub\nGross Pay illegible\nNet Pay $100.00")],
         total: 1,
         arrived: "2026-03-20".parse().unwrap(),
@@ -1687,6 +1673,7 @@ async fn measure_search() -> anyhow::Result<()> {
             pages.push(page(n, &text));
         }
         let tagged = tagger::answer(&ToTag {
+            known: vec![],
             pages: pages.iter().take(5).cloned().collect(),
             total,
             arrived: today,

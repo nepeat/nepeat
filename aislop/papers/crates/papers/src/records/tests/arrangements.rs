@@ -21,6 +21,7 @@ async fn arranged_answers_keep_the_lines_their_questions_and_their_identity() {
             amount_place: place(y),
         };
         Tagged {
+            choices: vec![],
             paystub: None,
             by: about("haiku", 1),
             retry: false,
@@ -198,6 +199,7 @@ fn itemized(lines: &[(&str, i64, u32, u32)], total: i64) -> Tagged {
     let lines: Vec<_> = lines.collect();
     let difference = lines.iter().map(|line| line.amount).sum::<i64>() - total;
     Tagged {
+        choices: vec![],
         paystub: None,
         by: about("haiku", 1),
         retry: false,
@@ -342,6 +344,7 @@ impl Request {
     fn answer(self, value: &str, retry: bool) {
         self.send
             .send(Tagged {
+                choices: vec![],
                 paystub: None,
                 by: about(if retry { "rules" } else { "haiku" }, 1),
                 guesses: vec![title(value)],
@@ -608,6 +611,7 @@ async fn retries_reuse_one_key_and_an_explicit_retag_issues_another() {
     given_up
         .send
         .send(Tagged {
+            choices: vec![],
             paystub: None,
             by: crate::tagger::about(),
             guesses: vec![title("Rules")],

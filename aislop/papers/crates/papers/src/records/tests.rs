@@ -2,6 +2,7 @@
 
 use super::*;
 mod arrangements;
+mod names;
 use crate::wire::{About, BillLine, LineKind, Printed, Read, Tagged, ToTag};
 use axum::extract::Query;
 use page_reader::{Line, Look, Quad, Source};
@@ -168,6 +169,7 @@ async fn start() -> (Shared, Made) {
                 }
                 let guesses = vec![title(&format!("Title of {}", paper.pages[0].lines[0].text))];
                 Json(Tagged {
+                    choices: vec![],
                     paystub: None,
                     by: about("tagger", 1),
                     guesses,
@@ -401,6 +403,7 @@ async fn guesses_for_an_older_reading_do_not_hide_newer_ones() {
     let new = store.add_pages(paper, None, &read, now).await.unwrap().unwrap();
     for (reading, name) in [(new, "new"), (old, "old")] {
         let tagged = Tagged {
+            choices: vec![],
             paystub: None,
             by: about("tagger", 1),
             guesses: vec![title(name)],
@@ -424,6 +427,7 @@ async fn an_answer_that_was_asked_for_earlier_does_not_hide_a_later_one() {
     let after = store.now().await.unwrap();
     for (begun, name) in [(after, "later"), (before, "earlier")] {
         let tagged = Tagged {
+            choices: vec![],
             paystub: None,
             by: about("tagger", 1),
             guesses: vec![title(name)],
@@ -475,6 +479,7 @@ async fn reference_preview_is_repeatable_and_skips_corrections() {
             "INVOICE\nBill to: Ari Moss\nEnergy $8.00\nMeter $2.00\nAmount due $10.00",
         );
         let mut tagged = crate::tagger::answer(&ToTag {
+            known: vec![],
             pages: vec![invoice.clone()],
             total: 1,
             arrived: "2026-12-29".parse().unwrap(),
@@ -675,6 +680,7 @@ async fn printed_dates_can_be_previewed_saved_and_previewed_again() {
         let now = store.now().await.unwrap();
         let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
         let tagged = Tagged {
+            choices: vec![],
             by: about("prior", 1),
             paystub: None,
             guesses: vec![
@@ -765,6 +771,7 @@ async fn pay_slips_can_be_checked_once_without_a_model_or_changing_corrections()
         let now = store.now().await.unwrap();
         let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
         let tagged = Tagged {
+            choices: vec![],
             paystub: None,
             by: about("prior", 1),
             guesses: vec![
@@ -847,6 +854,7 @@ async fn a_second_pay_slip_check_reaches_skipped_and_reread_papers() {
     let now = store.now().await.unwrap();
     let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
     let mut prior = crate::tagger::answer(&ToTag {
+        known: vec![],
         pages: read.pages,
         total: 1,
         arrived: now.date_naive(),
@@ -1083,6 +1091,7 @@ async fn what_stands_on_a_photo_moves_along_to_its_scan() {
         place,
     };
     let tagged = |place: Place| Tagged {
+        choices: vec![],
         paystub: None,
         by: about("tagger", 1),
         guesses: vec![title("Tea")],
@@ -1298,6 +1307,7 @@ async fn lines_are_a_question_when_a_person_says_another_total() {
         quad: [[0.1, 0.2], [0.9, 0.2], [0.9, 0.22], [0.1, 0.22]],
     };
     let tagged = Tagged {
+        choices: vec![],
         paystub: None,
         by: about("tagger", 1),
         guesses: vec![title("Dinner")],
@@ -1375,6 +1385,7 @@ async fn the_lines_of_a_bill_are_kept_as_they_were_read() {
     };
     let keep = async |bill: &Bill| {
         let tagged = Tagged {
+            choices: vec![],
             paystub: None,
             by: about("tagger", 1),
             guesses: vec![title("Dinner")],

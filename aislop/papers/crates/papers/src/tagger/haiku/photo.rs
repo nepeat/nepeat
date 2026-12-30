@@ -31,6 +31,7 @@ pub(super) fn photo(by: About, answer: &Value) -> Result<Tagged> {
         })
     };
     Ok(Tagged {
+        choices: vec![],
         by,
         guesses: Field::ALL.into_iter().map(guess).collect::<Result<_>>()?,
         retry: false,

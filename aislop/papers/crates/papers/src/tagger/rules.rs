@@ -975,6 +975,7 @@ mod tests {
             lines: lines.iter().enumerate().map(line).collect(),
         };
         let (guesses, _, _) = tag(&ToTag {
+            known: vec![],
             pages: vec![page],
             total: 1,
             arrived: "2026-12-29".parse().unwrap(),
@@ -1116,6 +1117,7 @@ mod tests {
             row += 1;
         }
         let (guesses, bill, _) = tag(&ToTag {
+            known: vec![],
             total: pages.len() as u32,
             pages,
             arrived: "2026-12-29".parse().unwrap(),
