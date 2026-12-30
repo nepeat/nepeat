@@ -1,6 +1,5 @@
 .paper .top { justify-content: space-between; gap: 0.25rem; }
 .more .icon { stroke-width: 3.5; }
-.trash-link { gap: 0.5rem; margin: 1.5rem 0 0.75rem; color: var(--quiet); }
 .just-scanned { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.75rem 0; }
 .parts { display: flex; flex-basis: 100%; gap: 0.4rem; overflow: auto; padding: 0.2rem 0; }
 .parts button { flex: none; }

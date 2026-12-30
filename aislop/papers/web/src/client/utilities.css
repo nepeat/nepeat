@@ -5,9 +5,11 @@
 @source '../../../../frontend/src/parts.tsx';
 @source './add.tsx';
 @source './admin.tsx';
+@source './app.tsx';
 @source './arrange.tsx';
 @source './camera.tsx';
 @source './connections.tsx';
+@source './library.tsx';
 @source './scan.tsx';
 @source './settings.tsx';
 @source './ui.tsx';
@@ -17,3 +19,9 @@
 @custom-variant short (@media (max-height: 30rem));
 /* A phone on its side. */
 @custom-variant flat (@media (max-height: 30rem) and (min-width: 30rem));
+/* The list of the library that has a column for each value. */
+@custom-variant columned (.in-columns &);
+
+@theme inline {
+  --font-sans: 'Libre Franklin', system-ui, sans-serif;
+}

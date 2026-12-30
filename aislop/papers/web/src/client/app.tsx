@@ -27,7 +27,7 @@ import { COLUMNS, Filters, FilterSheet, Library, PANEL, Tools, useRoom } from '.
 import { timeline } from './rules.js';
 import { MoreMenu } from '@aislop/frontend/more';
 import { Dates, Strip } from './timeline.js';
-import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
+import { Dialog, ErrorMessage, filterList, isEnter, type Open } from './ui.js';
 import './arrange.css';
 import { phoneScroller, watchInsets } from './installed.js';
 import './installed.css';
@@ -541,7 +541,7 @@ function Desk() {
   const arrivedBox = useNotice(arrival, () => setArrived(undefined));
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
     {wide && <aside class="side">{title}{menu}
-      {ask && !folded && !lost && <section class="filter-panel" aria-label="Filters">{drawn.current.filters}</section>}{account}</aside>}
+      {ask && !folded && !lost && <section class={`filter-panel min-h-[9rem] flex-[1_1_0] border-y border-line px-4 pb-3 [&_.filter-find]:bg-surface [&_.filter-find]:pt-3 ${filterList}`} aria-label="Filters">{drawn.current.filters}</section>}{account}</aside>}
     <header ref={head} class="head" inert={isOver}>
       {!wide && title}
       <div class="search" role="search"><Icon name="find" />
