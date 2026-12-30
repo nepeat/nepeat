@@ -139,7 +139,7 @@ function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; ra
 }
 
 function Disposed() {
-  const { events, error, more } = useHistory(api.disposals);
+  const { events, error, more } = useHistory('disposals');
   return (
     <>
       <Problem text={error} />

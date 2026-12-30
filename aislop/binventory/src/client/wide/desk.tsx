@@ -3,10 +3,9 @@ import { activityOf } from '../../shared/activity.js';
 import { hasListBeside, isListOnly, listAddress, placeAt, viewOf, type View } from '../../shared/addresses.js';
 import type { Overview } from '../../shared/types.js';
 import { adminAddress } from '../account-storage.js';
-import { api } from '../api.js';
 import { BackButton, UpdateButton } from '../app-controls.js';
 import { useStandalone } from './use-wide.js';
-import { useLive } from '../hooks.js';
+import { queries, useServer } from '../server.js';
 import { Icon, type IconName } from '../icons.js';
 import { CurrentHousehold, HouseholdList } from '../pages/household.js';
 import { LIST_ORDER } from '../pages/home.js';
@@ -117,7 +116,7 @@ function List({ url, view, overview }: { url: URL; view: View; overview: Overvie
 /** All places are a lot, so they are loaded only where they are shown. Until they are there, those from the last time stay. */
 function useOverview(view: View) {
   const showsPlaces = view.name === 'place' || view.name === 'queue';
-  const { data, error } = useLive(showsPlaces ? api.overview : api.home, [showsPlaces]);
+  const { data, error } = useServer(showsPlaces ? queries.overview : queries.home, true);
   const whole = useRef<Overview>(undefined);
   if (data && !data.home) whole.current = data;
   return { overview: data, listed: showsPlaces ? whole.current : data, error };

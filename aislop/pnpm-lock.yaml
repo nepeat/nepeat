@@ -372,6 +372,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.44.4
         version: 6.44.5
+      '@tanstack/preact-query':
+        specifier: ^5.109.0
+        version: 5.109.0(preact@11.3.0)
       preact:
         specifier: ^11.3.0
         version: 11.3.0
@@ -433,9 +436,6 @@ importers:
       '@lezer/highlight':
         specifier: ^1.2.5
         version: 1.2.5
-      '@tanstack/preact-query':
-        specifier: ^5.109.0
-        version: 5.109.0(preact@11.3.0)
       marked:
         specifier: ^18.4.4
         version: 18.4.4

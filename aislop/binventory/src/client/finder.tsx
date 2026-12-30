@@ -8,7 +8,8 @@ import { holderProblem, type Problem as Refusal } from '../shared/move.js';
 import { isTier, type Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { numbersForSearch } from './format.js';
-import { useAction, useLive } from './hooks.js';
+import { useAction } from './hooks.js';
+import { queries, useServer } from './server.js';
 import { useReloadLoss } from './reload.js';
 import { Icon } from './icons.js';
 import { usePaged, usePortion } from './pages.js';
@@ -39,9 +40,7 @@ export function useSearch(query: string, { scanned = false, oneOffs, places, exc
   }, [query]);
   const wanted = settled.trim();
   const key = remember && !scanned ? searchKey(wanted) : JSON.stringify([wanted, scanned, oneOffs, places, except]);
-  const page = usePaged(key, async (pages) => wanted
-    ? api.matches(wanted, pages, scanned, oneOffs, places, except)
-    : { rows: [], total: 0 }, remember);
+  const page = usePaged(key, queries.search({ text: wanted, scanned, oneOffs, places, except }), remember);
   const current = wanted === query.trim();
   return { results: current ? page.rows : undefined, total: current ? page.total : undefined, more: current && page.more, error: page.error };
 }
@@ -77,11 +76,12 @@ const levelsOf = async (shelf: Thing) => (await api.detail(shelf.id)).contents.f
 
 /** Nothing stands on a shelf itself, so this offers its levels, with the highest on top. */
 function LevelChoice({ shelf, onLevel }: { shelf: Thing; onLevel: (level: Thing) => unknown }) {
-  const { data, error } = useLive(() => levelsOf(shelf), [shelf.id]);
+  const { data, error } = useServer(queries.thing(shelf.id));
+  const levels = data?.contents.filter(isTier) ?? [];
   return (
     <Section title="Which level?">
       <Problem text={error} />
-      <ThingList things={data ?? []} showPath={false} onChoose={(level) => void onLevel(level)} />
+      <ThingList things={levels} showPath={false} onChoose={(level) => void onLevel(level)} />
     </Section>
   );
 }
@@ -185,10 +185,8 @@ export function ThingPicker({
   const { results, total, more, error: searchError } = useSearch(wanted, {
     scanned: answer?.text === wanted && answer.scanned, places, remember: canTake,
   });
-  const { data: known, error: placesError } = useLive(
-    async () => (places ? (await api.overview()).places : []),
-    [places],
-  );
+  const { data: overview, error: placesError } = useServer({ ...queries.overview, enabled: !!places });
+  const known = overview?.places;
   const { busy, error, run } = useAction();
 
   const isAsked = answer?.text === wanted;

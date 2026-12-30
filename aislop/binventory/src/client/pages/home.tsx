@@ -2,17 +2,16 @@ import { clearAsin, pieceLabel } from '../../shared/amazon.js';
 import { countQueue } from '../../shared/count.js';
 import { fullName } from '../../shared/names.js';
 import type { List, Overview, Thing } from '../../shared/types.js';
-import { api } from '../api.js';
 import { CatLink } from '../cat.js';
 import { useSearch } from '../finder.js';
 import { ago } from '../format.js';
 import { HintResults, useHintSearch } from '../hints.js';
-import { useLive } from '../hooks.js';
 import { Icon } from '../icons.js';
 import { SelectItems } from '../item-actions.js';
 import { OpenPicks } from '../pick-lists.js';
 import { ReturnAttention } from '../return-checks.js';
 import { addFromScan, navigate, searchLink } from '../router.js';
+import { queries, useServer } from '../server.js';
 import { History, Names, Problem, Section, ThingList, useTitle } from '../ui.js';
 import { useRoomy } from '../wide/use-wide.js';
 import { useHistory } from './history.js';
@@ -118,7 +117,7 @@ export function HomeReminders({ overview }: { overview: Overview | undefined }) 
 
 function Overview() {
   const isRoomy = useRoomy();
-  const { data, error } = useLive(api.home, []);
+  const { data, error } = useServer(queries.home);
   const queue = data ? countQueue(data.places) : [];
   const [next] = queue;
 

@@ -1,5 +1,5 @@
 import { useRedaction } from './cover.js';
-import { useMutation } from '@tanstack/preact-query';
+import { useMutation } from '@aislop/frontend/query';
 import { api } from './api.js';
 import { messageOf } from './hooks.js';
 import { long } from './rules.js';
