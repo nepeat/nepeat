@@ -1,6 +1,7 @@
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { encode128, widths128 } from '../barcode/code128.js';
+import { Glyph } from '@aislop/frontend/icons';
+import { widths128 } from '../barcode/code128.js';
 import { hex } from '../protocol/bytes.js';
 import { In, SnapiScanner, VENDOR } from '../protocol/snapi.js';
 import { Secrets, Trace } from '../protocol/trace.js';
@@ -20,7 +21,7 @@ const found: Found = {
   hid: [], usb: [], serial: [], readings: {}, watched: {}, actions: [], scans: [], pictures: [], errors: [],
 };
 
-const LONG = '0123456789'.repeat(8);
+const LONG = '0123456789'.repeat(7).slice(0, 64);
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const MARKS: Record<Mark, [string, string]> = { ok: ['✓', 'Passed'], fail: ['✗', 'Failed'], skip: ['–', 'Not there'] };
 
@@ -228,7 +229,7 @@ function App() {
   };
 
   useEffect(() => {
-    step.current = things.find(thing => !found.watched[thing.name] && !thing.start)?.name ?? '';
+    step.current = busy || (things.find(thing => !found.watched[thing.name] && !thing.start)?.name ?? '');
   });
 
   const tryPicture = () => run('Try a picture', async () => {
@@ -259,7 +260,10 @@ function App() {
         const link = await openBulk(device!);
         const watched: BulkLink = {
           async read(endpoint) {
-            const data = await link.read(endpoint);
+            const data = await link.read(endpoint).catch((error: unknown) => {
+              bulk.current = null;
+              throw error;
+            });
             state.transfers.push({ endpoint, bytes: data.length, start: hex(data.subarray(0, 8), ' ') });
             state.came();
             return data;
@@ -331,8 +335,6 @@ function App() {
       <b>probe</b>
     </header>
     <main class="page">
-      {problem && <div class="fault" role="alert"><div>{problem.text}{problem.code && <pre>{problem.code}</pre>}</div></div>}
-
       <section class="panel">
         <h2>1. Browser and device</h2>
         <ul>
@@ -390,7 +392,7 @@ function App() {
             {thing.start ? <button class="big" disabled={off} onClick={thing.start}>{thing.name}</button> : <h3>{thing.name}</h3>}
             {thing.code}
             <div class="answers">
-              {(['did', 'did not'] as const).map(value => <button key={value} class={value === 'did' ? 'yes' : 'no'} aria-pressed={found.watched[thing.name] === value} onClick={() => answer(thing.name, value)}>
+              {(['did', 'did not'] as const).map(value => <button key={value} class={value === 'did' ? 'yes' : 'no'} disabled={!connected} aria-pressed={found.watched[thing.name] === value} onClick={() => answer(thing.name, value)}>
                 {value === 'did' ? 'It did' : 'It did not'}
               </button>)}
             </div>
@@ -420,6 +422,10 @@ function App() {
         </>}
       </section>
       {busy && <p class="busy" role="status">{busy}…</p>}
+      {problem && !busy && <div class="fault" role="alert">
+        <div>{problem.text}{problem.code && <pre>{problem.code}</pre>}</div>
+        <button aria-label="Dismiss" onClick={() => setProblem(undefined)}><Glyph path="M6 6l12 12M18 6 6 18" /></button>
+      </div>}
     </main>
   </>;
 }

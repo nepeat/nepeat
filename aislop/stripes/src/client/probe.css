@@ -25,6 +25,7 @@ pre { margin: 0; padding: 0.75rem; border-radius: var(--radius); background: var
 .progress { display: flex; align-items: center; gap: 0.75rem; }
 .progress progress { flex: 1; min-width: 0; }
 .picture { max-width: 100%; height: auto; }
-.fault > div { min-width: 0; overflow-wrap: anywhere; }
+.fault { position: sticky; bottom: 0.75rem; align-items: start; }
+.fault > div { align-self: center; min-width: 0; overflow-wrap: anywhere; }
 .fault pre { margin-top: 0.5rem; }
 .busy { position: sticky; bottom: 0.75rem; justify-self: center; padding: 0.5rem 1rem; border-radius: 2rem; background: var(--ink); color: var(--ground); font-weight: 600; }
