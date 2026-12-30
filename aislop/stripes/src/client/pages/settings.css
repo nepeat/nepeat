@@ -6,7 +6,7 @@
 .tick span { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .field { display: grid; gap: 0.3rem; min-width: 0; }
 .field > :is(input, select, textarea) { width: 100%; min-width: 0; }
-p.warning, small.warning { color: var(--warn); }
+p.caution, small.caution { color: var(--warn); }
 .quiet { color: var(--quiet); }
 .reading { display: grid; gap: 0.3rem; }
 .reading progress { width: 100%; accent-color: var(--ink); }
@@ -19,8 +19,8 @@ p.warning, small.warning { color: var(--warn); }
 .setting .line { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0; }
 .setting .name { display: grid; flex: 1 1 55%; min-width: 0; justify-content: start; justify-items: start; gap: 0; padding: 0; border-radius: 0.2rem; background: none; font: inherit; text-align: left; overflow-wrap: anywhere; }
 .setting .value { display: flex; flex: 0 1 45%; flex-direction: column; align-items: flex-end; min-width: 0; text-align: right; overflow-wrap: anywhere; }
-.mark { color: var(--quiet); font-size: 0.8rem; white-space: nowrap; }
-.mark.changed { padding: 0 0.5rem; border-radius: 1rem; background: var(--label); color: #14181a; font-weight: 600; }
+.flag { color: var(--quiet); font-size: 0.8rem; white-space: nowrap; }
+.flag.changed { padding: 0 0.5rem; border-radius: 1rem; background: var(--label); color: #14181a; font-weight: 600; }
 .switch { appearance: none; flex: none; position: relative; width: 3rem; height: 1.75rem; border: 0; border-radius: 1rem; background: var(--line); cursor: pointer; }
 input[type='checkbox'].switch { margin: 0; padding: 0; }
 .switch::after { content: ''; position: absolute; top: 0.2rem; left: 0.2rem; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--surface); transition: translate 0.15s; }

@@ -54,7 +54,7 @@ function Row({ id, attribute, model, locked }: { id: number; attribute?: Attribu
   const differs = attribute !== undefined && changed(setting, attribute.value, model);
   const toggle = attribute?.type === 'F' && (attribute.value === 0 || attribute.value === 1);
   const unlock = async () => {
-    if (await ask({ title: setting.name, body: <p class="warning">Unknown attribute. A wrong value can stop the scanner from working.</p>, ok: 'Edit', danger: true })) setRaw(true);
+    if (await ask({ title: setting.name, body: <p class="caution">Unknown attribute. A wrong value can stop the scanner from working.</p>, ok: 'Edit', danger: true })) setRaw(true);
   };
   return <li class="setting" data-id={id}>
     <div class="line">
@@ -64,8 +64,8 @@ function Row({ id, attribute, model, locked }: { id: number; attribute?: Attribu
       </button>
       <span class="value">
         {value !== null && <span class={attribute ? '' : 'quiet'}>{label(setting, value, attribute?.type)}</span>}
-        {differs && <span class="mark changed">Changed</span>}
-        {attribute && usual !== null && !differs && <span class="mark">Default</span>}
+        {differs && <span class="flag changed">Changed</span>}
+        {attribute && usual !== null && !differs && <span class="flag">Default</span>}
       </span>
       {toggle && known && <input type="checkbox" role="switch" class="switch" aria-label={setting.name} checked={attribute.value === 1} disabled={locked}
         onClick={event => { event.preventDefault(); void write(setting, attribute, attribute.value === 1 ? 0 : 1); }} />}
@@ -73,7 +73,7 @@ function Row({ id, attribute, model, locked }: { id: number; attribute?: Attribu
     {open && <div class="detail">
       {setting.help && <p>{setting.help}</p>}
       {usual !== null && <small>Default: {label(setting, usual, attribute?.type)}</small>}
-      {setting.risk !== 'none' && setting.why && <small class="warning">{setting.why}</small>}
+      {setting.risk !== 'none' && setting.why && <small class="caution">{setting.why}</small>}
       {attribute && !(toggle && known) && attribute.type !== 'X' && (known || raw
         ? <Editor setting={setting} attribute={attribute} locked={locked} />
         : <div class="actions"><button disabled={locked} onClick={() => void unlock()}>Edit raw value</button></div>)}
@@ -118,7 +118,7 @@ export function List({ state }: { state: State }) {
       return <section key={name} class="group">
         <button class="head" aria-expanded={shown} onClick={() => setOpen(new Map(open).set(name, !shown))}>
           <h3>{name}</h3>
-          {marked > 0 && <span class="mark changed">{marked} changed</span>}
+          {marked > 0 && <span class="flag changed">{marked} changed</span>}
           <small>{rows.length}</small>
         </button>
         {shown && <ul>{rows.map(({ id }) => <Row key={id} id={id} attribute={values?.get(id)} model={model} locked={locked} />)}</ul>}

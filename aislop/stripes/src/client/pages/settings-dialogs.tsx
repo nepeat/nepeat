@@ -47,8 +47,8 @@ export function confirmRisk(setting: Setting, before: number | string | number[]
   return ask({
     title: setting.name,
     body: <>
-      {setting.why && <p class="warning">{setting.why}</p>}
-      {endsConnection(setting.risk) && <p class="warning">USB may disconnect</p>}
+      {setting.why && <p class="caution">{setting.why}</p>}
+      {endsConnection(setting.risk) && <p class="caution">USB may disconnect</p>}
       <WayBack old={old?.code ? [{ label: old.label, code: old.code }] : undefined} />
     </>,
     ok: 'Write',
@@ -106,7 +106,7 @@ export function ApplyDialog({ state, profiles, initial, close }: { state: State;
             <span>
               <b>{setting.name}</b>
               <small>{label(setting, b!.value, b!.type)} → {label(setting, a!.value, b!.type)}</small>
-              {setting.risk !== 'none' && <small class="warning">{setting.why ?? 'Risk'}</small>}
+              {setting.risk !== 'none' && <small class="caution">{setting.why ?? 'Risk'}</small>}
             </span>
           </label>
         </li>;
