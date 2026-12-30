@@ -151,18 +151,13 @@ test('a paper dated later than today stands above today, and one from 1962 leave
     const y = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y;
     expect(await y('[data-month="2027-02"]')).toBeLessThan(await y('.today'));
     expect(await y('[data-month="2026-12"]')).toBeGreaterThan(await y('.today'));
-    const names = await page.locator(width < 1104 ? '.years span:not(.unnamed)' : '.year:not(.unnamed) > b').evaluateAll(nodes => nodes.map(node => {
+    const names = await page.locator('.years span:not(.unnamed)').evaluateAll(nodes => nodes.map(node => {
       const range = document.createRange();
       range.selectNodeContents(node);
       const { left, right, top, bottom } = range.getBoundingClientRect();
       return { left, right, top, bottom };
     }));
     expect(names.length).toBeGreaterThan(4);
-    if (width >= 1104) {
-      const cut = await page.locator('.year:not(.unnamed) > b').evaluateAll(nodes => nodes.map(node => [node, node.parentElement!].some(box =>
-        getComputedStyle(box).overflow !== 'visible' && box.clientHeight < 12)));
-      expect(cut).not.toContain(true);
-    }
     for (const [i, name] of names.slice(1).entries()) {
       const before = names[i]!;
       expect(name.left >= before.right || name.top >= before.bottom - 1).toBe(true);
@@ -172,15 +167,14 @@ test('a paper dated later than today stands above today, and one from 1962 leave
 
 test.each([sizes[0], sizes[4]])('a lone old paper gets one tappable end and leaves most of the strip for recent months (%i × %i)', async (width, height) => {
   const { page } = await open({ width, height, between: withCards(card({}), card({ id: 'old', date: '1962-04-03' })) });
-  const upright = width >= 1104;
   const strip = page.locator('.strip');
   const box = (await strip.boundingBox())!;
   const year = strip.getByText('1962', { exact: true });
   const size = (await year.locator('..').boundingBox())!;
-  const fraction = upright ? size.height / box.height : size.width / box.width;
+  const fraction = size.width / box.width;
   expect(fraction).toBeGreaterThan(.08);
   expect(fraction).toBeLessThan(.25);
-  if (upright) await year.click();
+  if (width >= 1104) await year.click();
   else await year.tap();
   await expect.poll(() => page.locator('[data-month="1962-04"]').evaluate(node => node.getBoundingClientRect().top)).toBeLessThan(height);
 });

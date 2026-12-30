@@ -374,3 +374,60 @@ test('a dialog that opens by touch shows no ring, and one that opens by the keyb
   await page.locator('.filter-sheet').waitFor();
   expect(await ring()).toEqual(['Close', true]);
 });
+
+test.each([[1104, 600], [1280, 720], [2560, 1200]])('on a desktop the years stay in a low bar under every page, and the filters in the sidebar (%i × %i)', async (width, height) => {
+  const home = await open({ width, height });
+  const { page, button } = home;
+  const box = async (name: string) => (await page.locator(name).boundingBox())!;
+  const bar = await box('.years-bar');
+  expect([bar.x + bar.width, bar.y + bar.height]).toEqual([width, height]);
+  expect(bar.height).toBeLessThanOrEqual(64);
+  expect(await page.locator('.side .filter-panel').count()).toBe(0);
+  for (const name of ['Library', 'Unsure', 'Timeline', 'Library']) {
+    await home.visit(name);
+    expect(await box('.years-bar')).toEqual(bar);
+  }
+  const [panel, foot, list] = [await box('.side .filter-panel'), await box('.side .account'), await box('.time')];
+  expect(panel.height).toBeGreaterThan(130);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(foot.y);
+  expect(foot.y + foot.height).toBeLessThanOrEqual(height);
+  expect(list.y + list.height).toBeLessThanOrEqual(bar.y);
+  await button('Sign out').click({ trial: true });
+  await page.locator('.side .filter-panel').evaluate(node => { node.scrollTop = node.scrollHeight; });
+  await button('Shelves').click();
+  await page.locator('.bounds input').last().fill('500');
+  await page.locator('.bounds input').last().press('Enter');
+  await button('Remove To $500').waitFor();
+  expect(await page.locator('.strip i.asked').count()).toBeGreaterThan(0);
+  await button('Filters, 1 set').click();
+  await page.locator('.filter-panel').waitFor({ state: 'detached' });
+  await button('Remove To $500').waitFor();
+});
+
+test('the bar of years names the month in view and the one under the mouse, and goes there', async () => {
+  const home = await open({ width: 1280, height: 720 });
+  const { page } = home;
+  await home.visit('Library');
+  const strip = page.locator('.strip');
+  const { x, y, width } = (await strip.boundingBox())!;
+  expect(await strip.locator('.here').textContent()).toBe('December 2026');
+  await page.mouse.move(x + width * .45, y + 12);
+  const name = (await strip.locator('.bubble').textContent())!;
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(() => strip.getAttribute('aria-valuetext')).toBe(name);
+  expect(await page.locator('.today').isVisible()).toBe(true);
+  await page.mouse.move(400, 300);
+  await strip.locator('.bubble').waitFor({ state: 'detached' });
+  expect(await strip.locator('.here').textContent()).toBe(name);
+});
+
+test('a notice stands above the bar of years', async () => {
+  const home = await open({ width: 1280, height: 720 });
+  const { page, button } = home;
+  await home.open('vet');
+  await button('Paper actions').click();
+  await button('Delete').click();
+  const notice = (await page.locator('.corner .undo').boundingBox())!;
+  expect(notice.y + notice.height).toBeLessThan((await page.locator('.years-bar').boundingBox())!.y);
+});
