@@ -178,3 +178,134 @@ test('a page that is not read yet says so, and has its text once it is', async (
     return page.locator('.leaf[data-page="2"] .page-text').count();
   }, { interval: 300, timeout: 8000 }).toBe(1);
 });
+
+test('copying under redaction takes the text only, and a new rule holds at once', async () => {
+  const rule = (text: string) => ({ kind: 'text', text, label: '', enabled: true });
+  const home = await open({ between: (_, path) => path === '/redaction' ?
+    Response.json({ profile: 'local', revision: 1, rules: [rule('Oat milk')] }) : undefined });
+  const { page, button } = home;
+  await home.visit('Library');
+  await page.locator('.account input').check();
+  await home.visit('Timeline');
+  await home.open('groceries');
+  await button('Page 1').click();
+  await page.locator('.leaf[data-page="2"] .page-text').waitFor();
+  const copied = await page.evaluate(() => {
+    getSelection()!.selectAllChildren(document.querySelector('.column')!);
+    const data = new DataTransfer();
+    const wasFree = document.querySelector('.column')!.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
+    return { wasFree, types: [...data.types], text: data.getData('text/plain') };
+  });
+  expect(copied.wasFree).toBe(false);
+  expect(copied.types).toEqual(['text/plain']);
+  expect(copied.text).toContain('████');
+  expect(copied.text).not.toMatch(/oat milk/i);
+  expect(home.log.some(line => line.endsWith('/layout?size=full&image=false'))).toBe(false);
+  await page.evaluate(settings => {
+    const states: boolean[] = [];
+    Object.assign(window, { states });
+    new MutationObserver(() => states.push(/mustard/i.test(document.querySelector('.viewer .column')!.textContent!)))
+      .observe(document.querySelector('.viewer')!, { subtree: true, childList: true, characterData: true });
+    window.dispatchEvent(new StorageEvent('storage', { key: 'papers.rules', newValue: JSON.stringify(settings) }));
+  }, { profile: 'local', revision: 2, rules: [rule('Oat milk'), rule('Mustard')] });
+  await expect.poll(() => page.evaluate(() => /mustard/i.test(document.querySelector('.viewer .column')!.textContent!))).toBe(false);
+  expect(await page.evaluate(() => (window as unknown as { states: boolean[] }).states.includes(true))).toBe(false);
+});
+
+test('a selection keeps its page but not all those between it and the view', async () => {
+  const home = await open();
+  const { page } = home;
+  await manual(home);
+  await page.locator('.leaf[data-page="1"] .page-text').evaluate(node => getSelection()!.selectAllChildren(node.firstElementChild!));
+  const selected = await page.evaluate(() => String(getSelection()));
+  expect(selected).not.toBe('');
+  await page.locator('.viewer .preview').evaluate(node => { node.scrollTop = 40_000; });
+  await expect.poll(() => page.locator('.leaf').count()).toBeLessThanOrEqual(7);
+  expect(await page.locator('.leaf[data-page="1"]').count()).toBe(1);
+  expect(await page.evaluate(() => String(getSelection()))).toBe(selected);
+});
+
+test('the last page is still the one in view after the phone is turned', async () => {
+  const home = await open({ width: 375, height: 915 });
+  const { page } = home;
+  await manual(home);
+  await page.getByRole('slider', { name: 'Go to page' }).press('End');
+  await expect.poll(() => title(page)).toBe('Page 212 of 212');
+  await page.setViewportSize({ width: 1300, height: 750 });
+  await expect.poll(() => page.locator('.leaf[data-page="212"]').evaluate(node =>
+    node.getBoundingClientRect().top - node.closest('.preview')!.getBoundingClientRect().top)).toBeLessThan(2);
+  expect(await title(page)).toBe('Page 212 of 212');
+});
+
+test('a hit that comes late does not take the page away, and Enter waits for the new words', async () => {
+  let release = () => {};
+  const late = new Promise<void>(resolve => { release = resolve; });
+  const home = await open({ between: async (_, path, next) => {
+    if (!path.startsWith('/papers/w-manual/pages/43/layout')) return;
+    const answer = await next();
+    await late;
+    return answer;
+  } });
+  const { page, button } = home;
+  await manual(home);
+  await button('Find').click();
+  const field = page.getByRole('searchbox', { name: 'Find in this paper' });
+  const count = page.locator('.find output');
+  await field.fill('E18');
+  await expect.poll(() => count.innerText()).toMatch(/^1 \/ \d/);
+  await page.getByRole('slider', { name: 'Go to page' }).evaluate((input: HTMLInputElement) => {
+    input.value = '20';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.locator('.leaf[data-page="20"] .page-text').waitFor();
+  release();
+  await page.waitForTimeout(300);
+  expect(await title(page)).toBe('Page 20 of 212');
+  await field.fill('nothing like this');
+  await field.press('Enter');
+  await expect.poll(() => count.innerText()).toBe('0');
+  expect(await title(page)).toBe('Page 20 of 212');
+});
+
+test('a scan that fails does not hold back its photo or the next page', async () => {
+  const home = await open({ between: (_, path) => path === '/papers/groceries/pages/1?size=full' ? failure(503) : undefined });
+  const { page, button } = home;
+  await home.open('groceries');
+  await button('Page 1').click();
+  await page.locator('.leaf[data-page="1"]').getByText('Page unavailable').waitFor();
+  await page.locator('.leaf[data-page="2"] img').waitFor();
+  await button('Original').click();
+  await page.locator('.leaf[data-page="1"] img[alt="Original photo 1"]').waitFor();
+});
+
+test('text that did not come the first time comes with the search', async () => {
+  let failed = 0;
+  const home = await open({ between: (_, path) => path.startsWith('/papers/groceries/pages/1/layout') && !failed++ ? failure(503) : undefined });
+  const { page, button } = home;
+  await home.open('groceries');
+  await button('Page 1').click();
+  await page.locator('.leaf[data-page="2"] .page-text').waitFor();
+  await expect.poll(() => failed).toBe(1);
+  await button('Find').click();
+  await page.getByRole('searchbox', { name: 'Find in this paper' }).fill('Fennimore');
+  await page.locator('.leaf[data-page="1"] .hit.now').waitFor();
+  await page.locator('.leaf[data-page="1"] .page-text').waitFor();
+});
+
+test('with redaction on, a page that is not read says so and does not hold back the others', async () => {
+  const home = await open({ between: async (_, path, next) => {
+    if (path === '/redaction') return Response.json({ profile: 'local', revision: 1, rules: [{ kind: 'text', text: 'Biscuit', label: '', enabled: true }] });
+    if (path !== '/catalog' && path !== '/papers/vet') return;
+    const answer = await (await next()).json();
+    for (const doc of answer.papers ?? [answer]) if (doc.id === 'vet') doc.ready = 1;
+    return Response.json(answer);
+  } });
+  const { page, button } = home;
+  await home.visit('Library');
+  await page.locator('.account input').check();
+  await home.visit('Timeline');
+  await home.open('vet');
+  await button('Page 2').click();
+  await page.locator('.leaf[data-page="2"]').getByText('Not read yet').waitFor();
+  await page.locator('.leaf[data-page="1"] .page-text').waitFor();
+});

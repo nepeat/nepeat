@@ -142,18 +142,10 @@ pub(super) async fn pages(
     } else {
         "p.layout - 'lines' || '{\"lines\":[]}'"
     };
-    let pages: Vec<Option<sqlx::types::Json<Page>>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+    let query = format!(
         "SELECT {layout} FROM visible_pages v LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
-         WHERE v.id=$1 AND v.home=$2 ORDER BY v.number",
-    )))
-    .bind(id)
-    .bind(&home.name)
-    .fetch_all(&home.pool)
-    .await?;
-    check_session(signed).await?;
-    if pages.is_empty() {
-        return Err(GONE);
-    }
+         WHERE v.id=$1 AND v.home=$2 ORDER BY v.number LIMIT $3 OFFSET $4",
+    );
     let contained = |sqlx::types::Json(page): sqlx::types::Json<Page>| Contained {
         ratio: f64::from(page.width) / f64::from(page.height),
         lines: text.then(|| match shown(page) {
@@ -161,7 +153,28 @@ pub(super) async fn pages(
             _ => vec![],
         }),
     };
-    Ok(Json(pages.into_iter().map(|page| page.map(contained)).collect()))
+    // The places are many times longer than the text, so they are not in memory for the whole paper.
+    const AT_ONCE: usize = 100;
+    let mut pages = vec![];
+    loop {
+        let next: Vec<Option<sqlx::types::Json<Page>>> = sqlx::query_scalar(sqlx::AssertSqlSafe(query.clone()))
+            .bind(id)
+            .bind(&home.name)
+            .bind(AT_ONCE as i64)
+            .bind(pages.len() as i64)
+            .fetch_all(&home.pool)
+            .await?;
+        let is_last = next.len() < AT_ONCE;
+        pages.extend(next.into_iter().map(|page| page.map(contained)));
+        if is_last {
+            break;
+        }
+    }
+    check_session(signed).await?;
+    if pages.is_empty() {
+        return Err(GONE);
+    }
+    Ok(Json(pages))
 }
 
 /// A PDF can have text outside of its page, which no picture shows.

@@ -3,7 +3,7 @@ import type { Card, Choice, Place, Value } from '../shared/types.js';
 import { transport } from './api.js';
 import { FIGURES } from './icons.js';
 import { useRedaction } from './cover.js';
-import { CoveredPage } from './covered-page.js';
+import { CoveredPage, type Layout } from './covered-page.js';
 
 const colors = ['#1d5c63', '#a4461c', '#3b3f8f', '#2c6a3f', '#8a2b3f', '#5b4a8a', '#7a5200', '#1f5f94',
   '#5d6b1f', '#46545a', '#7b3a74', '#0f6b5c', '#8c4a2f', '#2f4f7a', '#6a5a14', '#93324f'];
@@ -33,7 +33,7 @@ function box({ box: [x, y, width, height] }: Place) {
   return { left: `${100 * x}%`, top: `${100 * y}%`, width: `${100 * width}%`, height: `${100 * height}%` };
 }
 
-interface Full { ratio: number; rough: boolean; done: (ratio?: number) => void }
+interface Full { ratio: number; rough: boolean; done: (ratio?: number) => void; lines: (lines: Layout['lines']) => void }
 
 /** A picture that is still coming when its page goes should not hold up the next ones. */
 function cancel(img: HTMLImageElement | null) {
@@ -43,7 +43,7 @@ function cancel(img: HTMLImageElement | null) {
 /**
  * `unread`: the server has not come to this page. It asks for it again once that changes. `full`: large, in a box of this
  * ratio. `rough`: the small picture stands in for it. `done` gets the ratio of the picture, or nothing when there
- * is none to see.
+ * is none to see. `lines` gets those that came with a covered one.
  */
 export function Sheet({ doc, page = 1, places, cover, full, unread = false, original = false }: {
   doc: Pick<Card, 'id'>; page?: number; places?: Place[]; cover?: Card; full?: Full;
@@ -75,16 +75,18 @@ export function Sheet({ doc, page = 1, places, cover, full, unread = false, orig
   const [own, setOwn] = useState(850 / 1100);
   const ratio = full?.ratio ?? own;
   const setRatio = full?.done ?? setOwn;
+  const isWaiting = !!full && !!match && unread;
+  useLayoutEffect(() => { if (isWaiting) full!.done(); }, [isWaiting]);
   const art = cover?.plain && ['Manual', 'Datasheet'].includes(cover.kind);
   const alt = full ? `${original ? 'Original photo' : 'Page'} ${page}` : '';
   const src = art || match ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb', original);
   return <span ref={sheet} class={`sheet${full ? ' full' : ''}`}>
     {cover?.pages === 0 ? <span class="missing">Unreadable</span> : art ? <Drawn doc={cover!} /> :
-      failed ? <span class="missing">{unread ? 'Not read yet' : 'Page unavailable'}</span> :
+      failed || isWaiting ? <span class="missing">{unread ? 'Not read yet' : 'Page unavailable'}</span> :
         <span class="print" style={{ background: full?.rough && src && !original && !unread ? `0 0 / 100% 100% url("${transport.image(doc.id, page, 'thumb')}")` : undefined,
           aspectRatio: full ? undefined : ratio, width: full ? undefined : `${Math.min(1, ratio * 1100 / 850) * 100}%` }}>
           {match ? !unread &&
-            <CoveredPage id={doc.id} page={page} full={!!full} original={original} match={match} alt={alt} ratio={setRatio} hidden={full?.done} /> :
+            <CoveredPage id={doc.id} page={page} full={!!full} original={original} match={match} alt={alt} ratio={setRatio} hidden={full?.done} lines={original ? undefined : full?.lines} /> :
             <img ref={full && cancel} src={src} alt={alt} decoding={full ? 'async' : undefined} loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
             onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={() => {
               setFailed(true);
