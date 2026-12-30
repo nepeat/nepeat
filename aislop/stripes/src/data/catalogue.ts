@@ -16,6 +16,10 @@ export interface Setting {
   default: number | string | null;
   options?: { value: number; label: string; /** Text of the setting barcode, without FNC3. */ code?: string }[];
   range?: { min: number; max: number; step?: number; unit?: string };
+  /** The value is typed with digit barcodes, after the barcode `code`. */
+  entry?: 'digits';
+  digits?: number;
+  code?: string;
   models: string[];
   help?: string;
   risk: Risk;
@@ -31,6 +35,10 @@ export interface Command {
   name: string;
   code: string;
   group: string;
+  family?: string;
+  /** Settings that the digits typed after this barcode go to. */
+  sets?: number[];
+  digits?: number;
   models: string[];
   help?: string;
   risk: Risk;
