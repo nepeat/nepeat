@@ -1,3 +1,4 @@
+import type { Page } from 'playwright-core';
 import { expect, test } from 'vitest';
 import { browserTests, failure, question, type Home } from './browser.js';
 
@@ -9,10 +10,12 @@ const photos = [1, 2, 3].map(n => ({ name: `page-${n}.png`, mimeType: 'image/png
 const manual = { name: 'brio-2-manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') };
 
 async function choose({ page, button }: Home, files: typeof photos) {
-  await button('Scan').click();
-  await page.locator('input[multiple]').setInputFiles(files);
+  await button('Add').click();
+  await more(page).setInputFiles(files);
+  await page.locator('.upload li').nth(files.length - 1).waitFor();
 }
-const add = ({ page }: Home) => page.locator('.scan .main').click();
+const more = (page: Page) => page.locator('dialog input[multiple]');
+const add = ({ page }: Home) => page.locator('.upload .main').click();
 
 async function fileSizes({ page }: Home, sizes: Record<string, number>) {
   await page.evaluate(sizes => {
@@ -31,9 +34,9 @@ sending('a cut between requests keeps only unconfirmed papers, in order, with th
   await fileSizes(home, { 'letter-0.png': 19_000_000, 'letter-1.png': 6_000_000,
     'letter-2.png': 6_000_000, 'letter-3.png': 6_000_000, 'letter-4.png': 6_000_000, [manual.name]: 65_000_000 });
   await choose(home, pages.slice(0, 1));
-  await button('Next letter').click();
-  await page.locator('input[multiple]').setInputFiles([...pages.slice(1), manual]);
-  await page.locator('.scan li .letter-break').nth(2).click();
+  await more(page).setInputFiles([...pages.slice(1), manual]);
+  await page.locator('.upload li .letter-break').first().click();
+  await page.locator('.upload li .letter-break').nth(2).click();
   const requests: File[][] = [];
   let release: () => void;
   const cut = new Promise<'lost'>(resolve => { release = () => resolve('lost'); });
@@ -48,9 +51,9 @@ sending('a cut between requests keeps only unconfirmed papers, in order, with th
   const names = () => requests.map(request => request.map(file => file.name));
   expect(names()).toEqual([['letter-0.png'], ['letter-1.png', 'letter-2.png', 'letter-3.png', 'letter-4.png']]);
   release!();
-  await page.locator('.scan [role=alert]').getByText('No connection').waitFor();
-  expect(await page.locator('.scan .row-main').allInnerTexts()).toEqual([...pages.slice(1), manual].map(file => file.name));
-  expect(await page.locator('.scan li .letter-break').allInnerTexts()).toEqual(['Start a letter here', 'New letter', 'Start a letter here']);
+  await page.locator('.upload [role=alert]').getByText('No connection').waitFor();
+  expect(await page.locator('.upload .row-title').allInnerTexts()).toEqual([...pages.slice(1), manual].map(file => file.name));
+  expect(await page.locator('.upload li .letter-break').allInnerTexts()).toEqual(['Split here', 'New letter', 'Split here']);
   await add(home);
   await button('Paper 4').waitFor();
   expect(names().slice(2)).toEqual([names()[1], [manual.name]]);
@@ -75,10 +78,10 @@ sending('a letter of ten large photos goes in parts with its originals, and afte
     if (requests.length === 2) return 'lost';
     if (requests.length === 5) return await next(), 'lost';
   };
-  const failed = page.locator('.scan [role=alert]').getByText('No connection');
+  const failed = page.locator('.upload [role=alert]').getByText('No connection');
   await add(home);
   await failed.waitFor();
-  expect(await page.locator('.scan li').count()).toBe(10);
+  expect(await page.locator('.upload li').count()).toBe(10);
   await add(home);
   await failed.waitFor();
   await add(home);
@@ -105,9 +108,8 @@ sending('a single photo over 30 MB goes as it is, and a letter over 95 MB waits 
     if (path === '/uploads' && body instanceof FormData) requests.push(body);
     return undefined;
   };
-  await add(home);
-  await page.locator('.scan').getByRole('alert').getByText('over 95 MB').waitFor();
-  expect(requests).toEqual([]);
+  await page.locator('.upload').getByRole('alert').getByText('Letter over 95 MB').waitFor();
+  expect(await page.locator('.upload .main').isDisabled()).toBe(true);
   await button('Remove page-2.png').click();
   await add(home);
   await page.locator('.paper h1').filter({ hasText: 'page-1' }).waitFor();
@@ -143,25 +145,25 @@ sending('a 95 MB batch warns before sending and keeps photos for correction', as
     });
   });
   await choose(home, [photos[0]!, { ...manual, name: 'oversize.pdf' }]);
-  await page.locator('.scan').getByRole('alert').getByText('95 MB').waitFor();
-  expect(await page.locator('.scan .main').isDisabled()).toBe(true);
-  expect(await page.locator('.scan li').count()).toBe(2);
+  await page.locator('.upload').getByRole('alert').getByText('95 MB').waitFor();
+  expect(await page.locator('.upload .main').isDisabled()).toBe(true);
+  expect(await page.locator('.upload li').count()).toBe(2);
   await button('Remove oversize.pdf').click();
-  expect(await page.locator('.scan .main').isEnabled()).toBe(true);
-  expect(await page.locator('.scan li').count()).toBe(1);
+  expect(await page.locator('.upload .main').isEnabled()).toBe(true);
+  expect(await page.locator('.upload li').count()).toBe(1);
 });
 
-sending('removing a refused file clears its warning before taking another photo', async () => {
+sending('removing a refused file clears its warning and leaves the others', async () => {
   const home = await open();
   const { page, button } = home;
-  await choose(home, [manual]);
+  await choose(home, [manual, photos[0]!]);
   home.between = method => method === 'POST' ? failure(415, 'Expected a PDF, PNG or JPEG') : undefined;
   await add(home);
-  await page.locator('.scan [role=alert]').waitFor();
+  await page.locator('.upload [role=alert]').waitFor();
   expect(await page.locator('.corner [role=alert]').count()).toBe(0);
   await button('Remove brio-2-manual.pdf').click();
-  await page.locator('input[capture]').setInputFiles(photos[0]!);
-  expect(await page.locator('.scan [role=alert]').count()).toBe(0);
+  expect(await page.locator('.upload li').count()).toBe(1);
+  expect(await page.locator('.upload [role=alert]').count()).toBe(0);
 });
 
 sending('photos stay when the upload breaks off, and go through the second time', async () => {
@@ -170,45 +172,35 @@ sending('photos stay when the upload breaks off, and go through the second time'
   await choose(home, photos);
   home.between = method => method === 'POST' ? 'lost' : undefined;
   await add(home);
-  await page.locator('.scan').getByRole('alert').getByText('No connection').waitFor();
-  expect(await page.locator('.scan li').count()).toBe(3);
+  await page.locator('.upload').getByRole('alert').getByText('No connection').waitFor();
+  expect(await page.locator('.upload li').count()).toBe(3);
   home.between = undefined;
   await add(home);
   await page.locator('.paper h1').filter({ hasText: 'page-1' }).waitFor();
   expect((await home.catalog()).papers.filter(p => p.title === 'page-1')).toMatchObject([{ pages: 3 }]);
 });
 
-test('cancelling the camera or a slip beside the dialog does not throw photos away', async () => {
+test('cancelling the picker or a slip beside the dialog does not throw photos away', async () => {
   const home = await open();
   const { page, button } = home;
   await choose(home, photos);
-  await page.locator('input[capture]').evaluate(node => node.dispatchEvent(new Event('cancel', { bubbles: true })));
+  await more(page).evaluate(node => node.dispatchEvent(new Event('cancel', { bubbles: true })));
   await page.waitForTimeout(400);
-  expect(await page.locator('.scan li').count()).toBe(3);
+  expect(await page.locator('.upload li').count()).toBe(3);
   await page.mouse.click(190, 4);
   await button('Discard 3 files').waitFor();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await button('Keep').click();
-  expect(await page.locator('.scan li').count()).toBe(3);
+  expect(await page.locator('.upload li').count()).toBe(3);
   await page.keyboard.press('Escape');
   await button('Discard 3 files').click();
   await page.locator('dialog').waitFor({ state: 'detached' });
 });
 
-test('removing a page does not take back that the next one starts a letter', async () => {
-  const home = await open();
-  const { page, button } = home;
-  await choose(home, photos);
-  await button('Next letter').click();
-  await button('Remove page-2.png').click();
-  await page.locator('input[multiple]').setInputFiles([{ ...photos[0]!, name: 'second-letter.png' }]);
-  expect(await page.locator('.scan .rows .letter-break').allInnerTexts()).toEqual(['Start a letter here', 'New letter']);
-});
-
 test('a tap beside an empty dialog closes it', async () => {
   const { page, button } = await open();
-  await button('Scan').click();
+  await button('Add').click();
   await page.waitForTimeout(400);
   await page.mouse.click(190, 4);
   await page.locator('dialog').waitFor({ state: 'detached' });
@@ -224,7 +216,7 @@ sending('an upload is followed through lost answers', async () => {
   expect(await home.page.getByRole('alert').count()).toBe(0);
 });
 
-sending('an upload that gets ready does not interrupt a correction, and more can be scanned meanwhile', async () => {
+sending('an upload that gets ready does not interrupt a correction, and more can be added meanwhile', async () => {
   const home = await open();
   const { page, button } = home;
   await choose(home, [manual]);
@@ -232,7 +224,7 @@ sending('an upload that gets ready does not interrupt a correction, and more can
   await page.locator('.corner progress').first().waitFor();
   await home.visit('Unsure');
   await question(page).waitFor();
-  expect(await button('Scan').isEnabled()).toBe(true);
+  expect(await button('Add').isEnabled()).toBe(true);
   await button('Other').click();
   await page.locator('.writing input').last().fill('Typed by a person');
   await page.locator('.corner').getByText('Espresso machine').locator('..').getByRole('button', { name: 'Open' }).waitFor({ timeout: 15_000 });
@@ -244,13 +236,14 @@ sending('an upload that gets ready does not interrupt a correction, and more can
 
 sending('a failed upload keeps the letter break as well as the photos', async () => {
   const home = await open();
-  const { page } = home;
+  const { page, button } = home;
   await choose(home, photos);
-  await page.locator('.scan li .letter-break').last().click();
+  await page.locator('.upload li .letter-break').last().click();
+  await button('New letter').waitFor();
   home.between = method => method === 'POST' ? 'lost' : undefined;
   await add(home);
-  await page.locator('.scan').getByRole('alert').waitFor();
-  expect(await page.locator('.scan li .letter-break').last().getAttribute('aria-pressed')).toBe('true');
+  await page.locator('.upload').getByRole('alert').waitFor();
+  expect(await page.locator('.upload li .letter-break').last().getAttribute('aria-pressed')).toBe('true');
   home.between = undefined;
   await add(home);
   await page.locator('.paper .parts').waitFor();

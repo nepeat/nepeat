@@ -1,0 +1,77 @@
+.ways[open] { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; width: min(24rem, 100% - 1.5rem); }
+.ways .dialog-head { grid-column: 1 / -1; margin: 0; }
+.ways > button { flex-direction: column; min-height: 8.5rem; background: var(--surface); font-size: 1.35rem; font-weight: 700; }
+.ways > button .icon { width: 2.6rem; height: 2.6rem; stroke-width: 1.6; }
+
+.scan[open] { display: flex; flex-direction: column; gap: 0.75rem; height: min(100dvh, 54rem); overflow-y: auto; }
+.scan > * { flex: none; }
+.scan .dialog-head { margin: 0; }
+.scan .dialog-head h2 { margin-right: auto; }
+.scan .dialog-head .phone-camera { padding-inline: 0.75rem; font-size: 1rem; white-space: nowrap; }
+.scan [role='alert'], .upload [role='alert'] { color: var(--bad); font-weight: 600; }
+.scan :is(.proof, .finder) { flex: 1; min-height: 8rem; border-radius: var(--radius); background: #111516; overflow: hidden; }
+.proof img, .frame video { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+.finder { position: relative; container-type: size; display: grid; place-items: center; }
+.finder .note { position: absolute; inset: auto 1rem 1rem; border-radius: var(--radius); background: var(--ground); padding: 0.75rem 1rem; }
+.scan .blocked { display: grid; justify-items: center; align-content: center; gap: 0.5rem; height: 100%; color: #edf1f1; overflow-wrap: anywhere; font: 600 1.2rem var(--condensed); }
+.scan .blocked .icon { width: 2.6rem; height: 2.6rem; }
+.frame { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); }
+.frame[hidden] { display: none; }
+.overlap { position: absolute; inset: 0 0 auto; height: 33.333%; overflow: hidden; border-bottom: 2px dashed var(--label); }
+.overlap img { position: absolute; bottom: 0; width: 100%; height: 300%; opacity: 0.5; object-fit: cover; object-position: center bottom; }
+.overlap button { position: absolute; top: 0.5rem; left: 0.5rem; padding-inline: 0.6rem; background: #14181acc; color: white; font-size: 1rem; }
+.overlap.reverse { inset: auto 0 0; border-top: 2px dashed var(--label); border-bottom: 0; }
+.overlap.reverse img { bottom: auto; top: 0; object-position: center top; }
+.overlap.reverse button { top: auto; bottom: 0.5rem; }
+
+.taken { display: flex; gap: 0.5rem; padding: 3px; margin: -3px; overflow-x: auto; scrollbar-width: none; }
+.taken li { position: relative; flex: none; }
+.taken button { position: relative; width: 3.25rem; height: 4.3rem; min-height: 0; padding: 0; background: var(--fill); overflow: hidden; }
+.taken button:disabled { opacity: 1; }
+.taken button[aria-pressed='true'] { color: var(--ink); background: var(--fill); box-shadow: 0 0 0 3px var(--label); }
+.taken img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.taken button b { position: absolute; right: 2px; bottom: 2px; min-width: 1.2rem; padding: 0 0.25rem; border-radius: 0.3rem; background: #14181acc; color: white; font: 700 0.85rem/1.2rem var(--condensed); }
+.taken .first { margin-left: 0.35rem; padding-left: 0.85rem; }
+.taken .first::before { position: absolute; inset: 0 auto 0 0; border-left: 2px dashed var(--quiet); content: ''; }
+.taken .joined { margin-left: -0.5rem; padding-left: 2px; }
+.taken .joined::before { position: absolute; z-index: 1; top: 50%; left: calc(1px - 0.5rem); width: 1rem; height: 0.3rem; margin-top: -0.15rem; border-radius: 0.15rem; background: var(--label); content: ''; }
+.taken .new-letter { color: var(--quiet); font-size: 0.95rem; line-height: 1.1; }
+.taken .new-letter[aria-pressed='true'] { background: var(--label); color: #14181a; box-shadow: none; }
+
+.shutter { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.75rem; }
+.shutter button { gap: 0.4rem; min-width: 0; padding-inline: 0.4rem; font-size: 1.05rem; white-space: nowrap; }
+.shutter .main { width: 4rem; height: 4rem; border-radius: 50%; }
+.shutter .main .icon { width: 1.9rem; height: 1.9rem; }
+.scan .toggle[aria-pressed='true'] { background: var(--label); color: #14181a; }
+.scan .done { background: var(--ink); color: var(--ground); }
+.scan .icon { width: 1.15rem; height: 1.15rem; }
+.done b { font-variant-numeric: tabular-nums; opacity: 0.75; }
+.page-actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.5rem; }
+.page-actions button { grid-column: span 3; gap: 0.4rem; min-width: 0; padding-inline: 0.25rem; font-size: 1.05rem; white-space: nowrap; }
+.page-actions .move { grid-column: span 1; }
+.page-actions .edge { grid-column: span 2; }
+.scan .answers button { flex: 1 0 auto; }
+.page-actions .later .icon { transform: scaleX(-1); }
+@media (max-height: 30rem) and (min-width: 30rem) {
+  .scan[open] { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 0.55rem 0.75rem; padding: 0.75rem; width: min(52rem, 100% - 1.5rem); }
+  .scan .dialog-head { grid-column: 2; gap: 0.5rem; }
+  .scan .dialog-head h2 { white-space: nowrap; }
+  .scan .dialog-head .phone-camera { padding-inline: 0.5rem; }
+  .scan :is(.proof, .finder) { grid-row: 1 / -1; grid-column: 1; min-height: 0; }
+  .scan :is(.taken, .page-actions, .shutter, .answers), .scan > [role='alert'] { grid-column: 2; }
+  .scan .page-actions button { min-height: 2.5rem; font-size: 1rem; }
+  .page-actions .edge .icon { display: none; }
+  .taken button { width: 2.6rem; height: 3.4rem; }
+  .shutter { grid-template-columns: 1fr 1fr; align-self: end; gap: 0.6rem; }
+  .shutter .main { grid-column: 1 / -1; order: -1; justify-self: center; }
+}
+
+.upload .rows:empty { display: none; }
+.upload .row-title { overflow-wrap: anywhere; }
+.upload .joined { border-top: 0; }
+.upload .joined .row { position: relative; }
+.upload .joined .row::before { position: absolute; top: -0.45rem; left: 2rem; width: 0.3rem; height: 0.9rem; border-radius: 0.15rem; background: var(--label); content: ''; }
+.join-photos { width: 100%; min-height: 2.75rem; border-radius: 0; background: none; color: var(--quiet); font-size: 1rem; }
+.join-photos[aria-pressed='true'] { background: var(--label); color: #14181a; }
+.join-photos .icon { width: 1.15rem; height: 1.15rem; }

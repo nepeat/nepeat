@@ -1,0 +1,84 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRedaction } from './cover.js';
+import { Icon } from './icons.js';
+import { Thumb } from './preview.js';
+import { canBeLong, isLong, letters, pdf, problem, toggle, without, type Draft } from './sheets.js';
+import { Dialog } from './ui.js';
+
+/** Opens the picker of the device. An iPhone makes JPEG of its HEIC photos because only that is in the list. */
+export function PickFiles({ receive, children, look }: { receive: (files: File[]) => void; children: ComponentChildren; look?: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  return <>
+    <input hidden type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" ref={input} onChange={e => {
+      const files = Array.from(e.currentTarget.files ?? []);
+      e.currentTarget.value = '';
+      if (files.length) receive(files);
+    }} />
+    <button class={look} onClick={() => input.current?.click()}>{children}</button>
+  </>;
+}
+
+export function Discard({ what, keep, close }: { what: string; keep: () => void; close: () => void }) {
+  return <div class="answers" role="group" aria-label="Discard">
+    <button onClick={keep}>Keep</button>
+    <button class="primary" onClick={close}>Discard {what}</button>
+  </div>;
+}
+
+export function SendLabel({ sending, error, text }: { sending: boolean; error?: string; text: string }) {
+  return sending ? <>Uploading…</> : <><Icon name="check" />{error === 'No connection' ? 'Try again' : text}</>;
+}
+
+const size = (bytes: number) => bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` :
+  `${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0)} MB`;
+
+export function UploadList({ draft, change, close, send, receive, sending, preparing, error, note }: {
+  draft: Draft; change: (update: (draft: Draft) => Draft) => void; close: () => void; send: () => void; receive: (files: File[]) => void;
+  sending: boolean; preparing: boolean; error?: string; note?: string;
+}) {
+  const { hide, match } = useRedaction();
+  const { sheets } = draft;
+  const count = sheets.length;
+  const [leaving, setLeaving] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [count]);
+  const wrong = problem(sheets) ?? error;
+  function remove(at: number) {
+    if (count > 1 || preparing) change(draft => ({ ...draft, sheets: without(draft.sheets, at) }));
+    else close();
+  }
+  const mark = (at: number, key: 'start' | 'long') => change(draft => ({ ...draft, sheets: toggle(draft.sheets, at, key) }));
+  let at = 0;
+  const rows = letters(sheets).flatMap(letter => {
+    const long = isLong(letter);
+    const first = at;
+    return letter.map(({ file }, n) => {
+      const i = at++;
+      const cut = i > 0 && !pdf(file) && !pdf(sheets[i - 1]!.file) && !(long && n);
+      return <li key={i} class={long && n ? 'joined' : ''}>
+        {cut && <button class="letter-break" aria-pressed={!n} onClick={() => mark(i, 'start')}>
+          {n ? 'Split here' : 'New letter'}</button>}
+        <div class="row">{match ? <Icon name="paper" /> : <Thumb file={file} />}
+          <span class="row-main"><span class="row-title">{hide(file.name)}</span><small>{size(file.size)}</small></span>
+          <button aria-label={`Remove ${hide(file.name, true)}`} onClick={() => remove(i)}><Icon name="close" /></button>
+        </div>
+        {n === letter.length - 1 && (long || canBeLong(letter)) && <button class="join-photos" aria-pressed={long}
+          onClick={() => mark(first, 'long')}><Icon name="join" />Long page</button>}
+      </li>;
+    });
+  });
+  return <Dialog title="Upload" close={() => setLeaving(!leaving)} look="upload">
+    <ul class="rows" ref={list}>{rows}</ul>
+    {wrong && <p role="alert">{hide(wrong)}</p>}
+    {note && <small role="status">{note}</small>}
+    {leaving ? <Discard what={count === 1 ? '1 file' : `${count} files`} keep={() => setLeaving(false)} close={close} /> :
+      <div class="answers">
+        <PickFiles receive={receive}><Icon name="add" />More files</PickFiles>
+        <button class="main" disabled={!count || preparing || sending || !!problem(sheets)} onClick={send}>
+          {preparing ? 'Preparing…' : <SendLabel sending={sending} error={error} text="Upload" />}</button>
+      </div>}
+  </Dialog>;
+}

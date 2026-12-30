@@ -6,16 +6,16 @@
 .parts button { flex: none; }
 .parts button:focus-visible { outline-offset: -3px; }
 .just-scanned span { color: var(--quiet); }
-.arrange[open], .scan[open] { display: flex; flex-direction: column; gap: 0.9rem; overflow: hidden; }
-.arrange[open] > *, .scan[open] > * { flex: none; margin: 0; }
-.arrange[open] > .scroll, .scan[open] > .rows { flex: 0 1 auto; overflow-y: auto; min-height: 0; scrollbar-width: thin; overscroll-behavior: contain; }
-.arrange[open] > header, .scan[open] > header { margin: 0; }
-.arrange :is(h3, .row-title, p), .scan .row-main { overflow-wrap: anywhere; }
+.arrange[open], .upload[open] { display: flex; flex-direction: column; gap: 0.9rem; overflow: hidden; }
+.arrange[open] > *, .upload[open] > * { flex: none; margin: 0; }
+.arrange[open] > .scroll, .upload[open] > .rows { flex: 0 1 auto; overflow-y: auto; min-height: 0; scrollbar-width: thin; overscroll-behavior: contain; }
+.arrange[open] > header, .upload[open] > header { margin: 0; }
+.arrange :is(h3, .row-title, p), .upload .row-main { overflow-wrap: anywhere; }
 .arrange .dialog-head h2 { font-size: 1.4rem; }
-.arrange .dialog-head button, .arrange .order .row > button:not(.preview-page), .scan .rows .row button {
+.arrange .dialog-head button, .arrange .order .row > button:not(.preview-page), .upload .rows .row button {
   flex: none; padding: 0; width: 2.75rem; min-height: 2.75rem;
 }
-.arrange :is(button, select):focus-visible, .scan :is(button, input):focus-visible { outline-offset: -3px; }
+.arrange :is(button, select):focus-visible, .upload :is(button, input):focus-visible { outline-offset: -3px; }
 .arrange input:focus-visible { outline-offset: 1px; }
 .arrange footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .arrange footer button { flex: 1; min-height: 3rem; }
@@ -42,23 +42,21 @@
 .order .preview-page { width: 3.4rem; }
 .order .row-main { font: 600 1.05rem var(--condensed); }
 .order small { min-width: 1rem; text-align: center; font-variant-numeric: tabular-nums; }
-.scan .rows:not(:empty) { margin: 0; }
-.scan .rows .row { padding-block: 0.5rem; }
-.scan .rows .row img { width: 2.35rem; }
+.upload .rows .row { padding-block: 0.5rem; }
+.upload .rows .row img { width: 2.35rem; }
 .letter-break {
   display: flex; width: 100%; min-height: 2.75rem; color: var(--quiet); background: transparent; font-size: 1rem; padding: 0 0.8rem;
 }
 .letter-break::before, .letter-break::after { content: ''; flex: 1; border-top: 1.5px dashed var(--quiet); }
 .letter-break[aria-pressed='true'] { background: var(--label); color: #14181a; }
 .letter-break[aria-pressed='true']::before, .letter-break[aria-pressed='true']::after { border-color: #14181a; }
-.scan > .letter-break { background: var(--fill); color: var(--ink); }
 @media (min-width: 69rem) {
   .paper .top { flex-direction: row-reverse; }
   .paper h1 { margin-right: 6rem; }
 }
 @media (max-height: 30rem) {
-  .arrange[open], .scan[open] { gap: 0.55rem; padding: 0.75rem; }
+  .arrange[open], .upload[open] { gap: 0.55rem; padding: 0.75rem; }
   .arrange .keep { width: auto; flex: 1; }
-  .scan .rows .row img { width: 1.85rem; }
-  .scan .rows .row { padding-block: 0.3rem; }
+  .upload .rows .row img { width: 1.85rem; }
+  .upload .rows .row { padding-block: 0.3rem; }
 }

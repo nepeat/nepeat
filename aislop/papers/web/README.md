@@ -1,6 +1,6 @@
 # Papers web
 
-The household timeline and its Library. The search field on both opens the Library with what it finds. Scan on a phone or Add on a desktop collects photos and PDFs in order. Unsure shows one decision at a time: accepting or correcting a value updates the paper, while skipping leaves its question visible without putting it back in the queue.
+The household timeline and its Library. The search field on both opens the Library with what it finds. Add takes new papers: Scan with the camera of a phone, or Upload with files of any device. Unsure shows one decision at a time: accepting or correcting a value updates the paper, while skipping leaves its question visible without putting it back in the queue.
 
 ## Library
 
@@ -31,9 +31,18 @@ Enter goes to the next hit, Shift+Enter to the one before. With redaction on, co
 Pages load one after the other from the one being read, and not while they rush past. The small picture stands in until the
 large one is there. Text comes separately, without the picture, once the column stands still.
 
+## Adding papers
+
+On a phone **Add** offers Scan and Upload. On a computer it opens the file picker at once. A wide touch screen gets the choice only if it has a camera. Files can also be dropped anywhere or pasted.
+
+- **Scan** opens the live camera. Pages collect in a strip. Tap one to retake, move or remove it. **New letter** splits the stack, **Long page** joins the photos of one letter and shows the previous photo as a guide. Without the live camera the shutter opens the phone's own, which is also under **Phone camera**.
+- **Upload** takes PDF, JPEG, PNG and WebP, by content and not by name. Safari turns HEIC into JPEG. Other files are named and left out. Between photos the list offers the same split and join.
+
+\`src/client/add.tsx\` runs both, and \`sheets.ts\` decides what goes in which upload. Files stay in IndexedDB until the server has them, so they come back after the app was closed. They return only to the same person. Sign out deletes them. The offline demo keeps nothing.
+
 ## Putting pages in order
 
-Choose **Next letter** between photos or mark a break in the stack before adding it. Each PDF stands alone. On the resulting papers, switch between members of the batch or choose **Split** to mark another first page.
+Each PDF stands alone. On the resulting papers, switch between members of the batch or choose **Split** to mark another first page.
 
 A paper's **…** menu also offers Split, Join and Delete. Join lets you put either paper first or move individual pages. Corrections follow their source pages. If you split a paper with corrections that have no location, choose which part keeps them. On a join, choose which paper wins conflicting corrections. Downloads under Original still point to the unchanged sources.
 

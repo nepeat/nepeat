@@ -536,11 +536,9 @@ body:has(dialog[open]) { overflow: hidden; }
 .dialog { color: var(--ink); border: none; width: min(34rem, 100% - 1.5rem); max-height: calc(100dvh - 1.5rem - var(--inset-top) - var(--inset-bottom)); padding: 1rem; }
 .dialog::backdrop { background: rgb(0 0 0 / 0.58); }
 .dialog .path + .rows { margin-block: 1rem 0; }
-.scan .rows:not(:empty) { margin-block: 0 1rem; }
-.scan .answers button { flex-grow: 1; }
-.scan [role='alert'] { margin-bottom: 1rem; color: var(--bad); font-weight: 600; }
-.scan .row img { width: 3rem; max-height: 5rem; object-fit: contain; }
-.scan .answers .main { margin-left: auto; }
+.upload .answers button { flex-grow: 1; }
+.upload .row img { width: 3rem; max-height: 5rem; object-fit: contain; }
+.upload .answers .main { margin-left: auto; }
 .viewer.photo { height: 100dvh; max-width: 44rem; container-type: inline-size; }
 .viewer.photo .turn button { min-height: max(var(--control), 2.75rem); }
 .versions { display: flex; flex: none; border-radius: var(--radius); background: var(--surface); }

@@ -109,9 +109,9 @@ sending('a finished upload is confirmed for some seconds, and a running one stay
   } });
   const { page, button } = home;
   await page.clock.install();
-  await button('Scan').click();
-  await page.locator('input[multiple]').setInputFiles({ name: 'manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
-  await page.locator('.scan .main').click();
+  await button('Add').click();
+  await page.locator('dialog input[multiple]').setInputFiles({ name: 'manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
+  await page.locator('.upload .main').click();
   await page.locator('.uploading').waitFor();
   await home.open('warranty');
   await page.clock.runFor(20_000);

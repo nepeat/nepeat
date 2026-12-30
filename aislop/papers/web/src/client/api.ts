@@ -1,4 +1,5 @@
 import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Pages, Paper, Query, Reread, Results, Seen, Upload } from '../shared/types.js';
+import { forgetAll, stopKeeping } from './drafts.js';
 import type { Layout } from './covered-page.js';
 import type { Settings } from './settings.js';
 
@@ -21,7 +22,8 @@ export const transport = {
 
 let left = false;
 /** Once, because each new try would stop the one before. */
-function leaveOnce() {
+function leaveOnce(signedOut = false) {
+  if (signedOut) stopKeeping();
   if (left) return;
   left = true;
   try { localStorage.removeItem('papers.rules'); } catch { return transport.leave(); }
@@ -29,12 +31,12 @@ function leaveOnce() {
 }
 
 const tabs = new BroadcastChannel('papers signed out');
-tabs.onmessage = leaveOnce;
+tabs.onmessage = ({ data }) => leaveOnce(data === true);
 
 /** Every tab has the same session, so all of them leave. */
-function leave() {
-  tabs.postMessage(null);
-  leaveOnce();
+function leave(signedOut = false) {
+  tabs.postMessage(signedOut);
+  leaveOnce(signedOut);
 }
 
 let checking = false;
@@ -141,9 +143,13 @@ export const api = {
   progress: (job: string) => request<Upload>(`/uploads/${encodeURIComponent(job)}`),
   connections: () => ask<Connection[]>('/auth/connections'),
   disconnect: (id: string) => ask<void>(`/auth/connections/${encodeURIComponent(id)}/end`, { method: 'POST' }),
-  async signOut() {
+  /** `profile` is whose unsent files go. */
+  async signOut(profile: string) {
     const answer = await transport.request('/auth/sign-out', { method: 'POST' }).catch(() => undefined);
     if (answer?.status !== 204) throw new Error('Could not sign out');
-    leave();
+    stopKeeping();
+    tabs.postMessage(true);
+    await forgetAll(profile);
+    leave(true);
   },
 };

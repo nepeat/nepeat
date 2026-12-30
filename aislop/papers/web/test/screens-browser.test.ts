@@ -26,9 +26,9 @@ test.each(sizes)('the upload notice does not cover Yes or Skip in Unsure (%i × 
   const home = await open({ width, height });
   const { page, button } = home;
   home.between = (method, path) => method === 'POST' && path === '/uploads' ? 'none' : undefined;
-  await button(width < 1104 ? 'Scan' : 'Add').click();
-  await page.locator('input[multiple]').setInputFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') });
-  await page.locator('.scan .main').click();
+  await button('Add').click();
+  await page.locator('input[multiple]').last().setInputFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
+  await page.locator('.upload .main').click();
   await page.locator('.corner progress').waitFor();
   await home.visit('Unsure');
   await question(page).waitFor();

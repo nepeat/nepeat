@@ -17,6 +17,18 @@ async function open(page: Page, id: string) {
   await page.locator('.paper h1').waitFor();
 }
 
+/** Add is Scan before there was Upload. */
+async function choose(page: Page, files: Parameters<ReturnType<Page['locator']>['setInputFiles']>[0]) {
+  const add = button(page, 'Add');
+  if (page.viewportSize()!.width < 1104 && !await add.count()) await button(page, 'Scan').click();
+  else {
+    await add.click();
+    await page.locator('dialog, input[multiple]').first().waitFor({ state: 'attached' });
+  }
+  await page.locator('input[multiple]').setInputFiles(files);
+  await page.locator('dialog .main').waitFor();
+}
+
 async function search(page: Page, text: string) {
   const field = page.getByRole('searchbox');
   await field.fill(text);
@@ -37,8 +49,7 @@ async function postcard(page: Page) {
   ctx.fillStyle = '#fff6ed';
   ctx.font = 'bold 58px sans-serif';
   ctx.fillText('MOONBEAM', 114, 112);
-  await button(page, page.viewportSize()!.width >= 1104 ? 'Add' : 'Scan').click();
-  await page.locator('input[multiple]').setInputFiles([
+  await choose(page, [
     { name: 'chaos-post.png', mimeType: 'image/png', buffer: readFileSync(new URL('./mock/chaos-post.png', import.meta.url)) },
     { name: 'moonbeam.png', mimeType: 'image/png', buffer: front.toBuffer('image/png') },
   ]);
@@ -151,7 +162,7 @@ async function dental(page: Page) {
   await page.locator('.paper h1').waitFor();
 }
 
-async function scan(page: Page) {
+async function receiptPage(page: Page) {
   await receipt(page);
   await button(page, 'Page 1').click();
   await page.locator('.viewer img').first().waitFor();
@@ -159,52 +170,133 @@ async function scan(page: Page) {
 
 let shots: ReturnType<typeof receiptPhotos>;
 
-async function longPage(page: Page, scene: 'choice' | 'guide' | 'review' | 'original') {
+/** A camera that shows one of the invented photos after the other. */
+async function camera(page: Page, blocked = false) {
   shots ??= receiptPhotos();
-  await button(page, page.viewportSize()!.width >= 1104 ? 'Add' : 'Scan').click();
-  const guide = scene === 'guide';
-  await page.locator('input[multiple]').setInputFiles(guide || scene === 'choice' ? shots.slice(0, 1) : shots);
-  await page.locator('.scan .main').waitFor();
-  if (scene === 'choice') return;
-  const join = button(page, guide ? 'More of this page' : 'One long page');
-  if (guide && await join.count()) {
-    await page.evaluate(async url => {
+  await page.evaluate('globalThis.__name = f => f');
+  await page.evaluate(async ({ urls, blocked }) => {
+    const images = await Promise.all(urls.map(async url => {
       const image = new Image();
       image.src = url;
       await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      Object.defineProperty(navigator, 'mediaDevices', { value: {
-        async getUserMedia() {
-          const stream = canvas.captureStream();
-          const timer = setInterval(() => {
-            canvas.getContext('2d')!.drawImage(image, 0, 0);
-            if (!stream.active || document.querySelector('video')?.videoWidth) clearInterval(timer);
-          }, 50);
-          return stream;
-        },
-      } });
-    }, `data:image/jpeg;base64,${shots[1]!.buffer.toString('base64')}`);
-    await join.click();
-    await page.locator('.overlap img').waitFor();
+      return image;
+    }));
+    const canvas = document.createElement('canvas');
+    canvas.width = images[0]!.width;
+    canvas.height = images[0]!.height;
+    const film = { at: 0, draw() { canvas.getContext('2d')!.drawImage(images[film.at % images.length]!, 0, 0, canvas.width, canvas.height); } };
+    film.draw();
+    addEventListener('click', event => {
+      if (!(event.target as Element).closest('[aria-label="Take photo"]')) return;
+      setTimeout(() => { film.at++; film.draw(); }, 150);
+    }, true);
+    Reflect.deleteProperty(window, 'ImageCapture');
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      enumerateDevices: async () => [{ kind: 'videoinput' }],
+      async getUserMedia() {
+        if (blocked) throw new DOMException('', 'NotAllowedError');
+        const stream = canvas.captureStream();
+        const timer = setInterval(() => {
+          film.draw();
+          if (!stream.active) clearInterval(timer);
+        }, 50);
+        return stream;
+      },
+    } });
+  }, { urls: shots.map(({ buffer }) => `data:image/jpeg;base64,${buffer.toString('base64')}`), blocked });
+}
+
+async function shoot(page: Page, times: number) {
+  for (let i = 0; i < times; i++) {
+    const count = await page.locator('.taken img').count();
+    await button(page, 'Take photo').click();
+    await page.locator('.taken img').nth(count).waitFor();
+    await page.waitForTimeout(300);
+  }
+}
+
+type Scene = 'choice' | 'blocked' | 'camera' | 'pages' | 'letters' | 'guide' | 'page' | 'retake' | 'discard' | 'lost' | 'done';
+
+async function scan(page: Page, scene: Scene) {
+  if (page.viewportSize()!.width >= 1104) return;
+  await camera(page, scene === 'blocked');
+  if (!await button(page, 'Add').count()) {
+    await button(page, 'Scan').click();
+    if (['choice', 'camera', 'blocked'].includes(scene)) return;
+    await page.locator('input[multiple]').setInputFiles(shots.slice(0, scene === 'guide' ? 1 : 3));
+    await page.locator('.scan .main').waitFor();
+    if (scene === 'letters') await button(page, 'Next letter').click();
+    if (scene === 'guide' || scene === 'retake') {
+      await page.locator('.answers button').filter({ hasText: /More of this page|One long page/ }).click();
+      if (scene === 'retake') await button(page, 'Retake').click();
+      await page.locator('.overlap img').waitFor();
+    }
+    if (scene === 'discard') await button(page, 'Close').click();
     return;
   }
-  if (await join.count()) {
-    await join.click();
-    const previous = await page.locator('.proof img').getAttribute('src');
-    await button(page, 'Photo 2').click();
-    await page.waitForFunction(src => {
-      const image = document.querySelector<HTMLImageElement>('.proof img');
-      return image && image.src !== src && image.complete && image.naturalWidth > 0;
-    }, previous);
+  await button(page, 'Add').click();
+  if (scene === 'choice') return page.locator('.ways').waitFor();
+  await button(page, 'Scan').click();
+  if (scene === 'blocked') return page.locator('.blocked').waitFor();
+  await page.waitForFunction(() => document.querySelector('video')?.videoWidth);
+  if (scene === 'camera') return;
+  if (scene === 'guide' || scene === 'retake') await button(page, 'Long page').click();
+  await shoot(page, scene === 'guide' ? 1 : 3);
+  if (scene === 'letters') {
+    await button(page, 'New letter').click();
+    await shoot(page, 1);
+    await button(page, 'New letter').click();
   }
-  if (scene !== 'original') return;
-  await page.locator('.scan .main').click();
+  if (scene === 'guide') await page.locator('.overlap img').waitFor();
+  if (scene === 'page' || scene === 'retake') {
+    await button(page, 'Page 2').click();
+    await page.waitForFunction(() => document.querySelector<HTMLImageElement>('.proof img')?.naturalWidth);
+  }
+  if (scene === 'retake') {
+    await button(page, 'Retake').click();
+    await page.locator('.overlap img').waitFor();
+  }
+  if (scene === 'discard') await button(page, 'Close').click();
+  if (scene === 'lost') await page.evaluate(() => {
+    const json = Response.json;
+    Response.json = (body, init) => {
+      if (body?.job) { Response.json = json; throw new Error('Cut'); }
+      return json(body, init);
+    };
+  });
+  if (scene === 'lost' || scene === 'done') await page.locator('.scan .done').click();
+  if (scene === 'lost') await page.locator('dialog [role=alert]').waitFor();
+  if (scene === 'done') await page.locator('.paper h1').waitFor();
+}
+
+const letter = () => {
+  shots ??= receiptPhotos();
+  return [
+    { name: 'brio-2-manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF') },
+    ...shots.map((shot, i) => ({ ...shot, name: `IMG_20${i + 1}.jpg` })),
+  ];
+};
+
+async function upload(page: Page, scene: 'files' | 'long' | 'refused' | 'discard') {
+  await choose(page, letter());
+  const isNew = await page.locator('.upload').count();
+  if (scene === 'files') await page.locator('dialog .letter-break').last().click();
+  if (scene === 'long' && isNew) await button(page, 'Long page').click();
+  if (scene === 'refused' && isNew) {
+    await page.locator('dialog input[multiple]').setInputFiles({ name: 'notes.docx', mimeType: 'application/msword', buffer: Buffer.from('PK') });
+    await page.locator('dialog [role=alert]').waitFor();
+  }
+  if (scene === 'discard') await button(page, 'Close').click();
+}
+
+async function original(page: Page) {
+  shots ??= receiptPhotos();
+  await choose(page, shots);
+  const join = button(page, 'One long page');
+  await (await join.count() ? join : button(page, 'Long page')).click();
+  await page.locator('dialog .main').click();
   await button(page, 'Page 1').click();
-  const photos = button(page, 'Photos (3)');
-  if (await photos.count()) await photos.click();
-  else await button(page, 'Original').click();
+  await button(page, 'Photos (3)').click();
   await page.locator('.viewer img').first().waitFor();
 }
 
@@ -354,10 +446,7 @@ export const tours: Record<string, Step[]> = {
     step('page', page => redaction(page, 'page')),
   ],
   long: [
-    step('choice', page => longPage(page, 'choice')),
-    step('guide', page => longPage(page, 'guide')),
-    step('review', page => longPage(page, 'review')),
-    step('original', page => longPage(page, 'original')),
+    step('original', original),
   ],
   description: [
     step('write', page => description(page, false)),
@@ -377,13 +466,9 @@ export const tours: Record<string, Step[]> = {
       await page.locator('[data-month="1962-04"]').waitFor();
     }),
   ],
-  add: [step('file', async page => {
-    await button(page, page.viewportSize()!.width >= 1104 ? 'Add' : 'Scan').click();
-    await page.locator('input[multiple]').setInputFiles({
-      name: 'brio-2-manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF'),
-    });
-    await page.locator('dialog .main').waitFor();
-  })],
+  scan: (['choice', 'camera', 'pages', 'letters', 'guide', 'page', 'retake', 'discard', 'lost', 'blocked', 'done'] as const)
+    .map(scene => step(scene, page => scan(page, scene))),
+  upload: (['files', 'long', 'refused', 'discard'] as const).map(scene => step(scene, page => upload(page, scene))),
   unsure: [
     step('question', unsure),
     step('list', async page => {
@@ -523,9 +608,9 @@ export const tours: Record<string, Step[]> = {
   ],
   receipt: [
     step('groceries', receipt),
-    step('scan', scan),
+    step('scan', receiptPage),
     step('original', async page => {
-      await scan(page);
+      await receiptPage(page);
       const original = button(page, 'Original');
       if (await original.count()) await original.click();
     }),
@@ -555,7 +640,7 @@ export const areas = {
   privacy: { tours: ['redaction'], files: /\/(settings|cover|covered-page|matches)\b/ },
   bar: { tours: ['more'], files: /\/(more|installed)\b/ },
   browse: { tours: ['timeline', 'library', 'search'], files: /\/(timeline|search|strip|library|asking)\b/ },
-  capture: { tours: ['add', 'long'], files: /\/(scan|uploads|long-page)\b/ },
+  capture: { tours: ['scan', 'upload', 'long'], files: /\/(add|scan|camera|upload|sheets|intake|preview)\b/ },
   connect: { tours: ['connections'], files: /\/connections\b/ },
   organize: { tours: ['arrange'], files: /\/arrange\b/ },
   review: { tours: ['unsure', 'receipt', 'reread', 'dates'], files: /\/(decisions|bill|amount|reread|review)\b/ },

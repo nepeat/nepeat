@@ -288,7 +288,7 @@ test('only covers in front are drawn, and they go on after a dialog without cove
   await home.visit('Timeline');
   await page.locator('.entry canvas').first().waitFor();
   expect(await places()).toEqual(['time']);
-  await button('Scan').click();
+  await button('Add').click();
   await page.locator('dialog').waitFor();
   expect(await places()).toEqual([]);
   await button('Close').click();
