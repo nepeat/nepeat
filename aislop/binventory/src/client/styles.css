@@ -1,6 +1,8 @@
 @import '@aislop/frontend/base.css';
 
 :root {
+  /* The height of every field, button and link that looks like one. */
+  --control: 3rem;
   --code-text: light-dark(#1f6b45, #7fd4a8);
   --code-value: light-dark(#9a4a00, #f5bd5c);
 }
@@ -76,7 +78,7 @@ input,
 select,
 textarea {
   width: 100%;
-  min-height: 3rem;
+  min-height: var(--control);
   padding: 0.6rem 0.8rem;
   border: 1.5px solid var(--line);
   border-radius: var(--radius);
@@ -148,16 +150,12 @@ pre,
 
 button,
 .button {
-  min-height: 2.9rem;
+  min-height: var(--control);
 }
 
 /* The gap is for an icon. Before a name it stands for a space. */
 :is(button, .button):has(> .named) {
   gap: 0.3em;
-}
-
-:is(.beside, .pick-target) > .field + button {
-  min-height: 3rem;
 }
 
 .button input[type='file'] {
@@ -175,7 +173,7 @@ button,
 }
 
 .link {
-  min-height: 2.75rem;
+  min-height: var(--control);
   padding: 0;
   background: none;
   color: inherit;
@@ -515,6 +513,15 @@ ol.path {
   height: 0.85rem;
   margin-right: 0.2rem;
   vertical-align: -0.08rem;
+}
+
+/* The drawing starts right of the edge of its box, the more so the pin. */
+.pin {
+  margin-left: -0.2rem;
+}
+
+.pin-portable {
+  margin-left: -0.1rem;
 }
 
 .path a {
@@ -1559,7 +1566,7 @@ ol.path {
   right: 0;
   bottom: 0;
   width: 3.25rem;
-  height: 3rem;
+  height: var(--control);
   padding: 0;
   border: 1.5px solid var(--line);
   border-radius: 0 var(--radius) var(--radius) 0;
@@ -1712,6 +1719,7 @@ ol.path {
 
 .dialog h2 {
   margin-top: 0;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 
@@ -1878,6 +1886,7 @@ html:has(.dialog[open]) {
 }
 
 .line legend {
+  margin-left: -0.4rem;
   padding: 0 0.4rem;
   font-weight: 600;
 }
@@ -2062,7 +2071,7 @@ html:has(.dialog[open]) {
 
 .kind-and-scan .ticks label {
   align-items: center;
-  min-height: 3rem;
+  min-height: var(--control);
   padding: 0.5rem 0.65rem;
   gap: 0.5rem;
 }
@@ -2096,7 +2105,7 @@ html:has(.dialog[open]) {
 }
 
 .attribute-field button {
-  width: 2.9rem;
+  width: var(--control);
   padding: 0;
 }
 
@@ -2293,7 +2302,7 @@ html:has(.dialog[open]) {
 }
 
 .viewer > button {
-  width: 2.9rem;
+  width: var(--control);
   margin: 0.4rem 0.4rem 0.4rem 0;
   padding: 0;
 }
