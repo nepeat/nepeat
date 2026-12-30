@@ -16,7 +16,7 @@
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",
     "@codemirror/view": "^6.44.4",
-    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "@fontsource/barlow-semi-condensed": "^6.0.0",
     "@fontsource/libre-franklin": "^6.0.1",
     "@lezer/highlight": "^1.2.5",
     "@tanstack/preact-query": "^5.109.0",
