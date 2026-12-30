@@ -11,9 +11,10 @@ import { forAccount } from '../account-storage.js';
 import { api } from '../api.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { labelNumbers } from '../format.js';
-import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
+import { useAction, useDraft, useRepeatedSave } from '../hooks.js';
 import { completeNote, NewNote, noteOf, type NoteDraft } from '../notes.js';
 import { useReloadLoss } from '../reload.js';
+import { queries, useServer } from '../server.js';
 import { AddedLabels } from '../printing/jobs.js';
 import { currentVisit, navigate } from '../router.js';
 import type { WaitingScans } from '../scanning/delivery.js';
@@ -120,7 +121,7 @@ function StowSpot({ place, contents, compartment, choose }: { place: Thing; cont
 }
 
 function StowInto({ code, compartment: wanted, waiting }: { code: string; compartment: string | null; waiting: WaitingScans | undefined }) {
-  const { data, error: loadError } = useLive(() => api.detail(code), [code]);
+  const { data, error: loadError } = useServer(queries.thing(code));
   const [stowed, setStowed] = useDraft<Thing[]>('stowed things', []);
   const [type, setType] = useDraft<NewType>('new items', wanted ? 'consumable' : 'asset');
   const [cell, setCell] = useDraft('compartment', wanted);

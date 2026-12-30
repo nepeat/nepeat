@@ -6,10 +6,11 @@ import type { ReturnCheck, ReturnCheckInput, TestResult, TestUnit } from '../sha
 import { isGone, type Overview } from '../shared/types.js';
 import { api, NoConnection } from './api.js';
 import { describeSerial, formatDate, STATE_NAMES } from './format.js';
-import { useAction, useLive, useRepeatedSave } from './hooks.js';
+import { useAction, useRepeatedSave } from './hooks.js';
 import { useReloadLoss } from './reload.js';
 import { Icon } from './icons.js';
 import { RETURNED } from './returns.js';
+import { queries, useServer } from './server.js';
 import { Field, Name, Path, PendingPage, Problem, useTitle } from './ui.js';
 
 const labels = { untested: 'Untested', passed: 'Passed', problem: 'Problem' };
@@ -95,7 +96,7 @@ function Unit({ unit }: { unit: TestUnit }) {
 }
 
 export function ReturnChecksPage() {
-  const { data, error } = useLive(api.openReturns, []);
+  const { data, error } = useServer(queries.openReturns);
   useTitle('Return checks');
   if (!data) return <PendingPage error={error} />;
   return (

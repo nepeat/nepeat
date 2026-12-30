@@ -65,9 +65,9 @@ export function createServer({ isGone, onSuccess }: {
   function useServer<T, K extends QueryKey>(query: UseQueryOptions<T, DefaultError, T, K>) {
     const answer = useQuery(query, client);
     const { data, error, isFetching, refetch } = answer;
-    if (query.enabled === false) return { data: undefined, error: null, gone: false, isFetching: false, loadedAt: 0, retry: () => {} };
+    if (query.enabled === false) return { data: undefined, error: null, gone: false, isFetching: false, loadedAt: 0, refetch, retry: () => {} };
     const gone = !!error && isGone(error);
-    return { data: gone ? undefined : data, error, gone, isFetching, get loadedAt() { return answer.dataUpdatedAt; }, retry: () => void refetch() };
+    return { data: gone ? undefined : data, error, gone, isFetching, refetch, get loadedAt() { return answer.dataUpdatedAt; }, retry: () => void refetch() };
   }
 
   let places = 0;

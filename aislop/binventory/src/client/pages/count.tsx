@@ -11,7 +11,8 @@ import { DateHint } from '../date-hint.js';
 import { ask, DOUBLE_TAP } from '../dialog.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
-import { useAction, useLive, useLoad, useRepeatedSave, useSaved } from '../hooks.js';
+import { useAction, useRepeatedSave, useSaved } from '../hooks.js';
+import { queries, useOnce, useServer } from '../server.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { navigate } from '../router.js';
 import { stowAgain } from '../stow-again.js';
@@ -22,7 +23,7 @@ const waited = (place: Thing) => (place.lastCountedAt ? `Counted ${ago(place.las
 
 export function CountQueuePage() {
   useTitle('Count');
-  const { data, error } = useLive(api.overview, []);
+  const { data, error } = useServer(queries.overview);
   const [next, ...rest] = data ? countQueue(data.places) : [];
   return (
     <main class="lines">
@@ -116,7 +117,7 @@ function SaveCount({ disabled, submit }: { disabled: boolean; submit: () => void
 
 export function CountPage({ code }: { code: string }) {
   const openCamera = useRef<(() => void) | null>(null);
-  const { data, error: loadError, reload } = useLoad(() => api.detail(code), [code]);
+  const { data, error: loadError, reload } = useOnce([code], () => api.detail(code));
   const [progress, saveProgress] = useSaved<Progress>(`count:${code}`, NOTHING);
   const latest = useRef(progress);
   const [toRecheck, setToRecheck] = useState<Thing[]>();
@@ -343,7 +344,7 @@ export function CountPage({ code }: { code: string }) {
 const list = 'changes wrap-anywhere [&>li]:border-b [&>li]:border-line [&>li]:pt-2 [&>li]:pb-3 [&>li>b]:block [&>li>span]:block';
 
 function Finished({ place, result, listed }: { place: Thing; result: CountResult; listed: Thing[] }) {
-  const { data } = useLive(api.home, []);
+  const { data } = useServer(queries.home);
   const next = data && countQueue(data.places).find((other) => other.id !== place.id);
   return (
     <main>

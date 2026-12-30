@@ -4,13 +4,14 @@ import { rememberPickList } from './add-to-picks.js';
 import { api } from './api.js';
 import { ask, Dialog } from './dialog.js';
 import { ago } from './format.js';
-import { useAction, useLive } from './hooks.js';
+import { useAction } from './hooks.js';
+import { queries, useServer } from './server.js';
 import { Icon } from './icons.js';
 import { navigate } from './router.js';
 import { Field, Problem, Section, useTitle } from './ui.js';
 
 export function OpenPicks() {
-  const { data } = useLive(api.pickLists, []);
+  const { data } = useServer(queries.pickLists);
   const open = data?.filter((list) => list.closedAt === null);
   if (!open?.length) return null;
   const first = open[0]!;
@@ -90,7 +91,7 @@ function Lists({ lists }: { lists: PickSummary[] }) {
 
 export function PickListsPage() {
   useTitle('Pick lists');
-  const { data, error } = useLive(api.pickLists, []);
+  const { data, error } = useServer(queries.pickLists);
   const [creating, setCreating] = useState(false);
   const open = data?.filter((list) => list.closedAt === null);
   const closed = data?.filter((list) => list.closedAt !== null);

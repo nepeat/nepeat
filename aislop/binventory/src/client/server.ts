@@ -20,11 +20,13 @@ const FRESH = 1000;
 
 const LIVE = 'live';
 const live = { queryKey: [LIVE] };
+/** For a form that saves and then loads by itself, together with its empty fields. */
+const ON_RETURN = 'on return';
 const askAgain = (count: number, error: Error) => count < ASK_AGAIN_AFTER.length && !(error instanceof Refused);
 
 /** What is saved. It is loaded again after every change, here or elsewhere, when the person comes back, and with every visit. */
-const saved = <T>(key: QueryKey, load: () => Promise<T>): Query<T> => {
-  const queryKey = [LIVE, ...key];
+const saved = <T>(key: QueryKey, load: () => Promise<T>, when = LIVE): Query<T> => {
+  const queryKey = [when, ...key];
   return {
     queryKey, queryFn: load, staleTime: FRESH,
     // Nothing else says that what is on the screen is old by now.
@@ -71,6 +73,11 @@ export const queries = {
   thingsOfType: (id: number) => (pages: number) => saved(['type', id, 'things', pages], () => api.productThings(id, pages)),
   list: (list: List) => (pages: number) => saved(['list', list, pages], () => api.list(list, pages)),
   order: (id: number) => saved(['order', id], () => api.order(id)),
+  /** Each visit has its own, so that none starts with what an earlier one saw. */
+  orderToReceive: (id: number, visit: string) => ({ ...saved(['order', id, visit], () => api.order(id), ON_RETURN), gcTime: 0 }),
+  openReturns: saved(['open returns'], api.openReturns),
+  pickLists: saved(['pick lists'], api.pickLists),
+  pickList: (id: number) => saved(['pick list', id], () => api.pickList(id)),
   orders: (pages: number) => saved(['orders', pages], () => api.orders(pages)),
   search: ({ text, scanned, oneOffs, places, except }: Search) => (pages: number) =>
     saved(['search', text, { scanned, oneOffs, places, except }, pages], async (): Promise<Page<Thing>> =>
@@ -82,8 +89,15 @@ export const queries = {
 
 const loadAgain = () => void server.refresh(live, true);
 if (typeof addEventListener !== 'undefined') {
-  addEventListener(SAVED, loadAgain);
-  addEventListener(RETURNED, loadAgain);
+  addEventListener(SAVED, () => {
+    loadAgain();
+    // What is on its way is from before, and must not be taken for the answer to a `reload` after the save.
+    void client.cancelQueries({ queryKey: [ON_RETURN], predicate: ({ state }) => state.data !== undefined });
+  });
+  addEventListener(RETURNED, () => {
+    loadAgain();
+    void server.refresh({ queryKey: [ON_RETURN] }, true);
+  });
 }
 
 /** With every visit to a page, because lists stay open from one page to the next. What this visit loads already is not asked twice. */
@@ -124,11 +138,14 @@ export function useServer<T>(query: Query<T>, keepsLast = false) {
     const { queryKey } = now.current;
     const hash = hashKey(queryKey);
     const cache = client.getQueryCache();
+    let isWaiting = true;
     const end = (problem?: Error) => {
+      isWaiting = false;
       stop();
       setFailure(problem && messageOf(problem));
       done();
     };
+    const ask = () => void client.refetchQueries({ queryKey, exact: true });
     const stop = cache.subscribe((event) => {
       if (event.query.queryHash !== hash) return;
       if (event.type === 'removed' || (event.type === 'observerRemoved' && !event.query.getObserversCount())) end();
@@ -136,21 +153,23 @@ export function useServer<T>(query: Query<T>, keepsLast = false) {
       const { action } = event;
       if (action.type === 'success') end();
       if (action.type === 'failed' || action.type === 'error') end(action.error);
+      // It was called off, because something was saved. Most are asked for again right after that.
+      if (action.type === 'setState') setTimeout(() => { if (isWaiting && client.getQueryState(queryKey)?.fetchStatus === 'idle') ask(); });
     });
     const state = client.getQueryState(queryKey);
     // One that failed waits before it tries again, and nobody should wait for that.
-    if (state?.fetchStatus !== 'fetching' || state.fetchFailureCount) void client.refetchQueries({ queryKey, exact: true });
+    if (state?.fetchStatus !== 'fetching' || state.fetchFailureCount) ask();
   });
   return { data, error: data === undefined ? error ? messageOf(error) : undefined : failure, reload };
 }
 
 /**
  * For a form, and for what is private: loaded when it opens, never again while it is open, so that nothing changes under
- * the person, and gone when it closes. Nothing is asked for without a `load`.
+ * the person, and gone when it closes. Nothing is asked for without a `load`. `reload` is for when the form itself asks.
  */
 export function useOnce<T>(key: QueryKey, load: (() => Promise<T>) | false | undefined) {
-  const { data, error, retry } = server.useOwn<T, QueryKey>({
+  const { data, error, refetch } = server.useOwn<T, QueryKey>({
     queryKey: ['once', ...key], queryFn: load || (() => Promise.reject(new Error())), enabled: !!load, staleTime: Infinity,
   });
-  return { data, error: error ? messageOf(error) : undefined, retry };
+  return { data, error: error ? messageOf(error) : undefined, reload: async () => void await refetch() };
 }
