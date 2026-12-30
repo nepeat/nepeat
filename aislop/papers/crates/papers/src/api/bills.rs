@@ -26,7 +26,11 @@ pub(super) struct Line {
 }
 
 /// The lines of these papers, or of all, each with its paper and in the order of the pages.
-pub(super) async fn lines(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<HashMap<i64, Vec<Line>>> {
+pub(super) async fn lines(
+    db: &mut PgConnection,
+    home: &str,
+    ids: Option<&[i64]>,
+) -> sqlx::Result<HashMap<i64, Vec<Line>>> {
     let rows: Vec<Line> = sqlx::query_as(
         "SELECT * FROM visible_bill_lines WHERE home=$1 AND ($2 IS NULL OR filing_id=ANY($2)) ORDER BY page,number,line_id",
     )
@@ -41,6 +45,27 @@ pub(super) async fn lines(db: &mut PgConnection, home: &str, ids: Option<&[i64]>
         lines.entry(line.filing_id).or_default().push(line);
     }
     Ok(lines)
+}
+
+/// Whether a paper has a total and lines, and these do not come to it, with everything that a person corrected.
+pub(crate) async fn lines_miss_the_total(db: &mut PgConnection, home: &str, id: i64) -> sqlx::Result<bool> {
+    let total: Option<Option<String>> =
+        sqlx::query_scalar("SELECT value FROM effective_fields WHERE filing_id=$1 AND field='amount'")
+            .bind(id)
+            .fetch_optional(&mut *db)
+            .await?;
+    let found = lines(db, home, Some(&[id])).await?.remove(&id).unwrap_or_default();
+    let total = total.flatten();
+    let Some((currency, total)) = total.as_deref().and_then(parse_money) else {
+        return Ok(false);
+    };
+    let amounts = found.iter().map(|line| {
+        let value = line.value()?;
+        parse_money(&value)
+            .filter(|(code, _)| *code == currency)
+            .map(|(_, minor)| i128::from(minor))
+    });
+    Ok(!found.is_empty() && amounts.sum::<Option<i128>>() != Some(total.into()))
 }
 
 pub(super) fn in_currency(currency: &str, value: &str) -> Option<String> {
