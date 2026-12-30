@@ -6,8 +6,8 @@ import type { Page } from 'playwright-core';
 
 export const SITE = 'https://stripes.invalid';
 
-export function build(out: string, cwd = process.cwd(), config = 'vite.config.ts') {
-  execFileSync('node_modules/.bin/vite', ['build', '--config', config, '--logLevel', 'error', '--outDir', out], { cwd, stdio: 'inherit' });
+export function build(out: string, cwd = process.cwd(), config = 'vite.config.ts', page = 'index') {
+  execFileSync('node_modules/.bin/vite', ['build', '--config', config, '--logLevel', 'error', '--outDir', out], { cwd, stdio: 'inherit', env: { ...process.env, PAGE: page } });
 }
 
 export async function serve(page: Page, root: () => string) {

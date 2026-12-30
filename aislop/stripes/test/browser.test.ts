@@ -35,7 +35,7 @@ async function flip(id: number, name: string) {
 
 beforeAll(async () => {
   build(out);
-  build(out, process.cwd(), 'vite.probe.config.ts');
+  for (const page of ['index', 'probe']) build(out, process.cwd(), 'vite.single.config.ts', page);
   browser = await launchChromium();
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(10_000);
@@ -177,10 +177,18 @@ describe('the app with a simulated scanner', { timeout: 60_000 }, () => {
   });
 
   it('shows the probe page, also as one file', async () => {
-    for (const address of [`${SITE}/probe.html`, pathToFileURL(join(out, 'probe-single.html')).href]) {
+    for (const address of [`${SITE}/probe.html`, pathToFileURL(join(out, 'stripes-probe.html')).href]) {
       await page.goto(address);
       await page.getByRole('button', { name: 'Connect' }).waitFor();
     }
+    expect(errors).toEqual([]);
+  });
+
+  it('runs from the disk as one file', async () => {
+    await page.goto(pathToFileURL(join(out, 'stripes.html')).href);
+    await page.getByRole('button', { name: 'Simulate' }).click();
+    await bench(page).getByRole('button', { name: 'EAN-13', exact: true }).click();
+    await page.getByText('4006381333931').first().waitFor();
     expect(errors).toEqual([]);
   });
 });
