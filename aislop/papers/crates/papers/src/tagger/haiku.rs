@@ -254,7 +254,10 @@ pub(super) async fn tag(client: &Client, paper: &ToTag, rules: &Tagged) -> Resul
     let answer = client.ask(SYSTEM.trim(), &input(paper), 4096).await?;
     // Why it does not fit may quote the paper.
     let read = serde_json::from_str(&answer).map_err(anyhow::Error::from);
-    let read = read.and_then(|answer| interpret(paper, rules, &answer));
+    let read = read.and_then(|answer: Value| {
+        ensure!(!photo::is_photo(&answer), "only a picture shows that");
+        interpret(paper, rules, &answer)
+    });
     let mut tagged = read.map_err(|_| Unusable("Claude's answer does not fit the paper"))?;
     tagged.guesses.retain(keep);
     Ok(tagged)

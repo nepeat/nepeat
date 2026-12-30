@@ -73,7 +73,7 @@ pub(crate) async fn save_lines(db: &mut PgConnection, id: i64, paper: &ToTag, an
         super::store::save_bill(db, tagging, bill).await?;
     }
     let pages = match &answer.bill {
-        None if answer.is_kind("Reference") => paper.total,
+        None if answer.is_kind("Reference") || answer.is_kind("Photo") => paper.total,
         // None are missing, so those of later pages would be too many.
         Some(bill) if bill.adds_up() => paper.total,
         // The file may have some that the rules do not find here.
