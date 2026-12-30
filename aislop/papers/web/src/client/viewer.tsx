@@ -13,7 +13,8 @@ import './viewer.css';
 
 type Doc = Pick<Paper, 'id' | 'pages' | 'photos' | 'joined' | 'photoPages'>;
 type Lines = Layout['lines'];
-type Spot = { page: number; index: number };
+/** `jump`: the column goes there. Not when somebody moved on before it was found. */
+type Spot = { page: number; index: number; jump: boolean };
 
 const GAP = 12;
 /** Pages that pass by faster than this many screens a second are not loaded, nor until this long after. */
@@ -56,21 +57,22 @@ function keepLines(id: string) {
   return { put, get: (page: number) => put(page, kept.get(page) ?? api.lines(id, page)) };
 }
 
-function useFind(doc: Doc, ready: number, match: Match | undefined, page: RefObject<number>) {
+function useFind(doc: Doc, ready: number, match: Match | undefined, page: RefObject<number>, moves: RefObject<number>) {
   const [open, setOpen] = useState(false);
   const [typed, type] = useState('');
-  const [found, setFound] = useState<{ query: string; counts: number[]; done: boolean }>({ query: '', counts: [], done: true });
+  const [found, setFound] = useState<{ query: string; counts: number[]; done: boolean; of?: unknown }>({ query: '', counts: [], done: true });
   const [hit, setHit] = useState<Spot>();
   const answer = useLoad(open ? doc.id : undefined, ready, api.text);
   const pages = answer?.data;
   const folded = useMemo(() => new Map<number, Folded>(), [pages, match]);
   const query = wanted(typed);
+  const asked = useRef({ query: '', moves: 0, gone: false });
   useEffect(() => {
-    if (!open || !query) {
-      setFound({ query: '', counts: [], done: true });
+    if (!open || asked.current.query !== query) {
+      asked.current = { query: open ? query : '', moves: moves.current!, gone: false };
       setHit(undefined);
-      return;
     }
+    if (!open || !query) return setFound({ query: '', counts: [], done: true });
     if (!pages) return;
     let active = true;
     async function search() {
@@ -88,23 +90,27 @@ function useFind(doc: Doc, ready: number, match: Match | undefined, page: RefObj
         }
         counts[at] = find(text, query).length;
         if (!first && counts[at]) {
-          first = { page: at + 1, index: 0 };
-          setHit(first);
-          setFound({ query, counts: counts.slice(), done: false });
+          first = { page: at + 1, index: 0, jump: false };
+          if (!asked.current.gone) {
+            setHit({ ...first, jump: moves.current === asked.current.moves });
+            setFound({ query, counts: counts.slice(), done: false });
+          }
+          asked.current.gone = true;
         }
         if (performance.now() - since < 8) continue;
         await new Promise(resolve => setTimeout(resolve));
         since = performance.now();
       }
       if (!active) return;
-      if (!first) setHit(undefined);
-      setFound({ query, counts, done: true });
+      // After more was read or a rule has changed, the hit from before may not be there any more.
+      setHit(hit => hit && counts[hit.page - 1]! > hit.index ? hit : first);
+      setFound({ query, counts, done: true, of: folded });
     }
     void search();
     return () => { active = false; };
   }, [open, query, pages, match]);
   /** Until all pages are counted neither the number of a hit nor the way to the next one is known. */
-  const isCounted = found.done && found.query === query;
+  const isCounted = found.query === query && found.of === folded;
   const total = isCounted ? found.counts.reduce((sum, n) => sum + n, 0) : 0;
   const number = hit && found.counts.slice(0, hit.page - 1).reduce((sum, n) => sum + n, hit.index + 1);
   function step(by: 1 | -1) {
@@ -116,11 +122,16 @@ function useFind(doc: Doc, ready: number, match: Match | undefined, page: RefObj
       page = (page - 1 + by + counts.length) % counts.length + 1;
       index = by > 0 ? 0 : counts[page - 1]! - 1;
     }
-    setHit({ page, index });
+    setHit({ page, index, jump: true });
+  }
+  function change(text: string) {
+    // At once, so that the hit of the words before does not still take the column with it.
+    if (wanted(text) !== query) setHit(undefined);
+    type(text);
   }
   const said = !query ? '' : answer?.error && !pages ? 'No connection' : !isCounted ? '…' :
     total ? `${number} / ${total}` : '0';
-  return { open, setOpen, typed, type, query: open ? found.query : '', hit, step, said, total };
+  return { open, setOpen, typed, type: change, query: open ? found.query : '', hit, step, said, total };
 }
 
 /** One page of the column. It loads after the one that is read, and not in passing. */
@@ -182,7 +193,9 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   const sizes = useLoad(doc.id, ready, api.sizes)?.data;
   const lines = useMemo(() => keepLines(doc.id), [doc.id]);
   const selected = useSelected(box);
-  const search = useFind(doc, ready, match, current);
+  /** Counts what a person does to move, because then a hit that is still on its way should not. */
+  const moves = useRef(0);
+  const search = useFind(doc, ready, match, current, moves);
 
   const photosOf = useMemo(() => {
     const all = new Map<number, number[]>();
@@ -275,8 +288,8 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   useEffect(() => { if (!doc.pages) close(); }, [!doc.pages]);
   function scrolled() {
     // A new size moves the column too, until it is laid out for that.
-    if (box.current!.clientWidth !== wide || box.current!.clientHeight !== high) return;
-    const top = box.current!.scrollTop, time = performance.now();
+    if (box.current?.clientWidth !== wide || box.current.clientHeight !== high) return;
+    const top = box.current.scrollTop, time = performance.now();
     const before = last.current;
     last.current = { top, time };
     moving.current = time + STILL;
@@ -296,11 +309,9 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   }, []);
 
   const { hit } = search;
-  /** Counts what a person does to move, because then a hit that is still on its way should not. */
-  const moves = useRef(0);
   const moved = () => { moves.current++; };
-  useEffect(() => {
-    if (!hit) return;
+  useLayoutEffect(() => {
+    if (!hit?.jump) return;
     let active = true;
     const before = moves.current;
     setOriginals(({ [hit.page]: _, ...others }) => others);
