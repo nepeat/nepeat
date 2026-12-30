@@ -251,10 +251,17 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
     const node = box.current!;
     const measure = () => setSize(before => before[0] === node.clientWidth && before[1] === node.clientHeight ? before : [node.clientWidth, node.clientHeight]);
     measure();
-    const observer = new ResizeObserver(measure);
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
     observer.observe(node);
     node.focus({ preventScroll: true });
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, []);
   useLayoutEffect(() => {
     if (!wide || !doc.pages) return;
@@ -267,6 +274,8 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   useLayoutEffect(() => { if (wide && doc.pages) aim(); }, [target, !wide]);
   useEffect(() => { if (!doc.pages) close(); }, [!doc.pages]);
   function scrolled() {
+    // A new size moves the column too, until it is laid out for that.
+    if (box.current!.clientWidth !== wide || box.current!.clientHeight !== high) return;
     const top = box.current!.scrollTop, time = performance.now();
     const before = last.current;
     last.current = { top, time };

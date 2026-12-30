@@ -206,6 +206,7 @@ test('copying under redaction takes the text only, and a new rule holds at once'
     Object.assign(window, { states });
     new MutationObserver(() => states.push(/mustard/i.test(document.querySelector('.viewer .column')!.textContent!)))
       .observe(document.querySelector('.viewer')!, { subtree: true, childList: true, characterData: true });
+    localStorage.setItem('papers.rules', JSON.stringify(settings));
     window.dispatchEvent(new StorageEvent('storage', { key: 'papers.rules', newValue: JSON.stringify(settings) }));
   }, { profile: 'local', revision: 2, rules: [rule('Oat milk'), rule('Mustard')] });
   await expect.poll(() => page.evaluate(() => /mustard/i.test(document.querySelector('.viewer .column')!.textContent!))).toBe(false);
