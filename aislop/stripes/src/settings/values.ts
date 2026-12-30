@@ -18,6 +18,13 @@ export const FIRMWARE = 20004;
 
 export const MAX_TEXT = 1000;
 
+/** The Bluetooth address and the configuration file name. */
+const FIXED = new Set([541, 616]);
+
+/** Whether an attribute may be written: a setting of the catalogue, or a number that could be one. Identity, actions, statistics and firmware are not. */
+export const writable = (id: number) => settingById(id) !== undefined
+  || (id >= 0 && id < 10000 && (id < 6000 || id >= 7000) && !IDENTITY_IDS.has(id) && !FIXED.has(id));
+
 const hexByte = (value: number) => `${value.toString(16).toUpperCase().padStart(2, '0')}h`;
 
 /** An attribute number as SSI writes it: F1h 2Eh is 558. */
