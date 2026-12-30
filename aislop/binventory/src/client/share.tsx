@@ -28,9 +28,9 @@ export function Share({ title, path }: { title: string; path: string }) {
     }
   };
   return (
-    <span class="share">
-      <button type="button" aria-label="Share" title="Share" onClick={share}><Icon name="share" /></button>
-      <span role="status">{message}</span>
+    <span class="share flex flex-none print:hidden">
+      <button type="button" class="min-h-touch min-w-touch p-0" aria-label="Share" title="Share" onClick={share}><Icon name="share" /></button>
+      <span role="status" class={message && 'pointer-events-none absolute top-[calc(100%+0.25rem)] right-0 z-2 w-max rounded-md bg-ink px-3 py-2 text-ground'}>{message}</span>
     </span>
   );
 }

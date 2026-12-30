@@ -995,7 +995,7 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
             {!choosing && <HolderNotice holder={target} onAllowed={setPlace} onLevel={setPlace} />}
           </>
         ) : (
-          <p class="path">No place chosen. A location, a shelf or a bin can stand on its own.</p>
+          <p class="text-sm text-quiet">No place chosen. A location, a shelf or a bin can stand on its own.</p>
         )}
         {choosing && (
           <ThingPicker

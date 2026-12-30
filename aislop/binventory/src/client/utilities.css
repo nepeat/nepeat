@@ -11,6 +11,8 @@
 @source './date-hint.tsx';
 @source './drawers.tsx';
 @source './factory-login.tsx';
+@source './filter-field.tsx';
+@source './finder.tsx';
 @source './hint-pass.tsx';
 @source './hints.tsx';
 @source './item-actions.tsx';
@@ -23,6 +25,7 @@
 @source './moved.tsx';
 @source './name-field.tsx';
 @source './notes.tsx';
+@source './pages.tsx';
 @source './pages/account.tsx';
 @source './pages/assistants.tsx';
 @source './pages/attributes.tsx';
@@ -32,6 +35,7 @@
 @source './pages/edit.tsx';
 @source './pages/flow.tsx';
 @source './pages/history.tsx';
+@source './pages/home.tsx';
 @source './pages/household.tsx';
 @source './pages/loans.tsx';
 @source './pages/move.tsx';
@@ -51,19 +55,23 @@
 @source './pick-lists.tsx';
 @source './pick-stops.tsx';
 @source './pictures.tsx';
+@source './place-tree.tsx';
 @source './product-fields.tsx';
 @source './rack-photo.tsx';
 @source './rack.tsx';
 @source './reach.ts';
 @source './receipt-reader.tsx';
 @source './return-checks.tsx';
+@source './share.tsx';
 @source './similar-types.tsx';
 @source './slots.tsx';
 @source './stow-place.tsx';
 @source './suggestions.tsx';
+@source './tabs.tsx';
 @source './take-or-stow.tsx';
 @source './type-form.tsx';
 @source './type-list.tsx';
+@source './ui.tsx';
 
 /* A closed phone. */
 @custom-variant low (@media (height <= 40rem) and (width < 40rem));

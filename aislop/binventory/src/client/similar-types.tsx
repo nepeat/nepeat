@@ -41,7 +41,7 @@ export function SimilarTypes({ matches, onUse, action }: SimilarProps) {
                   <span class="row-main">
                     <span class="row-title">{productName(product)}</span>
                     {numbers && <small class="block wrap-anywhere">{numbers}</small>}
-                    {hint && <span class="row-problem">{hint}</span>}
+                    {hint && <span class="row-problem mt-1 block font-semibold text-warn">{hint}</span>}
                   </span>
                   <b>{action}</b>
                 </button>

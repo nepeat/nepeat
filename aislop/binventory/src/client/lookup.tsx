@@ -30,7 +30,7 @@ function Sources({ sources }: { sources: LookupStatus[] }) {
     <ul class="flex flex-wrap gap-x-4 gap-y-0.5 border-t border-line pt-2" aria-label="Sources">
       {sources.map(({ name, credit, url, status }) => (
         <li key={name}>
-          <small class={status === 'offline' || status === 'limit' ? 'needs-check' : undefined}>
+          <small class={status === 'offline' || status === 'limit' ? 'font-semibold text-warn' : undefined}>
             {url?.startsWith('https://') ? <a href={url} target="_blank" rel="noreferrer">{name}</a> : name}
             {status !== 'found' && `: ${statusText[status]}`}
             {credit && ` · ${credit}`}

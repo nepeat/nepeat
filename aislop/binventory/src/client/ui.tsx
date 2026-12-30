@@ -26,7 +26,7 @@ import { useWide } from './wide/use-wide.js';
 
 /** The code as it stands on a label, for where the two are compared. */
 export const Tag = ({ code }: { code: string }) => (
-  <span class={`tag ${isPlaceCode(code) ? 'tag-bin' : 'tag-item'}`}>{code}</span>
+  <span class={`tag inline-block rounded-sm border-[1.5px] border-on-label px-2 font-condensed text-[0.95rem] leading-[1.35] font-bold tracking-[0.02em] whitespace-nowrap text-on-label ${isPlaceCode(code) ? 'bg-label' : 'bg-white'}`}>{code}</span>
 );
 
 /** Shows every tag in a text small and faded. Whatever shows a name goes through here. */
@@ -46,7 +46,7 @@ export const Name = ({ of }: { of: Pick<Reference, 'name' | 'code'> }) => <Names
 
 /** What a sentence is about, as a link with room for a finger. */
 export const NameLink = ({ of }: { of: Pick<Reference, 'name' | 'code'> }) => (
-  <a class="name-link" href={`/${of.code}`}>
+  <a class="name-link relative py-3" href={`/${of.code}`}>
     <Name of={of} />
   </a>
 );
@@ -56,9 +56,9 @@ const column = (label: LabelNumber[0]) => label === 'Serial' ? 'serial' : label 
 const Labels = ({ numbers }: { numbers: LabelNumber[] }) => (
   <>
     {numbers.map(([label, value]) => (
-      <small key={label} class={`number number-${column(label)}`} title={value}>
+      <small key={label} class={`number number-${column(label)} min-w-0 wrap-anywhere`} title={value}>
         <span class={label === 'Barcode' || label === 'Old code' ? undefined : 'column-label'}>{label} </span>
-        <b>{value}</b>
+        <b class="text-ink">{value}</b>
       </small>
     ))}
   </>
@@ -73,7 +73,7 @@ export const Numbers = ({ thing }: { thing: Pick<Thing, 'code' | 'serialNumber' 
 );
 
 export const Mobility = ({ portable }: { portable: boolean }) => (
-  <span class="mobility">
+  <span class="mobility inline-flex items-center gap-1 text-sm text-quiet [&>.icon]:size-4">
     <Icon name={portable ? 'portable' : 'stationary'} />
     {portable ? 'Portable' : 'Stationary'}
   </span>
@@ -81,10 +81,11 @@ export const Mobility = ({ portable }: { portable: boolean }) => (
 
 export const isPlace = (node: Pick<PathNode, 'type'>) => node.type === 'location' || node.type === 'bin';
 
+/** The drawing starts right of the edge of its box, the more so the pin. */
 const PathStep = ({ node }: { node: PathNode }) => (
   <>
     {isPlace(node) && !isPart(node) && (node.binColor || node.binLook ? <ThingIcon thing={node} /> :
-      <span class={node.portable ? 'pin pin-portable' : 'pin'}><Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} /></span>)}
+      <span class={node.portable ? '-ml-0.5' : '-ml-1'}><Icon name={node.portable ? 'portable' : 'stationary'} label={node.portable ? 'portable' : 'stationary'} /></span>)}
     {node.elevation && <b>{node.elevation} </b>}
     {node.slot && node.name !== node.slot && `${node.slot}: `}
     {node.compartment && `${node.compartment}: `}
@@ -101,15 +102,22 @@ interface PathProps {
   isLast?: boolean;
 }
 
+const arrow = "not-last:after:content-['›']";
+const pathLook = 'path text-[0.925rem] text-quiet [&_.icon]:mr-1 [&_.icon]:size-[0.85rem] [&_.icon]:align-[-0.08rem]';
+
 export const Path = ({ path, compartment, links = false, isLast = false }: PathProps) => (
-  <ol class="path" aria-label={isLast ? 'Where it was last' : 'Where it is'}>
-    {isLast && <li class="path-last">Last in</li>}
-    {path.map((node, index) => (
-      <li key={node.id} class={isPart(node) ? 'path-part' : undefined}>
-        {links ? <a href={`/${node.code}`}><PathStep node={node} /></a> : <PathStep node={node} />}
-        {compartment && index === path.length - 1 && <b class="path-spot">{compartment}</b>}
-      </li>
-    ))}
+  <ol class={`${pathLook} flex flex-wrap gap-y-0.5 wrap-anywhere`} aria-label={isLast ? 'Where it was last' : 'Where it is'}>
+    {isLast && <li class="mr-1">Last in</li>}
+    {path.map((node, index) => {
+      /** It belongs to the case before it, so the two are never on different lines. */
+      const spot = index === path.length - 1 && compartment;
+      return (
+        <li key={node.id} class={`not-last:after:mx-[0.4rem] ${arrow} ${spot ? 'flex items-center *:shrink-0 [&>:is(a,.named)]:min-w-0 [&>:is(a,.named)]:shrink' : ''}`}>
+          {links ? <a class="inline-block py-[0.35rem]" href={`/${node.code}`}><PathStep node={node} /></a> : <PathStep node={node} />}
+          {spot && <b class="before:mx-[0.4rem] before:font-normal before:content-['›']">{spot}</b>}
+        </li>
+      );
+    })}
   </ol>
 );
 
@@ -157,7 +165,7 @@ function ShelfMarker({ shelf, level, spot }: { shelf: PathNode; level: number; s
   const width = spot && Math.max(3, 20 * spot.width);
   const thickness = Math.min(step, Math.max(1.5, step * .42));
   return (
-    <svg class="shelf-marker" role="img" aria-label={`Level ${level} of ${count}`} viewBox={`0 0 24 ${height + 4}`}>
+    <svg class="shelf-marker max-h-8 w-[1.45rem] flex-none text-quiet" role="img" aria-label={`Level ${level} of ${count}`} viewBox={`0 0 24 ${height + 4}`}>
       <rect x="2" width="20" y={y} height={step} fill="var(--label)" opacity={spot ? .22 : 1} />
       {spot && width && <rect class="shelf-spot" x={2 + Math.min(20 - width, 20 * spot.left)} width={width}
         y={y + (step - thickness) * (1 - (spot.stack ?? 0))} height={thickness} fill="var(--label)" />}
@@ -181,7 +189,7 @@ function PlaceMarker({ owner, child }: { owner: PathNode; child: PathNode | unde
   const label = organizer ? (place ? `Drawer ${place}` : 'Drawer organizer')
     : toolbox ? (place ? `Case ${place}` : 'Toolbox') : child?.compartment ?? child?.slot;
   return (
-    <span class="place-marker" role="img" aria-label={label}>
+    <span class="place-marker grid w-[1.625rem] flex-none items-center text-[0.32rem]" role="img" aria-label={label}>
       {organizer && <DrawerSketch rows={organizer} place={place} />}
       {toolbox && <ToolboxSketch toolbox={toolbox} binColor={binColor} place={place} />}
       {grid && <CaseSketch grid={grid} binColor={binColor} marked={child?.compartment} />}
@@ -189,6 +197,9 @@ function PlaceMarker({ owner, child }: { owner: PathNode; child: PathNode | unde
     </span>
   );
 }
+
+const cell = 'search-cell flex-none font-semibold';
+const routeLine = 'flex min-w-0 items-center';
 
 function SearchPath({ thing }: { thing: Thing }) {
   const { compartment } = thing;
@@ -207,30 +218,30 @@ function SearchPath({ thing }: { thing: Thing }) {
   const last = isUsedUp(thing);
   const title = [...thing.path.map(describeNode), compartment].filter(Boolean).join(' › ');
   return (
-    <span class="path search-path" title={plainText(title)}>
+    <span class={`${pathLook} search-path flex min-w-0 items-center gap-2 font-condensed leading-[1.3] whitespace-nowrap`} title={plainText(title)}>
       {shelf && level && <ShelfMarker shelf={shelf} level={level.tier!} spot={thing.rackMark} />}
       {owner && <PlaceMarker owner={owner} child={route[mark + 1]} />}
-      <span class="directions">
+      <span class="directions min-w-0">
         {lines.map((line, index) => (
-          <ol key={index}>
-            {line.map((node) => (
-              <li key={node.id} class={isTier(node) ? 'search-level' : undefined}>
-                {last && node === path.at(-1) && <span class="path-last">Last in </span>}
+          <ol key={index} class={routeLine}>
+            {line.map((node, i) => (
+              <li key={node.id} class={`${routeLine} not-last:after:mx-1 ${arrow} [&>:not(.icon)+*]:ml-1 ${isTier(node) ? 'shrink-0 font-semibold has-[>span+.words]:shrink' : i > 0 ? 'not-last:shrink-4' : ''}`}>
+                {last && node === path.at(-1) && <span class="flex-none font-semibold">Last in </span>}
                 {node.binColor && !node.slot && !(node.organizer && node === owner) && <>
                   {!node.organizer && node !== owner && <ThingIcon thing={node} decorative />}
-                  <span>{node.binColor} </span>
+                  <span class="flex-none">{node.binColor} </span>
                 </>}
-                {node.elevation && <span>{node.elevation} </span>}
-                {node.compartment && <b class="search-cell">{node.compartment} </b>}
-                {node.slot && node.name !== node.slot && <b class="search-cell">{node.slot} </b>}
-                {node.drawer && <b class="search-cell">{node.grid && `${CASE} `}{node.drawer}{node.grid && node.name !== CASE && ':'} </b>}
-                {isTier(node) && node.name !== `Level ${node.tier}` && <span>Level {node.tier}: </span>}
+                {node.elevation && <span class="flex-none">{node.elevation} </span>}
+                {node.compartment && <b class={cell}>{node.compartment} </b>}
+                {node.slot && node.name !== node.slot && <b class={cell}>{node.slot} </b>}
+                {node.drawer && <b class={cell}>{node.grid && `${CASE} `}{node.drawer}{node.grid && node.name !== CASE && ':'} </b>}
+                {isTier(node) && node.name !== `Level ${node.tier}` && <span class="flex-none">Level {node.tier}: </span>}
                 {!(node.grid && node.drawer && node.name === CASE) &&
-                  <span class={node.slot && node.name === node.slot ? 'words search-cell' : 'words'}>{node.name}</span>}
-                {node.sighting !== 'seen' && <em> ({node.sighting})</em>}
+                  <span class={`words overflow-hidden text-ellipsis ${node.slot && node.name === node.slot ? cell : ''}`}>{node.name}</span>}
+                {node.sighting !== 'seen' && <em class="flex-none"> ({node.sighting})</em>}
               </li>
             ))}
-            {index === lines.length - 1 && compartment && <li class="search-cell">{compartment}</li>}
+            {index === lines.length - 1 && compartment && <li class={`${cell} flex items-center`}>{compartment}</li>}
           </ol>
         ))}
       </span>
@@ -239,10 +250,10 @@ function SearchPath({ thing }: { thing: Thing }) {
 }
 
 export const Whereabouts = ({ thing, links = false, searchResult = false }: { thing: Thing; links?: boolean; searchResult?: boolean }) =>
-  thing.loan ? <p class="path loan-label">{loanLabel(thing.loan)}</p> :
+  thing.loan ? <p class={`${pathLook} loan-label`}>{loanLabel(thing.loan)}</p> :
   searchResult && thing.path.length ? <SearchPath thing={thing} /> :
-  isUsedUp(thing) && thing.path.length > 0 ? (links ? <Path path={thing.path} links isLast /> : <p class="path"><Names text={lastPlace(thing)} /></p>) :
-  thing.path.length > 0 ? <Path path={thing.path} compartment={thing.compartment} links={links} /> : <p class="path">{noPlace(thing)}</p>;
+  isUsedUp(thing) && thing.path.length > 0 ? (links ? <Path path={thing.path} links isLast /> : <p class={pathLook}><Names text={lastPlace(thing)} /></p>) :
+  thing.path.length > 0 ? <Path path={thing.path} compartment={thing.compartment} links={links} /> : <p class={pathLook}>{noPlace(thing)}</p>;
 
 function Stock({ thing }: { thing: Thing }) {
   const stock = describeStock(thing);
@@ -336,9 +347,10 @@ const Stored = () => (
   </span>
 );
 
-function RowKind({ thing, showType }: { thing: Thing; showType?: boolean }) {
+function RowKind({ thing, showType, inTitle }: { thing: Thing; showType?: boolean; inTitle?: boolean }) {
   const kind = thing.food ? 'Food' : thing.oneOffKind;
-  return kind ? <small class="row-kind">{kind}</small> : showType && <small>{describeType(thing)}</small>;
+  const room = inTitle ? 'ml-2 max-w-[35%] flex-none font-normal' : 'max-w-[min(32vw,10rem)]';
+  return kind ? <small class={`row-kind inline-block truncate ${room}`}>{kind}</small> : showType && <small>{describeType(thing)}</small>;
 }
 
 interface DenseRowProps {
@@ -374,7 +386,7 @@ function DenseRow({ thing, showPath, dense, beside, numbers, searchResult }: Den
             {!showPath && <Spot of={thing} />}
             {thing.elevation && <b class="elevation">{thing.elevation}</b>}
             <Name of={thing} />
-            <RowKind thing={thing} />
+            <RowKind thing={thing} inTitle />
           </span>
           {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}
         </span>
@@ -411,7 +423,7 @@ function CountedRow(props: RowProps) {
 }
 
 export const closeHeading = (text?: string, previous?: string) => text && text !== previous && (
-  <li class="close-match"><span role="status">Showing results for <b>{text}</b></span></li>
+  <li class="px-4 py-2 text-sm wrap-anywhere text-quiet"><span class="col-span-full" role="status">Showing results for <b>{text}</b></span></li>
 );
 
 export function ThingRow({ canTake, previous, ...props }: RowProps) {
@@ -425,6 +437,8 @@ export function ThingRow({ canTake, previous, ...props }: RowProps) {
     </>
   );
 }
+
+const belowRow = 'block pr-4 pb-3 pl-12';
 
 function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
   const { thing, showPath = true, showNumbers, numbers = [], note, problem, onChoose, onAllow, open, isOpened, dense } = props;
@@ -455,7 +469,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
           {note && <small>{note}</small>}
         </span>
         {problem && (
-          <span class="row-problem">
+          <span class="row-problem mt-1 block font-semibold text-warn">
             <Names text={problem.text} />
           </span>
         )}
@@ -464,7 +478,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
     </>
   );
   return (
-    <li class={beside ? 'row-counted' : undefined}>
+    <li class={beside ? 'row-counted grid grid-cols-[minmax(0,1fr)_max-content] items-center' : undefined}>
       {onChoose ? (
         <>
           <button
@@ -481,14 +495,14 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
             {body}
           </button>
           {problem && thing.loan ? (
-            <a class="row-open" href={`/${thing.loan.root.code}`}>It is back</a>
+            <a class={belowRow} href={`/${thing.loan.root.code}`}>It is back</a>
           ) : problem?.open && (
-            <a class="row-open" href={`/${problem.open}/edit`}>
+            <a class={belowRow} href={`/${problem.open}/edit`}>
               {problem.open === thing.code ? 'Open it' : `Open the ${thing.slot ? 'bin' : 'shelf'}`}
             </a>
           )}
           {onAllow && problem?.allow === thing.code && (
-            <div class="row-allow">
+            <div class={belowRow}>
               <button type="button" aria-label={`Allow it for ${thing.name}`} onClick={() => onAllow(thing)}>
                 Allow it
               </button>
@@ -696,10 +710,11 @@ function openFirst(event: KeyboardEvent & { currentTarget: HTMLSelectElement }) 
 
 /** Says what a value is. A tap offers what else it can be. */
 const Kind = ({ question: { label, value, kind, kinds = [] }, onKind }: { question: Question; onKind: (kind: string) => void }) => (
-  <small class="kind">
+  <small class="relative flex flex-wrap items-center gap-0.5 justify-self-start text-ink has-focus-visible:outline-[3px] has-focus-visible:outline-offset-2 has-focus-visible:outline-ink [&>.icon]:size-[0.9rem] [&>.icon]:rotate-90">
     <span aria-hidden="true">{label}</span>
     <Icon name="chevron" />
-    <select aria-label={`What is ${value}?`} value={kind} onKeyDown={openFirst} onChange={(event) => onKind(event.currentTarget.value)}>
+    {/* It lies over the text without being seen, and is large enough for a finger. An iPhone zooms in on smaller letters. */}
+    <select class="absolute -top-[0.6rem] -left-2 h-touch min-h-0 w-[calc(100%+1rem)] cursor-pointer p-0 text-base opacity-0 pointer-fine:h-[calc(100%+0.6rem)]" aria-label={`What is ${value}?`} value={kind} onKeyDown={openFirst} onChange={(event) => onKind(event.currentTarget.value)}>
       {kinds.map(([each, name]) => (
         <option key={each} value={each}>
           {name}
@@ -709,27 +724,30 @@ const Kind = ({ question: { label, value, kind, kinds = [] }, onKind }: { questi
   </small>
 );
 
+const toCheck = 'font-semibold text-warn';
+
 /** What was found, with a Yes and a No for each value. */
 export const Questions = <T extends Question>({ questions, decisions, onDecide, onKind }: QuestionsProps<T>) => (
-  <ul class="proposals" aria-label="Is this right?">
+  <ul class="proposals mt-4" aria-label="Is this right?">
     {questions.map((question, index) => {
       const { key, label, value, note, check, warning, kinds, crop } = question;
       const previous = questions[index - 1];
       const sameStamp = crop && previous?.crop === crop;
       const decision = decisions[key];
       return (
-        <li key={key} class={decision ? `decided-${decision}` : undefined}>
-          {crop && !sameStamp && <img src={crop} alt="Date stamp on the package" />}
-          <span>
+        <li key={key} class={`items-center gap-2 border-t border-line py-[0.6rem] ${crop && !sameStamp ? 'grid grid-cols-[minmax(0,1fr)_auto_auto]' : 'flex'} ${decision ? `decided-${decision}` : ''}`}>
+          {crop && !sameStamp && <img class="col-span-full max-h-[7rem] w-full rounded-sm bg-fill object-contain" src={crop} alt="Date stamp on the package" />}
+          <span class="grid min-w-0 flex-1 wrap-anywhere">
             {kinds && onKind ? <Kind question={question} onKind={(kind) => onKind(question, kind)} /> : <small>{label}</small>}
-            <b>{value}</b>
-            {note && !(sameStamp && previous.note === note) && <small class={check ? 'needs-check' : undefined}>{note}</small>}
-            {warning && <small class="needs-check">{warning}</small>}
+            <b class={`whitespace-pre-line ${decision === 'no' ? 'text-quiet line-through' : ''}`}>{value}</b>
+            {note && !(sameStamp && previous.note === note) && <small class={check ? toCheck : undefined}>{note}</small>}
+            {warning && <small class={toCheck}>{warning}</small>}
           </span>
           {(['yes', 'no'] as const).map((wanted) => (
             <button
               key={wanted}
               type="button"
+              class="min-w-[3.25rem] px-2"
               aria-pressed={decision === wanted}
               aria-label={`${wanted === 'yes' ? 'Yes' : 'No'}, ${label} ${value}`}
               onClick={() => onDecide(question, decision === wanted ? null : wanted)}
@@ -744,8 +762,8 @@ export const Questions = <T extends Question>({ questions, decisions, onDecide, 
 );
 
 export const Arrived = ({ received, quantity }: { received: number; quantity: number }) => (
-  <span class="arrived">
-    <progress max={quantity} value={received} aria-hidden="true" />
+  <span class="flex items-center gap-2 text-sm whitespace-nowrap text-quiet">
+    <progress class="h-2 w-[6rem] accent-good" max={quantity} value={received} aria-hidden="true" />
     {received} of {quantity} arrived
   </span>
 );
@@ -821,17 +839,17 @@ interface HistoryProps {
 export const History = ({ events, about, open = (code) => `/${code}`, opened }: HistoryProps) => (
   <ol class="history">
     {events.map((event) => (
-      <li key={event.id}>
+      <li key={event.id} class="border-b border-line py-[0.65rem] wrap-anywhere">
         {event.thing.id !== about && (
-          <a href={open(event.thing.code)} aria-current={isSame(event.thing.id, opened) ? 'true' : undefined}>
+          <a class="block font-semibold" href={open(event.thing.code)} aria-current={isSame(event.thing.id, opened) ? 'true' : undefined}>
             <Name of={event.thing} />
           </a>
         )}
-        <span>
+        <span class="block">
           <Names text={describeEvent(event)} />
         </span>
-        <small title={new Date(event.at).toLocaleString()}>
-          <time>{ago(event.at)}</time> <b>by {event.actor}</b>
+        <small class="block" title={new Date(event.at).toLocaleString()}>
+          <time>{ago(event.at)}</time> <b class="font-normal">by {event.actor}</b>
         </small>
       </li>
     ))}

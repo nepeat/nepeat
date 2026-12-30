@@ -125,7 +125,7 @@ function Overview() {
     <div class="home-parts">
       <div>
         <div class="actions">
-          <a class="action action-main" href="/move">
+          <a class="action bg-label text-on-label" href="/move">
             <Icon name="move" />
             Move
           </a>
@@ -142,13 +142,13 @@ function Overview() {
         {data?.empty && <FirstPlace />}
         <HomeReminders overview={data} />
         {next && !isRoomy && (
-          <a class="next-count" href={`/count/${next.code}`}>
+          <a class="next-count mt-2 flex items-center gap-3 rounded-md bg-surface p-[0.85rem] wrap-anywhere no-underline [&>.icon:last-child]:w-4 [&>.icon:last-child]:text-quiet" href={`/count/${next.code}`}>
             <Icon name="count" />
-            <span>
+            <span class="flex-1">
               <b>
                 Count <Names text={fullName(next)} /> next
               </b>
-              <small>{counted(next)}</small>
+              <small class="block">{counted(next)}</small>
             </span>
             <Icon name="chevron" />
           </a>

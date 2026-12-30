@@ -49,7 +49,7 @@ interface MoreProps {
 export function More({ shown, total, busy, onMore }: MoreProps) {
   if (total <= PAGE_SIZE && shown >= total) return null;
   return (
-    <div class="list-more">
+    <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 p-4 tabular-nums">
       <small role="status">{shown} of {total} shown</small>
       {shown < total && (
         <button type="button" disabled={busy} onClick={onMore}>
