@@ -4,10 +4,10 @@ import { isPartOfCode, parsePartialCode } from '../../shared/codes.js';
 import { closeNames } from '../../shared/match.js';
 import { placedName } from '../../shared/names.js';
 import { isPart, type Thing } from '../../shared/types.js';
-import { api } from '../api.js';
 import { FilterField } from '../filter-field.js';
 import { describeContents } from '../format.js';
-import { useAction, useLive } from '../hooks.js';
+import { useAction } from '../hooks.js';
+import { queries, useServer } from '../server.js';
 import { ThingIcon } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
 import { navigate } from '../router.js';
@@ -37,7 +37,7 @@ export function usePlaceFilter(places: Thing[] | undefined, text: string) {
 
 export function PlacesPage({ filter }: { filter: string }) {
   useTitle('Places');
-  const { data, error } = useLive(api.overview, []);
+  const { data, error } = useServer(queries.overview);
   const turned = useRef(new Map<string, boolean>());
   const { input, matches } = usePlaceFilter(data?.places, filter);
   const { error: failure, run } = useAction();

@@ -15,12 +15,10 @@ import { AmmoCase } from '../ammo.js';
 import { Compartments } from '../compartments.js';
 import { Drawers } from '../drawers.js';
 import { isFrame } from '../../shared/drawers.js';
-import { api } from '../api.js';
 import { DateHint } from '../date-hint.js';
 import { searchKey, ThingPicker } from '../finder.js';
 import { ago } from '../format.js';
 import { SelectItems } from '../item-actions.js';
-import { useLive } from '../hooks.js';
 import { ActivityFilter, activityAddress, useHistory } from '../pages/history.js';
 import { FirstPlace, HomeReminders, LIST_ORDER } from '../pages/home.js';
 import { usePaged } from '../pages.js';
@@ -31,6 +29,7 @@ import { usePlaceFilter } from '../pages/places.js';
 import { Share } from '../share.js';
 import { addFromScan, navigate, searchLink } from '../router.js';
 import { Drawings, drawsShelvesOf } from '../rack.js';
+import { queries, useServer } from '../server.js';
 import { History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
 import { takeFocus } from './keys.js';
 import { useRowOrder } from './order.js';
@@ -91,7 +90,7 @@ const counted = (place: Thing) => (place.lastCountedAt ? `counted ${ago(place.la
 const LOOKS_LIKE_A_CODE = /^\S*\d\S*$/;
 
 export function SearchPane({ query, opened, scanned }: { query: string; opened: string | null; scanned: boolean }) {
-  const { rows: data, total, more, error } = usePaged(searchKey(query, scanned), (pages) => api.matches(query, pages, scanned));
+  const { rows: data, total, more, error } = usePaged(searchKey(query, scanned), queries.search({ text: query, scanned }));
   const { heading, rows } = useRowOrder('search', data);
   const results = rows?.some((thing) => thing.closeMatch) ? [...rows].sort((a, b) => Number(!!a.closeMatch) - Number(!!b.closeMatch)) : rows;
   const hints = useHintSearch(query);
@@ -129,7 +128,7 @@ export function SearchPane({ query, opened, scanned }: { query: string; opened: 
 }
 
 export function LoansPane({ opened }: { opened: string | null }) {
-  const { data, error } = useLive(api.loans, []);
+  const { data, error } = useServer(queries.loans);
   return (
     <Pane title="Lent out" name="Lent out" address="/loans" opened={opened} shows={data}>
       <Problem text={error} />
@@ -139,7 +138,7 @@ export function LoansPane({ opened }: { opened: string | null }) {
 }
 
 export function ListPane({ list, opened }: { list: List; opened: string | null }) {
-  const { rows: items, total, more, error } = usePaged(list, (pages) => api.list(list, pages));
+  const { rows: items, total, more, error } = usePaged(list, queries.list(list));
   const { heading, rows: data } = useRowOrder(list, items);
   return (
     <Pane title={LIST_TITLES[list]} name={LIST_TITLES[list]} address={listAddress(list)} note={total !== undefined && things(total)} opened={opened} shows={data} items={data} total={total}>
@@ -157,7 +156,7 @@ export function ListPane({ list, opened }: { list: List; opened: string | null }
 }
 
 export function HistoryPane({ title = 'History', opened, activity = 'all' }: { title?: string; opened?: string | null; activity?: Activity }) {
-  const { events, more, error, empty } = useHistory(api.history, activity);
+  const { events, more, error, empty } = useHistory(activity);
   const filter = opened !== undefined && <ActivityFilter activity={activity} />;
   return (
     <Pane title={title} name={title} address={activityAddress(activity)} above={filter} opened={opened} isMain={opened === null} shows={events[0]}>
@@ -196,7 +195,7 @@ interface ContentsPaneProps {
 }
 
 export function ContentsPane({ code, opened, marked }: ContentsPaneProps) {
-  const { data, error, reload } = useLive(() => api.detail(code), [code]);
+  const { data, error, reload } = useServer(queries.thing(code));
   const place = data?.thing;
   const isDrawn = place !== undefined && drawsShelvesOf(place, data?.racks);
   const loose = data?.contents.filter((inside) => !inside.slot && !inside.drawer && (!isDrawn || !isShelf(inside)));
@@ -260,7 +259,8 @@ interface PlacePanesProps {
 
 export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
   const item = place === null ? opened : null;
-  const { data: found } = useLive(async () => (item ? (await api.detail(item)).thing : null), [item]);
+  const { data: detail } = useServer({ ...queries.thing(item ?? ''), enabled: !!item });
+  const found = detail?.thing;
   const isLoose = found && isSame(found.id, item) && (found.parent === null || isUsedUp(found));
   const shown = place ?? (isSame(found?.id, item) && !isLoose ? (found?.path.at(-1)?.code ?? null) : null);
   const isPair = useLayout() === 'pair';
@@ -310,7 +310,7 @@ function Panel({ title, address, count, children }: { title: string; address: st
 }
 
 function ListPanel({ list, count, most }: { list: List; count: number; most: number }) {
-  const { data } = useLive(() => api.list(list), [list]);
+  const { data } = useServer(queries.list(list)(1));
   return (
     <Panel title={LIST_TITLES[list]} address={listAddress(list)} count={count}>
       <ThingList things={data?.rows.slice(0, most) ?? []} dense={{ open: ({ code }) => `/${code}?list=${list}` }} />

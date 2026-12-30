@@ -50,7 +50,8 @@ import { watchReturns, type Connection } from './returns.js';
 import { ReturnChecksPage } from './return-checks.js';
 import { ConnectPage } from './pages/assistants.js';
 import { loadPart } from './parts.js';
-import { restoreTab, useUrl } from './router.js';
+import { currentVisit, restoreTab, useUrl } from './router.js';
+import { loadVisited } from './server.js';
 import { Tabs } from './tabs.js';
 import { PendingPage } from './ui.js';
 import { useKeptPlace } from './wide/kept-place.js';
@@ -158,6 +159,7 @@ function App() {
   const [update, setUpdate] = useState(false);
   useEffect(() => watchReturns(setUpdate, setConnection), []);
   const url = useUrl();
+  useEffect(loadVisited, [currentVisit()]);
   const layout = useLayout();
   const isWide = layout === 'wide';
   const isPair = layout === 'pair';

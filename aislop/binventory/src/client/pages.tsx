@@ -1,7 +1,9 @@
-import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
+import { CancelledError } from '@aislop/frontend/query';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { PAGE_SIZE, type Page } from '../shared/pages.js';
-import { useAction, useLive } from './hooks.js';
+import { useAction } from './hooks.js';
 import { LEAVING } from './router.js';
+import { client, useServer, type Query } from './server.js';
 import { scrollerOf } from './wide/kept-place.js';
 
 interface Position {
@@ -58,21 +60,46 @@ export function More({ shown, total, busy, onMore }: MoreProps) {
   );
 }
 
-export function usePaged<T>(key: string, load: (pages: number) => Promise<Page<T>>, remember = true) {
-  const pages = usePageCount(key, remember);
-  const { data, error, reload } = useLive(async () => {
-    const count = pages.current;
-    return { key, count, ...await load(count) };
+type Pages<T> = (pages: number) => Query<T>;
+
+/** What has more pages. The next one is loaded before it is shown, so the list never goes away for it. */
+export function usePages<T>(key: string, query: Pages<T>, remember = false) {
+  const start = usePageCount(key, remember).current;
+  const [opened, setOpened] = useState<{ key: string; pages: number }>();
+  const pages = opened?.key === key ? opened.pages : start;
+  const { data, error } = useServer(query(pages));
+  const { busy, error: failure, run } = useAction();
+  const [asked, setAsked] = useState<string>();
+  const here = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    here.current = key;
+    return () => void (here.current = undefined);
   }, [key]);
-  const page = data?.key === key ? data : undefined;
-  const { busy, run } = useAction();
-  useListPosition(key, page?.count ?? 1, remember && !!page && page.total > PAGE_SIZE);
-  const more = page && (
-    <More shown={page.rows.length} total={page.total} busy={busy} onMore={() => run(async () => {
-      pages.current = page.count + 1;
-      await reload();
-    })} />
-  );
+  const next = () => {
+    setAsked(key);
+    void run(async () => {
+      while (here.current === key) {
+        try {
+          await client.fetchQuery({ ...query(pages + 1), retry: false });
+          return setOpened({ key, pages: pages + 1 });
+        } catch (problem) {
+          // Something was saved meanwhile, so this answer would have been from before it.
+          if (!(problem instanceof CancelledError)) throw problem;
+        }
+      }
+    });
+  };
+  // Each has all pages before it too, so only the longest is kept.
+  useEffect(() => {
+    if (pages > 1) client.removeQueries({ queryKey: query(pages - 1).queryKey, exact: true, type: 'inactive' });
+  }, [key, pages]);
+  return { data, error: (asked === key ? failure : undefined) ?? error, pages, busy, next };
+}
+
+export function usePaged<T>(key: string, query: Pages<Page<T>>, remember = true) {
+  const { data: page, error, pages, busy, next } = usePages(key, query, remember);
+  useListPosition(key, pages, remember && !!page && page.total > PAGE_SIZE);
+  const more = page && <More shown={page.rows.length} total={page.total} busy={busy} onMore={next} />;
   return { rows: page?.rows, total: page?.total, error, more };
 }
 

@@ -5,9 +5,10 @@ import type { ProductDetail } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { FilterField } from '../filter-field.js';
-import { useAction, useDraft, useLive, useLoad } from '../hooks.js';
+import { useAction, useDraft, useLoad } from '../hooks.js';
 import { TypeManuals } from '../manuals.js';
 import { usePaged } from '../pages.js';
+import { queries, useServer } from '../server.js';
 import { FileList } from '../pictures.js';
 import type { NewProduct } from '../product-fields.js';
 import { currentVisit, navigate } from '../router.js';
@@ -83,8 +84,8 @@ function VendorPage({ vendor: asked }: { vendor: string | null }) {
 
 export function TypePage({ id }: { id: number }) {
   const { choose, dialog } = useScanChoice(id);
-  const { data: type, error } = useLive(() => api.product(id), [id]);
-  const { rows: things, total, more, error: thingsError } = usePaged(`type:${id}`, (pages) => api.productThings(id, pages), false);
+  const { data: type, error } = useServer(queries.type(id));
+  const { rows: things, total, more, error: thingsError } = usePaged(`type:${id}`, queries.thingsOfType(id), false);
   useTitle(type ? productName(type) : 'Type');
   if (!type) return <PendingPage error={error} />;
   const { vendor, model, photo, scan, canAddScan } = type;

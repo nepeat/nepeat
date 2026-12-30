@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/preact-query';
+import { useMutation } from '@aislop/frontend/query';
 import { useEffect, useState } from 'preact/hooks';
 import type { Admin, AdminEnd, AdminJob } from '../shared/types.js';
 import { api, Refused } from './api.js';

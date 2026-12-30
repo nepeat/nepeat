@@ -3,8 +3,7 @@ import { vendorAddress } from '../shared/addresses.js';
 import { filterTypes, otherNumbers, productName, sortTypes, vendorsOf, withoutVendor } from '../shared/products.js';
 import { closeNames } from '../shared/match.js';
 import type { CountedProduct } from '../shared/types.js';
-import { api } from './api.js';
-import { useLive } from './hooks.js';
+import { queries, useServer } from './server.js';
 import { Icon } from './icons.js';
 import { closeHeading } from './ui.js';
 import { useTypeOrder } from './wide/order.js';
@@ -12,7 +11,7 @@ import { useWide } from './wide/use-wide.js';
 
 /** All types, by the names that are shown. Some repeat their vendor in what is stored. */
 export function useTypes() {
-  const { data, error } = useLive(api.products, []);
+  const { data, error } = useServer(queries.types);
   const types = useMemo(() => data && sortTypes(data), [data]);
   return { types, error };
 }

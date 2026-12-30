@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery } from '@tanstack/preact-query';
+import { queryOptions, useMutation, useQuery } from '@aislop/frontend/query';
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { api, Refused } from './api.js';

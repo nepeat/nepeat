@@ -2,12 +2,12 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Hint } from '../shared/hints.js';
 import { privateSearch } from '../shared/pairing.js';
 import type { Thing } from '../shared/types.js';
-import { api } from './api.js';
 import { SEARCH_AFTER } from './finder.js';
 import { putHint, useHintQueue } from './hint-queue.js';
 import { useAction } from './hooks.js';
 import { Icon } from './icons.js';
 import { usePaged } from './pages.js';
+import { queries } from './server.js';
 import { AddDialog } from './pages/edit.js';
 import { FileList } from './pictures.js';
 import { Name, Problem, Whereabouts } from './ui.js';
@@ -56,8 +56,7 @@ export function useHintSearch(query: string) {
     const timer = setTimeout(() => setWanted(text), SEARCH_AFTER);
     return () => clearTimeout(timer);
   }, [text]);
-  const { rows, more, error } = usePaged(`hints:${wanted}`, async (pages) => wanted
-    ? api.hints(wanted, pages) : { rows: [], total: 0 });
+  const { rows, more, error } = usePaged(`hints:${wanted}`, queries.hints(wanted));
   return { hits: wanted === text ? rows : undefined, more, unavailable: Boolean(error && wanted === text) };
 }
 

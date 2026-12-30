@@ -1,7 +1,7 @@
 import type { List } from '../../shared/types.js';
-import { api } from '../api.js';
 import { usePaged } from '../pages.js';
 import { SelectItems } from '../item-actions.js';
+import { queries } from '../server.js';
 import { Problem, ThingList, useTitle } from '../ui.js';
 import { DatesPage } from './dates.js';
 
@@ -22,7 +22,7 @@ export function ListPage({ list, url }: { list: List; url: URL }) {
 
 function ThingsPage({ list }: { list: Exclude<List, 'dates'> }) {
   useTitle(LIST_TITLES[list]);
-  const { rows: data, error, total, more } = usePaged(list, (pages) => api.list(list, pages));
+  const { rows: data, error, total, more } = usePaged(list, queries.list(list));
   return (
     <main class="lines">
       <header class="section-head">
