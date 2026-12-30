@@ -4,12 +4,12 @@ import { isFrame } from '../shared/drawers.js';
 import { nameInput, thingPatch } from '../shared/inputs.js';
 import { destinationProblem } from '../shared/move.js';
 import type { Proposal, Suggestion, SuggestionChoice } from '../shared/suggestions.js';
-import { isBin, isGone, isUsedUp, type BinColor, type Thing } from '../shared/types.js';
+import { isBin, isGone, isPlaceType, isUsedUp, type BinColor, type Thing } from '../shared/types.js';
 import { changeOnce, fail, fingerprint, inTransaction, savedChange, type Actor } from './context.js';
 import { fullNameOf, readReference, recordEvent, referenceTo } from './history.js';
 import type { Queries } from './storage.js';
 import { fulfilled, readChange } from './suggestion-state.js';
-import { findThings, getThing, moveThing, undoMove, updateThing } from './things.js';
+import { findThings, getThing, moveThing, restoreMove, updateThing, type ItemBeforeMove } from './things.js';
 import { hasSome } from './used-up.js';
 
 const changed = () => fail(409, 'These suggestions changed. Check them again.');
@@ -26,11 +26,12 @@ function proposedValue(proposal: Proposal, thing: Thing, things: Map<string, Thi
     }
     case 'label': return { value: proposal.value };
     case 'place': {
-      if (!isBin(thing)) return { why: 'Only bins can have place suggestions' };
       const destination = things.get(proposal.value);
       if (!destination) return { why: 'Place not found' };
       const problem = destinationProblem(thing, destination);
-      return problem && !problem.alreadyThere ? { why: problem.text } : { value: proposal.value };
+      if (problem && !problem.alreadyThere) return { why: problem.text };
+      if (isPlaceType(thing.type) && !isBin(thing)) return { why: 'Only items and bins can have place suggestions' };
+      return { value: proposal.value };
     }
   }
 }
@@ -55,9 +56,9 @@ export async function propose({ db, now, assistant }: Actor<Queries>, proposals:
     const { thing, kind } = proposal;
     const current = things.get(thing);
     if (!current || isGone(current.state)) return { status: 'not possible', why: 'Thing not found' };
-    if (current.loan || isUsedUp(current)) return { status: 'not possible', why: current.loan ? 'Lent out' : 'Used up' };
     const { value, why } = proposedValue(proposal, current, things);
     if (!value) return { status: 'not possible', why: why ?? 'Empty value' };
+    if (current.loan || isUsedUp(current)) return { status: 'not possible', why: current.loan ? 'Lent out' : 'Used up' };
     if (fulfilled(kind === 'name' ? { kind, value } : proposal, current)) return { status: 'already so' };
     const prior = await db.first<{ created_at: number; value: string; skipped_at: number | null; visible: number }>(
       `SELECT p.created_at, p.value, p.skipped_at, CASE WHEN EXISTS (SELECT 1 ${open} AND s.id = p.id) THEN 1 ELSE 0 END AS visible
@@ -152,6 +153,7 @@ interface Applied {
   before: ThingPatch;
   after: ThingPatch;
   movedAt?: number;
+  itemBeforeMove?: ItemBeforeMove;
   event: number;
 }
 
@@ -188,19 +190,24 @@ async function apply(actor: Actor, selected: Suggestion[]) {
     }
     await edit(actor, thing, after);
     const moved = to && await moveThing(actor, thing, { to, from: current.parent, moveStationary: true });
-    applied.push({ thing, before, after, ...(moved && { movedAt: moved.lastSeenAt }), event: await latest(actor.db, thing) });
+    const { state, sighting, lastSeenAt } = current;
+    applied.push({
+      thing, before, after, event: await latest(actor.db, thing),
+      ...(moved && { movedAt: moved.lastSeenAt }),
+      ...(moved && !isPlaceType(current.type) && { itemBeforeMove: { state, sighting, lastSeenAt } }),
+    });
   }
   return applied;
 }
 
 async function undoApplied(actor: Actor, applied: Applied[]) {
-  for (const { thing, before, after, movedAt, event } of applied.reverse()) {
+  for (const { thing, before, after, movedAt, itemBeforeMove, event } of applied.reverse()) {
     const current = await getThing(actor.db, thing);
     if (event !== await latest(actor.db, thing) ||
         (after.name !== undefined && current.name !== after.name) ||
         (after.binColor !== undefined && (current.binColor ?? null) !== after.binColor) ||
         (after.binLook !== undefined && (current.binLook ?? null) !== after.binLook)) throw changed();
-    if (movedAt) await undoMove(actor, thing, { movedAt });
+    if (movedAt) await restoreMove(actor, thing, movedAt, itemBeforeMove);
     await edit(actor, thing, before);
   }
 }

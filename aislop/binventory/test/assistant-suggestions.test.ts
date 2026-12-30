@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { propose } from '../src/server/suggestions.js';
+import { DEFAULT_GRID } from '../src/shared/cases.js';
+import type { Suggestion } from '../src/shared/suggestions.js';
 import type { Thing } from '../src/shared/types.js';
 import { save, startAssistant, type Assistant } from './assistant.js';
 import type { TestApp } from './helpers.js';
@@ -17,6 +19,51 @@ beforeEach(async () => {
   room = await app.add({ name: 'Workshop', type: 'location' });
 });
 afterEach(() => close());
+
+it('moves an asset and all of a supply on Apply, then restores drawer, compartment and in-use state on Undo', async () => {
+  const organizer = await app.add({ type: 'bin', name: 'Parts', organizer: [{ columns: 4, height: 1 }] });
+  const drawer = await app.add({ type: 'bin', name: 'Plugs', parent: organizer.id, drawer: 'A1' });
+  const spare = await app.add({ type: 'bin', name: 'Sockets', parent: organizer.id, drawer: 'A2' });
+  const box = await app.add({ type: 'bin', name: 'Case', grid: DEFAULT_GRID });
+  const split = await app.add({ type: 'bin', name: 'Split', split: { axis: 'across', cuts: [3] } });
+  const slot = (await app.detail(split.id)).contents[0]!;
+  const adapter = await app.add({ name: 'Adapter', parent: drawer.id });
+  const fuses = await app.add({ type: 'consumable', name: 'Fuses', quantity: 8, parent: box.id, compartment: 'B4' });
+  const meter = await app.act((await app.add({ name: 'Meter' })).id, 'pick', { inUse: true });
+  const items = [
+    { code: adapter.code, to: slot.code, reason: 'Slot marking' },
+    { code: fuses.code, to: drawer.code, reason: 'Drawer label' },
+    { code: meter.code, to: box.code, reason: 'Case label' },
+    { code: spare.code, to: room.code, reason: 'Workshop inventory' },
+  ];
+  expect(await assistant('suggest', { items })).toMatchObject({ results: items.map(() => ({ status: 'left' })) });
+  const rows = await app.get<Suggestion[]>('/api/suggestions');
+  const key = crypto.randomUUID();
+  const apply = (undo?: string) => app.request('/api/suggestions', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': undo ? crypto.randomUUID() : key },
+    body: JSON.stringify({ action: 'apply', items: rows.map(({ id, version }) => ({ id, version })), undo }),
+  });
+  expect((await apply()).status).toBe(204);
+  expect((await app.thing(adapter.id)).parent).toBe(slot.id);
+  expect(await app.thing(fuses.id)).toMatchObject({ parent: drawer.id, quantity: 8 });
+  expect((await app.thing(fuses.id)).compartment).toBeUndefined();
+  expect(await app.thing(meter.id)).toMatchObject({ parent: box.id, state: 'stored' });
+  expect((await app.thing(meter.id)).compartment).toBeUndefined();
+  expect((await app.thing(spare.id)).parent).toBe(room.id);
+  expect(await app.get('/api/suggestions')).toEqual([]);
+  expect((await apply(key)).status).toBe(204);
+  for (const item of [adapter, fuses, meter, spare]) expect(await app.thing(item.id)).toEqual(item);
+  expect(await app.get('/api/suggestions')).toHaveLength(items.length);
+});
+
+it('reports the same refusal as a manual item move', async () => {
+  const adapter = await app.add({ name: 'Adapter', parent: bin.id });
+  const stock = await app.add({ name: 'Fuses', type: 'consumable', quantity: 3 });
+  const { error } = await (await app.move(adapter.id, stock.id)).json() as { error: string };
+  expect(await assistant('suggest', { items: [{ code: adapter.code, to: stock.code, reason: 'Same kit' }] }))
+    .toMatchObject({ results: [{ status: 'not possible', why: error }] });
+  expect(await app.get('/api/suggestions')).toEqual([]);
+});
 
 it('leaves all four kinds at once, keeps review IDs on retry and retires only fulfilled changes', async () => {
   const item = await app.add({ name: 'Parts', parent: bin.id });
