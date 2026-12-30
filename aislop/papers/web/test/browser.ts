@@ -29,7 +29,7 @@ export function browserTests() {
     await browser?.close();
     await server?.close();
     if (outDir) await rm(outDir, { recursive: true });
-  });
+  }, 60_000);
 
   return async function open({ width = 382, height = 580, between }: { width?: number; height?: number; between?: Between } = {}) {
     const mock = createMock();
