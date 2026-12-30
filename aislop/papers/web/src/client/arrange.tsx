@@ -191,7 +191,7 @@ export function ArrangeDialog({ start, doc, reparse, papers, close, done, failed
       }
     },
   };
-  return <Dialog title={names[action]} look={`arrange ${still} [&_[role=alert]]:text-bad`} close={() => { if (!busy) close(); }}>
+  return <Dialog title={names[action]} look={`arrange ${still} [&>.dialog-head>h2]:text-[1.4rem] [&_[role=alert]]:text-bad`} close={() => { if (!busy) close(); }}>
     {error && <p role="alert">{hide(error)}</p>}
     {doc && action === 'menu' && <div class={scroll}><ul class="rows">
       {doc.pages > 1 && <li><button class={choice} disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
