@@ -12,6 +12,8 @@ export type Layout = {
   lines?: Line[];
 };
 
+export const missing = 'text-xs text-quiet';
+
 export function between(a: Point, b: Point, t: number): Point {
   return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
 }
@@ -83,9 +85,9 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, unrea
   const [broken, setBroken] = useState<Layout>();
   const isMissing = !!(layout || error) && (!layout || layout === broken);
   useEffect(() => { if (isMissing) failed?.(); }, [isMissing]);
-  if (!layout || isMissing) return <span ref={slot} class="missing">{layout || error ? 'Page unavailable' : '…'}</span>;
+  if (!layout || isMissing) return <span ref={slot} class={missing}>{layout || error ? 'Page unavailable' : '…'}</span>;
   return <>
-    <img src={`data:${layout.mime ?? 'image/jpeg'};base64,${layout.image}`} alt={alt} draggable={false}
+    <img class="pointer-events-none block size-full select-none [-webkit-touch-callout:none]" src={`data:${layout.mime ?? 'image/jpeg'};base64,${layout.image}`} alt={alt} draggable={false}
       onLoad={({ currentTarget: img }) => ratio(img.naturalWidth / img.naturalHeight)} onError={() => setBroken(layout)} />
     {bars?.map(({ style, replacement }, i) => <Dust key={`${key}:${i}`} style={style} replacement={replacement} />)}
   </>;

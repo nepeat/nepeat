@@ -96,6 +96,9 @@ export function locate(lines: Line[], query: string): Hit[] {
 }
 
 const WIDTH = 1000;
+const layer = 'absolute top-0 left-0 origin-top-left cursor-default overflow-hidden text-transparent select-text transition-none [-webkit-text-size-adjust:none] [text-size-adjust:none] ' +
+  '**:transition-none selection:bg-[rgb(38_110_220/0.32)] selection:text-transparent';
+const row = 'absolute z-1 origin-top-left cursor-text whitespace-pre [direction:ltr] [font-kerning:none] [font-variant-ligatures:none] [unicode-bidi:bidi-override]';
 let pen: CanvasRenderingContext2D | undefined;
 
 function count(text: string) {
@@ -128,13 +131,13 @@ export function PageText({ lines, width, ratio }: { lines: Line[]; width: number
     const tall = Math.hypot(d[0] - a[0], d[1] - a[1]);
     const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
     const size = tall * .8;
-    return <Fragment key={i}><div style={{
+    return <Fragment key={i}><div class={row} style={{
       left: `${a[0]}px`, top: `${a[1]}px`, width: `${length}px`, height: `${tall}px`, font: `${size}px/${tall}px sans-serif`,
       transform: Math.abs(angle) > .002 ? `rotate(${angle}rad)` : undefined,
     }}>{words(line, length, size)}</div><br /></Fragment>;
   }), [lines, height]);
-  return <div class="page-text" style={{ width: `${WIDTH}px`, height: `${height}px`, transform: `scale(${width / WIDTH})` }}>
-    {text}<div class="page-text-end" />
+  return <div class={`page-text ${layer}`} style={{ width: `${WIDTH}px`, height: `${height}px`, transform: `scale(${width / WIDTH})` }}>
+    {text}<div class="page-text-end absolute inset-x-0 top-full bottom-0 cursor-default select-none [&.selecting]:top-0 [&.selecting]:select-text" />
   </div>;
 }
 

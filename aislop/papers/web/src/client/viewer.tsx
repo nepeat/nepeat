@@ -6,10 +6,9 @@ import { useRedaction, type Match } from './cover.js';
 import type { Line } from './covered-page.js';
 import { Icon } from './icons.js';
 import { find, fold, locate, PageText, redact, useSelected, wanted, whole, type Folded, type Hit } from './page-text.js';
-import { Sheet } from './pages.js';
-import { Dialog } from './ui.js';
+import { leaf, Sheet } from './pages.js';
+import { Dialog, small } from './ui.js';
 import { client, queries, useServer } from './server.js';
-import './viewer.css';
 
 type Doc = Pick<Paper, 'id' | 'pages' | 'photos' | 'joined' | 'photoPages'>;
 type Lines = Line[];
@@ -21,6 +20,17 @@ const GAP = 12;
 const FAST = 4, REST = 120;
 /** Text comes when the column stood still for this long, which is longer than between two swipes. */
 const STILL = 300;
+
+const dialog = 'viewer w-[min(60rem,100%-1.5rem)] flex-col overflow-hidden open:flex *:shrink-0 [&_.short]:hidden ' +
+  '[&>header]:gap-2 [&>header]:select-none [&>header>h2]:m-0 [&>header>h2]:mr-auto [&>header>h2]:whitespace-nowrap';
+/** With photos there is more in the head than fits on a phone: first it gets shorter, then it takes two lines. */
+const withPhotos = '@container h-dvh max-w-[44rem] @max-[40rem]:[&>header>h2]:text-lg @max-[24rem]:[&>header]:gap-1 @max-[24rem]:[&_.long]:hidden @max-[24rem]:[&_.short]:inline';
+const lines = '@max-[19rem]:[&>header]:grid @max-[19rem]:[&>header]:grid-cols-[1fr_auto_auto] @max-[19rem]:[&>header>:is(h2,.finder-button,button:last-child)]:row-start-1 ' +
+  '@max-[19rem]:[&>header>a]:col-[2/-1] @max-[19rem]:[&_.versions>button]:flex-1';
+const linesCovered = '[&>header]:flex-wrap @max-[24rem]:[&>header]:grid @max-[24rem]:[&>header]:grid-cols-[1fr_auto_auto] @max-[24rem]:[&>header>:is(h2,.finder-button,button:last-child)]:row-start-1 ' +
+  '@max-[24rem]:[&>header>a]:col-[2/-1] @max-[24rem]:[&_.versions>button]:flex-1';
+const versions = 'versions flex flex-none rounded-md bg-surface [&>button]:bg-transparent [&>button]:px-[0.8rem] [&>button]:py-2 [&>button:focus-visible]:z-1 [&>button[aria-pressed=true]]:bg-ink ' +
+  '@max-[40rem]:[&>button]:px-2 @max-[40rem]:[&_.icon]:hidden';
 
 const within = <T,>(items: T[], ok: (item: T) => boolean) => {
   let low = 0, high = items.length;
@@ -150,7 +160,8 @@ function Leaf({ doc, page, photo, ratio, width, height, top, unread, current, ne
   // Here and not when it arrives, so that a new rule holds at once.
   const shown = useMemo(() => photo || !text ? undefined : redact(text, match), [!photo, text, match]);
   const hits = useMemo(() => shown && query ? locate(shown, query) : [], [shown, query]);
-  return <div class="leaf" data-page={page} aria-current={current ? 'page' : undefined}
+  // No transition: with less motion everything else has one of an instant, which would leave the column at its height from before.
+  return <div class="leaf absolute inset-x-0 mx-auto contain-strict transition-none" data-page={page} aria-current={current ? 'page' : undefined}
     style={{ top: `${top}px`, width: `${width}px`, height: `${height}px` }}>
     {live && near ? <Sheet key={photo ?? 0} doc={doc} page={photo ?? page} original={!!photo} unread={unread} places={places} full={{
       ratio, rough: !drawn && inView, lines: found => client.setQueryData(queries.lines(doc.id, page).queryKey, found),
@@ -159,8 +170,8 @@ function Leaf({ doc, page, photo, ratio, width, height, top, unread, current, ne
         setDrawn(!!ratio);
         settled(page, true);
       },
-    }} /> : <span class="sheet full" />}
-    {hits.map((boxes, i) => boxes.map((style, j) => <i key={`${i}:${j}`} class={`hit${i === now ? ' now' : ''}`} style={style} />))}
+    }} /> : <span class={leaf} />}
+    {hits.map((boxes, i) => boxes.map((style, j) => <i key={`${i}:${j}`} class={`hit absolute mix-blend-multiply ${i === now ? 'now bg-[rgb(255_130_20/0.75)]' : 'bg-label/55'}`} style={style} />))}
     {shown && <PageText lines={shown} width={width} ratio={ratio} />}
   </div>;
 }
@@ -340,22 +351,23 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   const download = match ? 'Download original photo · Not redacted' : 'Download original photo';
   const photos = photosOf(page);
   const original = originals[page] ?? 0;
+  const hasPhotos = !!doc.photos?.length;
   const multiple = photos.length > 1;
   const index = photos[original - 1] ?? photos[0];
   const switchTo = (n: number) => setOriginals({ ...originals, [page]: n });
   const tools = <>
     {index && <>
-      <div class="versions" role="group" aria-label="Page view">
+      <div class={versions} role="group" aria-label="Page view">
         <button aria-pressed={!original} onClick={() => switchTo(0)}><Icon name="paper" />Scan</button>
         <button aria-pressed={!!original} onClick={() => switchTo(original || 1)}><Icon name="camera" />
           {multiple ? `Photos (${photos.length})` : 'Original'}
         </button>
       </div>
-      {(!multiple || !!original) && <a class="button" href={api.photo(doc.id, index)} download aria-label={download} title={download}>
-        <Icon name="drop" /><span>{match ? 'Not redacted' : 'Download original photo'}</span>
+      {(!multiple || !!original) && <a class={`button min-h-touch min-w-touch flex-none py-2 ${match ? 'px-[0.6rem] @max-[40rem]:py-0' : 'px-3 @max-[40rem]:p-0'}`} href={api.photo(doc.id, index)} download aria-label={download} title={download}>
+        <Icon name="drop" /><span class={match ? 'text-sm' : '@max-[40rem]:hidden'}>{match ? 'Not redacted' : 'Download original photo'}</span>
       </a>}
     </>}
-    <button class="finder-button" aria-label="Find" aria-pressed={search.open} onClick={() => search.setOpen(!search.open)}><Icon name="find" /></button>
+    <button class="finder-button aria-pressed:bg-ink" aria-label="Find" aria-pressed={search.open} onClick={() => search.setOpen(!search.open)}><Icon name="find" /></button>
   </>;
   const browsing = multiple && !!original;
   const at = browsing ? original : page;
@@ -370,10 +382,10 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   // One after the other from the one that is read, first downwards, so that it does not share the connection.
   const away = (n: number) => n < page ? page - n + .5 : n - page;
   const next = column.leaves.slice(view.from - 1, view.to).map(leaf => leaf.page).filter(n => !settled.has(n)).sort((a, b) => away(a) - away(b))[0];
-  return <Dialog title={browsing ? `${at} / ${total}` : `Page ${page} of ${doc.pages}`} short={`${at} / ${total}`} close={close} look={doc.photos?.length ? 'viewer photo' : 'viewer'} tools={tools}>
-    {search.open && <div class="find">
-      <div>
-        <input ref={field} type="search" aria-label="Find in this paper" placeholder="Find" autocomplete="off" autocapitalize="off" spellcheck={false}
+  return <Dialog title={browsing ? `${at} / ${total}` : `Page ${page} of ${doc.pages}`} short={`${at} / ${total}`} close={close} look={`${dialog} ${hasPhotos ? `${withPhotos} ${match ? linesCovered : lines}` : ''}`} tools={tools}>
+    {search.open && <div class="find mb-3 flex gap-2">
+      <div class="relative min-w-0 flex-1">
+        <input class="min-h-touch pr-[5.5rem]" ref={field} type="search" aria-label="Find in this paper" placeholder="Find" autocomplete="off" autocapitalize="off" spellcheck={false}
           enterkeyhint="search" value={search.typed} onInput={e => search.type(e.currentTarget.value)} onKeyDown={e => {
             if (e.isComposing || !['Enter', 'Escape'].includes(e.key)) return;
             e.preventDefault();
@@ -381,14 +393,14 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
             if (e.key === 'Enter') search.step(e.shiftKey ? -1 : 1);
             else search.setOpen(false);
           }} />
-        <output aria-live="polite">{search.said}</output>
+        <output class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-quiet tabular-nums" aria-live="polite">{search.said}</output>
       </div>
-      <button aria-label="Previous hit" disabled={!search.total} onClick={() => search.step(-1)}><Icon name="up" /></button>
-      <button aria-label="Next hit" disabled={!search.total} onClick={() => search.step(1)}><Icon name="down" /></button>
+      <button class={small} aria-label="Previous hit" disabled={!search.total} onClick={() => search.step(-1)}><Icon name="up" /></button>
+      <button class={small} aria-label="Next hit" disabled={!search.total} onClick={() => search.step(1)}><Icon name="down" /></button>
     </div>}
-    <div class="preview" ref={box} tabIndex={-1} onScroll={scrolled} onWheel={moved} onTouchMove={moved} onPointerDown={moved} onKeyDown={moved}
+    <div class={`preview min-h-0 shrink! overflow-x-hidden overflow-y-auto rounded-sm outline-none [overflow-anchor:none] ${hasPhotos ? 'grid grow content-center-safe' : ''}`} ref={box} tabIndex={-1} onScroll={scrolled} onWheel={moved} onTouchMove={moved} onPointerDown={moved} onKeyDown={moved}
       onDragStart={e => e.preventDefault()}>
-      <div class="column" style={{ height: `${column.height}px` }}>
+      <div class="column relative transition-none" style={{ height: `${column.height}px` }}>
         {!!wide && column.leaves.filter(leaf => isNear(leaf.page) || isPicked(leaf.page)).map(leaf => <Leaf key={leaf.page} {...leaf} doc={doc} current={leaf.page === page}
           unread={leaf.page > ready} near={isNear(leaf.page)} inView={leaf.page >= view.first && leaf.page <= view.last} picked={isPicked(leaf.page)}
           later={leaf.page !== next && leaf.page !== page} hold={hold} moving={moving}
@@ -396,7 +408,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
           now={hit?.page === leaf.page ? hit.index : undefined} measured={measured} settled={settle} />)}
       </div>
     </div>
-    {total > 1 && <div class="turn">
+    {total > 1 && <div class={`turn mt-4 mb-0 select-none ${search.open ? 'short:hidden' : ''} ${hasPhotos ? 'desk:[&>button]:min-h-touch' : ''}`}>
       <button disabled={at === 1} onClick={() => turn(at - 1)}>Previous</button>
       <input type="range" aria-label={browsing ? 'Go to photo' : 'Go to page'} min="1" max={total} value={at} onInput={e => {
         hold.current = performance.now() + REST;
