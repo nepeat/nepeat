@@ -75,7 +75,7 @@ test('references keep their dates and appear once on a library shelf', () => {
   const standard = paper('Standard', '2026-01-02', { kind: 'Reference', thing });
   const result = shelves([rates, standard, paper('A', null, { thing })]);
   expect(result.map(s => [s.name, s.papers.map(p => p.id)])).toEqual([
-    ['Pump', ['Standard', 'A']], ['Reference', ['Rates']],
+    ['Pump', ['Standard', 'A']], ['References', ['Rates']],
   ]);
   expect(timeline({ ...home, papers: [rates] }).months.get('2026-10')).toEqual([rates]);
 });

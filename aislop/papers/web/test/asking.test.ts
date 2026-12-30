@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { answer, coverResults, coverWords, everything, finder, fromAddress, nextSort, sift, sorted, spelled, toAddress, type Ask } from '../src/client/asking.js';
 import { compile } from '../src/client/matches.js';
+import { shelves } from '../src/client/rules.js';
 import type { Card } from '../src/shared/types.js';
 
 const card = (id: string, more: Partial<Card> = {}): Card =>
@@ -166,4 +167,18 @@ test('a paper without a date stands by its upload day until it gets one', () => 
   expect(order('-date', later).at(-1)).toBe('up');
   expect(counts(later)).toEqual({ 2026: 4, 2025: 2 });
   expect(sift(later, ask({ from: '2026-04-10' })).shown.map(doc => doc.id)).toEqual(['june', 'year', 'month']);
+});
+
+test('an order chosen in the list does not go with the shelves', () => {
+  const docs = [card('b', { date: '2024-01-01' }), card('a', { date: '2025-01-01' }), card('c', { added: '2026-01-01' })];
+  const order = (own: Partial<Ask>) => ids(answer(docs, { ...ask(own), sort: 'title' }, own.q ? results : undefined).shown);
+  const results = { understood: '', words: [], found: ['b', 'c', 'a'].map(id => ({ id, passages: [], lines: [] })), almost: [] };
+  expect([order({ view: 'list' }), order({ view: 'shelves' })]).toEqual(['abc', 'cab']);
+  expect([order({ view: 'list', q: 'x' }), order({ view: 'shelves', q: 'x' })]).toEqual(['abc', 'bca']);
+});
+
+test('shelves of the same name are not the same shelf', () => {
+  const rows = shelves([card('a', { sender: 'Notes' }), card('b', { sender: 'Notes' }), card('c', { kind: 'Note' })]);
+  expect(rows.map(row => [row.name, ids(row.papers)])).toEqual([['Notes', 'ab'], ['Notes', 'c']]);
+  expect(new Set(rows.map(row => row.key)).size).toBe(2);
 });

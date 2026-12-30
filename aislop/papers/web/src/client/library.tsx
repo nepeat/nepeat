@@ -263,8 +263,7 @@ function Heads({ ask, change }: { ask: Ask; change: Change }) {
 const COVERS = 24;
 const AT_ONCE = 100;
 
-/** `byDate`: they are in that order, so the day is shown also when it is that of the upload. */
-function Covers({ papers, open, current, byDate }: { papers: Card[]; open: Open; current?: string; byDate: boolean }) {
+function Covers({ papers, open, current }: { papers: Card[]; open: Open; current?: string }) {
   const { hide } = useRedaction();
   const [room, setRoom] = useState(COVERS);
   const end = useRef<HTMLLIElement>(null);
@@ -284,32 +283,29 @@ function Covers({ papers, open, current, byDate }: { papers: Card[]; open: Open;
     <Sheet doc={doc} cover={doc} unread={!doc.ready} />
     <b>{hide(doc.short ?? doc.title)}</b>
     {doc.ready < doc.pages ? <><small>{doc.ready} of {doc.pages}</small><progress max={doc.pages} value={doc.ready} aria-label="Reading" /></> :
-      <small>{hide((doc.date || byDate) && dated(doc, long) || pageCount(doc.pages))}{doc.editions && `, ${doc.editions.length} editions`}</small>}
+      <small>{hide(dated(doc, long) ?? pageCount(doc.pages))}{doc.editions && `, ${doc.editions.length} editions`}</small>}
   </li>)}{more && <li class="cover" ref={end} />}</ul>;
 }
 
-function Shelves({ papers, all, ranked, hits, words, showLink, wide, ...list }: ListProps & {
-  papers: Card[]; all: boolean; ranked: boolean; hits?: Map<string, Hit>; words: string[]; showLink: ShowLink; wide: boolean;
+function Shelves({ papers, ranked, hits, words, showLink, wide, ...list }: ListProps & {
+  papers: Card[]; ranked: boolean; hits?: Map<string, Hit>; words: string[]; showLink: ShowLink; wide: boolean;
 }) {
   const { hide } = useRedaction();
-  const rows = useMemo(() => {
-    const rows = shelves(papers, all);
-    return all && !ranked ? rows.sort((a, b) => a.name.localeCompare(b.name)) : rows;
-  }, [papers, all, ranked]);
+  const rows = useMemo(() => shelves(papers, ranked), [papers, ranked]);
   let before = 0;
   const heading = (thing: Link) => <>
     <button class="plain" onClick={() => showLink(thing)}><Icon name="asset" />{hide(thing.name)}</button><span class="path">{hide(thing.model)}</span>
   </>;
-  return <div class="shelves">{rows.map(({ name, thing, papers }) => {
+  return <div class="shelves">{rows.map(({ key, name, thing, papers }) => {
     const found = papers.filter(doc => hits?.has(doc.id));
     const isFirst = before < AT_ONCE;
     before += Math.min(papers.length, COVERS);
     const others = found.length ? papers.filter(doc => !hits!.has(doc.id)) : papers;
-    return <section class={`shelf-row${papers.length > 3 || found.length ? ' long' : ''}`} key={thing ? `thing:${thing.tag}` : name}>
+    return <section class={`shelf-row${papers.length > 3 || found.length ? ' long' : ''}`} key={key}>
       <Near start={isFirst} keep stay={!!found.length || papers.some(doc => doc.id === list.current)} wide={wide} height="var(--shelf)">{() => <>
-        <h2>{thing ? heading(thing) : hide(name)}{all && <small>{papers.length.toLocaleString('en-US')}</small>}</h2>
+        <h2>{thing ? heading(thing) : <span>{hide(name)}</span>}<small>{papers.length.toLocaleString('en-US')}</small></h2>
         {found.length > 0 && <ul class="hits">{found.map(doc => <Entry key={doc.id} {...list} doc={doc} hit={hits!.get(doc.id)!} words={words} />)}</ul>}
-        {others.length > 0 && <Covers papers={others} open={list.open} current={list.current} byDate={all} />}
+        {others.length > 0 && <Covers papers={others} open={list.open} current={list.current} />}
       </>}</Near>
     </section>;
   })}</div>;
@@ -331,7 +327,7 @@ export function Library({ catalog, ask, change, results: given, found, wide, roo
   const isWideList = room - (panel ? PANEL : 0) >= COLUMNS;
   const draw = (papers: Card[], first = true) => ask.view === 'list' ?
     <>{first && isWideList && <Heads ask={ask} change={change} />}<Rows papers={papers} hits={hits} words={words} open={list.open} current={list.current} wide={wide} layout={`${room} ${panel}`} /></> :
-    <Shelves {...list} papers={asked ? papers : catalog.papers} all={asked} ranked={!!ask.q && !ask.sort} hits={hits} words={words} showLink={showLink} wide={wide} />;
+    <Shelves {...list} papers={papers} ranked={!!ask.q} hits={hits} words={words} showLink={showLink} wide={wide} />;
   const inside = asked || ask.view === 'list' ? deleted : undefined;
   const isClosest = !shown.length && almost.length > 0;
   return <div class={`library ${ask.view === 'list' ? 'as-list' : 'as-shelves'}${isWideList ? ' in-columns' : ''}${panel ? ' with-panel' : ''}`}>
