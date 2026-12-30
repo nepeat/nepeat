@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { answer, everything, fromAddress, nextSort, sift, sorted, toAddress, type Ask } from '../src/client/asking.js';
+import { answer, coverResults, coverWords, everything, fromAddress, nextSort, sift, sorted, toAddress, type Ask } from '../src/client/asking.js';
+import { compile } from '../src/client/matches.js';
 import type { Card } from '../src/shared/types.js';
 
 const card = (id: string, more: Partial<Card> = {}): Card =>
@@ -85,4 +86,27 @@ test('a search keeps its order until a column is chosen, and filters also reach 
   expect(show({})).toBe('bad|c');
   expect(show({ sort: '-date' })).toBe('dab|c');
   expect(show({ kind: ['Letter'] })).toBe('d|');
+});
+
+test('a name that comes back word by word is covered as it was typed', () => {
+  const name = compile([{ kind: 'name', text: 'Morgan Example' }]);
+  const typed = 'the letter to Morgan Example from spring 2026';
+  expect(coverWords(['letter', 'morgan', 'example', 'Spring 2026'], typed, name)).toEqual(['letter', 'Redacted', 'Spring 2026']);
+  expect(coverWords(['example', 'letter'], typed, name)).toEqual(['Redacted', 'letter']);
+  expect(coverWords(['example', 'letter'], 'example letter', name)).toEqual(['example', 'letter']);
+  expect(coverWords(['morgan', 'example'], 'Morgan Example', undefined)).toEqual(['morgan', 'example']);
+  const card = compile([{ kind: 'pattern', text: String.raw`\b\d{4}( \d{4}){3}\b`, replacement: 'Card' }]);
+  expect(coverWords(['paid', '4111', '1111'], 'paid 4111 1111 1111 1111', card)).toEqual(['paid', 'Card']);
+  expect(coverWords(['4111', 'march 1111'], '4111 1111 1111 1111', card)).toEqual(['Card']);
+  const part = compile([{ kind: 'text', text: 'gan ex' }]);
+  expect(coverWords(['morgan', 'example'], 'Morgan Example', part)).toEqual(['Redacted']);
+});
+
+test('the reason for a near miss does not name what redaction covers', () => {
+  const name = compile([{ kind: 'name', text: 'Morgan Example' }]);
+  const hit = (off: string) => ({ id: 'a', passages: [], lines: [], off });
+  const results = { understood: 'morgan, example, boat', words: ['morgan'], found: [], almost: [hit('Missing: example, boat'), hit('Dated May 2025'), hit('kind')] };
+  const covered = coverResults(results, 'Morgan Example boat', name);
+  expect(covered.understood).toBe('Redacted, boat');
+  expect(covered.almost.map(hit => hit.off)).toEqual(['Missing: Redacted, boat', 'Dated May 2025', 'kind']);
 });

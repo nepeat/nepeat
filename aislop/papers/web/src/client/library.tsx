@@ -4,7 +4,7 @@ import '@aislop/frontend/filters.css';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Card, Catalog, Hit, Link, Results } from '../shared/types.js';
-import { columns, defaultSort, everything, facets, filterCount, nextSort, NO_DATE, sift, type Answer, type Ask, type Column, type Facet, type Shape, type Sort } from './asking.js';
+import { columns, coverResults, defaultSort, everything, facets, filterCount, nextSort, NO_DATE, sift, type Answer, type Ask, type Column, type Facet, type Shape, type Sort } from './asking.js';
 import { useRedaction } from './cover.js';
 import { Icon, PATHS } from './icons.js';
 import { Sheet } from './pages.js';
@@ -23,7 +23,7 @@ export const COLUMNS = 52;
 export type Change = (change: Partial<Ask>) => void;
 
 /** In rem, so that it goes with the size of the letters. */
-export function useRoom(ref: RefObject<HTMLElement | null>) {
+export function useRoom(ref: RefObject<HTMLElement | null>, isSplit: boolean) {
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
     const node = ref.current!;
@@ -36,7 +36,7 @@ export function useRoom(ref: RefObject<HTMLElement | null>) {
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [isSplit]);
   return room;
 }
 
@@ -152,28 +152,28 @@ const nothing: Partial<Ask> = { kind: [], sender: [], thing: [], year: [], from:
 
 const CHUNK = 60;
 
-/** Draws its children while they are near. Otherwise there is an empty place as high as they were, or of this height. `keep`: from then on they stay. */
-function Near({ start, stay, keep, height, wide, children }: {
-  start: boolean; stay: boolean; keep?: boolean; height: string; wide: boolean; children: () => ComponentChildren;
+/** Draws its children while they are near. Otherwise there is an empty place as high as they were in this `layout`, or of this height. `keep`: from then on they stay. */
+function Near({ start, stay, keep, height, layout = '', wide, children }: {
+  start: boolean; stay: boolean; keep?: boolean; height: string; layout?: string; wide: boolean; children: () => ComponentChildren;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(start);
-  const last = useRef<string | undefined>(undefined);
+  const heights = useRef(new Map<string, string>());
   useEffect(() => {
     if (keep && near) return;
     const node = ref.current!;
     const observer = new IntersectionObserver(entries => {
       const isNear = entries.at(-1)!.isIntersecting;
-      if (!isNear && node.firstChild) last.current = `${node.offsetHeight}px`;
+      if (!isNear && node.firstChild) heights.current.set(layout, `${node.offsetHeight}px`);
       setNear(isNear);
     }, {
       root: wide ? node.closest('.time') : null, rootMargin: '100% 0px',
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [wide, keep && near]);
+  }, [wide, layout, keep && near]);
   const drawn = near || stay;
-  return <div ref={ref} class="near" style={drawn ? undefined : { height: last.current ?? height }}>{drawn && children()}</div>;
+  return <div ref={ref} class="near" style={drawn ? undefined : { height: heights.current.get(layout) ?? height }}>{drawn && children()}</div>;
 }
 
 function Row({ doc, hit, words, open, current }: { doc: Card; hit?: Hit; words: string[]; open: Open; current: boolean }) {
@@ -210,12 +210,12 @@ function Reason({ hit, words, open }: { hit: Hit; words: string[]; open: (passag
   </div>;
 }
 
-function Rows({ papers, hits, words, open, current, wide }: {
-  papers: Card[]; hits?: Map<string, Hit>; words: string[]; open: Open; current?: string; wide: boolean;
+function Rows({ papers, hits, words, open, current, wide, layout }: {
+  papers: Card[]; hits?: Map<string, Hit>; words: string[]; open: Open; current?: string; wide: boolean; layout: string;
 }) {
   const chunks = useMemo(() => Array.from({ length: Math.ceil(papers.length / CHUNK) }, (_, i) => papers.slice(i * CHUNK, (i + 1) * CHUNK)), [papers]);
   return <div class="slips">{chunks.map((docs, i) =>
-    <Near key={i} start={!i} wide={wide} height={`calc(${docs.length} * var(--slip))`}
+    <Near key={i} start={!i} wide={wide} layout={layout} height={`calc(${docs.length} * var(--slip))`}
       stay={docs.some(doc => doc.id === current)}>
       {() => <ul>{docs.map(doc => <Row key={doc.id} doc={doc} hit={hits?.get(doc.id)} words={words} open={open} current={doc.id === current} />)}</ul>}
     </Near>)}</div>;
@@ -287,11 +287,12 @@ function Shelves({ papers, all, ranked, hits, words, showLink, wide, ...list }: 
   })}</div>;
 }
 
-export function Library({ catalog, ask, change, results, found, wide, room, panel, tools, showLink, deleted, ...list }: ListProps & {
+export function Library({ catalog, ask, change, results: given, found, wide, room, panel, tools, showLink, deleted, ...list }: ListProps & {
   catalog: Catalog; ask: Ask; change: Change; results?: Results; found: Answer; wide: boolean; room: number; panel: boolean;
   tools?: ComponentChildren; showLink: ShowLink; deleted: () => void;
 }) {
-  const { hide } = useRedaction();
+  const { match, hide } = useRedaction();
+  const results = useMemo(() => given && coverResults(given, ask.q, match), [given, ask.q, match]);
   const chips = useChips(catalog.papers, ask, change);
   const clear = () => change(nothing);
   const filtered = chips.length > 0;
@@ -301,7 +302,7 @@ export function Library({ catalog, ask, change, results, found, wide, room, pane
   const words = results?.words ?? [];
   const isWideList = room - (panel ? PANEL : 0) >= COLUMNS;
   const draw = (papers: Card[], first = true) => ask.view === 'list' ?
-    <>{first && isWideList && <Heads ask={ask} change={change} />}<Rows papers={papers} hits={hits} words={words} open={list.open} current={list.current} wide={wide} /></> :
+    <>{first && isWideList && <Heads ask={ask} change={change} />}<Rows papers={papers} hits={hits} words={words} open={list.open} current={list.current} wide={wide} layout={`${room} ${panel}`} /></> :
     <Shelves {...list} papers={asked ? papers : catalog.papers} all={asked} ranked={!!ask.q && !ask.sort} hits={hits} words={words} showLink={showLink} wide={wide} />;
   const inside = asked || ask.view === 'list' ? deleted : undefined;
   const isClosest = !shown.length && almost.length > 0;

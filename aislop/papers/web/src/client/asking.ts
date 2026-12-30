@@ -1,4 +1,5 @@
-import type { Card, Day, Results } from '../shared/types.js';
+import type { Card, Day, Hit, Results } from '../shared/types.js';
+import type { Match } from './cover.js';
 import { lastDay } from './rules.js';
 
 export type Shape = 'shelves' | 'list';
@@ -165,3 +166,38 @@ export function answer(papers: Card[], ask: Ask, results: Results | undefined) {
 }
 
 export type Answer = ReturnType<typeof answer>;
+
+const wordsIn = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * The server gives back the words of a search one by one, in small letters and without the ones between them, where a rule
+ * for a whole name does not see it. So a word is covered when it was typed inside of what is covered.
+ */
+export function coverWords(words: string[], typed: string, match: Match | undefined) {
+  if (!match) return words;
+  const covers = [typed, words.join(' ')].flatMap(text => match(text).map(({ start, end, replacement }) => {
+    while (start > 0 && /[\p{L}\p{N}\p{M}]/u.test(text[start - 1]!)) start--;
+    while (end < text.length && /[\p{L}\p{N}\p{M}]/u.test(text[end]!)) end++;
+    return { text: text.slice(start, end).toLowerCase(), instead: replacement === '████' ? 'Redacted' : replacement };
+  }));
+  const shown: string[] = [];
+  let last: string | undefined;
+  for (const word of words) {
+    const own = match(word);
+    const cover = own.length ? { instead: own[0]!.replacement === '████' ? 'Redacted' : own[0]!.replacement } :
+      covers.find(({ text }) => wordsIn(word).some(part => text.includes(part)));
+    if (!cover) shown.push(word);
+    else if (cover.instead !== last) shown.push(cover.instead);
+    last = cover?.instead;
+  }
+  return shown;
+}
+
+const MISSING = 'Missing: ';
+
+export function coverResults(results: Results, typed: string, match: Match | undefined): Results {
+  if (!match) return results;
+  const cover = (list: string) => coverWords(list.split(', '), typed, match).join(', ');
+  const hits = (hits: Hit[]) => hits.map(hit => hit.off?.startsWith(MISSING) ? { ...hit, off: MISSING + cover(hit.off.slice(MISSING.length)) } : hit);
+  return { ...results, understood: cover(results.understood), found: hits(results.found), almost: hits(results.almost) };
+}

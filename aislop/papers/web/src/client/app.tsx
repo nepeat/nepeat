@@ -128,7 +128,10 @@ function Desk({ catalog, version, refresh, failed }: {
   const [place, go] = useState(() => destination(catalog.papers, covered));
   const { view, selected } = place;
   const ask = view === 'library' ? place.ask ?? everything(rememberedShape()) : undefined;
-  const select = (selected?: Selection) => go(({ unavailable: _, ...before }) => ({ ...before, selected }));
+  const select = (selected?: Selection) => {
+    latest.current.hold(selected);
+    go(({ unavailable: _, ...before }) => ({ ...before, selected }));
+  };
   const [link, showLink] = useState<Link>();
   const [arrival, setArrived] = useState<Card>();
   const arrived = arrival && (catalog.papers.find(p => p.id === arrival.id) ?? arrival);
@@ -163,7 +166,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const results = useLoad(settled || undefined, version, api.search);
   const searching = !!settled;
   const screen = ask ? JSON.stringify(ask) : view;
-  const room = useRoom(list);
+  const room = useRoom(list, !!selected);
   const roomy = room >= 48;
   const filters = ask ? filterCount(ask) : 0;
   const found = useMemo(() => ask && (!ask.q || results?.data) ? answer(catalog.papers, ask, results?.data) : undefined, [catalog, screen, results?.data]);
@@ -211,6 +214,51 @@ function Desk({ catalog, version, refresh, failed }: {
     if (view !== 'unsure') scroller().scrollTop = positions.current.get(screen) ?? 0;
   }, [screen, wide]);
 
+  /** Where the paper stood when it was opened. The list is narrower beside it, and is put back when it closes. */
+  const mark = useRef<{ screen: string; id: string; y: number; top: number } | undefined>(undefined);
+  const moved = useRef(false);
+  const until = useRef(0);
+  const placeOf = (id: string) => {
+    const all = [...list.current!.querySelectorAll<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)];
+    return all.find(node => node.offsetParent)?.getBoundingClientRect();
+  };
+  function hold(next?: Selection) {
+    if (next) {
+      const y = placeOf(next.id)?.top;
+      if (selected) moved.current ||= next.id !== selected.id;
+      else {
+        mark.current = y === undefined ? undefined : { screen, id: next.id, y, top: scroller().scrollTop };
+        moved.current = false;
+      }
+    } else if (selected) {
+      until.current = performance.now() + 500;
+      if (!moved.current) return;
+      const { top, bottom } = wide ? list.current!.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      const isIn = (box?: DOMRect) => !!box?.height && box.bottom > top && box.top < bottom;
+      const id = isIn(placeOf(selected.id)) ? selected.id :
+        [...list.current!.querySelectorAll<HTMLElement>('[data-id]')].find(node => isIn(node.getBoundingClientRect()))?.dataset.id;
+      mark.current = id ? { screen, id, y: placeOf(id)!.top, top: scroller().scrollTop } : undefined;
+    }
+  }
+  useLayoutEffect(() => {
+    const goal = mark.current;
+    if (selected || goal?.screen !== screen || performance.now() > until.current) return;
+    const y = placeOf(goal.id)?.top;
+    if (y === undefined) scroller().scrollTop = goal.top;
+    else scroller().scrollTop += y - goal.y;
+  }, [selected, room, screen]);
+  useEffect(() => {
+    if (!selected) return;
+    const node = list.current!;
+    const move = (e: Event) => {
+      if (e instanceof KeyboardEvent && ['Escape', 'Enter', '/'].includes(e.key) || e.type === 'pointerdown' && e.target !== node) return;
+      moved.current = true;
+    };
+    const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
+    for (const event of events) node.addEventListener(event, move, { passive: true });
+    return () => events.forEach(event => node.removeEventListener(event, move));
+  }, [!selected]);
+
   useLayoutEffect(() => {
     const key = target.current;
     if (!key || view !== 'time') return;
@@ -244,6 +292,7 @@ function Desk({ catalog, version, refresh, failed }: {
       arrange(undefined);
       openSheet(false);
       const next = destination(latest.current.papers, latest.current.covered);
+      latest.current.hold(next.selected);
       go(next);
       setQuery(next.ask?.q ?? '');
     }
@@ -398,9 +447,9 @@ function Desk({ catalog, version, refresh, failed }: {
     }
   }
   /** For what is called long after the render it was made in: by an upload that gets further, and by the kept lists. */
-  const latest = useRef<{ papers: Card[]; save: typeof save; look: typeof look; change: typeof change; covered: Covered; remember: typeof remember; show: (doc: Card) => void; idle: () => boolean }>(null!);
+  const latest = useRef<{ papers: Card[]; save: typeof save; look: typeof look; change: typeof change; covered: Covered; hold: typeof hold; remember: typeof remember; show: (doc: Card) => void; idle: () => boolean }>(null!);
   latest.current = {
-    papers: catalog.papers, save, look, change, covered, remember,
+    papers: catalog.papers, save, look, change, covered, hold, remember,
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
