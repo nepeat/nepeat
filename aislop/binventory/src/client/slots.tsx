@@ -153,7 +153,7 @@ export function BinDrawing({ bin, contents, inside, marked, dense }: BinDrawingP
       </div>
       {contents.filter((thing) => thing.slot && thing.contentCount).map((slot) => (
         <section class="slot-contents" key={slot.id}>
-          <h2>
+          <h2 class="mb-2">
             <a href={`/${slot.code}?in=${bin.code}`}><Name of={slot} /></a>
             <DateHint place={slot} />
           </h2>

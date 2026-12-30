@@ -230,10 +230,6 @@
   }
 }
 
-.drawer-panel > .section-head:not(:has(button)) {
-  margin-bottom: 0.55rem;
-}
-
 /* All cases of a box with four of them are in sight on a closed phone. */
 @media (max-height: 640px) {
   .toolbox-lid {

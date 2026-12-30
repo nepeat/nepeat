@@ -94,7 +94,6 @@
   flex: none;
 }
 
-.row-picker,
 .drawer-actions {
   display: grid;
   gap: 0.7rem;
@@ -108,7 +107,6 @@
   justify-self: center;
 }
 
-.dialog .form > .row-picker:first-child,
 .dialog .drawer-actions {
   margin-top: 0.65rem;
 }
@@ -125,10 +123,6 @@
 
 .drawer-actions:has(.drawer-front) > button:last-child {
   grid-column: 2;
-}
-
-.drawer-panel {
-  margin-top: 0.5rem;
 }
 
 @media (max-height: 640px) {
@@ -153,51 +147,9 @@
   }
 }
 
-.row-presets {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.row-presets button {
-  flex: 1;
-  padding-inline: 0.3rem;
-}
-
-.row-fields {
-  display: grid;
-  grid-template-columns: 2.4rem repeat(3, minmax(0, 1fr)) 2.75rem;
-  gap: 0.35rem;
-  align-items: center;
-  text-align: center;
-  font: 600 1rem var(--condensed);
-}
-
-.row-group {
-  display: contents;
-}
-
-.row-group select {
-  padding-inline: 0.45rem;
-  min-width: 0;
-}
-
-.row-group button {
-  padding: 0;
-}
-
 .drawer-actions > .buttons,
 .drawer-actions > .ticks {
   margin: 0;
-}
-
-.drawer-selected {
-  display: grid;
-  justify-items: start;
-  overflow-wrap: anywhere;
-}
-
-.drawer-selected small {
-  padding-inline: 0.2rem;
 }
 
 .rack .box:has(.drawer-sketch) {

@@ -17,6 +17,12 @@ import { Name, Names, Notice, Problem } from './ui.js';
 import './rack-photo.css';
 
 const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
+const footer = 'flex flex-wrap items-center justify-between gap-3';
+const tools = 'rack-tools mt-3 flex flex-wrap items-center gap-3';
+const panel = 'rounded-md bg-surface p-3';
+const sheet = 'rack-review grid grid-cols-1 gap-3 [&_.buttons]:m-0';
+const dialog = 'rack-photo-dialog w-[min(44rem,100vw-1.5rem-var(--inset-left)-var(--inset-right))]';
+
 interface PictureProps {
   src: string;
   boxes: (Placement & { bin: OnLevel })[];
@@ -59,7 +65,7 @@ function CameraView({ rack, initial, close }: { rack: RackView; initial: string 
   const [selected, select] = useState(initial);
   const target = boxesOf(rack).find(({ id }) => id === selected);
   const visible = view?.boxes.some(({ id }) => id === selected);
-  return <div class="rack-review">
+  return <div class={sheet}>
     <div class="rack-picture live-rack" hidden={!!error}>
       <video ref={video} muted playsInline autoPlay />
       <Outlines boxes={view?.boxes ?? []} selected={selected} select={select} />
@@ -78,7 +84,7 @@ function CameraButton({ rack, target }: { rack: RackView; target?: string | unde
   const [open, setOpen] = useState<{ rack: RackView; target: string | undefined }>();
   return <>
     <button type="button" onClick={() => setOpen({ rack, target })}><Icon name="camera" />{target ? 'Find' : 'Live view'}</button>
-    {open && <Dialog title={open.rack.shelf.name} class="rack-photo-dialog" onClose={() => setOpen(undefined)} focusNothing>
+    {open && <Dialog title={open.rack.shelf.name} class={dialog} onClose={() => setOpen(undefined)} focusNothing>
       {(close) => <CameraView rack={open.rack} initial={open.target} close={close} />}
     </Dialog>}
   </>;
@@ -135,7 +141,7 @@ function Editor<T extends OnLevel>({ rack, src, boxes, selected, select, change,
         />;
       })}
     </div>
-    {picked && <div class="photo-footer">
+    {picked && <div class={footer}>
       <b><Name of={picked.bin} /></b>
       <button type="button" class="link" onClick={() => {
         change(boxes.filter(b => b.id !== picked.id));
@@ -182,12 +188,12 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
     };
   }, []);
   if (problem) return <Problem text={problem} />;
-  if (!scan) return <div class="rack-review">
+  if (!scan) return <div class={sheet}>
     {preview && <Picture {...preview} selected={selected} select={select} />}
     <label>Reading labels… <progress max="1" value={progress} /></label>
   </div>;
   const { image, src } = scan;
-  if (!review) return <div class="rack-review">
+  if (!review) return <div class={sheet}>
     <div class="rack-picture"><img src={src} alt="Rack" /></div>
     <label>Which level is this?
       <select value="" disabled={busy} onChange={({ currentTarget: { value } }) => {
@@ -222,26 +228,26 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
   });
   const picked = proposals.find(({ id }) => id === selected);
   return (
-    <div class="rack-review">
+    <div class={sheet}>
       {adjusting ? <Editor src={src} rack={rack} boxes={proposals} available={review.available} selected={selected} select={select} change={change} />
         : <Picture src={src} boxes={proposals} selected={selected} select={select} />}
       {!adjusting && picked && <b><Name of={picked.bin} /></b>}
       {!!otherRack.length && <Notice tone="warn">Another shelf label: {otherRack.join(', ')}. Saving puts these bins on <Name of={rack.shelf} />.</Notice>}
       {proposals.length === 0 && <Notice tone="warn">No bins found. Try a closer photo with more light.</Notice>}
-      <div class="photo-footer">
+      <div class={footer}>
         <strong>{proposals.length} found · {moving} to move · {unread.length} not seen</strong>
         <button type="button" class="link" disabled={busy} onClick={() => {
           if (!picked) select(proposals[0]?.id);
           setAdjusting(!adjusting);
         }}>{adjusting ? 'Done' : 'Adjust outlines'}</button>
       </div>
-      {moves.length > 0 && <div class="photo-row">
+      {moves.length > 0 && <div class={panel}>
         {moves.map(({ id, bin, level }) => (
-          <p key={id}>
+          <p key={id} class="m-0 not-first:mt-2">
             <Name of={bin} />: {onRack(bin) ? bin.path.at(-1)?.name :
               <Names text={nameOfPlace(bin.path) ?? 'no place'} />} → {!onRack(bin) && `${rack.shelf.name}, `}{rack.levels.find((entry) => entry.level.id === level)?.level.name}
-            <label class="rack-later">
-              <input type="checkbox" checked={later.has(id)} disabled={busy} onChange={() => {
+            <label class="flex min-h-touch items-center gap-2 text-[0.95rem]">
+              <input type="checkbox" class="m-0 size-5 min-h-0" checked={later.has(id)} disabled={busy} onChange={() => {
                 const next = new Set(later);
                 if (next.has(id)) next.delete(id);
                 else next.add(id);
@@ -253,15 +259,15 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
         ))}
       </div>}
       {proposals.length > 0 && <details>
-        <summary>Check levels and order · {rack.shelf.name}</summary>
+        <summary class="cursor-pointer py-2">Check levels and order · {rack.shelf.name}</summary>
         {rack.levels.map(({ level }) => {
           const row = proposals.filter((item) => item.level === level.id).sort((a, b) => a.left - b.left);
           return row.length > 0 && (
-            <div key={level.id} class="photo-row">
+            <div key={level.id} class={panel}>
               <b>{level.name}</b>
               {row.map(({ id, bin }) => (
-              <div key={id}>
-                <button type="button" class="link" onClick={() => select(id)}><Name of={bin} /></button>
+              <div key={id} class="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(6rem,40%)] items-center gap-x-3 gap-y-1">
+                <button type="button" class="link justify-start text-left" onClick={() => select(id)}><Name of={bin} /></button>
                 <select aria-label={`Level for ${bin.name}`} value={level.id} disabled={busy}
                   onChange={({ currentTarget: { value } }) => change(value
                     ? proposals.map((each) => each.id === id ? { ...each, level: value } : each)
@@ -305,7 +311,7 @@ function Correct({ rack, photo, initial, done, cancel }: {
     }, request!);
     done();
   });
-  return <div class="rack-review">
+  return <div class={sheet}>
     <Editor rack={rack} src={`/files/${photo.photo}`} boxes={boxes} selected={selected} select={select} available={available} change={next => {
       setBoxes(next);
       setRequest(crypto.randomUUID());
@@ -324,11 +330,11 @@ function Saved({ rack, photo, initial, onClose }: { rack: RackView; photo: RackP
   const boxes = boxesOf(rack).filter((item) => item.photo === photo.photo);
   const lit = boxes.find(({ id }) => id === selected);
   return (
-    <Dialog title={rack.shelf.name} class="rack-photo-dialog" onClose={onClose} focusNothing>
-      {(close, finish) => editing ? <Correct rack={rack} photo={photo} initial={selected} done={finish} cancel={close} /> : <div class="rack-review">
+    <Dialog title={rack.shelf.name} class={dialog} onClose={onClose} focusNothing>
+      {(close, finish) => editing ? <Correct rack={rack} photo={photo} initial={selected} done={finish} cancel={close} /> : <div class={sheet}>
         <Picture src={`/files/${photo.photo}`} boxes={boxes} selected={selected} select={select} />
         {lit && <a class="button primary" href={`/${lit.bin.code}`} onClick={close}>Open <Name of={lit.bin} /></a>}
-        <div class="photo-footer">
+        <div class={footer}>
           <small>{date.format(photo.at)} · {boxes.length} placed</small>
           {photo.revision && <button type="button" class="link" onClick={() => edit(true)}>Adjust outlines</button>}
           <button type="button" onClick={close}>Close</button>
@@ -352,17 +358,17 @@ function RackTools({ rack, marked }: { rack: RackView; marked?: string | undefin
     }
   });
   return (
-    <div class="rack-tools">
+    <div class={tools}>
       <PhotoButton icon disabled={busy} onFiles={([file]) => setScan({ rack, file })}>Take rack photo</PhotoButton>
       {boxesOf(rack).length > 0 && <CameraButton rack={rack} target={target?.id} />}
       {latest && <button type="button" class="link" disabled={busy} onClick={undo}>Undo last photo</button>}
-      {photos.length > 0 && <div class="rack-roll">
-        {photos.map((photo) => <button key={photo.photo} type="button" onClick={() => setShow(photo)}>
-          <img loading="lazy" src={`/files/${photo.photo}`} alt="" />{date.format(photo.at)}
+      {photos.length > 0 && <div class="rack-roll flex basis-full items-center gap-3 overflow-x-auto">
+        {photos.map((photo) => <button key={photo.photo} type="button" class="px-3 pt-1 pb-2 text-sm whitespace-nowrap" onClick={() => setShow(photo)}>
+          <img class="size-touch rounded-sm object-cover" loading="lazy" src={`/files/${photo.photo}`} alt="" />{date.format(photo.at)}
         </button>)}
       </div>}
       <Problem text={error} />
-      {scan && <Dialog title="Review rack photo" class="rack-photo-dialog" focusNothing onClose={() => setScan(undefined)}
+      {scan && <Dialog title="Review rack photo" class={dialog} focusNothing onClose={() => setScan(undefined)}
         action={<form method="dialog"><button type="submit" class="link" aria-label="Close"><Icon name="close" /></button></form>}>
         {(_, finish) => <Scan {...scan} finish={finish} />}
       </Dialog>}
@@ -378,9 +384,9 @@ function FindPhoto({ rack, thing }: { rack: RackView; thing: Thing }) {
   const photo = rack.photos?.find(({ photo }) => photo === box?.photo);
   if (!box || !photo) return null;
   return (
-    <div class="rack-tools">
+    <div class={tools}>
       <CameraButton rack={rack} target={box.id} />
-      <button type="button" class="photo-target" onClick={() => setOpen(true)}>
+      <button type="button" class="photo-target gap-3 px-4 py-2 text-left" onClick={() => setOpen(true)}>
         <span>
           <img src={`/files/${photo.photo}`} alt="" />
           <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
@@ -388,7 +394,7 @@ function FindPhoto({ rack, thing }: { rack: RackView; thing: Thing }) {
             <polygon points={box.box.join(' ')} vector-effect="non-scaling-stroke" />
           </svg>
         </span>
-        <span>Show on rack<small>{date.format(photo.at)}</small></span>
+        <span>Show on rack<small class="block font-normal">{date.format(photo.at)}</small></span>
       </button>
       {open && <Saved rack={rack} photo={photo} initial={box.id} onClose={() => setOpen(false)} />}
     </div>

@@ -6,8 +6,10 @@
 @source './add-to-picks.tsx';
 @source './app-controls.tsx';
 @source './attributes.tsx';
+@source './compartments.tsx';
 @source './currency.tsx';
 @source './date-hint.tsx';
+@source './drawers.tsx';
 @source './factory-login.tsx';
 @source './hint-pass.tsx';
 @source './hints.tsx';
@@ -50,9 +52,13 @@
 @source './pick-stops.tsx';
 @source './pictures.tsx';
 @source './product-fields.tsx';
+@source './rack-photo.tsx';
+@source './rack.tsx';
+@source './reach.ts';
 @source './receipt-reader.tsx';
 @source './return-checks.tsx';
 @source './similar-types.tsx';
+@source './slots.tsx';
 @source './stow-place.tsx';
 @source './suggestions.tsx';
 @source './take-or-stow.tsx';

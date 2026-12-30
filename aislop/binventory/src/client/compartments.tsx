@@ -28,7 +28,7 @@ export function Compartments({ data, refresh, marked }: PanelProps & { marked?: 
   const full = new Set(contents.flatMap(({ compartment }) => compartment ?? []));
   const next = names.slice(names.indexOf(spot!) + 1).find((name) => !full.has(name));
   return (
-    <section class="drawer-panel">
+    <section class="drawer-panel mt-2">
       <div class="section-head">
         <h2>Compartments <small>{full.size} of {names.length}</small></h2>
         <button type="button" class="link" onClick={() => setArranging(true)}>Dividers</button>
@@ -134,13 +134,13 @@ function SpotForm({ data, spot, next, close, addOther, done }: SpotFormProps) {
         </div>
       ) : (
         <form
-          class="spot-add"
+          class="grid grid-cols-1 gap-3 [&_.field]:m-0 [&>.buttons]:m-0"
           onSubmit={(event) => {
             event.preventDefault();
             if (name.trim()) void add(event.submitter?.getAttribute('value') === 'next');
           }}
         >
-          <div class="spot-fields">
+          <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
             <Field label="Name">
               <input type="text" value={name} maxLength={MAX_NAME} autocomplete="off" onInput={(event) => setName(event.currentTarget.value)} />
             </Field>
@@ -158,7 +158,7 @@ function SpotForm({ data, spot, next, close, addOther, done }: SpotFormProps) {
           </div>
           {loose.length > 0 && (
             <>
-              <h3>Loose in the case</h3>
+              <h3 class="mt-2 mb-0 [font:600_1.05rem_var(--condensed)]">Loose in the case</h3>
               <ThingList things={loose} showPath={false} onChoose={(thing) => put([thing], spot)} />
             </>
           )}

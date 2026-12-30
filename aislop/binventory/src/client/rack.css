@@ -976,45 +976,6 @@ span.box-pointer {
   font-size: 1.9em;
 }
 
-.racks {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: 0 1.1rem;
-  margin-top: 0.75rem;
-}
-
-/* All of them stand on one floor, however high they are and however long their names. */
-.racks > li,
-.racks > li > a {
-  display: grid;
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-}
-
-.racks > li > a {
-  align-items: end;
-  min-width: 0;
-  text-decoration: none;
-}
-
-.racks > li {
-  min-width: 0;
-}
-
-.racks .rack {
-  max-width: 15rem;
-}
-
-.rack-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  align-self: start;
-  gap: 0.2rem 0.5rem;
-  margin: 0.35rem 0 1.4rem;
-  overflow-wrap: anywhere;
-}
-
 /* The lists of a pane go up to its edges. */
 .pane-list > .rack-full {
   margin: 1rem 1.25rem;
@@ -1024,21 +985,7 @@ span.box-pointer {
   margin: 1rem 1.25rem 0;
 }
 
-.reach {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  width: fit-content;
-  margin-top: 0.9rem;
-  overflow-wrap: anywhere;
-  text-decoration: none;
-}
-
 .reach > .rack {
   flex: none;
   width: 8rem;
-}
-
-.reach small {
-  display: block;
 }
