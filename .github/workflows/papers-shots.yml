@@ -10,13 +10,26 @@ on:
       - "aislop/pnpm-workspace.yaml"
       - "aislop/papers/web/src/**"
       - "aislop/papers/web/dev/**"
+      - "aislop/papers/web/vite.*"
       - ".github/workflows/papers-shots.yml"
       - ".github/workflows/frontend-shots.yml"
+      - ".github/workflows/changes.yml"
+      - ".github/scripts/changes.py"
 
 permissions: {}
 
 jobs:
+  changes:
+    if: github.event.action != 'closed'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/changes.yml
+    with:
+      directory: aislop/papers/web
+
   pictures:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.pictures != 'false' }}
     permissions:
       contents: write
       pull-requests: write

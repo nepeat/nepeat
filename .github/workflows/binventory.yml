@@ -9,6 +9,8 @@ on:
       - "aislop/pnpm-workspace.yaml"
       - "aislop/binventory/**"
       - ".github/workflows/binventory.yml"
+      - ".github/workflows/changes.yml"
+      - ".github/scripts/changes.py"
   push:
     branches: [master]
     paths:
@@ -38,6 +40,15 @@ env:
   S3_IMAGE: versity/versitygw:v1.12.0
 
 jobs:
+  # Only for a pull request. On master and at night everything runs, except what "known" finds.
+  changes:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/changes.yml
+    with:
+      directory: aislop/binventory
+
   known:
     name: Look for the same files in a tested pull request
     if: github.event_name == 'push'
@@ -70,8 +81,8 @@ jobs:
           done
 
   test:
-    needs: known
-    if: ${{ !cancelled() && needs.known.outputs.tested != 'true' }}
+    needs: [changes, known]
+    if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' && needs.known.outputs.tested != 'true' }}
     name: Test (${{ matrix.database }}${{ matrix.part && format(', {0}', matrix.part) }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -150,8 +161,8 @@ jobs:
         run: pnpm test --project server --shard ${{ matrix.part }}
 
   lint:
-    needs: known
-    if: ${{ !cancelled() && needs.known.outputs.tested != 'true' }}
+    needs: [changes, known]
+    if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' && needs.known.outputs.tested != 'true' }}
     name: Lint and typecheck
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -166,8 +177,8 @@ jobs:
       - run: pnpm run lint
 
   browser:
-    needs: known
-    if: ${{ !cancelled() && needs.known.outputs.tested != 'true' }}
+    needs: [changes, known]
+    if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' && needs.known.outputs.tested != 'true' }}
     name: Test in a browser (${{ matrix.database }}, ${{ matrix.slice }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -200,6 +211,8 @@ jobs:
         run: TEST_SLICES="${SLICE#*/}" pnpm test --project "browser $SLICE"
 
   image:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
     name: Build and test the image
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -286,7 +299,7 @@ jobs:
           retention-days: 1
 
   result:
-    needs: known
+    needs: [changes, known]
     if: ${{ !cancelled() }}
     name: All tests passed
     runs-on: ubuntu-slim
@@ -296,7 +309,11 @@ jobs:
       contents: read
     steps:
       # It runs next to the others, because a job that needs them would start several seconds after the last one.
+      - name: Nothing to test
+        if: needs.changes.outputs.tests == 'false'
+        run: echo 'This pull request changes nothing that binventory uses'
       - name: Wait for the other checks
+        if: needs.changes.outputs.tests != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           TESTED: ${{ needs.known.outputs.tested }}
@@ -317,8 +334,9 @@ jobs:
           fi
           grep -qx 'success Build and test the image' <<<"$jobs"
           ! grep -v '^success ' <<<"$jobs"
+      # Never after a skipped suite, because "known" would take these files for tested.
       - name: Name what was tested
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && needs.changes.outputs.tests != 'false'
         id: names
         env:
           GH_TOKEN: ${{ github.token }}
@@ -329,7 +347,7 @@ jobs:
           echo "tested=$app-$workflow" >> "$GITHUB_OUTPUT"
           echo "$GITHUB_SHA" > "$RUNNER_TEMP/tested"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && needs.changes.outputs.tests != 'false'
         with:
           name: tested-${{ steps.names.outputs.tested }}
           path: ${{ runner.temp }}/tested

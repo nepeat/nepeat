@@ -9,6 +9,8 @@ on:
       - "aislop/pnpm-workspace.yaml"
       - "aislop/papers/web/**"
       - ".github/workflows/papers-web.yml"
+      - ".github/workflows/changes.yml"
+      - ".github/scripts/changes.py"
   push:
     branches: [master]
     paths:
@@ -32,8 +34,35 @@ defaults:
     working-directory: aislop/papers/web
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/changes.yml
+    with:
+      directory: aislop/papers/web
+
+  # On master papers.yml builds and tests the whole image.
+  image:
+    name: Build the pages as the image does
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.tests != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            aislop/frontend
+            aislop/papers
+      - working-directory: aislop
+        run: |
+          docker build --file papers/Dockerfile --target screens --tag screens .
+          docker run --rm screens grep /assets/ dist/index.html
+
   test:
     name: Lint, test and build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

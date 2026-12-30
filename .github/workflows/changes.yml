@@ -1,0 +1,50 @@
+name: what changed
+
+# Says whether a pull request changes anything that one project in aislop/ uses. Call it with the folder of
+# the project, and skip a job only if the answer is 'false': without an answer everything has to run.
+on:
+  workflow_call:
+    inputs:
+      directory:
+        description: The folder of the project, such as aislop/binventory
+        required: true
+        type: string
+    outputs:
+      tests:
+        description: "'false' if nothing changed that its tests use"
+        value: ${{ jobs.look.outputs.tests }}
+      pictures:
+        description: "'false' if its pages look the same"
+        value: ${{ jobs.look.outputs.pictures }}
+
+permissions: {}
+
+jobs:
+  look:
+    name: Look for what ${{ inputs.directory }} uses
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tests: ${{ steps.look.outputs.tests }}
+      pictures: ${{ steps.look.outputs.pictures }}
+    steps:
+      # The merge with master and its first parent.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            .github/scripts
+            aislop/frontend
+            ${{ inputs.directory }}
+      - id: look
+        continue-on-error: true
+        env:
+          DIRECTORY: ${{ inputs.directory }}
+          PYTHONPATH: ${{ runner.temp }}/python
+        run: |
+          python3 -m pip install --quiet --target "$PYTHONPATH" --only-binary=:all: pyyaml==6.0.5
+          python3 .github/scripts/changes.py "$DIRECTORY"
