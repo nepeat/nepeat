@@ -51,7 +51,8 @@ export async function data({ call, find }: Tools) {
   const split = await add({ type: 'bin', name: 'Connectors', parent: garage, binColor: 'blue', split: { axis: 'across', cuts: [3] } });
   const { contents } = await call('GET', `/api/things/${split.code}`) as ThingDetail;
   await add({ name: 'Circuit plug', parent: contents[1]!.id });
-  await add({ name: 'Circuit tester', parent: ammo.id });
+  const meters = await add({ type: 'bin', name: 'Meters', parent: level!.id, binColor: 'gray' });
+  await add({ name: 'Circuit tester', parent: meters.id });
   const pantry = await find('Pantry shelf');
   const date = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const food = await add({
