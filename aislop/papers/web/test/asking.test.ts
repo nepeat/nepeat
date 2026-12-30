@@ -1,0 +1,88 @@
+import { expect, test } from 'vitest';
+import { answer, everything, fromAddress, nextSort, sift, sorted, toAddress, type Ask } from '../src/client/asking.js';
+import type { Card } from '../src/shared/types.js';
+
+const card = (id: string, more: Partial<Card> = {}): Card =>
+  ({ id, title: id, kind: 'Bill', date: null, unsure: [], pages: 1, ready: 1, plain: false, ...more });
+const pump = { name: 'Pump', tag: 'BV-7', path: [] };
+const papers = [
+  card('a', { sender: 'Tall Heron', date: '2026-03-04', amount: 'USD12.50' }),
+  card('b', { sender: 'Tall Heron', date: '2025', amount: 'EUR40.00', estimate: { usd: 43, rate: 1.08, day: '2025-12-31' } }),
+  card('c', { kind: 'Manual', maker: 'Corbel', thing: pump }),
+  card('d', { kind: 'Letter', sender: 'Mira Test', date: '2026-07', unsure: ['date'], original: pump, amount: 'JPY900' }),
+];
+const ask = (more: Partial<Ask> = {}): Ask => ({ ...everything('list'), ...more });
+const ids = (docs: Card[]) => docs.map(doc => doc.id).join('');
+const open = () => false;
+
+test('an address gives back what it was made from', () => {
+  const full = ask({ q: 'rent & water #2', kind: ['Bill', 'A&B'], sender: ['Tall Heron'], thing: ['BV-7'], year: ['2026', 'none'],
+    from: '2026-01-02', to: '2026-12-31', min: 1.5, max: 300, look: true, sort: '-amount' });
+  expect(fromAddress(toAddress(full, open), papers, 'shelves')).toEqual(full);
+  expect(fromAddress('', papers, 'list')).toEqual(everything('list'));
+  expect(fromAddress('view=grid&sort=size&from=soon&min=x&look=2', papers, 'shelves')).toEqual(everything('shelves'));
+});
+
+test('an address does not show what redaction covers, and still finds a filter again', () => {
+  const covered = (text: string) => /mira/i.test(text);
+  const text = toAddress(ask({ q: 'letter from Mira', sender: ['Mira Test', 'Tall Heron'] }), covered);
+  expect(decodeURIComponent(text)).not.toMatch(/mira/i);
+  const back = fromAddress(text, papers, 'list');
+  expect(back.sender).toEqual(['Mira Test', 'Tall Heron']);
+  expect(back.q).toBe('');
+});
+
+test('filters of one kind add up and different ones narrow down', () => {
+  expect(ids(sift(papers, ask({ kind: ['Bill', 'Manual'] })).shown)).toBe('abc');
+  expect(ids(sift(papers, ask({ kind: ['Bill', 'Manual'], sender: ['Corbel'] })).shown)).toBe('c');
+  expect(ids(sift(papers, ask({ thing: ['BV-7'] })).shown)).toBe('cd');
+  expect(ids(sift(papers, ask({ year: ['none'] })).shown)).toBe('c');
+  expect(ids(sift(papers, ask({ look: true })).shown)).toBe('d');
+  expect(ids(sift(papers, ask({ min: 40 })).shown)).toBe('b');
+  expect(ids(sift(papers, ask({ max: 40 })).shown)).toBe('a');
+});
+
+test('a date that is only a month or a year is in a range that touches it', () => {
+  expect(ids(sift(papers, ask({ from: '2026-07-15' })).shown)).toBe('d');
+  expect(ids(sift(papers, ask({ from: '2025-06-01', to: '2026-03-04' })).shown)).toBe('ab');
+});
+
+test('a choice counts the papers with it and everything else that is set', () => {
+  const { counts } = sift(papers, ask({ kind: ['Bill'], year: ['2026'] }));
+  expect([...counts.kind]).toEqual([['Bill', 1], ['Letter', 1]]);
+  expect([...counts.year]).toEqual([['2026', 1], ['2025', 1]]);
+  expect([...counts.sender]).toEqual([['Tall Heron', 1]]);
+  expect(counts.look).toBe(0);
+});
+
+test('papers without the value come last both ways', () => {
+  expect(ids(sorted(papers, 'date'))).toBe('badc');
+  expect(ids(sorted(papers, '-date'))).toBe('dabc');
+  expect(ids(sorted(papers, 'amount'))).toBe('abcd');
+  expect(ids(sorted(papers, '-amount'))).toBe('bacd');
+  expect(ids(sorted(papers, 'sender'))).toBe('cdab');
+});
+
+test('a column goes one way, the other way and back', () => {
+  const ways = (start: Ask, column: 'title' | 'date') => {
+    const seen = [];
+    let sort = start.sort;
+    for (let i = 0; i < 3; i++) seen.push(sort = nextSort({ ...start, sort }, column));
+    return seen;
+  };
+  expect(ways(ask(), 'title')).toEqual(['title', '-title', undefined]);
+  expect(ways(ask(), 'date')).toEqual(['date', undefined, 'date']);
+  expect(ways(ask({ q: 'x' }), 'date')).toEqual(['-date', 'date', undefined]);
+});
+
+test('a search keeps its order until a column is chosen, and filters also reach the papers after the best hundred', () => {
+  const hit = (id: string) => ({ id, passages: [], lines: [] });
+  const results = { understood: '', words: [], found: [hit('b'), hit('a')], rest: ['d', 'gone'], almost: [hit('c')] };
+  const show = (more: Partial<Ask>) => {
+    const { shown, almost } = answer(papers, ask({ q: 'x', ...more }), results);
+    return `${ids(shown)}|${ids(almost)}`;
+  };
+  expect(show({})).toBe('bad|c');
+  expect(show({ sort: '-date' })).toBe('dab|c');
+  expect(show({ kind: ['Letter'] })).toBe('d|');
+});

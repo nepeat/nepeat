@@ -37,11 +37,13 @@ export function timeline({ today, papers }: Catalog) {
 
 export type Timeline = ReturnType<typeof timeline>;
 
-export function shelves(papers: Card[]) {
+/** `all`: every paper gets a shelf, in the order given, and not only those that belong in the library. */
+export function shelves(papers: Card[], all = false) {
   const makers = new Map<string, number>();
   const groups = new Map<string, { name: string; thing?: Card['thing']; papers: Card[] }>();
-  const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards', Paystub: 'Paystubs' };
-  const onShelf = (p: Card) => !p.date || ['Manual', 'Datasheet', 'Reference'].includes(p.kind);
+  const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards', Paystub: 'Paystubs',
+    ...all ? { Bill: 'Bills', Receipt: 'Receipts', Letter: 'Letters', Statement: 'Statements', Contract: 'Contracts', Warranty: 'Warranties', Reference: 'References' } : {} };
+  const onShelf = (p: Card) => all || !p.date || ['Manual', 'Datasheet', 'Reference'].includes(p.kind);
   const library = papers.filter(onShelf);
   for (const doc of library) {
     const maker = doc.maker || doc.sender;
@@ -55,6 +57,7 @@ export function shelves(papers: Card[]) {
     if (!groups.has(key)) groups.set(key, { name, thing: doc.thing, papers: [] });
     groups.get(key)!.papers.push(doc);
   }
+  if (all) return [...groups.values()];
   for (const shelf of groups.values()) {
     shelf.papers.sort((a, b) => b.pages - a.pages);
     if (shelf.thing) shelf.papers.push(...papers.filter(p => !onShelf(p) && p.thing?.tag === shelf.thing?.tag));

@@ -20,7 +20,7 @@ export function Dust({ original, style, replacement, preview, still = false }: {
   const [interactive, enable] = useState(false);
   useLayoutEffect(() => {
     const el = ref.current!;
-    enable(!el.closest('button, a, .entry, .cover'));
+    enable(!el.closest('button, a, .entry, .cover, .slip'));
     if (canvas.current) return animate(canvas.current, appearance, still, !!style);
   }, [appearance, still, !!style, replacement]);
   function toggle(next: boolean, x?: number, y?: number) {

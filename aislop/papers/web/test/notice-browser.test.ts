@@ -94,6 +94,8 @@ test('in Unsure, Undo is no notice and stays', async () => {
   await page.clock.runFor(1000);
   await button('Skip').click();
   await button('Undo').waitFor();
+  // A request that is still out would give up after these 20 seconds.
+  await page.locator('.asking h2').filter({ hasText: 'Glasses' }).waitFor();
   await page.clock.runFor(20_000);
   await expect.poll(() => button('Undo').count()).toBe(1);
 });

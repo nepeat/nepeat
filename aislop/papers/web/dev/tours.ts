@@ -47,6 +47,21 @@ async function postcard(page: Page) {
   await page.locator('.facts').evaluate(node => node.scrollIntoView({ block: 'center' }));
 }
 
+/** Before there was a list, the shelves. */
+async function asList(page: Page, filtered: boolean) {
+  await button(page, 'Library').click();
+  const list = button(page, 'List');
+  if (!await list.count()) return;
+  await list.click();
+  await page.locator('.slip').first().waitFor();
+  if (!filtered) return;
+  if (!await page.locator('.filter-panel').count()) await page.locator('.filters-button').click();
+  for (const name of ['Bill', 'Letter', '2026']) await page.getByRole('checkbox', { name: new RegExp(`^${name}, `) }).click();
+  const done = page.locator('.filter-sheet > .primary');
+  if (await done.count()) await done.click();
+  await button(page, 'Remove Letter').waitFor();
+}
+
 async function manual(page: Page) {
   await search(page, 'washing machine filter');
   await button(page, 'Page 118').waitFor();
@@ -436,6 +451,16 @@ export const tours: Record<string, Step[]> = {
   library: [step('shelves', async page => {
     await button(page, 'Library').click();
     await page.locator('.drawn').first().waitFor();
+  }), step('list', page => asList(page, false)), step('filters', page => asList(page, true)), step('sheet', async page => {
+    await asList(page, true);
+    const filters = page.locator('.filters-button');
+    if (await filters.count() && !await page.locator('.filter-panel').count()) {
+      await filters.click();
+      await page.locator('.filter-sheet').waitFor();
+    }
+  }), step('found', async page => {
+    await asList(page, false);
+    await manual(page);
   })],
   arrange: [
     step('menu', actions),
@@ -529,7 +554,7 @@ export const areas = {
   descriptions: { tours: ['description'], files: /\/description\b/ },
   privacy: { tours: ['redaction'], files: /\/(settings|cover|covered-page|matches)\b/ },
   bar: { tours: ['more'], files: /\/(more|installed)\b/ },
-  browse: { tours: ['timeline', 'library', 'search'], files: /\/(timeline|search|strip|library)\b/ },
+  browse: { tours: ['timeline', 'library', 'search'], files: /\/(timeline|search|strip|library|asking)\b/ },
   capture: { tours: ['add', 'long'], files: /\/(scan|uploads|long-page)\b/ },
   connect: { tours: ['connections'], files: /\/connections\b/ },
   organize: { tours: ['arrange'], files: /\/arrange\b/ },

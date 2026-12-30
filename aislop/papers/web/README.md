@@ -1,6 +1,14 @@
 # Papers web
 
-The household timeline and its Library. Search covers both. Scan on a phone or Add on a desktop collects photos and PDFs in order. Unsure shows one decision at a time: accepting or correcting a value updates the paper, while skipping leaves its question visible without putting it back in the queue.
+The household timeline and its Library. The search field on both opens the Library with what it finds. Scan on a phone or Add on a desktop collects photos and PDFs in order. Unsure shows one decision at a time: accepting or correcting a value updates the paper, while skipping leaves its question visible without putting it back in the queue.
+
+## Library
+
+One page for everything: shelves or a list, narrowed down by the search and the filters. With nothing typed or set, the shelves hold what belongs in a library and the list holds every paper. The view is remembered on the device.
+
+View, words, filters and sorting stand in the address after `#`, which the browser never sends, because proxies write addresses into their logs. `?q=` works too when opening a link. With redaction on, a covered value stands there as a short code: a filter is found again from it on any device, a search only in the same tab's history. A link that is opened while signed out loses what is after the `#`.
+
+`src/client/asking.ts` has the rules, `library.tsx` the page. Choices, chips and the view switch are in `@aislop/frontend/filters`.
 
 On a phone, **More** in the bar holds the Redaction switch, Settings, Connections, Admin and Sign out. On a desktop they are in the sidebar. The menu comes from `@aislop/frontend/more`.
 
