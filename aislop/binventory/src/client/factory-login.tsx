@@ -4,8 +4,9 @@ import type { FactoryLogin } from '../shared/inputs.js';
 import type { FactoryField } from '../shared/labels.js';
 import { householdId } from './account-storage.js';
 import { api } from './api.js';
-import { useAction, useLoad } from './hooks.js';
+import { useAction } from './hooks.js';
 import { useReloadLoss } from './reload.js';
+import { useOnce } from './server.js';
 import { Icon } from './icons.js';
 import { Field, Problem } from './ui.js';
 
@@ -37,7 +38,7 @@ function useDisclosure() {
 }
 
 function LoginValues({ id }: { id: string }) {
-  const { data, error } = useLoad(() => api.factoryLogin(id), [id]);
+  const { data, error } = useOnce([id], () => api.factoryLogin(id));
   const [copied, setCopied] = useState<string>();
   const { run, error: failed } = useAction();
   if (!data) return error ? <Problem text={error} /> : <p role="status">Loading…</p>;
@@ -91,7 +92,7 @@ interface EditorProps {
 }
 
 function LoginFields({ id, changes, onChange, sticker }: EditorProps) {
-  const { data, error } = useLoad(async () => id ? api.factoryLogin(id) : null, [id]);
+  const { data, error } = useOnce([id], id ? () => api.factoryLogin(id) : undefined);
   const [visible, setVisible] = useState(false);
   if (id && !data) return error ? <Problem text={error} /> : <p role="status">Loading…</p>;
   return (

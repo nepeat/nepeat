@@ -8,7 +8,8 @@ import { api } from './api.js';
 import { DrawerSketch, Front } from './bin-sketches.js';
 import { Dialog, useContent } from './dialog.js';
 import { ThingPicker } from './finder.js';
-import { useAction, useLoad, useRepeatedSave } from './hooks.js';
+import { useAction, useRepeatedSave } from './hooks.js';
+import { useOnce } from './server.js';
 import { CaseSketch } from './case.js';
 import { SpotDialog } from './compartments.js';
 import { LayoutPicker, layoutOf, type BinLayout } from './layouts.js';
@@ -151,7 +152,7 @@ function ChoosePosition({ data, bin, busy, move }: ChoosePositionProps) {
 }
 
 export function DrawerDestination({ owner, bin, busy, move, cancel }: Omit<ChoosePositionProps, 'data'> & { owner: Thing; cancel: () => void }) {
-  const { data, error } = useLoad(() => api.detail(owner.id), [owner.id]);
+  const { data, error } = useOnce([owner.id], () => api.detail(owner.id));
   return (
     <Dialog title={`Move to ${owner.name}`} onClose={cancel} focusNothing>
       {(close) => (

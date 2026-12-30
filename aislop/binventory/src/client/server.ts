@@ -1,4 +1,4 @@
-import { createServer, type QueryKey, type UseQueryOptions } from '@aislop/frontend/query';
+import { createServer, hashKey, type QueryKey, type UseQueryOptions } from '@aislop/frontend/query';
 import { messageOf } from '@aislop/frontend/events';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Activity } from '../shared/activity.js';
@@ -59,11 +59,18 @@ export const queries = {
   home: saved(['home'], api.home),
   overview: saved(['overview'], api.overview),
   thing: (code: string) => saved(['thing', code], () => api.detail(code)),
+  /** With its history in pages. */
+  thingPages: (code: string) => (pages: number) => saved(['thing', code, pages], () => api.detail(code, pages)),
   loans: saved(['loans'], api.loans),
+  dates: saved(['dates'], api.dates),
+  pace: saved(['pace'], api.pace),
+  suggestions: saved(['suggestions'], api.suggestions),
   types: saved(['types'], api.products),
   type: (id: number) => saved(['type', id], () => api.product(id)),
+  manualsOfType: (id: number) => saved(['type', id, 'manuals'], () => api.productManuals(id)),
   thingsOfType: (id: number) => (pages: number) => saved(['type', id, 'things', pages], () => api.productThings(id, pages)),
   list: (list: List) => (pages: number) => saved(['list', list, pages], () => api.list(list, pages)),
+  order: (id: number) => saved(['order', id], () => api.order(id)),
   orders: (pages: number) => saved(['orders', pages], () => api.orders(pages)),
   search: ({ text, scanned, oneOffs, places, except }: Search) => (pages: number) =>
     saved(['search', text, { scanned, oneOffs, places, except }, pages], async (): Promise<Page<Thing>> =>
@@ -92,7 +99,7 @@ let holding: (() => void) | undefined;
 export function useServer<T>(query: Query<T>, keepsLast = false) {
   const last = useRef<T | undefined>(undefined);
   const answer = server.useServer(keepsLast && last.current !== undefined ? { ...query, retry: askAgain } : query);
-  const { error } = answer;
+  const { error, loadedAt } = answer;
   const data = answer.data === undefined && keepsLast && !answer.gone ? last.current : answer.data;
   last.current = data;
   const [failure, setFailure] = useState<string>();
@@ -105,15 +112,45 @@ export function useServer<T>(query: Query<T>, keepsLast = false) {
   useLayoutEffect(() => {
     holding?.();
     holding = undefined;
-    setFailure(undefined);
   }, [data]);
-  const reload = async () => {
-    try {
-      await client.fetchQuery({ ...query, staleTime: 0, retry: false });
-      setFailure(undefined);
-    } catch (problem) {
-      setFailure(messageOf(problem));
-    }
-  };
+  useLayoutEffect(() => setFailure(undefined), [loadedAt]);
+  const now = useRef<Query<T> | undefined>(undefined);
+  useLayoutEffect(() => { now.current = query; });
+  useLayoutEffect(() => () => { now.current = undefined; }, []);
+  /** Waits for the next answer or the first failure. A save has asked already, and then it is the answer to that. */
+  const reload = () => new Promise<void>((done) => {
+    // An action can end after more was opened, or after its page was left.
+    if (!now.current) return done();
+    const { queryKey } = now.current;
+    const hash = hashKey(queryKey);
+    const cache = client.getQueryCache();
+    const end = (problem?: Error) => {
+      stop();
+      setFailure(problem && messageOf(problem));
+      done();
+    };
+    const stop = cache.subscribe((event) => {
+      if (event.query.queryHash !== hash) return;
+      if (event.type === 'removed' || (event.type === 'observerRemoved' && !event.query.getObserversCount())) end();
+      if (event.type !== 'updated') return;
+      const { action } = event;
+      if (action.type === 'success') end();
+      if (action.type === 'failed' || action.type === 'error') end(action.error);
+    });
+    const state = client.getQueryState(queryKey);
+    // One that failed waits before it tries again, and nobody should wait for that.
+    if (state?.fetchStatus !== 'fetching' || state.fetchFailureCount) void client.refetchQueries({ queryKey, exact: true });
+  });
   return { data, error: data === undefined ? error ? messageOf(error) : undefined : failure, reload };
+}
+
+/**
+ * For a form, and for what is private: loaded when it opens, never again while it is open, so that nothing changes under
+ * the person, and gone when it closes. Nothing is asked for without a `load`.
+ */
+export function useOnce<T>(key: QueryKey, load: (() => Promise<T>) | false | undefined) {
+  const { data, error, retry } = server.useOwn<T, QueryKey>({
+    queryKey: ['once', ...key], queryFn: load || (() => Promise.reject(new Error())), enabled: !!load, staleTime: Infinity,
+  });
+  return { data, error: error ? messageOf(error) : undefined, retry };
 }

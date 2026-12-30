@@ -1,7 +1,7 @@
 import { hashKey, MutationCache, notifyManager, QueryCache, QueryClient, useQuery, type DefaultError, type QueryFilters, type QueryKey, type UseQueryOptions } from '@tanstack/preact-query';
 import { useState } from 'preact/hooks';
 
-export { CancelledError, queryOptions, useMutation, useQuery, type QueryKey, type UseQueryOptions } from '@tanstack/preact-query';
+export { CancelledError, hashKey, queryOptions, useMutation, useQuery, type QueryKey, type UseQueryOptions } from '@tanstack/preact-query';
 
 // At once and not a moment later, or what follows a save is drawn with what was there before it.
 notifyManager.setScheduler(queueMicrotask);
@@ -63,9 +63,11 @@ export function createServer({ isGone, onSuccess }: {
 
   /** Keeps what it has when loading it again fails, unless that is gone. What is not asked for is not there, also when another place has loaded it. */
   function useServer<T, K extends QueryKey>(query: UseQueryOptions<T, DefaultError, T, K>) {
-    const { data, error, isFetching, refetch } = useQuery(query, client);
+    const answer = useQuery(query, client);
+    const { data, error, isFetching, refetch } = answer;
+    if (query.enabled === false) return { data: undefined, error: null, gone: false, isFetching: false, loadedAt: 0, retry: () => {} };
     const gone = !!error && isGone(error);
-    return { data: gone || query.enabled === false ? undefined : data, error, gone, isFetching, retry: () => void refetch() };
+    return { data: gone ? undefined : data, error, gone, isFetching, get loadedAt() { return answer.dataUpdatedAt; }, retry: () => void refetch() };
   }
 
   let places = 0;

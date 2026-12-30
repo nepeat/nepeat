@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Pace, PaceReport, PaceSession } from '../../shared/pace.js';
-import { api } from '../api.js';
-import { useLive } from '../hooks.js';
+import { queries, useServer } from '../server.js';
 import { Problem, useTitle } from '../ui.js';
 import './pace.css';
 
@@ -66,13 +65,13 @@ function Summary({ title, value }: { title: string; value: Pace }) {
 
 export function PacePage() {
   useTitle('Pace');
-  const { data, error, reload } = useLive(api.pace, []);
+  const { data, error, reload } = useServer(queries.pace);
   useEffect(() => {
     const timer = setInterval(() => {
       if (!document.hidden) void reload();
     }, 60_000);
     return () => clearInterval(timer);
-  }, [reload]);
+  }, []);
   return (
     <main class="pace">
       <header class="section-head"><h1>Pace</h1><a href="/history">History</a></header>

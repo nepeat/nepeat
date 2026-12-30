@@ -6,8 +6,9 @@ import { isShelf, type PathNode, type RackView, type Thing } from '../../shared/
 import { api, NoConnection } from '../api.js';
 import { ask } from '../dialog.js';
 import { describeStock } from '../format.js';
-import { useAction, useLive } from '../hooks.js';
+import { useAction } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
+import { queries, useServer } from '../server.js';
 import { Reach } from '../rack.js';
 import { History, Name, Path, Problem, Stepper, useTitle } from '../ui.js';
 import { useHistory } from './history.js';
@@ -153,7 +154,7 @@ function Disposed() {
 export function DatesPage({ url }: { url: URL }) {
   useTitle('Lot dates');
   const [history, setHistory] = useState(false);
-  const { data, error, reload } = useLive(api.dates, []);
+  const { data, error, reload } = useServer(queries.dates);
   const { busy, error: problem, run } = useAction();
   const [undo, setUndo] = useState<{ events: number[]; count: number }>();
   const [retry, setRetry] = useState<() => void>();

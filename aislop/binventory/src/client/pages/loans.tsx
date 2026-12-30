@@ -1,15 +1,14 @@
 import { isSame } from '../../shared/codes.js';
 import type { Thing } from '../../shared/types.js';
-import { api } from '../api.js';
 import { formatDate } from '../format.js';
-import { useLive } from '../hooks.js';
+import { queries, useServer } from '../server.js';
 import { Icon, ThingIcon } from '../icons.js';
 import { Name, Problem, useTitle } from '../ui.js';
 import './loans.css';
 
 export function LoansPage() {
   useTitle('Lent out');
-  const { data, error } = useLive(api.loans, []);
+  const { data, error } = useServer(queries.loans);
   return (
     <main>
       <h1>Lent out</h1>

@@ -7,7 +7,8 @@ import { api } from './api.js';
 import { CaseDrawing } from './case.js';
 import { Dialog, useContent } from './dialog.js';
 import { OrganizerDialog } from './drawers.js';
-import { useAction, useLoad, useRepeatedSave } from './hooks.js';
+import { useAction, useRepeatedSave } from './hooks.js';
+import { useOnce } from './server.js';
 import { AddDialog } from './pages/edit.js';
 import { stowAgain, usedUpTwin } from './stow-again.js';
 import { Field, Name, Problem, ThingList } from './ui.js';
@@ -204,7 +205,7 @@ interface DestinationProps {
 
 /** Asks for the compartment when something goes into a case. */
 export function CompartmentDestination({ owner, thing, busy, move, cancel }: DestinationProps) {
-  const { data, error } = useLoad(() => api.detail(owner.id), [owner.id]);
+  const { data, error } = useOnce([owner.id], () => api.detail(owner.id));
   const isHere = thing.parent === owner.id;
   return (
     <Dialog title={`Move to ${owner.name}`} onClose={cancel} focusNothing>

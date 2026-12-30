@@ -22,15 +22,16 @@ import { FactoryLoginPanel } from '../factory-login.js';
 import { PlaceHint } from '../hints.js';
 import { Suggestions } from '../suggestions.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
-import { useAction, useDraft, useLive, useRepeatedSave } from '../hooks.js';
+import { useAction, useDraft, useRepeatedSave } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
 import { ThingIcon } from '../icons.js';
 import { SelectItems } from '../item-actions.js';
-import { LendButton, LoanPanel } from '../loans.js';
+import { LendButton, LendDialog, LoanPanel } from '../loans.js';
 import { LotStock } from '../lot-stock.js';
 import { ManualReminder, ThingManuals } from '../manuals.js';
 import { blankNote, completeNote, NoteFields, noteOf } from '../notes.js';
-import { More, useListPosition, usePageCount, usePortion } from '../pages.js';
+import { queries } from '../server.js';
+import { More, useListPosition, usePages, usePortion } from '../pages.js';
 import { PhotoButton } from '../photo-button.js';
 import { shrinkPhoto } from '../photos.js';
 import { FileList } from '../pictures.js';
@@ -62,11 +63,10 @@ interface ThingPageProps {
 
 export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const key = `thing:${code}`;
-  const pages = usePageCount(key, true);
-  const { data, error: loadError, reload } = useLive(() => api.detail(code, pages.current), [code]);
+  const { data, error: loadError, reload, pages, busy: isLoadingMore, next } = usePages(key, queries.thingPages(code), true);
   const longHistory = (data?.historyTotal ?? 0) >= PAGE_SIZE;
   const recent = usePortion(key, data?.history ?? [], 20);
-  useListPosition(key, pages.current, longHistory);
+  useListPosition(key, pages, longHistory);
   const { busy, error, run } = useAction();
   const pick = useRepeatedSave('pick');
   const undoNote = useRepeatedSave('undo-note');
@@ -74,6 +74,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const [isPrinting, setPrinting] = useState(false);
   const [splitting, setSplitting] = useState<ThingDetail>();
   const [organizing, setOrganizing] = useState<ThingDetail>();
+  const [lending, setLending] = useState<ThingDetail>();
   const [isAdding, setAdding] = useDraft('adding', false);
   const [added, setAdded] = useState<Thing[]>([]);
   const { thing, tally } = useTally(data?.thing);
@@ -198,7 +199,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
               Mark in use
             </button>
           )}
-          <LendButton detail={data} busy={busy || Boolean(tally && isUnsaved(tally))} />
+          <LendButton detail={data} busy={busy || Boolean(tally && isUnsaved(tally))} onLend={setLending} />
           <button type="button" onClick={() => setPrinting(true)}>
             Print
           </button>
@@ -266,10 +267,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {!loan && !isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
       <Section title="History">
         <History events={longHistory ? data.history : recent.rows} about={thing.id} />
-        {longHistory ? <More total={data.historyTotal!} shown={data.history.length} busy={busy} onMore={() => run(async () => {
-          pages.current = Math.ceil(data.history.length / PAGE_SIZE) + 1;
-          await reload();
-        })} /> : recent.more}
+        {longHistory ? <More total={data.historyTotal!} shown={data.history.length} busy={isLoadingMore} onMore={next} /> : recent.more}
       </Section>
       {isPrinting && <PrintDialog thing={thing} onClose={() => setPrinting(false)} />}
       {editing && (
@@ -279,6 +277,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       )}
       {splitting && <SplitDialog data={splitting} refresh={reload} onClose={() => setSplitting(undefined)} />}
       {organizing && <OrganizerDialog data={organizing} refresh={reload} onClose={() => setOrganizing(undefined)} />}
+      {lending && <LendDialog detail={lending} onClose={() => setLending(undefined)} />}
       {isAdding && (
         <AddDialog into={thing} offer={(added[0] && openingOf(added[0])) ?? 'asset'} onAdded={setAdded} onUndone={() => setAdded([])} onClose={() => setAdding(false)} />
       )}
