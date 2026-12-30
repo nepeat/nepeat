@@ -280,7 +280,7 @@ test('after another paper was opened beside the list, Back stays with that one',
     cover.querySelector<HTMLElement>('.over')!.click();
     return cover.dataset.id;
   });
-  await page.locator(`[data-id="${id}"].current`).waitFor();
+  await page.locator(`.cover[data-id="${id}"].current`).waitFor();
   const y = () => page.locator(`.cover[data-id="${id}"]`).evaluate(node => node.getBoundingClientRect().top);
   await page.waitForTimeout(300);
   const before = await y();
@@ -582,4 +582,48 @@ test('two spellings of a sender are one choice, also from an old link', async ()
   expect(await page.evaluate(() => history.length)).toBe(length);
   await page.goForward();
   await page.locator('.today').waitFor();
+});
+
+test.each([[382, 580], [1280, 720]])('papers without a date stand among the others by their upload day until they get one (%i × %i)', async (width, height) => {
+  const home = await open({ width, height });
+  const { page, button } = home;
+  const months = () => page.locator('.month[data-month]').evaluateAll(all => all.flatMap(month =>
+    [...month.querySelectorAll<HTMLElement>('[data-id]')].map(entry => [entry.dataset.id!, (month as HTMLElement).dataset.month!])));
+  const soup = page.locator('.entry[data-id="soup"]');
+  await soup.evaluate(node => node.scrollIntoView({ block: 'center' }));
+  await soup.locator('.date').waitFor();
+  expect(await soup.locator('.date').innerText()).toBe('Added Dec 12');
+  expect(await soup.locator('.guess').count()).toBe(0);
+  expect(Object.fromEntries(await months())).toMatchObject({ soup: '2026-12', bread: '2026-11', birth: '2024-10' });
+
+  await home.visit('Library');
+  await button('List').click();
+  await rows(home).first().waitFor();
+  const { papers } = await home.catalog();
+  expect(await total(home)).toBe(`${papers.length} papers`);
+  const order = await titles(home);
+  const at = order.indexOf('Lentil soup');
+  const day = (title: string) => papers.filter(p => p.title === title).map(p => p.date ?? p.added!)[0]!;
+  expect(at).toBeGreaterThan(0);
+  expect([day(order[at - 1]!) >= '2026-12-12', day(order[at + 1]!) <= '2026-12-12']).toEqual([true, true]);
+  expect(order.map(day)).toEqual([...order.map(day)].sort().reverse());
+  expect(await page.locator('.slip[data-id="soup"] .when').innerText()).toBe('Added Dec 12, 2026');
+  expect(await page.locator('.slip[data-id="soup"] .when').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+
+  if (width < 1104) await button('Filters').click();
+  expect(await choice(home, 'No date').count()).toBe(0);
+  await choice(home, '2024').click();
+  if (width < 1104) await page.locator('.filter-sheet > .primary').click();
+  await expect.poll(() => rows(home).count()).toBe(papers.filter(p => (p.date ?? p.added)!.startsWith('2024')).length);
+  expect(await page.locator('.slip[data-id="birth"]').count()).toBe(1);
+  await button('Shelves').click();
+  expect(await page.locator('.cover[data-id="birth"] small').innerText()).toBe('Added Oct 20, 2024');
+
+  await home.elsewhere('birth', { key: 'date', value: '1991-03' });
+  await page.reload();
+  await page.locator('.covers').first().waitFor();
+  expect(await page.locator('.cover[data-id="birth"]').count()).toBe(0);
+  await home.visit('Timeline');
+  await page.locator('.today').waitFor();
+  expect(Object.fromEntries(await months()).birth).toBe('1991-03');
 });

@@ -952,6 +952,93 @@ async fn corrections_search_and_rates_keep_the_printed_period() {
 }
 
 #[tokio::test]
+async fn a_paper_without_a_date_is_placed_by_the_day_it_was_uploaded() {
+    let pool = database("added").await;
+    let home = Home {
+        zone: "America/Los_Angeles".into(),
+        ..home_of(&pool, "test")
+    };
+    let hands = Hands {
+        api: serve(home, true).await,
+        client: Client::new(),
+    };
+    let dated = |date: &str| {
+        let guess = json!([{"field":"date","state":"found","value":date,"sure":1.0}]);
+        serde_json::from_value::<Vec<crate::wire::Guess>>(guess).unwrap()
+    };
+    seed(&pool, "bill", &[page(1, "Letter")], &dated("2023-04-20")).await;
+    seed(&pool, "photo", &[page(1, "Letter"), page(2, "Letter")], &[]).await;
+    seed(&pool, "month", &[page(1, "Letter")], &dated("2023-04")).await;
+    // A file that could not be read is among the papers too.
+    sqlx::raw_sql(
+        "WITH p AS (INSERT INTO papers(sha256) VALUES('locked') RETURNING id),
+         j AS (INSERT INTO jobs(kind,key,tries,given_up,error) SELECT 'paper',id::text,5,true,'locked' FROM p)
+         INSERT INTO home_papers(home,paper_id,name,media_type) SELECT 'test',id,'locked.pdf','application/pdf' FROM p",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // In Los Angeles it is still the evening of April 25.
+    sqlx::raw_sql("UPDATE papers SET arrived_at='2023-04-26 04:00Z'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let ids = |hits: &Value| -> Vec<String> {
+        let hits = hits.as_array().unwrap().iter();
+        hits.map(|hit| hit["id"].as_str().unwrap().to_owned()).collect()
+    };
+
+    let catalog = hands.get("catalog").await;
+    let card = |id: &str| {
+        let mut cards = catalog["papers"].as_array().unwrap().iter();
+        cards.find(|card| card["id"] == id).unwrap().clone()
+    };
+    assert_eq!(
+        (&card("2")["date"], &card("2")["added"]),
+        (&Value::Null, &json!("2023-04-25"))
+    );
+    assert!(card("1").get("added").is_none() && card("3").get("added").is_none());
+    assert_eq!((&card("2")["unsure"], &catalog["queue"]), (&json!([]), &json!([])));
+    assert!(hands.get("papers/2").await["fields"].get("date").is_none());
+
+    let april = response(question(&hands.api, "april 2023"), 200).await;
+    assert_eq!(ids(&april["found"]), ["4", "2", "1", "3"]);
+    assert_eq!(card("4")["added"], "2023-04-25");
+    let march = response(question(&hands.api, "letter march 2023"), 200).await;
+    assert_eq!(march["found"], json!([]));
+    let almost = march["almost"].as_array().unwrap();
+    let off = |id: &str| almost.iter().find(|hit| hit["id"] == id).unwrap()["off"].clone();
+    assert_eq!(
+        (off("2"), off("3")),
+        (json!("Added April 25, 2023"), json!("Dated April 2023"))
+    );
+
+    let mut tx = pool.begin().await.unwrap();
+    reading(&mut tx, 2, &[page(1, "Letter again"), page(2, "Letter")], &[]).await;
+    tx.commit().await.unwrap();
+    assert_eq!(hands.get("papers/2").await["added"], "2023-04-25");
+    let split = json!({"action":"split","paper":hands.revision(&json!("2")).await,"starts":[2],"keep":1});
+    let parts = hands.arrange(split).await;
+    for part in parts["papers"].as_array().unwrap() {
+        assert_eq!((&part["date"], &part["added"]), (&Value::Null, &json!("2023-04-25")));
+    }
+    let id = parts["papers"][0]["id"].as_str().unwrap();
+    let change = json!({"action":"correct","key":"date","value":"2021-02","place":null,"revision":hands.revision(&json!(id)).await["revision"]});
+    response(
+        hands
+            .client
+            .post(format!("{}/papers/{id}/changes", hands.api))
+            .json(&change),
+        200,
+    )
+    .await;
+    let paper = hands.get(&format!("papers/{id}")).await;
+    assert_eq!((&paper["date"], paper.get("added")), (&json!("2021-02"), None));
+    let found = response(question(&hands.api, "february 2021"), 200).await;
+    assert_eq!(ids(&found["found"]), [id]);
+}
+
+#[tokio::test]
 async fn rates_follow_the_due_day_but_not_a_later_publication() {
     let pool = database("rates").await;
     seed(&pool, "bill", &[page(1, "Invoice")], &[]).await;
@@ -1074,7 +1161,7 @@ async fn words_are_found_in_every_language_also_with_the_locale_c() {
         ("our lease", vec!["lease"]),
         ("a café of yours", vec!["café"]),
     ] {
-        let results = search::find(&pool, "test", q, today).await.unwrap();
+        let results = search::find(&home_of(&pool, "test"), q, today).await.unwrap();
         let hits = [&results["found"], &results["almost"]].map(|hits| hits.as_array().unwrap().len());
         assert_eq!(hits.iter().sum::<usize>(), 1, "{q}: {results}");
         for word in words {
@@ -1084,7 +1171,7 @@ async fn words_are_found_in_every_language_also_with_the_locale_c() {
             );
         }
     }
-    let results = search::find(&pool, "test", "our lease", today).await.unwrap();
+    let results = search::find(&home_of(&pool, "test"), "our lease", today).await.unwrap();
     assert_eq!(results["found"][0]["id"], "1");
     for (paper, date) in [("two", "2025-03-01"), ("three", "2025-02-01")] {
         let guess = json!([{"field":"date","state":"found","value":date,"sure":1}]);
@@ -1096,7 +1183,7 @@ async fn words_are_found_in_every_language_also_with_the_locale_c() {
         )
         .await;
     }
-    let results = search::find(&pool, "test", "2025", today).await.unwrap();
+    let results = search::find(&home_of(&pool, "test"), "2025", today).await.unwrap();
     let order: Vec<_> = results["found"]
         .as_array()
         .unwrap()
@@ -1310,17 +1397,20 @@ impl Hands {
     }
 }
 
-async fn hands(pool: &PgPool) -> Hands {
-    let home = Home {
-        name: "test".into(),
+fn home_of(pool: &PgPool, name: &str) -> Home {
+    Home {
+        name: name.into(),
         pool: pool.clone(),
         zone: "UTC".into(),
         local: true,
         tagger: None,
         files: Arc::new(Local::default()),
-    };
+    }
+}
+
+async fn hands(pool: &PgPool) -> Hands {
     Hands {
-        api: serve(home, true).await,
+        api: serve(home_of(pool, "test"), true).await,
         client: Client::new(),
     }
 }
@@ -1635,7 +1725,7 @@ async fn measure_search() -> anyhow::Result<()> {
         for test in questions["test"].as_array().unwrap() {
             let q = test["q"].as_str().unwrap();
             let start = Instant::now();
-            let answer = search::find(&pool, "test", q, today).await.unwrap();
+            let answer = search::find(&home_of(&pool, "test"), q, today).await.unwrap();
             times.push(start.elapsed().as_secs_f64() * 1000.);
             if count == 5000 {
                 println!("{} {:.1} ms", test["n"], times.last().unwrap());

@@ -150,3 +150,20 @@ test('two spellings are covered as one when a rule covers only the rare one', ()
   expect(decodeURIComponent(text)).not.toMatch(/heron/i);
   expect(ids(answer(docs, fromAddress(text, docs, 'list'), undefined, match).shown)).toBe('abc');
 });
+
+test('a paper without a date stands by its upload day until it gets one', () => {
+  const upload = card('up', { added: '2026-04-10' });
+  const docs = [card('june', { date: '2026-06-01' }), card('year', { date: '2026' }), upload, card('april', { date: '2026-04-09' }), card('month', { date: '2026-04' }), card('old', { date: '2025-12-31' })];
+  const order = (sort: '-date' | 'date', papers = docs) => sorted(papers, sort).map(doc => doc.id);
+  expect(order('-date')).toEqual(['june', 'up', 'april', 'month', 'year', 'old']);
+  expect(order('date')).toEqual(['old', 'year', 'month', 'april', 'up', 'june']);
+  const counts = (papers: Card[]) => Object.fromEntries(sift(papers, everything('list')).counts.year);
+  expect(counts(docs)).toEqual({ 2026: 5, 2025: 1 });
+  expect(sift(docs, ask({ year: ['2026'], from: '2026-04-10', to: '2026-05-31' })).shown.map(doc => doc.id)).toEqual(['year', 'up', 'month']);
+  expect(sift(docs, ask({ to: '2026-04-09' })).shown).not.toContain(upload);
+
+  const later = docs.map(doc => doc === upload ? card('up', { date: '2025-02' }) : doc);
+  expect(order('-date', later).at(-1)).toBe('up');
+  expect(counts(later)).toEqual({ 2026: 4, 2025: 2 });
+  expect(sift(later, ask({ from: '2026-04-10' })).shown.map(doc => doc.id)).toEqual(['june', 'year', 'month']);
+});

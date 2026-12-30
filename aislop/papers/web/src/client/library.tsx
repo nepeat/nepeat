@@ -8,7 +8,7 @@ import { columns, coverResults, defaultSort, everything, facets, filterCount, fi
 import { useRedaction } from './cover.js';
 import { Icon, PATHS } from './icons.js';
 import { Sheet } from './pages.js';
-import { long, money, pageCount, shelves } from './rules.js';
+import { dated, long, money, pageCount, shelves } from './rules.js';
 import { Entry, Passage, type ListProps } from './timeline.js';
 import { Dialog, type Open, type ShowLink } from './ui.js';
 import './library.css';
@@ -213,7 +213,7 @@ function Row({ doc, hit, words, open, current }: { doc: Card; hit?: Hit; words: 
     <Sheet doc={doc} cover={first ? undefined : doc} page={first?.page} places={first?.places} unread={doc.ready < (first?.page ?? 1)} />
     <span class="name"><span>{hide(doc.title)}</span>{doc.unsure.length > 0 && <i class="mark-unsure" title="Needs a look">?</i>}</span>
     <span class="by"><span class="sender">{hide(doc.sender ?? doc.maker)}</span><span class={`kind${off('kind')}`}>{hide(doc.kind)}</span></span>
-    <span class={`when${off('date')}`}>{doc.date && hide(long(doc.date))}</span>
+    <span class={`when${off('date')}`}>{hide(dated(doc, long))}</span>
     <span class="sum">{amount && hide(money(amount))}</span>
     {hit && <Reason hit={hit} words={words} open={passage => open(doc, passage)} />}
   </li>;
@@ -263,7 +263,8 @@ function Heads({ ask, change }: { ask: Ask; change: Change }) {
 const COVERS = 24;
 const AT_ONCE = 100;
 
-function Covers({ papers, open, current }: { papers: Card[]; open: Open; current?: string }) {
+/** `byDate`: they are in that order, so the day is shown also when it is that of the upload. */
+function Covers({ papers, open, current, byDate }: { papers: Card[]; open: Open; current?: string; byDate: boolean }) {
   const { hide } = useRedaction();
   const [room, setRoom] = useState(COVERS);
   const end = useRef<HTMLLIElement>(null);
@@ -283,7 +284,7 @@ function Covers({ papers, open, current }: { papers: Card[]; open: Open; current
     <Sheet doc={doc} cover={doc} unread={!doc.ready} />
     <b>{hide(doc.short ?? doc.title)}</b>
     {doc.ready < doc.pages ? <><small>{doc.ready} of {doc.pages}</small><progress max={doc.pages} value={doc.ready} aria-label="Reading" /></> :
-      <small>{doc.date ? hide(long(doc.date)) : pageCount(doc.pages)}{doc.editions && `, ${doc.editions.length} editions`}</small>}
+      <small>{hide((doc.date || byDate) && dated(doc, long) || pageCount(doc.pages))}{doc.editions && `, ${doc.editions.length} editions`}</small>}
   </li>)}{more && <li class="cover" ref={end} />}</ul>;
 }
 
@@ -308,7 +309,7 @@ function Shelves({ papers, all, ranked, hits, words, showLink, wide, ...list }: 
       <Near start={isFirst} keep stay={!!found.length || papers.some(doc => doc.id === list.current)} wide={wide} height="var(--shelf)">{() => <>
         <h2>{thing ? heading(thing) : hide(name)}{all && <small>{papers.length.toLocaleString('en-US')}</small>}</h2>
         {found.length > 0 && <ul class="hits">{found.map(doc => <Entry key={doc.id} {...list} doc={doc} hit={hits!.get(doc.id)!} words={words} />)}</ul>}
-        {others.length > 0 && <Covers papers={others} open={list.open} current={list.current} />}
+        {others.length > 0 && <Covers papers={others} open={list.open} current={list.current} byDate={all} />}
       </>}</Near>
     </section>;
   })}</div>;

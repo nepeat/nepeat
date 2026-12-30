@@ -1,6 +1,6 @@
 import type { Card, Day, Hit, Results } from '../shared/types.js';
 import type { Match } from './cover.js';
-import { lastDay } from './rules.js';
+import { lastDay, placed } from './rules.js';
 
 export type Shape = 'shelves' | 'list';
 export const columns = ['title', 'sender', 'kind', 'date', 'amount'] as const;
@@ -36,7 +36,7 @@ export function dollars({ amount, estimate }: Card) {
 
 export function valuesOf(doc: Card, facet: Facet): string[] {
   if (facet === 'kind') return [doc.kind];
-  if (facet === 'year') return [doc.date?.slice(0, 4) ?? NO_DATE];
+  if (facet === 'year') return [placed(doc)?.slice(0, 4) ?? NO_DATE];
   if (facet === 'thing') return [...new Set([doc.thing?.tag, doc.original?.tag])].filter(tag => tag !== undefined);
   return [...new Set([doc.sender, doc.maker])].filter(name => !!name) as string[];
 }
@@ -178,7 +178,8 @@ export function sift(papers: Card[], ask: Ask, match?: Match, all = papers) {
       if (wanted[facet].size && !own[i]!.some(value => wanted[facet].has(value))) failed.push(facet);
     });
     if (ask.look && !doc.unsure.length) failed.push('look');
-    if (ask.from && !(doc.date && lastDay(doc.date) >= ask.from) || ask.to && !(doc.date && doc.date <= ask.to)) failed.push('range');
+    const day = placed(doc);
+    if (ask.from && !(day && lastDay(day) >= ask.from) || ask.to && !(day && day <= ask.to)) failed.push('range');
     if (ask.min !== undefined || ask.max !== undefined) {
       const amount = dollars(doc);
       if (amount === undefined || amount < (ask.min ?? -Infinity) || amount > (ask.max ?? Infinity)) failed.push('range');
@@ -200,7 +201,7 @@ const letters = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 export function sorted(papers: Card[], sort: Sort) {
   const column = sort.replace(/^-/, '') as Column;
   const way = sort.startsWith('-') ? -1 : 1;
-  const keyed = papers.map(doc => ({ doc, key: column === 'amount' ? dollars(doc) : (column === 'sender' ? doc.sender ?? doc.maker : doc[column]) || undefined }));
+  const keyed = papers.map(doc => ({ doc, key: column === 'amount' ? dollars(doc) : column === 'date' ? placed(doc) : (column === 'sender' ? doc.sender ?? doc.maker : doc[column]) || undefined }));
   return keyed.sort(({ key: a }, { key: b }) => {
     if (a === undefined || b === undefined) return Number(a === undefined) - Number(b === undefined);
     if (column === 'title' || column === 'sender' || column === 'kind') return way * letters.compare(String(a), String(b));

@@ -65,3 +65,8 @@ LEFT JOIN guesses g ON g.tagging_id=p.tagging AND g.field='date'
 LEFT JOIN arranged_guesses a ON a.filing_id=p.id AND a.field='date'
 LEFT JOIN current_corrections c ON c.filing_id=p.id AND c.field='date'
 WHERE $4
+UNION ALL
+SELECT h.id, 0, 0, NULL, 0 FROM home_papers h
+WHERE $4 AND h.home=$3 AND h.state='active' AND NOT EXISTS (SELECT FROM visible WHERE id=h.id) AND EXISTS (
+    SELECT FROM jobs j WHERE j.key=h.paper_id::text AND j.kind IN ('paper','long') AND (j.given_up OR j.tries>1 AND j.error IS NOT NULL)
+)

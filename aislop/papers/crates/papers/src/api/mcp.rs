@@ -155,7 +155,7 @@ fn tools() -> Value {
         ),
         tool(
             "list",
-            "Lists papers by their date (YYYY-MM-DD, YYYY-MM or YYYY), newest first, 25 at a time. Date filters include overlapping months and years. All filters are optional.",
+            "Lists papers by their date (YYYY-MM-DD, YYYY-MM or YYYY), newest first, 25 at a time. Date filters include overlapping months and years. A paper without a date has none in the answer. It is placed and filtered by the day it was uploaded, given as added. All filters are optional.",
             true,
             &[],
             json!({
@@ -220,6 +220,7 @@ fn short(card: &Value) -> Value {
         "event",
         "tracking",
         "date",
+        "added",
         "amount",
         "gross",
         "due",
@@ -353,6 +354,7 @@ impl Way {
                 let day = |card: &Value| {
                     card["date"]
                         .as_str()
+                        .or(card["added"].as_str())
                         .and_then(|day| day.parse::<crate::date::Date>().ok())
                 };
                 let mut cards = catalog::every(home).await?;
