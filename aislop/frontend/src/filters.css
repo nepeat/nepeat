@@ -6,7 +6,9 @@
   border: 0;
 }
 
+/* WebKit counts it among the columns when the rest is drawn again. */
 .filter-group > legend {
+  grid-column: 1 / -1;
   padding: 0 0 0.25rem;
   font: 700 1.05rem/1.2 var(--condensed);
 }

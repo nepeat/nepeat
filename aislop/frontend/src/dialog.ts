@@ -1,6 +1,12 @@
 import { useRef } from 'preact/hooks';
 import type { TargetedKeyboardEvent, TargetedMouseEvent } from 'preact';
 
+// A dialog gives the focus to its first button as it opens. iOS draws a ring around that, also after a touch.
+document.addEventListener('pointerdown', ({ pointerType }) => {
+  document.documentElement.toggleAttribute('data-touch', pointerType === 'touch');
+}, true);
+document.addEventListener('keydown', () => document.documentElement.removeAttribute('data-touch'), true);
+
 export const DOUBLE_TAP = 350;
 
 function outside({ target, currentTarget, clientX: x, clientY: y }: TargetedMouseEvent<HTMLDialogElement>) {

@@ -74,9 +74,10 @@ function Bound({ label, type, value = '', shown = value, set }: {
   const input = useRef<HTMLInputElement>(null);
   const covered = !open && !!value && !!match && match(value).length + match(shown).length > 0;
   useLayoutEffect(() => { if (open && document.activeElement !== input.current) input.current?.focus(); }, [open]);
-  return <label>{label}{covered ? <button type="button" onClick={() => show(true)}>{hide(value === shown ? value : shown, true)}</button> :
+  return <label class={type === 'date' && !covered ? 'day-field' : undefined}>{label}{covered ? <button type="button" onClick={() => show(true)}>{hide(value === shown ? value : shown, true)}</button> :
     <input ref={input} {...type === 'date' ? { type } : { type: 'text', inputMode: 'decimal' as const, placeholder: '$' }} value={value}
-      onFocus={() => show(true)} onBlur={() => show(false)} onChange={e => set(e.currentTarget.value.trim())} />}</label>;
+      onFocus={() => show(true)} onBlur={() => show(false)} onChange={e => set(e.currentTarget.value.trim())} />}
+    {type === 'date' && !covered && <Icon name="calendar" />}</label>;
 }
 
 function amountOf(text: string) {

@@ -24,6 +24,7 @@ export const PATHS = {
   bin: paths.bin,
   asset: paths.asset,
   paper: paths.paper,
+  calendar: paths.calendar,
   filter: paths.filter,
   list: paths.list,
   edit: 'M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500',
