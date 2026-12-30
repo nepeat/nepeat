@@ -148,8 +148,8 @@ test('signed types are read with their sign and written back', async () => {
 });
 
 test('an action can go with one byte or two, and the simulator takes both', async () => {
-  expect([...writeAttribute({ id: 6000, type: 'X', value: 4 })]).toEqual([0x17, 0x70, 0x58, 4, 0]);
-  expect([...writeAttribute({ id: 6000, type: 'X', value: 4 }, false)]).toEqual([0x17, 0x70, 0x58, 4]);
+  expect([...writeAttribute({ id: 6000, type: 'X', value: 4 })]).toEqual([0x17, 0x70, 0x58, 4]);
+  expect([...writeAttribute({ id: 6000, type: 'X', value: 4 }, false)]).toEqual([0x17, 0x70, 0x58, 4, 0]);
   const { scanner } = await connected();
   await scanner.setAttribute({ id: 6000, type: 'X', value: 4 }, false, false);
   await scanner.action(6000, 4);

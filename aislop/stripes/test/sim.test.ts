@@ -148,3 +148,29 @@ test('a DS2278 refuses picture modes; the camera model sends pictures', async ()
   simulator().personality = 'ds2278';
   vi.unstubAllGlobals();
 });
+
+test.each([false, true])('a captured picture arrives whole, high counter byte first: %s', async highFirst => {
+  const sim = simulator();
+  sim.fault({ highFirst });
+  const scanner = await simulatedScanner();
+  const heard = new Promise<Scan>(resolve => scanner.on('scan', resolve));
+  sim.scan('x'.repeat(9000), 105);
+  expect((await heard).data).toHaveLength(9000);
+  sim.fault({ highFirst: false });
+  await scanner.close();
+});
+
+test('a way that is accepted without a sound leaves the others', async () => {
+  const sim = simulator();
+  sim.fault({ quiet: ['action', 'wide'] });
+  const scanner = await simulatedScanner();
+  const beeps: number[] = [];
+  const stop = sim.state.on('beep', tones => beeps.push(tones.length));
+  expect(scanner.beepWays).toEqual(['action', 'wide', 'report']);
+  for (const [index, way] of scanner.beepWays.entries()) await scanner.beep(way, index);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(beeps).toEqual([3]);
+  stop();
+  sim.fault({ quiet: [] });
+  await scanner.close();
+});

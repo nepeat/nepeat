@@ -107,7 +107,8 @@ export function readEntries(payload: Uint8Array): Entry[] {
  * One attribute for a set request.
  * F and B have a zero byte ahead of the value, X has none (both seen on real scanners by open source projects).
  * For W and D no source is certain: `plain` leaves the zero byte out, which is what scanners-and-such does.
- * For X, `plain` sends two bytes, low first, as scanners-and-such does; without it one byte, as homeassistant-barcode-scanner does.
+ * For X, `plain` sends one byte, as Zebra's own software does (recorded by homeassistant-barcode-scanner on a DS9208);
+ * without it two bytes, low first, as scanners-and-such does.
  */
 export function writeAttribute({ id, type, value, element }: Attribute, plain = true): Uint8Array {
   const head = [...be16(id), type.charCodeAt(0)];
@@ -119,7 +120,7 @@ export function writeAttribute({ id, type, value, element }: Attribute, plain = 
     case 'F':
     case 'B':
     case 'C': return Uint8Array.from([...head, 0, number() & 0xff]);
-    case 'X': return Uint8Array.from([...head, number() & 0xff, ...(plain ? [number() >> 8 & 0xff] : [])]);
+    case 'X': return Uint8Array.from([...head, number() & 0xff, ...(plain ? [] : [number() >> 8 & 0xff])]);
     case 'W':
     case 'I': return Uint8Array.from([...head, ...(plain ? [] : [0]), ...be16(number())]);
     case 'D':

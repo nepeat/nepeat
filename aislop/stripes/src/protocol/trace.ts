@@ -1,6 +1,6 @@
 /** Records what goes over the links, and hands it out without serial numbers. */
 import { hex, join } from './bytes.js';
-import { Command, END, SIZES } from './rsm.js';
+import { Command, END, readEntries, response, SIZES } from './rsm.js';
 import { In, Out } from './snapi.js';
 import type { Attribute, HidLink } from './types.js';
 
@@ -193,25 +193,37 @@ export class Trace {
     return messages;
   }
 
-  /** The lines with every secret replaced by x, also where it is spread over several reports, and without the content of scans. */
-  export(secrets: Secrets): { t: number; way: string; id?: string; data?: string; note?: string }[] {
+  /** Takes in the secrets of every attribute that was read. */
+  learn(secrets: Secrets): void {
+    for (const message of this.messages()) {
+      try {
+        const { command, payload } = response(message);
+        if (command === Command.get || command === Command.getOffset) for (const entry of readEntries(payload)) secrets.learn(entry);
+      } catch { /* A broken answer gives nothing away that hideSecrets does not hide. */ }
+    }
+  }
+
+  /** The lines as they were. The content of scans only when asked for. With secrets, each is replaced by x, also where it is spread over several reports. */
+  export(secrets?: Secrets, scans = false): { t: number; way: string; id?: string; data?: string; note?: string }[] {
     const lines = this.lines.map(line => [line, line.data?.slice()] as const);
     const streams = new Map<string, Spot[]>();
     for (const [{ way, id }, data] of lines) {
       if (!data) continue;
-      if (way === 'in' && (id === In.scan || id === In.longScan)) {
+      const scan = way === 'in' && (id === In.scan || id === In.longScan);
+      if (scan && !scans) {
         data.fill(X, id === In.scan ? 5 : 7);
         continue;
       }
-      const from = way === 'in' && id === In.manage ? 2 : way === 'out' && id === Out.manage ? 3 : 0;
+      if (!secrets) continue;
+      const from = scan ? id === In.scan ? 5 : 7 : way === 'in' && id === In.manage ? 2 : way === 'out' && id === Out.manage ? 3 : 0;
       const to = way === 'in' && id === In.manage ? 2 + data[1]! : data.length;
       const key = way === 'feature' ? way : `${way} ${id}`;
       let stream = streams.get(key);
       if (!stream) streams.set(key, stream = []);
       for (const spot of spots(data, from, to)) stream.push(spot);
     }
-    const hidden = [...streams.values()].map(stream => [stream, secrets.bytes(join([Uint8Array.from(stream, ({ data, at }) => data[at]!)]))] as const);
-    for (const message of this.answers(lines)) hideSecrets(message);
+    const hidden = [...streams.values()].map(stream => [stream, secrets!.bytes(join([Uint8Array.from(stream, ({ data, at }) => data[at]!)]))] as const);
+    if (secrets) for (const message of this.answers(lines)) hideSecrets(message);
     for (const [stream, masked] of hidden) stream.forEach(({ data, at }, i) => { if (masked[i] === X) data[at] = X; });
     return lines.map(([line], i) => {
       const data = lines[i]![1];
@@ -219,7 +231,7 @@ export class Trace {
         t: line.t, way: line.way,
         ...(line.id !== undefined && { id: `0x${line.id.toString(16).padStart(2, '0')}` }),
         ...(data && { data: hex(data) }),
-        ...(line.note && { note: secrets.text(line.note) }),
+        ...(line.note && { note: secrets?.text(line.note) ?? line.note }),
       };
     });
   }

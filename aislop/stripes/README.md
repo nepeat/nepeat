@@ -32,7 +32,9 @@ Add `?simulate` to the address, or press **Simulate**, for a made-up DS2278 behi
 
 ## What is proven
 
-Nothing has run on a real scanner. The protocol code follows Zebra's published guide and open implementations (see [PROTOCOL.md](PROTOCOL.md), which also lists the open questions) and is tested only against the simulator, which was written from the same reading. Unproven, in particular: connecting in each USB mode, reading and writing settings, serial (SSI), pictures and video, signature capture, and whether the setting, combined and pairing barcodes are accepted.
+On a real CR2278 cradle with a DS2278: connecting in SNAPI mode, reading attributes, also long ones. The cradle answers for itself, so the Settings page shows its settings and not those of the scanner. Signature scans arrive in parts.
+
+Everything else has only run against the simulator, which was written from the same reading of the protocol: see "Open" in [PROTOCOL.md](PROTOCOL.md).
 
 ## Checks
 

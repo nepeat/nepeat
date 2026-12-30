@@ -64,8 +64,11 @@ export interface Command {
 export const SETTINGS = settings as Setting[];
 export const COMMANDS = commands as Command[];
 
-/** `model` is attribute 533, such as DS2208-SR00007ZZWW. */
-export const defaultOf = (setting: Setting, model = '') => setting.defaults?.[model.slice(0, 6)] ?? setting.default;
+/** A cradle answers for itself. The scanner behind it stays silent on settings and attributes. */
+export const isCradle = (model: unknown) => typeof model === 'string' && model.startsWith('CR');
+
+/** `model` is attribute 533, such as DS2208-SR00007ZZWW. The defaults of a cradle are not known. */
+export const defaultOf = (setting: Setting, model = '') => isCradle(model) ? null : setting.defaults?.[model.slice(0, 6)] ?? setting.default;
 
 export const riskOf = ({ risk, safe }: Setting, value: unknown): Risk => safe?.includes(value as number) ? 'none' : risk;
 

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Glyph, paths } from '@aislop/frontend/icons';
 import { simulate } from '../client/lab.js';
-import { simulator, type SimState, type Tone } from './index.js';
+import { simulator, type Personality, type SimState, type Tone } from './index.js';
 import './bench.css';
 
 const GS = '\x1d';
@@ -71,8 +71,8 @@ export function Bench() {
     setSound(!sound);
   };
   const camera = state.personality === 'camera';
-  const toggleCamera = () => {
-    simulator().personality = camera ? 'ds2278' : 'camera';
+  const toggle = (kind: Personality) => {
+    simulator().personality = state.personality === kind ? 'ds2278' : kind;
     // The page reads the model when it connects.
     void simulate();
   };
@@ -87,12 +87,14 @@ export function Bench() {
     <button class="bench-scanner" aria-label="Pull the trigger" onClick={() => simulator().press()}><Drawing {...state} /></button>
     <div class="bench-grid">
       {EXAMPLES.map(([name, type, text]) => <button key={name} onClick={() => simulator().scan(text, type)}>{name}</button>)}
+      <button onClick={() => void simulator().signature()}>Capture box</button>
     </div>
     <div class="bench-grid">
       <button aria-pressed={state.asleep} onClick={() => simulator().asleep(!state.asleep)}>Asleep</button>
       <button aria-pressed={state.outOfRange} onClick={() => simulator().outOfRange(!state.outOfRange)}>Out of range</button>
       <button aria-pressed={state.inCradle} onClick={() => simulator().inCradle(!state.inCradle)}>In cradle</button>
-      <button aria-pressed={camera} onClick={toggleCamera}>Camera model</button>
+      <button aria-pressed={camera} onClick={() => toggle('camera')}>Camera model</button>
+      <button aria-pressed={state.personality === 'cradle'} onClick={() => toggle('cradle')}>Cradle answers</button>
     </div>
   </aside>;
 }

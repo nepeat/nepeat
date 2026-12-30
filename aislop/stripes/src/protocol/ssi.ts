@@ -9,7 +9,7 @@ import { codeName } from './code-types.js';
 import { Emitter } from './emitter.js';
 import { answers, Command, Management, packetSizeRequest, response } from './rsm.js';
 import type { SerialLink } from './serial.js';
-import { Refused, Silent, type Attribute, type BulkLink, type Mode, type Notice, type Scanner, type ScannerEvents } from './types.js';
+import { Refused, Silent, type Attribute, type BeepWay, type BulkLink, type Mode, type Notice, type Scanner, type ScannerEvents } from './types.js';
 
 export const Op = {
   manage: 0x80, revision: 0xa3, revisionReply: 0xa4, aimOff: 0xc4, aimOn: 0xc5, ack: 0xd0, nak: 0xd1, capabilities: 0xd3,
@@ -364,6 +364,10 @@ export class SsiScanner implements Scanner {
   }
 
   setAttribute(attribute: Attribute, store: boolean) { return this.management.set([attribute], store); }
+
+  readonly beepWays: readonly BeepWay[] = [];
+  beepWay: BeepWay = 'action';
+  beep(_way: BeepWay, value: number) { return this.action(6000, value); }
 
   /** Without management, the beeper and the green light of attribute 6000 have opcodes of their own. */
   async action(id: number, value: number): Promise<void> {

@@ -1,4 +1,5 @@
 import { client } from '@aislop/frontend/vite';
+import './dev/build.js';
 
 export default client('../../dist', {
   base: './',

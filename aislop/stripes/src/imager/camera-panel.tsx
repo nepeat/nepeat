@@ -102,10 +102,10 @@ export function CameraPanel() {
     {refused && <p class="imager-refused" role="alert">This model sends no pictures. Use the <a href="#imager/box">capture box</a>.</p>}
     <div class="actions" role="group" aria-label="Mode">
       {MODES.map(one => <button key={one} aria-pressed={mode === one} disabled={!control || taking}
-        onClick={() => { setMode(one); void act(() => camera!.mode(one)); }}>{NAMES[one]}</button>)}
+        onClick={() => void act(async () => { await camera!.mode(one); setMode(one); })}>{NAMES[one]}</button>)}
     </div>
     <div class="actions">
-      <button aria-pressed={aim} disabled={!control || taking} onClick={() => { setAim(!aim); void act(() => camera!.aim(!aim)); }}>Aim</button>
+      <button aria-pressed={aim} disabled={!control || taking} onClick={() => void act(async () => { await camera!.aim(!aim); setAim(!aim); })}>Aim</button>
       <button aria-pressed={lit} disabled={!manage || taking}
         onClick={() => void act(async () => { await camera!.light(!lit); remember((await scanner!.getAttributes(LIGHTS)).values()); })}>Light</button>
       <button class="imager-hold" aria-pressed={held} disabled={!control || taking}

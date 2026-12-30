@@ -65,13 +65,13 @@ async function read(scanner: Scanner, id: number): Promise<Attribute> {
 }
 
 /** Writes and reads back, with the other layout of the wide types once if the value did not arrive. */
-async function write(scanner: Scanner, wanted: Attribute): Promise<{ after?: Attribute; refusal?: unknown }> {
+export async function write(scanner: Scanner, wanted: Attribute, store = true): Promise<{ after?: Attribute; refusal?: unknown }> {
   const first = layouts.get(scanner) ?? true;
   const wide = 'WDIL'.includes(wanted.type);
   let refusal: unknown;
   for (const plain of wide ? [first, !first] : [true]) {
     try {
-      await scanner.setAttribute(wanted, true, plain);
+      await scanner.setAttribute(wanted, store, plain);
     } catch (error) {
       if (lost(error)) throw error;
       refusal = error;

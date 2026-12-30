@@ -16,19 +16,21 @@ export interface CaptureOptions {
   quality: number;
 }
 
-export function startCapture(scanner: Scanner, { shape, format, bits, quality }: CaptureOptions): Promise<void> {
+/** Returns the numbers of the settings that stay as they are. */
+export function startCapture(scanner: Scanner, { shape, format, bits, quality }: CaptureOptions): Promise<number[]> {
   const [width, height] = SHAPES[shape].pixels;
   return inTurn(scanner, async () => {
     const borrow = borrowed(scanner);
     try {
-      const unknown = await borrow.set([
+      const failed = await borrow.set([
         [Id.format, format],
         format === 1 ? [Id.quality, quality] : [Id.bits, bits],
         [Id.width, width],
         [Id.height, height],
         [Id.enable, 1],
       ]);
-      if (unknown.includes(Id.enable)) throw new Error('This model has no signature capture');
+      if (failed.includes(Id.enable)) throw new Error('This model has no signature capture, or did not switch it on');
+      return failed;
     } catch (error) {
       await borrow.restore(ALL).catch(() => {});
       throw error;

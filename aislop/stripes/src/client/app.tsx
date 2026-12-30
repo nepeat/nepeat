@@ -8,6 +8,7 @@ import { Imager } from './pages/imager.js';
 import { Scanner } from './pages/scanner.js';
 import { Settings } from './pages/settings.js';
 import { useRoute } from './route.js';
+import { TraceButton } from './trace.js';
 
 const PAGES: Record<string, { name: string; icon: string; Page: ComponentType }> = {
   scanner: { name: 'Scanner', icon: 'M4 5v14M8 5v14M11 5v14M16 5v14M20 5v14', Page: Scanner },
@@ -58,7 +59,7 @@ export function App() {
         <a key={key} href={`#${key}`} aria-current={key === current ? 'page' : undefined}><Glyph path={icon} />{name}</a>)}
     </nav>
     <main class="page">
-      {error && <p class="fault" role="alert">{error}<button aria-label="Dismiss" onClick={forgive}><Glyph path="M6 6l12 12M18 6 6 18" /></button></p>}
+      {error && <div class="fault" role="alert">{error}<span class="actions"><TraceButton scans={current === 'imager'} /><button aria-label="Dismiss" onClick={forgive}><Glyph path="M6 6l12 12M18 6 6 18" /></button></span></div>}
       <h1>{name}</h1>
       <Page />
     </main>

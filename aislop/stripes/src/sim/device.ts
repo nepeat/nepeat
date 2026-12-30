@@ -3,16 +3,18 @@
  * It gets output reports and answers with input reports and bulk transfers.
  */
 import { be16, join, readBe16 } from '../protocol/bytes.js';
+import { SIGNATURE } from '../protocol/code-types.js';
 import { Emitter } from '../protocol/emitter.js';
 import { IMAGE_ENDPOINT, VIDEO_ENDPOINT } from '../protocol/pictures.js';
 import { Command, END, SIZES as BYTES } from '../protocol/rsm.js';
 import { In, Out, SNAPI_PRODUCT, VENDOR } from '../protocol/snapi.js';
-import type { BulkLink, HidLink, Led, Mode } from '../protocol/types.js';
-import { BATTERY_FULL, BEEPER_AND_LIGHTS, CAMERA_MODEL, CHARGING, factory, IN_CRADLE, MODEL, PLAIN_MODEL, RESTART, type Known } from './attributes.js';
+import type { BeepWay, BulkLink, HidLink, Led, Mode } from '../protocol/types.js';
+import { BATTERY_FULL, BEEPER_AND_LIGHTS, CAMERA_MODEL, CRADLE_IDS, CRADLE_MODEL, CHARGING, factory, IN_CRADLE, MODEL, PLAIN_MODEL, RESTART, type Known } from './attributes.js';
 import { DECODE, ERROR, POWER_UP, SOUNDS, type Tone } from './beeps.js';
 import { photograph } from './pictures.js';
 
-export type Personality = 'ds2278' | 'camera';
+/** Behind `cradle`, the cradle answers for itself, as the real CR2278 does. */
+export type Personality = 'ds2278' | 'camera' | 'cradle';
 
 export interface SimState {
   leds: Record<Led, boolean>;
@@ -37,6 +39,10 @@ export interface Faults {
   scan?: string;
   /** Replaces the next management answer. */
   answer?: (answer: number[]) => number[];
+  /** Ways to ask for a sound that are accepted without one. Stays. */
+  quiet?: BeepWay[];
+  /** Counters of a long scan with the high byte first. Stays. */
+  highFirst?: boolean;
 }
 
 export interface SimEvents {
@@ -46,12 +52,14 @@ export interface SimEvents {
 
 /** What the scanner takes of a management message. Longer answers are cut and asked for again. */
 const PACKET = 240;
+const SIGNATURE_CAPTURE = 93;
 const ACK_PATIENCE = 500;
-const SCAN_CHUNK = 59;
-const LONG_CHUNK = 57;
+// 32 bytes with the ID, as the open implementations show them. That the long report comes above 255 parts is a guess.
+const SCAN_CHUNK = 26;
+const LONG_CHUNK = 24;
 const MANAGE_CHUNK = 28;
 const TRANSFER = 16384;
-const SIZES: Record<number, number> = { [Out.ack]: 3, [Out.aim]: 1, [Out.mode]: 1, [Out.enable]: 1, [Out.trigger]: 1, [Out.manage]: 31 };
+const SIZES: Record<number, number> = { [Out.ack]: 3, [Out.aim]: 1, [Out.mode]: 1, [Out.beep]: 1, [Out.enable]: 1, [Out.trigger]: 1, [Out.manage]: 31 };
 const MODE_NOTICES = [0x10, 0x11, 0x12];
 const MODE_NAMES: Mode[] = ['barcode', 'image', 'video'];
 /** The values of attribute 6000 that switch a light on and off again. */
@@ -201,6 +209,11 @@ export class Device {
         this.input(line, In.notice, [MODE_NOTICES[data[0]!]!]);
         return;
       }
+      case Out.beep:
+        if (!SOUNDS[data[0]!]) return status(2);
+        status(1);
+        if (!this.faults.quiet?.includes('report')) this.beep(SOUNDS[data[0]!]!);
+        return;
       case Out.manage:
         return this.manage(line, data, status);
       default:
@@ -259,7 +272,7 @@ export class Device {
       case Command.packetSize: return { status: 0, payload: be16(PACKET) };
       case Command.list: {
         const from = readBe16(payload, 0);
-        const rest = [...this.live.keys()].filter(id => id >= from);
+        const rest = [...this.live.keys()].filter(id => id >= from && this.has(id));
         const page = rest.slice(0, (PACKET - 6) / 2);
         return { status: 0, payload: [...page, ...(page.length === rest.length ? [END] : [])].flatMap(be16) };
       }
@@ -283,8 +296,10 @@ export class Device {
     }
   }
 
+  private has(id: number) { return this.kind !== 'cradle' || CRADLE_IDS.has(id); }
+
   private read(id: number): Known | undefined {
-    const attribute = this.live.get(id);
+    const attribute = this.has(id) ? this.live.get(id) : undefined;
     if (!attribute) return undefined;
     if (id === IN_CRADLE || id === CHARGING) return { ...attribute, value: Number(this.cradled) };
     if (id === BATTERY_FULL) return { ...attribute, value: 0 };
@@ -308,15 +323,16 @@ export class Device {
 
   private write(payload: Uint8Array, store: boolean): { status: number; payload: number[]; then?: () => void } {
     const changes: Known[] = [];
-    const actions: [number, number][] = [];
+    const actions: [number, number, BeepWay][] = [];
     const refused = { status: 1, payload: [] };
     for (let at = 0; at < payload.length;) {
-      const known = this.live.get(readBe16(payload, at));
+      const known = this.read(readBe16(payload, at));
       const type = String.fromCharCode(payload[at + 2]!);
       if (!known?.writable || known.type !== type) return refused;
       at += 3;
       if (type !== 'X' && !'WIDL'.includes(type) && payload[at] !== 0) return refused;
       let value: Known['value'];
+      let way: BeepWay = 'action';
       if (type === 'S' || type === 'A') {
         if (type === 'A' && String.fromCharCode(payload[at + 1]!) !== (known.element ?? 'B')) return refused;
         at += type === 'A' ? 2 : 1;
@@ -331,13 +347,14 @@ export class Device {
         // An action is taken with one byte or two, as the open implementations differ.
         const size = type === 'X' ? Math.min(2, payload.length - at) : BYTES[type]!;
         if (size < 1 || at + size > payload.length) return refused;
+        if (size === 2) way = 'wide';
         const bytes = [...payload.subarray(at, at + size)];
         value = (type === 'X' ? bytes.reverse() : bytes).reduce((sum, byte) => sum * 256 + byte, 0);
         if ('CIL'.includes(type) && value >= 2 ** (8 * size - 1)) value -= 2 ** (8 * size);
         if (type === 'F' && value > 1) return refused;
         at += size;
       }
-      if (type === 'X') actions.push([known.id, value as number]);
+      if (type === 'X') actions.push([known.id, value as number, way]);
       else changes.push({ ...known, value });
     }
     if (actions.some(([id, value]) => id === BEEPER_AND_LIGHTS && !this.known6000(value))) return refused;
@@ -345,7 +362,7 @@ export class Device {
       this.live.set(change.id, change);
       if (store) this.stored.set(change.id, change);
     }
-    return { status: 0, payload: [], then: () => actions.forEach(([id, value]) => this.act(id, value)) };
+    return { status: 0, payload: [], then: () => actions.forEach(([id, value, way]) => { if (!this.faults.quiet?.includes(way) && this.kind !== 'cradle') this.act(id, value); }) };
   }
 
   private known6000(value: number): boolean {
@@ -388,13 +405,26 @@ export class Device {
     if (!this.reading || this.mode !== 'barcode') return this.press();
     this.flash();
     this.beep(DECODE);
-    const data = new TextEncoder().encode(text);
-    const long = data.length > 255;
+    this.deliverScan(new TextEncoder().encode(text), codeType);
+  }
+
+  /** Reads a capture box, when signature capture is on: format, type, length, then the picture. */
+  async signature(): Promise<void> {
+    this.sleeping = false;
+    if (this.away || !this.reading || this.mode !== 'barcode' || this.kind !== 'cradle' && this.live.get(SIGNATURE_CAPTURE)?.value !== 1) return this.press();
+    const picture = await photograph({ width: 400, height: 100, subject: 'SIGNED', light: true, aim: false });
+    this.flash();
+    this.beep(DECODE);
+    this.deliverScan(Uint8Array.from([1, 8, 0, 0, ...be16(picture.length), ...picture]), SIGNATURE);
+  }
+
+  private deliverScan(data: Uint8Array, codeType: number): void {
+    const long = data.length > 255 * SCAN_CHUNK;
     const chunk = long ? LONG_CHUNK : SCAN_CHUNK;
     const count = Math.max(1, Math.ceil(data.length / chunk));
     for (let index = 0; index < count; index++) {
       const part = data.subarray(index * chunk, (index + 1) * chunk);
-      const head = long ? [...be16(count), ...be16(index)] : [count, index];
+      const head = long ? [count, index].flatMap(value => this.faults.highFirst ? be16(value) : be16(value).reverse()) : [count, index];
       for (const line of this.lines) this.input(line, long ? In.longScan : In.scan, [...head, part.length, codeType & 0xff, codeType >> 8, ...part]);
     }
   }
@@ -494,7 +524,7 @@ export class Device {
 
   set personality(kind: Personality) {
     this.kind = kind;
-    const model = kind === 'camera' ? CAMERA_MODEL : PLAIN_MODEL;
+    const model = kind === 'camera' ? CAMERA_MODEL : kind === 'cradle' ? CRADLE_MODEL : PLAIN_MODEL;
     for (const table of [this.live, this.stored]) table.set(MODEL, { ...table.get(MODEL)!, value: model });
     if (kind !== 'camera') this.setMode('barcode');
     this.changed();

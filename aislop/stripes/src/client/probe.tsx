@@ -7,7 +7,7 @@ import { In, SnapiScanner, VENDOR } from '../protocol/snapi.js';
 import { Secrets, Trace } from '../protocol/trace.js';
 import { Refused, type Attribute, type BulkLink, type HidLink, type Scan } from '../protocol/types.js';
 import { askForUsb, openBulk, openHid, supported } from '../protocol/web.js';
-import { devices, inTime, message, NAMES, read, readEverything, type Context, type Mark, type Reading } from '../probe/checks.js';
+import { devices, inTime, lookBehind, message, NAMES, read, readEverything, type Context, type Mark, type Reading } from '../probe/checks.js';
 import { collections, hex4, isSnapi, modeName, openHint, UDEV, usbLayout, type Collection } from '../probe/device.js';
 import { exportJson, STATES, type Found } from '../probe/record.js';
 import { Barcode } from './barcode.js';
@@ -190,6 +190,12 @@ function App() {
     }
   });
 
+  const behind = () => run('Look behind the cradle', async () => {
+    const at = context.current;
+    const target = found.readings[current];
+    if (at && target) await lookBehind(at, target);
+  });
+
   const action = (name: string, work: (scanner: SnapiScanner) => Promise<void>) => run(name, async () => {
     const at = context.current;
     if (!at) return;
@@ -213,7 +219,9 @@ function App() {
   };
 
   const things: { name: string; start?: () => void; code?: ComponentChildren }[] = [
-    { name: 'Beep', start: () => void action('Beep', scanner => scanner.action(6000, 0)) },
+    { name: 'One beep', start: () => void action('One beep', scanner => scanner.beep('action', 0)) },
+    { name: 'Two beeps', start: () => void action('Two beeps', scanner => scanner.beep('wide', 1)) },
+    { name: 'Three beeps', start: () => void action('Three beeps', scanner => scanner.beep('report', 2)) },
     { name: 'Green light', start: () => void action('Green light', scanner => held(() => scanner.action(6000, 43), () => scanner.action(6000, 42), 2000)) },
     { name: 'Red light', start: () => void action('Red light', scanner => held(() => scanner.action(6000, 47), () => scanner.action(6000, 48), 2000)) },
     { name: 'Aim, 2 s', start: () => void action('Aim, 2 s', scanner => held(() => scanner.aim(true), () => scanner.aim(false), 2000)) },
@@ -368,10 +376,11 @@ function App() {
         <div class="actions">
           <button class="main" disabled={off} onClick={() => void run(current, () => readAs(current))}>Read again</button>
           <button disabled={off || !reading?.ids?.length} onClick={() => void everything()}>Read everything</button>
+          {cradleOnly && <button disabled={off} onClick={() => void behind()}>Look behind the cradle</button>}
         </div>
         {progress && <label class="progress"><progress value={progress[0]} max={progress[1]} />{progress[0]} of {progress[1]}</label>}
         {silent && <p class="warn">No answer. Is the scanner out of the cradle, asleep or out of range?</p>}
-        {cradleOnly && <p class="warn">Only a cradle answers: no scanner behind it.</p>}
+        {cradleOnly && <p class="warn">The cradle answered, the scanner did not.</p>}
         {reading && <ul>
           {reading.checks.map(check => <Line key={check.name} state={check.state} name={check.name}>
             {check.attribute ? shown(check.attribute) : check.detail}

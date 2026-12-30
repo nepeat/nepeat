@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { perform, run, sound, stop } from '../../extras/beeper.js';
 import { ALL_OFF, LEDS, LED_VALUES, blink, countdown, heartbeat, lightSteps, lit, morse, police, toMorse, type Frame } from '../../extras/lights.js';
 import type { Led, Scanner } from '../../protocol/types.js';
-import { fail, useLab } from '../lab.js';
+import { cradle, fail, useLab } from '../lab.js';
 import './lights.css';
 
 const SHOWS = { blink: 'Blink', police: 'Police', heartbeat: 'Heartbeat', morse: 'Morse', countdown: 'Countdown' };
@@ -35,8 +35,8 @@ export function Lights() {
   }[show]();
 
   async function send(to: Scanner, value: number) {
-    setOn(before => lit(before, value));
     await sound(to, value);
+    setOn(before => lit(before, value));
   }
 
   async function dark(to: Scanner) {
@@ -81,6 +81,7 @@ export function Lights() {
   const total = frames.reduce((sum, frame) => sum + frame.ms, 0);
 
   return <div class="view lights-view">
+    {ready && cradle() && <p class="caution">The cradle answers for the scanner, whose lights may stay dark</p>}
     <section class="panel">
       <div class={playing ? 'lamps playing' : 'lamps'}>
         {LEDS.map(one => <button key={one} class={`bulb ${one}`} aria-pressed={on.has(one)} disabled={!ready || playing} onClick={() => toggle(one)}>{NAMES[one]}</button>)}

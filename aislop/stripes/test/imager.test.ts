@@ -14,7 +14,7 @@ function fake(values: Record<number, number> = {}, refuse = false) {
   const attributes = new Map<number, Attribute>(Object.entries(values).map(([id, value]) => [Number(id), { id: Number(id), type: 'W', value }]));
   const log = async (call: string) => void calls.push(call);
   const scanner: Scanner = {
-    name: 'fake', protocol: 'snapi', simulated: true, can: { manage: true, control: true, pictures: true },
+    beepWays: [], beepWay: 'action', beep: async () => {}, name: 'fake', protocol: 'snapi', simulated: true, can: { manage: true, control: true, pictures: true },
     on: (event, listener) => events.on(event, listener),
     listAttributes: async () => [...attributes.keys()],
     getAttributes: async ids => new Map(ids.flatMap(id => attributes.has(id) ? [[id, attributes.get(id)!]] : [])),

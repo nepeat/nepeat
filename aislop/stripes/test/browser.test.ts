@@ -176,6 +176,36 @@ describe('the app with a simulated scanner', { timeout: 60_000 }, () => {
     await expect.poll(() => picture.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(1280);
   });
 
+  it('talks to a cradle that answers for itself', async () => {
+    await page.goto(`${SITE}/?simulate#scanner`);
+    await bench(page).getByRole('button', { name: 'Cradle answers' }).click();
+    await page.getByRole('heading', { name: 'Cradle', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'No sound?' }).click();
+    await expect.poll(() => page.getByRole('button', { name: 'In use' }).count()).toBe(1);
+    await page.getByRole('listitem').filter({ hasText: 'Three beeps' }).getByRole('button', { name: 'In use' }).waitFor();
+    await page.evaluate(() => { location.hash = 'imager/box'; });
+    await page.getByRole('button', { name: 'Enable Signature Capture' }).waitFor();
+    await bench(page).getByRole('button', { name: 'Cradle answers' }).click();
+    await page.getByRole('button', { name: 'Enable Signature Capture' }).waitFor({ state: 'detached' });
+  });
+
+  it('keeps a captured box as a picture and in the trace', async () => {
+    await page.goto(`${SITE}/?simulate#imager/box`);
+    const box = bench(page).getByRole('button', { name: 'Capture box' });
+    await box.waitFor();
+    if (await page.getByRole('button', { name: 'Signature capture', exact: true }).count()) await page.getByRole('button', { name: 'Signature capture', exact: true }).click();
+    await page.waitForTimeout(500);
+    await box.click();
+    const picture = page.locator('main img').first();
+    await expect.poll(() => picture.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(400);
+    await page.getByRole('button', { name: 'Trace' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Trace' });
+    await expect.poll(() => dialog.locator('pre').innerText()).toContain('"scans": true');
+    expect(await dialog.locator('pre').innerText()).not.toContain('SIM0000000001');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    expect(errors).toEqual([]);
+  });
+
   it('shows the probe page, also as one file', async () => {
     for (const address of [`${SITE}/probe.html`, pathToFileURL(join(out, 'stripes-probe.html')).href]) {
       await page.goto(address);

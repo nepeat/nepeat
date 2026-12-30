@@ -8,7 +8,8 @@ import { ApplyDialog, Confirm, SaveDialog } from './settings-dialogs.js';
 import { List } from './settings-list.js';
 import { Profiles } from './settings-profiles.js';
 import { canGoOn, canUndo, dismiss, follow, goOn, readScanner, undo, useStore } from './settings-store.js';
-import { settingFor } from '../../settings/values.js';
+import { isCradle } from '../../data/catalogue.js';
+import { MODEL, settingFor } from '../../settings/values.js';
 import './settings.css';
 
 const TABS = { '': 'All', profiles: 'Profiles', compare: 'Compare' };
@@ -36,6 +37,7 @@ export function Settings() {
       <button disabled={!ready || !backup} onClick={() => setApplying({ key: backup!.key })}>Restore</button>
       <button disabled={!ready || !canUndo()} onClick={() => void undo()}>Undo</button>
     </div>
+    {state.values && isCradle(state.values.get(MODEL)?.value) && <p class="caution">These are the settings of the cradle. The scanner's own can only be changed with <a href="#codes">barcodes</a> in this USB mode.</p>}
     {state.reading && <label class="reading">Reading {state.reading.done}/{state.reading.all || '…'}<progress max={state.reading.all || 1} value={state.reading.done} /></label>}
     {state.writing && <p role="status">Writing…</p>}
     {state.scanner && !state.scanner.can.manage && <p class="fault">No settings access</p>}

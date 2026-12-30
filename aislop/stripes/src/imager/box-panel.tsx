@@ -1,6 +1,9 @@
 import type { SVGAttributes } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { fail, lab, useLab } from '../client/lab.js';
+import { Barcode } from '../client/barcode.js';
+import { cradle, fail, lab, useLab } from '../client/lab.js';
+import { TraceButton } from '../client/trace.js';
+import { settingById } from '../data/catalogue.js';
 import { captureBox, path, PRINT_MODULES, SHAPES, TYPES, type Box, type PatternType, type Shape } from './box.js';
 import { startCapture, stopCapture, type CaptureOptions } from './capture.js';
 
@@ -86,6 +89,9 @@ export function BoxPanel() {
   const [bits, setBits] = useState(2);
   const [quality, setQuality] = useState(65);
   const [on, setOn] = useState(false);
+  /** Settings that the scanner did not take. */
+  const [kept, setKept] = useState<number[]>([]);
+  const [code, setCode] = useState<number>();
   const [strokes, draw] = useState<Stroke[]>([]);
   const box = captureBox(type, shape);
   const manage = !!scanner?.can.manage;
@@ -105,7 +111,8 @@ export function BoxPanel() {
 
   useEffect(() => {
     if (!on || !scanner) return;
-    startCapture(scanner, { shape, format, bits, quality }).catch(error => {
+    setKept([]);
+    startCapture(scanner, { shape, format, bits, quality }).then(setKept, error => {
       setOn(false);
       report(error);
     });
@@ -131,11 +138,21 @@ export function BoxPanel() {
       </div>
       <Pad box={box} strokes={strokes} draw={draw} />
       <div class="actions">
-        <button class={on ? undefined : 'main'} aria-pressed={on} disabled={!manage}
-          onClick={() => { setOn(!on); if (on) void stopCapture(scanner!).catch(report); }}>Signature capture</button>
+        {!cradle() && <button class={on ? undefined : 'main'} aria-pressed={on} disabled={!manage}
+          onClick={() => { setOn(!on); if (on) void stopCapture(scanner!).catch(report); }}>Signature capture</button>}
         <button disabled={!strokes.length} onClick={() => draw([])}>Clear</button>
         <button onClick={() => print()}>Print</button>
+        <TraceButton scans />
+        <small>The trace holds the captured picture</small>
       </div>
+      {scanner && cradle() && <div class="imager-switch">
+        <p class="caution">Behind a cradle, signature capture is switched with a barcode</p>
+        <div class="actions">
+          {settingById(93)!.options!.map(({ value, label }) => <button key={value} aria-pressed={code === value} onClick={() => setCode(code === value ? undefined : value)}>{label}</button>)}
+        </div>
+        {code !== undefined && <Barcode text={settingById(93)!.options!.find(one => one.value === code)!.code!} setting />}
+      </div>}
+      {on && kept.length > 0 && <p class="caution">Not taken: {kept.map(id => settingById(id)?.name ?? id).join(', ')}</p>}
     </section>
     <Sheet type={type} shape={shape} box={box} strokes={strokes} />
   </>;

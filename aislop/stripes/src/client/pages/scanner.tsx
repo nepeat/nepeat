@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { messageOf } from '@aislop/frontend/events';
+import { isCradle } from '../../data/catalogue.js';
 import { signaturePicture } from '../../imager/signature.js';
 import { hex } from '../../protocol/bytes.js';
 import { SIGNATURE } from '../../protocol/code-types.js';
-import type { Scan, Scanner as Device } from '../../protocol/types.js';
+import type { BeepWay, Scan, Scanner as Device } from '../../protocol/types.js';
 import { Guide, Trouble } from '../guide.js';
-import { clearScans, fail, remember, useLab } from '../lab.js';
+import { chooseBeepWay, clearScans, fail, remember, useLab } from '../lab.js';
+import { TraceButton } from '../trace.js';
 import './scanner.css';
 
 /** Attributes beyond the identity that not every model has. */
@@ -138,6 +141,39 @@ function Scans({ scans }: { scans: readonly Scan[] }) {
 /** Kept outside the component: the scanner stays as it was set when another page is open. */
 const switched = new WeakMap<Device, { aim: boolean; reading: boolean }>();
 
+const WAYS: Record<BeepWay, string> = { action: 'One beep', wide: 'Two beeps', report: 'Three beeps' };
+const COUNT: Record<BeepWay, number> = { action: 0, wide: 1, report: 2 };
+
+/** A scanner can accept a sound and stay quiet, so only the person knows which way works. Each way has its own number of beeps. */
+function Beeps({ scanner }: { scanner: Device }) {
+  const [answer, setAnswer] = useState<{ way?: BeepWay; text: string; bad?: boolean }>();
+  const [open, setOpen] = useState(false);
+  const send = async (way?: BeepWay) => {
+    setAnswer(undefined);
+    try {
+      await (way ? scanner.beep(way, COUNT[way]) : scanner.action(6000, 0));
+      setAnswer({ way, text: 'Accepted' });
+    } catch (error) {
+      setAnswer({ way, text: messageOf(error), bad: true });
+    }
+  };
+  const said = answer && <span class={answer.bad ? 'caution' : 'quiet'} role="status">{answer.text}</span>;
+  return <>
+    <div class="actions">
+      <button disabled={!scanner.can.manage && !scanner.beepWays.length} onClick={() => void send()}>Beep</button>
+      {scanner.beepWays.length > 1 && <button aria-expanded={open} onClick={() => setOpen(!open)}>No sound?</button>}
+      {!answer?.way && said}
+    </div>
+    {open && <ul class="beeps">
+      {scanner.beepWays.map(way => <li key={way} class="actions">
+        <button onClick={() => void send(way)}>{WAYS[way]}</button>
+        <button aria-pressed={scanner.beepWay === way} onClick={() => chooseBeepWay(way)}>{scanner.beepWay === way ? 'In use' : 'I heard it'}</button>
+        {answer?.way === way && said}
+      </li>)}
+    </ul>}
+  </>;
+}
+
 function Controls({ scanner }: { scanner: Device }) {
   const [now, setNow] = useState(() => switched.get(scanner) ?? { aim: false, reading: true });
   const can = scanner.can.control;
@@ -156,7 +192,10 @@ function Controls({ scanner }: { scanner: Device }) {
   const hold = (on: boolean) => {
     if (on === held) return;
     setHeld(on);
-    scanner.trigger(on).catch(fail);
+    scanner.trigger(on).catch(error => {
+      setHeld(false);
+      fail(error);
+    });
   };
   const key = (event: KeyboardEvent, on: boolean) => {
     if (event.key !== ' ' && event.key !== 'Enter') return;
@@ -173,8 +212,9 @@ function Controls({ scanner }: { scanner: Device }) {
         onContextMenu={event => event.preventDefault()}>Hold to trigger</button>
       <button disabled={!can} aria-pressed={now.aim} onClick={() => void flip('aim')}>Aim</button>
       <button disabled={!can} aria-pressed={now.reading} onClick={() => void flip('reading')}>Reading {now.reading ? 'on' : 'off'}</button>
-      <button disabled={!scanner.can.manage} onClick={() => void scanner.action(6000, 1).catch(fail)}>Beep</button>
+      <TraceButton />
     </div>
+    <Beeps scanner={scanner} />
   </section>;
 }
 
@@ -212,7 +252,7 @@ function Identity({ scanner }: { scanner: Device }) {
     ['Protocol', scanner.protocol.toUpperCase()],
   ];
   return <section class="panel">
-    <h2>{model.startsWith('CR') ? 'Cradle' : 'Device'}</h2>
+    <h2>{isCradle(model) ? 'Cradle' : 'Device'}</h2>
     <dl class="facts">
       {facts.map(([name, fact]) => fact && <div key={name}><dt>{name}</dt><dd>{fact}</dd></div>)}
       {secrets.map(([name, secret]) => secret && <div key={name}>

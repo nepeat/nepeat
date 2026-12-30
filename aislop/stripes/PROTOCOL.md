@@ -22,7 +22,7 @@ The ID comes first; the numbers count from the byte after it.
 | 01 | acknowledge: report ID, 1, 0. For every report in except 21 |
 | 02 | aim: 1 on, 0 off |
 | 03 | mode: 0 barcodes, 1 image, 2 video |
-| 04 | beeper. Attribute 6000 does it too, and the lights, for which the sources name different reports |
+| 04 | beeper: the sound, with the values of attribute 6000 |
 | 06 | reading: 1 on, 0 off |
 | 0a | trigger: 1 pressed, 0 released |
 | 0d | management: flags (40 first, 80 more follow), length of the message (2), up to 28 bytes of it |
@@ -32,7 +32,7 @@ The ID comes first; the numbers count from the byte after it.
 | 21 | status: report ID, 1 done / 2 failed / 3 not supported / 4 not now, detail |
 | 22 | scan: parts, part, length, code type (2, little-endian), text |
 | 24 | notice: 08 setting stored, 0a defaults set, 10 / 11 / 12 mode changed, and others |
-| 26 | long scan: parts (2), part (2), length, code type (2), text |
+| 26 | long scan: parts (2), part (2), length, code type (2), text. Probably only above 255 parts |
 | 27 | management: flags (10 more follow), length, up to 28 bytes |
 
 ## Management messages
@@ -49,6 +49,18 @@ Request: length (2), command, 0, payload. Response: length (2), command, status,
 
 Settings are attributes with the number that the guide calls "Parameter #". Types: F flag, B byte, W 16 bits, D 32 bits, C, I and L the same with a sign, S text, A list, X action.
 
+An action carries one byte after the X: that is what Zebra's own software sends a DS9208, as homeassistant-barcode-scanner recorded.
+
+## Behind a cradle
+
+A real CR2278 answers attribute requests for itself: model, serial number, firmware and settings are the cradle's, and it takes attribute 6000 without a sound. That is the same with the scanner in the cradle and in the hand. [zebra-ds8178](https://github.com/AccelerationConsortium/zebra-ds8178) found the same on the hardware of a CR8178 over SSI, and that plain commands go on to the scanner: beeper, aim, trigger, reading on and off, and settings sent with the SSI commands for parameters (c6, c7). Lights are accepted and stay dark.
+
+So the page asks a cradle for sounds with report 04. That SNAPI passes this report on is a guess from the SSI side. How Zebra's software reaches the attributes of the scanner itself is not known.
+
+## Joining scans
+
+The parts of a scan are taken in any order, twice, counted from 0 or 1, and in both byte orders. A signature says its own length, which counts for more than the counters. What does not complete within 1.5 seconds is reported with the number of parts that came; the trace keeps them.
+
 ## Pictures
 
 Each picture on a bulk endpoint has 32 bytes ahead of it, which begin with its length (4, little-endian). The guides of the DS2278 and the DS2208 list pictures and video as not available in every USB mode, also in "SNAPI with imaging". Other models of the family send them.
@@ -59,6 +71,5 @@ Each picture on a bulk endpoint has 32 bytes ahead of it, which begin with its l
 - Whether a set of type W or D has a zero byte ahead of the value.
 - Whether the first two bytes of a list answer are an ID. One source skips them.
 - Whether the answer to a get from offset has an element letter for lists.
-- Whether an action has one byte or two after the X.
 - Whether a get may ask for several IDs at once.
-- How the cradle and the scanner behind it are told apart.
+- How the attributes of a scanner behind a cradle are reached, if at all. The probe page tries a few ways that only read.

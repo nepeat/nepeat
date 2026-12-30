@@ -121,6 +121,26 @@ export async function readEverything({ scanner, trace, secrets, changed }: Conte
   changed();
 }
 
+/** Bits of the first report byte, and values of the unexplained fourth byte of a message, that could name another device. */
+const ELSEWHERE: { flags?: number; header?: number }[] = [...[1, 2, 3, 0x80].map(header => ({ header })), ...[1, 2, 4, 8, 0x10, 0x20].map(flags => ({ flags }))];
+
+/** Asks for the model number in ways that might reach the scanner. A guess, and only reads. */
+export async function lookBehind({ scanner, trace, changed }: Context, reading: Reading): Promise<void> {
+  for (const way of ELSEWHERE) {
+    const name = `Model by ${way.header ? `header ${way.header}` : `flag ${way.flags}`}`;
+    trace.note(name);
+    let check: Check;
+    try {
+      const model = await scanner.modelAt(way);
+      check = { name, state: model && !model.startsWith('CR') ? 'ok' : 'skip', detail: model ?? 'Not there' };
+    } catch (error) {
+      check = { name, state: 'skip', detail: message(error) };
+    }
+    reading.checks = [...reading.checks.filter(one => one.name !== name), check];
+    changed();
+  }
+}
+
 /** Which of cradle and scanner the values speak of, by model numbers that start with CR or DS. */
 export function devices(reading: Reading): { id: number; model: string; kind: 'Cradle' | 'Scanner' }[] {
   const all = [...reading.checks.flatMap(({ attribute }) => attribute ? [attribute] : []), ...reading.everything ?? []];

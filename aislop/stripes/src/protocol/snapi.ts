@@ -1,15 +1,16 @@
 /** SNAPI over HID reports. PROTOCOL.md describes the reports and where each fact comes from. */
-import { join, readBe16, text } from './bytes.js';
+import { join, text } from './bytes.js';
 import { codeName } from './code-types.js';
 import { Emitter } from './emitter.js';
 import { IMAGE_ENDPOINT, PictureStream, pictureFormat, VIDEO_ENDPOINT } from './pictures.js';
-import { answers, Command, Management, packetSizeRequest } from './rsm.js';
-import { Refused, Silent, type Attribute, type BulkLink, type HidLink, type Mode, type Notice, type Scanner, type ScannerEvents } from './types.js';
+import { answers, Command, getRequest, Management, packetSizeRequest, readEntries, response } from './rsm.js';
+import { readPart, ScanParts, type Ended, type Part } from './scan-parts.js';
+import { Refused, Silent, type Attribute, type BeepWay, type BulkLink, type HidLink, type Mode, type Notice, type Scanner, type ScannerEvents } from './types.js';
 
 export const VENDOR = 0x05e0;
 export const SNAPI_PRODUCT = 0x1900;
 
-export const Out = { ack: 0x01, aim: 0x02, mode: 0x03, beep: 0x04, led: 0x05, enable: 0x06, trigger: 0x0a, manage: 0x0d } as const;
+export const Out = { ack: 0x01, aim: 0x02, mode: 0x03, beep: 0x04, enable: 0x06, trigger: 0x0a, manage: 0x0d } as const;
 export const In = { status: 0x21, scan: 0x22, notice: 0x24, longScan: 0x26, manage: 0x27 } as const;
 
 export const MANAGE_SIZE = 31;
@@ -17,6 +18,10 @@ const CHUNK = MANAGE_SIZE - 3;
 const FIRST = 0x40;
 const MORE = 0x80;
 const MORE_BACK = 0x10;
+
+/** The attribute for both, and its last value that is a sound. Report 0x04 takes the same sounds. */
+const BEEPER_AND_LIGHTS = 6000;
+const LAST_SOUND = 26;
 
 const MODES: Record<Mode, number> = { barcode: 0, image: 1, video: 2 };
 const NOTICES: Record<number, Notice> = {
@@ -38,24 +43,8 @@ export function splitManagement(message: Uint8Array): Uint8Array[] {
   return reports;
 }
 
-interface ScanPart {
-  count: number;
-  index: number;
-  codeType: number;
-  data: Uint8Array;
-}
-
-export function scanPart(reportId: number, data: Uint8Array): ScanPart {
-  if (reportId === In.scan) {
-    if (data.length < 5 || data.length < 5 + data[2]!) throw new Error('Broken scan report');
-    return { count: data[0]!, index: data[1]!, codeType: data[3]! | data[4]! << 8, data: data.slice(5, 5 + data[2]!) };
-  }
-  if (data.length < 7 || data.length < 7 + data[4]!) throw new Error('Broken scan report');
-  // The two open implementations disagree on the byte order of count and index. Fewer than 256 parts tell it apart.
-  const little = data[1] === 0 && data[0] !== 0;
-  const number = (at: number) => little ? data[at]! | data[at + 1]! << 8 : readBe16(data, at);
-  return { count: number(0), index: number(2), codeType: data[5]! | data[6]! << 8, data: data.slice(7, 7 + data[4]!) };
-}
+/** How long the next part of a scan may take. */
+const PART_PATIENCE = 1500;
 
 export class SnapiScanner implements Scanner {
   readonly protocol = 'snapi';
@@ -68,7 +57,8 @@ export class SnapiScanner implements Scanner {
   private abort?: (error: Error) => void;
   /** A management request went unanswered. */
   private stale = false;
-  private parts: ScanPart[] = [];
+  private readonly parts = new ScanParts();
+  private partTimer?: ReturnType<typeof setTimeout>;
   private bulk?: BulkLink;
   closed = false;
   private readonly stop: (() => void)[];
@@ -101,7 +91,7 @@ export class SnapiScanner implements Scanner {
           break;
         case In.scan:
         case In.longScan:
-          this.scanned(scanPart(id, data));
+          this.scanned(readPart(id, data));
           break;
         case In.notice:
           this.events.emit('notice', { notice: NOTICES[data[0]!] ?? 'unknown', code: data[0]! });
@@ -134,17 +124,17 @@ export class SnapiScanner implements Scanner {
     }
   }
 
-  private scanned(part: ScanPart): void {
-    if (part.index === 0) this.parts = [];
-    if (part.index !== this.parts.length || this.parts.some(({ codeType, count }) => codeType !== part.codeType || count !== part.count)) {
-      this.parts = [];
-      throw new Error('Part of a scan is missing');
-    }
-    this.parts.push(part);
-    if (this.parts.length < part.count) return;
-    const data = join(this.parts.map(one => one.data));
-    this.parts = [];
-    this.events.emit('scan', { at: Date.now(), codeType: part.codeType, codeName: codeName(part.codeType), data, text: text(data) });
+  private scanned(part: Part): void {
+    clearTimeout(this.partTimer);
+    const { data, before } = this.parts.push(part);
+    if (this.parts.waiting) this.partTimer = setTimeout(() => this.ended(this.parts.give()), PART_PATIENCE);
+    this.ended(before);
+    this.ended(data && { codeType: part.codeType, data });
+  }
+
+  private ended(scan: Ended | undefined): void {
+    if (scan?.missing) this.events.emit('fault', scan.missing);
+    if (scan?.data) this.events.emit('scan', { at: Date.now(), codeType: scan.codeType, codeName: codeName(scan.codeType), data: scan.data, text: text(scan.data) });
   }
 
   private pad(reportId: number, data: ArrayLike<number>): Uint8Array {
@@ -190,16 +180,17 @@ export class SnapiScanner implements Scanner {
     return this.exclusive(() => this.write(reportId, [value]));
   }
 
-  private exchange(message: Uint8Array): Promise<Uint8Array> {
+  private exchange(message: Uint8Array, flags = 0): Promise<Uint8Array> {
     return this.exclusive(async () => {
       // Late answers come ahead of the answer to a new packet size request, and a scanner that restarted needs one.
       if (this.stale && message[2] !== Command.packetSize) await this.transfer(packetSizeRequest());
-      return this.transfer(message);
+      return this.transfer(message, flags);
     });
   }
 
-  private async transfer(message: Uint8Array): Promise<Uint8Array> {
+  private async transfer(message: Uint8Array, flags = 0): Promise<Uint8Array> {
     const reports = splitManagement(message);
+    for (const report of reports) report[0] = report[0]! | flags;
     let answer: Uint8Array | undefined;
     let arrived: ((message: Uint8Array) => void) | undefined;
     try {
@@ -223,6 +214,14 @@ export class SnapiScanner implements Scanner {
     }
   }
 
+  /** The model number, asked for with other flags or another fourth byte. For finding out how a scanner behind a cradle is reached. */
+  async modelAt({ flags = 0, header = 0 }: { flags?: number; header?: number }): Promise<string | undefined> {
+    const message = getRequest([533]);
+    message[3] = header;
+    const [entry] = readEntries(response(await this.exchange(message, flags)).payload);
+    return entry && String(entry.value).trim();
+  }
+
   listAttributes() { return this.management.list(); }
   getTogether(ids: number[]) { return this.management.together(ids); }
 
@@ -237,7 +236,22 @@ export class SnapiScanner implements Scanner {
   }
 
   setAttribute(attribute: Attribute, store: boolean, plain?: boolean) { return this.management.set([attribute], store, plain); }
-  action(id: number, value: number) { return this.management.set([{ id, type: 'X', value }], false); }
+
+  beepWay: BeepWay = 'action';
+
+  get beepWays(): BeepWay[] {
+    const ways: BeepWay[] = this.can.manage ? ['action', 'wide'] : [];
+    return this.link.outputSize(Out.beep) === undefined ? ways : [...ways, 'report'];
+  }
+
+  action(id: number, value: number) { return this.act(this.beepWay, id, value); }
+  beep(way: BeepWay, value: number) { return this.act(way, BEEPER_AND_LIGHTS, value); }
+
+  private act(way: BeepWay, id: number, value: number): Promise<void> {
+    if (way === 'report' && id === BEEPER_AND_LIGHTS && value <= LAST_SOUND) return this.command(Out.beep, value);
+    return this.management.set([{ id, type: 'X', value }], false, way !== 'wide');
+  }
+
 
   aim(on: boolean) { return this.command(Out.aim, Number(on)); }
   trigger(on: boolean) { return this.command(Out.trigger, Number(on)); }
@@ -270,6 +284,7 @@ export class SnapiScanner implements Scanner {
   private gone(): void {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.partTimer);
     for (const stop of this.stop) stop();
     this.abort?.(new Error('The connection is closed'));
     void this.bulk?.close().catch(() => {});

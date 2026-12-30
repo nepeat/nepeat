@@ -1,5 +1,6 @@
 /** A page as one HTML file, which also works opened from the disk. PAGE is index or probe. */
 import { client } from '@aislop/frontend/vite';
+import './dev/build.js';
 import type { Plugin } from 'vite';
 
 const page = process.env.PAGE ?? 'index';

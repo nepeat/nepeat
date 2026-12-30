@@ -49,10 +49,18 @@ pre, code, .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monosp
 .facts > div + div { border-top: 1px solid var(--line); }
 .facts dt { color: var(--quiet); }
 .facts dd { overflow-wrap: anywhere; }
+.caution { color: var(--warn); font-weight: 600; }
+.quiet { color: var(--quiet); }
+.beeps { display: grid; gap: 0.5rem; }
 .fault { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.6rem 0.6rem 0.6rem 1rem; border: 2px solid var(--bad); border-radius: var(--radius); background: var(--surface); }
 .fault button { min-width: 2.75rem; padding: 0; }
 .barcode { display: block; max-width: 100%; height: auto; border-radius: 0.3rem; }
 dialog { width: min(34rem, calc(100vw - 2rem)); padding: 1.25rem; border: 0; border-radius: var(--radius); background: var(--surface); color: inherit; }
+dialog[open] { display: grid; gap: 1rem; }
+.trace-dialog { width: min(48rem, calc(100vw - 2rem)); }
+.trace-dialog pre { max-height: 45vh; margin: 0; padding: 0.75rem; border-radius: var(--radius); background: var(--ground); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.trace-dialog .end { justify-content: flex-end; }
+.tick { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 
 @media (min-width: 60rem) {

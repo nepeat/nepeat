@@ -47,6 +47,12 @@ export interface Scan {
   text: string;
 }
 
+/**
+ * How a sound is asked for: attribute 6000 with one byte, which Zebra's own software sends, or with two,
+ * or the report for the beeper. A scanner can accept one of them and stay quiet.
+ */
+export type BeepWay = 'action' | 'wide' | 'report';
+
 export type Mode = 'barcode' | 'image' | 'video';
 export type Led = 'green' | 'red' | 'yellow';
 
@@ -89,11 +95,15 @@ export interface Scanner {
   getAttributes(ids: number[], progress?: (done: number, all: number) => void): Promise<Map<number, Attribute>>;
   /**
    * `store` keeps the value after a restart. Does not read back; see `changeSetting` in settings.ts.
-   * `plain` picks the byte layout of types W and D; see `writeAttribute` in rsm.ts.
+   * `plain` picks the byte layout of types W, D and X; see `writeAttribute` in rsm.ts.
    */
   setAttribute(attribute: Attribute, store: boolean, plain?: boolean): Promise<void>;
   /** An attribute of type X, such as 6000 for the beeper and the lights. */
   action(id: number, value: number): Promise<void>;
+  /** The ways that this scanner may take, and the one that `action` uses. Empty where there is no choice. */
+  readonly beepWays: readonly BeepWay[];
+  beepWay: BeepWay;
+  beep(way: BeepWay, value: number): Promise<void>;
 
   aim(on: boolean): Promise<void>;
   /** Presses or releases the trigger. */

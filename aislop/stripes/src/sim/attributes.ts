@@ -9,6 +9,9 @@ export interface Known extends Attribute {
 export const MODEL = 533;
 export const CAMERA_MODEL = 'SIM-CAM';
 export const PLAIN_MODEL = 'DS2278';
+export const CRADLE_MODEL = 'CR2278-SIM';
+/** What a cradle has of the attributes here. */
+export const CRADLE_IDS: ReadonlySet<number> = new Set([128, 150, 256, 258, 259, 533, 534, 535, 541, 614, 616, 670, 1281, 1297, 1299, 1354, 1713, 6000, 6002, 6004, 20004, 20008]);
 export const IN_CRADLE = 25000;
 export const CHARGING = 25002;
 export const BATTERY_FULL = 30042;
@@ -44,6 +47,7 @@ export function factory(): Map<number, Known> {
     fact(30016, 'B', 27),
     fact(30021, 'W', 112),
     fact(BEEPER_AND_LIGHTS, 'X', 0, true),
+    fact(6002, 'A', [...'CR2278-SIM SIM0000000001'].map(char => char.charCodeAt(0))),
     fact(RESTART, 'X', 0, true),
   ].map(one => [one.id, one.type === 'A' ? { element: 'B', ...one } : one] as const);
   return new Map(all.sort(([a], [b]) => a - b));
