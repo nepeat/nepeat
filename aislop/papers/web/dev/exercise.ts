@@ -38,7 +38,7 @@ async function capture(page: Page, path: string) {
   await page.screenshot({ path: `${out}/${path}.png`, animations: 'disabled', caret: 'hide' });
 }
 
-async function exercise(page: Page, prefix: string, wide: boolean) {
+async function exercise(page: Page, prefix: string) {
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const search = page.getByRole('searchbox');
   const shot = (name: string) => capture(page, `${prefix}-${name}`);
@@ -54,10 +54,11 @@ async function exercise(page: Page, prefix: string, wide: boolean) {
   await page.locator('.today').waitFor();
   if (prefix.startsWith('closed')) assert.equal(await page.locator('.coming').count(), 2);
   await shot('home');
-  await button(wide ? 'Add' : 'Scan').click();
-  await page.locator('input[multiple]').setInputFiles({
+  await button('Add').click();
+  await page.locator('input[multiple]').last().setInputFiles({
     name: 'brio-2-manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF'),
   });
+  await page.locator('dialog .main').waitFor();
   await shot('1-add');
   await button('Close').click();
   await button('Discard 1 file').click();
@@ -144,10 +145,10 @@ try {
       check(page);
       try {
         await page.goto(demo);
-        await exercise(page, `${name}-${colorScheme}`, width >= 1104);
+        await exercise(page, `${name}-${colorScheme}`);
         if (name === 'closed' || name === 'desktop') {
           await page.reload();
-          await repairs(page, width >= 1104, scene => capture(page, `${name}-${colorScheme}-repair-${scene}`));
+          await repairs(page, scene => capture(page, `${name}-${colorScheme}-repair-${scene}`));
           assert.deepEqual(errors, []);
         }
         console.log(`${name} ${colorScheme}: eight moments`);
@@ -168,7 +169,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
     check(page);
     await page.goto(server.resolvedUrls!.local[0]!);
-    await exercise(page, 'http', true);
+    await exercise(page, 'http');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.locator('input[multiple]').setInputFiles({
       name: 'brio-2-manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF'),

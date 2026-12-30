@@ -34,6 +34,7 @@ test('the live guide uses full stills when available, falls back to video pixels
       }
     } });
   });
+  await button('Add').click();
   await button('Scan').click();
   await button('Long page').click();
   await button('Take photo').click();
@@ -43,47 +44,28 @@ test('the live guide uses full stills when available, falls back to video pixels
   await page.locator('.overlap.reverse').waitFor();
   await button('Take photo').click();
   await expect.poll(() => guide.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(480);
-  await button('Review (2)').click();
+  await button('Page 1').click();
   await expect.poll(() => page.evaluate('stream.getVideoTracks()[0].readyState')).toBe('ended');
-  await button('Photo 1').click();
   await button('Remove').click();
-  expect(await page.locator('.scan .main').isDisabled()).toBe(true);
-  await button('Back').click();
-  await button('Next page').waitFor();
+  expect(await page.locator('.taken img').count()).toBe(1);
+  expect(await button('Long page').getAttribute('aria-pressed')).toBe('true');
 });
 
-test('review respects the ten-photo limit and file picker retakes do not append', async () => {
+test('a long page has up to ten photos, and its files can become separate pages again', async () => {
   const { page, button } = await open({ width: 1280, height: 800 });
-  await button('Add').click();
-  await button('Long page').click();
-  await page.locator('input[multiple]').setInputFiles(Array.from({ length: 11 }, () => photos[0]!));
-  await page.getByRole('alert').getByText('10 photos').waitFor();
-  expect(await button('Add 1 page').isDisabled()).toBe(true);
-  await button('Remove').click();
-  expect(await button('Add 1 page').isEnabled()).toBe(true);
-  await button('Photo 1').click();
-  await button('Retake').click();
-  await page.locator('input[type=file]:not([capture])').setInputFiles(photos[1]!);
-  expect(await page.locator('.thumbnails button').count()).toBe(10);
-  await button('Separate pages').click();
-  expect(await page.locator('.scan .row-main').first().innerText()).toBe('top.png');
-  expect(await page.locator('.scan li').count()).toBe(10);
-});
-
-test('the native camera and picker remain available when the live camera is blocked', async () => {
-  const { page, button } = await open();
-  await page.evaluate(() => Object.defineProperty(navigator, 'mediaDevices', { value: undefined }));
-  await button('Scan').click();
-  await page.locator('input[capture]').setInputFiles(photos[0]!);
-  await button('More of this page').click();
-  await page.getByRole('alert').getByText('Camera unavailable').waitFor();
+  const files = (n: number) => Array.from({ length: n }, () => photos[0]!);
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: /Phone camera/ }).click();
-  await (await chooser).setFiles(photos[1]!);
-  await button('Photo 2').waitFor();
-  await page.locator('input[multiple]').setInputFiles(photos[2]!);
-  await button('Separate pages').click();
-  expect(await page.locator('.scan .row-main').allInnerTexts()).toEqual(photos.map(f => f.name));
+  await button('Add').click();
+  await (await chooser).setFiles(files(10));
+  await button('Long page').click();
+  expect(await page.locator('.upload .letter-break').count()).toBe(0);
+  await page.locator('dialog input[multiple]').setInputFiles(photos[1]!);
+  await page.getByRole('alert').getByText('10 photos').waitFor();
+  expect(await page.locator('.upload .main').isDisabled()).toBe(true);
+  await button('Remove top.png').click();
+  expect(await page.locator('.upload .main').isEnabled()).toBe(true);
+  await button('Long page').click();
+  expect(await page.locator('.upload .letter-break').count()).toBe(9);
 });
 
 sending('one long page survives a retry and each original remains accessible in upload order', async () => {
@@ -93,12 +75,12 @@ sending('one long page survives a retry and each original remains accessible in 
     requests.push(body);
     if (requests.length === 1) return 'lost';
   } });
-  await button('Scan').click();
-  await page.locator('input[multiple]').setInputFiles(photos);
-  await button('One long page').click();
-  await button('Add 1 page').click();
-  await page.locator('.long-page [role=alert]').waitFor();
-  await button('Add 1 page').click();
+  await button('Add').click();
+  await page.locator('dialog input[multiple]').setInputFiles(photos);
+  await button('Long page').click();
+  await page.locator('.upload .main').click();
+  await page.locator('.upload [role=alert]').waitFor();
+  await page.locator('.upload .main').click();
   await button('Page 1').click();
   expect(requests).toHaveLength(2);
   for (const body of requests) {
@@ -126,14 +108,14 @@ sending('a long page over 30 MB is sent in parts of one upload, with its photos 
     requests.push(body);
     if (requests.length === 2) return 'lost';
   } });
-  await button('Scan').click();
+  await button('Add').click();
   const large = photos.map((photo, i) => ({ ...photo, buffer: Buffer.concat([png, Buffer.alloc(10_100_000, i)]) }));
-  await page.locator('input[multiple]').setInputFiles(large, { timeout: 30_000 });
-  await button('One long page').click();
-  await button('Add 1 page').click();
-  await page.locator('.long-page [role=alert]').waitFor();
-  expect(await page.locator('.thumbnails button').count()).toBe(3);
-  await button('Add 1 page').click();
+  await page.locator('dialog input[multiple]').setInputFiles(large, { timeout: 30_000 });
+  await button('Long page').click();
+  await page.locator('.upload .main').click();
+  await page.locator('.upload [role=alert]').waitFor();
+  expect(await page.locator('.upload li').count()).toBe(3);
+  await page.locator('.upload .main').click();
   await expect.poll(() => requests.length, { timeout: 30_000 }).toBe(3);
   const parts = [requests[0]!, requests[2]!];
   expect(parts.map(body => [body.get('more'), body.has('job'), body.getAll('file').map(f => (f as File).name)])).toEqual([
@@ -148,10 +130,10 @@ sending('a failed join identifies the fallback while keeping all pages', async (
     if (path === '/uploads' && body instanceof FormData) body.delete('long_page');
     if (path.startsWith('/uploads/')) return Response.json({ ...await (await next()).json(), joined: false });
   } });
-  await button('Scan').click();
-  await page.locator('input[multiple]').setInputFiles(photos);
-  await button('One long page').click();
-  await button('Add 1 page').click();
+  await button('Add').click();
+  await page.locator('dialog input[multiple]').setInputFiles(photos);
+  await button('Long page').click();
+  await page.locator('.upload .main').click();
   await page.getByRole('alert').getByText('saved as separate pages').waitFor();
   await button('Page 3').waitFor();
 });

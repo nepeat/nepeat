@@ -104,14 +104,15 @@ test('pages, sticky actions, viewer, camera and Unsure stay within the remaining
   await button('Close').click();
   await button('Back').click();
   await turn(left);
-  await visit('Scan');
+  await visit('Add');
+  await button('Scan').click();
   await page.locator('input[capture]').setInputFiles({
     name: 'letter.png', mimeType: 'image/png', buffer: await page.screenshot(),
   });
-  await button('Next page').waitFor();
+  await button('Page 1').waitFor();
   expect((await box(page, 'dialog')).left).toBeGreaterThanOrEqual(96);
   await button('Close').click();
-  await button('Discard 1 file').click();
+  await button('Discard 1 page').click();
   await visit('Unsure');
   await button('Other').click();
   await page.locator('.writing input').last().focus();

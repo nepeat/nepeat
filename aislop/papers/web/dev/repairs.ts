@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 
-export async function repairs(page: Page, wide: boolean, shot: (scene: string) => Promise<void>) {
+export async function repairs(page: Page, shot: (scene: string) => Promise<void>) {
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const menu = () => button('Paper actions').click();
   const dialog = page.locator('dialog');
@@ -78,16 +78,16 @@ export async function repairs(page: Page, wide: boolean, shot: (scene: string) =
   await shot('12-restored');
   await button('Dismiss').click();
   await button('Back').click();
-  await button(wide ? 'Add' : 'Scan').click();
-  const input = dialog.locator(wide ? 'input[multiple]' : 'input[capture]');
-  const add = (name: string, buffer: Buffer) => input.setInputFiles({ name, mimeType: 'image/png', buffer });
+  await button('Add').click();
+  const add = (name: string, buffer: Buffer) => page.locator('input[multiple]').last().setInputFiles({ name, mimeType: 'image/png', buffer });
   await add('Dental cleaning.png', photo);
+  await dialog.getByText('Dental cleaning.png').waitFor();
   await add('Statement.png', second);
-  await shot('13-capture');
-  await button('Next letter').click();
-  await shot('14-next');
+  await dialog.getByText('Statement.png').waitFor();
+  await shot('13-files');
   await add('Follow-up.png', photo);
-  await shot('15-stack');
+  await dialog.locator('.letter-break').nth(1).click();
+  await shot('14-stack');
   await dialog.locator('.main').click();
   await page.locator('.just-scanned').waitFor();
   await shot('16-after');

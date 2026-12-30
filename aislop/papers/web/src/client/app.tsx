@@ -8,13 +8,14 @@ import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/libre-franklin/latin-400.css';
 import '@fontsource/libre-franklin/latin-600.css';
 import './styles.css';
-import type { Arrange, Arranged, Card, Catalog, Change, Hit, Link, Paper, Upload } from '../shared/types.js';
-import { api, Gone, Refused, uploadIsTooLarge } from './api.js';
+import type { Arrange, Arranged, Card, Catalog, Change, Hit, Link, Paper } from '../shared/types.js';
+import { api, Refused } from './api.js';
+import { useAdd } from './add.js';
 import { Dashboard } from './admin.js';
 import { ArrangeDialog, type Action } from './arrange.js';
 import { Connections } from './connections.js';
 import { Unsure, type Decisions } from './decisions.js';
-import { messageOf, poll, useLoad, useMedia } from './hooks.js';
+import { messageOf, useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { useNotice } from './notice.js';
 import { PaperView } from './paper.js';
@@ -23,8 +24,6 @@ import { useReview } from './review.js';
 import { answer, everything, filterCount, fromAddress, toAddress, type Ask, type Shape } from './asking.js';
 import { COLUMNS, FilterSheet, Library, PANEL, Tools, useRoom } from './library.js';
 import { timeline } from './rules.js';
-import { Scan } from './scan.js';
-import { isLarge, photoParts, uploadParts } from './uploads.js';
 import { MoreMenu } from '@aislop/frontend/more';
 import { Dates, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
@@ -131,16 +130,8 @@ function Desk({ catalog, version, refresh, failed }: {
   const ask = view === 'library' ? place.ask ?? everything(rememberedShape()) : undefined;
   const select = (selected?: Selection) => go(({ unavailable: _, ...before }) => ({ ...before, selected }));
   const [link, showLink] = useState<Link>();
-  const [scan, setScan] = useState<File[]>();
-  const [scanError, setScanError] = useState<string>();
-  const [scanStarts, setScanStarts] = useState<number[]>([]);
-  const [longPage, setLongPage] = useState(false);
-  const [drag, setDrag] = useState(false);
-  const [jobs, setJobs] = useState<Upload[]>([]);
   const [arrival, setArrived] = useState<Card>();
   const arrived = arrival && (catalog.papers.find(p => p.id === arrival.id) ?? arrival);
-  const [sending, setSending] = useState<{ current: number; total: number }>();
-  const scanBatch = useRef<{ accepted: Promise<Card[]>[]; begun?: { files: File[]; long: boolean; sent: number; job?: string } }>({ accepted: [] });
   const [query, setQuery] = useState(place.ask?.q ?? '');
   const [focused, focus] = useState(false);
   const [sheet, openSheet] = useState(false);
@@ -305,28 +296,11 @@ function Desk({ catalog, version, refresh, failed }: {
       if (e.key === 'Escape') select(undefined);
       if (e.key === '/' && !isOver) { e.preventDefault(); search.current?.focus(); }
     }
-    function over(e: DragEvent) {
-      if (!e.dataTransfer?.types.includes('Files')) return;
-      e.preventDefault();
-      if (!sending) setDrag(true);
-    }
-    function leave(e: DragEvent) { if (!e.relatedTarget) setDrag(false); }
-    function drop(e: DragEvent) {
-      e.preventDefault();
-      setDrag(false);
-      if (e.dataTransfer?.files.length && !sending) setScan(before => [...before ?? [], ...e.dataTransfer!.files]);
-    }
     window.addEventListener('keydown', press);
-    window.addEventListener('dragover', over);
-    window.addEventListener('dragleave', leave);
-    window.addEventListener('drop', drop);
     return () => {
       window.removeEventListener('keydown', press);
-      window.removeEventListener('dragover', over);
-      window.removeEventListener('dragleave', leave);
-      window.removeEventListener('drop', drop);
     };
-  }, [isOver, sending]);
+  }, [isOver]);
 
   function remember() {
     if (view !== 'unsure') positions.current.set(screen, scroller().scrollTop);
@@ -430,95 +404,15 @@ function Desk({ catalog, version, refresh, failed }: {
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
-  async function follow(job: Upload) {
-    const id = job.job;
-    try {
-      let started = false;
-      while (job.state === 'waiting' || job.state === 'reading') {
-        const now = job;
-        setJobs(list => list.some(one => one.job === id) ? list.map(one => one.job === id ? now : one) : [...list, now]);
-        if (!started && job.papers[0]) {
-          started = true;
-          refresh();
-        }
-        job = await poll(() => api.progress(id));
-      }
-      if (job.state === 'failed') setError(job.error ?? 'Upload failed');
-      else if (job.joined === false) setError('Could not join the photos. They were saved as separate pages.');
-      return job.papers;
-    } catch (err) {
-      // Its papers were deleted while they were read.
-      if (!(err instanceof Gone)) setError(messageOf(err));
-      return [];
-    } finally {
-      refresh();
-      setJobs(list => list.filter(one => one.job !== id));
-    }
-  }
-  async function finishScan() {
-    const { accepted } = scanBatch.current;
-    scanBatch.current = { accepted: [] };
-    const papers = (await Promise.all(accepted)).flat();
-    const first = papers[0];
-    if (!first) return;
+  const add = useAdd({ wide, profile: catalog.profile ?? 'local', refresh, fail: setError, done: papers => {
+    const first = papers[0]!;
     setBatch({ ids: [...new Set(papers.map(p => p.id))], scan: true });
     if (latest.current.idle()) {
       latest.current.show(first);
       open(first);
     } else setArrived(first);
-  }
-  async function take(files: File[], starts: number[], long = false) {
-    setScan(undefined);
-    setScanError(undefined);
-    setError(undefined);
-    const papers = (long ? [{ files, starts: [] }] : uploadParts(files, starts))
-      .map(paper => ({ ...paper, parts: long || isLarge(paper.files) ? photoParts(paper.files) : undefined }));
-    const total = papers.reduce((sum, { parts }) => sum + (parts?.length ?? 1), 0);
-    const scan = scanBatch.current;
-    let current = 0;
-    let sent = 0;
-    try {
-      for (const paper of papers) {
-        let job!: Upload;
-        if (paper.parts) {
-          if (uploadIsTooLarge(paper.files)) throw new Error('This paper is over 95 MB. Remove photos or start a new letter.');
-          const before = scan.begun;
-          const goesOn = before?.long === long && before.files.length === paper.files.length && before.files.every((f, n) => f === paper.files[n]);
-          const begun: NonNullable<typeof before> = scan.begun = goesOn ? before : { files: paper.files, long, sent: 0 };
-          let first = 1;
-          for (const [i, photos] of paper.parts.entries()) {
-            current++;
-            if (i >= begun.sent) {
-              setSending({ current, total });
-              job = await api.uploadPhotos(photos, { long, first, more: i + 1 < paper.parts.length, job: begun.job });
-              begun.job = job.job;
-              begun.sent = i + 1;
-            }
-            first += photos.length;
-          }
-          scan.begun = undefined;
-        } else {
-          setSending({ current: ++current, total });
-          job = await api.upload(paper.files, paper.starts);
-        }
-        sent += paper.files.length;
-        scan.accepted.push(follow(job));
-      }
-      setScanStarts([]);
-      setLongPage(false);
-    } catch (err) {
-      if (err instanceof Gone) scan.begun = undefined;
-      setScanStarts(starts.filter(n => n > sent + 1).map(n => n - sent));
-      setScan(files.slice(sent));
-      const message = messageOf(err);
-      setScanError(message === 'No connection' ? 'No connection — tap Add to retry.' : message);
-      refresh();
-      return;
-    } finally {
-      setSending(undefined);
-    }
-    await finishScan();
-  }
+  } });
+  const { jobs, sending } = add;
 
   function nav(name: View, text: string) {
     const unsure = name === 'unsure';
@@ -527,9 +421,9 @@ function Desk({ catalog, version, refresh, failed }: {
       onClick={() => visit(name)}>{!unsure || wide ? <Icon name={name} /> : null}{text}
       {unsure && <b class={`review-count${news ? ' new' : ''}`}>{review.count}</b>}</button>;
   }
-  const signOut = <button class="plain sign-out" onClick={() => {
+  const signOut = <button class="plain sign-out" disabled={!!sending} onClick={() => {
     setError(undefined);
-    void api.signOut().catch(err => setError(messageOf(err)));
+    void api.signOut(catalog.profile ?? 'local').catch(err => setError(messageOf(err)));
   }}><Icon name="leave" />Sign out</button>;
   const account = <div class="account">
     <SettingsMenu />
@@ -539,7 +433,7 @@ function Desk({ catalog, version, refresh, failed }: {
   </div>;
   const menu = <nav class={wide ? '' : 'tabs'} aria-label="Main">
     {nav('time', 'Timeline')}{nav('library', 'Library')}
-    {!wide && <button onClick={() => setScan([])} disabled={!!sending}><Icon name="camera" />Scan</button>}
+    {!wide && add.button(<><Icon name="add" />Add</>)}
     {nav('unsure', 'Unsure')}
     {!wide && <MoreMenu icon={<Icon name="more" />} mark={match && 'redaction on'}>{account}</MoreMenu>}
   </nav>;
@@ -592,7 +486,7 @@ function Desk({ catalog, version, refresh, failed }: {
           }} />
         {query ? <button class="clear" aria-label="Clear" onClick={() => type('')}><Icon name="close" /></button> : wide && <kbd>/</kbd>}
       </div>
-      {wide ? <button class="primary" disabled={!!sending} onClick={() => setScan([])}><Icon name="add" />Add</button> : view === 'library' ? tools : strip}
+      {wide ? add.button(<><Icon name="add" />Add</>, 'primary') : view === 'library' ? tools : strip}
     </header>
     <main class="time" ref={list} inert={isOver || view === 'unsure'}>
       {ask && <>
@@ -630,19 +524,10 @@ function Desk({ catalog, version, refresh, failed }: {
         <li key={p.id}><button class="row" onClick={() => open(p)}><Icon name="paper" /><span>{hide(p.title)}</span></button></li>)}</ul>
     </Dialog>}
     {connecting && <Connections close={() => setConnecting(false)} />}
-    {scan && <Scan initialStarts={scanStarts} long={longPage} setLong={setLongPage} files={scan} wide={wide} error={scanError} upload={take} set={files => {
-      setScan(files);
-      setScanError(undefined);
-    }} close={() => {
-      setScan(undefined);
-      setScanStarts([]);
-      setLongPage(false);
-      setScanError(undefined);
-      void finishScan();
-    }} />}
-    {drag && <div class="drop"><span><Icon name="drop" />Add</span></div>}
+    {add.dialogs}
     <div class="corner" aria-live="polite">
       {!reviewing && notice}
+      {add.preparing && <div class="uploading"><span>Preparing…<progress /></span></div>}
       {sending ? <div class="uploading"><span>{sending.total > 1 ? `Uploading ${sending.current} of ${sending.total}` : 'Uploading…'}
         <progress value={sending.total > 1 ? sending.current - 1 : undefined} max={sending.total} />
       </span></div> : jobs.length > 0 && <div class="uploading">
