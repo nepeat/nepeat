@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '@aislop/frontend/events';
 import { Glyph, paths } from '@aislop/frontend/icons';
 import { bars128 } from '../../barcode/svg.js';
+import { importProfile, loadProfiles, type Profile } from '../../settings/profiles.js';
 import { Barcode } from '../barcode.js';
-import { useLab } from '../lab.js';
+import { settingById } from '../../data/catalogue.js';
 import { arrange, emptySheet, fromValues, layout, pack, rank, readSheet, unpack, type Cell, type Entry, type Sheet as Saved } from './codes-model.js';
 import { draft, keep, keepSaved, saved, useStored } from './codes-store.js';
 
@@ -25,6 +26,14 @@ const same = (a: Saved, b: Saved) => JSON.stringify(a) === JSON.stringify(b);
 const unsaved = () => draft().items.length > 0 && !saved().some(one => same(one, draft()));
 const replace = (sheet: Saved) => {
   if (same(sheet, draft()) || !unsaved() || confirm('Discard the unsaved sheet?')) keep(sheet);
+};
+
+const profiles = () => {
+  try {
+    return loadProfiles(localStorage);
+  } catch {
+    return [];
+  }
 };
 
 function CodeCell({ cell, sheet, small }: { cell: Cell; sheet: Saved; small: boolean }) {
@@ -60,8 +69,8 @@ function CodeCell({ cell, sheet, small }: { cell: Cell; sheet: Saved; small: boo
 export function Sheet({ data }: { data?: string }) {
   const sheet = useStored(draft);
   const sheets = useStored(saved);
-  const model = String(useLab().attributes.get(533)?.value ?? '');
   const [message, say] = useState<{ text: string; bad?: boolean }>();
+  const [stored] = useState(profiles);
   const picker = useRef<HTMLInputElement>(null);
   const pages = layout(sheet);
   const change = (part: Partial<Saved>) => { keep({ ...sheet, ...part }); say(undefined); };
@@ -76,13 +85,19 @@ export function Sheet({ data }: { data?: string }) {
     history.replaceState(null, '', '#codes/sheet');
   }, [data]);
 
+  const fromProfile = ({ name, note, model, values }: Profile) => {
+    const { items, skipped } = fromValues(Object.entries(values).map(([id, { value }]) => ({ id: Number(id), value })), model);
+    replace({ ...emptySheet(), title: name, note, reset: true, items });
+    say(skipped.length ? { text: `No barcode for ${skipped.map(id => settingById(id)!.name).join(', ')}`, bad: true } : undefined);
+  };
+
+  /** A sheet or an exported profile. */
   const load = async (file: File) => {
     try {
-      const json = JSON.parse(await file.text()) as unknown;
-      if (Array.isArray(json)) {
-        const { items, skipped } = fromValues(json as { id: number; value: unknown }[], model);
-        replace({ ...emptySheet(), title: file.name.replace(/\.json$/, ''), reset: true, items });
-        say(skipped.length ? { text: `No barcode for ${skipped.join(', ')}`, bad: true } : undefined);
+      const text = await file.text();
+      const json = JSON.parse(text) as { format?: unknown } | null;
+      if (json?.format === 'stripes-profile') {
+        fromProfile(importProfile(text));
       } else {
         replace(readSheet(json));
         say(undefined);
@@ -127,6 +142,14 @@ export function Sheet({ data }: { data?: string }) {
           <option value="single">One code per setting</option>
           <option value="combined">Combined (untested)</option>
         </select>
+        {stored.length > 0 && <select aria-label="From profile" value="" onChange={event => {
+          const profile = stored.find(one => one.key === event.currentTarget.value);
+          event.currentTarget.value = '';
+          if (profile) fromProfile(profile);
+        }}>
+          <option value="">From profile</option>
+          {stored.map(one => <option key={one.key} value={one.key}>{one.name}</option>)}
+        </select>}
         <label class="check"><input type="checkbox" checked={sheet.reset} onChange={event => change({ reset: event.currentTarget.checked })} />Factory defaults first</label>
       </div>
       <div class="actions">

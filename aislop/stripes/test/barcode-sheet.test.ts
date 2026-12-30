@@ -20,7 +20,7 @@ describe('codes and sheets', () => {
   it('takes only what differs from the defaults, host changes last', () => {
     const { items, skipped } = fromValues([{ id: 383, value: 17 }, { id: 558, value: 6 }, { id: 140, value: 1 }, { id: 209, value: 4 }, { id: 210, value: 55 }, { id: 533, value: 'DS2278' }]);
     expect(items).toEqual([['code128-length-range', '0455'], [140, 1], [383, 17]]);
-    expect(skipped).toEqual([533]);
+    expect(skipped).toEqual([]);
   });
 
   it('combines only safe numbered codes', () => {

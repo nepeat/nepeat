@@ -121,16 +121,18 @@ function lengths(values: Map<number, number>, model: string): { entries: Entry[]
   return { entries, used };
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 /** A sheet for the values of a saved profile that differ from the defaults of `model`. */
 export function fromValues(values: { id: number; value: unknown }[], model = ''): { items: Entry[]; skipped: number[] } {
   const numbers = new Map(values.flatMap(one => typeof one.value === 'number' ? [[one.id, one.value] as const] : []));
   const pairs = lengths(numbers, model);
   const items = [...pairs.entries];
-  const skipped = values.filter(one => typeof one.value !== 'number').map(one => one.id);
-  for (const [id, value] of numbers) {
+  const skipped: number[] = [];
+  for (const { id, value } of values) {
     const setting = settingById(id);
-    if (pairs.used.has(id) || (setting && defaultOf(setting, model) === value)) continue;
-    if (resolve([id, value])) items.push([id, value]);
+    if (!setting || pairs.used.has(id) || same(defaultOf(setting, model), value)) continue;
+    if (typeof value === 'number' && resolve([id, value])) items.push([id, value]);
     else if (!COMMANDS.some(one => one.sets?.includes(id))) skipped.push(id);
   }
   return { items: arrange(items), skipped };
