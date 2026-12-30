@@ -10,28 +10,36 @@
 @source './bill.tsx';
 @source './camera.tsx';
 @source './connections.tsx';
+@source './cover.tsx';
+@source './covered-page.tsx';
+@source './decisions.tsx';
 @source './description.tsx';
 @source './library.tsx';
+@source './page-text.tsx';
+@source './pages.tsx';
 @source './paper.tsx';
 @source './reread.tsx';
+@source './review.tsx';
 @source './scan.tsx';
 @source './settings.tsx';
 @source './timeline.tsx';
 @source './ui.tsx';
 @source './upload.tsx';
+@source './viewer.tsx';
 
 @custom-variant low (@media (max-height: 620px));
 @custom-variant short (@media (max-height: 30rem));
 /* A phone on its side. */
 @custom-variant flat (@media (max-height: 30rem) and (min-width: 30rem));
+/* Where the tabs are a rail, and Unsure shows the page beside the question. */
+@custom-variant rail {
+  @media screen and (width < 69rem) and (min-width: 56rem), screen and (width < 69rem) and (min-width: 35rem) and (max-height: 30rem) { @slot; }
+}
+@custom-variant slim (@media (min-width: 35rem) and (width < 56rem) and (max-height: 30rem));
 /* The list of the library that has a column for each value. */
 @custom-variant columned (.in-columns &);
 /* The bar of the tabs on a wide phone or a folded one, with rounded corners. */
 @custom-variant broad (@media screen and (min-width: 380px) and (width < 35rem) and (min-aspect-ratio: 3/5));
-/* The tabs stand at the left. */
-@custom-variant rail {
-  @media screen and (width < 69rem) and (min-width: 56rem), screen and (width < 69rem) and (min-width: 35rem) and (max-height: 30rem) { @slot; }
-}
 
 @theme inline {
   --font-sans: 'Libre Franklin', system-ui, sans-serif;

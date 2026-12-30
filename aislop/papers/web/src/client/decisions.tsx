@@ -35,6 +35,9 @@ function useJustChanged(value: string | null | undefined) {
   return () => performance.now() - last.current.at <= DOUBLE_TAP;
 }
 
+const part = 'min-h-touch min-w-0 rounded-md border-[1.5px] border-line bg-surface py-2 pl-2 font-condensed text-lg leading-tight font-medium text-inherit';
+const submit = 'primary flex-none whitespace-nowrap';
+
 function DateInput({ edit, draft, change }: { edit: Edit; draft: boolean; change: () => void }) {
   const [y, m, d] = edit.value?.value?.split('-') ?? [];
   const [year, setYear] = useState(y ?? '');
@@ -42,24 +45,24 @@ function DateInput({ edit, draft, change }: { edit: Edit; draft: boolean; change
   const [day, setDay] = useState(d ?? '');
   const days = month && year.length === 4 ? Number(lastDay(`${year}-${month}`).slice(8)) : 31;
   const numbers = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1).padStart(2, '0'));
-  return <div class="date-editor"><form class="answers writing date-input" data-draft={draft || undefined} onInput={change} onSubmit={e => {
+  return <div class="@container"><form class="answers writing date-input grid grid-cols-[4.6rem_minmax(6rem,1fr)_4rem_auto] @max-[21rem]:grid-cols-[4.6rem_minmax(0,1fr)_4rem]" data-draft={draft || undefined} onInput={change} onSubmit={e => {
     e.preventDefault();
     if (!edit.busy) edit.choose({ value: [year, month, day].filter(Boolean).join('-'), place: null });
   }}>
-    <input aria-label="Year" placeholder="Year" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year}
+    <input class={part} aria-label="Year" placeholder="Year" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year}
       onFocus={e => e.currentTarget.select()} onInput={e => setYear(e.currentTarget.value.replace(/\D/g, ''))} />
-    <select aria-label="Month" value={month} onChange={e => {
+    <select class={`${part} pr-6`} aria-label="Month" value={month} onChange={e => {
       setMonth(e.currentTarget.value);
       if (!e.currentTarget.value) setDay('');
     }}>
       <option value="">Month</option>
       {numbers(12).map(n => <option key={n} value={n}>{monthName(`2000-${n}`)}</option>)}
     </select>
-    <select aria-label="Day" disabled={!month} value={day} onChange={e => setDay(e.currentTarget.value)}>
+    <select class={`${part} pr-6`} aria-label="Day" disabled={!month} value={day} onChange={e => setDay(e.currentTarget.value)}>
       <option value="">Day</option>
       {numbers(Math.max(days, Number(day))).map(n => <option key={n} value={n} disabled={Number(n) > days}>{Number(n)}</option>)}
     </select>
-    <button class="primary" disabled={edit.busy || Number(day) > days}>Save</button>
+    <button class={`${submit} @max-[21rem]:col-span-full`} disabled={edit.busy || Number(day) > days}>Save</button>
   </form></div>;
 }
 
@@ -119,7 +122,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     choose({ value: `${code}${units}${digits ? '.' + fraction.padEnd(digits, '0') : ''}`, place: null });
   };
   if (editing && covered) return <div class="answers writing" data-draft={writing || draft || undefined}>
-    <button class="outlined" onClick={() => reveal(true)}>Show original to edit</button>
+    <button class="outlined flex-none whitespace-nowrap" onClick={() => reveal(true)}>Show original to edit</button>
   </div>;
   const choices = value?.choices.filter((c, i, all) => c.value !== value.value && all.findIndex(one => one.value === c.value) === i);
   if (isDate(field) && value?.unsure && value.value?.length === 10) {
@@ -136,17 +139,17 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
       {!editing && <button class="outlined" disabled={busy} onClick={() => setWriting(true)}><Icon name="edit" />Other</button>}
     </div>}
     {editing && isDate(field) && <DateInput edit={edit} draft={writing || draft} change={() => setDraft(true)} />}
-    {editing && !isDate(field) && <div class="answers writing" data-draft={writing || draft || undefined} onInput={() => setDraft(true)}>
-      {currency && <input class="currency" aria-label="Currency" required pattern="[A-Z]{3}" maxLength={3} value={code} disabled={field.startsWith('line:')}
+    {editing && !isDate(field) && <div class={`answers writing ${field === 'message' ? 'flex-col' : ''} flex-nowrap`} data-draft={writing || draft || undefined} onInput={() => setDraft(true)}>
+      {currency && <input class="currency min-w-0 flex-[0_0_4.5rem]" aria-label="Currency" required pattern="[A-Z]{3}" maxLength={3} value={code} disabled={field.startsWith('line:')}
         onInput={e => { input.current?.setCustomValidity(''); setCode(e.currentTarget.value.toUpperCase()); }} />}
-      {field === 'message' ? <textarea ref={message} rows={5} required aria-label="Message" defaultValue={value?.value ?? ''} /> :
-      <input ref={input} required type="text" inputMode={currency ? 'decimal' : undefined}
+      {field === 'message' ? <textarea class="w-full resize-y rounded-md border-[1.5px] border-line bg-surface p-3 text-inherit [font:inherit]" ref={message} rows={5} required aria-label="Message" defaultValue={value?.value ?? ''} /> :
+      <input class="min-w-0" ref={input} required type="text" inputMode={currency ? 'decimal' : undefined}
         pattern={currency ? '-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]{1,3})?' : undefined} aria-label={label(field, doc.kind)}
         defaultValue={value?.value?.slice(currency.length) ?? ''}
         onInput={e => e.currentTarget.setCustomValidity('')}
         onKeyDown={e => { if (isEnter(e)) { e.stopPropagation(); save(); } }} />}
-      {currency && <button class="sign" aria-label="Change sign" onPointerDown={e => e.preventDefault()} onClick={changeSign}>±</button>}
-      <button class="primary" onClick={save} disabled={busy}>Save</button>
+      {currency && <button class="w-touch flex-none p-0! text-[1.4rem] whitespace-nowrap" aria-label="Change sign" onPointerDown={e => e.preventDefault()} onClick={changeSign}>±</button>}
+      <button class={submit} onClick={save} disabled={busy}>Save</button>
     </div>}
   </>;
 }
@@ -162,6 +165,16 @@ function accept(value: Value, choose: Edit['choose']) {
   if (value.value) choose({ value: value.value, place: value.place });
   else if (value.state === 'none') choose(null);
 }
+
+const side = 'check-side contents min-w-0 *:shrink-0 rail:flex rail:flex-col rail:gap-3 rail:overflow-y-auto rail:short:has-[.currency]:gap-2 slim:gap-2 ' +
+  'desk:flex desk:flex-col desk:gap-4 desk:overflow-y-auto desk:border-l desk:border-line desk:p-5';
+const head = 'check-head -order-1 flex min-h-[2.2rem] flex-wrap items-center gap-2 desk:order-none desk:justify-between [&_button]:min-h-8 [&_button]:text-base ' +
+  '[&>.reread]:ml-auto [&>.reread-notice]:basis-full [&>.reread-notice_button]:p-2 slim:[&:has(.reread)>h1]:absolute slim:[&:has(.reread)>h1]:[clip-path:inset(50%)]';
+/** Beside a page on its side there may be no room for a currency, an amount and Save in one line. */
+const asking = 'asking grid min-w-0 gap-2 wrap-anywhere desk:gap-3 slim:gap-1 rail:short:has-[.currency]:gap-1 rail:short:@container rail:short:@max-[19rem]:[&_.writing:has(.currency)]:grid ' +
+  'rail:short:@max-[19rem]:[&_.writing:has(.currency)]:grid-cols-[4.5rem_minmax(0,1fr)_2.75rem] rail:short:@max-[19rem]:[&_.writing:has(.currency)>.primary]:col-span-full';
+const another = "before:absolute before:inset-x-1 before:top-4 before:bottom-0.5 before:rounded-sm before:bg-(--paper) before:shadow-[0_0_0_1px_rgb(20_24_26/0.16)] before:content-[''] desk:before:hidden";
+const yes = 'main min-h-[3.4rem] text-[1.4rem] font-bold only:col-span-full [&>.icon]:[stroke-width:2.6]';
 
 export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice, menu, next }: {
   doc: Paper; field: Key; more: boolean; wide: boolean; decisions: Decisions; undo?: () => void;
@@ -187,27 +200,27 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
   }, [value, busy, viewing, choose, justChanged]);
   const canAccept = value.state !== 'missing';
   return <main class="check">
-    <div class={`check-page${more ? ' more' : ''}`}><div class="card">
+    <div class={`check-page relative z-0 min-h-[6rem] min-w-0 pb-2 rail:h-full desk:p-5 ${more ? another : ''}`}><div class="relative h-full motion-safe:animate-[next_0.24s_ease-out] desk:[container-type:size] [&>.pageview]:h-full">
       <Focus doc={doc} value={value} all={wide} choose={choose} />
-      <button class="pages" onClick={() => setViewing(true)}>{pageCount(doc.pages)}</button>
+      <button class="absolute right-2 bottom-2 z-2 min-h-8 rounded-sm bg-on-label/78 px-2 py-0 text-base text-white desk:right-[max(0.5rem,50cqw-38.6cqh+0.6rem)]" onClick={() => setViewing(true)}>{pageCount(doc.pages)}</button>
     </div></div>
-    <div class="check-side">
-      <div class="check-head">
+    <div class={side}>
+      <div class={head}>
         {menu}
-        <h1>Unsure</h1>{undo && <button onClick={undo} disabled={busy}>Undo</button>}
+        <h1 class="text-[1.4rem]">Unsure</h1>{undo && <button class="px-3 py-0.5" onClick={undo} disabled={busy}>Undo</button>}
         {reread}
         {notice}
       </div>
-      <div class="asking">
-        <h2>{hide(doc.title)}{field !== 'date' && doc.date && <small>{hide(shown('date', doc.date))}</small>}</h2>
-        <div class="value-asked"><span>{hide(line?.name ?? label(field))}</span><b>{canAccept ? hide(shown(field, value.value)) :
-          doc.reread?.state === 'done' ? 'Still unknown' : 'Unknown'}<i>?</i></b></div>
+      <div class={asking}>
+        <h2 class="truncate leading-tight desk:text-2xl desk:leading-[1.1] desk:whitespace-normal">{hide(doc.title)}{field !== 'date' && doc.date && <small class="ml-2 font-condensed text-base leading-none font-medium desk:mt-1 desk:ml-0 desk:block">{hide(shown('date', doc.date))}</small>}</h2>
+        <div class="value-asked flex min-h-[3.25rem] min-w-0 items-center gap-3 rounded-md bg-surface px-3 py-2 fold:min-h-[3.75rem]"><span class="font-condensed text-base leading-tight font-medium text-quiet">{hide(line?.name ?? label(field))}</span><b class="flex min-w-0 flex-1 items-center justify-between font-condensed text-xl leading-tight font-bold whitespace-pre-wrap">{canAccept ? hide(shown(field, value.value)) :
+          doc.reread?.state === 'done' ? 'Still unknown' : 'Unknown'}<i class="grid size-5 flex-none place-content-center rounded-full bg-warn text-sm leading-none text-ground not-italic">?</i></b></div>
         <Answers edit={edit} confirm={false} />
       </div>
-      <div class="decide">
-        <button class={canAccept ? '' : 'main'} disabled={busy}
+      <div class="decide grid grid-cols-[auto_1fr] gap-2">
+        <button class={canAccept ? '' : yes} disabled={busy}
           onClick={next ?? (() => save(doc, { action: 'skip', revision: doc.revision }, 'Skipped'))}>{next ? 'Next' : 'Skip'}</button>
-        {canAccept && <button class="main" disabled={busy} onClick={() => { if (!justChanged()) accept(value, choose); }}><Icon name="check" />Yes{wide && <kbd>Enter</kbd>}</button>}
+        {canAccept && <button class={yes} disabled={busy} onClick={() => { if (!justChanged()) accept(value, choose); }}><Icon name="check" />Yes{wide && <kbd class="border-on-label/40 text-inherit">Enter</kbd>}</button>}
       </div>
     </div>
     {viewing && <Viewer doc={doc} start={value.place?.page ?? 1} close={() => setViewing(false)} />}

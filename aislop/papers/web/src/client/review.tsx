@@ -73,17 +73,22 @@ export function useReview(catalog: Catalog, reviewing: boolean, isCurrent: boole
   }
   const question = cursor.current?.row;
   const next = question?.skipped ? () => pick(following(list, question, list)?.id) : undefined;
-  const menu = !columns && !!list.rows.length && <button class="review-menu" aria-label="Unsure papers" aria-haspopup="dialog"
+  const menu = !columns && !!list.rows.length && <button class="min-h-touch! w-touch p-0 in-[.check-done]:absolute in-[.check-done]:top-[max(var(--inset-top),0.75rem)] in-[.check-done]:left-(--start)" aria-label="Unsure papers" aria-haspopup="dialog"
     onClick={() => show(true)}><Icon name="menu" /></button>;
-  const rows = <ReviewList list={list} current={question} pick={pick} />;
-  const panel = columns ? !!list.rows.length && rows : open && <Dialog title="Unsure" look="review-dialog" close={() => show(false)}>{rows}</Dialog>;
+  const rows = <ReviewList list={list} current={question} pick={pick} beside={columns} />;
+  const panel = columns ? !!list.rows.length && rows : open && <Dialog title="Unsure" look="w-[min(22rem,100%-2rem)] flex-col open:flex [&>header]:mb-3 [&>header]:flex-none" close={() => show(false)}>{rows}</Dialog>;
   return { count: list.count, question, menu, panel, next, pick };
 }
 
 const height = 80;
 const heading = 36;
 
-function ReviewList({ list: { rows, count }, current, pick }: { list: Review; current?: Row; pick: (id: string) => void }) {
+const besides = 'fixed top-[max(var(--inset-top),var(--page-top,0px))] bottom-[var(--page-bottom,var(--bar))] left-[var(--rail-left,var(--rail))] z-5 w-(--review) border-r border-line pb-(--foot) ' +
+  'desk:relative desk:inset-auto desk:z-3 desk:col-[2/-1] desk:row-start-2';
+const row = 'absolute w-full rounded-none px-3 py-2 text-base';
+
+/** `beside`: it stands beside the question, and not in a dialog. */
+function ReviewList({ list: { rows, count }, current, pick, beside }: { list: Review; current?: Row; pick: (id: string) => void; beside: boolean }) {
   const { hide } = useRedaction();
   const scroller = useRef<HTMLElement>(null);
   const [range, setRange] = useState<[number, number]>([0, 16]);
@@ -114,15 +119,15 @@ function ReviewList({ list: { rows, count }, current, pick }: { list: Review; cu
       el.removeEventListener('scroll', update);
     };
   }, [index, count, rows.length, current?.id]);
-  return <aside class="review-list" ref={scroller} aria-label="Unsure papers">
-    <div style={{ height: `${top(rows.length)}px` }}>
-      {count < rows.length && <h2 style={{ top: `${count * height}px`, height: `${heading}px` }}>Skipped</h2>}
+  return <aside class={`review-list overflow-y-auto overscroll-contain bg-surface [scrollbar-width:thin] ${beside ? besides : 'max-h-[min(76dvh,100dvh-8rem)] rounded-md'}`} ref={scroller} aria-label="Unsure papers">
+    <div class="relative" style={{ height: `${top(rows.length)}px` }}>
+      {count < rows.length && <h2 class={`${row} flex items-center bg-ground text-quiet`} style={{ top: `${count * height}px`, height: `${heading}px` }}>Skipped</h2>}
       {rows.slice(...range).map(({ id, card, key }, offset) =>
-        <button key={id} style={{ top: `${top(range[0] + offset)}px`, height: `${height}px` }}
+        <button key={id} class={`${row} justify-start gap-3 border-b border-line bg-surface text-left -outline-offset-[3px] hover:bg-fill aria-[current=true]:bg-fill aria-[current=true]:shadow-[inset_4px_0_var(--label)] [&>.sheet]:w-10 [&>.sheet]:flex-none`} style={{ top: `${top(range[0] + offset)}px`, height: `${height}px` }}
           aria-current={id === current?.id ? 'true' : undefined} aria-label={`${hide(card.title, true)}, ${label(key)}`}
           onClick={() => pick(id)}>
           <Sheet doc={card} cover={card} />
-          <span><b>{hide(card.title)}</b><small>{label(key)}</small></span>
+          <span class="min-w-0"><b class="line-clamp-2 font-semibold wrap-anywhere">{hide(card.title)}</b><small class="mt-0.5 block font-medium">{label(key)}</small></span>
         </button>)}
     </div>
   </aside>;
