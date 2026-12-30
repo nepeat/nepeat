@@ -19,13 +19,35 @@ export async function openHid(device: HIDDevice): Promise<HidLink> {
     }
   };
   walk(device.collections);
+  const closed = new Set<() => void>();
+  let closing = false;
+  let reopening: Promise<void> | undefined;
+  const reopen = () => reopening ??= (async () => {
+    await device.close().catch(() => {});
+    await device.open();
+  })().finally(() => { reopening = undefined; });
+  const send = (id: number, data: Uint8Array) => device.sendReport(id, data as Uint8Array<ArrayBuffer>);
   return {
     name: device.productName || 'Scanner',
     vendorId: device.vendorId,
     productId: device.productId,
     simulated: false,
     outputSize: id => sizes.get(id),
-    send: (id, data) => device.sendReport(id, data as Uint8Array<ArrayBuffer>),
+    // After the computer slept, the handle can be dead without a disconnect event.
+    async send(id, data) {
+      try {
+        await send(id, data);
+      } catch (error) {
+        if (closing) throw error;
+        try {
+          await reopen();
+        } catch {
+          for (const listener of closed) listener();
+          throw new Error('The connection is closed');
+        }
+        await send(id, data);
+      }
+    },
     feature: async id => view(await device.receiveFeatureReport(id)),
     onReport(listener) {
       const heard = (event: HIDInputReportEvent) => listener(event.reportId, view(event.data));
@@ -34,10 +56,17 @@ export async function openHid(device: HIDDevice): Promise<HidLink> {
     },
     onClose(listener) {
       const heard = (event: HIDConnectionEvent) => { if (event.device === device) listener(); };
+      closed.add(listener);
       navigator.hid.addEventListener('disconnect', heard);
-      return () => navigator.hid.removeEventListener('disconnect', heard);
+      return () => {
+        closed.delete(listener);
+        navigator.hid.removeEventListener('disconnect', heard);
+      };
     },
-    close: () => device.close(),
+    close() {
+      closing = true;
+      return device.close();
+    },
   };
 }
 
@@ -68,14 +97,20 @@ export async function openBulk(device: USBDevice): Promise<BulkLink> {
   }
   await device.claimInterface(found.interfaceNumber);
   const has = new Set(inputs(found).map(({ endpointNumber }) => endpointNumber));
+  let end!: (error: Error) => void;
+  const ended = new Promise<never>((_, reject) => { end = reject; });
+  ended.catch(() => {});
   return {
     async read(endpoint) {
-      if (!has.has(endpoint)) return new Promise(() => {});
+      if (!has.has(endpoint)) return ended;
       const { data, status } = await device.transferIn(endpoint, 16384);
       if (status === 'stall') await device.clearHalt('in', endpoint);
       return data ? view(data) : new Uint8Array();
     },
-    close: () => device.close(),
+    close() {
+      end(new Error('The connection is closed'));
+      return device.close();
+    },
   };
 }
 

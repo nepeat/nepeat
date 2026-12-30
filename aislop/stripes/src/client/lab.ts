@@ -65,6 +65,10 @@ function keep(picture: Picture): void {
 export async function adopt(scanner: Scanner): Promise<void> {
   await state.scanner?.close().catch(() => {});
   scanner.on('scan', scan => {
+    // It slept while connecting and has no management: a scan says that it is awake.
+    if (scanner instanceof SnapiScanner && !scanner.can.manage) {
+      void scanner.begin().then(async () => remember((await scanner.getAttributes(IDENTITY)).values())).catch(() => {});
+    }
     update({ scans: [scan, ...state.scans].slice(0, 500) });
     try {
       const picture = signaturePicture(scan);
@@ -100,13 +104,15 @@ async function snapi(device: HIDDevice | undefined): Promise<Scanner | undefined
     location.hash = 'scanner';
     return undefined;
   }
+  // The same device opened twice would be shut by closing the first.
+  await state.scanner?.close().catch(() => {});
   const scanner = new SnapiScanner(await openHid(device));
   try {
     await scanner.begin();
   } catch (error) {
     fail(error);
   }
-  return scanner;
+  return scanner.closed ? undefined : scanner;
 }
 
 export const connect = () => start(async () => snapi(await askForHid()));
@@ -124,7 +130,14 @@ export const connectSerial = () => start(async () => {
 /** Without a question, when the browser already knows the scanner. */
 export const reconnect = () => start(async () => 'hid' in navigator ? snapi(await knownHid()) : undefined);
 export const simulate = () => start(async () => (await import('../sim/index.js')).simulatedScanner());
-export const disconnect = async () => { await state.scanner?.close(); };
+export const disconnect = async () => { await state.scanner?.close().catch(fail); };
+
+// Plugged in again, or back after a change of the USB mode.
+if ('hid' in navigator) {
+  navigator.hid.addEventListener('connect', ({ device }) => {
+    if (!state.scanner && speaksSnapi(device)) void start(() => snapi(device));
+  });
+}
 
 /** Pictures come over a second interface, which the browser asks for separately. */
 export async function connectPictures(): Promise<void> {

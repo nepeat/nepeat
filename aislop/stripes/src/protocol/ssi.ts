@@ -7,7 +7,7 @@
 import { join, readBe16, text } from './bytes.js';
 import { codeName } from './code-types.js';
 import { Emitter } from './emitter.js';
-import { Command, Management, response } from './rsm.js';
+import { answers, Command, Management, packetSizeRequest, response } from './rsm.js';
 import type { SerialLink } from './serial.js';
 import { Refused, Silent, type Attribute, type BulkLink, type Mode, type Notice, type Scanner, type ScannerEvents } from './types.js';
 
@@ -137,6 +137,8 @@ function unpack(data: Uint8Array): { type: number; data: Uint8Array } {
 
 interface Pending {
   expect: number;
+  /** What was sent, to tell its answer from another. */
+  request: Uint8Array;
   parts: Packet[];
   done(reply: Reply | undefined): void;
   wait(): void;
@@ -160,6 +162,8 @@ export class SsiScanner implements Scanner {
   private lastHeard = -Infinity;
   private quiet?: ReturnType<typeof setTimeout>;
   private closed = false;
+  /** A management answer may still be on its way. */
+  private stale = false;
   private readonly stop: (() => void)[];
 
   /** `patience` is the wait for an answer, `gap` the silence that ends a packet or a line of text. */
@@ -242,7 +246,11 @@ export class SsiScanner implements Scanner {
         const last = pending.parts.at(-1);
         if (!(status & RETRANSMIT && last?.data.join() === data.join())) pending.parts.push(received);
         if (status & CONTINUED) pending.wait();
-        else pending.done({ data: join(pending.parts.map(part => part.data)) });
+        else {
+          const whole = join(pending.parts.map(part => part.data));
+          pending.parts = [];
+          if (answers(pending.request, whole)) pending.done({ data: whole });
+        }
         break;
       }
       default:
@@ -267,14 +275,14 @@ export class SsiScanner implements Scanner {
     });
   }
 
-  private attempt(bytes: Uint8Array, expect: number): Promise<Reply | undefined> {
+  private attempt(bytes: Uint8Array, expect: number, request: Uint8Array): Promise<Reply | undefined> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     return new Promise<Reply | undefined>((resolve, reject) => {
       const wait = () => {
         clearTimeout(timer);
         timer = setTimeout(() => resolve(undefined), this.patience);
       };
-      this.pending = { expect, parts: [], done: resolve, wait, fail: reject };
+      this.pending = { expect, request, parts: [], done: resolve, wait, fail: reject };
       wait();
       this.link.write(bytes).catch(reject);
     }).finally(() => {
@@ -283,34 +291,50 @@ export class SsiScanner implements Scanner {
     });
   }
 
-  /** Sends one packet until it is answered, one command at a time. */
-  private command(opcode: number, data: ArrayLike<number> = [], expect: number = Op.ack): Promise<Uint8Array> {
-    const run = async () => {
-      let answered = false;
-      for (let attempt = 0; attempt < TRIES; attempt++) {
-        if (this.closed) throw new Error('The connection is closed');
-        // A cordless scanner sleeps and loses the first byte that wakes it.
-        if (attempt || performance.now() - this.lastHeard > 1000) {
-          await this.link.write(new Uint8Array(1));
-          await new Promise(resolve => setTimeout(resolve, 20));
-        }
-        const reply = await this.attempt(packet(opcode, data, attempt ? RETRANSMIT : 0), expect);
-        if (!reply) continue;
-        if (!('nak' in reply)) return reply.data;
-        answered = true;
-        if (reply.nak !== Cause.resend) throw new Refused(opcode, reply.nak === Cause.denied ? 4 : reply.nak === Cause.badContext ? 3 : 2);
-      }
-      if (answered) throw new Error('The scanner could not read what was sent');
-      throw new Silent('serial port');
-    };
+  private exclusive<T>(run: () => Promise<T>): Promise<T> {
     const next = this.queue.then(run, run);
     this.queue = next.catch(() => {});
     return next;
   }
 
+  private command(opcode: number, data: ArrayLike<number> = [], expect: number = Op.ack): Promise<Uint8Array> {
+    return this.exclusive(() => this.deliver(opcode, data, expect));
+  }
+
+  /** Sends one packet until it is answered. */
+  private async deliver(opcode: number, data: ArrayLike<number>, expect: number): Promise<Uint8Array> {
+    let answered = false;
+    for (let attempt = 0; attempt < TRIES; attempt++) {
+      if (this.closed) throw new Error('The connection is closed');
+      // A cordless scanner sleeps and loses the first byte that wakes it.
+      if (attempt || performance.now() - this.lastHeard > 1000) {
+        // Not awaited: a port that takes nothing must not hold up the wait for the answer.
+        this.link.write(new Uint8Array(1)).catch(() => {});
+        await new Promise(resolve => setTimeout(resolve, 20));
+        if (this.closed) throw new Error('The connection is closed');
+      }
+      const reply = await this.attempt(packet(opcode, data, attempt ? RETRANSMIT : 0), expect, Uint8Array.from(data));
+      if (!reply) {
+        if (expect === Op.manage) this.stale = true;
+        continue;
+      }
+      if (!('nak' in reply)) return reply.data;
+      answered = true;
+      if (reply.nak !== Cause.resend) throw new Refused(opcode, reply.nak === Cause.denied ? 4 : reply.nak === Cause.badContext ? 3 : 2);
+    }
+    if (answered) throw new Error('The scanner could not read what was sent');
+    throw new Silent('serial port');
+  }
+
   private async exchange(message: Uint8Array): Promise<Uint8Array> {
     if (message.length > this.size) throw new Error('The value is too long for the scanner');
-    const answer = await this.command(Op.manage, message, Op.manage);
+    const answer = await this.exclusive(async () => {
+      const first = message[2] === Command.packetSize;
+      // Late answers come ahead of the answer to a new packet size request.
+      if (this.stale && !first) await this.deliver(Op.manage, packetSizeRequest(), Op.manage);
+      this.stale = false;
+      return this.deliver(Op.manage, message, Op.manage);
+    });
     if (message[2] === Command.packetSize) {
       const { payload } = response(answer);
       if (payload.length >= 4) this.size = Math.min(MOST_DATA, readBe16(payload, 0) || MOST_DATA, readBe16(payload, 2) || MOST_DATA);

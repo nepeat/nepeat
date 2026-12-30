@@ -25,8 +25,8 @@ export interface BulkLink {
   close(): Promise<void>;
 }
 
-/** Attribute types of remote management, by their letter on the wire. */
-export type AttributeType = 'F' | 'B' | 'W' | 'D' | 'S' | 'A' | 'X';
+/** Attribute types of remote management, by their letter on the wire. C, I and L are the signed B, W and D. */
+export type AttributeType = 'F' | 'B' | 'C' | 'W' | 'I' | 'D' | 'L' | 'S' | 'A' | 'X';
 
 export type AttributeValue = number | string | number[];
 

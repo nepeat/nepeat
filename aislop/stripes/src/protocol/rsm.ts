@@ -6,7 +6,7 @@
  * Numbers are big-endian.
  */
 import { be16, join, readBe16 } from './bytes.js';
-import type { Attribute, AttributeType, AttributeValue } from './types.js';
+import { Refused, type Attribute, type AttributeType, type AttributeValue } from './types.js';
 
 export const Command = { list: 0x01, get: 0x02, getOffset: 0x04, set: 0x05, store: 0x06, packetSize: 0x20 } as const;
 
@@ -29,6 +29,16 @@ export function response(message: Uint8Array): Response {
   return { command: message[2]!, status: message[3]!, payload: message.slice(4, length) };
 }
 
+/** Whether a message is the answer to this request, and not a late one or one for another page. */
+export function answers(request: Uint8Array, answer: Uint8Array): boolean {
+  if (answer.length < 4 || answer[2] !== request[2]) return false;
+  if (request[2] !== Command.get && request[2] !== Command.getOffset) return true;
+  if (answer.length < 6 || readBe16(answer, 0) < 6) return true;
+  const id = readBe16(answer, 4);
+  const asked = request[2] === Command.get ? (request.length - 4) / 2 : 1;
+  return id === END || Array.from({ length: asked }, (_, i) => readBe16(request, 4 + i * 2)).includes(id);
+}
+
 export const packetSizeRequest = (host = 1200) => request(Command.packetSize, be16(host));
 export const listRequest = (from: number) => request(Command.list, be16(from));
 export const getRequest = (ids: number[]) => request(Command.get, ids.flatMap(be16));
@@ -46,7 +56,8 @@ export function readList(payload: Uint8Array): { ids: number[]; next?: number } 
   return last === undefined || last === END - 1 ? { ids } : { ids, next: last + 1 };
 }
 
-const SIZES: Record<string, number> = { F: 1, B: 1, X: 1, W: 2, D: 4 };
+export const SIZES: Record<string, number> = { F: 1, B: 1, C: 1, X: 1, W: 2, I: 2, D: 4, L: 4 };
+const SIGNED = 'CIL';
 
 export interface Entry extends Attribute {
   /** Bytes of the whole value. More than `got` means the rest has to be asked for with getOffset. */
@@ -73,6 +84,7 @@ export function readEntries(payload: Uint8Array): Entry[] {
       if (at + size > payload.length) throw new Error(`Attribute ${id} is cut off`);
       let value = 0;
       for (let i = 0; i < size; i++) value = value * 256 + payload[at + i]!;
+      if (SIGNED.includes(type) && value >= 2 ** (8 * size - 1)) value -= 2 ** (8 * size);
       entries.push({ id, type: type as AttributeType, value, size, got: size });
       at += size;
     } else if (type === 'S' || type === 'A') {
@@ -95,6 +107,7 @@ export function readEntries(payload: Uint8Array): Entry[] {
  * One attribute for a set request.
  * F and B have a zero byte ahead of the value, X has none (both seen on real scanners by open source projects).
  * For W and D no source is certain: `plain` leaves the zero byte out, which is what scanners-and-such does.
+ * For X, `plain` sends two bytes, low first, as scanners-and-such does; without it one byte, as homeassistant-barcode-scanner does.
  */
 export function writeAttribute({ id, type, value, element }: Attribute, plain = true): Uint8Array {
   const head = [...be16(id), type.charCodeAt(0)];
@@ -104,10 +117,13 @@ export function writeAttribute({ id, type, value, element }: Attribute, plain = 
   };
   switch (type) {
     case 'F':
-    case 'B': return Uint8Array.from([...head, 0, number() & 0xff]);
-    case 'X': return Uint8Array.from([...head, number() & 0xff, number() >> 8 & 0xff]);
-    case 'W': return Uint8Array.from([...head, ...(plain ? [] : [0]), ...be16(number())]);
-    case 'D': return Uint8Array.from([...head, ...(plain ? [] : [0]), ...be16(number() >>> 16), ...be16(number() & 0xffff)]);
+    case 'B':
+    case 'C': return Uint8Array.from([...head, 0, number() & 0xff]);
+    case 'X': return Uint8Array.from([...head, number() & 0xff, ...(plain ? [number() >> 8 & 0xff] : [])]);
+    case 'W':
+    case 'I': return Uint8Array.from([...head, ...(plain ? [] : [0]), ...be16(number())]);
+    case 'D':
+    case 'L': return Uint8Array.from([...head, ...(plain ? [] : [0]), ...be16(number() >>> 16), ...be16(number() & 0xffff)]);
     case 'S': {
       const bytes = [...String(value)].map(char => char.charCodeAt(0) & 0xff);
       return Uint8Array.from([...head, 0, ...be16(bytes.length), 0, 0, ...bytes]);
@@ -130,9 +146,7 @@ export class Management {
   constructor(private readonly exchange: Exchange) {}
 
   private async ask(message: Uint8Array): Promise<Response> {
-    const answer = response(await this.exchange(message));
-    if (answer.command !== message[2]) throw new Error(`Asked for command ${message[2]}, got an answer to ${answer.command}`);
-    return answer;
+    return response(await this.exchange(message));
   }
 
   /** Has to come first: the scanner answers nothing else before it knows how much the host takes. */
@@ -145,16 +159,19 @@ export class Management {
     return readEntries((await this.ask(getRequest(ids))).payload);
   }
 
+  /** Takes only IDs that rise, so that a scanner that repeats or goes backwards cannot keep it going. */
   async list(): Promise<number[]> {
     const all: number[] = [];
-    let from: number | undefined = 0;
-    while (from !== undefined) {
-      const { ids, next } = readList((await this.ask(listRequest(from))).payload);
-      all.push(...ids);
-      if (next !== undefined && next <= from) break;
-      from = next;
+    let from = 0;
+    for (;;) {
+      const answer = await this.ask(listRequest(from));
+      if (answer.status) throw new Refused(Command.list, answer.status);
+      const { ids, next } = readList(answer.payload);
+      const before = all.length;
+      for (const id of ids) if (id > (all.at(-1) ?? -1)) all.push(id);
+      if (next === undefined || all.length === before) return all;
+      from = all.at(-1)! + 1;
     }
-    return all;
   }
 
   async get(id: number): Promise<Attribute | undefined> {
@@ -166,7 +183,7 @@ export class Management {
     let value: AttributeValue = attribute.value;
     while (have < size) {
       const [more] = readEntries((await this.ask(getOffsetRequest(id, have))).payload);
-      if (!more || more.got <= have) break;
+      if (more?.id !== id || more.type !== attribute.type || more.got <= have) throw new Error(`Attribute ${id} is cut off`);
       value = typeof value === 'string' ? value + String(more.value) : [...value as number[], ...more.value as number[]];
       have = more.got;
     }

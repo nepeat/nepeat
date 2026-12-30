@@ -3,7 +3,7 @@ import { join, readBe16, text } from './bytes.js';
 import { codeName } from './code-types.js';
 import { Emitter } from './emitter.js';
 import { IMAGE_ENDPOINT, PictureStream, pictureFormat, VIDEO_ENDPOINT } from './pictures.js';
-import { Management } from './rsm.js';
+import { answers, Command, Management, packetSizeRequest } from './rsm.js';
 import { Refused, Silent, type Attribute, type BulkLink, type HidLink, type Mode, type Notice, type Scanner, type ScannerEvents } from './types.js';
 
 export const VENDOR = 0x05e0;
@@ -64,10 +64,13 @@ export class SnapiScanner implements Scanner {
   private readonly management = new Management(message => this.exchange(message));
   private queue: Promise<unknown> = Promise.resolve();
   private status?: { command: number; done: (status: number) => void };
-  private answer?: { parts: Uint8Array[]; done: (message: Uint8Array) => void };
+  private answer?: { request: Uint8Array; parts: Uint8Array[]; done: (message: Uint8Array) => void };
+  private abort?: (error: Error) => void;
+  /** A management request went unanswered. */
+  private stale = false;
   private parts: ScanPart[] = [];
   private bulk?: BulkLink;
-  private closed = false;
+  closed = false;
   private readonly stop: (() => void)[];
 
   constructor(private readonly link: HidLink, private readonly patience = 3000) {
@@ -90,10 +93,11 @@ export class SnapiScanner implements Scanner {
 
   private receive(id: number, data: Uint8Array): void {
     if (id !== In.status) void this.ack(id);
+    if (!data.length) return;
     try {
       switch (id) {
         case In.status:
-          if (this.status && this.status.command === data[0]) this.status.done(data[1]! & 0x0f);
+          if (this.status && data.length > 1 && this.status.command === data[0]) this.status.done(data[1]! & 0x0f);
           break;
         case In.scan:
         case In.longScan:
@@ -104,8 +108,15 @@ export class SnapiScanner implements Scanner {
           break;
         case In.manage: {
           if (!this.answer) break;
+          if (data.length < 2 || data[1]! > data.length - 2) {
+            this.answer.parts = [];
+            throw new Error('Broken management report');
+          }
           this.answer.parts.push(data.slice(2, 2 + data[1]!));
-          if (!(data[0]! & MORE_BACK)) this.answer.done(join(this.answer.parts));
+          if (data[0]! & MORE_BACK) break;
+          const message = join(this.answer.parts);
+          this.answer.parts = [];
+          if (answers(this.answer.request, message)) this.answer.done(message);
           break;
         }
       }
@@ -153,11 +164,13 @@ export class SnapiScanner implements Scanner {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await new Promise<T>((resolve, reject) => {
+        this.abort = reject;
         timer = setTimeout(() => reject(new Silent(what)), this.patience);
         void Promise.resolve(start(resolve)).catch(reject);
       });
     } finally {
       clearTimeout(timer);
+      this.abort = undefined;
     }
   }
 
@@ -179,15 +192,35 @@ export class SnapiScanner implements Scanner {
 
   private exchange(message: Uint8Array): Promise<Uint8Array> {
     return this.exclusive(async () => {
-      try {
-        return await this.within<Uint8Array>('management', async done => {
-          this.answer = { parts: [], done };
-          for (const report of splitManagement(message)) await this.write(Out.manage, report);
-        });
-      } finally {
-        this.answer = undefined;
-      }
+      // Late answers come ahead of the answer to a new packet size request, and a scanner that restarted needs one.
+      if (this.stale && message[2] !== Command.packetSize) await this.transfer(packetSizeRequest());
+      return this.transfer(message);
     });
+  }
+
+  private async transfer(message: Uint8Array): Promise<Uint8Array> {
+    const reports = splitManagement(message);
+    let answer: Uint8Array | undefined;
+    let arrived: ((message: Uint8Array) => void) | undefined;
+    try {
+      for (const [index, report] of reports.entries()) {
+        // What comes ahead of the last report cannot be the answer.
+        if (index === reports.length - 1) this.answer = { request: message, parts: [], done: got => { answer = got; arrived?.(got); } };
+        try {
+          await this.write(Out.manage, report);
+        } catch (error) {
+          if (!answer || !(error instanceof Silent)) throw error;
+        }
+      }
+      const result = answer ?? await this.within<Uint8Array>('management', done => { arrived = done; });
+      this.stale = false;
+      return result;
+    } catch (error) {
+      if (error instanceof Silent) this.stale = true;
+      throw error;
+    } finally {
+      this.answer = undefined;
+    }
   }
 
   listAttributes() { return this.management.list(); }
@@ -212,13 +245,14 @@ export class SnapiScanner implements Scanner {
   mode(mode: Mode) { return this.command(Out.mode, MODES[mode]); }
 
   attachPictures(link: BulkLink): void {
+    if (this.closed) return void link.close().catch(() => {});
     this.bulk = link;
     this.can.pictures = true;
     for (const [endpoint, mode] of [[IMAGE_ENDPOINT, 'image'], [VIDEO_ENDPOINT, 'video']] as const) void this.watch(link, endpoint, mode);
   }
 
   private async watch(link: BulkLink, endpoint: number, mode: 'image' | 'video'): Promise<void> {
-    const stream = new PictureStream();
+    const stream = new PictureStream(error => this.events.emit('fault', error));
     try {
       while (this.bulk === link) {
         for (const { header, data } of stream.push(await link.read(endpoint))) {
@@ -237,6 +271,9 @@ export class SnapiScanner implements Scanner {
     if (this.closed) return;
     this.closed = true;
     for (const stop of this.stop) stop();
+    this.abort?.(new Error('The connection is closed'));
+    void this.bulk?.close().catch(() => {});
+    this.bulk = undefined;
     this.events.emit('close', undefined);
   }
 

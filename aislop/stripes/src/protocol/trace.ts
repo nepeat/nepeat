@@ -1,6 +1,6 @@
 /** Records what goes over the links, and hands it out without serial numbers. */
 import { hex, join } from './bytes.js';
-import { Command, END } from './rsm.js';
+import { Command, END, SIZES } from './rsm.js';
 import { In, Out } from './snapi.js';
 import type { Attribute, HidLink } from './types.js';
 
@@ -125,7 +125,7 @@ function hideSecrets(message: Spot[]): void {
     const id = word(at);
     const type = String.fromCharCode(byte(at + 2));
     at += 4;
-    let size = { F: 1, B: 1, X: 1, W: 2, D: 4 }[type];
+    let size = SIZES[type];
     if (type === 'S' || type === 'A') {
       if (type === 'A') at++;
       size = Math.max(0, word(at) - word(at + 2));

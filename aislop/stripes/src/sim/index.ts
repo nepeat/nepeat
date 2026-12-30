@@ -1,9 +1,10 @@
 /** A scanner without hardware: the real protocol code on top of simulated links. */
 import { SnapiScanner } from '../protocol/snapi.js';
 import type { Scanner } from '../protocol/types.js';
-import { Device, type Personality, type SimEvents, type SimState } from './device.js';
+import type { Known } from './attributes.js';
+import { Device, type Faults, type Personality, type SimEvents, type SimState } from './device.js';
 
-export type { Personality, SimEvents, SimState };
+export type { Faults, Personality, SimEvents, SimState };
 export type { Tone } from './beeps.js';
 
 const device = new Device();
@@ -32,6 +33,11 @@ const control = {
   outOfRange: (on: boolean) => device.outOfRange(on),
   inCradle: (on: boolean) => device.inCradle(on),
   restart: () => device.restart(),
+  fault: (faults: Faults) => void Object.assign(device.faults, faults),
+  unplug: () => device.unplug(),
+  report: (id: number, data: ArrayLike<number>) => device.report(id, data),
+  transfer: (endpoint: number, data: Uint8Array) => device.transfer(endpoint, data),
+  attribute: (one: Known) => device.attribute(one),
 };
 
 export const simulator = () => control;

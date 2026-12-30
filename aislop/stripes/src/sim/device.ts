@@ -5,7 +5,7 @@
 import { be16, join, readBe16 } from '../protocol/bytes.js';
 import { Emitter } from '../protocol/emitter.js';
 import { IMAGE_ENDPOINT, VIDEO_ENDPOINT } from '../protocol/pictures.js';
-import { Command, END } from '../protocol/rsm.js';
+import { Command, END, SIZES as BYTES } from '../protocol/rsm.js';
 import { In, Out, SNAPI_PRODUCT, VENDOR } from '../protocol/snapi.js';
 import type { BulkLink, HidLink, Led, Mode } from '../protocol/types.js';
 import { BATTERY_FULL, BEEPER_AND_LIGHTS, CAMERA_MODEL, CHARGING, factory, IN_CRADLE, MODEL, PLAIN_MODEL, RESTART, type Known } from './attributes.js';
@@ -23,6 +23,20 @@ export interface SimState {
   inCradle: boolean;
   personality: Personality;
   mode: Mode;
+}
+
+/** What goes wrong on purpose. All but `statusLast` happen once. */
+export interface Faults {
+  /** The next management answer takes this many milliseconds. Those behind it wait. */
+  late?: number;
+  /** The status of the last management report follows the answer. */
+  statusLast?: boolean;
+  /** Refuses the management report of this number, counted from 1. */
+  refuse?: number;
+  /** A code read between the first two reports of the next management answer. */
+  scan?: string;
+  /** Replaces the next management answer. */
+  answer?: (answer: number[]) => number[];
 }
 
 export interface SimEvents {
@@ -44,9 +58,13 @@ const MODE_NAMES: Mode[] = ['barcode', 'image', 'video'];
 const LEDS: [Led, number, number][] = [['green', 43, 42], ['yellow', 45, 46], ['red', 47, 48]];
 
 interface Line {
-  input?: (id: number, data: Uint8Array) => void;
+  inputs: Set<(id: number, data: Uint8Array) => void>;
   packets?: boolean;
   message: number[];
+  total: number;
+  /** When the latest management answer is due. */
+  due: number;
+  closed: Set<() => void>;
   unacknowledged: { id: number; timer: ReturnType<typeof setTimeout> }[];
 }
 
@@ -58,6 +76,7 @@ interface Pipe {
 
 export class Device {
   readonly events = new Emitter<SimEvents>();
+  faults: Faults = {};
   private stored = factory();
   private live = factory();
   private readonly lines = new Set<Line>();
@@ -90,7 +109,7 @@ export class Device {
   private get reachable() { return !this.sleeping && !this.away; }
 
   hid(): HidLink {
-    const line: Line = { message: [], unacknowledged: [] };
+    const line: Line = { inputs: new Set(), message: [], total: 0, due: 0, closed: new Set(), unacknowledged: [] };
     this.lines.add(line);
     return {
       name: 'Simulated CR2278',
@@ -99,15 +118,19 @@ export class Device {
       simulated: true,
       outputSize: id => SIZES[id],
       send: async (id, data) => {
-        if (!this.lines.has(line)) throw new Error('The connection is closed');
+        if (!this.lines.has(line)) throw new DOMException('Failed to write the report.', 'NotAllowedError');
+        if (data.length !== SIZES[id]) throw new DOMException('Invalid report.', 'NotAllowedError');
         this.output(line, id, data.slice());
       },
       feature: async () => new Uint8Array(),
       onReport: listener => {
-        line.input = listener;
-        return () => { line.input = undefined; };
+        line.inputs.add(listener);
+        return () => void line.inputs.delete(listener);
       },
-      onClose: () => () => {},
+      onClose: listener => {
+        line.closed.add(listener);
+        return () => void line.closed.delete(listener);
+      },
       close: async () => {
         for (const { timer } of line.unacknowledged) clearTimeout(timer);
         this.lines.delete(line);
@@ -145,7 +168,7 @@ export class Device {
         }, ACK_PATIENCE);
         line.unacknowledged.push({ id, timer });
       }
-      line.input?.(id, report);
+      for (const listener of line.inputs) listener(id, report);
     });
   }
 
@@ -158,6 +181,7 @@ export class Device {
     if (!this.reachable) return;
     const status = (code: number) => this.input(line, In.status, [id, code, 0]);
     const on = data[0] === 1;
+    if ((id === Out.aim || id === Out.enable || id === Out.trigger) && data[0]! > 1) return status(2);
     switch (id) {
       case Out.aim:
         this.aiming = on;
@@ -178,9 +202,7 @@ export class Device {
         return;
       }
       case Out.manage:
-        status(1);
-        this.manage(line, data);
-        return;
+        return this.manage(line, data, status);
       default:
         return status(3);
     }
@@ -188,30 +210,51 @@ export class Device {
     this.changed();
   }
 
-  private manage(line: Line, data: Uint8Array): void {
-    if (data[0]! & 0x40) line.message = [];
-    const length = readBe16(data, 1);
-    line.message.push(...data.subarray(3, 3 + Math.min(MANAGE_CHUNK, length - line.message.length)));
-    if (data[0]! & 0x80) return;
+  private manage(line: Line, data: Uint8Array, status: (code: number) => void): void {
+    const total = readBe16(data, 1);
+    if (data[0]! & 0x40) {
+      line.message = [];
+      line.total = total;
+    }
+    const refused = this.faults.refuse !== undefined && --this.faults.refuse === 0;
+    if (refused || total !== line.total || !(data[0]! & 0x40) && !line.message.length) {
+      line.message = [];
+      return status(2);
+    }
+    line.message.push(...data.subarray(3, 3 + Math.min(MANAGE_CHUNK, total - line.message.length)));
+    if (data[0]! & 0x80) return status(1);
     const message = Uint8Array.from(line.message);
     line.message = [];
+    if (message.length !== total || total < 4 || readBe16(message, 0) !== total || message[3] !== 0) return status(2);
     const command = message[2]!;
+    const { late = 0, statusLast, scan, answer } = this.faults;
+    if (!statusLast) status(1);
     if (command === Command.packetSize) line.packets = true;
     if (!line.packets) return;
-    const { status, payload, then } = this.answer(command, message.subarray(4));
-    const whole = [...be16(payload.length + 4), command, status, ...payload];
+    delete this.faults.late;
+    delete this.faults.scan;
+    delete this.faults.answer;
+    const result = this.answer(command, message.subarray(4));
+    let whole = [...be16(result.payload.length + 4), command, result.status, ...result.payload];
+    if (answer) whole = answer(whole);
+    line.due = Math.max(line.due, Date.now() + late);
     setTimeout(() => {
+      if (!this.reachable) return;
       for (let at = 0; at < whole.length; at += MANAGE_CHUNK) {
         const part = whole.slice(at, at + MANAGE_CHUNK);
         const report = new Uint8Array(MANAGE_CHUNK + 2);
         report.set([at + MANAGE_CHUNK < whole.length ? 0x10 : 0, part.length, ...part]);
         this.input(line, In.manage, report);
+        if (!at && scan !== undefined) this.scan(scan, 28);
       }
-      then?.();
-    });
+      if (statusLast) status(1);
+      result.then?.();
+    }, Math.max(0, line.due - Date.now()));
   }
 
   private answer(command: number, payload: Uint8Array): { status: number; payload: number[]; then?: () => void } {
+    const length = command === Command.packetSize || command === Command.list ? 2 : command === Command.getOffset ? 4 : undefined;
+    if (length !== undefined && payload.length !== length || command === Command.get && (!payload.length || payload.length % 2)) return { status: 1, payload: [] };
     switch (command) {
       case Command.packetSize: return { status: 0, payload: be16(PACKET) };
       case Command.list: {
@@ -252,7 +295,7 @@ export class Device {
   private entry(out: number[], { id, type, value, element, writable }: Known, offset: number): boolean {
     out.push(...be16(id), type.charCodeAt(0), writable ? 7 : 1);
     if (type !== 'S' && type !== 'A') {
-      const size = type === 'W' ? 2 : type === 'D' ? 4 : 1;
+      const size = BYTES[type]!;
       for (let i = size - 1; i >= 0; i--) out.push(Math.floor(Number(value) / 256 ** i) & 0xff);
       return true;
     }
@@ -272,20 +315,26 @@ export class Device {
       const type = String.fromCharCode(payload[at + 2]!);
       if (!known?.writable || known.type !== type) return refused;
       at += 3;
+      if (type !== 'X' && !'WIDL'.includes(type) && payload[at] !== 0) return refused;
       let value: Known['value'];
       if (type === 'S' || type === 'A') {
+        if (type === 'A' && String.fromCharCode(payload[at + 1]!) !== (known.element ?? 'B')) return refused;
         at += type === 'A' ? 2 : 1;
         const length = readBe16(payload, at);
+        if (readBe16(payload, at + 2) !== 0) return refused;
         const bytes = [...payload.subarray(at + 4, at + 4 + length)];
         if (bytes.length !== length) return refused;
         at += 4 + length;
         value = type === 'S' ? String.fromCharCode(...bytes) : bytes;
       } else {
-        if (type === 'F' || type === 'B') at += 1;
-        const size = type === 'W' || type === 'X' ? 2 : type === 'D' ? 4 : 1;
-        if (at + size > payload.length) return refused;
+        if ('FBC'.includes(type)) at += 1;
+        // An action is taken with one byte or two, as the open implementations differ.
+        const size = type === 'X' ? Math.min(2, payload.length - at) : BYTES[type]!;
+        if (size < 1 || at + size > payload.length) return refused;
         const bytes = [...payload.subarray(at, at + size)];
         value = (type === 'X' ? bytes.reverse() : bytes).reduce((sum, byte) => sum * 256 + byte, 0);
+        if ('CIL'.includes(type) && value >= 2 ** (8 * size - 1)) value -= 2 ** (8 * size);
+        if (type === 'F' && value > 1) return refused;
         at += size;
       }
       if (type === 'X') actions.push([known.id, value as number]);
@@ -387,6 +436,41 @@ export class Device {
       pipe.waiting.delete(endpoint);
       reader?.give(queue.shift()!);
     }
+  }
+
+  /** The cable is pulled: every link ends. New links work again. */
+  unplug(): void {
+    for (const line of this.lines) {
+      for (const { timer } of line.unacknowledged) clearTimeout(timer);
+      this.lines.delete(line);
+      for (const listener of line.closed) listener();
+    }
+    for (const pipe of this.pipes) {
+      pipe.open = false;
+      this.pipes.delete(pipe);
+      for (const { fail } of pipe.waiting.values()) fail(new DOMException('The device was disconnected.', 'NetworkError'));
+    }
+    this.setMode('barcode');
+  }
+
+  /** An input report as it is given, whole or broken. */
+  report(id: number, data: ArrayLike<number>): void {
+    for (const line of this.lines) this.input(line, id, data);
+  }
+
+  /** One bulk transfer as it is given. */
+  transfer(endpoint: number, data: Uint8Array): void {
+    for (const pipe of this.pipes) {
+      const reader = pipe.waiting.get(endpoint);
+      pipe.waiting.delete(endpoint);
+      if (reader) reader.give(data);
+      else pipe.queued.set(endpoint, [...pipe.queued.get(endpoint) ?? [], data]);
+    }
+  }
+
+  /** Adds or replaces an attribute until the next restart. */
+  attribute(one: Known): void {
+    this.live = new Map([...this.live, [one.id, one] as const].sort(([a], [b]) => a - b));
   }
 
   private setMode(mode: Mode): void {
