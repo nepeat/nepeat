@@ -222,8 +222,8 @@ button,
   flex: 1;
 }
 
-.sticky > button:not(:has(.named)) {
-  min-width: max-content;
+.sticky > button {
+  padding-inline: 0.3rem;
 }
 
 .tag {
