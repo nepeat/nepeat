@@ -603,7 +603,7 @@ async fn grouped_photos_keep_their_bytes_and_follow_their_pages() {
 }
 
 #[tokio::test]
-async fn redaction_uses_the_visible_source_page_and_never_a_picture_without_layout() {
+async fn redaction_uses_the_visible_source_page() {
     let pool = database("redaction_pages").await;
     let back = page(2, "Café 電力");
     seed(&pool, "one", &[page(1, "Front"), back.clone()], &[]).await;
@@ -656,18 +656,36 @@ async fn redaction_uses_the_visible_source_page_and_never_a_picture_without_layo
     let lines: Vec<_> = back.lines.iter().map(|line| &line.text).collect();
     let whole = h.get(&format!("{pages}?text=true")).await;
     assert_eq!(whole, json!([{"ratio": ratio, "lines": lines}]));
+    let name = |answer: &Value| (answer["lines"][0]["text"].clone(), answer["lines"][0]["quad"].clone());
     for change in [
         "UPDATE pages SET layout=jsonb_set(layout,'{source}','\"picture\"') WHERE number=2",
         "UPDATE pages SET layout=jsonb_set(layout #- '{lines,0}','{lines,0,edges}','[0,1]') WHERE number=2",
-        "DELETE FROM pages WHERE number=2",
     ] {
         sqlx::query(change).execute(&pool).await.unwrap();
-        let failure = response(get(&format!("{path}?size=full")), 503).await;
-        assert!(failure.get("image").is_none() && failure.get("lines").is_none());
-        response(get(&format!("{path}?size=full&image=false")), 503).await;
-        let page = &h.get(&format!("{pages}?text=true")).await[0];
-        assert!(page.is_null() || page["lines"] == json!([]));
+        let shown = h.get(&format!("{path}?size=thumb")).await;
+        assert_eq!(name(&shown), name(&scan));
+        assert_eq!(shown["lines"][0]["edges"].as_array().unwrap().len(), 8);
+        assert_eq!(h.get(&format!("{pages}?text=true")).await, whole);
     }
+}
+
+#[tokio::test]
+async fn a_page_without_text_or_reading_comes_with_its_picture() {
+    let pool = database("no_text").await;
+    seed(&pool, "one", &[page(1, "Front"), page(2, "")], &[]).await;
+    let h = hands(&pool).await;
+    let path = "papers/1/pages/2/layout";
+    let pictures = [("thumb", "c21hbGw="), ("full", "bGFyZ2U=")];
+    for (size, image) in pictures {
+        let shown = h.get(&format!("{path}?size={size}")).await;
+        assert_eq!(shown, json!({"image": image, "lines": []}));
+    }
+    sqlx::query("DELETE FROM pages WHERE number=2").execute(&pool).await.unwrap();
+    for (size, image) in pictures {
+        assert_eq!(h.get(&format!("{path}?size={size}")).await, json!({"image": image}));
+    }
+    let text = h.client.get(format!("{}/{path}?size=full&image=false", h.api));
+    response(text, 503).await;
 }
 
 #[tokio::test]

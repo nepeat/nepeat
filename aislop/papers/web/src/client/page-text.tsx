@@ -1,9 +1,8 @@
 import { Fragment, type RefObject } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { between, shape, type Layout } from './covered-page.js';
+import { between, shape, type Line } from './covered-page.js';
 import type { Match } from './cover.js';
 
-type Line = Layout['lines'][number];
 
 /** Lines as they can be read on the page: with redaction on, what is covered is not in the text either. */
 export function redact<T extends { text: string; edges?: number[] }>(lines: T[], match?: Match): T[] {

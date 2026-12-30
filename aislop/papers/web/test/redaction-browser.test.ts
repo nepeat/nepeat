@@ -192,7 +192,7 @@ test('viewers wait for page geometry and only uncover one hit temporarily', asyn
   await home.open('groceries');
   await page.locator('.paper .leaves .dust').first().waitFor();
   await page.locator('.paper .leaves button').first().click();
-  await page.locator('.viewer').getByText('Page hidden').first().waitFor();
+  await page.locator('.viewer').getByText('Page unavailable').first().waitFor();
   expect(await page.locator('.viewer img').count()).toBe(0);
   await home.button('Close').click();
   home.between = undefined;
@@ -321,7 +321,7 @@ test('a covered page comes once it is read, and after a lost connection', async 
   await page.reload();
   await card.waitFor();
   await show();
-  await card.getByText('Page hidden').waitFor();
+  await card.getByText('Page unavailable').waitFor();
   lost = false;
   await comes('online');
 });
@@ -440,4 +440,62 @@ test('a partly covered name stays one text beside its icon or mark', async () =>
     await page.locator('.paper .dust').first().waitFor();
     expect(await torn()).toEqual([]);
   }
+});
+
+const cat = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200" fill="#d9c8a8"/>
+  <path d="M500 900V380l150 130h300l150-130v520z" fill="#4a4038"/><circle cx="690" cy="640" r="40" fill="#ffd21f"/><circle cx="910" cy="640" r="40" fill="#ffd21f"/></svg>`;
+
+test('redaction covers matched text and hides no page', async () => {
+  let state: 'none' | 'unread' | 'text' | 'failed' = 'none';
+  const home = await open({ width: 669, height: 867, between: async (_, path, next) => {
+    if (path === '/redaction') return Response.json({ ...saved, rules: [{ kind: 'text', text: name, label: '', enabled: true }] });
+    if (path === '/catalog' || path === '/papers/warranty') {
+      const answer = await (await next()).json();
+      for (const doc of answer.papers ?? [answer]) if (doc.id === 'warranty') Object.assign(doc, { pages: 1, ready: state === 'unread' ? 0 : 1 });
+      return Response.json(answer);
+    }
+    if (path === '/papers/warranty/pages') return Response.json([{ ratio: 4 / 3 }]);
+    if (!path.startsWith('/papers/warranty/pages/1/layout')) return;
+    if (state === 'failed') return failure(503);
+    const quad = [[.1, .1], [.5, .1], [.5, .2], [.1, .2]];
+    const edges = Array.from({ length: name.length + 1 }, (_, i) => i / name.length);
+    const lines = { none: [], unread: undefined, text: [{ text: name, sure: 1, quad, edges }] }[state];
+    return Response.json({ image: btoa(cat), mime: 'image/svg+xml', lines });
+  } });
+  const { page, button } = home;
+  const sheet = page.locator('.paper .leaves .sheet');
+  const ratio = () => sheet.evaluate(node => node.clientWidth / node.clientHeight);
+  await home.visit('Library');
+  await home.redact();
+  await home.open('warranty');
+  for (const next of ['none', 'unread'] as const) {
+    state = next;
+    await page.reload();
+    await sheet.locator('img').waitFor();
+    await expect.poll(ratio).toBeCloseTo(4 / 3, 1);
+    expect(await sheet.locator('.dust').count()).toBe(0);
+    await button('Page 1').click();
+    await page.locator('.viewer img').waitFor();
+    if (next === 'none') await button('Close').click();
+  }
+  state = 'text';
+  await expect.poll(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    return page.locator('.viewer .dust').count();
+  }, { interval: 300, timeout: 8000 }).toBe(1);
+  await button('Close').click();
+  await sheet.locator('.dust').waitFor();
+  await page.addInitScript(() => new MutationObserver(() => {
+    if (document.querySelector('.paper .print img') && !document.querySelector('.paper .print .dust')) document.documentElement.dataset['bare'] = 'yes';
+  }).observe(document, { childList: true, subtree: true }));
+  await page.reload();
+  await sheet.locator('.dust').waitFor();
+  expect(await page.locator('html').getAttribute('data-bare')).toBeNull();
+  state = 'failed';
+  await page.reload();
+  await sheet.getByText('Page unavailable').waitFor();
+  await expect.poll(ratio).toBeCloseTo(4 / 3, 1);
+  await button('Page 1').click();
+  await page.locator('.viewer').getByText('Page unavailable').waitFor();
+  expect(await page.locator('.viewer .leaf').evaluate(node => node.clientWidth / node.clientHeight)).toBeCloseTo(4 / 3, 1);
 });

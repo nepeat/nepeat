@@ -1,8 +1,7 @@
 import { expect, test } from 'vitest';
-import { covers, type Layout } from '../src/client/covered-page.js';
+import { covers, type Line } from '../src/client/covered-page.js';
 import { compile } from '../src/client/matches.js';
 
-type Line = Layout['lines'][number];
 
 test('the image uses Unicode letter edges in reading direction, even when sideways', () => {
   const line: Line = { text: '🙂ABC', sure: 1, edges: [0, .1, .3, .6, 1],

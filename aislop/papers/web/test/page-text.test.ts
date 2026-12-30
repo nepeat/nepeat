@@ -1,9 +1,8 @@
 import { expect, test } from 'vitest';
-import type { Layout } from '../src/client/covered-page.js';
+import type { Line } from '../src/client/covered-page.js';
 import { compile } from '../src/client/matches.js';
 import { find, fold, locate, redact, wanted, whole } from '../src/client/page-text.js';
 
-type Line = Layout['lines'][number];
 
 function line(text: string, row: number): Line {
   const y = row / 10, n = Array.from(text).length;
