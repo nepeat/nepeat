@@ -98,11 +98,11 @@ function TrialResult({ trial }: { trial: Attempt }) {
 
 const Reference = () => (
   <Section title="What a script gets and returns">
-    <div class="reference">
+    <div>
       <p>
         <code>codes</code> is a list of every barcode on the label, in no fixed order.
       </p>
-      <pre>{'codes: { text: string, format: string }[]'}</pre>
+      <pre class="my-2 rounded-md bg-fill px-3 py-2 whitespace-pre-wrap">{'codes: { text: string, format: string }[]'}</pre>
       <p>
         The format is <code>Code128</code>, <code>Code39</code>, <code>DataMatrix</code>, <code>QRCode</code>,{' '}
         <code>Aztec</code>, <code>UPCA</code>, <code>UPCE</code>, <code>EAN13</code> or <code>EAN8</code>.
@@ -113,12 +113,12 @@ const Reference = () => (
       </p>
       <dl>
         {Object.entries(FIELD_NOTES).map(([field, note]) => (
-          <div key={field}>
-            <dt>
+          <div key={field} class="border-b border-line pt-2 pb-3">
+            <dt class="flex flex-wrap justify-between gap-x-4">
               <code>{field}</code>
-              <code>string | string[]</code>
+              <code class="text-quiet">string | string[]</code>
             </dt>
-            <dd>{note}</dd>
+            <dd class="m-0">{note}</dd>
           </div>
         ))}
       </dl>
@@ -216,7 +216,7 @@ function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
             onCheck={setMistakes}
           />
           {mistakes[0] ? (
-            <small class="mistake" role="status">
+            <small class="text-bad" role="status">
               Line {mistakes[0].line}: {mistakes[0].message}
             </small>
           ) : (

@@ -7,7 +7,7 @@ import { ask } from '../dialog.js';
 import { ago } from '../format.js';
 import { useAction, useLive } from '../hooks.js';
 import { Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
-import { AssistantsSection } from './assistants.js';
+import { AssistantsSection, Login } from './assistants.js';
 import { HouseholdSection } from './household.js';
 
 const NOTICES: Record<string, string> = {
@@ -57,29 +57,24 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
         }} />}
       <HouseholdSection />
       <Section title="Logins">
-        <ul class="logins">
+        <ul>
           {account.logins.map((login) => (
-            <li key={login.id}>
-              <div>
-                <b>{login.email || 'No email address'}</b>
-                <small>
-                  {login.provider}, {login.id === account.currentLogin ? 'in use here' : `used ${ago(login.lastUsedAt)}`}
-                </small>
-              </div>
-              {account.logins.length > 1 && (
-                <button type="button" disabled={busy} onClick={() => remove(login)}>
-                  Remove
-                </button>
-              )}
-            </li>
+            <Login key={login.id} action={account.logins.length > 1 && (
+              <button type="button" disabled={busy} onClick={() => remove(login)}>
+                Remove
+              </button>
+            )}>
+              <b>{login.email || 'No email address'}</b>
+              <small>
+                {login.provider}, {login.id === account.currentLogin ? 'in use here' : `used ${ago(login.lastUsedAt)}`}
+              </small>
+            </Login>
           ))}
           {account.approved.map(({ provider, email }) => (
-            <li key={`${provider} ${email}`}>
-              <div>
-                <b>{email}</b>
-                <small>{provider}, approved but not used yet</small>
-              </div>
-            </li>
+            <Login key={`${provider} ${email}`}>
+              <b>{email}</b>
+              <small>{provider}, approved but not used yet</small>
+            </Login>
           ))}
         </ul>
         <div class="buttons">

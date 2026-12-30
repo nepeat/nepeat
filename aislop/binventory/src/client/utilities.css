@@ -2,4 +2,15 @@
    so that they win over the elements in styles.css. A name in any other file makes no rule. */
 @import 'tailwindcss/utilities.css' source(none);
 @import '@aislop/frontend/theme.css';
+@source '../../../frontend/src/parts.tsx';
+@source './app-controls.tsx';
+@source './pages/account.tsx';
+@source './pages/assistants.tsx';
+@source './pages/cat.tsx';
 @source './pages/household.tsx';
+@source './pages/scripts.tsx';
+@source './pages/service.tsx';
+@source './pairing-fields.tsx';
+
+/* A closed phone. */
+@custom-variant low (@media (height <= 40rem) and (width < 40rem));

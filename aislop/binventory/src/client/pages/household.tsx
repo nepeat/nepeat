@@ -87,7 +87,7 @@ export function CurrentHousehold() {
   }, [!!current]);
   if (!current) return null;
   return (
-    <a ref={label} class="current-home" href="/account/household" aria-label={`Current household: ${current.name}`}>
+    <a ref={label} class="current-home flex items-center gap-2 font-condensed text-lg leading-tight font-semibold wrap-anywhere no-underline print:hidden [.bar_&]:max-w-[15rem] [&>.icon]:size-5" href="/account/household" aria-label={`Current household: ${current.name}`}>
       <Icon name="home" /><bdi>{current.name}</bdi>
     </a>
   );
@@ -98,8 +98,8 @@ export function HouseholdList() {
   const { run, error } = useAction();
   if (homes.length < 2) return null;
   return (
-    <div class="household-list" role="group" aria-label="Households">
-      <small>Households</small>
+    <div class="household-list mb-3 border-b border-line pb-3" role="group" aria-label="Households">
+      <small class="block px-4 py-2 font-[family-name:system-ui,sans-serif] text-sm leading-tight font-normal">Households</small>
       <Problem text={error} />
       {homes.map(({ id, name }) => {
         const here = String(id) === householdId;
@@ -113,7 +113,7 @@ export function HouseholdList() {
               void run(() => openHousehold(href, name, () => api.switchHousehold(id)));
             }}>
             <Icon name={here ? 'check' : 'home'} />
-            <bdi>{name}</bdi>
+            <bdi class="wrap-anywhere whitespace-normal">{name}</bdi>
           </a>
         );
       })}

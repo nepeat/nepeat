@@ -48,7 +48,7 @@ export async function openHousehold(address: string, name = 'the other household
 export function UpdateButton({ available }: { available: boolean }) {
   const reload = useContext(RequestReload);
   return (
-    <button type="button" class={available ? 'update' : 'reload'} onClick={() => reload(available)}>
+    <button type="button" class={available ? 'update bg-label whitespace-nowrap text-on-label' : 'reload'} onClick={() => reload(available)}>
       <Icon name="update" />
       {available ? 'Update binventory' : 'Reload'}
     </button>
