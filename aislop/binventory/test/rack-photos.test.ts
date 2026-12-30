@@ -55,6 +55,12 @@ it('offers deferred moves, strong colour readings and hard labels without applyi
   expect(await suggestions()).toEqual([]);
 });
 
+it('still rejects deferred rack moves for individual items', async () => {
+  const adapter = await app.add({ name: 'Adapter', parent: bottom.id });
+  expect((await save([{ ...bin(adapter), later: true }])).status).toBe(409);
+  expect(await app.get('/api/suggestions')).toEqual([]);
+});
+
 it('offers a replacement for a legacy code but not a different label on the same bin', async () => {
   const old = await app.addOld('BIN-025', 'Timers', { parent_id: top.id });
   await save([{ ...bin(old), code: old.oldCode!, labelIssue: 'code' }, { ...bin(red), code: blue.code, labelIssue: 'design' }]);

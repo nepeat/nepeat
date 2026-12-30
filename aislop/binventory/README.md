@@ -1186,7 +1186,7 @@ to at most 2000 pixels on the long side. Unclaimed files expire automatically.
 `suggestions` lists open suggestions, optionally by `code`. With **Read/Write**, use
 `suggest` for observations nobody requested, not in place of a requested `edit` or `move`.
 Send `items` with a code, a short `reason` and one of `name`, `binColor` and/or `binLook`,
-`to` (a bin's destination code), or `label` (`design`, `code`, `illegible` or `name`).
+`to` (destination code for an asset, a whole supply or a bin), or `label` (`design`, `code`, `illegible` or `name`).
 Optional `photo` names an existing photo on that thing. Send `skip` alone with the suggestion
 ID only when asked. Both take effect without a preview, key or digest. Neither changes the
 inventory or prints. The person sees the connection name and reason.

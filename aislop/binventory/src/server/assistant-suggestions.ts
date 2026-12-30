@@ -18,7 +18,7 @@ const item = z.strictObject({
   code, reason: z.string().trim().min(1).max(200),
   name: nameInput.min(1).optional(),
   binColor: thingPatch.shape.binColor, binLook: thingPatch.shape.binLook,
-  to: code.optional().describe('Destination code for a bin.'),
+  to: code.optional().describe('Destination code for an asset, a whole supply or a bin. Use a drawer or slot code directly. A case code means loose in the case.'),
   label: z.enum(['design', 'code', 'illegible', 'name']).optional().describe('Why a new label is needed. Never prints.'),
   photo: z.string().trim().min(1).max(200).optional().describe('Name of a photo already attached to this thing, not an upload handle.'),
 }).refine(({ name, binColor, binLook, to, label }) =>
@@ -28,7 +28,7 @@ const item = z.strictObject({
 const { $schema: _, ...itemSchema } = z.toJSONSchema(item, { io: 'input', target: 'draft-7' });
 const checked = z.unknown().transform(raw => item.safeParse(raw)).meta(itemSchema);
 const suggest = tool('suggest', 'suggest',
-  'For a requested change use edit or move; matching suggestions retire automatically. If you notice something unasked, quietly leave it for review without interrupting. Each item: code, short reason and one of name, binColor and/or binLook, to (move a bin), label. Or give skip alone with an ID from suggestions, only when asked. Immediate, safe to repeat, no preview, key or digest. Never applies changes or prints.',
+  'For a requested change use edit or move; matching suggestions retire automatically. If you notice something unasked, quietly leave it for review without interrupting. Each item: code, short reason and one of name, binColor and/or binLook, to (move an item or bin, entire quantity for consumables), label. Or give skip alone with an ID from suggestions, only when asked. Immediate, safe to repeat, no preview, key or digest. Never applies changes or prints.',
   z.strictObject({ items: batch(checked).optional(), skip: z.uuid().optional() }),
   async ({ actor }, { items, skip }) => {
     if (skip && !items) {

@@ -1215,21 +1215,24 @@ export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMo
   return changeOnce(actor, ['undo move', id, input], (current) => restoreMove(current, id, input.movedAt));
 }
 
-export async function restoreMove(actor: Actor<Queries>, id: string, movedAt: number) {
+export type ItemBeforeMove = NonNullable<EventDetail['before']> & { state: State };
+
+export async function restoreMove(actor: Actor<Queries>, id: string, movedAt: number, itemBeforeMove?: ItemBeforeMove) {
     const { db } = actor;
     const check = async (id: string) => {
       const thing = await getThing(db, id);
       requireAvailable(thing);
       const last = await db.first<{ at: number; type: EventType; from_id: string | null; detail: string }>(
         'SELECT at, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
-      const { before, fromDrawer, toDrawer, fromCompartment, toCompartment, traded } = JSON.parse(last?.detail ?? '{}') as EventDetail;
-      if (!before || last?.type !== 'moved' || last.at !== movedAt || thing.lastSeenAt !== last.at || thing.drawer !== toDrawer || thing.compartment !== toCompartment) {
+      const { before = itemBeforeMove, fromDrawer, toDrawer, fromCompartment, toCompartment, traded } = JSON.parse(last?.detail ?? '{}') as EventDetail;
+      if (!before || !last || (last.type !== 'moved' && !(itemBeforeMove && last.type === 'stowed')) ||
+          last.at !== movedAt || thing.lastSeenAt !== last.at || thing.drawer !== toDrawer || thing.compartment !== toCompartment) {
         throw fail(409, `${tagged(thing)} was moved or counted again since then.`);
       }
-      if (last.from_id !== thing.parent) {
+      if (last.from_id !== thing.parent && !(itemBeforeMove && last.from_id === null)) {
         const destination = last.from_id === null ? null : await getThing(db, last.from_id);
         const problem = destinationProblem(thing, destination);
-        if (problem && !problem.allow) throw fail(409, problem.text);
+        if (problem && (itemBeforeMove || !problem.allow)) throw fail(409, problem.text);
       }
       return { thing, before, to: last.from_id, fromDrawer, fromCompartment, traded };
     };
@@ -1245,8 +1248,8 @@ export async function restoreMove(actor: Actor<Queries>, id: string, movedAt: nu
     }
     for (const { thing, before, to, fromDrawer, fromCompartment } of moves) {
       await db.run(
-        'UPDATE things SET parent_id = ?, misses = ?, last_seen_at = ?, drawer_size = ? WHERE id = ?',
-        to, MISSES[before.sighting], before.lastSeenAt, before.drawerSize ?? null, thing.id,
+        'UPDATE things SET parent_id = ?, state = ?, misses = ?, last_seen_at = ?, drawer_size = ? WHERE id = ?',
+        to, itemBeforeMove?.state ?? thing.state, MISSES[before.sighting], before.lastSeenAt, before.drawerSize ?? null, thing.id,
       );
       if (fromDrawer && to) await placeDrawer(db, await getThing(db, thing.id), to, fromDrawer);
       await putBackInCase(db, thing.id, to, fromCompartment);
