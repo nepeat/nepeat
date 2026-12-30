@@ -13,6 +13,8 @@
     "./eslint": "./eslint.js",
     "./events": "./src/events.ts",
     "./icons": "./src/icons.tsx",
+    "./more": "./src/more.tsx",
+    "./more.css": "./src/more.css",
     "./installed": "./src/installed.ts",
     "./installed.css": "./src/installed.css",
     "./shots/*": "./shots/*.ts",

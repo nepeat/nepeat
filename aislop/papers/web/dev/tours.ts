@@ -227,9 +227,16 @@ async function enterDate(page: Page, value: string) {
   if (month) await page.getByRole('combobox', { name: 'Day' }).selectOption(day ?? '');
 }
 
+/** Before there was More, the same stood at the end of Library. */
+async function account(page: Page) {
+  if (page.viewportSize()!.width >= 1104) return;
+  const more = button(page, 'More');
+  await (await more.count() ? more : button(page, 'Library')).click();
+}
+
 async function redaction(page: Page, show: 'settings' | 'receipt' | 'page' | 'looks' | 'rules' | 'list' | 'name') {
   const phone = page.viewportSize()!.width < 1104;
-  if (phone) await button(page, 'Library').click();
+  await account(page);
   const settings = button(page, 'Settings');
   const available = await settings.count();
   if (available) {
@@ -279,11 +286,11 @@ async function redaction(page: Page, show: 'settings' | 'receipt' | 'page' | 'lo
 export const tours: Record<string, Step[]> = {
   admin: [
     step('menu', async page => {
-      if (page.viewportSize()!.width < 1104) await button(page, 'Library').click();
+      await account(page);
       await button(page, 'Connections').evaluate(node => node.scrollIntoView({ block: 'center' }));
     }),
     step('overview', async page => {
-      if (page.viewportSize()!.width < 1104) await button(page, 'Library').click();
+      await account(page);
       const link = page.getByRole('link', { name: 'Admin' });
       if (await link.count()) {
         await link.click();
@@ -405,10 +412,27 @@ export const tours: Record<string, Step[]> = {
     step('manual', manual),
   ],
   connections: [step('list', async page => {
-    if (page.viewportSize()!.width < 1104) await button(page, 'Library').click();
+    await account(page);
     await button(page, 'Connections').click();
     await button(page, 'End catbot').waitFor();
   })],
+  more: [
+    step('menu', async page => {
+      await account(page);
+      await button(page, 'Sign out').scrollIntoViewIfNeeded();
+    }),
+    step('redacted', async page => {
+      await account(page);
+      await page.locator('.account input').check();
+      await page.locator('.redacting').waitFor();
+    }),
+    step('marked', async page => {
+      await account(page);
+      await page.locator('.account input').check();
+      if (page.viewportSize()!.width < 1104) await button(page, 'Timeline').click();
+      await page.locator('.redacting').waitFor();
+    }),
+  ],
   library: [step('shelves', async page => {
     await button(page, 'Library').click();
     await page.locator('.drawn').first().waitFor();
@@ -504,6 +528,7 @@ export const areas = {
   administration: { tours: ['admin'], files: /\/admin\b/ },
   descriptions: { tours: ['description'], files: /\/description\b/ },
   privacy: { tours: ['redaction'], files: /\/(settings|cover|covered-page|matches)\b/ },
+  bar: { tours: ['more'], files: /\/(more|installed)\b/ },
   browse: { tours: ['timeline', 'library', 'search'], files: /\/(timeline|search|strip|library)\b/ },
   capture: { tours: ['add', 'long'], files: /\/(scan|uploads|long-page)\b/ },
   connect: { tours: ['connections'], files: /\/connections\b/ },

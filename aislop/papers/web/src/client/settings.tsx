@@ -3,6 +3,7 @@ import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { api, Refused } from './api.js';
 import { Dust, Redaction, Style } from './cover.js';
+import { Icon } from './icons.js';
 import { levels, looks, names, standard, type Appearance, type Look } from './looks.js';
 import { compile, defaultAlone, examples, problem, type Rule } from './matches.js';
 import { Dialog, ErrorMessage } from './ui.js';
@@ -115,8 +116,9 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
   }
   const again = () => { fail(''); retry(n => n + 1); };
   const status = error ? <ErrorMessage error={error} retry={again} /> : <p class="nothing" role="status">Loading settings…</p>;
-  const master = <label class="switch"><input type="checkbox" checked={active}
-    onChange={e => toggle(e.currentTarget.checked)} />Redaction</label>;
+  const redaction = (icon?: ComponentChildren) => <label class="switch"><input type="checkbox" checked={active}
+    onChange={e => toggle(e.currentTarget.checked)} />{icon}Redaction</label>;
+  const master = redaction();
   if (unlock) {
     const leave = () => { history.replaceState(null, '', '/'); visit(0); };
     if (before === undefined || !settings || level < unlock) return <div class="gate">{status}</div>;
@@ -138,7 +140,7 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
     </main>;
   }
   if (active && !settings) return <div class="gate">{status}{error && master}</div>;
-  const menu = <>{master}<button class="plain" onClick={() => show(true)}>Settings</button></>;
+  const menu = <>{redaction(<Icon name="covered" />)}<button class="plain" onClick={() => show(true)}><Icon name="settings" />Settings</button></>;
   return <Controls.Provider value={menu}><Redaction.Provider value={match}><Style.Provider value={appearance}>
     {children}
     {open && <Dialog title="Settings" look="settings" close={() => { if (!busy) show(false); }}>

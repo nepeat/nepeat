@@ -44,7 +44,7 @@ test('keeps the side tabs when one resize misses the camera inset', async () => 
   expect(await box(page, '.tabs')).toMatchObject({ x: closed.width - closed.right, width: closed.right - 14 });
 });
 
-test('the four targets stay beside the clock as the camera changes sides, even without a resize', async () => {
+test('the five targets stay beside the clock as the camera changes sides, even without a resize', async () => {
   const { page, turn } = await phone();
   for (const pose of [closed, left, right, landscape]) {
     await turn(pose);
@@ -57,7 +57,7 @@ test('the four targets stay beside the clock as the camera changes sides, even w
       return { x: r.x + r.width / 2, y: r.top, end: r.bottom, size: Math.min(r.width, r.height),
         hit: node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };
     }));
-    expect(tabs).toHaveLength(4);
+    expect(tabs).toHaveLength(5);
     let previous = pose === closed ? 170 : pose === landscape ? 106 : start ? 72 : 8;
     for (const tab of tabs) {
       expect(tab.x).toBe(start ? 49 : width - 49);

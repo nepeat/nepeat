@@ -19,7 +19,7 @@ test('a connection can be ended beside Sign out, and one that did not end stays'
       list = list.filter(one => !route.request().url().endsWith(`/${one.id}/end`));
       return route.fulfill({ status: 204 });
     });
-    if (width < 1104) await home.visit('Library');
+    if (width < 1104) await home.visit('More');
     await button('Connections').click();
     await button('End catbot').click();
     await page.getByRole('alert').getByText('papers is not available right now').waitFor();

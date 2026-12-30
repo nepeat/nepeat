@@ -3,11 +3,11 @@ import { browserTests, failure } from './browser.js';
 
 const open = browserTests();
 
-test('Admin follows Connections in the sidebar and phone Library. The dashboard never loads the catalog.', async () => {
+test('Admin follows Connections in the sidebar and in More on a phone. The dashboard never loads the catalog.', async () => {
   for (const [width, height] of [[382, 580], [669, 867], [1280, 800]] as const) {
     const home = await open({ width, height });
     const { page, button } = home;
-    if (width < 1104) await home.visit('Library');
+    if (width < 1104) await home.visit('More');
     const link = page.getByRole('link', { name: 'Admin' });
     expect(await link.evaluate(el => el.previousElementSibling?.textContent)).toBe('Connections');
     await link.click();
@@ -40,7 +40,7 @@ test('a missing admin flag hides the link, and a denied refresh removes the dash
     },
   });
   const { page, button } = home;
-  await home.visit('Library');
+  await home.visit('More');
   await button('Connections').waitFor();
   expect(await page.getByRole('link', { name: 'Admin' }).count()).toBe(0);
   await page.goto(new URL('/admin', page.url()).href);

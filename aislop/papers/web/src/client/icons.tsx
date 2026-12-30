@@ -1,5 +1,10 @@
 import { Glyph, paths } from '@aislop/frontend/icons';
 const PATHS = {
+  covered: 'M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM4 4l16 16',
+  settings: 'M4 7h8M16 7h4M4 17h4M12 17h8M12 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0M8 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
+  connections: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
+  admin: 'M12 3l7.500 2.500V11c0 5-3 8-7.500 10-4.500-2-7.500-5-7.500-10V5.500z',
+  leave: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4',
   menu: 'M3 5h18M3 12h18M3 19h18',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   split: 'M3 4h18v5H3zM3 15h18v5H3zM3 12h2m3 0h2m3 0h2m3 0h2',
