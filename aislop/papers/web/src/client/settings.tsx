@@ -117,7 +117,7 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
     {children}
     {open && <Dialog title="Settings" look="settings [&>.dialog-head]:mb-2 low:has-[.editing]:[&>.dialog-head]:hidden" close={() => { if (!busy) show(false); }}>
       <div class="preferences grid grid-cols-1 gap-3 low:gap-2 [&_[role=alert]]:text-bad">
-        <div class={`${line} border-b border-line pb-3 in-[.preferences:has(.editing)]:hidden`}>{master}<small>On this device</small></div>
+        <div class={`${line} items-baseline! border-b border-line pb-3 in-[.preferences:has(.editing)]:hidden`}>{master}<small>On this device</small></div>
         {warning && <p role="alert">Device storage is unavailable. Changes here won’t survive a reload.</p>}
         {settings ? <>
           {error && <p role="alert">{error} <button onClick={again}>Reload</button></p>}

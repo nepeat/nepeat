@@ -5,11 +5,15 @@
 @source '../../../../frontend/src/parts.tsx';
 @source './add.tsx';
 @source './admin.tsx';
+@source './arrange.tsx';
 @source './camera.tsx';
+@source './connections.tsx';
 @source './scan.tsx';
 @source './settings.tsx';
+@source './ui.tsx';
 @source './upload.tsx';
 
 @custom-variant low (@media (max-height: 620px));
+@custom-variant short (@media (max-height: 30rem));
 /* A phone on its side. */
 @custom-variant flat (@media (max-height: 30rem) and (min-width: 30rem));

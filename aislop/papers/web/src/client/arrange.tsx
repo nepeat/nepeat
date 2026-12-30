@@ -6,22 +6,32 @@ import { useLoad } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
 import { long, pageCount } from './rules.js';
-import { Dialog, ErrorMessage } from './ui.js';
+import { Dialog, ErrorMessage, LetterBreak, scroll, small, still } from './ui.js';
 import { Viewer } from './viewer.js';
 
 export type Action = 'menu' | 'split' | 'join' | 'deleted';
 type Submit = (action: Arrange) => void;
 type Controls = { submit: Submit; busy: boolean };
 
+const foot = 'flex flex-wrap items-center gap-3';
+const submits = 'main min-h-12 flex-1';
+const keeps = 'flex w-full items-center justify-between gap-2 text-sm short:w-auto short:flex-1';
+const select = 'rounded-md border border-line bg-surface py-2 pr-8 pl-2 font-condensed text-base font-semibold text-ink';
+/** The papers that are joined, by their letter. */
+const pair = 'join-pair grid grid-cols-1 gap-2';
+const one = 'flex items-center gap-3';
+const letter = 'grid size-6 flex-none place-content-center rounded-sm bg-ink font-condensed text-base leading-tight font-bold text-surface';
+const choice = 'row min-h-[3.25rem] font-condensed text-lg font-semibold [&>.icon]:w-4 [&>.icon]:text-quiet';
+
 function revision({ id, revision }: Revision) {
   return { id, revision };
 }
 
-function Preview({ doc, page }: { doc: Card; page: number }) {
+function Preview({ doc, page, width }: { doc: Card; page: number; width: string }) {
   const { hide } = useRedaction();
   const [show, set] = useState(false);
   return <>
-    <button class="plain preview-page" aria-label={`View ${hide(doc.title, true)}, page ${page}`} onClick={() => set(true)}>
+    <button class={`plain min-h-0 flex-none rounded-sm focus-visible:outline-offset-2! ${width}`} aria-label={`View ${hide(doc.title, true)}, page ${page}`} onClick={() => set(true)}>
       <Sheet doc={doc} page={page} />
     </button>
     {show && <Viewer doc={doc} start={page} close={() => set(false)} />}
@@ -40,27 +50,27 @@ function Split({ doc, submit, busy }: Controls & { doc: Paper }) {
   }
   const parts = [1, ...starts];
   return <>
-    <div class="scroll">
+    <div class={scroll}>
       <h3>{hide(doc.title)}</h3>
-      <ol class="rows cut-pages">{Array.from({ length: doc.pages }, (_, i) => {
+      <ol class="rows mt-3 [&>li+li]:border-0">{Array.from({ length: doc.pages }, (_, i) => {
         const n = i + 1;
         const number = parts.indexOf(n) + 1;
         return <li key={n}>
-          {n > 1 && <button class="letter-break" aria-label={`Start a paper at page ${n}`} aria-pressed={number > 0} onClick={() => mark(n)}>
+          {n > 1 && <LetterBreak label={`Start a paper at page ${n}`} pressed={number > 0} toggle={() => mark(n)}>
             {number ? `Paper ${number}` : 'Start a paper here'}
-          </button>}
-          <div class="row"><Preview doc={doc} page={n} /><span>Page {n}</span></div>
+          </LetterBreak>}
+          <div class="row gap-5 px-4 py-3 font-condensed text-lg leading-tight font-semibold"><Preview doc={doc} page={n} width="w-[clamp(4rem,15dvh,7.5rem)]" /><span>Page {n}</span></div>
         </li>;
       })}</ol>
     </div>
-    <footer>
-      {(unplaced || doc.description) && starts.length > 0 && <label class="keep">
+    <footer class={foot}>
+      {(unplaced || doc.description) && starts.length > 0 && <label class={keeps}>
         {doc.description ? unplaced ? 'Description and corrections without a page' : 'Description' : 'Corrections without a page'}
-        <select value={keep} onChange={e => setKeep(Number(e.currentTarget.value))}>
+        <select class={select} value={keep} onChange={e => setKeep(Number(e.currentTarget.value))}>
           {parts.map((start, i) => <option key={start} value={i + 1}>Paper {i + 1}</option>)}
         </select>
       </label>}
-      <button class="main" disabled={busy || !starts.length}
+      <button class={submits} disabled={busy || !starts.length}
         onClick={() => submit({ action: 'split', paper: revision(doc), starts, keep })}>
         <Icon name="split" />{starts.length ? `Split into ${parts.length} papers` : 'Split'}
       </button>
@@ -87,12 +97,12 @@ function Order({ a, b, change, submit, busy }: Controls & { a: Paper; b: Paper; 
   }
   const switched = order[0]!.id === b.id;
   return <>
-    <div class="join-pair">
-      <div><b>A</b><span>{hide(a.title)}</span></div>
-      <div><b>B</b><span>{hide(b.title)}</span><button class="plain" onClick={change}>Change</button></div>
+    <div class={pair}>
+      <div class={one}><b class={letter}>A</b><span class="truncate">{hide(a.title)}</span></div>
+      <div class={one}><b class={letter}>B</b><span class="truncate">{hide(b.title)}</span><button class="plain ml-auto min-h-8" onClick={change}>Change</button></div>
     </div>
-    <div class="scroll">
-      <div class="order-head"><h3>Page order</h3>
+    <div class={scroll}>
+      <div class="mb-2 flex items-center justify-between gap-3"><h3>Page order</h3>
         <button onClick={() => setOrder(switched ? [...pagesOf(a), ...pagesOf(b)] : [...pagesOf(b), ...pagesOf(a)])}>
           <Icon name="swap" />{switched ? 'A first' : 'B first'}
         </button>
@@ -100,20 +110,20 @@ function Order({ a, b, change, submit, busy }: Controls & { a: Paper; b: Paper; 
       <ol ref={list} class="rows order">{order.map(({ id, page }, i) => {
         const doc = id === a.id ? a : b;
         const source = `${id === a.id ? 'A' : 'B'} · Page ${page}`;
-        return <li class="row" key={`${id}:${page}`}>
-          <small>{i + 1}</small><Preview doc={doc} page={page} /><span class="row-main">{source}</span>
-          <button disabled={!i} aria-label={`Move ${source} up`} onClick={() => move(i, i - 1)}><Icon name="up" /></button>
-          <button disabled={i === order.length - 1} aria-label={`Move ${source} down`} onClick={() => move(i, i + 1)}><Icon name="down" /></button>
+        return <li class="row gap-2 px-3 py-2" key={`${id}:${page}`}>
+          <small class="min-w-4 text-center tabular-nums">{i + 1}</small><Preview doc={doc} page={page} width="w-[3.4rem]" /><span class="row-main font-condensed text-lg leading-tight font-semibold">{source}</span>
+          <button class={small} disabled={!i} aria-label={`Move ${source} up`} onClick={() => move(i, i - 1)}><Icon name="up" /></button>
+          <button class={small} disabled={i === order.length - 1} aria-label={`Move ${source} down`} onClick={() => move(i, i + 1)}><Icon name="down" /></button>
         </li>;
       })}</ol>
     </div>
-    <footer>
-      {conflict && <label class="keep">Conflicting corrections
-        <select value={primary} onChange={e => setPrimary(e.currentTarget.value)}>
+    <footer class={foot}>
+      {conflict && <label class={keeps}>Conflicting corrections
+        <select class={select} value={primary} onChange={e => setPrimary(e.currentTarget.value)}>
           <option value={a.id}>Use A</option><option value={b.id}>Use B</option>
         </select>
       </label>}
-      <button class="main" disabled={busy} onClick={() => submit({
+      <button class={submits} disabled={busy} onClick={() => submit({
         action: 'join', papers: primary === a.id ? [revision(a), revision(b)] : [revision(b), revision(a)], order,
       })}><Icon name="join" />Join {order.length} pages</button>
     </footer>
@@ -130,13 +140,13 @@ function Join({ doc, papers, tries, ...controls }: Controls & { doc: Paper; pape
     [p.title, p.sender, p.maker, p.date, p.kind].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   if (other?.data) return <Order a={doc} b={other.data} change={() => choose(undefined)} {...controls} />;
   return <>
-    <div class="join-pair"><div><b>A</b><span>{hide(doc.title)}</span></div></div>
-    <input aria-label="Find the other paper" type="search" value={focused ? query : hide(query, true)} placeholder="Find the other paper"
+    <div class={pair}><div class={one}><b class={letter}>A</b><span class="truncate">{hide(doc.title)}</span></div></div>
+    <input aria-label="Find the other paper" type="search" class="focus-visible:outline-offset-1" value={focused ? query : hide(query, true)} placeholder="Find the other paper"
       onFocus={() => focus(true)} onBlur={() => focus(false)} onInput={e => setQuery(e.currentTarget.value)} />
     {other?.error && <p role="alert">{hide(other.error)}</p>}
-    <div class="scroll">
+    <div class={scroll}>
       {!hits.length && <p>No matching papers</p>}
-      <ul class="rows match">{hits.map(p => <li key={p.id}>
+      <ul class="rows match [&_.sheet]:w-12 [&_.sheet]:flex-none">{hits.map(p => <li key={p.id}>
         <button class="row" onClick={() => choose(p.id)} disabled={!!id && !other}>
           <Sheet doc={p} cover={p} />
           <span class="row-main"><span class="row-title">{hide(p.title)}</span><small>{hide([p.date && long(p.date), pageCount(p.pages)].filter(Boolean).join(' · '))}</small></span>
@@ -153,7 +163,7 @@ function Trash({ submit, busy, tries }: Controls & { tries: number }) {
   const data = useLoad('deleted', version + tries, api.deleted);
   if (!data) return <p role="status">Loading…</p>;
   if (!data.data) return <ErrorMessage error={data.error!} retry={() => set(version + 1)} />;
-  return <div class="scroll">
+  return <div class={scroll}>
     {!data.data.length ? <p>No deleted papers</p> : <ul class="rows">{data.data.map((item: Deleted) =>
       <li class="row" key={item.id}>
         <span class="row-main"><span class="row-title">{hide(item.title)}</span><small>{pageCount(item.pages)} · Restore before {long(item.expires)}</small></span>
@@ -186,15 +196,15 @@ export function ArrangeDialog({ start, doc, reparse, papers, close, done, failed
       }
     },
   };
-  return <Dialog title={names[action]} look={`arrange ${action}`} close={() => { if (!busy) close(); }}>
+  return <Dialog title={names[action]} look={`arrange ${still} [&_[role=alert]]:text-bad`} close={() => { if (!busy) close(); }}>
     {error && <p role="alert">{hide(error)}</p>}
-    {doc && action === 'menu' && <div class="scroll"><ul class="rows">
-      {doc.pages > 1 && <li><button class="row" disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
-      {doc.pages > 0 && papers.length > 1 && <li><button class="row" disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}
-      {doc.pages > 0 && <li><button class="row" disabled={busy || !reparse.start} onClick={() => { reparse.start!(); close(); }}>
-        <Icon name="again" />Reparse<small>{reparse.left ? '1 try' : 'No tries left'}</small>
+    {doc && action === 'menu' && <div class={scroll}><ul class="rows">
+      {doc.pages > 1 && <li><button class={choice} disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
+      {doc.pages > 0 && papers.length > 1 && <li><button class={choice} disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}
+      {doc.pages > 0 && <li><button class={choice} disabled={busy || !reparse.start} onClick={() => { reparse.start!(); close(); }}>
+        <Icon name="again" />Reparse<small class="ml-auto text-base text-quiet">{reparse.left ? '1 try' : 'No tries left'}</small>
       </button></li>}
-      <li><button class="row danger" disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
+      <li><button class={`${choice} text-bad`} disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
     </ul></div>}
     {doc && action === 'split' && <Split doc={doc} {...controls} />}
     {doc && action === 'join' && <Join doc={doc} papers={papers} tries={tries} {...controls} />}

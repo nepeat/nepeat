@@ -28,9 +28,9 @@ export function Connections({ close }: { close: () => void }) {
   return <Dialog title="Connections" close={close}>
     {error && <p role="alert">{hide(error)}</p>}
     {!list?.data ? list?.error ? <ErrorMessage error={list.error} retry={() => setVersion(n => n + 1)} /> : <p role="status">Loading…</p> :
-      list.data.length ? <ul class="rows">{list.data.map(one => <li key={one.id} class="row connection">
+      list.data.length ? <ul class="rows">{list.data.map(one => <li key={one.id} class="row">
         <span class="row-main"><span class="row-title">{hide(one.name)}</span><small>Used {day(one.used)}</small></span>
-        <button class="on-surface" disabled={busy} aria-label={`End ${hide(one.name, true)}`} onClick={() => void end(one.id)}>End</button>
+        <button class="min-h-touch min-w-touch" disabled={busy} aria-label={`End ${hide(one.name, true)}`} onClick={() => void end(one.id)}>End</button>
       </li>)}</ul> : <p>None</p>}
   </Dialog>;
 }

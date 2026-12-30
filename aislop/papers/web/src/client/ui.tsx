@@ -28,6 +28,21 @@ export function Dialog({ title, short, close, children, look = '', tools }: {
   </dialog>;
 }
 
+/** A dialog that stands still around the one part that scrolls. */
+export const still = 'open:flex flex-col gap-3 overflow-hidden wrap-anywhere *:m-0 *:shrink-0 short:gap-2 short:p-3 ' +
+  '[&_:is(button,select):focus-visible]:-outline-offset-[3px]';
+export const scroll = 'min-h-0 shrink! overflow-y-auto overscroll-contain [scrollbar-width:thin]';
+/** A button that is only an icon, at the end of a row. */
+export const small = 'min-h-touch w-touch flex-none p-0';
+
+/** The line between two pages, which can start another paper there. */
+export function LetterBreak({ label, pressed, toggle, children }: { label?: string; pressed: boolean; toggle: () => void; children: string }) {
+  const line = "before:flex-1 before:border-0 before:border-t-[1.5px] before:border-dashed before:border-current before:content-[''] " +
+    "after:flex-1 after:border-0 after:border-t-[1.5px] after:border-dashed after:border-current after:content-['']";
+  return <button class={`letter-break flex min-h-touch w-full bg-transparent px-3 py-0 text-base text-quiet aria-pressed:bg-label aria-pressed:text-on-label ${line}`}
+    aria-label={label} aria-pressed={pressed} onClick={toggle}>{children}</button>;
+}
+
 export const estimate = ({ estimate }: Card) => estimate && about(estimate.usd);
 
 export function Amount({ doc }: { doc: Card }) {
