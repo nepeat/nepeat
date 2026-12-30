@@ -9,7 +9,8 @@ import { api, NoConnection } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { ThingPicker } from './finder.js';
 import { describeContents, formatDate, today } from './format.js';
-import { useAction, useLoad, useRepeatedSave } from './hooks.js';
+import { useAction, useRepeatedSave } from './hooks.js';
+import { useOnce } from './server.js';
 import { RETURNED } from './returns.js';
 import { usePortion } from './pages.js';
 import { Choice, Field, isPlace, Name, Names, Problem } from './ui.js';
@@ -21,7 +22,7 @@ interface BorrowerProps {
 }
 
 export function BorrowerField({ value, onChange }: BorrowerProps) {
-  const { data = [] } = useLoad(api.borrowers, []);
+  const { data = [] } = useOnce(['borrowers'], api.borrowers);
   const typed = value.trim().toLowerCase();
   const matches = data.filter((name) => name.toLowerCase().includes(typed));
   const { rows, more } = usePortion(typed, matches, 3);
@@ -50,18 +51,17 @@ export function BorrowerField({ value, onChange }: BorrowerProps) {
   );
 }
 
-export function LendButton({ detail, busy }: { detail: ThingDetail; busy: boolean }) {
-  const [lending, setLending] = useState<ThingDetail>();
-  if (!lending && (!detail.lendVersion || !canLend(detail.thing))) return null;
+export function LendButton({ detail, busy, onLend }: { detail: ThingDetail; busy: boolean; onLend: (detail: ThingDetail) => void }) {
+  if (!detail.lendVersion || !canLend(detail.thing)) return null;
+  return <button type="button" disabled={busy} onClick={() => onLend(detail)}>Lend to a friend</button>;
+}
+
+/** Keeps what was there when it was opened. */
+export function LendDialog({ detail, onClose }: { detail: ThingDetail; onClose: () => void }) {
   return (
-    <>
-      <button type="button" disabled={busy} onClick={() => setLending(detail)}>Lend to a friend</button>
-      {lending && (
-        <Dialog title={`Lend ${tagged(lending.thing)}`} onClose={() => setLending(undefined)}>
-          {(cancel, finish) => <LendForm detail={lending} cancel={cancel} finish={finish} />}
-        </Dialog>
-      )}
-    </>
+    <Dialog title={`Lend ${tagged(detail.thing)}`} onClose={onClose}>
+      {(cancel, finish) => <LendForm detail={detail} cancel={cancel} finish={finish} />}
+    </Dialog>
   );
 }
 

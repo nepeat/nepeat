@@ -1,16 +1,15 @@
 import { formatMoney } from '../../shared/money.js';
 import { api } from '../api.js';
 import { formatDate } from '../format.js';
-import { useLoad } from '../hooks.js';
 import { usePaged } from '../pages.js';
-import { queries } from '../server.js';
+import { queries, useOnce } from '../server.js';
 import { Arrived, Name, Notice, Problem, useTitle } from '../ui.js';
 
 /** With a thing, chooses the order that it came from. */
 export function OrdersPage({ link }: { link: string | null }) {
   useTitle('Orders');
   const { rows: orders, more, error } = usePaged('orders', queries.orders);
-  const { data: thing } = useLoad(async () => (link ? (await api.detail(link)).thing : null), [link]);
+  const { data: thing } = useOnce([link], link !== null && (async () => (await api.detail(link)).thing));
   return (
     <main>
       <h1>Orders</h1>

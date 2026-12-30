@@ -141,7 +141,7 @@ export const Cards = () => (
     <Block name="Open pick lists"><div class="home-reminders"><OpenPicks /></div></Block>
     <Block name="Lent"><LoanPanel detail={detailOf(lent)} loan={lent.loan!}><a class="button" href="/loans">All loans</a></LoanPanel></Block>
     <Block name="Lent in part, overdue"><LoanPanel detail={detailOf(lentPart)} loan={lentPart.loan!}>{null}</LoanPanel></Block>
-    <Block name="Lend"><LendButton detail={detailOf(drill, { lendVersion: '1' })} busy={false} /></Block>
+    <Block name="Lend"><LendButton detail={detailOf(drill, { lendVersion: '1' })} busy={false} onLend={nothing} /></Block>
     <Block name="Hint with a photo"><PlaceHint thing={cables} hint={HINT} /></Block>
     <Block name="Suggestion">
       <Suggestions rows={[{

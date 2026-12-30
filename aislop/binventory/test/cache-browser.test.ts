@@ -197,3 +197,105 @@ it('does not bring back what was deleted when the connection is lost after that'
   await page.getByText('No connection.', { exact: true }).waitFor();
   expect(await edit.count()).toBe(0);
 });
+
+describe('an action on the page of a thing', () => {
+  const take = () => page.getByRole('button', { name: 'Take 1', exact: true });
+  const open = async () => {
+    await page.routeWebSocket(/api\/changes/, () => {});
+    const tape = await app.running.add({ name: 'Tape', type: 'consumable', quantity: 8 });
+    await page.goto(`/${tape.code}`);
+    await take().waitFor();
+    await page.waitForLoadState('networkidle');
+    return tape;
+  };
+
+  it('is not offered again before its result is shown, also when something else changes meanwhile', async () => {
+    const { code } = await open();
+    let asked = 0;
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**/api/things/${code}*`, async (route) => {
+      asked++;
+      await released;
+      await route.continue().catch(() => undefined);
+    });
+    await take().click();
+    await expect.poll(() => asked).toBe(1);
+    await tell('returned');
+    await expect.poll(() => asked).toBe(2);
+    await page.waitForTimeout(200);
+    expect(await take().isDisabled()).toBe(true);
+    release();
+    await expect.poll(() => take().isEnabled()).toBe(true);
+    expect((await app.running.thing(code)).quantity).toBe(7);
+    await page.locator('main').getByText(/\b7\b/).first().waitFor();
+  });
+
+  it('is shown as soon as it can be loaded again, and does not wait for that', async () => {
+    const { code } = await open();
+    await page.route(`**/api/things/${code}*`, (route) => route.abort(), { times: 2 });
+    await take().click();
+    await expect.poll(() => take().isEnabled(), { timeout: 400 }).toBe(true);
+    await page.locator('main').getByText(/\b7\b/).first().waitFor();
+  });
+
+  it('is offered again when more of the history was opened while it was sent', async () => {
+    const { code, id } = await open();
+    await app.running.db.run(`WITH RECURSIVE batch(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM batch WHERE n < ?)
+      INSERT INTO events (at, actor, type, thing_id) SELECT 1, 1, 'added', ? FROM batch`, 350, id);
+    await page.reload();
+    await page.getByText('300 of 351 shown').waitFor();
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/things/*/pick', async (route) => {
+      await released;
+      await route.continue();
+    });
+    await take().click();
+    await page.getByRole('button', { name: 'Show 51 more', exact: true }).click();
+    await page.getByText('351 of 351 shown').waitFor();
+    release();
+    await page.getByText('352 of 352 shown').waitFor();
+    await expect.poll(() => take().isEnabled()).toBe(true);
+    expect((await app.running.thing(code)).quantity).toBe(7);
+  });
+
+  it('is shown after two that wait for the same answer and lose it', async () => {
+    await page.routeWebSocket(/api\/changes/, () => {});
+    const { code } = await app.running.add({ name: 'Notes', oneOffKind: 'Manual' });
+    await page.goto(`/${code}`);
+    const scanned = page.getByRole('button', { name: 'Scanned', exact: true });
+    const use = page.getByRole('button', { name: 'Mark in use', exact: true });
+    await use.waitFor();
+    await page.waitForLoadState('networkidle');
+    let asked = 0;
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**/api/things/${code}`, async (route) => {
+      const mine = ++asked;
+      if (mine <= 2) await released;
+      await (mine === 3 ? route.continue() : route.abort()).catch(() => undefined);
+    });
+    await scanned.click();
+    await expect.poll(() => asked).toBe(1);
+    await use.click();
+    await expect.poll(() => asked).toBe(2);
+    release();
+    await use.waitFor({ state: 'detached' });
+    expect(await scanned.getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+it('takes back that it could not load once it could, also when nothing is new', async () => {
+  await page.routeWebSocket(/api\/changes/, () => {});
+  await page.clock.install();
+  await page.goto('/pace');
+  await page.locator('.pace-totals').waitFor();
+  await page.waitForLoadState('networkidle');
+  await page.route('**/api/pace*', (route) => route.abort());
+  await page.clock.runFor(60_000);
+  await page.getByText('No connection.', { exact: true }).waitFor();
+  await page.unroute('**/api/pace*');
+  await tell('returned');
+  await page.getByText('No connection.', { exact: true }).waitFor({ state: 'detached' });
+});

@@ -7,6 +7,7 @@ import { AddDialog } from '../pages/edit.js';
 import { FinishPicks } from '../pick-finish.js';
 import { ListDialog } from '../pick-lists.js';
 import { PickDetails } from '../pick-stops.js';
+import { LendDialog } from '../loans.js';
 import { PrintDialog } from '../printing/jobs.js';
 import { AddPrinter } from '../printing/printers.js';
 import { Reroute } from '../printing/reroute.js';
@@ -30,6 +31,7 @@ const TYPE = { typeName: '', vendor: '', model: '', partNumbers: '' };
 export const Dialogs = () => (
   <>
     <DialogBlock name="Question">{(close) => <Question question="Send another copy?" note="Just sent 2 labels to Desk Zebra." yes="Send again" isHarmless onAnswer={close} />}</DialogBlock>
+    <DialogBlock name="Lend">{(close) => <LendDialog detail={detailOf(drill, { lendVersion: '1' })} onClose={close} />}</DialogBlock>
     <DialogBlock name="Question before a loss">{(close) => <Question question="Discard what you filled in?" note="It is not saved yet." yes="Discard" no="Keep it" onAnswer={close} />}</DialogBlock>
     <DialogBlock name="Move something stationary">{(close) => <MoveQuestion thing={garage} to={car} onAnswer={close} />}</DialogBlock>
     <DialogBlock name="Stow what was used up">{(close) => <StowAgain thing={usedUp} canAdd onAnswer={close} />}</DialogBlock>

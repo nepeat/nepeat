@@ -5,10 +5,10 @@ import type { ProductDetail } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { FilterField } from '../filter-field.js';
-import { useAction, useDraft, useLoad } from '../hooks.js';
+import { useAction, useDraft } from '../hooks.js';
 import { TypeManuals } from '../manuals.js';
 import { usePaged } from '../pages.js';
-import { queries, useServer } from '../server.js';
+import { queries, useOnce, useServer } from '../server.js';
 import { FileList } from '../pictures.js';
 import type { NewProduct } from '../product-fields.js';
 import { currentVisit, navigate } from '../router.js';
@@ -129,7 +129,7 @@ export function TypePage({ id }: { id: number }) {
 }
 
 export function EditTypePage({ id, vendor = '' }: { id: number | null; vendor?: string | undefined }) {
-  const { data, error } = useLoad(async () => (id === null ? null : api.product(id)), [id]);
+  const { data, error } = useOnce(['type', id], async () => (id === null ? null : api.product(id)));
   useTitle(data ? `Edit ${data.name}` : 'Add a type');
   if (data === undefined) return <PendingPage error={error} />;
   return <EditType product={data} vendor={vendor} />;
@@ -150,7 +150,7 @@ function describeRenaming(product: ProductDetail, draft: NewProduct, vendors: re
 
 function EditType({ product, vendor }: { product: ProductDetail | null; vendor: string }) {
   const { busy, error, run } = useAction();
-  const { data: vendors = [] } = useLoad(api.vendors, []);
+  const { data: vendors = [] } = useOnce(['vendors'], api.vendors);
   const [version] = useDraft('type version', product?.version);
   const remove = async () => {
     if (!product || !(await ask({ question: `Delete the type ${product.name}?`, yes: 'Delete' }))) return;

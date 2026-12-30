@@ -67,7 +67,7 @@ export function usePages<T>(key: string, query: Pages<T>, remember = false) {
   const start = usePageCount(key, remember).current;
   const [opened, setOpened] = useState<{ key: string; pages: number }>();
   const pages = opened?.key === key ? opened.pages : start;
-  const { data, error } = useServer(query(pages));
+  const { data, error, reload } = useServer(query(pages));
   const { busy, error: failure, run } = useAction();
   const [asked, setAsked] = useState<string>();
   const here = useRef<string>(undefined);
@@ -93,7 +93,7 @@ export function usePages<T>(key: string, query: Pages<T>, remember = false) {
   useEffect(() => {
     if (pages > 1) client.removeQueries({ queryKey: query(pages - 1).queryKey, exact: true, type: 'inactive' });
   }, [key, pages]);
-  return { data, error: (asked === key ? failure : undefined) ?? error, pages, busy, next };
+  return { data, error: (asked === key ? failure : undefined) ?? error, reload, pages, busy, next };
 }
 
 export function usePaged<T>(key: string, query: Pages<Page<T>>, remember = true) {

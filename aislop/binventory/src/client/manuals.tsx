@@ -6,7 +6,8 @@ import { api } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { useSearch } from './finder.js';
 import { numbersForSearch } from './format.js';
-import { useAction, useLive } from './hooks.js';
+import { useAction } from './hooks.js';
+import { queries, useServer } from './server.js';
 import { usePortion } from './pages.js';
 import { ScanPanel } from './scanner.js';
 import { Badges, Choice, Name, Notice, PickerEntry, Problem, Section, ThingRow, Whereabouts } from './ui.js';
@@ -32,7 +33,7 @@ function LinkPicker({ start, close, finish, refresh }: Refresh & { start: Start;
   const product = 'thing' in start && start.thing.product;
   const self = fromManual ? start.manual.id : 'thing' in start ? start.thing.id : undefined;
   const { results, more, error: searchError } = useSearch(text, { scanned, oneOffs: !fromManual, except: self });
-  const { data, error: typesError } = useLive(async () => fromManual ? api.products() : [], [fromManual]);
+  const { data, error: typesError } = useServer({ ...queries.types, enabled: fromManual });
   const things = results?.filter((item) => item.id !== self && (fromManual || item.oneOffKind));
   const types = new Map<number, Product>();
   if (fromManual && things && text.trim()) {
@@ -188,7 +189,7 @@ export function ThingManuals({ data, ...rest }: Refresh & { data: ThingDetail })
 }
 
 export function TypeManuals({ product }: { product: Product }) {
-  const { data, error } = useLive(() => api.productManuals(product.id), [product.id]);
+  const { data, error } = useServer(queries.manualsOfType(product.id));
   if (error) return <Problem text={error} />;
   return data?.length ? <Manuals owner={{ product }} links={{ manuals: data }} /> : <LinkButton start={{ product }} />;
 }

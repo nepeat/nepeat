@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import type { Suggestion, SuggestionChoice } from '../shared/suggestions.js';
 import { api, Refused } from './api.js';
 import { ago } from './format.js';
-import { messageOf, useAction, useLive } from './hooks.js';
+import { messageOf, useAction } from './hooks.js';
+import { queries, useServer } from './server.js';
 import { Icon } from './icons.js';
 import { tell } from './moved.js';
 import { RETURNED } from './returns.js';
@@ -136,7 +137,7 @@ export function Suggestions({ rows, grouped = false }: { rows: Suggestion[]; gro
 
 export function SuggestionsPage() {
   useTitle('Suggestions');
-  const { data, error } = useLive(api.suggestions, []);
+  const { data, error } = useServer(queries.suggestions);
   if (!data) return <PendingPage error={error} />;
   return (
     <main>

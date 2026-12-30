@@ -9,7 +9,8 @@ import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { ThingPicker } from '../finder.js';
 import { describeSerial, formatDate } from '../format.js';
-import { useAction, useLive, useLoad } from '../hooks.js';
+import { useAction } from '../hooks.js';
+import { queries, useOnce, useServer } from '../server.js';
 import { prepareReceipt } from '../receipt-reader.js';
 import { CheckedArrivals, Deadline } from '../return-checks.js';
 import { PhotoButton } from '../photo-button.js';
@@ -23,8 +24,8 @@ type Act = (work: () => Promise<unknown>) => Promise<void>;
 
 /** With a thing, asks which line it belongs to. */
 export function OrderPage({ id, link: wanted }: { id: number; link: string | null }) {
-  const { data: order, error: loadError, reload } = useLive(() => api.order(id), [id]);
-  const { data: link, error: linkError } = useLoad(async () => (wanted ? (await api.detail(wanted)).thing : null), [wanted]);
+  const { data: order, error: loadError, reload } = useServer(queries.order(id));
+  const { data: link, error: linkError } = useOnce([wanted], wanted !== null && (async () => (await api.detail(wanted)).thing));
   const { busy, error, run } = useAction();
   const title = order?.seller ?? 'Order';
   useTitle(title);

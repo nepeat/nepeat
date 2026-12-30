@@ -4,7 +4,7 @@ import { fullName, nameOfPlace } from '../shared/names.js';
 import { isUsedUp, type Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { ThingPicker } from './finder.js';
-import { useLoad } from './hooks.js';
+import { useOnce } from './server.js';
 import { Names } from './ui.js';
 import './stow-place.css';
 
@@ -13,7 +13,7 @@ export function useStowPlace(thing: Thing, into?: Thing) {
   const isBack = isUsedUp(thing);
   const last = thing.path.at(-1);
   // It may be lent by now, or hold nothing any more.
-  const { data } = useLoad(async () => (isBack && !into && last ? (await api.detail(last.id)).thing : null), [last?.id]);
+  const { data } = useOnce([last?.id], isBack && !into && last && (async () => (await api.detail(last.id)).thing));
   const [chosen, setChosen] = useState<Thing>();
   const [isChoosing, setChoosing] = useState(false);
   const place = into ?? chosen;
