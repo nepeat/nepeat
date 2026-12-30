@@ -1,7 +1,7 @@
 import type { Hit, Results } from '../../src/shared/types.js';
 import { today } from './fixtures.js';
 import { draw } from './pages.js';
-import type { Entry } from './papers.js';
+import { added, type Entry } from './papers.js';
 
 const ignored = new Set(('the a an about from of that this for my our in on at to one with last some thing ' +
   'was it is and when we got i me paper papers how do does can where').split(' '));
@@ -50,9 +50,11 @@ export function search(query: string, entries: Entry[]): Results {
   const { understood, terms, words, year, start, end, kind } = interpret(query);
   const results: Results = { understood, words, found: [], almost: [] };
   if (!understood) return results;
-  const ranked = entries.sort((a, b) => (b.paper.date ?? 'z').localeCompare(a.paper.date ?? 'z'));
-  for (const { paper, pages } of ranked) {
-    const { id, title, sender, maker, model, summary, date, amount, thing, lines } = paper;
+  const day = (entry: Entry) => entry.paper.date ?? added(entry)!;
+  for (const entry of entries.sort((a, b) => day(b).localeCompare(day(a)))) {
+    const { paper, pages } = entry;
+    const date = day(entry);
+    const { id, title, sender, maker, model, summary, amount, thing, lines } = paper;
     const sources = [...new Set(pages.map(p => p.source))];
     const about = [title, sender, paper.recipient, paper.tracking, paper.event, paper.message, maker, model, paper.kind, thing?.name, thing?.model, thing?.tag,
       ...sources.map(s => s.title)].join(' ');
@@ -65,8 +67,8 @@ export function search(query: string, entries: Entry[]): Results {
       ...(lines ?? []).map(l => `${l.name} ${l.amount.value}`)].join(' ');
     if (!terms.every(term => term.test(text))) continue;
     const kindOk = !kind || kind === paper.kind;
-    const month = Number(date?.slice(5, 7));
-    const dateOk = !year || (date?.slice(0, 4) === year && (start === 1 && end === 12 || month >= start && month <= end));
+    const month = Number(date.slice(5, 7));
+    const dateOk = !year || (date.slice(0, 4) === year && (start === 1 && end === 12 || month >= start && month <= end));
     const hit: Hit = { id, passages: [], lines: [] };
     if (terms.some(term => term.test(paper.description ?? ''))) hit.inDescription = true;
     if (kindOk && dateOk) results.found.push(hit);

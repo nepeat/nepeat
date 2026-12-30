@@ -44,7 +44,7 @@ async fn descriptions_belong_to_one_home_and_are_not_corrections() {
     assert!(catalog["papers"][0].get("description").is_none());
     assert_eq!(catalog["queue"], json!([{"id":"1","key":"summary"}]));
     let find = async |home| {
-        search::find(&pool, home, "sapphire", "2026-12-28".parse().unwrap())
+        search::find(&home_of(&pool, home), "sapphire", "2026-12-28".parse().unwrap())
             .await
             .unwrap()
     };

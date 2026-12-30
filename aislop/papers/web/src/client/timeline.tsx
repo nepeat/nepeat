@@ -7,19 +7,19 @@ import { Correction, editor, type Decisions } from './decisions.js';
 import { useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
-import { label, long, marked, money, monthIndex, monthKey, monthName, periodName, short, weekday, yearStep, type Timeline } from './rules.js';
+import { dated, label, long, marked, money, monthIndex, monthKey, monthName, periodName, placed, short, weekday, yearStep, type Timeline } from './rules.js';
 import { Amount, ErrorMessage, type Open } from './ui.js';
 
 const olderRoom = 7;
 
 function scale(time: Timeline, today: string) {
   const now = monthIndex(today);
-  const dated = [...time.months.keys()];
-  const low = Math.min(now - 29, monthIndex(dated.at(-1) ?? today));
-  const newest = monthIndex(dated.find(key => key <= today) ?? today);
-  const high = Math.max(now + 6, monthIndex(dated[0] ?? today));
+  const filled = [...time.months.keys()];
+  const low = Math.min(now - 29, monthIndex(filled.at(-1) ?? today));
+  const newest = monthIndex(filled.find(key => key <= today) ?? today);
+  const high = Math.max(now + 6, monthIndex(filled[0] ?? today));
   const start = Math.max(low, (Math.floor(newest / 12) - 2) * 12);
-  const older = dated.filter(key => monthIndex(key) < start).reverse();
+  const older = filled.filter(key => monthIndex(key) < start).reverse();
   const recent: string[] = [];
   function addMonth(i: number) {
     const key = monthKey(i);
@@ -147,6 +147,7 @@ export function Entry({ doc, open, first, current, decisions, version, hit, word
     if (fix) ref.current?.scrollIntoView({ block: 'nearest' });
   }, [fix, detail]);
   const firstHit = hit?.passages[0];
+  const day = placed(doc);
   const look = ['entry', hit && 'found', fix && 'fixing', right && 'right', current === doc.id && 'current'].filter(Boolean).join(' ');
   function guess(key: Key, text: string) {
     if (!doc.unsure.includes(key)) return hide(text);
@@ -165,10 +166,11 @@ export function Entry({ doc, open, first, current, decisions, version, hit, word
   }}>
     <button class="over" aria-label={hide(doc.title, true) + (firstHit ? `, page ${firstHit.page}` : '')}
       aria-current={current === doc.id ? 'true' : undefined} onClick={() => open(doc, firstHit)} />
-    {!hit && (first && doc.date?.length === 10 ? <Day date={doc.date} small={weekday(doc.date)} /> : <span class="day none" />)}
+    {!hit && (first && day?.length === 10 ? <Day date={day} small={weekday(day)} /> : <span class="day none" />)}
     <Sheet doc={doc} cover={hit && !firstHit ? doc : undefined} page={firstHit?.page} places={firstHit?.places} unread={doc.ready < (firstHit?.page ?? 1)} />
     <div class="words">
       {doc.date && <span class={`date${doc.unsure.includes('date') ? ' rough' : ''}${hit?.off === 'date' ? ' off' : ''}`}>{guess('date', hit ? long(doc.date) : short(doc.date))}</span>}
+      {!doc.date && doc.added && <span class={`date added${hit?.off === 'date' ? ' off' : ''}`}>{hide(dated(doc, hit ? long : short))}</span>}
       {firstHit && <span class="page-found">Page {firstHit.page}</span>}
       {hit?.inDescription && <span class="page-found">Description</span>}
       <h3>{hide(doc.title)}</h3>
@@ -205,7 +207,7 @@ function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
   const drawn = near || asked || !!current;
   // The same entries again are not drawn again, which counts when the strip passes a hundred months.
   const entries = useMemo(() => papers.map((doc, n) => drawn ?
-    <Entry key={doc.id} {...list} current={current} doc={doc} first={papers[n - 1]?.date !== doc.date} /> :
+    <Entry key={doc.id} {...list} current={current} doc={doc} first={!n || placed(papers[n - 1]!) !== placed(doc)} /> :
     <li key={doc.id} class="entry later" data-id={doc.id} />), [papers, drawn, current, list.decisions, list.version]);
   useEffect(() => {
     if (drawn) return setNear(true);

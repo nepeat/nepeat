@@ -1,39 +1,56 @@
-use super::Match;
+use super::{Home, Match};
 use crate::date::Date;
 use crate::wire::Hints;
+use chrono::NaiveDate;
 use serde_json::Value;
-use sqlx::PgPool;
 use std::collections::HashMap;
 
 impl Hints {
+    pub(super) fn timed(&self) -> bool {
+        self.from.is_some() || self.to.is_some()
+    }
+
+    fn within(&self, date: Date) -> bool {
+        self.from.is_none_or(|from| date.last() >= from) && self.to.is_none_or(|to| date.first <= to)
+    }
+
     pub(super) async fn boosts(
         &self,
-        pool: &PgPool,
-        home: &str,
+        home: &Home,
         matches: &HashMap<i64, Match>,
+        added: &HashMap<i64, NaiveDate>,
     ) -> sqlx::Result<HashMap<i64, f64>> {
         let rows: Vec<(i64, String, String)> = sqlx::query_as(
             "SELECT p.id, f.field, f.value FROM visible_papers p JOIN effective_fields f ON f.filing_id=p.id
              WHERE p.home=$1 AND f.field IN ('date','sender','kind') AND f.value IS NOT NULL",
         )
-        .bind(home)
-        .fetch_all(pool)
+        .bind(&home.name)
+        .fetch_all(&home.pool)
         .await?;
         let mut boosts = HashMap::new();
+        let mut undated = added.clone();
         for (id, field, value) in rows.into_iter().filter(|(id, ..)| matches.contains_key(id)) {
+            if field == "date" {
+                undated.remove(&id);
+            }
             let matched = match field.as_str() {
                 "kind" => self.kinds.contains(&value),
                 "sender" => self
                     .senders
                     .iter()
                     .any(|s| value.to_lowercase().contains(&s.to_lowercase())),
-                "date" if self.from.is_some() || self.to.is_some() => value.parse::<Date>().is_ok_and(|d| {
-                    self.from.is_none_or(|from| d.last() >= from) && self.to.is_none_or(|to| d.first <= to)
-                }),
+                "date" if self.timed() => value.parse().is_ok_and(|date| self.within(date)),
                 _ => false,
             };
             if matched {
                 *boosts.entry(id).or_insert(1.) *= 1.7;
+            }
+        }
+        if self.timed() {
+            for (id, day) in undated {
+                if matches.contains_key(&id) && self.within(day.into()) {
+                    *boosts.entry(id).or_insert(1.) *= 1.7;
+                }
             }
         }
         Ok(boosts)

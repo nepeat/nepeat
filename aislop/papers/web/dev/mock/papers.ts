@@ -9,6 +9,7 @@ interface Source {
   name: string;
   title: string;
   kind: string;
+  uploaded: Day;
   sample?: Sample;
   original?: File;
   photos?: { uri: string; file: File }[];
@@ -27,14 +28,20 @@ export interface Entry {
 
 export function filed(paper: Paper, sample?: Sample, original?: File, photos?: Source['photos']): Entry {
   const { id, title, kind } = paper;
-  const source = { id, title, kind, name: original?.name ?? `${id}.svg`, sample, original, photos };
+  const source = { id, title, kind, uploaded: sample?.uploaded ?? today, name: original?.name ?? `${id}.svg`, sample, original, photos };
   const pages = Array.from({ length: paper.pages }, (_, i) => ({ source, n: i + 1 }));
   const readings = fields.flatMap(key => paper.fields[key] ? [{ key, value: paper.fields[key], anchor: paper.fields[key].place?.page ?? 1 }] : []);
   return { paper, pages, readings, skipped: new Set(), arrived: 0, rank: 0 };
 }
 
-export function card({ fields, lines, paystub, chapters, revision, sources, description, ...rest }: Paper): Card {
-  return rest;
+/** The same as on the server. */
+export function added({ paper, pages }: Entry): Day | undefined {
+  return paper.date ? undefined : pages.map(page => page.source.uploaded).sort()[0] ?? today;
+}
+
+export function card(entry: Entry): Card {
+  const { fields, lines, paystub, chapters, revision, sources, description, ...rest } = entry.paper;
+  return { ...rest, added: added(entry) };
 }
 
 const fields: Field[] = ['title', 'sender', 'recipient', 'tracking', 'event', 'message', 'kind', 'summary', 'maker', 'model', 'date', 'due', 'ends', 'amount', 'gross'];

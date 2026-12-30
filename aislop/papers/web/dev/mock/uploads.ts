@@ -66,6 +66,6 @@ export async function prepare(job: string, files: File[], starts: number[], publ
     for (const { paper } of entries) {
       paper.ready = step === 3 ? paper.pages : step === 1 ? 1 : Math.ceil(paper.pages * .61);
     }
-    if (poll) return { job, joined: long || undefined, state: step === 3 ? 'done' : 'reading', papers: entries.filter(e => !e.deleted).map(entry => card(entry.paper)) };
+    if (poll) return { job, joined: long || undefined, state: step === 3 ? 'done' : 'reading', papers: entries.filter(e => !e.deleted).map(entry => card(entry)) };
   };
 }

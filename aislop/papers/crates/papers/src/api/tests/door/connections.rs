@@ -196,6 +196,53 @@ async fn listing_an_interval_keeps_the_precision_of_overlapping_dates() {
 }
 
 #[tokio::test]
+async fn a_list_places_undated_papers_by_their_upload_and_does_not_call_that_their_date() {
+    let papers = Papers::new("mcp_added").await;
+    for n in 1..=40 {
+        let guess = crate::wire::Guess {
+            field: crate::wire::Field::Date,
+            state: crate::wire::State::Found,
+            value: Some(format!("2023-04-{:02}", n / 2 + 1)),
+            sure: 1.,
+            place: None,
+        };
+        let guesses = if n % 2 == 0 { vec![guess] } else { vec![] };
+        let id = seed(&papers.pool, &n.to_string(), &[page(1, "Letter")], &guesses).await;
+        sqlx::query("UPDATE papers SET arrived_at=make_timestamptz(2023,4,$2,20,0,0,'UTC') WHERE id=$1")
+            .bind(id)
+            .bind(n / 2 + 1)
+            .execute(&papers.pool)
+            .await
+            .unwrap();
+    }
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let access = visitor.connect(&session).await.1.access;
+    let list = async |arguments| visitor.call(&access, "list", arguments).await.unwrap();
+    let mut days = vec![];
+    for (page, size) in [(1, 25), (2, 15)] {
+        let answer = list(json!({"page":page})).await;
+        assert_eq!((&answer["total"], &answer["more"]), (&json!(40), &json!(page == 1)));
+        let papers = answer["papers"].as_array().unwrap();
+        assert_eq!(papers.len(), size);
+        for paper in papers {
+            assert!(paper.get("date").is_some() != paper.get("added").is_some(), "{paper}");
+            days.push(
+                paper
+                    .get("date")
+                    .unwrap_or(&paper["added"])
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
+            );
+        }
+    }
+    assert!(days.is_sorted_by(|a, b| a >= b), "{days:?}");
+    let some = list(json!({"from":"2023-04-05","to":"2023-04-06"})).await;
+    assert_eq!(some["total"], 4);
+}
+
+#[tokio::test]
 async fn an_assistant_finds_postcards_and_reads_the_full_message() {
     let papers = Papers::new("mcp_postcard").await;
     let input = crate::wire::ToTag {

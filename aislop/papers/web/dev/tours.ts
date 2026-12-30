@@ -9,7 +9,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const ready = (page: Page) => page.locator('.today').waitFor();
 
 async function open(page: Page, id: string) {
-  const entry = page.locator(`[data-id="${id}"]`);
+  const entry = page.locator(`[data-id="${id}"]`).filter({ visible: true }).first();
   await entry.evaluate(node => node.scrollIntoView({ block: 'start' }));
   await entry.locator('.over').waitFor();
   await entry.evaluate(node => node.scrollIntoView({ block: 'start' }));
@@ -454,6 +454,13 @@ export const tours: Record<string, Step[]> = {
   ],
   timeline: [
     step('home', ready),
+    step('added', async page => {
+      await ready(page);
+      const rent = page.locator('.entry[data-id="rent"]');
+      await rent.evaluate(node => node.scrollIntoView({ block: 'center' }));
+      await rent.locator('.over').waitFor();
+      await rent.evaluate(node => node.scrollIntoView({ block: 'center' }));
+    }),
     step('old', async page => {
       await open(page, 'opened');
       await page.locator('.facts > div').filter({ hasText: /^Date/ }).locator('.value').click();
@@ -545,6 +552,18 @@ export const tours: Record<string, Step[]> = {
   }), step('found', async page => {
     await asList(page, false);
     await manual(page);
+  }), step('added', async page => {
+    await asList(page, false);
+    await page.locator('.slip[data-id="rent"]').evaluate(node => node.scrollIntoView({ block: 'center' }));
+  }), step('grouped', async page => {
+    await button(page, 'Library').click();
+    if (!await page.locator('.filter-panel, .filters').count()) await page.locator('.filters-button').click();
+    await page.getByRole('checkbox', { name: /^Certificate, / }).click();
+    const done = page.locator('.filter-sheet > .primary');
+    if (await done.count()) await done.click();
+    await button(page, 'Remove Certificate').waitFor();
+    await page.locator('.cover[data-id="birth"] small').scrollIntoViewIfNeeded();
+    await page.locator('.covers').first().evaluate(node => node.scrollIntoView({ block: 'center' }));
   })],
   arrange: [
     step('menu', actions),

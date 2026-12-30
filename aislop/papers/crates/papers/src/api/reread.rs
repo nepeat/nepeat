@@ -250,7 +250,7 @@ impl Job {
                 .ok_or(GONE)?;
         // The answer is paid for, so a paper that was deleted, split or joined meanwhile has it when it comes back.
         set_state(&mut tx, id, "active").await?;
-        let before = catalog::detail(&mut tx, &self.home.name, id).await?;
+        let before = catalog::detail(&mut tx, &self.home, id).await?;
         sqlx::query(
             "INSERT INTO reread_choices(filing_id,field,value,place)
              SELECT filing_id,field,guessed,guessed_place FROM effective_fields
@@ -282,7 +282,7 @@ impl Job {
         }
         arranged::save_fields(&mut tx, id, tagged).await?;
         let repaired = add_text(&mut tx, id, text).await?;
-        let after = catalog::detail(&mut tx, &self.home.name, id).await?;
+        let after = catalog::detail(&mut tx, &self.home, id).await?;
         let mut changes = changes(&before, &after);
         if repaired {
             changes.push("Search text".to_owned());

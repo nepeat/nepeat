@@ -9,6 +9,7 @@ use chrono::NaiveDate;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection};
+use std::collections::HashMap;
 
 #[derive(FromRow)]
 struct Row {
@@ -25,6 +26,8 @@ struct Row {
     fields: Vec<Reading>,
     #[sqlx(skip)]
     lines: Vec<bills::Line>,
+    #[sqlx(skip)]
+    added: Option<NaiveDate>,
 }
 
 #[derive(Deserialize)]
@@ -83,6 +86,9 @@ impl Row {
                 });
             }
         }
+        if card["date"].is_null() {
+            card["added"] = json!(self.added);
+        }
         if card["kind"] == "Paystub" {
             if detail && let Some(stub) = &self.paystub {
                 card["paystub"] = stub.clone();
@@ -114,7 +120,30 @@ impl Row {
     }
 }
 
-async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<Vec<Row>> {
+/// The days the papers came in, which `Card.added` gives for one without a date: it is placed by that day, but not dated by
+/// it. What was split or joined came with the first of its files.
+pub(super) async fn added(
+    db: &mut PgConnection,
+    home: &Home,
+    ids: Option<&[i64]>,
+) -> sqlx::Result<HashMap<i64, NaiveDate>> {
+    let days: Vec<(i64, NaiveDate)> = sqlx::query_as(
+        "SELECT h.id, (coalesce(f.arrived_at, (
+                SELECT min(o.arrived_at) FROM paper_pages p JOIN home_papers s ON s.id=p.source_id
+                JOIN papers o ON o.id=s.paper_id WHERE p.filing_id=h.id
+            )) AT TIME ZONE $2)::date
+         FROM home_papers h LEFT JOIN papers f ON f.id=h.paper_id
+         WHERE h.home=$1 AND h.state='active' AND ($3::bigint[] IS NULL OR h.id=ANY($3))",
+    )
+    .bind(&home.name)
+    .bind(&home.zone)
+    .bind(ids)
+    .fetch_all(db)
+    .await?;
+    Ok(days.into_iter().collect())
+}
+
+async fn rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Result<Vec<Row>> {
     let mut rows: Vec<Row> = sqlx::query_as(
         "SELECT p.id, p.revision, p.skipped, p.total,
             p.ready,
@@ -152,31 +181,33 @@ async fn rows(db: &mut PgConnection, home: &str, ids: Option<&[i64]>) -> Result<
          ORDER BY id DESC",
     )
     .bind(ids)
-    .bind(home)
+    .bind(&home.name)
     // All of them are planned each time. The plan that is kept is for one paper.
     .persistent(ids.is_some())
     .fetch_all(&mut *db)
     .await?;
-    let mut lines = bills::lines(db, home, ids).await?;
+    let mut lines = bills::lines(db, &home.name, ids).await?;
+    let added = added(db, home, ids).await?;
     for row in &mut rows {
+        row.added = added.get(&row.id).copied();
         row.lines = lines.remove(&row.id).unwrap_or_default();
     }
     Ok(rows)
 }
 
-pub(super) async fn title(db: &mut PgConnection, home: &str, id: i64) -> Result<String> {
+pub(super) async fn title(db: &mut PgConnection, home: &Home, id: i64) -> Result<String> {
     let row = rows(db, home, Some(&[id])).await?.pop().ok_or(GONE)?;
     Ok(row.card(false)["title"].as_str().ok_or(GONE)?.to_owned())
 }
 
-pub(super) async fn detail(db: &mut PgConnection, home: &str, id: i64) -> Result<Value> {
+pub(super) async fn detail(db: &mut PgConnection, home: &Home, id: i64) -> Result<Value> {
     Ok(rows(db, home, Some(&[id])).await?.pop().ok_or(GONE)?.card(true))
 }
 
 pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<Value>> {
     let today = home.today().await?;
     let mut db = home.pool.acquire().await?;
-    let mut cards: Vec<_> = rows(&mut db, &home.name, Some(ids))
+    let mut cards: Vec<_> = rows(&mut db, home, Some(ids))
         .await?
         .iter()
         .map(|row| row.card(detail))
@@ -188,7 +219,7 @@ pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<
 /// All papers of the home, as short as in the catalog.
 pub(super) async fn every(home: &Home) -> Result<Vec<Value>> {
     let mut db = home.pool.acquire().await?;
-    let rows = rows(&mut db, &home.name, None).await?;
+    let rows = rows(&mut db, home, None).await?;
     Ok(rows.iter().map(|row| row.card(false)).collect())
 }
 
@@ -258,7 +289,7 @@ pub(super) async fn catalog(
     let mut queue = vec![];
     let mut ids = vec![];
     let mut keys = vec![];
-    for row in rows(&mut tx, &home.name, None).await? {
+    for row in rows(&mut tx, &home, None).await? {
         let card = row.card(false);
         if !row.skipped {
             // The queue asks about one thing on a paystub at a time.

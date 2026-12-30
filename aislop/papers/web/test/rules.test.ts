@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { about, difference, lastDay, long, marked, searchState, shelves, timeline, yearStep } from '../src/client/rules.js';
+import { about, dated, difference, lastDay, long, marked, searchState, shelves, timeline, yearStep } from '../src/client/rules.js';
 import type { Card, Catalog, Line, Results } from '../src/shared/types.js';
 
 const paper = (id: string, date: string | null, overrides: Partial<Card> = {}): Card => ({
@@ -32,6 +32,16 @@ test('months follow their days and years follow their months without adding a da
   expect(months.get('2023-04')?.map(p => p.id)).toEqual(['day', 'month']);
   expect(ahead.map(e => long(e.date))).toEqual(['February 2027', '2026', 'December 2026']);
   expect(lastDay('2024-02')).toBe('2024-02-29');
+});
+
+test('an upload day places a paper in the timeline and is never written like a date', () => {
+  const upload = paper('photo', null, { added: '2026-12-02' });
+  const papers = [paper('before', '2026-12-01'), upload, paper('after', '2026-12-03'), paper('month', '2026-12')];
+  expect(timeline({ ...home, papers }).months.get('2026-12')?.map(p => p.id)).toEqual(['after', 'photo', 'before', 'month']);
+  expect(dated(upload, long)).toBe('Added Dec 2, 2026');
+  const later = { ...upload, date: '2023', added: undefined };
+  expect([...timeline({ ...home, papers: [papers[0]!, later] }).months.keys()]).toEqual(['2026-12', '2023']);
+  expect(dated(later, long)).toBe('2023');
 });
 
 test('dated manuals and datasheets stay on their shelves and on the timeline', () => {

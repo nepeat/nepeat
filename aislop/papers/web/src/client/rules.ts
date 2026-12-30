@@ -7,6 +7,10 @@ export const weekday = (day: Day) => dayFormat.format(new Date(`${day}T12:00`));
 export const periodName = (key: string) => key.length === 4 ? key : `${monthName(key)} ${key.slice(0, 4)}`;
 export const short = (day: Day) => day.length < 10 ? periodName(day) : `${monthName(day.slice(0, 7)).slice(0, 3)} ${Number(day.slice(8))}`;
 export const long = (day: Day) => day.length < 10 ? periodName(day) : `${short(day)}, ${day.slice(0, 4)}`;
+/** Where it stands among the others. */
+export const placed = (doc: Card) => doc.date ?? doc.added;
+/** The upload day never looks like the date of the paper. */
+export const dated = (doc: Card, format: (day: Day) => string) => doc.date ? format(doc.date) : doc.added && `Added ${format(doc.added)}`;
 export function lastDay(date: string) {
   if (date.length === 4) return `${date}-12-31`;
   if (date.length === 10) return date;
@@ -19,12 +23,15 @@ export const monthIndex = (day: string) => Number(day.slice(0, 4)) * 12 + Number
 export const monthKey = (n: number) => `${String(Math.floor(n / 12)).padStart(4, '0')}-${String(n % 12 + 1).padStart(2, '0')}`;
 
 export function timeline({ today, papers }: Catalog) {
-  const dated = papers.filter((p): p is Card & { date: Day } => !!p.date).sort((a, b) => b.date.localeCompare(a.date));
-  const months = new Map<string, typeof dated>();
-  for (const p of dated) {
-    const key = p.date.slice(0, 7);
+  const inOrder = papers.flatMap(doc => {
+    const day = placed(doc);
+    return day ? [{ doc, day }] : [];
+  }).sort((a, b) => b.day.localeCompare(a.day));
+  const months = new Map<string, Card[]>();
+  for (const { doc, day } of inOrder) {
+    const key = day.slice(0, 7);
     if (!months.has(key)) months.set(key, []);
-    months.get(key)!.push(p);
+    months.get(key)!.push(doc);
   }
   const ahead = papers.flatMap(doc => (['due', 'ends'] as const).flatMap(kind => {
     const date = doc[kind];
