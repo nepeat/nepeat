@@ -11,7 +11,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen flag and its watermark |
 | GET `/admin` | `Admin`: service and queue status, Claude usage in USD, paper counts, sessions and connections |
 | POST `/admin/action` | `AdminEnd` → `{ count: number }`, or `AdminJob` → `AdminEstimate`. Omit `expected` for a preview, send the preview count to start. Omit `id` for all papers on `read` or `tag` only. |
-| GET, PUT, POST `/redaction` | Read or replace the signed-in person's rules and appearance, or unlock a level. [Personal settings](../api/API.md#redaction) |
+| GET, PUT `/redaction` | Read or replace the signed-in person's rules and appearance. [Personal settings](../api/API.md#redaction) |
 | GET `/papers/{id}/pages/{n}/layout?size=full` | 200 `{image, lines}`: base64 JPEG paired with its line quadrilaterals, text and fractional character edges. Use `size=thumb` for small pictures and `&original=true` for uncropped photo coordinates. No fallback picture when layout is unavailable. |
 | GET `/papers/{id}/pages/{n}/layout?size=full&image=false` | 200 `{lines}`: only the text and its places, to four decimals, for selecting and marking text over the picture. 400 with `original=true`, because the lines of a photo are not kept |
 | GET `/papers/{id}/pages` | 200 `Pages`: for each page in order `{ratio}`, its width by its height, or null while it is not read. `?text=true` adds `lines`, the same texts in the same order as in `layout`, so that the whole paper can be searched before its pages are loaded |

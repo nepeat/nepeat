@@ -38,7 +38,6 @@ function read<T>(body: RequestInit['body']): T | undefined {
 }
 
 export function createMock() {
-  let level = 0;
   let settings: { revision: number; rules: unknown } = { revision: 0, rules: null };
   const entries = new Map<string, Entry>();
   const jobs = new Map<string, Awaited<ReturnType<typeof prepare>>>();
@@ -255,17 +254,12 @@ export function createMock() {
     const [route, id, operation, number, extra, tail] = pathname.slice('/api/v1/'.length).split('/');
     const method = (init.method ?? 'GET').toUpperCase();
     if (route === 'redaction' && !id) {
-      if (method === 'POST') {
-        const before = level;
-        level = Math.max(before, read<{ level: number }>(init.body)?.level ?? 0);
-        return json({ before });
-      }
       if (method === 'PUT') {
         const edit = read<typeof settings>(init.body);
         if (!edit || edit.revision !== settings.revision) return stale();
         settings = { ...edit, revision: settings.revision + 1 };
       }
-      return json({ profile: 'local', ...settings, level });
+      return json({ profile: 'local', ...settings });
     }
     if (route === 'papers' && id && operation === 'pages' && !number) {
       const found = leaves(id);

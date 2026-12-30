@@ -141,7 +141,7 @@ test('clearing a search that began on the timeline goes back to it, and one that
 
 test('redaction covers names in filters, chips and the address', async () => {
   const home = await open({
-    width: 1440, height: 900, between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, level: 25, rules: [
+    width: 1440, height: 900, between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, rules: [
       { kind: 'text', text: 'Tansy', label: '', enabled: true },
     ] }) : undefined,
   });
@@ -167,7 +167,7 @@ test('redaction covers names in filters, chips and the address', async () => {
 
 test('redaction that is switched on covers the words in the address, also in the steps before', async () => {
   const home = await open({
-    width: 1440, height: 900, between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, level: 25, rules: [
+    width: 1440, height: 900, between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, rules: [
       { kind: 'text', text: 'Tansy', label: '', enabled: true },
     ] }) : undefined,
   });
@@ -308,7 +308,7 @@ test('scrolling right after a paper was closed is not undone when the window cha
 });
 
 test('the heading above results does not show a part of a covered name', async () => {
-  const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, level: 25, rules: [
+  const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, rules: [
     { kind: 'name', text: 'Morgan Example', label: '', enabled: true },
   ] }) : path === '/search' ? Response.json({ understood: 'morgan, example', words: ['morgan', 'example'], found: [],
     almost: [{ id: 'vet', passages: [], lines: [], off: 'Missing: example' }, { id: 'groceries', passages: [], lines: [], off: 'Missing: morgan' }] }) : undefined });
