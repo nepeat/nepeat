@@ -1,6 +1,6 @@
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { looks, type Cat, type CatChange, type Mood, type Seat } from '../shared/cat.js';
+import type { Cat, CatChange, Mood, Seat } from '../shared/cat.js';
 import { api, LABEL_SENT, SAVED } from './api.js';
 import { accountId } from './account-storage.js';
 import { messageOf } from './hooks.js';
@@ -63,7 +63,6 @@ function stop() {
 export const moods: Record<Mood, string> = {
   full: 'Full', content: 'Content', peckish: 'Peckish', hungry: 'Famished!', asleep: 'Asleep',
 };
-export const reward = (level: number) => [...looks].reverse().find(([at]) => level >= at);
 
 interface State {
   cat?: Cat | null;
@@ -230,12 +229,10 @@ export function CatLink() {
 export function CatNews() {
   const { cat, up } = useContext(Pet);
   if (!cat || !up) return null;
-  const look = reward(cat.level);
   return <div class="cat-news" role="status">
     <div>
       <Emma {...cat} eating />
       <b>Level {cat.level}!</b>
-      {look && look[0] === cat.level && look[1]}
     </div>
   </div>;
 }

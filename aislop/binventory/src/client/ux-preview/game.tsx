@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { levelAt, looks, moodAt, pointsAt, seats, type Cat, type Mood, type Seat } from '../../shared/cat.js';
+import { levelAt, moodAt, pointsAt, seats, type Cat, type Mood, type Seat } from '../../shared/cat.js';
 import { CatLink, CatNews, Emma, moods, Pet, playNow, useReactions } from '../cat.js';
 import { CatPage, seatNames } from '../pages/cat.js';
 import { Tabs } from '../tabs.js';
@@ -35,10 +35,6 @@ const catOf = ({ name, seat, points, hours, night, done }: Play): Cat => ({
   name, seat, points, level: levelAt(points), mood: moodAt(hours, night ? 0 : 12), day: '', task: 'Put 5 things away', goal: GOAL, done,
 });
 const fed = ({ points, hours }: Play, food = 9) => ({ points: points + 1, hours: Math.min(MOST_HOURS, hours + food) });
-const broughtAt = (level: number) => [
-  ...SEATS.filter((seat) => seats[seat] === level).map((seat) => seatNames[seat]),
-  ...looks.filter(([at]) => at === level).map(([, look]) => `${look} for papers`),
-].join(', ') || 'Nothing new';
 const home = new URL('/', location.origin);
 
 /** The cat as in the app, with all that makes it react within reach. It is another one, and is gone with the page. */
@@ -67,14 +63,13 @@ export function Game({ children }: { children: ComponentChildren }) {
   const reach = (level: number) => happen({ points: pointsAt(level) - 1 }, fed);
 
   const level = levelAt(game.points);
-  const isLook = (at: number) => looks.some(([look]) => look === at);
+  const brought = SEATS.find((seat) => seats[seat] === level);
   const setLevel = (value: number) => value >= 1 && set({ points: pointsAt(Math.min(999, Math.floor(value))) });
   const events: [string, () => void][] = [
     ['Save', () => happen({}, fed)],
     ['Daily snack', () => happen({}, (now) => fed(now, 6), { snack: true })],
     ['Mission done', () => happen({ done: GOAL - 1 }, (now) => ({ ...fed(now), done: GOAL }))],
-    ['Next level', () => reach(isLook(level + 1) ? level + 2 : level + 1)],
-    ['New look', () => reach(looks.find(([at]) => at > level)?.[0] ?? looks[0][0])],
+    ['Next level', () => reach(level + 1)],
     ['3 levels at once', () => happen({}, (now) => ({ ...fed(now), points: pointsAt(level + 3) }))],
   ];
 
@@ -106,7 +101,7 @@ export function Game({ children }: { children: ComponentChildren }) {
           </Block>
           <Block name="Level">
             <div class="game-level">
-              <label class="game-slider"><span>Level {level} · {broughtAt(level)}</span>
+              <label class="game-slider"><span>Level {level}{brought && ` · ${seatNames[brought]}`}</span>
                 <input type="range" min={1} max={SLIDER_END} value={Math.min(level, SLIDER_END)} onInput={(e) => setLevel(Number(e.currentTarget.value))} /></label>
               <input type="number" inputMode="numeric" aria-label="Level" min={1} max={999} value={level} onChange={(e) => setLevel(Number(e.currentTarget.value))} />
             </div>

@@ -6,7 +6,7 @@
   min-width: 0;
 }
 
-.cat-card, .cat-task, .cat-looks {
+.cat-card, .cat-task {
   border-radius: var(--radius);
   background: var(--surface);
   overflow: hidden;
@@ -33,7 +33,7 @@
   font: 600 1rem/1.3 monospace;
 }
 
-.cat-stats, .cat-task, .cat-looks {
+.cat-stats, .cat-task {
   padding: 1rem;
 }
 
@@ -104,12 +104,6 @@
 .cat-seats button:disabled .emma {
   filter: grayscale(1);
   opacity: 0.6;
-}
-
-.cat-looks {
-  display: grid;
-  gap: 0.5rem;
-  margin-bottom: 0.65rem;
 }
 
 @media (height <= 38rem) and (width < 40rem) {

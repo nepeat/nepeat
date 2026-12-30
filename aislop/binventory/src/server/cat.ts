@@ -51,13 +51,12 @@ function clock(now: number) {
   return { day, hour, mission };
 }
 
-function view(row: Row | undefined, now: number, papers?: string): Cat | null {
+function view(row: Row | undefined, now: number): Cat | null {
   if (!row?.gamification) return null;
   const { day, hour, mission: { task, goal } } = clock(now);
   return {
     name: row.cat_name, seat: row.cat_seat, mood: moodAt((row.cat_fed_until - now) / HOUR, hour),
     points: row.cat_points, level: levelAt(row.cat_points), day, task, goal, done: row.cat_day === day ? row.cat_work : 0,
-    ...(papers && { papers }),
   };
 }
 
@@ -70,11 +69,11 @@ function inLine<T>(db: Database, work: () => Promise<T>): Promise<T> {
   return result;
 }
 
-export const readCat = (actor: Actor, papers?: string) =>
-  inLine(actor.db, async () => view(await read(actor), actor.now, papers));
+export const readCat = (actor: Actor) =>
+  inLine(actor.db, async () => view(await read(actor), actor.now));
 
-export const visitCat = (actor: Actor, papers?: string) =>
-  inLine(actor.db, () => feed(actor, { bites: [], unlisted: 0 }, true, papers));
+export const visitCat = (actor: Actor) =>
+  inLine(actor.db, () => feed(actor, { bites: [], unlisted: 0 }, true));
 
 async function quietly<T>(db: Database, work: () => Promise<T>) {
   try {
@@ -138,7 +137,7 @@ async function credit(db: Queries, userId: number, points: number) {
   ))!.cat_points;
 }
 
-async function feed(actor: Actor<Queries>, { bites, unlisted }: Meal, visit = false, papers?: string) {
+async function feed(actor: Actor<Queries>, { bites, unlisted }: Meal, visit = false) {
   const { db, userId, now } = actor;
   const row = await read(actor);
   if (!row) return { cat: null, snack: false, up: false };
@@ -169,7 +168,7 @@ async function feed(actor: Actor<Queries>, { bites, unlisted }: Meal, visit = fa
     row.cat_day = day;
     await db.run('UPDATE households SET cat_fed_until = ?, cat_day = ?, cat_work = ? WHERE id = ?', row.cat_fed_until, day, row.cat_work, home);
   }
-  return { cat: view(row, now, papers), snack, up: levelAt(row.cat_points) > levelAt(row.cat_points - eaten) };
+  return { cat: view(row, now), snack, up: levelAt(row.cat_points) > levelAt(row.cat_points - eaten) };
 }
 
 export const catChange = z.union([

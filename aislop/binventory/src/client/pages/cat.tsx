@@ -1,7 +1,7 @@
 import { useContext, useState } from 'preact/hooks';
-import { looks, pointsAt, seats, type Seat } from '../../shared/cat.js';
+import { pointsAt, seats, type Seat } from '../../shared/cat.js';
 import { api } from '../api.js';
-import { CatSound, Emma, moods, Pet, reward } from '../cat.js';
+import { CatSound, Emma, moods, Pet } from '../cat.js';
 import { Dialog } from '../dialog.js';
 import { useAction } from '../hooks.js';
 import { Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
@@ -24,9 +24,8 @@ export function CatPage() {
   useTitle(cat?.name ?? 'Account');
   if (cat === null) return <main><a href="/account">Account</a></main>;
   if (!cat) return <PendingPage error={error} />;
-  const { level, mood, points, done, goal, papers } = cat;
+  const { level, mood, points, done, goal } = cat;
   const title = titles[(level - 1) % titles.length]!;
-  const earned = reward(level);
   const next = pointsAt(level + 1);
   const start = pointsAt(level);
   return (
@@ -74,14 +73,6 @@ export function CatPage() {
             </button>;
           })}
         </div>
-      </Section>
-      <Section title="Looks for papers">
-        <ul class="cat-looks">
-          {looks.map(([at, look]) => <li key={at} class="cat-line">
-            <b>{look}</b><small>Level {at} · {level >= at ? 'Earned' : 'Locked'}</small>
-          </li>)}
-        </ul>
-        {papers && earned && <a class="button wide" href={`${papers}/unlock/${earned[0]}`} target="_blank" rel="noreferrer">Unlock in papers ↗</a>}
       </Section>
       <CatSound />
     </main>

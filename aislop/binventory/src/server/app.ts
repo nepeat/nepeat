@@ -379,10 +379,10 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.route('/api/loans', loanRoutes(db));
 
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
-  app.get('/api/cat', async (c) => c.json({ cat: await readCat(actor(c), signIn.papersUrl) }));
+  app.get('/api/cat', async (c) => c.json({ cat: await readCat(actor(c)) }));
   app.put('/api/cat/visit', async (c) => {
     await readBody(c, z.strictObject({}));
-    const { cat, snack, up } = await visitCat(actor(c), signIn.papersUrl);
+    const { cat, snack, up } = await visitCat(actor(c));
     if (snack) await db.announce(c.req.header(PAGE_HEADER) ?? '');
     return c.json({ cat, snack, up });
   });

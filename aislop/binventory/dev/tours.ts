@@ -147,7 +147,7 @@ function withCat(mood: Mood, up = false) {
   return async (page: Page) => {
     const cat: Cat = {
       name: 'Emma', seat: 'bin', mood, day: '2026-06-02', task: 'Put 5 things away', done: 3, goal: 5,
-      level: up ? 5 : 8, points: up ? 240 : 817, papers: 'https://papers.example.com',
+      level: up ? 5 : 8, points: up ? 240 : 817,
     };
     await page.route('**/api/cat**', (route) => route.fulfill({ json: { cat, up, snack: false } }));
   };
@@ -186,7 +186,7 @@ export const tours: Record<string, Step[]> = {
   ],
   cat: [
     { name: 'page', path: '/cat', prepare: withCat('content'), do: (p) => p.locator('.cat-seats').waitFor() },
-    { name: 'looks', path: '/cat', prepare: withCat('content'), do: (p) => p.getByRole('switch').scrollIntoViewIfNeeded() },
+    { name: 'sound', path: '/cat', prepare: withCat('content'), do: (p) => p.getByRole('switch').scrollIntoViewIfNeeded() },
     { name: 'rename', path: '/cat', prepare: withCat('content'), do: async (p) => {
       await p.getByRole('button', { name: 'Rename' }).click();
       await p.locator('dialog[open] input').waitFor();
@@ -442,9 +442,9 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   admin: [{ name: 'households', path: '/admin/households', do: (p) => p.getByRole('switch', { name: 'Premium for Home' }).waitFor() },
-    { name: 'game', path: '/admin/ux-preview/game', do: (p) => p.getByRole('button', { name: 'New look' }).waitFor() },
+    { name: 'game', path: '/admin/ux-preview/game', do: (p) => p.getByRole('button', { name: 'Next level' }).waitFor() },
     { name: 'game-level', path: '/admin/ux-preview/game', do: async (p) => {
-      await p.getByRole('button', { name: 'New look' }).click();
+      await p.getByRole('button', { name: 'Next level' }).click();
       await p.getByText('Page of the cat').scrollIntoViewIfNeeded();
     } }],
 };
