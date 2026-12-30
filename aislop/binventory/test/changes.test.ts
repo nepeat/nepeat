@@ -135,5 +135,6 @@ it('is only for pages of the app, with a session', async () => {
   expect(await open({ cookie, origin: 'https://other.example.com' })).toBe(403);
   expect(await open({ origin: pod.address })).toBe(401);
   expect(await open({ cookie, origin: pod.address })).toBe('open');
+  expect(await open({ cookie, origin: pod.address, 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'websocket' })).toBe('open');
   expect((await running.request(CHANGES_PATH)).status).toBe(426);
 });

@@ -149,6 +149,8 @@ const securityHeaders = (publicUrl?: string) => createMiddleware(async (c, next)
   await next();
   if (publicUrl === 'https://inventory.owo.me') c.header('strict-transport-security', 'max-age=31536000');
   c.header('x-content-type-options', 'nosniff');
+  // A picture that the browser kept is shown without asking the server, so the browser has to refuse it to other sites.
+  c.header('cross-origin-resource-policy', 'same-origin');
   c.header('referrer-policy', ['/auth/invite', '/oauth/authorize', '/connect'].includes(c.req.path) ? 'no-referrer' : 'same-origin');
   c.header('permissions-policy', 'camera=(self), usb=(self), microphone=(), geolocation=()');
   const own = c.res.headers.get('content-security-policy');
@@ -163,6 +165,14 @@ const requireOwnRequests = createMiddleware(async (c, next) => {
   }
   return next();
 });
+
+/** Browsers say where a request comes from, and no page can change that. Another site may only lead somebody here. */
+function isReadFromElsewhere(c: Context): boolean {
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return false;
+  const source = c.req.header('sec-fetch-site');
+  const isVisit = c.req.header('sec-fetch-mode') === 'navigate' && c.req.header('sec-fetch-dest') === 'document';
+  return source !== undefined && source !== 'same-origin' && source !== 'none' && !isVisit;
+}
 
 const isPage = (c: Context) =>
   c.req.method === 'GET' &&
@@ -246,11 +256,14 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   const zebra = zebraRoutes(db);
   app.route('/api/daemon', daemonRoutes(db, publicUrl, signIn.trustTraefik).route('/zebra', zebra.daemon));
 
-  for (const path of [SOCKET_PATH, CHANGES_PATH]) app.use(path, requireOwnSocket(publicUrl));
+  const sockets = [SOCKET_PATH, CHANGES_PATH];
+  for (const path of sockets) app.use(path, requireOwnSocket(publicUrl));
 
   app.use(async (c, next) => {
     const session = await readSession(c, db, providers);
     if (session) {
+      // The origin of a WebSocket is already checked, and browsers differ in what else they say about one.
+      if (!sockets.includes(c.req.path) && isReadFromElsewhere(c)) throw fail(403, 'This request came from another site');
       requireSameAccount(c, session);
       c.set('session', session);
       const now = Date.now();
