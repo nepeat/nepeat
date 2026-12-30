@@ -130,7 +130,7 @@ export function Strip({ time, today, wide, seen, matches, travel }: {
   </div>;
 }
 
-const Day = ({ date, small, look }: { date: string; small: string; look: string }) => <span class={`grid justify-items-center bg-ground font-condensed leading-tight ${look}`}>
+const Day = ({ date, small, look }: { date: string; small: string; look: string }) => <span class={`relative grid justify-items-center bg-ground font-condensed leading-tight ${look}`}>
   <b class="text-xl font-bold">{Number(date.slice(8))}</b><small class="text-xs font-semibold">{small}</small></span>;
 
 export function Passage({ text = '', words }: { text?: string; words: string[] }) {
@@ -189,7 +189,7 @@ export function Entry({ doc, open, first, current, decisions, hit, words = [] }:
   }}>
     <button class={over} aria-label={hide(doc.title, true) + (firstHit ? `, page ${firstHit.page}` : '')}
       aria-current={current === doc.id ? 'true' : undefined} onClick={() => open(doc, firstHit)} />
-    {!hit && (first && day?.length === 10 ? <Day date={day} small={weekday(day)} look="relative self-start pb-1 fold:hidden" /> : <span class="mt-2 size-[0.6rem] justify-self-center rounded-full bg-line fold:hidden" />)}
+    {!hit && (first && day?.length === 10 ? <Day date={day} small={weekday(day)} look="self-start pb-1 fold:hidden" /> : <span class="mt-2 size-[0.6rem] justify-self-center rounded-full bg-line fold:hidden" />)}
     <Sheet doc={doc} cover={hit && !firstHit ? doc : undefined} page={firstHit?.page} places={firstHit?.places} unread={doc.ready < (firstHit?.page ?? 1)} />
     <div class={`min-w-0 wrap-anywhere ${hit ? '' : 'fold:mt-2'} ${fix && !hit ? 'max-fold:col-[2/-1]' : ''}`}>
       {doc.date && <span class={`${date} ${hit || doc.unsure.includes('date') ? 'block' : 'hidden fold:block'}`}>{guess('date', hit ? long(doc.date) : short(doc.date))}</span>}
