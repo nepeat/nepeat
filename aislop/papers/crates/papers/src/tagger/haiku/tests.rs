@@ -1259,7 +1259,13 @@ fn a_picture_is_a_photo_or_a_document_that_somebody_has_to_look_at() {
     let mut answer = json!({"kind":"Photo","title":"Calico cat on a blanket","summary":"A cat lies on a blanket.",
         "words":["pet","animal"],"sender":"Ellery County Court","amount":"USD99.00","due":"2027-01-01"});
     let read = |answer: &Value| photo::read(&paper, &rules, &answer.to_string());
+    answer["text"] = json!([""]);
+    let RereadResult::Answer { tagged: seen, .. } = vision::read(&paper, &answer.to_string()).unwrap() else {
+        panic!()
+    };
+    answer["kind"] = json!(" Photo ");
     let photo = read(&answer).unwrap();
+    assert_eq!((&seen.guesses, &*seen.by.name), (&photo.guesses, SONNET));
     assert!(photo.is_kind("Photo") && photo.bill.is_none() && !photo.retry);
     assert!(photo.guesses.iter().all(|g| !g.unsure()));
     let found: Vec<_> = photo
@@ -1308,5 +1314,48 @@ b"
         answer["kind"] = json!("Photo");
         answer[key] = wrong;
         assert!(read(&answer).is_err(), "{key}");
+    }
+}
+
+#[tokio::test]
+async fn only_papers_without_text_are_shown_and_only_they_are_photos() {
+    let app = Router::new().route(
+        "/v1/messages",
+        post(|Json(req): Json<Value>| async move {
+            let kind = if req["messages"][0]["content"].is_array() {
+                "Note"
+            } else {
+                "Photo"
+            };
+            let mut answer = receipt();
+            answer["kind"] = json!(kind);
+            Json(
+                json!({"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1},
+                "content":[{"type":"text","text":answer.to_string()}]}),
+            )
+        }),
+    );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", socket.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    let db = PgPool::connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let client = Client::for_test(db, &url).await.unwrap();
+    let dots = ".".repeat(50_000);
+    for (text, wanted) in [
+        ("Postcard", "Note"),
+        (&*dots, "Note"),
+        ("A letter about the meeting tomorrow.", "rules"),
+    ] {
+        let (mut paper, _) = with(&[text]);
+        paper.images = vec!["/9g=".into()];
+        let tagged = tagger::classify(AppState(Some(client.clone())), Json(paper)).await.0;
+        assert_eq!(
+            tagged.by == about() && tagged.is_kind("Note"),
+            wanted == "Note",
+            "{wanted}"
+        );
+        assert!(!tagged.is_kind("Photo"));
     }
 }

@@ -327,7 +327,7 @@ async fn keep_behind(db: &mut PgConnection, id: i64, tagged: &mut Tagged) -> Res
     .fetch_all(db)
     .await?;
     for DbJson(old) in behind {
-        if tagged.is_kind("Reference") && matches!(old.field, Field::Amount | Field::Due) {
+        if tagged.is_kind("Photo") || tagged.is_kind("Reference") && matches!(old.field, Field::Amount | Field::Due) {
             continue;
         }
         let Some(new) = tagged.guesses.iter_mut().find(|g| g.field == old.field) else {
@@ -378,7 +378,7 @@ fn keep_lines(before: &Value, tagged: &Tagged) -> bool {
         told.is_some() && told.as_deref() == before["amount"].as_str()
     };
     let better = !adds_up(before) && tagged.bill.as_ref().is_some_and(fits);
-    tagged.bill.is_none() && !tagged.is_kind("Reference")
+    tagged.bill.is_none() && !tagged.is_kind("Reference") && !tagged.is_kind("Photo")
         || before["fields"]["amount"]["corrected"] == true && !better
         || lines.iter().any(|line| {
             let amount = &line["amount"];

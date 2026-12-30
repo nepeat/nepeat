@@ -1,4 +1,4 @@
-use super::{input, interpret_as};
+use super::{input, interpret_as, photo};
 use crate::{
     tagger,
     wire::{About, Field, Reread, RereadResult, SONNET, ToTag, VISION_PAGES},
@@ -63,6 +63,14 @@ pub(super) fn read(paper: &ToTag, response: &str) -> Result<RereadResult> {
         version: "7".into(),
     };
     let rules = tagger::answer(paper);
+    if photo::is_photo(&answer) && !rules.is_postcard() {
+        let mut tagged = photo::photo(by, &answer)?;
+        tagged.guesses.retain(super::keep);
+        return Ok(RereadResult::Answer {
+            tagged: tagged.into(),
+            text,
+        });
+    }
     let mut tagged = interpret_as(by, paper, &rules, &answer)?;
     if rules.is_postcard() && !tagged.is_postcard() {
         tagged.guesses = rules.guesses;
