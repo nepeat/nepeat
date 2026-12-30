@@ -12,13 +12,26 @@ on:
       - "aislop/binventory/src/shared/**"
       - "aislop/binventory/src/splash/**"
       - "aislop/binventory/dev/**"
+      - "aislop/binventory/vite.*"
       - ".github/workflows/binventory-shots.yml"
       - ".github/workflows/frontend-shots.yml"
+      - ".github/workflows/changes.yml"
+      - ".github/scripts/changes.py"
 
 permissions: {}
 
 jobs:
+  changes:
+    if: github.event.action != 'closed'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/changes.yml
+    with:
+      directory: aislop/binventory
+
   pictures:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.pictures != 'false' }}
     permissions:
       contents: write
       pull-requests: write

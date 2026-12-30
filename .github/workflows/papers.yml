@@ -1,13 +1,11 @@
 name: papers
 
 on:
+  # The image also contains the pages. papers-web.yml builds that part of it for a change to them.
   pull_request:
     paths:
-      - "aislop/frontend/**"
-      - "aislop/package.json"
-      - "aislop/pnpm-lock.yaml"
-      - "aislop/pnpm-workspace.yaml"
       - "aislop/papers/**"
+      - "!aislop/papers/web/**"
       - ".github/workflows/papers.yml"
   push:
     branches: [master]
