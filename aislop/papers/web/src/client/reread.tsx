@@ -4,6 +4,7 @@ import type { Paper, Reread } from '../shared/types.js';
 import { api, Gone } from './api.js';
 import { messageOf, poll } from './hooks.js';
 import { Icon } from './icons.js';
+import { useNotice } from './notice.js';
 import { long } from './rules.js';
 
 function Result({ result }: { result: Reread }) {
@@ -70,7 +71,8 @@ export function useReread(doc: Paper | undefined, busy: boolean, refresh: () => 
         </button>}
     </>}
   </div>;
-  const notice = last && last.id !== doc?.id && <div class="reread-notice">
+  const box = useNotice(last?.result.state === 'failed' ? undefined : last, () => setLast(undefined));
+  const notice = last && last.id !== doc?.id && <div class="reread-notice" {...box}>
     <span><strong>{hide(last.title)}</strong><Result result={last.result} /></span>
     <button aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button>
   </div>;
