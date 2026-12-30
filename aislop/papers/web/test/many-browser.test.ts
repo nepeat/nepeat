@@ -72,3 +72,32 @@ test('a letter typed in the search does not wait for 5,000 papers', async () => 
   });
   expect(took).toBeLessThan(600);
 });
+
+test.each([[382, 580, 40], [1280, 800, 70]])('the shelves of 400 papers start with what is near, and each goes on to its last (%i × %i)', async (width, height, most) => {
+  const papers = years(400).map((paper, i) => ({ ...paper, sender: `Sender ${String.fromCharCode(65 + i % 8)}` }));
+  const { page, button, visit } = await open({ width, height, between: (method, path) =>
+    path === '/papers/p399' ? Response.json({ ...papers[399]!, revision: 'r', fields: {} }) : ofYears(papers)(method, path) });
+  await page.locator('[data-id="p0"] .over').waitFor();
+  await page.evaluate(() => {
+    const counts = globalThis as unknown as { atFirst?: number };
+    new MutationObserver(() => { counts.atFirst ??= document.querySelectorAll('.cover').length || undefined; }).observe(document.body, { childList: true, subtree: true });
+  });
+  await visit('Library');
+  await page.locator('.cover').first().waitFor();
+  expect(await page.evaluate(() => (globalThis as unknown as { atFirst: number }).atFirst)).toBeLessThan(most);
+
+  const row = page.locator('.shelf-row').last();
+  await row.scrollIntoViewIfNeeded();
+  await row.locator('.cover').first().waitFor();
+  const last = row.locator('[data-id="p399"]');
+  await expect.poll(async () => {
+    await row.locator('.covers').evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    return last.count();
+  }).toBe(1);
+  expect(await row.locator('.cover[data-id]').count()).toBe(50);
+  await last.locator('.over').click();
+  await page.locator('.paper h1').waitFor();
+  await button('Back').click();
+  await last.waitFor();
+  await expect.poll(() => last.evaluate(node => { const { top, left } = node.getBoundingClientRect(); return top > 0 && top < innerHeight && left >= 0 && left < innerWidth; })).toBe(true);
+});
