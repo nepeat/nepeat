@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Page } from 'playwright-core';
+import { measure, summary, type Finding } from './align.js';
 import { openBrowser } from './browser.js';
 import { capture, compareSteps, devices, SIZES, type Step } from './contact.js';
 import { changedPages, parting, siteOf } from './git.js';
@@ -53,6 +54,7 @@ ${devices.map(size => '  ' + size + ' ' + SIZES[size].join(' x ')).join('\n')}
 --devices LIST   choose devices, e.g. closed,open,desktop
 --crop SELECTOR  capture a component at actual size
 --webkit         use Safari's engine (installed or Docker)
+--align          list what is off by a few pixels: edges, middles, heights, padding
 --demo           show current pages even without changes, instead of comparing
 --check          exercise current pages without writing sheets
 
@@ -88,7 +90,9 @@ export async function run<S extends { name: string }, D>(config: App<S, D>, args
     try {
       const steps = app.steps.map(step => ({ ...step, sizes: flags.wanted ?? step.sizes, crop: flags.crop ?? step.crop }));
       const warnings = new Set<string>();
+      const found: { view: string; findings: Finding[] }[] = [];
       const check = async (page: Page, name: string) => {
+        if (flags.align && name.endsWith(' light')) found.push({ view: name.slice(0, -6), findings: await measure(page) });
         const width = await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth');
         if (width > 0) warnings.add(`${name}: ${width} pixels wider than the screen`);
         for (const note of await app.check?.(page) ?? []) warnings.add(`SPACING ${name}: ${note}`);
@@ -107,6 +111,7 @@ export async function run<S extends { name: string }, D>(config: App<S, D>, args
         const after = await capture(browser, app.url, steps, check, now);
         console.log(`After at ${elapsed()} (${after.size} views)`);
         for (const note of warnings) console.log(note);
+        for (const line of summary(found)) console.log(line);
         if (!flags.check) {
           const { sheets, unchanged } = await compareSteps(out, steps, before, after);
           save(out, sheets, unchanged);

@@ -59,7 +59,7 @@
   white-space: nowrap;
   border-top: 4px solid transparent;
   color: var(--quiet);
-  font: 600 clamp(.78rem, 3.6vw, 1rem)/1.25 var(--condensed);
+  font: 600 clamp(.78rem, (100vw - var(--inset-left) - var(--inset-right)) * .036, 1rem)/1.25 var(--condensed);
   text-decoration: none;
 }
 .service-phone > nav [aria-current] {
