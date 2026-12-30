@@ -151,6 +151,7 @@ function Editor<T extends OnLevel>({ rack, src, boxes, selected, select, change,
 
 function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finish: () => void }) {
   const [adjusting, setAdjusting] = useState(false);
+  const [later, setLater] = useState(new Set<string>());
   const [progress, setProgress] = useState(0);
   const [preview, setPreview] = useState<{ src: string; boxes: Proposal[] }>();
   const [scan, setScan] = useState<ScanResult & { src: string }>();
@@ -205,12 +206,19 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
   const onRack = (bin: Thing) => rack.levels.some(({ level }) => level.id === bin.parent);
   const moves = proposals.filter(({ level, bin }) => level !== bin.parent)
     .sort((a, b) => Number(onRack(a.bin)) - Number(onRack(b.bin)));
+  const moving = moves.filter(({ id }) => !later.has(id)).length;
+  const evidence = proposals.map(review.evidence);
+  const suggestions = moves.length - moving + evidence.reduce((count, item) =>
+    count + Number(!!item.labelIssue) + Number(!!item.color), 0);
   const change = (next: Proposal[]) => {
     setReview({ ...review, proposals: next });
     setRequest(crypto.randomUUID());
   };
   const save = () => run(async () => {
-    const bins = proposals.map(({ bin, ...place }) => ({ ...place, from: bin.parent, lastSeenAt: bin.lastSeenAt }));
+    const bins = proposals.map(({ bin, ...place }, i) => ({
+      ...place, ...evidence[i], from: bin.parent, lastSeenAt: bin.lastSeenAt,
+      ...(bin.parent !== place.level && later.has(bin.id) && { later: true }),
+    }));
     await api.saveRack(rack.shelf.id, { base: rack.photos?.[0]?.photo ?? null, anchors, bins }, image, request);
     finish();
     if (rack.shelf.id !== start.shelf.id) navigate(`/${rack.shelf.code}`);
@@ -224,7 +232,7 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
       {!!otherRack.length && <Notice tone="warn">Another shelf label: {otherRack.join(', ')}. Saving puts these bins on <Name of={rack.shelf} />.</Notice>}
       {proposals.length === 0 && <Notice tone="warn">No bins found. Try a closer photo with more light.</Notice>}
       <div class="photo-footer">
-        <strong>{proposals.length} found · {moves.length} to move · {unread.length} not seen</strong>
+        <strong>{proposals.length} found · {moving} to move · {unread.length} not seen</strong>
         <button type="button" class="link" disabled={busy} onClick={() => {
           if (!picked) select(proposals[0]?.id);
           setAdjusting(!adjusting);
@@ -232,8 +240,19 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
       </div>
       {moves.length > 0 && <div class="photo-row">
         {moves.map(({ id, bin, level }) => (
-          <p key={id}><Name of={bin} />: {onRack(bin) ? bin.path.at(-1)?.name :
-            <Names text={nameOfPlace(bin.path) ?? 'no place'} />} → {!onRack(bin) && `${rack.shelf.name}, `}{rack.levels.find((entry) => entry.level.id === level)?.level.name}</p>
+          <p key={id}>
+            <Name of={bin} />: {onRack(bin) ? bin.path.at(-1)?.name :
+              <Names text={nameOfPlace(bin.path) ?? 'no place'} />} → {!onRack(bin) && `${rack.shelf.name}, `}{rack.levels.find((entry) => entry.level.id === level)?.level.name}
+            <label class="rack-later">
+              <input type="checkbox" checked={later.has(id)} disabled={busy} onChange={() => {
+                const next = new Set(later);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                setLater(next);
+                setRequest(crypto.randomUUID());
+              }} />Review later
+            </label>
+          </p>
         ))}
       </div>}
       {proposals.length > 0 && <details>
@@ -262,11 +281,12 @@ function Scan({ rack: start, file, finish }: { rack: RackView; file: File; finis
       </details>}
       {!!unread.length && <div><b>Not seen here · unchanged</b><div>{unread.map((bin, i) => <span key={bin.id}>{i > 0 && ', '}<Name of={bin} /></span>)}</div></div>}
       {!!ignored.length && <small>Other codes: {ignored.join(', ')}</small>}
+      {suggestions > 0 && <small>{suggestions} possible {suggestions === 1 ? 'suggestion' : 'suggestions'} · not applied</small>}
       {proposals.length > moves.length && <small>Same level · {proposals.length - moves.length} positions to update</small>}
       <Problem text={error} reveal />
       {!!(proposals.length || anchors.length) && <div class="buttons sticky">
         <button type="button" class="primary" disabled={busy} onClick={save}>
-          {busy ? 'Saving…' : moves.length ? `Save & move ${moves.length}` : 'Save rack photo'}
+          {busy ? 'Saving…' : moving ? `Save & move ${moving}` : 'Save rack photo'}
         </button>
       </div>}
     </div>

@@ -121,6 +121,14 @@
   margin-top: 0.5rem;
 }
 
+.rack-later {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  font-size: 0.95rem;
+}
+
 .rack-review summary {
   cursor: pointer;
   padding-block: 0.5rem;
