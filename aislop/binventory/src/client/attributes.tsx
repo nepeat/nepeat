@@ -4,7 +4,8 @@ import { pairingName, UNIFI } from '../shared/pairing.js';
 import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { formatDate } from './format.js';
-import { useAction, useLive, useRepeatedSave } from './hooks.js';
+import { useAction, useRepeatedSave } from './hooks.js';
+import { queries, useServer } from './server.js';
 import { Icon } from './icons.js';
 import { PairingCard, PairingField, type PairingOffer } from './pairing-fields.js';
 import { Choice, DateInput, Facts, Field, Problem, type Fact } from './ui.js';
@@ -134,7 +135,7 @@ const keyOf = (field: Definition & { id?: number }) => field.id ?? field.name.to
 
 export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, enabled: boolean, next: DraftAttribute[] = [], offer?: PairingOffer) {
   const [{ fields, creating }, setDraft] = useKeptDraft<AttributeDraft>('attributes', { fields: [...initialValues, ...next], creating: null });
-  const { data: definitions = [], error: problem } = useLive(async () => enabled ? api.attributes() : [], [enabled]);
+  const { data: definitions = [], error: problem } = useServer({ ...queries.attributes, enabled });
   const choices: (Definition & { id?: number })[] = [...definitions];
   if (!definitions.some(({ name }) => pairingName(name) === UNIFI)) choices.push({ name: UNIFI, type: 'text' });
   const { busy, error, run } = useAction();

@@ -27,7 +27,8 @@ import { ask, Dialog, useContent } from '../dialog.js';
 import { useFactoryFields } from '../factory-login.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
-import { fillIn, useAction, useLoad, useRepeatedSave } from '../hooks.js';
+import { fillIn, useAction, useRepeatedSave } from '../hooks.js';
+import { useOnce } from '../server.js';
 import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import type { ConfirmedLabel } from '../../shared/label-values.js';
@@ -541,7 +542,7 @@ interface ShelfFieldsProps {
 
 function KindField({ value, saved, onChange }: { value: string; saved: string | undefined; onChange: (value: string) => void }) {
   const list = useId();
-  const { data: kinds = STARTER_KINDS } = useLoad(api.kinds, []);
+  const { data: kinds = STARTER_KINDS } = useOnce(['kinds'], api.kinds);
   return (
     <Field label="Kind">
       <input
@@ -643,9 +644,9 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   const unnamed = saved?.slot ?? defaultName({ type, product: chosen, tier, toolbox: saved?.toolbox ?? toolbox, grid: saved?.grid ?? grid });
   const shownName = nameOf(draft, saved);
   const name = shownName.trim();
-  const { data: taken } = useLoad(
-    async () => (isNew && isRack ? (await api.overview()).places.filter(isPlace).map(({ name }) => name) : []),
-    [isNew && isRack],
+  const { data: taken } = useOnce(
+    ['names of places'],
+    isNew && isRack && (async () => (await api.overview()).places.filter(isPlace).map(({ name }) => name)),
   );
   const names = isRack ? numberedNames(name, draft.shelves, taken ?? []) : [name];
   const print = useLabelOption(
@@ -1100,7 +1101,7 @@ const isWorthKeeping = (values: ReadonlyMap<string, unknown>) => {
 /** Pressing another tab by mistake loses nothing. The next visit goes on with what was filled in. */
 export function NewPage({ parent, offer, scanned }: { parent: string | null; offer: string | null; scanned: string }) {
   useTitle('Add');
-  const { data, error } = useLoad(async () => (parent ? (await api.detail(parent)).thing : null), [parent]);
+  const { data, error } = useOnce([parent], async () => (parent ? (await api.detail(parent)).thing : null));
   const [{ values, isContinued }, setUnfinished] = useState(() => openUnfinished(location.search, isWorthKeeping));
   const [round, setRound] = useState(0);
   const startOver = () => {
@@ -1227,7 +1228,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
 }
 
 export function EditPage({ code }: { code: string }) {
-  const { data, error, reload } = useLoad(() => api.detail(code), [code]);
+  const { data, error, reload } = useOnce([code], () => api.detail(code));
   const save = useRepeatedSave('edit');
   const [choosing, setChoosing] = useState(false);
   const [asked, setAsked] = useState<Thing | null>();

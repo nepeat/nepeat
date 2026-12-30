@@ -25,7 +25,7 @@ const ON_RETURN = 'on return';
 const askAgain = (count: number, error: Error) => count < ASK_AGAIN_AFTER.length && !(error instanceof Refused);
 
 /** What is saved. It is loaded again after every change, here or elsewhere, when the person comes back, and with every visit. */
-const saved = <T>(key: QueryKey, load: () => Promise<T>, when = LIVE): Query<T> => {
+export const saved = <T>(key: QueryKey, load: () => Promise<T>, when = LIVE): Query<T> => {
   const queryKey = [when, ...key];
   return {
     queryKey, queryFn: load, staleTime: FRESH,
@@ -67,6 +67,13 @@ export const queries = {
   dates: saved(['dates'], api.dates),
   pace: saved(['pace'], api.pace),
   suggestions: saved(['suggestions'], api.suggestions),
+  attributes: saved(['attributes'], api.attributes),
+  scripts: saved(['scripts'], api.scripts),
+  session: saved(['session'], api.session),
+  account: saved(['account'], api.account),
+  assistants: saved(['assistants'], api.assistants),
+  household: saved(['household'], api.household),
+  invites: (limit: number, onlyOpen: boolean) => saved(['invites', limit, onlyOpen], () => api.invites(limit, onlyOpen)),
   types: saved(['types'], api.products),
   type: (id: number) => saved(['type', id], () => api.product(id)),
   manualsOfType: (id: number) => saved(['type', id, 'manuals'], () => api.productManuals(id)),

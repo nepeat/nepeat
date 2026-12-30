@@ -6,7 +6,8 @@ import { accountId, householdId, setMultipleHomes } from '../account-storage.js'
 import { api, leaveAfter } from '../api.js';
 import { ask, Dialog } from '../dialog.js';
 import { openHousehold } from '../app-controls.js';
-import { useAction, useLive } from '../hooks.js';
+import { useAction } from '../hooks.js';
+import { queries, useServer } from '../server.js';
 import { Icon } from '../icons.js';
 import { isPlainClick } from '../router.js';
 import { Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
@@ -62,7 +63,7 @@ const Homes = createContext<Membership[]>([]);
 export function Households({ children }: { children: ComponentChildren }) {
   const wide = useWide();
   const [initial] = useState(() => JSON.parse(decodeURIComponent(document.documentElement.dataset['multiple'] || '[]')) as Membership[]);
-  const { data } = useLive(() => householdId ? api.session() : Promise.resolve(undefined), []);
+  const { data } = useServer({ ...queries.session, enabled: !!householdId });
   const homes = data?.households ?? initial;
   useLayoutEffect(() => setMultipleHomes(homes.length > 1), [homes]);
   return <Homes.Provider value={homes}>{!wide && <CurrentHousehold />}{children}</Homes.Provider>;
@@ -187,7 +188,7 @@ export function InviteList({ rows, total, limit, setLimit, reload, revoke }: {
 
 function InviteHistory({ owner, onlyOpen }: { owner: boolean; onlyOpen: boolean }) {
   const [limit, setLimit] = useState(RECENT_INVITES);
-  const { data, error, reload } = useLive(() => api.invites(limit, onlyOpen), [limit, onlyOpen]);
+  const { data, error, reload } = useServer(queries.invites(limit, onlyOpen), true);
   return (
     <>
       <Problem text={error} reveal />
@@ -222,7 +223,7 @@ function HouseholdLink({ data }: { data: Household }) {
 }
 
 export function HouseholdSection() {
-  const { data, error } = useLive(api.household, []);
+  const { data, error } = useServer(queries.household);
   if (!data) return <Problem text={error} />;
   if (data.role === 'member') return <HouseholdLink data={data} />;
   return <Invites data={data} shortcut />;
@@ -301,7 +302,7 @@ function ManagePerson({ person, home, onClose }: { person: Person; home: string;
 }
 
 export function HouseholdPage() {
-  const { data, error } = useLive(api.household, []);
+  const { data, error } = useServer(queries.household);
   useTitle(data?.name ?? 'Household');
   const [form, setForm] = useState<'edit' | 'close'>();
   const [chosen, setChosen] = useState<number>();

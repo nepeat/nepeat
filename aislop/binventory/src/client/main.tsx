@@ -11,7 +11,7 @@ import { readAddressed } from '../shared/codes.js';
 import { LISTS } from '../shared/types.js';
 import { Reloads } from './app-controls.js';
 import { joinCopiedTags } from './copied.js';
-import { messageOf, useLoad } from './hooks.js';
+import { messageOf } from './hooks.js';
 import { CatNews, Pet, useCat } from './cat.js';
 import { HintOutbox, HintPage, HintScanner, HintStatus } from './hint-pass.js';
 import { MovedNotice } from './moved.js';
@@ -51,7 +51,7 @@ import { ReturnChecksPage } from './return-checks.js';
 import { ConnectPage } from './pages/assistants.js';
 import { loadPart } from './parts.js';
 import { currentVisit, restoreTab, useUrl } from './router.js';
-import { loadVisited } from './server.js';
+import { loadVisited, useOnce } from './server.js';
 import { Tabs } from './tabs.js';
 import { PendingPage } from './ui.js';
 import { useKeptPlace } from './wide/kept-place.js';
@@ -145,7 +145,7 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
 }
 
 function CatPage() {
-  const { data, error } = useLoad(() => loadPart(() => import('./pages/cat.js')), []);
+  const { data, error } = useOnce(['cat'], () => loadPart(() => import('./pages/cat.js')));
   return data ? <data.CatPage /> : <PendingPage error={error} />;
 }
 

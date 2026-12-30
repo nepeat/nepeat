@@ -21,7 +21,8 @@ import { plainNumber, readUbiquiti } from '../shared/units.js';
 import { api } from './api.js';
 import { decodeAll } from './decoder.js';
 import type { useFactoryFields } from './factory-login.js';
-import { useAction, useLoad } from './hooks.js';
+import { useAction } from './hooks.js';
+import { useOnce } from './server.js';
 import { photoLoss, useReloadLoss } from './reload.js';
 import { usePortion } from './pages.js';
 import { tell } from './moved.js';
@@ -224,7 +225,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
     if (isFactoryField(proposal.field)) login?.decide(proposal.field, proposal.value, proposal.before, wanted);
     else options.onDecide(proposal, wanted);
   };
-  const { data: service } = useLoad(api.photoService, []);
+  const { data: service } = useOnce(['photo service'], api.photoService);
   const { busy, error, run } = useAction();
   const [photos, setPhotos] = useKept<TakenPhoto[]>('photos', []);
   const [codes, setCodes] = useKept<LabelCode[]>('codes', []);

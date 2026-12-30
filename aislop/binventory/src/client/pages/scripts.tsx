@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { FIELD_NAMES, type ScriptField, type ScriptInput, type Trial } from '../../shared/scripts.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
-import { messageOf, useAction, useLive, useLoad } from '../hooks.js';
+import { messageOf, useAction } from '../hooks.js';
+import { queries, useOnce, useServer } from '../server.js';
 import { useReloadLoss } from '../reload.js';
 import { forgetLabel, proposalFor } from '../label-follow-up.js';
 import { loadPart } from '../parts.js';
@@ -34,7 +35,7 @@ const FIELD_NOTES: Record<ScriptField, string> = {
 
 export function ScriptsPage() {
   useTitle('Barcode scripts');
-  const { data: scripts, error } = useLive(api.scripts, []);
+  const { data: scripts, error } = useServer(queries.scripts);
   return (
     <main>
       <h1>Barcode scripts</h1>
@@ -63,13 +64,13 @@ export function ScriptsPage() {
 /** With a thing, shows the script that Claude wrote for its label. */
 export function ScriptPage({ id, thing }: { id: number | null; thing: string | null }) {
   const proposal = proposalFor(thing);
-  const { data, error } = useLoad(async () => {
+  const { data, error } = useOnce(['script', id], async () => {
     const [script, { ScriptEditor }] = await Promise.all([
       id ? api.script(id) : { ...EXAMPLE, ...proposal },
       loadPart(() => import('../script-editor.js')),
     ]);
     return { ...script, ScriptEditor };
-  }, [id]);
+  });
   useTitle(id ? `Script ${data?.name ?? ''}` : 'New script');
   if (!data) return <PendingPage error={error} />;
   const { ScriptEditor, ...initial } = data;

@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import { withTrueType } from '../shared/file-types.js';
 import type { Product } from '../shared/types.js';
 import { api } from './api.js';
-import { useAction, useLoad } from './hooks.js';
+import { useAction } from './hooks.js';
+import { useOnce } from './server.js';
 import { currencyInUse, findIn, settleCurrency, type Found, type OrderForm } from './order-draft.js';
 import { PhotoButton, photoPanel } from './photo-button.js';
 import { redrawPhoto } from './photos.js';
@@ -34,7 +35,7 @@ interface ReaderProps {
 
 /** Has Claude read a receipt, and asks about everything that it found. Only a "Yes" reaches the form. */
 export function ReceiptReader({ form, products, onChange, onFile, onReading, saving }: ReaderProps) {
-  const { data: service } = useLoad(api.photoService, []);
+  const { data: service } = useOnce(['photo service'], api.photoService);
   const { busy, error, run } = useAction();
   const [name, setName] = useState<string>();
   const [found, setFound] = useState<Found[]>();
