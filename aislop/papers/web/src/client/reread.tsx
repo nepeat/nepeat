@@ -11,8 +11,8 @@ import { refresh } from './server.js';
 function Result({ result }: { result: Reread }) {
   const { hide } = useRedaction();
   const failed = result.state === 'failed';
-  return <span class="result" role={failed ? 'alert' : 'status'}>
-    <b>{failed ? 'Reparse failed' : 'Read by Sonnet'} · {long(result.day)}{failed && result.used && ' · No tries left'}</b>
+  return <span class="result block font-condensed text-base leading-tight font-medium" role={failed ? 'alert' : 'status'}>
+    <b class={`block ${failed ? 'text-bad' : 'text-good'}`}>{failed ? 'Reparse failed' : 'Read by Sonnet'} · {long(result.day)}{failed && result.used && ' · No tries left'}</b>
     {hide(failed ? result.error || 'Could not read this paper' : result.changes?.join(' · ') || 'No changes')}
   </span>;
 }
@@ -66,18 +66,18 @@ export function useReread(doc: Paper | undefined, busy: boolean) {
   const complete = doc && doc.pages > 0 && doc.ready === doc.pages;
   const left = !result || !result.used && result.state !== 'done' ? 1 : 0;
   const start = complete && !pending && !busy && left ? () => void follow(doc, true) : undefined;
-  const reread = complete && <div class="reread">
+  const reread = complete && <div class="reread grid min-w-0 justify-items-start gap-2 font-condensed text-base leading-tight font-semibold wrap-anywhere [.check-head_&]:ml-auto [.paper>&]:mb-3">
     {pending ? <span role="status">Reparsing…<progress aria-label="Reparsing" /></span> : <>
-      {error ? <span role="alert">{hide(error)}</span> : result && <Result result={result} />}
-      {left > 0 && <button disabled={!start} onClick={start} aria-description="One try per paper">
-        Reparse<small aria-hidden="true">1 try</small>
+      {error ? <span class="text-bad" role="alert">{hide(error)}</span> : result && <Result result={result} />}
+      {left > 0 && <button class="px-3! py-2! text-base" disabled={!start} onClick={start} aria-description="One try per paper">
+        Reparse<small class="border-l border-faint pl-2" aria-hidden="true">1 try</small>
       </button>}
     </>}
   </div>;
   const box = useNotice(last?.result.state === 'failed' ? undefined : last, () => setLast(undefined));
-  const notice = last && last.id !== doc?.id && <div class="reread-notice" {...box}>
-    <span><strong>{hide(last.title)}</strong><Result result={last.result} /></span>
-    <button aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button>
+  const notice = last && last.id !== doc?.id && <div class="reread-notice flex max-w-full items-center gap-3 rounded-md bg-surface p-3 wrap-anywhere [.check-head_&]:basis-full" {...box}>
+    <span class="min-w-0 flex-1"><strong>{hide(last.title)}</strong><Result result={last.result} /></span>
+    <button class="[.check_&]:p-2" aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button>
   </div>;
   return {
     reread, notice, reparse: { start, left },

@@ -6,12 +6,14 @@ import { Focus } from './pages.js';
 import { difference, long, money } from './rules.js';
 import { estimate } from './ui.js';
 
+const line = 'line grid min-h-touch w-full content-center items-baseline gap-3 rounded-none bg-transparent px-4 py-1 leading-tight focus-visible:-outline-offset-[3px]';
+
 export function Price({ doc }: { doc: Paper }) {
   const { hide } = useRedaction();
   const [rate, setRate] = useState(false);
-  return doc.amount && <div class="price"><b>{hide(money(doc.amount))}</b>
-    {doc.estimate && <button class="about" aria-expanded={rate} onClick={() => setRate(!rate)}>{hide(estimate(doc))}</button>}
-    {rate && doc.estimate && <small>1 {doc.amount.slice(0, 3)} = {doc.estimate.rate} USD, {hide(long(doc.estimate.day))}</small>}
+  return doc.amount && <div class="price mt-0.5 mb-2 flex flex-wrap items-baseline gap-x-3"><b class="font-condensed text-[2rem] leading-tight font-bold">{hide(money(doc.amount))}</b>
+    {doc.estimate && <button class="about min-h-10 bg-transparent p-0 font-sans text-base leading-tight font-normal text-quiet underline decoration-dotted underline-offset-4" aria-expanded={rate} onClick={() => setRate(!rate)}>{hide(estimate(doc))}</button>}
+    {rate && doc.estimate && <small class="basis-full">1 {doc.amount.slice(0, 3)} = {doc.estimate.rate} USD, {hide(long(doc.estimate.day))}</small>}
   </div>;
 }
 
@@ -30,15 +32,16 @@ export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const extra = doc.lines.filter(line => line.kind !== 'item');
   const seen = items.filter((line, i) => items.length <= 8 || i < 3 || line.amount.unsure);
   const diff = doc.amount && difference(doc.amount, doc.lines);
-  function row(id: Key | 'off', name: string, quantity?: string, look = '') {
+  function row(id: Key | 'off', name: string, quantity?: string, extra = false) {
     const edit = editor(doc, id === 'off' ? 'amount' : id, decisions);
     const { value } = edit;
     const unsure = id === 'off' ? !value?.corrected : value?.unsure;
+    const total = id === 'amount';
     const amount = id === 'off' ? diff : id === 'amount' ? doc.amount : value?.value;
-    return <li key={id} class={`${look}${open === id ? ' open' : ''}`}>
-      <button class="line" aria-expanded={open === id} onClick={() => setOpen(open === id ? undefined : id)}>
-        <span>{hide(name)}{quantity && <small> {hide(quantity.replace(' x ', ' × '))}</small>}</span>
-        <b class={unsure ? 'uncertain' : ''}>{amount && hide(money(amount, id === 'amount'))}{unsure && <i class="mark-unsure">?</i>}</b>
+    return <li key={id} class={total ? 'border-t-2! border-ink!' : ''}>
+      <button class={`${line} grid-cols-[minmax(0,1fr)_auto] justify-stretch text-left ${total ? 'font-condensed text-xl font-bold' : `font-sans text-base font-normal ${extra ? 'text-quiet' : ''}`}`} aria-expanded={open === id} onClick={() => setOpen(open === id ? undefined : id)}>
+        <span>{hide(name)}{quantity && <small class="ml-1 font-condensed text-sm leading-tight font-medium whitespace-nowrap"> {hide(quantity.replace(' x ', ' × '))}</small>}</span>
+        <b class={`inline-flex flex-none items-center gap-1 font-condensed leading-tight tabular-nums ${total ? 'text-xl font-bold' : `text-lg ${extra && !unsure ? 'font-medium' : 'font-semibold'}`} ${unsure ? 'text-warn' : ''}`}>{amount && hide(money(amount, id === 'amount'))}{unsure && <i class="mark-unsure">?</i>}</b>
       </button>
       {open === id && <div class="on-page">
         {value && <Focus doc={doc} value={value} />}
@@ -46,15 +49,15 @@ export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
       </div>}
     </li>;
   }
-  return <ul class="rows bill">
+  return <ul class="rows bill mb-4 overflow-clip">
     {(all ? items : seen).map(line => row(line.key, line.name, line.quantity))}
-    {seen.length < items.length && <li class="more-lines" ref={more}>
-      <button class="line" aria-expanded={all} onClick={() => { folding.current = all; setAll(!all); }}>
+    {seen.length < items.length && <li class={`more-lines ${all ? 'sticky bottom-0 z-2 bg-surface' : ''}`} ref={more}>
+      <button class={`${line} justify-center text-lg text-quiet`} aria-expanded={all} onClick={() => { folding.current = all; setAll(!all); }}>
         <span>{all ? 'Fewer' : `${items.length - seen.length} more`}</span>
       </button>
     </li>}
-    {extra.map(line => row(line.key, line.name, line.quantity, 'extra'))}
-    {diff && row('off', 'Not in the lines', undefined, 'extra')}
-    {doc.amount && row('amount', 'Total', undefined, 'total')}
+    {extra.map(line => row(line.key, line.name, line.quantity, true))}
+    {diff && row('off', 'Not in the lines', undefined, true)}
+    {doc.amount && row('amount', 'Total')}
   </ul>;
 }
