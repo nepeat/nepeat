@@ -1,6 +1,6 @@
 /** The browser's side of the links: WebHID for reports, WebUSB for pictures. */
 import type { BulkLink, HidLink } from './types.js';
-import { SNAPI_PRODUCT, VENDOR } from './snapi.js';
+import { Out, SNAPI_PRODUCT, VENDOR } from './snapi.js';
 
 export const supported = () => ({ hid: 'hid' in navigator, usb: 'usb' in navigator, serial: 'serial' in navigator });
 
@@ -41,14 +41,20 @@ export async function openHid(device: HIDDevice): Promise<HidLink> {
   };
 }
 
+const takes = (collections: readonly HIDCollectionInfo[], reportId: number): boolean =>
+  collections.some(({ outputReports, children }) => outputReports?.some(report => report.reportId === reportId) || takes(children ?? [], reportId));
+
+/** A setting can give each model its own product ID, so the reports count too. */
+export const speaksSnapi = (device: HIDDevice) => device.vendorId === VENDOR && (device.productId === SNAPI_PRODUCT || takes(device.collections, Out.manage));
+
 /** All Zebra devices, so that a scanner in the wrong USB mode can be named instead of missing from the list. */
 export async function askForHid(): Promise<HIDDevice | undefined> {
   const devices = await navigator.hid.requestDevice({ filters: [{ vendorId: VENDOR }] });
-  return devices.find(device => device.productId === SNAPI_PRODUCT) ?? devices[0];
+  return devices.find(speaksSnapi) ?? devices[0];
 }
 
 export async function knownHid(): Promise<HIDDevice | undefined> {
-  return (await navigator.hid.getDevices()).find(device => device.vendorId === VENDOR && device.productId === SNAPI_PRODUCT);
+  return (await navigator.hid.getDevices()).find(speaksSnapi);
 }
 
 export async function openBulk(device: USBDevice): Promise<BulkLink> {

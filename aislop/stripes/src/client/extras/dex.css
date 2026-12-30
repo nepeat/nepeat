@@ -1,0 +1,23 @@
+.dex-news { padding: 1rem; border-radius: var(--radius); background: var(--label); color: #14181a; text-align: center; font-size: 1.15rem; animation: dex-pop 0.6s cubic-bezier(0.2, 2, 0.4, 1); }
+@keyframes dex-pop { from { transform: scale(0.6); opacity: 0; } }
+.dex-head { display: flex; align-items: center; gap: 1rem; }
+.dex-head progress { flex: 1; min-width: 0; height: 0.8rem; accent-color: var(--ink); }
+.dex-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.75rem; }
+.dex-stats dt { color: var(--quiet); font-size: 0.875rem; }
+.dex-stats dd { font: 700 1.5rem var(--condensed); }
+.dex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 0.6rem; }
+.dex-grid li { display: grid; min-width: 0; }
+.dex-card { display: grid; justify-items: center; align-content: start; gap: 0.3rem; width: 100%; padding: 0.6rem 0.4rem; border-top: 4px solid var(--line); background: var(--surface); font-size: 1rem; overflow-wrap: anywhere; }
+.dex-card.uncommon { border-color: var(--good); }
+.dex-card.rare { border-color: var(--code-name); }
+.dex-card.legendary { border-color: var(--label); }
+.dex-picture { width: 3.5rem; height: 3.5rem; fill: var(--ink); }
+.dex-picture circle { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.unseen .dex-picture { fill: var(--line); }
+.unseen .dex-picture circle { stroke: var(--line); }
+.unseen b { color: var(--quiet); }
+.dex-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.5rem; }
+.dex-badges li { display: grid; padding: 0.6rem 0.75rem; border: 1.5px dashed var(--line); border-radius: var(--radius); color: var(--quiet); }
+.dex-badges li.done { border-style: solid; border-color: var(--label); color: var(--ink); }
+.dex-entry[open] { display: grid; gap: 0.75rem; justify-items: center; }
+.dex-entry .facts, .dex-entry > button { justify-self: stretch; }

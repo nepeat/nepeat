@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "probe": "vite build -c vite.probe.config.ts",
     "lint": "tsc --noEmit && eslint . --max-warnings 0",
     "test": "vitest run"
   },

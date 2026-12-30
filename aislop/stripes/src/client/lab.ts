@@ -1,14 +1,19 @@
 /** The one connection that every page shares. */
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '@aislop/frontend/events';
+import { signaturePicture } from '../imager/signature.js';
 import type { Attribute, Picture, Scan, Scanner } from '../protocol/types.js';
+import { askForSerial, openSerial } from '../protocol/serial.js';
 import { SnapiScanner } from '../protocol/snapi.js';
-import { askForHid, askForUsb, knownHid, openBulk, openHid } from '../protocol/web.js';
+import { SsiScanner } from '../protocol/ssi.js';
+import { askForHid, askForUsb, knownHid, openBulk, openHid, speaksSnapi } from '../protocol/web.js';
 
 export interface LabState {
   scanner?: Scanner;
   busy: boolean;
   error?: string;
+  /** A Zebra device that was chosen while in a USB mode other than SNAPI. */
+  other?: HIDDevice;
   /** Attributes 533, 534, 535, 20004 and whatever pages have read since. */
   attributes: ReadonlyMap<number, Attribute>;
   /** Newest first, at most 500. */
@@ -50,20 +55,34 @@ export function clearScans(): void { update({ scans: [] }); }
 export function fail(error: unknown): void { update({ error: messageOf(error) }); }
 export function forgive(): void { update({ error: undefined }); }
 
+/** Of the video only the newest frame stays, so that it does not push the pictures out. */
+function keep(picture: Picture): void {
+  const older = picture.mode === 'video' ? state.pictures.filter(one => one.mode !== 'video') : state.pictures;
+  update({ pictures: [picture, ...older].slice(0, 12) });
+}
+
 /** Takes a scanner into use, real or simulated. */
 export async function adopt(scanner: Scanner): Promise<void> {
   await state.scanner?.close().catch(() => {});
-  scanner.on('scan', scan => update({ scans: [scan, ...state.scans].slice(0, 500) }));
-  scanner.on('picture', picture => update({ pictures: [picture, ...state.pictures].slice(0, 12) }));
+  scanner.on('scan', scan => {
+    update({ scans: [scan, ...state.scans].slice(0, 500) });
+    try {
+      const picture = signaturePicture(scan);
+      if (picture) keep(picture);
+    } catch (error) {
+      fail(error);
+    }
+  });
+  scanner.on('picture', keep);
   scanner.on('fault', fail);
   scanner.on('close', () => { if (state.scanner === scanner) update({ scanner: undefined }); });
-  update({ scanner, error: undefined, attributes: new Map(), pictures: [] });
+  update({ scanner, attributes: new Map(), pictures: [] });
   if (scanner.can.manage) remember((await scanner.getAttributes(IDENTITY)).values());
 }
 
 async function start(find: () => Promise<Scanner | undefined>): Promise<void> {
   if (state.busy) return;
-  update({ busy: true, error: undefined });
+  update({ busy: true, error: undefined, other: undefined });
   try {
     const scanner = await find();
     if (scanner) await adopt(scanner);
@@ -76,6 +95,11 @@ async function start(find: () => Promise<Scanner | undefined>): Promise<void> {
 
 async function snapi(device: HIDDevice | undefined): Promise<Scanner | undefined> {
   if (!device) return undefined;
+  if (!speaksSnapi(device)) {
+    update({ other: device });
+    location.hash = 'scanner';
+    return undefined;
+  }
   const scanner = new SnapiScanner(await openHid(device));
   try {
     await scanner.begin();
@@ -86,6 +110,17 @@ async function snapi(device: HIDDevice | undefined): Promise<Scanner | undefined
 }
 
 export const connect = () => start(async () => snapi(await askForHid()));
+export const connectSerial = () => start(async () => {
+  const port = await askForSerial();
+  if (!port) return undefined;
+  const scanner = new SsiScanner(await openSerial(port));
+  try {
+    await scanner.begin();
+  } catch (error) {
+    fail(error);
+  }
+  return scanner;
+});
 /** Without a question, when the browser already knows the scanner. */
 export const reconnect = () => start(async () => 'hid' in navigator ? snapi(await knownHid()) : undefined);
 export const simulate = () => start(async () => (await import('../sim/index.js')).simulatedScanner());
