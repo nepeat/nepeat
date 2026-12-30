@@ -3,14 +3,13 @@ import { afterEach, beforeEach, expect, inject, it, vi } from 'vitest';
 import { startHousehold } from '../src/server/households.js';
 import { pointsAt } from '../src/shared/cat.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
-import { SERVER, SETTINGS } from './helpers.js';
+import { SERVER } from './helpers.js';
 import { setInsets } from '@aislop/frontend/shots/contact';
 
 let app: Awaited<ReturnType<typeof serveBrowserApp>>;
 let page: Page;
-const papersUrl = 'https://papers.example.com';
 beforeEach(async () => {
-  app = await serveBrowserApp(inject('site'), { signIn: { ...SETTINGS, papersUrl } });
+  app = await serveBrowserApp(inject('site'));
   page = await (await openChromium()).newPage({
     baseURL: app.address, viewport: { width: 382, height: 580 }, hasTouch: true, reducedMotion: 'reduce',
   });
@@ -21,24 +20,21 @@ afterEach(async () => {
   await app?.close();
 });
 
-it('celebrates the new look without covering navigation, and its page links to the highest one earned', async () => {
+it('celebrates a level without covering navigation, and names no look for papers', async () => {
   await app.running.db.run('UPDATE users SET cat_points = ? WHERE id = 1', pointsAt(5) - 2);
   await page.goto('/');
   await page.getByRole('link', { name: /Emma, .+, level 4/ }).waitFor();
   await app.running.add({ name: 'Spare cable' });
   const news = page.locator('.cat-news');
   await news.waitFor();
-  expect(await news.innerText()).toContain('Level 5!');
-  expect(await news.innerText()).toContain('Paws');
+  expect(await news.innerText()).toMatch(/^Level 5!$/);
   expect(await news.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
   await page.getByRole('link', { name: 'Scan', exact: true }).click();
   await expect.poll(() => page.url()).toContain('/scan');
   await app.running.db.run('UPDATE users SET cat_points = ? WHERE id = 1', pointsAt(17));
   await page.goto('/cat');
-  const earned = page.getByRole('link', { name: /Unlock in papers/ });
-  await earned.waitFor();
-  expect(await earned.getAttribute('href')).toBe(`${papersUrl}/unlock/15`);
-  expect(await page.getByText(/· Locked/).count()).toBe(2);
+  await page.getByRole('heading', { name: 'Cat things' }).waitFor();
+  expect(await page.locator('main').innerText()).not.toMatch(/papers/i);
 });
 
 const sizes = { closed: [382, 580], open: [669, 867], side: [951, 585], installed: [466, 678], 'installed-side': [951, 669], desktop: [1280, 800] } as const;
@@ -91,15 +87,6 @@ it.each(Object.entries(sizes))('moves nothing and takes no tap for a new level o
       expect(seen.top).toBeGreaterThanOrEqual(y + height);
     }
   }
-});
-
-it('lists the looks without a link while papers has no address', async () => {
-  await app.running.db.run('UPDATE users SET cat_points = ? WHERE id = 1', pointsAt(8));
-  app.update(inject('site'), { signIn: SETTINGS });
-  await page.goto('/cat');
-  await page.getByText('Level 5 · Earned').waitFor();
-  expect(await page.locator('.cat-looks li').count()).toBe(5);
-  expect(await page.getByRole('link', { name: /papers/ }).count()).toBe(0);
 });
 
 it.skipIf(!SERVER)('announces a level below the name of the household', async () => {

@@ -56,8 +56,7 @@ Work still feeds the cat and earns points. A first visit each day is a snack. Ea
 one point, including past work, and so does sending a label or adding a photo. An undo takes the point
 back. The cat gets hungry after about two days; levels never go down. It is fed after a change is saved,
 so a problem with it never holds up or undoes one. Saved assistant actions include
-`cat: { mood, level, up }` when Gamification is on. Every five levels through 25 earns another look for
-papers, with a link to it once `PAPERS_URL` is set.
+`cat: { mood, level, up }` when Gamification is on.
 
 ## Pace
 
@@ -1003,7 +1002,6 @@ PostgreSQL and a bucket it writes nothing to disk, and with SQLite only to
 | Variable | Value |
 | --- | --- |
 | `PUBLIC_URL` | The address people open, such as `https://binventory.example.com`. Also printed in labels. |
-| `PAPERS_URL` | Optional address for the earned looks in papers, such as `https://papers.example.com`. |
 | `CAT_TIME_ZONE` | Time zone for snacks, naps and missions, such as `America/Los_Angeles`. Defaults to UTC. |
 | `OIDC_ISSUER` | `https://accounts.google.com`, or another OpenID Connect issuer |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | From the identity provider |

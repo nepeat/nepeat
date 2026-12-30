@@ -198,15 +198,15 @@ it('sets off each moment of the cat on every tap, at any level', async () => {
   await page.getByText('✓ Done').waitFor();
   expect(await page.locator('.tabs .emma.munch').count()).toBe(1);
   expect(await news.count()).toBe(0);
-  await press('New look');
-  await expect.poll(() => news.innerText()).toMatch(/Level 5!\s+Paws/);
+  await press('Next level');
+  await expect.poll(() => news.innerText()).toMatch(/Level 5!$/);
   await press('Next level');
   await expect.poll(() => news.innerText()).toMatch(/Level 6!$/);
   await press('3 levels at once');
   await expect.poll(() => news.innerText()).toMatch(/Level 9!$/);
   await page.getByRole('spinbutton', { name: 'Level' }).fill('30');
   await page.keyboard.press('Tab');
-  await page.getByText('Level 30 · Nothing new').waitFor();
+  await page.getByText('Level 30', { exact: true }).waitFor();
   await page.getByRole('heading', { name: /^Level 30 · / }).waitFor();
   await page.getByRole('slider', { name: /^Food/ }).fill('3');
   await says('Emma, Famished!, level 30');
@@ -216,7 +216,7 @@ it('sets off each moment of the cat on every tap, at any level', async () => {
   await says('Emma, Peckish, level 30');
   await page.getByRole('switch', { name: 'Gamification' }).uncheck();
   await expect.poll(() => bar.count()).toBe(0);
-  await press('New look');
+  await press('Next level');
   expect(await page.locator('.cat-news, .game-bar .emma, .tabs .emma').count()).toBe(0);
   expect(failed).toEqual([]);
 });
@@ -244,11 +244,11 @@ it('stands still with its switch and fits every size', async () => {
   await page.goto(game);
   const still = page.getByRole('switch', { name: 'Reduce motion' });
   const moving = () => page.evaluate<number>('document.getAnimations().filter(({ effect }) => effect.target.closest(".emma")).length');
-  await page.getByRole('button', { name: 'New look' }).click();
+  await page.getByRole('button', { name: 'Next level' }).click();
   await expect.poll(moving).toBeGreaterThan(0);
   await still.check();
   await expect.poll(moving).toBe(0);
-  await page.getByRole('button', { name: 'New look' }).click();
+  await page.getByRole('button', { name: 'Next level' }).click();
   await page.locator('.emma.munch').first().waitFor({ state: 'attached' });
   expect(await moving()).toBe(0);
   for (const [width, height] of [[382, 580], [669, 867], [951, 585], [1280, 800]] as const) {

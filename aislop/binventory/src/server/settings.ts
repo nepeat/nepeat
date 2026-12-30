@@ -13,7 +13,6 @@ export interface Provider {
 
 export interface SignInSettings {
   publicUrl: string;
-  papersUrl?: string;
   trustTraefik?: boolean;
   providers: readonly Provider[];
 }
@@ -66,7 +65,6 @@ export function readSignInSettings(env: Environment): { settings: SignInSettings
   };
 
   const publicUrl = readUrl('PUBLIC_URL').replace(/\/+$/, '');
-  const papersUrl = env['PAPERS_URL']?.trim() && readUrl('PAPERS_URL').replace(/\/+$/, '');
   const providers = [readProvider('main', 'OIDC_', '/auth/callback')];
   for (const id of list(env['OIDC_PROVIDERS'])) {
     if (!/^[a-z][a-z0-9]*$/.test(id) || providers.some((provider) => provider.id === id)) {
@@ -79,7 +77,7 @@ export function readSignInSettings(env: Environment): { settings: SignInSettings
     problems.push('Two sign-in services have the same issuer');
   }
   return problems.length > 0 ? { problems } : {
-    settings: { publicUrl, providers, ...(papersUrl && { papersUrl }), ...(env['TRUST_TRAEFIK'] === '1' && { trustTraefik: true }) },
+    settings: { publicUrl, providers, ...(env['TRUST_TRAEFIK'] === '1' && { trustTraefik: true }) },
   };
 }
 
