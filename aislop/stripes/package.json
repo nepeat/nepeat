@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "probe": "vite build -c vite.probe.config.ts",
+    "single": "vite build -c vite.single.config.ts && PAGE=probe vite build -c vite.single.config.ts",
     "lint": "tsc --noEmit && eslint . --max-warnings 0",
     "test": "vitest run --exclude test/browser.test.ts",
     "browser": "vitest run test/browser.test.ts",

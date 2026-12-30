@@ -52,7 +52,7 @@ jobs:
       - run: pnpm run lint
       - run: pnpm test
       - run: pnpm run build
-      - run: pnpm run probe
+      - run: pnpm run single
       - run: pnpm run browser
         env:
           CHROME: /usr/bin/google-chrome

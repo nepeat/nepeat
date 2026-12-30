@@ -17,7 +17,7 @@ Use Node 24 and the pnpm version in `../package.json`. From this directory:
 pnpm install --frozen-lockfile
 pnpm dev
 pnpm build      # static files in dist
-pnpm probe      # adds dist/probe-single.html
+pnpm single     # adds dist/stripes.html and dist/stripes-probe.html, each a whole page in one file
 ```
 
 `dist` is static. Serve it over HTTPS or from localhost, where the browser allows device access.
