@@ -21,13 +21,13 @@ test('Back closes a paper and goes to the page before, and does not leave the ap
   await page.locator('.today').waitFor();
   await page.goForward();
   await page.locator('.library').waitFor();
-  expect(page.url()).toBe(`${address}library`);
+  expect(page.url()).toBe(`${address}library#view=shelves`);
 });
 
 test('each screen opens from its own address, including after a reload', async () => {
   const { page, button } = await open();
   const root = page.url();
-  for (const [path, screen] of [['library', '.library'], ['unsure', '.asking'], ['papers/vet', '.paper h1']] as const) {
+  for (const [path, screen] of [['library#view=shelves', '.library'], ['unsure', '.asking'], ['papers/vet', '.paper h1']] as const) {
     await page.goto(root + path);
     await page.locator(screen).waitFor();
     await page.reload();
@@ -40,8 +40,10 @@ test('each screen opens from its own address, including after a reload', async (
   await page.locator('.today').waitFor();
 });
 
-test('a search gives the manual a page number but never puts the words in the address', async () => {
+test('a search gives the manual a page number and keeps the words where no server sees them', async () => {
   const { page } = await open();
+  const sent: string[] = [];
+  page.on('request', request => sent.push(request.url()));
   const root = page.url();
   await page.getByRole('searchbox').fill('washing machine filter');
   await page.locator('.results [data-id="w-manual"] .over').click();
@@ -49,7 +51,10 @@ test('a search gives the manual a page number but never puts the words in the ad
   expect(page.url()).toBe(`${root}papers/w-manual?page=43`);
   await page.goBack();
   await page.locator('.paper').waitFor({ state: 'detached' });
-  expect(page.url()).toBe(root);
+  expect(page.url()).toBe(`${root}library#view=shelves&q=washing+machine+filter`);
+  await page.reload();
+  await page.locator('.results [data-id="w-manual"]').waitFor();
+  expect(sent.filter(url => url.includes('washing'))).toEqual([]);
   await page.goto(`${root}papers/w-manual?page=118`);
   await page.locator('.turn b').filter({ hasText: '118 /' }).waitFor();
 });

@@ -1,0 +1,138 @@
+.filter-group {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.filter-group > legend {
+  padding: 0 0 0.25rem;
+  font: 700 1.05rem/1.2 var(--condensed);
+}
+
+.filter-choice {
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.2rem 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+.filter-box {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border: 1.5px solid var(--quiet);
+  border-radius: 0.3rem;
+  background: var(--surface);
+}
+
+.filter-choice[aria-checked='true'] .filter-box {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.filter-box .icon {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 3;
+}
+
+.filter-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.filter-choice small {
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-more {
+  justify-self: start;
+  min-height: 2.75rem;
+  padding: 0;
+  background: none;
+  color: var(--quiet);
+  font-size: 1rem;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.filter-chips li {
+  max-width: 100%;
+}
+
+.filter-chip {
+  gap: 0.35rem;
+  max-width: 100%;
+  min-height: 2.4rem;
+  padding: 0.2rem 0.55rem 0.2rem 0.8rem;
+  border-radius: 2rem;
+  font-size: 1rem;
+}
+
+.filter-chip span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.filter-chip .icon {
+  width: 1rem;
+  height: 1rem;
+  color: var(--quiet);
+}
+
+.filter-clear {
+  min-height: 2.4rem;
+  padding: 0 0.4rem;
+  background: none;
+  color: var(--quiet);
+  font-size: 1rem;
+}
+
+.segments {
+  display: flex;
+  flex: none;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+
+.segments button {
+  width: 2.9rem;
+  padding: 0;
+  background: none;
+  color: var(--quiet);
+}
+
+.segments button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+@media (min-width: 69rem) {
+  .filter-choice,
+  .filter-more {
+    min-height: 2rem;
+  }
+
+  .filter-chip,
+  .filter-clear {
+    min-height: 2rem;
+  }
+}

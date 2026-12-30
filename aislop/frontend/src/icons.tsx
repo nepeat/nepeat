@@ -11,6 +11,8 @@ export const paths = {
   bin: 'M3 5h18v4H3zM4.500 9l1.200 11h12.600L19.500 9M9.500 13h5',
   asset: 'M4 5h16v11H4zM9 20h6M12 16v4',
   paper: 'M5 3h9l5 5v13H5zM14 3v5h5M8 12h8M8 16h5',
+  filter: 'M3 6h18M7 12h10M10 18h4',
+  list: 'M4 6h.01M4 12h.01M4 18h.01M9 6h12M9 12h12M9 18h12',
   drop: 'M12 3v11M7 9.500l5 5 5-5M4 15v5h16v-5',
 };
 

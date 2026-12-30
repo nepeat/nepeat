@@ -1,5 +1,5 @@
 import { Glyph, paths } from '@aislop/frontend/icons';
-const PATHS = {
+export const PATHS = {
   covered: 'M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM4 4l16 16',
   settings: 'M4 7h8M16 7h4M4 17h4M12 17h8M12 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0M8 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
   connections: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
@@ -24,6 +24,8 @@ const PATHS = {
   bin: paths.bin,
   asset: paths.asset,
   paper: paths.paper,
+  filter: paths.filter,
+  list: paths.list,
   edit: 'M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500',
   drop: paths.drop,
   library: 'M4 4h4v16H4zM8 7h4v13H8zM13.500 7.200l3.800-1.100 3.700 13-3.800 1.100zM2 20h9',

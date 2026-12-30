@@ -20,11 +20,13 @@ import { useNotice } from './notice.js';
 import { PaperView } from './paper.js';
 import { useReread } from './reread.js';
 import { useReview } from './review.js';
-import { searchState, timeline } from './rules.js';
+import { answer, everything, filterCount, fromAddress, toAddress, type Ask, type Shape } from './asking.js';
+import { COLUMNS, FilterSheet, Library, PANEL, Tools, useRoom } from './library.js';
+import { timeline } from './rules.js';
 import { Scan } from './scan.js';
 import { isLarge, photoParts, uploadParts } from './uploads.js';
 import { MoreMenu } from '@aislop/frontend/more';
-import { Dates, Found, Library, Strip } from './timeline.js';
+import { Dates, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, isEnter, type Open } from './ui.js';
 import './arrange.css';
 import { phoneScroller, watchInsets } from './installed.js';
@@ -32,26 +34,47 @@ import './installed.css';
 import './review.css';
 
 type View = 'time' | 'library' | 'unsure';
-/** Where the browser's Back returns to. It stays when the page is loaded again. */
-type Spot = { view: View; selected?: Selection; unavailable?: boolean };
+/**
+ * Where the browser's Back returns to. It stays when the page is loaded again. `ask` is what the library shows, and
+ * `from` the page on which somebody began to type.
+ */
+type Spot = { view: View; selected?: Selection; unavailable?: boolean; ask?: Ask; from?: 'time' };
 const spot = () => (history.state as { papers?: Spot } | null)?.papers;
 const unavailable: Spot = { view: 'time', unavailable: true };
 
-function address({ view, selected }: Spot) {
+function stored<T extends string>(key: string, values: readonly T[]): T {
+  try {
+    const value = localStorage.getItem(key);
+    return values.find(own => own === value) ?? values[0]!;
+  } catch { return values[0]!; }
+}
+function store(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* It is remembered until the page is loaded again. */ }
+}
+const SHAPE = 'papers.view', FOLDED = 'papers.filters';
+const rememberedShape = () => stored<Shape>(SHAPE, ['shelves', 'list']);
+
+type Covered = (text: string) => boolean;
+function address({ view, selected, ask }: Spot, covered: Covered) {
   if (location.protocol === 'file:') return;
-  if (!selected) return view === 'time' ? '/' : `/${view}`;
+  if (!selected) return view === 'time' ? '/' : view === 'library' && ask ? `/library#${toAddress(ask, covered)}` : `/${view}`;
   const page = selected.passage?.page;
   return `/papers/${encodeURIComponent(selected.id)}${page ? `?page=${page}` : ''}`;
 }
+const here = () => location.pathname + location.search + location.hash;
 
-function destination(papers: Card[]): Spot {
+function destination(papers: Card[], covered: Covered): Spot {
   const saved = spot();
-  if (saved && (location.protocol === 'file:' || address(saved) === location.pathname + location.search)) {
+  if (saved && (location.protocol === 'file:' || address(saved, covered) === here() || address(saved, () => false) === here())) {
     const id = saved.selected?.id;
     return id && !papers.some(p => p.id === id) ? unavailable : saved;
   }
   const path = location.pathname;
-  if (path === '/library' || path === '/unsure') return { view: path === '/library' ? 'library' : 'unsure' };
+  const asked = new URLSearchParams(location.search).has('q') ? location.search : location.hash.slice(1);
+  if (path === '/library' || path === '/' && new URLSearchParams(asked).get('q')) {
+    return { view: 'library', ask: fromAddress(asked, papers, rememberedShape()) };
+  }
+  if (path === '/unsure') return { view: 'unsure' };
   if (!path.startsWith('/papers/') || location.protocol === 'file:') return { view: 'time' };
   let id: string;
   try { id = decodeURIComponent(path.slice('/papers/'.length)); }
@@ -102,9 +125,11 @@ function Desk({ catalog, version, refresh, failed }: {
 }) {
   const { hide, match } = useRedaction();
   const wide = useMedia('(min-width: 69rem)');
-  const [place, go] = useState(() => destination(catalog.papers));
+  const covered: Covered = text => !!match?.(text).length;
+  const [place, go] = useState(() => destination(catalog.papers, covered));
   const { view, selected } = place;
-  const select = (selected?: Selection) => go(before => ({ view: before.view, selected }));
+  const ask = view === 'library' ? place.ask ?? everything(rememberedShape()) : undefined;
+  const select = (selected?: Selection) => go(({ unavailable: _, ...before }) => ({ ...before, selected }));
   const [link, showLink] = useState<Link>();
   const [scan, setScan] = useState<File[]>();
   const [scanError, setScanError] = useState<string>();
@@ -116,9 +141,10 @@ function Desk({ catalog, version, refresh, failed }: {
   const arrived = arrival && (catalog.papers.find(p => p.id === arrival.id) ?? arrival);
   const [sending, setSending] = useState<{ current: number; total: number }>();
   const scanBatch = useRef<{ accepted: Promise<Card[]>[]; begun?: { files: File[]; long: boolean; sent: number; job?: string } }>({ accepted: [] });
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(place.ask?.q ?? '');
   const [focused, focus] = useState(false);
-  const [settled, settle] = useState('');
+  const [sheet, openSheet] = useState(false);
+  const [folded, fold] = useState(() => stored(FOLDED, ['open', 'folded']) === 'folded');
   const [seen, setSeen] = useState(catalog.today.slice(0, 7));
   const [goal, setGoal] = useState<string>();
   const [ack, setAck] = useState<string>();
@@ -132,17 +158,25 @@ function Desk({ catalog, version, refresh, failed }: {
   const head = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLElement>(null);
-  const positions = useRef({ time: 0, library: 0, unsure: 0 });
+  const positions = useRef(new Map<string, number>());
+  /** The next step takes the place of this one in the history. */
+  const refines = useRef(false);
+  const filteredInSheet = useRef(false);
   const target = useRef<string | undefined>(undefined);
   const time = useMemo(() => timeline(catalog), [catalog]);
   const reviewing = view === 'unsure' && !selected;
   const review = useReview(catalog, reviewing, version, needed);
   const { question } = review;
   const detail = useLoad(selected?.id || question?.id, version, api.detail);
+  const settled = ask?.q ?? '';
   const results = useLoad(settled || undefined, version, api.search);
-  const state = searchState(query, settled, results?.data);
   const searching = !!settled;
-  const covered = !wide && (!!selected || view === 'unsure');
+  const screen = ask ? JSON.stringify(ask) : view;
+  const room = useRoom(list);
+  const roomy = room >= 48;
+  const filters = ask ? filterCount(ask) : 0;
+  const found = useMemo(() => ask && (!ask.q || results?.data) ? answer(catalog.papers, ask, results?.data) : undefined, [catalog, screen, results?.data]);
+  const isOver = !wide && (!!selected || view === 'unsure');
   const news = catalog.unseen && ack !== catalog.through;
   const busy = saving || version < needed || (!!detail?.data && detail.version < needed);
   const done = useRef(0);
@@ -159,7 +193,7 @@ function Desk({ catalog, version, refresh, failed }: {
   }, [batch]);
 
   useEffect(() => {
-    const timer = setTimeout(() => settle(query.trim()), 400);
+    const timer = setTimeout(() => latest.current.look(query), 400);
     return () => clearTimeout(timer);
   }, [query]);
 
@@ -183,12 +217,12 @@ function Desk({ catalog, version, refresh, failed }: {
 
   const scroller = () => wide ? list.current! : phoneScroller();
   useLayoutEffect(() => {
-    if (view !== 'unsure') scroller().scrollTop = searching ? 0 : positions.current[view];
-  }, [view, settled, wide]);
+    if (view !== 'unsure') scroller().scrollTop = positions.current.get(screen) ?? 0;
+  }, [screen, wide]);
 
   useLayoutEffect(() => {
     const key = target.current;
-    if (!key || searching || view !== 'time') return;
+    if (!key || view !== 'time') return;
     target.current = undefined;
     const dest = [...list.current!.querySelectorAll<HTMLElement>('[data-month]')].find(el => el.dataset.month! <= key);
     if (key > catalog.today.slice(0, 7)) scroller().scrollTop = 0;
@@ -202,18 +236,25 @@ function Desk({ catalog, version, refresh, failed }: {
   }, [selected, wide, catalog]);
 
   useLayoutEffect(() => {
-    const here = spot();
-    if (!here || place.unavailable) history.replaceState({ papers: { view, selected } }, '', address(place));
-    else if (here.view !== view || here.selected?.id !== selected?.id || here.selected?.passage?.page !== selected?.passage?.page) {
-      history.pushState({ papers: place }, '', address(place));
-    }
-  }, [place]);
+    const before = spot();
+    const now: Spot = place.unavailable ? { view, selected } : ask ? { ...place, ask } : place;
+    const url = address(now, covered);
+    const same = before?.view === view && before.selected?.id === selected?.id && before.selected?.passage?.page === selected?.passage?.page &&
+      JSON.stringify(before.ask) === JSON.stringify(now.ask);
+    if (!before || place.unavailable || refines.current && !same) history.replaceState({ papers: now }, '', url);
+    else if (!same) history.pushState({ papers: now }, '', url);
+    else if (url && url !== here()) history.replaceState({ papers: now }, '', url);
+    refines.current = false;
+  }, [place, match]);
   useEffect(() => {
     history.scrollRestoration = 'manual';
     function step() {
       latest.current.remember();
       arrange(undefined);
-      go(destination(latest.current.papers));
+      openSheet(false);
+      const next = destination(latest.current.papers, latest.current.covered);
+      go(next);
+      setQuery(next.ask?.q ?? '');
     }
     window.addEventListener('popstate', step);
     return () => window.removeEventListener('popstate', step);
@@ -237,7 +278,7 @@ function Desk({ catalog, version, refresh, failed }: {
 
   useEffect(() => {
     const watch = () => {
-      if (view !== 'time' || searching) return;
+      if (view !== 'time') return;
       const y = head.current!.getBoundingClientRect().bottom + 40;
       const months = list.current!.querySelectorAll<HTMLElement>('[data-month]');
       let key = catalog.today.slice(0, 7);
@@ -256,13 +297,13 @@ function Desk({ catalog, version, refresh, failed }: {
       node.removeEventListener('scroll', watch);
       desk.removeEventListener('scroll', watch);
     };
-  }, [wide, view, searching, catalog]);
+  }, [wide, view, catalog]);
 
   useEffect(() => {
     function press(e: KeyboardEvent) {
       if (document.querySelector('dialog[open]') || e.target instanceof HTMLInputElement) return;
       if (e.key === 'Escape') select(undefined);
-      if (e.key === '/' && !covered) { e.preventDefault(); search.current?.focus(); }
+      if (e.key === '/' && !isOver) { e.preventDefault(); search.current?.focus(); }
     }
     function over(e: DragEvent) {
       if (!e.dataTransfer?.types.includes('Files')) return;
@@ -285,17 +326,37 @@ function Desk({ catalog, version, refresh, failed }: {
       window.removeEventListener('dragleave', leave);
       window.removeEventListener('drop', drop);
     };
-  }, [covered, sending]);
+  }, [isOver, sending]);
 
   function remember() {
-    if (!searching && view !== 'unsure') positions.current[view] = scroller().scrollTop;
+    if (view !== 'unsure') positions.current.set(screen, scroller().scrollTop);
   }
   function visit(next: View) {
     remember();
-    if (view === next && !selected && !searching && !target.current) scroller().scrollTop = 0;
-    go({ view: next });
+    openSheet(false);
+    if (view === next && !selected && !searching && !filters && !target.current) scroller().scrollTop = 0;
+    go({ view: next, ask: next === 'library' ? everything(ask?.view ?? rememberedShape()) : undefined });
     setQuery('');
-    settle('');
+  }
+  function change(next: Partial<Ask>) {
+    remember();
+    refines.current = sheet && filteredInSheet.current;
+    filteredInSheet.current = sheet;
+    if (next.q !== undefined) setQuery(next.q);
+    go({ view: 'library', from: place.from, ask: { ...ask ?? everything(rememberedShape()), ...next } });
+  }
+  function choose(shape: Shape) {
+    store(SHAPE, shape);
+    change({ view: shape });
+  }
+  /** Each step of typing takes the place of the one before, so that Back leaves the search. */
+  function look(text: string) {
+    const q = text.trim();
+    if (q === settled || view === 'unsure') return;
+    remember();
+    if (!q && place.from && !filters) return go({ view: place.from });
+    refines.current = !!settled;
+    go({ view: 'library', from: view === 'time' ? 'time' : place.from, ask: { ...ask ?? everything(rememberedShape()), q } });
   }
   function arranged(change: Arrange, result: Arranged) {
     const message = { split: `Split into ${result.papers.length} papers`, join: 'Papers joined', delete: 'Paper deleted', restore: 'Paper restored' };
@@ -314,10 +375,10 @@ function Desk({ catalog, version, refresh, failed }: {
     refresh();
   }
   function type(text: string) {
-    if (!searching && !query) remember();
-    go({ view: view === 'unsure' ? 'time' : view });
     setQuery(text);
-    if (!text.trim()) settle('');
+    if (view === 'unsure') go({ view: 'time' });
+    else if (selected) select(undefined);
+    if (!text.trim()) latest.current.look('');
   }
   const open: Open = (doc, passage) => {
     showLink(undefined);
@@ -363,9 +424,9 @@ function Desk({ catalog, version, refresh, failed }: {
     }
   }
   /** For what is called long after the render it was made in: by an upload that gets further, and by the kept lists. */
-  const latest = useRef<{ papers: Card[]; save: typeof save; type: typeof type; remember: typeof remember; show: (doc: Card) => void; idle: () => boolean }>(null!);
+  const latest = useRef<{ papers: Card[]; save: typeof save; look: typeof look; change: typeof change; covered: Covered; remember: typeof remember; show: (doc: Card) => void; idle: () => boolean }>(null!);
   latest.current = {
-    papers: catalog.papers, save, type, remember,
+    papers: catalog.papers, save, look, change, covered, remember,
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
@@ -482,8 +543,9 @@ function Desk({ catalog, version, refresh, failed }: {
     {nav('unsure', 'Unsure')}
     {!wide && <MoreMenu icon={<Icon name="more" />} mark={match && 'redaction on'}>{account}</MoreMenu>}
   </nav>;
+  const matches = useMemo(() => found && (searching || filters) ? new Set(found.shown.map(doc => doc.id)) : undefined, [found]);
   const strip = <Strip time={time} today={catalog.today} upright={wide} seen={seen}
-    matches={searching ? new Set(results?.data?.found.map(hit => hit.id)) : undefined}
+    matches={matches}
     travel={key => { target.current = key; setGoal(key); visit('time'); setSeen(key); }} />;
   const decisions = useMemo<Decisions>(() => ({
     busy, done: done.current, save: (...decision) => void latest.current.save(...decision),
@@ -494,11 +556,23 @@ function Desk({ catalog, version, refresh, failed }: {
     const props = { decisions, open, version, current };
     return {
       dates: <Dates {...props} time={time} today={catalog.today} wide={wide} at={goal} />,
-      library: <Library {...props} catalog={catalog} showLink={showLink} />,
-      found: results?.data && <Found {...props} results={results.data} catalog={catalog} clear={() => latest.current.type('')} />,
+      library: ask && found && <Library {...props} catalog={catalog} ask={ask} results={results?.data} found={found} wide={wide} room={room}
+        panel={roomy && !folded} change={next => latest.current.change(next)} showLink={showLink} deleted={() => arrange('deleted')} />,
     };
-  }, [decisions, version, current, time, catalog, wide, goal, results?.data]);
+  }, [decisions, version, current, time, catalog, wide, goal, found, room, roomy, folded]);
+  // The page stays as it was until the answer to what was typed comes.
+  const drawn = useRef(lists.library);
+  if (lists.library || !ask) drawn.current = lists.library;
   const retry = () => refresh();
+  const tools = ask && <Tools ask={ask} change={change} choose={choose} filters={filters} opened={roomy ? !folded : undefined}
+    sortable={ask.view === 'list' && room - (roomy && !folded ? PANEL : 0) < COLUMNS} open={() => {
+      if (!roomy) {
+        filteredInSheet.current = false;
+        return openSheet(true);
+      }
+      store(FOLDED, folded ? 'open' : 'folded');
+      fold(!folded);
+    }}>{searching && !results && <small role="status">Searching…</small>}</Tools>;
   const title = <span class="wordmark">papers</span>;
   const back = () => select(undefined);
   const doc = detail?.data;
@@ -507,27 +581,26 @@ function Desk({ catalog, version, refresh, failed }: {
   const arrivedBox = useNotice(arrival, () => setArrived(undefined));
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
     {wide && <aside class="side">{title}{menu}{strip}{account}</aside>}
-    <header ref={head} class="head" inert={covered}>
+    <header ref={head} class="head" inert={isOver}>
       {!wide && title}
       <div class="search" role="search"><Icon name="find" />
         <input type="search" ref={search} placeholder="Who, what or when" aria-label="Find a paper" value={focused ? query : hide(query, true)}
           onFocus={() => focus(true)} onBlur={() => focus(false)}
           onInput={e => type(e.currentTarget.value)} onKeyDown={e => {
-            if (isEnter(e)) settle(query.trim());
+            if (isEnter(e)) look(query);
             if (e.key === 'Escape' && !e.isComposing) { type(''); search.current?.blur(); }
           }} />
         {query ? <button class="clear" aria-label="Clear" onClick={() => type('')}><Icon name="close" /></button> : wide && <kbd>/</kbd>}
       </div>
-      {wide ? <button class="primary" disabled={!!sending} onClick={() => setScan([])}><Icon name="add" />Add</button> : view !== 'library' && strip}
+      {wide ? <button class="primary" disabled={!!sending} onClick={() => setScan([])}><Icon name="add" />Add</button> : view === 'library' ? tools : strip}
     </header>
-    <main class="time" ref={list} inert={covered || view === 'unsure'}>
-      {searching ? results?.error && !results.data && settled === query.trim() ? <ErrorMessage error={results.error} retry={retry} /> :
-        !results?.data || (state === 'typing' && !results.data.found.length) ? <div class="nothing" role="status">Searching…</div> :
-          lists.found : view === 'library' && <>
-            {lists.library}
-            <button class="plain trash-link" onClick={() => arrange('deleted')}><Icon name="restore" />Deleted</button>
-          </>}
-      <div hidden={searching || view === 'library'}>{lists.dates}</div>
+    <main class="time" ref={list} inert={isOver || view === 'unsure'}>
+      {ask && <>
+        {wide && tools}
+        {results?.error && !results.data ? <ErrorMessage error={results.error} retry={retry} /> :
+          drawn.current ?? <div class="nothing" role="status">Searching…</div>}
+      </>}
+      <div hidden={view === 'library'}>{lists.dates}</div>
     </main>
     {reviewing && review.panel}
     {reviewing && !question && <main class="check check-done nothing">{review.menu}<Icon name="check" /><h1>That’s all</h1>
@@ -544,6 +617,8 @@ function Desk({ catalog, version, refresh, failed }: {
     {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={reread}
       passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
+    {sheet && !roomy && ask && found && <FilterSheet catalog={catalog} ask={ask} change={change} found={found} close={() => openSheet(false)}
+      deleted={searching || filters || ask.view === 'list' ? () => { openSheet(false); arrange('deleted'); } : undefined} />}
     {action && <ArrangeDialog doc={doc} start={action} papers={catalog.papers} error={error} done={arranged} failed={unarranged} close={() => {
       arrange(undefined);
       setError(undefined);

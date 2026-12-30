@@ -1,14 +1,14 @@
 import { useRedaction } from './cover.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TargetedPointerEvent } from 'preact';
-import type { Card, Catalog, Hit, Key, Link, Results } from '../shared/types.js';
+import type { Card, Hit, Key } from '../shared/types.js';
 import { api } from './api.js';
 import { Correction, editor, type Decisions } from './decisions.js';
 import { useLoad, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
-import { label, long, marked, money, monthIndex, monthKey, monthName, pageCount, periodName, shelves, short, weekday, yearStep, type Timeline } from './rules.js';
-import { Amount, ErrorMessage, type Open, type ShowLink } from './ui.js';
+import { label, long, marked, money, monthIndex, monthKey, monthName, periodName, short, weekday, yearStep, type Timeline } from './rules.js';
+import { Amount, ErrorMessage, type Open } from './ui.js';
 
 const olderRoom = 7;
 
@@ -116,21 +116,21 @@ export function Strip({ time, today, upright, seen, matches, travel }: {
 
 const Day = ({ date, small }: { date: string; small: string }) => <span class="day"><b>{Number(date.slice(8))}</b><small>{small}</small></span>;
 
-function Passage({ text = '', words }: { text?: string; words: string[] }) {
+export function Passage({ text = '', words }: { text?: string; words: string[] }) {
   const { hide } = useRedaction();
   const safe = hide(text);
   if (typeof safe !== 'string') return <>{safe}</>;
   return <>{marked(safe, words).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part)}</>;
 }
 
-interface ListProps {
+export interface ListProps {
   open: Open;
   current?: string;
   decisions: Decisions;
   version: number;
 }
 
-function Entry({ doc, open, first, current, decisions, version, hit, words = [] }: ListProps & {
+export function Entry({ doc, open, first, current, decisions, version, hit, words = [] }: ListProps & {
   doc: Card; first?: boolean; hit?: Hit; words?: string[];
 }) {
   const { hide } = useRedaction();
@@ -245,44 +245,4 @@ export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Ti
     <div key="today" class="today"><i /><b>Today</b><span>{weekday(today)}, {short(today)}</span></div>
     {periods.slice(past)}
   </>;
-}
-
-export function Found({ catalog, results, clear, ...list }: ListProps & { catalog: Catalog; results: Results; clear: () => void }) {
-  const { hide } = useRedaction();
-  const byId = new Map(catalog.papers.map(doc => [doc.id, doc]));
-  const group = (title: string, hits: Hit[]) => <section class="results">
-    <h2>{title}</h2><ul>{hits.map(hit => {
-      const doc = byId.get(hit.id);
-      return doc && <Entry key={hit.id} {...list} doc={doc} hit={hit} words={results.words} />;
-    })}</ul>
-  </section>;
-  if (!results.found.length && results.almost.length) return group('Closest', results.almost);
-  return <>
-    {group(hide(results.understood, true), results.found)}
-    {!results.found.length && <div class="nothing"><h2>No such paper</h2><button onClick={clear}>Show all</button></div>}
-    {!!results.almost.length && group('Almost', results.almost)}
-  </>;
-}
-
-export function Library({ catalog, open, current, showLink }: {
-  catalog: Catalog; open: Open; current?: string; showLink: ShowLink;
-}) {
-  const { hide } = useRedaction();
-  function heading(thing: Link) {
-    return <><button class="plain" onClick={() => showLink(thing)}><Icon name="asset" />{hide(thing.name)}</button><span class="path">{hide(thing.model)}</span></>;
-  }
-  return <div class="library"><div class="shelves">
-    {shelves(catalog.papers).map(({ name, thing, papers }) =>
-      <section class="shelf-row" key={thing?.tag ?? name}>
-        <h2>{thing ? heading(thing) : hide(name)}</h2>
-        <ul class="covers">{papers.map(doc => <li key={doc.id} data-id={doc.id}
-          class={['cover', doc.editions?.length && 'several', current === doc.id && 'current'].filter(Boolean).join(' ')}>
-          <button class="over" aria-label={hide(doc.title, true)} onClick={() => open(doc)} />
-          <Sheet doc={doc} cover={doc} unread={!doc.ready} />
-          <b>{hide(doc.short ?? doc.title)}</b>
-          {doc.ready < doc.pages ? <><small>{doc.ready} of {doc.pages}</small><progress max={doc.pages} value={doc.ready} aria-label="Reading" /></> :
-            <small>{doc.date ? hide(long(doc.date)) : pageCount(doc.pages)}{doc.editions && `, ${doc.editions.length} editions`}</small>}
-        </li>)}</ul>
-      </section>)}
-  </div></div>;
 }

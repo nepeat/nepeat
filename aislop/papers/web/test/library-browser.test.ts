@@ -1,0 +1,228 @@
+import { expect, test } from 'vitest';
+import type { Card } from '../src/shared/types.js';
+import { browserTests, type Home } from './browser.js';
+
+const open = browserTests();
+const rows = ({ page }: Home) => page.locator('.slip');
+const titles = ({ page }: Home) => page.locator('.slip .name > span').allTextContents();
+const total = ({ page }: Home) => page.locator('.total small').textContent();
+const choice = ({ page }: Home, name: string) => page.getByRole('checkbox', { name: new RegExp(`^${name}, `) });
+
+test('the view is chosen on the page, remembered on the device and used for a search', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await home.visit('Library');
+  await page.locator('.covers').first().waitFor();
+  await button('List').click();
+  await rows(home).first().waitFor();
+  expect(await page.locator('.covers').count()).toBe(0);
+  await home.visit('Timeline');
+  await page.getByRole('searchbox').fill('washing machine filter');
+  const row = page.locator('.slip[data-id="w-manual"]');
+  await row.locator('mark').first().waitFor();
+  expect(await row.locator('.why').textContent()).toContain('Page 43');
+  await row.getByRole('button', { name: 'Page 118' }).click();
+  await page.locator('.turn b').filter({ hasText: '118 /' }).waitFor();
+  await page.goBack();
+  await button('Shelves').click();
+  await page.locator('.hits [data-id="w-manual"] mark').first().waitFor();
+});
+
+test('near misses say why in the list too', async () => {
+  const home = await open();
+  const { page } = home;
+  await page.goto(`${page.url()}library#view=list&q=the+letter+about+the+car+from+spring`);
+  await page.getByRole('heading', { name: 'Almost' }).waitFor();
+  expect(await page.locator('.slip .kind.off').textContent()).toBe('Certificate');
+  expect(await page.locator('.slip .when.off').textContent()).toContain('2025');
+});
+
+test('on a phone filters are in a sheet, the same for both views, and each goes away by its chip', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('List').click();
+  await button('Filters').click();
+  await choice(home, 'Bill').click();
+  await choice(home, 'Letter').click();
+  const shown = (await page.locator('.filter-sheet > .primary').textContent())!;
+  await page.locator('.filter-sheet > .primary').click();
+  await page.locator('.filter-sheet').waitFor({ state: 'detached' });
+  expect(await total(home)).toBe(shown);
+  await button('Filters, 2 set').waitFor();
+  const ids = await rows(home).evaluateAll(all => all.map(row => row.dataset.id!).sort());
+  await button('Shelves').click();
+  await page.locator('.covers').first().waitFor();
+  expect(await page.locator('.cover[data-id]').evaluateAll(all => all.map(cover => (cover as HTMLElement).dataset.id!).sort())).toEqual(ids);
+  await button('Remove Bill').click();
+  await button('Remove Bill').waitFor({ state: 'detached' });
+  await button('Filters, 1 set').waitFor();
+  await button('Clear all').click();
+  await button('Filters').waitFor();
+  expect(new URL(page.url()).hash).toBe('#view=shelves');
+});
+
+test('Back undoes a visit to the filter sheet in one step, and a filter with a search stays after a reload', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('Filters').click();
+  await choice(home, 'Bill').click();
+  await choice(home, 'Letter').click();
+  await button('Close').click();
+  await page.goBack();
+  await button('Filters').waitFor();
+  await page.goForward();
+  await button('Filters, 2 set').waitFor();
+  await page.getByRole('searchbox').fill('dental');
+  await page.locator('.results').waitFor();
+  const before = await total(home);
+  await page.reload();
+  await page.locator('.results').waitFor();
+  expect(await page.getByRole('searchbox').inputValue()).toBe('dental');
+  expect(await total(home)).toBe(before);
+  await button('Filters, 2 set').waitFor();
+});
+
+test.each([[1440, 900, true], [951, 669, true], [669, 951, false]])('the filters stand beside the papers when there is room (%i wide)', async (width, height, beside) => {
+  const home = await open({ width, height });
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('List').click();
+  const panel = page.locator('.filter-panel');
+  expect(await panel.count()).toBe(beside ? 1 : 0);
+  if (!beside) return;
+  const [left, list] = [(await panel.boundingBox())!, (await page.locator('.shown').boundingBox())!];
+  expect(left.x + left.width).toBeLessThan(list.x);
+  await choice(home, 'Manual').click();
+  await button('Remove Manual').waitFor();
+  await button('Filters, 1 set').click();
+  await panel.waitFor({ state: 'detached' });
+  await page.reload();
+  await button('Remove Manual').waitFor();
+  expect(await panel.count()).toBe(0);
+});
+
+test('a column sorts one way and then the other, and a link brings it back', async () => {
+  const home = await open({ width: 1440, height: 900 });
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('List').click();
+  const newest = await titles(home);
+  await button('Sort by title').click();
+  await page.waitForFunction(first => document.querySelector('.slip .name > span')!.textContent !== first, newest[0]);
+  const up = await titles(home);
+  expect(up).toEqual([...newest].sort(new Intl.Collator('en', { sensitivity: 'base', numeric: true }).compare));
+  await button('Sort by title').click();
+  await page.waitForFunction(last => document.querySelector('.slip .name > span')!.textContent === last, up.at(-1));
+  const link = page.url();
+  await home.visit('Timeline');
+  await page.goto('about:blank');
+  await page.goto(link);
+  await rows(home).first().waitFor();
+  expect((await titles(home))[0]).toBe(up.at(-1));
+});
+
+test('clearing a search that began on the timeline goes back to it, and one that began in the library stays', async () => {
+  const home = await open();
+  const { page, button } = home;
+  const field = page.getByRole('searchbox');
+  await field.fill('dental');
+  await page.locator('.results').waitFor();
+  await button('Clear').click();
+  await page.locator('.today').waitFor();
+  await home.visit('Library');
+  await field.fill('dental');
+  await page.locator('.results').waitFor();
+  await button('Clear').click();
+  await page.locator('.results').waitFor({ state: 'detached' });
+  expect(await page.locator('.library').isVisible()).toBe(true);
+});
+
+test('redaction covers names in filters, chips and the address', async () => {
+  const home = await open({
+    width: 1440, height: 900, between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, level: 25, rules: [
+      { kind: 'text', text: 'Tansy', label: '', enabled: true },
+    ] }) : undefined,
+  });
+  const { page, button } = home;
+  await page.locator('.account input').check();
+  await home.visit('Library');
+  await button('List').click();
+  await choice(home, 'Redacted Credit Union').click();
+  await button('Remove Redacted Credit Union').waitFor();
+  await page.getByRole('searchbox').fill('Tansy');
+  await page.locator('.results').waitFor();
+  await page.getByRole('searchbox').blur();
+  expect(page.url()).toContain('sender=');
+  expect(page.url()).not.toMatch(/tansy/i);
+  expect(await page.locator('.library').innerText()).not.toMatch(/tansy/i);
+  expect(await page.locator('.library').innerHTML()).not.toMatch(/tansy/i);
+  const count = await total(home);
+  await page.reload();
+  await button('Remove Redacted Credit Union').waitFor();
+  await page.locator('.results').waitFor();
+  expect(await total(home)).toBe(count);
+});
+
+test('redaction that is switched on covers the words in the address, also in the steps before', async () => {
+  const home = await open({
+    width: 1440, height: 900, between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, level: 25, rules: [
+      { kind: 'text', text: 'Tansy', label: '', enabled: true },
+    ] }) : undefined,
+  });
+  const { page } = home;
+  await page.getByRole('searchbox').fill('Tansy');
+  await page.locator('.results').waitFor();
+  expect(page.url()).toContain('q=Tansy');
+  await home.visit('Library');
+  await page.locator('.results').waitFor({ state: 'detached' });
+  await page.locator('.account input').check();
+  await page.goBack();
+  await page.locator('.results').waitFor();
+  expect(page.url()).toContain('q=');
+  expect(page.url()).not.toContain('Tansy');
+});
+
+test('an amount can be typed with its cents, and lines of a bill come with their page', async () => {
+  const home = await open({ width: 1440, height: 900, between: (_, path) => path === '/search' ? Response.json({ understood: 'lemons', words: ['lemons'], almost: [],
+    found: [{ id: 'groceries', passages: [{ page: 2, text: 'Lemons', places: [] }], lines: [{ name: 'Lemons', amount: 'USD3.97' }] }] }) : undefined });
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('List').click();
+  const from = page.locator('.bounds:not(.days) input').first();
+  await from.pressSequentially('219.50');
+  await from.press('Enter');
+  await button('Remove From $219.50').waitFor();
+  await page.getByRole('searchbox').fill('lemons');
+  const why = page.locator('.slip[data-id="groceries"] .why');
+  await why.waitFor();
+  expect(await why.textContent()).toContain('Page 2');
+  expect(await why.textContent()).toContain('$3.97');
+});
+
+const many = Array.from({ length: 5000 }, (_, i): Card => ({
+  id: `p${i}`, title: `Water bill ${i}`, kind: ['Bill', 'Letter', 'Manual'][i % 3]!, sender: `Sender ${i % 400}`, amount: `USD${i}.50`,
+  date: new Date(Date.UTC(2026, 11, 28) - i * 86400000).toISOString().slice(0, 10), unsure: [], pages: 1, ready: 1, plain: false,
+}));
+
+test.each([[382, 580], [1440, 900]])('a list of 5,000 papers draws only the rows that are near (%i wide)', async (width, height) => {
+  const home = await open({ width, height, between: (_, path) =>
+    path === '/catalog' ? Response.json({ today: '2026-12-28', papers: many, queue: [], unseen: false, through: 'x' }) :
+      path.includes('/pages/') ? new Response('<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100"/>', { headers: { 'Content-Type': 'image/svg+xml' } }) : undefined });
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('List').click();
+  await rows(home).first().waitFor();
+  expect(await total(home)).toBe('5,000 papers');
+  expect(await rows(home).count()).toBeLessThan(300);
+  const end = () => page.evaluate(() => {
+    const scroller = innerWidth < 1104 ? document.scrollingElement! : document.querySelector('.time')!;
+    scroller.scrollTop = scroller.scrollHeight;
+    return scroller.scrollHeight;
+  });
+  const height1 = await end();
+  await page.locator('.slip[data-id="p4999"]').waitFor();
+  expect(await rows(home).count()).toBeLessThan(300);
+  expect(Math.abs(await end() - height1)).toBeLessThan(4);
+});

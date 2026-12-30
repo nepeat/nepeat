@@ -12,6 +12,8 @@
     "./editor": "./src/editor.tsx",
     "./eslint": "./eslint.js",
     "./events": "./src/events.ts",
+    "./filters": "./src/filters.tsx",
+    "./filters.css": "./src/filters.css",
     "./icons": "./src/icons.tsx",
     "./more": "./src/more.tsx",
     "./more.css": "./src/more.css",
