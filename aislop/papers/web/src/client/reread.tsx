@@ -6,6 +6,7 @@ import { messageOf, poll } from './hooks.js';
 import { Icon } from './icons.js';
 import { useNotice } from './notice.js';
 import { long } from './rules.js';
+import { refresh } from './server.js';
 
 function Result({ result }: { result: Reread }) {
   const { hide } = useRedaction();
@@ -16,7 +17,7 @@ function Result({ result }: { result: Reread }) {
   </span>;
 }
 
-export function useReread(doc: Paper | undefined, busy: boolean, refresh: () => number) {
+export function useReread(doc: Paper | undefined, busy: boolean) {
   const { hide } = useRedaction();
   const active = useRef(new Set<string>());
   const [running, setRunning] = useState<string[]>([]);

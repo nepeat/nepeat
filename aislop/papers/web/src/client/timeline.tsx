@@ -2,11 +2,11 @@ import { useRedaction } from './cover.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TargetedPointerEvent } from 'preact';
 import type { Card, Hit, Key } from '../shared/types.js';
-import { api } from './api.js';
 import { Correction, editor, type Decisions } from './decisions.js';
-import { useLoad, useMedia } from './hooks.js';
+import { useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
+import { queries, useServer } from './server.js';
 import { dated, label, long, marked, money, monthIndex, monthKey, monthName, periodName, placed, short, weekday, yearStep, type Timeline } from './rules.js';
 import { Amount, ErrorMessage, type Open } from './ui.js';
 
@@ -131,21 +131,20 @@ export interface ListProps {
   open: Open;
   current?: string;
   decisions: Decisions;
-  version: number;
 }
 
-export function Entry({ doc, open, first, current, decisions, version, hit, words = [] }: ListProps & {
+export function Entry({ doc, open, first, current, decisions, hit, words = [] }: ListProps & {
   doc: Card; first?: boolean; hit?: Hit; words?: string[];
 }) {
   const { hide } = useRedaction();
   const [fix, setFix] = useState<Key>();
   const ref = useRef<HTMLLIElement>(null);
   const [right, setRight] = useState(false);
-  const detail = useLoad(fix ? doc.id : undefined, version, api.detail);
+  const detail = useServer(queries.paper(fix && doc.id));
   useLayoutEffect(() => { setFix(undefined); }, [decisions.done]);
   useLayoutEffect(() => {
     if (fix) ref.current?.scrollIntoView({ block: 'nearest' });
-  }, [fix, detail]);
+  }, [fix, detail.data, detail.error]);
   const firstHit = hit?.passages[0];
   const day = placed(doc);
   const look = ['entry', hit && 'found', fix && 'fixing', right && 'right', current === doc.id && 'current'].filter(Boolean).join(' ');
@@ -190,8 +189,8 @@ export function Entry({ doc, open, first, current, decisions, version, hit, word
     </div>
     {fix && <div class="fix">
       <button class="plain dismiss" aria-label="Cancel" onClick={() => setFix(undefined)}><Icon name="close" /></button>
-      {detail?.data && <Correction key={fix} edit={editor(detail.data, fix, decisions)} />}
-      {detail?.error && !detail.data && <ErrorMessage error={detail.error} retry={() => setFix(undefined)} />}
+      {detail.data && <Correction key={fix} edit={editor(detail.data, fix, decisions)} />}
+      {detail.error && !detail.data && <ErrorMessage error={detail.error} retry={() => setFix(undefined)} />}
     </div>}
   </li>;
 }
@@ -208,7 +207,7 @@ function Period({ month, papers, gap, wide, asked, ...list }: ListProps & {
   // The same entries again are not drawn again, which counts when the strip passes a hundred months.
   const entries = useMemo(() => papers.map((doc, n) => drawn ?
     <Entry key={doc.id} {...list} current={current} doc={doc} first={!n || placed(papers[n - 1]!) !== placed(doc)} /> :
-    <li key={doc.id} class="entry later" data-id={doc.id} />), [papers, drawn, current, list.decisions, list.version]);
+    <li key={doc.id} class="entry later" data-id={doc.id} />), [papers, drawn, current, list.decisions]);
   useEffect(() => {
     if (drawn) return setNear(true);
     const observer = new IntersectionObserver(entries => {

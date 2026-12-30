@@ -158,3 +158,28 @@ test('installed phone keeps the paper field above the keyboard and the estimate 
   });
   expect(padding).toEqual([12, 12, 16, 16, 16, 16]);
 });
+
+test('after a count that was refused, the next confirmation waits for a new one', async () => {
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  let asked = 0;
+  const { page, button } = await open({ between: async (_, path, next, body) => {
+    if (path !== '/admin/action') return;
+    if (JSON.parse(String(body)).expected) return failure(409, 'Paper count changed');
+    if (asked++) await wait;
+    return next();
+  } });
+  await page.goto(new URL('/admin', page.url()).href);
+  const start = page.getByRole('dialog').getByRole('button', { name: 'Tag again' });
+  await button('All papers').click();
+  await button('Tag again').click();
+  await start.click();
+  await page.getByRole('alert').getByText('Paper count changed').waitFor();
+  await button('Close').click();
+  await button('Tag again').click();
+  await expect.poll(() => asked).toBe(2);
+  await page.getByRole('dialog').getByText('Estimating…').waitFor();
+  expect(await start.count()).toBe(0);
+  release();
+  await start.waitFor();
+});

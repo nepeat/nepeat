@@ -7,6 +7,7 @@ import { messageOf, poll, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { intake } from './intake.js';
 import { Scan } from './scan.js';
+import { refresh } from './server.js';
 import { append, batches, type Batch, type Draft } from './sheets.js';
 import { Dialog } from './ui.js';
 import { PickFiles, UploadList } from './upload.js';
@@ -37,8 +38,8 @@ function useScans(wide: boolean) {
 }
 
 /** All from choosing or photographing to the paper in the list. `done` gets the papers that arrived. */
-export function useAdd({ wide, profile, refresh, fail, done }: {
-  wide: boolean; profile: string; refresh: () => void; fail: (message?: string) => void; done: (papers: Card[]) => void;
+export function useAdd({ wide, profile, fail, done }: {
+  wide: boolean; profile: string; fail: (message?: string) => void; done: (papers: Card[]) => void;
 }) {
   const scans = useScans(wide);
   const [choosing, choose] = useState(false);

@@ -2,10 +2,10 @@ import { useRedaction } from './cover.js';
 import { useRef, useState } from 'preact/hooks';
 import type { Arrange, Arranged, Card, Deleted, Paper, Revision, SourcePage } from '../shared/types.js';
 import { api } from './api.js';
-import { useLoad } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
 import { long, pageCount } from './rules.js';
+import { queries, useServer } from './server.js';
 import { Dialog, ErrorMessage, LetterBreak, scroll, small, still } from './ui.js';
 import { Viewer } from './viewer.js';
 
@@ -130,24 +130,24 @@ function Order({ a, b, change, submit, busy }: Controls & { a: Paper; b: Paper; 
   </>;
 }
 
-function Join({ doc, papers, tries, ...controls }: Controls & { doc: Paper; papers: Card[]; tries: number }) {
+function Join({ doc, papers, ...controls }: Controls & { doc: Paper; papers: Card[] }) {
   const [focused, focus] = useState(false);
   const { hide } = useRedaction();
   const [query, setQuery] = useState('');
   const [id, choose] = useState<string>();
-  const other = useLoad(id, tries, api.detail);
+  const other = useServer(queries.paper(id));
   const hits = papers.filter(p => p.id !== doc.id && p.pages > 0 && p.ready === p.pages &&
     [p.title, p.sender, p.maker, p.date, p.kind].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
-  if (other?.data) return <Order a={doc} b={other.data} change={() => choose(undefined)} {...controls} />;
+  if (other.data) return <Order a={doc} b={other.data} change={() => choose(undefined)} {...controls} />;
   return <>
     <div class={pair}><div class={one}><b class={letter}>A</b><span class="truncate">{hide(doc.title)}</span></div></div>
     <input aria-label="Find the other paper" type="search" class="focus-visible:outline-offset-1" value={focused ? query : hide(query, true)} placeholder="Find the other paper"
       onFocus={() => focus(true)} onBlur={() => focus(false)} onInput={e => setQuery(e.currentTarget.value)} />
-    {other?.error && <p role="alert">{hide(other.error)}</p>}
+    {other.error && <p role="alert">{hide(other.error)}</p>}
     <div class={scroll}>
       {!hits.length && <p>No matching papers</p>}
       <ul class="rows match [&_.sheet]:w-12 [&_.sheet]:flex-none">{hits.map(p => <li key={p.id}>
-        <button class="row" onClick={() => choose(p.id)} disabled={!!id && !other}>
+        <button class="row" onClick={() => choose(p.id)} disabled={!!id && !other.error}>
           <Sheet doc={p} cover={p} />
           <span class="row-main"><span class="row-title">{hide(p.title)}</span><small>{hide([p.date && long(p.date), pageCount(p.pages)].filter(Boolean).join(' · '))}</small></span>
           <Icon name="chevron" />
@@ -157,14 +157,12 @@ function Join({ doc, papers, tries, ...controls }: Controls & { doc: Paper; pape
   </>;
 }
 
-function Trash({ submit, busy, tries }: Controls & { tries: number }) {
+function Trash({ submit, busy }: Controls) {
   const { hide } = useRedaction();
-  const [version, set] = useState(0);
-  const data = useLoad('deleted', version + tries, api.deleted);
-  if (!data) return <p role="status">Loading…</p>;
-  if (!data.data) return <ErrorMessage error={data.error!} retry={() => set(version + 1)} />;
+  const { data, error, retry } = useServer(queries.deleted);
+  if (!data) return error ? <ErrorMessage error={error} retry={retry} /> : <p role="status">Loading…</p>;
   return <div class={scroll}>
-    {!data.data.length ? <p>No deleted papers</p> : <ul class="rows">{data.data.map((item: Deleted) =>
+    {!data.length ? <p>No deleted papers</p> : <ul class="rows">{data.map((item: Deleted) =>
       <li class="row" key={item.id}>
         <span class="row-main"><span class="row-title">{hide(item.title)}</span><small>{pageCount(item.pages)} · Restore before {long(item.expires)}</small></span>
         <button disabled={busy} onClick={() => submit({ action: 'restore', paper: revision(item) })}>Restore</button>
@@ -180,8 +178,6 @@ export function ArrangeDialog({ start, doc, reparse, papers, close, done, failed
   const { hide } = useRedaction();
   const [action, set] = useState(start);
   const [busy, setBusy] = useState(false);
-  // After an error the papers may be others than those shown, so each try starts from what the server has.
-  const [tries, setTries] = useState(0);
   const controls: Controls = {
     busy,
     async submit(change) {
@@ -191,7 +187,6 @@ export function ArrangeDialog({ start, doc, reparse, papers, close, done, failed
         done(change, await api.arrange(change));
       } catch (err) {
         failed(err);
-        setTries(tries + 1);
         setBusy(false);
       }
     },
@@ -207,7 +202,7 @@ export function ArrangeDialog({ start, doc, reparse, papers, close, done, failed
       <li><button class={`${choice} text-bad`} disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
     </ul></div>}
     {doc && action === 'split' && <Split doc={doc} {...controls} />}
-    {doc && action === 'join' && <Join doc={doc} papers={papers} tries={tries} {...controls} />}
-    {action === 'deleted' && <Trash tries={tries} {...controls} />}
+    {doc && action === 'join' && <Join doc={doc} papers={papers} {...controls} />}
+    {action === 'deleted' && <Trash {...controls} />}
   </Dialog>;
 }

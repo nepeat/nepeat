@@ -72,6 +72,10 @@ Vite serves the screens and a local, unauthenticated, in-memory API. **Use inven
 
 The development server keeps uploaded bytes, not just filenames. Consecutive photos form one paper (a stacked SVG for multiple photos); PDFs stay separate. It simulates reading, not OCR: `brio-2-manual.pdf` and `brightwater-nov.pdf` select invented readings, other PDFs get a placeholder preview. Sample documents have SVG artwork rather than original PDFs. Search uses a small vocabulary and the rates are illustrative. The development API does not deduplicate files.
 
+## Data from the server
+
+`src/client/server.ts` names every request that loads something, on top of TanStack Query. A screen calls `useServer(queries.paper(id))`. Call `refresh(true)` after a saved decision and `refresh()` after one that failed. Both drop what is not on the screen and load the rest again. Until that has arrived, `isCurrent` is false and nothing else can be saved. The cache is only in memory, and is emptied when another person has signed in.
+
 ## Build and check
 
 ```sh

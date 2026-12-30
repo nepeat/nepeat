@@ -7,6 +7,7 @@ const outDir = '.data/demo';
 await build({
   configFile: false,
   plugins: [preact(), tailwind()],
+  define: { 'process.env.NODE_ENV': '"production"' },
   build: {
     target: 'safari16.4', outDir,
     lib: { entry: 'dev/standalone.tsx', name: 'Papers', formats: ['iife'], fileName: () => 'demo.js', cssFileName: 'demo' },
