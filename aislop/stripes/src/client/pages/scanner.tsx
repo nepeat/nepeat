@@ -6,7 +6,8 @@ import { Guide, Trouble } from '../guide.js';
 import { clearScans, fail, remember, useLab } from '../lab.js';
 import './scanner.css';
 
-const BATTERY = [25000, 25002, 30012, 30042];
+/** Attributes beyond the identity that not every model has. */
+const MORE = [541, 614, 616, 20008, 25000, 25002, 30012, 30013, 30016, 30021, 30042];
 const CONTROLS = ['NUL', 'SOH', 'STX', 'ETX', 'EOT', 'ENQ', 'ACK', 'BEL', 'BS', 'TAB', 'LF', 'VT', 'FF', 'CR', 'SO', 'SI',
   'DLE', 'DC1', 'DC2', 'DC3', 'DC4', 'NAK', 'SYN', 'ETB', 'CAN', 'EM', 'SUB', 'ESC', 'FS', 'GS', 'RS', 'US'];
 /** In these the group separator stands for FNC1. */
@@ -183,14 +184,19 @@ function Controls({ scanner }: { scanner: Device }) {
 
 function Identity({ scanner }: { scanner: Device }) {
   const { attributes } = useLab();
-  const [serial, setSerial] = useState(false);
+  const [revealed, reveal] = useState<readonly string[]>([]);
   useEffect(() => {
-    if (scanner.can.manage) scanner.getAttributes(BATTERY).then(found => remember(found.values()), fail);
+    if (scanner.can.manage) scanner.getAttributes(MORE).then(found => remember(found.values()), fail);
   }, [scanner]);
   const value = (id: number) => attributes.get(id)?.value;
   const string = (id: number) => String(value(id) ?? '').trim();
   const model = string(533);
-  const level = value(30012);
+  const unit = (id: number, sign: string) => typeof value(id) === 'number' ? `${value(id) as number}${sign}` : '';
+  const address = value(541);
+  const secrets: [string, string][] = [
+    ['Serial number', string(534)],
+    ['Bluetooth address', Array.isArray(address) ? address.map(byte => byte.toString(16).padStart(2, '0')).join(':') : ''],
+  ];
   const state = [
     value(25002) === 1 ? 'Charging' : value(30042) === 1 ? 'Full' : value(25002) === 0 ? 'Not charging' : '',
     value(25000) === 1 ? 'in cradle' : value(25000) === 0 ? 'out of cradle' : '',
@@ -198,19 +204,25 @@ function Identity({ scanner }: { scanner: Device }) {
   const facts: [string, string][] = [
     ['Model', model || scanner.name],
     ['Made on', string(535)],
+    ['First programmed', string(614)],
+    ['Configuration', string(616)],
     ['Firmware', string(20004)],
-    ['Battery', typeof level === 'number' ? `${level} %` : ''],
+    ['Decoder', string(20008)],
+    ['Battery', unit(30012, ' %')],
     ['Power', state],
+    ['Battery health', unit(30013, ' %')],
+    ['Temperature', unit(30016, ' °C')],
+    ['Charge cycles', unit(30021, '')],
     ['Protocol', scanner.protocol.toUpperCase()],
   ];
   return <section class="panel">
     <h2>{model.startsWith('CR') ? 'Cradle' : 'Scanner'}</h2>
     <dl class="facts">
       {facts.map(([name, fact]) => fact && <div key={name}><dt>{name}</dt><dd>{fact}</dd></div>)}
-      {string(534) && <div>
-        <dt>Serial number</dt>
-        <dd>{serial ? string(534) : <button onClick={() => setSerial(true)}>Show</button>}</dd>
-      </div>}
+      {secrets.map(([name, secret]) => secret && <div key={name}>
+        <dt>{name}</dt>
+        <dd>{revealed.includes(name) ? secret : <button aria-label={`Show ${name}`} onClick={() => reveal([...revealed, name])}>Show</button>}</dd>
+      </div>)}
     </dl>
   </section>;
 }

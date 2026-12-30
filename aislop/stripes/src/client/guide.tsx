@@ -4,7 +4,6 @@ import { command } from '../data/catalogue.js';
 import { Barcode } from './barcode.js';
 import { connect, useLab } from './lab.js';
 
-const KEYBOARD = 'SXUAH20003';
 const POS_USAGE_PAGE = 0x8c;
 
 export function usbMode({ productId, collections }: Pick<HIDDevice, 'productId' | 'collections'>): string {
@@ -12,6 +11,11 @@ export function usbMode({ productId, collections }: Pick<HIDDevice, 'productId' 
   if (productId === 0x1701) return 'USB serial (CDC)';
   if (collections.some(one => one.usagePage === POS_USAGE_PAGE)) return 'USB HID POS';
   return `another USB (05e0:${productId.toString(16).padStart(4, '0')})`;
+}
+
+function SettingBarcode({ name }: { name: string }) {
+  const { code, name: label } = command(name)!;
+  return <Barcode text={code} setting label={label} />;
 }
 
 export function Guide() {
@@ -28,8 +32,8 @@ export function Guide() {
           <h3>{back ? 'Scan to type like a keyboard again' : 'Scan to switch to SNAPI'}</h3>
           <div class="target">
             {back
-              ? <Barcode text={KEYBOARD} setting label="USB keyboard" />
-              : <Barcode text={command('host-snapi-imaging')!.code} setting label="USB: SNAPI with imaging" />}
+              ? <SettingBarcode name="host-usb-keyboard" />
+              : <SettingBarcode name="host-snapi-imaging" />}
           </div>
           <p class="warning">In SNAPI mode the scanner stops typing like a keyboard.</p>
           <div class="actions">
