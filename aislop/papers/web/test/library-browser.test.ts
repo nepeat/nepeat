@@ -333,8 +333,11 @@ test('on a phone the filter sheet has the same distance on all sides, and its da
   const { page, button } = home;
   await home.visit('Library');
   await button('Filters').tap();
-  const box = (await page.locator('.filter-sheet').boundingBox())!;
-  expect([box.x, box.y, 382 - box.x - box.width, 580 - box.y - box.height].map(Math.round)).toEqual([16, 16, 16, 16]);
+  for (const isInstalled of [false, true]) {
+    await page.evaluate(on => { if (on) document.documentElement.dataset.duo = 'top'; }, isInstalled);
+    const box = (await page.locator('.filter-sheet').boundingBox())!;
+    expect([box.x, box.y, 382 - box.x - box.width, 580 - box.y - box.height].map(Math.round)).toEqual([16, 16, 16, 16]);
+  }
   const fields = page.locator('.bounds input');
   const sizes = () => fields.evaluateAll(all => all.map(field => {
     const { width, height } = field.getBoundingClientRect();

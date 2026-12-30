@@ -85,7 +85,7 @@
 .filter-sheet > .scroll { flex: 0 1 auto; min-height: 0; margin: 0 -0.3rem; padding: 0.2rem 0.3rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .filter-sheet > .primary { flex: none; }
 
-[data-duo] .filter-sheet[open] {
+:root[data-duo] .dialog.filter-sheet[open] {
   width: min(34rem, var(--cover-width, 100vw) - var(--rail, 0px) - 2rem); max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 2rem); margin-bottom: 1rem;
 }
 
