@@ -87,7 +87,8 @@ export function Model({ address, name, still, onReady, onTurn }: ModelProps) {
       viewer = document.createElement('model-viewer') as ModelViewer;
       for (const [key, value] of Object.entries(SETTINGS)) viewer.setAttribute(key, value);
       viewer.setAttribute('alt', name);
-      const button = Object.assign(document.createElement('button'), { type: 'button', slot: 'ar-button', className: 'button', textContent: 'View in AR' });
+      viewer.className = 'size-full [--poster-color:transparent] [--progress-bar-color:transparent]';
+      const button = Object.assign(document.createElement('button'), { type: 'button', slot: 'ar-button', className: 'button absolute right-3 bottom-3', textContent: 'View in AR' });
       viewer.append(button);
       const shown = viewer;
       viewer.addEventListener('load', () => {
@@ -114,9 +115,9 @@ export function Model({ address, name, still, onReady, onTurn }: ModelProps) {
 
   return (
     <>
-      <div ref={stage} class="scan3d-stage">
-        {state === 'loading' && still && <img src={still} alt="" />}
-        {state === 'loading' && <p role="status">Loading…</p>}
+      <div ref={stage} class="scan3d-stage relative mt-3 grid flex-[1_0_11rem] place-items-center overflow-hidden rounded-md bg-surface text-quiet *:[grid-area:1/1]">
+        {state === 'loading' && still && <img class="max-h-full max-w-full p-6 opacity-60" src={still} alt="" />}
+        {state === 'loading' && <p class={still && 'self-end'} role="status">Loading…</p>}
       </div>
       <Problem text={state === 'failed' ? 'This 3D scan could not be shown. Try again.' : undefined} />
     </>
@@ -141,7 +142,7 @@ export function CreditLine({ credit }: { credit: Credit }) {
   if (license) parts.push(<Linked text={license} />);
   if (!parts.length) return null;
   return (
-    <p class="scan3d-credit">
+    <p class="mb-0 text-sm text-quiet">
       {parts.map((part, at) => <Fragment key={at}>{at > 0 && ' · '}{part}</Fragment>)} · made smaller
     </p>
   );
@@ -149,7 +150,7 @@ export function CreditLine({ credit }: { credit: Credit }) {
 
 export function ScanDialog({ name, scan, onClose }: { name: string; scan: Scan3d; onClose: () => void }) {
   return (
-    <Dialog class="scan3d" title={name} action={<small>{describeSize(scan.size)}</small>} focusNothing onClose={onClose}>
+    <Dialog class="scan3d" title={name} action={<small class="flex-none">{describeSize(scan.size)}</small>} focusNothing onClose={onClose}>
       {(close) => (
         <>
           <Model address={`/files/${scan.id}`} name={name} still={`/files/${scan.still}`} />
@@ -168,8 +169,8 @@ export function ScanTile({ name, scan, children }: { name: string; scan: Scan3d;
   const [isOpen, setOpen] = useState(false);
   return (
     <li>
-      <button type="button" class="scan3d-tile" aria-haspopup="dialog" aria-label={`3D scan of ${name}`} onClick={() => setOpen(true)}>
-        <img src={`/files/${scan.still}`} alt="" loading="lazy" />
+      <button type="button" class="relative block aspect-square min-h-0 w-full overflow-hidden p-0 [&>.icon]:absolute [&>.icon]:right-2 [&>.icon]:bottom-2 [&>.icon]:size-8 [&>.icon]:rounded-sm [&>.icon]:bg-ground [&>.icon]:p-1" aria-haspopup="dialog" aria-label={`3D scan of ${name}`} onClick={() => setOpen(true)}>
+        <img class="h-full object-contain! p-2" src={`/files/${scan.still}`} alt="" loading="lazy" />
         <Icon name="cube" />
       </button>
       {children}

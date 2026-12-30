@@ -124,10 +124,10 @@ function AddScan({ product, name, read, replaces, close, finish }: AddProps & { 
     <>
       <Model address={posed.address} name={name} onReady={(ready) => setTake(() => ready)} onTurn={() => { if (!save.busy) attempt.current = undefined; }} />
       <CreditLine credit={posed.credit} />
-      <div class="scan3d-tips">
+      <div class="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" disabled={busy} onClick={() => void pose(height, 'forward')}>Tip forward</button>
         <button type="button" disabled={busy} onClick={() => void pose(height, 'sideways')}>Tip sideways</button>
-        <small>{describeSize(posed.size)}</small>
+        <small class="ml-auto">{describeSize(posed.size)}</small>
       </div>
       <Problem text={work.error ?? save.error} reveal />
       <div class="buttons sticky">

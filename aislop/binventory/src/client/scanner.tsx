@@ -2,7 +2,7 @@ import type { RefObject } from 'preact';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from './icons.js';
 import { useCameraSwitch } from './scanning/camera-switch.js';
-import { Camera } from './scanning/camera.js';
+import { Camera, cameraBox, cameraVideo } from './scanning/camera.js';
 import { cleanCode } from './scanning/codes.js';
 import { useDelivery, type ScanFlow } from './scanning/delivery.js';
 import { listenForScans } from './scanning/keys.js';
@@ -75,17 +75,17 @@ export function ScanPanel({ label, button, shortcut, paused = false, closeCamera
   }, [isCameraOn]);
 
   return (
-    <div class="scan-panel" ref={panel}>
+    <div class="scan-panel mt-3" ref={panel}>
       {isCameraOn ? (
         paused ? (
-          <div class="camera">
-            <video />
+          <div class={cameraBox}>
+            <video class={`${cameraVideo} block`} />
           </div>
         ) : (
           <Camera report={report} onClose={() => setCameraOn(false)} />
         )
       ) : !shortcut && (
-        <button type="button" class="camera-open" disabled={paused} onClick={() => setCameraOn(true)}>
+        <button type="button" class="camera-open w-full rounded-b-none" disabled={paused} onClick={() => setCameraOn(true)}>
           <Icon name="scan" />
           Open camera
         </button>

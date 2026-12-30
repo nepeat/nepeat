@@ -49,8 +49,8 @@ export function useRemoval(things: readonly Thing[], onTick: (things: readonly T
     setRemoved([]);
   };
   const message = gone.length > 0 && (
-    <div class="removed" onFocusIn={() => setInUse(true)} onFocusOut={() => setInUse(false)}>
-      <p>
+    <div class="flex items-center gap-3 pb-2 [--one-line:flex]" onFocusIn={() => setInUse(true)} onFocusOut={() => setInUse(false)}>
+      <p class="m-0 min-w-0 flex-1 overflow-hidden whitespace-nowrap">
         <Names text={`Removed ${gone.length === 1 ? fullName(gone[0]!) : countLabels(gone.length)}`} />
       </p>
       <button
@@ -82,13 +82,13 @@ interface QueueProps {
 
 /** Every label as it will be printed, in the order in which they come out. */
 export const Queue = ({ printer, things, publicUrl, length, itemLabel, designFor, disabled, removal: { queue, remove } }: QueueProps) => (
-  <ul class="labels" ref={queue}>
+  <ul class="labels mt-3 flex flex-wrap gap-x-5 gap-y-2" ref={queue}>
     {things.map((thing) => (
-      <li key={thing.id} data-label={thing.id}>
-        <LabelPicture printer={printer} {...previewOf(thing, designFor(thing.id), itemLabel)} publicUrl={publicUrl} length={length} scale={0.5} />
+      <li key={thing.id} class="flex items-center gap-1" data-label={thing.id}>
+        <LabelPicture class="mt-0 h-[5rem] w-auto" printer={printer} {...previewOf(thing, designFor(thing.id), itemLabel)} publicUrl={publicUrl} length={length} scale={0.5} />
         <button
           type="button"
-          class="leave-out"
+          class="w-touch scroll-mt-4 scroll-mb-[12rem] bg-transparent p-0 text-quiet"
           title="Do not print it"
           aria-label={`Do not print the label of ${plainText(fullName(thing))}`}
           disabled={disabled}

@@ -217,57 +217,6 @@
   box-shadow: 0 0 0 max(1px, 0.09em) #14181a;
 }
 
-.grid-picker {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.8rem;
-}
-
-.grid-size {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 5.5rem)) minmax(0, 1fr);
-  align-items: end;
-  gap: 0.6rem;
-}
-
-.grid-size label {
-  display: grid;
-  gap: 0.2rem;
-  font: 600 1rem var(--condensed);
-}
-
-.grid-size > span {
-  padding-bottom: 0.75rem;
-  font-family: var(--condensed);
-}
-
-.case-names {
-  display: grid;
-  gap: 0.45rem;
-  min-width: 0;
-  margin: 1.1rem 0 0;
-  padding: 0;
-  border: 0;
-}
-
-.case-names legend {
-  margin-bottom: 0.4rem;
-  padding: 0;
-  font-weight: 600;
-}
-
-.case-names > label {
-  display: grid;
-  grid-template-columns: 1.1rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.4rem;
-  font-family: var(--condensed);
-}
-
-.case-names > label > input {
-  font-family: system-ui, sans-serif;
-}
-
 .layout-kinds .choice > div {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

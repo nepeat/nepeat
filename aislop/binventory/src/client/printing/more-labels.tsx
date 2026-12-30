@@ -19,6 +19,8 @@ interface Props {
   children: ComponentChildren;
 }
 
+export const sendBar = 'send-bar mt-4 border-t border-line shadow-[0_0.5rem_var(--ground)]';
+
 type Send = (input: PrintBatch) => void;
 
 export function MoreLabels({ mode, action, printer, overview, children }: Props) {
@@ -42,7 +44,7 @@ export function MoreLabels({ mode, action, printer, overview, children }: Props)
   return (
     <>
       <Recent {...task} printed={printed} />
-      <div class="labels-out">{children}</div>
+      <div class="labels-out max-[56rem]:contents">{children}</div>
     </>
   );
 }
@@ -87,10 +89,11 @@ function Custom({ printer, busy, send, children, status }: Task & { children: Co
     return () => { active = false; clearTimeout(timer); };
   }, [key]);
   const digest = current?.digest;
+  const pending = !current && !!preview?.digest && !!heading.trim() && !!text.trim();
   const encoded = qr && customCode(qr.trim(), location.host);
   return (
     <>
-      <div class="labels-choice custom-label" inert={busy}>
+      <div class="labels-choice [&>.field]:scroll-mt-[9rem] [&>.field]:wrap-anywhere" inert={busy}>
         {tape && <SizeChoice length={length} onLength={setLength} />}
         <Field label="Heading"><input value={heading} onInput={(e) => edit({ ...fields, heading: e.currentTarget.value })} /></Field>
         <Field label="Text"><textarea rows={2} value={text} onInput={(e) => edit({ ...fields, text: e.currentTarget.value })} /></Field>
@@ -104,15 +107,15 @@ function Custom({ printer, busy, send, children, status }: Task & { children: Co
           <Stepper label="Copies" value={copies} most={20} onChange={(copies) => edit({ ...fields, copies })} />
         </div>
       </div>
-      <div class="labels-out">
-        <div class="custom-preview" data-pending={!current && !!preview?.digest && !!heading.trim() && !!text.trim()}>
-          <canvas ref={canvas} class="label-preview" hidden={!digest} role="img" aria-label="Custom label preview" />
+      <div class="labels-out max-[56rem]:contents">
+        <div class="max-[56rem]:sticky max-[56rem]:bg-ground max-[56rem]:top-[var(--inset-top)] max-[56rem]:z-1 max-[56rem]:-order-1">
+          <canvas ref={canvas} class={`label-preview mx-auto max-h-[15rem] max-[56rem]:max-h-[min(8rem,22dvh)] ${digest ? '' : pending ? 'invisible' : 'hidden'}`} hidden={!digest} role="img" aria-label="Custom label preview" />
           <Problem text={current?.error} />
         </div>
-        <div class="send-bar">
+        <div class={sendBar}>
           {status}
-          <div class="buttons">
-            <button type="button" class="primary" disabled={busy || !digest} onClick={() => digest && send({ ...input, digest })}>
+          <div class="buttons mt-0 items-center">
+            <button type="button" class="primary flex-[3_1_auto] px-2" disabled={busy || !digest} onClick={() => digest && send({ ...input, digest })}>
               Send {countLabels(copies)}{canPrintNow(printer) ? ' to the printer' : ', to print later'}
             </button>
           </div>
@@ -146,13 +149,13 @@ function Recent({ printer, busy, send, printed, status }: Task & { printed: stri
             const checked = selected.includes(id);
             const blocked = removed ? 'Removed' : !compatible(row) ? length === 25 ? 'Needs Zebra' : 'Needs tape' : null;
             return (
-              <li key={id} class="reprint-row">
-                <label>
+              <li key={id} class="reprint-row flex items-center gap-3 p-3">
+                <label class="min-h-touch flex-1 items-center max-desk:p-0! wrap-anywhere">
                   {!blocked && <input type="checkbox" checked={checked} disabled={busy || (!checked && selected.length === 20)}
                     onChange={() => choose(checked ? selected.filter((n) => n !== id) : [...selected, id])} />}
                   <span>{printName(row)}
-                    <small>{row.custom && 'Custom · '}{length === 25 ? '2 × 1 in' : sizeName(length)} · {ago(printedAt)}</small>
-                    {row.custom?.qr && <small>{row.custom.qr}</small>}
+                    <small class="block">{row.custom && 'Custom · '}{length === 25 ? '2 × 1 in' : sizeName(length)} · {ago(printedAt)}</small>
+                    {row.custom?.qr && <small class="block">{row.custom.qr}</small>}
                   </span>
                 </label>
                 {blocked ? <small>{blocked}</small> : <button type="button" disabled={busy} onClick={() => reprint([id])}>Reprint</button>}
@@ -161,10 +164,10 @@ function Recent({ printer, busy, send, printed, status }: Task & { printed: stri
           })}
         </ul>
       </Section>
-      <div class="send-bar sticky">
+      <div class={`${sendBar} sticky`}>
         {status}
-        {selected.length > 0 && <div class="buttons">
-          <button type="button" class="primary" disabled={busy} onClick={() => reprint(selected)}>Reprint {countLabels(selected.length)}</button>
+        {selected.length > 0 && <div class="buttons mt-0 items-center">
+          <button type="button" class="primary flex-[3_1_auto] px-2" disabled={busy} onClick={() => reprint(selected)}>Reprint {countLabels(selected.length)}</button>
         </div>}
       </div>
     </div>

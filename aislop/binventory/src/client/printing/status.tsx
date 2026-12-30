@@ -4,10 +4,11 @@ import { PAUSED } from '../../shared/tspl.js';
 import { Icon } from '../icons.js';
 
 const states = { ready: 'Ready to print', attention: 'Needs attention', offline: 'Offline' };
+const tones = { ready: 'text-good', attention: 'text-warn', offline: 'text-quiet' };
 
-export function PrinterIcon({ state }: { state: keyof typeof states }) {
+export function PrinterIcon({ state, class: more = '' }: { state: keyof typeof states; class?: string }) {
   return (
-    <span class={`printer-icon printer-${state}`}>
+    <span class={`printer-${state} inline-flex align-middle ${tones[state]} ${more}`}>
       <Icon name={state} />
       <span class="unseen">{states[state]}</span>
     </span>
@@ -50,7 +51,7 @@ export function PrinterHint({ printer, overview, link = false }: { printer: Prin
   const waits = printerState(printer) !== 'ready';
   if (!waits && !low) return null;
   return (
-    <small class="printer-hint">
+    <small class="printer-hint mt-1 block">
       {waits && <>{reason(printer, overview, link)} Labels will wait.</>}
       {low && ` ${printer.battery}% battery.`}
     </small>

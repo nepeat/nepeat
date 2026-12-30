@@ -88,7 +88,7 @@ function describeJob({ state, isOld, problem, computer, createdAt }: PrintJob): 
   }
 }
 
-const TONES: Partial<Record<PrintJob['state'], string>> = { failed: 'badge-bad', unclear: 'badge-warn' };
+const TONES: Partial<Record<PrintJob['state'], string>> = { failed: 'text-bad', unclear: 'text-warn' };
 
 type Answer = (answer: Exclude<AnswerInput['answer'], 'stop'>, jobs: Pick<PrintJob, 'id' | 'attempt' | 'state'>[]) => void;
 
@@ -124,21 +124,21 @@ function Job({ job, overview, onChange, busy, answer, isAlone = false }: JobProp
   const target = overview.printers.find(({ id }) => id === job.printerId);
   const needsAnswer = isStuck(job);
   return (
-    <li class="job">
+    <li class={`job ${isAlone ? 'flex flex-wrap items-center justify-between gap-x-4 pt-2' : 'border-b border-line py-3 in-[.labels-sent]:flex in-[.labels-sent]:flex-wrap in-[.labels-sent]:items-center in-[.labels-sent]:gap-x-4'}`}>
       {(!isAlone || job.consumable) && (
-        <p>
+        <p class="my-1 in-[.labels-sent]:min-w-[10rem] in-[.labels-sent]:flex-1">
           <b>
             <JobName job={job} />
           </b>
         </p>
       )}
-      <small class="job-target">{target?.name ?? `Printer ${job.printerId}`}{job.length === 25 && ' · 2 × 1 in'}</small>
-      <p class={`job-state ${TONES[state] ?? ''}`}>
+      <small class="job-target wrap-anywhere">{target?.name ?? `Printer ${job.printerId}`}{job.length === 25 && ' · 2 × 1 in'}</small>
+      <p class={`${isAlone ? 'my-1' : 'my-0.5'} ${TONES[state] ?? 'text-quiet'}`}>
         {job.pole ? `Pole${job.length === BIG_LENGTH ? '' : ` · ${sizeName(job.length)}`}: ` : isAlone && job.length !== 25 && `${sizeName(job.length)} label: `}
         {describeJob(job)}{state === 'waiting' && target?.connection !== 'browser' && target?.problem && ` · ${target.problem}`}
       </p>
       {(needsAnswer || state === 'waiting') && (
-        <div class="buttons">
+        <div class={`buttons ${isAlone ? 'mt-0' : 'mt-2 in-[.labels-sent]:mt-0'}`}>
           {state === 'unclear' && (
             <button type="button" disabled={busy} onClick={() => answer('printed', [job])}>
               It came out
@@ -199,7 +199,7 @@ export function useSentLabels(overview?: PrintOverview, sent: number[] = []) {
   const link = news && (
     <button
       type="button"
-      class={`link sent-link ${jobs.some(isStuck) ? 'badge-bad' : ''}`}
+      class={`link flex items-center gap-1 font-semibold [&>.icon]:w-4 [&>.icon]:rotate-90 ${jobs.some(isStuck) ? 'text-bad' : ''}`}
       onClick={() => {
         section.current?.focus({ preventScroll: true });
         section.current?.scrollIntoView();
@@ -436,7 +436,7 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
   }, [sent.length]);
   return (
     <>
-      <div class="print-parts" ref={top} inert={busy}>
+      <div class="print-parts [@media(max-height:40rem)]:[&>.choice]:mt-2 [&_.choice_label>span]:px-3" ref={top} inert={busy}>
         <div class="print-state">
           <PrinterPicker {...sender.picker} />
           <Problem text={loadError} />
@@ -457,8 +457,8 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
         )}
       </div>
       <Problem text={sessionError ?? error ?? answerError} />
-      <div class="buttons sticky">
-        <button type="button" disabled={isSending} onClick={close}>
+      <div class="buttons sticky [@media(max-height:40rem)]:mt-0">
+        <button type="button" class="flex-none" disabled={isSending} onClick={close}>
           Close
         </button>
         <button type="button" class="primary" disabled={!printer || !publicUrl || sender.invalid || isAnswering} onClick={send}>
