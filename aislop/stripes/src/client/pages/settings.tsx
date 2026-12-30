@@ -1,3 +1,59 @@
+import { useEffect, useState } from 'preact/hooks';
+import { Glyph, paths } from '@aislop/frontend/icons';
+import { useLab } from '../lab.js';
+import { useRoute } from '../route.js';
+import { Compare, NOW, type Sides } from './settings-compare.js';
+import { ApplyDialog, Confirm, SaveDialog } from './settings-dialogs.js';
+import { List } from './settings-list.js';
+import { Profiles } from './settings-profiles.js';
+import { canUndo, dismiss, follow, readScanner, undo, useStore } from './settings-store.js';
+import './settings.css';
+
+const TABS = { '': 'Settings', profiles: 'Profiles', compare: 'Compare' };
+const BACKUP = 'Before changes, ';
+
 export function Settings() {
-  return <h1>Settings</h1>;
+  const { scanner } = useLab();
+  const [, second = ''] = useRoute();
+  const state = useStore();
+  const [saving, setSaving] = useState(false);
+  const [applying, setApplying] = useState<{ key?: string }>();
+  const [sides, setSides] = useState<Sides>({ a: NOW, b: '' });
+  useEffect(() => follow(scanner), [scanner]);
+  const current = second in TABS ? second : '';
+  const ready = !!state.values && !state.writing && !state.reading;
+  const backup = state.profiles.find(one => one.name.startsWith(BACKUP));
+  const failed = state.results?.filter(one => one.status === 'failed' || one.status === 'not run' || one.status === 'skipped') ?? [];
+  const written = state.results?.filter(one => one.status === 'written' || one.status === 'disconnected').length ?? 0;
+  return <>
+    <h1>Settings</h1>
+    <nav class="subtabs">
+      {Object.entries(TABS).map(([key, name]) => <a key={key} href={key ? `#settings/${key}` : '#settings'} aria-current={key === current ? 'page' : undefined}>{name}</a>)}
+    </nav>
+    <div class="actions">
+      <button disabled={!state.scanner?.can.manage || state.writing || !!state.reading} onClick={() => void readScanner()}>Read again</button>
+      <button disabled={!ready} onClick={() => setSaving(true)}>Save as profile</button>
+      <button disabled={!ready || !state.profiles.length} onClick={() => setApplying({})}>Apply</button>
+      <button disabled={!ready || !backup} onClick={() => setApplying({ key: backup!.key })}>Restore</button>
+      <button disabled={!ready || !canUndo()} onClick={() => void undo()}>Undo</button>
+    </div>
+    {state.reading && <label class="reading">Reading {state.reading.done}/{state.reading.all || '…'}<progress max={state.reading.all || 1} value={state.reading.done} /></label>}
+    {state.writing && <p role="status">Writing…</p>}
+    {state.scanner && !state.scanner.can.manage && <p class="fault">No settings access</p>}
+    {state.error && <p class="fault" role="alert">{state.error}<button aria-label="Dismiss" onClick={dismiss}><Glyph path={paths.close} /></button></p>}
+    {(state.left || state.results) && <section class="panel" role="status">
+      {state.left && <h3>USB disconnected, as expected</h3>}
+      {state.results && <p>{written} written{failed.length ? `, ${failed.length} not written` : ''}</p>}
+      {failed.length > 0 && <ul class="outcomes">
+        {failed.map(one => <li key={one.id}><b>{one.id}</b> {one.message ?? 'Not run'}</li>)}
+      </ul>}
+      <div class="actions end"><button onClick={dismiss}>Dismiss</button></div>
+    </section>}
+    {current === 'profiles' ? <Profiles state={state} onApply={key => setApplying({ key })} onCompare={key => { setSides({ a: key, b: state.values ? NOW : 'defaults' }); location.hash = '#settings/compare'; }} />
+      : current === 'compare' ? <Compare state={state} sides={sides} choose={setSides} onApply={key => setApplying({ key })} />
+      : <List state={state} />}
+    {saving && <SaveDialog close={() => setSaving(false)} />}
+    {applying && state.values && <ApplyDialog state={state} profiles={state.profiles} initial={applying.key} close={() => setApplying(undefined)} />}
+    {state.question && <Confirm {...state.question} />}
+  </>;
 }

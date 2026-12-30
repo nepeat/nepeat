@@ -1,0 +1,52 @@
+.filters, .group { min-width: 0; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.filters > input, .filters > select { flex: 1 1 14rem; min-width: 0; }
+.tick { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
+.tick input { flex: none; width: 1.25rem; height: 1.25rem; }
+.tick span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.field { display: grid; gap: 0.3rem; min-width: 0; }
+.field > :is(input, select, textarea) { width: 100%; min-width: 0; }
+p.warning, small.warning { color: var(--warn); }
+.quiet { color: var(--quiet); }
+.reading { display: grid; gap: 0.3rem; }
+.reading progress { width: 100%; accent-color: var(--ink); }
+
+.group { border-radius: var(--radius); background: var(--surface); }
+.group .head { display: flex; width: 100%; gap: 0.75rem; justify-content: flex-start; padding: 0.75rem 1rem; background: none; text-align: left; }
+.group .head h3 { flex: 1; }
+.group ul { padding: 0 1rem; }
+.setting { border-top: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 4rem; }
+.setting .line { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0; }
+.setting .name { display: grid; flex: 1 1 55%; min-width: 0; justify-content: start; justify-items: start; gap: 0; padding: 0; border-radius: 0.2rem; background: none; font: inherit; text-align: left; overflow-wrap: anywhere; }
+.setting .value { display: flex; flex: 0 1 45%; flex-direction: column; align-items: flex-end; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.mark { color: var(--quiet); font-size: 0.8rem; white-space: nowrap; }
+.mark.changed { padding: 0 0.5rem; border-radius: 1rem; background: var(--label); color: #14181a; font-weight: 600; }
+.switch { appearance: none; flex: none; position: relative; width: 3rem; height: 1.75rem; border: 0; border-radius: 1rem; background: var(--line); cursor: pointer; }
+input[type='checkbox'].switch { margin: 0; padding: 0; }
+.switch::after { content: ''; position: absolute; top: 0.2rem; left: 0.2rem; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--surface); transition: translate 0.15s; }
+.switch:checked { background: var(--good); }
+.switch:checked::after { translate: 1.25rem 0; }
+.switch:disabled { opacity: 0.45; cursor: default; }
+.detail { display: grid; gap: 0.5rem; padding: 0.25rem 0 0.75rem; overflow-wrap: anywhere; }
+.editor { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.editor :is(input, select) { flex: 1 1 10rem; min-width: 0; max-width: 24rem; }
+
+.profile h3, .profile p, .profile small { overflow-wrap: anywhere; }
+.differences { border-radius: var(--radius); background: var(--surface); padding: 0 1rem; }
+.differences li { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem 1rem; padding: 0.75rem 0; overflow-wrap: anywhere; }
+.differences li + li { border-top: 1px solid var(--line); }
+.differences li > span { display: grid; align-content: start; min-width: 0; }
+.differences .what { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
+@media (min-width: 60rem) {
+  .differences li { grid-template-columns: 2fr 1fr 1fr; }
+  .differences .what { grid-column: auto; }
+}
+.outcomes { display: grid; gap: 0.25rem; overflow-wrap: anywhere; }
+
+.settings-dialog { max-height: calc(100dvh - 2rem); overflow: auto; }
+.settings-dialog[open], .settings-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.settings-dialog button:not(.main, .danger, .primary) { background: var(--fill); }
+.actions.end { justify-content: flex-end; }
+.picks { display: grid; gap: 0.25rem; }
+.wayback { display: grid; gap: 0.75rem; }
+.wayback li { display: grid; gap: 0.25rem; justify-items: center; }
