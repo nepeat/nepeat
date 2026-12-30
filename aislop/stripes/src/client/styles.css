@@ -1,0 +1,80 @@
+@import '@fontsource/libre-franklin/latin-400.css';
+@import '@fontsource/libre-franklin/latin-600.css';
+@import '@fontsource/barlow-semi-condensed/latin-600.css';
+@import '@fontsource/barlow-semi-condensed/latin-700.css';
+@import '@aislop/frontend/base.css';
+
+:root { --bar: 4.2rem; --gap: 1rem; }
+html { scroll-padding: 5rem 0 calc(var(--bar) + 1rem); }
+body { padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom, 0px)); font: 1rem/1.45 'Libre Franklin', system-ui, sans-serif; }
+h1, h2, h3, .wordmark, button, .button, .tabs { font-family: var(--condensed); }
+h1, h3, p { margin: 0; }
+h3 { font-size: 1.05rem; font-weight: 700; }
+dd { margin: 0; }
+button, .button { min-height: 2.75rem; line-height: 1.2; }
+input, select, textarea { min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; }
+input[type='checkbox'], input[type='radio'], input[type='range'] { min-height: 0; padding: 0; accent-color: var(--ink); }
+pre, code, .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 0.875rem; }
+.main { background: var(--label); color: #14181a; }
+.danger { background: var(--bad); color: var(--ground); }
+
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.6rem 1rem; border-bottom: 1px solid var(--line); background: var(--surface); }
+.wordmark { padding-right: 3.2rem; background: repeating-linear-gradient(100deg, var(--ink) 0 3px, transparent 3px 7px, var(--ink) 7px 12px, transparent 12px 15px) right center / 2.6rem 1.5rem no-repeat; font-size: 1.5rem; font-weight: 700; text-decoration: none; }
+.connection { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.who { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 0.5rem; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 30rem) {
+  .wordmark { padding-right: 0; background: none; }
+  .connection button { padding-inline: 0.7rem; }
+  .who b { font-size: 0.9rem; }
+}
+.lamp { flex: none; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--good); }
+.badge { padding: 0.1rem 0.5rem; border-radius: 1rem; background: var(--label); color: #14181a; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.tabs { position: fixed; inset: auto 0 0; z-index: 6; display: flex; padding-bottom: env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--line); background: var(--surface); }
+.tabs a { display: grid; flex: 1; justify-items: center; align-content: center; gap: 0.15rem; height: var(--bar); border-top: 4px solid transparent; color: var(--quiet); font-weight: 600; text-decoration: none; }
+.tabs a[aria-current] { border-color: var(--label); color: var(--ink); }
+
+/* The padding keeps the focus outline inside the scrolling box. */
+.subtabs { display: flex; gap: 0.4rem; margin: -0.35rem; padding: 0.35rem; overflow-x: auto; }
+.subtabs a { display: grid; flex: none; place-content: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 0.9rem; border-radius: 2rem; background: var(--fill); font-family: var(--condensed); font-weight: 600; text-decoration: none; }
+.subtabs a[aria-current] { background: var(--ink); color: var(--ground); }
+
+.page { display: grid; gap: var(--gap); max-width: 72rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; }
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+.page > *, .view > * { min-width: 0; }
+.panel { display: grid; gap: 0.75rem; align-content: start; min-width: 0; padding: 1rem; border-radius: var(--radius); background: var(--surface); }
+.panel button:not(.main, .danger, [aria-pressed='true']) { background: var(--fill); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.columns { display: grid; align-items: start; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.facts > div { display: grid; grid-template-columns: minmax(7rem, 1fr) 2fr; gap: 0.75rem; padding: 0.45rem 0; }
+.facts > div + div { border-top: 1px solid var(--line); }
+.facts dt { color: var(--quiet); }
+.facts dd { overflow-wrap: anywhere; }
+.caution { color: var(--warn); font-weight: 600; }
+.quiet { color: var(--quiet); }
+.beeps { display: grid; gap: 0.5rem; }
+.fault { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.6rem 0.6rem 0.6rem 1rem; border: 2px solid var(--bad); border-radius: var(--radius); background: var(--surface); }
+.fault > div { min-width: 0; overflow-wrap: anywhere; }
+.fault pre { margin: 0.5rem 0; white-space: pre-wrap; }
+.fault button { min-width: 2.75rem; }
+.fault button[aria-label] { padding: 0; }
+.barcode { display: block; max-width: 100%; height: auto; border-radius: 0.3rem; }
+dialog { width: min(34rem, calc(100vw - 2rem)); padding: 1.25rem; border: 0; border-radius: var(--radius); background: var(--surface); color: inherit; }
+dialog[open] { display: grid; gap: 1rem; }
+.trace-dialog { width: min(48rem, calc(100vw - 2rem)); }
+.trace-dialog pre { max-height: 45vh; margin: 0; padding: 0.75rem; border-radius: var(--radius); background: var(--ground); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.trace-dialog .end { justify-content: flex-end; }
+.tick { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+
+@media (min-width: 60rem) {
+  html { scroll-padding-bottom: 1rem; }
+  body { padding: 0 0 0 11rem; }
+  .top { margin-left: -11rem; }
+  .tabs { inset: 3.95rem auto 0 0; flex-direction: column; width: 11rem; padding: 1rem 0.6rem; border-top: 0; border-right: 1px solid var(--line); }
+  .tabs a { flex: none; display: flex; align-items: center; gap: 0.7rem; height: 2.75rem; padding: 0 0.7rem; border-top: 0; border-left: 4px solid transparent; }
+}
+@media print {
+  .top, .tabs, .fault, .page > h1 { display: none; }
+  body { padding: 0; background: #fff; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
