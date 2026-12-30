@@ -226,3 +226,87 @@ test.each([[382, 580], [1440, 900]])('a list of 5,000 papers draws only the rows
   expect(await rows(home).count()).toBeLessThan(300);
   expect(Math.abs(await end() - height1)).toBeLessThan(4);
 });
+
+const hits = many.slice(0, 240).map((doc, i): Card => ({ ...doc, maker: i % 7 ? undefined : `Maker ${i % 5}`, sender: `Sender ${i % 23}`,
+  title: i % 3 ? doc.title : 'A long title that takes more lines where there is less room for it' }));
+
+test.each([
+  ['shelves, search', 1280, 800, '#view=shelves&q=water'], ['shelves, search, wide', 1600, 900, '#view=shelves&q=water'],
+  ['shelves, filter', 1280, 800, '#view=shelves&kind=Letter&kind=Bill'], ['list, search', 1440, 900, '#view=list&q=water'],
+  ['list', 1600, 900, '#view=list'], ['phone, search', 382, 580, '#view=shelves&q=water'], ['phone, filter', 382, 580, '#view=shelves&kind=Letter'],
+])('Back returns to the exact place (%s)', async (_, width, height, hash) => {
+  const home = await open({ width, height, between: (_, path) => {
+    if (path === '/catalog') return Response.json({ today: '2026-12-28', papers: hits, queue: [], unseen: false, through: 'x' });
+    if (path === '/search') return Response.json({ understood: 'water', words: ['water'], almost: [], found: hits.slice(0, 80).map(({ id }, i) =>
+      ({ id, lines: [], passages: i % 2 ? [{ page: 1, places: [], text: 'Water that was used in the month, with the words that somebody was looking for in it. '.repeat(1 + i % 3) }] : [] })) });
+    if (path.includes('/pages/')) return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100"/>', { headers: { 'Content-Type': 'image/svg+xml' } });
+    const doc = hits.find(({ id }) => path === `/papers/${id}`);
+    return doc && Response.json({ ...doc, revision: 'r', fields: {} });
+  } });
+  const { page, button } = home;
+  await page.goto(`${page.url()}library${hash}`);
+  await page.locator('.library [data-id]').first().waitFor();
+  const top = () => page.evaluate(() => (innerWidth < 1104 ? document.scrollingElement! : document.querySelector('.time')!).scrollTop);
+  for (const [at, way] of [[600, 'back'], [900, 'close'], [1500, 'back'], [1500, 'escape']] as const) {
+    await page.evaluate(at => { (innerWidth < 1104 ? document.scrollingElement! : document.querySelector('.time')!).scrollTop = at; }, at);
+    await page.waitForTimeout(300);
+    const before = await top();
+    await page.evaluate(() => {
+      const cards = [...document.querySelectorAll<HTMLElement>('.library [data-id] > .over')];
+      cards.find(card => { const { top, bottom } = card.getBoundingClientRect(); return top < innerHeight - 90 && bottom > 200; })!.click();
+    });
+    await page.locator('.paper h1').waitFor();
+    await page.waitForTimeout(300);
+    if (way === 'back') await page.goBack();
+    else if (way === 'close') await button('Back').click();
+    else await page.keyboard.press('Escape');
+    await page.locator('.paper').waitFor({ state: 'detached' });
+    await page.waitForTimeout(300);
+    expect(Math.abs(await top() - before), `${at}, ${way}`).toBeLessThanOrEqual(1);
+  }
+});
+
+test('after another paper was opened beside the list, Back stays with that one', async () => {
+  const home = await open({ width: 1280, height: 800 });
+  const { page, button } = home;
+  await home.visit('Library');
+  await page.locator('.cover .over').first().click();
+  await page.locator('.paper h1').waitFor();
+  await page.locator('.time').hover();
+  await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(300);
+  const id = await page.evaluate(() => {
+    const cover = [...document.querySelectorAll<HTMLElement>('.cover[data-id]')].find(node => node.getBoundingClientRect().top > 200)!;
+    cover.querySelector<HTMLElement>('.over')!.click();
+    return cover.dataset.id;
+  });
+  await page.locator(`[data-id="${id}"].current`).waitFor();
+  const y = () => page.locator(`.cover[data-id="${id}"]`).evaluate(node => node.getBoundingClientRect().top);
+  await page.waitForTimeout(300);
+  const before = await y();
+  await button('Back').click();
+  await page.locator('.paper').waitFor({ state: 'detached' });
+  await page.waitForTimeout(300);
+  expect(Math.abs(await y() - before)).toBeLessThanOrEqual(1);
+});
+
+test('the heading above results does not show a part of a covered name', async () => {
+  const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ profile: 'local', revision: 1, level: 25, rules: [
+    { kind: 'name', text: 'Morgan Example', label: '', enabled: true },
+  ] }) : path === '/search' ? Response.json({ understood: 'morgan, example', words: ['morgan', 'example'], found: [],
+    almost: [{ id: 'vet', passages: [], lines: [], off: 'Missing: example' }, { id: 'groceries', passages: [], lines: [], off: 'Missing: morgan' }] }) : undefined });
+  const { page, button } = home;
+  await home.visit('More');
+  await page.locator('.account input').check();
+  await page.keyboard.press('Escape');
+  const field = page.getByRole('searchbox');
+  await field.fill('Morgan Example');
+  await page.locator('.results').waitFor();
+  await field.blur();
+  for (const view of ['Shelves', 'List']) {
+    await button(view).click();
+    await page.locator('.results small.off').first().waitFor();
+    expect(await page.locator('.library').innerText()).toContain('Missing: Redacted');
+    expect(await page.locator('.library').innerHTML()).not.toMatch(/morgan|example/i);
+  }
+});
