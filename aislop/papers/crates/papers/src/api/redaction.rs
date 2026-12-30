@@ -17,14 +17,13 @@ struct Rule {
     alone: Option<bool>,
 }
 
+/// Unknown fields are ignored: a tab from before the update still sends `gamification`.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(super) struct Edit {
     profile: String,
     revision: i32,
     rules: Vec<Rule>,
     appearance: Option<Appearance>,
-    gamification: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -38,20 +37,11 @@ struct Appearance {
 }
 
 impl Appearance {
-    fn level(&self) -> Result<i32> {
-        match self.look.as_str() {
-            "Plain blur" => Ok(0),
-            "Paws" => Ok(5),
-            "Stardust" => Ok(10),
-            "Twinkle" => Ok(15),
-            "Fog" => Ok(20),
-            "Glitter" => Ok(25),
-            _ => Err(INVALID),
-        }
-    }
-
     fn valid(&self) -> bool {
-        (20..=200).contains(&self.amount)
+        matches!(
+            self.look.as_str(),
+            "Plain blur" | "Paws" | "Stardust" | "Twinkle" | "Fog" | "Glitter"
+        ) && (20..=200).contains(&self.amount)
             && (10..=250).contains(&self.speed)
             && (3..=14).contains(&self.blur)
             && matches!(self.back, 0 | 2 | 4)
@@ -70,65 +60,15 @@ fn owner(home: &Home, signed: &Option<Extension<SignedIn>>) -> Result<(i64, Stri
 
 pub(super) async fn read(State(home): State<Home>, signed: Option<Extension<SignedIn>>) -> Result<Json<Value>> {
     let (login, profile) = owner(&home, &signed)?;
-    let (revision, rules, appearance, level, gamification): (i32, Value, Option<Value>, i32, bool) = sqlx::query_as(
-        "SELECT revision, rules, appearance, unlocked, gamification FROM redaction_rules WHERE login_id=$1",
-    )
-    .bind(login)
-    .fetch_optional(&home.pool)
-    .await?
-    .unwrap_or((0, Value::Null, None, 0, true));
-    Ok(Json(
-        json!({"profile":profile, "revision":revision, "rules":rules, "appearance":appearance, "level":level, "gamification":gamification}),
-    ))
-}
-
-async fn lock(
-    home: &Home,
-    signed: Option<Extension<SignedIn>>,
-    login: i64,
-) -> Result<(sqlx::Transaction<'static, sqlx::Postgres>, i32)> {
-    let mut tx = home.pool.begin().await?;
-    if let Some(user) = signed
-        && !user.hold(&mut tx).await?
-    {
-        return Err(STALE);
-    }
-    sqlx::query("INSERT INTO redaction_rules(login_id) VALUES ($1) ON CONFLICT DO NOTHING")
-        .bind(login)
-        .execute(&mut *tx)
-        .await?;
-    let level = sqlx::query_scalar("SELECT unlocked FROM redaction_rules WHERE login_id=$1 FOR UPDATE")
-        .bind(login)
-        .fetch_one(&mut *tx)
-        .await?;
-    Ok((tx, level))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Unlock {
-    level: i32,
-}
-
-pub(super) async fn unlock(
-    State(home): State<Home>,
-    signed: Option<Extension<SignedIn>>,
-    Json(request): Json<Unlock>,
-) -> Result<Json<Value>> {
-    let (login, _) = owner(&home, &signed)?;
-    if !matches!(request.level, 5 | 10 | 15 | 20 | 25) {
-        return Err(super::GONE);
-    }
-    let (mut tx, before) = lock(&home, signed, login).await?;
-    if request.level > before {
-        sqlx::query("UPDATE redaction_rules SET unlocked=$2 WHERE login_id=$1")
+    let (revision, rules, appearance): (i32, Value, Option<Value>) =
+        sqlx::query_as("SELECT revision, rules, appearance FROM redaction_rules WHERE login_id=$1")
             .bind(login)
-            .bind(request.level)
-            .execute(&mut *tx)
-            .await?;
-    }
-    tx.commit().await?;
-    Ok(Json(json!({"before":before})))
+            .fetch_optional(&home.pool)
+            .await?
+            .unwrap_or((0, Value::Null, None));
+    Ok(Json(
+        json!({"profile":profile, "revision":revision, "rules":rules, "appearance":appearance}),
+    ))
 }
 
 pub(super) async fn write(
@@ -156,28 +96,31 @@ pub(super) async fn write(
     {
         return Err(INVALID);
     }
-    let (mut tx, level) = lock(&home, signed, login).await?;
-    if let Some(appearance) = &edit.appearance
-        && appearance.level()? > level
-        && edit.gamification
+    let mut tx = home.pool.begin().await?;
+    if let Some(user) = signed
+        && !user.hold(&mut tx).await?
     {
-        return Err(INVALID);
+        return Err(STALE);
     }
+    sqlx::query("INSERT INTO redaction_rules(login_id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(login)
+        .execute(&mut *tx)
+        .await?;
     let rules = json!(edit.rules);
+    // Nothing reads `gamification` any more. The version before would refuse most looks unless it is false.
     let revision: i32 = sqlx::query_scalar(
-        "UPDATE redaction_rules SET rules=$2, revision=revision+1, appearance=$4, gamification=$5
+        "UPDATE redaction_rules SET rules=$2, revision=revision+1, appearance=$4, gamification=false
          WHERE login_id=$1 AND revision=$3 RETURNING revision",
     )
     .bind(login)
     .bind(&rules)
     .bind(edit.revision)
     .bind(edit.appearance.as_ref().map(sqlx::types::Json))
-    .bind(edit.gamification)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(STALE)?;
     tx.commit().await?;
     Ok(Json(
-        json!({"profile":profile, "revision":revision, "rules":rules, "appearance":edit.appearance, "level":level, "gamification":edit.gamification}),
+        json!({"profile":profile, "revision":revision, "rules":rules, "appearance":edit.appearance}),
     ))
 }

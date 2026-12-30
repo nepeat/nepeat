@@ -4,7 +4,6 @@
 .side { overflow-y: auto; }
 .side .account { flex-wrap: nowrap; }
 .gate { display: grid; justify-items: center; }
-.unlock { display: grid; gap: 1rem; width: min(26rem, 100%); margin: 10dvh auto 0; padding: 1.5rem; }
 .preferences { display: grid; gap: .85rem; grid-template-columns: minmax(0, 1fr); }
 .preferences label:not(.switch) { display: grid; gap: .35rem; font-weight: 600; font-size: .9rem; }
 .preferences label input:not([type=checkbox]) { min-width: 0; font-size: 1rem; font-weight: 400; }
@@ -34,8 +33,6 @@
 .appearance { background: var(--surface); padding: .75rem 1rem; }
 .tuning { display: grid; gap: .65rem; }
 .tuning .row { justify-content: space-between; font: 600 1.1rem var(--condensed); min-height: 2.9rem; }
-.tuning .row:disabled { color: var(--quiet); opacity: 1; }
-.tuning .row small { margin-right: auto; font-weight: 400; }
 .tuning .row[aria-pressed=true] { background: var(--fill); color: var(--ink); box-shadow: inset .3rem 0 var(--label); }
 .tuning label.tune { grid-template-columns: 4rem 1fr 3rem; align-items: center; }
 .tune input { min-height: 2rem; padding: 0; accent-color: var(--ink); }

@@ -236,18 +236,16 @@ impl Visitor {
 
 #[tokio::test]
 async fn redaction_follows_the_login_not_the_home_or_session() {
-    let visitor = Papers::new("redaction").await.start();
+    let papers = Papers::new("redaction").await;
+    let pool = papers.pool.clone();
+    let visitor = papers.start();
     let first = visitor.sign_in_to("/unlock/15").await;
     let second = visitor.sign_in_as("/", OTHER).await;
     let ask = |method, cookie: &str| visitor.ask(method, "/api/v1/redaction").header("cookie", cookie);
     let mut edit = response(ask(Method::GET, &first), 200).await;
     assert!(edit["rules"].is_null());
-    assert_eq!(edit["gamification"], true);
-    assert_eq!(edit["level"], 0);
-    edit.as_object_mut().unwrap().remove("level");
     edit["rules"] = json!([{"kind":"name","text":"Morgan Example","label":"Post","enabled":true}]);
     edit["appearance"] = json!({"look":"Paws","amount":80,"speed":130,"blur":7,"back":2});
-    response(ask(Method::PUT, &first).json(&edit), 400).await;
     // PostgreSQL would refuse it too, but writes the rule into its log then.
     for key in ["text", "label", "replacement"] {
         let mut broken = edit.clone();
@@ -255,38 +253,44 @@ async fn redaction_follows_the_login_not_the_home_or_session() {
         broken["rules"][0][key] = json!("Morgan\0Example");
         response(ask(Method::PUT, &first).json(&broken), 400).await;
     }
-    for (level, before) in [(15, 0), (15, 15), (5, 15)] {
-        let unlock = ask(Method::POST, &first).json(&json!({"level":level}));
-        assert_eq!(response(unlock, 200).await["before"], before);
-    }
-    response(ask(Method::POST, &first).json(&json!({"level":7})), 404).await;
-    let unknown = visitor.ask(Method::GET, "/unlock/7").header("cookie", &first);
-    assert_eq!(unknown.send().await.unwrap().status(), StatusCode::NOT_FOUND);
+    let old = visitor.ask(Method::GET, "/unlock/15").header("cookie", &first);
+    let old = old.send().await.unwrap();
+    assert_eq!(old.status(), StatusCode::SEE_OTHER);
+    assert_eq!(old.headers()["location"], "/");
     let saved = response(ask(Method::PUT, &first).json(&edit), 200).await;
     assert_eq!(saved["revision"], 1);
     assert_eq!(saved["appearance"], edit["appearance"]);
-    assert_eq!(saved["level"], 15);
     response(ask(Method::PUT, &first).json(&edit), 409).await;
     let again = visitor.sign_in().await;
     assert_eq!(response(ask(Method::GET, &again), 200).await, saved);
     let fresh = response(ask(Method::GET, &second), 200).await;
     assert_ne!(fresh["profile"], saved["profile"]);
     assert!(fresh["rules"].is_null());
-    assert_eq!(fresh["level"], 0);
     response(ask(Method::PUT, &second).json(&edit), 409).await;
     let mut removed = saved;
-    removed.as_object_mut().unwrap().remove("level");
     removed["rules"] = json!([]);
     response(ask(Method::PUT, &first).json(&removed), 200).await;
     assert_eq!(response(ask(Method::GET, &again), 200).await["rules"], json!([]));
     edit["profile"] = fresh["profile"].clone();
-    edit["gamification"] = json!(false);
-    response(ask(Method::PUT, &second).json(&edit), 200).await;
-    edit["revision"] = json!(1);
+    // What a tab from before the update sends.
     edit["gamification"] = json!(true);
+    for (revision, look) in ["Plain blur", "Paws", "Stardust", "Twinkle", "Fog", "Glitter"]
+        .into_iter()
+        .enumerate()
+    {
+        edit["revision"] = json!(revision);
+        edit["appearance"]["look"] = json!(look);
+        let saved = response(ask(Method::PUT, &second).json(&edit), 200).await;
+        assert_eq!(saved["appearance"]["look"], look);
+    }
+    edit["revision"] = json!(6);
+    edit["appearance"]["look"] = json!("Confetti");
     response(ask(Method::PUT, &second).json(&edit), 400).await;
-    edit["appearance"]["look"] = json!("Plain blur");
-    response(ask(Method::PUT, &second).json(&edit), 200).await;
+    let kept: bool = sqlx::query_scalar("SELECT bool_or(gamification) FROM redaction_rules")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!kept, "the version before would refuse a look");
 }
 
 /// Asks the router itself, so that a route is found wherever it was added.
@@ -654,7 +658,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
     .await;
     let settings = response(ask(Method::GET, "/api/v1/redaction"), 200).await;
     assert!(settings["rules"].is_null());
-    let foreign = json!({"profile":"999999","revision":0,"rules":[],"gamification":true});
+    let foreign = json!({"profile":"999999","revision":0,"rules":[]});
     response(ask(Method::PUT, "/api/v1/redaction").json(&foreign), 409).await;
     for _ in 0..16 {
         for (index, id) in [2, 999_999].into_iter().enumerate() {

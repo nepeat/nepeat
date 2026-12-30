@@ -1,17 +1,16 @@
-import { Gamification } from '@aislop/frontend/controls';
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { api, Refused } from './api.js';
 import { Dust, Redaction, Style } from './cover.js';
 import { Icon } from './icons.js';
-import { levels, looks, names, standard, type Appearance, type Look } from './looks.js';
+import { looks, names, standard, type Appearance } from './looks.js';
 import { compile, defaultAlone, examples, problem, type Rule } from './matches.js';
 import { Dialog, ErrorMessage } from './ui.js';
 import './settings.css';
 
 type Entry = Rule & { enabled: boolean; label: string };
 export type Settings = {
-  profile: string; revision: number; rules: Entry[] | null; appearance?: Appearance | null; level?: number; gamification?: boolean;
+  profile: string; revision: number; rules: Entry[] | null; appearance?: Appearance | null;
 };
 const defaults: Entry[] = Object.entries(examples).map(([label, text]) => ({ label, text, kind: 'pattern', enabled: true }));
 const Controls = createContext<ComponentChildren>(null);
@@ -44,9 +43,6 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
   const [error, fail] = useState('');
   const [attempt, retry] = useState(0);
   const [warning, warn] = useState(false);
-  const [unlock, visit] = useState(() => Number(/^\/unlock\/(5|10|15|20|25)$/.exec(location.pathname)?.[1] ?? 0));
-  const [before, previous] = useState<number>();
-  const level = settings?.level ?? 0, games = settings?.gamification ?? true;
   const rules = settings?.rules ?? defaults;
   const match = useMemo(() => active && settings ? compile(rules.filter(r => r.enabled)) : undefined, [active, settings, rules]);
   function toggle(on: boolean) {
@@ -56,8 +52,7 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
   }
   function receive(data: Settings) {
     checked(data, profile);
-    set(prev => !prev || data.revision > prev.revision ||
-      data.revision === prev.revision && (data.level ?? 0) > (prev.level ?? 0) ? data : prev);
+    set(prev => !prev || data.revision > prev.revision ? data : prev);
     fail('');
   }
   useEffect(() => {
@@ -70,16 +65,11 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
     async function load() {
       if (!fetchSettings) return;
       try {
-        if (unlock && before === undefined) {
-          const result = await api.unlock(unlock);
-          if (mounted) previous(result.before);
-          return;
-        }
         const data = await api.redaction();
         if (mounted) receive(data);
       } catch (err) {
         if (!mounted) return;
-        const copy = unlock || err instanceof Refused ? undefined : cached(profile);
+        const copy = err instanceof Refused ? undefined : cached(profile);
         if (copy) receive(copy);
         fail(copy ? 'Using saved settings on this device.' : 'Could not load redaction settings.');
       }
@@ -102,12 +92,12 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
       window.removeEventListener('online', refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, [profile, attempt, unlock, before, fetchSettings]);
+  }, [profile, attempt, fetchSettings]);
   const appearance = settings?.appearance ?? standard;
-  async function save(next: Entry[], revision: number, options = appearance, gamification = games) {
+  async function save(next: Entry[], revision: number, options = appearance) {
     saving(true);
     try {
-      receive(await api.saveRedaction({ profile, revision, rules: next, appearance: options, gamification }));
+      receive(await api.saveRedaction({ profile, revision, rules: next, appearance: options }));
       return true;
     } catch (err) {
       fail(err instanceof Refused ? 'Could not save. Reload settings and try again.' : 'Could not save. Check your connection.');
@@ -119,26 +109,6 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
   const redaction = (icon?: ComponentChildren) => <label class="switch"><input type="checkbox" checked={active}
     onChange={e => toggle(e.currentTarget.checked)} />{icon}Redaction</label>;
   const master = redaction();
-  if (unlock) {
-    const leave = () => { history.replaceState(null, '', '/'); visit(0); };
-    if (before === undefined || !settings || level < unlock) return <div class="gate">{status}</div>;
-    const earned = names.filter(name => levels[name] <= unlock && levels[name] > before);
-    const use = async (look: Look) => {
-      if (await save(rules, settings.revision, { ...appearance, look, blur: looks[look] })) {
-        toggle(true);
-        leave();
-      }
-    };
-    return <main class="unlock">
-      <h1>{earned.length ? 'New redaction looks' : 'Already unlocked'}</h1>
-      {error && <p role="alert">{error}</p>}
-      {(earned.length ? earned : names.filter(name => levels[name] === unlock)).map(look =>
-        <button class="appearance preference" disabled={busy} onClick={() => void use(look)}>
-          Use {look}<Dust preview={{ ...appearance, look, blur: looks[look] }} />
-        </button>)}
-      <button disabled={busy} onClick={leave}>Back to papers</button>
-    </main>;
-  }
   if (active && !settings) return <div class="gate">{status}{error && master}</div>;
   const menu = <>{redaction(<Icon name="covered" />)}<button class="plain" onClick={() => show(true)}><Icon name="settings" />Settings</button></>;
   return <Controls.Provider value={menu}><Redaction.Provider value={match}><Style.Provider value={appearance}>
@@ -149,7 +119,7 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
         {warning && <p role="alert">Device storage is unavailable. Changes here won’t survive a reload.</p>}
         {settings ? <>
           {error && <p role="alert">{error} <button onClick={again}>Reload</button></p>}
-          <Rules rules={rules} revision={settings.revision} save={save} busy={busy} level={level} games={games} />
+          <Rules rules={rules} revision={settings.revision} save={save} busy={busy} />
         </> : status}
       </div>
     </Dialog>}
@@ -158,15 +128,15 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
 
 const kinds = { name: 'Name', text: 'Text', pattern: 'Regular expression' };
 
-function Rules({ rules, revision, save, busy, level, games }: {
-  rules: Entry[]; revision: number; busy: boolean; level: number; games: boolean;
-  save: (rules: Entry[], revision: number, appearance?: Appearance, games?: boolean) => Promise<boolean>;
+function Rules({ rules, revision, save, busy }: {
+  rules: Entry[]; revision: number; busy: boolean;
+  save: (rules: Entry[], revision: number, appearance?: Appearance) => Promise<boolean>;
 }) {
   const appearance = useContext(Style);
   const [tuning, tune] = useState<number>();
   const [draft, edit] = useState<{ index: number; rule: Entry; version: number }>();
-  if (tuning !== undefined) return <Tune busy={busy} level={level} games={games} cancel={() => tune(undefined)}
-    save={async (value, enabled) => { if (await save(rules, tuning, value, enabled)) tune(undefined); }} />;
+  if (tuning !== undefined) return <Tune busy={busy} cancel={() => tune(undefined)}
+    save={async value => { if (await save(rules, tuning, value)) tune(undefined); }} />;
   if (draft) {
     const { index, rule, version } = draft;
     const next = rules.slice();
@@ -197,11 +167,10 @@ function Rules({ rules, revision, save, busy, level, games }: {
   </>;
 }
 
-function Tune({ busy, cancel, save, level, games }: {
-  busy: boolean; cancel: () => void; save: (value: Appearance, enabled: boolean) => void; level: number; games: boolean;
+function Tune({ busy, cancel, save }: {
+  busy: boolean; cancel: () => void; save: (value: Appearance) => void;
 }) {
   const [value, update] = useState(useContext(Style));
-  const [enabled, enable] = useState(games);
   function range(key: 'amount' | 'speed' | 'blur', label: string, min: number, max: number) {
     return <label class="tune"><span>{label}</span>
       <input type="range" min={min} max={max} step={key === 'blur' ? 1 : 10} value={value[key]}
@@ -211,16 +180,11 @@ function Tune({ busy, cancel, save, level, games }: {
   }
   return <div class="tuning">
     <div class="preference"><h3>Appearance</h3><button class="plain" onClick={() => update(standard)}>Reset</button></div>
-    <Gamification class="switch" checked={enabled} onChange={next => {
-      if (next && levels[value.look] > level) update({ ...value, look: 'Plain blur' });
-      enable(next);
-    }} />
     <ul class="rows">{names.map(look => {
       const selected = value.look === look;
-      const locked = enabled && levels[look] > level;
       const options = selected ? value : { ...value, look, blur: looks[look] };
-      return <li key={look}><button class="row" aria-pressed={selected} disabled={locked} onClick={() => update(options)}>
-        <span>{look}</span>{locked && <small>Level {levels[look]}</small>}<Dust preview={options} still={!selected} />
+      return <li key={look}><button class="row" aria-pressed={selected} onClick={() => update(options)}>
+        <span>{look}</span><Dust preview={options} still={!selected} />
       </button></li>;
     })}</ul>
     {value.look !== 'Plain blur' && range('amount', 'Amount', 20, 200)}
@@ -232,7 +196,7 @@ function Tune({ busy, cancel, save, level, games }: {
     </div>
     <div class="answers">
       <button disabled={busy} onClick={cancel}>Cancel</button>
-      <button class="primary" disabled={busy} onClick={() => save(value, enabled)}>Save</button>
+      <button class="primary" disabled={busy} onClick={() => save(value)}>Save</button>
     </div>
   </div>;
 }

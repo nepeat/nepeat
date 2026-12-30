@@ -25,9 +25,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | Request | Response |
 | --- | --- |
 | GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen dot and its watermark |
-| GET `/redaction` | 200 `{profile, revision, rules, level, gamification, appearance}` for this signed-in person only |
-| PUT `/redaction` | Same fields except `level`. 200 updated settings, 409 on a different login or stale revision |
-| POST `/redaction` | `{level}` from `/unlock/5`, `/unlock/10`, `/unlock/15`, `/unlock/20` or `/unlock/25`. 200 `{before}`. Only raises this person's level |
+| GET `/redaction` | 200 `{profile, revision, rules, appearance}` for this signed-in person only |
+| PUT `/redaction` | Same fields. 200 updated settings, 409 on a different login or stale revision |
 | GET `/papers/{id}/pages/{n}/layout?size=full` | Base64 JPEG `image` paired with the page’s `lines` (text, fractional letter edges and normalized quadrilaterals). `size` is `thumb` or `full`. Add `&original=true` to locate text on the uncropped original photo instead. Old v1/v2 readings retain their original coordinate space. Missing or unusable layout returns 503, never a bare picture. |
 | GET `/papers/{id}/pages/{n}/layout?size=full&image=false` | 200 `{lines}`: only the text and its places, to four decimals, for selecting and marking text over the picture. 400 with `original=true`, because the lines of a photo are not kept |
 | GET `/papers/{id}/pages` | 200 `Pages`: for each page in order `{ratio}`, its width by its height, or null while it is not read. `?text=true` adds `lines`, the same texts in the same order as in `layout`, so that the whole paper can be searched before its pages are loaded |
@@ -69,7 +68,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 
 The browser applies these rules for shoulder privacy. The server never applies them to stored documents, downloads, search, or connected programs. A new login gets `rules: null` (the client's SSN and card examples), while `[]` explicitly removes all rules. A rule has `kind` (`name`, `text` or `pattern`), `label`, `enabled`, `text`, optional `replacement` and optional `alone` (also match a first name alone). There are at most 32 rules. The master switch is local to this login on this device and starts off. The local rule copy is discarded on sign-out.
 
-`appearance` is null for defaults or `{look, amount, speed, blur, back}`. Plain blur is always available. Paws, Stardust, Twinkle, Fog and Glitter unlock at levels 5, 10, 15, 20 and 25. Links are an honor system, not proof of level. `gamification: false` makes all looks available without changing the earned level. `back` is 2 or 4 seconds or 0 for the next tap.
+`appearance` is null for defaults or `{look, amount, speed, blur, back}`. `look` is Plain blur, Paws, Stardust, Twinkle, Fog or Glitter. `back` is 2 or 4 seconds or 0 for the next tap.
 
 ## Arranging papers
 

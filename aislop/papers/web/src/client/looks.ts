@@ -1,6 +1,5 @@
 export const looks = { 'Plain blur': 6, Paws: 8, Stardust: 6, Twinkle: 8, Fog: 7, Glitter: 7 };
 export type Look = keyof typeof looks;
-export const levels: Record<Look, number> = { 'Plain blur': 0, Paws: 5, Stardust: 10, Twinkle: 15, Fog: 20, Glitter: 25 };
 export const names = Object.keys(looks) as Look[];
 export type Appearance = { look: Look; amount: number; speed: number; blur: number; back: number };
 export const standard: Appearance = { look: 'Plain blur', amount: 100, speed: 100, blur: 6, back: 4 };

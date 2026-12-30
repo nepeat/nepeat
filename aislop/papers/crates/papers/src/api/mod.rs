@@ -158,7 +158,6 @@ fn routes(home: Home, places: Arc<Semaphore>) -> Router {
         .route(
             "/redaction",
             get(redaction::read)
-                .post(redaction::unlock)
                 .put(redaction::write)
                 .layer(DefaultBodyLimit::max(128 * 1024)),
         )

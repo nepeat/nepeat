@@ -223,9 +223,7 @@ test('appearance and duration follow the person, not the active device switch', 
   await home.visit('More');
   await button('Settings').click();
   await page.locator('.appearance').click();
-  expect(await page.locator('.tuning .row:disabled').count()).toBe(5);
-  await page.getByLabel('Gamification').uncheck();
-  expect(await page.locator('.tuning small').count()).toBe(0);
+  expect(await page.locator('.tuning .row:enabled').count()).toBe(6);
   await page.locator('.tuning .row').filter({ hasText: 'Paws' }).click();
   await button('Next tap').click();
   await page.locator('.tune input').first().press('ArrowRight');
@@ -240,29 +238,22 @@ test('appearance and duration follow the person, not the active device switch', 
   expect(await page.locator('.tune output').first().innerText()).toBe('110%');
   expect(await button('Next tap').getAttribute('aria-pressed')).toBe('true');
   expect(await page.locator('.tuning canvas').count()).toBe(5);
-  await page.getByLabel('Gamification').check();
-  expect(await page.locator('.tuning .row[aria-pressed=true]').innerText()).toContain('Plain blur');
 });
 
-test('a level link unlocks all looks up to its level once, then offers immediate use', async () => {
-  const { page, button } = await open();
-  await page.goto(new URL('/unlock/15', page.url()).href);
-  await button('Use Stardust').waitFor();
-  expect(await page.locator('.unlock .appearance').count()).toBe(3);
-  await button('Use Paws').click();
-  await page.locator('.today').waitFor();
-  await page.goto(new URL('/unlock/10', page.url()).href);
-  await page.getByText('Already unlocked').waitFor();
-  await button('Back to papers').click();
-  await button('Library').click();
-  await page.locator('.more-menu > button').click();
+test('settings saved before the levels went keep their look', async () => {
+  const appearance = { look: 'Glitter', amount: 100, speed: 100, blur: 7, back: 4 };
+  const { page, button, visit } = await open({ between: (_, path) => path === '/redaction' ?
+    Response.json({ ...saved, appearance, level: 5, gamification: true }) : undefined });
+  await visit('Library');
+  await visit('More');
   await button('Settings').click();
-  await page.locator('.appearance').filter({ hasText: 'Paws' }).click();
-  expect(await page.locator('.tuning .row:disabled').count()).toBe(2);
+  await page.locator('.appearance').filter({ hasText: 'Glitter' }).click();
+  expect(await page.locator('.tuning .row[aria-pressed=true]').innerText()).toContain('Glitter');
+  expect(await page.locator('.tuning .row:enabled').count()).toBe(6);
 });
 
 test('only covers in front are drawn, and they go on after a dialog without covers', async () => {
-  const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ ...saved, level: 15,
+  const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ ...saved,
     rules: [{ kind: 'pattern', text: '[a-z]+', label: '', enabled: true }],
     appearance: { look: 'Twinkle', amount: 100, speed: 100, blur: 6, back: 4 } }) : undefined });
   const { page, button } = home;

@@ -93,9 +93,6 @@ function post<T>(path: string, body?: Change | Query | Seen | Arrange | AdminJob
 export const api = {
   leaving: () => left,
   redaction: () => request<Settings>('/redaction'),
-  unlock: (level: number) => request<{ before: number }>('/redaction', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }),
-  }),
   saveRedaction: (settings: Settings) => request<Settings>('/redaction', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings),
   }),
