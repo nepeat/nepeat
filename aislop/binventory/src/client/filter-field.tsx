@@ -11,9 +11,10 @@ interface FilterProps {
 export function FilterField({ label, placeholder, value, onChange }: FilterProps) {
   const field = useRef<HTMLInputElement>(null);
   return (
-    <div class="place-filter">
+    <div class="place-filter flex max-w-[20rem] min-w-0 flex-1 gap-2">
       <input
         ref={field}
+        class="min-w-0"
         aria-label={label}
         placeholder={placeholder}
         value={value}

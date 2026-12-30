@@ -308,7 +308,7 @@ export function ThingPicker({
   };
 
   return (
-    <div class="picker" data-scan-flow={scanFlow && ''} ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
+    <div class="picker mt-3 focus:outline-none" data-scan-flow={scanFlow && ''} ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       <PickerEntry.Provider value={{ field, text, onText: change, onEnter: (typed) => lookUp(cleanCode(typed), false), onClear: clearable ? startOver : undefined }}>
         {camera ? (
           <ScanPanel
@@ -342,7 +342,7 @@ export function ThingPicker({
             )}
           </Notice>
         )}
-        <p role="status" class={isAsked ? 'asked' : undefined}>
+        <p role="status" class={`mb-0 empty:mt-0 ${isAsked ? 'asked font-semibold text-ink' : 'text-quiet'}`}>
           {shelf && <Names text={`Choose a level of ${tagged(shelf)}.`} />}
           {wanted &&
             found &&

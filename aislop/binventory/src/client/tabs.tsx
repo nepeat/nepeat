@@ -128,12 +128,12 @@ export function Tabs({ url, update }: { url: URL; update: boolean }) {
           aria-current={more.some(mark) ? 'true' : undefined}
           onClick={() => setMenuOpen(!isMenuOpen)}
         >
-          {update ? <span class="update-mark" role="status">Update</span> : <Icon name="more" />}
+          {update ? <span class="update-mark rounded-sm bg-label px-1 text-sm leading-[1.4rem] font-bold whitespace-nowrap text-on-label" role="status">Update</span> : <Icon name="more" />}
           More
         </button>
         {isMenuOpen && (
           <>
-            <div class="more-outside" onClick={close} />
+            <div class="fixed inset-0 -z-1" onClick={close} />
             <ul id="more-pages" class="more-pages" ref={menu} onClick={() => setMenuOpen(false)}>
               {(update || installed) && <li><UpdateButton available={update} /></li>}
               {multipleHomes && <li><HouseholdList /></li>}

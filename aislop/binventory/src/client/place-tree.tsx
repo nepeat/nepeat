@@ -44,12 +44,12 @@ function carry(thing: Thing, isTouch: boolean) {
   return {
     say: (hint: string, isRefused: boolean) =>
       render(
-        <div class={isRefused ? 'refused' : undefined}>
-          <b>
+        <div class={`animate-[lifted_0.16s_ease-out] rounded-md border-2 bg-surface px-3 py-2 shadow-[0_0.5rem_1.5rem_rgb(0_0_0/0.35)] motion-reduce:animate-none ${isRefused ? 'border-quiet' : 'border-ink'}`}>
+          <b class="line-clamp-2 wrap-anywhere [&_.icon]:mr-2 [&_.icon]:size-[1.1rem] [&_.icon]:align-[-0.2rem]">
             <ThingIcon thing={thing} decorative />
             <Name of={thing} />
           </b>
-          <small>
+          <small class="line-clamp-2 wrap-anywhere">
             <Names text={hint} />
           </small>
         </div>,
@@ -118,7 +118,7 @@ function Branch({ place, depth, ...tree }: BranchProps) {
         <DateHint place={place} below={open || !children.length ? undefined : tree.dates.get(id)} compact={isKeyed} />
       </div>
       {open && children.length > 0 && (
-        <ul>
+        <ul class="ml-[clamp(-2px,100%-17rem,1.35rem)] border-l-2 border-line">
           {children.map((child) => (
             <Branch key={child.id} place={child} depth={depth + 1} {...tree} />
           ))}
@@ -254,8 +254,8 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
   return (
     <>
       {source && (
-        <div class="top-level" data-drop={markOf(null)}>
-          <span>On its own</span>
+        <div class="top-level [position:sticky] top-[calc(2.75rem+var(--inset-top))] z-2 h-0 rounded-sm" data-drop={markOf(null)}>
+          <span class={`absolute inset-x-0 bottom-0 grid h-touch place-items-center rounded-sm border-2 font-condensed font-semibold ${markOf(null) === 'here' ? 'border-ink bg-label' : 'border-dashed border-quiet bg-surface'}`}>On its own</span>
         </div>
       )}
       {asked && (

@@ -1239,6 +1239,11 @@
   .panel .rows-head {
     display: none;
   }
+
+  .panel .rows-counted .row-stock {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
 }
 
 /* Labels: settings on the left, the labels on the right. Also next to the tabs of a phone that is open on its side. */
