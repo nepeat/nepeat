@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import { browserTests, failure, type Home } from './browser.js';
 
 const open = browserTests();
+/** Playwright does not hand over the files that WebKit sends. */
+const sending = test.skipIf(process.env['BROWSER'] === 'webkit');
 const box = ({ page }: Home) => page.locator('.undo');
 
 async function rename({ page, button }: Home, title: string) {
@@ -45,11 +47,12 @@ test('the time stands still under the pointer, with the keyboard focus and in th
   await page.clock.runFor(20_000);
   expect(await box(home).count()).toBe(1);
   await page.mouse.move(5, 5);
-  await page.keyboard.press('Shift');
   await button('Undo').focus();
+  await page.keyboard.press('Tab');
+  expect(await button('Dismiss').evaluate(node => node === document.activeElement)).toBe(true);
   await page.clock.runFor(20_000);
   expect(await box(home).count()).toBe(1);
-  await button('Undo').blur();
+  await button('Dismiss').blur();
   await background(home, true);
   await page.clock.runFor(20_000);
   expect(await box(home).count()).toBe(1);
@@ -95,7 +98,7 @@ test('in Unsure, Undo is no notice and stays', async () => {
   expect(await button('Undo').count()).toBe(1);
 });
 
-test('a finished upload is confirmed for some seconds, and a running one stays', async () => {
+sending('a finished upload is confirmed for some seconds, and a running one stays', async () => {
   let ready = false;
   const home = await open({ between: async (_, path, next) => {
     if (!/^\/uploads\/./.test(path) || ready) return;
