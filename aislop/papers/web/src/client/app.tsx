@@ -215,7 +215,7 @@ function Desk({ catalog, version, refresh, failed }: {
   }, [screen, wide]);
 
   /** Where the paper stood when it was opened. The list is narrower beside it, and is put back when it closes. */
-  const mark = useRef<{ screen: string; id: string; y: number; top: number } | undefined>(undefined);
+  const mark = useRef<{ screen: string; id: string; y?: number; top: number } | undefined>(undefined);
   const moved = useRef(false);
   const until = useRef(0);
   const placeOf = (id: string) => {
@@ -227,7 +227,7 @@ function Desk({ catalog, version, refresh, failed }: {
       const y = placeOf(next.id)?.top;
       if (selected) moved.current ||= next.id !== selected.id;
       else {
-        mark.current = y === undefined ? undefined : { screen, id: next.id, y, top: scroller().scrollTop };
+        mark.current = { screen, id: next.id, y, top: scroller().scrollTop };
         moved.current = false;
       }
     } else if (selected) {
@@ -244,20 +244,20 @@ function Desk({ catalog, version, refresh, failed }: {
     const goal = mark.current;
     if (selected || goal?.screen !== screen || performance.now() > until.current) return;
     const y = placeOf(goal.id)?.top;
-    if (y === undefined) scroller().scrollTop = goal.top;
+    if (y === undefined || goal.y === undefined) scroller().scrollTop = goal.top;
     else scroller().scrollTop += y - goal.y;
   }, [selected, room, screen]);
   useEffect(() => {
-    if (!selected) return;
     const node = list.current!;
     const move = (e: Event) => {
       if (e instanceof KeyboardEvent && ['Escape', 'Enter', '/'].includes(e.key) || e.type === 'pointerdown' && e.target !== node) return;
       moved.current = true;
+      until.current = 0;
     };
     const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
     for (const event of events) node.addEventListener(event, move, { passive: true });
     return () => events.forEach(event => node.removeEventListener(event, move));
-  }, [!selected]);
+  }, []);
 
   useLayoutEffect(() => {
     const key = target.current;
@@ -356,6 +356,7 @@ function Desk({ catalog, version, refresh, failed }: {
   }
   function visit(next: View) {
     remember();
+    until.current = 0;
     openSheet(false);
     if (view === next && !selected && !searching && !filters && !target.current) scroller().scrollTop = 0;
     go({ view: next, ask: next === 'library' ? everything(ask?.view ?? rememberedShape()) : undefined });
