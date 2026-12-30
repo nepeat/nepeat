@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { api } from './api.js';
 import { Dust, type Match } from './cover.js';
 import { useLoad } from './hooks.js';
@@ -61,9 +61,9 @@ export function covers(lines: Layout['lines'], match: Match) {
   });
 }
 
-export function CoveredPage({ id, page, full, original, match, alt, ratio, hidden }: {
+export function CoveredPage({ id, page, full, original, match, alt, ratio, hidden, lines }: {
   id: string; page: number; full?: boolean; original?: boolean; match: Match; alt: string; ratio: (n: number) => void;
-  hidden?: () => void;
+  hidden?: () => void; lines?: (lines: Layout['lines']) => void;
 }) {
   const slot = useRef<HTMLSpanElement>(null);
   const [near, set] = useState(!!full);
@@ -89,13 +89,14 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, hidde
     };
   }, [answer]);
   const layout = answer?.data;
+  useLayoutEffect(() => { if (layout) lines?.(layout.lines); }, [layout]);
   const bars = useMemo(() => layout && covers(layout.lines, match), [layout, match]);
   const isHidden = !!answer && !layout?.lines.some(l => l.text.trim());
   useEffect(() => { if (isHidden) hidden?.(); }, [isHidden]);
   if (!layout || isHidden) return <span ref={slot} class="missing">{answer ? 'Page hidden' : '…'}</span>;
   return <>
     <img src={`data:${layout.mime ?? 'image/jpeg'};base64,${layout.image}`} alt={alt} draggable={false}
-      onLoad={({ currentTarget: img }) => ratio(img.naturalWidth / img.naturalHeight)} />
+      onLoad={({ currentTarget: img }) => ratio(img.naturalWidth / img.naturalHeight)} onError={() => hidden?.()} />
     {bars?.map(({ style, replacement }, i) => <Dust key={`${key}:${i}`} style={style} replacement={replacement} />)}
   </>;
 }

@@ -46,14 +46,14 @@ function after(time: RefObject<number>, run: () => void) {
 /** The lines of the last pages that were asked for, so that neither a hit nor scrolling back loads them again. */
 function keepLines(id: string) {
   const kept = new Map<number, Promise<Lines>>();
-  return (page: number) => {
-    const lines = kept.get(page) ?? api.lines(id, page);
+  function put(page: number, lines: Promise<Lines>) {
     kept.delete(page);
     kept.set(page, lines);
     lines.catch(() => { if (kept.get(page) === lines) kept.delete(page); });
     if (kept.size > 40) kept.delete(kept.keys().next().value!);
     return lines;
-  };
+  }
+  return { put, get: (page: number) => put(page, kept.get(page) ?? api.lines(id, page)) };
 }
 
 function useFind(doc: Doc, ready: number, match: Match | undefined, page: RefObject<number>) {
@@ -103,7 +103,9 @@ function useFind(doc: Doc, ready: number, match: Match | undefined, page: RefObj
     void search();
     return () => { active = false; };
   }, [open, query, pages, match]);
-  const total = found.counts.reduce((sum, n) => sum + n, 0);
+  /** Until all pages are counted neither the number of a hit nor the way to the next one is known. */
+  const isCounted = found.done && found.query === query;
+  const total = isCounted ? found.counts.reduce((sum, n) => sum + n, 0) : 0;
   const number = hit && found.counts.slice(0, hit.page - 1).reduce((sum, n) => sum + n, hit.index + 1);
   function step(by: 1 | -1) {
     if (!hit || !total) return;
@@ -116,7 +118,7 @@ function useFind(doc: Doc, ready: number, match: Match | undefined, page: RefObj
     }
     setHit({ page, index });
   }
-  const said = !query ? '' : answer?.error && !pages ? 'No connection' : found.query !== query || !found.done && !total ? '…' :
+  const said = !query ? '' : answer?.error && !pages ? 'No connection' : !isCounted ? '…' :
     total ? `${number} / ${total}` : '0';
   return { open, setOpen, typed, type, query: open ? found.query : '', hit, step, said, total };
 }
@@ -124,7 +126,7 @@ function useFind(doc: Doc, ready: number, match: Match | undefined, page: RefObj
 /** One page of the column. It loads after the one that is read, and not in passing. */
 function Leaf({ doc, page, photo, ratio, width, height, top, unread, current, near, inView, picked, later, hold, moving, places, match, lines, query, now, measured, settled }: {
   doc: Doc; page: number; photo?: number; ratio: number; width: number; height: number; top: number; unread: boolean; current: boolean;
-  near: boolean; inView: boolean; picked: boolean; later: boolean; hold: RefObject<number>; moving: RefObject<number>; places?: Place[]; match?: Match; lines: (page: number) => Promise<Lines>;
+  near: boolean; inView: boolean; picked: boolean; later: boolean; hold: RefObject<number>; moving: RefObject<number>; places?: Place[]; match?: Match; lines: ReturnType<typeof keepLines>;
   query: string; now?: number; measured: (key: string, ratio: number) => void; settled: (page: number, done: boolean) => void;
 }) {
   const [live, start] = useState(false);
@@ -136,20 +138,21 @@ function Leaf({ doc, page, photo, ratio, width, height, top, unread, current, ne
   useEffect(() => {
     if (!(drawn || isWanted) || photo || unread) return;
     let active = true;
-    const show = () => void lines(page).then(lines => active && setText(redact(lines, match)), () => {});
+    const show = () => void lines.get(page).then(lines => active && setText(lines), () => {});
     // Hundreds of words take a slow phone longer than a frame, so they wait until the column stands still.
     const cancel = isWanted ? show() : after(moving, show);
     return () => {
       active = false;
       cancel?.();
     };
-  }, [drawn || isWanted, !photo, unread, match, lines]);
-  const shown = photo ? undefined : text;
+  }, [drawn, isWanted, !photo, unread, lines]);
+  // Here and not when it arrives, so that a new rule holds at once.
+  const shown = useMemo(() => photo || !text ? undefined : redact(text, match), [!photo, text, match]);
   const hits = useMemo(() => shown && query ? locate(shown, query) : [], [shown, query]);
   return <div class="leaf" data-page={page} aria-current={current ? 'page' : undefined}
     style={{ top: `${top}px`, width: `${width}px`, height: `${height}px` }}>
-    {live && near ? <Sheet doc={doc} page={photo ?? page} original={!!photo} unread={unread} places={places} full={{
-      ratio, rough: !drawn && inView,
+    {live && near ? <Sheet key={photo ?? 0} doc={doc} page={photo ?? page} original={!!photo} unread={unread} places={places} full={{
+      ratio, rough: !drawn && inView, lines: found => void lines.put(page, Promise.resolve(found)),
       done: ratio => {
         if (ratio) measured(photo ? `photo ${photo}` : String(page), ratio);
         setDrawn(!!ratio);
@@ -173,7 +176,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   const [view, setView] = useState({ page: start, first: start, last: start, from: start, to: start });
   const [target, setTarget] = useState<{ page: number; hit?: Hit }>({ page: start });
   const [settled, setSettled] = useState<ReadonlySet<number>>(new Set());
-  const { page } = view;
+  const page = Math.min(view.page, doc.pages);
   const current = useRef(page);
   current.current = page;
   const sizes = useLoad(doc.id, ready, api.sizes)?.data;
@@ -215,9 +218,21 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
     goal.current = page ? { page, top: box.current!.scrollTop } : undefined;
     look();
   }
+  function aim() {
+    const page = Math.min(target.page, doc.pages);
+    const leaf = column.leaves[page - 1]!;
+    let { top } = leaf;
+    if (target.hit?.length) {
+      const y = top + parseFloat(target.hit[0]!.top) / 100 * leaf.height;
+      const from = y - box.current!.scrollTop;
+      top = from < high * .1 || from > high * .6 ? Math.max(0, y - high * .3) : box.current!.scrollTop;
+    }
+    go(top, page);
+  }
   function look() {
     const node = box.current!;
     const { leaves } = column;
+    if (!leaves.length) return;
     const top = node.scrollTop;
     const at = (y: number) => within(leaves, leaf => leaf.top <= y);
     const first = at(top + GAP);
@@ -242,27 +257,15 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
     return () => observer.disconnect();
   }, []);
   useLayoutEffect(() => {
-    if (!wide) return;
-    const { page, part } = place.current;
-    const leaf = column.leaves[page - 1]!;
-    const top = leaf.top + part * leaf.height;
-    const node = box.current!;
-    const jumped = goal.current;
-    if (Math.abs(node.scrollTop - top) > 1) go(top, jumped?.page);
+    if (!wide || !doc.pages) return;
+    if (goal.current) return aim();
+    const leaf = column.leaves[Math.min(place.current.page, doc.pages) - 1]!;
+    const top = leaf.top + place.current.part * leaf.height;
+    if (Math.abs(box.current!.scrollTop - top) > 1) go(top);
     else look();
   }, [column]);
-  useLayoutEffect(() => {
-    if (!wide) return;
-    const node = box.current!;
-    const leaf = column.leaves[target.page - 1]!;
-    let { top } = leaf;
-    if (target.hit?.length) {
-      const y = top + parseFloat(target.hit[0]!.top) / 100 * leaf.height;
-      const from = y - node.scrollTop;
-      top = from < high * .1 || from > high * .6 ? Math.max(0, y - high * .3) : node.scrollTop;
-    }
-    go(top, target.page);
-  }, [target, !wide]);
+  useLayoutEffect(() => { if (wide && doc.pages) aim(); }, [target, !wide]);
+  useEffect(() => { if (!doc.pages) close(); }, [!doc.pages]);
   function scrolled() {
     const top = box.current!.scrollTop, time = performance.now();
     const before = last.current;
@@ -272,13 +275,28 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
     look();
   }
 
+  useEffect(() => {
+    // Only the text. A browser would add the pictures, and those are not covered.
+    const copy = (event: ClipboardEvent) => {
+      if (event.target instanceof HTMLInputElement) return;
+      event.preventDefault();
+      event.clipboardData!.setData('text/plain', String(document.getSelection()));
+    };
+    document.addEventListener('copy', copy);
+    return () => document.removeEventListener('copy', copy);
+  }, []);
+
   const { hit } = search;
+  /** Counts what a person does to move, because then a hit that is still on its way should not. */
+  const moves = useRef(0);
+  const moved = () => { moves.current++; };
   useEffect(() => {
     if (!hit) return;
     let active = true;
+    const before = moves.current;
     setOriginals(({ [hit.page]: _, ...others }) => others);
-    void lines(hit.page).then(found => locate(redact(found, match), search.query)[hit.index], () => undefined)
-      .then(found => active && setTarget({ page: hit.page, hit: found }));
+    void lines.get(hit.page).then(found => locate(redact(found, match), search.query)[hit.index], () => undefined)
+      .then(found => active && moves.current === before && setTarget({ page: hit.page, hit: found }));
     return () => { active = false; };
   }, [hit]);
   useLayoutEffect(() => {
@@ -329,8 +347,13 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   const browsing = multiple && !!original;
   const at = browsing ? original : page;
   const total = browsing ? photos.length : doc.pages;
-  const turn = (n: number) => browsing ? switchTo(n) : setTarget({ page: n });
-  const [from, to] = selected ? [Math.min(selected[0], view.from), Math.max(selected[1], view.to)] : [view.from, view.to];
+  const turn = (n: number) => {
+    moved();
+    if (browsing) switchTo(n);
+    else setTarget({ page: n });
+  };
+  const isNear = (n: number) => n >= view.from && n <= view.to;
+  const isPicked = (n: number) => !!selected && n >= selected[0] && n <= selected[1];
   // One after the other from the one that is read, first downwards, so that it does not share the connection.
   const away = (n: number) => n < page ? page - n + .5 : n - page;
   const next = column.leaves.slice(view.from - 1, view.to).map(leaf => leaf.page).filter(n => !settled.has(n)).sort((a, b) => away(a) - away(b))[0];
@@ -350,10 +373,11 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
       <button aria-label="Previous hit" disabled={!search.total} onClick={() => search.step(-1)}><Icon name="up" /></button>
       <button aria-label="Next hit" disabled={!search.total} onClick={() => search.step(1)}><Icon name="down" /></button>
     </div>}
-    <div class="preview" ref={box} tabIndex={-1} onScroll={scrolled}>
+    <div class="preview" ref={box} tabIndex={-1} onScroll={scrolled} onWheel={moved} onTouchMove={moved} onPointerDown={moved} onKeyDown={moved}
+      onDragStart={e => e.preventDefault()}>
       <div class="column" style={{ height: `${column.height}px` }}>
-        {!!wide && column.leaves.slice(from - 1, to).map(leaf => <Leaf key={leaf.page} {...leaf} doc={doc} current={leaf.page === page}
-          unread={leaf.page > ready} near={leaf.page >= view.from && leaf.page <= view.to} inView={leaf.page >= view.first && leaf.page <= view.last} picked={!!selected && leaf.page >= selected[0] && leaf.page <= selected[1]}
+        {!!wide && column.leaves.filter(leaf => isNear(leaf.page) || isPicked(leaf.page)).map(leaf => <Leaf key={leaf.page} {...leaf} doc={doc} current={leaf.page === page}
+          unread={leaf.page > ready} near={isNear(leaf.page)} inView={leaf.page >= view.first && leaf.page <= view.last} picked={isPicked(leaf.page)}
           later={leaf.page !== next && leaf.page !== page} hold={hold} moving={moving}
           places={places?.filter(p => p.page === leaf.page)} match={match} lines={lines} query={search.query}
           now={hit?.page === leaf.page ? hit.index : undefined} measured={measured} settled={settle} />)}

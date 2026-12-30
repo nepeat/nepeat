@@ -36,7 +36,7 @@
 }
 .dust.on-image > svg, .dust.on-image .veil, .dust .instead { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dust .instead { display: grid; place-content: center; white-space: nowrap; font: 600 min(78cqh, 18cqw)/1 var(--condensed); }
-.redacting .print > img, .redacting .page > img { -webkit-touch-callout: none; pointer-events: none; }
+.redacting .print > img, .redacting .page > img { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; pointer-events: none; }
 .redacting .viewer.photo a.button span { display: inline; font-size: .9rem; }
 .redacting .viewer.photo a.button { padding-inline: .55rem; }
 .redacting .viewer.photo .dialog-head { flex-wrap: wrap; }
