@@ -360,6 +360,10 @@ The drawing follows the photographed order. Widths and outlines are estimates. A
 position is unknown until another photo places it. Open a bin or something in it and choose **Show on rack**
 to see its outline on the dated picture. Tap another outline to get its name and open the bin.
 
+**Adjust outlines** in review or on a saved picture lets you drag corners, move a whole outline by
+its middle, remove a wrong one or add a bin that was not read. On a saved picture this changes only
+the drawing, never the level or the count.
+
 **Find** on a photographed bin, or **Live view** on its rack, starts the rear camera. Hold a label
 from that photo in view. The camera also draws bins whose own code it cannot read, marked as estimates.
 The outlines disappear when the camera loses the labels. No camera frames are uploaded or saved.

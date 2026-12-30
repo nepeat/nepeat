@@ -128,6 +128,41 @@
 
 .photo-footer {
   justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.rack-picture.rack-adjust {
+  overflow: visible;
+  margin-block: 0.5rem;
+  user-select: none;
+}
+
+.rack-adjust .rack-handle {
+  position: absolute;
+  width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  background: transparent;
+  touch-action: none;
+  translate: -50% -50%;
+  cursor: grab;
+}
+
+.rack-handle::after {
+  content: '';
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid #151719;
+  border-radius: 50%;
+  background: var(--label);
+  box-shadow: 0 0 0 1px #fff;
+}
+
+.rack-handle:last-child::after {
+  width: 1.35rem;
+  height: 1.35rem;
+  background: linear-gradient(90deg, transparent 44%, #151719 44% 56%, transparent 56%),
+    linear-gradient(transparent 44%, #151719 44% 56%, transparent 56%) var(--label);
 }
 
 .photo-target {

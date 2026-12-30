@@ -79,7 +79,7 @@ import { returnCheckInput } from '../shared/return-checks.js';
 import { deleteFile, dropFiles } from './pending-files.js';
 import { printRoutes } from './print-routes.js';
 import { createProduct, getProductDetail, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
-import { saveRackPhoto, undoRackPhoto } from './rack-photos.js';
+import { correction, correctRack, saveRackPhoto, undoRackPhoto } from './rack-photos.js';
 import { receiptRoutes } from './receipt-routes.js';
 import { removeScan, saveScan } from './scan3d-uploads.js';
 import { scanOf } from './scans3d.js';
@@ -515,6 +515,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.post('/api/things/:thing/rack-photo/undo', async (c) => {
     const { photo } = await readBody(c, z.strictObject({ photo: z.uuid() }));
     await undoRackPhoto(actor(c), files, await thingParam(c, db), photo);
+    return c.body(null, 204);
+  });
+
+  app.post('/api/things/:thing/rack-photo/adjust', async (c) => {
+    await correctRack(actor(c), await thingParam(c, db), await readBody(c, correction));
     return c.body(null, 204);
   });
 

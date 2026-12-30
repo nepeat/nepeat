@@ -12,6 +12,7 @@ export interface Proposal extends Placement {
 
 export interface Review {
   rack: RackView;
+  available: Thing[];
   proposals: Proposal[];
   anchors: Anchor[];
   ignored: string[];
@@ -96,7 +97,8 @@ export async function reviewRack(start: RackView, file: File, signal: AbortSigna
       const code = bins.get(bin.id)!.code;
       return { ...placement, bin, code, level: bin.type === 'asset' ? bin.parent! : placement.level };
     });
-    return { rack, proposals, anchors, ignored: skipped, otherRack };
+    const available = places.filter(bin => canPlace(bin) && here(bin.parent));
+    return { rack, proposals, available, anchors, ignored: skipped, otherRack };
   };
   const anchored = start.levels.some(({ level }) => labels.has(level.id));
   return {

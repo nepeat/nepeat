@@ -102,6 +102,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/things/:thing/hint', `/api/things/${o.bin}/hint`, undefined, hint()),
     on('POST /api/things/:thing/rack-photo', `/api/things/${o.shelf}/rack-photo`, undefined, hint()),
     on('POST /api/things/:thing/rack-photo/undo', `/api/things/${o.shelf}/rack-photo/undo`, { photo: o.file }, key()),
+    on('POST /api/things/:thing/rack-photo/adjust', `/api/things/${o.shelf}/rack-photo/adjust`, { photo: o.file, revision: hex, boxes: [] }, key()),
     on('DELETE /api/files/:id', `/api/files/${o.file}`),
     on('DELETE /api/files/:id', `/api/files/${o.orderFile}`),
     on('POST /api/disposals', '/api/disposals', { day: DAY, entries: [{ id: o.food, path: [o.place, o.bin], lot, amount: 1 }] }),
