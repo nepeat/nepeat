@@ -123,7 +123,7 @@
   margin-block: 0;
 }
 
-.drawer-actions:has(.drawer-front) > .link {
+.drawer-actions:has(.drawer-front) > button:last-child {
   grid-column: 2;
 }
 

@@ -110,7 +110,7 @@ function SpotForm({ data, spot, next, close, addOther, done }: SpotFormProps) {
           move={(to) => to && put(present, to)}
         />
         <Problem text={error} />
-        <button type="button" class="link" disabled={busy} onClick={close}>Cancel</button>
+        <button type="button" disabled={busy} onClick={close}>Cancel</button>
       </div>
     );
   }
@@ -164,7 +164,7 @@ function SpotForm({ data, spot, next, close, addOther, done }: SpotFormProps) {
         </form>
       )}
       <Problem text={error} />
-      <button type="button" class="link" disabled={busy} onClick={close}>{inside.length > 0 ? 'Close' : 'Cancel'}</button>
+      <button type="button" disabled={busy} onClick={close}>{inside.length > 0 ? 'Close' : 'Cancel'}</button>
     </div>
   );
 }
@@ -218,7 +218,7 @@ export function CompartmentDestination({ owner, thing, busy, move, cancel }: Des
             />
           )}
           <Problem text={data && !data.thing.grid ? 'This is no longer a case.' : error} />
-          <button type="button" class="link" disabled={busy} onClick={close}>Cancel</button>
+          <button type="button" disabled={busy} onClick={close}>Cancel</button>
         </div>
       )}
     </Dialog>

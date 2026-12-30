@@ -159,7 +159,7 @@ export function DrawerDestination({ owner, bin, busy, move, cancel }: Omit<Choos
           <Name of={bin} />
           {data && isFrame(data.thing) && <ChoosePosition data={data} bin={bin} busy={busy} move={move} />}
           <Problem text={data && !isFrame(data.thing) ? 'The organizer changed.' : error} />
-          <button type="button" class="link" disabled={busy} onClick={close}>Cancel</button>
+          <button type="button" disabled={busy} onClick={close}>Cancel</button>
         </div>
       )}
     </Dialog>
@@ -372,7 +372,7 @@ function DrawerForm({ data, place, next, close, done }: DrawerProps) {
         </>
       )}
       <Problem text={error} />
-      <button type="button" class="link" disabled={busy} onClick={close}>Cancel</button>
+      <button type="button" disabled={busy} onClick={close}>Cancel</button>
     </div>
   );
 }
