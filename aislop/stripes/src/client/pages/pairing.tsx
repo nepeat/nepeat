@@ -276,7 +276,7 @@ function Editor({ start, onSave, close }: { start: Draft; onSave: (entry: Entry)
       <h2>{draft.id ? 'Edit' : 'Add'}</h2>
       <Field label="Name"><input value={draft.name} onInput={event => set({ name: event.currentTarget.value })} /></Field>
       <Field label="Bluetooth address">
-        <input class="font-mono text-sm" autoComplete="off" spellcheck={false} placeholder="00:11:22:33:44:55" value={draft.address} onInput={event => set({ address: event.currentTarget.value })} />
+        <input class="font-mono" autoComplete="off" spellcheck={false} placeholder="00:11:22:33:44:55" value={draft.address} onInput={event => set({ address: event.currentTarget.value })} />
       </Field>
       {why && draft.address && <p class="text-bad" role="alert">{why}</p>}
       {scanner && <Actions>
