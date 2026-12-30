@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { signaturePicture } from '../../imager/signature.js';
 import { hex } from '../../protocol/bytes.js';
-import { SIGNATURE } from '../../protocol/code-types.js';
 import type { Scan, Scanner as Device } from '../../protocol/types.js';
 import { Guide, Trouble } from '../guide.js';
 import { clearScans, fail, remember, useLab } from '../lab.js';
@@ -32,17 +32,6 @@ export function group(scans: readonly Scan[]): { scan: Scan; count: number }[] {
   return [...groups.values()];
 }
 
-const FORMATS: Record<number, string> = { 1: 'jpeg', 3: 'bmp', 4: 'tiff' };
-
-/** A signature capture: format, type, length (4, big-endian), then the picture file. */
-export function signature(data: Uint8Array): { format: string; file: Uint8Array<ArrayBuffer> } | undefined {
-  const format = FORMATS[data[0]!];
-  if (!format || data.length < 7) return undefined;
-  const length = new DataView(data.buffer, data.byteOffset).getUint32(2);
-  if (!length || length > data.length - 6) return undefined;
-  return { format, file: new Uint8Array(data.subarray(6, 6 + length)) };
-}
-
 export const link = (text: string) => /https?:\/\/[^\s\x00-\x1f\x7f]+/i.exec(text)?.[0];
 
 const exported = (scans: readonly Scan[]) => scans.map(({ at, codeType, codeName, data, text }) =>
@@ -71,17 +60,23 @@ function save(name: string, content: BlobPart, type: string) {
 }
 
 function Content({ scan }: { scan: Scan }) {
-  const picture = useMemo(() => scan.codeType === SIGNATURE ? signature(scan.data) : undefined, [scan]);
+  const picture = useMemo(() => {
+    try {
+      return signaturePicture(scan);
+    } catch {
+      return undefined;
+    }
+  }, [scan]);
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     if (!picture) return;
-    const made = URL.createObjectURL(new Blob([picture.file], { type: `image/${picture.format}` }));
+    const made = URL.createObjectURL(new Blob([picture.data as Uint8Array<ArrayBuffer>], { type: `image/${picture.format}` }));
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [picture]);
   if (picture) {
     return picture.format === 'tiff'
-      ? <div class="actions"><button onClick={() => save('signature.tiff', picture.file, 'image/tiff')}>Save TIFF</button></div>
+      ? <div class="actions"><button onClick={() => save('signature.tiff', picture.data as Uint8Array<ArrayBuffer>, 'image/tiff')}>Save TIFF</button></div>
       : <img class="signature" src={url} alt="Signature" />;
   }
   return <p class="content mono">

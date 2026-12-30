@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { group, link, marked, signature, toCsv, toJson } from '../src/client/pages/scanner.js';
+import { group, link, marked, toCsv, toJson } from '../src/client/pages/scanner.js';
 import { usbMode } from '../src/client/guide.js';
 import type { Scan } from '../src/protocol/types.js';
 
@@ -13,12 +13,6 @@ test('control characters become marks, and the group separator of a GS1 code is 
 test('the same code is counted once per type, newest first', () => {
   expect(group([scan('a', 28, 3), scan('b', 28, 2), scan('a', 28, 1), scan('a', 3)]).map(({ scan: { at }, count }) => [at, count]))
     .toEqual([[3, 2], [2, 1], [0, 1]]);
-});
-
-test('a signature holds a picture file behind six bytes', () => {
-  expect(signature(Uint8Array.of(1, 0, 0, 0, 0, 2, 0xff, 0xd8))).toEqual({ format: 'jpeg', file: Uint8Array.of(0xff, 0xd8) });
-  expect(signature(Uint8Array.of(1, 0, 0, 0, 0, 9, 0xff, 0xd8))).toBeUndefined();
-  expect(signature(Uint8Array.of(2, 0, 0, 0, 0, 1, 0))).toBeUndefined();
 });
 
 test('only web links are offered', () => {
