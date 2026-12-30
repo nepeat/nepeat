@@ -6,7 +6,6 @@ import { api } from './api.js';
 import { ThingPicker } from './finder.js';
 import { useLoad } from './hooks.js';
 import { Names } from './ui.js';
-import './stow-place.css';
 
 /** Where something goes that was used up: into the place where somebody is stowing, or else its last one is offered first. */
 export function useStowPlace(thing: Thing, into?: Thing) {
@@ -21,10 +20,10 @@ export function useStowPlace(thing: Thing, into?: Thing) {
   const name = place ? fullName(place) : isLast ? nameOfPlace(thing.path) : undefined;
   const field = isBack && (
     <>
-      <div class="stow-place">
+      <div class="mt-4 flex min-h-touch flex-wrap items-center justify-between gap-x-4 wrap-anywhere">
         <span>
           {name ? <>Into <b><Names text={name} /></b></> : 'No location recorded'}
-          {isLast && <small>Last place</small>}
+          {isLast && <small class="block">Last place</small>}
         </span>
         {!into && (
           <button type="button" class="link" onClick={() => setChoosing(!isChoosing)}>

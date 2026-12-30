@@ -3,11 +3,6 @@
   border-radius: var(--radius) var(--radius) 0 0;
 }
 
-.sticky > .count-camera {
-  flex: none;
-  min-width: 2.9rem;
-}
-
 .scan-panel > .entry:first-child input {
   border-top-left-radius: var(--radius);
 }

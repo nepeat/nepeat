@@ -384,7 +384,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
   const multiple = options && (options.serialNumber.length > 1 ? 'serialNumber' : 'assetTag');
   return (
     <div class="unit" ref={root}>
-      <h2>
+      <h2 class="mt-[1.75rem]">
         Number {line.received + 1} of {line.quantity}
       </h2>
       {label.panel}
@@ -471,11 +471,11 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
           </div>
         </Notice>
       )}
-      <div class="section-head">
+      <div class="section-head flex-wrap gap-x-2 gap-y-0">
         <button type="button" class="link" disabled={busy || !!piece || draft.serialUnknown || draft.serialNumber !== ''} onClick={() => receive('')}>
           It has no serial number
         </button>
-        <label class="serial-unknown">
+        <label class="serial-unknown flex min-h-touch cursor-pointer items-center gap-2">
           <input type="checkbox" checked={draft.serialUnknown} onChange={() => {
             change({ serialUnknown: !draft.serialUnknown });
             setTaken(undefined);

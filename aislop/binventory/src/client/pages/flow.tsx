@@ -29,7 +29,10 @@ import { useDelivery } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
 import { Field, Name, Names, Notice, PendingPage, Problem, useTitle } from '../ui.js';
 import { BinColors } from './edit.js';
-import './flow.css';
+
+const page = '[&_.field]:block [&_.lot-precision_input]:min-h-0! [&_details]:mt-3 [&_p]:wrap-anywhere [&_section]:mt-3 pointer-coarse:[&_.button]:min-h-touch pointer-coarse:[&_button]:min-h-touch pointer-coarse:[&_input:not([type=file])]:min-h-touch pointer-coarse:[&_summary]:min-h-touch';
+const line = 'flex items-center justify-between gap-2';
+const tick = 'm-0 size-6 min-h-0! accent-ink';
 
 const title = (line: OrderLine) => line.product?.name || line.description;
 const counted = (line: OrderLine) => line.arrivals[0]?.type === 'consumable';
@@ -101,11 +104,11 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
     await update(await scan(order, label ?? code, flow));
   };
   return (
-    <main class="flow">
-      <header class="flow-head">
-        <a href={path}>{order.seller ?? 'Order'} · {order.orderNumber ?? order.id}</a>
+    <main class={page}>
+      <header class={`min-h-touch wrap-anywhere text-quiet ${line}`}>
+        <a class="inline-flex min-h-touch items-center" href={path}>{order.seller ?? 'Order'} · {order.orderNumber ?? order.id}</a>
         {where && !finished && (
-          <button type="button" disabled={!!current || !!flow.checks.length} onClick={done}>Finish</button>
+          <button type="button" class="flex-none" disabled={!!current || !!flow.checks.length} onClick={done}>Finish</button>
         )}
       </header>
       {storageError && (
@@ -130,13 +133,13 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
         <Destination {...props} onPick={pick} onCancel={() => setChanging(false)} adding={addingBin} />
       ) : (
         <>
-          <div class="flow-bin">
+          <div class={`flow-bin [position:sticky] top-(--inset-top) z-2 mt-2 rounded-md border-l-[5px] border-label bg-surface px-3 py-2 shadow-[0_0_0_0.4rem_var(--ground)] desk:top-0 ${line}`}>
             {place ? <ThingIcon thing={place} decorative /> : <Icon name="bin" />}
-            <div>
+            <div class="min-w-0 flex-1">
               <small>Receiving into</small>
-              <h1><Name of={place ? reference(place) : where} /></h1>
+              <h1 class="m-0 text-[1.5rem] whitespace-nowrap [--one-line:flex]"><Name of={place ? reference(place) : where} /></h1>
             </div>
-            <button type="button" onClick={() => setChanging(true)}>Change bin</button>
+            <button type="button" class="flex-none px-2" onClick={() => setChanging(true)}>Change bin</button>
           </div>
           <Progress {...props} />
         </>
@@ -162,7 +165,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
           ) : current.kind === 'photo' ? 'Reading labels on this device…' : `Saving… ${flow.jobs.length} pending`}
         </Notice>
       )}
-      {flow.note && <p role="status" class="flow-note"><Names text={flow.note} /></p>}
+      {flow.note && <p role="status" class="flow-note py-2 text-quiet"><Names text={flow.note} /></p>}
       {flow.checks.length > 0 && (
         <section>
           <h2>Check before receiving · {flow.checks.length}</h2>
@@ -225,12 +228,12 @@ function Destination({ flow, update, adding, onPick, onCancel }: Props & {
 
 function Progress({ order, flow }: Props) {
   const lines = order.lines.map((line) => (
-    <li key={line.id}>
-      <div class="flow-count">
+    <li key={line.id} class="mt-3">
+      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 wrap-anywhere">
         <strong>{line.description}</strong>
-        <span>{line.received} of {line.quantity} in · <b>{left(line)} left</b></span>
+        <span class="text-quiet tabular-nums">{line.received} of {line.quantity} in · <b class="text-ink">{left(line)} left</b></span>
       </div>
-      <progress value={line.received} max={line.quantity} aria-label={line.description} />
+      <progress class="mt-1 block h-[0.6rem] w-full accent-good" value={line.received} max={line.quantity} aria-label={line.description} />
     </li>
   ));
   const list = <ul class="flow-lines" aria-label="Order progress">{lines}</ul>;
@@ -265,7 +268,7 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
   const food = batch && batch.line === single?.id ? batch.lot : null;
   const changeLot = (lot: Lot) => single && setBatch({ line: single.id, lot });
   if (quantity) return (
-    <form class="flow-quantity" onSubmit={(event) => {
+    <form class="flow-quantity mt-3 wrap-anywhere" onSubmit={(event) => {
       event.preventDefault();
       if (!valid || !single) return;
       setBatch(undefined);
@@ -293,8 +296,8 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
       {single && Number(amount) > left(single) && <Notice tone="warn">Only {left(single)} left. Check the quantity.</Notice>}
       {single && (
         <>
-          <label class="flow-food">
-            <input type="checkbox" checked={!!food} onChange={() => setBatch(food ? undefined : { line: single.id, lot: newLot(true) })} />
+          <label class="mt-2 flex min-h-touch cursor-pointer items-center gap-2">
+            <input type="checkbox" class={tick} checked={!!food} onChange={() => setBatch(food ? undefined : { line: single.id, lot: newLot(true) })} />
             New food batch
           </label>
           {food && (
@@ -312,7 +315,7 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
     </form>
   );
   return (
-    <div class="flow-capture">
+    <div class="group mt-4 grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-x-2 [&_.camera]:col-span-full [&_.camera]:mb-2 [&_.camera]:rounded-md [&_.camera-open]:mb-2 [&_.camera-open]:rounded-md [&_.entry]:col-span-full [&_.entry_button]:flex-none [&_.entry_button]:rounded-none [&_.entry_button]:rounded-r-md [&_.entry_input]:rounded-none [&_.entry_input]:rounded-l-md [&_.link]:justify-self-start [&_.scan-panel]:contents [&_video]:aspect-auto [&_video]:h-[clamp(10rem,35svh,19rem)]">
       <ScanPanel paused={paused} label="Serial number or bin code" button="Receive" onCode={async (code, sightings) => {
         if (!sightings) return enter(code);
         const piece = pieceLabel(code);
@@ -328,7 +331,7 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
         if (!unit) return enter(code);
         await update((state) => found(state, order, [unit], target(flow, order), takeNext(state, flow)));
       }} />
-      <PhotoButton class="flow-photo" multiple inputLabel="Photos of labels" onFiles={(files) => update((state) => {
+      <PhotoButton class="relative col-start-2 row-start-1 mb-2 overflow-hidden rounded-md group-has-[.camera]:row-start-3 group-has-[.camera]:mt-2" multiple inputLabel="Photos of labels" onFiles={(files) => update((state) => {
         const next = takeNext(state, flow);
         files.forEach((file, index) => state.jobs.push({ kind: 'photo', key: key(), file, next: index ? null : next, ...target(flow, order) }));
       })}>
@@ -370,7 +373,7 @@ function Review({ order, flow, update, draft }: Props & { draft: Draft }) {
     if (receive) submit(state, { ...item!, version: order.version! }, existing?.thing.id);
   });
   return (
-    <div class="flow-review">
+    <div class="flow-review mt-2 rounded-md border-2 border-warn bg-surface p-3 wrap-anywhere [&_.field]:mt-4 [&_p:first-child]:mt-0">
       {piece && <p><strong>{piece.gtin ? 'GS1 label' : 'Transparency label'}</strong><br />{piece.identifier}</p>}
       {draft.productCode && <p>{line && <strong>{line.description} · </strong>}{draft.productCode}</p>}
       {existing ? (
@@ -421,20 +424,20 @@ function Review({ order, flow, update, draft }: Props & { draft: Draft }) {
 
 function Recent({ entries, flow, update, summary }: Props & { entries: Receipt[]; summary?: boolean }) {
   return (
-    <section>
+    <section class={summary ? 'mt-0!' : undefined}>
       {!summary && <h2>Received this time · {sum(entries)}</h2>}
       <ul class="arrivals">
         {entries.map(({ key: request, serialNumber, quantity, parent, thing, status, piece }) => (
-          <li key={request}>
-            <a href={`/${thing.code}`}>
+          <li key={request} class="pt-1! pb-2!">
+            <a class="no-underline hover:underline min-[40rem]:max-[56rem]:flex min-[40rem]:max-[56rem]:flex-wrap min-[40rem]:max-[56rem]:items-baseline min-[40rem]:max-[56rem]:gap-x-4 min-[40rem]:max-[56rem]:gap-y-1" href={`/${thing.code}`}>
               {serialNumber || piece || <><Name of={thing} /> × {quantity}</>}
-              <small>
+              <small class="text-good">
                 {status === 'linked' ? 'Linked' : 'Received'}
                 {(piece || (summary && serialNumber)) && <> · <Name of={thing} /></>}
                 {!summary && parent && <> · <Name of={parent} /></>}
               </small>
             </a>
-            <button type="button" class="link" disabled={flow.jobs.some((job) => job.kind === 'undo' && job.receipt === request)}
+            <button type="button" class="link flex-none px-2" disabled={flow.jobs.some((job) => job.kind === 'undo' && job.receipt === request)}
               onClick={() => void update((state) => {
                 if (state.done.some((entry) => entry.key === request) && !state.jobs.some((job) => job.kind === 'undo' && job.receipt === request)) {
                   state.jobs.push({ kind: 'undo', receipt: request, key: key() });
@@ -455,7 +458,7 @@ function Summary(props: Props) {
       {[...bins].map(([id, bin]) => {
         const entries = done.filter((receipt) => receipt.parent?.id === id);
         return (
-          <section key={id} class="flow-group">
+          <section key={id} class="flow-group wrap-anywhere">
             <h2>{bin ? <Name of={bin} /> : 'Not in a bin'} · {sum(entries)}</h2>
             <Recent {...props} entries={entries} summary />
           </section>

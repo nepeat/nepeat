@@ -82,14 +82,14 @@ export function PickListPage({ id }: { id: number }) {
   const scanning = !closed && (mode === 'scan' || mode === 'add');
   const controls = { closed, pending, mark, open: setDetails };
   return (
-    <main class="picks">
-      <div class="pick-nav">
-        <a href="/picks"><Icon name="back" /> Pick lists</a>
+    <main class="wrap-anywhere">
+      <div class="-mt-2 flex items-center gap-4">
+        <a class="inline-flex min-h-touch min-w-0 flex-1 items-center gap-2 text-quiet no-underline" href="/picks"><Icon name="back" /> Pick lists</a>
         {closed ? <small>Closed {ago(list.closedAt!)}</small> : (
           scanning ? <button class="link" onClick={close}>Cancel</button> : (
             <>
               <button class="link" onClick={() => setMode('edit')}>Edit list</button>
-              <button onClick={() => setMode('add')}><Icon name="add" /> Add</button>
+              <button class="px-3" onClick={() => setMode('add')}><Icon name="add" /> Add</button>
             </>
           )
         )}
@@ -97,11 +97,11 @@ export function PickListPage({ id }: { id: number }) {
       <div class="share-head">
         <h1>{list.name}</h1>
         <Share title={list.name} path={`/picks/${list.id}`} />
-        {!closed && !!list.entries.length && <b aria-live="polite">{picked.length} of {list.entries.length}</b>}
+        {!closed && !!list.entries.length && <b class="tabular-nums" aria-live="polite">{picked.length} of {list.entries.length}</b>}
       </div>
       {!closed && !!list.entries.length && (
-        <div class="pick-progress" aria-hidden="true">
-          {list.entries.map((entry, index) => <span key={entry.id} class={index < picked.length ? 'filled' : ''} />)}
+        <div class="mt-1 mb-2 flex h-[0.3rem] gap-[min(0.25rem,0.7%)] overflow-hidden rounded-sm bg-fill has-[:nth-child(41)]:gap-0" aria-hidden="true">
+          {list.entries.map((entry, index) => <span key={entry.id} class={`flex-1 ${index < picked.length ? 'bg-label' : ''}`} />)}
         </div>
       )}
       <Problem text={problem ?? error} />
@@ -110,7 +110,7 @@ export function PickListPage({ id }: { id: number }) {
           <Names text={refusal} /> <button class="link" onClick={() => { dismissMark(key); void reload(); }}>Dismiss</button>
         </Notice>
       ))}
-      {pending.size > 0 && <p class="pick-sync" role="status">Waiting to sync {pending.size} {pending.size === 1 ? 'mark' : 'marks'}. Not confirmed yet.</p>}
+      {pending.size > 0 && <p class="text-warn" role="status">Waiting to sync {pending.size} {pending.size === 1 ? 'mark' : 'marks'}. Not confirmed yet.</p>}
       {other && (
         <Notice tone="warn">
           <Name of={other} /> isn’t on this list.{' '}
@@ -136,15 +136,15 @@ export function PickListPage({ id }: { id: number }) {
           )}
           <PickStops entries={rest} {...controls} />
           {!!picked.length && (
-            <details class="pick-done" open={!rest.length}>
-              <summary><Icon name="check" /> {picked.length} gathered <Icon name="chevron" /></summary>
+            <details class="group mt-3" open={!rest.length}>
+              <summary class="flex min-h-touch cursor-pointer items-center gap-2 font-semibold text-good [&::-webkit-details-marker]:hidden [&>.icon:last-child]:ml-auto [&>.icon:last-child]:w-4 group-open:[&>.icon:last-child]:rotate-90"><Icon name="check" /> {picked.length} gathered <Icon name="chevron" /></summary>
               <PickStops entries={picked} {...controls} />
             </details>
           )}
           <FinishedPicks list={list} />
           {!closed && !!list.entries.length && (
-            <div class="buttons sticky pick-bar">
-              <button class="primary" onClick={() => setMode('scan')}><Icon name="scan" /> Scan an item</button>
+            <div class="buttons sticky mt-1">
+              <button class="primary flex-[1.6]" onClick={() => setMode('scan')}><Icon name="scan" /> Scan an item</button>
               <button disabled={!picked.length || !!pending.size} onClick={() => setReview(list)}>Finish{picked.length > 0 && ` (${picked.length})`}</button>
             </div>
           )}

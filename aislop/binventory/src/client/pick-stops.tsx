@@ -32,6 +32,8 @@ function stop(entry: PickEntry) {
 const names = (nodes: PathNode[]) => nodes.map((node) => [node.elevation, node.compartment && `${node.compartment}:`, placedName(node)].filter(Boolean).join(' ')).join(' › ');
 const time = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+const remark = 'block min-[40rem]:max-w-[40%]';
+
 interface Props {
   entries: PickEntry[];
   closed: boolean;
@@ -51,12 +53,12 @@ export function PickStops({ entries, closed, pending, mark, open }: Props) {
   return [...stops].map(([id, group]) => {
     const { at, path } = stop(group[0]!);
     return (
-      <section class="pick-stop" key={id ?? 'loose'}>
-        <h2>
+      <section class="mt-3" key={id ?? 'loose'}>
+        <h2 class="flex min-h-touch items-center gap-2 [&>.icon]:w-5">
           <Icon name={at && isTier(at) ? 'shelf' : 'location'} />
-          {at ? <a href={`/${at.code}`}>{names(path)}</a> : 'No location recorded'}
+          {at ? <a class="inline-flex min-h-touch items-center no-underline" href={`/${at.code}`}>{names(path)}</a> : 'No location recorded'}
         </h2>
-        <ul>
+        <ul class="divide-y divide-line rounded-md bg-surface">
           {group.map((entry) => {
             const { thing, name, requested, gathered, markedAt, markedBy } = entry;
             const saving = pending.has(entry.id);
@@ -67,19 +69,20 @@ export function PickStops({ entries, closed, pending, mark, open }: Props) {
               isUsedUp(thing) && 'Out', thing.state !== 'stored' && STATE_NAMES[thing.state], thing.serialNumber || thing.assetTag,
             ].filter(Boolean).join(' · ');
             return (
-              <li key={entry.id} class={picked ? 'is-gathered' : markedAt ? 'is-missing' : ''}>
+              <li key={entry.id} class="flex items-center">
                 {!closed && (
-                  <button class="pick-tick" disabled={saving || (!markedAt && (!thing || !!thing.loan || isGone(thing.state) || isUsedUp(thing)))}
+                  <button class="min-w-12 self-stretch bg-transparent px-3 py-2" disabled={saving || (!markedAt && (!thing || !!thing.loan || isGone(thing.state) || isUsedUp(thing)))}
                     aria-label={`${markedAt ? 'Undo mark for' : 'Gather'} ${name}`}
                     onClick={() => markedAt ? mark(entry, null) : requested > 1 ? open(entry) : mark(entry, 1)}>
-                    <span>{saving ? '…' : picked ? <Icon name="check" /> : markedAt ? '–' : ''}</span>
+                    <span class={`grid size-[1.4rem] place-content-center rounded-sm border-[1.5px] ${
+                      picked ? 'border-good bg-good text-surface' : markedAt ? 'border-warn text-warn' : 'border-quiet'}`}>{saving ? '…' : picked ? <Icon name="check" /> : markedAt ? '–' : ''}</span>
                   </button>
                 )}
-                <button class="pick-detail" onClick={() => open(entry)}>
-                  <span>
-                    <b>{thing ? <Name of={thing} /> : name}{requested > 1 && ` × ${requested}`}</b>
-                    {note && <small>{note}</small>}
-                    {markedAt && <small class="pick-who">{picked ? `Gathered${gathered < requested ? ` ${gathered} of ${requested}` : ''}` : 'Not there'} · {markedBy} · {time(markedAt)}</small>}
+                <button class={`min-w-0 flex-1 self-stretch bg-transparent pt-2 pr-3 pb-3 text-left wrap-anywhere [font:inherit] [&>.icon]:w-4 [&>.icon]:text-quiet ${closed ? 'pl-3' : 'pl-0'}`} onClick={() => open(entry)}>
+                  <span class="min-w-0 flex-1 min-[40rem]:flex min-[40rem]:items-center min-[40rem]:gap-3">
+                    <b class="min-[40rem]:flex-1">{thing ? <Name of={thing} /> : name}{requested > 1 && ` × ${requested}`}</b>
+                    {note && <small class={remark}>{note}</small>}
+                    {markedAt && <small class={`${remark} ${picked ? 'text-good' : 'text-warn'}`}>{picked ? `Gathered${gathered < requested ? ` ${gathered} of ${requested}` : ''}` : 'Not there'} · {markedBy} · {time(markedAt)}</small>}
                   </span>
                   <Icon name="chevron" />
                 </button>

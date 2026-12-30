@@ -56,7 +56,7 @@ export function AddToPicks({ things, compact }: { things: Thing[]; compact?: boo
     <>
       <button
         type="button"
-        class={compact ? 'pick-shortcut' : undefined}
+        class={compact ? 'pick-shortcut col-start-2 min-h-[var(--line-height,var(--spacing-touch))] w-touch bg-transparent p-0 text-quiet outline-offset-[-3px] hover:bg-fill hover:text-ink' : undefined}
         aria-label={ADD}
         title={compact ? `${ADD}: ${plainText(tagged(eligible[0]!))}` : undefined}
         disabled={eligible.every((thing) => thing.quantity === 0)}
@@ -159,8 +159,8 @@ function PickForm({ things, lists, listId, cancel, added }: FormProps) {
       void submit();
     }}>
       <div inert={busy || !!retry}>
-        {listId !== undefined && list ? <p class="pick-destination">To <strong>{list.name}</strong></p> : (
-          <div class="pick-target">
+        {listId !== undefined && list ? <p class="wrap-anywhere">To <strong>{list.name}</strong></p> : (
+          <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
             {list ? (
               <Field label="Pick list">
                 <select value={list.id} onChange={(event) => choose(Number(event.currentTarget.value))}>
@@ -178,24 +178,24 @@ function PickForm({ things, lists, listId, cancel, added }: FormProps) {
           </div>
         )}
         {tooMany && <Problem text="Add up to 500 things at a time." />}
-        <ul class="pick-selection">
+        <ul class="mt-4 divide-y divide-line rounded-md bg-surface">
           {rows.map(({ thing, reason, other }) => (
-            <li key={thing.id}>
-              <div>
+            <li key={thing.id} class="flex flex-wrap items-center justify-between gap-2 p-3 wrap-anywhere">
+              <div class="[&>small]:block [&>small]:text-warn">
                 <b><Name of={thing} /></b>
                 {reason && <small>{reason} · Not added</small>}
                 {!reason && thing.state === 'in_use' && <small>In use</small>}
                 {!reason && other.length > 0 && <small>Already on: {other.join(', ')}</small>}
               </div>
               {!reason && thing.quantity !== null && (
-                <div class="pick-amount">
+                <div class="flex flex-wrap items-center gap-2 [&>.stepper]:w-[10.5rem]">
                   <Stepper
                     label={`Quantity for ${plainText(tagged(thing))}`}
                     value={amounts[thing.id] ?? 1}
                     most={thing.quantity}
                     onChange={(amount) => setAmounts({ ...amounts, [thing.id]: amount })}
                   />
-                  <small>{thing.quantity} left</small>
+                  <small class="min-w-[4rem]">{thing.quantity} left</small>
                 </div>
               )}
             </li>

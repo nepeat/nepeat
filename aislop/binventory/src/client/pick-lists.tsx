@@ -8,7 +8,6 @@ import { useAction, useLive } from './hooks.js';
 import { Icon } from './icons.js';
 import { navigate } from './router.js';
 import { Field, Problem, Section, useTitle } from './ui.js';
-import './picks.css';
 
 export function OpenPicks() {
   const { data } = useLive(api.pickLists, []);
@@ -75,11 +74,11 @@ export function ListDialog({ list: current, close }: { list?: PickList; close: (
 
 function Lists({ lists }: { lists: PickSummary[] }) {
   return (
-    <ul class="lists pick-index">
+    <ul class="lists">
       {lists.map(({ id, name, total, gathered, closedAt }) => (
         <li key={id}>
-          <a href={`/picks/${id}`}>
-            <b>{name}</b>
+          <a class="items-center gap-2!" href={`/picks/${id}`}>
+            <b class="min-w-0 flex-1!">{name}</b>
             <small>{closedAt ? ago(closedAt) : `${gathered} of ${total} gathered`}</small>
             <Icon name="chevron" />
           </a>
@@ -96,7 +95,7 @@ export function PickListsPage() {
   const open = data?.filter((list) => list.closedAt === null);
   const closed = data?.filter((list) => list.closedAt !== null);
   return (
-    <main class="picks">
+    <main class="wrap-anywhere">
       <div class="section-head">
         <h1>Pick lists</h1>
         <button class="primary" onClick={() => setCreating(true)}><Icon name="add" /> New list</button>

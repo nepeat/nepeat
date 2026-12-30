@@ -216,7 +216,7 @@ export function CountPage({ code }: { code: string }) {
         </p>
         {found.length > 0 && (
           <Section title={`Will be moved here (${found.length})`}>
-            <ul class="changes">
+            <ul class={list}>
               {found.map((thing) => (
                 <li key={thing.id}>
                   <b>{placedName(thing)}</b>
@@ -230,7 +230,7 @@ export function CountPage({ code }: { code: string }) {
         )}
         {toRecheck.length > 0 && (
           <Section title={missed.length === toRecheck.length ? `Not seen (${missed.length})` : `Rechecked · ${missed.length} not seen`}>
-            <ul class="changes ticks">
+            <ul class="changes ticks wrap-anywhere">
               {toRecheck.map((thing) => (
                 <li key={thing.id}>
                   <label>
@@ -332,13 +332,15 @@ export function CountPage({ code }: { code: string }) {
         >
           Compare ({progress.seen.length} ticked)
         </button>
-        <button type="button" class="count-camera" aria-label="Open camera" title="Open camera" onClick={() => openCamera.current?.()}>
+        <button type="button" class="count-camera min-w-touch flex-none" aria-label="Open camera" title="Open camera" onClick={() => openCamera.current?.()}>
           <Icon name="scan" />
         </button>
       </div>
     </main>
   );
 }
+
+const list = 'changes wrap-anywhere [&>li]:border-b [&>li]:border-line [&>li]:pt-2 [&>li]:pb-3 [&>li>b]:block [&>li>span]:block';
 
 function Finished({ place, result, listed }: { place: Thing; result: CountResult; listed: Thing[] }) {
   const { data } = useLive(api.home, []);
@@ -352,7 +354,7 @@ function Finished({ place, result, listed }: { place: Thing; result: CountResult
         {result.confirmed} confirmed, {result.found.length} moved here, {result.missed.length} not seen.
       </Notice>
       {result.missed.length > 0 && (
-        <ul class="changes">
+        <ul class={list}>
           {result.missed.map(({ id, code, name, sighting }) => {
             const thing = listed.find((thing) => thing.id === id);
             return (
