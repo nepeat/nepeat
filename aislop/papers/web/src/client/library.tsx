@@ -190,6 +190,7 @@ function Near({ start, stay, keep, height, layout = '', wide, children }: {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(start);
   const heights = useRef(new Map<string, string>());
+  if (start && keep && !near) setNear(true);
   useEffect(() => {
     if (keep && near) return;
     const node = ref.current!;
@@ -270,11 +271,23 @@ const under = 'block font-condensed text-sm leading-tight font-medium';
 const COVERS = 24;
 const AT_ONCE = 100;
 
-function Covers({ papers, open, current }: { papers: Card[]; open: Open; current?: string }) {
+/** How many covers a shelf has, and how many there are: only what is near at first, so that it opens quickly, and right after that more, bit by bit. */
+function useCovers(wide: boolean) {
+  const first = wide ? 48 : 24;
+  const [all, setAll] = useState(first);
+  useEffect(() => {
+    if (all >= AT_ONCE) return;
+    const timer = setTimeout(() => setAll(Math.min(all + COVERS, AT_ONCE)), 50);
+    return () => clearTimeout(timer);
+  }, [all]);
+  return { shelf: all > first ? COVERS : first / 3, all };
+}
+
+function Covers({ papers, open, current, step }: { papers: Card[]; open: Open; current?: string; step: number }) {
   const { hide } = useRedaction();
-  const [room, setRoom] = useState(COVERS);
+  const [room, setRoom] = useState(step);
   const end = useRef<HTMLLIElement>(null);
-  const drawn = Math.max(room, papers.findIndex(doc => doc.id === current) + 1);
+  const drawn = Math.max(room, step, papers.findIndex(doc => doc.id === current) + 1);
   const more = drawn < papers.length;
   useEffect(() => {
     if (!more) return;
@@ -302,6 +315,7 @@ function Shelves({ papers, ranked, hits, words, showLink, wide, ...list }: ListP
 }) {
   const { hide } = useRedaction();
   const rows = useMemo(() => shelves(papers, ranked), [papers, ranked]);
+  const { shelf, all } = useCovers(wide);
   let before = 0;
   const heading = (thing: Link) => <>
     <button class="plain relative z-2 -my-3 min-h-0 items-baseline gap-2 py-3 text-left text-xl font-bold [&>.icon]:self-center" onClick={() => showLink(thing)}><Icon name="asset" />{hide(thing.name)}</button>
@@ -309,15 +323,15 @@ function Shelves({ papers, ranked, hits, words, showLink, wide, ...list }: ListP
   </>;
   return <div class="shelves grid grid-cols-1 gap-x-6 gap-y-4 pt-2 @min-[36rem]:grid-flow-dense @min-[36rem]:grid-cols-2 @min-[36rem]:gap-6 @min-[80rem]:grid-cols-3 desk:pt-1">{rows.map(({ key, name, thing, papers }) => {
     const found = papers.filter(doc => hits?.has(doc.id));
-    const isFirst = before < AT_ONCE;
-    before += Math.min(papers.length, COVERS);
+    const isFirst = before < all;
+    before += Math.min(papers.length, shelf);
     const others = found.length ? papers.filter(doc => !hits!.has(doc.id)) : papers;
     return <section class={`shelf-row min-w-0 ${papers.length > 3 || found.length ? '@min-[36rem]:col-span-full @min-[80rem]:col-span-2' : ''}`} key={key}>
       <Near start={isFirst} keep stay={!!found.length || papers.some(doc => doc.id === list.current)} wide={wide} height="var(--shelf)">{() => <>
         <h2 class="grid min-h-[2.2rem] grid-flow-col content-center items-baseline justify-start gap-2">{thing ? heading(thing) : <span>{hide(name)}</span>}<small class={amount}>{papers.length.toLocaleString('en-US')}</small></h2>
         {found.length > 0 && <ul class={'hits grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-2 [&_.passage]:text-base [&_h3]:text-lg ' +
           '[&>.found]:m-0 [&>.found]:grid-cols-[6.2rem_minmax(0,1fr)] [&>.found]:gap-x-4 [&>.found]:p-3'}>{found.map(doc => <Entry key={doc.id} {...list} doc={doc} hit={hits!.get(doc.id)!} words={words} />)}</ul>}
-        {others.length > 0 && <Covers papers={others} open={list.open} current={list.current} />}
+        {others.length > 0 && <Covers papers={others} open={list.open} current={list.current} step={shelf} />}
       </>}</Near>
     </section>;
   })}</div>;
