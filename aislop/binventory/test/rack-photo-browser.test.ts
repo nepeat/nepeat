@@ -108,3 +108,24 @@ it('drags a corner, assigns an unread bin and removes an outline on the saved pi
   expect(await page.locator('.rack-full .rack-placed').innerText()).toContain('Extra');
   expect(await running.thing(first.id)).toEqual(first);
 });
+
+it('keeps the four corner targets above the middle handle of a small stacked bin', async () => {
+  const { running } = app;
+  const [rack, level] = await (await running.send('POST', '/api/shelves', { name: 'Small parts', tiers: 1 })).json() as [Thing, Thing];
+  const bin = await running.add({ type: 'bin', name: 'Washers', parent: level.id });
+  const { buffer, input } = rackScene([bin], [level]);
+  input.bins[0]!.box = [[.45, .43], [.55, .43], [.55, .57], [.45, .57]];
+  const form = new FormData();
+  form.set('input', JSON.stringify(input));
+  form.set('photo', new Blob([new Uint8Array(buffer)], { type: 'image/jpeg' }));
+  const result = await running.request(`/api/things/${rack.id}/rack-photo`, {
+    method: 'POST', body: form, headers: { 'Idempotency-Key': crypto.randomUUID() },
+  });
+  expect(result.status).toBe(200);
+  await page.goto(`/${rack.code}`);
+  await page.locator('.rack-roll button').first().tap();
+  await page.getByRole('button', { name: 'Adjust outlines' }).tap();
+  for (const name of ['Top left', 'Top right', 'Bottom right', 'Bottom left']) {
+    await page.getByRole('button', { name, exact: true }).tap({ trial: true });
+  }
+});

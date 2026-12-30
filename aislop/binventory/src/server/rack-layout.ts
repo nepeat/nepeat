@@ -11,6 +11,17 @@ interface Row {
   through_event: number;
 }
 
+export type StoredLayout = Omit<RackInput, 'bins'> & {
+  bins: (RackInput['bins'][number] & { through?: number })[];
+};
+
+export async function hiddenByOverlap(db: Queries, rack: string, photo: string, previous: StoredLayout) {
+  const bins = new Map(previous.bins.map(bin => [bin.id, bin.level]));
+  const { photos, spots } = await layout(db, [rack], bins);
+  const newer = new Set(photos.slice(0, photos.findIndex(view => view.photo === photo)).map(view => view.photo));
+  return previous.bins.filter(bin => newer.has(spots.get(bin.id)?.photo ?? ''));
+}
+
 export async function placeBins(db: Queries, views: RackView[]) {
   const racks = new Map<string, RackView>();
   function visit(rack: RackView) {
@@ -70,9 +81,9 @@ async function layout(db: Queries, racks: string[], bins: Map<string, string>) {
     for (const row of changed) moves.set(row.thing_id, row.last_move);
   }
   const views = photos.map(({ rack, photo, at, layout, through_event }) => {
-    const input = JSON.parse(layout) as RackInput;
-    for (const { id, level, box, label, left, width, stack, code } of input.bins) {
-      if (bins.get(id) === level && !spots.has(id) && (moves.get(id) ?? 0) <= through_event) {
+    const input = JSON.parse(layout) as StoredLayout;
+    for (const { id, level, box, label, left, width, stack, code, through } of input.bins) {
+      if (bins.get(id) === level && !spots.has(id) && (moves.get(id) ?? 0) <= (through ?? through_event)) {
         spots.set(id, { id, level, box, label, left, width, stack, code, photo, at });
       }
     }

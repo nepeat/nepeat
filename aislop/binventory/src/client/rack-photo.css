@@ -148,6 +148,10 @@
   cursor: grab;
 }
 
+.rack-adjust .rack-handle:not(:last-child) {
+  z-index: 1;
+}
+
 .rack-handle::after {
   content: '';
   width: 1rem;
