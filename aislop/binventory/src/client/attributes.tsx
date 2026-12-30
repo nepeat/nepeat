@@ -65,9 +65,10 @@ interface AddProps {
 function AddAttribute({ available, error, onAdd, onNew }: AddProps) {
   return (
     <>
-      <div class="add-attribute">
+      <div class="mt-4 flex flex-wrap items-stretch gap-2">
         {available.length > 0 && (
           <select
+            class="min-w-0 flex-[1_1_10.5rem]"
             aria-label="Add attribute"
             value=""
             onChange={(event) => {
@@ -79,7 +80,7 @@ function AddAttribute({ available, error, onAdd, onNew }: AddProps) {
             {available.map((field) => <option key={keyOf(field)} value={keyOf(field)}>{field.name}</option>)}
           </select>
         )}
-        <button type="button" onClick={onNew}>
+        <button type="button" class="flex-none" onClick={onNew}>
           <Icon name="add" /> New attribute
         </button>
       </div>
@@ -98,7 +99,7 @@ interface FieldProps {
 
 function AttributeField({ field: { id, name, type, value }, onChange, onRemove }: FieldProps) {
   return (
-    <div class="attribute-field">
+    <div class={`flex items-end gap-2 *:first:min-w-0 *:first:flex-1 *:first:wrap-anywhere ${id === undefined ? 'flex-wrap' : ''}`}>
       {type === 'boolean' ? (
         <Choice label={name} value={value} options={[['true', 'Yes'], ['false', 'No']]} onChange={onChange} />
       ) : type === 'date' ? (
@@ -113,8 +114,8 @@ function AttributeField({ field: { id, name, type, value }, onChange, onRemove }
           />
         </Field>
       )}
-      <button type="button" aria-label={`Remove ${name}`} onClick={onRemove}><Icon name="close" /></button>
-      {id === undefined && <small>New attribute on save</small>}
+      <button type="button" class="w-(--control) p-0" aria-label={`Remove ${name}`} onClick={onRemove}><Icon name="close" /></button>
+      {id === undefined && <small class="w-full">New attribute on save</small>}
     </div>
   );
 }
@@ -179,7 +180,7 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
   const checked = current.get(SCANNED)?.value === 'true';
   const scanned = oneOff && (
     <div class="ticks">
-      <label title="There is a digital copy">
+      <label class="min-h-(--control) items-center gap-2! px-3! py-2!" title="There is a digital copy">
         <input
           type="checkbox"
           checked={checked}
@@ -201,7 +202,7 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
       })}
       {creating ? (
         <fieldset
-          class="new-attribute"
+          class="new-attribute mx-0 mt-4 mb-0 min-w-0 rounded-md border border-line px-4 pt-0 pb-4"
           disabled={busy}
           onKeyDown={(event) => {
             if (isEnter(event) && event.target instanceof HTMLInputElement) {
@@ -210,7 +211,7 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
             }
           }}
         >
-          <legend>New attribute</legend>
+          <legend class="px-2 font-semibold">New attribute</legend>
           <DefinitionFields draft={creating} onChange={define} />
           <Problem text={error} />
           <div class="buttons">
@@ -260,7 +261,7 @@ export function Attributes({ thing, values, version, refresh }: AttributesProps)
     )];
   });
   return (
-    <div class="attribute-values">
+    <div class="[&_.facts_div]:items-center [&_.facts_div]:wrap-anywhere [&_button]:min-w-[4.5rem]">
       <Facts facts={facts} />
       {fields.map((field) => {
         const name = pairingName(field.name);

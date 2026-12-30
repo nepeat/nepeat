@@ -21,6 +21,9 @@ interface FileListProps<T extends ShownFile> {
   onDelete?: (file: T) => void;
 }
 
+const list = 'files mt-3 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3 wrap-anywhere ' +
+  '[&_img]:grid [&_img]:place-items-center [&_img]:font-bold [&_img]:aspect-square [&_img]:w-full [&_img]:rounded-md [&_img]:bg-fill [&_img]:object-cover';
+
 const isPicture = ({ contentType }: ShownFile) => contentType.startsWith('image/');
 const openedPicture = () => (history.state as { picture?: string } | null)?.picture;
 
@@ -44,11 +47,12 @@ export function FileList<T extends ShownFile>({ files, first, busy, onDelete }: 
   if (files.length === 0 && !first) return null;
   return (
     <>
-      <ul class="files">
+      <ul class={list}>
         {first}
         {files.map((file) => (
           <li key={file.id}>
             <a
+              class="block no-underline"
               href={file.address}
               target="_blank"
               rel="noreferrer"
@@ -108,6 +112,16 @@ interface PictureDialogProps {
   onShow: (index: number) => void;
   onClose: () => void;
 }
+
+/** Over the page, on dark in both themes. The fingers move the picture and never the page. */
+const viewer = 'viewer m-0 h-dvh max-h-none w-full max-w-none touch-none overflow-hidden rounded-none bg-[rgb(13_16_17/0.94)] ' +
+  'pt-(--inset-top) pr-(--inset-right) pb-(--inset-bottom) pl-(--inset-left) ' +
+  'open:grid open:grid-cols-[minmax(0,1fr)_auto_auto] open:grid-rows-[auto_minmax(0,1fr)] ' +
+  '[--fill:#283033] [--ground:#111516] [--ink:#edf1f1] [--quiet:#a0adb0] [--surface:#1b2123] [--warn:#f5bd5c] ' +
+  '[&>.section-head]:min-w-0 [&>.section-head]:justify-start [&>.section-head]:px-3 [&>.section-head]:py-0 ' +
+  '[&_h2]:truncate [&_h2]:text-base';
+const control = 'my-2 mr-2 w-(--control) p-0';
+const turning = 'col-span-full row-start-2 my-2 w-(--control) self-center p-0 opacity-85';
 
 function PictureDialog({ pictures, index, onShow, onClose }: PictureDialogProps) {
   const { address, name } = pictures[index]!;
@@ -210,23 +224,23 @@ function PictureDialog({ pictures, index, onShow, onClose }: PictureDialogProps)
 
   return (
     <Dialog
-      class="viewer"
+      class={viewer}
       title={name}
-      action={pictures.length > 1 && <small>{`${index + 1} of ${pictures.length}`}</small>}
+      action={pictures.length > 1 && <small class="flex-none">{`${index + 1} of ${pictures.length}`}</small>}
       focusNothing
       onClose={onClose}
     >
       {(close) => (
         <>
-          <button type="button" aria-label="Zoom" aria-pressed={isZoomed} disabled={failed === address} onClick={() => zoomInOrOut()}>
+          <button type="button" class={control} aria-label="Zoom" aria-pressed={isZoomed} disabled={failed === address} onClick={() => zoomInOrOut()}>
             <Icon name="find" />
           </button>
-          <button type="button" onClick={close}>
+          <button type="button" class={control} onClick={close}>
             <Icon name="close" label="Close" />
           </button>
           <div
             ref={stage}
-            class={`viewer-stage ${isZoomed ? 'viewer-zoomed' : ''}`}
+            class="viewer-stage col-span-full row-start-2 grid grid-cols-[100%] grid-rows-[100%] place-items-center overflow-hidden select-none [&_.notice]:mx-[3.75rem] [&_.notice]:my-0"
             onPointerDown={press}
             onPointerMove={move}
             onPointerUp={release}
@@ -248,6 +262,7 @@ function PictureDialog({ pictures, index, onShow, onClose }: PictureDialogProps)
               <img
                 key={address}
                 ref={image}
+                class={`col-start-1 row-start-1 max-h-full max-w-full ${isZoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
                 src={address}
                 alt={name}
                 draggable={false}
@@ -257,12 +272,12 @@ function PictureDialog({ pictures, index, onShow, onClose }: PictureDialogProps)
             )}
           </div>
           {!isZoomed && index > 0 && (
-            <button type="button" class="viewer-turn viewer-back" onClick={() => turn(-1)}>
+            <button type="button" class={`${turning} ml-2 justify-self-start [&_.icon]:rotate-180`} onClick={() => turn(-1)}>
               <Icon name="chevron" label="Previous picture" />
             </button>
           )}
           {!isZoomed && index < pictures.length - 1 && (
-            <button type="button" class="viewer-turn" onClick={() => turn(1)}>
+            <button type="button" class={`${turning} mr-2 justify-self-end`} onClick={() => turn(1)}>
               <Icon name="chevron" label="Next picture" />
             </button>
           )}

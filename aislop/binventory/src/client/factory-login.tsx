@@ -15,6 +15,8 @@ const fields = [
   ['hostname', 'Host name'],
 ] as const;
 
+const box = 'mt-4 rounded-md bg-surface print:hidden';
+
 const keys = { factoryUsername: 'username', factoryPassword: 'password', factoryHostname: 'hostname' } as const;
 
 function useDisclosure() {
@@ -43,12 +45,13 @@ function LoginValues({ id }: { id: string }) {
     <>
       <dl>
         {fields.map(([key, label]) => data[key] && (
-          <div key={key}>
-            <dt>{label}</dt>
-            <dd><code>{data[key]}</code></dd>
-            <dd>
+          <div key={key} class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-t border-line py-2">
+            <dt class="text-sm text-quiet">{label}</dt>
+            <dd class="m-0 whitespace-pre-wrap wrap-anywhere"><code>{data[key]}</code></dd>
+            <dd class="col-start-2 row-start-1 row-end-3 m-0">
               <button
                 type="button"
+                class="w-[5rem]"
                 aria-label={`Copy ${label.toLowerCase()}`}
                 onClick={() => run(async () => {
                   await navigator.clipboard.writeText(data[key]);
@@ -69,11 +72,11 @@ function LoginValues({ id }: { id: string }) {
 export function FactoryLoginPanel({ id }: { id: string }) {
   const { open, setOpen } = useDisclosure();
   return (
-    <div class="factory-login">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div class={`${box} [&>:not(button)]:px-4 [&>:not(button)]:pt-0 [&>:not(button)]:pb-2`}>
+      <button type="button" class="w-full justify-start bg-transparent px-4 py-2" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="key" />
         Factory login
-        <span>{open ? 'Hide' : 'Show'}</span>
+        <span class="ml-auto text-quiet">{open ? 'Hide' : 'Show'}</span>
       </button>
       {open && <LoginValues id={id} />}
     </div>
@@ -92,7 +95,7 @@ function LoginFields({ id, changes, onChange, sticker }: EditorProps) {
   const [visible, setVisible] = useState(false);
   if (id && !data) return error ? <Problem text={error} /> : <p role="status">Loading…</p>;
   return (
-    <div class="factory-fields">
+    <div class={`factory-fields px-4 pt-3 pb-2 [&_input]:font-mono ${box}`}>
       <small>Only for the defaults on the label. Anyone signed in can see them.</small>
       {sticker}
       {fields.map(([key, label]) => (
@@ -109,8 +112,8 @@ function LoginFields({ id, changes, onChange, sticker }: EditorProps) {
           />
         </Field>
       ))}
-      <label class="show-password">
-        <input type="checkbox" checked={visible} onChange={() => setVisible(!visible)} />
+      <label class="mt-1 flex min-h-touch cursor-pointer items-center gap-2">
+        <input type="checkbox" class="m-0 size-5 min-h-0 accent-ink" checked={visible} onChange={() => setVisible(!visible)} />
         Show password
       </label>
     </div>
@@ -124,9 +127,9 @@ export function useFactoryFields(id?: string) {
   useReloadLoss(changed && (!!id || Object.values(changes).some(Boolean)) && 'your factory login changes');
   const enabled = householdId === undefined || householdId === '1';
   const editor = (tag: ComponentChildren, sticker: ComponentChildren) => !enabled ? tag : (
-    <div class="factory-option">
+    <div class="relative">
       {tag}
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" class="absolute -top-4 right-0 min-h-touch items-end gap-1 bg-transparent px-0 pt-0 pb-1 leading-[1.45rem] [&_.icon]:h-[1.45rem] [&_.icon]:w-[1.1rem] aria-expanded:[&_.icon:last-child]:rotate-90" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="key" />
         {id ? 'Edit factory login' : 'Factory login'}
         <Icon name="chevron" />

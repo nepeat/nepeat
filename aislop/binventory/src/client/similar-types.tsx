@@ -18,15 +18,15 @@ export function SimilarTypes({ matches, onUse, action }: SimilarProps) {
   const { rows, more } = usePortion(matches, matches, 5);
   const isExact = best !== undefined && best.by !== 'name';
   return (
-    <div class={`similar ${isExact ? 'similar-exact' : ''}`}>
-      <p role="status">
+    <div>
+      <p role="status" class={`mx-0 mt-4 mb-0 empty:mt-0 ${isExact ? 'font-semibold text-warn' : ''}`}>
         {best &&
           (best.by === 'name'
             ? 'Is it one of these types? If not, just go on.'
             : `You already have a type with the ${NAMES[best.by]} ${best.number}.`)}
       </p>
       {best && (
-        <ul class="rows">
+        <ul class={`rows mt-2 ${isExact ? 'border-2 border-warn' : ''}`}>
           {rows.map(({ product, by, number }) => {
             const numbers = productNumbers(product).join(', ');
             const hint = by === 'name' ? '' : `Same ${NAMES[by]} ${number}`;
@@ -40,7 +40,7 @@ export function SimilarTypes({ matches, onUse, action }: SimilarProps) {
                 >
                   <span class="row-main">
                     <span class="row-title">{productName(product)}</span>
-                    {numbers && <small>{numbers}</small>}
+                    {numbers && <small class="block wrap-anywhere">{numbers}</small>}
                     {hint && <span class="row-problem">{hint}</span>}
                   </span>
                   <b>{action}</b>

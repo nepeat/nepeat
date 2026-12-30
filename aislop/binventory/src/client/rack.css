@@ -396,44 +396,6 @@
   text-align: center;
 }
 
-.door-fields,
-.level-order {
-  display: grid;
-  gap: 0.5rem;
-  margin-top: 1rem;
-}
-
-.door-fields > *,
-.level-order label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.door-fields label {
-  font-weight: 600;
-}
-
-.door-fields select {
-  width: 5.5rem;
-  min-width: 0;
-}
-
-.door-fields span {
-  flex: 1;
-}
-
-.level-order label {
-  display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
-}
-
-.level-order select {
-  min-width: 0;
-  text-overflow: ellipsis;
-}
-
 /* The chosen one stands on the opposite of the page's own ground. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .choice input:checked + span .rack-sketch {

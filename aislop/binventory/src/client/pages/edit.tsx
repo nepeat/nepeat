@@ -365,13 +365,16 @@ const divide = (levels: number, count: number) => Array.from({ length: count }, 
 
 const doorsOf = ({ tiers, doors }: Draft) => doors ?? divide(tiers, Math.min(2, tiers));
 
+const doorLine = 'flex items-center justify-between gap-2';
+const doorSelect = 'w-[5.5rem] min-w-0';
+
 function DoorFields({ levels, doors, change }: { levels: number; doors: Door[]; change: (doors: Door[]) => void }) {
   const numbers = Array.from({ length: levels }, (_, i) => i + 1);
   return (
-    <div class="door-fields">
-      <label>
+    <div class="mt-4 grid gap-2">
+      <label class={`${doorLine} font-semibold`}>
         Doors
-        <select value={doors.length} onChange={(event) => change(divide(levels, Number(event.currentTarget.value)))}>
+        <select class={doorSelect} value={doors.length} onChange={(event) => change(divide(levels, Number(event.currentTarget.value)))}>
           <option value={0}>None</option>
           {numbers.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
@@ -380,6 +383,7 @@ function DoorFields({ levels, doors, change }: { levels: number; doors: Door[]; 
         const name = doorName(doors, index);
         const end = (side: keyof Door, low: number, high: number) => (
           <select
+            class={doorSelect}
             aria-label={`${name}, ${side} level`}
             value={door[side]}
             onChange={(event) => change(doors.map((old, i) => i === index ? { ...door, [side]: Number(event.currentTarget.value) } : old))}
@@ -388,8 +392,8 @@ function DoorFields({ levels, doors, change }: { levels: number; doors: Door[]; 
           </select>
         );
         return (
-          <div key={index}>
-            <span>{name}</span>
+          <div key={index} class={doorLine}>
+            <span class="flex-1">{name}</span>
             {end('from', (doors[index - 1]?.to ?? 0) + 1, door.to)}
             to
             {end('to', door.from, (doors[index + 1]?.from ?? levels + 1) - 1)}
@@ -444,11 +448,11 @@ function ShelfFields({ draft, names, isNew, portable, onChange }: ShelfFieldsPro
       />
       {draft.look === 'built-in' && <DoorFields levels={draft.tiers} doors={doors} change={(doors) => onChange({ doors })} />}
       {draft.locations && (
-        <div class="level-order">
+        <div class="mt-4 grid gap-2">
           {draft.locations.map((place, index, choices) => (
-            <label key={index}>
+            <label key={index} class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-2">
               <span>Level {index + 1}{index === 0 && ' (bottom)'}</span>
-              <select value={place.code} onChange={(event) => {
+              <select class="min-w-0 text-ellipsis" value={place.code} onChange={(event) => {
                 const other = choices.findIndex(({ code }) => code === event.currentTarget.value);
                 const locations = [...choices];
                 locations[index] = choices[other]!;
@@ -490,11 +494,12 @@ function SerialField({ draft, saved, onChange }: SerialFieldProps) {
     return false;
   };
   return (
-    <div class="field serial">
+    <div class="field serial relative">
       <label>
-        <span id={label}>Serial number</span>
+        <span id={label} class="mb-1 block font-semibold">Serial number</span>
         <input
           type="text"
+          class="disabled:opacity-60"
           autocomplete="off"
           autocapitalize="characters"
           spellcheck={false}
@@ -511,7 +516,7 @@ function SerialField({ draft, saved, onChange }: SerialFieldProps) {
           }}
         />
       </label>
-      <label class="serial-unknown">
+      <label class="serial-unknown absolute -top-4 right-0 flex h-touch cursor-pointer items-end gap-2 pb-1 pl-4">
         <input
           type="checkbox"
           aria-describedby={label}
@@ -520,7 +525,7 @@ function SerialField({ draft, saved, onChange }: SerialFieldProps) {
         />
         Unknown
       </label>
-      {serialUnknown && saved && <small role="status">Saving takes the number {saved} out.</small>}
+      {serialUnknown && saved && <small role="status" class="mt-2 block">Saving takes the number {saved} out.</small>}
     </div>
   );
 }
@@ -557,16 +562,20 @@ function KindField({ value, saved, onChange }: { value: string; saved: string | 
   );
 }
 
+const plastic = 'flex min-h-touch cursor-pointer items-center justify-center gap-0.5 rounded-md border border-ink/25 font-condensed font-semibold ' +
+  '[background:var(--sheen,none)_var(--plastic,var(--surface))] text-[color:var(--plastic-ink,var(--ink))] [&_.icon]:size-4 [&_.icon]:stroke-3 ' +
+  'outline-offset-1 outline-ink peer-checked:outline-2 peer-focus-visible:outline-3 peer-focus-visible:outline-dashed';
+
 export function BinColors({ value, onChange }: { value: BinColor | null; onChange: (color: BinColor | null) => void }) {
   const group = useId();
   return (
-    <fieldset class="bin-colors">
-      <legend>Bin color</legend>
-      <div>
+    <fieldset class="@container mx-0 mt-4 mb-0 min-w-0 border-0 p-0">
+      <legend class="mb-2 p-0 font-semibold">Bin color</legend>
+      <div class="grid grid-cols-4 gap-2 @min-[32rem]:grid-cols-6">
         {[null, ...BIN_COLORS].map((color) => (
           <label key={color ?? 'none'}>
-            <input class="unseen" type="radio" name={group} checked={color === value} onChange={() => onChange(color)} />
-            <span data-bin-color={color}>
+            <input class="peer unseen min-h-0 p-0" type="radio" name={group} checked={color === value} onChange={() => onChange(color)} />
+            <span class={plastic} data-bin-color={color}>
               {color === value && <Icon name="check" />}
               {color ? color[0]!.toUpperCase() + color.slice(1) : 'None'}
             </span>
@@ -680,7 +689,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
 
   return (
     <form
-      class="form thing-form"
+      class="form thing-form [&>.notice>p:last-child]:scroll-mb-[6rem]"
       onKeyDown={(event) => {
         // A scanner presses Enter after the serial number, before anyone has said what this is, or whether it is the last one.
         const isInField = event.target instanceof HTMLInputElement && event.target.type !== 'file';
@@ -757,7 +766,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       />
       {isNew && <NewNote note={draft.note} change={(note) => setDraft({ ...draft, note })} />}
       {oneOff && (
-        <div class="kind-and-scan">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <KindField value={draft.oneOffKind} saved={saved?.oneOffKind} onChange={(oneOffKind) => setDraft((before) => ({ ...before, oneOffKind }))} />
           {extra.scanned}
         </div>
@@ -805,7 +814,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       )}
       {draft.offer === 'asset' && (
         <>
-          {last?.product && <p role="status" class="added-one-off">Added <a href={`/${last.code}`}><Name of={last} /></a> {last.serialNumber}</p>}
+          {last?.product && <p role="status" class="added-one-off text-quiet wrap-anywhere">Added <a href={`/${last.code}`}><Name of={last} /></a> {last.serialNumber}</p>}
           <SerialField
             draft={draft}
             saved={saved?.serialNumber}
@@ -848,7 +857,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
         )}
         {type === 'asset' && (
           <div class="ticks">
-            <label>
+            <label class="items-center">
               <input
                 type="checkbox"
                 checked={draft.holdsThings}
@@ -857,7 +866,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
               />
               <span>
                 Other things can go inside
-                <small>
+                <small class="block">
                   {isHolding
                     ? 'Something is inside, so this stays on. Move everything out to turn it off.'
                     : 'For a server with cards or a toolbox.'}
@@ -891,7 +900,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
 function OptionalDetails({ collapsed, children }: { collapsed: boolean; children: ComponentChildren }) {
   if (!collapsed) return <>{children}</>;
   return (
-    <details class="optional-details">
+    <details class="optional-details mt-3">
       <summary>Photo, description and more</summary>
       {children}
     </details>
@@ -1076,7 +1085,7 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
       >
         {children}
       </ThingForm>
-      {last?.oneOffKind && <p role="status" class="added-one-off">Added <a href={`/${last.code}`}><Name of={last} /></a></p>}
+      {last?.oneOffKind && <p role="status" class="added-one-off text-quiet wrap-anywhere">Added <a href={`/${last.code}`}><Name of={last} /></a></p>}
     </div>
   );
 }

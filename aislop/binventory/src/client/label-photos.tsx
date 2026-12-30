@@ -26,7 +26,7 @@ import { photoLoss, useReloadLoss } from './reload.js';
 import { usePortion } from './pages.js';
 import { tell } from './moved.js';
 import { needsReload } from './parts.js';
-import { PhotoButton } from './photo-button.js';
+import { PhotoButton, photoPanel } from './photo-button.js';
 import { redrawPhoto } from './photos.js';
 import { Notice, Problem, Questions, ThingRow, type Decision } from './ui.js';
 import { Kept, useKept } from './unfinished.js';
@@ -456,13 +456,13 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
   );
 
   const photoButton = (
-    <PhotoButton multiple disabled={busy} onFiles={read}>
+    <PhotoButton multiple class={options.lookup ? 'min-w-0 flex-1 px-1' : 'w-full'} disabled={busy} onFiles={read}>
       {busy ? stage : photos.length > 0 ? 'Add another photo' : options.photoPrompt ?? 'Read label photos'}
     </PhotoButton>
   );
   const panel = (
-    <div class="label-photos" ref={panelRef}>
-      {options.lookup ? <div class="lookup-actions">{photoButton}{options.lookup}</div> : photoButton}
+    <div class={photoPanel} ref={panelRef}>
+      {options.lookup ? <div class="flex gap-2 [&>.lookup-button]:px-2">{photoButton}{options.lookup}</div> : photoButton}
       <Problem text={error} />
       {needsReload(error) && <p>What you typed is kept. Please take the photo again after that.</p>}
       {reading?.problems.map((problem) => (
@@ -480,7 +480,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
           </ul>
           {existing.more}
           {reading.existing.length === 1 && (
-            <a class="button" href={`/move?from=${reading.existing[0]!.code}`}>
+            <a class="button w-full" href={`/move?from=${reading.existing[0]!.code}`}>
               Move it
             </a>
           )}
@@ -513,7 +513,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
         </button>
       )}
       {guesses.length > 0 && (
-        <details class="guesses">
+        <details>
           <summary>
             {guesses.length} other {guesses.length === 1 ? 'barcode' : 'barcodes'}
           </summary>
@@ -521,8 +521,8 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
             {guesses.map(({ code, guesses: all }) => {
               const fieldsFor = all.flatMap(({ field, text }) => (field && hasField(field) ? [{ field, text }] : []));
               return (
-                <li key={code}>
-                  <b>{codes[code]!.text}</b>
+                <li key={code} class="grid border-t border-line py-2">
+                  <b class="wrap-anywhere">{codes[code]!.text}</b>
                   <small>{all.filter(({ field }) => !field).map(({ text }) => text).join(', or ') || 'Not recognised'}</small>
                   {fieldsFor.length > 0 && (
                     <div class="buttons">
@@ -543,9 +543,9 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
         <ul class="ticks">
           {photos.map((each) => (
             <li key={each.preview}>
-              <label>
+              <label class="items-center px-0! py-2!">
                 <input type="checkbox" checked={each.keep} onChange={() => update(each, { keep: !each.keep })} />
-                <img src={each.preview} alt="" />
+                <img class="aspect-square w-[3.5rem] rounded-sm object-cover" src={each.preview} alt="" />
                 <span>{each.kind === 'receipt' ? 'Keep as a receipt' : 'Keep this photo'}</span>
               </label>
             </li>
