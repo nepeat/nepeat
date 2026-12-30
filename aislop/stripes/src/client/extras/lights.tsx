@@ -82,7 +82,7 @@ export function Lights() {
 
   return <div class="lights">
     <section class="panel">
-      <div class="lamps">
+      <div class={playing ? 'lamps playing' : 'lamps'}>
         {LEDS.map(one => <button key={one} class={`bulb ${one}`} aria-pressed={on.has(one)} disabled={!ready || playing} onClick={() => toggle(one)}>{NAMES[one]}</button>)}
       </div>
     </section>
