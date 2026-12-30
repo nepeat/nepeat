@@ -96,7 +96,7 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, unrea
   const [broken, setBroken] = useState<Layout>();
   const isMissing = !!answer && (!layout || layout === broken);
   useEffect(() => { if (isMissing) failed?.(); }, [isMissing]);
-  if (!layout || isMissing) return <span ref={slot} class="missing">{!answer ? '…' : unread ? 'Not read yet' : 'Page unavailable'}</span>;
+  if (!layout || isMissing) return <span ref={slot} class="missing">{answer ? 'Page unavailable' : '…'}</span>;
   return <>
     <img src={`data:${layout.mime ?? 'image/jpeg'};base64,${layout.image}`} alt={alt} draggable={false}
       onLoad={({ currentTarget: img }) => ratio(img.naturalWidth / img.naturalHeight)} onError={() => setBroken(layout)} />
