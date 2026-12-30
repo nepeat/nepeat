@@ -77,6 +77,18 @@ it('keeps unread places across two photos, but not after a round trip', async ()
   expect(await spot(blue)).toBeDefined();
 });
 
+it('keeps the hidden outline on a corrected photo if a newer view is undone', async () => {
+  await save([bin(red), bin(blue, bottom)]);
+  const { photo, revision } = (await view()).photos![0]!;
+  const newer = await (await save([bin(red, top, .5)], photo)).json() as { photo: string };
+  const boxes = [{ id: blue.id, level: bottom.id, box, left: .25, width: .3 }];
+  expect((await app.send('POST', `${path()}/adjust`, { photo, revision, boxes })).status).toBe(204);
+  expect(await spot(red)).toMatchObject({ photo: newer.photo, left: .5 });
+  expect((await undo(newer.photo)).status).toBe(204);
+  expect(await spot(red)).toMatchObject({ photo, left: 0 });
+  expect(await spot(blue)).toMatchObject({ photo, left: .25 });
+});
+
 it('rolls back the upload and earlier moves on a stale review, and refuses partial undo', async () => {
   expect((await save([bin(blue), { ...bin(red), from: null }])).status).toBe(409);
   expect(await app.thing(blue.id)).toEqual(blue);

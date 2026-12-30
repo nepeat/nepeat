@@ -11,6 +11,7 @@ import { changeOnce, fail, fingerprint, savedChange, type Actor } from './contex
 import { attachFile, claimFile, discard, MAX_FILE_BYTES, stageFile } from './files.js';
 import { requireAvailable } from './loan-items.js';
 import { dropFiles, queueRemovals } from './pending-files.js';
+import { hiddenByOverlap, type StoredLayout } from './rack-layout.js';
 import type { FileStore, Queries } from './storage.js';
 import { findThings, getThing, moveTo, restoreMove } from './things.js';
 
@@ -140,21 +141,24 @@ export function correctRack(actor: Actor, rack: string, input: RackCorrection) {
     const shelf = await getThing(db, rack);
     requireAvailable(shelf);
     if (!isShelf(shelf)) throw changed();
-    const before = JSON.parse(row.layout) as RackInput;
+    const before = JSON.parse(row.layout) as StoredLayout;
+    const hidden = await hiddenByOverlap(db, rack, input.photo, before);
     const ids = input.boxes.map(({ id }) => id);
+    if (hidden.some(bin => ids.includes(bin.id))) throw changed();
     if (new Set(ids).size !== ids.length) throw fail(400, 'Give each bin only one outline.');
     const things = ids.length ? await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids) : [];
+    const last = await db.first<{ id: number }>('SELECT COALESCE(MAX(id), 0) AS id FROM events');
     const bins = input.boxes.map((box) => {
       const bin = things.find(({ id }) => id === box.id);
       const previous = before.bins.find(({ id }) => id === box.id);
       if (!bin || bin.parent !== box.level || bin.path.at(-2)?.id !== rack || !isTier(bin.path.at(-1)!) ||
           !(canPlace(bin) || (previous && bin.type === 'asset'))) throw changed();
       requireAvailable(bin);
-      return { ...previous, ...box, from: bin.parent, lastSeenAt: bin.lastSeenAt };
+      return { ...previous, ...box, from: bin.parent, lastSeenAt: bin.lastSeenAt, through: last!.id };
     });
     await db.run(
-      'UPDATE rack_photos SET layout = ?, through_event = (SELECT COALESCE(MAX(id), 0) FROM events) WHERE photo_id = ?',
-      JSON.stringify({ ...before, bins }), input.photo,
+      'UPDATE rack_photos SET layout = ? WHERE photo_id = ?',
+      JSON.stringify({ ...before, bins: [...bins, ...hidden] }), input.photo,
     );
   });
 }
