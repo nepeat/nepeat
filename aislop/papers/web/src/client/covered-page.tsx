@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { api } from './api.js';
 import { Dust, type Match } from './cover.js';
-import { useLoad } from './hooks.js';
+import { queries, useOwn } from './server.js';
 
 type Point = [number, number];
 export type Line = { text: string; quad: [Point, Point, Point, Point]; sure: number; edges: number[] };
@@ -69,6 +68,8 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, unrea
 }) {
   const slot = useRef<HTMLSpanElement>(null);
   const [near, set] = useState(!!full);
+  const key = `${encodeURIComponent(id)}/pages/${page}/layout?size=${full ? 'full' : 'thumb'}${original ? '&original=true' : ''}`;
+  const { data: layout, error } = useOwn(queries.layout(key, unread, near));
   useEffect(() => {
     if (near) return;
     const observer = new IntersectionObserver(entries => {
@@ -77,26 +78,12 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, unrea
     observer.observe(slot.current!);
     return () => observer.disconnect();
   }, [near]);
-  const key = `${encodeURIComponent(id)}/pages/${page}/layout?size=${full ? 'full' : 'thumb'}${original ? '&original=true' : ''}`;
-  const [tries, retry] = useState(0);
-  const answer = useLoad(near ? key : undefined, unread ? -1 - tries : tries, api.layout);
-  useEffect(() => {
-    if (!answer || answer.data?.lines && !answer.error) return;
-    const again = () => retry(n => n + 1);
-    window.addEventListener('online', again);
-    window.addEventListener('focus', again);
-    return () => {
-      window.removeEventListener('online', again);
-      window.removeEventListener('focus', again);
-    };
-  }, [answer]);
-  const layout = answer?.data;
   useLayoutEffect(() => { if (layout?.lines) lines?.(layout.lines); }, [layout]);
   const bars = useMemo(() => layout?.lines && covers(layout.lines, match), [layout, match]);
   const [broken, setBroken] = useState<Layout>();
-  const isMissing = !!answer && (!layout || layout === broken);
+  const isMissing = !!(layout || error) && (!layout || layout === broken);
   useEffect(() => { if (isMissing) failed?.(); }, [isMissing]);
-  if (!layout || isMissing) return <span ref={slot} class="missing">{answer ? 'Page unavailable' : '…'}</span>;
+  if (!layout || isMissing) return <span ref={slot} class="missing">{layout || error ? 'Page unavailable' : '…'}</span>;
   return <>
     <img src={`data:${layout.mime ?? 'image/jpeg'};base64,${layout.image}`} alt={alt} draggable={false}
       onLoad={({ currentTarget: img }) => ratio(img.naturalWidth / img.naturalHeight)} onError={() => setBroken(layout)} />

@@ -20,12 +20,16 @@ export const transport = {
   leave: () => location.replace(`/auth/signed-out?to=${encodeURIComponent(location.pathname + location.search)}`),
 };
 
+/** What is not on the screen goes at once, and the rest with this page. */
+export const memory = { clear() {} };
+
 let left = false;
 /** Once, because each new try would stop the one before. */
 function leaveOnce(signedOut = false) {
   if (signedOut) stopKeeping();
   if (left) return;
   left = true;
+  memory.clear();
   try { localStorage.removeItem('papers.rules'); } catch { return transport.leave(); }
   transport.leave();
 }

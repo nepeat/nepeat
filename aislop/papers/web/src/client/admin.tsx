@@ -1,11 +1,13 @@
+import { useMutation } from '@tanstack/preact-query';
 import { useEffect, useState } from 'preact/hooks';
-import type { Admin, AdminEnd, AdminEstimate, AdminJob } from '../shared/types.js';
+import type { Admin, AdminEnd, AdminJob } from '../shared/types.js';
 import { api, Refused } from './api.js';
 import { useRedaction } from './cover.js';
 import { Personal } from './settings.js';
-import { messageOf, useLoad } from './hooks.js';
+import { messageOf } from './hooks.js';
 import { Icon } from './icons.js';
 import { long, monthName } from './rules.js';
+import { client, queries, useOwn, useServer } from './server.js';
 import { useNotice } from './notice.js';
 import { Dialog, ErrorMessage } from './ui.js';
 import { panel } from '@aislop/frontend/parts';
@@ -188,28 +190,16 @@ function Process({ choose }: { choose: Choose }) {
 
 function Confirm({ choice, close, done }: { choice: Choice; close: () => void; done: (message: string) => void }) {
   const { hide } = useRedaction();
-  const [estimate, setEstimate] = useState<AdminEstimate>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  useEffect(() => {
-    if ('job' in choice) void api.adminJob(choice.job).then(setEstimate, err => setError(messageOf(err)));
-  }, [choice]);
-  async function start() {
-    setBusy(true);
-    try {
-      if ('end' in choice) {
-        const { count } = await api.adminEnd(choice.end, choice.current);
-        if (choice.current) return;
-        done(`${title(choice.end.action)} ${count ? 'ended' : 'already ended'}`);
-      } else if (estimate) {
-        const { count } = await api.adminJob({ ...choice.job, expected: estimate.count });
-        done(`${names[choice.job.action]} · ${countOf(count, 'paper')} queued`);
-      }
-    } catch (err) {
-      setBusy(false);
-      setError(messageOf(err) + (err instanceof Refused ? '' : ' · Outcome unknown'));
-    }
-  }
+  const { data: estimate, error: failed } = useOwn(queries.estimate('job' in choice ? choice.job : undefined));
+  const start = useMutation({
+    mutationFn: () => 'end' in choice ? api.adminEnd(choice.end, choice.current) : api.adminJob({ ...choice.job, expected: estimate!.count }),
+    onSuccess({ count }) {
+      if ('job' in choice) done(`${names[choice.job.action]} · ${countOf(count, 'paper')} queued`);
+      else if (!choice.current) done(`${title(choice.end.action)} ${count ? 'ended' : 'already ended'}`);
+    },
+  }, client);
+  const busy = start.isPending || start.isSuccess;
+  const error = start.error ? messageOf(start.error) + (start.error instanceof Refused ? '' : ' · Outcome unknown') : failed;
   const action = 'end' in choice ? choice.current ? 'End this session' : `End ${choice.end.action}` : names[choice.job.action];
   return <Dialog title={action} close={() => { if (!busy) close(); }} look="open:grid gap-4 wrap-anywhere [&>.dialog-head]:m-0">
     {'end' in choice ? <p>{hide(choice.label)}</p> : <>
@@ -218,34 +208,26 @@ function Confirm({ choice, close, done }: { choice: Choice; close: () => void; d
         !error && <p role="status">Estimating…</p>}
     </>}
     {error ? <p class="text-bad" role="alert">{hide(error)}</p> :
-      ('end' in choice || !!estimate?.count) && <button class="main" disabled={busy} onClick={() => void start()}>{action}</button>}
+      ('end' in choice || !!estimate?.count) && <button class="main" disabled={busy} onClick={() => start.mutate()}>{action}</button>}
   </Dialog>;
 }
 
 export function Dashboard() {
-  const [version, setVersion] = useState(0);
   const [choice, choose] = useState<Choice>();
   const [message, setMessage] = useState<{ text: string }>();
   const notice = useNotice(message, () => setMessage(undefined));
-  const result = useLoad('admin', version, api.admin);
-  const refresh = () => setVersion(n => n + 1);
-  const data = result?.data;
+  const { data, error, isFetching, retry: refresh } = useServer(queries.admin);
   useEffect(() => {
     const returned = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
-    const check = () => { if (!document.querySelector('dialog[open]')) refresh(); };
     window.addEventListener('pageshow', returned);
-    window.addEventListener('focus', check);
-    return () => {
-      window.removeEventListener('pageshow', returned);
-      window.removeEventListener('focus', check);
-    };
+    return () => window.removeEventListener('pageshow', returned);
   }, []);
   return <Personal key={data?.profile} profile={data?.profile ?? 'local'} dashboard><main class="m-auto max-w-[67rem] pt-[max(1rem,var(--inset-top))] pr-[calc(var(--end)+var(--rail-right,0px))] pb-[calc(var(--safe-bottom,var(--inset-bottom))+1rem)] pl-[calc(var(--start)+var(--rail-left,0px))] wrap-anywhere tabular-nums transition-none [--corner:max(1rem,var(--inset-bottom))]">
     <header class={`${line} mb-4`}>
       <a class="button plain wordmark text-xl text-quiet" href={location.protocol === 'file:' ? '?' : '/'}><Icon name="back" />papers</a>
-      {data && <><h1 class="flex-1 border-l border-line pl-3 text-2xl">Admin</h1><button disabled={result.version !== version && !result.error} onClick={refresh}>Refresh</button></>}
+      {data && <><h1 class="flex-1 border-l border-line pl-3 text-2xl">Admin</h1><button disabled={isFetching} onClick={refresh}>Refresh</button></>}
     </header>
-    {result?.error ? <ErrorMessage error={result.error} retry={refresh} /> :
+    {error ? <ErrorMessage error={error} retry={refresh} /> :
       !data ? <p role="status">Loading…</p> : <div class="admin-grid grid content-start gap-3 min-[40rem]:grid-cols-2">
         <div class={column}>
           <Status data={data} choose={choose} />

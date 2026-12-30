@@ -46,30 +46,30 @@ function following(previous: Review, row: Row, current: Review) {
   return current.first;
 }
 
-export function useReview(catalog: Catalog, reviewing: boolean, version: number, needed: number) {
-  const [selection, select] = useState<{ id?: string; at: number }>();
+export function useReview(catalog: Catalog, reviewing: boolean, isCurrent: boolean, saves: number) {
+  const [selection, select] = useState<{ id?: string }>();
   const [open, show] = useState(false);
   const columns = useMedia('(min-width: 40rem) and (min-height: 31rem), (min-width: 56rem)');
-  const cursor = useRef<{ list: Review; row?: Row; selection?: typeof selection; needed: number } | undefined>(undefined);
+  const cursor = useRef<{ list: Review; row?: Row; selection?: typeof selection; saves: number } | undefined>(undefined);
   const list = useMemo(() => review(catalog, cursor.current?.row), [catalog]);
-  const before = cursor.current ?? { list, needed };
+  const before = cursor.current ?? { list, saves };
   const old = before.row;
-  const pick = (id?: string, at = version) => {
+  const pick = (id?: string) => {
     show(false);
-    select({ id, at });
+    select({ id });
   };
-  if (!reviewing) cursor.current = { list, needed, selection };
-  else if (version >= needed) {
+  if (!reviewing) cursor.current = { list, saves, selection };
+  else if (isCurrent) {
     let row = list.first;
-    if (selection && selection !== before.selection && version >= selection.at) {
+    if (selection && selection !== before.selection) {
       row = selection.id ? list.byId.get(selection.id) ?? list.first : list.first;
     } else if (old) {
       const same = list.byId.get(old.id);
       if (same && same.skipped === old.skipped && same.key === old.key) row = same;
-      else if (needed === before.needed && document.querySelector('.check [data-draft]') && catalog.papers.some(p => p.id === old.id)) row = old;
+      else if (saves === before.saves && document.querySelector('.check [data-draft]') && catalog.papers.some(p => p.id === old.id)) row = old;
       else row = following(before.list, old, list);
     }
-    cursor.current = { list: row && row === old ? before.list : list, row, selection, needed };
+    cursor.current = { list: row && row === old ? before.list : list, row, selection, saves };
   }
   const question = cursor.current?.row;
   const next = question?.skipped ? () => pick(following(list, question, list)?.id) : undefined;

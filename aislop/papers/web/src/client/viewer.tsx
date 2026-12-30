@@ -4,11 +4,11 @@ import type { Paper, Place } from '../shared/types.js';
 import { api } from './api.js';
 import { useRedaction, type Match } from './cover.js';
 import type { Line } from './covered-page.js';
-import { useLoad } from './hooks.js';
 import { Icon } from './icons.js';
 import { find, fold, locate, PageText, redact, useSelected, wanted, whole, type Folded, type Hit } from './page-text.js';
 import { Sheet } from './pages.js';
 import { Dialog } from './ui.js';
+import { client, queries, useServer } from './server.js';
 import './viewer.css';
 
 type Doc = Pick<Paper, 'id' | 'pages' | 'photos' | 'joined' | 'photoPages'>;
@@ -44,26 +44,16 @@ function after(time: RefObject<number>, run: () => void) {
   return () => clearTimeout(timer);
 }
 
-/** The lines of the last pages that were asked for, so that neither a hit nor scrolling back loads them again. */
-function keepLines(id: string) {
-  const kept = new Map<number, Promise<Lines>>();
-  function put(page: number, lines: Promise<Lines>) {
-    kept.delete(page);
-    kept.set(page, lines);
-    lines.catch(() => { if (kept.get(page) === lines) kept.delete(page); });
-    if (kept.size > 40) kept.delete(kept.keys().next().value!);
-    return lines;
-  }
-  return { put, get: (page: number) => put(page, kept.get(page) ?? api.lines(id, page)) };
-}
+/** So that neither a hit nor scrolling back loads them again. */
+const linesOf = (id: string, page: number) => client.fetchQuery(queries.lines(id, page));
 
 function useFind(doc: Doc, ready: number, match: Match | undefined, page: RefObject<number>, moves: RefObject<number>) {
   const [open, setOpen] = useState(false);
   const [typed, type] = useState('');
   const [found, setFound] = useState<{ query: string; counts: number[]; done: boolean; of?: unknown }>({ query: '', counts: [], done: true });
   const [hit, setHit] = useState<Spot>();
-  const answer = useLoad(open ? doc.id : undefined, ready, api.text);
-  const pages = answer?.data;
+  const answer = useServer(queries.text(doc.id, ready, open));
+  const pages = answer.data;
   const folded = useMemo(() => new Map<number, Folded>(), [pages, match]);
   const query = wanted(typed);
   const asked = useRef({ query: '', moves: 0, gone: false });
@@ -129,15 +119,15 @@ function useFind(doc: Doc, ready: number, match: Match | undefined, page: RefObj
     if (wanted(text) !== query) setHit(undefined);
     type(text);
   }
-  const said = !query ? '' : answer?.error && !pages ? 'No connection' : !isCounted ? '…' :
+  const said = !query ? '' : answer.error && !pages ? 'No connection' : !isCounted ? '…' :
     total ? `${number} / ${total}` : '0';
   return { open, setOpen, typed, type: change, query: open ? found.query : '', hit, step, said, total };
 }
 
 /** One page of the column. It loads after the one that is read, and not in passing. */
-function Leaf({ doc, page, photo, ratio, width, height, top, unread, current, near, inView, picked, later, hold, moving, places, match, lines, query, now, measured, settled }: {
+function Leaf({ doc, page, photo, ratio, width, height, top, unread, current, near, inView, picked, later, hold, moving, places, match, query, now, measured, settled }: {
   doc: Doc; page: number; photo?: number; ratio: number; width: number; height: number; top: number; unread: boolean; current: boolean;
-  near: boolean; inView: boolean; picked: boolean; later: boolean; hold: RefObject<number>; moving: RefObject<number>; places?: Place[]; match?: Match; lines: ReturnType<typeof keepLines>;
+  near: boolean; inView: boolean; picked: boolean; later: boolean; hold: RefObject<number>; moving: RefObject<number>; places?: Place[]; match?: Match;
   query: string; now?: number; measured: (key: string, ratio: number) => void; settled: (page: number, done: boolean) => void;
 }) {
   const [live, start] = useState(false);
@@ -149,21 +139,21 @@ function Leaf({ doc, page, photo, ratio, width, height, top, unread, current, ne
   useEffect(() => {
     if (!(drawn || isWanted) || photo || unread) return;
     let active = true;
-    const show = () => void lines.get(page).then(lines => active && setText(lines), () => {});
+    const show = () => void linesOf(doc.id, page).then(lines => active && setText(lines), () => {});
     // Hundreds of words take a slow phone longer than a frame, so they wait until the column stands still.
     const cancel = isWanted ? show() : after(moving, show);
     return () => {
       active = false;
       cancel?.();
     };
-  }, [drawn, isWanted, !photo, unread, lines]);
+  }, [drawn, isWanted, !photo, unread, doc.id]);
   // Here and not when it arrives, so that a new rule holds at once.
   const shown = useMemo(() => photo || !text ? undefined : redact(text, match), [!photo, text, match]);
   const hits = useMemo(() => shown && query ? locate(shown, query) : [], [shown, query]);
   return <div class="leaf" data-page={page} aria-current={current ? 'page' : undefined}
     style={{ top: `${top}px`, width: `${width}px`, height: `${height}px` }}>
     {live && near ? <Sheet key={photo ?? 0} doc={doc} page={photo ?? page} original={!!photo} unread={unread} places={places} full={{
-      ratio, rough: !drawn && inView, lines: found => void lines.put(page, Promise.resolve(found)),
+      ratio, rough: !drawn && inView, lines: found => client.setQueryData(queries.lines(doc.id, page).queryKey, found),
       done: ratio => {
         if (ratio) measured(photo ? `photo ${photo}` : String(page), ratio);
         setDrawn(!!ratio);
@@ -190,8 +180,8 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   const page = Math.min(view.page, doc.pages);
   const current = useRef(page);
   current.current = page;
-  const sizes = useLoad(doc.id, ready, api.sizes)?.data;
-  const lines = useMemo(() => keepLines(doc.id), [doc.id]);
+  const sizes = useServer(queries.sizes(doc.id, ready)).data;
+  useEffect(() => () => client.removeQueries({ queryKey: ['pages', doc.id, 'lines'] }), [doc.id]);
   const selected = useSelected(box);
   /** Counts what a person does to move, because then a hit that is still on its way should not. */
   const moves = useRef(0);
@@ -318,7 +308,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
     let active = true;
     const before = moves.current;
     setOriginals(({ [hit.page]: _, ...others }) => others);
-    void lines.get(hit.page).then(found => locate(redact(found, match), search.query)[hit.index], () => undefined)
+    void linesOf(doc.id, hit.page).then(found => locate(redact(found, match), search.query)[hit.index], () => undefined)
       .then(found => active && moves.current === before && setTarget({ page: hit.page, hit: found }));
     return () => { active = false; };
   }, [hit, match]);
@@ -402,7 +392,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
         {!!wide && column.leaves.filter(leaf => isNear(leaf.page) || isPicked(leaf.page)).map(leaf => <Leaf key={leaf.page} {...leaf} doc={doc} current={leaf.page === page}
           unread={leaf.page > ready} near={isNear(leaf.page)} inView={leaf.page >= view.first && leaf.page <= view.last} picked={isPicked(leaf.page)}
           later={leaf.page !== next && leaf.page !== page} hold={hold} moving={moving}
-          places={places?.filter(p => p.page === leaf.page)} match={match} lines={lines} query={search.query}
+          places={places?.filter(p => p.page === leaf.page)} match={match} query={search.query}
           now={hit?.page === leaf.page ? hit.index : undefined} measured={measured} settled={settle} />)}
       </div>
     </div>

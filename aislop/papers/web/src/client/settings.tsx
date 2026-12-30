@@ -1,3 +1,4 @@
+import { queryOptions, useMutation, useQuery } from '@tanstack/preact-query';
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { api, Refused } from './api.js';
@@ -5,6 +6,7 @@ import { Dust, Redaction, Style } from './cover.js';
 import { Icon } from './icons.js';
 import { looks, names, standard, type Appearance } from './looks.js';
 import { compile, defaultAlone, examples, problem, type Rule } from './matches.js';
+import { client } from './server.js';
 import { Dialog, ErrorMessage } from './ui.js';
 
 type Entry = Rule & { enabled: boolean; label: string };
@@ -36,15 +38,43 @@ function cached(profile: string) {
   catch { return; }
 }
 
+const settingsOf = (profile: string, enabled: boolean) => {
+  const queryKey = ['settings', profile];
+  return queryOptions<Settings>({
+    queryKey, enabled, gcTime: 1000,
+    async queryFn() {
+      try {
+        return checked(await api.redaction(), profile);
+      } catch (err) {
+        const copy = err instanceof Refused ? undefined : cached(profile);
+        // It is not there any more when somebody else has signed in meanwhile.
+        if (copy && client.getQueryState(queryKey)) client.setQueryData(queryKey, copy);
+        throw err;
+      }
+    },
+    // They also come from another tab and from saving, so an older answer can arrive last.
+    structuralSharing: (before, next) => {
+      const [now, data] = [before as Settings | undefined, next as Settings];
+      return now && now.revision >= data.revision ? now : data;
+    },
+  });
+};
+
 export function Personal({ profile, children, dashboard = false }: { profile: string; children: ComponentChildren; dashboard?: boolean }) {
   const key = `papers.redaction.${profile}`;
   const [active, setActive] = useState(() => stored(key) === 'on');
-  const fetchSettings = !dashboard || active;
-  const [settings, set] = useState<Settings>();
+  const query = settingsOf(profile, !dashboard || active);
+  const { data: settings, error: failed, dataUpdatedAt, refetch } = useQuery(query, client);
+  const [unsaved, setUnsaved] = useState<{ error: Error; loadedAt?: number }>();
+  const saving = useMutation({
+    mutationFn: async (next: Omit<Settings, 'profile'>) => checked(await api.saveRedaction({ profile, ...next }), profile),
+    onMutate: () => setUnsaved(undefined),
+    // Until the settings are loaded after that.
+    onError: error => setUnsaved({ error, loadedAt: client.getQueryState(query.queryKey)?.dataUpdatedAt }),
+    onSuccess: saved => { if (client.getQueryState(query.queryKey)) client.setQueryData(query.queryKey, saved); },
+  }, client);
+  const busy = saving.isPending;
   const [open, show] = useState(false);
-  const [busy, saving] = useState(false);
-  const [error, fail] = useState('');
-  const [attempt, retry] = useState(0);
   const [warning, warn] = useState(false);
   const rules = settings?.rules ?? defaults;
   const match = useMemo(() => active && settings ? compile(rules.filter(r => r.enabled)) : undefined, [active, settings, rules]);
@@ -53,61 +83,29 @@ export function Personal({ profile, children, dashboard = false }: { profile: st
     catch { warn(true); }
     setActive(on);
   }
-  function receive(data: Settings) {
-    checked(data, profile);
-    set(prev => !prev || data.revision > prev.revision ? data : prev);
-    fail('');
-  }
   useEffect(() => {
     if (!settings || api.leaving()) return;
     try { localStorage.setItem('papers.rules', JSON.stringify(settings)); }
     catch { warn(true); }
   }, [settings]);
   useEffect(() => {
-    let mounted = true;
-    async function load() {
-      if (!fetchSettings) return;
-      try {
-        const data = await api.redaction();
-        if (mounted) receive(data);
-      } catch (err) {
-        if (!mounted) return;
-        const copy = err instanceof Refused ? undefined : cached(profile);
-        if (copy) receive(copy);
-        fail(copy ? 'Using saved settings on this device.' : 'Could not load redaction settings.');
-      }
-    }
     function changed(event: StorageEvent) {
       if (event.key === key) setActive(stored(key) === 'on');
       if (event.key === 'papers.rules' && event.newValue) {
         const copy = cached(profile);
-        if (copy) receive(copy);
+        if (copy) client.setQueryData(query.queryKey, copy);
       }
     }
-    const refresh = () => void load();
-    refresh();
     window.addEventListener('storage', changed);
-    window.addEventListener('online', refresh);
-    window.addEventListener('focus', refresh);
-    return () => {
-      mounted = false;
-      window.removeEventListener('storage', changed);
-      window.removeEventListener('online', refresh);
-      window.removeEventListener('focus', refresh);
-    };
-  }, [profile, attempt, fetchSettings]);
+    return () => window.removeEventListener('storage', changed);
+  }, [profile]);
   const appearance = settings?.appearance ?? standard;
-  async function save(next: Entry[], revision: number, options = appearance) {
-    saving(true);
-    try {
-      receive(await api.saveRedaction({ profile, revision, rules: next, appearance: options }));
-      return true;
-    } catch (err) {
-      fail(err instanceof Refused ? 'Could not save. Reload settings and try again.' : 'Could not save. Check your connection.');
-      return false;
-    } finally { saving(false); }
+  function save(next: Entry[], revision: number, options = appearance) {
+    return saving.mutateAsync({ revision, rules: next, appearance: options }).then(() => true, () => false);
   }
-  const again = () => { fail(''); retry(n => n + 1); };
+  const error = unsaved?.loadedAt === dataUpdatedAt && unsaved ? unsaved.error instanceof Refused ? 'Could not save. Reload settings and try again.' : 'Could not save. Check your connection.' :
+    failed && (settings && !(failed instanceof Refused) ? 'Using saved settings on this device.' : 'Could not load redaction settings.');
+  const again = () => { setUnsaved(undefined); void refetch(); };
   const status = error ? <ErrorMessage error={error} retry={again} /> : <p class="nothing" role="status">Loading settings…</p>;
   const master = <label class={`${toggle} font-condensed text-xl font-bold`}><input type="checkbox" checked={active}
     onChange={e => turn(e.currentTarget.checked)} />Redaction</label>;

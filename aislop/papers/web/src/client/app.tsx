@@ -8,19 +8,20 @@ import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/libre-franklin/latin-400.css';
 import '@fontsource/libre-franklin/latin-600.css';
 import './styles.css';
-import type { Arrange, Arranged, Card, Catalog, Change, Hit, Link, Paper } from '../shared/types.js';
+import type { Arrange, Arranged, Card, Change, Hit, Link, Paper } from '../shared/types.js';
 import { api, Refused } from './api.js';
 import { useAdd } from './add.js';
 import { Dashboard } from './admin.js';
 import { ArrangeDialog, type Action } from './arrange.js';
 import { Connections } from './connections.js';
 import { Unsure, type Decisions } from './decisions.js';
-import { messageOf, useLoad, useMedia } from './hooks.js';
+import { messageOf, useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { useNotice } from './notice.js';
 import { PaperView } from './paper.js';
 import { useReread } from './reread.js';
 import { useReview } from './review.js';
+import { isCurrent, queries, refresh, useServer } from './server.js';
 import { answer, everything, filterCount, fromAddress, spelled, toAddress, type Ask, type Shape } from './asking.js';
 import { COLUMNS, Filters, FilterSheet, Library, PANEL, Tools, useRoom } from './library.js';
 import { timeline } from './rules.js';
@@ -114,40 +115,15 @@ function destination(papers: Card[], covered: Covered): Spot {
 type Selection = { id: string; passage?: Hit['passages'][number] };
 
 function App() {
-  const [version, setVersion] = useState(0);
-  const latest = useRef(0);
-  const refresh = () => {
-    setVersion(++latest.current);
-    return latest.current;
-  };
-  const catalog = useLoad('catalog', version, api.catalog);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const returned = () => {
-      clearTimeout(timer);
-      if (document.visibilityState === 'visible') timer = setTimeout(refresh, 100);
-    };
-    document.addEventListener('visibilitychange', returned);
-    window.addEventListener('focus', returned);
-    window.addEventListener('online', returned);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', returned);
-      window.removeEventListener('focus', returned);
-      window.removeEventListener('online', returned);
-    };
-  }, []);
-  if (catalog?.data) return <Personal key={catalog.data.profile} profile={catalog.data.profile ?? 'local'}>
-    <Desk catalog={catalog.data} version={catalog.version} refresh={refresh} failed={catalog.error} />
-  </Personal>;
-  if (catalog?.error) return <ErrorMessage error={catalog.error} retry={refresh} />;
+  const { data, error, retry } = useServer(queries.catalog);
+  if (data) return <Personal key={data.profile} profile={data.profile ?? 'local'}><Desk /></Personal>;
+  if (error) return <ErrorMessage error={error} retry={retry} />;
   return <div role="status" class="nothing">Loading…</div>;
 }
 
-/** `refresh` returns the version that shows everything saved so far. */
-function Desk({ catalog, version, refresh, failed }: {
-  catalog: Catalog; version: number; refresh: () => number; failed?: string;
-}) {
+function Desk() {
+  const loaded = useServer({ ...queries.catalog, refetchOnMount: false });
+  const catalog = loaded.data!;
   const { hide, match } = useRedaction();
   const wide = useMedia('(min-width: 69rem)');
   const covered: Covered = text => !!match?.(text).length;
@@ -169,7 +145,7 @@ function Desk({ catalog, version, refresh, failed }: {
   const [goal, setGoal] = useState<string>();
   const [ack, setAck] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const [needed, setNeeded] = useState(0);
+  const [saves, setSaves] = useState(0);
   const [last, setLast] = useState<{ undo: string; message: string; view: View; before?: Selection | null; reviewed?: string }>();
   const [action, arrange] = useState<Action>();
   const [connecting, setConnecting] = useState(false);
@@ -185,23 +161,24 @@ function Desk({ catalog, version, refresh, failed }: {
   const target = useRef<string | undefined>(undefined);
   const time = useMemo(() => timeline(catalog), [catalog]);
   const reviewing = view === 'unsure' && !selected;
-  const review = useReview(catalog, reviewing, version, needed);
+  const review = useReview(catalog, reviewing, isCurrent(queries.catalog), saves);
   const { question } = review;
-  const detail = useLoad(selected?.id || question?.id, version, api.detail);
+  const detail = useServer(queries.paper(selected?.id || question?.id));
+  const doc = detail.data;
   const settled = ask?.q ?? '';
-  const results = useLoad(settled || undefined, version, api.search);
+  const results = useServer(queries.search(settled));
   const searching = !!settled;
   const screen = ask ? JSON.stringify(ask) : view;
   const room = useRoom(list, !!selected);
   const roomy = room >= 48;
   const filters = ask ? filterCount(ask) : 0;
-  const found = useMemo(() => ask && (!ask.q || results?.data) ? answer(catalog.papers, ask, results?.data, match) : undefined, [catalog, screen, results?.data, match]);
+  const found = useMemo(() => ask && (!ask.q || results.data) ? answer(catalog.papers, ask, results.data, match) : undefined, [catalog, screen, results.data, match]);
   const isOver = !wide && (!!selected || view === 'unsure');
   const news = catalog.unseen && ack !== catalog.through;
-  const busy = saving || version < needed || (!!detail?.data && detail.version < needed);
+  const busy = saving || !isCurrent(queries.catalog) || !!doc && !isCurrent(queries.paper(doc.id));
   const done = useRef(0);
-  if (!busy) done.current = needed;
-  const stale = failed ?? (detail?.data && detail.error);
+  if (!busy) done.current = saves;
+  const stale = loaded.error ?? (doc && detail.error);
 
   useEffect(() => {
     if (!batch?.ids.length) return;
@@ -212,7 +189,8 @@ function Desk({ catalog, version, refresh, failed }: {
     return () => timers.forEach(clearTimeout);
   }, [batch]);
 
-  useEffect(() => {
+  // Before the next frame, or Back could still be followed by a search for what stood there before.
+  useLayoutEffect(() => {
     const timer = setTimeout(() => latest.current.look(query), 400);
     return () => clearTimeout(timer);
   }, [query]);
@@ -332,7 +310,7 @@ function Desk({ catalog, version, refresh, failed }: {
     return () => window.removeEventListener('popstate', step);
   }, []);
 
-  const gone = !!selected && !!detail?.error && (detail.gone || !catalog.papers.some(p => p.id === selected.id));
+  const gone = !!selected && !!detail.error && (detail.gone || !catalog.papers.some(p => p.id === selected.id));
   useEffect(() => {
     if (!gone) return;
     arrange(undefined);
@@ -414,6 +392,10 @@ function Desk({ catalog, version, refresh, failed }: {
     refines.current = !!settled;
     go({ view: 'library', from: view === 'time' ? 'time' : place.from, ask: { ...ask ?? everything(rememberedShape()), q } });
   }
+  function saved() {
+    refresh(true);
+    setSaves(n => n + 1);
+  }
   function arranged(change: Arrange, result: Arranged) {
     const message = { split: `Split into ${result.papers.length} papers`, join: 'Papers joined', delete: 'Paper deleted', restore: 'Paper restored' };
     setLast({ view, undo: result.undo, message: message[change.action], before: selected ?? null });
@@ -423,7 +405,7 @@ function Desk({ catalog, version, refresh, failed }: {
     const first = result.papers[0];
     if (first) open(first);
     else select(undefined);
-    setNeeded(refresh());
+    saved();
   }
   function unarranged(err: unknown) {
     if (!(err instanceof Refused)) setLast(undefined);
@@ -447,7 +429,7 @@ function Desk({ catalog, version, refresh, failed }: {
     setError(undefined);
     try {
       setLast({ ...await api.change(doc.id, change), message, view, reviewed: question?.id });
-      setNeeded(refresh());
+      saved();
     } catch (err) {
       if (!(err instanceof Refused)) setLast(undefined);
       setError(messageOf(err));
@@ -468,9 +450,8 @@ function Desk({ catalog, version, refresh, failed }: {
         select(last.before ?? undefined);
       }
       setLast(undefined);
-      const at = refresh();
-      if (last.reviewed) review.pick(last.reviewed, at);
-      setNeeded(at);
+      saved();
+      if (last.reviewed) review.pick(last.reviewed);
     } catch (err) {
       if (err instanceof Refused) setLast(undefined);
       setError(messageOf(err));
@@ -486,7 +467,7 @@ function Desk({ catalog, version, refresh, failed }: {
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
-  const add = useAdd({ wide, profile: catalog.profile ?? 'local', refresh, fail: setError, done: papers => {
+  const add = useAdd({ wide, profile: catalog.profile ?? 'local', fail: setError, done: papers => {
     const first = papers[0]!;
     setBatch({ ids: [...new Set(papers.map(p => p.id))], scan: true });
     if (latest.current.idle()) {
@@ -530,20 +511,20 @@ function Desk({ catalog, version, refresh, failed }: {
   // With thousands of papers, drawing a list again for each letter that is typed takes seconds.
   const panel = !folded && !wide && roomy;
   const lists = useMemo(() => {
-    const props = { decisions, open, version, current };
+    const props = { decisions, open, current };
     return {
       dates: <Dates {...props} time={time} today={catalog.today} wide={wide} at={goal} />,
-      library: ask && found && <Library {...props} catalog={catalog} ask={ask} results={results?.data} found={found} wide={wide} room={room}
+      library: ask && found && <Library {...props} catalog={catalog} ask={ask} results={results.data} found={found} wide={wide} room={room}
         panel={panel} change={next => latest.current.change(next)} showLink={showLink} deleted={() => arrange('deleted')} />,
       filters: wide && !folded && ask && found && <Filters papers={catalog.papers} ask={ask} change={next => latest.current.change(next)} counts={found.counts}
         deleted={searching || filters || ask.view === 'list' ? () => arrange('deleted') : undefined} />,
     };
-  }, [decisions, version, current, time, catalog, wide, goal, found, room, roomy, folded]);
+  }, [decisions, current, time, catalog, wide, goal, found, room, roomy, folded]);
   // The page stays as it was until the answer to what was typed comes.
   const drawn = useRef(lists);
   if (lists.library || !ask) drawn.current = lists;
   const retry = () => refresh();
-  const lost = results?.data ? undefined : results?.error;
+  const lost = results.data ? undefined : results.error;
   const tools = ask && <Tools ask={ask} change={change} choose={choose} filters={filters} opened={wide || roomy ? !folded : undefined}
     sortable={ask.view === 'list' && room - (panel ? PANEL : 0) < COLUMNS} open={() => {
       if (!wide && !roomy) {
@@ -552,11 +533,10 @@ function Desk({ catalog, version, refresh, failed }: {
       }
       store(FOLDED, folded ? 'open' : 'folded');
       fold(!folded);
-    }}>{searching && !results && <small role="status">Searching…</small>}</Tools>;
+    }}>{searching && !results.data && !results.error && <small role="status">Searching…</small>}</Tools>;
   const title = <span class="wordmark">papers</span>;
   const back = () => select(undefined);
-  const doc = detail?.data;
-  const { reread, outcome, reparse, notice } = useReread(doc, busy, refresh);
+  const { reread, outcome, reparse, notice } = useReread(doc, busy);
   const lastBox = useNotice(last, () => setLast(undefined), busy);
   const arrivedBox = useNotice(arrival, () => setArrived(undefined));
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
@@ -591,7 +571,7 @@ function Desk({ catalog, version, refresh, failed }: {
     {(selected || question) && !doc && <main class={selected ? 'paper' : 'check nothing'}>
       {question && review.menu}
       {selected && <button onClick={back}>Back</button>}
-      {detail?.error ? <ErrorMessage error={detail.error} retry={retry} /> : <span role="status">Loading…</span>}
+      {detail.error ? <ErrorMessage error={detail.error} retry={retry} /> : <span role="status">Loading…</span>}
     </main>}
     {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key} reread={reread} notice={notice}
       menu={review.menu} next={review.next} more={review.count > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}

@@ -8,11 +8,11 @@ import { sorted } from './asking.js';
 import { Bill, Price } from './bill.js';
 import { Answers, Correction, editor, type Decisions } from './decisions.js';
 import { Description } from './description.js';
-import { useLoad } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
 import { Paystub } from './paystub.js';
 import { label, long, pageCount, shelves, short, shown } from './rules.js';
+import { queries, useServer } from './server.js';
 import type { Open, ShowLink } from './ui.js';
 import { Viewer } from './viewer.js';
 
@@ -82,7 +82,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const current = doc.editions?.[edition] ?? doc;
   const pages = current.pages;
   const ready = edition ? pages : doc.ready;
-  const sizes = useLoad(pages === 1 ? current.id : undefined, ready, api.sizes)?.data;
+  const sizes = useServer(queries.sizes(current.id, ready, pages === 1)).data;
   const beside = useMemo(() => related(doc, papers), [doc, papers]);
   function step() {
     const first = strip.current!.children[0] as HTMLElement;
