@@ -7,7 +7,7 @@ import { STATES } from '../../probe/record.js';
 import { SnapiScanner } from '../../protocol/snapi.js';
 import type { Attribute } from '../../protocol/types.js';
 import { Barcode } from '../barcode.js';
-import { session, useLab } from '../lab.js';
+import { ASKS_AGAIN, session, useLab } from '../lab.js';
 import { TraceButton } from '../trace.js';
 import { act, answer, behind, everything, held, readAs, serial, tryPicture, useProbe } from './probe-store.js';
 import './probe.css';
@@ -68,7 +68,7 @@ function Device({ device }: { device: Picked }) {
 }
 
 export function Probe() {
-  const { scanner, scans, unchosen } = useLab();
+  const { scanner, scans, unchosen, askPictures } = useLab();
   const { busy, current, progress, picture } = useProbe();
   const { found } = session();
   const reading = found.readings[current];
@@ -154,6 +154,7 @@ export function Probe() {
       {scans.length > 0 && <ul class="scans">{scans.slice(0, 5).map(scan => <li key={scan.at}><b>{scan.codeName}</b>, {scan.data.length} bytes<div class="mono">{scan.text}</div></li>)}</ul>}
       {found.scans.some(one => one.counters) && <p>Long scan counters: <span class="mono">{found.scans.filter(one => one.counters).at(-1)!.counters}</span></p>}
       <button class="big" disabled={busy !== '' || !found.browser.supported.usb} onClick={() => void tryPicture()}>Try a picture</button>
+      {askPictures && scanner && <small>{ASKS_AGAIN}</small>}
       {lastRun && <ul>
         {['usb', 'open', 'image mode', 'trigger', 'release', 'barcode mode'].filter(name => name in lastRun).map(name =>
           <Line key={name} state={lastRun[name] === 'done' ? 'ok' : 'fail'} name={name}>{lastRun[name] === 'done' ? undefined : String(lastRun[name])}</Line>)}

@@ -274,10 +274,13 @@ export class SnapiScanner implements Scanner {
         }
       }
     } catch (error) {
-      if (!this.closed && this.bulk === link) {
-        this.can.pictures = false;
-        this.events.emit('fault', error as Error);
-      }
+      if (this.bulk !== link) return;
+      this.bulk = undefined;
+      this.can.pictures = false;
+      void link.close().catch(() => {});
+      // Unplugged, the scanner itself goes away a moment later, which says enough.
+      await new Promise(resolve => setTimeout(resolve, 300));
+      if (!this.closed) this.events.emit('fault', error as Error);
     }
   }
 

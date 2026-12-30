@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { connectPictures, fail, lab, remember, useLab } from '../client/lab.js';
+import { ASKS_AGAIN, connectPictures, fail, lab, remember, useLab } from '../client/lab.js';
 import { Refused, type Mode, type Scanner } from '../protocol/types.js';
 import { Camera, LIGHTS } from './camera.js';
 import { PictureView } from './view.js';
@@ -28,7 +28,7 @@ function useFrameRate(scanner: Scanner | undefined, running: boolean): number {
 }
 
 export function CameraPanel() {
-  const { scanner, attributes, pictures } = useLab();
+  const { scanner, attributes, pictures, askPictures } = useLab();
   const camera = useMemo(() => scanner && new Camera(scanner), [scanner]);
   const [mode, setMode] = useState<Mode>('barcode');
   const [aim, setAim] = useState(false);
@@ -95,9 +95,10 @@ export function CameraPanel() {
 
   return <section class="panel">
     <div class="actions">
-      <button disabled={!scanner || scanner.can.pictures || !('usb' in navigator)} onClick={() => void connectPictures()}>
+      <button disabled={scanner?.protocol !== 'snapi' || scanner.can.pictures || !('usb' in navigator)} onClick={() => void connectPictures()}>
         {scanner?.can.pictures ? 'Picture interface open' : 'Open picture interface'}
       </button>
+      {askPictures && scanner && !scanner.can.pictures && <small>{ASKS_AGAIN}</small>}
     </div>
     {refused && <p class="imager-refused" role="alert">This model sends no pictures. Use the <a href="#imager/box">capture box</a>.</p>}
     <div class="actions" role="group" aria-label="Mode">

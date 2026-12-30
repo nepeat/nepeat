@@ -25,6 +25,12 @@ Serve `dist` over HTTPS or from localhost, or open `index.html` from the disk.
 
 Add `?simulate` to the address, or press **Simulate**, for a made-up DS2278 behind a cradle. Its panel scans example codes, sleeps, goes out of range and turns into a model with a camera.
 
+## Connection
+
+`src/client/lab.ts` holds the one connection for all pages: the HID device for reports, its USB interface for pictures, or one serial port. Nothing else asks for devices or opens them. The picture interface stays open for all pages, and everything comes back after unplugging.
+
+WebUSB has its own permission, which a WebHID permission does not cover. So Chrome asks once more before the first picture, with only that product in the list. After that the permission is reused.
+
 ## Probe page
 
 `#probe` asks the connected scanner what it supports and which commands it follows. "Trace", there and on other pages, exports the answers and all reports as JSON. Serial number and own Bluetooth address are masked unless switched off; read the file before sharing. `probe.html` forwards to this page.

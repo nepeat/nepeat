@@ -84,14 +84,20 @@ export async function knownHid(): Promise<HIDDevice | undefined> {
 }
 
 export async function openBulk(device: USBDevice): Promise<BulkLink> {
+  try {
+    return await claimBulk(device);
+  } catch (error) {
+    await device.close().catch(() => {});
+    throw error;
+  }
+}
+
+async function claimBulk(device: USBDevice): Promise<BulkLink> {
   await device.open();
   if (!device.configuration) await device.selectConfiguration(1);
   const inputs = (candidate: USBInterface) => candidate.alternates.flatMap(({ endpoints }) => endpoints).filter(({ type, direction }) => type === 'bulk' && direction === 'in');
   const found = device.configuration?.interfaces.find(candidate => inputs(candidate).length);
-  if (!found) {
-    await device.close();
-    throw new Error('This USB mode has no picture interface');
-  }
+  if (!found) throw new Error('This USB mode has no picture interface');
   await device.claimInterface(found.interfaceNumber);
   const has = new Set(inputs(found).map(({ endpointNumber }) => endpointNumber));
   let end!: (error: Error) => void;
@@ -111,4 +117,18 @@ export async function openBulk(device: USBDevice): Promise<BulkLink> {
   };
 }
 
-export const askForUsb = () => navigator.usb.requestDevice({ filters: [{ vendorId: VENDOR }] });
+/** Zebra devices that the browser already allows, only those of one product when it is known. */
+export async function knownUsb(productId?: number): Promise<USBDevice[]> {
+  if (!('usb' in navigator)) return [];
+  return (await navigator.usb.getDevices()).filter(device => device.vendorId === VENDOR && (productId === undefined || device.productId === productId));
+}
+
+/** WebUSB has a permission of its own, also for a device that WebHID may use. The product keeps other devices off the list. */
+export async function askForUsb(productId?: number): Promise<USBDevice | undefined> {
+  try {
+    return await navigator.usb.requestDevice({ filters: [{ vendorId: VENDOR, ...(productId !== undefined && { productId }) }] });
+  } catch (error) {
+    if ((error as Error).name === 'NotFoundError') return undefined;
+    throw error;
+  }
+}

@@ -1,12 +1,10 @@
 /** What the probe page is doing. Kept outside the page, so that a run goes on when another page is open. */
 import { useEffect, useState } from 'preact/hooks';
 import { lookBehind, inTime, message, read, readEverything, type Context, type Reading } from '../../probe/checks.js';
-import { hex4 } from '../../probe/device.js';
 import { STATES } from '../../probe/record.js';
-import { SnapiScanner, VENDOR } from '../../protocol/snapi.js';
+import { SnapiScanner } from '../../protocol/snapi.js';
 import { Refused } from '../../protocol/types.js';
-import { askForUsb } from '../../protocol/web.js';
-import { attachPictures, fail, forgive, lab, remember, sawUsb, session } from '../lab.js';
+import { fail, forgive, lab, openPictures, remember, serialPort, session, usbDevice } from '../lab.js';
 
 export interface ProbeState {
   busy: string;
@@ -111,9 +109,7 @@ export function answer(name: string, value: 'did' | 'did not'): void {
 
 /** Only looks at the port. Connecting over it is up to the button at the top. */
 export const serial = () => run('Serial port', async () => {
-  const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: VENDOR }] });
-  const { usbVendorId = 0, usbProductId = 0 } = port.getInfo();
-  session().found.serial.push({ vendorId: hex4(usbVendorId), productId: hex4(usbProductId) });
+  await serialPort();
 });
 
 export const tryPicture = () => run('Try a picture', async () => {
@@ -132,11 +128,12 @@ export const tryPicture = () => run('Try a picture', async () => {
   const scanner = context()?.scanner;
   if (!scanner?.simulated) {
     let device: USBDevice | undefined;
-    await note('usb', async () => { device = await askForUsb(); });
-    if (!device) return;
-    sawUsb([device]);
-    if (!scanner) return;
-    if (!scanner.can.pictures) await note('open', () => attachPictures(device!));
+    await note('usb', async () => {
+      device = await usbDevice(true);
+      if (!device) throw new Error('No device chosen');
+    });
+    if (!device || !scanner) return;
+    if (!scanner.can.pictures) await note('open', () => openPictures(true));
     if (!scanner.can.pictures) return;
   }
   transfers.list.length = 0;
