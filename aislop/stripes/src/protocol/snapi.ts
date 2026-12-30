@@ -202,7 +202,7 @@ export class SnapiScanner implements Scanner {
     return found;
   }
 
-  setAttribute(attribute: Attribute, store: boolean) { return this.management.set([attribute], store); }
+  setAttribute(attribute: Attribute, store: boolean, plain?: boolean) { return this.management.set([attribute], store, plain); }
   action(id: number, value: number) { return this.management.set([{ id, type: 'X', value }], false); }
 
   aim(on: boolean) { return this.command(Out.aim, Number(on)); }

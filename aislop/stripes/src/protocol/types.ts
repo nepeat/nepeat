@@ -87,8 +87,11 @@ export interface Scanner {
   listAttributes(): Promise<number[]>;
   /** Attributes that the scanner does not know are missing from the result. */
   getAttributes(ids: number[], progress?: (done: number, all: number) => void): Promise<Map<number, Attribute>>;
-  /** `store` keeps the value after a restart. Does not read back; see `changeSetting` in settings.ts. */
-  setAttribute(attribute: Attribute, store: boolean): Promise<void>;
+  /**
+   * `store` keeps the value after a restart. Does not read back; see `changeSetting` in settings.ts.
+   * `plain` picks the byte layout of types W and D; see `writeAttribute` in rsm.ts.
+   */
+  setAttribute(attribute: Attribute, store: boolean, plain?: boolean): Promise<void>;
   /** An attribute of type X, such as 6000 for the beeper and the lights. */
   action(id: number, value: number): Promise<void>;
 
