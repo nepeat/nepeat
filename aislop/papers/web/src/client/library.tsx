@@ -271,16 +271,21 @@ const under = 'block font-condensed text-sm leading-tight font-medium';
 const COVERS = 24;
 const AT_ONCE = 100;
 
-/** How many covers a shelf has, and how many there are: only what is near at first, so that it opens quickly, and right after that more, bit by bit. */
+/**
+ * How many covers a shelf has, and how many there are: only what is near for the first picture, so that it comes quickly.
+ * The rest follows at once and not bit by bit, because it moves what is below.
+ */
 function useCovers(wide: boolean) {
-  const first = wide ? 48 : 24;
-  const [all, setAll] = useState(first);
+  const [isSeen, setSeen] = useState(false);
   useEffect(() => {
-    if (all >= AT_ONCE) return;
-    const timer = setTimeout(() => setAll(Math.min(all + COVERS, AT_ONCE)), 50);
-    return () => clearTimeout(timer);
-  }, [all]);
-  return { shelf: all > first ? COVERS : first / 3, all };
+    let timer: ReturnType<typeof setTimeout>;
+    const frame = requestAnimationFrame(() => { timer = setTimeout(() => setSeen(true)); });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, []);
+  return isSeen ? { shelf: COVERS, all: AT_ONCE } : wide ? { shelf: 16, all: 48 } : { shelf: 8, all: 24 };
 }
 
 function Covers({ papers, open, current, step }: { papers: Card[]; open: Open; current?: string; step: number }) {
