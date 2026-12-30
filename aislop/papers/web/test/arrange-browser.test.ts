@@ -186,6 +186,7 @@ test('Deleted loads again after a restore that failed', async () => {
   await page.getByText('Paper deleted').waitFor();
   await home.visit('Library');
   await button('Deleted').click();
+  await button('Restore').waitFor();
   lose(home);
   await button('Restore').click();
   await alert(home).getByText('No connection').waitFor();
