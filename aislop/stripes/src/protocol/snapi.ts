@@ -191,6 +191,7 @@ export class SnapiScanner implements Scanner {
   }
 
   listAttributes() { return this.management.list(); }
+  getTogether(ids: number[]) { return this.management.together(ids); }
 
   async getAttributes(ids: number[], progress?: (done: number, all: number) => void): Promise<Map<number, Attribute>> {
     const found = new Map<number, Attribute>();

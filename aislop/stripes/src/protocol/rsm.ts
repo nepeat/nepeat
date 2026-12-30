@@ -140,6 +140,11 @@ export class Management {
     await this.ask(packetSizeRequest());
   }
 
+  /** Several attributes with one request. */
+  async together(ids: number[]): Promise<Entry[]> {
+    return readEntries((await this.ask(getRequest(ids))).payload);
+  }
+
   async list(): Promise<number[]> {
     const all: number[] = [];
     let from: number | undefined = 0;
