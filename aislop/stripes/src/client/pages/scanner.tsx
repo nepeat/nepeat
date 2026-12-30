@@ -212,7 +212,7 @@ function Identity({ scanner }: { scanner: Device }) {
     ['Protocol', scanner.protocol.toUpperCase()],
   ];
   return <section class="panel">
-    <h2>{model.startsWith('CR') ? 'Cradle' : 'Scanner'}</h2>
+    <h2>{model.startsWith('CR') ? 'Cradle' : 'Device'}</h2>
     <dl class="facts">
       {facts.map(([name, fact]) => fact && <div key={name}><dt>{name}</dt><dd>{fact}</dd></div>)}
       {secrets.map(([name, secret]) => secret && <div key={name}>
@@ -226,15 +226,13 @@ function Identity({ scanner }: { scanner: Device }) {
 export function Scanner() {
   const { scanner, scans } = useLab();
   if (!scanner) {
-    return <>
-      <h1>Scanner</h1>
+    return <div class="view scanner-view">
       <Guide />
       {scans.length > 0 && <Scans scans={scans} />}
-    </>;
+    </div>;
   }
   const newest = scans[0];
-  return <>
-    <h1>Scanner</h1>
+  return <div class="view scanner-view">
     <div class="connected">
       <section class="panel latest" aria-live="polite">
         {newest ? <Entry key={newest.at} scan={newest} count={group(scans)[0]!.count} /> : <p class="waiting">Scan a code</p>}
@@ -246,5 +244,5 @@ export function Scanner() {
         {!scanner.can.manage && <Trouble />}
       </div>
     </div>
-  </>;
+  </div>;
 }

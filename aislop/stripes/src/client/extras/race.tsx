@@ -109,7 +109,7 @@ export function Race() {
   const last = done.at(-1);
   const winner = players > 1 && done.length === players ? addBest(kind, [done[0]!], done[1]!)[0] : undefined;
 
-  return <>
+  return <div class="view race-view">
     <section class="panel">
       <div class="actions" role="group" aria-label="Mode">
         {(Object.keys(KINDS) as Kind[]).map(key => <button key={key} aria-pressed={kind === key} disabled={Boolean(run)} onClick={() => { setKind(key); setDone([]); }}>{KINDS[key]}</button>)}
@@ -150,5 +150,5 @@ export function Race() {
         localStorage.setItem(KEY, JSON.stringify(next));
       }}>Clear</button>}
     </section>}
-  </>;
+  </div>;
 }

@@ -171,7 +171,7 @@ export function Tunes() {
   const edit = (index: number, part: Partial<Rule>) => keep(rules.map((rule, one) => one === index ? { ...rule, ...part } : rule));
   const notes = tune.steps.filter(step => step !== null).length;
 
-  return <div class="tunes">
+  return <div class="view tunes-view">
     <section class="panel sequencer">
       <h3>Tune</h3>
       <div class="actions">

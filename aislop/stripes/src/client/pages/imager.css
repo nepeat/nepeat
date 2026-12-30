@@ -1,29 +1,31 @@
-.imager { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
-.imager h2, .imager figure { margin: 0; }
-.imager-refused { color: var(--warn); font-weight: 600; }
-.imager-hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.imager-large { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
-.imager-large figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.imager-frame { display: grid; place-items: center; min-height: 12rem; border-radius: var(--radius); background: var(--fill); overflow: hidden; }
-.imager-frame img, .imager-frame canvas { max-width: 100%; max-height: 70vh; }
-.imager-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.5rem; }
-.imager .imager-thumbs button { width: 100%; height: 4.5rem; padding: 0.3rem; overflow: hidden; }
-.imager-thumbs img, .imager-thumbs canvas { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
-.imager-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.75rem; }
-.imager-fields label { display: grid; align-content: start; gap: 0.25rem; font-weight: 600; }
-.imager-fields select, .imager-fields input { width: 100%; min-width: 0; margin: 0; }
-.imager-fields input { height: 2.75rem; }
-.imager-pad { min-width: 0; padding: 0; border-radius: var(--radius); background: #fff; }
-.imager-pad svg { display: block; max-width: 100%; height: auto; margin: 0 auto; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
-.imager-sheet { display: none; }
+.imager-view {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap);
+  h2, figure { margin: 0; }
+  .imager-refused { color: var(--warn); font-weight: 600; }
+  .imager-hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .imager-large { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  .imager-large figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .imager-frame { display: grid; place-items: center; min-height: 12rem; border-radius: var(--radius); background: var(--fill); overflow: hidden; }
+  .imager-frame img, .imager-frame canvas { max-width: 100%; max-height: 70vh; }
+  .imager-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.5rem; }
+  .imager-thumbs button { width: 100%; height: 4.5rem; padding: 0.3rem; overflow: hidden; }
+  .imager-thumbs img, .imager-thumbs canvas { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+  .imager-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.75rem; }
+  .imager-fields label { display: grid; align-content: start; gap: 0.25rem; font-weight: 600; }
+  .imager-fields select, .imager-fields input { width: 100%; min-width: 0; margin: 0; }
+  .imager-fields input { height: 2.75rem; }
+  .imager-pad { min-width: 0; padding: 0; border-radius: var(--radius); background: #fff; }
+  .imager-pad svg { display: block; max-width: 100%; height: auto; margin: 0 auto; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .imager-sheet { display: none; }
+}
 
 @page imager-sheet { margin: 8mm; }
 @media print {
   .page:has(.imager-sheet) { display: block; max-width: none; padding: 0; }
-  .imager:has(.imager-sheet) { display: block; }
-  .imager:has(.imager-sheet) > :not(.imager-sheet) { display: none; }
-  .imager-sheet { display: block; page: imager-sheet; color: #000; }
-  .imager-sheet figure { break-inside: avoid; }
-  .imager-sheet figcaption { font-size: 8pt; }
-  .imager-sheet svg { display: block; }
+  .imager-view:has(.imager-sheet) { display: block; }
+  .imager-view:has(.imager-sheet) > :not(.imager-sheet) { display: none; }
+  .imager-view .imager-sheet { display: block; page: imager-sheet; color: #000; }
+  .imager-view .imager-sheet figure { break-inside: avoid; }
+  .imager-view .imager-sheet figcaption { font-size: 8pt; }
+  .imager-view .imager-sheet svg { display: block; }
 }

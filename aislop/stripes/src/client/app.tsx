@@ -28,8 +28,10 @@ function Connection() {
   }
   return <div class="connection">
     <span class="lamp" />
-    <b>{String(attributes.get(533)?.value ?? scanner.name).trim()}</b>
-    {scanner.simulated && <span class="badge">Simulated</span>}
+    <span class="who">
+      <b>{String(attributes.get(533)?.value ?? scanner.name).trim()}</b>
+      {scanner.simulated && <span class="badge">Simulated</span>}
+    </span>
     <button onClick={() => void disconnect()}>Disconnect</button>
   </div>;
 }
@@ -45,7 +47,7 @@ export function App() {
   const [first = ''] = useRoute();
   const { scanner, error } = useLab();
   const current = first in PAGES ? first : 'scanner';
-  const { Page } = PAGES[current]!;
+  const { name, Page } = PAGES[current]!;
   return <>
     <header class="top">
       <a class="wordmark" href="#scanner">stripes</a>
@@ -57,6 +59,7 @@ export function App() {
     </nav>
     <main class="page">
       {error && <p class="fault" role="alert">{error}<button aria-label="Dismiss" onClick={forgive}><Glyph path="M6 6l12 12M18 6 6 18" /></button></p>}
+      <h1>{name}</h1>
       <Page />
     </main>
     {scanner?.simulated && <Simulated />}

@@ -1,4 +1,5 @@
 import type { ComponentType } from 'preact';
+import { Subtabs } from '../subtabs.js';
 import { Lights } from '../extras/lights.js';
 import { Tunes } from '../extras/tunes.js';
 import { Dex } from '../extras/dex.js';
@@ -21,9 +22,7 @@ export function Extras() {
   const current = second in EXTRAS ? second : 'tunes';
   const { Extra } = EXTRAS[current]!;
   return <>
-    <nav class="subtabs">
-      {Object.entries(EXTRAS).map(([key, { name }]) => <a key={key} href={`#extras/${key}`} aria-current={key === current ? 'page' : undefined}>{name}</a>)}
-    </nav>
+    <Subtabs current={current} tabs={Object.entries(EXTRAS).map(([key, { name }]) => [key, name, `#extras/${key}`])} />
     <Extra />
   </>;
 }

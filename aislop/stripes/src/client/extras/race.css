@@ -1,14 +1,19 @@
-.race-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-.race-status button { margin-left: auto; }
-.race-miss { color: var(--bad); font-weight: 600; }
-.race-word { font: 700 2.5rem/1.1 var(--condensed); text-align: center; }
-.race-arena { position: relative; height: max(20rem, 55vh); container-type: size; border-radius: var(--radius); background: #fff; overflow: hidden; }
-.race-code { max-width: 100%; }
-.race-code .barcode { width: 100%; border-radius: 0; }
-.race-arena .race-code { position: absolute; left: calc(var(--x) * 100%); top: calc(var(--y) * 100%); translate: calc(var(--x) * -100%) calc(var(--y) * -100%); }
-.race-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); justify-items: center; gap: 2rem; padding: 1rem; border-radius: var(--radius); background: #fff; }
-.race-clock { height: 0.5rem; border-radius: 1rem; background: var(--ink); transform-origin: left; animation: race-clock linear forwards; }
+.race-view {
+  .race-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+  .race-status button { margin-left: auto; }
+  .race-miss { color: var(--bad); font-weight: 600; }
+  .race-word { font: 700 2.5rem/1.1 var(--condensed); text-align: center; }
+  .race-arena { position: relative; height: max(20rem, 55vh); container-type: size; border-radius: var(--radius); background: #fff; overflow: hidden; }
+  .race-code { max-width: 100%; }
+  .race-code .barcode { width: 100%; border-radius: 0; }
+  .race-arena .race-code { position: absolute; left: calc(var(--x) * 100%); top: calc(var(--y) * 100%); translate: calc(var(--x) * -100%) calc(var(--y) * -100%); }
+  .race-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); justify-items: center; gap: 3.5rem 2rem; padding: 1rem; border-radius: var(--radius); background: #fff; }
+  .race-clock { height: 0.5rem; border-radius: 1rem; background: var(--ink); transform-origin: left; animation: race-clock linear forwards; }
+  @media (prefers-reduced-motion: reduce) {
+    .race-clock { display: none; }
+  }
+  .race-best li { display: grid; grid-template-columns: 1.5rem 1fr auto; gap: 0.75rem; padding: 0.4rem 0; }
+  .race-best li + li { border-top: 1px solid var(--line); }
+}
+
 @keyframes race-clock { to { transform: scaleX(0); } }
-@media (prefers-reduced-motion: reduce) { .race-clock { display: none; } }
-.race-best li { display: grid; grid-template-columns: 1.5rem 1fr auto; gap: 0.75rem; padding: 0.4rem 0; }
-.race-best li + li { border-top: 1px solid var(--line); }

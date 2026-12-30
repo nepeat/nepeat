@@ -27,7 +27,7 @@ export function Reader() {
   useEffect(() => setPasted(''), [latest]);
 
   const text = pasted ? typed(pasted) : latest?.text;
-  return <>
+  return <div class="view reader-view">
     <section class="panel">
       <textarea class="reader-input mono" aria-label="Code text" placeholder="Scan or paste" rows={3} spellcheck={false} value={pasted} onInput={event => setPasted(event.currentTarget.value)} />
       {!pasted && latest && <p><small>{latest.codeName} · {new Date(latest.at).toLocaleTimeString()}</small></p>}
@@ -35,5 +35,5 @@ export function Reader() {
     {text && <div key={pasted ? pasted : latest?.at} class="columns">
       {read(text, pasted ? undefined : latest?.codeType).map((card, index) => <Result key={index} card={card} />)}
     </div>}
-  </>;
+  </div>;
 }

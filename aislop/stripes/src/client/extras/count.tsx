@@ -96,7 +96,7 @@ export function Count() {
   };
 
   const sum = active.items.reduce((all, item) => all + item.count, 0);
-  return <div class="count">
+  return <div class="view count-view">
     <section class="panel count-lists">
       <div class="count-row">
         <select aria-label="List" value={active.id} onChange={event => { setLast(undefined); keep({ ...stock, active: event.currentTarget.value }); }}>

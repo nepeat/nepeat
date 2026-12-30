@@ -104,25 +104,42 @@ export function List({ state }: { state: State }) {
     if (group) group.push({ id, differs });
     else groups.set(setting.group, [{ id, differs }]);
   }
+  /** A long group opens by family. */
+  const families = (rows: { id: number; differs: boolean }[]) => {
+    const found = new Map<string, typeof rows>();
+    for (const row of rows) {
+      const name = settingFor(row.id).family ?? 'Other';
+      const family = found.get(name);
+      if (family) family.push(row);
+      else found.set(name, [row]);
+    }
+    return rows.length > 30 && found.size > 1 ? [...found] : undefined;
+  };
   const sorted = [...groups].sort(([a], [b]) => Number(a === 'Unknown') - Number(b === 'Unknown'));
   const narrowed = query.trim() !== '' || only;
+  const list = (rows: { id: number }[]) => <ul>{rows.map(({ id }) => <Row key={id} id={id} attribute={values?.get(id)} model={model} locked={locked} />)}</ul>;
+  const part = (key: string, name: string, rows: { id: number; differs: boolean }[], nested = false) => {
+    const shown = open.get(key) ?? (narrowed || ids.length <= 30);
+    const marked = rows.filter(one => one.differs).length;
+    const inner = !nested && shown ? families(rows) : undefined;
+    const Heading = nested ? 'h4' : 'h3';
+    return <>
+      <button class="head" aria-expanded={shown} onClick={() => setOpen(new Map(open).set(key, !shown))}>
+        <Heading>{name}</Heading>
+        {marked > 0 && <span class="flag changed">{marked} changed</span>}
+        <small>{rows.length}</small>
+      </button>
+      {shown && (inner
+        ? inner.map(([family, members]) => <div key={family} class="family">{part(`${key}/${family}`, family, members, true)}</div>)
+        : list(rows))}
+    </>;
+  };
   return <>
     <div class="filters">
       <input type="search" aria-label="Search" placeholder="Name, number or value" value={query} onInput={event => setQuery(event.currentTarget.value)} />
       <label class="tick"><input type="checkbox" checked={only && !!values} disabled={!values} onChange={event => setOnly(event.currentTarget.checked)} />Changed{values ? ` (${different})` : ''}</label>
     </div>
     {count === 0 && <p>Nothing found</p>}
-    {sorted.map(([name, rows]) => {
-      const shown = open.get(name) ?? (narrowed || ids.length <= 30);
-      const marked = rows.filter(one => one.differs).length;
-      return <section key={name} class="group">
-        <button class="head" aria-expanded={shown} onClick={() => setOpen(new Map(open).set(name, !shown))}>
-          <h3>{name}</h3>
-          {marked > 0 && <span class="flag changed">{marked} changed</span>}
-          <small>{rows.length}</small>
-        </button>
-        {shown && <ul>{rows.map(({ id }) => <Row key={id} id={id} attribute={values?.get(id)} model={model} locked={locked} />)}</ul>}
-      </section>;
-    })}
+    {sorted.map(([name, rows]) => <section key={name} class="group">{part(name, name, rows)}</section>)}
   </>;
 }
