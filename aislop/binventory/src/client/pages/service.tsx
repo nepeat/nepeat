@@ -6,11 +6,11 @@ import { UpdateButton } from '../app-controls.js';
 import { ask } from '../dialog.js';
 import { ago } from '../format.js';
 import { useAction } from '../hooks.js';
-import { saved, useOnce, useServer } from '../server.js';
+import { loadVisited, own, useOnce, useOwn } from '../server.js';
 import { Icon, type IconName } from '../icons.js';
 import { loadPart } from '../parts.js';
 import { RETURNED } from '../returns.js';
-import { useUrl } from '../router.js';
+import { currentVisit, useUrl } from '../router.js';
 import { Problem, Section, useTitle } from '../ui.js';
 import { useWide } from '../wide/use-wide.js';
 import { InviteList, RECENT_INVITES } from './household.js';
@@ -78,6 +78,7 @@ function ServiceUpdate() {
 
 export function ServicePage() {
   const { pathname } = useUrl();
+  useEffect(loadVisited, [currentVisit()]);
   const wide = useWide();
   const isGame = pathname === adminPages.game;
   const title = isGame ? 'Game' : pages.find(([href]) => href === pathname)![2];
@@ -197,7 +198,7 @@ function Dashboard({ data }: { data: Awaited<ReturnType<typeof overview>> }) {
 }
 
 function People() {
-  const { data, error } = useServer(saved(['service', 'people'], api.servicePeople));
+  const { data, error } = useOwn(own(['service', 'people'], api.servicePeople));
   if (!data) return <Problem text={error} />;
   return (
     <ul class={cards}>
@@ -226,7 +227,7 @@ function People() {
 function InvalidEntries() {
   const [pages, setPages] = useState(['']);
   const before = pages.at(-1)!;
-  const { data, error } = useServer(saved(['service', 'codes', before], async () => ({ ...await api.invalidCodes(before), before })), true);
+  const { data, error } = useOwn(own(['service', 'codes', before], async () => ({ ...await api.invalidCodes(before), before })), 'asked');
   return (
     <Section title="Mistyped invite codes">
       <Problem text={error} />
@@ -294,7 +295,7 @@ function Household({ home, busy, change, toggle }: {
 }
 
 function Overview({ dashboard }: { dashboard: boolean }) {
-  const { data, error } = useServer(saved(['service', 'overview'], overview));
+  const { data, error } = useOwn(own(['service', 'overview'], overview));
   const { busy, run, error: problem } = useAction();
   if (!data) return <Problem text={error} />;
   if (dashboard) return <Dashboard data={data} />;
@@ -329,7 +330,7 @@ function Overview({ dashboard }: { dashboard: boolean }) {
 
 function InviteCodes() {
   const [limit, setLimit] = useState(RECENT_INVITES);
-  const { data, error, reload } = useServer(saved(['service', 'invites', limit], () => api.startInvites(limit)), true);
+  const { data, error, reload } = useOwn(own(['service', 'invites', limit], () => api.startInvites(limit)), 'asked');
   const { busy, run, error: problem } = useAction();
   return (
     <>

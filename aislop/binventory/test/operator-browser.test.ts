@@ -73,3 +73,24 @@ it.each([
   expect(await links()).toEqual(shown.slice(0, -1));
   expect(await page.content()).not.toMatch(/admin/i);
 });
+
+it('loads the households again with every tab, also right after the dashboard', async () => {
+  await Promise.all([page.waitForResponse('**/api/admin/people'), page.goto('/admin')]);
+  await page.getByRole('heading', { name: 'Across all households' }).waitFor();
+  await app.running.db.run("UPDATE households SET name = 'Elm Street' WHERE id = 1");
+  await page.getByRole('navigation', { name: 'Admin', exact: true }).getByRole('link', { name: 'Households' }).click();
+  await page.getByRole('heading', { name: 'Elm Street' }).waitFor();
+  await app.running.db.run("UPDATE households SET name = 'Maple Lodge' WHERE id = 1");
+  await page.getByRole('navigation', { name: 'Admin', exact: true }).getByRole('link', { name: 'Households' }).click();
+  await page.getByRole('heading', { name: 'Maple Lodge' }).waitFor();
+});
+
+it('says that older codes could not be loaded, and keeps the ones it has', async () => {
+  await page.route('**/invalid-codes*', (route) => route.request().url().includes('before=')
+    ? route.fulfill({ status: 429, json: { error: 'Try later' } })
+    : route.fulfill({ json: { codes: [{ id: 1, code: 'LATEST', lastAt: 1, attempts: 1, overLimit: 0 }], next: 'next' } }));
+  await page.goto('/admin/invite-codes');
+  await page.getByRole('button', { name: 'Older', exact: true }).click();
+  await page.getByRole('alert').getByText('Try later').waitFor();
+  expect(await page.getByText('LATEST', { exact: true }).count()).toBe(1);
+});

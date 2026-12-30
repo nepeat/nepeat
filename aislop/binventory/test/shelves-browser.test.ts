@@ -163,6 +163,17 @@ describe('adding shelves', () => {
     expect(names(jobs.map(({ thing }) => thing))).toEqual([1, 2, 3, 4].map((level) => `Parts rack, Level ${level}`));
   });
 
+  it('counts on from the shelves that are there when Shelf is chosen again', async () => {
+    await open(`/new?in=${basement.code}&as=shelf`);
+    await nameField().fill('Metal rack');
+    await button('More shelves').click();
+    await page.getByText('Metal rack 1, Metal rack 2').waitFor();
+    await page.getByText('Location', { exact: true }).click();
+    await addShelf(4, 'Metal rack 1');
+    await page.getByText('Shelf', { exact: true }).click();
+    await page.getByText('Metal rack 2, Metal rack 3').waitFor();
+  });
+
   it.each(SIZES)('adds three with all of their levels at once, and a label for each level, on %s', async (_, size) => {
     await open(`/${basement.code}`, size);
     await button('New item').click();
