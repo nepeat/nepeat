@@ -162,7 +162,6 @@ function Rules({ rules, revision, save, busy, level, games }: {
 }) {
   const appearance = useContext(Style);
   const [tuning, tune] = useState<number>();
-  const [labels, reveal] = useState(false);
   const [draft, edit] = useState<{ index: number; rule: Entry; version: number }>();
   if (tuning !== undefined) return <Tune busy={busy} level={level} games={games} cancel={() => tune(undefined)}
     save={async (value, enabled) => { if (await save(rules, tuning, value, enabled)) tune(undefined); }} />;
@@ -180,14 +179,14 @@ function Rules({ rules, revision, save, busy, level, games }: {
     <button class="preference appearance" onClick={() => tune(revision)}>
       Appearance <Dust preview={appearance} /><span>{appearance.look}</span>
     </button>
-    <div class="preference"><h3>My rules</h3>{!!rules.length &&
-      <button class="plain" onClick={() => reveal(!labels)}>{labels ? 'Hide labels' : 'Show labels'}</button>}</div>
+    <h3>My rules</h3>
     {!!rules.length && <ul class="rows">{rules.map((rule, i) =>
       <li key={i} class="row">
         <label class="switch"><input type="checkbox" checked={rule.enabled} aria-label={`Use rule ${i + 1}`} disabled={busy}
           onChange={() => void save(rules.map((r, n) => i === n ? { ...r, enabled: !r.enabled } : r), revision)} /></label>
         <button class="plain" disabled={busy} onClick={() => edit({ index: i, rule, version: revision })}>
-          <span>{labels ? rule.label || kinds[rule.kind] : `Rule ${i + 1}`}{problem(rule) && ' · Invalid'}</span> Edit
+          <span>{rule.label.trim() || (rule.kind === 'pattern' && rule.text.trim() || kinds[rule.kind])}</span>
+          {problem(rule) && <small>Invalid</small>} Edit
         </button>
       </li>)}</ul>}
     <button class="primary" disabled={busy || rules.length >= 32} onClick={() =>
@@ -213,7 +212,7 @@ function Tune({ busy, cancel, save, level, games }: {
     <Gamification class="switch" checked={enabled} onChange={next => {
       if (next && levels[value.look] > level) update({ ...value, look: 'Plain blur' });
       enable(next);
-    }}>{enabled && <small>Levels come from binventory.</small>}</Gamification>
+    }} />
     <ul class="rows">{names.map(look => {
       const selected = value.look === look;
       const locked = enabled && levels[look] > level;
@@ -239,37 +238,32 @@ function Tune({ busy, cancel, save, level, games }: {
 function RuleEditor({ rule, update, submit, cancel, existing, busy }: {
   rule: Entry; update: (rule: Entry) => void; submit: (remove: boolean) => void; cancel: () => void; existing: boolean; busy: boolean;
 }) {
-  const [visible, show] = useState(false);
   const [sample, test] = useState('');
   const [remove, confirm] = useState(false);
   const error = problem(rule);
   const hits = useMemo(() => error || !sample ? [] : compile([rule])(sample), [rule, sample, error]);
   const all = hits.length && hits.reduce((count, hit) => count + hit.end - hit.start, 0) === sample.length;
-  const input = { ...(visible ? { type: 'text' as const } : { type: 'password' as const }),
-    autoComplete: 'one-time-code', spellcheck: false, autoCapitalize: 'off' } as const;
+  const input = { type: 'text', autoComplete: 'off', autoCorrect: 'off', autoCapitalize: 'off', spellcheck: false } as const;
   return <>
-    <div class="preference"><h3>{existing ? 'Edit rule' : 'New rule'}</h3>
-      <button class="plain" onClick={() => show(!visible)}>{visible ? 'Hide fields' : 'Show fields'}</button></div>
+    <h3>{existing ? 'Edit rule' : 'New rule'}</h3>
     <div class="kinds">{(Object.keys(kinds) as Rule['kind'][]).map(kind =>
       <button aria-pressed={kind === rule.kind} onClick={() => update({ ...rule, kind })}>{kinds[kind]}</button>)}</div>
-    <label>{kinds[rule.kind]}<input {...input} maxLength={256} value={rule.text}
+    <label><span>{kinds[rule.kind]}{rule.kind === 'pattern' && <small> RE2</small>}</span><input {...input} maxLength={256} value={rule.text}
       onInput={e => update({ ...rule, text: e.currentTarget.value })} /></label>
     {rule.kind === 'name' && <label class="switch"><input type="checkbox" checked={rule.alone ?? defaultAlone(rule.text)}
-      onChange={e => update({ ...rule, alone: e.currentTarget.checked })} />Also hide the first name alone</label>}
-    {rule.kind === 'pattern' && <small>RE2 · Ignores case, keeps accents. One field or page at a time, page lines joined with spaces.
-      {rule.text === examples['Credit card'] && ' This pattern also checks the card’s last digit.'}</small>}
+      onChange={e => update({ ...rule, alone: e.currentTarget.checked })} />First name too</label>}
     {rule.text && error && <p role="alert">{error}</p>}
     <div class="optional">
-      <label>Label (optional)<input {...input} maxLength={80} value={rule.label}
+      <label>Label<input {...input} maxLength={80} value={rule.label}
         onInput={e => update({ ...rule, label: e.currentTarget.value })} /></label>
-      <label>Show instead (optional)<input {...input} maxLength={128} value={rule.replacement ?? ''}
+      <label>Show instead<input {...input} maxLength={128} value={rule.replacement ?? ''}
         onInput={e => update({ ...rule, replacement: e.currentTarget.value })} /></label>
     </div>
     <label>Test line<input {...input} value={sample} maxLength={512} onInput={e => test(e.currentTarget.value)} /></label>
     {!error && sample && <div class="sample" role="status">
       {hits.length ? all ? 'Covers the whole line' : `${hits.length} ${hits.length === 1 ? 'match' : 'matches'}` : 'No matches'}
       <p>{Array.from(sample.matchAll(/./gu), ({ 0: char, index }) => {
-        return hits.some(h => h.start <= index && index < h.end) ? <mark>•</mark> : visible ? char : '•';
+        return hits.some(h => h.start <= index && index < h.end) ? <mark>{char}</mark> : char;
       })}</p>
     </div>}
     <div class="answers">

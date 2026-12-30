@@ -43,25 +43,24 @@ test.each([[382, 580], [1280, 800]])('personal rules on a %i-wide screen stay ou
   const { page, button } = home;
   await home.visit('Library');
   await button('Settings').click();
-  await button('Show labels').click();
   expect(await page.locator('.settings .rows').innerText()).toContain('Credit card');
-  await button('Hide labels').click();
   await button('Add rule').click();
   await button('Regular expression').click();
-  const field = page.getByLabel('Regular expression', { exact: true });
+  const field = page.getByLabel('Regular expression RE2', { exact: true });
   await field.fill('private[');
   expect(await button('Save').isDisabled()).toBe(true);
   expect(await page.locator('.settings [role=alert]').innerText()).not.toContain('private');
   await button('Name').click();
   await page.getByLabel('Name', { exact: true }).fill(name);
-  await page.getByLabel('Label (optional)').fill('Confidential');
+  await page.getByLabel('Label', { exact: true }).fill('Confidential');
   await page.getByLabel('Test line').fill(`From ${name}`);
   expect(await page.locator('.sample').innerText()).toContain('1 match');
-  expect(await page.locator('.settings input[type=password]').count()).toBe(4);
+  expect(await page.locator('.sample p').innerText()).toBe(`From ${name}`);
   expect(sent).toEqual([]);
   await button('Save').click();
   await button('Add rule').waitFor();
-  expect(await page.locator('.settings').innerText()).not.toContain('Confidential');
+  expect(await page.locator('.settings .rows').innerText()).toContain('Confidential');
+  expect(await page.locator('.settings').innerText()).not.toContain(name);
   expect(sent).toEqual(['/redaction']);
   await page.locator('.settings .preference input').check();
   await button('Close').click();
@@ -354,8 +353,38 @@ test('no matched text in the history, in the list of papers to join or for the p
   await button('Close').click();
   await button('Settings').click();
   await button('Add rule').click();
-  // Chrome offers to save any other hidden field as a password, whatever it says about autocomplete.
-  expect(await page.locator('.settings input[type=password]:not([autocomplete=one-time-code])').count()).toBe(0);
+  expect(await page.locator('.settings input:not([type=checkbox])').count()).toBe(4);
+  expect(await page.locator('.settings input:not([type=checkbox]):not([type=text][autocomplete=off])').count()).toBe(0);
+});
+
+test('the list hides names and texts without a label, and the editor shows every field', async () => {
+  const pattern = String.raw`\bFM-\d{6}\b`;
+  const rules = [
+    { kind: 'name', text: name, label: '', enabled: true },
+    { kind: 'text', text: '14 Example Road', label: '', enabled: true },
+    { kind: 'pattern', text: pattern, label: '', enabled: true },
+    { kind: 'name', text: 'Robin Sample', label: 'Neighbor', replacement: 'Someone', enabled: true },
+    { kind: 'pattern', text: 'open[', label: '', enabled: true },
+  ];
+  const home = await open({ between: (_, path) => path === '/redaction' ? Response.json({ ...saved, rules }) : undefined });
+  const { page, button } = home;
+  await home.visit('Library');
+  await button('Settings').click();
+  const rows = page.locator('.settings .rows .row');
+  await rows.first().waitFor();
+  expect(await rows.locator('button span').allInnerTexts()).toEqual(['Name', 'Text', pattern, 'Neighbor', 'open[']);
+  expect(await rows.locator('small').allInnerTexts()).toEqual(['Invalid']);
+  const listed = await page.locator('.settings').innerHTML();
+  for (const hidden of [name, '14 Example Road', 'Robin Sample']) expect(listed).not.toContain(hidden);
+  for (const [i, rule] of rules.entries()) {
+    await rows.nth(i).getByRole('button').click();
+    const fields = page.locator('.settings input:not([type=checkbox])');
+    expect(await fields.evaluateAll(nodes => nodes.map(node => (node as HTMLInputElement).type))).toEqual(Array(4).fill('text'));
+    expect(await fields.first().inputValue()).toBe(rule.text);
+    expect(await page.getByLabel('Label', { exact: true }).inputValue()).toBe(rule.label);
+    expect(await page.getByLabel('Show instead').inputValue()).toBe(rule.replacement ?? '');
+    await button('Cancel').click();
+  }
 });
 
 test('a paystub covers its rows, figures and period, and corrects the real gross', async () => {

@@ -227,7 +227,7 @@ async function enterDate(page: Page, value: string) {
   if (month) await page.getByRole('combobox', { name: 'Day' }).selectOption(day ?? '');
 }
 
-async function redaction(page: Page, show: 'settings' | 'receipt' | 'page' | 'looks' | 'rules') {
+async function redaction(page: Page, show: 'settings' | 'receipt' | 'page' | 'looks' | 'rules' | 'list' | 'name') {
   const phone = page.viewportSize()!.width < 1104;
   if (phone) await button(page, 'Library').click();
   const settings = button(page, 'Settings');
@@ -241,15 +241,29 @@ async function redaction(page: Page, show: 'settings' | 'receipt' | 'page' | 'lo
       await page.locator('.tuning canvas').last().waitFor();
       return;
     }
+    if (show === 'list' || show === 'name') {
+      for (const [kind, text] of [['Name', 'Morgan Example'], ['Text', '14 Example Road'],
+        ['Regular expression', String.raw`\b(?:FM|INV)-\d{4}-\d{6}\b`]] as const) {
+        await button(page, 'Add rule').click();
+        await button(page, kind).click();
+        await page.locator('.settings input[maxlength="256"]').fill(text);
+        await button(page, 'Save').click();
+        await button(page, 'Add rule').waitFor();
+      }
+      if (show === 'list') return;
+      await page.locator('.settings .rows .row').nth(2).getByRole('button').click();
+      await page.getByLabel('Test line').fill('For Morgan Example, 2 bags');
+      return;
+    }
     await button(page, 'Add rule').click();
     await button(page, 'Regular expression').click();
-    await page.getByLabel('Regular expression', { exact: true }).fill('Groceries|Fennimore Market|Oat milk|Rye bread|4410');
+    await page.getByLabel(/^Regular expression/).fill('Groceries|Fennimore Market|Oat milk|Rye bread|4410');
     await page.getByLabel('Test line').fill('Groceries for 2');
     if (show === 'settings') return;
     await button(page, 'Save').click();
     await button(page, 'Add rule').waitFor();
     await button(page, 'Close').click();
-  } else if (show === 'settings' || show === 'looks' || show === 'rules') {
+  } else if (show !== 'receipt' && show !== 'page') {
     await button(page, 'Connections').scrollIntoViewIfNeeded();
     return;
   }
@@ -310,6 +324,8 @@ export const tours: Record<string, Step[]> = {
   ],
   redaction: [
     step('rules', page => redaction(page, 'rules')),
+    step('list', page => redaction(page, 'list')),
+    step('name', page => redaction(page, 'name')),
     step('looks', page => redaction(page, 'looks')),
     step('settings', page => redaction(page, 'settings')),
     step('receipt', page => redaction(page, 'receipt')),
