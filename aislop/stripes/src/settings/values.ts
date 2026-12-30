@@ -60,13 +60,16 @@ export function changed(setting: Setting, value: AttributeValue, model?: string)
   return usual !== null && !same(value, usual);
 }
 
-const LIMITS: Partial<Record<AttributeType, number>> = { F: 1, B: 0xff, W: 0xffff, D: 0xffffffff };
+const LIMITS: Partial<Record<AttributeType, [number, number]>> = {
+  F: [0, 1], B: [0, 0xff], W: [0, 0xffff], D: [0, 0xffffffff],
+  C: [-0x80, 0x7f], I: [-0x8000, 0x7fff], L: [-0x80000000, 0x7fffffff],
+};
 const isByte = (one: unknown) => Number.isInteger(one) && (one as number) >= 0 && (one as number) <= 0xff;
 
 /** Whether a value can be written with this type letter without being cut. */
 export function fits(type: AttributeType, value: unknown): value is AttributeValue {
-  const limit = LIMITS[type];
-  if (limit !== undefined) return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= limit;
+  const limits = LIMITS[type];
+  if (limits) return Number.isInteger(value) && (value as number) >= limits[0] && (value as number) <= limits[1];
   if (type === 'S') return typeof value === 'string' && value.length <= MAX_TEXT && /^[\x01-\xff]*$/.test(value);
   return type === 'A' && Array.isArray(value) && value.length <= MAX_TEXT && value.every(isByte);
 }

@@ -55,7 +55,7 @@ async function exclude(scanner: Scanner, id: number, value: AttributeValue): Pro
   }
 }
 
-/** The layout of W and D that a scanner has taken before. */
+/** The layout of W, D, I and L that a scanner has taken before. */
 const layouts = new WeakMap<Scanner, boolean>();
 
 async function read(scanner: Scanner, id: number): Promise<Attribute> {
@@ -64,10 +64,10 @@ async function read(scanner: Scanner, id: number): Promise<Attribute> {
   return attribute;
 }
 
-/** Writes and reads back, with the other layout of W and D once if the value did not arrive. */
+/** Writes and reads back, with the other layout of the wide types once if the value did not arrive. */
 async function write(scanner: Scanner, wanted: Attribute): Promise<{ after?: Attribute; refusal?: unknown }> {
   const first = layouts.get(scanner) ?? true;
-  const wide = wanted.type === 'W' || wanted.type === 'D';
+  const wide = 'WDIL'.includes(wanted.type);
   let refusal: unknown;
   for (const plain of wide ? [first, !first] : [true]) {
     try {

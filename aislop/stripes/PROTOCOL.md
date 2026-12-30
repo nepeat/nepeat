@@ -22,7 +22,7 @@ The ID comes first; the numbers count from the byte after it.
 | 01 | acknowledge: report ID, 1, 0. For every report in except 21 |
 | 02 | aim: 1 on, 0 off |
 | 03 | mode: 0 barcodes, 1 image, 2 video |
-| 04, 05 | beeper, lights (only named by one source; attribute 6000 does both) |
+| 04 | beeper. Attribute 6000 does it too, and the lights, for which the sources name different reports |
 | 06 | reading: 1 on, 0 off |
 | 0a | trigger: 1 pressed, 0 released |
 | 0d | management: flags (40 first, 80 more follow), length of the message (2), up to 28 bytes of it |
@@ -47,7 +47,7 @@ Request: length (2), command, 0, payload. Response: length (2), command, status,
 | 04 get from offset | ID, offset | the rest of a long value |
 | 05 set, 06 store | ID, type letter, value | |
 
-Settings are attributes with the number that the guide calls "Parameter #". Types: F flag, B byte, W 16 bits, D 32 bits, S text, A list, X action.
+Settings are attributes with the number that the guide calls "Parameter #". Types: F flag, B byte, W 16 bits, D 32 bits, C, I and L the same with a sign, S text, A list, X action.
 
 ## Pictures
 
@@ -57,5 +57,8 @@ Each picture on a bulk endpoint has 32 bytes ahead of it, which begin with its l
 
 - Byte order of the counters in report 26. The sources disagree; the code tells them apart.
 - Whether a set of type W or D has a zero byte ahead of the value.
+- Whether the first two bytes of a list answer are an ID. One source skips them.
+- Whether the answer to a get from offset has an element letter for lists.
+- Whether an action has one byte or two after the X.
 - Whether a get may ask for several IDs at once.
 - How the cradle and the scanner behind it are told apart.

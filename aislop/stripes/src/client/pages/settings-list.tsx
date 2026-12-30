@@ -2,12 +2,12 @@ import { useState } from 'preact/hooks';
 import { defaultOf, settingById, SETTINGS, type Setting } from '../../data/catalogue.js';
 import type { Attribute, AttributeValue } from '../../protocol/types.js';
 import { changed, fits, IDENTITY_IDS, label, matches, same, settingFor, ssiNumber } from '../../settings/values.js';
-import { confirmRisk } from './settings-dialogs.js';
+import { confirmRisk, grave } from './settings-dialogs.js';
 import { ask, modelOf, set, type State } from './settings-store.js';
 
 async function write(setting: Setting, attribute: Attribute, value: AttributeValue): Promise<void> {
   if (same(attribute.value, value)) return;
-  if (setting.risk !== 'none' && !await confirmRisk(setting, attribute.value)) return;
+  if (grave(setting, value) && !await confirmRisk(setting, attribute.value)) return;
   await set(setting, value);
 }
 

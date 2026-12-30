@@ -87,7 +87,7 @@ export function Sheet({ data }: { data?: string }) {
 
   const fromProfile = ({ name, note, model, values }: Profile) => {
     const { items, skipped } = fromValues(Object.entries(values).map(([id, { value }]) => ({ id: Number(id), value })), model);
-    replace({ ...emptySheet(), title: name, note, reset: true, items });
+    replace({ ...emptySheet(), title: name, note, reset: false, items });
     say(skipped.length ? { text: `No barcode for ${skipped.map(id => settingById(id)!.name).join(', ')}`, bad: true } : undefined);
   };
 

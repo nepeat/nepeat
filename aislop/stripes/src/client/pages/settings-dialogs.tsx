@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { useDismiss } from '@aislop/frontend/dialog';
-import { command, settingById, type Setting } from '../../data/catalogue.js';
+import { command, riskOf, settingById, type Setting } from '../../data/catalogue.js';
+import type { AttributeValue } from '../../protocol/types.js';
 import { compare, valuesOf, type Profile } from '../../settings/profiles.js';
 import { endsConnection } from '../../settings/settings.js';
 import { IDENTITY_IDS, label, settingFor } from '../../settings/values.js';
@@ -28,28 +29,49 @@ export function Confirm({ title, body, ok, danger, answer }: Question) {
   </Dialog>;
 }
 
-/** Barcodes that undo a change when the page cannot reach the scanner any more. */
-export function WayBack({ old }: { old?: { label: string; code: string }[] }) {
-  const codes = [
-    ...old ?? [],
-    ...['restore-defaults', 'host-snapi-imaging'].flatMap(key => {
-      const found = command(key);
-      return found ? [{ label: found.name, code: found.code }] : [];
+interface Return { label: string; code: string }
+
+/** The barcodes that undo a value, in scanning order. */
+function returns({ back, options }: Setting, before?: AttributeValue): Return[] {
+  const steps = Array.isArray(back) ? back : [];
+  const old = options?.find(one => one.value === before);
+  return [
+    ...steps.flatMap(([key, value]) => {
+      const found = typeof key === 'string' ? command(key) : settingById(key)?.options?.find(one => one.value === value);
+      return found?.code ? [{ label: 'name' in found ? found.name : found.label, code: found.code }] : [];
     }),
+    ...(old?.code ? [{ label: old.label, code: old.code }] : []),
   ];
-  return <ul class="wayback">
-    {codes.map(one => <li key={one.code}><b>{one.label}</b><Barcode text={one.code} setting label={one.label} /></li>)}
-  </ul>;
 }
 
-export function confirmRisk(setting: Setting, before: number | string | number[]): Promise<boolean> {
-  const old = setting.options?.find(one => one.value === before);
+const OTHERWISE = { computer: 'No barcode undoes this, only this page', pair: 'Pair it again to undo this', trigger: 'Pull the trigger to undo this' };
+
+function WayBack({ settings, before }: { settings: Setting[]; before: (id: number) => AttributeValue | undefined }) {
+  const codes = settings.flatMap(one => returns(one, before(one.id)));
+  const other = new Set(settings.flatMap(({ back }) => typeof back === 'string' ? [OTHERWISE[back]] : []));
+  const usb = settings.some(one => endsConnection(one.risk));
+  const snapi = usb ? command('host-snapi-imaging') : undefined;
+  const all = [...codes, ...(snapi ? [{ label: snapi.name, code: snapi.code }] : [])];
+  const unique = [...new Map(all.map(one => [one.code, one])).values()];
+  return <>
+    {[...other].map(one => <p key={one} class="caution">{one}</p>)}
+    <ul class="wayback">
+      {unique.map(one => <li key={one.code}><b>{one.label}</b><Barcode text={one.code} setting label={one.label} /></li>)}
+    </ul>
+  </>;
+}
+
+/** Whether a value deserves a question. A code type that is switched off can be switched on again here. */
+export const grave = (setting: Setting, value: AttributeValue) =>
+  riskOf(setting, value) !== 'none' && (setting.group !== 'Symbologies' || setting.mutes === true);
+
+export function confirmRisk(setting: Setting, before: AttributeValue): Promise<boolean> {
   return ask({
     title: setting.name,
     body: <>
       {setting.why && <p class="caution">{setting.why}</p>}
       {endsConnection(setting.risk) && <p class="caution">USB may disconnect</p>}
-      <WayBack old={old?.code ? [{ label: old.label, code: old.code }] : undefined} />
+      <WayBack settings={[setting]} before={() => before} />
     </>,
     ok: 'Write',
     danger: true,
@@ -89,7 +111,7 @@ export function ApplyDialog({ state, profiles, initial, close }: { state: State;
   const absent = all.length - rows.length;
   const chosen = (id: number) => picked.get(id) ?? settingById(id) !== undefined;
   const ids = new Set(rows.filter(one => chosen(one.id)).map(one => one.id));
-  const risky = [...ids].map(settingFor).filter(one => one.risk !== 'none');
+  const risky = rows.filter(one => ids.has(one.id) && grave(settingFor(one.id), one.a!.value)).map(one => settingFor(one.id));
   return <Dialog title="Apply profile" close={close}>
     <label class="field">Profile
       <select value={key} onChange={event => { setKey(event.currentTarget.value); setPicked(new Map()); }}>
@@ -106,14 +128,14 @@ export function ApplyDialog({ state, profiles, initial, close }: { state: State;
             <span>
               <b>{setting.name}</b>
               <small>{label(setting, b!.value, b!.type)} → {label(setting, a!.value, b!.type)}</small>
-              {setting.risk !== 'none' && <small class="caution">{setting.why ?? 'Risk'}</small>}
+              {riskOf(setting, a!.value) !== 'none' && <small class="caution">{setting.why ?? 'Risk'}</small>}
             </span>
           </label>
         </li>;
       })}
     </ul>
     {absent > 0 && <small>{absent} not on this scanner</small>}
-    {risky.length > 0 && <WayBack />}
+    {risky.length > 0 && <WayBack settings={risky} before={id => values?.get(id)?.value} />}
     <div class="actions end">
       <button onClick={close}>Cancel</button>
       <button class={risky.length ? 'danger' : 'primary'} disabled={!ids.size || state.writing}

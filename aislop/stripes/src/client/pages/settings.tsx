@@ -7,7 +7,8 @@ import { Compare, NOW, type Sides } from './settings-compare.js';
 import { ApplyDialog, Confirm, SaveDialog } from './settings-dialogs.js';
 import { List } from './settings-list.js';
 import { Profiles } from './settings-profiles.js';
-import { canUndo, dismiss, follow, readScanner, undo, useStore } from './settings-store.js';
+import { canGoOn, canUndo, dismiss, follow, goOn, readScanner, undo, useStore } from './settings-store.js';
+import { settingFor } from '../../settings/values.js';
 import './settings.css';
 
 const TABS = { '': 'All', profiles: 'Profiles', compare: 'Compare' };
@@ -43,9 +44,12 @@ export function Settings() {
       {state.left && <h3>USB disconnected, as expected</h3>}
       {state.results && <p>{written} written{failed.length ? `, ${failed.length} not written` : ''}</p>}
       {failed.length > 0 && <ul class="outcomes">
-        {failed.map(one => <li key={one.id}><b>{one.id}</b> {one.message ?? 'Not run'}</li>)}
+        {failed.map(one => <li key={one.id}><b>{settingFor(one.id).name}</b> {one.message ?? 'Not run'}</li>)}
       </ul>}
-      <div class="actions end"><button onClick={dismiss}>Dismiss</button></div>
+      <div class="actions end">
+        <button onClick={dismiss}>Dismiss</button>
+        {state.rest && <button class="primary" disabled={!ready || !canGoOn()} onClick={() => void goOn()}>Go on</button>}
+      </div>
     </section>}
     {current === 'profiles' ? <Profiles state={state} onApply={key => setApplying({ key })} onCompare={key => { setSides({ a: key, b: state.values ? NOW : 'defaults' }); location.hash = '#settings/compare'; }} />
       : current === 'compare' ? <Compare state={state} sides={sides} choose={setSides} onApply={key => setApplying({ key })} />
