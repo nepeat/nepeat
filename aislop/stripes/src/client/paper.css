@@ -1,0 +1,50 @@
+/* What is printed: sheets of codes, pairing labels and capture boxes. Real lengths, black on white in both looks. */
+/* The preview is the paper. */
+.codes-view {
+  .paper { display: grid; gap: 1rem; min-width: 0; color: #000; }
+  .leaf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; min-width: 0; padding: 1rem; border-radius: var(--radius); background: #fff; }
+  .leaf header { overflow-wrap: anywhere; white-space: pre-line; }
+  .leaf ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 2.5rem 2rem; }
+  .small .leaf ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+  .cell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; align-content: start; min-width: 0; overflow-wrap: anywhere; }
+  .cell.wide { grid-column: 1 / -1; }
+  .name { display: flex; align-items: start; gap: 0.5rem; }
+  .box { flex: none; width: 1rem; height: 1rem; margin-top: 0.2rem; border: 1.5px solid #000; }
+  .why { font-size: 0.8rem; }
+  .bars { display: grid; justify-items: start; min-width: 0; }
+  .bars + .bars { margin-top: 1.5rem; }
+  .paper .barcode { border-radius: 0; }
+}
+.pairing-labels, .imager-sheet { display: none; }
+
+@page { margin: 12mm; }
+@page imager-sheet { margin: 8mm; }
+@media print {
+  .page:has(.codes-view, .pairing-view, .imager-sheet) { display: block; max-width: none; margin: 0; padding: 0; }
+  .codes-view { display: block; }
+  .codes-view .paper { display: block; width: 186mm; font-size: 10pt; }
+  .codes-view .leaf { display: block; padding: 0; }
+  .codes-view .leaf + .leaf { break-before: page; }
+  .codes-view .leaf header { margin-bottom: 8mm; }
+  .codes-view .leaf h1 { font-size: 16pt; }
+  .codes-view .leaf ul { grid-template-columns: repeat(2, 83mm); gap: 14mm 20mm; }
+  .codes-view .small .leaf ul { grid-template-columns: repeat(3, 55mm); gap: 11mm 10.5mm; }
+  .codes-view .cell { break-inside: avoid; }
+  .codes-view .bars + .bars { margin-top: 8mm; }
+  .codes-view .bars .barcode { max-width: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .codes-view .small .cell { font-size: 8pt; }
+  .codes-view .small .why { font-size: 7pt; }
+
+  .page:has(.pairing-view) *:not(:has(.pairing-labels), .pairing-labels, .pairing-labels *) { display: none; }
+  .pairing-labels { display: flex; flex-wrap: wrap; gap: 3mm; color: #000; }
+  .pairing-labels > div { display: grid; justify-items: center; align-content: start; width: 62mm; padding: 2mm; border: 0.2mm dashed #888; break-inside: avoid; overflow-wrap: anywhere; }
+  .pairing-labels .barcode { width: 100%; }
+  .pairing-labels span { font-size: 7pt; }
+
+  .imager-view:has(.imager-sheet) { display: block; }
+  .imager-view:has(.imager-sheet) > :not(.imager-sheet) { display: none; }
+  .imager-sheet { display: block; page: imager-sheet; color: #000; }
+  .imager-sheet figure { margin: 0; break-inside: avoid; }
+  .imager-sheet figcaption { font-size: 8pt; }
+  .imager-sheet svg { display: block; }
+}

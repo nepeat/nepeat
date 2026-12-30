@@ -12,6 +12,7 @@ export const areas = {
   labels: { tours: ['labels', 'printer'], files: /\/(label|labels|printing|printer|pairing|tspl|zpl|zebra|picture|letters)\b/ },
   printing: { tours: ['printing'], files: /\/(labels|printing|more-labels|picture)\b/ },
   scanning: { tours: ['scan'], files: /\/(scan|scanner|scanning|decoder|label-photos|label-rules|label-values)\b/ },
-  admin: { tours: ['admin'], files: /\/(account|household|assistants|service|scripts|ux-preview|admin)\b/ },
+  household: { tours: ['household'], files: /\/household\b/ },
+  admin: { tours: ['admin'], files: /\/(account|assistants|service|scripts|ux-preview|admin)\b/ },
   welcome: { tours: ['splash'], files: /\/splash\// },
 };

@@ -1,5 +1,7 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { messageOf } from '@aislop/frontend/events';
+import { Actions, Badge, Facts, Panel } from '@aislop/frontend/parts';
 import { isCradle } from '../../data/catalogue.js';
 import { signaturePicture } from '../../imager/signature.js';
 import { hex } from '../../protocol/bytes.js';
@@ -8,7 +10,6 @@ import type { BeepWay, Scan, Scanner as Device } from '../../protocol/types.js';
 import { Guide, Trouble } from '../guide.js';
 import { chooseBeepWay, clearScans, fail, remember, useLab } from '../lab.js';
 import { TraceButton } from '../trace.js';
-import './scanner.css';
 
 /** Attributes beyond the identity that not every model has. */
 const MORE = [541, 614, 616, 20008, 25000, 25002, 30012, 30013, 30016, 30021, 30042];
@@ -63,7 +64,7 @@ function save(name: string, content: BlobPart, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-function Content({ scan }: { scan: Scan }) {
+function Content({ scan, large }: { scan: Scan; large?: boolean }) {
   const picture = useMemo(() => {
     try {
       return signaturePicture(scan);
@@ -80,11 +81,11 @@ function Content({ scan }: { scan: Scan }) {
   }, [picture]);
   if (picture) {
     return picture.format === 'tiff'
-      ? <div class="actions"><button onClick={() => save('signature.tiff', picture.data as Uint8Array<ArrayBuffer>, 'image/tiff')}>Save TIFF</button></div>
-      : <img class="signature" src={url} alt="Signature" />;
+      ? <Actions><button onClick={() => save('signature.tiff', picture.data as Uint8Array<ArrayBuffer>, 'image/tiff')}>Save TIFF</button></Actions>
+      : <img class="max-h-[16rem] max-w-full justify-self-start rounded-sm bg-white" src={url} alt="Signature" />;
   }
-  return <p class="content mono">
-    {marked(scan.text, scan.codeType).map((part, index) => typeof part === 'string' ? part : <span key={index} class="mark">{part.mark}</span>)}
+  return <p class={`overflow-auto font-mono wrap-anywhere whitespace-pre-wrap ${large ? 'max-h-[16rem] text-2xl' : 'max-h-[8rem] text-sm'}`}>
+    {marked(scan.text, scan.codeType).map((part, index) => typeof part === 'string' ? part : <span key={index} class="mx-[0.1em] inline-block rounded-sm bg-label px-[0.3em] align-[0.1em] text-[0.7em] font-bold text-on-label">{part.mark}</span>)}
   </p>;
 }
 
@@ -98,24 +99,24 @@ function dump(data: Uint8Array): string {
   return lines.join('\n');
 }
 
-function Entry({ scan, count }: { scan: Scan; count: number }) {
+function Entry({ scan, count, large }: { scan: Scan; count: number; large?: boolean }) {
   const [bytes, setBytes] = useState(false);
   const [copied, setCopied] = useState(false);
   const url = scan.codeType === SIGNATURE ? undefined : link(scan.text);
   const copy = () => navigator.clipboard.writeText(scan.text).then(() => setCopied(true), fail);
-  return <article class="scan">
-    <header>
+  return <article class="grid min-w-0 grid-cols-1 gap-2">
+    <header class="flex flex-wrap items-center gap-x-2 gap-y-1">
       <b>{scan.codeName}</b>
-      {count > 1 && <span class="badge" aria-label={`Scanned ${count} times`}>×{count}</span>}
-      <small><time dateTime={new Date(scan.at).toISOString()}>{new Date(scan.at).toLocaleTimeString()}</time> · {scan.data.length} B</small>
+      {count > 1 && <Badge aria-label={`Scanned ${count} times`}>×{count}</Badge>}
+      <small class="ml-auto"><time dateTime={new Date(scan.at).toISOString()}>{new Date(scan.at).toLocaleTimeString()}</time> · {scan.data.length} B</small>
     </header>
-    <Content scan={scan} />
-    <div class="actions">
+    <Content scan={scan} large={large} />
+    <Actions>
       {scan.codeType !== SIGNATURE && <button onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>}
       <button aria-pressed={bytes} onClick={() => setBytes(!bytes)}>Bytes</button>
       {url && <a class="button" href={url} target="_blank" rel="noopener noreferrer">Open link</a>}
-    </div>
-    {bytes && <pre>{dump(scan.data)}</pre>}
+    </Actions>
+    {bytes && <pre class="m-0 max-h-[14rem] overflow-auto rounded-md bg-ground p-2 text-xs">{dump(scan.data)}</pre>}
   </article>;
 }
 
@@ -125,17 +126,17 @@ function Scans({ scans }: { scans: readonly Scan[] }) {
   const sought = search.trim().toLowerCase();
   const shown = sought ? groups.filter(({ scan }) => `${scan.codeName}\n${scan.text}`.toLowerCase().includes(sought)) : groups;
   const clear = () => { if (confirm(`Clear ${scans.length} scans?`)) clearScans(); };
-  return <section class="panel scans">
+  return <Panel class="order-3">
     <h2>Scans</h2>
     <input type="search" aria-label="Search scans" placeholder="Search" value={search} onInput={event => setSearch(event.currentTarget.value)} />
-    <div class="actions">
+    <Actions>
       <button disabled={!scans.length} onClick={() => save('scans.csv', toCsv(scans), 'text/csv')}>CSV</button>
       <button disabled={!scans.length} onClick={() => save('scans.json', toJson(scans), 'application/json')}>JSON</button>
       <button disabled={!scans.length} onClick={clear}>Clear</button>
-    </div>
-    <ul>{shown.map(({ scan, count }) => <li key={`${scan.codeType}:${hex(scan.data)}`}><Entry key={scan.at} scan={scan} count={count} /></li>)}</ul>
+    </Actions>
+    <ul class="divide-y divide-line">{shown.map(({ scan, count }) => <li key={`${scan.codeType}:${hex(scan.data)}`} class="min-w-0 py-3 last:pb-0"><Entry key={scan.at} scan={scan} count={count} /></li>)}</ul>
     {!shown.length && <small>{scans.length ? 'No match' : 'No scans yet'}</small>}
-  </section>;
+  </Panel>;
 }
 
 /** Kept outside the component: the scanner stays as it was set when another page is open. */
@@ -157,15 +158,15 @@ function Beeps({ scanner }: { scanner: Device }) {
       setAnswer({ way, text: messageOf(error), bad: true });
     }
   };
-  const said = answer && <span class={answer.bad ? 'caution' : 'quiet'} role="status">{answer.text}</span>;
+  const said = answer && <span class={answer.bad ? 'font-semibold text-warn' : 'text-quiet'} role="status">{answer.text}</span>;
   return <>
-    <div class="actions">
+    <Actions>
       <button disabled={!scanner.can.manage && !scanner.beepWays.length} onClick={() => void send()}>Beep</button>
       {scanner.beepWays.length > 1 && <button aria-expanded={open} onClick={() => setOpen(!open)}>No sound?</button>}
       {!answer?.way && said}
-    </div>
-    {open && <ul class="beeps">
-      {scanner.beepWays.map(way => <li key={way} class="actions">
+    </Actions>
+    {open && <ul class="grid gap-2">
+      {scanner.beepWays.map(way => <li key={way} class="flex flex-wrap items-center gap-2">
         <button onClick={() => void send(way)}>{WAYS[way]}</button>
         <button aria-pressed={scanner.beepWay === way} onClick={() => chooseBeepWay(way)}>{scanner.beepWay === way ? 'In use' : 'I heard it'}</button>
         {answer?.way === way && said}
@@ -202,10 +203,10 @@ function Controls({ scanner }: { scanner: Device }) {
     event.preventDefault();
     if (!event.repeat) hold(on);
   };
-  return <section class="panel controls">
+  return <Panel class="order-2">
     <h2>Controls</h2>
-    <div class="actions">
-      <button class="hold" disabled={!can} aria-pressed={held}
+    <Actions>
+      <button class="touch-none select-none" disabled={!can} aria-pressed={held}
         onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); hold(true); }}
         onPointerUp={() => hold(false)} onPointerCancel={() => hold(false)} onBlur={() => hold(false)}
         onKeyDown={event => key(event, true)} onKeyUp={event => key(event, false)}
@@ -213,9 +214,9 @@ function Controls({ scanner }: { scanner: Device }) {
       <button disabled={!can} aria-pressed={now.aim} onClick={() => void flip('aim')}>Aim</button>
       <button disabled={!can} aria-pressed={now.reading} onClick={() => void flip('reading')}>Reading {now.reading ? 'on' : 'off'}</button>
       <TraceButton />
-    </div>
+    </Actions>
     <Beeps scanner={scanner} />
-  </section>;
+  </Panel>;
 }
 
 function Identity({ scanner }: { scanner: Device }) {
@@ -251,37 +252,35 @@ function Identity({ scanner }: { scanner: Device }) {
     ['Charge cycles', unit(30021, '')],
     ['Protocol', scanner.protocol.toUpperCase()],
   ];
-  return <section class="panel">
+  return <Panel class="order-4">
     <h2>{isCradle(model) ? 'Cradle' : 'Device'}</h2>
-    <dl class="facts">
-      {facts.map(([name, fact]) => fact && <div key={name}><dt>{name}</dt><dd>{fact}</dd></div>)}
-      {secrets.map(([name, secret]) => secret && <div key={name}>
-        <dt>{name}</dt>
-        <dd>{revealed.includes(name) ? secret : <button aria-label={`Show ${name}`} onClick={() => reveal([...revealed, name])}>Show</button>}</dd>
-      </div>)}
-    </dl>
-  </section>;
+    <Facts facts={[
+      ...facts.filter(([, fact]) => fact),
+      ...secrets.filter(([, secret]) => secret).map(([name, secret]): [string, ComponentChildren] => [name,
+        revealed.includes(name) ? secret : <button aria-label={`Show ${name}`} onClick={() => reveal([...revealed, name])}>Show</button>]),
+    ]} />
+  </Panel>;
 }
 
 export function Scanner() {
   const { scanner, scans } = useLab();
   if (!scanner) {
-    return <div class="view scanner-view">
+    return <div class="grid grid-cols-1 gap-4">
       <Guide />
       {scans.length > 0 && <Scans scans={scans} />}
     </div>;
   }
   const newest = scans[0];
-  return <div class="view scanner-view">
-    <div class="connected">
-      <section class="panel latest" aria-live="polite">
-        {newest ? <Entry key={newest.at} scan={newest} count={group(scans)[0]!.count} /> : <p class="waiting">Scan a code</p>}
-      </section>
+  return <div class="grid grid-cols-1 gap-4">
+    <div class="grid grid-cols-1 gap-4 wide:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] wide:grid-rows-[auto_1fr] wide:items-start">
+      <Panel class="order-1" aria-live="polite">
+        {newest ? <Entry key={newest.at} scan={newest} count={group(scans)[0]!.count} large /> : <p class="py-8 text-center font-condensed text-3xl font-bold text-quiet">Scan a code</p>}
+      </Panel>
       <Scans scans={scans} />
-      <div class="side">
+      <div class="contents wide:col-start-2 wide:row-span-2 wide:row-start-1 wide:grid wide:gap-4">
         <Controls key={scanner.name} scanner={scanner} />
         <Identity scanner={scanner} />
-        {!scanner.can.manage && <Trouble />}
+        {!scanner.can.manage && <div class="order-5"><Trouble /></div>}
       </div>
     </div>
   </div>;

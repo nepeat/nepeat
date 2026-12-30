@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
+import { Actions, Facts, Panel } from '@aislop/frontend/parts';
 import { widths128 } from '../../barcode/code128.js';
 import { devices, NAMES, type Mark } from '../../probe/checks.js';
 import { hex4, UDEV, type Collection, type Picked } from '../../probe/device.js';
@@ -10,17 +11,20 @@ import { Barcode } from '../barcode.js';
 import { ASKS_AGAIN, session, useLab } from '../lab.js';
 import { TraceButton } from '../trace.js';
 import { act, answer, behind, everything, held, readAs, serial, tryPicture, useProbe } from './probe-store.js';
-import './probe.css';
 
 const LONG = '0123456789'.repeat(7).slice(0, 64);
-const MARKS: Record<Mark, [string, string]> = { ok: ['✓', 'Passed'], fail: ['✗', 'Failed'], skip: ['–', 'Not there'] };
+const MARKS: Record<Mark, [sign: string, said: string, look: string]> = {
+  ok: ['✓', 'Passed', 'text-good'], fail: ['✗', 'Failed', 'text-bad'], skip: ['–', 'Not there', 'text-faint'],
+};
+const summary = 'min-h-touch cursor-pointer content-center';
+const dumped = 'm-0 rounded-md bg-ground p-3 wrap-anywhere whitespace-pre-wrap';
 
 function Line({ state, name, children }: { state: Mark; name: string; children?: ComponentChildren }) {
-  const [sign, said] = MARKS[state];
-  return <li class={`check ${state}`}>
-    <span class="mark" role="img" aria-label={said}>{sign}</span>
-    <span class="name">{name}</span>
-    {children && <span class="detail">{children}</span>}
+  const [sign, said, look] = MARKS[state];
+  return <li class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 py-1 wrap-anywhere">
+    <span class={`font-bold ${look}`} role="img" aria-label={said}>{sign}</span>
+    <span>{name}</span>
+    {children && <span class="col-start-2 text-quiet">{children}</span>}
   </li>;
 }
 
@@ -36,7 +40,7 @@ function LongCode({ digits }: { digits: string }) {
     at += one;
     return bar;
   }).join('');
-  return <svg class="barcode long" viewBox={`0 -6 ${width} 92`} width={width * 2} role="img" aria-label={`Barcode of ${digits.length} digits`} shape-rendering="crispEdges">
+  return <svg class="block h-auto w-full rounded-sm" viewBox={`0 -6 ${width} 92`} width={width * 2} role="img" aria-label={`Barcode of ${digits.length} digits`} shape-rendering="crispEdges">
     <rect y="-6" width={width} height="92" fill="#fff" />
     <path d={path} fill="#000" />
   </svg>;
@@ -55,15 +59,15 @@ const THINGS: { name: string; work?: (scanner: SnapiScanner) => Promise<void>; c
 ];
 
 function Device({ device }: { device: Picked }) {
-  const list = (items: Collection[]) => <ul class="tree">{items.map((one, index) => <li key={index}>
+  const list = (items: Collection[]) => <ul class="grid gap-2 [&_ul]:pl-4">{items.map((one, index) => <li key={index}>
     <b>Usage {hex4(one.usagePage)}:{hex4(one.usage)}</b>
     {(['input', 'output', 'feature'] as const).map(kind => one[kind].length > 0 &&
       <div key={kind}>{kind}: {one[kind].map(({ id, bytes }) => `0x${id.toString(16).padStart(2, '0')} (${bytes} B)`).join(', ')}</div>)}
     {one.children.length > 0 && list(one.children)}
   </li>)}</ul>;
-  return <div class="device">
+  return <div class="min-w-0 wrap-anywhere">
     <ul><Line state={device.snapi ? 'ok' : 'fail'} name={`05e0:${hex4(device.productId)} ${device.mode}`}>{device.name}{device.snapi && device.productId !== 0x1900 ? ', has the SNAPI reports' : ''}</Line></ul>
-    <details><summary>Reports</summary>{list(device.collections)}</details>
+    <details class="min-w-0"><summary class={summary}>Reports</summary>{list(device.collections)}</details>
   </div>;
 }
 
@@ -87,18 +91,18 @@ export function Probe() {
   const cradleOnly = seen.some(one => one.kind === 'Cradle') && !seen.some(one => one.kind === 'Scanner');
   const lastRun = (found.pictures as Record<string, unknown>[]).at(-1);
 
-  return <div class="view probe-view">
-    <section class="panel">
+  return <div class="grid max-w-[44rem] grid-cols-1 gap-4">
+    <Panel>
       <h2>1. Browser and device</h2>
       <ul>
         {Object.entries(found.browser.supported).map(([name, yes]) => <Line key={name} state={yes ? 'ok' : 'fail'} name={`Web${name === 'hid' ? 'HID' : name === 'usb' ? 'USB' : ' Serial'}`} />)}
       </ul>
-      <small class="wrap">{found.browser.agent} · {found.browser.platform}</small>
-      {!scanner && <div class="codes">
+      <small class="wrap-anywhere">{found.browser.agent} · {found.browser.platform}</small>
+      {!scanner && <div class="grid grid-cols-1 justify-items-start gap-2">
         <h3>Switch to SNAPI with imaging</h3>
         <Barcode text="SXUAH20009" setting />
         <p>A new scanner is a keyboard, which Chrome does not list. After this code it stops typing.</p>
-        <details><summary>Back to USB keyboard</summary><Barcode text="SXUAH20003" setting /></details>
+        <details class="min-w-0"><summary class={summary}>Back to USB keyboard</summary><Barcode text="SXUAH20003" setting /></details>
       </div>}
       {unchosen && <>
         <ul><Line state="fail" name="No device chosen" /></ul>
@@ -107,67 +111,67 @@ export function Probe() {
       {found.hid.map((device, index) => <Device key={index} device={device} />)}
       {found.browser.supported.serial && <button disabled={busy !== ''} onClick={() => void serial()}>Look for a serial port</button>}
       {(found.serial as { vendorId: string; productId: string }[]).map((port, index) => <p key={index}>Serial port {port.vendorId}:{port.productId}</p>)}
-      {/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) && <details><summary>udev rule</summary><pre>{UDEV}</pre></details>}
-    </section>
+      {/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) && <details class="min-w-0"><summary class={summary}>udev rule</summary><pre class={dumped}>{UDEV}</pre></details>}
+    </Panel>
 
-    <section class="panel">
+    <Panel>
       <h2>2. Read-only checks</h2>
-      <div class="states">
+      <div class="grid grid-cols-2 gap-2">
         {STATES.map(name => <button key={name} disabled={off} aria-pressed={name === current} onClick={() => void readAs(name)}>
           {found.readings[name] ? '✓ ' : ''}{name}
         </button>)}
       </div>
-      <div class="actions">
+      <Actions>
         <button class="main" disabled={off} onClick={() => void readAs(current)}>Read again</button>
         <button disabled={off || !reading?.ids?.length} onClick={() => void everything()}>Read everything</button>
         {cradleOnly && <button disabled={off} onClick={() => void behind()}>Look behind the cradle</button>}
-      </div>
-      {progress && <label class="progress"><progress value={progress[0]} max={progress[1]} />{progress[0]} of {progress[1]}</label>}
-      {silent && <p class="caution">No answer. Is the scanner out of the cradle, asleep or out of range?</p>}
-      {cradleOnly && <p class="caution">The cradle answered, the scanner did not.</p>}
+      </Actions>
+      {progress && <label class="flex items-center gap-3"><progress class="min-w-0 flex-1" value={progress[0]} max={progress[1]} />{progress[0]} of {progress[1]}</label>}
+      {silent && <p class="font-semibold text-warn">No answer. Is the scanner out of the cradle, asleep or out of range?</p>}
+      {cradleOnly && <p class="font-semibold text-warn">The cradle answered, the scanner did not.</p>}
       {reading && <ul>
         {reading.checks.map(check => <Line key={check.name} state={check.state} name={check.name}>
           {check.attribute ? shown(check.attribute) : check.detail}
         </Line>)}
         {seen.map(one => <Line key={one.id} state="ok" name={`${one.kind} ${one.model}`}>attribute {one.id}</Line>)}
       </ul>}
-      {reading?.everything && reading.everything.length > 0 && <details>
-        <summary>All attributes</summary>
-        <dl class="facts">{reading.everything.map(one => <div key={one.id}><dt>{one.id} {NAMES[one.id]}</dt><dd>{shown(one)}</dd></div>)}</dl>
+      {reading?.everything && reading.everything.length > 0 && <details class="min-w-0">
+        <summary class={summary}>All attributes</summary>
+        <Facts facts={reading.everything.map(one => [`${one.id} ${NAMES[one.id] ?? ''}`, shown(one)])} />
       </details>}
-    </section>
+    </Panel>
 
-    <section class="panel">
+    <Panel>
       <h2>3. Watch the scanner</h2>
-      <ul class="things">
-        {THINGS.map(thing => <li key={thing.name}>
-          {thing.work ? <button class="big" disabled={off} onClick={() => void act(thing.name, thing.work!)}>{thing.name}</button> : <h3>{thing.name}</h3>}
+      <ul class="grid gap-5">
+        {THINGS.map(thing => <li key={thing.name} class="grid grid-cols-1 gap-2">
+          {thing.work ? <button class="min-h-[3.5rem]" disabled={off} onClick={() => void act(thing.name, thing.work!)}>{thing.name}</button> : <h3>{thing.name}</h3>}
           {thing.code}
-          {results[thing.name] && results[thing.name] !== 'done' && <p class="caution" role="status">{results[thing.name]}</p>}
-          <div class="answers">
-            {(['did', 'did not'] as const).map(value => <button key={value} class={value === 'did' ? 'yes' : 'no'} disabled={!connected} aria-pressed={found.watched[thing.name] === value} onClick={() => answer(thing.name, value)}>
+          {results[thing.name] && results[thing.name] !== 'done' && <p class="font-semibold text-warn" role="status">{results[thing.name]}</p>}
+          <div class="grid grid-cols-2 gap-2">
+            {(['did', 'did not'] as const).map(value => <button key={value} class={value === 'did' ? 'aria-pressed:bg-good aria-pressed:text-surface' : 'aria-pressed:bg-bad aria-pressed:text-surface'} disabled={!connected} aria-pressed={found.watched[thing.name] === value} onClick={() => answer(thing.name, value)}>
               {value === 'did' ? 'It did' : 'It did not'}
             </button>)}
           </div>
         </li>)}
       </ul>
-      {scans.length > 0 && <ul class="scans">{scans.slice(0, 5).map(scan => <li key={scan.at}><b>{scan.codeName}</b>, {scan.data.length} bytes<div class="mono">{scan.text}</div></li>)}</ul>}
-      {found.scans.some(one => one.counters) && <p>Long scan counters: <span class="mono">{found.scans.filter(one => one.counters).at(-1)!.counters}</span></p>}
-      <button class="big" disabled={busy !== '' || !found.browser.supported.usb} onClick={() => void tryPicture()}>Try a picture</button>
+      {scans.length > 0 && <ul class="wrap-anywhere">{scans.slice(0, 5).map(scan => <li key={scan.at}><b>{scan.codeName}</b>, {scan.data.length} bytes<div class="font-mono text-sm">{scan.text}</div></li>)}</ul>}
+      {found.scans.some(one => one.counters) && <p>Long scan counters: <span class="font-mono text-sm">{found.scans.filter(one => one.counters).at(-1)!.counters}</span></p>}
+      <button class="min-h-[3.5rem]" disabled={busy !== '' || !found.browser.supported.usb} onClick={() => void tryPicture()}>Try a picture</button>
       {askPictures && scanner && <small>{ASKS_AGAIN}</small>}
       {lastRun && <ul>
         {['usb', 'open', 'image mode', 'trigger', 'release', 'barcode mode'].filter(name => name in lastRun).map(name =>
           <Line key={name} state={lastRun[name] === 'done' ? 'ok' : 'fail'} name={name}>{lastRun[name] === 'done' ? undefined : String(lastRun[name])}</Line>)}
         {'received' in lastRun && <Line state={lastRun.received ? 'ok' : 'skip'} name="Received">{Number(lastRun.received)} bytes</Line>}
       </ul>}
-      {picture && <img class="picture" src={picture} alt="Picture from the scanner" />}
-      {found.usb.length > 0 && <details><summary>USB interfaces</summary><pre>{JSON.stringify(found.usb, null, 1)}</pre></details>}
-    </section>
+      {picture && <img class="h-auto max-w-full justify-self-start" src={picture} alt="Picture from the scanner" />}
+      {found.usb.length > 0 && <details class="min-w-0"><summary class={summary}>USB interfaces</summary><pre class={dumped}>{JSON.stringify(found.usb, null, 1)}</pre></details>}
+    </Panel>
 
-    <section class="panel">
+    <Panel>
       <h2>4. Export</h2>
-      <div class="actions"><TraceButton always /></div>
-    </section>
-    {busy && <p class="busy" role="status">{busy}…</p>}
+      <Actions><TraceButton always /></Actions>
+    </Panel>
+    {busy && <p class="sticky bottom-3 justify-self-center rounded-full bg-ink px-4 py-2 font-semibold text-ground" role="status">{busy}…</p>}
   </div>;
 }

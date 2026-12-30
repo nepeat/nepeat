@@ -1,5 +1,6 @@
 import type { SVGAttributes } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Actions, Field, Panel } from '@aislop/frontend/parts';
 import { Barcode } from '../client/barcode.js';
 import { cradle, fail, lab, useLab } from '../client/lab.js';
 import { TraceButton } from '../client/trace.js';
@@ -53,7 +54,7 @@ function Pad({ box, strokes, draw }: { box: Box; strokes: Stroke[]; draw: (chang
     ];
   }
 
-  return <div class="imager-pad" ref={host}>
+  return <div class="min-w-0 rounded-md bg-white [&>svg]:mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full [&>svg]:cursor-crosshair [&>svg]:touch-none [&>svg]:select-none" ref={host}>
     <BoxArt box={box} strokes={strokes} width={width}
       onPointerDown={event => {
         if (pointer.current !== undefined || event.button !== 0) return;
@@ -119,41 +120,41 @@ export function BoxPanel() {
   }, [on, shape, format, bits, quality]);
 
   return <>
-    <section class="panel">
-      <div class="imager-fields">
-        <label>Type<select value={type} onChange={event => setType(Number(event.currentTarget.value) as PatternType)}>
+    <Panel>
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-3">
+        <Field label="Type"><select value={type} onChange={event => setType(Number(event.currentTarget.value) as PatternType)}>
           {TYPES.map(one => <option key={one} value={one}>{one}</option>)}
-        </select></label>
-        <label>Shape<select value={shape} onChange={event => { setShape(event.currentTarget.value as Shape); draw([]); }}>
+        </select></Field>
+        <Field label="Shape"><select value={shape} onChange={event => { setShape(event.currentTarget.value as Shape); draw([]); }}>
           {Object.keys(SHAPES).map(one => <option key={one}>{one}</option>)}
-        </select></label>
-        <label>Format<select value={format} onChange={event => setFormat(Number(event.currentTarget.value) as CaptureOptions['format'])}>
+        </select></Field>
+        <Field label="Format"><select value={format} onChange={event => setFormat(Number(event.currentTarget.value) as CaptureOptions['format'])}>
           {FORMATS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-        </select></label>
+        </select></Field>
         {format === 1
-          ? <label>Quality {quality}<input type="range" min="5" max="100" step="5" value={quality} onChange={event => setQuality(Number(event.currentTarget.value))} /></label>
-          : <label>Depth<select value={bits} onChange={event => setBits(Number(event.currentTarget.value))}>
+          ? <Field label={`Quality ${quality}`}><input type="range" min="5" max="100" step="5" value={quality} onChange={event => setQuality(Number(event.currentTarget.value))} /></Field>
+          : <Field label="Depth"><select value={bits} onChange={event => setBits(Number(event.currentTarget.value))}>
             {BITS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </select></label>}
+          </select></Field>}
       </div>
       <Pad box={box} strokes={strokes} draw={draw} />
-      <div class="actions">
+      <Actions>
         {!cradle() && <button class={on ? undefined : 'main'} aria-pressed={on} disabled={!manage}
           onClick={() => { setOn(!on); if (on) void stopCapture(scanner!).catch(report); }}>Signature capture</button>}
         <button disabled={!strokes.length} onClick={() => draw([])}>Clear</button>
         <button onClick={() => print()}>Print</button>
         <TraceButton scans />
         <small>The trace holds the captured picture</small>
-      </div>
-      {scanner && cradle() && <div class="imager-switch">
-        <p class="caution">Behind a cradle, signature capture is switched with a barcode</p>
-        <div class="actions">
+      </Actions>
+      {scanner && cradle() && <div class="grid justify-items-start gap-3">
+        <p class="font-semibold text-warn">Behind a cradle, signature capture is switched with a barcode</p>
+        <Actions>
           {settingById(93)!.options!.map(({ value, label }) => <button key={value} aria-pressed={code === value} onClick={() => setCode(code === value ? undefined : value)}>{label}</button>)}
-        </div>
+        </Actions>
         {code !== undefined && <Barcode text={settingById(93)!.options!.find(one => one.value === code)!.code!} setting />}
       </div>}
-      {on && kept.length > 0 && <p class="caution">Not taken: {kept.map(id => settingById(id)?.name ?? id).join(', ')}</p>}
-    </section>
+      {on && kept.length > 0 && <p class="font-semibold text-warn">Not taken: {kept.map(id => settingById(id)?.name ?? id).join(', ')}</p>}
+    </Panel>
     <Sheet type={type} shape={shape} box={box} strokes={strokes} />
   </>;
 }

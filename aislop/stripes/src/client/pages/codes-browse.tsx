@@ -1,12 +1,17 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useDismiss } from '@aislop/frontend/dialog';
+import { useMemo, useState } from 'preact/hooks';
+import { Actions, Dialog, panel } from '@aislop/frontend/parts';
 import { Glyph, paths } from '@aislop/frontend/icons';
 import { svg128, bars128 } from '../../barcode/svg.js';
 import { COMMANDS, SETTINGS, defaultOf } from '../../data/catalogue.js';
 import { Barcode } from '../barcode.js';
 import { useLab } from '../lab.js';
+import { filters } from '../parts.js';
 import { fits, resolve, type Entry } from './codes-model.js';
 import { add } from './codes-store.js';
+
+const arrow = 'w-touch shrink-0 p-0';
+const choice = 'min-w-touch max-w-full text-base wrap-anywhere';
+const Risk = () => <span class="ml-1 text-warn" title="Risky">⚠</span>;
 
 const MODELS = ['DS2278', 'DS2208'];
 
@@ -95,14 +100,11 @@ function png(name: string, text: string): void {
 }
 
 function Viewer({ row, item, move, close }: { row: Row; item: Item; move: (by: number) => void; close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const fresh: { id: string; typed: string; step: number; done?: 'copied' | 'added' } = { id: item.id, typed: item.typed === 'value' ? String(item.entry[1]) : '', step: 0 };
   const [kept, keepState] = useState(fresh);
   const state = kept.id === item.id ? kept : fresh;
   const { typed, step, done } = state;
   const change = (part: Partial<typeof fresh>) => keepState({ ...state, ...part });
-  const dismiss = useDismiss(close);
-  useLayoutEffect(() => dialog.current?.showModal(), []);
 
   const [key] = item.entry;
   const entry: Exclude<Entry, null> = item.typed === 'value' ? [key as number, typed === '' ? NaN : Number(typed)]
@@ -118,7 +120,6 @@ function Viewer({ row, item, move, close }: { row: Row; item: Item; move: (by: n
     else move(by);
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    dismiss.onKeyDown(event as Parameters<typeof dismiss.onKeyDown>[0]);
     if (event.target instanceof HTMLInputElement) return;
     const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
     if (!by) return;
@@ -126,33 +127,33 @@ function Viewer({ row, item, move, close }: { row: Row; item: Item; move: (by: n
     go(by);
   };
 
-  return <dialog ref={dialog} class="viewer" aria-label={row.name} {...dismiss} onKeyDown={onKeyDown}>
-    <header>
-      <div>
+  return <Dialog label={row.name} width="w-[min(46rem,100vw-1rem)]" close={close} onKeyDown={onKeyDown}>
+    <header class="flex items-start justify-between gap-3">
+      <div class="min-w-0 wrap-anywhere">
         <h2>{row.name}</h2>
         {item.label !== row.name && <p>{item.typed === 'value' ? code?.value : item.label}{item.usual && <small> Default</small>}</p>}
       </div>
-      <button aria-label="Close" onClick={close}><Glyph path={paths.close} /></button>
+      <button class={arrow} aria-label="Close" onClick={close}><Glyph path={paths.close} /></button>
     </header>
-    {item.typed && <label class="typed">{item.typed === 'digits' ? 'Digits' : 'Value'}
-      <input type="text" inputMode="numeric" value={typed} onInput={event => change({ typed: event.currentTarget.value.replace(/\D/g, ''), step: 0, done: undefined })} />
+    {item.typed && <label class="flex items-center gap-3">{item.typed === 'digits' ? 'Digits' : 'Value'}
+      <input class="w-[8rem]" type="text" inputMode="numeric" value={typed} onInput={event => change({ typed: event.currentTarget.value.replace(/\D/g, ''), step: 0, done: undefined })} />
     </label>}
-    {code?.why && <p class="warning">⚠ {code.why}</p>}
-    <div class="stage">
-      {text ? <Barcode text={text} setting label={`${row.name}: ${item.label}`} /> : <p class="fault">Out of range</p>}
+    {code?.why && <p class="text-warn">⚠ {code.why}</p>}
+    <div class="grid min-h-[9rem] grid-cols-1 place-items-center rounded-sm bg-white">
+      {text ? <Barcode class="w-full" text={text} setting label={`${row.name}: ${item.label}`} /> : <p class="text-[#b3261e]">Out of range</p>}
     </div>
-    <div class="stepper">
-      <button aria-label="Previous" onClick={() => go(-1)}><Glyph path="M15 5l-7 7 7 7" /></button>
-      <code>{text}{code && code.codes.length > 1 && <b> {at + 1}/{code.codes.length}</b>}</code>
-      <button aria-label="Next" onClick={() => go(1)}><Glyph path={paths.chevron} /></button>
+    <div class="flex items-center justify-between gap-2">
+      <button class={arrow} aria-label="Previous" onClick={() => go(-1)}><Glyph path="M15 5l-7 7 7 7" /></button>
+      <code class="min-w-0 text-center wrap-anywhere">{text}{code && code.codes.length > 1 && <b> {at + 1}/{code.codes.length}</b>}</code>
+      <button class={arrow} aria-label="Next" onClick={() => go(1)}><Glyph path={paths.chevron} /></button>
     </div>
-    <div class="actions">
+    <Actions>
       <button disabled={!text} onClick={() => void navigator.clipboard.writeText(svg128(text!)).then(() => change({ done: 'copied' }))}>{done === 'copied' ? 'Copied' : 'Copy SVG'}</button>
       <button disabled={!text} onClick={() => save(`${file}.svg`, new Blob([svg128(text!)], { type: 'image/svg+xml' }))}>SVG</button>
       <button disabled={!text} onClick={() => png(`${file}.png`, text!)}>PNG</button>
       <button class="main" disabled={!complete} onClick={() => { add(entry); change({ done: 'added' }); }}>{done === 'added' ? 'Added' : 'Add to sheet'}</button>
-    </div>
-  </dialog>;
+    </Actions>
+  </Dialog>;
 }
 
 export function Browse() {
@@ -170,7 +171,7 @@ export function Browse() {
   const groups = [...new Set(found.map(row => row.group))];
 
   return <>
-    <div class="filters">
+    <div class={filters}>
       <input type="search" aria-label="Search" placeholder="Search" value={search} onInput={event => type(event.currentTarget.value)} />
       <select aria-label="Group" value={group} onChange={event => pick(event.currentTarget.value)}>
         <option value="">All groups</option>
@@ -182,15 +183,15 @@ export function Browse() {
       </select>
     </div>
     {!found.length && <p>Nothing found</p>}
-    {groups.map(name => <section key={name} class="panel">
+    {groups.map(name => <section key={name} class={panel}>
       <h3>{name}</h3>
-      <ul class="rows">
-        {found.filter(row => row.group === name).map(row => <li key={row.id}>
+      <ul class="divide-y divide-line">
+        {found.filter(row => row.group === name).map(row => <li key={row.id} class="grid min-w-0 gap-2 py-3 first:pt-0 last:pb-0">
           {row.items[0]!.id === row.id
-            ? <button class="command" onClick={() => show(row.id)}>{row.name}{row.risk && <span class="mark" title="Risky">⚠</span>}</button>
+            ? <button class={`${choice} justify-self-start text-left`} onClick={() => show(row.id)}>{row.name}{row.risk && <Risk />}</button>
             : <>
-              <span>{row.name}{row.risk && <span class="mark" title="Risky">⚠</span>}</span>
-              <span class="values">{row.items.map(item => <button key={item.id} class={item.usual ? 'usual' : undefined} title={item.usual ? 'Default' : undefined} aria-label={item.label} onClick={() => show(item.id)}>{item.short ?? item.label}</button>)}</span>
+              <span>{row.name}{row.risk && <Risk />}</span>
+              <span class="flex flex-wrap gap-2">{row.items.map(item => <button key={item.id} class={`${choice} ${item.usual ? 'ring-2 ring-quiet ring-inset' : ''}`} title={item.usual ? 'Default' : undefined} aria-label={item.label} onClick={() => show(item.id)}>{item.short ?? item.label}</button>)}</span>
             </>}
         </li>)}
       </ul>

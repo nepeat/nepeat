@@ -3,7 +3,6 @@ import { useEffect, useState } from 'preact/hooks';
 import { Glyph, paths } from '@aislop/frontend/icons';
 import { simulate } from '../client/lab.js';
 import { simulator, type Personality, type SimState, type Tone } from './index.js';
-import './bench.css';
 
 const GS = '\x1d';
 const EXAMPLES: [string, number, string][] = [
@@ -77,19 +76,19 @@ export function Bench() {
     void simulate();
   };
 
-  if (!open) return <button class="bench-fold" onClick={() => setOpen(true)}>Simulated</button>;
-  return <aside class="bench" aria-label="Simulated scanner">
-    <div class="bench-head">
-      <b>Simulated</b>
+  if (!open) return <button class="bench-fold border-2 border-label bg-surface shadow-[0_2px_10px_rgb(0_0_0/0.3)]" onClick={() => setOpen(true)}>Simulated</button>;
+  return <aside class="bench grid w-[min(17rem,100vw-1.5rem)] gap-2 overflow-x-hidden overflow-y-auto rounded-md border-2 border-label bg-surface p-3 shadow-[0_4px_20px_rgb(0_0_0/0.3)] [&_button]:min-w-0 [&_button]:px-2 [&_button]:py-1 [&_button]:text-base" aria-label="Simulated scanner">
+    <div class="flex items-center gap-2">
+      <b class="flex-1 font-condensed text-lg">Simulated</b>
       <button aria-pressed={sound} onClick={toggleSound}>{sound ? 'Sound on' : 'Muted'}</button>
       <button aria-label="Fold" onClick={() => setOpen(false)}><Glyph path={paths.close} /></button>
     </div>
-    <button class="bench-scanner" aria-label="Pull the trigger" onClick={() => simulator().press()}><Drawing {...state} /></button>
-    <div class="bench-grid">
+    <button class="block bg-ground" aria-label="Pull the trigger" onClick={() => simulator().press()}><Drawing {...state} /></button>
+    <div class="grid grid-cols-2 gap-2">
       {EXAMPLES.map(([name, type, text]) => <button key={name} onClick={() => simulator().scan(text, type)}>{name}</button>)}
       <button onClick={() => void simulator().signature()}>Capture box</button>
     </div>
-    <div class="bench-grid">
+    <div class="grid grid-cols-2 gap-2">
       <button aria-pressed={state.asleep} onClick={() => simulator().asleep(!state.asleep)}>Asleep</button>
       <button aria-pressed={state.outOfRange} onClick={() => simulator().outOfRange(!state.outOfRange)}>Out of range</button>
       <button aria-pressed={state.inCradle} onClick={() => simulator().inCradle(!state.inCradle)}>In cradle</button>

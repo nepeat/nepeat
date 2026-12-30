@@ -1,7 +1,9 @@
 import { useState } from 'preact/hooks';
 import { defaultOf, settingById, SETTINGS, type Setting } from '../../data/catalogue.js';
+import { Actions, Badge, Check, Switch } from '@aislop/frontend/parts';
 import type { Attribute, AttributeValue } from '../../protocol/types.js';
 import { changed, fits, IDENTITY_IDS, label, matches, same, settingFor, ssiNumber } from '../../settings/values.js';
+import { filters } from '../parts.js';
 import { confirmRisk, grave } from './settings-dialogs.js';
 import { ask, modelOf, set, type State } from './settings-store.js';
 
@@ -28,7 +30,7 @@ function Editor({ setting, attribute, locked }: { setting: Setting; attribute: A
   const options = typeof value === 'number' ? setting.options ?? [] : [];
   const { range } = setting;
   const inRange = !range || typeof next !== 'number' || (next >= range.min && next <= range.max);
-  return <form class="editor" onSubmit={event => {
+  return <form class="flex flex-wrap items-center gap-2 [&>:is(input,select)]:max-w-[24rem] [&>:is(input,select)]:flex-[1_1_10rem]" onSubmit={event => {
     event.preventDefault();
     if (next !== undefined && inRange) void write(setting, attribute, next).then(() => setDraft(undefined));
   }}>
@@ -54,29 +56,29 @@ function Row({ id, attribute, model, locked }: { id: number; attribute?: Attribu
   const differs = attribute !== undefined && changed(setting, attribute.value, model);
   const toggle = attribute?.type === 'F' && (attribute.value === 0 || attribute.value === 1);
   const unlock = async () => {
-    if (await ask({ title: setting.name, body: <p class="caution">Unknown attribute. A wrong value can stop the scanner from working.</p>, ok: 'Edit', danger: true })) setRaw(true);
+    if (await ask({ title: setting.name, body: <p class="font-semibold text-warn">Unknown attribute. A wrong value can stop the scanner from working.</p>, ok: 'Edit', danger: true })) setRaw(true);
   };
-  return <li class="setting" data-id={id}>
-    <div class="line">
-      <button class="name" aria-expanded={open} onClick={() => setOpen(!open)}>
+  return <li class="border-t border-line [contain-intrinsic-size:auto_4rem] [content-visibility:auto]" data-id={id}>
+    <div class="flex items-center gap-3 py-2">
+      <button class="grid min-w-0 flex-[1_1_55%] justify-start justify-items-start gap-0 rounded-sm bg-transparent p-0 text-left font-[inherit] text-base font-normal wrap-anywhere" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>{setting.name}</span>
         <small>{id} · {setting.ssi ?? ssiNumber(id)}</small>
       </button>
-      <span class="value">
-        {value !== null && <span class={attribute ? '' : 'quiet'}>{label(setting, value, attribute?.type)}</span>}
-        {differs && <span class="flag changed">Changed</span>}
-        {attribute && usual !== null && !differs && <span class="flag">Default</span>}
+      <span class="flex min-w-0 flex-[0_1_45%] flex-col items-end text-right wrap-anywhere">
+        {value !== null && <span class={attribute ? '' : 'text-quiet'}>{label(setting, value, attribute?.type)}</span>}
+        {differs && <Badge>Changed</Badge>}
+        {attribute && usual !== null && !differs && <span class="text-xs whitespace-nowrap text-quiet">Default</span>}
       </span>
-      {toggle && known && <input type="checkbox" role="switch" class="switch" aria-label={setting.name} checked={attribute.value === 1} disabled={locked}
+      {toggle && known && <Switch aria-label={setting.name} checked={attribute.value === 1} disabled={locked}
         onClick={event => { event.preventDefault(); void write(setting, attribute, attribute.value === 1 ? 0 : 1); }} />}
     </div>
-    {open && <div class="detail">
+    {open && <div class="grid gap-2 pt-1 pb-3 wrap-anywhere">
       {setting.help && <p>{setting.help}</p>}
       {usual !== null && <small>Default: {label(setting, usual, attribute?.type)}</small>}
-      {setting.risk !== 'none' && setting.why && <small class="caution">{setting.why}</small>}
+      {setting.risk !== 'none' && setting.why && <small class="font-semibold text-warn">{setting.why}</small>}
       {attribute && !(toggle && known) && attribute.type !== 'X' && (known || raw
         ? <Editor setting={setting} attribute={attribute} locked={locked} />
-        : <div class="actions"><button disabled={locked} onClick={() => void unlock()}>Edit raw value</button></div>)}
+        : <Actions><button disabled={locked} onClick={() => void unlock()}>Edit raw value</button></Actions>)}
       {!known && attribute && <small>Type {attribute.type}</small>}
     </div>}
   </li>;
@@ -117,29 +119,29 @@ export function List({ state }: { state: State }) {
   };
   const sorted = [...groups].sort(([a], [b]) => Number(a === 'Unknown') - Number(b === 'Unknown'));
   const narrowed = query.trim() !== '' || only;
-  const list = (rows: { id: number }[]) => <ul>{rows.map(({ id }) => <Row key={id} id={id} attribute={values?.get(id)} model={model} locked={locked} />)}</ul>;
+  const list = (rows: { id: number }[]) => <ul class="px-4 pb-2">{rows.map(({ id }) => <Row key={id} id={id} attribute={values?.get(id)} model={model} locked={locked} />)}</ul>;
   const part = (key: string, name: string, rows: { id: number; differs: boolean }[], nested = false) => {
     const shown = open.get(key) ?? (narrowed || ids.length <= 30);
     const marked = rows.filter(one => one.differs).length;
     const inner = !nested && shown ? families(rows) : undefined;
     const Heading = nested ? 'h4' : 'h3';
     return <>
-      <button class="head" aria-expanded={shown} onClick={() => setOpen(new Map(open).set(key, !shown))}>
-        <Heading>{name}</Heading>
-        {marked > 0 && <span class="flag changed">{marked} changed</span>}
+      <button class={`w-full justify-start gap-3 bg-transparent py-3 pr-4 text-left ${nested ? 'pl-6' : 'pl-4'}`} aria-expanded={shown} onClick={() => setOpen(new Map(open).set(key, !shown))}>
+        <Heading class={nested ? 'm-0 flex-1 text-base font-semibold' : 'flex-1'}>{name}</Heading>
+        {marked > 0 && <Badge>{marked} changed</Badge>}
         <small>{rows.length}</small>
       </button>
       {shown && (inner
-        ? inner.map(([family, members]) => <div key={family} class="family">{part(`${key}/${family}`, family, members, true)}</div>)
+        ? inner.map(([family, members]) => <div key={family} class="border-t border-line">{part(`${key}/${family}`, family, members, true)}</div>)
         : list(rows))}
     </>;
   };
   return <>
-    <div class="filters">
+    <div class={filters}>
       <input type="search" aria-label="Search" placeholder="Name, number or value" value={query} onInput={event => setQuery(event.currentTarget.value)} />
-      <label class="tick"><input type="checkbox" checked={only && !!values} disabled={!values} onChange={event => setOnly(event.currentTarget.checked)} />Changed{values ? ` (${different})` : ''}</label>
+      <Check checked={only && !!values} disabled={!values} onChange={setOnly}>Changed{values ? ` (${different})` : ''}</Check>
     </div>
     {count === 0 && <p>Nothing found</p>}
-    {sorted.map(([name, rows]) => <section key={name} class="group">{part(name, name, rows)}</section>)}
+    {sorted.map(([name, rows]) => <section key={name} class="min-w-0 rounded-md bg-surface">{part(name, name, rows)}</section>)}
   </>;
 }

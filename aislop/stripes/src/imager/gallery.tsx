@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
+import { Panel } from '@aislop/frontend/parts';
 import type { Picture } from '../protocol/types.js';
-import { PictureView, useObjectUrl } from './view.js';
+import { frame, large, PictureView, useObjectUrl } from './view.js';
 
 const EXTENSIONS = { jpeg: 'jpg', bmp: 'bmp', tiff: 'tif', unknown: 'bin' } as const;
 
@@ -11,9 +12,9 @@ const stamp = (at: number) => new Date(at).toISOString().slice(0, 19).replace(/[
 function Large({ picture }: { picture: Picture }) {
   const [size, setSize] = useState<string>();
   const url = useObjectUrl(picture);
-  return <figure class="imager-large">
-    <div class="imager-frame"><PictureView picture={picture} label={`Picture from ${time(picture.at)}`} sized={(width, height) => setSize(`${width} × ${height} px`)} /></div>
-    <figcaption>
+  return <figure class={large}>
+    <div class={frame}><PictureView picture={picture} label={`Picture from ${time(picture.at)}`} sized={(width, height) => setSize(`${width} × ${height} px`)} /></div>
+    <figcaption class="flex flex-wrap items-center justify-between gap-2">
       <span>{[size, bytes(picture.data.length), picture.format.toUpperCase()].filter(Boolean).join(' · ')}</span>
       <a class="button" href={url} download={`stripes-${stamp(picture.at)}.${EXTENSIONS[picture.format]}`}>Download</a>
     </figcaption>
@@ -23,17 +24,17 @@ function Large({ picture }: { picture: Picture }) {
 export function Gallery({ pictures }: { pictures: readonly Picture[] }) {
   const [chosen, choose] = useState<Picture>();
   const shown = chosen && pictures.includes(chosen) ? chosen : pictures[0];
-  return <section class="panel">
+  return <Panel>
     <h2>Pictures</h2>
     {!shown ? <small>None yet</small> : <>
       <Large key={`${shown.at}-${shown.data.length}`} picture={shown} />
-      {pictures.length > 1 && <ul class="imager-thumbs">
+      {pictures.length > 1 && <ul class="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
         {pictures.map(picture => <li key={picture}>
-          <button aria-pressed={picture === shown} onClick={() => { choose(picture === pictures[0] ? undefined : picture); }}>
+          <button class="h-[4.5rem] w-full overflow-hidden p-1 *:max-h-full *:min-h-0 *:max-w-full *:object-contain" aria-pressed={picture === shown} onClick={() => { choose(picture === pictures[0] ? undefined : picture); }}>
             <PictureView picture={picture} label={time(picture.at)} />
           </button>
         </li>)}
       </ul>}
     </>}
-  </section>;
+  </Panel>;
 }

@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BEEPER_TONE, BEEPER_VOLUME, LONGEST, SOUNDS, TEMPO, TONE_OFF, TUNES, backlog, borrow, decodeTune, encodeTune, perform, ruleFor, run, sound, stop, tuneSteps, type Rule, type Sound, type Tune } from '../../extras/beeper.js';
 import { codeName } from '../../protocol/code-types.js';
+import { Actions, Check, Panel } from '@aislop/frontend/parts';
 import { fail, useLab } from '../lab.js';
 import { useRoute } from '../route.js';
-import './tunes.css';
 
 const SAVED = 'stripes.tune';
 const RULES = 'stripes.sound-rules';
 const TYPES = [8, 9, 11, 10, 3, 15, 1, 7, 6, 2, 28, 27, 17];
 const ROWS: [string, number, number][] = [['High', 0, 5], ['Low', 5, 10], ['High long', 10, 15], ['Low long', 15, 20], ['Mixed', 20, 27]];
+
+const key = 'grid w-full min-w-0 place-items-center px-1';
 
 type OnScan = 'off' | 'note' | 'rule';
 
@@ -27,8 +29,8 @@ const savedRules = (): Rule[] => {
 };
 
 function Shape({ value }: { value: number }) {
-  return <span class="shape" aria-hidden="true">
-    {SOUNDS[value]!.beeps.map((beep, index) => <i key={index} class={`${beep.high ? 'high' : 'low'}${beep.long ? ' long' : ''}`} />)}
+  return <span class="flex h-6 max-w-full items-stretch justify-center gap-px" aria-hidden="true">
+    {SOUNDS[value]!.beeps.map((beep, index) => <i key={index} class={`h-2 rounded-[1px] bg-current ${beep.high ? 'self-start' : 'self-end'} ${beep.long ? 'w-3' : 'w-[0.35rem]'}`} />)}
   </span>;
 }
 
@@ -171,37 +173,37 @@ export function Tunes() {
   const edit = (index: number, part: Partial<Rule>) => keep(rules.map((rule, one) => one === index ? { ...rule, ...part } : rule));
   const notes = tune.steps.filter(step => step !== null).length;
 
-  return <div class="view tunes-view">
-    <section class="panel sequencer">
+  return <div class="grid grid-cols-1 gap-4">
+    <Panel>
       <h3>Tune</h3>
-      <div class="actions">
+      <Actions>
         {TUNES.map(one => <button key={one.name} aria-pressed={encodeTune(one) === encodeTune(tune)} onClick={() => { change({ tempo: one.tempo, steps: one.steps }, true); select(undefined); }}>{one.name}</button>)}
-      </div>
-      <ol class="steps">
+      </Actions>
+      <ol class="grid min-h-touch grid-cols-[repeat(auto-fill,minmax(3.25rem,1fr))] gap-1">
         {tune.steps.map((value, index) => <li key={index}>
-          <button class={index === at ? 'now' : ''} aria-pressed={index === selected} aria-label={`Step ${index + 1}: ${value === null ? 'Rest' : SOUNDS[value]!.name}`} onClick={() => select(index === selected ? undefined : index)}>
-            {value === null ? <span class="shape rest" /> : <Shape value={value} />}
+          <button class={`${key} ${index === at ? 'bg-label text-on-label' : ''}`} aria-pressed={index === selected} aria-label={`Step ${index + 1}: ${value === null ? 'Rest' : SOUNDS[value]!.name}`} onClick={() => select(index === selected ? undefined : index)}>
+            {value === null ? <span class="h-0.5 w-4 bg-quiet" /> : <Shape value={value} />}
           </button>
         </li>)}
       </ol>
-      <div class="actions">
+      <Actions>
         <button aria-pressed={writing} onClick={() => { setWriting(!writing); select(undefined); }}>Write</button>
         <button disabled={tune.steps.length >= LONGEST} onClick={rest}>Rest</button>
         <button disabled={!tune.steps.length} onClick={remove}>Delete</button>
         <button disabled={!tune.steps.length} onClick={() => { change({ ...tune, steps: [] }, true); select(undefined); setWriting(true); }}>Clear</button>
         {before && <button onClick={() => change(before)}>Undo</button>}
         <button disabled={!tune.steps.length} onClick={() => void share()}>{copied ? 'Copied' : 'Copy link'}</button>
-      </div>
-      <label class="tempo">Tempo
-        <input type="range" min={TEMPO.min} max={TEMPO.max} step="10" value={tune.tempo} onInput={event => change({ ...tune, tempo: Number(event.currentTarget.value) })} />
-        <output>{tune.tempo}</output>
+      </Actions>
+      <label class="flex min-h-touch items-center gap-3">Tempo
+        <input class="flex-1" type="range" min={TEMPO.min} max={TEMPO.max} step="10" value={tune.tempo} onInput={event => change({ ...tune, tempo: Number(event.currentTarget.value) })} />
+        <output class="min-w-[3ch] text-right tabular-nums">{tune.tempo}</output>
       </label>
-      <div class="actions">
+      <Actions>
         {playing
           ? <button class="main" onClick={stop}>Stop</button>
           : <button class="main" disabled={!ready || !tune.steps.length} onClick={play}>Play</button>}
-        <label class="check"><input type="checkbox" checked={loop} onChange={event => setLoop(event.currentTarget.checked)} />Loop</label>
-        <label class="check">Volume
+        <Check checked={loop} onChange={setLoop}>Loop</Check>
+        <label class="flex min-h-touch items-center gap-2">Volume
           <select value={volume} onChange={event => setVolume(event.currentTarget.value)}>
             <option value="">As set</option>
             <option value="2">Low</option>
@@ -209,30 +211,30 @@ export function Tunes() {
             <option value="0">High</option>
           </select>
         </label>
-        {trip !== undefined && <span class="trip">Round trip {trip} ms</span>}
-      </div>
-    </section>
+        {trip !== undefined && <span class="text-quiet tabular-nums">Round trip {trip} ms</span>}
+      </Actions>
+    </Panel>
 
-    <section class="panel pad">
+    <Panel>
       <h3>Sounds</h3>
-      {ROWS.map(([name, from, to]) => <div key={name} class="row">
-        <span>{name}</span>
-        <div class="keys">
-          {SOUNDS.slice(from, to).map(one => <button key={one.value} title={one.name} aria-label={one.name} disabled={!ready && !writing} onClick={() => pick(one)}><Shape value={one.value} /></button>)}
+      {ROWS.map(([name, from, to]) => <div key={name} class="grid gap-1">
+        <span class="text-quiet">{name}</span>
+        <div class="grid grid-cols-5 gap-1">
+          {SOUNDS.slice(from, to).map(one => <button key={one.value} class={key} title={one.name} aria-label={one.name} disabled={!ready && !writing} onClick={() => pick(one)}><Shape value={one.value} /></button>)}
         </div>
       </div>)}
-    </section>
+    </Panel>
 
-    <section class="panel scans">
+    <Panel>
       <h3>On scan</h3>
-      <div class="actions">
-        {([['off', 'Off'], ['note', 'Next note'], ['rule', 'By code']] as const).map(([key, name]) =>
-          <button key={key} aria-pressed={onScan === key} disabled={!ready && key !== 'off'} onClick={() => { setOnScan(key); live.current.note = 0; setNote(0); setHit(undefined); }}>{name}</button>)}
-        <label class="check"><input type="checkbox" checked={mute} onChange={event => setMute(event.currentTarget.checked)} />Mute scan beep</label>
-      </div>
-      {onScan === 'note' && <p class="count" aria-live="polite">Note {note} / {notes}</p>}
-      <ul class="rules">
-        {rules.map((rule, index) => <li key={index} class={index === hit ? 'now' : ''}>
+      <Actions>
+        {([['off', 'Off'], ['note', 'Next note'], ['rule', 'By code']] as const).map(([way, name]) =>
+          <button key={way} aria-pressed={onScan === way} disabled={!ready && way !== 'off'} onClick={() => { setOnScan(way); live.current.note = 0; setNote(0); setHit(undefined); }}>{name}</button>)}
+        <Check checked={mute} onChange={setMute}>Mute scan beep</Check>
+      </Actions>
+      {onScan === 'note' && <p class="text-quiet tabular-nums" aria-live="polite">Note {note} / {notes}</p>}
+      <ul class="grid gap-3 empty:hidden">
+        {rules.map((rule, index) => <li key={index} class={`grid grid-cols-2 gap-2 border-l-4 pl-2 ${index === hit ? 'border-label' : 'border-line'}`}>
           <select aria-label="Match" value={rule.by} onChange={event => {
             const by = event.currentTarget.value as Rule['by'];
             edit(index, { by, match: by === 'type' ? String(TYPES[0]) : rule.by === 'type' ? '' : rule.match });
@@ -254,9 +256,9 @@ export function Tunes() {
           <button onClick={() => keep(rules.filter((_, one) => one !== index))}>Remove</button>
         </li>)}
       </ul>
-      <div class="actions">
+      <Actions>
         <button onClick={() => keep([...rules, { by: 'starts', match: '', sound: 22 }])}>Add rule</button>
-      </div>
-    </section>
+      </Actions>
+    </Panel>
   </div>;
 }

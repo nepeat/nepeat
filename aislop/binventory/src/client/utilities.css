@@ -1,0 +1,5 @@
+/* Tailwind's classes, for the files that are converted and named here. They come last and without a layer,
+   so that they win over the elements in styles.css. A name in any other file makes no rule. */
+@import 'tailwindcss/utilities.css' source(none);
+@import '@aislop/frontend/theme.css';
+@source './pages/household.tsx';

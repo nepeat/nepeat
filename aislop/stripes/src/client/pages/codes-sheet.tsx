@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Actions, Check, Panel } from '@aislop/frontend/parts';
 import { messageOf } from '@aislop/frontend/events';
 import { Glyph, paths } from '@aislop/frontend/icons';
 import { bars128 } from '../../barcode/svg.js';
@@ -20,6 +21,9 @@ function place(codes: string[], { module, column, page }: typeof SIZES.large): {
   if (modules * module <= column) return { module, wide: false };
   return { module: Math.max(0.25, Math.min(module, Math.floor(page / modules * 20) / 20)), wide: true };
 }
+
+/** On white in both looks. */
+const tool = 'min-w-touch bg-[#dde2e2] px-2 py-1 text-base text-on-label aria-pressed:bg-on-label aria-pressed:text-white';
 
 const same = (a: Saved, b: Saved) => JSON.stringify(a) === JSON.stringify(b);
 /** Work that would be gone: codes that are in no saved sheet. */
@@ -56,12 +60,12 @@ function CodeCell({ cell, sheet, small }: { cell: Cell; sheet: Saved; small: boo
       {cell.codes.length > 1 && <b>{index + 1}</b>}
       <Barcode text={code} setting module={module} height={small ? 12 / module : 16 / module} label={cell.name} />
     </div>)}
-    {first !== undefined && <div class="tools">
-      <button aria-label="Earlier" disabled={!can(first, first - 1)} onClick={() => swap(first, first - 1)}><Glyph path="M12 19V5m-6 6 6-6 6 6" /></button>
-      <button aria-label="Later" disabled={!can(last!, last! + 1)} onClick={() => swap(last!, last! + 1)}><Glyph path="M12 5v14m-6-6 6 6 6-6" /></button>
-      <button aria-pressed={sheet.items[first - 1] === null} disabled={first === 0} onClick={() => set(sheet.items[first - 1] === null
+    {first !== undefined && <div class="mt-2 flex flex-wrap gap-2 print:hidden">
+      <button class={tool} aria-label="Earlier" disabled={!can(first, first - 1)} onClick={() => swap(first, first - 1)}><Glyph path="M12 19V5m-6 6 6-6 6 6" /></button>
+      <button class={tool} aria-label="Later" disabled={!can(last!, last! + 1)} onClick={() => swap(last!, last! + 1)}><Glyph path="M12 5v14m-6-6 6 6 6-6" /></button>
+      <button class={tool} aria-pressed={sheet.items[first - 1] === null} disabled={first === 0} onClick={() => set(sheet.items[first - 1] === null
         ? sheet.items.filter((_, index) => index !== first - 1) : [...sheet.items.slice(0, first), null, ...sheet.items.slice(first)])}>New page</button>
-      <button aria-label="Remove" onClick={() => set(sheet.items.filter((_, index) => !cell.from.includes(index)))}><Glyph path={paths.bin} /></button>
+      <button class={tool} aria-label="Remove" onClick={() => set(sheet.items.filter((_, index) => !cell.from.includes(index)))}><Glyph path={paths.bin} /></button>
     </div>}
   </li>;
 }
@@ -128,12 +132,12 @@ export function Sheet({ data }: { data?: string }) {
     .then(() => say({ text: 'Link copied' }), error => say({ text: messageOf(error), bad: true }));
 
   return <>
-    <section class="panel noprint">
-      <div class="fields">
+    <Panel class="print:hidden">
+      <div class="grid gap-2">
         <input aria-label="Title" placeholder="Title" value={sheet.title} onInput={event => change({ title: event.currentTarget.value })} />
-        <textarea aria-label="Note" placeholder="Note" rows={2} value={sheet.note} onInput={event => change({ note: event.currentTarget.value })} />
+        <textarea class="resize-y" aria-label="Note" placeholder="Note" rows={2} value={sheet.note} onInput={event => change({ note: event.currentTarget.value })} />
       </div>
-      <div class="actions">
+      <Actions>
         <select aria-label="Size" value={sheet.small ? 'small' : 'large'} onChange={event => change({ small: event.currentTarget.value === 'small' })}>
           <option value="large">Large</option>
           <option value="small">Small</option>
@@ -150,9 +154,9 @@ export function Sheet({ data }: { data?: string }) {
           <option value="">From profile</option>
           {stored.map(one => <option key={one.key} value={one.key}>{one.name}</option>)}
         </select>}
-        <label class="check"><input type="checkbox" checked={sheet.reset} onChange={event => change({ reset: event.currentTarget.checked })} />Factory defaults first</label>
-      </div>
-      <div class="actions">
+        <Check checked={sheet.reset} onChange={reset => change({ reset })}>Factory defaults first</Check>
+      </Actions>
+      <Actions>
         <button class="main" disabled={!pages.length} onClick={() => print()}>Print</button>
         <button disabled={!sheet.items.length} onClick={store}>Save</button>
         <button disabled={!pages.length} onClick={() => void share()}>Copy link</button>
@@ -164,17 +168,17 @@ export function Sheet({ data }: { data?: string }) {
           if (file) void load(file);
           event.currentTarget.value = '';
         }} />
-      </div>
-      {message && <p role="status" class={message.bad ? 'warning' : undefined}>{message.text}</p>}
-      {sheets.length > 0 && <ul class="saved">
-        {sheets.map(one => <li key={one.title}>
-          <button onClick={() => { replace(one); say(undefined); }}>{one.title}</button>
-          <button aria-label={`Delete ${one.title}`} onClick={() => { if (confirm(`Delete "${one.title}"?`)) keepSaved(sheets.filter(other => other !== one)); }}><Glyph path={paths.bin} /></button>
+      </Actions>
+      {message && <p role="status" class={message.bad ? 'text-warn' : undefined}>{message.text}</p>}
+      {sheets.length > 0 && <ul class="grid gap-2">
+        {sheets.map(one => <li key={one.title} class="flex gap-2">
+          <button class="min-w-0 flex-1 justify-start wrap-anywhere" onClick={() => { replace(one); say(undefined); }}>{one.title}</button>
+          <button class="w-touch p-0" aria-label={`Delete ${one.title}`} onClick={() => { if (confirm(`Delete "${one.title}"?`)) keepSaved(sheets.filter(other => other !== one)); }}><Glyph path={paths.bin} /></button>
         </li>)}
       </ul>}
-    </section>
+    </Panel>
     {pages.length === 0
-      ? <p class="noprint">Empty sheet. <a href="#codes">Add codes</a></p>
+      ? <p class="print:hidden">Empty sheet. <a href="#codes">Add codes</a></p>
       : <div class={sheet.small ? 'paper small' : 'paper'}>
         {pages.map((cells, index) => <section key={index} class="leaf">
           {index === 0 && (sheet.title || sheet.note) && <header>

@@ -1,5 +1,6 @@
 /** The app as one HTML file, which also works opened from the disk. */
 import { client } from '@aislop/frontend/vite';
+import tailwind from '@tailwindcss/vite';
 import './dev/build.js';
 import type { Plugin } from 'vite';
 
@@ -29,7 +30,7 @@ const single = (): Plugin => ({
 
 export default client('../../dist', {
   base: './',
-  plugins: [single()],
+  plugins: [tailwind(), single()],
   build: {
     target: 'chrome120',
     assetsInlineLimit: () => true,

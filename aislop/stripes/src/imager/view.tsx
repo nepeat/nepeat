@@ -13,6 +13,9 @@ export function useObjectUrl(picture: Picture | undefined): string | undefined {
   return url;
 }
 
+export const large = 'm-0 grid grid-cols-1 gap-3';
+export const frame = 'grid min-h-[12rem] place-items-center overflow-hidden rounded-md bg-fill *:max-h-[70vh] *:max-w-full';
+
 type Sized = (width: number, height: number) => void;
 
 function Tiff({ picture, label, sized }: { picture: Picture; label: string; sized?: Sized }) {
@@ -33,13 +36,13 @@ function Tiff({ picture, label, sized }: { picture: Picture; label: string; size
   }, [picture]);
   return <>
     <canvas ref={canvas} role="img" aria-label={label} hidden={broken} />
-    {broken && <span class="imager-none">TIFF</span>}
+    {broken && <span>TIFF</span>}
   </>;
 }
 
 export function PictureView({ picture, label, sized }: { picture: Picture; label: string; sized?: Sized }) {
   const url = useObjectUrl(picture.format === 'tiff' ? undefined : picture);
   if (picture.format === 'tiff') return <Tiff picture={picture} label={label} sized={sized} />;
-  if (picture.format === 'unknown') return <span class="imager-none">?</span>;
+  if (picture.format === 'unknown') return <span>?</span>;
   return <img src={url} alt={label} onLoad={event => sized?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} />;
 }
