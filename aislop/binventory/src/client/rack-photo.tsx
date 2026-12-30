@@ -100,7 +100,7 @@ const handles = ['Top left', 'Top right', 'Bottom right', 'Bottom left', 'Move o
 function Editor<T extends OnLevel>({ rack, src, boxes, selected, select, change, available }: EditorProps<T>) {
   const picked = boxes.find(b => b.id === selected);
   const options = available.filter(bin => !boxes.some(b => b.id === bin.id));
-  const drag = useRef<{ x: number; y: number; box: Placed<T> }>();
+  const drag = useRef<{ x: number; y: number; box: Placed<T> } | undefined>(undefined);
   const update = (next: Placed<T>) => change(boxes.map(b => b.id === next.id ? next : b));
   const add = (id: string) => {
     const bin = options.find(b => b.id === id);

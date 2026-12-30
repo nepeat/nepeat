@@ -75,3 +75,36 @@ it('asks for the level without a place label and moves a whole bin only on confi
   await page.locator('.rack-roll').waitFor();
   expect((await running.thing(lens.id)).path.map(({ id }) => id)).toEqual([rack.id, level.id, box.id]);
 });
+
+it('drags a corner, assigns an unread bin and removes an outline on the saved picture', async () => {
+  const { running } = app;
+  const [rack, level] = await (await running.send('POST', '/api/shelves', { name: 'Workshop', tiers: 1 })).json() as [Thing, Thing];
+  const first = await running.add({ type: 'bin', name: 'First', parent: level.id });
+  const extra = await running.add({ type: 'bin', name: 'Extra', parent: level.id });
+  const scene = rackScene([first], [level]);
+  await page.goto(`/${rack.code}`);
+  await page.locator('.rack-tools input[type=file]').first().setInputFiles({ name: 'rack.jpg', mimeType: 'image/jpeg', buffer: scene.buffer });
+  const modal = page.locator('.rack-photo-dialog');
+  await modal.getByRole('button', { name: 'Adjust outlines' }).tap();
+  const corner = modal.getByRole('button', { name: 'Top left' });
+  const hit = (await corner.boundingBox())!;
+  const before = await modal.locator('polygon.lit').getAttribute('points');
+  await page.mouse.move(hit.x + hit.width / 2, hit.y + hit.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hit.x + hit.width / 2 + 14, hit.y + hit.height / 2 + 7, { steps: 4 });
+  await page.mouse.up();
+  const moved = await modal.locator('polygon.lit').getAttribute('points');
+  expect(moved).not.toBe(before);
+  await modal.getByLabel('Add outline').selectOption(extra.id);
+  await modal.getByRole('button', { name: 'Save rack photo' }).tap();
+  await page.locator('.rack-roll button').first().tap();
+  const outline = modal.getByRole('button', { name: /First/ });
+  expect(await outline.getAttribute('points')).toBe(moved);
+  await outline.tap();
+  await modal.getByRole('button', { name: 'Adjust outlines' }).tap();
+  await modal.getByRole('button', { name: 'Remove outline' }).tap();
+  await modal.getByRole('button', { name: 'Save outlines' }).tap();
+  await expect.poll(() => page.locator('.rack-full .rack-placed .box').count()).toBe(1);
+  expect(await page.locator('.rack-full .rack-placed').innerText()).toContain('Extra');
+  expect(await running.thing(first.id)).toEqual(first);
+});
