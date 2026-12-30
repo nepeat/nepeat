@@ -10,13 +10,28 @@ on:
       - "aislop/pnpm-workspace.yaml"
       - "aislop/stripes/src/**"
       - "aislop/stripes/dev/**"
+      - "aislop/stripes/vite.*"
       - ".github/workflows/stripes-shots.yml"
       - ".github/workflows/frontend-shots.yml"
+      - ".github/workflows/changes.yml"
+      - ".github/scripts/changes.py"
 
 permissions: {}
 
 jobs:
+  changes:
+    # ship.ts knows this name and does not wait for it.
+    name: Choose pictures
+    if: github.event.action != 'closed'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/changes.yml
+    with:
+      directory: aislop/stripes
+
   pictures:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.pictures != 'false' }}
     permissions:
       contents: write
       pull-requests: write

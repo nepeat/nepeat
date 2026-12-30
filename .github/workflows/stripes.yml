@@ -9,6 +9,8 @@ on:
       - "aislop/pnpm-workspace.yaml"
       - "aislop/stripes/**"
       - ".github/workflows/stripes.yml"
+      - ".github/workflows/changes.yml"
+      - ".github/scripts/changes.py"
   push:
     branches: [master]
     paths:
@@ -32,8 +34,16 @@ defaults:
     working-directory: aislop/stripes
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/changes.yml
+    with:
+      directory: aislop/stripes
+
   test:
     name: Lint, test and build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

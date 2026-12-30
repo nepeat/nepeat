@@ -6,8 +6,10 @@ const repo = process.env['GITHUB_REPOSITORY']!;
 const event = JSON.parse(readFileSync(process.env['GITHUB_EVENT_PATH']!, 'utf8'));
 const number: number = event.number;
 const head: string = event.pull_request.head.sha;
-const app = process.env['PICTURES_APP'] === 'Papers' ? 'Papers' : 'Binventory';
-const namespace = `${app.toLowerCase()}-pictures`;
+const app = process.env['PICTURES_APP'];
+if (!app) throw new Error('PICTURES_APP is not set');
+// Each app has its own comment and its own branch.
+const namespace = `${app.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-pictures`;
 const marker = `<!-- ${namespace} -->`;
 const ref = `${namespace}/${number}`;
 
