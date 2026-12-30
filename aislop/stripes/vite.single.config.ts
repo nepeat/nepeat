@@ -17,7 +17,7 @@ const single = (): Plugin => ({
       if (file === built) continue;
       const name = file.fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       if (file.type === 'chunk') {
-        const code = file.code.replaceAll('</script', '<\\/script');
+        const code = file.code.replaceAll('</script', '<\\/script').replace(/__VITE_PRELOAD__\w*/g, 'undefined');
         html = html.replace(new RegExp(`<script[^>]*src="[^"]*${name}"[^>]*></script>`), () => `<script type="module">${code}</script>`);
       } else {
         const style = String(file.source);
@@ -38,6 +38,7 @@ export default client('../../dist', {
     emptyOutDir: false,
     assetsInlineLimit: () => true,
     modulePreload: false,
+    cssCodeSplit: false,
     rolldownOptions: { input: `src/client/${page}.html`, output: { codeSplitting: false } },
   },
 });

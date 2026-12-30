@@ -28,7 +28,7 @@ Add `?simulate` to the address, or press **Simulate**, for a made-up DS2278 behi
 
 ## Probe page
 
-`probe.html` asks a real scanner what it supports and exports the answers as JSON. Serial numbers and addresses are removed from the export; read it before sharing. `probe-single.html` is the same page in one file.
+`probe.html` asks a real scanner what it supports and exports the answers as JSON. Serial numbers and addresses are removed from the export; read it before sharing. `stripes-probe.html` is the same page in one file.
 
 ## What is proven
 
