@@ -303,6 +303,35 @@ test('results that come late do not take the page away either, nor does a hit of
   expect(await title(page)).toBe('Page 2 of 212');
 });
 
+test('a rule that covers what was found ends the jump to it', async () => {
+  let release = () => {};
+  const late = new Promise<void>(resolve => { release = resolve; });
+  const rule = (text: string) => ({ kind: 'text', text, label: '', enabled: true });
+  const home = await open({ between: async (_, path, next) => {
+    if (path === '/redaction') return Response.json({ profile: 'local', revision: 1, rules: [rule('Nobody')] });
+    const answer = await next();
+    if (path.startsWith('/papers/w-manual/pages/43/layout') && path.endsWith('&image=false')) await late;
+    return answer;
+  } });
+  const { page, button } = home;
+  await home.visit('Library');
+  await page.locator('.account input').check();
+  await page.locator('[data-id="w-manual"] .over').first().click();
+  await button('Page 1').click();
+  await button('Find').click();
+  await page.getByRole('searchbox', { name: 'Find in this paper' }).fill('E18');
+  const count = page.locator('.find output');
+  await expect.poll(() => count.innerText()).toMatch(/^1 \/ \d/);
+  await page.evaluate(settings => {
+    localStorage.setItem('papers.rules', JSON.stringify(settings));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'papers.rules', newValue: JSON.stringify(settings) }));
+  }, { profile: 'local', revision: 2, rules: [rule('E18')] });
+  release();
+  await expect.poll(() => count.innerText()).toBe('0');
+  await page.waitForTimeout(200);
+  expect(await title(page)).toBe('Page 1 of 212');
+});
+
 test('a scan that fails does not hold back its photo or the next page', async () => {
   const home = await open({ between: (_, path) => path === '/papers/groceries/pages/1?size=full' ? failure(503) : undefined });
   const { page, button } = home;

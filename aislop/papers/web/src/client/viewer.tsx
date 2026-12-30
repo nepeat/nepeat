@@ -310,15 +310,18 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
 
   const { hit } = search;
   const moved = () => { moves.current++; };
+  const followed = useRef<Spot | undefined>(undefined);
   useLayoutEffect(() => {
-    if (!hit?.jump) return;
+    // A new rule ends a jump that is under way, because it may cover what was found.
+    if (!hit?.jump || followed.current === hit) return;
+    followed.current = hit;
     let active = true;
     const before = moves.current;
     setOriginals(({ [hit.page]: _, ...others }) => others);
     void lines.get(hit.page).then(found => locate(redact(found, match), search.query)[hit.index], () => undefined)
       .then(found => active && moves.current === before && setTarget({ page: hit.page, hit: found }));
     return () => { active = false; };
-  }, [hit]);
+  }, [hit, match]);
   useLayoutEffect(() => {
     if (search.open) field.current!.select();
     else box.current!.focus({ preventScroll: true });
