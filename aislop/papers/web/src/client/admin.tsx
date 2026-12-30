@@ -22,7 +22,7 @@ const summary = 'cursor-pointer font-condensed text-lg leading-tight font-semibo
 
 /** A number above what it counts. */
 function Figure({ value, small, bad, title, children }: { value: string; small?: boolean; bad?: boolean; title?: string; children: string }) {
-  return <span title={title} class={`font-condensed ${bad ? 'text-bad' : 'text-quiet'}`}>
+  return <span title={title} class={`font-condensed leading-tight font-medium ${bad ? 'text-bad' : 'text-quiet'}`}>
     <b class={`block leading-tight font-bold ${small ? 'text-xl' : 'text-3xl'} ${bad ? '' : 'text-ink'}`}>{value}</b>{children}
   </span>;
 }
