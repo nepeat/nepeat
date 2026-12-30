@@ -7,6 +7,7 @@ use axum::{
     http::header,
     response::{IntoResponse, Response},
 };
+use futures_util::TryStreamExt;
 use page_reader::{Line, Page};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
@@ -144,7 +145,7 @@ pub(super) async fn pages(
     };
     let query = format!(
         "SELECT {layout} FROM visible_pages v LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
-         WHERE v.id=$1 AND v.home=$2 ORDER BY v.number LIMIT $3 OFFSET $4",
+         WHERE v.id=$1 AND v.home=$2 ORDER BY v.number",
     );
     let contained = |sqlx::types::Json(page): sqlx::types::Json<Page>| Contained {
         ratio: f64::from(page.width) / f64::from(page.height),
@@ -154,22 +155,13 @@ pub(super) async fn pages(
         }),
     };
     // The places are many times longer than the text, so they are not in memory for the whole paper.
-    const AT_ONCE: usize = 100;
-    let mut pages = vec![];
-    loop {
-        let next: Vec<Option<sqlx::types::Json<Page>>> = sqlx::query_scalar(sqlx::AssertSqlSafe(query.clone()))
-            .bind(id)
-            .bind(&home.name)
-            .bind(AT_ONCE as i64)
-            .bind(pages.len() as i64)
-            .fetch_all(&home.pool)
-            .await?;
-        let is_last = next.len() < AT_ONCE;
-        pages.extend(next.into_iter().map(|page| page.map(contained)));
-        if is_last {
-            break;
-        }
-    }
+    let pages: Vec<_> = sqlx::query_scalar(sqlx::AssertSqlSafe(query))
+        .bind(id)
+        .bind(&home.name)
+        .fetch(&home.pool)
+        .map_ok(|page: Option<sqlx::types::Json<Page>>| page.map(contained))
+        .try_collect()
+        .await?;
     check_session(signed).await?;
     if pages.is_empty() {
         return Err(GONE);

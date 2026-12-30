@@ -182,7 +182,7 @@ test('a page that is not read yet says so, and has its text once it is', async (
 test('copying under redaction takes the text only, and a new rule holds at once', async () => {
   const rule = (text: string) => ({ kind: 'text', text, label: '', enabled: true });
   const home = await open({ between: (_, path) => path === '/redaction' ?
-    Response.json({ profile: 'local', revision: 1, rules: [rule('Oat milk')] }) : undefined });
+    Response.json({ profile: 'local', revision: 1, rules: [rule('Oat milk'), { ...rule('Yeast'), replacement: 'Cabbage' }] }) : undefined });
   const { page, button } = home;
   await home.visit('Library');
   await page.locator('.account input').check();
@@ -199,7 +199,11 @@ test('copying under redaction takes the text only, and a new rule holds at once'
   expect(copied.wasFree).toBe(false);
   expect(copied.types).toEqual(['text/plain']);
   expect(copied.text).toContain('████');
-  expect(copied.text).not.toMatch(/oat milk/i);
+  expect(copied.text).not.toMatch(/oat milk|yeast/i);
+  expect(copied.text.match(/Cabbage/g)).toHaveLength(1);
+  await button('Find').click();
+  await page.getByRole('searchbox', { name: 'Find in this paper' }).fill('Mustard');
+  await expect.poll(() => page.locator('.find output').innerText()).toBe('1 / 1');
   expect(home.log.some(line => line.endsWith('/layout?size=full&image=false'))).toBe(false);
   await page.evaluate(settings => {
     const states: boolean[] = [];
@@ -211,6 +215,7 @@ test('copying under redaction takes the text only, and a new rule holds at once'
   }, { profile: 'local', revision: 2, rules: [rule('Oat milk'), rule('Mustard')] });
   await expect.poll(() => page.evaluate(() => /mustard/i.test(document.querySelector('.viewer .column')!.textContent!))).toBe(false);
   expect(await page.evaluate(() => (window as unknown as { states: boolean[] }).states.includes(true))).toBe(false);
+  await expect.poll(() => page.locator('.find output').innerText()).toBe('0');
 });
 
 test('a selection keeps its page but not all those between it and the view', async () => {
@@ -266,6 +271,36 @@ test('a hit that comes late does not take the page away, and Enter waits for the
   await field.press('Enter');
   await expect.poll(() => count.innerText()).toBe('0');
   expect(await title(page)).toBe('Page 20 of 212');
+});
+
+test('results that come late do not take the page away either, nor does a hit of the words before', async () => {
+  let release = () => {}, letGo = () => {};
+  const late = new Promise<void>(resolve => { release = resolve; });
+  const hit = new Promise<void>(resolve => { letGo = resolve; });
+  const home = await open({ between: async (_, path, next) => {
+    const answer = await next();
+    if (path.endsWith('/pages?text=true')) await late;
+    if (path.startsWith('/papers/w-manual/pages/43/layout')) await hit;
+    return answer;
+  } });
+  const { page, button } = home;
+  await manual(home);
+  await button('Find').click();
+  const field = page.getByRole('searchbox', { name: 'Find in this paper' });
+  const count = page.locator('.find output');
+  await field.fill('E18');
+  await button('Next').click();
+  await expect.poll(() => title(page)).toBe('Page 2 of 212');
+  release();
+  await expect.poll(() => count.innerText()).toMatch(/^1 \/ \d/);
+  expect(await title(page)).toBe('Page 2 of 212');
+  await field.fill('drain pump');
+  await expect.poll(() => count.innerText()).toMatch(/^1 \/ \d/);
+  await field.fill('no such words');
+  letGo();
+  await expect.poll(() => count.innerText()).toBe('0');
+  await page.waitForTimeout(200);
+  expect(await title(page)).toBe('Page 2 of 212');
 });
 
 test('a scan that fails does not hold back its photo or the next page', async () => {

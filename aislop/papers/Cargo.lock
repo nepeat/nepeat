@@ -2749,6 +2749,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "claude-budget",
+ "futures-util",
  "image",
  "job-queue",
  "lopdf",

@@ -10,7 +10,8 @@
 .leaf .sheet { height: 100%; box-shadow: none; }
 .leaf .print { height: 100%; }
 .leaf .on-image { z-index: 1; }
-.leaf img { pointer-events: none; user-select: none; -webkit-user-select: none; }
+.leaf img { pointer-events: none; }
+.viewer > :not(.preview, .find), .leaf .sheet { user-select: none; -webkit-user-select: none; }
 .page-text { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; overflow: hidden; color: transparent; cursor: default; user-select: text; -webkit-user-select: text; text-size-adjust: none; -webkit-text-size-adjust: none; }
 .page-text > div { position: absolute; transform-origin: 0 0; white-space: pre; direction: ltr; unicode-bidi: bidi-override; font-kerning: none; font-variant-ligatures: none; cursor: text; }
 .page-text > .page-text-end { inset: 100% 0 0; cursor: default; user-select: none; -webkit-user-select: none; }
