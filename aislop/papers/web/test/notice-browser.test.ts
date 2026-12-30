@@ -132,12 +132,12 @@ test.each(['done', 'failed'])('a paper read again elsewhere: %s', async state =>
     if (path !== '/papers/vet' || !result) return;
     return Response.json({ ...await (await next()).json(), reread: result });
   } });
-  const { page, button } = home;
+  const { page } = home;
   await page.clock.install();
   await home.open('vet');
   result = { state: 'running' };
-  await button('Read again with Sonnet').click();
-  await page.getByRole('progressbar', { name: 'Reading with Sonnet' }).waitFor();
+  await home.reparse();
+  await page.getByRole('progressbar', { name: 'Reparsing' }).waitFor();
   await page.goBack();
   await home.open('warranty');
   result = { state, day: '2026-12-28', used: true, error: state === 'failed' ? 'Broken on purpose' : undefined };

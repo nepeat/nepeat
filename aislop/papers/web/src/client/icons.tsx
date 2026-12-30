@@ -10,6 +10,7 @@ export const PATHS = {
   join: 'M5 10V3h14v7M5 14v7h14v-7M3 12h18',
   delete: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   restore: 'M4 11a8 8 0 1 1 2 7M4 5v6h6M12 8v5l3 2',
+  again: 'M19 15a8 8 0 1 1 0-6M20 4v6h-6',
   up: 'M12 20V4M5 11l7-7 7 7',
   down: 'M12 4v16M5 13l7 7 7-7',
   swap: 'M8 20V4M3 9l5-5 5 5M16 4v16m-5-5 5 5 5-5',

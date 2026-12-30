@@ -486,14 +486,16 @@ export const tours: Record<string, Step[]> = {
     step('result', async page => {
       await dental(page);
       const read = button(page, 'Read again with Sonnet');
-      if (await read.count()) {
-        await read.click();
-        await page.locator('.paper .result').waitFor();
+      if (await read.count()) await read.click();
+      else {
+        await button(page, 'Paper actions').click();
+        await page.locator('.arrange .row').filter({ hasText: 'Reparse' }).click();
       }
+      await page.locator('.paper .result').waitFor();
     }),
     step('next', async page => {
       await unsure(page);
-      const read = button(page, 'Read again with Sonnet');
+      const read = page.locator('.check-head .reread button');
       if (await read.count()) {
         await read.click();
         await page.locator('.reread-notice').waitFor();
