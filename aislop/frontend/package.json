@@ -23,6 +23,7 @@
     "./parts": "./src/parts.tsx",
     "./query": "./src/query.ts",
     "./shots/*": "./shots/*.ts",
+    "./store": "./src/store.ts",
     "./theme.css": "./src/theme.css",
     "./tsconfig.json": "./tsconfig.json",
     "./vite": "./src/vite.ts"
@@ -32,7 +33,8 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.4",
     "@tanstack/preact-query": "^5.109.0",
-    "preact": "^11.3.0"
+    "preact": "^11.3.0",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

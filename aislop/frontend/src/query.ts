@@ -1,7 +1,7 @@
 import { hashKey, MutationCache, notifyManager, QueryCache, QueryClient, useQuery, type DefaultError, type QueryFilters, type QueryKey, type UseQueryOptions } from '@tanstack/preact-query';
 import { useState } from 'preact/hooks';
 
-export { CancelledError, hashKey, queryOptions, useMutation, useQuery, type QueryKey, type UseQueryOptions } from '@tanstack/preact-query';
+export { CancelledError, hashKey, queryOptions, useMutation, useQueries, useQuery, type QueryKey, type UseQueryOptions } from '@tanstack/preact-query';
 
 // At once and not a moment later, or what follows a save is drawn with what was there before it.
 notifyManager.setScheduler(queueMicrotask);

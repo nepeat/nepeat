@@ -9,6 +9,8 @@ const server = createServer({
 });
 export const { client, isCurrent } = server;
 memory.clear = () => server.forget();
+// Until nobody shows it any more. There is nothing to come back to.
+client.setQueryDefaults(['upload'], { gcTime: 1000 });
 
 let person: string | undefined;
 /** Nothing of one person is there for the next. */
@@ -60,6 +62,8 @@ export const queries = {
     staleTime: ({ state }) => state.data?.lines ? Infinity : 0,
     placeholderData: own(path),
   }),
+  /** How far the reading of an upload is. Only `adding.ts` asks. */
+  upload: (job: string) => queryOptions({ queryKey: ['upload', job], queryFn: () => api.progress(job), enabled: false }),
   connections: queryOptions({ queryKey: ['connections'], queryFn: api.connections }),
   admin: queryOptions({ queryKey: ['admin'], queryFn: api.admin }),
   /** For `useOwn`. */

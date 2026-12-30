@@ -59,7 +59,10 @@ test('text is selected along the lines, also between them, and copied with line 
   await page.mouse.move(from!.x + 1, from!.y + from!.height / 2);
   await page.mouse.down();
   await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 5 });
+  // The page hears of a selection a moment later, and no hand is as fast as this mouse.
+  await page.locator('.page-text-end.selecting').waitFor({ state: 'attached' });
   await page.mouse.move(leaf!.x + leaf!.width - 10, to!.y + to!.height / 2, { steps: 5 });
+  await expect.poll(() => page.evaluate(() => getSelection()!.toString().trim())).toBe(texts.slice(3, 6).join('\n'));
   await page.mouse.up();
   const selected = await page.evaluate(() => getSelection()!.toString());
   expect(selected.trim()).toBe(texts.slice(3, 6).join('\n'));
