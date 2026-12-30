@@ -77,6 +77,38 @@ fn a_page_that_lies_on_its_side_is_read_where_it_lies() {
     }
 }
 
+/// The model that sees the direction of a page is wrong about these two, and about the bill when it is upside down.
+#[test]
+fn a_page_whose_direction_is_seen_wrong_is_read_the_right_way_up() {
+    let open = |photo: &[u8]| image::load_from_memory(photo).unwrap().into_rgb8();
+    let receipt = ["Price Each", "Sub Total", "Change Due"];
+    for (name, upright, texts) in [
+        ("slip", open(include_bytes!("turned/slip.jpg")), receipt),
+        (
+            "receipt",
+            imageops::rotate180(&open(include_bytes!("turned/upside-down.jpg"))),
+            receipt,
+        ),
+        (
+            "bill",
+            open(&paper("cn-water.jpg")),
+            ["居民生活用水", "应缴金额", "2026年11月5日"],
+        ),
+    ] {
+        let sideways = [imageops::rotate90(&upright), imageops::rotate270(&upright)];
+        let upside_down = imageops::rotate180(&upright);
+        for (way, photo) in [upright, upside_down].into_iter().chain(sideways).enumerate() {
+            let mut file = Cursor::new(vec![]);
+            photo.write_to(&mut file, ImageFormat::Png).unwrap();
+            let page = reader().read(file.get_ref(), 1..=1).unwrap().remove(0);
+            let (letters, sure) = page_reader::legibility(&page.lines);
+            assert!(letters > 200 && sure > 0.95, "{name} {way}: {letters} letters, {sure}");
+            let at = texts.map(|text| page.lines.iter().position(|l| l.text.contains(text)));
+            assert!(at[0].is_some() && at.is_sorted(), "{name} {way}: {at:?}");
+        }
+    }
+}
+
 #[test]
 fn a_chaos_post_label_keeps_the_print_and_locates_the_data_matrix() {
     let reader = reader();

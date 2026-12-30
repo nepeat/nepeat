@@ -35,6 +35,16 @@ struct Dated {
     paystub: Option<Json<crate::wire::Paystub>>,
 }
 
+/// A page whose text makes no sense, and where its picture is.
+#[derive(FromRow)]
+pub(super) struct Garbled {
+    pub id: i64,
+    pub number: i32,
+    pub sha256: String,
+    pub source_page: i32,
+    pub layout: Json<Page>,
+}
+
 #[derive(Default)]
 pub(super) struct PaySlips {
     pub recognized: usize,
@@ -982,6 +992,51 @@ impl Store {
         let count = Self::outdate_in(&mut all, true, Some((&photos, &arranged))).await?;
         all.commit().await?;
         Ok(count)
+    }
+
+    pub(super) async fn garbled(&self) -> sqlx::Result<Vec<Garbled>> {
+        let mut pages: Vec<Garbled> = sqlx::query_as(
+            "SELECT v.id,v.number,f.sha256,v.source_page,p.layout FROM visible_pages v
+             JOIN home_papers s ON s.id=v.source_id JOIN papers f ON f.id=s.paper_id
+             JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+             WHERE p.layout->>'source'='picture' ORDER BY v.id,v.number",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        pages.retain(|p| page_reader::is_nonsense(&p.layout.lines));
+        Ok(pages)
+    }
+
+    /// Reads the files of these papers again. An answer of Sonnet stays, but not lines beside it that miss the total.
+    pub(super) async fn read_again(&self, papers: &[i64]) -> sqlx::Result<()> {
+        let mut all = self.pool.begin().await?;
+        let files: Vec<i64> = sqlx::query_scalar(
+            "SELECT DISTINCT s.paper_id FROM paper_pages p JOIN home_papers s ON s.id=p.source_id
+             WHERE p.filing_id=ANY($1) AND s.paper_id IS NOT NULL",
+        )
+        .bind(papers)
+        .fetch_all(&mut *all)
+        .await?;
+        let filings: Vec<i64> = sqlx::query_scalar(
+            "SELECT DISTINCT p.filing_id FROM paper_pages p JOIN home_papers s ON s.id=p.source_id WHERE s.paper_id=ANY($1)",
+        )
+        .bind(&files)
+        .fetch_all(&mut *all)
+        .await?;
+        Self::outdate_in(&mut all, true, Some((&files, &filings))).await?;
+        let lines: Vec<i64> = sqlx::query_scalar(
+            "UPDATE arranged_tagging a SET line_tagging=NULL FROM home_papers h
+             WHERE h.id=a.filing_id AND h.state='active' AND a.filing_id=ANY($1) AND a.finished_at IS NOT NULL
+               AND EXISTS (SELECT FROM bills b WHERE b.tagging_id=a.line_tagging AND b.difference<>0)
+             RETURNING a.filing_id",
+        )
+        .bind(&filings)
+        .fetch_all(&mut *all)
+        .await?;
+        for filing in lines {
+            Queue::add_in(&mut all, super::ARRANGED, &filing.to_string()).await?;
+        }
+        all.commit().await
     }
 
     pub(crate) async fn outdate_in(

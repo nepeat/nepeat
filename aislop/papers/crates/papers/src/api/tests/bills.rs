@@ -417,6 +417,40 @@ async fn a_bill_that_adds_up_is_one_question() {
 }
 
 #[tokio::test]
+async fn a_receipt_that_misses_much_of_its_total_is_a_question() {
+    let (home, api) = fixture("bill_missing").await;
+    sqlx::query("INSERT INTO guesses VALUES(1,'kind','found','Receipt',0.9,NULL)")
+        .execute(&home.pool)
+        .await
+        .unwrap();
+    let client = Client::new();
+    let unsure = async || response(client.get(format!("{api}/papers/1")), 200).await["unsure"].clone();
+    let set = async |total: i64, kind: &str| {
+        for (field, value) in [("amount", crate::wire::money("USD", total)), ("kind", kind.to_owned())] {
+            sqlx::query("UPDATE guesses SET value=$2 WHERE field=$1")
+                .bind(field)
+                .bind(value)
+                .execute(&home.pool)
+                .await
+                .unwrap();
+        }
+    };
+    let sum: i64 = sqlx::query_scalar("SELECT sum(amount)::bigint FROM bill_lines")
+        .fetch_one(&home.pool)
+        .await
+        .unwrap();
+    for (total, kind, asked) in [
+        (sum * 2, "Receipt", json!(["amount"])),
+        (sum * 2, "Bill", json!(["amount"])),
+        (sum * 2, "Statement", json!([])),
+        (sum * 5 / 4, "Receipt", json!([])),
+    ] {
+        set(total, kind).await;
+        assert_eq!(unsure().await, asked, "{total} {kind}");
+    }
+}
+
+#[tokio::test]
 async fn lines_follow_their_pages() {
     let (home, _) = fixture("bill_pages").await;
     let hands = hands(&home.pool).await;

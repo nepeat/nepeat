@@ -266,6 +266,69 @@ async fn a_confirmed_total_keeps_the_accepted_breakdown() {
 }
 
 #[tokio::test]
+async fn lines_from_the_picture_replace_those_that_miss_a_confirmed_total() {
+    for (name, amount, replaced) in [
+        ("vision_garbled", "USD14.88", true),
+        ("vision_other", "USD15.88", false),
+    ] {
+        let mut scan = Scan::new(name, 1, vec![200]).await;
+        let useless = page(1, "5m 88.41\nJATOT");
+        sqlx::query("UPDATE pages SET layout=$1")
+            .bind(sqlx::types::Json(&useless))
+            .execute(&scan.pool)
+            .await
+            .unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO guesses VALUES(1,'amount','found','{amount}',0.5,NULL),(1,'kind','found','Receipt',0.9,NULL);
+             INSERT INTO bills(tagging_id,currency,total,difference,unread,sure) VALUES(1,'USD',1488,-1290,'[]',false);
+             INSERT INTO lines(paper_id,place,amount_place)
+             SELECT 1,p,p FROM (VALUES ('{{\"page\":1,\"quad\":[[0,0.5],[1,0.5],[1,0.6],[0,0.6]]}}'::jsonb)) boxes(p);
+             INSERT INTO bill_lines(tagging_id,number,line_id,kind,name,amount,place,amount_place)
+             SELECT 1,1,id,'tax','Tax',198,place,amount_place FROM lines",
+        )))
+        .execute(&scan.pool)
+        .await
+        .unwrap();
+        let paper = scan.hands.get("papers/1").await;
+        assert_eq!(
+            paper["unsure"],
+            json!(["amount", "date"]),
+            "much of the total is missing"
+        );
+        let yes = json!({"action":"correct","key":"amount","value":amount,"revision":paper["revision"],"place":null});
+        let changes = format!("{}/papers/1/changes", scan.hands.api);
+        response(scan.hands.client.post(changes).json(&yes), 200).await;
+        assert_eq!(
+            scan.hands.get("papers/1").await["unsure"],
+            json!(["date"]),
+            "a person decided"
+        );
+        scan.start(1).await;
+        scan.pictures().await;
+        let done = scan.finish(1).await;
+        assert_eq!(done["reread"]["state"], "done", "{done}");
+        assert_eq!(done["amount"], amount);
+        assert_eq!(done["fields"]["amount"]["corrected"], true);
+        let changes = done["reread"]["changes"].as_array().unwrap();
+        assert_eq!(changes.contains(&json!("Bill lines")), replaced);
+        if replaced {
+            let names: Vec<_> = done["lines"].as_array().unwrap().iter().map(|l| &l["name"]).collect();
+            assert_eq!(names, ["CORN MUFFIN", "SPICED TEA", "HERB QUICHE"]);
+        } else {
+            assert_eq!(done["lines"], paper["lines"]);
+        }
+        let (tagger, sure): (String, bool) = sqlx::query_as(
+            "SELECT t.tagger,b.sure FROM arranged_tagging a JOIN taggings t ON t.id=a.line_tagging
+             JOIN bills b ON b.tagging_id=t.id WHERE a.filing_id=1",
+        )
+        .fetch_one(&scan.pool)
+        .await
+        .unwrap();
+        assert_eq!((tagger == SONNET, sure), (replaced, false));
+    }
+}
+
+#[tokio::test]
 async fn the_limit_follows_the_paper_and_model_not_the_pages() {
     let mut scan = Scan::new("vision_long", 20, vec![200, 200]).await;
     sqlx::query("INSERT INTO paper_rereads(filing_id,model,used,finished_at) VALUES(1,'another',true,now())")

@@ -975,6 +975,72 @@ async fn only_old_photos_and_their_arrangements_need_new_readings() {
 }
 
 #[tokio::test]
+async fn garbled_pages_are_found_and_only_lines_that_miss_the_total_are_made_again() {
+    let (records, _) = start().await;
+    let store = &records.store;
+    let pool = store.pool();
+    for file in ["fine:1", "garbled:1"] {
+        let id = put_in(&records, file).await;
+        sqlx::query(
+            "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('home',$1,'photo.jpg','image/jpeg')",
+        )
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut read = made_up(
+            &World {
+                version: 1,
+                ..World::default()
+            },
+            file,
+            1..=1,
+        );
+        for line in &mut read.pages[0].lines {
+            line.sure = if id == 2 { 0.7 } else { 0.97 };
+        }
+        read.pages[0].source = page_reader::Source::Picture;
+        store
+            .add_pages(id, None, &read, store.now().await.unwrap())
+            .await
+            .unwrap();
+    }
+    let found = store.garbled().await.unwrap();
+    assert_eq!(found.iter().map(|p| (p.id, p.number)).collect::<Vec<_>>(), [(2, 1)]);
+    for (difference, again) in [(0, false), (-1990, true)] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM arranged_tagging; DELETE FROM jobs;
+             INSERT INTO taggings(filing_id,tagger,version,made_at) VALUES(2,'haiku','1',now());
+             INSERT INTO bills SELECT max(id),'USD',2197,NULL,{difference},'[]',false FROM taggings;
+             INSERT INTO arranged_tagging(filing_id,finished_at,tagger,version,line_tagging,line_pages)
+             SELECT 2,now(),'sonnet','1',max(id),1 FROM taggings;
+             INSERT INTO paper_rereads(filing_id,model,finished_at,used,changes) VALUES(2,'sonnet',now(),true,'{{}}')
+             ON CONFLICT DO NOTHING",
+        )))
+        .execute(&pool)
+        .await
+        .unwrap();
+        store.read_again(&[2]).await.unwrap();
+        let jobs: Vec<(String, String)> = sqlx::query_as("SELECT kind,key FROM jobs ORDER BY kind,key")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        let mut expected = vec![("paper".to_owned(), "2".to_owned())];
+        if again {
+            expected.insert(0, ("arranged".to_owned(), "2".to_owned()));
+        }
+        assert_eq!(jobs, expected);
+        let (finished, lines): (bool, bool) = sqlx::query_as(
+            "SELECT finished_at IS NOT NULL,line_tagging IS NOT NULL FROM arranged_tagging WHERE filing_id=2",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!((finished, lines), (true, !again), "the answer of Sonnet stays");
+    }
+}
+
+#[tokio::test]
 async fn what_stands_on_a_photo_moves_along_to_its_scan() {
     let (records, _) = start().await;
     let mut records = Arc::into_inner(records).unwrap();

@@ -28,7 +28,7 @@ use tokio::{
 };
 
 /// Raise it with every change that may give another text for the same file.
-const VERSION: &str = "3";
+const VERSION: &str = "4";
 /// The first argument that makes this program the second process.
 pub const PROCESS: &str = "reader-process";
 const LONGEST_START: Duration = Duration::from_secs(120);

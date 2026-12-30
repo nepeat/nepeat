@@ -50,7 +50,8 @@ A bill has its lines in the order of the paper: what was bought, and also discou
 place. Amounts there count the currency's smallest unit, so `2840` is 28.40 dollars and `570` is 570 yen. The paper's own
 arithmetic helps to check them: `difference` is how much more the lines come to than the printed total, and when it is not 0,
 `unread` has the rows without an amount. No line is made up or changed to fit. The rules never call the lines sure, because
-wrong ones can come to the total too. A line keeps its `id` when the paper is read or tagged again.
+wrong ones can come to the total too. When the lines of a bill or receipt leave out a quarter of the total or more, the
+total is a question in Unsure until somebody confirms it. A line keeps its `id` when the paper is read or tagged again.
 
 A bare `$` means the currency in `HOME_CURRENCY` (USD), and `03/04` is the day as it is written there, unless the paper points
 to another country: with a currency code, an address, a tax like GST, or its language. A paper that points to two is unsure.
@@ -107,6 +108,14 @@ Ordinary PDFs bypass this path.
 The reader compares the text on the scan with the text inside the page on the original, favoring the original on a
 close call. It maps the locations into the scan before tagging. Neither the scan nor the extra reading is sent to a new
 service. Only one reading goes to the configured tagger as before.
+
+A page can be photographed upside down or sideways. A model says which way up it is, and is sometimes wrong. When the
+letters of a page make no sense (less than 0.87 sure on average, where a good reading has over 0.9 and one upside down at
+most 0.8), the page is also read the other way up and the better reading counts. Good readings cost no extra time.
+`papers again garbled` lists the saved pages that make no sense, and has the reader show what a new reading would give.
+It needs the records settings and the upgraded reader, prints no text and saves nothing. `papers again garbled 12 34`
+then has these papers read again. Lines beside an answer of Sonnet that miss the total are made again from the new text,
+without asking Claude for them. A new reading of a file is tagged by Haiku as usual.
 
 After migration `0011` and once all readers are on version 3, run `papers again photos` once with the records settings.
 It recovers old grouped photos, then queues old photo readings and affected arrangements, not scanner PDFs. Until a photo
@@ -210,7 +219,8 @@ use the try. After an interruption the same request ID protects against paying a
 The charge counts against the same monthly limit as Haiku. A split or join makes new papers with new tries; undo
 and restore bring the previous paper and its try back. Extra search text follows its page without replacing the OCR
 or inventing highlight positions. The fields and bill use the same checks against the original reading and rules.
-Corrections still win. A confirmed total keeps its breakdown. A later automatic tagging does not replace this reading.
+Corrections still win. A confirmed total keeps a breakdown that comes to it, and one that does not gives way to lines that
+do. Lines without a row in the reading have the whole page as their place and are never marked sure. A later automatic tagging does not replace this reading.
 
 The [versioned prompt](crates/papers/src/tagger/haiku.txt) treats the paper as untrusted data. The model has no
 tools. Its confidence is not requested or used. The tagger checks names, dates and amounts against the reading and the

@@ -59,7 +59,7 @@ pub(crate) async fn input(db: &mut PgConnection, id: i64, home_currency: String)
     })
 }
 
-pub(super) async fn save_lines(db: &mut PgConnection, id: i64, paper: &ToTag, answer: &Tagged) -> sqlx::Result<()> {
+pub(crate) async fn save_lines(db: &mut PgConnection, id: i64, paper: &ToTag, answer: &Tagged) -> sqlx::Result<()> {
     let tagging = sqlx::query_scalar(
         "INSERT INTO taggings(filing_id,tagger,version,made_at) VALUES($1,$2,$3,clock_timestamp()) RETURNING id",
     )
