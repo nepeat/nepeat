@@ -1,0 +1,176 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useDismiss } from '@aislop/frontend/dialog';
+import { Glyph, paths } from '@aislop/frontend/icons';
+import { svg128, bars128 } from '../../barcode/svg.js';
+import { COMMANDS, SETTINGS, defaultOf } from '../../data/catalogue.js';
+import { Barcode } from '../barcode.js';
+import { useLab } from '../lab.js';
+import { fits, resolve, type Entry } from './codes-model.js';
+import { add } from './codes-store.js';
+
+const MODELS = ['DS2278', 'DS2208'];
+
+/** One thing to show: a value that the catalogue lists, or one that is typed. */
+interface Item {
+  id: string;
+  entry: Exclude<Entry, null>;
+  /** The value is typed here. */
+  typed?: 'value' | 'digits';
+  label: string;
+  usual?: boolean;
+}
+
+interface Row {
+  id: string;
+  name: string;
+  group: string;
+  words: string;
+  risk: boolean;
+  items: Item[];
+}
+
+function rows(model: string): Row[] {
+  const has = (models: string[]) => !model || models.includes(model);
+  const settings = SETTINGS.filter(setting => has(setting.models)).flatMap((setting): Row[] => {
+    const usual = defaultOf(setting, model);
+    const items: Item[] = (setting.options ?? []).map(option => ({ id: `${setting.id}=${option.value}`, entry: [setting.id, option.value], label: option.label, usual: option.value === usual }));
+    const range = setting.range;
+    if (range && (setting.entry ? setting.code : setting.type !== 'flag')) {
+      const start = typeof usual === 'number' && fits(usual, setting) ? usual : range.min;
+      if (resolve([setting.id, start])) items.push({ id: `${setting.id}=?`, entry: [setting.id, start], typed: 'value', label: 'Other value' });
+    }
+    if (!items.length) return [];
+    return [{ id: String(setting.id), name: setting.name, group: setting.group, words: [setting.name, setting.family, setting.id, ...items.map(item => item.label)].join(' '), risk: setting.risk !== 'none', items }];
+  });
+  const commands = COMMANDS.filter(one => has(one.models)).map((one): Row => ({
+    id: one.key, name: one.name, group: one.group, words: [one.name, one.family, one.code].join(' '), risk: one.risk !== 'none',
+    items: [{ id: one.key, entry: [one.key], typed: one.digits ? 'digits' : undefined, label: one.name }],
+  }));
+  return [...settings, ...commands].sort((a, b) => a.group.localeCompare(b.group));
+}
+
+function save(name: string, blob: Blob): void {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function png(name: string, text: string): void {
+  const module = 6;
+  const { width, bars } = bars128(text, true);
+  const canvas = Object.assign(document.createElement('canvas'), { width: width * module, height: 48 * module });
+  const draw = canvas.getContext('2d')!;
+  draw.fillStyle = '#fff';
+  draw.fillRect(0, 0, canvas.width, canvas.height);
+  draw.fillStyle = '#000';
+  for (const [at, one] of bars) draw.fillRect(at * module, 4 * module, one * module, 40 * module);
+  canvas.toBlob(blob => blob && save(name, blob));
+}
+
+function Viewer({ row, item, move, close }: { row: Row; item: Item; move: (by: number) => void; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const fresh: { id: string; typed: string; step: number; done?: 'copied' | 'added' } = { id: item.id, typed: item.typed === 'value' ? String(item.entry[1]) : '', step: 0 };
+  const [kept, keepState] = useState(fresh);
+  const state = kept.id === item.id ? kept : fresh;
+  const { typed, step, done } = state;
+  const change = (part: Partial<typeof fresh>) => keepState({ ...state, ...part });
+  const dismiss = useDismiss(close);
+  useLayoutEffect(() => dialog.current?.showModal(), []);
+
+  const [key] = item.entry;
+  const entry: Exclude<Entry, null> = item.typed === 'value' ? [key as number, typed === '' ? NaN : Number(typed)]
+    : item.typed === 'digits' && typed ? [key as string, typed] : item.entry;
+  const code = resolve(entry);
+  const complete = code && (item.typed !== 'digits' || typed);
+  const at = Math.min(step, (code?.codes.length ?? 1) - 1);
+  const text = code?.codes[at];
+  const file = `${item.id.replace('=?', `=${typed}`)}${code && code.codes.length > 1 ? `-${at + 1}` : ''}`;
+
+  const go = (by: number) => {
+    if (code && at + by >= 0 && at + by < code.codes.length) change({ step: at + by });
+    else move(by);
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    dismiss.onKeyDown(event as Parameters<typeof dismiss.onKeyDown>[0]);
+    if (event.target instanceof HTMLInputElement) return;
+    const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+    if (!by) return;
+    event.preventDefault();
+    go(by);
+  };
+
+  return <dialog ref={dialog} class="viewer" aria-label={row.name} {...dismiss} onKeyDown={onKeyDown}>
+    <header>
+      <div>
+        <h2>{row.name}</h2>
+        {item.label !== row.name && <p>{item.typed === 'value' ? code?.value : item.label}{item.usual && <small> Default</small>}</p>}
+      </div>
+      <button aria-label="Close" onClick={close}><Glyph path={paths.close} /></button>
+    </header>
+    {item.typed && <label class="typed">{item.typed === 'digits' ? 'Digits' : 'Value'}
+      <input type="text" inputMode="numeric" value={typed} onInput={event => change({ typed: event.currentTarget.value.replace(/\D/g, ''), step: 0, done: undefined })} />
+    </label>}
+    {code?.why && <p class="warning">⚠ {code.why}</p>}
+    <div class="stage">
+      {text ? <Barcode text={text} setting label={`${row.name}: ${item.label}`} /> : <p class="fault">Out of range</p>}
+    </div>
+    <div class="stepper">
+      <button aria-label="Previous" onClick={() => go(-1)}><Glyph path="M15 5l-7 7 7 7" /></button>
+      <code>{text}{code && code.codes.length > 1 && <b> {at + 1}/{code.codes.length}</b>}</code>
+      <button aria-label="Next" onClick={() => go(1)}><Glyph path={paths.chevron} /></button>
+    </div>
+    <div class="actions">
+      <button disabled={!text} onClick={() => void navigator.clipboard.writeText(svg128(text!)).then(() => change({ done: 'copied' }))}>{done === 'copied' ? 'Copied' : 'Copy SVG'}</button>
+      <button disabled={!text} onClick={() => save(`${file}.svg`, new Blob([svg128(text!)], { type: 'image/svg+xml' }))}>SVG</button>
+      <button disabled={!text} onClick={() => png(`${file}.png`, text!)}>PNG</button>
+      <button class="main" disabled={!complete} onClick={() => { add(entry); change({ done: 'added' }); }}>{done === 'added' ? 'Added' : 'Add to sheet'}</button>
+    </div>
+  </dialog>;
+}
+
+export function Browse() {
+  const model = String(useLab().attributes.get(533)?.value ?? '').slice(0, 6);
+  const [chosen, choose] = useState<string>();
+  const [search, type] = useState('');
+  const [group, pick] = useState('');
+  const [open, show] = useState<string>();
+  const shownModel = chosen ?? (MODELS.includes(model) ? model : '');
+  const all = useMemo(() => rows(shownModel), [shownModel]);
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = all.filter(row => (!group || row.group === group) && words.every(word => row.words.toLowerCase().includes(word)));
+  const items = found.flatMap(row => row.items.map(item => ({ row, item })));
+  const current = items.findIndex(one => one.item.id === open);
+  const groups = [...new Set(found.map(row => row.group))];
+
+  return <>
+    <div class="filters">
+      <input type="search" aria-label="Search" placeholder="Search" value={search} onInput={event => type(event.currentTarget.value)} />
+      <select aria-label="Group" value={group} onChange={event => pick(event.currentTarget.value)}>
+        <option value="">All groups</option>
+        {[...new Set(all.map(row => row.group))].map(one => <option key={one}>{one}</option>)}
+      </select>
+      <select aria-label="Model" value={shownModel} onChange={event => choose(event.currentTarget.value)}>
+        <option value="">All models</option>
+        {MODELS.map(one => <option key={one}>{one}</option>)}
+      </select>
+    </div>
+    {!found.length && <p>Nothing found</p>}
+    {groups.map(name => <section key={name} class="panel">
+      <h3>{name}</h3>
+      <ul class="rows">
+        {found.filter(row => row.group === name).map(row => <li key={row.id}>
+          {row.items[0]!.id === row.id
+            ? <button class="command" onClick={() => show(row.id)}>{row.name}{row.risk && <span class="mark" title="Risky">⚠</span>}</button>
+            : <>
+              <span>{row.name}{row.risk && <span class="mark" title="Risky">⚠</span>}</span>
+              <span class="values">{row.items.map(item => <button key={item.id} class={item.usual ? 'usual' : undefined} title={item.usual ? 'Default' : undefined} onClick={() => show(item.id)}>{item.label}</button>)}</span>
+            </>}
+        </li>)}
+      </ul>
+    </section>)}
+    {current >= 0 && <Viewer row={items[current]!.row} item={items[current]!.item} close={() => show(undefined)}
+      move={by => show(items[(current + by + items.length) % items.length]!.item.id)} />}
+  </>;
+}
