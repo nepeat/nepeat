@@ -5,7 +5,8 @@ import type { PrintOverview } from '../../shared/printing.js';
 import { api } from '../api.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { ago } from '../format.js';
-import { useAction, useLoad } from '../hooks.js';
+import { useAction } from '../hooks.js';
+import { useOnce } from '../server.js';
 import { Field, Notice, Problem, Section } from '../ui.js';
 import { LabelPicture, sendSticker, stickerOf } from './label.js';
 import { PrinterPicker, usePrinter } from './picker.js';
@@ -226,7 +227,7 @@ function Daemons({ overview, reload, initial }: Page & { initial?: string }) {
 function Sticker({ source, overview, reload, done, cancel }: Page & { source: PrinterTarget; done: () => void; cancel: () => void }) {
   const picker = usePrinter(overview, { reload });
   const { printer } = picker;
-  const { data, error: loadError } = useLoad(api.session, []);
+  const { data, error: loadError } = useOnce(['session'], api.session);
   const { busy, run, error } = useAction();
   const request = useRef(crypto.randomUUID());
   useContent({ isUnsaved: false, isSending: busy });

@@ -4,14 +4,14 @@ import { BIG_LENGTH, SMALL_LENGTH } from '../../shared/printers.js';
 import type { LabelLength, LabelPair } from '../../shared/printing.js';
 import type { Labelled } from '../../shared/tree.js';
 import { isPlaceType, isTier, type Reference, type Thing } from '../../shared/types.js';
-import { api } from '../api.js';
-import { useLive } from '../hooks.js';
+import { queries, useServer } from '../server.js';
 import { Problem } from '../ui.js';
 import { useKeptDraft } from '../unfinished.js';
 import { useLabelLength } from './label.js';
 import type { LabelDesign } from './picture.js';
 
 const ALL_SHELVES = 'shelves';
+const NONE: LabelPair[] = [];
 const other = (pair: LabelPair, id: string) => pair.bin.id === id ? pair.consumable : pair.bin;
 const line = 'share-label flex items-center gap-2 wrap-anywhere';
 const alone = 'col-span-full mt-2 min-h-touch in-[.nests]:mt-0 in-[.nests]:mb-2 in-[.nests]:ml-8';
@@ -43,7 +43,8 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
   const [preview, show] = useState<string>();
   const [skipped, setSkipped] = useState<string>();
   const eligible = !adding && tape && things.some(({ type, tier }) => type === 'consumable' || (type === 'bin' && tier === null));
-  const { data, error } = useLive(() => eligible ? api.labelPairs() : Promise.resolve([]), [eligible]);
+  const { data: pairs, error } = useServer({ ...queries.labelPairs, enabled: eligible });
+  const data = eligible ? pairs : NONE;
   const choices = useMemo(() => {
     const bin = adding?.path.at(-1);
     if (adding?.type === 'consumable' && bin?.type === 'bin' && bin.tier === null) return byThing([{ bin, consumable: adding }]);

@@ -70,3 +70,26 @@ it('says that the print host does not list an address, and reads the printer onc
   await read(app.blue.address);
   await page.getByRole('dialog', { name: 'Review setup' }).waitFor();
 });
+
+it('reviews a printer that was just read, also when an older list is still on its way', async ({ onTestFinished }) => {
+  const app = await mobileZebras(inject('site'));
+  onTestFinished(app.close);
+  const page = await (await openChromium()).newPage({ baseURL: app.address, viewport: { width: 382, height: 580 } });
+  onTestFinished(() => page.context().close());
+  await page.goto('/printer/zebra');
+  await page.getByLabel('Printer IP address').fill(app.blue.address);
+  const isRead = Promise.withResolvers<void>();
+  let polls = 0;
+  await page.route('**/api/print/zebra', async (route) => {
+    if (route.request().method() === 'POST' || ++polls > 1) return route.continue();
+    const response = await route.fetch();
+    await isRead.promise;
+    await route.fulfill({ response }).catch(() => undefined);
+  });
+  await expect.poll(() => polls, { timeout: 8000 }).toBe(1);
+  const read = page.waitForResponse((response) => response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Read printer' }).click();
+  await read;
+  setTimeout(isRead.resolve, 300);
+  await page.getByRole('dialog', { name: 'Review setup' }).waitFor({ timeout: 2500 });
+});

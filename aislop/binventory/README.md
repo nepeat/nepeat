@@ -829,7 +829,7 @@ polling. A rollback works the same way. The old page keeps working in the meanti
 | Part | What it does |
 | --- | --- |
 | `src/client/returns.ts` | Keeps the connection, and notices when someone comes back |
-| `useLive` in `src/client/hooks.ts` | Loads what a page shows, and loads it again |
+| `useServer` in `src/client/server.ts` | Loads what a page shows, and loads it again |
 | `src/server/change-routes.ts` | The WebSocket, and which requests count as a save |
 | `announce` and `listen` in `src/server/postgres.ts` | Tell the other servers, with `NOTIFY` and `LISTEN` |
 

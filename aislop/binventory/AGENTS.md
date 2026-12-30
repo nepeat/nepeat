@@ -53,12 +53,12 @@ function in the module of its subject. What a request may contain is a zod schem
 | Desktop from 1104 wide | `wide/*` | | `addresses` | `wide-browser`, `controls-browser` |
 | Folding phone, tabs, dialogs | `wide/panes`, `wide/inset-tabs`, `safe-area`, `tabs`, `dialog` | | | `installed-browser`, `fold-browser`, `dialogs-browser` |
 | Sign-in and users | `pages/account`, `pages/household` | `sign-in`, `users`, `invites`, `sessions` | `invite-code` | `sign-in`, `users`, `invites` |
-| Live updates | `returns`, `hooks` | `change-routes`, `postgres` | `changes` | `changes`, `live-browser` |
+| Live updates | `returns`, `server` | `change-routes`, `postgres` | `changes` | `changes`, `live-browser` |
 | The page before signing in | `src/splash` | `splash` | | `splash`, `daydream` |
 | The print station | `src/daemon` | `daemon`, `daemon-auth` | `zebra` | `daemon-*`, `zebra-*` |
 
 Read before you write something new: `ui.tsx` (rows, fields, notices, sections), `dialog.tsx`
-(`Dialog`, `Question`, `ask`), `hooks.ts` (`useLive`, `useAction`, `useDraft`), `icons.tsx`,
+(`Dialog`, `Question`, `ask`), `server.ts` (`queries`, `useServer`, `useOnce`, `useOwn`), `hooks.ts` (`useAction`, `useDraft`), `icons.tsx`,
 `format.ts`, and on the server `context.ts` (`changeOnce`, `readBody`, `fail`). Colors, spacing
 and buttons start in `../frontend/src/base.css`, with app rules in `src/client/styles.css`.
 A file named in `src/client/utilities.css` uses Tailwind's classes with the scale in `../frontend/src/theme.css`
