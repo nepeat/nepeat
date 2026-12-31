@@ -7,7 +7,7 @@ import type { Product } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
 import { ATTRIBUTE_TYPES, type DraftAttribute, type useAttributes } from './attributes.js';
 import { decideLine } from './lines.js';
-import type { Draft } from './pages/edit.js';
+import type { Draft } from './thing-draft.js';
 import type { NewProduct } from './product-fields.js';
 import type { Decision } from './ui.js';
 
