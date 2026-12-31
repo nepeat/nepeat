@@ -2511,9 +2511,9 @@ dependencies = [
 
 [[package]]
 name = "oar-ocr"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ef9cdcfbf5a729b3ca629e80261ad8430fa479a8d8decd86482a66686efd529"
+checksum = "474fc2f47403c7312a1fbf62f581c25942234526b9237442b19292df76ef68cb"
 dependencies = [
  "clipper2-rust",
  "image",
@@ -2536,9 +2536,9 @@ dependencies = [
 
 [[package]]
 name = "oar-ocr-core"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eaada2a37020b9037b2d91ff8c12c6fa3bc567f2adba5ed87f57df381472e8fb"
+checksum = "49d915814f92352722c7c84471e1c7d8918d47d5544076eecf18e18d4729e0dc"
 dependencies = [
  "image",
  "rayon",
