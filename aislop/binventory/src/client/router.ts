@@ -150,14 +150,20 @@ export function holdBack(onBack: () => boolean): () => void {
     if (onBack() || nested) putOnTop();
   };
   // The entry of the one before may still be on its way out.
-  void leaving.then(() => {
+  const hold = async () => {
+    let previous;
+    do {
+      previous = leaving;
+      await previous;
+    } while (previous !== leaving);
     if (isGone) return;
     isHeld = true;
     dialogs.add(onBack);
     // It is there already after a reload.
     if (!isOnTop()) putOnTop();
     addEventListener('popstate', follow);
-  });
+  };
+  void hold();
   return () => {
     isGone = true;
     dialogs.delete(onBack);
