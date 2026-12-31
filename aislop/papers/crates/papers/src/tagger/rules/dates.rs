@@ -376,11 +376,11 @@ enum Payment {
 static FOR_PAYING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?x)
-        \b(?P<history>previous|prior|last|past|original|former)\s*
-            (?:(?:month['’]?s?|bill|statement|minimum|payment|amount|balance|total|was)\s*[:\-]?\s*)*due(?:\s*date)?\b
-        |(?P<current>\b(?:payment\s*due(?:\s*date)?|pay\s*by|please\s*pay|current\s*(?:amount|balance)?\s*due)\b
+        \b(?P<history>previous|prior|last|past|original|former)[\s-]*
+            (?:(?:month['’]?s?|bill|statement|minimum|payment|amount|balance|total|was)\s*[:-]?\s*)*due(?:\s*(?:date|by|on))*\b
+        |(?P<current>\b(?:(?:minimum\s*)?payment\s*due(?:\s*(?:date|by|on))*|pay\s*by|please\s*pay|current\s*(?:amount|balance)?\s*due)\b
             |支払期限|お支払期日|振込期限|缴费截止|繳費期限|截止日期)
-        |\b(?:amount|balance|total)?\s*due(?:\s*date)?\b",
+        |\b(?:(?:amount|balance|total|minimum|payment)\s*)*due(?:\s*(?:date|by|on))*\b",
     )
     .expect("payment labels")
 });
@@ -541,8 +541,7 @@ pub(super) fn written(paper: &Paper) -> Option<(Date, f32, Place)> {
     Some((best.date, sure.min(0.97), best.place.clone()))
 }
 
-/// The day by which something has to be paid.
-pub(super) fn due(paper: &Paper) -> Option<(Date, f32, Place)> {
+fn payment(paper: &Paper) -> Option<(Candidate, bool)> {
     let mut dates: Vec<_> = candidates(paper)
         .into_iter()
         .filter_map(|c| match payment_label(&c.before)? {
@@ -551,15 +550,26 @@ pub(super) fn due(paper: &Paper) -> Option<(Date, f32, Place)> {
         })
         .collect();
     dates.sort_by_key(|(specific, c)| std::cmp::Reverse((c.date.precision, *specific)));
-    let (_, found) = dates.first()?;
-    let conflict = dates
-        .iter()
-        .any(|(_, c)| c.date.last() < found.date.first || c.date.first > found.date.last());
+    let mut dates = dates.into_iter();
+    let (_, found) = dates.next()?;
+    let conflict = dates.any(|(_, c)| c.date.last() < found.date.first || c.date.first > found.date.last());
+    Some((found, conflict))
+}
+
+impl Paper {
+    pub(in crate::tagger) fn competing_deadlines(&self) -> bool {
+        payment(self).is_some_and(|(_, conflict)| conflict)
+    }
+}
+
+/// The day by which something has to be paid.
+pub(super) fn due(paper: &Paper) -> Option<(Date, f32, Place)> {
+    let (found, conflict) = payment(paper)?;
     let near = (paper.arrived - found.date.first).num_days().abs() < 400;
     Some((
         found.date,
         if near && !conflict { 0.9 } else { 0.7 } * found.sure.max(0.5),
-        found.place.clone(),
+        found.place,
     ))
 }
 
