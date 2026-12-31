@@ -11,6 +11,7 @@ import { sizeName } from '../../shared/printers.js';
 import type { Thing } from '../../shared/types.js';
 import { readPpid, unitKey } from '../../shared/units.js';
 import { api } from '../api.js';
+import { ConfirmButton } from '../confirm-button.js';
 import { ask } from '../dialog.js';
 import { ThingPicker } from '../finder.js';
 import { groupFlowUnits, productCode } from '../flow-photos.js';
@@ -311,7 +312,7 @@ function Capture({ order, flow, update, enter, paused, chain, entry }: Props & {
         </>
       )}
       <div class="buttons">
-        <button class="primary" type="submit" disabled={!valid || !!flow.jobs.length}>Receive quantity</button>
+        <ConfirmButton action={food ? `receive ${amount}` : undefined} class="primary" type="submit" disabled={!valid || !!flow.jobs.length}>Receive quantity</ConfirmButton>
         {!quantityOnly && <button type="button" onClick={() => chain.delivery({ byQuantity: false })}>Back to scanning</button>}
       </div>
     </form>

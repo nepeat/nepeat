@@ -74,6 +74,7 @@ it('keeps the line, amount and food batch on return and does not submit them aga
   expect(await field('Lot number').inputValue()).toBe('SAMPLE-LOT');
   expect(await saved()).toEqual([0, 0]);
   await button('Receive quantity').click();
+  await button('Confirm receive 3?').click();
   await button('Undo').waitFor();
   await page.reload();
   expect(await amount.inputValue()).toBe('');

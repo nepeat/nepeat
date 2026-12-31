@@ -225,6 +225,7 @@ it('takes a printed date on a new food batch and starts the next receipt without
   await field('Month only').check();
   await field('Date').fill('2029-08');
   await button('Receive quantity').click();
+  await button('Confirm receive 4?').click();
   await count('4 of 6 in · 2 left');
   expect(await app.running.newest()).toMatchObject({
     type: 'consumable', food: true, parent: bin.id, quantity: 4,

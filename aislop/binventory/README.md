@@ -171,7 +171,9 @@ A folded branch in **Places** counts everything inside. Open it and each place c
 only the lots it holds directly. **All lot dates** brings back the whole list.
 
 Follow the locations and shelf drawings to the right bin. **Throw out** takes the whole
-lot off the count immediately. **Some** lets you set a smaller amount. **Undo** is available
+lot off the count. **Some** lets you set a smaller amount. For food, confirm the amount
+on the same button or cancel with **×** or Escape. Adding food, stowing it and receiving a
+new food batch also ask for confirmation unless a dialog already does. **Undo** is available
 for 30 seconds after the last action. **Disposed** and History show what was thrown out
 and what was restored, by whom, when and where. An empty item still appears under Low.
 

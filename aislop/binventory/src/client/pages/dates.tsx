@@ -4,6 +4,7 @@ import { dateLabel, daysLeft, lotKey, lotStatus, SOON_DAYS, today, type Lot } fr
 import { compareThings } from '../../shared/tree.js';
 import type { PathNode, RackView, Thing } from '../../shared/types.js';
 import { api, NoConnection } from '../api.js';
+import { ConfirmButton } from '../confirm-button.js';
 import { describeStock } from '../format.js';
 import { useAction } from '../hooks.js';
 import { warningColor } from '../lot-fields.js';
@@ -51,6 +52,7 @@ interface Actions {
 function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) {
   const [part, setPart] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const amount = part ? quantity : lot.quantity;
   useReloadLoss(part && 'the quantity you chose to throw out');
   return (
     <li class="date-row flex flex-wrap items-center justify-between gap-2 border-t border-line py-3 @min-[37rem]/dates:py-1">
@@ -60,11 +62,11 @@ function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) 
         {lot.number && <small>Lot {lot.number}</small>}
         {item.loan && <small>{describeStock(item)}</small>}
       </a>
-      {item.loan ? <div class={buttons}><a class="button" href={`/${item.code}`}>It is back</a></div> : <div class={`${buttons} ${!part && lot.quantity > 1 ? '@max-[26rem]/dates:flex-col @max-[26rem]/dates:items-stretch' : ''}`}>
+      {item.loan ? <div class={buttons}><a class="button" href={`/${item.code}`}>It is back</a></div> : <div class={`${buttons} ${!item.food && !part && lot.quantity > 1 ? '@max-[26rem]/dates:flex-col @max-[26rem]/dates:items-stretch' : ''}`}>
         {part && <Stepper label="How many to throw out" most={lot.quantity} value={quantity} onChange={setQuantity} />}
-        <button type="button" class={`text-bad ${action}`} disabled={busy} onClick={() => dispose({ item, lot }, part ? quantity : lot.quantity)}>
-          Throw out {part ? quantity : lot.quantity}
-        </button>
+        <ConfirmButton action={item.food ? `throw out ${amount}` : undefined} class={`text-bad ${action}`} disabled={busy} onClick={() => dispose({ item, lot }, amount)}>
+          Throw out {amount}
+        </ConfirmButton>
         {lot.quantity > 1 && <button type="button" class={action} disabled={busy} onClick={() => setPart(!part)}>{part ? 'Cancel' : 'Some'}</button>}
       </div>}
     </li>
