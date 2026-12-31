@@ -10,7 +10,7 @@ pkgs.buildNpmPackage {
       ./src ./audio ./patches ./package.json ./package-lock.json ./tsconfig.json ./livekit.yaml
     ];
   };
-  npmDepsHash = "sha256-fMsIcnQ2xAWVVfhHQGaWm0fcPYjtDF2SfFiOJqWkl6g=";
+  npmDepsHash = "sha256-UsG+ePANgEs9usiComnbgUgX9+sTkWcIMDOVunEjrW0=";
   nativeBuildInputs = [ pkgs.makeWrapper pkgs.patch ];
   installPhase = ''
     runHook preInstall
