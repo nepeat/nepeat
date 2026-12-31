@@ -24,6 +24,24 @@ afterEach(async () => {
   await app?.close();
 });
 
+it('waits for Review on an automatic visit, then opens the original consent request', async () => {
+  const { url, query } = await begin(app.address, metadata, callback, SETTINGS.publicUrl + '/mcp');
+  await page.route(callback + '**', (route) => route.fulfill({ body: 'Done' }));
+  await page.route(url, async (route) => {
+    const headers = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+    await route.fulfill({ response: await page.request.get(url, { headers }) });
+  }, { times: 1 });
+  await page.goto(url);
+  const review = page.getByRole('link', { name: 'Review assistant connection' });
+  await review.waitFor();
+  expect(await app.running.db.first('SELECT COUNT(*) AS total FROM assistant_authorizations')).toEqual({ total: 0 });
+  await review.tap();
+  await page.getByRole('heading', { name: 'Workbench wants to use your inventory' }).waitFor();
+  await page.getByRole('button', { name: 'Cancel' }).tap();
+  await page.waitForURL(callback + '**');
+  expect(new URL(page.url()).searchParams.get('state')).toBe(query.get('state'));
+});
+
 it('asks before connecting, shows the name and address as text, then revokes from Account', async () => {
   const details = { ...metadata, client_name: 'Workbench <b>Lab</b>' };
   const { url, form, query } = await begin(app.address, details, callback, SETTINGS.publicUrl + '/mcp');

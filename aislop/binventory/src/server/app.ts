@@ -336,7 +336,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     return asMember(household.id, userId, next);
   });
 
-  app.route('/oauth', consentRoutes(db, publicUrl));
+  app.route('/oauth', consentRoutes(db, publicUrl, splash));
   app.use('/api/*', announceChanges(db));
   app.route(CHANGES_PATH, changeRoutes(db));
 

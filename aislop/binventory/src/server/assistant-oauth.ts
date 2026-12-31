@@ -12,13 +12,15 @@ import { limitStrangers } from './limit-calls.js';
 import { requestAddress, visitor } from './request-address.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
+import type { Splash } from './splash.js';
 import type { Database, Queries } from './storage.js';
 
 const minute = 60_000;
 /** Registering needs no sign-in, so the ones that nobody went on to use are only kept up to this number. */
 export const MOST_UNUSED_CLIENTS = 5000;
 /** They are kept outside the tables of a household, so its limit for entries does not count them. */
-const MOST_OPEN_REQUESTS = 20;
+const OPEN_PER_SESSION = 20;
+const OPEN_PER_HOUSEHOLD = 400;
 const secret = () => randomBytes(32).toString('base64url');
 const methods = ['none', 'client_secret_post', 'client_secret_basic'] as const;
 const grants = ['authorization_code', 'refresh_token'];
@@ -130,33 +132,46 @@ const question = z.strictObject({ ticket: z.string().regex(/^[\w-]{43}$/) });
 const decision = question.extend({ allow: assistantInput.nullable(), household: z.int().positive().optional() });
 const expired = () => fail(400, 'This request ended. Connect again from your assistant.');
 
-export function consentRoutes(db: Database, issuer: string) {
+export function consentRoutes(db: Database, issuer: string, splash: Splash) {
   const app = new Hono<AppEnv>();
   app.get('/authorize', async (c) => {
-    const result = request.safeParse(parameters(new URL(c.req.url).searchParams));
+    if (c.req.method === 'HEAD' || /\bprefetch\b/i.test(c.req.header('sec-purpose') ?? c.req.header('purpose') ?? '')) {
+      return c.body(null, 204);
+    }
+    const url = new URL(c.req.url);
+    const result = request.safeParse(parameters(url.searchParams));
     if (!result.success) return c.json({ error: 'invalid_request' }, 400);
     const p = result.data;
     if (p.resource !== `${issuer}/mcp`) return c.json({ error: 'invalid_target' }, 400);
+    const source = c.req.header('sec-fetch-site');
+    if ((source === 'cross-site' || source === 'same-site') && c.req.header('sec-fetch-user') !== '?1') {
+      return splash.sendBack(c, undefined, { href: `/oauth/authorize${url.search}`, text: 'Review assistant connection' });
+    }
     const ticket = secret();
+    const session = c.get('session').id;
+    const household = requireHousehold();
     const ok = await db.transaction(async (tx) => {
       const client = await tx.first<{ redirects: string }>('SELECT redirects FROM assistant_clients WHERE id = ?', p.client_id);
       const redirects = client ? JSON.parse(client.redirects) as string[] : [];
       if (!redirects.some((address) => redirectUriMatches(p.redirect_uri, address)
         && withoutPort(address) === withoutPort(p.redirect_uri))) return false;
       const now = Date.now();
-      await tx.run('DELETE FROM assistant_authorizations WHERE household_id = ? AND expires_at <= ?', requireHousehold(), now);
-      const open = await tx.first<{ count: number }>('SELECT COUNT(*) AS count FROM assistant_authorizations WHERE household_id = ?', requireHousehold());
-      if (open!.count >= MOST_OPEN_REQUESTS) return null;
+      await tx.run('DELETE FROM assistant_authorizations WHERE household_id = ? AND expires_at <= ?', household, now);
+      const open = await tx.first<{ total: number; own: number }>(
+        `SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE session_hash = ?) AS own
+         FROM assistant_authorizations WHERE household_id = ?`, session, household,
+      );
+      if (open!.own >= OPEN_PER_SESSION || open!.total >= OPEN_PER_HOUSEHOLD) return null;
       await tx.run(
         `INSERT INTO assistant_authorizations (digest, session_hash, client_id, resource, redirect_uri, challenge, state, expires_at, household_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        hash(ticket), c.get('session').id, p.client_id, p.resource, p.redirect_uri, p.code_challenge, p.state ?? null, now + 10 * minute, requireHousehold(),
+        hash(ticket), session, p.client_id, p.resource, p.redirect_uri, p.code_challenge, p.state ?? null, now + 10 * minute, household,
       );
       return true;
     });
     if (ok === null) return c.json({ error: 'temporarily_unavailable' }, 429, { 'Retry-After': '600' });
     if (!ok) return c.json({ error: 'invalid_request' }, 400);
-    const choice = c.get('memberships').length > 1 ? `?household=${requireHousehold()}` : '';
+    const choice = c.get('memberships').length > 1 ? `?household=${household}` : '';
     return c.redirect(`/connect${choice}#${ticket}`);
   });
   app.use(bodyLimit({ maxSize: 4096 }), async (c, next) => {

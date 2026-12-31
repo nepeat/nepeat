@@ -266,7 +266,28 @@ export const tours: Record<string, Step[]> = {
       name, path: '/cat', prepare: withCat(name), do: (p) => p.locator('.cat-window').waitFor(), sizes: ['closed'], crop: '.cat-window',
     })),
   ],
-  splash: [{ name: 'invite', path: '/auth/invite', prepare: placeCats, do: (p) => p.locator('canvas.ready').waitFor() }],
+  splash: [
+    { name: 'invite', path: '/auth/invite', prepare: placeCats, do: (p) => p.locator('canvas.ready').waitFor() },
+    {
+      name: 'assistant', path: '/oauth/authorize',
+      async prepare(page) {
+        await placeCats(page);
+        await page.route('**/oauth/authorize', async (route) => {
+          const url = new URL(route.request().url());
+          url.search = new URLSearchParams({
+            client_id: 'workbench', redirect_uri: 'https://assistant.example/connected', resource: `${url.origin}/mcp`,
+            response_type: 'code', code_challenge_method: 'S256', code_challenge: 'a'.repeat(43),
+          }).toString();
+          const headers = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+          await route.fulfill({ response: await page.request.get(url.href, { headers }) });
+        });
+      },
+      async do(page) {
+        await page.getByRole('link', { name: 'Review assistant connection' }).waitFor();
+        await page.locator('canvas.ready').waitFor();
+      },
+    },
+  ],
   home: [{ name: 'reminders', path: '/', do: (p) => p.getByRole('group', { name: 'Reminders' }).getByRole('link', { name: /Lot dates/ }).waitFor() }],
   places: [
     { name: 'tree', path: '/places', do: (p) => p.locator('.tree').getByText('House', { exact: true }).waitFor() },
