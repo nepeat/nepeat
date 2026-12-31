@@ -32,6 +32,11 @@ export async function data({ call, find, suggest }: Tools) {
     type: 'bin', name: 'Small parts', parent: garage,
     organizer: [{ columns: 4, height: 1 }, { columns: 4, height: 1 }, { columns: 2, height: 2 }],
   });
+  const [display, deck] = await call('POST', '/api/shelves', { name: 'Craft shelf', parent: garage, tiers: 2 }) as Thing[];
+  const tower = await add({ type: 'bin', name: 'Paper tower', parent: deck!.id, organizer: Array.from({ length: 3 }, () => ({ columns: 1, height: 1 })) });
+  for (const [place, name] of [['A1', 'Envelopes'], ['B1', 'Card stock'], ['C1', 'Tracing paper']] as const) {
+    await add({ type: 'bin', name, parent: tower.id, drawer: place });
+  }
   for (const [place, name] of [['A1', 'Nuts'], ['A2', 'Bolts'], ['B3', 'Washers'], ['C1', 'Clamps']] as const) {
     const part = await add({ type: 'bin', name, parent: drawer.id, drawer: place });
     if (place === 'B3') await add({ name: 'Brass washers', parent: part.id });
@@ -92,7 +97,7 @@ export async function data({ call, find, suggest }: Tools) {
     clips: clips.code, suggested: bins[2]!.code,
     rack: rack!.code, middle: bins[1]!.code, review: rackScene([bins[0]!, bins[3]!, bins[2]!, bins[1]!, bins[4]!], levels).buffer,
     bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
-    drawer: drawer.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
+    drawer: drawer.code, tower: tower.code, display: display!.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
     pantry: bin(pantry), food: food.code, date: date(60),
     ammo: ammo.code, stand: stand!.code, shelfLevel: level!.code, drive: drive.code, hidden: hidden.code,
   };
@@ -375,7 +380,17 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   dates: foodActions('/list/dates', (p) => p.getByText('Lot OB-29').waitFor(), 'Throw out 3'),
-  drawer: [{ name: 'organizer', path: ({ drawer }) => `/${drawer}`, do: (p) => p.getByRole('button', { name: /^A1: Nuts/ }).waitFor() }],
+  drawer: [
+    { name: 'organizer', path: ({ drawer }) => `/${drawer}`, do: (p) => p.getByRole('button', { name: /^A1: Nuts/ }).waitFor() },
+    { name: 'tower', path: ({ tower }) => `/${tower}`, do: (p) => p.getByRole('button', { name: /^A1: Envelopes/ }).waitFor() },
+    { name: 'shelf', path: ({ display }) => `/${display}`, do: (p) => p.locator('.rack-full').scrollIntoViewIfNeeded() },
+    { name: 'rows', path: '/new?as=organizer', async do(page) {
+      await page.getByRole('button', { name: '60 drawers' }).click();
+      await page.getByLabel('Rows A–J').selectOption('3');
+      await page.getByLabel('Drawers across A–C').selectOption('1');
+      await page.locator('.row-preview').evaluate(el => el.scrollIntoView({ block: 'center' }));
+    } },
+  ],
   toolbox: [{ name: 'cases', path: ({ toolbox }) => `/${toolbox}`, do: (p) => p.getByRole('link', { name: /^Case 1: Fuses/ }).waitFor() }],
   ammo: [
     { name: 'front', path: ({ ammo }) => `/${ammo}`, do: (p) => p.getByRole('heading', { name: 'Adapters', exact: true }).first().waitFor() },

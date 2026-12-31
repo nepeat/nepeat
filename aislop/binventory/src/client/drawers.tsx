@@ -21,7 +21,7 @@ import './drawers.css';
 
 const repeat = (count: number, columns: number, height = 1) => Array.from({ length: count }, () => ({ columns, height }));
 export const DEFAULT_ROWS = [...repeat(4, 8), ...repeat(2, 2, 2)];
-const presets = [DEFAULT_ROWS, repeat(10, 6)];
+const presets = [DEFAULT_ROWS, repeat(10, 6), repeat(3, 1)];
 const total = (rows: DrawerRow[]) => rows.reduce((sum, row) => sum + row.columns, 0);
 
 export { DrawerSketch };
