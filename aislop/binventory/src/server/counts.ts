@@ -25,7 +25,10 @@ export function recordCount(actor: Actor, id: string, input: Count): Promise<Cou
     const things = await findThings(db, `(t.parent_id = ? ${wasSeen})`, [id, ...seen]);
     for (const missing of seen.difference(new Set(things.map((thing) => thing.id)))) await getThing(db, missing);
 
-    const changes = difference(things, seen, id, input.startedAt);
+    if (things.some((thing) => thing.hidden && seen.has(thing.id))) {
+      throw fail(409, 'A bin is now hidden. Start over to check the latest contents.');
+    }
+    const changes = difference(things.filter((thing) => !thing.hidden), seen, id, input.startedAt);
     if (input.reviewed && !isDeepStrictEqual(input.reviewed, reviewedCount(changes))) {
       throw fail(409, 'What is recorded has changed. Start over to check the count against the latest information.');
     }

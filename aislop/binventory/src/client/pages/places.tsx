@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { filterAddress, placeAddress } from '../../shared/addresses.js';
-import { isPartOfCode, parsePartialCode } from '../../shared/codes.js';
+import { isNamedBy, isPartOfCode, parsePartialCode, readAddressed } from '../../shared/codes.js';
 import { closeNames } from '../../shared/match.js';
 import { placedName } from '../../shared/names.js';
-import { isPart, type Thing } from '../../shared/types.js';
+import { isPart, type Overview } from '../../shared/types.js';
 import { FilterField } from '../filter-field.js';
 import { describeContents } from '../format.js';
 import { useAction } from '../hooks.js';
@@ -18,8 +18,10 @@ import { isPlace, Mobility, Name, Problem, ThingList, useTitle } from '../ui.js'
 
 const setText = (text: string) => navigate(filterAddress('/places', text), { replace: true });
 
-export function usePlaceFilter(places: Thing[] | undefined, text: string) {
+export function usePlaceFilter(overview: Overview | undefined, text: string) {
+  const { places, hiddenBins = [] } = overview ?? {};
   const query = text.toLowerCase().trim();
+  const code = readAddressed(query);
   const part = parsePartialCode(query);
   const words = query.split(/\s+/);
   const found = query && places ? places.filter((place) => {
@@ -27,19 +29,26 @@ export function usePlaceFilter(places: Thing[] | undefined, text: string) {
     const path = [...place.path, place].map((node) => `${placedName(node)} ${node.elevation} ${node.compartment ?? ''}`).join(' ').toLowerCase();
     return words.every((word) => path.includes(word) || place.binColor?.startsWith(word));
   }) : undefined;
+  if (code && found) found.push(...hiddenBins.filter((place) => isNamedBy(code, place)));
   const matches = found?.length === 0 && places
     ? closeNames(places, query, (place) => [...place.path, place].map((node) => node.name).join(' ')) : found;
-  const input = (!!places?.length || text) && (
+  const input = (!!places?.length || !!hiddenBins.length || text) && (
     <FilterField label="Filter places" placeholder="Name, color or code" value={text} onChange={setText} />
   );
-  return { input, matches };
+  const hidden = !query && hiddenBins.length > 0 && (
+    <details>
+      <summary>Hidden bins ({hiddenBins.length})</summary>
+      <ThingList things={hiddenBins} open={({ code }) => `/${code}`} />
+    </details>
+  );
+  return { input, matches, hidden };
 }
 
 export function PlacesPage({ filter }: { filter: string }) {
   useTitle('Places');
   const { data, error } = useServer(queries.overview);
   const turned = useRef(new Map<string, boolean>());
-  const { input, matches } = usePlaceFilter(data?.places, filter);
+  const { input, matches, hidden } = usePlaceFilter(data, filter);
   const { error: failure, run } = useAction();
   const [report] = useDelivery((code) => run(async () => {
     if (!await openLabel(code)) navigate((await destinationOf(code, { scanned: true })).address);
@@ -52,6 +61,7 @@ export function PlacesPage({ filter }: { filter: string }) {
         {input}
       </header>
       <Problem text={failure ?? error} />
+      {hidden}
       {matches?.length === 0 && <p class="empty" role="status">No matching places.</p>}
       {matches ? (
         <ThingList things={matches} searchResult open={({ code }) => placeAddress(code)} />
@@ -72,7 +82,7 @@ export function PlacesPage({ filter }: { filter: string }) {
           )}
         </PlaceTree>
       )}
-      {data?.places.length === 0 && <p class="empty">Start with the biggest place, such as your house.</p>}
+      {data?.places.length === 0 && !hidden && <p class="empty">Start with the biggest place, such as your house.</p>}
       <a class="button wide" href="/new?as=location">
         Add a location
       </a>

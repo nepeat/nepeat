@@ -106,6 +106,7 @@ import {
   editVersion,
   getThing,
   liquidateThing,
+  allPlaces,
   listContents,
   arrangeBin,
   nearbyDrawers,
@@ -430,7 +431,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const dates = await dateCounts(db, day);
     return c.json<Overview>({
       empty: !(await db.first('SELECT 1 FROM things LIMIT 1')),
-      ...(c.req.query('home') === undefined ? { places: await listPlaces(db) } : await nextToCount(db)), lists: await countLists(db, dates.past), dates,
+      ...(c.req.query('home') === undefined ? await allPlaces(db) : await nextToCount(db)), lists: await countLists(db, dates.past), dates,
       ...await returnAttention(db, day), loans: await loanCount(db),
       suggestions: await suggestionCount(db),
     });
@@ -565,7 +566,10 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const now = Date.now();
     const thing = await getThing(db, id);
     const attachments = await listFiles(db, id);
-    const contents = await listContents(db, id);
+    const all = await listContents(db, id);
+    const contents = all.filter((child) => !child.hidden || child.slot);
+    const reservedDrawers = all.flatMap((child) => child.hidden && child.drawer ? [child.drawer] : []);
+    const split = isBin(thing) && await splitDetails(db, thing, all);
     const scan = thing.product && await scanOf(db, thing.product.id);
     const attributes = await thingAttributes(db, thing);
     const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
@@ -579,10 +583,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       attributes,
       ...await manualLinks(db, thing),
       ...(scan && { scan }),
-      ...(isBin(thing) && await splitDetails(db, thing, contents)),
+      ...(split && { splitVersion: split.splitVersion, slotContents: split.slotContents.filter((child) => !child.hidden) }),
+      ...(reservedDrawers.length && { reservedDrawers }),
       ...await nearbyDrawers(db, thing),
       ...await lendingDetails(db, thing),
-      version: editVersion(thing, contents, attributes, login),
+      version: editVersion(thing, all, attributes, login),
       deleteVersion: await deleteVersion(db, thing, attachments, attributes, login),
       hasFactoryLogin: Boolean(login),
       contents,

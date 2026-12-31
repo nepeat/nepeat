@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { tagName } from '../shared/inputs.js';
 import type { EventDetail, HouseholdTag } from '../shared/types.js';
 import { changeOnce, fail, type Actor } from './context.js';
+import { visible } from './empty-bins.js';
 import { recordEvent } from './history.js';
 import type { Queries } from './storage.js';
 
@@ -13,7 +14,7 @@ export const manageTag = z.union([
 
 export const listTags = (db: Queries) => db.all<HouseholdTag>(
   `SELECT h.id, h.name, COUNT(t.id) AS count FROM household_tags h
-   LEFT JOIN thing_tags x ON x.tag_id = h.id LEFT JOIN things t ON t.id = x.thing_id AND t.removed_at IS NULL
+   LEFT JOIN thing_tags x ON x.tag_id = h.id LEFT JOIN things t ON t.id = x.thing_id AND t.removed_at IS NULL AND ${visible('t')}
    GROUP BY h.id, h.name, h.name_key ORDER BY h.name_key`,
 );
 

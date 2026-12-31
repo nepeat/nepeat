@@ -1,6 +1,7 @@
 import type { RackInput, Spot } from '../shared/rack-photo.js';
 import { isTier, type RackView, type Thing } from '../shared/types.js';
 import { fingerprint } from './context.js';
+import { visibility } from './empty-bins.js';
 import type { Queries } from './storage.js';
 
 interface Row {
@@ -19,7 +20,8 @@ export async function hiddenByOverlap(db: Queries, rack: string, photo: string, 
   const bins = new Map(previous.bins.map(bin => [bin.id, bin.level]));
   const { photos, spots } = await layout(db, [rack], bins);
   const newer = new Set(photos.slice(0, photos.findIndex(view => view.photo === photo)).map(view => view.photo));
-  return previous.bins.filter(bin => newer.has(spots.get(bin.id)?.photo ?? ''));
+  const empty = new Set((await db.all<{ id: string }>(`${visibility} SELECT id FROM hidden ORDER BY id`)).map(row => row.id));
+  return previous.bins.filter(bin => empty.has(bin.id) || newer.has(spots.get(bin.id)?.photo ?? ''));
 }
 
 export async function placeBins(db: Queries, views: RackView[]) {

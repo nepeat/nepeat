@@ -421,6 +421,16 @@ code says tier, because `level` there is how much is left of a consumable. The s
 `src/shared/move.ts` and `src/server/things.ts`. A rack position such as U20 is something else: a text on a bin or
 an asset in an IT rack, which sorts it.
 
+## Hide when empty
+
+Turn on **Hide when empty** when adding or editing a portable or stationary bin. It stays in
+place but leaves lists, drawings and counts while empty. Scan its label, enter its exact code,
+or open **Places → Hidden bins** to stow something in it. The bin reappears automatically.
+Used-up supplies and empty dividers do not count. An ordinary nested bin does, even if empty.
+An empty hidden drawer still reserves its position. Organizers, toolboxes and gridded cases do
+not have the switch. In MCP use `hideWhenEmpty` in `add` or `edit`; `look` shows `hidden`
+when the bin is hidden, and `find` still matches its exact code.
+
 ## Bin looks
 
 Check **Ammo case** on **Add → Bin** or **Edit**. This changes the drawing,

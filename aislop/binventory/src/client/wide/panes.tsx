@@ -277,17 +277,19 @@ export function PlacePanes({ url, overview, place, opened }: PlacePanesProps) {
       {(!isPair || isPlaceOpened) && <Tree places={overview?.places ?? []} current={shown} />}
       {shown && !(isPair && isPlaceOpened) && <ContentsPane key={shown} code={shown} opened={opened} marked={markedAt(url)} />}
       {!shown && opened && <section class="pane pane-list" />}
-      {!opened && <AllPlaces places={overview?.places} filter={filterOf(url)} />}
+      {!opened && <AllPlaces overview={overview} filter={filterOf(url)} />}
     </>
   );
 }
 
-function AllPlaces({ places, filter }: { places: Thing[] | undefined; filter: string }) {
-  const { input, matches } = usePlaceFilter(places, filter);
+function AllPlaces({ overview, filter }: { overview: Overview | undefined; filter: string }) {
+  const places = overview?.places;
+  const { input, matches, hidden } = usePlaceFilter(overview, filter);
   const all = matches ?? places?.filter((each) => !isTier(each));
   const count = all && `${all.length} ${all.length === 1 ? 'place' : 'places'}`;
   return (
     <Pane title="All places" name="Places" address={filterAddress('/places', filter)} note={count} above={input} opened={null} shows={places}>
+      {hidden && <div class="px-4">{hidden}</div>}
       {matches?.length === 0 ? <p class="empty" role="status">No matching places.</p> : (
         <ThingList things={all ?? []} searchResult={!!matches} dense={{ open: ({ code }) => placeAddress(code), date: 'counted' }} />
       )}

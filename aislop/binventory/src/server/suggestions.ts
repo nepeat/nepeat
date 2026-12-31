@@ -6,6 +6,7 @@ import { destinationProblem } from '../shared/move.js';
 import type { Proposal, Suggestion, SuggestionChoice } from '../shared/suggestions.js';
 import { isBin, isGone, isPlaceType, isUsedUp, type BinColor, type Thing } from '../shared/types.js';
 import { changeOnce, fail, fingerprint, inTransaction, savedChange, type Actor } from './context.js';
+import { visible } from './empty-bins.js';
 import { fullNameOf, readReference, recordEvent, referenceTo } from './history.js';
 import type { Queries } from './storage.js';
 import { fulfilled, readChange } from './suggestion-state.js';
@@ -56,6 +57,7 @@ export async function propose({ db, now, assistant }: Actor<Queries>, proposals:
     const { thing, kind } = proposal;
     const current = things.get(thing);
     if (!current || isGone(current.state)) return { status: 'not possible', why: 'Thing not found' };
+    if (current.hidden || (proposal.kind === 'place' && things.get(proposal.value)?.hidden)) return { status: 'not possible', why: 'Empty hidden bin' };
     const { value, why } = proposedValue(proposal, current, things);
     if (!value) return { status: 'not possible', why: why ?? 'Empty value' };
     if (current.loan || isUsedUp(current)) return { status: 'not possible', why: current.loan ? 'Lent out' : 'Used up' };
@@ -82,7 +84,8 @@ const open = `FROM suggestions s JOIN things t ON t.id = s.thing_id
   WHERE s.skipped_at IS NULL AND (s.box IS NULL OR s.photo_id IS NOT NULL)
     AND t.removed_at IS NULL AND t.state NOT IN ('sold', 'given_away', 'thrown_out') AND ${hasSome('t')}
     AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = t.id)
-    AND (s.kind <> 'place' OR (d.id IS NOT NULL AND d.removed_at IS NULL AND t.parent_id IS DISTINCT FROM d.id))`;
+    AND ${visible('t')}
+    AND (s.kind <> 'place' OR (d.id IS NOT NULL AND d.removed_at IS NULL AND t.parent_id IS DISTINCT FROM d.id AND ${visible('d')}))`;
 
 export const suggestionCount = async (db: Queries) => (await db.first<{ n: number }>(`SELECT COUNT(*) AS n ${open}`))!.n;
 

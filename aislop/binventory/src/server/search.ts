@@ -1,5 +1,5 @@
 import { clearAsin, pieceLabel, retailForms } from '../shared/amazon.js';
-import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
+import { completeCode, isPrintedCode, parsePartialCode, parseScan, readAddressed, readId } from '../shared/codes.js';
 import { canSuggest, correction, SEARCH_LIMIT } from '../shared/match.js';
 import { compartmentAt } from '../shared/cases.js';
 import { householdTagName, placedName } from '../shared/names.js';
@@ -10,6 +10,7 @@ import type { Thing } from '../shared/types.js';
 import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Database, Queries } from './storage.js';
 import { PAIRING_KEYS, PRIVATE_KEYS, pairingMatches } from './attributes.js';
+import { visible } from './empty-bins.js';
 import { markResults } from './rack-layout.js';
 import { findThings, listPlaces, matchingThings, named, SHORT_ID } from './things.js';
 import { hasSome } from './used-up.js';
@@ -171,7 +172,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   if (!phrase) return { rows: [], total: 0 };
   const words = phrase.split(' ').slice(0, 10);
   const part = parsePartialCode(phrase, { scanned });
-  const [isNamed, name] = named(completeCode(query, host) ?? readId(phrase) ?? '', `?${words.length + 7}`);
+  const [isNamed, name] = named(completeCode(query, host) ?? (scanned ? readId(phrase) : readAddressed(phrase)) ?? '', `?${words.length + 7}`);
 
   const whole = `?${words.length + 1}`;
   const values = [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name, ...(except ? [except] : [])];
@@ -220,7 +221,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
     const cases = new Map(all.filter(({ grid }) => grid).map((place) => [place.id, place]));
     const cells = cases.size ? await db.all<{ id: string; name: string; parent_id: string; compartment: string }>(
       `SELECT t.id, t.name, t.parent_id, t.compartment FROM things t
-       WHERE t.removed_at IS NULL AND t.compartment IS NOT NULL AND t.compartment_owner = t.parent_id AND ${hasSome('t')} ORDER BY lower(t.name), t.id`,
+       WHERE t.removed_at IS NULL AND t.compartment IS NOT NULL AND t.compartment_owner = t.parent_id AND ${hasSome('t')} AND ${visible('t')} ORDER BY lower(t.name), t.id`,
     ) : [];
     for (const { id, name, parent_id, compartment } of cells) {
       const around = cases.get(parent_id);
@@ -243,7 +244,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
     const candidates = await db.all<{ id: string; names: string }>(
       `SELECT t.id, t.name || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(t.one_off_kind, '') AS names
        FROM things t LEFT JOIN products p ON p.id = t.product LEFT JOIN vendors v ON v.id = p.vendor
-       WHERE t.removed_at IS NULL ${oneOffs ? 'AND t.one_off_kind IS NOT NULL' : ''}
+       WHERE t.removed_at IS NULL AND ${visible('t')} ${oneOffs ? 'AND t.one_off_kind IS NOT NULL' : ''}
        ORDER BY ${GONE}, lower(t.name), t.created_at, t.id`,
     );
     for (const { id, names } of candidates) {
@@ -258,7 +259,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   const page = await matchingThings(
     db,
     `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}${except ? `t.id <> ?${words.length + 8} AND ` : ''}
-     (${isNamed} OR ${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${retail} OR ${hasWords} OR ${exactPairing(whole)})`,
+     (${isNamed} OR (${visible('t')} AND (${isPartOfNumber} OR ${isPartOfId} OR ${unit} OR ${retail} OR ${hasWords} OR ${exactPairing(whole)})))`,
     values,
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,

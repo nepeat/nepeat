@@ -95,6 +95,7 @@ export interface Draft {
   tiers: number;
   binColor: BinColor | null;
   binLook: 'ammo' | null;
+  hideWhenEmpty: boolean;
   split: Split | null;
   /** The places in a new organizer, toolbox or case. */
   layout: BinLayout | null;
@@ -136,6 +137,7 @@ const EMPTY: Omit<Draft, 'offer'> = {
   tiers: 4,
   binColor: null,
   binLook: null,
+  hideWhenEmpty: false,
   split: null,
   layout: null,
   caseGrid: null,
@@ -306,6 +308,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
       ...shared, elevation: draft.elevation, portable,
       ...(type === 'bin' && (!saved || isBin(saved)) && draft.binColor !== (saved?.binColor ?? null) && { binColor: draft.binColor }),
       ...(draft.offer === 'bin' && draft.binLook !== (saved?.binLook ?? null) && { binLook: draft.binLook }),
+      ...(draft.offer === 'bin' && draft.hideWhenEmpty !== Boolean(saved?.hideWhenEmpty) && { hideWhenEmpty: draft.hideWhenEmpty }),
       ...(!saved && draft.offer === 'bin' && draft.split && { split: draft.split }),
       ...(!saved && draft.offer === 'organizer' && placesOf(draft)),
     };
@@ -791,6 +794,14 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
 
       {isRack && <ShelfFields draft={draft} names={names} isNew={isNew} portable={portable} onChange={(change) => setDraft({ ...draft, ...change })} />}
       {!isNew && mobility}
+      {draft.offer === 'bin' && !fixed && !saved?.organizer && !saved?.toolbox && !saved?.grid && (
+        <div class="ticks">
+          <label>
+            <input type="checkbox" checked={draft.hideWhenEmpty} onChange={(event) => setDraft({ ...draft, hideWhenEmpty: event.currentTarget.checked })} />
+            Hide when empty
+          </label>
+        </div>
+      )}
       {layout && <LayoutPicker layout={layout} binColor={draft.binColor} change={(layout) => setDraft({ ...draft, layout })} canTurn />}
       {draft.offer === 'bin' && !fixed && !draft.split && !saved?.split && !saved?.organizer && !saved?.toolbox && !saved?.grid && (
         <BinLook value={draft.binLook} binColor={draft.binColor} change={(binLook) => setDraft({ ...draft, binLook })} />
@@ -1238,6 +1249,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     ...(convertible && { locations: fromBottom(contents).map(({ code, name }) => ({ code, name })) }),
     binColor: thing.binColor ?? null,
     binLook: thing.binLook ?? null,
+    hideWhenEmpty: Boolean(thing.hideWhenEmpty),
     split: null,
     layout: null,
     caseGrid: null,
@@ -1292,7 +1304,7 @@ export function EditPage({ code }: { code: string }) {
         initial={{ ...draft, version: data.version }}
         offers={draft.locations || (isShelf(thing) && (!parent || parent.type === 'location')) ? ['location', 'shelf'] : isPlace(thing) ? [] : thing.type === 'asset' && !thing.product ? ['asset', 'one-off', 'consumable', 'food'] : ['asset', 'consumable', 'food']}
         portable={thing.portable}
-        isHolding={thing.contentCount > 0}
+        isHolding={thing.contentCount > 0 || !!thing.hasHiddenContents}
         submit="Save"
         onSave={async ({ holdsThings, shelves: _, ...patch }, photos, label) => {
           if (patch.levels && !(await ask({
@@ -1368,10 +1380,10 @@ export function EditPage({ code }: { code: string }) {
       {!isPart(thing) && (
         <Section title="Delete">
           <p>For mistakes. If you sold it or threw it out, record that on its page instead.</p>
-          <button type="button" class="danger" disabled={busy || thing.contentCount > 0} onClick={remove}>
+          <button type="button" class="danger" disabled={busy || thing.contentCount > 0 || thing.hasHiddenContents} onClick={remove}>
             Delete
           </button>
-          {thing.contentCount > 0 && <p>Move everything out of it first.</p>}
+          {thing.hasHiddenContents ? <p>Move the <a href="/places">hidden bins</a> out first.</p> : thing.contentCount > 0 && <p>Move everything out of it first.</p>}
         </Section>
       )}
     </main>

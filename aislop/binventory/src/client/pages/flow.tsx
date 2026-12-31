@@ -87,7 +87,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
   const enter = async (code: string, binOnly = false) => {
     const label = completeCode(code, location.host);
     const id = label ?? readId(code);
-    const named = id && overview.places.find((place) => isNamedBy(id, place));
+    const named = id && (overview.places.find((place) => isNamedBy(id, place)) ?? overview.hiddenBins?.find((place) => isNamedBy(id, place)));
     if (named && named.type !== 'asset') {
       const issue = holderProblem(named);
       if (issue) {
