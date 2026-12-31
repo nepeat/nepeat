@@ -50,7 +50,7 @@ it('marks an empty bin, finds it without a label and stows into its old place', 
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
     await expect.poll(async () => (await app.running.detail(bin.id)).contents.map(item => item.name)).toEqual(['Lantern']);
     await dialog.waitFor({ state: 'hidden' });
-    await page.waitForFunction(() => !history.state?.isOnTop);
+    await page.waitForFunction('!history.state?.isOnTop');
     await page.goto(`/${room.code}`);
     await page.getByText('Packing tote', { exact: true }).first().waitFor();
     await page.goto(`/${bin.code}/edit`);
