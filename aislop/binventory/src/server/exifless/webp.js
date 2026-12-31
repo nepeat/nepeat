@@ -16,6 +16,7 @@ export function stripWebp(bytes, { keepOrientation, keepColorProfile }) {
         throw damaged('it ends too early');
     let at = 12;
     while (at + 8 <= end) {
+        reader.nextPart();
         const size = reader.uint(at + 4, 4, true);
         const bodyEnd = at + 8 + size;
         if (bodyEnd > end)

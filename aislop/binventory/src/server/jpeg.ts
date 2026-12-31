@@ -1,3 +1,5 @@
+import { MAX_IMAGE_PARTS } from './exifless/index.js';
+
 const START = 0xd8;
 const END = 0xd9;
 const SCAN = 0xda;
@@ -20,6 +22,7 @@ export function stripJpeg(source: Uint8Array): Jpeg | null {
   const parts = [input.subarray(0, 2)];
   let size: { width: number; height: number } | undefined;
   let at = 2;
+  let remaining = MAX_IMAGE_PARTS;
 
   while (at + 4 <= input.length || input[at + 1] === END) {
     if (input[at] !== 0xff) return null;
@@ -28,6 +31,7 @@ export function stripJpeg(source: Uint8Array): Jpeg | null {
       at += 1;
       continue;
     }
+    if (--remaining < 0) return null;
     if (marker === END) {
       parts.push(input.subarray(at, at + 2));
       return size ? { bytes: Buffer.concat(parts), ...size } : null;

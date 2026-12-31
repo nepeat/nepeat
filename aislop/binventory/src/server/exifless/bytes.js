@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { ExiflessError } from './types.js';
+export const MAX_IMAGE_PARTS = 65536;
 export function damaged(what) {
     return new ExiflessError('DAMAGED', `The file is damaged: ${what}.`);
 }
@@ -21,9 +22,14 @@ export function concat(parts) {
 export class Reader {
     bytes;
     #view;
+    #partsLeft = MAX_IMAGE_PARTS;
     constructor(bytes) {
         this.bytes = bytes;
         this.#view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    }
+    nextPart() {
+        if (--this.#partsLeft < 0)
+            throw damaged('too many picture sections');
     }
     /** An unsigned number of 0, 1, 2, 4 or 8 bytes. */
     uint(at, size, littleEndian = false) {

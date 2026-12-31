@@ -5,6 +5,7 @@ import { stripPng } from './png.js';
 import { ExiflessError } from './types.js';
 import { stripWebp } from './webp.js';
 export { ExiflessError } from './types.js';
+export { MAX_IMAGE_PARTS } from './bytes.js';
 /** Tells the format by content. File names and MIME types can be wrong. */
 function detect(bytes) {
     if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
