@@ -1,1 +1,2 @@
-ALTER TABLE things ADD COLUMN hide_when_empty INTEGER NOT NULL DEFAULT 0 CHECK (hide_when_empty IN (0, 1));
+ALTER TABLE things ADD COLUMN hide_when_empty INTEGER;
+CREATE INDEX marked_bins ON things (hide_when_empty) WHERE hide_when_empty IS NOT NULL;
