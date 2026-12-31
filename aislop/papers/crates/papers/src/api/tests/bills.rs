@@ -1,5 +1,19 @@
 use super::*;
 
+#[test]
+fn changing_the_currency_preserves_the_exact_line_price_or_asks() {
+    use crate::api::bills::in_currency;
+    for (code, price, expected) in [
+        ("USD", "KWD12.340", Some("USD12.34")),
+        ("KWD", "USD12.34", Some("KWD12.340")),
+        ("BHD", "KWD12.345", Some("BHD12.345")),
+        ("USD", "KWD12.345", None),
+        ("JPY", "KWD12.000", Some("JPY12")),
+    ] {
+        assert_eq!(in_currency(code, price).as_deref(), expected);
+    }
+}
+
 #[tokio::test]
 async fn each_part_of_a_stack_has_its_own_bill() {
     let pool = database("stack_bills").await;

@@ -69,12 +69,16 @@ pub(crate) async fn lines_miss_the_total(db: &mut PgConnection, home: &str, id: 
 }
 
 pub(super) fn in_currency(currency: &str, value: &str) -> Option<String> {
-    let (code, number) = value.split_at_checked(3)?;
+    let (code, minor) = parse_money(value)?;
     if currency == code {
         return Some(value.to_owned());
     }
-    let (_, minor) = parse_money(&format!("{currency}{number}"))?;
-    Some(money(currency, minor))
+    let numerator = i128::from(minor) * i128::from(crate::wire::scale(currency));
+    let denominator = i128::from(crate::wire::scale(code));
+    if numerator % denominator != 0 {
+        return None;
+    }
+    Some(money(currency, (numerator / denominator).try_into().ok()?))
 }
 
 impl Line {

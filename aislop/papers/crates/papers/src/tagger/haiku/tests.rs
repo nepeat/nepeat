@@ -794,6 +794,18 @@ fn a_value_that_belongs_to_something_else_is_a_question() {
 }
 
 #[test]
+fn a_second_reader_cannot_confirm_one_of_two_competing_payment_dates() {
+    let (paper, _) = with(&["INVOICE", "Payment due: 2027-01-25", "Amount due: 2027-02-02"]);
+    let local = tagger::answer(&paper);
+    for date in ["2027-01-25", "2027-02-02"] {
+        let mut answer = letter();
+        answer["due"] = json!(date);
+        let tagged = interpret(&paper, &local, &answer).unwrap();
+        assert!(tagged.guesses.iter().find(|g| g.field == Field::Due).unwrap().unsure());
+    }
+}
+
+#[test]
 fn what_the_rules_doubt_or_know_better_stays_a_question() {
     let unsure = |lines: &[&str], home: &str, field: Field, value: Value| {
         let (mut paper, _) = with(lines);

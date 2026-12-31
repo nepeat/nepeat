@@ -283,11 +283,9 @@ pub(super) fn locate_due(paper: &Paper, date: Date) -> Option<Place> {
         "by", "before", "until", "till", "through", "deadline", "no later", "within", "respond", "以前", "まで", "前",
         "截止",
     ];
-    locate_where(paper, date, |before, behind| {
-        !HISTORICAL.is_match(before)
-            && (FOR_PAYING.is_match(before)
-                || FOR_PAYING.is_match(behind)
-                || UNTIL.iter().any(|w| before.contains(w) || behind.contains(w)))
+    locate_where(paper, date, |before, behind| match payment_label(before) {
+        Some(label) => label != Payment::Historical,
+        None => FOR_PAYING.is_match(behind) || UNTIL.iter().any(|w| before.contains(w) || behind.contains(w)),
     })
 }
 
@@ -367,14 +365,36 @@ const FOR_SOMETHING_ELSE: [&str; 40] = [
     "前",
     "ends on",
 ];
+
+#[derive(PartialEq)]
+enum Payment {
+    Historical,
+    General,
+    Specific,
+}
+
 static FOR_PAYING: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(?:due|pay by|please pay)\b|支払期限|お支払期日|振込期限|缴费截止|繳費期限|截止日期").unwrap()
+    Regex::new(
+        r"(?x)
+        \b(?P<history>previous|prior|last|past|original|former)\s*
+            (?:(?:month['’]?s?|bill|statement|minimum|payment|amount|balance|total|was)\s*[:\-]?\s*)*due(?:\s*date)?\b
+        |(?P<current>\b(?:payment\s*due(?:\s*date)?|pay\s*by|please\s*pay|current\s*(?:amount|balance)?\s*due)\b
+            |支払期限|お支払期日|振込期限|缴费截止|繳費期限|截止日期)
+        |\b(?:amount|balance|total)?\s*due(?:\s*date)?\b",
+    )
+    .expect("payment labels")
 });
-static HISTORICAL: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\b(?:previous|prior|last|past|overdue|original|formerly)\b").unwrap());
-static PAYMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(?:payment due|pay by|please pay|current (?:amount |balance )?due)\b|支払期限|お支払期日|振込期限|缴费截止|繳費期限|截止日期").unwrap()
-});
+
+fn payment_label(before: &str) -> Option<Payment> {
+    let label = FOR_PAYING.captures_iter(before).last()?;
+    Some(if label.name("history").is_some() {
+        Payment::Historical
+    } else if label.name("current").is_some() {
+        Payment::Specific
+    } else {
+        Payment::General
+    })
+}
 
 struct Candidate {
     date: Date,
@@ -395,6 +415,13 @@ fn words_before(paper: &Paper, at: usize, own: &str) -> String {
         return paper.label(at);
     }
     let long = own.chars().count().saturating_sub(28);
+    if long > 0
+        && let Some(label) = FOR_PAYING.find_iter(own).last()
+        && own[label.end()..].chars().count() < 28
+        && own[label.start()..].chars().count() > 28
+    {
+        return own[label.start()..].to_owned();
+    }
     own.chars().skip(long).collect()
 }
 
@@ -518,13 +545,16 @@ pub(super) fn written(paper: &Paper) -> Option<(Date, f32, Place)> {
 pub(super) fn due(paper: &Paper) -> Option<(Date, f32, Place)> {
     let mut dates: Vec<_> = candidates(paper)
         .into_iter()
-        .filter(|c| FOR_PAYING.is_match(&c.before) && !HISTORICAL.is_match(&c.before))
+        .filter_map(|c| match payment_label(&c.before)? {
+            Payment::Historical => None,
+            label => Some((label == Payment::Specific, c)),
+        })
         .collect();
-    dates.sort_by_key(|c| std::cmp::Reverse((PAYMENT.is_match(&c.before), c.date.precision)));
-    let found = dates.first()?;
+    dates.sort_by_key(|(specific, c)| std::cmp::Reverse((c.date.precision, *specific)));
+    let (_, found) = dates.first()?;
     let conflict = dates
         .iter()
-        .any(|c| c.date.last() < found.date.first || c.date.first > found.date.last());
+        .any(|(_, c)| c.date.last() < found.date.first || c.date.first > found.date.last());
     let near = (paper.arrived - found.date.first).num_days().abs() < 400;
     Some((
         found.date,
