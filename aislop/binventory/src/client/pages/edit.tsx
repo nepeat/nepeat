@@ -666,7 +666,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   const print = useLabelOption(
     { type, tier, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '',
       serialNumber: type === 'asset' ? readSerial(cleanUnitNumber(serialToStore(draft))).serialNumber : '' },
-    isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable, look: draft.look }
+    isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable, look: draft.look, doors: builtIn ? doorsOf(draft) : [] }
       : toolbox && { name: name || unnamed, cases: caseNames(draft, toolbox.slots), portable },
     draft.offer === 'bin' && Boolean(draft.split),
     isNew && !oneOff,

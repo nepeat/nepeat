@@ -94,7 +94,7 @@ export async function data({ call, find, suggest }: Tools) {
     bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
     drawer: drawer.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
     pantry: bin(pantry), food: food.code, date: date(60),
-    ammo: ammo.code, stand: stand!.code, drive: drive.code, hidden: hidden.code,
+    ammo: ammo.code, stand: stand!.code, shelfLevel: level!.code, drive: drive.code, hidden: hidden.code,
   };
 }
 
@@ -509,6 +509,12 @@ export const tours: Record<string, Step[]> = {
     },
   }],
   printing: [{
+    name: 'level', path: ({ shelfLevel }) => `/labels?codes=${shelfLevel}`,
+    async do(page) {
+      await drawnLabel(page);
+      await page.locator('canvas.label-preview').first().scrollIntoViewIfNeeded();
+    },
+  }, {
     name: 'custom', path: '/labels',
     async do(page) {
       await page.locator('.labels-head h1').waitFor();

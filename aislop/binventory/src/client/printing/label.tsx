@@ -113,7 +113,7 @@ async function prepareLabel(options: PictureProps): Promise<{ draw: (canvas: HTM
   const { printer, label, length, publicUrl, pole } = options;
   const zebra = printer.kind === 'zebra';
   if (zebra && (pole || label.consumable)) throw new Error('This label needs a tape printer.');
-  const served = isSmall(options) || isEastern(textOf(label)) ? await drawnByServer(options) : undefined;
+  const served = isSmall(options) || (!zebra && label.shelfMap) || isEastern(textOf(label)) ? await drawnByServer(options) : undefined;
   if (served) return { draw: served, isServed: true };
   await loadFonts();
   const bars = label.consumable ? undefined : await (await import('./bars.js')).barsOf(label.code);
@@ -129,7 +129,7 @@ const pictureIn = (canvas: HTMLCanvasElement, { printer, length }: PictureProps)
 
 function pictureKey({ printer, label, publicUrl, length, pole = false }: PictureProps) {
   const { code, name, assetTag, consumable, slotMap, printerCode } = label;
-  return JSON.stringify([printer.kind, printer.dpi, length, pole, publicUrl, code, name, assetTag, consumable?.code, consumable?.name, slotMap, printerCode, label.labelSerial]);
+  return JSON.stringify([printer.kind, printer.dpi, length, pole, publicUrl, code, name, assetTag, consumable?.code, consumable?.name, slotMap, label.shelfMap, printerCode, label.labelSerial]);
 }
 
 const previews = new Map<string, { ready: Promise<ReturnType<typeof pictureIn> | undefined>; show: (whole: HTMLCanvasElement) => void }>();

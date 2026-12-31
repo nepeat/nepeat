@@ -13,6 +13,7 @@ import { labelKey, parseScan } from '../src/shared/codes.js';
 import { labelAddress } from '../src/shared/label.js';
 import { drawLabel, drawZebra, labelHeading, labelOf, readPicture } from '../src/shared/picture.js';
 import { DOTS_PER_MM, PICTURE_WIDTH } from '../src/shared/printing.js';
+import type { Thing } from '../src/shared/types.js';
 import { SETTINGS, startApp, type TestApp } from './helpers.js';
 import { readJobs } from './printing.js';
 
@@ -233,6 +234,63 @@ it.each(['Soggy Badger\nLevel 1', 'Long jigsaws\nLevel 12', 'High voltage plugs 
     expect(new Set(steps).size).toBeLessThanOrEqual(1);
   },
 );
+
+it.each([30, 100] as const)('draws the same shelf from the bottom up in previews, batches and reprints at %i mm', async (length) => {
+  const doors = [{ from: 1, to: 2 }];
+  const response = await app.send('POST', '/api/shelves', { name: '工房の棚・工具柜', tiers: 3, look: 'built-in', doors });
+  const parts = await response.json() as Thing[];
+  const args = { length, labels: parts.map(({ code }) => ({ code })) };
+  const preview = await run(args);
+  for (const [i, part] of parts.entries()) {
+    const { name, code, shelfMap } = labelOf(part);
+    expect(shelfMap).toEqual({ level: part.tier, levels: 3, look: 'built-in', doors });
+    const view = await app.send('POST', '/api/print/fold', { name, code, length, shelfMap });
+    const png = preview.images![i]!;
+    expect(await view.json()).toEqual({ png });
+    const { pixels, codes } = await read(png, length);
+    expect(codes.sort()).toEqual([code.toUpperCase(), labelAddress(SETTINGS.publicUrl, code)].sort());
+    const ink = (x: number, y: number) => pixels.data[4 * (y * pixels.width + x)] === 0;
+    const y = length === 30 ? 7 : 8;
+    const x = Array.from({ length: 100 }, (_, i) => i).find((i) => !ink(i, y))!;
+    const rows = [y + 7, y + 16, y + 25];
+    expect(rows.map((row) => ink(x + 22, row))).toEqual([3, 2, 1].map((n) => n === part.tier));
+    expect(rows.map((row) => ink(x + 3, row))).toEqual([false, true, true]);
+    const plain = await labelPicture(null, { name, code, assetTag: '' }, SETTINGS.publicUrl, length);
+    const before = plain.getContext('2d').getImageData(0, 0, plain.width, plain.height).data;
+    const changes = pixels.data.some((v, at) => {
+      const dot = Math.floor(at / 4);
+      const col = dot % pixels.width;
+      const row = Math.floor(dot / pixels.width);
+      return v !== before[at] && (col < x || col >= x + 40 || row < y || row >= y + 32);
+    });
+    expect(changes).toBe(false);
+  }
+  const saved = await run({ ...args, digest: preview.data['digest'] }, false);
+  await app.db.run("UPDATE print_jobs SET state = 'printed', picture = ''");
+  expect((await run({ reprint: saved.data['jobs'] })).images).toEqual(preview.images);
+});
+
+it('keeps shelf styles and tall level numbers distinct, without marking anything stored on a level', async () => {
+  const response = await app.send('POST', '/api/shelves', { name: 'Studio', tiers: 5, look: 'wire' });
+  const [shelf, top] = await response.json() as Thing[];
+  const label = labelOf(top!);
+  expect(label.shelfMap).toEqual({ level: 5, levels: 5, look: 'wire', doors: [] });
+  const draw = async (shelfMap: NonNullable<typeof label.shelfMap>) =>
+    readPicture(await labelPicture(null, { ...label, shelfMap }, SETTINGS.publicUrl, 30));
+  const map = label.shelfMap!;
+  const designs = [map, { ...map, look: 'steel' as const }, ...[0, 1, 29, 30].map(level => ({ ...map, level, levels: 30 }))];
+  expect(new Set(await Promise.all(designs.map(draw))).size).toBe(designs.length);
+  expect(labelOf(shelf!, 'pole').shelfMap).toBeUndefined();
+  const bin = await app.add({ type: 'bin', name: 'Level 2', parent: top!.id });
+  const item = await app.add({ name: 'Camera', parent: bin.id, serialNumber: 'SN12345678' });
+  for (const thing of [bin, item]) {
+    const { code, name, assetTag, serialNumber } = thing;
+    for (const length of [30, 100] as const) {
+      const plain = await labelPicture(null, { code, name, assetTag, labelSerial: serialNumber || undefined }, SETTINGS.publicUrl, length);
+      expect(readPicture(await labelPicture(null, labelOf(thing), SETTINGS.publicUrl, length)) === readPicture(plain)).toBe(true);
+    }
+  }
+});
 
 it('keeps the slot map and both names beside the slot’s own QR on a 30 mm label', async () => {
   const bin = await app.add({ type: 'bin', name: 'Small parts', split: { axis: 'across', cuts: [2] } });
