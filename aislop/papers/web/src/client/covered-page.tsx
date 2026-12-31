@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { transport } from './api.js';
 import { Dust, type Match } from './cover.js';
 import { queries, useOwn } from './server.js';
 
@@ -85,12 +86,24 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, unrea
   useLayoutEffect(() => { if (layout?.lines) lines?.({ lines: layout.lines, sonnet: layout.sonnet }); }, [layout]);
   const bars = useMemo(() => layout?.lines && covers(layout.lines, match), [layout, match]);
   const [broken, setBroken] = useState<Layout>();
-  const isMissing = !!(layout || error) && (!layout || layout === broken);
+  const [slow, setSlow] = useState(false);
+  const [uploadFailed, setUploadFailed] = useState(false);
+  useEffect(() => {
+    if (!original || layout || error) return;
+    const timer = setTimeout(() => setSlow(true), 350);
+    return () => clearTimeout(timer);
+  }, [original, layout, error]);
+  const rendered = !!layout?.image && layout !== broken;
+  const upload = original && !uploadFailed && !rendered && (slow || !!layout || !!error);
+  const isMissing = !!(layout || error) && !rendered && !upload;
   useEffect(() => { if (isMissing) failed?.(); }, [isMissing]);
-  if (!layout || isMissing) return <span ref={slot} class={missing}>{layout || error ? 'Page unavailable' : '…'}</span>;
+  if (!rendered && !upload) return <span ref={slot} class={full ? 'grid size-full place-items-center p-2 text-sm' : missing}>
+    {isMissing ? 'Page unavailable' : original ? 'Loading photo…' : '…'}
+  </span>;
   return <>
-    <img class="pointer-events-none block size-full select-none [-webkit-touch-callout:none]" src={`data:${layout.mime ?? 'image/jpeg'};base64,${layout.image}`} alt={alt} draggable={false}
-      onLoad={({ currentTarget: img }) => ratio(img.naturalWidth / img.naturalHeight)} onError={() => setBroken(layout)} />
+    <img class="pointer-events-none block size-full select-none [-webkit-touch-callout:none]" data-unredacted={original && !layout?.lines?.length || undefined}
+      src={rendered ? `data:${layout.mime ?? 'image/jpeg'};base64,${layout.image}` : transport.photo(id, page)} alt={alt} draggable={false}
+      onLoad={({ currentTarget: img }) => ratio(img.naturalWidth / img.naturalHeight)} onError={() => rendered ? setBroken(layout) : setUploadFailed(true)} />
     {bars?.map(({ style, replacement }, i) => <Dust key={`${key}:${i}`} style={style} replacement={replacement} />)}
   </>;
 }

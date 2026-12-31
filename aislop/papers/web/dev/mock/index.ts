@@ -396,5 +396,5 @@ export function createMock() {
     return missing();
   }
 
-  return { request, image };
+  return { request, image, photo: (id: string, n: number) => image(id, n, 'full', true) };
 }

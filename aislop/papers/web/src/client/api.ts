@@ -5,11 +5,13 @@ import type { Settings } from './settings.js';
 
 const base = '/api/v1';
 const paper = (id: string) => `/papers/${encodeURIComponent(id)}`;
+const photo = (id: string, n: number) => `${base}${paper(id)}/pages/${n}/original`;
 const MAX_UPLOAD_BYTES = 95_000_000;
 export const uploadBytes = (files: File[]) => files.reduce((total, file) => total + file.size + 1024, 1024);
 export const uploadIsTooLarge = (files: File[]) => uploadBytes(files) > MAX_UPLOAD_BYTES;
 
 export const transport = {
+  photo,
   request: (path: string, init?: RequestInit) => fetch(path, { ...init, credentials: 'same-origin' }),
   image: (id: string, n: number, size: 'thumb' | 'full', original = false) =>
     `${base}${paper(id)}/pages/${n}?size=${size}${original ? '&original=true' : ''}`,
@@ -130,7 +132,7 @@ export const api = {
   sendToInventory: (id: string, household?: number) =>
     post<Inventory>(`${paper(id)}/inventory`, { ...(household && { household }) }, AbortSignal.timeout(PICTURE_WITHIN)),
   original: (id: string) => `${base}${paper(id)}/original`,
-  photo: (id: string, n: number) => `${base}${paper(id)}/pages/${n}/original`,
+  photo,
   search: (q: string) => post<Results>('/search', { q }),
   change: (id: string, change: Change) => post<Changed>(`${paper(id)}/changes`, change),
   undo: (token: string) => post<void>(`/undo/${encodeURIComponent(token)}`),

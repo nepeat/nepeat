@@ -460,6 +460,18 @@ export const tours: Record<string, Step[]> = {
     step('settings', page => redaction(page, 'settings')),
     step('receipt', page => redaction(page, 'receipt')),
     step('page', page => redaction(page, 'page')),
+    step('original', async page => {
+      await redaction(page, 'page');
+      await page.evaluate(() => { Response.prototype.json = () => new Promise(() => {}); });
+      await button(page, 'Original').click();
+      await page.waitForTimeout(700);
+    }),
+    step('unavailable', async page => {
+      await redaction(page, 'receipt');
+      await page.evaluate(() => { Response.prototype.json = () => Promise.reject(new Error('Unavailable')); });
+      await page.locator('.leaves button').first().click();
+      await page.locator('.viewer').getByText('Page unavailable').first().waitFor();
+    }),
   ],
   long: [
     step('original', original),
