@@ -1,6 +1,6 @@
 import { useRedaction } from './cover.js';
 import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
 import { isAmount, isDate, label, lastDay, monthName, pageCount, shown, valueOf } from './rules.js';
@@ -158,10 +158,13 @@ export function Answers({ edit, confirm = true, write = false, review }: { edit:
   const message = useRef<HTMLTextAreaElement>(null);
   const currency = isAmount(field) ? (value?.value || doc.amount || doc.gross || value?.choices[0]?.value || 'USD').slice(0, 3) : '';
   const [code, setCode] = useState(currency);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editing || covered || isDate(field)) return;
     const node = message.current ?? input.current!;
-    if (writing) node.focus();
+    if (writing) {
+      node.focus();
+      node.select();
+    }
     const keepVisible = () => {
       if (node !== document.activeElement || innerHeight >= 420) return;
       const panel = node.closest('.fix');
@@ -274,7 +277,7 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
   const edit = editor(doc, field, { ...decisions, save });
   const { value = unread, choose, busy } = edit;
   const line = doc.lines?.find(l => l.key === field);
-  useEffect(() => {
+  useLayoutEffect(() => {
     function press(e: KeyboardEvent) {
       if (!isEnter(e) || e.repeat || busy || viewing || e.target !== document.body) return;
       if (correcting) {
