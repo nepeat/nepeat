@@ -575,6 +575,9 @@ impl Store {
                 .fetch_one(&mut *all)
                 .await?;
             if !shown {
+                if !tagged.retry {
+                    return Err(sqlx::Error::Protocol("Scan did not become visible".into()));
+                }
                 return Ok(());
             }
             super::marks::save(all, moved).await?;

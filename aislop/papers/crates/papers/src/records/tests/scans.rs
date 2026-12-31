@@ -291,6 +291,50 @@ async fn a_late_correction_must_be_moved_before_the_scan_can_take_over() -> Resu
 }
 
 #[tokio::test]
+async fn an_older_photo_group_waits_for_the_last_page_before_moving_corrections() -> Result<()> {
+    let (records, world) = start().await;
+    let mut records = Arc::into_inner(records).unwrap();
+    let app = Router::new().route(
+        "/marks",
+        post(|Query(ask): Query<BTreeMap<String, String>>| async move {
+            let quads: Vec<Quad> = serde_json::from_str(&ask["quads"]).unwrap();
+            Json(
+                quads
+                    .into_iter()
+                    .map(|q| q.map(|[x, y]| [x, y / 2.]))
+                    .collect::<Vec<_>>(),
+            )
+        }),
+    );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    records.reader = format!("http://{}", socket.local_addr()?);
+    tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    let id = photo(&records, true).await;
+    let pool = records.store.pool();
+    sqlx::query("UPDATE readings SET version='2'").execute(&pool).await?;
+    let mut read = made_up(&World::default(), "photo:10", 1..=8);
+    read.by = about("pp-ocrv6-small", 4);
+    let now = records.store.now().await?;
+    let reading = records.store.add_pages(id, None, &read, now).await?.unwrap();
+    records.understand(id).await.unwrap();
+    assert!(world.lock().unwrap().again.is_empty());
+    read.pages = made_up(&World::default(), "photo:10", 9..=10).pages;
+    records.store.add_pages(id, Some(reading), &read, now).await?;
+    records.understand(id).await.unwrap();
+    assert_eq!(world.lock().unwrap().again.len(), 1);
+    let (version, y, count): (String, f64, i64) = sqlx::query_as(
+        "SELECT r.version,(c.place#>>'{quad,0,1}')::double precision,
+        (SELECT count(*) FROM guesses g JOIN taggings t ON g.tagging_id=t.id WHERE t.reading_id=r.id)
+        FROM source_readings s JOIN readings r ON s.id=r.id JOIN corrections c ON c.paper_id=s.paper_id",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!((version.as_str(), count), ("4", 1));
+    assert!((y - 0.05).abs() < 0.0001);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_temporary_answer_does_not_move_places_until_the_scan_is_visible() -> Result<()> {
     let (records, world) = start().await;
     let mut records = Arc::into_inner(records).unwrap();

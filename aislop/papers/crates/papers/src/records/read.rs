@@ -76,6 +76,9 @@ impl Records {
                 first.images = self.pictures(&pages).await?;
             }
             let mut moved = self.moved(paper, reading.id).await?;
+            if !reading.finished && !moved.is_empty() {
+                return Ok(Outcome::Done);
+            }
             let tagged = self.tag(&first, None).await?;
             if !tagged.retry || previous.is_none() {
                 let mut retries = 3;
