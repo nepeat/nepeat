@@ -91,7 +91,9 @@ export const receiveInput = z.discriminatedUnion('as', [
   z.object({ as: z.literal('consumable'), name: nameInput.default(''), parent: idInput, quantity: units }),
   z.object({ as: z.literal('restock'), thing: idInput, quantity: units, to: idInput.optional() }),
 ]);
-export const linkInput = z.object({ thing: idInput });
+const basis = z.string().length(64).optional();
+export const receiptInput = receiveInput.and(z.object({ basis }));
+export const linkInput = z.object({ thing: idInput, basis });
 
 export type OrderInput = z.input<typeof orderInput>;
 export type ReceiveInput = z.input<typeof receiveInput>;

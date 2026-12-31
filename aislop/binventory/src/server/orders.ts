@@ -221,8 +221,10 @@ export async function removeOrder(db: Database, store: FileStore, id: number, ve
   await dropFiles(db, store, files);
 }
 
-async function requireLine(db: Queries, order: number, id: number): Promise<OrderLine> {
-  const line = (await getOrder(db, order)).lines.find((line) => line.id === id);
+async function requireLine(db: Queries, order: number, id: number, basis?: string): Promise<OrderLine> {
+  const current = await getOrder(db, order);
+  if (basis !== undefined && basis !== current.deleteVersion) throw fail(409, 'The order changed. Check what arrived before receiving more.');
+  const line = current.lines.find((line) => line.id === id);
   if (!line) throw fail(404, 'That line is not on this order');
   return line;
 }
@@ -267,10 +269,10 @@ export async function addArrived(actor: Actor<Queries>, thing: Thing, quantity: 
 }
 
 /** Turns expected items into real ones, and returns the ID of the thing that they became or were added to. */
-export const receive = (actor: Actor, order: number, lineId: number, input: z.output<typeof receiveInput>): Promise<string> =>
+export const receive = (actor: Actor, order: number, lineId: number, input: z.output<typeof receiveInput>, basis?: string): Promise<string> =>
   changeOnce(actor, ['receive', order, lineId, input], async (actor) => {
     const { db } = actor;
-    const line = await requireLine(db, order, lineId);
+    const line = await requireLine(db, order, lineId, basis);
     requireArrivalKind(line, input.as === 'restock' ? 'consumable' : input.as);
     if (input.as === 'asset') {
       const known = retailNumbers(line).filter(isGtin).map(retailKey);
@@ -302,15 +304,16 @@ export const receive = (actor: Actor, order: number, lineId: number, input: z.ou
     return thing.id;
   });
 
-export const linkThing = (actor: Actor, order: number, lineId: number, id: string): Promise<void> =>
-  change(actor, async (actor) => {
+export const linkThing = (actor: Actor, order: number, lineId: number, id: string, basis?: string): Promise<string> =>
+  changeOnce(actor, ['link', order, lineId, id], async (actor) => {
     const { db } = actor;
-    const line = await requireLine(db, order, lineId);
+    const line = await requireLine(db, order, lineId, basis);
     requireArrivalKind(line, 'asset');
     const thing = await getThing(db, id);
     if (thing.type !== 'asset') throw fail(409, `${tagged(thing)} is not an asset`);
     if (await db.first('SELECT 1 FROM arrivals WHERE thing_id = ?', id)) throw fail(409, `${tagged(thing)} already belongs to an order`);
     await arrive(actor, line, id, 1);
+    return id;
   });
 
 /** An asset only loses its order. What was added to a consumable is taken out again. */

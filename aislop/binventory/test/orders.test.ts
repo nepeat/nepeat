@@ -45,6 +45,41 @@ const receiveUnit = async (to: Order, serialNumber: string, more = {}) =>
 const errorOf = async (response: Response) => [response.status, ((await response.json()) as { error: string }).error];
 const serial = (index: number) => `NC2-${String(index).padStart(4, '0')}`;
 
+it.each(['receive', 'things'])('checks a lost %s reply without repeating the booking or accepting a stale second device', async (action) => {
+  const bought = await create();
+  const key = crypto.randomUUID();
+  const item = await app.add({ name: 'Spare card' });
+  const input = action === 'receive' ? { as: 'asset', parent: shelf.id, serialNumber: serial(1) } : { thing: item.id };
+  const save = (request: string, body: object) => app.request(`${pathOf(bought)}/${action}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': request },
+    body: JSON.stringify({ ...body, basis: bought.deleteVersion }),
+  });
+  const check = () => app.request(`/api/orders/${bought.id}`, { headers: { 'idempotency-key': key } }).then(read<Order & { receipt?: string }>);
+  expect(await check()).not.toHaveProperty('receipt');
+  const [during, response] = await Promise.all([check(), save(key, input)]);
+  expect(response.status).toBe(201);
+  expect(during.receipt).toBe(during.lines[0]!.arrivals[0]?.id);
+  expect(during.deleteVersion === bought.deleteVersion).toBe(!during.receipt);
+  expect((await save(key, input)).status).toBe(201);
+  const other = action === 'receive' ? input : { thing: (await app.add({ name: 'Another card' })).id };
+  expect((await save(crypto.randomUUID(), other)).status).toBe(409);
+  const result = await check();
+  expect(result.lines[0]!.received).toBe(1);
+  expect(result.receipt).toBe(result.lines[0]!.arrivals[0]!.id);
+  expect(await order(bought.id)).not.toHaveProperty('receipt');
+  await app.send('DELETE', `${pathOf(bought)}/things/${result.receipt}`);
+  expect(await check()).toHaveProperty('receipt', null);
+});
+
+it('does not add two partial quantities for the same state of a line', async () => {
+  const bought = await create();
+  const stock = await app.add({ type: 'consumable', name: 'Ties', quantity: 4 });
+  const add = () => receive(bought, { as: 'restock', thing: stock.id, quantity: 2, basis: bought.deleteVersion });
+  expect((await Promise.all([add(), add()])).map(({ status }) => status).sort()).toEqual([201, 409]);
+  expect((await app.thing(stock.id)).quantity).toBe(6);
+  expect((await order(bought.id)).lines[0]!.received).toBe(2);
+});
+
 it('uses the type another device chose on the line and rejects conflicting receipts atomically', async () => {
   const bought = await create();
   await receiveUnit(bought, serial(1), { product: CARD });
