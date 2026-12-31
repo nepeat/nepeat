@@ -8,6 +8,7 @@ import { openBrowser } from './browser.js';
 import { capture, compareSteps, devices, SIZES, type Step } from './contact.js';
 import { changedPages, parting, siteOf } from './git.js';
 import { affected, select, type Areas } from './selection.js';
+import { bounds } from './shards.js';
 import { options, save } from './shot-options.js';
 
 interface Site {
@@ -52,6 +53,7 @@ ${devices.map(size => '  ' + size + ' ' + SIZES[size].join(' x ')).join('\n')}
 --base COMMIT    compare with this revision
 --out DIRECTORY  save overview and changed sheets here (default ${out()})
 --devices LIST   choose devices, e.g. closed,open,desktop
+--shard I/N      draw part I of N, keeping each step's comparisons together
 --crop SELECTOR  capture a component at actual size
 --webkit         use Safari's engine (installed or Docker)
 --align          list what is off by a few pixels: edges, middles, heights, padding
@@ -78,17 +80,18 @@ export async function run<S extends { name: string }, D>(config: App<S, D>, args
     : { data: config.data, shots: select(config.tours, names, config.areas) };
   const out = resolve(flags.out ?? config.out(file));
   if (!flags.check) mkdirSync(out, { recursive: true });
-  if (!list.shots.length) {
+  const [start, end] = bounds(list.shots.length, flags.shard);
+  if (start === end) {
     if (!flags.check) save(out, [], []);
     return console.log('No screens changed. Name a tour or a path to draw it.');
   }
-  console.log(list.shots.map(({ name }) => name).join(', '));
+  console.log(list.shots.slice(start, end).map(({ name }) => name).join(', '));
   const previous = flags.demo ? undefined : siteOf(base, config.buildBefore);
   const files = mkdtempSync(join(tmpdir(), 'shots-'));
   try {
     const app = await config.start(files, list);
     try {
-      const steps = app.steps.map(step => ({ ...step, sizes: flags.wanted ?? step.sizes, crop: flags.crop ?? step.crop }));
+      const steps = app.steps.slice(start, end).map(step => ({ ...step, sizes: flags.wanted ?? step.sizes, crop: flags.crop ?? step.crop }));
       const warnings = new Set<string>();
       const found: { view: string; findings: Finding[] }[] = [];
       const check = async (page: Page, name: string) => {

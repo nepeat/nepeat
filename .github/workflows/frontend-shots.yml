@@ -17,7 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  draw:
+  # Keep the exact advisory check name that ship.ts recognizes, without matrix suffixes.
+  draw1: &part
     if: github.event.action != 'closed'
     name: ${{ inputs.app }} pictures (draw)
     permissions:
@@ -57,7 +58,39 @@ jobs:
       - name: Compare the merge with its first parent
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: pnpm exec tsx dev/shots.ts --pr --base HEAD^ --out "$RUNNER_TEMP/shots"
+        run: pnpm exec tsx dev/shots.ts --pr --base HEAD^ --shard "${GITHUB_JOB#draw}/4" --out "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ github.job }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 1
+          compression-level: 0
+  draw2: *part
+  draw3: *part
+  draw4: *part
+
+  draw:
+    needs: [draw1, draw2, draw3, draw4]
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    name: ${{ inputs.app }} pictures (draw)
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: contains(needs.*.result, 'failure')
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: aislop/frontend/shots
+      - *node
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pictures-draw*
+          path: ${{ runner.temp }}/parts
+      - name: Collect every comparison in tour order
+        run: node aislop/frontend/shots/shards.ts "$RUNNER_TEMP/shots" "$RUNNER_TEMP"/parts/pictures-draw{1..4}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pictures
