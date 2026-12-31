@@ -19,14 +19,26 @@ RUN pnpm run build && test -s dist/index.html
 
 FROM rust:1.99-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS build
 WORKDIR /src
-COPY papers/Cargo.toml papers/Cargo.lock ./
-COPY papers/crates crates
 # "cuda" makes a reader for an NVIDIA card. It also needs the GPU build of ONNX Runtime in place of the one above.
 ARG FEATURES=
 # How many processors the build may use.
 ARG CARGO_BUILD_JOBS=default
-RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
-    cargo build --release --locked --package papers --features "$FEATURES" && cp target/release/papers /papers
+COPY papers/Cargo.toml papers/Cargo.lock ./
+COPY papers/crates/claude-budget/Cargo.toml crates/claude-budget/
+COPY papers/crates/job-queue/Cargo.toml crates/job-queue/
+COPY papers/crates/page-reader/Cargo.toml crates/page-reader/
+COPY papers/crates/papers/Cargo.toml crates/papers/
+COPY papers/crates/sign-in/Cargo.toml crates/sign-in/
+# The libraries first, with empty crates of our own, so that a change to our code does not compile them again.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    for crate in crates/*; do mkdir "$crate/src" && touch "$crate/src/lib.rs"; done \
+    && rm crates/papers/src/lib.rs && echo 'fn main() {}' > crates/papers/src/main.rs \
+    && cargo build --release --locked --package papers --features "$FEATURES" && rm -r crates
+COPY papers/crates crates
+# Cargo compares times, and a checkout can be older than the empty crates.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    find crates -type f -exec touch {} + \
+    && cargo build --release --locked --package papers --features "$FEATURES" && cp target/release/papers /papers
 
 FROM base
 # A volume for the originals takes over who owns this folder.
