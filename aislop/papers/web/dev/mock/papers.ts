@@ -157,7 +157,7 @@ function validValue(key: Key, value: string | null) {
     const fraction = value.split('.')[1];
     const digits = currencyDigits(value.slice(0, 3));
     return /^[A-Z]{3}-?\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value.slice(3)))
-      && (!fraction || fraction.length === digits || !digits && fraction === '00');
+      && (!fraction || fraction.length === digits || digits === 3 && fraction.length === 2 || !digits && fraction === '00');
   }
   return true;
 }

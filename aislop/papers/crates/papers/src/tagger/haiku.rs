@@ -25,7 +25,7 @@ pub(super) const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "11".into(),
+        version: "12".into(),
     }
 }
 
@@ -218,6 +218,7 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             State::None
         };
         let unverified = match (field, &value) {
+            (Field::Due, _) if local.is_some_and(Guess::unsure) => true,
             (Field::Gross, _) | (Field::Amount, _) if payroll => true,
             (Field::Recipient | Field::Message | Field::Tracking | Field::Event, Some(_)) => !proven,
             (Field::Sender, Some(name)) => {

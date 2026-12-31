@@ -1057,8 +1057,29 @@ mod tests {
     fn payment_deadlines_ignore_old_bills_and_flag_competing_dates() {
         let payment = "Payment due: 2027-01-25";
         let expected = Some("2027-01-25".to_owned());
+        for printed in [
+            "Last bill $50 Payment due: 2027-01-25",
+            "Duedate01/25/2027",
+            "Paymentdue: 2027-01-25",
+            "Past 30 days: $0.00 Payment due: 2027-01-25",
+            "支払期限 2027-01-25",
+        ] {
+            assert_eq!(
+                guess(Field::Due, &["Invoice", printed]),
+                (expected.clone(), true),
+                "{printed}"
+            );
+        }
+        assert_eq!(
+            guess(
+                Field::Due,
+                &["Invoice", "Payment due January 2027", "Due date: 2027-01-25"]
+            ),
+            (expected.clone(), true)
+        );
         for other in [
             "Previous amount due: 2026-11-11",
+            "Previous minimum payment due date: 2026-11-11",
             "Membership dues: 2026-11-11",
             "Past due: 2026-11-11",
         ] {
