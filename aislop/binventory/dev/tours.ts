@@ -653,7 +653,10 @@ export const tours: Record<string, Step[]> = {
     } },
   ],
   types: [
-    { name: 'history', path: ({ meterType }) => `/types/${meterType}`, do: (p) => p.locator('main h1', { hasText: 'Light meter' }).waitFor() },
+    {
+      name: 'history', path: ({ meterType }) => `/types/${meterType}`,
+      do: (p) => p.locator('main a.row', { hasText: 'Light meter' }).evaluate((row) => row.scrollIntoView({ block: 'center' })),
+    },
     { name: 'rename', path: ({ meter }) => `/${meter}`, do: (p) => p.locator('main .history').scrollIntoViewIfNeeded() },
     { name: 'vendor', path: '/types?vendor=Example', do: (p) => p.getByRole('link', { name: /Network card/ }).waitFor() },
     {
