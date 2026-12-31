@@ -8,6 +8,27 @@ import { createScriptRunner, MAX_TRIALS, ScriptQueueFull, type ScriptOutcome } f
 import { MAX_SCRIPTS, readFindings } from '../src/shared/scripts.js';
 import { SERVER, startApp } from './helpers.js';
 
+it('counts an assistant upload until its work finishes, even after the caller leaves', async () => {
+  const finish = Promise.withResolvers<void>();
+  const controller = new AbortController();
+  const app = new Hono().post('/', limitAssistantUploads, async (c) => {
+    if (c.req.query('wait')) await finish.promise;
+    return c.body(null, 204);
+  });
+  const upload = (wait = false) => app.request(wait ? '/?wait=1' : '/', {
+    method: 'POST', headers: { 'content-length': '100000' }, signal: controller.signal,
+  });
+  const pending = [upload(true), upload(true)];
+  try {
+    controller.abort();
+    expect((await app.request('/', { method: 'POST' })).status).toBe(503);
+  } finally {
+    finish.resolve();
+    await Promise.all(pending);
+  }
+  expect((await app.request('/', { method: 'POST' })).status).toBe(204);
+});
+
 it.each([
   ['photos and receipts', limitReaderUploads, 2],
   ['attachments', limitAttachments, 4],

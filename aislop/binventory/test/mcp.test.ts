@@ -296,6 +296,43 @@ it('gives each address thirty calls a minute to register and to get tokens', asy
   expect(await app.db.all('SELECT id FROM assistant_clients')).toHaveLength(1);
 });
 
+it('leaves database turns and browser sessions available while reading assistant forms', async () => {
+  const site = app.open({ signIn: SETTINGS });
+  const cookie = sessionCookie(await createSession(app.db, app.loginId));
+  const ready = Promise.withResolvers<void>();
+  const reading = Promise.withResolvers<void>();
+  let started = 0;
+  const send = (path: string, type: string, body: string) => site.request(path, {
+    method: 'POST', headers: { 'content-type': type },
+    body: new ReadableStream({
+      async pull(controller) {
+        if (++started === 2) reading.resolve();
+        await ready.promise;
+        controller.enqueue(new TextEncoder().encode(body));
+        controller.close();
+      },
+    }, { highWaterMark: 0 }),
+    duplex: 'half',
+  } as RequestInit);
+  const form = new URLSearchParams({ grant_type: 'authorization_code', client_id: 'pending', resource: `${SETTINGS.publicUrl}/mcp` });
+  const pending = [
+    send('/oauth/register', 'application/json', JSON.stringify(metadata)),
+    send('/oauth/token', 'application/x-www-form-urlencoded', form.toString()),
+  ];
+  try {
+    await reading.promise;
+    expect((await site.request('/api/session', { headers: { cookie: sessionCookie('expired') } })).status).toBe(401);
+    expect((await site.request('/api/session', { headers: { cookie } })).status).toBe(200);
+    const registered = await site.request('/oauth/register', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(metadata),
+    });
+    expect(registered.status).toBe(201);
+  } finally {
+    ready.resolve();
+    await Promise.all(pending);
+  }
+});
+
 it('lets two calls without a sign-in use the database at a time', async () => {
   const hold = Promise.withResolvers<void>();
   let [running, most] = [0, 0];
