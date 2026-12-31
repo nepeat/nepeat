@@ -264,18 +264,18 @@ it('receives, picks and adds only as the preview showed', async () => {
   const extended = await meanwhile('pick', more, () => assistant('pick', { list: id, change: { kind: 'rename', revision: 1, name: 'Trip' }, ...save() }));
   expect(extended.saved.error).toContain(CHANGED);
 
-  const added = await meanwhile('add', { place: bin.code, things: [{ name: 'Saw' }] }, () => app.move(bin.code, crate.id));
+  const added = await meanwhile('add', { place: bin.code, things: [{ name: 'Jigsaw' }] }, () => app.move(bin.code, crate.id));
   expect(added.saved.error).toContain(CHANGED);
-  expect(await app.search('Saw')).toEqual([]);
+  expect(await app.search('Jigsaw')).toEqual([]);
 });
 
 it('does not take the digest of another preview, and says how to save this one', async () => {
-  const things = [{ name: 'Saw' }];
+  const things = [{ name: 'Jigsaw' }];
   const preview = await assistant<Preview>('add', { place: bin.code, things });
   expect(preview.note).toContain('repeat it with save, a key and this digest');
   expect((await assistant('add', { place: crate.code, things, digest: preview.digest, ...save() })).error).toContain(CHANGED);
   expect(await assistant('add', { place: bin.code, things, digest: preview.digest, ...save() })).toMatchObject({ saved: true });
-  expect(await app.search('Saw')).toHaveLength(1);
+  expect(await app.search('Jigsaw')).toHaveLength(1);
 });
 
 it('leaves a description that holds an old factory login to the app', async () => {

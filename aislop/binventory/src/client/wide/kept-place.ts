@@ -130,8 +130,9 @@ export function useKeptPlace() {
     };
 
     let frame: number;
+    const cancelFocus = () => cancelAnimationFrame(frame);
     const focused = () => {
-      cancelAnimationFrame(frame);
+      cancelFocus();
       frame = requestAnimationFrame(revealFocus);
     };
     const tab = (event: KeyboardEvent) => {
@@ -157,13 +158,15 @@ export function useKeptPlace() {
     };
     document.addEventListener('scroll', note, { capture: true, passive: true });
     document.addEventListener('focusin', entered);
+    document.addEventListener('submit', cancelFocus, true);
     document.addEventListener('keydown', tab);
     window.visualViewport?.addEventListener('resize', keyboard);
     addEventListener('resize', turned);
     return () => {
       document.removeEventListener('scroll', note, { capture: true });
-      cancelAnimationFrame(frame);
+      cancelFocus();
       document.removeEventListener('focusin', entered);
+      document.removeEventListener('submit', cancelFocus, true);
       document.removeEventListener('keydown', tab);
       window.visualViewport?.removeEventListener('resize', keyboard);
       document.documentElement.style.removeProperty('--keyboard');

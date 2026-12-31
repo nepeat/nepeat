@@ -21,7 +21,7 @@ const AFTER_A_TAP_ON_THE_PLAYER = '--autoplay-policy=user-gesture-required';
  * Stands in for the player. It says whether the browser lets it play a sound. A tap anywhere on it starts it too, and
  * pauses it while it plays silently.
  */
-const STAND_IN = `<!doctype html><style>html, body { height: 100%; margin: 0; background: #000; color: #fff }</style><p>waiting</p><script>
+const standIn = (lateStatus: boolean) => `<!doctype html><style>html, body { height: 100%; margin: 0; background: #000; color: #fff }</style><p>waiting</p><script>
   const sound = new Uint8Array(8044).fill(128);
   sound.set(new TextEncoder().encode('RIFF....WAVEfmt '));
   const header = new DataView(sound.buffer);
@@ -36,7 +36,10 @@ const STAND_IN = `<!doctype html><style>html, body { height: 100%; margin: 0; ba
   const say = (text) => { document.querySelector('p').textContent = text; };
   let listener;
   let state = -1;
-  const tell = () => listener?.source.postMessage(JSON.stringify({ event: 'infoDelivery', info: { playerState: state, muted: video.muted } }), listener.origin);
+  const tell = () => {
+    if (${lateStatus} && video.muted) return;
+    listener?.source.postMessage(JSON.stringify({ event: 'infoDelivery', info: { playerState: state, muted: video.muted } }), listener.origin);
+  };
   const start = () => video.play().then(() => { state = 1; say(video.muted ? 'silent' : 'playing'); }, (error) => say(error.name)).then(tell);
   addEventListener('message', (event) => {
     const { event: kind, func } = JSON.parse(event.data);
@@ -64,7 +67,7 @@ afterEach(async () => {
   await app?.close();
 });
 
-async function open(policy: string, options: BrowserContextOptions = {}, isBlocked = false, path = '/') {
+async function open(policy: string, options: BrowserContextOptions = {}, isBlocked = false, path = '/', lateStatus = false) {
   await app.running.db.run('DELETE FROM sessions');
   const browser = await openChromium([policy]);
   page = await (await browser.newContext({ baseURL: app.address, viewport: SIZES[0]!, ...options })).newPage();
@@ -72,7 +75,7 @@ async function open(policy: string, options: BrowserContextOptions = {}, isBlock
   page.on('console', (message) => message.text().includes('Content Security Policy') && problems.push(message.text()));
   await page.route(`${PLAYER}**`, (route) => {
     asked.push({ url: route.request().url(), referrer: route.request().headers()['referer'] });
-    return isBlocked ? route.abort() : route.fulfill({ contentType: 'text/html', body: STAND_IN });
+    return isBlocked ? route.abort() : route.fulfill({ contentType: 'text/html', body: standIn(lateStatus) });
   });
   await page.goto(path);
 }
@@ -134,6 +137,15 @@ it.each(['page', 'player'] as const)('takes the code of a link like a typed one,
   await says('playing');
   await expect.poll(async () => (await player()).isFree).toBe(true);
   await expect.poll(tries).toBe(1);
+  expect(problems).toEqual([]);
+});
+
+it('turns the sound on with a tap before the player reports muted playback', async () => {
+  await open(AFTER_A_TAP, {}, false, `/auth/invite#${answer()}`, true);
+  await says('silent');
+  await tapPlayer();
+  await says('playing');
+  await expect.poll(async () => (await player()).isFree).toBe(true);
   expect(problems).toEqual([]);
 });
 

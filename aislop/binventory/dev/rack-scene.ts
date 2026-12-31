@@ -18,11 +18,12 @@ export function rackScene(bins: Thing[], levels: Thing[], labelled = true) {
   const label = (thing: Thing, x: number, y: number) => {
     const { data, size } = encode(thing.code.toUpperCase(), { border: 4 });
     const edge = size * 3;
-    rect(x - edge / 2, y - edge / 2, edge, edge, '#ffffff');
+    const left = Math.round(x - edge / 2), top = Math.round(y - edge / 2);
+    rect(left, top, edge, edge, '#ffffff');
     data.forEach((row, j) => row.forEach((dark, i) => {
-      if (dark) rect(x + i * 3 - edge / 2, y + j * 3 - edge / 2, 3, 3, '#101010');
+      if (dark) rect(left + i * 3, top + j * 3, 3, 3, '#101010');
     }));
-    return box(x - edge / 2 + 12, y - edge / 2 + 12, edge - 24, edge - 24);
+    return box(left + 12, top + 12, edge - 24, edge - 24);
   };
   rect(0, 0, 1800, 1260, '#303439');
   const anchors = levels.map((level, row) => {

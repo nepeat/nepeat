@@ -74,14 +74,14 @@ it('gives concurrent retries one ID and still allows a second identical thing', 
 it('does not consume the key on a failed save or recreate a deleted thing', async () => {
   const key = randomUUID();
   const holder = await app.add({ name: 'Toolbox' });
-  const add = () => save('/api/things', { name: 'Tape', parent: holder.id }, key);
+  const add = () => save('/api/things', { name: 'Tape roll', parent: holder.id }, key);
   expect((await add()).status).toBe(409);
   await app.send('PATCH', `/api/things/${holder.code}`, { holdsThings: true });
   const added = await add();
   expect(added.status).toBe(201);
   expect((await app.send('DELETE', `/api/things/${((await added.json()) as Thing).code}`)).status).toBe(204);
   expect((await add()).ok).toBe(false);
-  expect(await app.search('Tape')).toEqual([]);
+  expect(await app.search('Tape roll')).toEqual([]);
 });
 
 it('applies each stock adjustment once and returns the current quantity on retry', async () => {

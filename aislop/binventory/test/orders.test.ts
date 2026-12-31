@@ -137,7 +137,7 @@ it('receives several whose serial number is unknown, and tells them from one wit
 });
 
 it('receives an order for 15 in two sittings, with one that was already there', async () => {
-  const owned = await app.add({ name: 'My old card', serialNumber: serial(0), parent: shelf.id, seller: 'Someone', priceCents: 500 });
+  const owned = await app.add({ name: 'My old network card', serialNumber: serial(0), parent: shelf.id, seller: 'Someone', priceCents: 500 });
   const bought = await create();
   expect(bought.lines).toMatchObject([{ quantity: 15, unitMinor: 8000, lineMinor: 120_000, received: 0, arrivals: [] }]);
 
@@ -151,8 +151,8 @@ it('receives an order for 15 in two sittings, with one that was already there', 
   const [line] = (await order(bought.id)).lines;
   expect(line!.received).toBe(15);
   expect(line!.arrivals.map(({ serialNumber }) => serialNumber).sort()).toEqual(Array.from({ length: 15 }, (_, index) => serial(index)));
-  expect(await errorOf(await receive(bought, { as: 'asset', name: 'Card', parent: shelf.id }))).toEqual([409, 'All 15 have already arrived']);
-  expect(await app.search('card')).toHaveLength(15);
+  expect(await errorOf(await receive(bought, { as: 'asset', name: 'Network card', parent: shelf.id }))).toEqual([409, 'All 15 have already arrived']);
+  expect(await app.search('network card')).toHaveLength(15);
   expect((await app.thing(shelf.code)).contentCount).toBe(15);
 
   const [card] = await app.scan(serial(3));
@@ -169,7 +169,7 @@ it('receives an order for 15 in two sittings, with one that was already there', 
     },
   ]);
   expect(thing).toMatchObject({ priceCents: null, seller: '' });
-  expect(await app.thing(owned.code)).toMatchObject({ name: 'My old card', seller: 'Someone', priceCents: 500, currency: 'USD' });
+  expect(await app.thing(owned.code)).toMatchObject({ name: 'My old network card', seller: 'Someone', priceCents: 500, currency: 'USD' });
 });
 
 it('does not count what is expected as something in the house', async () => {

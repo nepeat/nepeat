@@ -174,6 +174,7 @@ describe('scans on a slow connection', () => {
     await page.getByRole('dialog').waitFor();
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await expect.poll(() => page.evaluate('history.state?.isOnTop ?? false')).toBe(false);
     const done = page.waitForResponse('**/api/search?*');
     pending.finish();
     await done;
