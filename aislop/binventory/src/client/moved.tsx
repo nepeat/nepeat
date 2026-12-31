@@ -138,7 +138,7 @@ export function MovedNotice() {
       onFocusOut={() => setInUse(false)}
     >
       <Notice tone={tone}>
-        <p class="m-0 flex-[1_1_10rem] wrap-anywhere">
+        <p class="m-0 flex-[1_1_8rem] wrap-anywhere">
           {about && <NameLink of={about} />}
           <Names text={text} />
         </p>
