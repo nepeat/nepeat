@@ -175,8 +175,8 @@ test('where the browser can open HEIC, it becomes a JPEG', async () => {
     URL.createObjectURL = (file: Blob) => file.type === 'image/heic' ? uri : make(file);
   }, `data:image/png;base64,${png.toString('base64')}`);
   await give(page, 'drop', [{ name: 'IMG_1.HEIC', mimeType: 'image/heic', buffer: Buffer.from('\0\0\0\x18ftypheic\0\0\0\0', 'latin1') }]);
-  await expect.poll(() => names(page)).toEqual(['IMG_1.jpg']);
   await page.locator('.upload li img').waitFor();
+  expect(await names(page)).toEqual(['IMG_1.jpg']);
 });
 
 sending('scanning goes from the camera through several letters to the papers, in the order of the strip', async () => {
