@@ -20,13 +20,13 @@ export async function data({ call, find, suggest }: Tools) {
   const add = (input: ThingInput) => call('POST', '/api/things', input) as Promise<Thing>;
   const garage = await find('Garage');
   const drive = await add({
-    name: 'Spare drive', parent: garage,
+    name: 'Spare drive', parent: garage, tags: ['Bench spares', 'Check first'],
     notes: [{ text: 'Batch B14 failed inspection. Check the serial number before use.', critical: true, ai: true, model: 'example/inspector-2' }],
   });
   const [stand, level] = await call('POST', '/api/shelves', { name: 'Project shelf', parent: garage, tiers: 2 }) as Thing[];
-  const ammo = await add({ type: 'bin', name: 'Adapters', parent: level!.id, binColor: 'gray', binLook: 'ammo' });
+  const ammo = await add({ type: 'bin', name: 'Adapters', parent: level!.id, binColor: 'gray', binLook: 'ammo', tags: ['Field kit', 'Bench spares'] });
   for (const name of ['Cables', 'Plugs']) await add({ type: 'bin', name, parent: level!.id });
-  for (const name of ['HDMI adapter', 'USB adapter']) await add({ type: 'asset', name, parent: ammo.id });
+  for (const name of ['HDMI adapter', 'USB adapter']) await add({ type: 'asset', name, parent: ammo.id, tags: ['Field kit', 'Travel'] });
   const drawer = await add({
     type: 'bin', name: 'Small parts', parent: garage,
     organizer: [{ columns: 4, height: 1 }, { columns: 4, height: 1 }, { columns: 2, height: 2 }],
@@ -182,6 +182,30 @@ async function household(page: Page) {
 }
 
 export const tours: Record<string, Step[]> = {
+  tags: [
+    { name: 'assigned', path: ({ ammo }) => `/${ammo}`, do: (p) => p.locator('main h1', { hasText: 'Adapters' }).waitFor() },
+    { name: 'picker', path: '/new?as=asset', do: async (p) => {
+      await p.getByLabel('Name', { exact: true }).fill('Continuity tester');
+      const add = p.getByRole('button', { name: 'Add tag', exact: true });
+      if (!await add.isVisible()) return;
+      await add.click();
+      await p.getByRole('option', { name: 'Field kit' }).waitFor();
+    } },
+    { name: 'results', path: ({ ammo }) => `/${ammo}`, do: async (p) => {
+      await p.locator('main h1', { hasText: 'Adapters' }).waitFor();
+      const tag = p.getByRole('link', { name: 'Field kit', exact: true });
+      if (!await tag.isVisible()) return;
+      await tag.click();
+      await p.locator('main a.row', { hasText: 'USB adapter' }).waitFor();
+    } },
+    { name: 'all', path: '/', do: async (p) => {
+      await p.getByRole('searchbox', { name: 'Search' }).waitFor();
+      const tags = p.getByRole('link', { name: 'Tags', exact: true });
+      if (!await tags.isVisible()) return;
+      await tags.click();
+      await p.locator('main .lists a', { hasText: 'Field kit' }).waitFor();
+    } },
+  ],
   suggestions: [
     { name: 'strip', path: ({ suggested }) => `/${suggested}`, do: (p) => p.getByRole('heading', { name: 'Crimpers' }).first().waitFor() },
     { name: 'list', path: '/suggestions', do: async (p) => {

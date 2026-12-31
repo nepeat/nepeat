@@ -13,7 +13,7 @@ import { claimFocus } from './keys.js';
 import { bestMatch } from './order.js';
 
 export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInputElement | null> }) {
-  const query = url.searchParams.get('q') ?? '';
+  const query = url.pathname === '/tags' ? '' : url.searchParams.get('q') ?? '';
   const [text, setText] = useState(query);
   const [error, setError] = useState<string>();
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);

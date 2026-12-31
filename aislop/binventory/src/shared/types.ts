@@ -130,7 +130,14 @@ export interface ThingNote {
   model?: string | undefined;
 }
 
+export interface HouseholdTag {
+  id: string;
+  name: string;
+  count: number;
+}
+
 export interface Thing extends PathNode {
+  tags?: string[];
   rackMark?: Pick<Spot, 'left' | 'width' | 'stack'>;
   closeMatch?: string;
   drawerSize?: string;
@@ -187,6 +194,8 @@ export interface FileInfo {
 
 export interface EventDetail {
   noteChange?: 'added' | 'edited' | 'removed' | 'undone';
+  tagChange?: { added: string[]; removed: string[]; undone?: boolean; household?: boolean };
+  tagBatch?: string;
   previousNote?: { index: number; note: ThingNote };
   fromDrawer?: string;
   toDrawer?: string;

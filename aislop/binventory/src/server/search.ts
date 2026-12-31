@@ -35,6 +35,7 @@ const haystack = (kind: Database['kind'], assistant: boolean) => `lower(COALESCE
   || CASE WHEN t.organizer IS NOT NULL THEN ' organizer' WHEN t.toolbox IS NOT NULL THEN ' toolbox' WHEN t.grid IS NOT NULL THEN ' case' ELSE '' END
   ${assistant ? '' : "|| ' ' || COALESCE(login.hostname, '')"}
   || ' ' || COALESCE(notes.text, '')
+  || ' ' || COALESCE(tags.text, '')
   || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.model, '')
   || ' ' || COALESCE(parts.text, '')
   || ' ' || COALESCE(numbers.text, ''))`;
@@ -48,6 +49,7 @@ const withTexts = (kind: Database['kind'], assistant: boolean) => `WITH texts AS
   LEFT JOIN factory_logins login ON login.thing_id = t.id AND t.type = 'asset'
   LEFT JOIN (SELECT product, string_agg(value || ' ' || plain, ' ') AS text FROM part_numbers GROUP BY product) parts ON parts.product = t.product
   LEFT JOIN (SELECT thing_id, string_agg(value || ' ' || plain, ' ') AS text FROM identifiers GROUP BY thing_id) numbers ON numbers.thing_id = t.id
+  LEFT JOIN (SELECT x.thing_id, string_agg(h.name_key, ' ') AS text FROM thing_tags x JOIN household_tags h ON h.id = x.tag_id GROUP BY x.thing_id) tags ON tags.thing_id = t.id
   LEFT JOIN (SELECT x.thing_id, string_agg(x.value, ' ') AS text FROM thing_attributes x JOIN attributes a ON a.id = x.attribute_id
              WHERE a.type = 'text' AND a.name_key NOT IN (${PRIVATE_KEYS}) GROUP BY x.thing_id) notes ON notes.thing_id = t.id
   WHERE t.removed_at IS NULL)`;
@@ -126,6 +128,7 @@ export async function scan(db: Queries, raw: string, host?: string): Promise<Thi
 const NUMBER = 'substr(t.old_code, 5)';
 
 interface Circumstances {
+  tag?: string | undefined;
   scanned?: boolean;
   oneOffs?: boolean;
   host?: string;
@@ -136,19 +139,31 @@ interface Circumstances {
   offset?: number;
 }
 
-export async function search(db: Database, query: string, { scanned, oneOffs, host, places, except, limit, offset, assistant = false }: Circumstances = {}): Promise<Page<Thing>> {
+export async function search(db: Database, query: string, { scanned, oneOffs, host, places, except, limit, offset, assistant = false, tag }: Circumstances = {}): Promise<Page<Thing>> {
   if (scanned && STICKER_CODE.test(query.trim())) return { rows: [], total: 0 };
+  const tagKey = tag?.trim().toLowerCase();
+  const members = 'SELECT x.thing_id FROM thing_tags x JOIN household_tags h ON h.id = x.tag_id WHERE h.name_key = ?';
+  if (tagKey !== undefined && !query.trim()) {
+    const page = await matchingThings(db, `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}t.id <> ? AND t.id IN (${members})`,
+      [except ?? '', tagKey], `${GONE}, lower(t.name), t.id`, limit ?? Infinity, undefined, offset);
+    if (!assistant) await markResults(db, page.rows);
+    return page;
+  }
+  const tagged = tagKey === undefined ? undefined : new Set((await db.all<{ thing_id: string }>(
+    `${members} ORDER BY x.thing_id`, tagKey,
+  )).map(({ thing_id }) => thing_id));
+  if (tagged && !tagged.size) return { rows: [], total: 0 };
   if (looksLikePairing(query)) {
     const ids = (await pairingMatches(db, query)).filter((id) => id !== except);
     if (ids.length) return matchingThings(db,
       `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}t.id IN (${ids.map(() => '?').join(', ')})`,
-      ids, SCAN_ORDER, limit ?? Infinity, undefined, offset);
+      ids, SCAN_ORDER, limit ?? Infinity, undefined, offset, { tagged });
   }
   const piece = pieceLabel(query);
   if (piece) {
     const values = unitKeys(piece.identifier);
     return matchingThings(db, `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}${except ? 't.id <> ?3 AND ' : ''}${isUnit('?1', '?2')}`,
-      [...values, ...(except ? [except] : [])], SCAN_ORDER, limit ?? Infinity, undefined, offset);
+      [...values, ...(except ? [except] : [])], SCAN_ORDER, limit ?? Infinity, undefined, offset, { tagged });
   }
   const text = completeCode(query, host) ?? clearAsin(query) ?? query;
   const typed = text.replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -216,7 +231,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
       if (wanted.length > 0 && parts.every((word) => wanted.includes(word) || path.includes(word))) matches.add(id);
     }
   } : undefined;
-  const legacy = limit === undefined ? `LIMIT CASE WHEN EXISTS (SELECT 1 FROM things WHERE removed_at IS NULL AND lower(one_off_kind) = ${whole})
+  const legacy = limit === undefined && !tagged ? `LIMIT CASE WHEN EXISTS (SELECT 1 FROM things WHERE removed_at IS NULL AND lower(one_off_kind) = ${whole})
     THEN (SELECT count(*) FROM things) ELSE ${SEARCH_LIMIT} END` : '';
   const addClose = async (matches: Set<string>) => {
     const [only] = matches;
@@ -232,7 +247,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
        ORDER BY ${GONE}, lower(t.name), t.created_at, t.id`,
     );
     for (const { id, names } of candidates) {
-      if (id === except || matches.has(id)) continue;
+      if (id === except || matches.has(id) || (tagged && !tagged.has(id))) continue;
       const corrected = correction(words, placeNames.get(id) ?? names);
       if (!corrected) continue;
       close.set(id, corrected);
@@ -247,7 +262,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
     values,
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,
-    limit ?? Infinity, include, offset, { before: withTexts(db.kind, assistant), from: 'texts', suggest: suggest ? addClose : undefined },
+    limit ?? Infinity, include, offset, { before: withTexts(db.kind, assistant), from: 'texts', suggest: suggest ? addClose : undefined, tagged },
   );
   if (!assistant) await markResults(db, page.rows);
   for (const row of page.rows) {

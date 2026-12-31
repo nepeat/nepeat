@@ -52,7 +52,8 @@ export async function fill({ db, directory }: TestApp, site: Site, marker: strin
     return (text && response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text) as T;
   };
   const add = (input: object) => send<Thing>('POST', '/api/things', input);
-  const place = await add({ type: 'location', name: `${marker} cellar` });
+  const place = await add({ type: 'location', name: `${marker} cellar`, tags: [`${marker} kit`] });
+  const [tag] = await send<{ id: string }[]>('GET', '/api/tags');
   const bin = await add({ type: 'bin', name: `${marker} tote`, parent: place.id, description: `${marker} lid` });
   const [shelf] = await send<Thing[]>('POST', '/api/shelves', { name: `${marker} rack`, parent: place.id, tiers: 2 });
   const product = await send<{ id: number }>('POST', '/api/products', { vendor: 'Example', name: `${marker} card`, model: 'NC-2', partNumbers: ['0ABCDE'] });
@@ -129,6 +130,7 @@ export async function fill({ db, directory }: TestApp, site: Site, marker: strin
   await db.run('INSERT INTO assistant_credentials (access_hash, expires_at, token_id, refresh_hash) VALUES (?, ?, ?, ?)',
     hash(token), Date.now() + 1e9, connection!.id, hash(`${marker} refresh`));
   return {
+    tag: tag!.id,
     marker, cookie, household, userId, loginId, bin: bin.id, binCode: bin.code, place: place.id, shelf: shelf!.id, asset: asset.id, assetCode: asset.code, food: food.id,
     manual: manual.id, lent: lent.id, serial, pairing, file: file.id, hintPhoto, order: order.id, line: order.lines[0]!.id, openLine: order.lines[1]!.id, arrival, orderFile: orderFile.id, invoice,
     product: product.id, attribute: attribute.id, script: script.id, pick: pick.id, printer: printer.id, station: station.id, stationKey: station.key, job: job.id, request,

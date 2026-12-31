@@ -137,6 +137,7 @@ export function Desk({ url, update }: { url: URL; update: boolean }) {
         <BackButton />
         <CurrentHousehold />
         <SearchField url={url} field={search} />
+        <a class="button link" href="/tags">Tags</a>
         <Problem text={error} />
         {(update || installed) && <UpdateButton available={update} />}
         <a class="button primary" href={place ? `/new?in=${place}` : '/new'}>
