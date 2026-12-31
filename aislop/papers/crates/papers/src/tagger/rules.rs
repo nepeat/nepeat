@@ -974,6 +974,7 @@ mod tests {
             }
         };
         let page = Page {
+            scan: None,
             number: 1,
             width: 612.0,
             height: 792.0,
@@ -1090,6 +1091,7 @@ mod tests {
     fn table(rows: &[&str]) -> (Option<Bill>, Option<(String, bool)>) {
         let mut pages: Vec<Page> = vec![];
         let page = |number: usize| Page {
+            scan: None,
             number: number as u32,
             width: 600.0,
             height: 800.0,

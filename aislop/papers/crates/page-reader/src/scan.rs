@@ -7,9 +7,10 @@ use image::{GrayImage, Rgb, RgbImage, imageops};
 use rayon::iter::ParallelIterator;
 use std::ops::{Add, Mul, Sub};
 
+mod straight;
 pub(crate) mod strip;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Point(f32, f32);
 
 impl Add for Point {
@@ -379,13 +380,14 @@ pub(crate) fn area(corners: &[[f32; 2]]) -> f32 {
     twice.sum::<f32>().abs() / 2.
 }
 
+#[derive(Clone)]
 struct Sheet {
     corners: [Point; 4],
     curves: [[Point; STEPS + 1]; 4],
 }
 
 impl Sheet {
-    fn find(proof: &Proof) -> Option<Self> {
+    fn find(proof: &Proof, legacy: bool) -> Option<Self> {
         let frame = Point(proof.gray.width() as f32, proof.gray.height() as f32);
         let mut center = Point::default();
         let mut seen = 0.;
@@ -423,8 +425,10 @@ impl Sheet {
                     curves[i] = follow(proof, corners[i], corners[(i + 1) % 4])?;
                 }
             }
-            Some(Self { corners, curves })
-                .filter(|sheet| sheet.holds(proof) && !sheet.bends_on(proof, sides.map(|s| s.is_some())))
+            let known = sides.map(|s| s.is_some());
+            Some(Self { corners, curves }).filter(|sheet| {
+                sheet.holds(proof, !legacy && known.iter().all(|v| *v)) && !sheet.bends_on(proof, known)
+            })
         })
     }
 
@@ -523,7 +527,7 @@ impl Sheet {
     }
 
     /// Whether everything that the model sees as the paper is inside.
-    fn holds(&self, proof: &Proof) -> bool {
+    fn holds(&self, proof: &Proof, check_rim: bool) -> bool {
         let mask = &proof.mask;
         let (edge, margin) = (self.outline(0.), self.outline(7.));
         let (mut seen, mut out, mut sheet, mut filled) = (0, 0, 0, 0);
@@ -542,7 +546,8 @@ impl Sheet {
             }
         }
         // A gap in what the model sees says that it sees a part of the paper only, and that its edges are not to be trusted.
-        out * 100 <= seen * 3 && (!proof.clear || filled * 100 >= sheet * 96)
+        (out * 100 <= seen * 3 && (!proof.clear || filled * 100 >= sheet * 96))
+            || (check_rim && proof.clear && out * 100 <= seen * 5 && filled * 100 >= sheet * 98 && self.has_rim(proof))
     }
 
     fn projection(self, scale: f32) -> Projection {
@@ -566,10 +571,12 @@ impl Sheet {
             padding,
             g,
             k,
+            bow: None,
         }
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Projection {
     sheet: Sheet,
     width: u32,
@@ -580,6 +587,7 @@ pub(crate) struct Projection {
     padding: f32,
     g: f32,
     k: f32,
+    bow: Option<(Point, Point)>,
 }
 
 impl Projection {
@@ -599,7 +607,10 @@ impl Projection {
         let u = (x / self.scale - self.padding) / self.w;
         let v = (y / self.scale - self.padding) / self.h;
         let p = (a + (b * (1. + g) - a) * u + (d * (1. + k) - a) * v) * (1. / (1. + g * u + k * v));
-        let p = p + bend(0, u).mix(bend(2, 1. - u), v) + bend(3, 1. - v).mix(bend(1, v), u);
+        let p = match self.bow {
+            Some((horizontal, vertical)) => p + horizontal * (4. * u * (1. - u)) + vertical * (4. * v * (1. - v)),
+            None => p + bend(0, u).mix(bend(2, 1. - u), v) + bend(3, 1. - v).mix(bend(1, v), u),
+        };
         (p + Point(0.5, 0.5)) * self.scale - Point(0.5, 0.5)
     }
 
@@ -608,6 +619,25 @@ impl Projection {
             let p = self.source(Point(x as f32, y as f32));
             imageops::interpolate_bilinear(photo, p.0, p.1).unwrap_or(Rgb([255; 3]))
         })
+    }
+
+    pub(crate) fn render(&self, photo: &RgbImage) -> RgbImage {
+        let mut page = self.flatten(photo);
+        if is_paper(&page) {
+            light(&mut page);
+        }
+        page
+    }
+
+    pub(crate) fn to_photo(&self, quad: &mut crate::Quad, turn: usize, size: (u32, u32)) {
+        for corner in quad {
+            let [mut x, mut y] = *corner;
+            for _ in 0..turn {
+                (x, y) = (1. - y, x);
+            }
+            let p = self.source(Point(x * self.width as f32, y * self.height as f32));
+            *corner = [p.0 / size.0 as f32, p.1 / size.1 as f32];
+        }
     }
 
     /// Invert the same curved grid for OCR locations. A line outside the grid
@@ -706,10 +736,11 @@ fn light(page: &mut RgbImage) {
 }
 
 /// `see` gives for a photo of any size how much each point belongs to what is in front, in any size.
-pub(crate) fn scan(
+pub(crate) fn plan(
     photo: &RgbImage,
     see: impl FnOnce(&RgbImage) -> Option<GrayImage>,
-) -> Option<(RgbImage, Projection)> {
+    legacy: bool,
+) -> Option<(Projection, Option<Projection>)> {
     if photo.width().min(photo.height()) < 120 {
         return None;
     }
@@ -727,18 +758,23 @@ pub(crate) fn scan(
     let gray = imageops::grayscale(&color);
     let count = |from: u8, to: u8| mask.pixels().filter(|p| (from..=to).contains(&p[0])).count();
     let clear = count(40, 214) * 10 < count(151, 255);
-    let projection = Sheet::find(&Proof {
+    let proof = Proof {
         color,
         gray,
         mask,
         clear,
-    })?
-    .projection(scale);
-    let mut page = projection.flatten(photo);
-    if is_paper(&page) {
-        light(&mut page);
+    };
+    let sheet = Sheet::find(&proof, legacy)?;
+    if legacy {
+        return Some((sheet.projection(scale), None));
     }
-    Some((page, projection))
+    Some(sheet.straighten(&proof, scale))
+}
+
+#[cfg(test)]
+fn scan(photo: &RgbImage, see: impl FnOnce(&RgbImage) -> Option<GrayImage>) -> Option<(RgbImage, Projection)> {
+    let (plain, _) = plan(photo, see, false)?;
+    Some((plain.render(photo), plain))
 }
 
 #[cfg(test)]
@@ -882,6 +918,7 @@ mod tests {
             [p.0 / 480., p.1 / 720.]
         });
         let mut page = Page {
+            scan: None,
             number: 1,
             source: Source::Picture,
             width: 480.,

@@ -310,6 +310,7 @@ mod tests {
             known: vec![],
             pages: vec![
                 Page {
+                    scan: None,
                     lines: vec![],
                     ..page(1, "")
                 },

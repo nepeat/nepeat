@@ -33,6 +33,8 @@ pub enum Source {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Page {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan: Option<String>,
     /// Counts from 1.
     pub number: u32,
     /// In points for a PDF, in pixels for a picture. The page is upright.
@@ -84,6 +86,75 @@ pub struct Reader {
     turn: DocumentOrientationPredictor,
     front: front::Front,
     words: TextDetectionPredictor,
+}
+
+struct Scan {
+    image: image::RgbImage,
+    grid: scan::Projection,
+    turn: usize,
+    reading: Option<Page>,
+}
+
+#[derive(Clone, Copy)]
+enum View<'a> {
+    Original,
+    Legacy,
+    Current,
+    Saved(&'a str),
+}
+
+fn rotated(image: image::RgbImage, turn: usize) -> image::RgbImage {
+    match turn {
+        1 => image::imageops::rotate270(&image),
+        2 => image::imageops::rotate180(&image),
+        3 => image::imageops::rotate90(&image),
+        _ => image,
+    }
+}
+
+fn no_worse(after: &Page, before: &Page) -> bool {
+    let (letters, confidence) = legibility(&after.lines);
+    let (old, sure) = legibility(&before.lines);
+    let words: std::collections::HashSet<_> = after.lines.iter().flat_map(|l| l.text.split_whitespace()).collect();
+    letters > 0
+        && letters >= old
+        && confidence >= sure - 0.002
+        && picture::score(&after.lines) >= picture::score(&before.lines)
+        && before
+            .lines
+            .iter()
+            .filter(|l| l.sure >= 0.97)
+            .all(|line| line.text.split_whitespace().all(|word| words.contains(word)))
+}
+
+#[test]
+fn more_letters_do_not_pay_for_a_missing_number_or_lower_confidence() {
+    let read = |text: &str, sure: f32| Page {
+        scan: None,
+        number: 1,
+        width: 700.,
+        height: 800.,
+        source: Source::Picture,
+        lines: vec![Line {
+            text: text.into(),
+            sure,
+            quad: [[0.; 2]; 4],
+            row: 0,
+            edges: vec![],
+        }],
+    };
+    let original = read("TOTAL 16.42", 0.99);
+    assert!(!no_worse(&read("PAID TOTAL 16.43", 0.995), &original));
+    assert!(!no_worse(&read("PAID TOTAL 16.42", 0.94), &original));
+    assert!(no_worse(&read("PAID TOTAL 16.42", 0.995), &original));
+}
+
+fn better_reading(original: Page, plain: Page) -> Page {
+    if picture::score(&plain.lines) > picture::score(&original.lines) * 1.03 {
+        plain
+    } else {
+        original
+    }
 }
 
 impl Reader {
@@ -156,27 +227,51 @@ impl Reader {
 
     /// Reads these pages. It gives only the first of them when they hold very much text.
     pub fn read(&self, file: &[u8], numbers: RangeInclusive<u32>) -> Result<Vec<Page>> {
-        self.read_pages(file, numbers, false)
+        self.read_pages(file, numbers, View::Original)
     }
 
     /// Read in the coordinates of `picture`, rather than those of the source file.
     pub fn read_scans(&self, file: &[u8], numbers: RangeInclusive<u32>) -> Result<Vec<Page>> {
-        self.read_pages(file, numbers, true)
+        self.read_pages(file, numbers, View::Current)
     }
 
-    fn scan(&self, photo: &image::RgbImage) -> Option<(image::RgbImage, scan::Projection, usize)> {
-        let (page, projection) = scan::scan(photo, |proof| self.front.see(proof).ok())?;
-        if !self.has_all_words(photo, &projection)? {
+    pub fn read_legacy(&self, file: &[u8], numbers: RangeInclusive<u32>) -> Result<Vec<Page>> {
+        self.read_pages(file, numbers, View::Legacy)
+    }
+
+    fn scan(&self, photo: &image::RgbImage, number: u32, legacy: bool) -> Option<Scan> {
+        let (grid, candidate) = scan::plan(photo, |proof| self.front.see(proof).ok(), legacy)?;
+        if !self.has_all_words(photo, &grid)? {
             return None;
         }
-        let turn = self.turn_of(&page);
-        let page = match turn {
-            1 => image::imageops::rotate270(&page),
-            2 => image::imageops::rotate180(&page),
-            3 => image::imageops::rotate90(&page),
-            _ => page,
+        let image = grid.render(photo);
+        let turn = self.turn_of(&image);
+        let mut scan = Scan {
+            image: rotated(image, turn),
+            grid,
+            turn,
+            reading: None,
         };
-        Some((page, projection, turn))
+        if let Some(bent) = candidate
+            && let Ok(mut original) = self.ocr.read_ref(number, photo, None)
+            && let Ok(plain) = self.ocr.read_ref(number, &scan.image, None)
+        {
+            let image = rotated(bent.render(photo), turn);
+            if let Ok(page) = self.ocr.read_ref(number, &image, None)
+                && no_worse(&page, &plain)
+                && no_worse(&page, &original)
+            {
+                return Some(Scan {
+                    image,
+                    grid: bent,
+                    turn,
+                    reading: Some(page),
+                });
+            }
+            scan.grid.locate(&mut original, turn);
+            scan.reading = Some(better_reading(original, plain));
+        }
+        Some(scan)
     }
 
     /// In quarters. The model sometimes takes a page for one that is upside down. It has to say the same of the page
@@ -225,32 +320,90 @@ impl Reader {
         Some(lines < 2 || outside < 0.05 * inside)
     }
 
-    fn read_photo(&self, number: u32, photo: image::RgbImage) -> Result<Page> {
-        let Some((scan, projection, turn)) = self.scan(&photo) else {
-            return self.ocr.read(number, photo, None);
+    fn read_photo(&self, number: u32, photo: image::RgbImage, legacy: bool) -> Result<Page> {
+        let Some(Scan {
+            image: scan,
+            grid: projection,
+            turn,
+            reading,
+        }) = self.scan(&photo, number, legacy)
+        else {
+            let mut page = self.ocr.read(number, photo, None)?;
+            if !legacy {
+                page.scan = Some("5:photo".into());
+            }
+            return Ok(page);
         };
-        let mut original = match self.ocr.read(number, photo, None) {
-            Ok(page) => page,
-            Err(_) => return self.ocr.read(number, scan, None),
+        let mut page = if let Some(page) = reading {
+            page
+        } else if let Ok(mut original) = self.ocr.read(number, photo, None) {
+            projection.locate(&mut original, turn);
+            match self.ocr.read(number, scan, None) {
+                Ok(page) => better_reading(original, page),
+                Err(_) => original,
+            }
+        } else {
+            self.ocr.read(number, scan, None)?
         };
-        projection.locate(&mut original, turn);
-        match self.ocr.read(number, scan, None) {
-            Ok(page) if picture::score(&page.lines) > picture::score(&original.lines) * 1.03 => Ok(page),
-            _ => Ok(original),
+        if !legacy {
+            page.scan = Some(projection.save(turn)?);
         }
+        Ok(page)
     }
 
     /// Where places on the photo are on its scan, if they are there.
     pub fn on_scan(&self, file: &[u8], number: u32, quads: Vec<Quad>) -> Result<Vec<Option<Quad>>> {
-        let photo = if !is_pdf(file) {
+        self.map_places(file, number, quads, false, View::Current)
+    }
+
+    pub fn on_legacy(&self, file: &[u8], number: u32, quads: Vec<Quad>) -> Result<Vec<Option<Quad>>> {
+        self.map_places(file, number, quads, false, View::Legacy)
+    }
+
+    pub fn remap_scan(
+        &self,
+        file: &[u8],
+        number: u32,
+        quads: Vec<Quad>,
+        from_scan: bool,
+        saved: &str,
+    ) -> Result<Vec<Option<Quad>>> {
+        self.map_places(file, number, quads, from_scan, View::Saved(saved))
+    }
+
+    fn map_places(
+        &self,
+        file: &[u8],
+        number: u32,
+        mut quads: Vec<Quad>,
+        from_scan: bool,
+        view: View<'_>,
+    ) -> Result<Vec<Option<Quad>>> {
+        let photo = if long::marked(file) {
+            return Ok(quads.into_iter().map(Some).collect());
+        } else if !is_pdf(file) {
             picture::decode(file)?
         } else if photo_group(file) {
             photo_page(&page(&self.pdf(file)?, number)?)?
         } else {
             return Ok(quads.into_iter().map(Some).collect());
         };
-        let Some((_, projection, turn)) = self.scan(&photo) else {
-            return Ok(quads.into_iter().map(Some).collect());
+        if from_scan && let Some(old) = self.scan(&photo, number, true) {
+            for quad in &mut quads {
+                old.grid.to_photo(quad, old.turn, photo.dimensions());
+            }
+        }
+        let destination = match view {
+            View::Saved(saved) => scan::Projection::restore(saved, photo.dimensions())?,
+            _ => self
+                .scan(&photo, number, matches!(view, View::Legacy))
+                .map(|s| (s.grid, s.turn)),
+        };
+        let Some((projection, turn)) = destination else {
+            return Ok(quads
+                .into_iter()
+                .map(|quad| quad.iter().flatten().all(|p| (0.0..=1.0).contains(p)).then_some(quad))
+                .collect());
         };
         let mut moved = vec![None; quads.len()];
         let lines = quads.into_iter().zip(0..).map(|(quad, row)| Line {
@@ -261,6 +414,7 @@ impl Reader {
             edges: vec![],
         });
         let mut page = Page {
+            scan: None,
             number,
             width: photo.width() as f32,
             height: photo.height() as f32,
@@ -274,14 +428,16 @@ impl Reader {
         Ok(moved)
     }
 
-    fn read_pages(&self, file: &[u8], numbers: RangeInclusive<u32>, scans: bool) -> Result<Vec<Page>> {
+    fn read_pages(&self, file: &[u8], numbers: RangeInclusive<u32>, view: View<'_>) -> Result<Vec<Page>> {
+        let scans = !matches!(view, View::Original);
+        let legacy = matches!(view, View::Legacy);
         if long::marked(file) {
             return Ok(vec![long::read(&self.ocr, picture::decode(file)?)?]);
         }
         if !is_pdf(file) {
             let picture = picture::decode(file)?;
             if scans {
-                return Ok(vec![self.read_photo(1, picture)?]);
+                return Ok(vec![self.read_photo(1, picture, legacy)?]);
             }
             return Ok(vec![self.ocr.read(1, picture, None)?]);
         }
@@ -294,7 +450,7 @@ impl Reader {
         for n in *numbers.start()..=last {
             let page = page(&pdf, n)?;
             let page = if photos {
-                self.read_photo(n, photo_page(&page)?)?
+                self.read_photo(n, photo_page(&page)?, legacy)?
             } else if text::has_good_text(&page, pages)? {
                 let mut read = text::read(n, &page)?;
                 if matrix::is_label(&read.lines)
@@ -343,6 +499,19 @@ impl Reader {
     /// The same page in several widths, `scans` as in `picture`. Opening and flattening a photo takes nearly all the time,
     /// so another width of it costs next to nothing.
     pub fn pictures(&self, file: &[u8], number: u32, widths: &[u32], scans: bool) -> Result<Vec<Vec<u8>>> {
+        self.draw(file, number, widths, if scans { View::Current } else { View::Original })
+    }
+
+    pub fn legacy_pictures(&self, file: &[u8], number: u32, widths: &[u32]) -> Result<Vec<Vec<u8>>> {
+        self.draw(file, number, widths, View::Legacy)
+    }
+
+    pub fn saved_pictures(&self, file: &[u8], number: u32, widths: &[u32], saved: &str) -> Result<Vec<Vec<u8>>> {
+        self.draw(file, number, widths, View::Saved(saved))
+    }
+
+    fn draw(&self, file: &[u8], number: u32, widths: &[u32], view: View<'_>) -> Result<Vec<Vec<u8>>> {
+        let scans = !matches!(view, View::Original);
         let jpeg = |picture: image::RgbImage| {
             let mut out = Cursor::new(Vec::new());
             image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&picture)?;
@@ -361,7 +530,15 @@ impl Reader {
             picture::decode(file)?
         };
         let picture = if scans && !long::marked(file) {
-            self.scan(&picture).map_or(picture, |(page, _, _)| page)
+            match view {
+                View::Saved(saved) => match scan::Projection::restore(saved, picture.dimensions())? {
+                    Some((grid, turn)) => rotated(grid.render(&picture), turn),
+                    None => picture,
+                },
+                _ => self
+                    .scan(&picture, number, matches!(view, View::Legacy))
+                    .map_or(picture, |scan| scan.image),
+            }
         } else {
             picture
         };

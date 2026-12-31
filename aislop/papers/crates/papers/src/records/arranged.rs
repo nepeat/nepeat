@@ -216,14 +216,18 @@ impl Records {
             .await?;
         paper.known = super::names::known(&mut *pool.acquire().await?, &home, id).await?;
         if paper.is_wordless() {
-            let pages: Vec<(String, i32)> = sqlx::query_as(
-                "SELECT f.sha256,v.source_page FROM visible_pages v JOIN home_papers h ON h.id=v.source_id
-                 JOIN papers f ON f.id=h.paper_id WHERE v.id=$1 ORDER BY v.number",
+            let pages: Vec<(String, i32, String)> = sqlx::query_as(
+                "SELECT f.sha256,v.source_page,coalesce(p.layout->>'scan',r.version) FROM visible_pages v JOIN readings r ON r.id=v.reading
+                 LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+                 JOIN papers f ON f.id=r.paper_id WHERE v.id=$1 ORDER BY v.number",
             )
             .bind(id)
             .fetch_all(&pool)
             .await?;
-            let pages: Vec<_> = pages.into_iter().map(|(name, page)| (name, page as u32)).collect();
+            let pages: Vec<_> = pages
+                .into_iter()
+                .map(|(name, page, version)| (name, page as u32, version))
+                .collect();
             paper.images = self.pictures(&pages).await?;
         }
         let answer = self.tag(&paper, Some(&request)).await?;

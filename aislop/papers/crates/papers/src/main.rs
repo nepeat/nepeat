@@ -31,6 +31,8 @@ Commands on the records, with DATABASE_URL:
   again garbled [PAPER...]  list papers whose text makes no sense and what a new reading gives, or read these again
                            (requires reader and file settings)
   again photos             recover grouped photos and re-read pre-scan photos (requires reader and file settings)
+  again scans PAPER... [--apply | --undo]
+                           preview or replace selected photo scans, or restore their previous readings
   measure                  how often each version guessed what a person said
   sign-out                 signs everybody out everywhere and ends all connections, for example after a phone was lost
 
@@ -71,6 +73,7 @@ async fn main() -> Result<()> {
                 .map(|id| id.parse().with_context(|| format!("{id} is no paper")));
             records::garbled(&papers.collect::<Result<Vec<i64>>>()?).await
         }
+        ["again", "scans", ref papers @ ..] => records::scans::run(papers).await,
         ["again", what @ ("reading" | "tagging" | "photos")] => records::again(what).await,
         ["again", "tagging", paper] => records::tag_again(paper.parse().context("PAPER is a number")?).await,
         ["measure"] => records::measure().await,

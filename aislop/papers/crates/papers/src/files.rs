@@ -23,9 +23,7 @@ pub trait Files: Send + Sync {
     async fn original(&self, sha256: &str) -> Result<Option<Bytes>>;
     /// Keeps a file and returns its SHA-256. The same file again changes nothing, unless the one that is there is damaged.
     async fn put(&self, file: Bytes) -> Result<String>;
-    async fn picture(&self, hash: &str, number: u32, thumb: bool, original: bool) -> Result<Bytes> {
-        // The first readings have their places on the photo, so that is how to ask for it without having it read.
-        let version = if original { "1" } else { "" };
+    async fn picture(&self, hash: &str, number: u32, thumb: bool, version: &str) -> Result<Bytes> {
         let drawn = self.layout(hash, number, thumb, false, version).await?;
         Ok(STANDARD.decode(drawn.image)?.into())
     }
@@ -45,7 +43,12 @@ pub trait Files: Send + Sync {
             number,
             thumb,
             original,
-            legacy: !original && matches!(version, "1" | "2"),
+            grid: (!original && version.starts_with("5:")).then(|| version.to_owned()),
+            layout: if original {
+                "1"
+            } else {
+                crate::reader::picture_version(version)
+            },
         };
         if let Some(drawn) = kept().get(&asked) {
             return Ok(drawn);
@@ -84,21 +87,30 @@ pub trait Files: Send + Sync {
             number,
             thumb,
             original,
-            legacy,
+            layout,
             ..
         } = asked;
-        let layout = if *legacy { "1" } else { "" };
         let url = format!(
-            "{}/picture?page={number}&thumb={thumb}&original={original}&layout={layout}",
+            "{}/picture?page={number}&thumb={thumb}&original={original}",
             setting("READER_URL")?
         );
+        let view = asked
+            .grid
+            .as_deref()
+            .unwrap_or(if *layout == "5" { "5:missing" } else { layout });
         let answer = HTTP
             .post(url)
+            .query(&[("layout", view)])
             .timeout(Duration::from_secs(120))
             .body(file)
             .send()
             .await?;
-        Ok(serde_json::from_slice(&answer.error_for_status()?.bytes().await?)?)
+        let drawn: crate::reader::Drawing = serde_json::from_slice(&answer.error_for_status()?.bytes().await?)?;
+        ensure!(
+            *layout != "5" || drawn.layout.as_deref() == Some(view),
+            "Reader did not use the saved scan"
+        );
+        Ok(drawn.rendered)
     }
 }
 
@@ -109,8 +121,8 @@ pub struct Asked {
     number: u32,
     thumb: bool,
     original: bool,
-    /// The photo, with the places from when there were no scans.
-    legacy: bool,
+    layout: &'static str,
+    grid: Option<String>,
 }
 
 /// What was drawn last, because a photo takes seconds. Large pictures do not push out the small ones of the timeline.
@@ -369,7 +381,7 @@ mod tests {
         let asked = (1..=10).map(|page| {
             let files = files.clone();
             // There is no reader here to answer.
-            tokio::spawn(async move { files.picture("a long paper", page, true, false).await.is_err() })
+            tokio::spawn(async move { files.picture("a long paper", page, true, "4").await.is_err() })
         });
         for asked in asked.collect::<Vec<_>>() {
             asked.await.unwrap();
@@ -380,7 +392,7 @@ mod tests {
     #[tokio::test]
     async fn a_photo_is_drawn_once_for_both_sizes_and_what_was_used_last_stays() {
         #[derive(Default)]
-        struct Camera(std::sync::Mutex<Vec<(bool, bool, bool)>>);
+        struct Camera(std::sync::Mutex<Vec<(bool, bool, &'static str)>>);
         #[async_trait::async_trait]
         impl Files for Camera {
             async fn original(&self, _: &str) -> Result<Option<Bytes>> {
@@ -393,10 +405,10 @@ mod tests {
                 let Asked {
                     thumb,
                     original,
-                    legacy,
+                    layout,
                     ..
                 } = *asked;
-                self.0.lock().unwrap().push((thumb, original, legacy));
+                self.0.lock().unwrap().push((thumb, original, layout));
                 let image = |thumb: bool| STANDARD.encode(if thumb { "small" } else { "large" });
                 Ok(Rendered {
                     image: image(thumb),
@@ -412,15 +424,18 @@ mod tests {
             camera.layout(hash, 1, true, false, "3")
         );
         assert_eq!(first.unwrap().image, second.unwrap().image);
-        assert_eq!(camera.picture(hash, 1, true, false).await.unwrap(), "small");
-        assert_eq!(camera.picture(hash, 1, false, false).await.unwrap(), "large");
-        assert_eq!(camera.0.lock().unwrap().as_slice(), [(true, false, false)]);
+        assert_eq!(camera.picture(hash, 1, true, "4").await.unwrap(), "small");
+        assert_eq!(camera.picture(hash, 1, false, "4").await.unwrap(), "large");
+        assert_eq!(camera.0.lock().unwrap().as_slice(), [(true, false, "4")]);
         camera.layout(hash, 1, false, true, "1").await.unwrap();
-        camera.picture(hash, 1, false, true).await.unwrap();
+        camera.picture(hash, 1, false, "1").await.unwrap();
         camera.layout(hash, 1, true, false, "2").await.unwrap();
+        camera.picture(hash, 1, true, "5").await.unwrap();
+        camera.layout(hash, 1, false, false, "5").await.unwrap();
+        camera.picture(hash, 1, false, "4").await.unwrap();
         assert_eq!(
             camera.0.lock().unwrap()[1..],
-            [(false, true, false), (false, false, true)]
+            [(false, true, "1"), (false, false, "1"), (true, false, "5")]
         );
 
         let mut kept = Kept {
@@ -432,7 +447,8 @@ mod tests {
             number,
             thumb,
             original: false,
-            legacy: false,
+            layout: "4",
+            grid: None,
         };
         let drawn = || Rendered {
             image: "12345".into(),

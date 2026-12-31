@@ -17,8 +17,11 @@ impl Files for Pictures {
     async fn put(&self, _: Bytes) -> anyhow::Result<String> {
         unreachable!()
     }
-    async fn picture(&self, _: &str, _: u32, thumb: bool, original: bool) -> anyhow::Result<Bytes> {
-        assert!(!thumb && !original, "Sonnet sees what the places are on");
+    async fn picture(&self, _: &str, _: u32, thumb: bool, version: &str) -> anyhow::Result<Bytes> {
+        assert!(
+            !thumb && !matches!(version, "1" | "2"),
+            "Sonnet sees what the places are on"
+        );
         Ok(PICTURE.into())
     }
 }

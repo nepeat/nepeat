@@ -736,6 +736,7 @@ mod tests {
             }
         }
         let page = Page {
+            scan: None,
             number: 1,
             width: 612.0,
             height: 792.0,

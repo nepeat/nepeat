@@ -3,6 +3,7 @@
 use super::*;
 mod arrangements;
 mod names;
+mod scans;
 use crate::wire::{About, BillLine, LineKind, Printed, Read, Tagged, ToTag};
 use axum::extract::Query;
 use page_reader::{Line, Look, Quad, Source};
@@ -49,7 +50,7 @@ impl Files for Mutex<World> {
     }
 
     /// A paper with a few words only is shown to the tagger.
-    async fn picture(&self, _: &str, _: u32, _: bool, _: bool) -> Result<Bytes> {
+    async fn picture(&self, _: &str, _: u32, _: bool, _: &str) -> Result<Bytes> {
         let mut jpeg = std::io::Cursor::new(vec![]);
         image::RgbImage::new(8, 8).write_to(&mut jpeg, image::ImageFormat::Jpeg)?;
         Ok(jpeg.into_inner().into())
@@ -62,6 +63,7 @@ fn pages(file: &str) -> u32 {
 
 fn made_up(world: &World, file: &str, numbers: std::ops::RangeInclusive<u32>) -> Read {
     let page = |number| Page {
+        scan: None,
         number,
         width: 600.0,
         height: 800.0,

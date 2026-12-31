@@ -97,17 +97,31 @@ The page viewer opens on **Scan**. **Original** shows the camera view; the downl
 also for one page of a group or of a rearranged paper. Downloading a whole group still gives its assembled PDF.
 
 The reader does this after filing, and draws the same view on demand. On a 720-pixel proof it looks for the edges of the
-paper, follows bends along them and projects the page in one pass, with a narrow margin. An edge counts when the light
+paper and projects its four corners to a rectangle with a narrow margin. An edge counts when the light
 shows it, or when U²-Net (small, Apache 2.0, 4.6 MB, on this machine) sees the paper end there and the light does not
 contradict. Where a paper leaves the photo, the photo's border takes the place of the edge. The photo stays whole when
-the model sees paper outside, or when more than a few words lie there, as with two papers in one photo. It estimates
+the model sees paper outside, or when more than a few words lie there, as with two papers in one photo. A small spill
+in the model's outline is allowed when all four edges show a strong transition to a darker background. It estimates
 illumination from the lighter pixels near each point, and leaves color prints and dark cards as they are. It doesn't
 fill in missing print. A fold with no effect on the visible outline, a hard shadow or a bright reflection can remain.
 Ordinary PDFs bypass this path.
 
+Only a matching curve along opposite edges can suggest a bend. The reader tries a smooth bow only if it aligns the
+print better than both the photo and the rectangle. It must also preserve confident words and score at least as well
+on both readings. Otherwise the scan stays rectangular.
+
 The reader compares the text on the scan with the text inside the page on the original, favoring the original on a
 close call. It maps the locations into the scan before tagging. Neither the scan nor the extra reading is sent to a new
 service. Only one reading goes to the configured tagger as before.
+
+Version 5 keeps the previous rendering for version 3 and 4 readings. With the records settings and all readers upgraded,
+`papers again scans 7 12` previews a selection of active, unshared photo papers by filing ID without printing their text
+or saving anything. Append `--apply` to recompute and save the selection together. This does not retag: saved corrections
+and places move with the page, and the previous text stays unless the new reading includes it at equal or better
+confidence. An unmappable place stops the whole selection. `papers again scans 7 12 --undo` restores the previous
+readings and positions if nothing has changed since. Neither operation changes original files or restitches long pages.
+Deploy the compatibility build (writes version 4, reads both) to all services before enabling version 5 writes.
+Once any version 5 reading exists, roll back only to that compatibility build, never to an earlier reader.
 
 A page can be photographed upside down or sideways. A model says which way up it is, and is sometimes wrong. When the
 letters of a page make no sense (less than 0.87 sure on average, where a good reading has over 0.9 and one upside down at
