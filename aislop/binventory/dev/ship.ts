@@ -508,8 +508,70 @@ export function createShip(tools: Tools, options: Options = {}) {
     if (tagIn(await pinOn(tip)) !== tagFor(live)) throw new Stop('The pinned image changed. Check what is live before going back.');
   }
 
+  async function resolveImage(tag: string) {
+    const digest = await until(2, `${tag} in the registry`, () => tools.digest(tag, name), 3);
+    if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Stop('Cannot verify image digest');
+    return digest;
+  }
+
+  async function pullImage(tag: string, digest: string) {
+    const image = `ghcr.io/${REPO}/${name}:${tag}@${digest}`;
+    const nodes = (await k('get', 'nodes', '--no-headers')).trim().split('\n').map(line => line.trim().split(/\s+/)[0]!);
+    if (nodes.length < 3) throw new Stop(`Cannot verify ${tag} on all sea1 nodes`);
+    const id = randomUUID();
+    const labels = { 'ship-pull': id };
+    const selector = `ship-pull=${id}`;
+    const minutes = 15;
+    const items = nodes.map((node, index) => ({
+      apiVersion: 'batch/v1', kind: 'Job', metadata: { name: `pull-${id}-${index}`, labels },
+      spec: {
+        activeDeadlineSeconds: minutes * 60, ttlSecondsAfterFinished: minutes * 60, backoffLimit: 0,
+        template: {
+          metadata: { labels },
+          spec: {
+            nodeSelector: { 'kubernetes.io/hostname': node },
+            restartPolicy: 'Never', automountServiceAccountToken: false, enableServiceLinks: false,
+            securityContext: { runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } },
+            containers: [{
+              name: 'pull', image, imagePullPolicy: 'Always', command: ['/bin/true'],
+              securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } },
+            }],
+          },
+        },
+      },
+    }));
+    const start = now();
+    say(`pulling ${image} on ${nodes.length} sea1 nodes before pinning (up to ${minutes} minutes)`);
+    let last = '';
+    try {
+      await run('kubectl', ['-n', namespace, 'create', '-f', '-'], JSON.stringify({ apiVersion: 'v1', kind: 'List', items }));
+      for (;;) {
+        const { items: probes } = await json<{ items: {
+          spec: { nodeName?: string }; status: KubernetesPod['status'] & { phase?: string };
+        }[] }>('kubectl', ['-n', namespace, 'get', 'pods', '-l', selector, '-o', 'json']);
+        const pending: string[] = [];
+        for (const node of nodes) {
+          const status = probes.find(pod => pod.spec.nodeName === node)?.status;
+          if (status?.phase === 'Succeeded') continue;
+          const reason = status?.containerStatuses?.[0]?.state?.waiting?.reason ?? status?.phase ?? 'scheduling';
+          if (status?.phase === 'Failed') throw new Stop(`Pull check for ${tag} failed on ${node}: ${reason}. Nothing pinned.`);
+          pending.push(`${node}: ${reason}`);
+        }
+        if (!pending.length) break;
+        const current = pending.join(', ');
+        if (now() - start >= minutes * 60_000) throw new Stop(`Waited ${minutes} minutes to pull ${tag} on ${current}. Nothing pinned.`);
+        if (current !== last && /ErrImage|BackOff|Error/.test(current)) say(`waiting for ${tag} on ${current}`);
+        last = current;
+        await sleep(now() - start < 15_000 ? 1 : 5);
+      }
+      say(`${tag} pulled on all ${nodes.length} nodes in ${Math.ceil((now() - start) / 1000)} s`);
+    } finally {
+      await app('delete', 'jobs', '-l', selector, '--wait=false').catch(() => say(`Could not remove ${selector}; Jobs expire automatically`));
+    }
+  }
+
   /** Puts one image on sea1 through a pull request, and checks it. */
-  async function deploy(target: string, live: string, back?: 'manual' | 'automatic', previousDigest?: string) {
+  async function deploy(target: string, live: string, digest: string, back?: 'manual' | 'automatic') {
     const tag = tagFor(target);
     if (back) await checkRollback(target, live);
     const [had, has] = await Promise.all([migrationsAt(live), migrationsAt(target)]);
@@ -523,8 +585,6 @@ export function createShip(tools: Tools, options: Options = {}) {
           throw new Stop(`Migration ${file} is not clearly additive. Ask the Captain before deploying ${tag}.`);
       }
     }
-    const digest = previousDigest ?? await until(2, `${tag} in the registry`, () => tools.digest(tag, name), 3);
-    if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Stop('Cannot verify image digest');
     if (papers && !back && !options.dryRun) {
       say(`checking ${tag} with invented papers`);
       say((await run('bash', ['aislop/ship/smoke/check.sh', `ghcr.io/${REPO}/papers:${tag}@${digest}`])).trim());
@@ -646,7 +706,7 @@ export function createShip(tools: Tools, options: Options = {}) {
         throw new Stop(`${changed ? 'The database was migrated, so an older image cannot start. ' : ''}Nothing was taken back. The pod before it keeps answering if the new one never got ready. See "Roll back" in argocd/sea1/${name}/README.md.`, 4);
       const previous = /newTag: sha-[0-9a-f]+@(sha256:[0-9a-f]{64})/.exec(text)?.[1];
       if (!previous) throw new Stop('Cannot verify previous digest; check the pinned image.', 4);
-      await deploy(live, target, 'automatic', previous).catch((error: Error) => {
+      await deploy(live, target, previous, 'automatic').catch((error: Error) => {
         throw new Stop(`${tag} is not healthy. Automatic rollback stopped: ${error.message}`, 4);
       });
       throw new Stop(`Taken back to sha-${short(live)}. ${tag} was not healthy: ${what}`, 3);
@@ -720,10 +780,13 @@ export function createShip(tools: Tools, options: Options = {}) {
         const later = await git('diff', '--name-only', first, target, '--', ...(papers ? [`${PAPERS}/crates`, `${PAPERS}/web/src`] : [`${APP}/src`]), 'aislop/frontend/src');
         say(`first build with migration ${short(first)} is sha-${short(target)}${later ? ', also carrying later src/ changes' : ''}`);
       }
+      const tag = tagFor(target);
+      const digest = await resolveImage(tag);
+      if (!options.dryRun) await pullImage(tag, digest);
       const done = await tools.queue();
       try {
         if (await running() !== live) continue;
-        await deploy(target, live);
+        await deploy(target, live, digest);
         if (options.dryRun) return;
       } finally {
         done();
@@ -747,7 +810,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     try {
       const live = await git('rev-parse', '--verify', `${tagIn(await pinOn(await master())).slice(4)}^{commit}`);
       const target = await git('rev-parse', '--verify', `${tag.replace(/^sha-/, '')}^{commit}`);
-      await deploy(target, live, 'manual');
+      await deploy(target, live, await resolveImage(tagFor(target)), 'manual');
     } finally {
       done();
     }
@@ -800,9 +863,10 @@ export function realTools(papers = false): { tools: Tools; close: () => void } {
     visit: (url) => fetch(url, { signal: AbortSignal.timeout(10_000), redirect: 'manual' }).then(({ status }) => status, () => 0),
     digest: async (tag, app = 'binventory') => {
       const name = `${REPO}/${app}`;
-      const { token } = (await (await fetch(`https://ghcr.io/token?scope=repository:${name}:pull`)).json()) as { token: string };
+      const signal = AbortSignal.timeout(15_000);
+      const { token } = (await (await fetch(`https://ghcr.io/token?scope=repository:${name}:pull`, { signal })).json()) as { token: string };
       const kinds = ['application/vnd.oci.image.index.v1+json', 'application/vnd.oci.image.manifest.v1+json', 'application/vnd.docker.distribution.manifest.list.v2+json', 'application/vnd.docker.distribution.manifest.v2+json'];
-      const response = await fetch(`https://ghcr.io/v2/${name}/manifests/${tag}`, { method: 'HEAD', headers: { authorization: `Bearer ${token}`, accept: kinds.join(', ') } });
+      const response = await fetch(`https://ghcr.io/v2/${name}/manifests/${tag}`, { signal, method: 'HEAD', headers: { authorization: `Bearer ${token}`, accept: kinds.join(', ') } });
       return response.ok ? response.headers.get('docker-content-digest') : null;
     },
     sleep: (seconds) => new Promise((done) => setTimeout(done, seconds * 1000)),
