@@ -484,7 +484,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
           now={hit?.page === leaf.page ? hit.index : undefined} measured={measured} settled={settle} />)}
       </div>
     </div>
-    {match && hasPhotos && <span role="status" class="mt-2 hidden text-center text-sm font-semibold in-[.viewer:has([data-in-view]_[data-unredacted])]:block">Original not redacted</span>}
+    {match && !isText && Object.values(originals).some(Boolean) && <span role="status" class="invisible mt-2 text-center text-sm font-semibold in-[.viewer:has([data-in-view]_[data-unredacted])]:visible">Original not redacted</span>}
     {total > 1 && <div class={`mt-4 select-none ${slider} ${search.open ? 'short:hidden' : ''} ${hasPhotos ? 'desk:[&>button]:min-h-touch' : ''}`}>
       <button disabled={at === 1} onClick={() => turn(at - 1)}>Previous</button>
       <input type="range" aria-label={browsing ? 'Go to photo' : 'Go to page'} min="1" max={total} value={at} onInput={e => {
