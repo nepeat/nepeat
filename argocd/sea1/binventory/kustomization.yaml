@@ -26,4 +26,4 @@ configMapGenerator:
       - recover.sh
 images:
   - name: ghcr.io/nepeat/nepeat/binventory
-    newTag: sha-ce71792@sha256:dcdf526076302cb7d42b36df31cef5bc66a4cabbff2f3ba563ee901b028c09a9
+    newTag: sha-8fd61b7@sha256:52a3e094b1a394faad5d399aaa3331969bf5b8b4086294a317700ee91f1bea6c
