@@ -141,7 +141,7 @@ jobs:
           RELATED: ${{ needs.plan.outputs.server }}
           PART: ${{ matrix.part }}
         run: |
-          args=(--project server)
+          args=(--project server --pool=threads)
           if [ -n "$PART" ]; then
             args+=(--shard "$PART")
           else
