@@ -70,13 +70,15 @@ export function ConfirmButton({ question, children, afterCheck, onClick, onAbort
   if (!question) return <button type={type} {...props} onClick={onClick}>{children}</button>;
   const row = props.class === 'row';
   const cell = 'col-start-1 row-start-1';
+  const original = `${props.class ?? ''} ${cell}`;
+  const pending = `${original} contain-inline-size w-auto! min-h-touch justify-center! px-0.5! py-0! text-center! text-base! leading-[1.1]! font-semibold! text-balance wrap-anywhere ${cancelLeft.current ? 'ml-12' : 'mr-12'}`;
   return (
-    <span class={`inline-grid max-w-full min-w-[6.75rem] ${row ? 'w-full' : ''}`}>
+    <span class={`inline-grid max-w-full min-w-24 ${row ? 'w-full' : ''}`}>
       <button
         {...props}
         ref={button}
         type={type}
-        class={`${props.class ?? ''} ${cell} ${armed ? `contain-inline-size w-auto! min-h-touch justify-center! px-1! py-0! text-center! text-base! leading-[1.1]! font-semibold! text-balance wrap-anywhere ${cancelLeft.current ? 'ml-12' : 'mr-12'}` : ''}`}
+        class={armed ? pending : original}
         aria-label={armed ? question : props['aria-label']}
         aria-disabled={phase === 'waiting' || undefined}
         onKeyDown={(event) => {
@@ -84,8 +86,8 @@ export function ConfirmButton({ question, children, afterCheck, onClick, onAbort
         }}
         onClick={(event) => {
           if (!armed) {
-            const { right } = event.currentTarget.getBoundingClientRect();
-            cancelLeft.current = event.detail > 0 && right - event.clientX < 50;
+            const { left, width } = event.currentTarget.getBoundingClientRect();
+            cancelLeft.current = event.detail > 0 && event.clientX > left + width / 2;
           }
           if (phase === 'waiting' || (!afterCheck && !check())) event.preventDefault();
           else onClick?.();
@@ -93,12 +95,10 @@ export function ConfirmButton({ question, children, afterCheck, onClick, onAbort
       >
         {armed ? question : children}
       </button>
-      {armed && (
-        <>
-          <span aria-hidden="true" class={`button invisible ${cell} ${props.class ?? ''}`}>{children}</span>
-          <button type="button" class={`${cell} size-touch min-h-touch self-center p-0 text-2xl ${cancelLeft.current ? 'justify-self-start' : 'justify-self-end'}`} aria-label="Cancel" onClick={abort}>×</button>
-        </>
-      )}
+      <span aria-hidden="true" class={`invisible ${row ? '' : 'button'} ${armed ? original : pending}`}>
+        {armed ? children : question}
+      </span>
+      {armed && <button type="button" class={`${cell} size-touch min-h-touch self-center p-0 text-2xl ${cancelLeft.current ? 'justify-self-start' : 'justify-self-end'}`} aria-label="Cancel" onClick={abort}>×</button>}
     </span>
   );
 }

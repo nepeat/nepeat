@@ -269,6 +269,30 @@ it('asks to move a single food without suggesting an increase', async () => {
   await on('Move Apple here?').waitFor();
 });
 
+it('keeps long food questions within the original row height', async () => {
+  const name = 'Porridge '.repeat(10).trim();
+  const item = await app.running.add({ type: 'consumable', name, food: true, lots: [
+    { number: 'Bundle', date: '2020-01', kind: 'best_by', quantity: 1000000 },
+  ] });
+  for (const width of [382, 669, 1104]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/stow/${food.path.at(-1)!.code}`);
+    await page.getByLabel('What are you putting in?').fill('Porridge');
+    const row = page.getByRole('list', { name: 'Matches' }).getByRole('button', { name: /^Porridge/ });
+    await row.waitFor();
+    await page.evaluate('document.fonts.ready');
+    const height = (await row.boundingBox())!.height;
+    await row.click();
+    expect((await on(`Move all 1000000 ${name} here?`).boundingBox())!.height).toBe(height);
+    await page.goto(`/${item.code}`);
+    await page.getByText('Sell or get rid of it', { exact: true }).click();
+    const original = on('Threw it out');
+    const before = (await original.boundingBox())!.height;
+    await original.click();
+    expect((await on('Throw out 1000000?').boundingBox())!.height).toBe(before);
+  }
+});
+
 it.each([669, 1104])('passes the lot count down the visible branches and opens the affected things at %i px', async (width) => {
   await page.setViewportSize({ width, height: 867 });
   const [pantry, shelf, level, box] = food.path;

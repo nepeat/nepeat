@@ -303,7 +303,7 @@ export function ThingPicker({
     }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step) {
-      const rows = [...root.current!.querySelectorAll<HTMLElement>('.matches .row')];
+      const rows = [...root.current!.querySelectorAll<HTMLElement>('.matches button.row')];
       const next = rows.indexOf(document.activeElement as HTMLElement) + step;
       event.preventDefault();
       if (next < 0) field.current?.focus();
