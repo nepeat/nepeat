@@ -85,7 +85,7 @@ it('warns about a partial quantity and about losing Undo, not about the saved lo
   await page.getByText('The quantity you chose to throw out would be lost.').waitFor();
   await on('Keep working').click();
   await first.getByText('Throw out 1', { exact: true }).click();
-  await on('Confirm throw out 1?').click();
+  await on('Throw out 1?').click();
   await first.getByText('Throw out 2', { exact: true }).waitFor();
   await reload();
   await page.getByText('The option to undo the disposal would be lost.').waitFor();
@@ -103,12 +103,12 @@ it('shows both queues on the local date and undoes partial and whole lot disposa
   const first = page.locator('.date-row', { hasText: 'Lot Older' });
   await first.getByText('Some', { exact: true }).click();
   await first.getByText('Throw out 1', { exact: true }).click();
-  await on('Confirm throw out 1?').click();
+  await on('Throw out 1?').click();
   await first.getByText('Throw out 2', { exact: true }).waitFor();
   await on('Undo').click();
   await first.getByText('Throw out 3', { exact: true }).waitFor();
   await first.getByText('Throw out 3', { exact: true }).click();
-  await on('Confirm throw out 3?').click();
+  await on('Throw out 3?').click();
   await first.waitFor({ state: 'detached' });
   expect(await page.locator('.date-past h2 span').innerText()).toBe('1');
   expect(await page.locator('.date-soon h2 span').innerText()).toBe('1');
@@ -162,7 +162,7 @@ it('recovers the undo for a quick disposal whose reply was lost', async () => {
     await route.abort();
   }, { times: 1 });
   await on('Throw out 3').click();
-  await on('Confirm throw out 3?').click();
+  await on('Throw out 3?').click();
   await on('Try again').click();
   await on('Undo').click();
   await on('Throw out 3').waitFor();
@@ -172,21 +172,35 @@ it('recovers the undo for a quick disposal whose reply was lost', async () => {
 it('keeps food in place until a deliberate confirmation, without moving the tap targets', async () => {
   await page.goto('/list/dates');
   const original = on('Throw out 3');
-  const confirm = on('Confirm throw out 3?');
-  const cancel = on('Cancel throw out 3');
+  const confirm = on('Throw out 3?');
+  const cancel = on('Cancel');
   await original.waitFor();
   await page.evaluate('document.fonts.ready');
   const before = (await original.boundingBox())!;
+  const row = page.locator('.date-row', { hasText: 'Lot Older' });
+  const some = row.getByRole('button', { name: 'Some' });
+  const layout = () => Promise.all([row.boundingBox(), row.locator('a').boundingBox(), some.boundingBox()]);
+  const initial = await layout();
+  expect(initial[2]).toMatchObject({ x: before.x, width: before.width });
+  expect(initial[2]!.y).toBeGreaterThan(before.y + before.height);
   const requests: string[] = [];
   page.on('request', (request) => {
     if (request.url().endsWith('/api/disposals')) requests.push(request.method());
   });
   await page.mouse.dblclick(before.x + before.width / 2, before.y + before.height / 2);
   await confirm.waitFor();
-  expect(await confirm.boundingBox()).toEqual(before);
+  expect(await layout()).toEqual(initial);
+  const action = (await confirm.boundingBox())!;
   const x = (await cancel.boundingBox())!;
-  expect(x.x).toBeGreaterThanOrEqual(before.x + before.width);
-  expect(Math.min(x.width, x.height)).toBeGreaterThanOrEqual(44);
+  expect(action.x).toBe(before.x);
+  expect(x.x).toBeGreaterThanOrEqual(action.x + action.width);
+  expect(x.x + x.width).toBe(before.x + before.width);
+  expect(Math.min(x.width, x.height, action.width, action.height)).toBeGreaterThanOrEqual(44);
+  await cancel.click();
+  await page.mouse.dblclick(before.x + before.width - 5, before.y + before.height / 2);
+  await confirm.waitFor();
+  expect((await cancel.boundingBox())!.x).toBe(before.x);
+  expect(await layout()).toEqual(initial);
   await cancel.click();
   expect(await original.evaluate((button) => button.matches(':focus'))).toBe(true);
   await page.keyboard.down('Enter');
@@ -219,7 +233,8 @@ it('disarms a second food action when leaving the list and confirms the whole th
   await page.locator('.date-row a', { hasText: 'Oat bites' }).click();
   await page.getByText('Sell or get rid of it', { exact: true }).click();
   await on('Threw it out').click();
-  await on('Cancel throw out 5').click();
+  await on('Throw out 5?').waitFor();
+  await on('Cancel').click();
   await page.goBack();
   await on('Throw out 3').waitFor();
   expect((await app.running.thing(food.id)).state).toBe('stored');
@@ -231,12 +246,27 @@ it('confirms stowing a food search result and moves it once', async () => {
   await page.getByLabel('What are you putting in?').fill('Oat');
   const choice = page.getByRole('button', { name: /Oat bites/ }).first();
   await choice.click();
-  await on('Cancel stow 5 Oat bites').click();
+  await on('Cancel').click();
   expect((await app.running.thing(food.id)).parent).toBe(food.parent);
   await choice.click();
-  await on('Confirm stow 5 Oat bites?').click();
+  await on('Move all 5 Oat bites here?').click();
   await page.getByText('Stowed just now (1)').waitFor();
-  expect((await app.running.thing(food.id)).parent).toBe(box.id);
+  expect(await app.running.thing(food.id)).toMatchObject({ parent: box.id, quantity: 5, lots: food.lots });
+  await page.getByLabel('What are you putting in?').fill('Oat');
+  await page.getByRole('button', { name: /Oat bites.*already in.*Lunch box/ }).waitFor();
+  expect(await choice.isDisabled()).toBe(true);
+  expect(await on('Move all 5 Oat bites here?').count()).toBe(0);
+});
+
+it('asks to move a single food without suggesting an increase', async () => {
+  const box = await app.running.add({ type: 'bin', name: 'Lunch box' });
+  await app.running.add({ type: 'consumable', name: 'Apple', food: true, lots: [
+    { number: '', date: '', kind: 'best_by', quantity: 1 },
+  ] });
+  await page.goto(`/stow/${box.code}`);
+  await page.getByLabel('What are you putting in?').fill('App');
+  await page.getByRole('button', { name: /Apple/ }).click();
+  await on('Move Apple here?').waitFor();
 });
 
 it.each([669, 1104])('passes the lot count down the visible branches and opens the affected things at %i px', async (width) => {

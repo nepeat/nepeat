@@ -546,7 +546,7 @@ function Liquidate({ thing, data, busy, act }: { thing: Thing; data: ThingDetail
         <button type="button" disabled={busy} onClick={() => finish('given_away')}>
           Gave it away
         </button>
-        <ConfirmButton action={thing.food ? `throw out ${thing.quantity}` : undefined} disabled={busy} onClick={() => finish('thrown_out')}>
+        <ConfirmButton question={thing.food ? `Throw out ${thing.quantity}?` : undefined} disabled={busy} onClick={() => finish('thrown_out')}>
           Threw it out
         </ConfirmButton>
       </div>

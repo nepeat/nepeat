@@ -312,7 +312,7 @@ function Capture({ order, flow, update, enter, paused, chain, entry }: Props & {
         </>
       )}
       <div class="buttons">
-        <ConfirmButton action={food ? `receive ${amount}` : undefined} class="primary" type="submit" disabled={!valid || !!flow.jobs.length}>Receive quantity</ConfirmButton>
+        <ConfirmButton question={food ? `Receive ${amount}?` : undefined} class="primary" type="submit" disabled={!valid || !!flow.jobs.length}>Receive quantity</ConfirmButton>
         {!quantityOnly && <button type="button" onClick={() => chain.delivery({ byQuantity: false })}>Back to scanning</button>}
       </div>
     </form>

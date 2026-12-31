@@ -606,7 +606,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   const oneOff = draft.offer === 'one-off';
   const lots = editableLots(draft);
   const login = useFactoryFields(hasFactoryLogin ? saved?.id : undefined);
-  const addFood = isNew && draft.offer === 'food' && lots ? `add ${totalOf(lots)}` : undefined;
+  const addFood = isNew && draft.offer === 'food' && lots ? `Add ${totalOf(lots)}` : undefined;
   const addCheck = useRef<() => boolean>(null);
   const nextCheck = useRef<() => boolean>(null);
   const item = !isPlaceOffer(draft.offer);
@@ -905,11 +905,11 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}
-        <ConfirmButton type="submit" class="primary" disabled={disabled} action={addFood} afterCheck={addCheck}>
+        <ConfirmButton type="submit" class="primary" disabled={disabled} question={addFood && `${addFood}?`} afterCheck={addCheck}>
           {label.isReading ? 'Reading the photo…' : item && extra.defining ? 'Finish the new attribute first' : submit}
         </ConfirmButton>
         {isNew && (chosen || (pairing && !oneOff)) && (
-          <ConfirmButton type="submit" value="next" disabled={disabled} action={addFood && `${addFood} & next`} afterCheck={nextCheck}>Add &amp; next</ConfirmButton>
+          <ConfirmButton type="submit" value="next" disabled={disabled} question={addFood && `${addFood} & next?`} afterCheck={nextCheck}>Add &amp; next</ConfirmButton>
         )}
       </div>
     </form>

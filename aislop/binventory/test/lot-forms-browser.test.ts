@@ -24,7 +24,7 @@ const lot = (index = 1) => page.getByRole('group', { name: `Lot ${index}`, exact
 const field = (name: string, index = 1) => lot(index).getByLabel(name, { exact: true });
 const dateType = (index = 1) => lot(index).getByRole('combobox', { name: 'Date type' });
 
-async function submit(label: 'Add' | 'Confirm add 8?' | 'Save') {
+async function submit(label: 'Add' | 'Add 8?' | 'Save') {
   const method = label === 'Save' ? 'PATCH' : 'POST';
   const sent = page.waitForRequest((request) => request.method() === method && request.url().includes('/api/things'));
   await button(label).click();
@@ -62,10 +62,11 @@ it('adds food with different printed dates and keeps all the lots through a chan
   await choose('Food');
   await page.getByText('Total: 8', { exact: true }).waitFor();
   await button('Add').click();
-  await button('Cancel add 8').click();
+  await page.getByRole('button', { name: 'Add 8?' }).waitFor();
+  await page.locator('button[aria-label="Cancel"]').click();
   expect(await app.running.search('Tea')).toHaveLength(0);
   await button('Add').click();
-  expect(await submit('Confirm add 8?')).toMatchObject({
+  expect(await submit('Add 8?')).toMatchObject({
     type: 'consumable', food: true, quantity: 8, level: null, parent: place.id,
     lots: [
       { number: 'A-14', date: '2027-06', kind: 'best_by', quantity: 3 },

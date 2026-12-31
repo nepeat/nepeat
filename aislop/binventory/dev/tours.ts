@@ -182,17 +182,16 @@ async function household(page: Page) {
   ] } }));
 }
 
-function foodActions(path: Step['path'], prepare: Step['do'], name: string | RegExp, action: string): Step[] {
+function foodActions(path: Step['path'], prepare: Step['do'], name: string | RegExp): Step[] {
   return ['food', 'confirm'].map((state) => ({
     name: state, path,
     async do(page, data) {
       await prepare(page, data);
       const button = page.getByRole('button', { name, exact: true });
       await button.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-      const question = `Confirm ${action}?`;
-      if (state === 'confirm' && await button.getByText(question, { exact: true }).count()) {
+      if (state === 'confirm') {
         await button.click();
-        await page.getByRole('button', { name: question, exact: true }).waitFor();
+        await page.getByRole('button', { name: /^Cancel\b/ }).first().waitFor();
       }
     },
   }));
@@ -275,7 +274,7 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   thing: [
-    ...foodActions(({ food }) => `/${food}`, (p) => p.getByText('Sell or get rid of it', { exact: true }).click(), 'Threw it out', 'throw out 13'),
+    ...foodActions(({ food }) => `/${food}`, (p) => p.getByText('Sell or get rid of it', { exact: true }).click(), 'Threw it out'),
     {
       name: 'selection', path: ({ ammo }) => `/${ammo}`,
       async do(page) {
@@ -314,7 +313,7 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   add: [
-    ...foodActions('/new?as=food', (p) => p.getByLabel('Name', { exact: true }).fill('Blueberries'), 'Add', 'add 1'),
+    ...foodActions('/new?as=food', (p) => p.getByLabel('Name', { exact: true }).fill('Blueberries'), 'Add'),
     { name: 'asset', path: '/new?as=asset', do: (p) => p.getByLabel('Name', { exact: true }).fill('Soldering iron') },
     {
       name: 'note', path: '/new?as=asset',
@@ -328,7 +327,7 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   stow: [
-    ...foodActions(({ bin }) => `/stow/${bin}`, (p) => p.getByLabel('What are you putting in?').fill('Oat'), /Oat bars/, 'stow 13 Oat bars'),
+    ...foodActions(({ bin }) => `/stow/${bin}`, (p) => p.getByLabel('What are you putting in?').fill('Oat'), /Oat bars/),
     { name: 'bin', path: ({ pantry }) => `/stow/${pantry}`, do: (p) => p.getByLabel('What are you putting in?').waitFor() },
     {
       name: 'dates', path: ({ food }) => `/${food}`,
@@ -341,7 +340,7 @@ export const tours: Record<string, Step[]> = {
       },
     },
   ],
-  dates: foodActions('/list/dates', (p) => p.getByText('Lot OB-29').waitFor(), 'Throw out 3', 'throw out 3'),
+  dates: foodActions('/list/dates', (p) => p.getByText('Lot OB-29').waitFor(), 'Throw out 3'),
   drawer: [{ name: 'organizer', path: ({ drawer }) => `/${drawer}`, do: (p) => p.getByRole('button', { name: /^A1: Nuts/ }).waitFor() }],
   toolbox: [{ name: 'cases', path: ({ toolbox }) => `/${toolbox}`, do: (p) => p.getByRole('link', { name: /^Case 1: Fuses/ }).waitFor() }],
   ammo: [

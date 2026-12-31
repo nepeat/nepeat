@@ -485,7 +485,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
       {onChoose ? (
         <>
           <ConfirmButton
-            action={props.confirmChoice}
+            question={props.confirmChoice}
             onAbort={props.onAbortChoice}
             class="row"
             aria-label={plainText(
