@@ -56,9 +56,13 @@ pub struct Line {
     pub edges: Vec<f32>,
 }
 
+pub const PDF_VERSION: &str = "6";
+
 /// What a file holds, found out without reading any picture.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Look {
+    #[serde(default)]
+    pub pdf_version: String,
     pub pages: u32,
     /// The pages that have to be read from their picture, which takes seconds for each.
     pub pictures: Vec<u32>,
@@ -221,6 +225,7 @@ impl Reader {
     fn inspect(&self, file: &[u8], include: impl Fn(text::Layer) -> bool) -> Result<Look> {
         if !is_pdf(file) {
             return Ok(Look {
+                pdf_version: PDF_VERSION.into(),
                 pages: 1,
                 pictures: vec![1],
             });
@@ -231,7 +236,11 @@ impl Reader {
             .map(|n| Ok((n, text::layer(&page(&pdf, n)?, pages)?)))
             .filter_map(|x: Result<(u32, text::Layer)>| x.map(|(n, layer)| include(layer).then_some(n)).transpose())
             .collect::<Result<_>>()?;
-        Ok(Look { pages, pictures })
+        Ok(Look {
+            pdf_version: PDF_VERSION.into(),
+            pages,
+            pictures,
+        })
     }
 
     /// Reads these pages. It gives only the first of them when they hold very much text.

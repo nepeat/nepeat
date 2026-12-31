@@ -348,18 +348,17 @@ impl Store {
             "SELECT look FROM papers WHERE id = $1 AND look->>'pdf_version' = $2 AND looked_at >= read_after",
         )
         .bind(paper)
-        .bind(crate::reader::PDF_VERSION)
+        .bind(page_reader::PDF_VERSION)
         .fetch_optional(&self.pool)
         .await?;
         Ok(look.map(|look| look.0))
     }
 
     pub async fn looked(&self, paper: i64, look: &Look, begun: DateTime<Utc>) -> sqlx::Result<()> {
-        sqlx::query("UPDATE papers SET look = $2::jsonb || jsonb_build_object('pdf_version',$4::text), looked_at = $3 WHERE id = $1")
+        sqlx::query("UPDATE papers SET look = $2, looked_at = $3 WHERE id = $1")
             .bind(paper)
             .bind(Json(look))
             .bind(begun)
-            .bind(crate::reader::PDF_VERSION)
             .execute(&self.pool)
             .await
             .map(drop)

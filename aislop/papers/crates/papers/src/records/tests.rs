@@ -136,6 +136,7 @@ async fn start() -> (Shared, Made) {
                 tokio::time::sleep(slow).await;
                 let pages = pages(&file);
                 Json(Look {
+                    pdf_version: page_reader::PDF_VERSION.into(),
                     pages,
                     pictures: (1..=pages).collect(),
                 })
@@ -285,6 +286,7 @@ async fn a_text_manual_yields_to_a_letter_and_resumes_at_the_next_page() {
         .looked(
             manual,
             &Look {
+                pdf_version: page_reader::PDF_VERSION.into(),
                 pages: 201,
                 pictures: vec![],
             },

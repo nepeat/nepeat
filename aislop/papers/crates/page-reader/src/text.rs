@@ -46,7 +46,7 @@ fn pictures(page: &PdfPage<'_>) -> Result<Layer> {
     for image in page
         .objects()
         .iter()
-        .filter(|o| o.object_type() == PdfPageObjectType::Image && o.is_active().unwrap_or(true))
+        .filter(|o| o.object_type() == PdfPageObjectType::Image)
     {
         let Ok(bounds) = image.bounds() else { continue };
         let mut left = bounds.left().value.max(visible.left().value);
