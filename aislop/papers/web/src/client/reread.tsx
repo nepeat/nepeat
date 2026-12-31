@@ -89,8 +89,8 @@ export function useReread(doc: Paper | undefined, busy: boolean) {
   </div>;
   const box = useNotice(last?.result.state === 'failed' ? undefined : last, () => setLast(undefined));
   const notice = last && last.id !== doc?.id && <div class="reread-notice flex max-w-full items-center gap-3 rounded-md bg-surface p-3 wrap-anywhere [.check-head_&]:basis-full" {...box}>
-    <span class="min-w-0 flex-1"><strong>{hide(last.title)}</strong><Result result={last.result} /></span>
-    <button class="[.check_&]:p-2" aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button>
+    <span class="min-w-0 flex-1"><strong class="line-clamp-2 text-balance">{hide(last.title)}</strong><Result result={last.result} /></span>
+    <button class="min-h-touch! min-w-touch p-2!" aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button>
   </div>;
   return {
     reread, notice, reparse: { start, left },

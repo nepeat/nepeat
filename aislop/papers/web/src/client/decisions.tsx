@@ -176,9 +176,9 @@ const asking = 'asking grid min-w-0 gap-2 wrap-anywhere desk:gap-3 slim:gap-1 ra
 const another = "before:absolute before:inset-x-1 before:top-4 before:bottom-0.5 before:rounded-sm before:bg-(--paper) before:shadow-[0_0_0_1px_rgb(20_24_26/0.16)] before:content-[''] desk:before:hidden";
 const yes = 'main min-h-[3.4rem] text-[1.4rem] font-bold only:col-span-full [&>.icon]:[stroke-width:2.6]';
 
-export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice, menu, next }: {
+export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice, corner, menu, next }: {
   doc: Paper; field: Key; more: boolean; wide: boolean; decisions: Decisions; undo?: () => void;
-  reread: ComponentChildren; notice: ComponentChildren; menu: ComponentChildren; next?: () => void;
+  reread: ComponentChildren; notice: ComponentChildren; corner: ComponentChildren; menu: ComponentChildren; next?: () => void;
 }) {
   const { hide } = useRedaction();
   const [viewing, setViewing] = useState(false);
@@ -204,7 +204,7 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
     <div class={`check-page relative z-0 min-h-[6rem] min-w-0 pb-2 rail:h-full desk:p-5 ${more ? another : ''}`}><div class="relative h-full motion-safe:animate-[next_0.24s_ease-out] desk:[container-type:size] [&>.pageview]:h-full">
       <Focus doc={doc} value={value} all={wide} choose={choose} />
       <button class="absolute right-2 bottom-2 z-2 min-h-8 rounded-sm bg-on-label/78 px-2 py-0 text-base text-white desk:right-[max(0.5rem,50cqw-38.6cqh+0.6rem)]" onClick={() => setViewing(true)}>{pageCount(source.pages)}</button>
-    </div></div>
+    </div>{corner}</div>
     <div class={side}>
       <div class={head}>
         {menu}

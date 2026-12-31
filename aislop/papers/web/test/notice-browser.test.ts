@@ -100,6 +100,28 @@ test('in Unsure, Undo is no notice and stays', async () => {
   await expect.poll(() => button('Undo').count()).toBe(1);
 });
 
+test.each([[382, 580], [594, 368]])('a finished upload leaves room for its title in Unsure (%i × %i)', async (width, height) => {
+  const { page, visit, button } = await open({ width, height });
+  await visit('Unsure');
+  await page.locator('.asking').waitFor();
+  const title = 'Oil change and filter service';
+  await page.route('**/api/v1/uploads', route => route.fulfill({ json: {
+    job: 'oil', state: 'done', papers: [{ id: 'oil', title, pages: 1, ready: 1 }],
+  } }));
+  await button('Add').click();
+  await page.locator('dialog input[multiple]').setInputFiles({ name: 'service.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
+  await page.locator('.upload .main').click();
+  const corner = page.locator('.corner');
+  const lines = await corner.getByText(title).evaluate(el => Math.round(el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight)));
+  expect(lines).toBeLessThanOrEqual(2);
+  for (const name of ['Open', 'Dismiss']) {
+    const action = corner.getByRole('button', { name });
+    const box = (await action.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await action.click({ trial: true });
+  }
+});
+
 sending('a finished upload is confirmed for some seconds, and a running one stays', async () => {
   let ready = false;
   const home = await open({ between: async (_, path, next) => {
