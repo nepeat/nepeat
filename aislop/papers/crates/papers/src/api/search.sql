@@ -1,6 +1,6 @@
 WITH words AS MATERIALIZED (
     SELECT n::integer AS term, word, $2[n] AS asian,
-        CASE WHEN n=$5 THEN to_tsquery('simple',left(word,3) || ':*') ELSE plainto_tsquery('english',word) END AS query,
+        CASE WHEN n=$5 THEN to_tsquery('simple',left(word,2) || ':*') ELSE plainto_tsquery('english',word) END AS query,
         CASE WHEN n=$5 THEN '(^|[^[:alnum:]])' || word END AS pattern
     FROM unnest($1::text[]) WITH ORDINALITY AS words(word, n)
 ), terms AS MATERIALIZED (
