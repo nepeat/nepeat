@@ -26,12 +26,11 @@ import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
 import { useDelivery } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
-import { Field, Name, Names, Notice, PendingPage, Problem, useTitle } from '../ui.js';
+import { arrival, Field, Name, Names, Notice, PendingPage, Problem, tick, useTitle } from '../ui.js';
 import { BinColors } from './edit.js';
 
 const page = '[&_.field]:block [&_.lot-precision_input]:min-h-0! [&_details]:mt-3 [&_p]:wrap-anywhere [&_section]:mt-3 pointer-coarse:[&_.button]:min-h-touch pointer-coarse:[&_button]:min-h-touch pointer-coarse:[&_input:not([type=file])]:min-h-touch pointer-coarse:[&_summary]:min-h-touch';
 const line = 'flex items-center justify-between gap-2';
-const tick = 'm-0 size-6 min-h-0! accent-ink';
 
 const title = (line: OrderLine) => line.product?.name || line.description;
 const counted = (line: OrderLine) => line.arrivals[0]?.type === 'consumable';
@@ -427,7 +426,7 @@ function Recent({ entries, flow, update, summary }: Props & { entries: Receipt[]
       {!summary && <h2>Received this time · {sum(entries)}</h2>}
       <ul class="arrivals">
         {entries.map(({ key: request, serialNumber, quantity, parent, thing, status, piece }) => (
-          <li key={request} class="pt-1! pb-2!">
+          <li key={request} class={`${arrival} pt-1! pb-2!`}>
             <a class="no-underline hover:underline min-[40rem]:max-[56rem]:flex min-[40rem]:max-[56rem]:flex-wrap min-[40rem]:max-[56rem]:items-baseline min-[40rem]:max-[56rem]:gap-x-4 min-[40rem]:max-[56rem]:gap-y-1" href={`/${thing.code}`}>
               {serialNumber || piece || <><Name of={thing} /> × {quantity}</>}
               <small class="text-good">

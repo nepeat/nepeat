@@ -12,12 +12,12 @@ import { describeSerial, formatDate } from '../format.js';
 import { useAction } from '../hooks.js';
 import { queries, useOnce, useServer } from '../server.js';
 import { prepareReceipt } from '../receipt-reader.js';
-import { CheckedArrivals, Deadline } from '../return-checks.js';
+import { CheckedArrivals, Deadline, lineCard } from '../return-checks.js';
 import { PhotoButton } from '../photo-button.js';
 import { FileList } from '../pictures.js';
 import { navigate } from '../router.js';
 import { Share } from '../share.js';
-import { Arrived, Facts, Name, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { arrival, Arrived, Facts, Name, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { WrongTotal } from './order-form.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
@@ -150,7 +150,7 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
     if (await ask({ question, yes: type === 'consumable' ? 'Take out' : 'Unlink' })) void act(() => api.unlink(order.id, id, arrival.id, added));
   };
   return (
-    <li>
+    <li class={lineCard}>
       <h3>{description}</h3>
       {product && (
         <p>
@@ -182,13 +182,13 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
         <CheckedArrivals order={order} line={id} busy={busy} unlink={unlink} />
       ) : arrivals.length > 0 && (
         <ul class="arrivals" aria-label="Arrived">
-          {arrivals.map((arrival) => (
-            <li key={arrival.id} class="last:pb-0">
-              <a href={`/${arrival.code}`}>
-                <Name of={arrival} />
-                <small>{arrival.type === 'consumable' ? `${arrival.quantity} added` : arrival.oneOffKind ?? describeSerial(arrival)}</small>
+          {arrivals.map((unit) => (
+            <li key={unit.id} class={`${arrival} last:pb-0`}>
+              <a href={`/${unit.code}`}>
+                <Name of={unit} />
+                <small>{unit.type === 'consumable' ? `${unit.quantity} added` : unit.oneOffKind ?? describeSerial(unit)}</small>
               </a>
-              <button type="button" class="link" disabled={busy} aria-label={`Unlink ${arrival.name}`} onClick={() => unlink(arrival)}>
+              <button type="button" class="link" disabled={busy} aria-label={`Unlink ${unit.name}`} onClick={() => unlink(unit)}>
                 Unlink
               </button>
             </li>

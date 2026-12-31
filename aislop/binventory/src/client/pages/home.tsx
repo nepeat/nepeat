@@ -28,7 +28,7 @@ export function HomePage({ query, scanned = false }: { query: string; scanned?: 
 
   return (
     <main class="home">
-      <div class="cat-brand">
+      <div class="cat-brand flex-wrap">
         <h1 class="wordmark">binventory</h1>
         <CatLink />
         {query.trim() && <SelectItems things={results} total={total} />}

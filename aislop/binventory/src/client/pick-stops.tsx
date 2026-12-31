@@ -134,7 +134,7 @@ export function PickDetails({ entry, readOnly, mark, remove, close }: ItemProps)
                 )}
                 {markedAt ? <button onClick={() => mark(entry, null)}>Undo mark</button> :
                   !thing?.loan && <button onClick={() => mark(entry, 0)}>Not there</button>}
-                {!!thing && !thing.loan && !markedAt && <small>“Not there” only marks this list.</small>}
+                {!!thing && !thing.loan && !markedAt && <small class="self-center">“Not there” only marks this list.</small>}
               </div>
               {!gathered && <button class="link" onClick={remove}>Remove from list</button>}
             </>

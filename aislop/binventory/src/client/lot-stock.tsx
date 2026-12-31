@@ -199,7 +199,7 @@ export function LotForm({ action, lots, thing, into, amount: first, cancel, fini
             />
             <button type="button" aria-label="More" disabled={amount >= max} onClick={() => setTyped(String(amount + 1))}>+</button>
           </div>
-          {!valid && <small class="mistake">Enter a whole number from {min} to {max} for this lot.</small>}
+          {!valid && <small class="text-bad">Enter a whole number from {min} to {max} for this lot.</small>}
         </div>
       </div>
       <Problem text={error} reveal />

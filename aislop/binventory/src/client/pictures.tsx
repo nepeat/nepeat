@@ -63,7 +63,7 @@ export function FileList<T extends ShownFile>({ files, first, busy, onDelete }: 
                 show(file.id);
               }}
             >
-              {isPicture(file) ? <img src={file.address} alt={file.name} loading="lazy" /> : <span class="document">PDF</span>}
+              {isPicture(file) ? <img src={file.address} alt={file.name} loading="lazy" /> : <span class="grid aspect-square w-full place-items-center rounded-md bg-fill font-bold">PDF</span>}
               {file.caption && <small>{file.caption}</small>}
             </a>
             {onDelete && (

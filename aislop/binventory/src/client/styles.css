@@ -77,23 +77,14 @@ textarea {
 }
 
 code,
-pre,
-.code {
+pre {
   font-family: ui-monospace, monospace;
   font-size: 1rem;
-}
-
-.code {
-  white-space: pre;
 }
 
 .field > div + small {
   display: block;
   margin-top: 0.4rem;
-}
-
-.mistake {
-  color: var(--bad);
 }
 
 .search {
@@ -156,10 +147,6 @@ button,
 
 .buttons .wide {
   margin-top: 0;
-}
-
-.buttons > small {
-  align-self: center;
 }
 
 .sticky {
@@ -619,8 +606,6 @@ a > .named > .words {
 
 .eyebrow,
 .notice,
-.suggestion,
-.order-lines,
 .field > small,
 .danger:not(:has(.named)),
 .danger .named,
@@ -671,9 +656,6 @@ a > .named > .words {
   gap: 0.75rem;
   padding: 0.85rem;
   text-decoration: none;
-}
-
-.home-reminders > a {
   color: var(--quiet);
   font: 600 1rem/1.25 var(--condensed);
 }
@@ -770,24 +752,12 @@ a > .named > .words {
   background: var(--surface);
 }
 
-:is(.notice, .suggestion) > :first-child {
+.notice > :first-child {
   margin-top: 0;
 }
 
-:is(.notice, .suggestion) > :last-child {
+.notice > :last-child {
   margin-bottom: 0;
-}
-
-.notice-good {
-  border-color: var(--good);
-}
-
-.notice-warn {
-  border-color: var(--warn);
-}
-
-.notice-bad {
-  border-color: var(--bad);
 }
 
 .notice .path {
@@ -871,14 +841,6 @@ a > .named > .words {
   font-weight: 600;
 }
 
-.serial-unknown input {
-  width: 1.5rem;
-  min-height: 0;
-  height: 1.5rem;
-  margin: 0;
-  accent-color: var(--ink);
-}
-
 @keyframes rolled {
   from {
     rotate: -1turn;
@@ -896,10 +858,6 @@ a > .named > .words {
   gap: 0.75rem;
 }
 
-.pair .field {
-  min-width: 0;
-}
-
 /* Beside the date, a price and its currency need more than half of a dialog on a closed phone. */
 @media (width < 26rem) {
   .dialog .pair:has(> .money) {
@@ -912,6 +870,10 @@ a > .named > .words {
   margin-top: 1.75rem;
 }
 
+:is(.pair, .money, .beside) .field {
+  min-width: 0;
+}
+
 .money {
   display: flex;
   gap: 0.4rem;
@@ -920,7 +882,6 @@ a > .named > .words {
 
 .money .field {
   flex: 1;
-  min-width: 0;
 }
 
 .money select {
@@ -937,17 +898,11 @@ a > .named > .words {
 
 .beside .field {
   flex: 1 1 12rem;
-  min-width: 0;
 }
 
 .beside > .choice {
   flex: 1;
   min-width: min-content;
-}
-
-.beside > .notice {
-  flex: 1 0 100%;
-  margin-top: 0;
 }
 
 .dialog {
@@ -1068,36 +1023,6 @@ html:has(.dialog[open]) {
   }
 }
 
-.order-lines > li {
-  margin-top: 0.75rem;
-  padding: 0.9rem;
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.order-lines h3 {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.arrivals li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.6rem 0;
-  border-top: 1px solid var(--line);
-}
-
-.arrivals a {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.arrivals small {
-  display: block;
-}
-
 .choice {
   margin: 1rem 0 0;
   padding: 0;
@@ -1170,40 +1095,6 @@ html:has(.dialog[open]) {
   display: none;
 }
 
-.facts {
-  margin-top: 1.5rem;
-  border-top: 1px solid var(--line);
-}
-
-.facts div {
-  display: grid;
-  grid-template-columns: 8rem 1fr;
-  gap: 0.75rem;
-  padding: 0.55rem 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.facts dt {
-  color: var(--quiet);
-}
-
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.document {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: var(--radius);
-  background: var(--fill);
-  font-weight: 700;
-}
-
-/* A picture over the page, on dark in both themes. The fingers move the picture and never the page. */
-
 summary {
   padding: 0.7rem 0;
   font-weight: 600;
@@ -1215,10 +1106,6 @@ summary {
   font-weight: inherit;
 }
 
-.type-photo .files {
-  grid-template-columns: repeat(2, minmax(0, 10rem));
-}
-
 .pane-head .place-filter {
   margin-left: auto;
   order: 1;
@@ -1227,6 +1114,7 @@ summary {
 .branch {
   display: flex;
   align-items: stretch;
+  border-radius: 0.35rem;
 }
 
 .branch a {
@@ -1234,18 +1122,10 @@ summary {
   min-width: 0;
   padding: 0.6rem 0;
   text-decoration: none;
-}
-
-/* A held link opens no menu and marks no text, because holding it picks the place up. */
-
-.branch a {
+  /* A held link opens no menu and marks no text, because holding it picks the place up. */
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
-}
-
-.branch {
-  border-radius: 0.35rem;
 }
 
 .branch[data-drop='refused'],
@@ -1371,13 +1251,6 @@ ul.ticks input {
 
 .form > .ticks small {
   display: block;
-}
-
-.suggestion {
-  margin-top: 1rem;
-  padding: 1rem;
-  border-radius: var(--radius);
-  background: var(--surface);
 }
 
 .tabs {
@@ -1514,7 +1387,7 @@ ul.ticks input {
   max-width: min(24rem, 100vw - 2rem - var(--inset-left) - var(--inset-right));
 }
 
-.corner a:where(:not(.name-link, .button)) {
+.corner :where(a:not(.name-link, .button)) {
   display: block;
   padding: 0.9rem;
   border: 2px solid;
@@ -1524,14 +1397,17 @@ ul.ticks input {
   text-decoration: none;
 }
 
-.corner .corner-good {
+.notice-good,
+.corner-good {
   border-color: var(--good);
 }
 
-.corner .corner-warn {
+.notice-warn,
+.corner-warn {
   border-color: var(--warn);
 }
 
-.corner .corner-bad {
+.notice-bad,
+.corner-bad {
   border-color: var(--bad);
 }

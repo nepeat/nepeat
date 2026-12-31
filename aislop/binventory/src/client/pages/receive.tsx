@@ -22,7 +22,7 @@ import { queries, useServer } from '../server.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
 import { useStowPlace } from '../stow-place.js';
-import { Arrived, Choice, Field, Name, Names, Notice, PendingPage, PickerEntry, Problem, Section, Stepper, ThingRow, useTitle, Whereabouts } from '../ui.js';
+import { arrival, Arrived, Choice, Field, Name, Names, Notice, PendingPage, PickerEntry, Problem, Section, Stepper, ThingRow, tick, useTitle, Whereabouts } from '../ui.js';
 
 interface PageProps {
   id: number;
@@ -107,7 +107,7 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
         >
           <ul class="arrivals">
             {done.map(({ thing, note }) => (
-              <li key={thing.id}>
+              <li key={thing.id} class={arrival}>
                 <a href={`/${thing.code}`}>
                   <Name of={thing} />
                   <small>{note}</small>
@@ -479,7 +479,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
           It has no serial number
         </button>
         <label class="serial-unknown flex min-h-touch cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={draft.serialUnknown} onChange={() => {
+          <input type="checkbox" class={tick} checked={draft.serialUnknown} onChange={() => {
             change({ serialUnknown: !draft.serialUnknown });
             setTaken(undefined);
             setHint(undefined);

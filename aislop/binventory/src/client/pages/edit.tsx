@@ -48,7 +48,7 @@ import { navigate } from '../router.js';
 import { stowAgain, usedUpTwin } from '../stow-again.js';
 import { sayStowed } from '../used-up.js';
 import { SCANNER_GAP } from '../wide/keys.js';
-import { Choice, DateInput, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, useTitle, Whereabouts } from '../ui.js';
+import { Choice, DateInput, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, tick, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
 
 export interface Draft {
@@ -520,6 +520,7 @@ function SerialField({ draft, saved, onChange }: SerialFieldProps) {
       <label class="serial-unknown absolute -top-4 right-0 flex h-touch cursor-pointer items-end gap-2 pb-1 pl-4">
         <input
           type="checkbox"
+          class={tick}
           aria-describedby={label}
           checked={serialUnknown}
           onChange={() => onChange({ serialUnknown: !serialUnknown })}

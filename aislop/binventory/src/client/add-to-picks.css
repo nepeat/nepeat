@@ -1,21 +1,6 @@
-.home .cat-brand {
-  flex-wrap: wrap;
-}
-
-.row-picks {
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: center;
-  padding-right: 0.25rem;
-}
-
 .rows .row-picks .take-or-stow {
   grid-column: 1;
   padding-right: 0;
-}
-
-.row-picks .unsaved {
-  contain: inline-size;
 }
 
 .rows-dense .row-picks {
