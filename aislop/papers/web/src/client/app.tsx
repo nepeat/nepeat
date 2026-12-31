@@ -8,40 +8,33 @@ import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/libre-franklin/latin-400.css';
 import '@fontsource/libre-franklin/latin-600.css';
 import './styles.css';
-import type { Arrange, Arranged, Card, Change, Hit, Link, Paper } from '../shared/types.js';
+import type { Arrange, Arranged, Card, Change, Link, Paper } from '../shared/types.js';
 import { api, Refused } from './api.js';
 import { useAdd } from './add.js';
 import { Dashboard } from './admin.js';
 import { ArrangeDialog, type Action } from './arrange.js';
 import { Connections } from './connections.js';
 import { Unsure, type Decisions } from './decisions.js';
-import { messageOf, useMedia } from './hooks.js';
+import { destination, unavailable, useDeskHistory, type Selection, type View } from './history.js';
+import { messageOf, useDeskKeys, useMedia } from './hooks.js';
+import { usePositions } from './positions.js';
 import { Icon } from './icons.js';
 import { useNotice } from './notice.js';
 import { look as paperLook, PaperView } from './paper.js';
 import { useReread } from './reread.js';
 import { useReview } from './review.js';
 import { descriptionDrafts, isCurrent, queries, refresh, useServer } from './server.js';
-import { answer, everything, filterCount, fromAddress, spelled, toAddress, type Ask, type Shape } from './asking.js';
+import { answer, everything, filterCount, spelled, type Ask, type Shape } from './asking.js';
 import { COLUMNS, Filters, FilterSheet, Library, PANEL, Tools, useRoom } from './library.js';
 import { isReceipt, timeline } from './rules.js';
 import { MoreMenu } from '@aislop/frontend/more';
 import { Dates, Strip } from './timeline.js';
-import { Dialog, ErrorMessage, type Open, blank, dismissDialog, filterList, isEnter, path, syncDialogs } from './ui.js';
+import { Dialog, ErrorMessage, type Open, blank, dismissDialog, filterList, isEnter, path } from './ui.js';
 import { candidates, Compare, DigitalActions, type Candidate } from './versions.js';
-import { phoneScroller, watchInsets } from './installed.js';
+import { watchInsets } from './installed.js';
 import './installed.css';
 import './review.css';
 import './utilities.css';
-
-type View = 'time' | 'library' | 'unsure';
-/**
- * Where the browser's Back returns to. It stays when the page is loaded again. `ask` is what the library shows, and
- * `from` the page on which somebody began to type.
- */
-type Spot = { view: View; selected?: Selection; unavailable?: boolean; ask?: Ask; from?: 'time' };
-const spot = () => (history.state as { papers?: Spot } | null)?.papers;
-const unavailable: Spot = { view: 'time', unavailable: true };
 
 function stored<T extends string>(key: string, values: readonly T[]): T {
   try {
@@ -64,82 +57,6 @@ const sideAccount = 'mt-auto grid flex-none grid-cols-2 gap-x-4 px-4 [&_.icon]:h
 const moreAccount = 'flex flex-col [&_.icon]:text-quiet [&>:is(a,button)]:flex [&>:is(a,button)]:min-h-touch [&>:is(a,button)]:w-full [&>:is(a,button)]:justify-start [&>:is(a,button)]:gap-3 [&>:is(a,button)]:px-4 ' +
   '[&>:is(a,button)]:font-condensed [&>:is(a,button)]:text-lg [&>:is(a,button)]:leading-tight [&>:is(a,button)]:font-semibold';
 
-/**
- * The months above one that was jumped to are drawn just after, and get higher. Safari does not make up for that by
- * itself. This ends as soon as somebody moves on, or after a second. A busy browser may draw nothing in that time, so
- * some frames must have passed as well.
- */
-function holdStill(month: HTMLElement, scroller: () => Element) {
-  const place = () => month.getBoundingClientRect().top;
-  const depth = () => place() + scroller().scrollTop;
-  let top = place();
-  let known = depth();
-  const end = performance.now() + 1000;
-  let left = 10;
-  let frame = requestAnimationFrame(look);
-  function correct() {
-    if (!frame) return;
-    if (!month.offsetParent) return stop();
-    if (Math.abs(depth() - known) < 1) {
-      // Somebody scrolled without one of the events below, for example with the scroll bar: that place counts from now on.
-      if (Math.abs(place() - top) >= 2) top = place();
-      return;
-    }
-    known = depth();
-    scroller().scrollTop += place() - top;
-  }
-  function look() {
-    correct();
-    if (!frame) return;
-    if (--left > 0 || performance.now() < end) frame = requestAnimationFrame(look);
-    else stop();
-  }
-  const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
-  function stop() {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    for (const event of events) window.removeEventListener(event, moved, true);
-  }
-  // A finger that goes along the years jumps again and again, and does not scroll.
-  const moved = ({ target }: Event) => { if (!(target instanceof Element && target.closest('.strip'))) stop(); };
-  for (const event of events) window.addEventListener(event, moved, { capture: true, passive: true });
-  return { stop, correct };
-}
-
-type Covered = (text: string) => boolean;
-function address({ view, selected, ask }: Spot, covered: Covered) {
-  if (location.protocol === 'file:') return;
-  if (!selected) return view === 'time' ? '/' : view === 'library' && ask ? `/library#${toAddress(ask, covered)}` : `/${view}`;
-  const page = selected.passage?.page;
-  return `/papers/${encodeURIComponent(selected.id)}${page ? `?page=${page}` : ''}`;
-}
-const here = () => location.pathname + location.search + location.hash;
-
-function destination(papers: Card[], covered: Covered): Spot {
-  const saved = spot();
-  if (saved && (location.protocol === 'file:' || address(saved, covered) === here() || address(saved, () => false) === here())) {
-    const id = saved.selected?.id;
-    return id && !papers.some(p => p.id === id) ? unavailable : saved;
-  }
-  const path = location.pathname;
-  const asked = new URLSearchParams(location.search).has('q') ? location.search : location.hash.slice(1);
-  if (path === '/library' || path === '/' && new URLSearchParams(asked).get('q')) {
-    return { view: 'library', ask: fromAddress(asked, papers, rememberedShape()) };
-  }
-  if (path === '/unsure') return { view: 'unsure' };
-  if (!path.startsWith('/papers/') || location.protocol === 'file:') return { view: 'time' };
-  let id: string;
-  try { id = decodeURIComponent(path.slice('/papers/'.length)); }
-  catch { return unavailable; }
-  const doc = papers.find(p => p.id === id);
-  if (!doc) return unavailable;
-  const page = Number(new URLSearchParams(location.search).get('page'));
-  const passage = Number.isInteger(page) && page > 0 && page <= (doc.digitalPages ?? doc.pages) ? { page, text: '', places: [] } : undefined;
-  return { view: 'time', selected: { id: doc.id, passage, digital: doc.digital } };
-}
-
-type Selection = { id: string; passage?: Hit['passages'][number]; digital?: string };
-
 function App() {
   const { data, error, retry } = useServer(queries.catalog);
   if (data) return <Personal key={data.profile} profile={data.profile ?? 'local'}><Desk /></Personal>;
@@ -152,8 +69,7 @@ function Desk() {
   const catalog = loaded.data!;
   const { hide, match } = useRedaction();
   const wide = useMedia('(min-width: 69rem)');
-  const covered: Covered = text => !!match?.(text).length;
-  const [place, go] = useState(() => destination(catalog.papers, covered));
+  const [place, go] = useState(() => destination(catalog.papers, match, rememberedShape()));
   const { view, selected } = place;
   const ask = view === 'library' ? spelled(place.ask ?? everything(rememberedShape()), catalog.papers, match) : undefined;
   const select = (selected?: Selection) => {
@@ -167,8 +83,6 @@ function Desk() {
   const [focused, focus] = useState(false);
   const [sheet, openSheet] = useState(false);
   const [folded, fold] = useState(() => stored(FOLDED, ['open', 'folded']) === 'folded');
-  const [seen, setSeen] = useState(catalog.today.slice(0, 7));
-  const [goal, setGoal] = useState<string>();
   const [ack, setAck] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [saves, setSaves] = useState(0);
@@ -181,11 +95,6 @@ function Desk() {
   const head = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLElement>(null);
-  const positions = useRef(new Map<string, number>());
-  /** The next step takes the place of this one in the history. */
-  const refines = useRef(false);
-  const [dialogStep, returned] = useState(0);
-  const target = useRef<string | undefined>(undefined);
   const [editing, setEditing] = useState(new Map<string, string>());
   const time = useMemo(() => timeline(catalog, editing), [catalog, editing]);
   function keepPlace(id: string, day: string) {
@@ -251,114 +160,20 @@ function Desk() {
     return () => observer.disconnect();
   }, [wide, view]);
 
-  const scroller = () => wide ? list.current! : phoneScroller();
-  useLayoutEffect(() => {
-    if (view !== 'unsure') scroller().scrollTop = positions.current.get(screen) ?? 0;
-  }, [screen, wide]);
-
-  /** Where the paper stood when it was opened. The list is narrower beside it, and is put back when it closes. */
-  const mark = useRef<{ screen: string; id: string; y?: number; top: number } | undefined>(undefined);
-  const moved = useRef(false);
-  const until = useRef(0);
-  const placeOf = (id: string) => {
-    const all = [...list.current!.querySelectorAll<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)];
-    return all.find(node => node.offsetParent)?.getBoundingClientRect();
-  };
-  function hold(next?: Selection) {
-    if (next) {
-      const y = placeOf(next.id)?.top;
-      if (selected) moved.current ||= next.id !== selected.id;
-      else {
-        mark.current = { screen, id: next.id, y, top: scroller().scrollTop };
-        moved.current = false;
-      }
-    } else if (selected) {
-      until.current = performance.now() + 500;
-      if (!moved.current) return;
-      const { top, bottom } = wide ? list.current!.getBoundingClientRect() : { top: 0, bottom: innerHeight };
-      const isIn = (box?: DOMRect) => !!box?.height && box.bottom > top && box.top < bottom;
-      const id = isIn(placeOf(selected.id)) ? selected.id :
-        [...list.current!.querySelectorAll<HTMLElement>('[data-id]')].find(node => isIn(node.getBoundingClientRect()))?.dataset.id;
-      mark.current = id ? { screen, id, y: placeOf(id)!.top, top: scroller().scrollTop } : undefined;
-    }
-  }
-  useLayoutEffect(() => {
-    const goal = mark.current;
-    if (selected || goal?.screen !== screen || performance.now() > until.current) return;
-    const y = placeOf(goal.id)?.top;
-    if (y === undefined || goal.y === undefined) scroller().scrollTop = goal.top;
-    else scroller().scrollTop += y - goal.y;
-  }, [selected, room, screen]);
-  useEffect(() => {
-    const node = list.current!;
-    const move = (e: Event) => {
-      if (e instanceof KeyboardEvent && ['Escape', 'Enter', '/'].includes(e.key) || e.type === 'pointerdown' && e.target !== node) return;
-      moved.current = true;
-      until.current = 0;
-    };
-    const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
-    for (const event of events) node.addEventListener(event, move, { passive: true });
-    return () => events.forEach(event => node.removeEventListener(event, move));
-  }, []);
-
-  const held = useRef<ReturnType<typeof holdStill>>(undefined);
-  useLayoutEffect(() => {
-    const key = target.current;
-    if (view !== 'time') return held.current?.stop();
-    if (!key) return;
-    target.current = undefined;
-    held.current?.stop();
-    const dest = [...list.current!.querySelectorAll<HTMLElement>('[data-month]')].find(el => el.dataset.month! <= key);
-    if (key > catalog.today.slice(0, 7)) return void (scroller().scrollTop = 0);
-    const month = dest ?? [...list.current!.querySelectorAll<HTMLElement>('[data-month]')].at(-1);
-    if (!month) return;
-    month.scrollIntoView({ block: 'start' });
-    held.current = holdStill(month, scroller);
-  });
-  useEffect(() => () => held.current?.stop(), []);
-
-  useLayoutEffect(() => {
-    if (!selected) return;
-    const entries = [...list.current!.querySelectorAll<HTMLElement>(`[data-id="${CSS.escape(selected.id)}"]`)];
-    entries.find(entry => entry.offsetParent)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [selected, wide, catalog]);
-
-  useLayoutEffect(() => {
-    if (inSheet) return;
-    const before = spot();
-    const now: Spot = place.unavailable ? { view, selected } : ask ? { ...place, ask } : place;
-    const url = address(now, covered);
-    const sameList = before?.view === view && JSON.stringify(before.ask && spelled(before.ask, catalog.papers, match)) === JSON.stringify(now.ask);
-    const same = sameList && before.selected?.id === selected?.id && before.selected?.passage?.page === selected?.passage?.page;
-    if (history.state?.dialogs && !same) return;
-    const replace = !before || place.unavailable || refines.current && !same;
-    const previous = before?.selected ? history.state.toList : 0;
-    const toList = selected && sameList && previous !== undefined ? previous + Number(!replace) : undefined;
-    const state = { papers: now, toList };
-    if (replace) history.replaceState(state, '', url);
-    else if (!same) history.pushState(state, '', url);
-    else if (url && url !== here()) history.replaceState({ ...history.state, papers: now }, '', url);
-    refines.current = false;
-  }, [place, match, inSheet, dialogStep]);
-  useLayoutEffect(() => {
-    history.scrollRestoration = 'manual';
-    function step() {
-      if (dismissDialog()) {
-        returned(n => n + 1);
-        return;
-      }
-      latest.current.remember();
+  const { seen, goal, travel, remember, hold, leave } = usePositions({ head, list, wide, room, catalog, screen, view, selected });
+  const { refines, back } = useDeskHistory({
+    place, ask, papers: catalog.papers, match, inSheet, close: () => select(undefined),
+    onStep() {
+      remember();
       arrange(undefined);
       openSheet(false);
-      const next = destination(latest.current.papers, latest.current.covered);
-      latest.current.hold(next.selected);
+      const next = destination(catalog.papers, match, rememberedShape());
+      hold(next.selected);
       go(next);
       setQuery(next.ask?.q ?? '');
-    }
-    window.addEventListener('popstate', step);
-    syncDialogs();
-    return () => window.removeEventListener('popstate', step);
-  }, []);
+    },
+  });
+  useDeskKeys(search, isOver, back);
 
   const gone = !!selected && !!detail.error && (detail.gone || !catalog.papers.some(p => p.id === selected.id));
   useEffect(() => {
@@ -367,66 +182,9 @@ function Desk() {
     go(unavailable);
   }, [gone]);
 
-  const opened = useRef<string | undefined>(undefined);
-  useLayoutEffect(() => {
-    const before = opened.current;
-    opened.current = selected?.id;
-    if (selected || !before || document.activeElement !== document.body) return;
-    const cards = [...list.current!.querySelectorAll<HTMLElement>(`[data-id="${CSS.escape(before)}"] > .over`)];
-    cards.find(card => card.offsetParent)?.focus({ preventScroll: true });
-  }, [selected]);
-
-  useEffect(() => {
-    const watch = () => {
-      if (view !== 'time') return;
-      held.current?.correct();
-      const y = head.current!.getBoundingClientRect().bottom + 40;
-      const months = list.current!.querySelectorAll<HTMLElement>('[data-month]');
-      let key = catalog.today.slice(0, 7);
-      for (const month of months) {
-        if (month.getBoundingClientRect().top > y) break;
-        key = month.dataset.month!;
-      }
-      setSeen(key);
-    };
-    const node = wide ? list.current! : window;
-    const desk = list.current!.parentElement!;
-    node.addEventListener('scroll', watch);
-    desk.addEventListener('scroll', watch);
-    watch();
-    return () => {
-      node.removeEventListener('scroll', watch);
-      desk.removeEventListener('scroll', watch);
-    };
-  }, [wide, view, catalog]);
-
-  function back() {
-    if (!selected) return;
-    if (history.state?.toList) return history.go(-history.state.toList);
-    refines.current = true;
-    select(undefined);
-  }
-  useEffect(() => {
-    function press(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]') ||
-        e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea, select'))) return;
-      if (e.key === 'Escape') back();
-      if (e.key === '/' && !isOver) { e.preventDefault(); search.current?.focus(); }
-    }
-    window.addEventListener('keydown', press);
-    return () => {
-      window.removeEventListener('keydown', press);
-    };
-  }, [isOver, selected]);
-
-  function remember() {
-    if (view !== 'unsure') positions.current.set(screen, scroller().scrollTop);
-  }
   function visit(next: View) {
-    remember();
-    until.current = 0;
+    leave(view === next && !selected && !searching && !filters);
     openSheet(false);
-    if (view === next && !selected && !searching && !filters && !target.current) scroller().scrollTop = 0;
     go({ view: next, ask: next === 'library' ? everything(ask?.view ?? rememberedShape()) : undefined });
     setQuery('');
   }
@@ -521,9 +279,9 @@ function Desk() {
     }
   }
   /** For what is called long after the render it was made in: by an upload that gets further, and by the kept lists. */
-  const latest = useRef<{ papers: Card[]; save: typeof save; look: typeof look; change: typeof change; covered: Covered; hold: typeof hold; remember: typeof remember; show: (doc: Card) => void; idle: () => boolean }>(null!);
+  const latest = useRef<{ save: typeof save; look: typeof look; change: typeof change; hold: typeof hold; show: (doc: Card) => void; idle: () => boolean }>(null!);
   latest.current = {
-    papers: catalog.papers, save, look, change, covered, hold, remember,
+    save, look, change, hold,
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
@@ -579,7 +337,7 @@ function Desk() {
   const matches = useMemo(() => found && (searching || filters) ? new Set(found.shown.map(doc => doc.id)) : undefined, [found]);
   const strip = <Strip time={time} today={catalog.today} wide={wide} seen={seen}
     matches={matches}
-    travel={key => { target.current = key; setGoal(key); visit('time'); setSeen(key); }} />;
+    travel={key => { travel(key); visit('time'); }} />;
   const decisions = useMemo<Decisions>(() => ({
     busy, done: done.current, save: (...decision) => void latest.current.save(...decision),
   }), [busy, done.current]);
