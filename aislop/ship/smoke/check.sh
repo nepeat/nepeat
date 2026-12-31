@@ -22,6 +22,7 @@ cleanup() {
   if [[ -n ${files:-} ]]; then docker volume rm "$files" >/dev/null || status=1; fi
   if [[ -n ${network:-} ]]; then docker network rm "$network" >/dev/null || status=1; fi
   if [[ -n ${front:-} ]]; then docker network rm "$front" >/dev/null || status=1; fi
+  if [[ -n ${pulled:-} ]]; then docker image rm "$pulled" >/dev/null || status=1; fi
   if ((status)); then
     echo "FAIL: papers smoke ($prefix, ${SECONDS}s)" >&2
   else
@@ -29,7 +30,7 @@ cleanup() {
   fi
   exit "$status"
 }
-files= network= front=
+files= network= front= pulled=
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -55,7 +56,12 @@ ready() {
 }
 
 echo "Starting isolated papers services: $image"
-docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image"
+ref=ghcr.io/nepeat/nepeat/papers@${image##*@}
+if ! docker image inspect "$ref" >/dev/null 2>&1; then
+  docker pull -q "$ref"
+  pulled=$ref
+fi
+image=$ref
 network=$(docker network create --internal "$prefix")
 front=$(docker network create "$prefix-front")
 files=$(docker volume create)
