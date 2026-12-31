@@ -34,7 +34,7 @@ const lent = () => main().getByRole('heading', { name: /^Lent to Lio since / });
 
 async function start(thing: Thing) {
   await page.goto(`/${thing.code}`);
-  if (thing === bin) await page.getByRole('button', { name: 'More', exact: true }).click();
+  if (thing.type === 'bin') await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Lend to a friend' }).click();
   await borrower().fill('Lio');
 }
@@ -69,7 +69,7 @@ it('says when a returned drawer is loose because its position was filled', async
   await dialog().getByText(`Put back in ${shown(parts)}`).waitFor();
   await app.running.add({ type: 'bin', name: 'Pins', parent: parts.id, drawer: 'A2' });
   await button('Put back').click();
-  await button('Lend to a friend').waitFor();
+  await main().getByText('Returned loose. Previous position: A2.').waitFor();
   expect(await main().getByRole('status').allTextContents()).toContain('Returned loose. Previous position: A2.');
 });
 
