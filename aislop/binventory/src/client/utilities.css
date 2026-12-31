@@ -92,6 +92,9 @@
 @source './type-form.tsx';
 @source './type-list.tsx';
 @source './ui.tsx';
+@source './wide/panes.tsx';
+@source './wide/search.tsx';
+@source './wide/tree.tsx';
 
 /* A closed phone. */
 @custom-variant low (@media (height <= 40rem) and (width < 40rem));

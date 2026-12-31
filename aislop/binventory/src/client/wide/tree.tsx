@@ -20,6 +20,10 @@ interface TreePaneProps {
   children: ComponentChildren;
 }
 
+/** Below a desktop's width, the link is as high as a finger. */
+export const paneTitle = 'pane-title m-0 text-[1.4rem] leading-tight wrap-anywhere desk:text-[1.3rem] [&>a]:no-underline desk:[&>a]:hover:underline ' +
+  'max-desk:[&>a]:-my-[0.3rem] max-desk:[&>a]:inline-block max-desk:[&>a]:py-[0.6rem]';
+
 /** The first column of a page that starts with a tree. */
 export function TreePane({ name, address, action, current, children }: TreePaneProps) {
   const pane = useRef<HTMLElement>(null);
@@ -29,7 +33,7 @@ export function TreePane({ name, address, action, current, children }: TreePaneP
   return (
     <nav class="pane pane-tree" aria-label={name} ref={pane}>
       <header class="pane-head">
-        <h2 class="pane-title">
+        <h2 class={paneTitle}>
           <a href={address}>{name}</a>
         </h2>
         {action}
@@ -60,11 +64,11 @@ export function Tree({ places, current }: { places: Thing[]; current: string | n
         {(place) => (
           <>
             <ThingIcon thing={place} />
-            {place.elevation && <b class="elevation">{place.elevation}</b>}
+            {place.elevation && <b class="elevation m-0">{place.elevation}</b>}
             <span title={plainText(tagged(place))}>
               <Name of={place} />
             </span>
-            {place.contentCount > 0 && <small>{place.contentCount}</small>}
+            {place.contentCount > 0 && <small class="ml-auto">{place.contentCount}</small>}
           </>
         )}
       </PlaceTree>

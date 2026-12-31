@@ -46,10 +46,6 @@
   .corner {
     right: max(1rem, var(--inset-right));
   }
-
-  .date-result {
-    top: var(--inset-top);
-  }
 }
 
 /* Safari fills the space next to the page with the colour of the page, and a bar in another colour would end there. */
@@ -121,7 +117,7 @@
 
 @media screen and (min-width: 40rem) and (width < 69rem) and (height > 30rem), screen and (min-width: 56rem) and (width < 69rem) {
   .home {
-    max-width: 56rem;
+    max-width: none;
   }
 
   .home-parts {
@@ -287,10 +283,6 @@
     grid-column: 1 / -1;
   }
 
-  .home .wordmark {
-    font-size: 1.4rem;
-  }
-
   .search {
     min-height: 3rem;
   }
@@ -344,12 +336,6 @@
 
 /* Two panes */
 
-@media screen and (min-width: 56rem) and (width < 69rem) {
-  .home {
-    max-width: none;
-  }
-}
-
 @media screen and (min-width: 53rem) and (width < 69rem) {
   .alone-list > main {
     max-width: none;
@@ -381,7 +367,6 @@
 
   .panes > main {
     grid-column: 2;
-    width: 100%;
     max-width: none;
     margin: 0;
   }
@@ -407,20 +392,6 @@
     padding-right: max(1rem, var(--inset-right));
     border-right: 0;
     border-left: 1px solid var(--line);
-  }
-
-  .pane-title {
-    margin: 0;
-    font-size: 1.4rem;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
-  }
-
-  .pane-title a {
-    display: inline-block;
-    margin-block: -0.3rem;
-    padding-block: 0.6rem;
-    text-decoration: none;
   }
 
   .pane-tree .pane-head {
@@ -467,14 +438,6 @@
   .pane-tree .branch .icon {
     width: 1.15rem;
     height: 1.15rem;
-  }
-
-  .pane-tree .branch .elevation {
-    margin: 0;
-  }
-
-  .pane-tree .branch small {
-    margin-left: auto;
   }
 
   .pane-tree .tree ul {
