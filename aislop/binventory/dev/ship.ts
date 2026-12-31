@@ -45,8 +45,10 @@ const PICTURE_JOB = /^Choose pictures \/ |^(pictures \/ )?(Binventory|Papers|\$\
 /** What the Dockerfile puts into the image. A change to anything else needs no rollout. */
 const IN_IMAGE = new RegExp(`^${APP}/(src/|migrations/|Dockerfile|package\\.json|tsconfig\\.json|vite\\.)`);
 const inImage = (name: string) => IN_IMAGE.test(name) || (belongs(name) && !name.startsWith(`${APP}/`));
-/** How long ago a job that repeats in minutes must have succeeded, so that one failed run does not stop a rollout. */
-const REPEATS_WITHIN = 30 * 60_000;
+/** Also what one failed run of a job makes of the whole app until its next run has ended. */
+const PASSING = /^ArgoCD says Synced (Degraded|Progressing)$/;
+/** Seven minutes of five seconds each, longer than the five minutes between two runs of the mirror. */
+const PASSING_TRIES = 84;
 const MIGRATION = new RegExp(`^${APP}/migrations/[^/]+/[^/]+`);
 
 export interface Tools {
@@ -110,15 +112,6 @@ interface KubernetesPod {
   metadata: { deletionTimestamp?: string };
   spec: { containers: [{ image: string }] };
   status: { containerStatuses?: [{ ready: boolean; restartCount: number; state?: { waiting?: { reason: string } } }] };
-}
-interface CronJob {
-  metadata: { name: string };
-  spec: { schedule: string };
-  status?: { lastSuccessfulTime?: string };
-}
-interface Job {
-  metadata: { creationTimestamp: string; ownerReferences?: { kind: string; name: string }[] };
-  status?: { conditions?: { type: string; status: string }[] };
 }
 interface Pod {
   image: string;
@@ -257,30 +250,6 @@ export function createShip(tools: Tools, options: Options = {}) {
     });
   }
 
-  /**
-   * ArgoCD calls the whole app Degraded when the last run of any CronJob failed. That is harmless for a job that
-   * runs again within minutes and succeeded lately, as long as nothing else is wrong. Alerts watch the backups.
-   */
-  async function onlyRepeats(): Promise<boolean> {
-    const list = async <T>(kind: string) => (await json<{ items: T[] }>('kubectl', ['-n', 'nepeat-binventory', 'get', kind, '-o', 'json'])).items;
-    const [crons, jobs, deployments] = await Promise.all([
-      list<CronJob>('cronjobs'),
-      list<Job>('jobs'),
-      app('get', 'deployments', '-o', 'jsonpath={range .items[*]}{.spec.replicas} {.status.updatedReplicas} {.status.availableReplicas}{"\\n"}{end}'),
-    ]);
-    const failed = crons.filter(({ metadata: { name } }) => {
-      const ended = jobs
-        .filter(({ metadata }) => metadata.ownerReferences?.some((owner) => owner.kind === 'CronJob' && owner.name === name))
-        .map(({ metadata, status }) => ({ at: metadata.creationTimestamp, how: status?.conditions?.find((one) => one.status === 'True' && /^(Complete|Failed)$/.test(one.type))?.type }))
-        .filter(({ how }) => how)
-        .sort((a, b) => b.at.localeCompare(a.at));
-      return ended[0]?.how === 'Failed';
-    });
-    const ready = deployments.trim().split('\n').every((line) => /^([1-9]\d*) \1 \1$/.test(line));
-    return ready && failed.length > 0 && failed.every(({ spec, status }) =>
-      /^\*\/([1-9]|10) \* \* \* \*$/.test(spec.schedule) && now() - Date.parse(status?.lastSuccessfulTime ?? '') < REPEATS_WITHIN);
-  }
-
   /** What is wrong with the cluster and with the app. Both are empty when all is well. */
   async function look(): Promise<{ cluster: string[]; app: string[] }> {
     const [nodes, ceph, argo, database, running, ...answers] = await Promise.all([
@@ -300,13 +269,28 @@ export function createShip(tools: Tools, options: Options = {}) {
       ...(have === want && Number(have) > 0 ? [] : [`database has ${database.trim()} copies ready`]),
     ];
     const own = [
-      ...(argo.trim() === 'Synced Healthy' || (argo.trim() === 'Synced Degraded' && (await onlyRepeats())) ? [] : [`ArgoCD says ${argo.trim()}`]),
+      ...(argo.trim() === 'Synced Healthy' ? [] : [`ArgoCD says ${argo.trim()}`]),
       ...(running.length === 1 && running[0]!.ready ? [] : [`${running.filter(({ ready }) => ready).length} of ${running.length} app pods ready`]),
       ...(answers.every((status) => status === 200) ? [] : [`the site answers ${answers.join(' and ')}`]),
     ];
     return { cluster, app: own };
   }
   const problems = () => look().then(({ cluster, app: own }) => [...cluster, ...own]);
+
+  /**
+   * One failed run of a job that repeats every five minutes makes ArgoCD call the whole app Degraded until the next
+   * run. ArgoCD does not say which part it means, so ship waits for the next run and never assumes that it is harmless.
+   */
+  const maybePassing = (found: string[]) => found.length === 1 && PASSING.test(found[0]!);
+  async function lasting(): Promise<string[]> {
+    let found = await problems();
+    if (maybePassing(found)) say(`${found[0]} and all else is well, waiting up to 7 minutes`);
+    for (let tries = 0; maybePassing(found) && tries < PASSING_TRIES; tries++) {
+      await sleep(5);
+      found = await problems();
+    }
+    return found;
+  }
 
   async function counts() {
     const text = await app('exec', 'service/binventory-db-rw', '-c', 'postgres', '--', 'psql', 'binventory', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-F', ' ',
@@ -469,7 +453,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     };
     await checked(head, [PARSED], 5).catch((error: Error) => giveUp(error.message));
     // Going back has to work while the cluster is not well.
-    const wrong = back ? [] : await problems();
+    const wrong = back ? [] : await lasting();
     if (wrong.length) await giveUp(`Not now: ${wrong.join('; ')}.`);
     if (back) await checkRollback(target, live).catch((error: Error) => giveUp(error.message));
     if (through) await stream(through).catch(() => giveUp('The WAL stream is no longer healthy.'));
@@ -490,7 +474,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     }, 1).catch((error: Error) => error.message);
     let after = broken ? { app: [broken], cluster: [] } : await look();
     // ArgoCD says Progressing for a moment after the pod is ready.
-    for (let tries = 0; !broken && after.app.length + after.cluster.length && tries < 12; tries++) {
+    for (let tries = 0; !broken && after.app.length + after.cluster.length && tries < (maybePassing([...after.cluster, ...after.app]) ? PASSING_TRIES : 12); tries++) {
       await sleep(5);
       after = await look();
     }
@@ -558,13 +542,13 @@ export function createShip(tools: Tools, options: Options = {}) {
         const tip = await master();
         const goal = wanted ?? (await git('log', '-1', '--format=%H', tip, '--', ...INPUTS));
         if (await holds(live, goal)) {
-          const wrong = await problems();
+          const wrong = await lasting();
           if (wrong.length) throw new Stop(`sha-${short(live)} has it, but: ${wrong.join('; ')}`, 2);
           return say(`sha-${short(live)} is live and has ${short(goal)}`);
         }
         const carried = (await git('diff', '--name-only', live, goal, '--', ...INPUTS)).split('\n');
         if (!carried.some(inImage)) return say(`nothing in ${short(goal)} reaches the image, so sha-${short(live)} stays`);
-        const wrong = await problems();
+        const wrong = await lasting();
         if (wrong.length) throw new Stop(`Not now: ${wrong.join('; ')}. Nothing changed. Run it again when that is over.`);
         const steps = (await git('log', '--reverse', '--diff-filter=A', '--format=%H', `${live}..${tip}`, '--', `${APP}/migrations/postgres`)).split('\n').filter(Boolean);
         const first = steps[0];
