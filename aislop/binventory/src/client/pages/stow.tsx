@@ -300,7 +300,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
             {stowed.map((thing) => (
               <ThingRow key={thing.id} thing={thing} showPath={false} numbers={labelNumbers(thing)}
                 note={thing.undo && `Before: ${thing.undo.from}`}
-                beside={thing.undo && <button type="button" disabled={busy} onClick={() => undo(thing)}>Undo</button>} />
+                beside={thing.undo && <button type="button" class="mr-3" disabled={busy} onClick={() => undo(thing)}>Undo</button>} />
             ))}
           </ul>
         </>

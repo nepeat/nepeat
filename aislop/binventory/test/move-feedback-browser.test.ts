@@ -37,6 +37,7 @@ it.each(['Move', 'Stow'])('names the old place and puts an item back from %s', a
   const undo = page.getByRole('button', { name: /^Undo/ });
   expect(await undo.count()).toBe(1);
   expect(await page.locator(moving ? '.notice-good' : 'main .rows').innerText()).toContain(old.name);
+  if (!moving) expect(await undo.evaluate((el) => el.closest('li')!.getBoundingClientRect().right - el.getBoundingClientRect().right)).toBeGreaterThanOrEqual(8);
   await undo.tap();
   await expect.poll(() => app.running.thing(meter.id)).toEqual(meter);
   if (!moving) await page.getByText('Stowed just now (1)').waitFor({ state: 'hidden' });
