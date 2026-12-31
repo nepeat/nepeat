@@ -69,13 +69,14 @@ export function Tools({ ask, change, choose, filters, open, opened, sortable, ch
 const field = 'min-h-touch w-full min-w-0 rounded-md border-[1.5px] border-line bg-surface px-2 py-1 text-left font-condensed text-base leading-tight font-medium text-ink desk:min-h-10';
 
 /** Shows what redaction covers only while somebody is changing it. */
-function Bound({ label, type, value = '', shown = value, set, live }: {
-  label: string; type: 'date' | 'amount'; value?: string; shown?: string; set: (value: string) => void; live?: boolean;
+function Bound({ label, type, value = '', shown = value, set, live, cleared }: {
+  label: string; type: 'date' | 'amount'; value?: string; shown?: string; set: (value: string) => void; live?: boolean; cleared?: boolean;
 }) {
   const { match, hide } = useRedaction();
   const [open, show] = useState(false);
   const [draft, write] = useState<string>();
   const invalid = !!draft?.trim() && amountOf(draft.trim()) === undefined;
+  useLayoutEffect(() => { if (cleared) write(undefined); }, [cleared]);
   const input = useRef<HTMLInputElement>(null);
   const covered = !open && !!value && !!match && match(value).length + match(shown).length > 0;
   useLayoutEffect(() => { if (open && document.activeElement !== input.current) input.current?.focus(); }, [open]);
@@ -146,6 +147,7 @@ export function Filters({ papers, ask, change, counts, deleted, live }: {
   const look = 'Needs a look';
   const canLook = (counts.look > 0 || !!ask.look) && (!fits || !!ask.look || fits(look));
   const isNone = fits && !fits(look) && groups.every(({ found }) => !found!.size);
+  const cleared = filterCount(ask) === 0;
   return <div class="filters grid gap-4" ref={box}>
     <FindChoice value={typed} blur={forget} type={text => {
       type(text);
@@ -163,8 +165,8 @@ export function Filters({ papers, ask, change, counts, deleted, live }: {
       <Bound label="To" type="date" value={ask.to} shown={ask.to && long(ask.to)} set={to => change({ to: to || undefined })} />
     </fieldset>}
     {(!fits || ask.min !== undefined || ask.max !== undefined) && <fieldset class="filter-group bounds grid-cols-2 gap-2"><legend>Amount</legend>
-      <Bound label="From" type="amount" live={live} value={ask.min?.toString()} set={text => change({ min: amountOf(text) })} />
-      <Bound label="To" type="amount" live={live} value={ask.max?.toString()} set={text => change({ max: amountOf(text) })} />
+      <Bound label="From" type="amount" live={live} cleared={cleared} value={ask.min?.toString()} set={text => change({ min: amountOf(text) })} />
+      <Bound label="To" type="amount" live={live} cleared={cleared} value={ask.max?.toString()} set={text => change({ max: amountOf(text) })} />
     </fieldset>}
     {deleted && !fits && <button class="plain gap-2 justify-self-start text-quiet" onClick={deleted}><Icon name="restore" />Deleted</button>}
   </div>;
@@ -425,11 +427,10 @@ export function FilterSheet({ catalog, ask, change, found, deleted, close }: {
   catalog: Catalog; ask: Ask; change: Change; found: Answer; deleted?: () => void; close: () => void;
 }) {
   const content = useRef<HTMLDivElement>(null);
-  const [reset, clear] = useState(0);
   useKeyboardRoom(content);
   return <Dialog title="Filters" look="filter-sheet flex-col gap-3 overflow-hidden open:flex [&>header]:m-0 [&>header]:flex-none [&>header>h2]:mr-auto" close={close}
-    tools={filterCount(ask) > 0 && <button class="plain bg-transparent! px-2!" onClick={() => { clear(reset + 1); change(nothing); }}>Clear all</button>}>
-    <div class={`scroll -mr-4 -ml-1 min-h-0 flex-auto pr-4 pb-1 pl-1 ${filterList}`} ref={content}><Filters key={reset} live papers={catalog.papers} ask={ask} change={change} counts={found.counts} deleted={deleted} /></div>
+    tools={filterCount(ask) > 0 && <button class="plain bg-transparent! px-2!" onClick={() => change(nothing)}>Clear all</button>}>
+    <div class={`scroll -mr-4 -ml-1 min-h-0 flex-auto pr-4 pb-1 pl-1 ${filterList}`} ref={content}><Filters live papers={catalog.papers} ask={ask} change={change} counts={found.counts} deleted={deleted} /></div>
     <button class="primary flex-none" onClick={() => {
       const invalid = content.current?.querySelector<HTMLInputElement>('input[aria-invalid=true]');
       if (invalid) invalid.focus();
