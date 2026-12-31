@@ -8,6 +8,7 @@
 !papers/Cargo.toml
 !papers/Cargo.lock
 !papers/crates
+papers/crates/*/tests
 !papers/dev/fetch.sh
 !papers/web/package.json
 !papers/web/vite.config.ts
