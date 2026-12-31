@@ -14,7 +14,7 @@ import { NameField } from '../name-field.js';
 import { NoteFields } from '../notes.js';
 import { emptyLine, type OrderForm } from '../order-draft.js';
 import { ActivityFilter } from '../pages/history.js';
-import type { Draft } from '../pages/edit.js';
+import type { Draft } from '../thing-draft.js';
 import { WrongTotal } from '../pages/order-form.js';
 import { PairingField } from '../pairing-fields.js';
 import { NewProductFields, ProductFields } from '../product-fields.js';

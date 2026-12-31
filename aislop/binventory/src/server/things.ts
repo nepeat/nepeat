@@ -968,16 +968,24 @@ export async function splitBin(actor: Actor, id: string, input: z.output<typeof 
   return removed;
 }
 
+type Edit = z.output<typeof thingPatch>;
+
+const itemFields = (thing: Thing | EditedThing) => [
+  thing.assetTag, thing.barcode, thing.purchaseDate, thing.priceCents, thing.currency, thing.seller,
+];
+
+function binFields(thing: Thing, patch: Edit = {}) {
+  const { binColor = thing.binColor, binLook = thing.binLook, hideWhenEmpty = thing.hideWhenEmpty } = patch;
+  return { binColor: thing.slot ? undefined : binColor, binLook, hideWhenEmpty };
+}
+
 export const editVersion = (thing: Thing, contents: Thing[], attributes: AttributeValue[], login?: string) => fingerprint([
   thing.type, thing.name, thing.description, thing.portable, thing.elevation, thing.product?.id,
-  serialToStore(thing), thing.identifiers, thing.assetTag, thing.barcode, thing.purchaseDate, thing.priceCents,
-  thing.currency, thing.seller, thing.quantity, thing.level, ...(thing.estimate ? [thing.estimate] : []),
+  serialToStore(thing), thing.identifiers, ...itemFields(thing), thing.quantity, thing.level, ...(thing.estimate ? [thing.estimate] : []),
   ...(isShelf(thing) ? [thing.look, contents.filter(isTier).length] : []),
   ...(thing.doors ? [thing.doors] : []),
   ...(thing.type === 'location' ? contents.filter((place) => place.type === 'location').map(({ id, name, portable }) => [id, name, portable]) : []),
-  ...(thing.binColor && !thing.slot ? [thing.binColor] : []),
-  ...(thing.binLook ? [thing.binLook] : []),
-  ...(thing.hideWhenEmpty ? [true] : []),
+  ...Object.values(binFields(thing)).filter(Boolean),
   ...(thing.oneOffKind ? [thing.oneOffKind] : []),
   ...(thing.type === 'asset' && thing.holdsThings ? [{ holdsThings: true }] : []),
   ...(thing.tags ? [thing.tags] : []),
@@ -1028,7 +1036,139 @@ async function makeLocations(actor: Actor<Queries>, levels: Thing[]) {
 
 const hasContents = (thing: Thing) => thing.contentCount > 0 || thing.hasHiddenContents;
 
-export async function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>) {
+async function checkEdit(db: Queries, current: Thing, patch: Edit) {
+  const { id } = current;
+  const { version, tiers } = patch;
+  const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
+  const contents = version !== undefined || (isShelf(current) && tiers === undefined) ? await listContents(db, id) : [];
+  if (version !== undefined) {
+    const attributes = await thingAttributes(db, current);
+    const willHold = (patch.type ?? current.type) === 'asset' && (patch.holdsThings ?? current.holdsThings);
+    const keepsHolding = current.type === 'asset' && willHold === current.holdsThings;
+    if (version !== editVersion(current, contents, attributes, login) &&
+        !(keepsHolding && version === editVersion({ ...current, holdsThings: !current.holdsThings }, contents, attributes, login))) {
+      throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
+    }
+  }
+  return { login, contents };
+}
+
+async function editedThing(actor: Actor<Queries>, current: Thing, patch: Edit, contents: Thing[]) {
+  const { version, product, tiers, levels, factoryLogin, attributes, binColor, binLook, lots, food, estimate, addTags, removeTags, ...rest } = patch;
+  if (levels) {
+    if (current.type !== 'location' || tiers !== undefined || (patch.type && patch.type !== 'bin')) {
+      throw fail(409, 'Only a location can become a shelf from existing levels.');
+    }
+    if (!version) throw fail(409, 'Reopen this location to check the order of its levels.');
+    await makeLevels(actor, current, contents, levels);
+  }
+  const opened = isShelf(current) && patch.type === 'location';
+  if (opened) {
+    if (tiers !== undefined || patch.look || patch.doors) throw fail(409, 'A location has no levels, look or doors.');
+    if (!version) throw fail(409, 'Reopen this shelf to check its levels.');
+    await makeLocations(actor, contents.filter(isTier));
+  }
+  const next = {
+    ...current,
+    ...rest,
+    ...(levels && { type: 'bin' as const, tier: 0, look: patch.look ?? LOOKS[0] }),
+    ...(opened && { tier: null, look: null }),
+    name: patch.name || current.name,
+    serialNumber: cleanUnitNumber(patch.serialNumber ?? serialToStore(current)),
+  };
+  if (isPlaceType(next.type) !== isPlaceType(current.type)) {
+    throw fail(409, 'A location or bin cannot become an item, or the other way around');
+  }
+  if (next.type !== current.type && current.tier !== null && !opened) {
+    throw fail(409, 'A shelf and its levels cannot become anything else');
+  }
+  if (next.type !== current.type && (current.slot || current.split)) throw fail(409, 'A split bin and its slots cannot become anything else.');
+  if (next.type !== current.type && (isFrame(current) || current.grid || current.drawerSize)) throw fail(409, 'An organizer, toolbox, drawer or case must stay a bin.');
+  return next;
+}
+
+type EditedThing = Awaited<ReturnType<typeof editedThing>>;
+
+function editLayout(current: Thing, next: EditedThing, patch: Edit, contents: Thing[]) {
+  const { tiers, levels, binColor, binLook } = patch;
+  if (binColor !== undefined && !isBin(next)) throw fail(409, 'Only a bin can have its own color.');
+  if (patch.hideWhenEmpty !== undefined && (!isBin(next) || isFrame(next) || next.grid)) {
+    throw fail(409, 'Only an ordinary or split bin can hide when empty.');
+  }
+  if (binLook !== undefined && (!isBin(next) || next.split || isFrame(next) || next.grid)) {
+    throw fail(409, 'Only a bin with one open space can be an ammo case.');
+  }
+  if ((tiers !== undefined || patch.look !== undefined || patch.doors !== undefined) && !isShelf(next)) throw fail(409, `${tagged(current)} is not a shelf`);
+  if (next.look === 'built-in' && patch.portable) throw fail(409, 'A built-in shelf is stationary.');
+  const doors = patch.doors ?? (next.look === 'built-in' ? current.doors : undefined);
+  const layout = doorLayout(doors, next.look, levels?.length ?? tiers ?? contents.filter(isTier).length);
+  const portable = isPlaceType(next.type) ? next.look !== 'built-in' && next.portable && !isPart(current) : true;
+  return { layout, portable };
+}
+
+async function checkConversion(db: Queries, current: Thing, next: EditedThing, patch: Edit, login: string | undefined) {
+  const { id } = current;
+  const { levels, factoryLogin } = patch;
+  if (next.type === 'location' && current.type === 'bin' && current.parent !== null) {
+    const problem = placementProblem(next, await getThing(db, current.parent));
+    if (problem) throw fail(409, problem.text);
+  }
+  if (!levels && next.type === 'bin' && current.type === 'location') {
+    const inside = await db.first("SELECT id FROM things WHERE parent_id = ? AND type = 'location' LIMIT 1", id);
+    if (inside) throw fail(409, 'Move the locations out before making this a bin');
+  }
+  if (next.type === 'consumable' && hasContents(current)) {
+    throw fail(409, 'Move everything out of it before making it a consumable');
+  }
+  if (current.type === 'asset' && next.type === 'consumable' && current.state === 'in_use') {
+    throw fail(409, `Put ${tagged(current)} back before making it a consumable.`);
+  }
+  if (next.type !== 'asset' && login && factoryLogin !== null) {
+    throw fail(409, 'Remove the factory login before making this a consumable.');
+  }
+  if (current.oneOffKind && !next.oneOffKind && await db.first(
+    `SELECT 1 FROM thing_manuals m JOIN things t ON m.thing_id = t.id WHERE m.manual_id = ? AND t.removed_at IS NULL
+     UNION ALL SELECT 1 FROM product_manuals WHERE manual_id = ? LIMIT 1`, id, id,
+  )) throw fail(409, 'Unlink what this manual belongs to before changing it from a one-off.');
+  if (patch.holdsThings === false && current.type === 'asset' && hasContents(current)) {
+    throw fail(409, `Something is inside ${tagged(current)}. Move everything out before you turn off that things can go in it.`);
+  }
+}
+
+async function editStock(db: Queries, current: Thing, next: EditedThing, patch: Edit) {
+  const { id } = current;
+  const { lots, food, version, estimate } = patch;
+  const switchedToLevel = (patch.level || estimate) && patch.quantity === undefined;
+  if ((lots !== undefined || food !== undefined) && !version) throw fail(409, 'Reopen this item before editing its lots.');
+  const tracked = stockLots(next.type, patch, current);
+  const quantity = tracked.quantity ?? (switchedToLevel ? null : next.quantity);
+  const keepEstimate = next.type === 'consumable' && patch.quantity == null && !tracked.lots && next.level !== 'out';
+  const level = estimate && !patch.level && next.level === 'out' ? 'plenty' : next.level;
+  const stock = stockFor(next.type, quantity, level, estimate === undefined && keepEstimate ? current.estimate : estimate);
+  const levelOnly = (item: { quantity: number | null; estimate?: string | null }) => item.quantity === null && !item.estimate;
+  if (next.type !== current.type || levelOnly(stock) !== levelOnly(current)) {
+    if (await db.first('SELECT 1 FROM arrivals WHERE thing_id = ? LIMIT 1', id)) {
+      throw fail(409, 'Unlink this item from its orders before changing how it is counted.');
+    }
+  }
+  return { stock, tracked };
+}
+
+async function recordStockEdit(actor: Actor<Queries>, current: Thing, next: EditedThing, { stock, tracked }: Awaited<ReturnType<typeof editStock>>) {
+  const { id } = current;
+  if (tracked.lots && tracked.json !== JSON.stringify(current.lots)) {
+    await recordEvent(actor, { type: 'counted', thing: id, from: next.parent, detail: { lots: tracked.lots, left: stock.quantity! } });
+  } else if (next.type === 'consumable' && (stock.estimate || current.estimate) &&
+      (stock.estimate !== current.estimate || stock.level !== current.level)) {
+    await recordEvent(actor, { type: 'counted', thing: id, from: next.parent, detail: {
+      ...(stock.estimate && { estimate: stock.estimate }), ...(stock.level ? { level: stock.level } : { left: stock.quantity! }),
+    } });
+  } else if (!current.lots && current.quantity !== null && stock.quantity !== null && current.quantity !== stock.quantity) {
+    await recordEvent(actor, { type: 'counted', thing: id, from: next.parent, detail: { previousQuantity: current.quantity, left: stock.quantity } });
+  }
+}
+
+export async function updateThing(actor: Actor, id: string, patch: Edit) {
   const { kind } = actor.db;
   let removed: { id: string }[] = [];
   await changeOnce(actor, ['edit', id, patch], async (actor) => {
@@ -1037,106 +1177,24 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     const current = await getThing(db, id);
     requireAvailable(current);
     checkNumbers(patch);
-    const { version, product: choice, tiers, levels, factoryLogin, attributes, binColor, binLook, lots, food, estimate, addTags, removeTags, ...rest } = patch;
-    const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
-    const contents = version !== undefined || (isShelf(current) && tiers === undefined) ? await listContents(db, id) : [];
-    if (version !== undefined) {
-      const attributes = await thingAttributes(db, current);
-      const willHold = (patch.type ?? current.type) === 'asset' && (patch.holdsThings ?? current.holdsThings);
-      const keepsHolding = current.type === 'asset' && willHold === current.holdsThings;
-      if (version !== editVersion(current, contents, attributes, login) &&
-          !(keepsHolding && version === editVersion({ ...current, holdsThings: !current.holdsThings }, contents, attributes, login))) {
-        throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
-      }
-    }
+    const { login, contents } = await checkEdit(db, current, patch);
+    const { product: choice, factoryLogin, attributes, tiers, addTags, removeTags } = patch;
     if ((addTags || removeTags) && Object.keys(patch).every((key) => ['version', 'addTags', 'removeTags'].includes(key))) {
       return editTags(actor, id, addTags, removeTags);
     }
-    if (levels) {
-      if (current.type !== 'location' || tiers !== undefined || (patch.type && patch.type !== 'bin')) {
-        throw fail(409, 'Only a location can become a shelf from existing levels.');
-      }
-      if (!version) throw fail(409, 'Reopen this location to check the order of its levels.');
-      await makeLevels(actor, current, contents, levels);
-    }
-    const opened = isShelf(current) && patch.type === 'location';
-    if (opened) {
-      if (tiers !== undefined || patch.look || patch.doors) throw fail(409, 'A location has no levels, look or doors.');
-      if (!version) throw fail(409, 'Reopen this shelf to check its levels.');
-      await makeLocations(actor, contents.filter(isTier));
-    }
-    const next = {
-      ...current,
-      ...rest,
-      ...(levels && { type: 'bin' as const, tier: 0, look: patch.look ?? LOOKS[0] }),
-      ...(opened && { tier: null, look: null }),
-      name: patch.name || current.name,
-      serialNumber: cleanUnitNumber(patch.serialNumber ?? serialToStore(current)),
-    };
-    if (isPlaceType(next.type) !== isPlaceType(current.type)) {
-      throw fail(409, 'A location or bin cannot become an item, or the other way around');
-    }
-    if (next.type !== current.type && current.tier !== null && !opened) {
-      throw fail(409, 'A shelf and its levels cannot become anything else');
-    }
-    if (next.type !== current.type && (current.slot || current.split)) throw fail(409, 'A split bin and its slots cannot become anything else.');
-    if (next.type !== current.type && (isFrame(current) || current.grid || current.drawerSize)) throw fail(409, 'An organizer, toolbox, drawer or case must stay a bin.');
-    if (binColor !== undefined && !isBin(next)) throw fail(409, 'Only a bin can have its own color.');
-    if (patch.hideWhenEmpty !== undefined && (!isBin(next) || isFrame(next) || next.grid)) {
-      throw fail(409, 'Only an ordinary or split bin can hide when empty.');
-    }
-    if (binLook !== undefined && (!isBin(next) || next.split || isFrame(next) || next.grid)) {
-      throw fail(409, 'Only a bin with one open space can be an ammo case.');
-    }
-    const previousBinColor = isBin(current) ? current.binColor : undefined;
-    const color = isBin(next) && binColor === undefined ? previousBinColor ?? null : binColor ?? null;
-    if ((tiers !== undefined || patch.look !== undefined || patch.doors !== undefined) && !isShelf(next)) throw fail(409, `${tagged(current)} is not a shelf`);
-    if (next.look === 'built-in' && patch.portable) throw fail(409, 'A built-in shelf is stationary.');
-    const doors = patch.doors ?? (next.look === 'built-in' ? current.doors : undefined);
-    const layout = doorLayout(doors, next.look, levels?.length ?? tiers ?? contents.filter(isTier).length);
-    if (next.type === 'location' && current.type === 'bin' && current.parent !== null) {
-      const problem = placementProblem(next, await getThing(db, current.parent));
-      if (problem) throw fail(409, problem.text);
-    }
-    if (!levels && next.type === 'bin' && current.type === 'location') {
-      const inside = await db.first("SELECT id FROM things WHERE parent_id = ? AND type = 'location' LIMIT 1", id);
-      if (inside) throw fail(409, 'Move the locations out before making this a bin');
-    }
-    if (next.type === 'consumable' && hasContents(current)) {
-      throw fail(409, 'Move everything out of it before making it a consumable');
-    }
-    if (current.type === 'asset' && next.type === 'consumable' && current.state === 'in_use') {
-      throw fail(409, `Put ${tagged(current)} back before making it a consumable.`);
-    }
-    if (next.type !== 'asset' && login && factoryLogin !== null) {
-      throw fail(409, 'Remove the factory login before making this a consumable.');
-    }
-    if (current.oneOffKind && !next.oneOffKind && await db.first(
-      `SELECT 1 FROM thing_manuals m JOIN things t ON m.thing_id = t.id WHERE m.manual_id = ? AND t.removed_at IS NULL
-       UNION ALL SELECT 1 FROM product_manuals WHERE manual_id = ? LIMIT 1`, id, id,
-    )) throw fail(409, 'Unlink what this manual belongs to before changing it from a one-off.');
-    if (patch.holdsThings === false && current.type === 'asset' && hasContents(current)) {
-      throw fail(409, `Something is inside ${tagged(current)}. Move everything out before you turn off that things can go in it.`);
-    }
-    const portable = isPlaceType(next.type) ? next.look !== 'built-in' && next.portable && !isPart(current) : true;
-    const switchedToLevel = (patch.level || estimate) && patch.quantity === undefined;
-    if ((lots !== undefined || food !== undefined) && !version) throw fail(409, 'Reopen this item before editing its lots.');
-    const tracked = stockLots(next.type, patch, current);
-    const quantity = tracked.quantity ?? (switchedToLevel ? null : next.quantity);
-    const keepEstimate = next.type === 'consumable' && patch.quantity == null && !tracked.lots && next.level !== 'out';
-    const level = estimate && !patch.level && next.level === 'out' ? 'plenty' : next.level;
-    const stock = stockFor(next.type, quantity, level, estimate === undefined && keepEstimate ? current.estimate : estimate);
-    const levelOnly = (item: { quantity: number | null; estimate?: string | null }) => item.quantity === null && !item.estimate;
-    if (next.type !== current.type || levelOnly(stock) !== levelOnly(current)) {
-      if (await db.first('SELECT 1 FROM arrivals WHERE thing_id = ? LIMIT 1', id)) {
-        throw fail(409, 'Unlink this item from its orders before changing how it is counted.');
-      }
-    }
+
+    const next = await editedThing(actor, current, patch, contents);
+    const { layout, portable } = editLayout(current, next, patch, contents);
+    await checkConversion(db, current, next, patch, login);
+    const { stock, tracked } = await editStock(db, current, next, patch);
     await requireFreeTag(db, next.assetTag, id);
     const product = choice ? await chooseProduct(db, choice, Date.now()) : choice === null ? null : (current.product?.id ?? null);
     const isRetyped = product !== null && product !== current.product?.id;
     const oldLogin = login ? await readLogin(db, id) : undefined;
     const isUnnamed = patch.name === '' || (patch.name === undefined && isRetyped && next.type === 'asset' && isDefaultName(current));
+    const previousBinColor = isBin(current) ? current.binColor : undefined;
+    const bin = isBin(next) ? binFields(current, patch) : undefined;
+    const color = bin?.binColor ?? null;
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
@@ -1149,12 +1207,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       Number(portable),
       next.elevation,
       next.serialNumber,
-      next.assetTag,
-      next.barcode,
-      next.purchaseDate,
-      next.priceCents,
-      next.currency,
-      next.seller,
+      ...itemFields(next),
       stock.quantity,
       stock.level,
       stock.estimate,
@@ -1166,8 +1219,8 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       color,
       tracked.json,
       tracked.food,
-      isBin(next) && binLook === undefined ? current.binLook ?? null : binLook ?? null,
-      isBin(next) && next.hideWhenEmpty ? 1 : null,
+      bin?.binLook ?? null,
+      bin?.hideWhenEmpty ? 1 : null,
       id,
     );
     if ((stock.quantity ?? 1) > 0 && stock.level !== 'out') await comeBack(db, current);
@@ -1183,16 +1236,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     if (factoryLogin !== undefined) await saveFactoryLogin(db, id, next.type, factoryLogin);
     if (tiers !== undefined) removed = await setTiers(actor, current, tiers);
     if (addTags || removeTags) await editTags(actor, id, addTags, removeTags);
-    if (tracked.lots && tracked.json !== JSON.stringify(current.lots)) {
-      await recordEvent(actor, { type: 'counted', thing: id, from: next.parent, detail: { lots: tracked.lots, left: stock.quantity! } });
-    } else if (next.type === 'consumable' && (stock.estimate || current.estimate) &&
-        (stock.estimate !== current.estimate || stock.level !== current.level)) {
-      await recordEvent(actor, { type: 'counted', thing: id, from: next.parent, detail: {
-        ...(stock.estimate && { estimate: stock.estimate }), ...(stock.level ? { level: stock.level } : { left: stock.quantity! }),
-      } });
-    } else if (!current.lots && current.quantity !== null && stock.quantity !== null && current.quantity !== stock.quantity) {
-      await recordEvent(actor, { type: 'counted', thing: id, from: next.parent, detail: { previousQuantity: current.quantity, left: stock.quantity } });
-    }
+    await recordStockEdit(actor, current, next, { stock, tracked });
   });
   return removed;
 }
