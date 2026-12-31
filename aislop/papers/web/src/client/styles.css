@@ -78,10 +78,6 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 .more-pages { right: calc(0.5rem + var(--inset-right)); bottom: calc(var(--bar) + 0.5rem); max-height: calc(100dvh - var(--bar) - var(--inset-top) - 1rem); }
 .more-icon .icon { stroke-width: 3.5; }
 .more-pages :focus-visible { outline-offset: -3px; }
-@media (width < 35rem), (width < 56rem) and (height > 30rem) and (23/16 < aspect-ratio < 3/2) {
-  .head { margin-top: calc(max(0.75rem, var(--inset-top)) + 2.2rem); }
-  .head .wordmark { position: absolute; bottom: 100%; margin: 0; }
-}
 @media screen and (min-width: 380px) and (width < 35rem) and (min-aspect-ratio: 3/5) {
   :is(.tabs, .more-menu) > button { max-width: none; }
 }

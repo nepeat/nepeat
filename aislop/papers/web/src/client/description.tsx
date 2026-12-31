@@ -126,7 +126,7 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
   </section>;
   const description = draft.text.trim() ? withoutEmptyItem(draft.text) : '';
   const limit = Math.max(text.length, 20_000);
-  const canSave = description !== text && description.length <= limit;
+  const canSave = draft.text !== text && description !== text && description.length <= limit;
   function save() {
     if (decisions.busy || !canSave) return;
     guard.save(description);

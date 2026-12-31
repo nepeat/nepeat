@@ -587,7 +587,7 @@ function Desk() {
       store(FOLDED, folded ? 'open' : 'folded');
       fold(!folded);
     }}>{searching && !results.data && !results.error && <small role="status">Searching…</small>}</Tools>;
-  const title = <span class={`wordmark ${wide ? 'px-4' : 'mb-2 flex min-h-[2.2rem] items-center fold:max-desk:short:hidden'}`}>papers</span>;
+  const title = <span class={`wordmark ${wide ? 'px-4' : 'pointer-events-none relative top-[max(0.75rem,var(--inset-top))] z-5 mb-2 flex min-h-[2.2rem] items-center pl-(--start) fold:max-desk:short:hidden'}`}>papers</span>;
   const back = () => select(undefined);
   const { reread, outcome, reparse, notice } = useReread(doc, busy);
   const lastBox = useNotice(last, () => setLast(undefined), busy);
@@ -620,8 +620,8 @@ function Desk() {
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
     {wide && <aside class="side col-start-1 row-span-full flex min-h-0 flex-col gap-3 overflow-y-auto border-r border-line bg-surface pt-3 pb-2">{title}{menu}
       {ask && !folded && !lost && <section class={`filter-panel min-h-[9rem] flex-[1_1_0] border-y border-line px-4 pb-3 [&_.filter-find]:bg-surface [&_.filter-find]:pt-3 ${filterList}`} aria-label="Filters">{drawn.current.filters}</section>}{account}</aside>}
+    {!wide && title}
     <header ref={head} class="head sticky top-0 z-4 bg-ground pt-[max(0.75rem,var(--inset-top))] pr-(--end) pb-1 pl-(--start) desk:static desk:col-[2/-1] desk:row-start-1 desk:flex desk:items-center desk:justify-between desk:gap-3 desk:border-b desk:border-line desk:px-4 desk:py-[0.6rem]" inert={isOver}>
-      {!wide && title}
       <div class="relative flex items-center desk:max-w-[46rem] desk:flex-1 [&>.icon]:pointer-events-none [&>.icon]:absolute [&>.icon]:left-4 [&>.icon]:text-quiet desk:[&>.icon]:left-3 desk:[&>.icon]:w-5" role="search"><Icon name="find" />
         <input class="min-h-[3.25rem] border-2 border-ink px-12 text-lg text-ellipsis desk:min-h-10 desk:pl-10 desk:text-base" type="search" ref={search} placeholder="Who, what or when" aria-label="Find a paper" value={focused ? query : hide(query, true)}
           onFocus={() => focus(true)} onBlur={() => focus(false)}
