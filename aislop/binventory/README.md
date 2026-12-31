@@ -677,8 +677,8 @@ remain readable at their original addresses.
 ## Lending to a friend
 
 **Mark in use** is for using an asset yourself. **Take** uses up stock.
-If a Take on the item fails while offline, leave the item open. It retries with
-the same request ID when the connection returns.
+For items without lots, leave the item open if a Take fails while offline.
+It retries with the same request ID when the connection returns.
 **Lend to a friend** records who has a thing and expects it back. Only the
 name is required. Names are suggestions for next time, not accounts or
 invitations. The return day and what goes along are optional. A passed day

@@ -15,6 +15,7 @@ import { ConfirmButton } from '../confirm-button.js';
 import { ask } from '../dialog.js';
 import { ThingPicker } from '../finder.js';
 import { groupFlowUnits, productCode } from '../flow-photos.js';
+import { useAction } from '../hooks.js';
 import { own, useOwn } from '../server.js';
 import { useReloadLoss } from '../reload.js';
 import { LotFields, newLot } from '../lot-fields.js';
@@ -26,7 +27,7 @@ import { usePrinting } from '../printing/jobs.js';
 import { SizeChoice, useLabelLength } from '../printing/label.js';
 import { PrinterPicker, usePrinter } from '../printing/picker.js';
 import { createReceipt, type Receipt as PageState } from '../receive-order.js';
-import { chooseBin, found, key, productLines, reference, scan, selectProduct, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
+import { chooseBin, discardDelivery, found, key, productLines, reference, scan, selectProduct, submit, takeNext, target, useDeliveries, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
 import { cleanCode } from '../scanning/codes.js';
@@ -44,8 +45,20 @@ const left = (line: OrderLine) => line.quantity - line.received;
 const sum = (receipts: Receipt[]) => receipts.reduce((n, entry) => n + entry.quantity, 0);
 
 export function FlowPage({ id }: { id: number }) {
-  const { data: order, error, reload } = useOwn(own(['delivery', id], () => api.order(id)));
+  const { data: order, error, reload, gone } = useOwn(own(['delivery', id], () => api.order(id)));
+  const queued = useDeliveries().has(id);
+  const action = useAction();
   useTitle(`Receive · ${order?.seller ?? 'Order'}`);
+  if (gone && queued) return (
+    <main>
+      <Problem text={action.error ?? error} />
+      <button type="button" disabled={action.busy} onClick={() => void action.run(async () => {
+        if (!await ask({ question: 'Discard this delivery?', note: 'Unsent entries and photos on this device will be lost.', yes: 'Discard' })) return;
+        await discardDelivery(id);
+        navigate('/orders', { replace: true });
+      })}>Discard delivery</button>
+    </main>
+  );
   if (!order) return <PendingPage error={error} />;
   return <Receiving order={order} refresh={reload} />;
 }

@@ -97,6 +97,21 @@ it('resumes a stuck delivery from Home on startup', async () => {
   expect(await app.running.scan('SAMPLE-1003')).toHaveLength(1);
 });
 
+it('lets the person discard pending checks for a deleted order', async () => {
+  await start(4, true);
+  await type('SAMPLE-1004');
+  await page.getByText('Check before receiving · 1').waitFor();
+  await page.locator('.tabs').getByRole('link', { name: 'Find' }).click();
+  expect((await app.running.send('DELETE', `/api/orders/${order.id}`)).ok).toBe(true);
+  await page.getByRole('link', { name: /1 to check/ }).click();
+  await button('Discard delivery').click();
+  await button('Discard').click();
+  await page.waitForURL('/orders');
+  await page.reload();
+  await page.getByRole('heading', { name: 'Orders' }).waitFor();
+  expect(await page.locator('.corner a').count()).toBe(0);
+});
+
 it('does not interrupt a delivery or lose the next serial number when an update arrives', async () => {
   await page.addInitScript('Object.defineProperty(navigator, "standalone", { value: true })');
   await start();
@@ -580,6 +595,23 @@ it('receives several labels from a photo and never counts the same photo twice',
   await field('Photos of labels').setInputFiles(file);
   await page.getByText(/already on an order/).waitFor();
   expect((await saved()).lines[0]!.arrivals.map((entry) => entry.serialNumber).sort()).toEqual([PPID, SECOND].sort());
+});
+
+it('checks a queued photo against what remains after an earlier save', async () => {
+  await start(2);
+  const file = await boxes();
+  const gate = Promise.withResolvers<void>();
+  await page.route('**/api/orders/*/flow', async (route) => {
+    await gate.promise;
+    await route.continue();
+  }, { times: 1 });
+  await type('SAMPLE-1005');
+  await page.getByText(/1 pending/).waitFor();
+  await field('Photos of labels').setInputFiles(file);
+  await page.getByText(/2 pending/).waitFor();
+  gate.resolve();
+  await page.getByText('Check before receiving · 2').waitFor();
+  expect((await saved()).lines[0]!.received).toBe(1);
 });
 
 it('stops before receiving any box from a photo that exceeds the remainder', async () => {

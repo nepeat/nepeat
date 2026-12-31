@@ -363,6 +363,7 @@ interface Pending {
 const pending = createStore<Map<number, Pending>>()(() => new Map());
 export const useDeliveries = () => useStore(pending);
 const running = new Set<number>();
+const retries = new Map<number, ReturnType<typeof setTimeout>>();
 const changes = new EventTarget();
 
 function report(id: number, flow: Flow, failure?: string) {
@@ -414,12 +415,18 @@ async function processJob(current: Job, order: Order): Promise<Edit> {
 async function deliver(id: number, order?: Order) {
   if (running.has(id)) return;
   running.add(id);
+  clearTimeout(retries.get(id));
+  retries.delete(id);
+  const state = pending.getState().get(id);
+  if (state?.failure) pending.setState((all) => new Map(all).set(id, { ...state, failure: undefined }), true);
   const send = async () => {
     const db = await openStore();
     let flow = await change(db, id);
     while (flow.jobs.length) {
       const current = flow.jobs[0]!;
-      order ??= await api.order(id);
+      if (!order || current.kind === 'photo' || current.kind === 'identify' || current.kind === 'checkPiece') {
+        order = await api.order(id);
+      }
       const edit = await processJob(current, order);
       flow = await change(db, id, (latest) => {
         if (latest.jobs[0]?.key !== current.key) return;
@@ -437,15 +444,26 @@ async function deliver(id: number, order?: Order) {
     if (state?.jobs) {
       next.set(id, { ...state, failure: messageOf(error) });
       pending.setState(next, true);
-      if (error instanceof NoConnection) setTimeout(() => {
+      if (error instanceof NoConnection) retries.set(id, setTimeout(() => {
         if (pending.getState().get(id)?.failure) void deliver(id);
-      }, 5000);
+      }, 5000));
     }
   } finally {
     running.delete(id);
     const state = pending.getState().get(id);
     if (state?.jobs && !state.failure) void deliver(id);
   }
+}
+
+export async function discardDelivery(id: number) {
+  const db = await openStore();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction('orders', 'readwrite');
+    transaction.objectStore('orders').delete(id);
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+  });
+  report(id, startFlow());
 }
 
 export function resumeReceiving() {
