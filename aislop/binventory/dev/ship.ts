@@ -286,9 +286,11 @@ export function createShip(tools: Tools, options: Options = {}) {
     let found = await problems();
     if (maybePassing(found)) say(`${found[0]} and all else is well, waiting up to 7 minutes`);
     const end = now() + PASSING_MS;
-    while (maybePassing(found) && now() < end) {
+    while (maybePassing(found) && now() + 5000 < end) {
       await sleep(5);
-      found = await problems();
+      const next = await problems();
+      if (now() >= end) break;
+      found = next;
     }
     return found;
   }
@@ -476,10 +478,12 @@ export function createShip(tools: Tools, options: Options = {}) {
     let after = broken ? { app: [broken], cluster: [] } : await look();
     // ArgoCD says Progressing for a moment after the pod is ready.
     const end = now() + PASSING_MS;
-    for (let tries = 0; !broken && after.app.length + after.cluster.length && (tries < 12 || (maybePassing([...after.cluster, ...after.app]) && now() < end)); tries++) {
+    for (let tries = 0; !broken && after.app.length + after.cluster.length && now() + 5000 < end; tries++) {
+      if (tries >= 12 && !maybePassing([...after.cluster, ...after.app])) break;
       await sleep(5);
-      // The image is pinned, so a failed look must not end without a verdict.
-      after = await look().catch(() => after);
+      const next = await look().catch(() => after);
+      if (now() >= end) break;
+      after = next;
     }
     // An older image does not repair a node or Ceph.
     if (after.cluster.length) throw new Stop(`${tag} is pinned, but the cluster is not well: ${[...after.cluster, ...after.app].join('; ')}`, broken ? 4 : 2);
@@ -539,11 +543,11 @@ export function createShip(tools: Tools, options: Options = {}) {
     const done = await tools.queue();
     try {
       for (;;) {
-        let live = await running();
+        const live = await running();
         await others(live);
         // Before anything is chosen, because master and the live image can change during the wait.
         const wrong = await lasting();
-        live = await running();
+        if (live !== await running()) continue;
         const tip = await master();
         const goal = wanted ?? (await git('log', '-1', '--format=%H', tip, '--', ...INPUTS));
         if (await holds(live, goal)) {
