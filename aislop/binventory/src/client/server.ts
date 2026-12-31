@@ -91,7 +91,13 @@ export const queries = {
   list: (list: List) => (pages: number) => saved(['list', list, pages], () => api.list(list, pages)),
   order: (id: number) => saved(['order', id], () => api.order(id)),
   /** Each visit has its own, so that none starts with what an earlier one saw. */
-  orderToReceive: (id: number, visit: string) => ({ ...saved(['order', id, visit], () => api.order(id), ON_RETURN), gcTime: 0 }),
+  orderToReceive: (id: number, visit: string, pending: () => string | undefined) => ({
+    ...saved(['order', id, visit], async () => {
+      const request = pending();
+      return { ...await api.order(id, request), request };
+    }, ON_RETURN),
+    gcTime: 0,
+  }),
   openReturns: saved(['open returns'], api.openReturns),
   pickLists: saved(['pick lists'], api.pickLists),
   pickList: (id: number) => saved(['pick list', id], () => api.pickList(id)),
