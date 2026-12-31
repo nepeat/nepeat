@@ -575,6 +575,15 @@ export const tours: Record<string, Step[]> = {
   ],
   history: [
     { name: 'activity', path: '/history', do: (p) => p.locator('.history').getByRole('link', { name: 'Oat bars' }).waitFor() },
+    { name: 'more', path: '/history', do: async (p) => {
+      await p.locator('.history').getByRole('link', { name: 'Oat bars' }).waitFor();
+      const more = p.locator('.more > button');
+      if (!await more.isVisible()) return;
+      await more.click();
+      await p.locator('.more-pages').waitFor();
+      await p.mouse.move(24, 32);
+      await p.mouse.wheel(0, 240);
+    } },
     {
       name: 'pace', path: '/pace',
       prepare: async (page) => {

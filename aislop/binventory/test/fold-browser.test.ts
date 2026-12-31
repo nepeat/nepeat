@@ -376,6 +376,21 @@ describe('the menu with the other pages', () => {
   const menu = () => page.locator('.more-pages');
   const isMarked = async () => (await more().getAttribute('aria-current')) === 'true';
 
+  it('keeps the page still when wheeling outside More until it closes', async () => {
+    await open('/history');
+    await page.locator('.history li').first().waitFor();
+    await more().click();
+    await menu().waitFor();
+    await page.mouse.move(24, 32);
+    await page.mouse.wheel(0, 240);
+    await settled();
+    expect(await page.evaluate('scrollY')).toBe(0);
+    await page.keyboard.press('Escape');
+    await menu().waitFor({ state: 'detached' });
+    await page.mouse.wheel(0, 240);
+    await expect.poll(() => page.evaluate('scrollY')).toBeGreaterThan(0);
+  });
+
   it.each([
     ['closed', CLOSED, false],
     ['closed on its side', CLOSED_ON_ITS_SIDE, true],

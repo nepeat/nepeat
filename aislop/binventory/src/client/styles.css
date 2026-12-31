@@ -949,7 +949,7 @@ a > .named > .words {
   padding-bottom: 0;
 }
 
-html:has(.dialog[open]) {
+html:has(.dialog[open], .more-pages) {
   overflow: hidden;
 }
 
