@@ -286,6 +286,7 @@ pub enum Field {
     Tracking,
     Event,
     Date,
+    Number,
     Amount,
     Gross,
     Due,
@@ -330,6 +331,7 @@ impl Field {
             Field::Tracking => "tracking",
             Field::Event => "event",
             Field::Date => "date",
+            Field::Number => "number",
             Field::Amount => "amount",
             Field::Gross => "gross",
             Field::Due => "due",
@@ -442,6 +444,14 @@ pub const KINDS: [&str; 16] = [
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_receipt_number_can_be_read_from_a_stored_guess() {
+        let guess: Guess =
+            serde_json::from_str(r#"{"field":"number","state":"found","value":"A-0045","sure":1}"#).unwrap();
+        assert_eq!(guess.field.name(), "number");
+        assert_eq!(guess.value.as_deref(), Some("A-0045"));
+    }
 
     #[test]
     fn an_amount_has_one_form() {
