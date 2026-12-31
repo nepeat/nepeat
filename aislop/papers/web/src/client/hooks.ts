@@ -1,5 +1,6 @@
 import { messageOf } from '@aislop/frontend/events';
-import { useEffect, useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Refused } from './api.js';
 
 export { messageOf };
@@ -24,4 +25,21 @@ export function useMedia(query: string) {
     return () => media.removeEventListener('change', change);
   }, [query]);
   return matches;
+}
+
+export function useDeskKeys(search: RefObject<HTMLInputElement | null>, isOver: boolean, back: () => void) {
+  const latest = useRef(back);
+  latest.current = back;
+  useEffect(() => {
+    function press(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]') ||
+        e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea, select'))) return;
+      if (e.key === 'Escape') latest.current();
+      if (e.key === '/' && !isOver) { e.preventDefault(); search.current?.focus(); }
+    }
+    window.addEventListener('keydown', press);
+    return () => {
+      window.removeEventListener('keydown', press);
+    };
+  }, [isOver]);
 }
