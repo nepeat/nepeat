@@ -504,47 +504,6 @@ pub async fn tag_again(paper: i64) -> Result<()> {
     Ok(())
 }
 
-pub async fn pay_slips(apply: bool) -> Result<()> {
-    let store = Store::open(&setting("DATABASE_URL")?).await?;
-    let report = store.check_pay_slips(&home_currency()?, apply).await?;
-    let action = if apply { "saved" } else { "would save" };
-    println!(
-        "{action} {} paystubs: {} proved, {} unsure",
-        report.recognized,
-        report.proved,
-        report.recognized - report.proved
-    );
-    for (check, count) in report.failed {
-        println!("{check}: {count}");
-    }
-    for id in report.differs {
-        println!("paper {id}: the corrected net pay differs");
-    }
-    Ok(())
-}
-
-pub async fn references(apply: bool) -> Result<()> {
-    let store = Store::open(&setting("DATABASE_URL")?).await?;
-    let papers = store.check_references(&home_currency()?, apply).await?;
-    for id in &papers {
-        println!("paper {id}");
-    }
-    let action = if apply { "saved" } else { "would save" };
-    println!("{action} {} references", papers.len());
-    Ok(())
-}
-
-pub async fn discounts(apply: bool) -> Result<()> {
-    let store = Store::open(&setting("DATABASE_URL")?).await?;
-    let papers = store.check_discounts(&home_currency()?, apply).await?;
-    for id in &papers {
-        println!("paper {id}");
-    }
-    let action = if apply { "saved" } else { "would save" };
-    println!("{action} {} bills", papers.len());
-    Ok(())
-}
-
 pub async fn numbers(apply: bool) -> Result<()> {
     let pool = sqlx::PgPool::connect(&setting("DATABASE_URL")?).await?;
     let counts = numbers::check(&pool, apply).await?;
@@ -557,23 +516,6 @@ pub async fn numbers(apply: bool) -> Result<()> {
         counts.found,
         counts.checked - counts.existing - counts.corrected - counts.found
     );
-    Ok(())
-}
-
-pub async fn dates(apply: bool) -> Result<()> {
-    let store = Store::open(&setting("DATABASE_URL")?).await?;
-    let changes = store.check_dates(&home_currency()?, apply).await?;
-    let action = if apply { "saved" } else { "would save" };
-    for (label, ids) in [
-        (format!("{action} months"), changes.months),
-        (format!("{action} years"), changes.years),
-        (
-            "unchanged corrections on the first with only a month printed".into(),
-            changes.corrected,
-        ),
-    ] {
-        println!("{label}: {} papers {ids:?}", ids.len());
-    }
     Ok(())
 }
 

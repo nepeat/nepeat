@@ -8,7 +8,7 @@ mod search;
 
 use crate::{
     serve,
-    wire::{About, Bill, SONNET, Tagged, ToTag, VISION_PAGES},
+    wire::{About, SONNET, Tagged, ToTag, VISION_PAGES},
 };
 use anyhow::Result;
 use axum::{
@@ -19,11 +19,14 @@ use axum::{
 };
 use claude_budget::{Client, Sent, Unusable};
 
+#[cfg(test)]
+use crate::wire::Bill;
 pub(crate) use compare::names as compare_names;
 #[cfg(test)]
 pub(crate) use compare::page as plain_page;
-pub(crate) use rules::pay_slip::merge as merge_pay_slip;
-pub(crate) use rules::{printed_date, printed_number, tag};
+#[cfg(test)]
+pub(crate) use rules::{pay_slip::merge as merge_pay_slip, printed_date};
+pub(crate) use rules::{printed_number, tag};
 
 pub fn about() -> About {
     About {
@@ -32,6 +35,7 @@ pub fn about() -> About {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn repair_discounts(paper: &ToTag, mut bill: Bill) -> Option<Bill> {
     let total = i128::from(bill.total.as_ref()?.amount);
     let sum = |bill: &Bill| bill.lines.iter().map(|l| i128::from(l.amount)).sum::<i128>();
@@ -49,10 +53,12 @@ pub(crate) fn repair_discounts(paper: &ToTag, mut bill: Bill) -> Option<Bill> {
     Some(bill)
 }
 
+#[cfg(test)]
 pub(crate) fn pay_slip(paper: &ToTag) -> Option<(Vec<crate::wire::Guess>, crate::wire::Paystub)> {
     rules::pay_slip::read(&rules::Paper::new(paper))
 }
 
+#[cfg(test)]
 pub(crate) fn reference(paper: &ToTag) -> Option<Vec<crate::wire::Guess>> {
     let page = rules::Paper::new(paper);
     let guesses = rules::reference::read(&page)?;

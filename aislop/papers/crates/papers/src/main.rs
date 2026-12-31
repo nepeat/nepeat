@@ -23,10 +23,6 @@ Commands on the records, with DATABASE_URL:
   purge                    preview expired filings and shared originals (read only, includes titles)
   again reading|tagging    read or tag all papers again, after an improvement
   again tagging PAPER      tag one paper again, by the number in its address
-  again pay-slips [--apply]  count or save local checks of pay on existing statements
-  again references [--apply]  list or reclassify documentation using saved text
-  again discounts [--apply]  preview or remove savings already in item prices
-  again dates [--apply]    preview or save printed months and years from existing readings
   again numbers [--apply]  count or save bill and receipt numbers from existing readings
   again names [--apply]    preview or join senders, makers and models that differ only in punctuation or case
   again names join FIELD FROM TO [--apply]  the same for one name that only looks alike
@@ -63,10 +59,6 @@ async fn main() -> Result<()> {
         ["records"] => records::run().await,
         ["purge"] => retention::preview().await,
         ["api"] => api::run().await,
-        ["again", "pay-slips"] | ["again", "pay-slips", "--apply"] => records::pay_slips(args.len() == 3).await,
-        ["again", "references"] | ["again", "references", "--apply"] => records::references(args.len() == 3).await,
-        ["again", "discounts"] | ["again", "discounts", "--apply"] => records::discounts(args.len() == 3).await,
-        ["again", "dates"] | ["again", "dates", "--apply"] => records::dates(args.len() == 3).await,
         ["again", "numbers"] | ["again", "numbers", "--apply"] => records::numbers(args.len() == 3).await,
         ["again", "names"] | ["again", "names", "--apply"] => records::names(None, args.len() == 3).await,
         ["again", "names", "join", field, from, to] => records::names(Some((field, from, to)), false).await,
