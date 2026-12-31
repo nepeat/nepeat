@@ -60,7 +60,7 @@ async function askCluster({ cluster, tokenFile, caFile }: PapersSettings, path: 
   const get = url.protocol === 'https:' ? getHttps : getHttp;
   return new Promise((resolve, reject) => {
     const request = get(url, {
-      signal: AbortSignal.timeout(5000), ...(ca && { ca }), headers: { accept: 'application/json', ...(token && { authorization: `Bearer ${token.trim()}` }) },
+      signal: AbortSignal.timeout(5000), ...(ca && { ca }), headers: { accept: 'application/json, application/jwk-set+json', ...(token && { authorization: `Bearer ${token.trim()}` }) },
     }, (response) => {
       let text = '';
       response.setEncoding('utf8').on('data', (part: string) => {
