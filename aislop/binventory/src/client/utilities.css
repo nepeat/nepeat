@@ -51,6 +51,7 @@
 @source './pages/receive.tsx';
 @source './pages/scripts.tsx';
 @source './pages/service.tsx';
+@source './pages/stow.tsx';
 @source './pages/thing.tsx';
 @source './pages/types.tsx';
 @source './pairing-fields.tsx';
