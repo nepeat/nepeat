@@ -1,13 +1,12 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import { matchedRoutes } from 'hono/route';
 import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from '@prometheus-io/client';
 import { version } from '../../package.json';
 import { GONE_STATES, ITEM_TYPES, PLACE_TYPES } from '../shared/types.js';
 import { CLAUDE_FAILURES, type ClaudeFailure } from './claude.js';
 import { inHousehold, openHouseholds } from './households.js';
+import { requestLabels } from './request-failure.js';
 import type { Database, FileStore } from './storage.js';
 
-const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const DATABASE_SIZE = {
   sqlite: 'SELECT page_count * page_size AS size FROM pragma_page_count(), pragma_page_size()',
   postgres: 'SELECT pg_database_size(current_database()) AS size',
@@ -140,11 +139,7 @@ export function createMetrics(db: Database, commit = 'unknown') {
   const measureRequests: MiddlewareHandler = async (c, next) => {
     const start = performance.now();
     await next();
-    const labels = {
-      method: METHODS.has(c.req.method) ? c.req.method : 'other',
-      route: matchedRoutes(c).find((route) => route.method !== 'ALL')?.path ?? 'none',
-      status: c.res.status,
-    };
+    const labels = { ...requestLabels(c), status: c.res.status };
     requests.inc(labels);
     durations.observe(labels, (performance.now() - start) / 1000);
   };

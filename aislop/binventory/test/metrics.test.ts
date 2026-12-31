@@ -1,4 +1,6 @@
+import pg from 'pg';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { DatabaseUnavailable } from '../src/server/storage.js';
 import { startApp, type TestApp } from './helpers.js';
 import { JPEG } from './photos.js';
 
@@ -24,6 +26,37 @@ it('labels requests by route and never by code, search text or email address', a
   expect(text).toContain('binventory_http_requests_total{method="GET",route="/files/:id",status="401"} 1');
   expect(text).toContain('binventory_http_request_duration_seconds_bucket{le="0.005",method="GET",route="/api/search"');
   expect(text).not.toMatch(/ITM-|secret|private-file|nothing|example\.com/i);
+});
+
+it('logs database diagnostics and source locations, not parameters, link codes or quoted rows', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const error = Object.assign(new pg.DatabaseError('bad value private-value\n    at /tmp/private.js:1:2', 0, 'error'), {
+    code: '23505', table: 'things', constraint: 'things_pkey', routine: '_bt_check_unique', detail: 'private-row',
+  });
+  vi.spyOn(app.db, 'first').mockRejectedValueOnce(error)
+    .mockRejectedValueOnce(new DatabaseUnavailable('private-address', { cause: error }));
+  const path = '/api/things/private-item?code=private-code';
+  expect((await app.request(path)).status).toBe(500);
+  expect((await app.request(path)).status).toBe(503);
+  expect(log).toHaveBeenCalledTimes(2);
+  for (const [, details] of log.mock.calls) {
+    expect(details).toMatchObject({
+      method: 'GET', route: '/api/things/:thing', code: '23505', table: 'things',
+      constraint: 'things_pkey', routine: '_bt_check_unique',
+      stack: expect.arrayContaining([expect.stringMatching(/^metrics.test.ts:\d+:\d+$/)]),
+    });
+  }
+  expect(JSON.stringify(log.mock.calls)).not.toContain('private');
+});
+
+it('logs a failed sign-in by route without the provider message or link', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const site = app.open({ signInFetch: async () => { throw new TypeError('private-token'); } });
+  expect((await site.request('/auth/sign-in?to=/private-item')).status).toBe(502);
+  expect(log).toHaveBeenCalledWith('sign-in failed:', expect.objectContaining({
+    method: 'GET', route: '/auth/sign-in', stack: expect.arrayContaining([expect.stringMatching(/:\d+:\d+$/)]),
+  }));
+  expect(JSON.stringify(log.mock.calls)).not.toContain('private');
 });
 
 it('reports the build, the database and the inventory by state', async () => {

@@ -11,6 +11,7 @@ import { codeHash, inviteKey, lookupHashes } from './invites.js';
 import { limitStrangers } from './limit-calls.js';
 import type { SignInFailure } from './metrics.js';
 import { requestAddress, visitor } from './request-address.js';
+import { logFailure } from './request-failure.js';
 import { securityEvent } from './security-events.js';
 import { COOKIE, endSession, hash, isRecent, readSession, startSession } from './sessions.js';
 import { isLoopback, type Provider, type SignInSettings } from './settings.js';
@@ -236,7 +237,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
   app.onError((error, c) => {
     if ('getResponse' in error) return c.json({ error: error.message }, error.getResponse().status as 401);
     if (error instanceof DatabaseUnavailable) throw error;
-    console.error('sign-in failed:', error.constructor.name);
+    logFailure(c, 'sign-in failed:', error);
     onFailure('provider');
     if (c.req.method === 'POST') {
       return c.json({ error: 'The sign-in service did not answer as expected. Try again.' }, 502);

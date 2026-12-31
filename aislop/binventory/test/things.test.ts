@@ -32,6 +32,17 @@ beforeEach(async () => {
 });
 afterEach(() => app.close());
 
+it('checks for nested places through assets without loading the household tree', async () => {
+  const cart = await app.add({ name: 'Cart', parent: tote.id, holdsThings: true });
+  const caseOnCart = await app.add({ name: 'Case', parent: cart.id, holdsThings: true });
+  const box = await app.add({ type: 'bin', name: 'Small box', parent: caseOnCart.id, hideWhenEmpty: true });
+  expect((await app.detail(tote.code)).hasPlaces).toBe(false);
+  await app.add({ name: 'Bolts', parent: box.id });
+  const all = vi.spyOn(app.db, 'all');
+  expect((await app.detail(tote.code)).hasPlaces).toBe(true);
+  expect(all.mock.calls.some(([sql]) => sql.includes('AND li.thing_id IS NULL'))).toBe(false);
+});
+
 describe('codes', () => {
   it('are the same long random kind of ID for everything, with a prefix that says what it is', async () => {
     const shelves = (await (await app.send('POST', '/api/shelves', { name: 'Rack', parent: basement.id, tiers: 1 })).json()) as Thing[];
