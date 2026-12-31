@@ -2,12 +2,12 @@
    so that they win over the elements in styles.css. A name in any other file makes no rule. */
 @import 'tailwindcss/utilities.css' source(none);
 @import '@aislop/frontend/theme.css';
+@source '../../../frontend/src/confirm-button.tsx';
 @source '../../../frontend/src/parts.tsx';
 @source './add-to-picks.tsx';
 @source './app-controls.tsx';
 @source './attributes.tsx';
 @source './compartments.tsx';
-@source './confirm-button.tsx';
 @source './currency.tsx';
 @source './date-hint.tsx';
 @source './drawers.tsx';

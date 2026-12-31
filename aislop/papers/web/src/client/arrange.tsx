@@ -1,3 +1,4 @@
+import { ConfirmButton } from '@aislop/frontend/confirm-button';
 import { useRedaction } from './cover.js';
 import { useRef, useState } from 'preact/hooks';
 import type { Arrange, Arranged, Card, Deleted, Paper, Revision, SourcePage } from '../shared/types.js';
@@ -198,9 +199,9 @@ export function ArrangeDialog({ start, doc, reparse, papers, close, done, failed
     {doc && action === 'menu' && <div class={scroll}><ul class="rows">
       {!doc.digital && doc.pages > 1 && <li><button class={change} disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
       {!doc.digital && doc.pages > 0 && papers.length > 1 && <li><button class={change} disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}
-      {doc.pages > 0 && <li><button class={change} disabled={busy || !reparse.start} onClick={() => { reparse.start!(); close(); }}>
+      {doc.pages > 0 && <li class="grid px-1"><ConfirmButton key={doc.id} question="Reparse?" class={`${change} px-[0.65rem]`} disabled={busy || !reparse.start} onClick={() => { reparse.start!(); close(); }}>
         <Icon name="again" />Reparse<small class="ml-auto text-base text-quiet">{reparse.left ? '1 try' : 'No tries left'}</small>
-      </button></li>}
+      </ConfirmButton></li>}
       <li><button class={`${choice} text-bad [&>.icon]:text-bad!`} disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
     </ul></div>}
     {doc && !doc.digital && action === 'split' && <Split doc={doc} {...controls} />}

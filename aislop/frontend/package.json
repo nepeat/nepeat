@@ -7,6 +7,7 @@
   },
   "exports": {
     "./base.css": "./src/base.css",
+    "./confirm-button": "./src/confirm-button.tsx",
     "./controls": "./src/controls.tsx",
     "./dialog": "./src/dialog.ts",
     "./editor": "./src/editor.tsx",
