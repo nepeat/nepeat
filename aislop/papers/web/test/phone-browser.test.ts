@@ -28,7 +28,7 @@ test.each([[382, 580], [798, 548]])('the wordmark leaves but search, years and L
     await visit(view);
     if (view === 'Library') await page.locator('.shelves').waitFor();
     await page.evaluate(() => scrollTo(0, 600));
-    const mark = (await page.locator('.head .wordmark').boundingBox())!;
+    const mark = (await page.locator('.desk > .wordmark').boundingBox())!;
     expect(mark.y + mark.height).toBeLessThanOrEqual(1);
     expect((await page.getByRole('searchbox').boundingBox())!.y).toBeGreaterThanOrEqual(0);
     const controls = (await page.locator(view === 'Library' ? '.head .filters-button' : '.head .strip').boundingBox())!;

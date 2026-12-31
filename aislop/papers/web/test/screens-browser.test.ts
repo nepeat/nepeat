@@ -199,7 +199,9 @@ test('the bar and the pages keep clear of the edges of an iPhone', async () => {
     range.selectNodeContents(node);
     return range.getBoundingClientRect().bottom;
   })).toBeLessThanOrEqual(580 - 34);
-  expect((await page.locator('.head .wordmark').boundingBox())!.y).toBeGreaterThanOrEqual(40);
+  const mark = (await page.locator('.desk > .wordmark').boundingBox())!;
+  expect(mark.y).toBeGreaterThanOrEqual(40);
+  expect((await page.getByRole('searchbox').boundingBox())!.y - mark.y - mark.height).toBeCloseTo(8, 0);
   await visit('Unsure');
   await question(page).waitFor();
   const yes = (await page.locator('.decide .main').boundingBox())!;
