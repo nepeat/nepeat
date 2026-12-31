@@ -9,7 +9,7 @@ async function upload(home: Home, name: string, normal = false) {
   const { page, button } = home;
   if (normal) await button('Add').click();
   await page.locator(normal ? 'dialog input[multiple]' : '.digital-actions input').setInputFiles({
-    name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF'),
+    name, mimeType: 'application/pdf', buffer: Buffer.from(`%PDF-1.7\n% ${name}\n%%EOF`),
   });
   await page.locator('.upload .main').click();
   await page.locator('.compare dl').waitFor();

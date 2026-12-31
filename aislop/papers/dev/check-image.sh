@@ -35,3 +35,12 @@ get -H "Cookie: __Host-papers=$session" http://localhost:8080/api/v1/catalog | g
 if [ -f web/package.json ]; then
     get -H "Cookie: __Host-papers=$session" http://localhost:8080/ | grep '/assets/'
 fi
+
+if [ -n "${CHROME:-}" ]; then
+    export PUBLIC_URL= PAPERS_LOCAL=1
+    compose up --no-build --detach --no-deps --wait --wait-timeout 30 api
+    browser=$(mktemp -d)
+    npm install --prefix "$browser" --no-audit --no-fund --ignore-scripts "playwright-core@$(node -p 'require("./web/package.json").devDependencies["playwright-core"]')"
+    cp dev/check-browser.mjs "$browser/"
+    node "$browser/check-browser.mjs"
+fi

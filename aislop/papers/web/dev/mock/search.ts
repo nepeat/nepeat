@@ -39,17 +39,32 @@ function interpret(query: string) {
   }
   if (period) year ??= today.slice(0, 4);
   const understood = [kind, words.join(' '), [period, year].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-  const terms = words.map(word => {
+  const terms = words.map((word, i) => {
     const forms = (synonyms.get(word) ?? [word]).map(form => form.replaceAll('.', '\\.'));
-    return new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${forms.join('|')})${word.length < 4 ? '(?![\\p{L}\\p{N}])' : ''}`, 'iu');
+    if (i === words.length - 1 && query.trimEnd().toLowerCase().endsWith(word)) forms.push(`${word.replaceAll('.', '\\.')}[\\p{L}\\p{N}]*`);
+    return new RegExp(`(?<![\\p{L}\\p{N}])(?:${forms.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
   });
   return { understood, terms, words, year, start, end, kind };
 }
 
-export function search(query: string, entries: Entry[]): Results {
+function oneEdit(word: string) {
+  if (!/^[a-z]{6,20}$/.test(word)) return;
+  const forms = [...word].flatMap((letter, i) => {
+    const left = word.slice(0, i), right = word.slice(i + 1);
+    const edits = [`${left}[a-z]?${right}`, `${left}[a-z]${letter}${right}`];
+    if (right) edits.push(`${left}${right[0]}${letter}${right.slice(1)}`);
+    return edits;
+  });
+  return new RegExp(`^(?:${forms.join('|')}|${word}[a-z])$`);
+}
+
+export function search(query: string, entries: Entry[], retry = true): Results {
   const { understood, terms, words, year, start, end, kind } = interpret(query);
-  const results: Results = { understood, words, found: [], almost: [] };
+  const results: Results = { understood, words: [...words], found: [], almost: [] };
   if (!understood) return results;
+  const typo = retry && words.length === 1 && !year && !kind ? oneEdit(words[0]!) : undefined;
+  const alternatives = new Set<string>();
+  const exact = new Set<string>();
   const day = (entry: Entry) => entry.paper.date ?? added(entry)!;
   for (const entry of entries.sort((a, b) => day(b).localeCompare(day(a)))) {
     const { paper, pages } = entry;
@@ -65,7 +80,17 @@ export function search(query: string, entries: Entry[]): Results {
     const text = [about, summary, paper.description, amount, paper.gross, ...sources.map(s => s.sample?.words), ...inside.map(p => `${p.head} ${p.text}`),
       ...(paper.paystub?.rows ?? []).map(row => `${row.name} ${row.current ?? ''} ${row.ytd ?? ''}`),
       ...(lines ?? []).map(l => `${l.name} ${l.amount.value}`)].join(' ');
-    if (!terms.every(term => term.test(text))) continue;
+    if (!terms.every(term => term.test(text))) {
+      if (typo) for (const token of text.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+        if (typo.test(token)) alternatives.add(token);
+      }
+      continue;
+    }
+    const last = words.at(-1);
+    if (last) for (const token of text.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+      if (token === last) exact.add(id);
+      if (token.startsWith(last) && !results.words.includes(token)) results.words.push(token);
+    }
     const kindOk = !kind || kind === paper.kind;
     const month = Number(date.slice(5, 7));
     const dateOk = !year || (date.slice(0, 4) === year && (start === 1 && end === 12 || month >= start && month <= end));
@@ -92,5 +117,7 @@ export function search(query: string, entries: Entry[]): Results {
       }
     }
   }
+  if (!results.found.length && !results.almost.length && alternatives.size === 1) return search([...alternatives][0]!, entries, false);
+  results.found.sort((a, b) => Number(exact.has(b.id)) - Number(exact.has(a.id)));
   return results;
 }

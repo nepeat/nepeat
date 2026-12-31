@@ -41,6 +41,32 @@ test('the demo rejects a receipt number on a letter and a four-digit fraction on
   expect((await post('/papers/vet/changes', { ...edit, revision, key: 'amount', value: 'KWD12.3456' })).status).toBe(400);
 });
 
+test('Invoice is saved as Bill, including receipt-number support', async () => {
+  const { detail, change } = home();
+  await change(await detail('vet'), { action: 'correct', key: 'kind', value: 'Invoice', place: null });
+  const invoice = await detail('vet');
+  expect(invoice.kind).toBe('Bill');
+  await change(invoice, { action: 'correct', key: 'number', value: 'AB25', place: null });
+  expect((await detail('vet')).number).toBe('AB25');
+});
+
+test('only the last word is a prefix, and an unambiguous typo still finds the marked page', async () => {
+  const { search } = home();
+  const partial = await search('washing machine fil');
+  expect(partial.words).toContain('filter');
+  expect(partial.found.find(h => h.id === 'w-manual')?.passages[0]?.page).toBe(43);
+  expect((await search('washin machine')).found).toEqual([]);
+  expect((await search('filtar')).found.find(h => h.id === 'w-manual')?.passages[0]?.page).toBe(43);
+});
+
+test('a renamed file opens the same paper without replacing a correction', async () => {
+  const { start, poll, change, detail } = home();
+  const first = (await poll((await start(pdf('new.pdf'))).job)).papers[0]!;
+  await change(await detail(first.id), { action: 'correct', key: 'title', value: 'Custom', place: null });
+  const second = await poll((await start(pdf('old.pdf'))).job);
+  expect(second.papers).toMatchObject([{ id: first.id, title: 'Custom', alreadyHere: true }]);
+});
+
 test('catalog has shelves, dated companions, editions and no page text', async () => {
   const { catalog, detail, get, image } = home();
   const { today, papers, queue } = await catalog();

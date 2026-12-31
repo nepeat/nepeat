@@ -223,6 +223,7 @@ async fn identify(State(home): State<Home>, request: Request, next: Next) -> Res
     };
     let status = response.status();
     if !status.is_success()
+        && status != StatusCode::NOT_MODIFIED
         && response
             .headers()
             .get(header::CONTENT_TYPE)

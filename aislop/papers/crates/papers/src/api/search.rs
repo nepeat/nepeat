@@ -76,7 +76,7 @@ impl Tagger {
         let response = response.error_for_status().ok()?;
         let hints = response.json::<Option<Hints>>().await.ok()??;
         let (_, when) = interpret(&question.query, question.today);
-        ranked(home, hints.words.clone(), when, Some(&hints)).await.ok()
+        ranked(home, hints.words.clone(), &when, Some(&hints), false).await.ok()
     }
 }
 
@@ -312,6 +312,7 @@ fn related(word: &str) -> &'static [&'static str] {
 
 #[derive(Default)]
 struct Match {
+    exact_last: bool,
     weights: BTreeMap<usize, f64>,
     pages: BTreeMap<i32, HashSet<usize>>,
     fields: HashSet<usize>,
@@ -379,10 +380,36 @@ pub(super) async fn find(home: &Home, q: &str, today: NaiveDate) -> Result<Value
     if words.len() > 24 {
         return Err(INVALID);
     }
-    ranked(home, words, when, None).await
+    let prefix = words.last().is_some_and(|last| {
+        q.trim()
+            .rsplit(|c: char| !c.is_alphanumeric())
+            .next()
+            .is_some_and(|s| s.to_lowercase() == *last)
+            && !east_asian(last)
+    });
+    let result = ranked(home, words.clone(), &when, None, prefix).await?;
+    if let [word] = words.as_slice()
+        && result["found"].as_array().is_some_and(Vec::is_empty)
+        && result["almost"].as_array().is_some_and(Vec::is_empty)
+        && (6..=20).contains(&word.len())
+        && word.bytes().all(|b| b.is_ascii_lowercase())
+    {
+        let candidates: Vec<String> = sqlx::query_scalar(include_str!("search/spelling.sql"))
+            .bind(word)
+            .bind(&home.name)
+            .fetch_all(&home.pool)
+            .await?;
+        if candidates.len() == 1 {
+            let corrected = ranked(home, candidates, &when, None, false).await?;
+            if corrected["found"].as_array().is_some_and(|a| !a.is_empty()) {
+                return Ok(corrected);
+            }
+        }
+    }
+    Ok(result)
 }
 
-async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hints>) -> Result<Value> {
+async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hints>, prefix: bool) -> Result<Value> {
     let pool = &home.pool;
     let mut understood = words.clone();
     let timed = when.year.is_some() || !when.months.is_empty();
@@ -398,21 +425,34 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
             indices.push(i);
         }
     }
+    let beginning = if prefix {
+        expanded.push(words.last().unwrap().clone());
+        indices.push(words.len() - 1);
+        expanded.len() as i64
+    } else {
+        0
+    };
     let asian: Vec<_> = expanded.iter().map(|w| east_asian(w)).collect();
     let links = super::versions::links(&mut *pool.acquire().await?, &home.name).await?;
     let preferred: HashMap<_, _> = links.iter().map(|(&d, &s)| (s, d)).collect();
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL jit = off").execute(&mut *tx).await?;
     let rows: Vec<(i64, i32, i32, Option<String>, i32)> = sqlx::query_as(include_str!("search.sql"))
         .bind(&expanded)
         .bind(&asian)
         .bind(&home.name)
         .bind(timed)
-        .fetch_all(pool)
+        .bind(beginning)
+        .fetch_all(&mut *tx)
         .await?;
     let mut matches = HashMap::<i64, Match>::new();
     let mut counts = vec![0.; words.len()];
     let mut dates = HashMap::new();
     for (source, n, page, field, total) in rows {
         let id = links.get(&source).copied().unwrap_or(source);
+        if id != source && field.as_deref() == Some("description") {
+            continue;
+        }
         if n == 0 {
             if source == id {
                 dates.insert(id, field.and_then(|v| v.parse::<Date>().ok()));
@@ -423,6 +463,7 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
         m.length = total;
         let n = n as usize - 1;
         let index = indices[n];
+        m.exact_last |= n + 1 == words.len();
         m.description |= field.as_deref() == Some("description");
         let weight = match field.as_deref() {
             Some("summary" | "text") => 1.25,
@@ -441,7 +482,8 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
     if !words.is_empty() {
         let purchases: Vec<Purchase> = sqlx::query_as(
             "WITH terms AS MATERIALIZED (
-                SELECT n::int AS term,word,$2[n] AS asian,plainto_tsquery('english',word) AS query
+                SELECT n::int AS term,word,$2[n] AS asian,
+                    CASE WHEN n=$4 THEN to_tsquery('simple',word || ':*') ELSE plainto_tsquery('english',word) END AS query
                 FROM unnest($1::text[]) WITH ORDINALITY AS w(word,n)
              ), candidates AS MATERIALIZED (
                 SELECT b.line_id FROM terms t JOIN bill_lines b
@@ -461,7 +503,8 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
         .bind(&expanded)
         .bind(&asian)
         .bind(&home.name)
-        .fetch_all(pool)
+        .bind(beginning)
+        .fetch_all(&mut *tx)
         .await?;
         for row in purchases {
             let raw = row
@@ -475,6 +518,7 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
             for term in row.terms {
                 let n = term as usize - 1;
                 let index = indices[n];
+                m.exact_last |= n + 1 == words.len();
                 let weight = if n < words.len() { 1.5 } else { 0.93 };
                 m.include(index, weight, &mut counts);
             }
@@ -483,6 +527,7 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
             }
         }
     }
+    tx.commit().await?;
     let added = if timed || hints.is_some_and(Hints::timed) {
         catalog::added(&mut *pool.acquire().await?, home, None).await?
     } else {
@@ -561,7 +606,13 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
         ranked.push((score, id, off, m));
     }
     // Only a time was asked for when all are equal. Then the newest comes first.
-    ranked.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(b.3.day.cmp(&a.3.day)).then(b.1.cmp(&a.1)));
+    ranked.sort_unstable_by(|a, b| {
+        (prefix && b.3.exact_last)
+            .cmp(&(prefix && a.3.exact_last))
+            .then(b.0.total_cmp(&a.0))
+            .then(b.3.day.cmp(&a.3.day))
+            .then(b.1.cmp(&a.1))
+    });
     let mut found = vec![];
     let mut almost = vec![];
     let mut rest = vec![];
@@ -624,7 +675,8 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
         let Some(hit) = found.iter_mut().chain(&mut almost).find(|h| h["id"] == id) else {
             continue;
         };
-        if let Some(passage) = passage(&page, repair.as_deref(), &stems, &stemmer, &mut marks) {
+        let start = words.last().filter(|_| prefix).map(String::as_str);
+        if let Some(passage) = passage(&page, repair.as_deref(), &stems, &stemmer, &mut marks, start) {
             hit["passages"].as_array_mut().unwrap().push(passage);
         }
     }
@@ -641,6 +693,7 @@ fn passage(
     stems: &HashSet<String>,
     stemmer: &Stemmer,
     marks: &mut Vec<String>,
+    prefix: Option<&str>,
 ) -> Option<Value> {
     let mut places = vec![];
     let mut text = vec![];
@@ -651,7 +704,7 @@ fn passage(
         let lower = row.to_lowercase();
         let mut spans = vec![];
         for word in lower.split(|c: char| !c.is_alphanumeric()).filter(|s| !s.is_empty()) {
-            if stems.contains(stemmer.stem(word).as_ref()) {
+            if stems.contains(stemmer.stem(word).as_ref()) || prefix.is_some_and(|start| word.starts_with(start)) {
                 spans.push(word);
             }
         }

@@ -42,6 +42,7 @@ function read<T>(body: RequestInit['body']): T | undefined {
 export function createMock() {
   let settings: { revision: number; rules: unknown } = { revision: 0, rules: null };
   const entries = new Map<string, Entry>();
+  const originalsByHash = new Map<string, string>();
   const jobs = new Map<string, Awaited<ReturnType<typeof prepare>>>();
   const parts = new Map<string, File[]>();
   const rereads = new Map<string, Reread>();
@@ -261,10 +262,18 @@ export function createMock() {
         return json({ job, state: 'waiting', papers: [] } satisfies Upload, 202);
       }
     }
-    const advance = await prepare(job, files, starts, entry => {
+    const advance = await prepare(job, files, starts, (entry, hash) => {
+      const id = originalsByHash.get(hash);
+      const previous = id && entries.get(id);
+      if (previous) {
+        delete previous.deleted;
+        return active().find(e => e.paper.digital === id)?.paper.id ?? id;
+      }
       entry.arrived = ++arrivals;
       entry.rank = ++serial;
       entries.set(entry.paper.id, entry);
+      originalsByHash.set(hash, entry.paper.id);
+      return entry.paper.id;
     }, id => entries.get(id), long);
     jobs.set(job, advance);
     return json({ job, state: 'waiting', papers: [] } satisfies Upload, 202);

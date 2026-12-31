@@ -52,20 +52,31 @@ async function assemble(files: File[], id: string, long: boolean): Promise<Entry
   return entry;
 }
 
-export async function prepare(job: string, files: File[], starts: number[], publish: (entry: Entry) => void, lookup: (id: string) => Entry | undefined, long = false) {
-  const pending = await Promise.all(group(files, starts).map((batch, i) => assemble(batch, `${job}-${i}`, long)));
-  const ids = pending.map(entry => entry.paper.id);
+export async function prepare(job: string, files: File[], starts: number[], publish: (entry: Entry, hash: string) => string, lookup: (id: string) => Entry | undefined, long = false) {
+  const pending = await Promise.all(group(files, starts).map(async (batch, i) => {
+    const entry = await assemble(batch, `${job}-${i}`, long);
+    const file = entry.pages[0]!.source.original!;
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return { entry, hash: `${long}:${new Uint8Array(digest).join('.')}` };
+  }));
+  const ids: { id: string; alreadyHere: boolean }[] = [];
   let step = 0;
   const started = Date.now();
   return (poll = false): Upload | undefined => {
     const next = Math.min(3, Math.max(step + Number(poll), Math.floor((Date.now() - started) / 1000)));
     if (!next) return;
-    if (!step) pending.splice(0).forEach(publish);
-    const entries = ids.map(lookup).filter(e => e !== undefined);
-    step = next;
-    for (const { paper } of entries) {
-      paper.ready = step === 3 ? paper.pages : step === 1 ? 1 : Math.ceil(paper.pages * .61);
+    if (!step) for (const { entry, hash } of pending.splice(0)) {
+      const id = publish(entry, hash);
+      ids.push({ id, alreadyHere: id !== entry.paper.id });
     }
-    if (poll) return { job, joined: long || undefined, state: step === 3 ? 'done' : 'reading', papers: entries.filter(e => !e.deleted).map(entry => card(entry)) };
+    step = next;
+    const papers = ids.flatMap(({ id, alreadyHere }) => {
+      const entry = lookup(id);
+      if (!entry || entry.deleted) return [];
+      const { paper } = entry;
+      if (!alreadyHere) paper.ready = step === 3 ? paper.pages : step === 1 ? 1 : Math.ceil(paper.pages * .61);
+      return [{ ...card(entry), alreadyHere: alreadyHere || undefined }];
+    });
+    if (poll) return { job, joined: long || undefined, state: step === 3 ? 'done' : 'reading', papers };
   };
 }

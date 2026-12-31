@@ -70,7 +70,7 @@ Run `pnpm --filter @aislop/frontend run lint` to check the shared package itself
 
 Vite serves the screens and a local, unauthenticated, in-memory API. **Use invented files only.** Restart to reset it. Search for “the letter about the car from spring”, “washing machine filter”, “lemons” or “Hotel Lindenhof”. The manual opens at the matching page. Tap a bill line to check it against the original, or the estimate to see the exchange rate.
 
-The development server keeps uploaded bytes, not just filenames. Consecutive photos form one paper (a stacked SVG for multiple photos); PDFs stay separate. It simulates reading, not OCR: `brio-2-manual.pdf` and `brightwater-nov.pdf` select invented readings, other PDFs get a placeholder preview. Sample documents have SVG artwork rather than original PDFs. Search uses a small vocabulary and the rates are illustrative. The development API does not deduplicate files.
+The development server keeps uploaded bytes, not just filenames. Uploading the same bytes again opens the existing paper. Consecutive photos form one paper (a stacked SVG for multiple photos); PDFs stay separate. It simulates reading, not OCR: `brio-2-manual.pdf` and `brightwater-nov.pdf` select invented readings, other PDFs get a placeholder preview. Sample documents have SVG artwork rather than original PDFs. Search uses a small vocabulary and the rates are illustrative.
 
 ## Data from the server
 

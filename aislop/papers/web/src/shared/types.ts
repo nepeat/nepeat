@@ -191,7 +191,7 @@ export interface Upload {
   job: string;
   joined?: boolean;
   state: 'waiting' | 'reading' | 'done' | 'failed';
-  papers: (Card & { matches?: string[] })[];
+  papers: (Card & { matches?: string[]; alreadyHere?: boolean })[];
   error?: string;
 }
 /** From `/auth/connections`. The times are ISO 8601. */

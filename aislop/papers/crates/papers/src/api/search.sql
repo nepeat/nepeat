@@ -1,7 +1,9 @@
-WITH terms AS MATERIALIZED (
-    SELECT n::integer AS term, plainto_tsquery('english', word) AS query
+WITH words AS MATERIALIZED (
+    SELECT n::integer AS term, word, $2[n] AS asian,
+        CASE WHEN n=$5 THEN to_tsquery('simple',word || ':*') ELSE plainto_tsquery('english',word) END AS query
     FROM unnest($1::text[]) WITH ORDINALITY AS words(word, n)
-    WHERE NOT $2[n]
+), terms AS MATERIALIZED (
+    SELECT term, query FROM words WHERE NOT asian
 ), matches AS MATERIALIZED (
     SELECT p.reading_id, p.number, t.term FROM terms t
     JOIN pages p ON p.words @@ t.query
@@ -46,18 +48,16 @@ WHERE p.id IS NOT NULL OR EXISTS (
     WHERE h.id=d.id AND j.kind IN ('paper','long') AND (j.given_up OR j.tries>1 AND j.error IS NOT NULL)
 )
 UNION ALL
-SELECT p.id,n::integer,r.number,NULL,p.total FROM reread_text r JOIN visible p ON p.id=r.filing_id
-JOIN unnest($1::text[]) WITH ORDINALITY AS words(word,n) ON
-    CASE WHEN $2[n] THEN holds(r.text,word) ELSE searchable_words(r.text) @@ plainto_tsquery('english',word) END
+SELECT p.id,term,r.number,NULL,p.total FROM reread_text r JOIN visible p ON p.id=r.filing_id
+JOIN words ON CASE WHEN asian THEN holds(r.text,word) ELSE searchable_words(r.text) @@ query END
 UNION ALL
 SELECT p.id, g.term, 0, g.field, p.total FROM guessed g JOIN visible p ON p.tagging=g.tagging_id
 WHERE NOT EXISTS (SELECT FROM current_corrections c WHERE c.filing_id=p.id AND c.field=g.field)
 UNION ALL
 SELECT p.id, t.term, 0, c.field, p.total FROM corrected t JOIN current_corrections c ON c.id=t.id JOIN visible p ON p.id=c.filing_id
 UNION ALL
-SELECT p.id,n::integer,0,a.field,p.total FROM arranged_guesses a JOIN visible p ON p.id=a.filing_id
-JOIN unnest($1::text[]) WITH ORDINALITY AS words(word,n) ON
-    CASE WHEN $2[n] THEN holds(a.value,word) ELSE searchable_words(a.value) @@ plainto_tsquery('english',word) END
+SELECT p.id,term,0,a.field,p.total FROM arranged_guesses a JOIN visible p ON p.id=a.filing_id
+JOIN words ON CASE WHEN asian THEN holds(a.value,word) ELSE searchable_words(a.value) @@ query END
 WHERE NOT EXISTS (SELECT FROM current_corrections c WHERE c.filing_id=p.id AND c.field=a.field)
 UNION ALL
 SELECT p.id, 0, 0, CASE WHEN c.id IS NULL THEN coalesce(a.value,g.value) ELSE c.value END, p.total FROM visible p

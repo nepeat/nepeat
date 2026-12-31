@@ -13,12 +13,12 @@ use std::{
     fs::File,
     io::Write,
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock},
+    sync::{Arc, LazyLock, Weak},
     time::Duration,
 };
 use tokio::{
     fs,
-    sync::{Mutex, OwnedSemaphorePermit},
+    sync::{Mutex, OwnedSemaphorePermit, Semaphore},
 };
 
 tokio::task_local! {
@@ -39,10 +39,13 @@ static KEPT: LazyLock<std::sync::Mutex<Kept>> = LazyLock::new(|| {
         ..Default::default()
     })
 });
-static LAST: Mutex<Option<(String, Bytes)>> = Mutex::const_new(None);
+const CONCURRENT_FILES: u32 = 2;
+static SLOTS: Semaphore = Semaphore::const_new(CONCURRENT_FILES as usize);
+static LAST: std::sync::Mutex<Option<(String, Bytes)>> = std::sync::Mutex::new(None);
 
 pub async fn clear_pictures() {
-    let mut last = LAST.lock().await;
+    let _slots = SLOTS.acquire_many(CONCURRENT_FILES).await.unwrap();
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     *last = None;
     let mut kept = KEPT.lock().unwrap_or_else(|error| error.into_inner());
     kept.drawn.clear();
@@ -76,6 +79,7 @@ pub trait Files: Send + Sync {
     async fn layout(&self, hash: &str, number: u32, thumb: bool, original: bool, version: &str) -> Result<Rendered> {
         // An open paper asks for ten pages at once. The reader draws one after the other, so the others wait here with
         // nothing in memory, and the file is fetched once for all of them.
+        static DRAWING: LazyLock<std::sync::Mutex<HashMap<String, Weak<Mutex<()>>>>> = LazyLock::new(Default::default);
         let kept = || KEPT.lock().unwrap_or_else(|error| error.into_inner());
         let mut asked = Asked {
             hash: hash.to_owned(),
@@ -92,16 +96,32 @@ pub trait Files: Send + Sync {
         if let Some(drawn) = kept().get(&asked) {
             return Ok(drawn);
         }
-        let mut last = LAST.lock().await;
+        let drawing = {
+            let mut files = DRAWING.lock().unwrap_or_else(|e| e.into_inner());
+            files.retain(|_, lock| lock.strong_count() > 0);
+            let lock = files.entry(hash.to_owned()).or_default();
+            lock.upgrade().unwrap_or_else(|| {
+                let new = Arc::new(Mutex::new(()));
+                *lock = Arc::downgrade(&new);
+                new
+            })
+        };
+        let _drawing = drawing.lock().await;
         // Whoever was before may have asked for the same page.
         if let Some(drawn) = kept().get(&asked) {
             return Ok(drawn);
         }
-        let file = match last.take() {
-            Some((of, file)) if of == hash => file,
+        let _slot = SLOTS.acquire().await?;
+        let last = || LAST.lock().unwrap_or_else(|e| e.into_inner());
+        let cached = last()
+            .as_ref()
+            .filter(|(of, _)| of == hash)
+            .map(|(_, file)| file.clone());
+        let file = match cached {
+            Some(file) => file,
             _ => self.original(hash).await?.context("Missing original")?,
         };
-        *last = Some((hash.to_owned(), file.clone()));
+        *last() = Some((hash.to_owned(), file.clone()));
         let mut drawn = self.draw(&asked, file).await?;
         let other = drawn.other.take();
         let mut kept = kept();
