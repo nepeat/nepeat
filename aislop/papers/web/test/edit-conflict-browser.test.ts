@@ -85,6 +85,23 @@ test('a rejected write compares the new title without losing the draft', async (
   expect(await input.inputValue()).toBe('Kitchen');
 });
 
+test('a human correction during a reread still needs a comparison in Unsure', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await home.visit('Unsure');
+  await button('Other').click();
+  await page.getByRole('textbox', { name: 'Sender' }).fill('Dr. Moss');
+  await home.elsewhere('vet', { key: 'sender', value: 'Dr. Green' });
+  home.between = async (_, path, next) => {
+    if (path === '/papers/vet') return Response.json({ ...await (await next()).json(),
+      reread: { state: 'done', used: true, day: '2026-12-01', changes: [] } });
+  };
+  await reconnect(home, 'vet');
+  await button('Save').click();
+  await page.getByRole('dialog').getByText('Dr. Green').waitFor();
+  expect((await home.paper('vet')).sender).toBe('Dr. Green');
+});
+
 test('saving a description leaves a separate title draft open', async () => {
   const home = await open();
   const { page, button } = home;
