@@ -43,6 +43,10 @@ export function browserTests(changed: string[]) {
   const tests = new Set(changed.filter(isBrowser));
   for (const file of changed) {
     if (!pages.test(file) && !file.startsWith('src/server/')) continue;
+    if (file === 'src/client/bin-sketches.tsx') {
+      for (const name of ['drawers', 'slots', 'search-results']) tests.add(`test/${name}-browser.test.ts`);
+      continue;
+    }
     const matches = (Object.keys(areas) as (keyof typeof areas)[]).filter((name) => areas[name].files.test(file));
     if (!matches.length) return;
     for (const name of matches) for (const test of browsers[name]) tests.add(`test/${test}-browser.test.ts`);
@@ -52,7 +56,7 @@ export function browserTests(changed: string[]) {
 
 export function prChecks(changed: string[]) {
   if (!changed.length || changed.length > 64 || !changed.every((file) =>
-    /^(src\/(client|splash|server)\/[\w./-]+\.(tsx?|css)|test\/[\w./-]+\.test\.tsx?)$/.test(file),
+    file === 'dev/ship.ts' || /^(src\/(client|splash|server)\/[\w./-]+\.(tsx?|css)|test\/[\w./-]+\.test\.tsx?)$/.test(file),
   )) return;
   const browser = browserTests(changed);
   if (!browser) return;
