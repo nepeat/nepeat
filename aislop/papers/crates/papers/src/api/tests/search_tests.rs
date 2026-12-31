@@ -18,6 +18,7 @@ pub(super) async fn homes(pool: &PgPool, tagger: &str) -> (String, String) {
         zone: "UTC".into(),
         local: true,
         tagger: None,
+        inventory: None,
         files: Arc::new(Local::default()),
     };
     let plain = listen(routes(home.clone(), Arc::new(Semaphore::new(1)))).await;

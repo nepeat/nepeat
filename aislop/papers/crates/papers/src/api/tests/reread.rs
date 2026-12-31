@@ -97,6 +97,7 @@ impl Scan {
             zone: "UTC".into(),
             local: true,
             tagger: Some(search::Tagger::new(&tagger).unwrap()),
+            inventory: None,
             files: Arc::new(Pictures),
         };
         let hands = Hands {

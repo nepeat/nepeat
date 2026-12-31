@@ -170,6 +170,23 @@ Usage is grouped by UTC reservation date. Unsettled requests stay held. Earlier 
 down by day or use. Older originals may have no recorded byte count or source. Refused sign-ins count
 unlisted or unverified accounts since this API process started, not failed network requests.
 
+## Sending to inventory
+
+**Send to inventory** on a bill or a receipt passes it to [binventory](../binventory), where it waits under **Orders** until
+somebody pairs it with an order, makes a new one from it, or dismisses it. The values go as they are now, with every
+correction, together with the file. A part of a split or joined paper goes as a PDF of its own pages, and so does a file
+over 15 MB. Claude is not asked. Sending again corrects what waits. What became of it is known only in inventory, and
+papers asks when the paper is open.
+
+| Setting | Value |
+| --- | --- |
+| `INVENTORY_URL` | Where inventory is for people, for the links |
+| `INVENTORY_SERVER` | Where `papers api` reaches it, such as `http://binventory.nepeat-binventory:8081` |
+| `INVENTORY_TOKEN_FILE` | A Kubernetes service account token for the audience `inventory-invoices`. It is read each time, because Kubernetes replaces it |
+
+All three or none. Without them there is no button. Inventory gets the issuer, account number and address of the person who
+pressed, and puts the paper into a household only when all three match a login there.
+
 ## Assistants
 
 An assistant that speaks the Model Context Protocol connects to `PUBLIC_URL/mcp` (streamable HTTP, OAuth, automatic

@@ -17,6 +17,8 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/papers/{id}/pages` | 200 `Pages`: for each page in order `{ratio}`, its width by its height, or null while it is not read. `?text=true` adds `lines`, the same texts in the same order as in `layout`, so that the whole paper can be searched before its pages are loaded |
 | GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines, optional `reread` and `photos` |
 | POST `/papers/{id}/reread` without body | 202 `Reread`: **Reparse**: ask Sonnet to read the paper again |
+| POST `/papers/{id}/inventory` with `{household?}` | 200 `Inventory`: sent to inventory as the paper is now. 400 unless it is a Bill or Receipt, 409 with `households` when one has to be chosen, 403 when the person has none there, 503 when inventory does not answer. Sending again corrects what waits and leaves alone what an order has |
+| GET `/papers/{id}/inventory` | 200 `Inventory`: what became of it there. 404 without an inventory; then `Catalog.inventory` is false |
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |
 | GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 page image (the scan for a photo); page numbers start at 1 |
 | GET `/papers/{id}/pages/{n}?size=full&original=true` | 200 original photo for viewing |
