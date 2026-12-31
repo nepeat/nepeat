@@ -24,7 +24,7 @@ impl Records {
             let file = self.fetch(paper).await?;
             let _turn = self.turn.lock().await;
             let look = self.look(paper, &file).await?;
-            if look.pictures.len() <= PICTURES_AT_ONCE {
+            if last_page(&look, 1) == look.pages {
                 reading = Some(self.read(paper, &file, &look).await?);
             }
         }
@@ -157,7 +157,9 @@ impl Records {
         let begun = self.store.now().await?;
         let read = self.read_pages(paper, &file, ready + 1, &look).await?;
         let added = self.store.add_pages(paper, reading.map(|r| r.id), &read, begun).await?;
-        if added.is_some() && ready < TAGGED_PAGES {
+        if added.is_none() {
+            self.store.forget(paper).await?;
+        } else if ready < TAGGED_PAGES {
             self.queue.add(PAPER, &paper.to_string()).await?;
         }
         Ok(Outcome::More)
@@ -187,19 +189,13 @@ impl Records {
         Ok(look)
     }
 
-    /// Reads a whole file in one go.
+    /// A short file gets one call. If the reader stopped early the long worker continues.
     async fn read(&self, paper: i64, file: &Bytes, look: &Look) -> Result<Reading, Trouble> {
-        let mut reading = None;
-        let mut from = 1;
-        while from <= look.pages {
-            let begun = self.store.now().await?;
-            let read = self.read_pages(paper, file, from, look).await?;
-            from += read.pages.len() as u32;
-            reading = self.store.add_pages(paper, reading, &read, begun).await?;
-            if reading.is_none() {
-                self.store.forget(paper).await?;
-                return Err(other_pages());
-            }
+        let begun = self.store.now().await?;
+        let read = self.read_pages(paper, file, 1, look).await?;
+        if self.store.add_pages(paper, None, &read, begun).await?.is_none() {
+            self.store.forget(paper).await?;
+            return Err(other_pages());
         }
         let reading = self.store.reading(paper, false).await?;
         reading.ok_or_else(|| Trouble::Failed("it is to be read again already".into()))

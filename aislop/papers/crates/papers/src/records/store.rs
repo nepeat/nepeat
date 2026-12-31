@@ -345,19 +345,21 @@ impl Store {
     /// Which pages are pictures, as found since the paper was last to be read again.
     pub async fn look(&self, paper: i64) -> sqlx::Result<Option<Look>> {
         let look: Option<Json<Look>> = sqlx::query_scalar(
-            "SELECT look FROM papers WHERE id = $1 AND look IS NOT NULL AND looked_at >= read_after",
+            "SELECT look FROM papers WHERE id = $1 AND look->>'pdf_version' = $2 AND looked_at >= read_after",
         )
         .bind(paper)
+        .bind(crate::reader::PDF_VERSION)
         .fetch_optional(&self.pool)
         .await?;
         Ok(look.map(|look| look.0))
     }
 
     pub async fn looked(&self, paper: i64, look: &Look, begun: DateTime<Utc>) -> sqlx::Result<()> {
-        sqlx::query("UPDATE papers SET look = $2, looked_at = $3 WHERE id = $1")
+        sqlx::query("UPDATE papers SET look = $2::jsonb || jsonb_build_object('pdf_version',$4::text), looked_at = $3 WHERE id = $1")
             .bind(paper)
             .bind(Json(look))
             .bind(begun)
+            .bind(crate::reader::PDF_VERSION)
             .execute(&self.pool)
             .await
             .map(drop)
@@ -1152,13 +1154,36 @@ impl Store {
         .bind(papers)
         .fetch_all(&mut *all)
         .await?;
+        Self::queue_files(&mut all, &files, None).await?;
+        Ok(all.commit().await?)
+    }
+
+    pub(super) async fn read_files_again(&self, files: &[i64], selected: &[i64]) -> Result<()> {
+        let mut all = self.pool.begin().await?;
+        Self::queue_files(&mut all, files, Some(selected)).await?;
+        Ok(all.commit().await?)
+    }
+
+    async fn queue_files(all: &mut PgConnection, files: &[i64], selected: Option<&[i64]>) -> Result<()> {
         let filings: Vec<i64> = sqlx::query_scalar(
             "SELECT DISTINCT p.filing_id FROM paper_pages p JOIN home_papers s ON s.id=p.source_id WHERE s.paper_id=ANY($1)",
         )
-        .bind(&files)
+        .bind(files)
         .fetch_all(&mut *all)
         .await?;
-        Self::outdate_in(&mut all, true, Some((&files, &filings))).await?;
+        if let Some(selected) = selected {
+            let active: Vec<i64> = sqlx::query_scalar(
+                "SELECT id FROM home_papers WHERE id=ANY($1) AND state='active' ORDER BY id FOR UPDATE",
+            )
+            .bind(&filings)
+            .fetch_all(&mut *all)
+            .await?;
+            anyhow::ensure!(
+                active == selected,
+                "The papers sharing these files changed. Preview again"
+            );
+        }
+        Self::outdate_in(all, true, Some((files, &filings))).await?;
         let reread: Vec<(i64, String)> = sqlx::query_as(
             "SELECT h.id,h.home FROM arranged_tagging a JOIN home_papers h ON h.id=a.filing_id
              WHERE h.state='active' AND h.id=ANY($1) AND a.finished_at IS NOT NULL AND a.line_tagging IS NOT NULL",
@@ -1167,16 +1192,16 @@ impl Store {
         .fetch_all(&mut *all)
         .await?;
         for (filing, home) in reread {
-            if crate::api::lines_miss_the_total(&mut all, &home, filing).await? {
+            if crate::api::lines_miss_the_total(all, &home, filing).await? {
                 // Until there are new ones, the lines are those that were found in the file.
                 sqlx::query("UPDATE arranged_tagging SET line_tagging=NULL,line_pages=0 WHERE filing_id=$1")
                     .bind(filing)
                     .execute(&mut *all)
                     .await?;
-                Queue::add_in(&mut all, super::ARRANGED, &filing.to_string()).await?;
+                Queue::add_in(all, super::ARRANGED, &filing.to_string()).await?;
             }
         }
-        Ok(all.commit().await?)
+        Ok(())
     }
 
     pub(crate) async fn outdate_in(

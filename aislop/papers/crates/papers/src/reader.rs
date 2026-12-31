@@ -30,6 +30,7 @@ use tokio::{
 /// Raise it with every change that may give another text for the same file.
 const VERSION: &str = "5";
 const WRITE_VERSION: &str = VERSION;
+pub(crate) const PDF_VERSION: &str = "6";
 
 pub(crate) fn picture_version(version: &str) -> &'static str {
     match version {
@@ -71,6 +72,7 @@ fn number<T: std::str::FromStr>(name: &str) -> Option<T> {
 #[derive(Debug, Deserialize, Serialize)]
 enum Ask {
     Look,
+    Tiles,
     Strip,
     Join,
     Read { from: u32, to: u32 },
@@ -84,6 +86,7 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
         Ask::Strip => reader.strip(file)?,
         Ask::Join => reader.join(&parts(file)?.into_iter().map(|part| &file[part]).collect::<Vec<_>>())?,
         Ask::Look => serde_json::to_vec(&reader.look(file)?)?,
+        Ask::Tiles => serde_json::to_vec(&reader.tiled_pages(file)?)?,
         Ask::Picture(Picture {
             page,
             thumb,
@@ -141,7 +144,14 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
             serde_json::to_vec(&(about(), moved))?
         }
         Ask::Read { from, to } => serde_json::to_vec(&Read {
-            by: writer(),
+            by: if page_reader::media_type(file) == Some("application/pdf") && !page_reader::photo_group(file) {
+                About {
+                    version: PDF_VERSION.into(),
+                    ..writer()
+                }
+            } else {
+                writer()
+            },
             total: reader.count(file)?,
             plain: from <= 1 && reader.plain(file).unwrap_or(false),
             pages: if WRITE_VERSION == "4" {
@@ -418,6 +428,12 @@ pub async fn run() -> Result<()> {
                     service.ask(Ask::Remap { page }, file).await.map(json)
                 },
             ),
+        )
+        .route(
+            "/tiles",
+            post(move |State(service): State<Service>, file: Bytes| async move {
+                service.ask(Ask::Tiles, file).await.map(json)
+            }),
         )
         .route(
             "/look",

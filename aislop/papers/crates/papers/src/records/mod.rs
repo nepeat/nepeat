@@ -11,6 +11,7 @@ pub(crate) mod scans;
 pub(crate) mod store;
 #[cfg(test)]
 mod tests;
+pub(crate) mod tiles;
 
 use crate::{
     api::uploads::parts::{self, JOIN, LETTER},
