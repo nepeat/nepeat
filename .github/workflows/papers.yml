@@ -39,11 +39,11 @@ defaults:
     working-directory: aislop/papers
 
 jobs:
-  test:
-    name: Lint and test
+  workspace:
+    name: Lint and test the workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
+    env: &test_env
       TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:17432/postgres
       MODELS_PATH: ${{ github.workspace }}/aislop/papers/models
       PDFIUM_PATH: ${{ github.workspace }}/aislop/papers/models/libpdfium.so
@@ -74,7 +74,7 @@ jobs:
         run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt && rustup default "$RUST_VERSION"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: *selected
-        with:
+        with: &test_cache
           path: |
             ~/.cargo/registry
             aislop/papers/target
@@ -85,14 +85,46 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- --deny warnings
         if: *selected
       - name: Run the selected Rust suites
-        run: python3 dev/pr_tests.py --ci --run
-        if: github.event_name == 'pull_request' && steps.plan.outputs.run != 'false'
-      - run: sh dev/fetch.sh models
-        if: github.event_name != 'pull_request'
-      - run: cargo test --workspace --locked
-        if: github.event_name != 'pull_request'
+        run: python3 dev/pr_tests.py --split --run ${{ github.event_name == 'pull_request' && '--ci' || '' }}
+        if: *selected
       - run: npm exec --yes --package typescript@5.9.3 -- tsc --noEmit --strict target/answers.ts target/arrangements.ts target/bill-answers.ts
         if: *selected
+
+  reader:
+    name: Test long receipts and reading
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: *test_env
+    steps:
+      - *checkout
+      - *plan
+      - *install_rust
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: *selected
+        with: *test_cache
+      - run: sh dev/fetch.sh models
+        if: *selected
+      - name: Run each suite with its own reader
+        if: *selected
+        run: |
+          cargo test --workspace --locked --test long &
+          long=$!
+          cargo test --workspace --locked --test read &
+          read_pid=$!
+          status=0
+          wait "$long" || status=1
+          wait "$read_pid" || status=1
+          exit "$status"
+
+  test:
+    name: Lint and test
+    needs: [workspace, reader]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.workspace.result }}" = success && test "${{ needs.reader.result }}" = success
+        working-directory: .
 
   parts:
     name: Build and test the image with each part off
