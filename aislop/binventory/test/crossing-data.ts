@@ -1,6 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createCanvas } from '@napi-rs/canvas';
-import { inHousehold } from '../src/server/households.js';
+import { asMember, inHousehold } from '../src/server/households.js';
+import { keepSent } from '../src/server/invoices.js';
+import { openDirectory } from '../src/server/directory.js';
+import { sentInvoice } from '../src/shared/invoices.js';
 import { createSession, hash, sessionCookie } from '../src/server/sessions.js';
 import type { Order } from '../src/shared/orders.js';
 import { pictureBytes } from '../src/shared/printers.js';
@@ -40,7 +43,7 @@ export async function newLogin({ db }: TestApp, name: string) {
   return { userId: user!.id, loginId: login!.id };
 }
 
-export async function fill({ db }: TestApp, site: Site, marker: string, household: number, userId: number, loginId: number) {
+export async function fill({ db, directory }: TestApp, site: Site, marker: string, household: number, userId: number, loginId: number) {
   const cookie = sessionCookie(await createSession(db, loginId));
   const send = async <T>(method: string, path: string, body?: unknown, more: Payload = {}) => {
     const response = await ask(site, cookie, method, path, body, more);
@@ -93,6 +96,14 @@ export async function fill({ db }: TestApp, site: Site, marker: string, househol
     lines: ['one', 'two'].map((name) => ({ description: `${marker} ${name}`, quantity: 3, unitMinor: 100, lineMinor: 300, productId: product.id })),
   });
   const orderFile = await send<{ id: string }>('POST', `/api/orders/${order.id}/files?name=${marker}.png`, undefined, upload);
+  const invoice = `${marker}-paper`;
+  await asMember(household, userId, () => keepSent({ db, userId, now: 1 }, openDirectory(directory), {
+    paper: invoice, file: { size: png.length, body: new Blob([png]).stream() },
+    invoice: sentInvoice.parse({
+      title: `${marker} invoice`, kind: 'Bill', seller: `${marker} shop`, number: null, date: DAY, currency: 'USD', total: '3.00', lines: [],
+      file: { name: `${marker}.png`, type: 'image/png', sha256: 'a'.repeat(64) },
+    }),
+  }));
   const flowKey = randomUUID();
   await send('POST', `/api/orders/${order.id}/flow`, { as: 'asset', line: order.lines[0]!.id, parent: bin.id, version: order.version, serialNumber: `${marker}-SN-2`, identifiers: [] }, { headers: { 'idempotency-key': flowKey } });
   order = await send<Order>('GET', `/api/orders/${order.id}`);
@@ -119,7 +130,7 @@ export async function fill({ db }: TestApp, site: Site, marker: string, househol
     hash(token), Date.now() + 1e9, connection!.id, hash(`${marker} refresh`));
   return {
     marker, cookie, household, userId, loginId, bin: bin.id, binCode: bin.code, place: place.id, shelf: shelf!.id, asset: asset.id, assetCode: asset.code, food: food.id,
-    manual: manual.id, lent: lent.id, serial, pairing, file: file.id, hintPhoto, order: order.id, line: order.lines[0]!.id, openLine: order.lines[1]!.id, arrival, orderFile: orderFile.id,
+    manual: manual.id, lent: lent.id, serial, pairing, file: file.id, hintPhoto, order: order.id, line: order.lines[0]!.id, openLine: order.lines[1]!.id, arrival, orderFile: orderFile.id, invoice,
     product: product.id, attribute: attribute.id, script: script.id, pick: pick.id, printer: printer.id, station: station.id, stationKey: station.key, job: job.id, request,
     scan: scan!.id, scanStill: scan!.still, invite: invite.id, event: event!.id, loan: loan.id, flowKey, assistant: token, assistantId: connection!.id,
   };

@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { flowInput, undoFlowInput } from '../shared/flow.js';
 import { linkInput, orderInput, receiveInput } from '../shared/orders.js';
 import { actorFor, fail, listLimit, listResponse, readBody, readUpload, type AppEnv } from './context.js';
+import { paperLink } from './invoices.js';
 import { receiveFlow, undoFlow } from './flow.js';
 import {
   addOrderFile,
@@ -20,7 +21,7 @@ import type { Database, FileStore } from './storage.js';
 import { getThing, thingParam } from './things.js';
 
 /** Purchase orders and receipts. Only the answers of these routes hold the addresses on them. */
-export function orderRoutes({ db, files, host }: { db: Database; files: FileStore; host: string }): Hono<AppEnv> {
+export function orderRoutes({ db, files, host, papersUrl }: { db: Database; files: FileStore; host: string; papersUrl?: string | undefined }): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const actor = (c: Context<AppEnv>) => actorFor(c, db);
   const flowActor = (c: Context<AppEnv>) => {
@@ -31,9 +32,12 @@ export function orderRoutes({ db, files, host }: { db: Database; files: FileStor
   const id = (c: Context) => Number(c.req.param('id'));
   const line = (c: Context) => Number(c.req.param('line'));
 
-  app.get('/', async (c) => listResponse(c, await listOrders(db, listLimit(c))));
+  app.get('/', async (c) => listResponse(c, await listOrders(db, listLimit(c), c.req.query('q')?.slice(0, 200))));
   app.post('/', async (c) => c.json(await createOrder(actor(c), await readBody(c, orderInput)), 201));
-  app.get('/:id', async (c) => c.json(await getOrder(db, id(c))));
+  app.get('/:id', async (c) => {
+    const { invoices, ...order } = await getOrder(db, id(c));
+    return c.json({ ...order, ...(invoices && { invoices: invoices.map((invoice) => ({ ...invoice, ...paperLink(papersUrl, invoice.paper) })) }) });
+  });
   app.put('/:id', async (c) => c.json(await updateOrder(db, id(c), await readBody(c, orderInput))));
   app.delete('/:id', async (c) => {
     await removeOrder(db, files, id(c), c.req.query('version'));

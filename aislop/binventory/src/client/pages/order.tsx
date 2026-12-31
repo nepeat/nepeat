@@ -219,6 +219,23 @@ function Files({ order, busy, act }: { order: Order; busy: boolean; act: Act }) 
           Add a file
         </PhotoButton>
       </div>
+      {order.invoices?.map(({ paper, title, url }) => (
+        <div key={paper} class="mt-4 flex items-center justify-between gap-3 rounded-md bg-surface px-4 py-2">
+          <span class="min-w-0 wrap-anywhere">
+            <small class="block">Invoice in papers</small>
+            {url ? <a href={url}>{title}</a> : title}
+          </span>
+          <button
+            type="button" class="link" disabled={busy} aria-label={`Unpair ${title}`}
+            onClick={async () => {
+              const note = 'The order keeps its values. The invoice waits under Orders again, with its file.';
+              if (await ask({ question: `Unpair “${title}”?`, note, yes: 'Unpair' })) void act(() => api.unpairInvoice(paper, order.id));
+            }}
+          >
+            Unpair
+          </button>
+        </div>
+      ))}
     </Section>
   );
 }

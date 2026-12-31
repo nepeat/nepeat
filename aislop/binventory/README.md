@@ -1664,6 +1664,46 @@ Every price keeps its currency, and nothing is converted. Amounts are stored as
 whole numbers of the smallest unit, such as cents. Prices from before there was a
 choice are in US dollars.
 
+### Invoices from papers
+
+[papers](../papers) can send a bill or a receipt here. It waits under **Orders** until
+somebody pairs it with an order, makes a new order from it, or dismisses it. The values
+are the ones papers has at that moment, with everybody's corrections. Claude is not asked.
+
+- **New order** is the normal form with the values filled in. Nothing is an order before
+  it is saved.
+- **Existing order** shows the likely ones first: the same number, seller or total, and a
+  near date. The search looks at all of them. Pairing fills empty fields. Where the order
+  and the invoice differ, the order keeps its value unless the person takes the other one.
+  Prices in another currency are left alone.
+- The file goes from the invoice to the order when they are paired, and is kept like any
+  receipt. **Unpair** on the order lets the invoice wait again. The values stay.
+- A dismissed invoice can be put back for 30 days. Then it and its file are deleted.
+
+Sending a paper again corrects what waits. Once it is paired, nothing changes any more.
+If the order is deleted, papers can send it again.
+
+The server of papers reaches one address on a port of its own (`PAPERS_PORT`), which is
+not in the Ingress. `PUT /invoices/<paper>` leaves an invoice, and `GET` says whether it
+waits, was paired or was dismissed, with the number of the order. It cannot read anything
+else. It signs in with a Kubernetes service account token for the audience
+`inventory-invoices`. The keys come from the cluster's API, so there is no shared secret.
+The header `x-person` has the issuer, account number and address of the person who pressed
+the button, as Google gave them to papers. All three have to match a login here, and the
+invoice goes into that person's household as if they had added it themselves. With several
+households the answer lists them, and papers asks. At most 200 invoices wait in a
+household, with 200 lines each and files up to 15 MB, which count for its storage.
+
+| Setting | Meaning |
+| --- | --- |
+| `PAPERS_ACCOUNT` | The service account of papers' server, such as `system:serviceaccount:nepeat-papers:papers-api`. Without it the port stays closed. |
+| `PAPERS_URL` | Where papers is for people, for the links back. Optional |
+| `PAPERS_PORT` | 8081 by default |
+| `CLUSTER_URL` | The Kubernetes API. `https://kubernetes.default.svc` by default |
+| `CLUSTER_TOKEN_FILE`, `CLUSTER_CA_FILE` | How this server signs in there, and the certificate it trusts |
+
+`dev/cluster.ts` stands in for the cluster in tests and with `startLocal({ papers })`.
+
 ### Testing before the return date
 
 In **Add an order** or **Edit**, tap **Add a return date** below the dates

@@ -64,6 +64,7 @@ import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, membershi
 import { loanRoutes } from './loan-routes.js';
 import { lendingDetails, loanCount } from './loans.js';
 import { householdRoutes, isAdmin } from './invites.js';
+import { invoiceRoutes } from './invoices.js';
 import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
 import { limitAttachments, takeTurn } from './limit-calls.js';
@@ -192,6 +193,8 @@ export interface AppOptions {
   signInFetch?: CustomFetch;
   claude?: Claude | null;
   allowNewHouseholds?: boolean;
+  /** Where papers is for people. */
+  papersUrl?: string | undefined;
 }
 
 export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...options }: AppOptions): Hono<AppEnv> {
@@ -374,7 +377,8 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
   app.route('/api/print/zebra', zebra.admin);
   app.route('/api/print', printRoutes(db, publicUrl, files));
-  app.route('/api/orders', orderRoutes({ db, files, host }));
+  app.route('/api/orders', orderRoutes({ db, files, host, papersUrl: options.papersUrl }));
+  app.route('/api/invoices', invoiceRoutes({ db, files, papersUrl: options.papersUrl }));
   app.route('/api/picks', pickRoutes(db));
   app.route('/api/loans', loanRoutes(db));
 
