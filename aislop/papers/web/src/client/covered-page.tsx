@@ -17,6 +17,13 @@ export type Layout = {
 
 export const missing = 'text-xs text-quiet';
 
+export function Unavailable({ unread, retry }: { unread?: boolean; retry: () => void }) {
+  return <span class="grid size-full place-content-center justify-items-center gap-2 p-2 text-sm">
+    <span>{unread ? 'Not read yet' : 'Page unavailable'}</span>
+    <button onClick={retry}>Try again</button>
+  </span>;
+}
+
 export function between(a: Point, b: Point, t: number): Point {
   return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
 }
@@ -74,7 +81,7 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, unrea
   const slot = useRef<HTMLSpanElement>(null);
   const [near, set] = useState(!!full);
   const key = `${encodeURIComponent(id)}/pages/${page}/layout?size=${full ? 'full' : 'thumb'}${original ? '&original=true' : ''}`;
-  const { data: layout, error } = useOwn(queries.layout(key, unread, near));
+  const { data: layout, error, retry } = useOwn(queries.layout(key, unread, near));
   useEffect(() => {
     if (near) return;
     const observer = new IntersectionObserver(entries => {
@@ -86,18 +93,23 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, unrea
   useLayoutEffect(() => { if (layout?.lines) lines?.({ lines: layout.lines, sonnet: layout.sonnet }); }, [layout]);
   const bars = useMemo(() => layout?.lines && covers(layout.lines, match), [layout, match]);
   const [broken, setBroken] = useState<Layout>();
-  const [slow, setSlow] = useState(false);
+  const [useUpload, setUseUpload] = useState(false);
   const [uploadFailed, setUploadFailed] = useState(false);
-  useEffect(() => {
-    if (!original || layout || error) return;
-    const timer = setTimeout(() => setSlow(true), 350);
-    return () => clearTimeout(timer);
-  }, [original, layout, error]);
   const rendered = !!layout?.image && layout !== broken;
-  const upload = original && !uploadFailed && !rendered && (slow || !!layout || !!error);
-  const isMissing = !!(layout || error) && !rendered && !upload;
+  useLayoutEffect(() => {
+    if (!original || rendered || useUpload) return;
+    if (layout || error) return setUseUpload(true);
+    const timer = setTimeout(() => setUseUpload(true), 350);
+    return () => clearTimeout(timer);
+  }, [original, rendered, useUpload, layout, error]);
+  const isMissing = !rendered && (original ? uploadFailed : !!(layout || error));
   useEffect(() => { if (isMissing) failed?.(); }, [isMissing]);
-  if (!rendered && !upload) return <span ref={slot} class={full ? 'grid size-full place-items-center p-2 text-sm' : missing}>
+  if (isMissing && failed) return <Unavailable retry={() => {
+    setUploadFailed(false);
+    setBroken(undefined);
+    retry();
+  }} />;
+  if (!rendered && !useUpload) return <span ref={slot} class={full ? 'grid size-full place-items-center p-2 text-sm' : missing}>
     {isMissing ? 'Page unavailable' : original ? 'Loading photo…' : '…'}
   </span>;
   return <>
