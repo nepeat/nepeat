@@ -4,15 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startDatabase } from './database.js';
 import { changedSince, parting } from '@aislop/frontend/shots/git';
+import { browserTests, isBrowser } from './selection.js';
 
-const HELP = `A quick check of what changed. The workflow runs everything, so this only has to find what is likely.
+const HELP = `A quick check of what changed. The workflow runs everything on master.
 
   pnpm exec tsx dev/check.ts [name of a test file...] [--postgres]
 
 Runs the type checks, ESLint on the changed files, the tests without a browser that use a changed
-file, the changed tests, and each named one: "lots" is test/lots.test.ts and "orders-browser" is
-test/orders-browser.test.ts. A change to the pages needs the names of the browser tests that open
-them. --postgres uses PostgreSQL instead of SQLite, in a container or, without Docker, the one
+file, the changed tests, and each named test: "lots" is test/lots.test.ts and "orders-browser" is
+test/orders-browser.test.ts. If no browser test is named, it chooses them for known pages.
+--postgres uses PostgreSQL instead of SQLite, in a container or, without Docker, the one
 installed on this computer. It runs for two hours, for the next checks. Prints what failed.`;
 
 const bin = (name: string) => `node_modules/.bin/${name}`;
@@ -68,16 +69,17 @@ async function main(args: string[]): Promise<number> {
     console.log(HELP);
     return 0;
   }
-  const names = args.filter((arg) => !arg.startsWith('--'));
+  const lintOnly = args[0] === '--lint-only';
+  const names = lintOnly ? [] : args.filter((arg) => !arg.startsWith('--'));
   const named = names.map((name) => {
     const found = globSync(`test/**/${name.replace(/^test\//, '').replace(/\.test\.tsx?$/, '')}.test.{ts,tsx}`);
     if (!found.length) throw new Error(`No test is called ${name}`);
     return found[0]!;
   });
-  const changed = changedSince(parting());
+  const changed = lintOnly ? args.slice(1) : changedSince(parting());
   const code = changed.filter((file) => /\.(ts|tsx|js|mjs)$/.test(file));
-  const files = [...new Set([...named, ...changed.filter((file) => /\.test\.tsx?$/.test(file))])];
-  const isBrowser = (file: string) => file.endsWith('-browser.test.ts');
+  const mapped = lintOnly || named.some(isBrowser) ? [] : browserTests(changed);
+  const files = [...new Set([...named, ...changed.filter((file) => /\.test\.tsx?$/.test(file)), ...(mapped ?? [])])];
   const used = code.filter((file) => file.startsWith('src/') || (file.startsWith('test/') && !isBrowser(file)) || file.startsWith('dev/'));
   const moved = changed.some((file) => file.startsWith('migrations/'));
   const env: Record<string, string> = args.includes('--postgres') ? { TEST_DATABASE_URL: await startDatabase('binventory-check-database', 7200) } : {};
@@ -87,11 +89,11 @@ async function main(args: string[]): Promise<number> {
   const results = await Promise.all([
     ...[[], ['-p', 'src/client'], ['-p', 'src/splash']].map((more) => run(bin('tsc'), ['--noEmit', ...more])),
     ...(code.length ? [run(bin('eslint'), ['--max-warnings', '0', ...code])] : []),
-    ...(plain.length ? [test('without a browser', ['related', '--run', '--passWithNoTests', '--project', 'server', ...plain], env)] : []),
-    ...(browser.length ? [test('in a browser', ['run', '--project', 'browser*', ...browser], env)] : []),
+    ...(!lintOnly && plain.length ? [test('without a browser', ['related', '--run', '--passWithNoTests', '--project', 'server', ...plain], env)] : []),
+    ...(!lintOnly && browser.length ? [test('in a browser', ['run', '--project', 'browser*', ...browser], env)] : []),
   ]);
   for (const { ok, text } of results) if (!ok || / passed, /.test(text)) console.log(text.split('\n').slice(0, 60).join('\n').slice(0, 6000));
-  if (!browser.length && code.some((file) => file.startsWith('src/client/'))) console.log('The pages changed, but no browser test ran. Name the ones that open them.');
+  if (!mapped) console.log('Some changes have no browser mapping. Name the tests that open those pages.');
   const ok = results.every((result) => result.ok);
   console.log(ok ? 'All good' : 'Something failed');
   return ok ? 0 : 1;
