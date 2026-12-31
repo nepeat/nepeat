@@ -82,6 +82,36 @@ test('the five targets stay beside the clock as the camera changes sides, even w
   expect((await box(page, '.tabs')).bottom).toBe(951);
 });
 
+test('the tabs stay clear of the camera on the closed phone on its side at every page zoom', async () => {
+  const { page, turn } = await phone();
+  for (const zoom of [0.8, 0.85, 0.9, 0.95]) {
+    const width = Math.round(678 / zoom);
+    const height = Math.round(466 / zoom);
+    const island = 147 / zoom;
+    for (const side of ['left', 'right'] as const) {
+      await turn({ width, height, [side]: 84 });
+      await expect.poll(async () => (await box(page, '.tabs')).x).toBe(side === 'left' ? 14 : width - 84);
+      const tabs = await page.locator('.tabs button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+      expect(tabs).toHaveLength(5);
+      expect(tabs[0].top).toBeGreaterThanOrEqual(side === 'left' ? island : 8);
+      expect(tabs[4].bottom).toBeLessThanOrEqual(height - (side === 'left' ? 8 : island));
+      for (const tab of tabs) expect(tab.height).toBeGreaterThanOrEqual(44);
+      expect(await page.locator('.tabs').evaluate(bar => bar.scrollHeight - bar.clientHeight)).toBe(0);
+    }
+  }
+});
+
+test.each([
+  [{ ...landscape, right: 0, left: 84 }, 196.5, 536.5], [landscape, 196.5, 536.5], [{ ...landscape, height: 587 }, 155.5, 495.5],
+  [left, 82, 422], [right, 31, 371], [closed, 233, 573],
+] as [Pose, number, number][])('the tabs are where they were in the other poses (%o)', async (pose, top, bottom) => {
+  const { page, turn } = await phone();
+  await turn(pose);
+  await expect.poll(async () => (await box(page, '.tabs')).x).toBe(pose.left ? 14 : pose.width - 84);
+  expect((await box(page, '.tabs > button:first-child')).top).toBeCloseTo(top, 1);
+  expect((await box(page, '.more-menu > button')).bottom).toBeCloseTo(bottom, 1);
+});
+
 test('pages, sticky actions, viewer, camera and Unsure stay within the remaining screen', async () => {
   const { page, turn, visit, button, open } = await phone();
   await turn(closed);
