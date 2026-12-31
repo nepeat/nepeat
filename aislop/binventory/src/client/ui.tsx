@@ -443,7 +443,7 @@ const belowRow = 'block pr-4 pb-3 pl-12';
 function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
   const { thing, showPath = true, showNumbers, numbers = [], note, problem, onChoose, onAllow, open, isOpened, dense } = props;
   const beside = props.canPick && canAddToPicks(thing) ? (
-    <div class="row-picks">
+    <div class="row-picks grid grid-cols-[auto_auto] items-center pr-1">
       {props.beside}
       <AddToPicks things={[thing]} compact />
     </div>
@@ -664,11 +664,11 @@ export function Facts({ facts }: { facts: readonly Fact[] }) {
   const known = facts.filter(([, value]) => value);
   if (known.length === 0) return null;
   return (
-    <dl class="facts">
+    <dl class="facts mt-6 border-t border-line">
       {known.map(([label, value], index) => (
-        <div key={index}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
+        <div key={index} class="grid grid-cols-[8rem_1fr] gap-3 border-b border-line py-[0.55rem]">
+          <dt class="text-quiet">{label}</dt>
+          <dd class="m-0 wrap-anywhere">{value}</dd>
         </div>
       ))}
     </dl>
@@ -760,6 +760,12 @@ export const Questions = <T extends Question>({ questions, decisions, onDecide, 
     })}
   </ul>
 );
+
+/** A checkbox on its own, as high as two lines of small text. */
+export const tick = 'm-0 size-6 min-h-0! accent-ink';
+
+/** One thing in a list of what has arrived. */
+export const arrival = 'flex items-center justify-between gap-3 border-t border-line py-[0.6rem] [&>a]:min-w-0 [&>a]:wrap-anywhere [&_small]:block';
 
 export const Arrived = ({ received, quantity }: { received: number; quantity: number }) => (
   <span class="flex items-center gap-2 text-sm whitespace-nowrap text-quiet">

@@ -30,8 +30,8 @@ export function CountQueuePage() {
       <h1>Count a bin</h1>
       <Problem text={error} />
       {next && (
-        <div class="suggestion">
-          <p class="eyebrow">Waited longest</p>
+        <div class="suggestion mt-4 rounded-md bg-surface p-4 wrap-anywhere">
+          <p class="eyebrow mt-0">Waited longest</p>
           <h2>
             <Names text={fullName(next)} />
           </h2>

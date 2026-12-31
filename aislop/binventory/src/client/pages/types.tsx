@@ -100,12 +100,12 @@ export function TypePage({ id }: { id: number }) {
         </a>
       </header>
       {(photo || scan) && (
-        <div class="type-photo">
+        <div class="[&_.files]:grid-cols-[repeat(2,minmax(0,10rem))]">
           <FileList
             files={photo ? [{ ...photo, address: `/files/${photo.id}` }] : []}
             first={scan && (
               <ScanTile name={name} scan={scan}>
-                <div class="scan3d-actions">
+                <div class="flex flex-wrap gap-x-4">
                   {canAddScan && <ChooseScan choose={choose} name={name} scan={scan} />}
                   <RemoveScan product={id} scan={scan} />
                 </div>

@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import type { PackageField } from '../shared/label-values.js';
 import { DATE_LABELS, lotKey, totalOf, wholeYear, type DateKind, type Lot } from '../shared/lots.js';
 import { lotWarning } from './date-hint.js';
-import { Field } from './ui.js';
+import { Field, tick } from './ui.js';
 
 /** Around a choice of lots, which can be a long list. */
 export const lotOptions = '[&_.choice]:min-w-0 [&_.choice>div]:-m-1 [&_.choice>div]:grid [&_.choice>div]:max-h-[35dvh] [&_.choice>div]:overflow-auto [&_.choice>div]:p-1';
@@ -70,7 +70,7 @@ export function LotFields({ lot, onChange }: LotProps) {
         <label class="lot-precision col-span-full flex min-h-touch cursor-pointer items-center gap-2 justify-self-end">
           <input
             type="checkbox"
-            class="m-0 size-6 min-h-0 accent-ink"
+            class={tick}
             checked={month}
             onChange={() => {
               setMonthOnly(!month);

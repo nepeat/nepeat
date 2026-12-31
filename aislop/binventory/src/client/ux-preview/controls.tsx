@@ -95,7 +95,7 @@ export const Fields = () => (
   <>
     <Block name="Text"><Field label="Name"><input type="text" value="Cable tote" /></Field><Field label="Description"><textarea rows={2} value="HDMI, USB and ethernet" /></Field></Block>
     <Block name="Empty, with a hint"><Field label="Elevation" hint="Such as U20."><input type="text" placeholder="U20" /></Field></Block>
-    <Block name="Wrong value"><Field label="Quantity"><input type="number" value={-2} /></Field><small class="mistake">Enter a whole number from 0 to 9 for this lot.</small></Block>
+    <Block name="Wrong value"><Field label="Quantity"><input type="number" value={-2} /></Field><small class="text-bad">Enter a whole number from 0 to 9 for this lot.</small></Block>
     <Block name="List"><Field label="Type"><select><option>Network card</option><option>Cordless drill</option></select></Field></Block>
     <Block name="Date"><Kept initial={dayIn(-400)}>{(date, change) => <Field label="Bought on"><DateInput value={date} onChange={change} /></Field>}</Kept></Block>
     <Block name="Return date"><Kept initial={dayIn(20)}>{(date, change) => <ReturnDateField date={date} onChange={change} />}</Kept></Block>

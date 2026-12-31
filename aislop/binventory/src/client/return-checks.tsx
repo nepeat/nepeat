@@ -66,6 +66,8 @@ export function ReturnAttention({ due }: { due: Overview['returns'] }) {
   );
 }
 
+/** A line of an order, with what arrived of it. */
+export const lineCard = 'mt-3 rounded-md bg-surface p-[0.9rem] wrap-anywhere [&>h3]:m-0';
 const spread = 'flex justify-between gap-2 wrap-anywhere';
 const picture = 'mb-1 grid h-[5rem] w-[7rem] rounded-md bg-fill object-contain';
 const outcome = { untested: undefined, passed: 'text-good', problem: 'text-bad' };
@@ -112,7 +114,7 @@ export function ReturnChecksPage() {
           </a>
           <ul class="order-lines">
             {order.checks.map((check) => (
-              <li key={check.arrival}>
+              <li key={check.arrival} class={lineCard}>
                 {check.units.map((unit) => <Unit key={unit.id} unit={unit} />)}
                 <CheckSummary check={check} />
               </li>
@@ -137,7 +139,7 @@ function Evidence({ order, check }: { order: Order; check: ReturnCheck }) {
       <p class="m-0 w-full">{check.note}</p>
       {files.map(({ id, url, label, contentType, name }) => (
         <a class="max-w-full pt-1 pb-2 text-sm" href={url} key={id} target="_blank" rel="noreferrer">
-          {contentType.startsWith('image/') ? <img class={picture} src={url} alt="" loading="lazy" /> : <span class={`document ${picture}`}>PDF</span>}
+          {contentType.startsWith('image/') ? <img class={picture} src={url} alt="" loading="lazy" /> : <span class={`place-items-center font-bold ${picture}`}>PDF</span>}
           {label}{name.toLowerCase() !== label.toLowerCase() && ` · ${name}`}
         </a>
       ))}

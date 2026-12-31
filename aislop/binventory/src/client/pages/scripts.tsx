@@ -9,7 +9,7 @@ import { forgetLabel, proposalFor } from '../label-follow-up.js';
 import { loadPart } from '../parts.js';
 import { navigate } from '../router.js';
 import type { Mistake } from '../script-check.js';
-import { Field, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { Facts, Field, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 
 const EXAMPLE = {
   name: '',
@@ -85,14 +85,7 @@ function TrialResult({ trial }: { trial: Attempt }) {
   if (trial.findings.length === 0) return <Notice tone="warn">The script found nothing in these barcodes.</Notice>;
   return (
     <Notice tone="good">
-      <dl class="facts">
-        {trial.findings.map(({ field, value }) => (
-          <div key={`${field} ${value}`}>
-            <dt>{FIELD_NAMES[field]}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Facts facts={trial.findings.map(({ field, value }) => [FIELD_NAMES[field], value])} />
     </Notice>
   );
 }
@@ -226,7 +219,7 @@ function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
         </div>
         <Field label="Barcodes to try it on" hint="One on each line. Start a line with “DataMatrix: ” or another format if the script looks at it.">
           <textarea
-            class="code"
+            class="font-mono whitespace-pre"
             rows={4}
             spellcheck={false}
             autocapitalize="off"

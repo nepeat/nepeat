@@ -125,7 +125,7 @@ function Amount({ label, value, min, max, onChange }: AmountProps) {
         </div>
         {min === 0 && <button type="button" class="link" onClick={() => onChange('0')}>None back</button>}
       </div>
-      {!validAmount(value, min, max) && <small class="mistake">Enter a whole number from {min} to {max}.</small>}
+      {!validAmount(value, min, max) && <small class="text-bad">Enter a whole number from {min} to {max}.</small>}
     </div>
   );
 }

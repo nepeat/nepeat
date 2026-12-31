@@ -23,7 +23,7 @@ import { FileList } from '../pictures.js';
 import { ChooseScan, RemoveScan } from '../scan3d/adding.js';
 import { ScanTile } from '../scan3d/viewer.js';
 import { Jobs } from '../printing/jobs.js';
-import { CheckedArrivals, ReturnAttention } from '../return-checks.js';
+import { CheckedArrivals, ReturnAttention, lineCard } from '../return-checks.js';
 import { TakeOrStow } from '../take-or-stow.js';
 import { useTally } from '../tally.js';
 import { TypeRows, Vendors } from '../type-list.js';
@@ -105,7 +105,7 @@ export const Lists = () => (
     <Block name="Lent out" wide><LoanList loans={[lent, lentPart]} opened={null} /></Block>
     <Block name="Pick list" wide><PickStops entries={ENTRIES} closed={false} pending={new Set([screws.id])} mark={nothing} open={nothing} /></Block>
     <Block name="Sent labels" wide><Jobs overview={overview} onChange={nothing} /></Block>
-    <Block name="Arrivals to check" wide><ul class="order-lines"><li><h3>{drill.name}</h3><CheckedArrivals order={ORDER} line={1} busy={false} unlink={later} /></li></ul></Block>
+    <Block name="Arrivals to check" wide><ul class="order-lines"><li class={lineCard}><h3>{drill.name}</h3><CheckedArrivals order={ORDER} line={1} busy={false} unlink={later} /></li></ul></Block>
     <Block name="Invites" wide><InviteList rows={INVITES.rows} total={9} limit={4} setLimit={nothing} reload={nothing} revoke={later} /></Block>
     <Block name="Hints that match" wide><HintResults query="trackball" hits={[{ thing: cables, hint: HINT }]} unavailable={false} more={undefined} /></Block>
     <Block name="Pictures and files">
@@ -115,10 +115,10 @@ export const Lists = () => (
       ]} />
     </Block>
     <Block name="3D scan of a type">
-      <div class="type-photo">
+      <div class="[&_.files]:grid-cols-[repeat(2,minmax(0,10rem))]">
         <FileList files={[]} first={(
           <ScanTile name="Moth & Kettle Soup can" scan={SCAN}>
-            <div class="scan3d-actions"><ChooseScan choose={nothing} name="Moth & Kettle Soup can" scan={SCAN} /><RemoveScan product={1} scan={SCAN} /></div>
+            <div class="flex flex-wrap gap-x-4"><ChooseScan choose={nothing} name="Moth & Kettle Soup can" scan={SCAN} /><RemoveScan product={1} scan={SCAN} /></div>
           </ScanTile>
         )} />
       </div>
