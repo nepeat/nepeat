@@ -16,3 +16,52 @@ export const areas = {
   admin: { tours: ['admin'], files: /\/(account|assistants|service|scripts|ux-preview|admin)\b/ },
   welcome: { tours: ['splash'], files: /\/splash\// },
 };
+
+const browsers: Record<keyof typeof areas, string[]> = {
+  suggestions: ['suggestions'],
+  cat: ['cat'],
+  browse: ['search-results', 'navigation', 'list-pages', 'shelves', 'wide'],
+  bins: ['bin-colors', 'cases', 'drawers', 'nested-shelves', 'rack-camera', 'rack-photo', 'rack-spots', 'shelves', 'slots'],
+  things: [
+    'add-draft', 'attributes', 'count-camera', 'drag-mouse', 'drag-touch', 'history-filter', 'item-actions', 'lend-picks', 'loan-list',
+    'loans', 'manuals', 'move-feedback', 'names', 'open-forms', 'pace', 'pending-picks', 'pick-list', 'pictures', 'take-or-stow',
+  ],
+  food: ['dates', 'last-stow', 'lot-forms', 'stock-controls', 'take-or-stow', 'used-up'],
+  catalog: ['add-draft', 'lookup', 'names', 'scans3d', 'types'],
+  orders: ['flow', 'invoices', 'orders', 'package-photo', 'return-checks'],
+  labels: ['label', 'label-letters', 'print', 'print-lists', 'printer-setup', 'zebra', 'zebra-setup'],
+  printing: ['print', 'print-lists', 'printer-setup', 'zebra', 'zebra-setup'],
+  scanning: ['scan', 'scanner', 'package-photo'],
+  household: ['households', 'invites'],
+  admin: ['assistants', 'households', 'operator', 'scripts', 'ux-preview'],
+  welcome: ['splash', 'player'],
+};
+
+export const isBrowser = (file: string) => file.endsWith('-browser.test.ts');
+
+export function browserTests(changed: string[]) {
+  const tests = new Set(changed.filter(isBrowser));
+  for (const file of changed) {
+    if (!pages.test(file) && !file.startsWith('src/server/')) continue;
+    const matches = (Object.keys(areas) as (keyof typeof areas)[]).filter((name) => areas[name].files.test(file));
+    if (!matches.length) return;
+    for (const name of matches) for (const test of browsers[name]) tests.add(`test/${test}-browser.test.ts`);
+  }
+  return [...tests];
+}
+
+export function prChecks(changed: string[]) {
+  if (!changed.length || changed.length > 64 || !changed.every((file) =>
+    /^(src\/(client|splash|server)\/[\w./-]+\.(tsx?|css)|test\/[\w./-]+\.test\.tsx?)$/.test(file),
+  )) return;
+  const browser = browserTests(changed);
+  if (!browser) return;
+  const server = new Set(['test/addresses.test.ts', 'test/page-addresses.test.ts', ...changed.filter((file) => !isBrowser(file))]);
+  const count = Math.max(4, Math.min(14, browser.length));
+  return {
+    server: [...server].join(' '),
+    browser: browser.join(' ') || 'none',
+    slices: Array.from({ length: count }, (_, index) => `${index + 1}/${count}`),
+    lint: changed.filter((file) => !file.endsWith('.css')).join(' '),
+  };
+}
