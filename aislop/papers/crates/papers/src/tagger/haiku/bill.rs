@@ -1,7 +1,5 @@
 use super::rows;
-use crate::wire::{
-    Bill, BillLine, Field, Guess, LineKind, Place, Printed, Tagged, ToTag, is_whole, money, parse_money,
-};
+use crate::wire::{Bill, BillLine, Field, Guess, LineKind, Place, Printed, Tagged, ToTag, money, parse_money, scale};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use serde_json::Value;
@@ -51,15 +49,12 @@ fn decimal(text: &str) -> Option<(i128, u32)> {
 }
 
 /// Whether so many at this price come to the amount. Tills round up or down, so it may be less than one cent off.
-fn comes_to(quantity: &str, price: &str, amount: i64, whole: bool) -> bool {
+fn comes_to(quantity: &str, price: &str, amount: i64, units: i64) -> bool {
     let product = || {
         let ((many, a), (each, b)) = (decimal(quantity)?, decimal(price)?);
         let scale = 10_i128.pow(a + b);
         // A discount has its minus on the amount only.
-        let minor = many
-            .checked_mul(each)?
-            .checked_mul(if whole { 1 } else { 100 })?
-            .checked_abs()?;
+        let minor = many.checked_mul(each)?.checked_mul(i128::from(units))?.checked_abs()?;
         Some((minor - i128::from(amount).abs() * scale).abs() < scale)
     };
     product().unwrap_or(false)
@@ -122,7 +117,7 @@ pub(super) fn read(
                 (!pictures || item.page.is_none_or(|p| p == number)) && notes.includes(number, cells[0].quad[0])
             })
     });
-    let whole = is_whole(code);
+    let units = scale(code);
     let taken: Vec<usize> = data.lines.iter().filter_map(|item| item.row).collect();
     let mut lines = Vec::new();
     let mut verified = data.currency.is_some() && !notes.unsure;
@@ -190,7 +185,7 @@ pub(super) fn read(
         }
         // How many there are says nothing without a price.
         if let Some(price) = &item.unit_price {
-            verified &= comes_to(item.quantity.as_deref().unwrap_or("1"), price, amount, whole);
+            verified &= comes_to(item.quantity.as_deref().unwrap_or("1"), price, amount, units);
         }
         sum += i128::from(amount);
         lines.push(BillLine {

@@ -1,4 +1,5 @@
 import type { Card, Catalog, Day, Key, Line, Money, Paper, Results, Value } from '../shared/types.js';
+import billing from '../shared/billing.json';
 
 const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long' });
 const dayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
@@ -33,13 +34,14 @@ export function timeline({ today, papers }: Catalog, editing?: Map<string, strin
     if (!months.has(key)) months.set(key, []);
     months.get(key)!.push(doc);
   }
-  const ahead = papers.flatMap(doc => (['due', 'ends'] as const).flatMap(kind => {
+  const lastWeek = new Date(Date.parse(today) - 7 * 86400000).toISOString().slice(0, 10);
+  const deadlines = papers.flatMap(doc => (['due', 'ends'] as const).flatMap(kind => {
     const date = doc[kind];
     if (!date) return [];
     const deadline = lastDay(date);
-    return deadline > today && monthIndex(deadline) <= monthIndex(today) + 6 ? [{ doc, date, deadline, kind }] : [];
+    return deadline >= (kind === 'due' ? lastWeek : today) && monthIndex(deadline) <= monthIndex(today) + 6 ? [{ doc, date, deadline, kind }] : [];
   })).sort((a, b) => b.deadline.localeCompare(a.deadline));
-  return { months, ahead };
+  return { months, ahead: deadlines.filter(d => d.deadline > today), current: deadlines.filter(d => d.deadline <= today) };
 }
 
 export type Timeline = ReturnType<typeof timeline>;
@@ -74,7 +76,10 @@ export function searchState(input: string, settled: string, results?: Results) {
 
 export const isDate = (key: Key) => ['date', 'due', 'ends'].includes(key);
 export const isAmount = (key: Key) => key === 'amount' || key === 'gross' || key.startsWith('line:');
-export const isReceipt = (doc: Card) => doc.kind === 'Receipt' || doc.kind === 'Bill' || doc.kind === 'Invoice';
+const receipts = new Map(Object.entries(billing.receipts));
+export const receiptKind = (kind: string) => receipts.get(kind.trim().toLowerCase());
+export const isReceipt = (doc: Card) => !!receiptKind(doc.kind);
+export const currencyDigits = (code: string) => billing.whole.includes(code) ? 0 : billing.thousandths.includes(code) ? 3 : 2;
 export const label = (key: Key, kind?: string) => key === 'amount' && kind === 'Paystub' ? 'Net'
   : key === 'number' ? 'Receipt number' : key.startsWith('line:') ? 'Amount' : key[0]!.toUpperCase() + key.slice(1);
 export const valueOf = (p: Paper, key: Key): Value | undefined =>

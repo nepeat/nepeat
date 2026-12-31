@@ -451,6 +451,36 @@ export const tours: Record<string, Step[]> = {
     } },
   ],
   dates: [
+    step('invoice', async page => {
+      await dental(page);
+      await page.locator('.facts > div').filter({ hasText: /^Kind/ }).locator('.value').click();
+      await button(page, 'Other').click();
+      await page.getByRole('textbox', { name: 'Kind' }).fill('Invoice');
+      await button(page, 'Save').click();
+      await button(page, 'Dismiss').click();
+      await page.locator('.facts').evaluate(node => node.scrollIntoView({ block: 'center' }));
+    }),
+    step('cleared', async page => {
+      await dental(page);
+      await page.locator('.facts > div').filter({ hasText: /^Due/ }).locator('.value').click();
+      await button(page, 'No due').click();
+      await button(page, 'Dismiss').click();
+      await page.locator('.facts').evaluate(node => node.scrollIntoView({ block: 'center' }));
+    }),
+    step('today', async page => {
+      for (const [id, day] of [['vet', '2026-12-28'], ['knife', '2026-12-27']] as const) {
+        await open(page, id);
+        await page.locator('.facts > div').filter({ hasText: /^Due/ }).locator('.value').click();
+        await button(page, 'Other').click();
+        await enterDate(page, day);
+        await button(page, 'Save').click();
+        await button(page, 'Dismiss').click();
+        await button(page, 'Back').click();
+        await button(page, 'Timeline').click();
+        await ready(page);
+      }
+      await page.locator('.today').evaluate(node => node.scrollIntoView({ block: 'center' }));
+    }),
     step('question', dateQuestion),
     step('correction', async page => {
       await dateQuestion(page);

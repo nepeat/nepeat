@@ -170,7 +170,7 @@ pub(super) fn add(card: &mut Value, lines: &[Line], detail: bool, said: bool, qu
     } else {
         // Lines that were not read at all. Other papers can list a part only, such as a statement.
         reason.is_none()
-            && matches!(card["kind"].as_str(), Some("Bill" | "Receipt"))
+            && super::versions::receipt(card)
             && total
                 .zip(amounts.iter().copied().sum())
                 .is_some_and(|(total, sum)| lacks(total, sum))

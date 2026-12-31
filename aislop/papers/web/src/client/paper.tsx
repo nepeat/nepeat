@@ -32,6 +32,7 @@ function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide } = useRedaction();
   const [active, setActive] = useEditing<Field>(doc, decisions);
   const fields: Field[] = ['sender', 'number', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends'];
+  const dates = (['date', 'due', 'ends'] as const).filter(key => !doc[key] && !doc.fields[key]?.unsure && active !== key);
   if (doc.kind !== 'Paystub') fields.push('gross', 'amount');
   return <>
     <dl class="facts border-t border-line">{fields.map(field => {
@@ -47,8 +48,11 @@ function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
         {active === field && <dd class={`${choices} col-span-full min-w-0 py-2`}><Correction edit={editor(doc, field, decisions)} /></dd>}
       </div>;
     })}</dl>
-    {!doc.date && !doc.fields.date?.unsure && active !== 'date' &&
-      <div class={`dating mt-3 ${answers}`}><button class={outlined} onClick={() => setActive('date')}><Icon name="add" />Date</button></div>}
+    {dates.length > 0 && <div class={`dating mt-3 ${answers}`}>{dates.map(key => {
+      const title = key === 'date' ? 'Date' : key === 'due' ? 'Due date' : 'End date';
+      return <button key={key} class={outlined} aria-label={`Add ${title.toLowerCase()}`}
+        onClick={() => setActive(key)}><Icon name="add" />{title}</button>;
+    })}</div>}
   </>;
 }
 

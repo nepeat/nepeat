@@ -141,10 +141,6 @@ fn asked<'a>(home: &'a Home, signed: &'a Option<Extension<SignedIn>>) -> Result<
     Ok((home.inventory.as_deref().ok_or(GONE)?, signed))
 }
 
-fn is_invoice(paper: &Value) -> bool {
-    matches!(paper["kind"].as_str(), Some("Bill" | "Receipt"))
-}
-
 /// What became of a paper that was sent.
 pub(super) async fn state(
     State(home): State<Home>,
@@ -194,7 +190,7 @@ pub(super) async fn send(
     exists(&home, id).await?;
     let _place = PLACES.acquire().await.map_err(|_| UNAVAILABLE)?;
     let paper = catalog::cards(&home, &[id], true).await?.pop().ok_or(GONE)?;
-    if !is_invoice(&paper) {
+    if !super::versions::receipt(&paper) {
         return Err(INVALID);
     }
     let mut invoice = invoice(&home, id, &paper).await?;
@@ -293,7 +289,7 @@ async fn invoice(home: &Home, id: i64, paper: &Value) -> Result<Value> {
     // Only a whole day. A month or a year would be a made-up one.
     let date = paper["date"].as_str().filter(|date| date.len() == 10);
     Ok(json!({
-        "title":paper["title"], "kind":paper["kind"], "seller":paper["sender"], "number":number,
+        "title":paper["title"], "kind":paper["kind"].as_str().and_then(crate::wire::receipt_kind), "seller":paper["sender"], "number":number,
         "date":date, "currency":currency, "total":decimal(total, currency.as_deref()), "lines":lines,
     }))
 }

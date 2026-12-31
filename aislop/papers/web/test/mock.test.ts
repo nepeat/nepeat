@@ -32,6 +32,15 @@ function home() {
   return { catalog, detail, change, search, start, poll, image, post, get };
 }
 
+test('the demo rejects a receipt number on a letter and a four-digit fraction on a dinar bill', async () => {
+  const { detail, post, change } = home();
+  const edit = { action: 'correct', key: 'kind', value: 'Letter', place: null };
+  await change(await detail('vet'), edit);
+  const { revision } = await detail('vet');
+  expect((await post('/papers/vet/changes', { ...edit, revision, key: 'number', value: 'AB25' })).status).toBe(400);
+  expect((await post('/papers/vet/changes', { ...edit, revision, key: 'amount', value: 'KWD12.3456' })).status).toBe(400);
+});
+
 test('catalog has shelves, dated companions, editions and no page text', async () => {
   const { catalog, detail, get, image } = home();
   const { today, papers, queue } = await catalog();

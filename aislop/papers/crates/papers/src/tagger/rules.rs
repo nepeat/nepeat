@@ -142,10 +142,11 @@ impl Paper {
     }
 
     pub(super) fn amount_on(&self, at: Option<(u32, u32)>, code: &str, minor: i64) -> Option<Place> {
-        let hundredths = if crate::wire::is_whole(code) {
-            minor.checked_mul(100)?
-        } else {
-            minor
+        let hundredths = match crate::wire::scale(code) {
+            1 => minor.checked_mul(100)?,
+            1000 if minor % 10 != 0 => return None,
+            1000 => minor / 10,
+            _ => minor,
         };
         let here = |line: &&Line| at.is_none_or(|at| at == (line.page, line.row));
         self.lines.iter().filter(here).find_map(|line| {
@@ -1049,6 +1050,31 @@ mod tests {
         assert_eq!(
             guess(Field::Due, &["Invoice", "Due: April 2027"]),
             (Some("2027-04".into()), true)
+        );
+    }
+
+    #[test]
+    fn payment_deadlines_ignore_old_bills_and_flag_competing_dates() {
+        let payment = "Payment due: 2027-01-25";
+        let expected = Some("2027-01-25".to_owned());
+        for other in [
+            "Previous amount due: 2026-11-11",
+            "Membership dues: 2026-11-11",
+            "Past due: 2026-11-11",
+        ] {
+            for lines in [["Invoice", other, payment], ["Invoice", payment, other]] {
+                assert_eq!(guess(Field::Due, &lines), (expected.clone(), true), "{lines:?}");
+            }
+        }
+        for other in ["Due: 2027-01-04", "Amount due: 2027-02-02"] {
+            for lines in [["Invoice", other, payment], ["Invoice", payment, other]] {
+                assert_eq!(guess(Field::Due, &lines), (expected.clone(), false), "{lines:?}");
+            }
+        }
+        assert!(!guess(Field::Due, &["Invoice", payment, "Pay by 2027-01-26"]).1);
+        assert_eq!(
+            guess(Field::Due, &["Invoice", payment, "Pay by 2027-01-25"]),
+            (expected, true)
         );
     }
 

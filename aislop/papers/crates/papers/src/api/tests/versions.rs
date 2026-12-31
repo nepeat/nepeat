@@ -37,6 +37,39 @@ impl Hands {
 }
 
 #[tokio::test]
+async fn an_invoice_accepts_a_number_and_a_digital_copy() {
+    let pool = database("invoice").await;
+    receipt(&pool, "scan", "Maple", "old", "USD16.00").await;
+    receipt(&pool, "email", "Maple", "AB25", "USD16.00").await;
+    let h = hands(&pool).await;
+    for (key, value) in [("kind", "Invoice"), ("number", "AB25")] {
+        let paper = h.get("papers/1").await;
+        let edit = json!({"revision":paper["revision"],"action":"correct","key":key,"value":value,"place":null});
+        response(h.client.post(format!("{}/papers/1/changes", h.api)).json(&edit), 200).await;
+    }
+    let comparison = h.compare("2").await;
+    assert_eq!(comparison["paper"]["kind"], "Bill");
+    assert_eq!(comparison["differences"], json!([]));
+}
+
+#[tokio::test]
+async fn three_decimal_payments_keep_their_smallest_unit() {
+    let pool = database("dinars").await;
+    receipt(&pool, "invoice", "Maple", "AB25", "USD16.00").await;
+    let h = hands(&pool).await;
+    for (value, expected) in [
+        ("KWD12.345", "KWD12.345"),
+        ("BHD10.000", "BHD10.000"),
+        ("OMR-0.001", "OMR-0.001"),
+    ] {
+        let paper = h.get("papers/1").await;
+        let edit = json!({"revision":paper["revision"],"action":"correct","key":"amount","value":value,"place":null});
+        response(h.client.post(format!("{}/papers/1/changes", h.api)).json(&edit), 200).await;
+        assert_eq!(h.get("papers/1").await["amount"], expected);
+    }
+}
+
+#[tokio::test]
 async fn one_purchase_two_originals_and_two_independent_histories() {
     let pool = database("versions").await;
     receipt(&pool, "violet carbon", "Polaris Goods", "Q-2024-009", "USD16.00").await;

@@ -229,7 +229,7 @@ impl Paper {
             .iter()
             .any(|l| ["original", "saving", "saved"].iter().any(|s| l.low.contains(s)))
         {
-            explanations(&entries(&rows(self), &Columns::default(), false))
+            explanations(&entries(&rows(self), &Columns::default(), 100))
         } else {
             Explanations::default()
         }
@@ -308,7 +308,7 @@ pub(super) fn bill(paper: &Paper) -> Option<(Bill, bool)> {
     let signs = rows.iter().filter_map(|r| r.amount.as_ref());
     let signs: Vec<String> = signs.flat_map(|a| a.signs.iter().cloned()).collect();
     let currency = currency::of(paper, &signs);
-    let whole = currency.as_deref().is_some_and(crate::wire::is_whole);
+    let scale = currency.as_deref().map_or(100, crate::wire::scale);
 
     // The heading is the best place to begin, but some bills have an old balance above it.
     let columns = head.map(|h| Columns::new(&rows[h])).unwrap_or_default();
@@ -316,7 +316,7 @@ pub(super) fn bill(paper: &Paper) -> Option<(Bill, bool)> {
     let mut unsure = false;
     let tries: Vec<Vec<Entry>> = starts
         .map(|start| {
-            let mut read = entries(&rows[start..], &columns, whole);
+            let mut read = entries(&rows[start..], &columns, scale);
             let notes = explanations(&read);
             unsure |= notes.unsure;
             read.retain(|e| !matches!(e, Entry::Line(l) if notes.includes(l.place.page, l.place.quad[0])));
@@ -447,12 +447,8 @@ fn charged(entries: &[Entry], total: usize, old: bool) -> Option<usize> {
     None
 }
 
-fn entries(rows: &[Row], columns: &Columns, whole: bool) -> Vec<Entry> {
-    // There is no half yen. An amount with one was misread.
-    let minor = |hundredths: i64| match whole {
-        true => (hundredths % 100 == 0).then_some(hundredths / 100),
-        false => Some(hundredths),
-    };
+fn entries(rows: &[Row], columns: &Columns, scale: i64) -> Vec<Entry> {
+    let minor = |hundredths| money::minor_units(hundredths, scale);
     let mut out: Vec<Entry> = vec![];
     // The row above, when it has no amount. It may be the name of what comes next.
     let mut above: Option<&Row> = None;

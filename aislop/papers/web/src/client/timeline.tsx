@@ -273,17 +273,22 @@ export function Dates({ time, today, wide, at, ...list }: ListProps & { time: Ti
     return <Period key={month} {...list} month={month} papers={papers} gap={gap} wide={wide}
       asked={i === goal || i === goal - 1} />;
   });
+  const deadlines = (items: Timeline['ahead'], future: boolean) => <ul class={`relative ${thread} ${future ? 'before:border-dashed' : ''} fold:overflow-hidden fold:rounded-md fold:bg-surface desk:max-w-[46rem]`}>
+    {items.map(({ doc, kind, date, deadline }) =>
+      <li key={doc.id + kind} class="border-line fold:not-first:border-t"><button class={`${coming} ${date.length === 10 ? 'grid-cols-[2.6rem_minmax(0,1fr)_auto] fold:grid-cols-[3.4rem_minmax(0,1fr)_auto]' : 'grid-cols-[auto_minmax(0,1fr)_auto]'}`} onClick={() => list.open(doc)}>
+        {date.length === 10 ? <Day date={date} small={short(date).slice(0, 3)} look={comingDay} /> : <span class="relative max-w-[6rem] bg-ground font-condensed text-base leading-tight font-semibold text-balance text-quiet fold:bg-transparent">{hide(long(date))}</span>}
+        <span class="overflow-hidden text-balance">{!future && <b class={`block ${name} ${deadline < today ? 'text-warn' : ''}`}>{deadline < today ? 'Past due' : `${label(kind)} today`}</b>}{hide(doc.title)}</span>
+        {kind === 'due' && doc.amount ? <Amount doc={doc} /> : future && <b class={`${name} font-semibold`}>{label(kind)}</b>}
+      </button></li>)}
+  </ul>;
   return <>
     {ahead.length > 0 && <section class={`${section} ahead`}><h2 class={`${heading} before:border-dashed after:bg-ground! after:shadow-[inset_0_0_0_2px_var(--line)]`}>Ahead
       {ahead.length < time.ahead.length && <button class="float-right -mt-2 -mb-3 min-h-touch bg-transparent p-0 text-base text-quiet" onClick={() => setAll(true)}>{time.ahead.length - ahead.length} more</button>}
-    </h2><ul class={`relative ${thread} before:border-dashed fold:overflow-hidden fold:rounded-md fold:bg-surface desk:max-w-[46rem]`}>{ahead.map(({ doc, kind, date }) =>
-      <li key={doc.id + kind} class="border-line fold:not-first:border-t"><button class={`${coming} ${date.length === 10 ? 'grid-cols-[2.6rem_minmax(0,1fr)_auto] fold:grid-cols-[3.4rem_minmax(0,1fr)_auto]' : 'grid-cols-[auto_minmax(0,1fr)_auto]'}`} onClick={() => list.open(doc)}>
-        {date.length === 10 ? <Day date={date} small={short(date).slice(0, 3)} look={comingDay} /> : <span class="max-w-[6rem] font-condensed text-base leading-tight font-semibold text-balance text-quiet">{hide(long(date))}</span>}<span class="overflow-hidden text-balance">{hide(doc.title)}</span>
-        {kind === 'due' && doc.amount ? <Amount doc={doc} /> : <b class={`${name} font-semibold`}>{label(kind)}</b>}
-      </button></li>)}</ul></section>}
+    </h2>{deadlines(ahead, true)}</section>}
     {periods.slice(0, past)}
     <div key="today" class={`today relative flex min-h-10 items-center gap-2 pl-[3.3rem] ${thread} after:ml-1 after:h-0.5 after:flex-1 after:bg-ink after:content-[''] fold:mt-3 fold:pl-0 desk:m-0`}>
       <i class="absolute left-[0.7rem] size-[1.2rem] flex-none rounded-full border-3 border-ink bg-label fold:static" /><b class="font-condensed text-xl leading-tight font-bold">Today</b><span class={`${name} font-medium text-quiet`}>{weekday(today)}, {short(today)}</span></div>
+    {time.current.length > 0 && deadlines(time.current, false)}
     {periods.slice(past)}
   </>;
 }

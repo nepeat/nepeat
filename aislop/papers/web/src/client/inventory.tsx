@@ -4,6 +4,7 @@ import type { Paper } from '../shared/types.js';
 import { api, WhichHousehold } from './api.js';
 import { messageOf } from './hooks.js';
 import { Icon } from './icons.js';
+import { isReceipt } from './rules.js';
 import { client, queries, useServer } from './server.js';
 import { Dialog } from './ui.js';
 
@@ -11,7 +12,7 @@ const SAID = { none: '', waiting: 'Sent to inventory', paired: 'Paired in invent
 
 /** Sends a bill or a receipt to inventory, and says what became of it there. */
 export function Inventory({ doc, busy }: { doc: Paper; busy: boolean }) {
-  return doc.kind === 'Bill' || doc.kind === 'Receipt' ? <Sending key={doc.id} doc={doc} busy={busy} /> : null;
+  return isReceipt(doc) ? <Sending key={doc.id} doc={doc} busy={busy} /> : null;
 }
 
 function Sending({ doc: { id }, busy }: { doc: Paper; busy: boolean }) {
