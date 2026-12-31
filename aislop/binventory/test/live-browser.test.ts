@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, Page } from 'playwright-core';
+import type { Browser, BrowserContext, Page, Route } from 'playwright-core';
 import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import type { Database } from '../src/server/storage.js';
@@ -281,15 +281,24 @@ describe('going to a page', () => {
     await shows(desktop, 'First crate', '.pane-tree');
 
     await side('History').click();
-    await shows(desktop, 'First crate', '.pane-list');
+    await shows(desktop, 'First crate', '.pane-list[aria-label="History"]');
     await running.add({ type: 'bin', name: 'Second crate', parent: shelf.id });
     await side('Places').click();
     await shows(desktop, 'Second crate', '.pane-list');
 
+    const count = Promise.withResolvers<Route>();
+    await desktop.route('**/api/overview', count.resolve, { times: 1 });
     await side('Count').click();
+    const pending = await count.promise;
+    const before = await pending.fetch();
     await running.add({ type: 'bin', name: 'Third crate', parent: shelf.id });
     await desktop.goBack();
-    await shows(desktop, 'Third crate', '.pane-list');
+    await shows(desktop, 'Third crate', '.pane-list[aria-label="Places"]');
+    const old = desktop.waitForResponse((reply) => reply.request() === pending.request());
+    await pending.fulfill({ response: before });
+    await old;
+    await desktop.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    await shows(desktop, 'Third crate', '.pane-list[aria-label="Places"]');
   });
 
   it('loads it again when its tab is pressed while it is open, on a phone', async () => {

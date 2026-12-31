@@ -1,5 +1,6 @@
-import { webkit, type Browser, type Page } from 'playwright-core';
+import { webkit, type Browser, type Page, type Request, type Route } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
+import { PAGES_HEADER } from '../src/shared/pages.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
 import { newLogin } from './crossing-data.js';
 import { readJobs } from './printing.js';
@@ -237,24 +238,62 @@ it('never says a whole shelf printed just because the last label did', async () 
   await page.getByText('The 4 labels: Printed.').waitFor();
 });
 
+async function holdQueueRefresh(count: number) {
+  const next = Promise.withResolvers<Request>();
+  const release = Promise.withResolvers<void>();
+  let held = false;
+  await page.route('**/api/print', async (route) => {
+    if (held || !route.request().headers()[PAGES_HEADER]) return route.continue();
+    const response = await route.fetch();
+    const { jobs } = await response.json() as { jobs: unknown[] };
+    if (held || jobs.length !== count) return route.fulfill({ response });
+    held = true;
+    next.resolve(route.request());
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  return async (whileHeld: () => Promise<void>) => {
+    try {
+      const request = await next.promise;
+      await whileHeld();
+      const old = page.waitForResponse((reply) => reply.request() === request);
+      release.resolve();
+      await old;
+    } finally {
+      release.resolve();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+  };
+}
+
+it('can still stop the whole batch until the last label appears in the queue', async () => {
+  const third = await app.running.add({ type: 'bin', name: 'Plugs' });
+  await page.goto(`${labels},${third.code}`);
+  const last = Promise.withResolvers<Route>();
+  let sent = 0;
+  await page.route(jobs, (route) => ++sent === 3 ? last.resolve(route) : route.continue());
+  await button(/^Send 3 labels/).click();
+  const pending = await last.promise;
+  const cancel = button('Cancel all 2 that wait');
+  await cancel.waitFor();
+  const refresh = await holdQueueRefresh(3);
+  await pending.continue();
+  await refresh(async () => {
+    await cancel.click();
+    await expect.poll(states).toEqual(['cancelled', 'cancelled', 'cancelled']);
+  });
+  await button('Sent: 0 of 3 printed').waitFor();
+});
+
 it('does not let an old poll undo a cancellation', async () => {
   await page.goto(labels);
   await send().click();
   await button('Sent: 2 waiting').waitFor();
-  const poll = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  await page.route('**/api/print', async (route) => {
-    const response = await route.fetch();
-    poll.resolve();
-    await release.promise;
-    await route.fulfill({ response });
+  const poll = await holdQueueRefresh(2);
+  await poll(async () => {
+    await button('Cancel all 2 that wait').click();
+    await button('Sent: 0 of 2 printed').waitFor();
   });
-  await poll.promise;
-  await button('Cancel all 2 that wait').click();
-  await button('Sent: 0 of 2 printed').waitFor();
-  const old = page.waitForResponse('**/api/print');
-  release.resolve();
-  await old;
   await page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
   expect(await page.locator('.job').allInnerTexts()).toEqual([expect.stringContaining('Cancelled'), expect.stringContaining('Cancelled')]);
 });

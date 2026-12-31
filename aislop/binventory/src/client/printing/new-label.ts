@@ -167,6 +167,10 @@ function sender(legacy: Requests) {
       for (const key of batch.keys) delete legacy[key];
       try {
         await deliver(id, { ...batch, requests: journal.requests }, publicUrl, checkpoint, signal);
+        if (!left && !journal.stop) {
+          const stopped = new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
+          await Promise.race([load(), stopped]);
+        }
       } catch (failure) {
         if (!journal.stop) throw failure;
       }
@@ -184,7 +188,6 @@ function sender(legacy: Requests) {
       clear();
       last = { key: batch.key, at: Date.now() };
       change(id, { step: 'sent' });
-      if (!left) void load();
     }
   }
 

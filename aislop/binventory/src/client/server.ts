@@ -7,6 +7,7 @@ import type { HintMatch } from '../shared/hints.js';
 import type { HistoryEvent, List, Thing } from '../shared/types.js';
 import { api, NoConnection, NotFound, Refused, SAVED } from './api.js';
 import { RETURNED } from './returns.js';
+import { currentVisit } from './router.js';
 import { holdPlaces } from './wide/kept-place.js';
 
 const server = createServer({ isGone: (error) => error instanceof NotFound });
@@ -20,6 +21,7 @@ const FRESH = 1000;
 
 const LIVE = 'live';
 const live = { queryKey: [LIVE] };
+const askedOn = new WeakMap<QueryKey, number>();
 /** For a form that saves and then loads by itself, together with its empty fields. */
 const ON_RETURN = 'on return';
 const askAgain = (count: number, error: Error) => count < ASK_AGAIN_AFTER.length && !(error instanceof Refused);
@@ -28,7 +30,11 @@ const askAgain = (count: number, error: Error) => count < ASK_AGAIN_AFTER.length
 export const saved = <T>(key: QueryKey, load: () => Promise<T>, when = LIVE): Query<T> => {
   const queryKey = [when, ...key];
   return {
-    queryKey, queryFn: load, staleTime: FRESH,
+    queryKey, staleTime: FRESH,
+    queryFn: ({ queryKey: cachedKey }) => {
+      askedOn.set(cachedKey, currentVisit());
+      return load();
+    },
     // Nothing else says that what is on the screen is old by now.
     retry: (count: number, error: Error) => askAgain(count, error) && client.getQueryData(queryKey) !== undefined,
     retryDelay: (count: number) => ASK_AGAIN_AFTER[count] ?? 0,
@@ -132,9 +138,10 @@ if (typeof addEventListener !== 'undefined') {
  * With every visit to a page, because lists stay open from one page to the next. What this visit loads already is not
  * asked twice, and the households of the person, which are on every page, do not change with a visit.
  */
-export const loadVisited = () => void client.refetchQueries(
-  { ...live, type: 'active', predicate: ({ queryKey }) => queryKey[1] !== queries.session.queryKey[1] }, { cancelRefetch: false },
-);
+export const loadVisited = () => void server.again({
+  ...live, type: 'active',
+  predicate: ({ queryKey }) => queryKey[1] !== queries.session.queryKey[1] && askedOn.get(queryKey) !== currentVisit(),
+});
 
 let holding: (() => void) | undefined;
 

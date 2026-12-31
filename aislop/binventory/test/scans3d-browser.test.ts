@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { afterEach, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
+import * as ids from '../src/server/ids.js';
 import type { ProductDetail, Thing } from '../src/shared/types.js';
 import { launchChromium, serveBrowserApp } from './browser-app.js';
 import { glb, scanForm } from './scan3d.js';
@@ -18,9 +19,11 @@ beforeAll(async () => {
   browser = await launchChromium(['--use-angle=swiftshader', '--enable-unsafe-swiftshader']);
   return () => browser.close();
 });
-beforeEach(async () => {
+beforeEach(async ({ onTestFinished }) => {
   app = await serveBrowserApp(site);
   problems = [];
+  const id = vi.spyOn(ids, 'randomId').mockReturnValueOnce('can472'.padEnd(26, 'x'));
+  onTestFinished(() => id.mockRestore());
   can = await app.running.add({ type: 'asset', name: 'Soup can', product: { vendor: 'Moth & Kettle', name: 'Soup can', model: '', partNumbers: [] } });
 });
 afterEach(async () => {
@@ -54,11 +57,11 @@ it('adds, shows, replaces and removes the 3D scan of a type', async () => {
   await adding.getByRole('link', { name: 'Robin' }).waitFor();
   await button('Tip forward').click();
   await adding.getByText('11.0 × 11.0 × 15.9 cm').waitFor();
-  for (const _ of [1, 2, 3]) {
+  for (const size of ['7.6 × 11.0 × 7.6 cm', '11.0 × 11.0 × 15.9 cm', '7.6 × 11.0 × 7.6 cm']) {
     await expect.poll(() => button('Tip forward').isEnabled()).toBe(true);
     await button('Tip forward').click();
+    await adding.getByText(size).waitFor();
   }
-  await adding.getByText('7.6 × 11.0 × 7.6 cm').waitFor();
   await button('Save').click();
   const tile = page.getByRole('button', { name: '3D scan of Moth & Kettle Soup can' });
   await tile.waitFor();
