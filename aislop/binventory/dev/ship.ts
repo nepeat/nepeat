@@ -509,7 +509,15 @@ export function createShip(tools: Tools, options: Options = {}) {
   }
 
   async function resolveImage(tag: string) {
-    const digest = await until(2, `${tag} in the registry`, () => tools.digest(tag, name), 3);
+    let waiting = false;
+    const digest = await until(2, `${tag} in the registry`, async () => {
+      const found = await tools.digest(tag, name).catch(() => null);
+      if (!found && !waiting) {
+        say(`waiting up to 2 minutes for the ${tag} manifest on ghcr.io`);
+        waiting = true;
+      }
+      return found;
+    }, 3);
     if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Stop('Cannot verify image digest');
     return digest;
   }

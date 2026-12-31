@@ -35,6 +35,7 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
   const did: string[] = [];
   const said: string[] = [];
   const jobs: string[] = [];
+  const pullChecks: string[] = [];
   const verified: string[][] = [];
   const pulls = new Map<string, { sha: string; body: string; merged: string; pin?: string }>();
   const heads = new Map<string, string>();
@@ -152,9 +153,9 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
       return '';
     }],
     [/^kubectl get nodes/, () => 'one Ready x\ntwo Ready x\nthree Ready x\n'],
-    [/^kubectl .* create -f -$/, () => ''],
+    [/^kubectl .* create -f -$/, () => { pullChecks.push('create'); return ''; }],
     [/^kubectl .* get pods -l ship-pull=/, () => pullPods()],
-    [/^kubectl .* delete jobs -l ship-pull=/, () => ''],
+    [/^kubectl .* delete jobs -l ship-pull=/, () => { pullChecks.push('delete'); return ''; }],
     [/^kubectl get .*api\/v2\/alerts/, () => '[]'],
     [/psql papers .*paper_rereads/s, () => '0'],
     [/^bash aislop\/ship\/smoke\/check.sh /, (_, args) => {
@@ -229,7 +230,7 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
     },
   };
   pulls.set('7', { sha: sha('9'), body: '', merged: '' });
-  return { tools, did, said, jobs, verified, answers, land, pulls, live: () => tag(live), waiting: () => inQueue, ship: (options?: Options) => createShip(tools, { papers, ...options }) };
+  return { tools, did, said, jobs, pullChecks, verified, answers, land, pulls, live: () => tag(live), waiting: () => inQueue, ship: (options?: Options) => createShip(tools, { papers, ...options }) };
 }
 
 const stopOf = (work: Promise<unknown>) => work.then(() => null, (error: Stop) => error);
@@ -244,14 +245,37 @@ function pullPods(reason = '') {
 }
 
 describe('pulling the candidate on sea1', () => {
+  it('retries a stalled registry on release and manual rollback but only warms a new release', async () => {
+    const { ship, land, tools, pullChecks, live } = world();
+    land('b', 'new image');
+    let attempts = 0;
+    tools.digest = async () => {
+      if (++attempts % 2) throw new Error('request timed out');
+      return DIGEST;
+    };
+    await ship().release();
+    await ship().rollback(tag('a'));
+    expect(live()).toBe(tag('a'));
+    expect(attempts).toBe(4);
+    expect(pullChecks).toEqual(['create', 'delete']);
+  });
+
+  it('reports a bounded failure when the registry never answers', async () => {
+    const { ship, land, tools, pullChecks, did } = world();
+    land('b', 'new image');
+    tools.digest = async () => { throw new Error('timeout'); };
+    expect(await stopOf(ship().release())).toMatchObject({ code: 1, message: `Waited 2 minutes for ${tag('b')} in the registry` });
+    expect(pullChecks).toEqual([]);
+    expect(did).toEqual([]);
+  });
+
   it.each([false, true])('waits outside the lock for every node to pull the exact digest (papers: %s)', async papers => {
-    const { ship, land, tools, did, waiting, said } = world({ papers, carried: papers ? 'aislop/papers/web/src/main.ts' : undefined });
+    const { ship, land, tools, did, waiting, said, pullChecks } = world({ papers, carried: papers ? 'aislop/papers/web/src/main.ts' : undefined });
     land('b', 'new image');
     const run = tools.run;
     const app = papers ? 'papers' : 'binventory';
     const target = papers ? `sha-${sha('b')}` : tag('b');
     let polls = 0;
-    let cleaned = false;
     tools.run = async (program, args, input) => {
       if (args.includes('-f') && args.includes('create')) {
         const { items } = JSON.parse(input!);
@@ -264,25 +288,25 @@ describe('pulling the candidate on sea1', () => {
       if (args.some(arg => arg.startsWith('ship-pull='))) {
         expect(waiting()).toBe(0);
         expect(did).toEqual([]);
-        if (args.includes('delete')) cleaned = true;
-        else return pullPods(['ErrImagePull', 'ImagePullBackOff', ''][polls++]);
+        if (args.includes('get')) return pullPods(['ErrImagePull', 'ImagePullBackOff', ''][polls++]);
       }
       return run(program, args, input);
     };
     await ship().release();
     expect(polls).toBe(3);
-    expect(cleaned).toBe(true);
+    expect(pullChecks).toEqual(['create', 'delete']);
     expect(said.join('\n')).toContain('ErrImagePull');
     expect(did).toContain(`pin ${target}`);
   });
 
   it('stops before making a pin when the manifest exists but a node cannot fetch a blob', async () => {
-    const { ship, land, tools, answers, did, live } = world();
+    const { ship, land, tools, answers, did, live, pullChecks } = world();
     land('b', 'unreadable');
     const start = tools.now();
     answers.unshift([/get pods -l ship-pull=/, () => pullPods('ImagePullBackOff')]);
     expect(await stopOf(ship().release())).toMatchObject({ code: 1, message: expect.stringMatching(/sha-bbbbbbb.*two.*ImagePullBackOff/) });
     expect(tools.now() - start).toBeLessThan(16 * 60_000);
+    expect(pullChecks).toEqual(['create', 'delete']);
     expect(did).toEqual([]);
     expect(live()).toBe(tag('a'));
   });
@@ -466,9 +490,10 @@ describe('from a pull request to sea1', () => {
   });
 
   it('changes nothing in a dry run', async () => {
-    const { ship, did, land, said } = world();
+    const { ship, did, land, said, pullChecks } = world();
     land('b', 'mine');
     await ship({ dryRun: true }).release();
+    expect(pullChecks).toEqual([]);
     expect(did).toEqual([]);
     expect(said.at(-1)).toContain(`would pin ${tag('b')}`);
   });
@@ -754,10 +779,11 @@ describe('when something is wrong', () => {
   });
 
   it('goes back to the image before when the new one does not start', async () => {
-    const { ship, did, land, live, waiting } = world({ badPod: tag('b') });
+    const { ship, did, land, live, waiting, pullChecks } = world({ badPod: tag('b') });
     land('b', 'broken');
     expect(await stopOf(ship().release())).toMatchObject({ code: 3, message: expect.stringContaining('CrashLoopBackOff') });
     expect(did.filter((line) => line.startsWith('pin'))).toEqual([`pin ${tag('b')}`, `pin ${tag('a')}`]);
+    expect(pullChecks).toEqual(['create', 'delete']);
     expect(live()).toBe(tag('a'));
     expect(waiting()).toBe(0);
   });
