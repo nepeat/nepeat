@@ -25,6 +25,15 @@ spec:
         - ports:
             - port: "9090"
               protocol: TCP
+    # Bills and receipts that somebody sends from papers.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: nepeat-papers
+            app: papers-api
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
   egress:
     - toEndpoints:
         - matchLabels:
@@ -43,6 +52,12 @@ spec:
       toPorts:
         - ports:
             - port: "5432"
+              protocol: TCP
+    # The keys of the cluster, for the token of papers. The API server runs on the nodes.
+    - toEntities: [kube-apiserver, host, remote-node]
+      toPorts:
+        - ports:
+            - port: "6443"
               protocol: TCP
     # Google sign-in, Claude and the public product catalogs.
     - toFQDNs:

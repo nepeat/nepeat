@@ -109,7 +109,9 @@ for the first home, under `<number>/` for later ones). The snapshot is checked b
 download, then each reference by size and byte comparison. A missing object is a
 stop: WAL cannot recover file bytes. Try another verified snapshot before the
 loss, or reconcile against a surviving copy. Do not substitute a whole prefix:
-`files/` also contains the other households.
+`files/` also contains the other households. A row in `order_files` without an
+`order_id` is the file of an invoice from papers that waits (`sent_invoices`), not
+an orphan.
 
 The result is an isolated database (`psql -h /work -U postgres -d candidate`
 inside the pod) and an attachment **overlay**, not a complete bucket. For example:
