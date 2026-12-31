@@ -5,8 +5,22 @@ import { EditorView, highlightActiveLine, keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
+function showCaret(editor: EditorView) {
+  if (!editor.hasFocus) return;
+  const caret = editor.coordsAtPos(editor.state.selection.main.head);
+  if (!caret) return editor.dispatch({ scrollIntoView: true });
+  const box = editor.scrollDOM.getBoundingClientRect();
+  if (caret.bottom > box.bottom) editor.scrollDOM.scrollTop += caret.bottom - box.bottom + 4;
+  else if (caret.top < box.top) editor.scrollDOM.scrollTop += caret.top - box.top - 4;
+}
+
 const extensions = [
   markdownLanguage,
+  EditorView.updateListener.of(({ docChanged, state, view }) => {
+    if (docChanged && view.hasFocus && state.selection.main.head === state.doc.length) {
+      view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+    }
+  }),
   highlightActiveLine(),
   EditorView.theme({ '.cm-line': { paddingRight: '0.6rem' } }),
   keymap.of(markdownKeymap),
@@ -47,26 +61,27 @@ export function DescriptionEditor({ initial, focus, readOnly, onChange }: Descri
       if (rect.bottom > bottom) paper.scrollTop += rect.bottom - bottom;
       else if (rect.top < top) paper.scrollTop += rect.top - top;
     }
+    function resized() {
+      reveal();
+      showCaret(editor);
+    }
     if (focus) editor.focus();
     reveal();
     let frame: number;
     const resize = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        reveal();
-        if (editor.hasFocus) editor.dispatch({ scrollIntoView: true });
-      });
+      frame = requestAnimationFrame(resized);
     });
     resize.observe(paper);
     resize.observe(editor.dom);
     editor.scrollDOM.addEventListener('scroll', reveal);
-    viewport?.addEventListener('resize', reveal);
+    viewport?.addEventListener('resize', resized);
     viewport?.addEventListener('scroll', reveal);
     return () => {
       resize.disconnect();
       cancelAnimationFrame(frame);
       editor.scrollDOM.removeEventListener('scroll', reveal);
-      viewport?.removeEventListener('resize', reveal);
+      viewport?.removeEventListener('resize', resized);
       viewport?.removeEventListener('scroll', reveal);
     };
   }, []);

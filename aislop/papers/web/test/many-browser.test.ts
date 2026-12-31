@@ -73,6 +73,24 @@ test('a letter typed in the search does not wait for 5,000 papers', async () => 
   expect(took).toBeLessThan(600);
 });
 
+test('desktop shelves stay in place when the next covers are drawn', async () => {
+  const papers = years(400).map((paper, i) => ({ ...paper, sender: `Sender ${i % 8}` }));
+  const { page, visit } = await open({ width: 2560, height: 1440, between: ofYears(papers) });
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const row = document.querySelector<HTMLElement>('.shelf-row:nth-child(5)');
+      if (!row) return;
+      row.dataset.firstTop = String(row.offsetTop);
+      observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await visit('Library');
+  const row = page.locator('.shelf-row:nth-child(5)');
+  await row.locator('.cover').first().waitFor();
+  expect(await row.evaluate((node: HTMLElement) => node.offsetTop - Number(node.dataset.firstTop))).toBe(0);
+});
+
 test.each([[382, 580, 40], [1280, 800, 70]])('the shelves of 400 papers start with what is near, and each goes on to its last (%i × %i)', async (width, height, most) => {
   const papers = years(400).map((paper, i) => ({ ...paper, sender: `Sender ${String.fromCharCode(65 + i % 8)}` }));
   const { page, button, visit } = await open({ width, height, between: (method, path) =>
