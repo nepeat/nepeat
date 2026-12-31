@@ -1106,6 +1106,17 @@
       [status] max-content [date] max-content;
   }
 
+  .panel :is(.row-title, .history) .named-last {
+    flex-wrap: wrap;
+    column-gap: 0.375em;
+    max-height: 1lh;
+    overflow: hidden;
+  }
+
+  .panel :is(.row-title, .history) .named-last > .words {
+    margin-right: 0;
+  }
+
   @container panel (max-width: 36rem) {
     .rows-dense:has(.date-badge, .date-hint) .row-title {
       grid-column: name / stock;

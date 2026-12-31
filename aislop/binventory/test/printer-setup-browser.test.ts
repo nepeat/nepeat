@@ -150,6 +150,7 @@ it('shows the whole name of the printer on the closed phone once there are two',
     name: 'SignMaker · Shed', kind: 'signmaker', connection: 'usb', daemonId: id, address: null, dpi: 203, serialNumber: null,
   });
   await page.goto(`/${bin.code}`);
+  await button('More').click();
   await button('Print').click();
   const printer = page.getByRole('combobox', { name: 'Printer', exact: true });
   await printer.waitFor();

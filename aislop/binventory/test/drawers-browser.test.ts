@@ -114,6 +114,7 @@ it('places a loose bin, opens it with its code, marks the drawer and offers a fl
   const bin = await app.running.add({ type: 'bin', name: 'Fasteners' });
   const loose = await app.running.add({ type: 'bin', parent: bin.id, name: 'Washers' });
   await page.goto(`/${bin.code}`);
+  await button('More').tap();
   await button('Make an organizer').tap();
   await button('Save rows').tap();
   await face('B2').tap();
@@ -127,6 +128,7 @@ it('places a loose bin, opens it with its code, marks the drawer and offers a fl
   await page.getByRole('heading', { name: 'B2: Washers' }).waitFor();
   expect(new URL(page.url()).pathname).toBe(`/${loose.code}`);
   await page.locator('.drawer-reach .drawer-mark').waitFor();
+  await button('More').tap();
   await button('Print').tap();
   await dialog().getByRole('radio', { name: 'Small', checked: true }).waitFor();
   expect(await dialog().locator('.fold-preview').count()).toBe(0);

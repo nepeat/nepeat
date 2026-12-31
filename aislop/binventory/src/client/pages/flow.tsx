@@ -158,7 +158,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
             {place ? <ThingIcon thing={place} decorative /> : <Icon name="bin" />}
             <div class="min-w-0 flex-1">
               <small>Receiving into</small>
-              <h1 class="m-0 text-[1.5rem] whitespace-nowrap [--one-line:flex]"><Name of={place ? reference(place) : where} /></h1>
+              <h1 class="m-0 text-[1.5rem] [&_.words]:mr-0 [&_.words]:line-clamp-2 [&_.words]:wrap-anywhere [&_.name-tag]:block"><Name of={place ? reference(place) : where} /></h1>
             </div>
             <button type="button" class="flex-none px-2" onClick={() => chain.choose(true)}>Change bin</button>
           </div>
@@ -240,7 +240,7 @@ function Destination({ flow, update, adding, onPick, onCancel, entry, chain }: P
             }}>Create and use bin</button>
           </div>
         </>
-      ) : <ThingPicker places camera label="Code or name of the bin" check={holderProblem} onPick={onPick} />)}
+      ) : <ThingPicker places binsFirst camera label="Code or name of the bin" check={holderProblem} onPick={onPick} />)}
     </>
   );
 }

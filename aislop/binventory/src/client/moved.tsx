@@ -6,6 +6,7 @@ import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { messageOf } from './hooks.js';
 import { Icon } from './icons.js';
+import { useNewLabels } from './printing/new-label.js';
 import { RETURNED } from './returns.js';
 import { NameLink, Names, Notice } from './ui.js';
 
@@ -23,7 +24,8 @@ interface Move {
 
 interface Message {
   /** What moved. The text goes on after its name. */
-  about?: Thing;
+  about?: Thing | Thing[];
+  duration?: number;
   text: string;
   tone: 'good' | 'bad';
   /** Until someone closes it. */
@@ -47,6 +49,11 @@ function update(next: Partial<Moves>) {
 }
 
 export const tell = (message: Message | undefined) => update({ message });
+
+export function sayAdded(things: Thing[]) {
+  if (moves.message?.tone === 'bad' && moves.message.stays) return;
+  tell({ tone: 'good', about: things, text: things.length === 1 ? ' is in here now.' : ' are in here now.', duration: 5000 });
+}
 
 /** Shows the move at once and saves it after the ones before it. */
 function relocate(thing: Thing, to: string | null, save: () => Promise<Message>, failed: string) {
@@ -117,14 +124,16 @@ export function useMovedPlaces(places: Thing[]) {
 /** Says what was moved in the tree, on whatever page is open by then, and takes it back. */
 export function MovedNotice() {
   const { message } = useMoves();
+  const added = Array.isArray(message?.about) ? message.about : undefined;
+  const failed = useNewLabels().some((label) => label.problem && added?.some((thing) => label.things.some(({ id }) => thing.id === id)));
   const [isInUse, setInUse] = useState(false);
   useEffect(() => {
     if (!message) setInUse(false);
     if (!message || message.stays || isInUse) return;
-    const timer = setTimeout(() => tell(undefined), SHOWN_FOR);
+    const timer = setTimeout(() => tell(undefined), message.duration ?? SHOWN_FOR);
     return () => clearTimeout(timer);
   }, [message, isInUse]);
-  if (!message) return null;
+  if (!message || failed) return null;
   const { about, text, tone, undo, link } = message;
   return (
     <div
@@ -139,7 +148,9 @@ export function MovedNotice() {
     >
       <Notice tone={tone}>
         <p class="m-0 flex-[1_1_8rem] wrap-anywhere">
-          {about && <NameLink of={about} />}
+          {Array.isArray(about) ? about.map((thing, index) => (
+            <span key={thing.id}>{index > 0 && ', '}<NameLink of={thing} /></span>
+          )) : about && <NameLink of={about} />}
           <Names text={text} />
         </p>
         {undo && (

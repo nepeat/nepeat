@@ -61,6 +61,7 @@ function StowStartPage({ onPick }: { onPick: (place: Thing, waiting: WaitingScan
         camera
         clearable
         places
+        binsFirst
         lastStow={sessionStorage.getItem(lastStow)}
         paused={isAdding}
         label="Code or name of the bin"
@@ -204,37 +205,18 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
     });
   return (
     <main>
-      <p class="eyebrow">Stowing into</p>
+      <p class="eyebrow flex justify-between">Stowing into <a href="/stow">Change bin</a></p>
       <h1>
         <a href={`/${place.code}`}>
           <Name of={place} />
         </a>
       </h1>
-      <p class="title-line">
-        <a href="/stow">Change bin</a>
-      </p>
-      <Whereabouts thing={place} />
       {data && (place.split || isFrame(place)) && <SlotLinks contents={data.contents} action="stow" />}
       {data && place.grid && !place.loan && <StowSpot place={place} contents={data.contents} compartment={compartment} choose={setCell} />}
       <HolderNotice holder={place} onLevel={(level) => navigate(`/stow/${level.code}`)} />
 
       {!holderProblem(place) && (
         <>
-          <div class="beside">
-            <Choice
-              label="New items are"
-              value={type}
-              options={[
-                ['asset', 'Assets'],
-                ['consumable', 'Consumables'],
-              ]}
-              onChange={setType}
-            />
-            <button type="button" onClick={() => setAdding(true)}>
-              New item
-            </button>
-          </div>
-          {!unknown && <NewNote key={stowed[0]?.id} label="Note for new entries" note={note} change={setNote} />}
           <ThingPicker
             camera
             clearable
@@ -256,10 +238,26 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
                 : [{ label: `Add something with the ${codeName(type, text)} ${text}`, run: () => askName(text) }]),
             ]}
           />
+          <div class="beside">
+            <Choice
+              label="New items are"
+              value={type}
+              options={[
+                ['asset', 'Assets'],
+                ['consumable', 'Consumables'],
+              ]}
+              onChange={setType}
+            />
+            <button type="button" onClick={() => setAdding(true)}>
+              New item
+            </button>
+          </div>
+          {!unknown && <NewNote key={stowed[0]?.id} label="Note for new entries" note={note} change={setNote} />}
         </>
       )}
       <Problem text={error} reveal />
       <AddedLabels />
+      <Whereabouts thing={place} />
 
       {unknown && <NameUnknown key={unknown} code={unknown} type={type} note={note} setNote={setNote} onSave={(name) => create(name, unknown)} />}
       {asking && (

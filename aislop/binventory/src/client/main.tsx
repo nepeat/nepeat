@@ -63,11 +63,11 @@ import { useLayout } from './wide/use-wide.js';
 import './wide/panes.css';
 import './utilities.css';
 
-function Page({ url, showInside, offline }: { url: URL; showInside: boolean; offline: boolean }) {
+function Page({ url, showInside, offline, more }: { url: URL; showInside: boolean; offline: boolean; more: HTMLLIElement | null }) {
   const [first = '', second = '', third = '', fourth = ''] = url.pathname.split('/').filter(Boolean);
   const code = readAddressed(first);
   if (code && second === 'edit') return <EditPage key={code} code={code} />;
-  if (code) return <ThingPage key={code} code={code} showInside={showInside} marked={markedAt(url)} />;
+  if (code) return <ThingPage key={code} code={code} showInside={showInside} marked={markedAt(url)} more={more} />;
 
   const target = readAddressed(second);
   switch (first) {
@@ -182,6 +182,7 @@ function DeliveryStatus({ path }: { path: string }) {
 function App() {
   const [connection, setConnection] = useState<Connection>('online');
   const [update, setUpdate] = useState(false);
+  const [more, setMore] = useState<HTMLLIElement | null>(null);
   useEffect(() => watchReturns(setUpdate, setConnection), []);
   const url = useUrl();
   useEffect(loadVisited, [currentVisit()]);
@@ -195,9 +196,9 @@ function App() {
     <div class={isWide ? layoutOf(view) : isPair ? panesOf(view) : undefined}>
       {isWide && <Desk key="desk" url={url} update={update} />}
       {isPair && hasListBeside(view) && <Beside key="beside" url={url} />}
-      {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} offline={connection === 'offline'} />}
+      {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} offline={connection === 'offline'} more={more} />}
       {(isWide || isPair) && <DeskEnd key="end" url={url} />}
-      {!isWide && <Tabs key="tabs" url={url} update={update} />}
+      {!isWide && <Tabs key="tabs" url={url} update={update} setMore={setMore} />}
       {connection !== 'online' && (
         <div class="connection-note" role="status">
           {connection !== 'offline' ? 'Live updates paused · Reconnecting…'

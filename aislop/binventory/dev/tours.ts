@@ -317,6 +317,30 @@ export const tours: Record<string, Step[]> = {
   bin: [
     { name: 'overview', path: ({ bin }) => `/${bin}`, do: (p) => p.getByRole('heading', { name: 'Cable tote' }).first().waitFor() },
     {
+      name: 'more', path: ({ bin }) => `/${bin}`, sizes: ['closed'],
+      async do(page) {
+        await page.getByRole('button', { name: 'New item', exact: true }).waitFor();
+        const more = page.locator('.more > button');
+        if (await more.isVisible()) {
+          await more.click();
+          await page.locator('.more-pages').waitFor();
+        }
+      },
+    },
+    {
+      name: 'added', path: ({ bin }) => `/${bin}`,
+      async do(page, { bin }) {
+        const { contents } = await (await page.request.get(`/api/things/${bin}`)).json() as ThingDetail;
+        const cable = contents.find((thing) => thing.name === 'HDMI cable, 2 m')!;
+        await page.route('**/api/things', (route) => route.fulfill({ json: cable }));
+        await page.getByRole('button', { name: 'New item', exact: true }).click();
+        const form = page.getByRole('dialog', { name: 'New item' });
+        await form.getByRole('textbox', { name: 'Name', exact: true }).fill(cable.name);
+        await form.getByRole('button', { name: 'Add', exact: true }).click();
+        await page.getByText(/is in here now/).waitFor();
+      },
+    },
+    {
       name: 'rotation', path: ({ bin }) => `/${bin}`, sizes: ['open', 'side'],
       prepare: (page) => setInsets(page, { top: 82 }),
       do: (p) => p.getByRole('heading', { name: 'Cable tote' }).first().waitFor(),
@@ -389,6 +413,14 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   stow: [
+    { name: 'places', path: '/stow', do: (p) => p.getByRole('list', { name: 'Places' }).waitFor() },
+    {
+      name: 'matches', path: ({ bin }) => `/stow/${bin}`,
+      async do(page) {
+        await page.getByLabel('What are you putting in?').fill('USB');
+        await page.getByRole('list', { name: 'Matches' }).getByText('USB-C to HDMI adapter').waitFor();
+      },
+    },
     ...foodActions(({ bin }) => `/stow/${bin}`, (p) => p.getByLabel('What are you putting in?').fill('Oat'), /Oat bars/),
     { name: 'bin', path: ({ pantry }) => `/stow/${pantry}`, do: (p) => p.getByLabel('What are you putting in?').waitFor() },
     {
@@ -501,6 +533,14 @@ export const tours: Record<string, Step[]> = {
     { name: 'new', path: '/orders/invoices/31/new', do: (p) => p.getByRole('heading', { name: 'Costs' }).waitFor() },
   ],
   orders: [
+    {
+      name: 'bins', path: '/orders',
+      async do(page) {
+        await page.getByRole('link', { name: /Example NC-2 network card/ }).click();
+        await page.getByRole('button', { name: 'Receive', exact: true }).click();
+        await page.getByRole('list', { name: 'Places' }).waitFor();
+      },
+    },
     { name: 'list', path: '/orders', do: (p) => p.getByRole('link', { name: /Example NC-2 network card/ }).waitFor() },
     {
       name: 'detail', path: '/orders',
@@ -514,7 +554,7 @@ export const tours: Record<string, Step[]> = {
       async do(page) {
         await page.getByRole('link', { name: /Example NC-2 network card/ }).click();
         await page.getByRole('button', { name: 'Receive', exact: true }).click();
-        await page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Cable tote/ }).first().click();
+        await page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Adapter pouch/ }).first().click();
         await page.getByLabel('Serial number or bin code', { exact: true }).fill('NC2-0004');
       },
     },

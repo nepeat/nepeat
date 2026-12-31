@@ -87,6 +87,7 @@ it.each([[382, 580], [669, 867], [951, 585], [1104, 800]])('splits a full bin an
   const bin = await app.running.add({ type: 'bin', name: 'Tools' });
   const clips = await app.running.add({ type: 'consumable', name: 'Clips', parent: bin.id, quantity: 12 });
   await page.goto(`/${bin.code}`);
+  if (width === 382) await button('More').click();
   await button('Split bin').click();
   await choose('Left');
   await button('Save split').click();
@@ -94,15 +95,18 @@ it.each([[382, 580], [669, 867], [951, 585], [1104, 800]])('splits a full bin an
   expect(names((await app.running.thing(clips.id)).path)).toEqual(['Tools', 'Left']);
   await button('Take one Clips, 12 left').click();
   await button('Stow one Clips, 11 left').click();
+  if (width === 382) await button('More').click();
   await button('Change split').click();
   await choose('Thirds');
   await button('Save split').click();
   await slots().nth(2).waitFor();
+  if (width === 382) await button('More').click();
   await button('Change split').click();
   await choose('No split');
   await dialog().getByText(/Everything in it will be loose in the bin/).waitFor();
   expect((await app.running.thing(clips.id)).parent).not.toBe(bin.id);
   await button('Remove split').click();
+  if (width === 382) await button('More').click();
   await button('Split bin').waitFor();
   expect(await app.running.thing(clips.id)).toMatchObject({ quantity: 12, parent: bin.id });
   expect(await slots().count()).toBe(0);
@@ -111,6 +115,7 @@ it.each([[382, 580], [669, 867], [951, 585], [1104, 800]])('splits a full bin an
 it('keeps the split open until the page shows it, so the next change starts from the new slots', async () => {
   const bin = await app.running.add({ type: 'bin', name: 'Tools', split: { axis: 'across', cuts: [3] } });
   await page.goto(`/${bin.code}`);
+  await button('More').click();
   await button('Change split').click();
   await choose('Thirds');
   let answer!: () => void;
@@ -127,9 +132,11 @@ it('keeps the split open until the page shows it, so the next change starts from
   expect(await dialog().count()).toBe(1);
   answer();
   await dialog().waitFor({ state: 'detached' });
+  await button('More').click();
   await button('Change split').click();
   await choose('No split');
   await button('Remove split').click();
+  await button('More').click();
   await button('Split bin').waitFor();
   expect((await app.running.detail(bin.id)).contents).toEqual([]);
 });
@@ -139,6 +146,7 @@ it('says which slots get another number before a divider is taken out, and names
   const [, , third, fourth] = (await app.running.detail(bin.id)).contents;
   const clips = await app.running.add({ type: 'consumable', name: 'Clips', parent: fourth!.id, quantity: 12 });
   await page.goto(`/${bin.code}`);
+  await button('More').click();
   await button('Change split').click();
   await choose('2');
   await dialog().getByText(`${shown(third!)} goes away.`).waitFor();

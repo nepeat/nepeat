@@ -34,7 +34,8 @@ const lent = () => main().getByRole('heading', { name: /^Lent to Lio since / });
 
 async function start(thing: Thing) {
   await page.goto(`/${thing.code}`);
-  await button('Lend to a friend').click();
+  if (thing === bin) await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Lend to a friend' }).click();
   await borrower().fill('Lio');
 }
 
