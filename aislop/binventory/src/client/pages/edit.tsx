@@ -663,16 +663,18 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
     isNew && isRack && (async () => (await api.overview()).places.filter(isPlace).map(({ name }) => name)),
   );
   const names = isRack ? numberedNames(name, draft.shelves, taken ?? []) : [name];
+  const serialNumber = type === 'asset' ? readSerial(cleanUnitNumber(serialToStore(draft))).serialNumber : '';
   const print = useLabelOption(
-    { type, tier, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '',
-      serialNumber: type === 'asset' ? readSerial(cleanUnitNumber(serialToStore(draft))).serialNumber : '' },
+    { type, tier, name: names[0] || unnamed, assetTag: type === 'asset' ? draft.assetTag : '', serialNumber },
     isRack ? { names: names.map((each) => each || unnamed), tiers: draft.tiers, portable, look: draft.look, doors: builtIn ? doorsOf(draft) : [] }
       : toolbox && { name: name || unnamed, cases: caseNames(draft, toolbox.slots), portable },
     draft.offer === 'bin' && Boolean(draft.split),
     isNew && !oneOff,
     parent,
   );
-  const disabled = busy || label.isReading || (item && extra.defining) || print.unavailable || (!!draft.note && !completeNote(draft.note));
+  const emptyAsset = isNew && draft.offer === 'asset' && !name && !chosen && !parent
+    && !serialNumber && !draft.identifiers.trim() && !draft.assetTag.trim();
+  const disabled = emptyAsset || busy || label.isReading || (item && extra.defining) || print.unavailable || (!!draft.note && !completeNote(draft.note));
   const typedAt = useRef(-Infinity);
 
   const input = (key: 'barcode' | 'assetTag' | 'price' | 'seller' | 'elevation', attributes: Record<string, unknown> = {}) => (
@@ -701,6 +703,21 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
     </Field>,
     label.sticker,
   );
+  const nameField = (
+    <NameField
+      value={shownName}
+      unnamed={oneOff ? 'Title or name' : unnamed}
+      required={oneOff}
+      onChange={(name) =>
+        setDraft((before) => ({
+          ...before,
+          name,
+          isNameTyped: saved !== undefined,
+          ...(before.offer !== 'asset' && { readName: '' }),
+        }))
+      }
+    />
+  );
 
   return (
     <form
@@ -715,7 +732,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        if ((item && extra.defining) || print.unavailable) return;
+        if (emptyAsset || (item && extra.defining) || print.unavailable) return;
         const repeat = event.submitter?.getAttribute('value') === 'next'
           ? extra.fields.filter(({ name }) => pairingName(name)).map((field) => ({ ...field, value: '' }))
           : undefined;
@@ -745,6 +762,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
         });
       }}
     >
+      {isNew && nameField}
       {offers.length > 1 && (
         <Choice
           label="What is it?"
@@ -770,19 +788,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       {lots && parseAmount(draft.quantity)?.estimate && <Notice tone="warn">Saving replaces the estimate with the lot quantities.</Notice>}
       {lots && lots.length > 1 && <p><small>Quantity, lot number and date from a photo go into Lot 1.</small></p>}
       {item && (oneOff ? lookup : label.panel)}
-      <NameField
-        value={shownName}
-        unnamed={oneOff ? 'Title or name' : unnamed}
-        required={oneOff}
-        onChange={(name) =>
-          setDraft((before) => ({
-            ...before,
-            name,
-            isNameTyped: saved !== undefined,
-            ...(before.offer !== 'asset' && { readName: '' }),
-          }))
-        }
-      />
+      {!isNew && nameField}
       <div class={draft.note ? '' : 'flex flex-wrap items-center gap-x-4 [&>.link]:mt-0'}>
         <TagPicker tags={draft.tags ?? saved?.tags} busy={busy}
           change={(tags) => setDraft({ ...draft, tags, originalTags: draft.originalTags ?? saved?.tags ?? [] })} />
@@ -1028,7 +1034,7 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
             {!choosing && <HolderNotice holder={target} onAllowed={setPlace} onLevel={setPlace} />}
           </>
         ) : (
-          <p class="text-sm text-quiet">No place chosen. A location, a shelf or a bin can stand on its own.</p>
+          <p class="text-sm text-quiet">No place chosen.</p>
         )}
         {choosing && (
           <ThingPicker

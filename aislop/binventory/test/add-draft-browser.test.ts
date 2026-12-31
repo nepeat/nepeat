@@ -20,6 +20,30 @@ afterEach(async () => {
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const tab = (name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true });
 
+it('shows the whole name field above Add without scrolling on a closed phone', async () => {
+  await page.goto('/new');
+  const name = (await page.getByLabel('Name', { exact: true }).boundingBox())!;
+  expect(name.y).toBeGreaterThanOrEqual(0);
+  expect(name.y + name.height).toBeLessThan((await button('Add').boundingBox())!.y);
+});
+
+it('keeps Add disabled until the asset has a name, type, number or place', async () => {
+  await page.goto('/new');
+  const add = button('Add');
+  expect(await add.isDisabled()).toBe(true);
+  for (const label of [/^Name$/, /^Model$/, /^Serial number$/, /^Other numbers of this unit/, /^Asset tag/]) {
+    const field = page.getByLabel(label);
+    await field.fill('LAB-42');
+    expect(await add.isEnabled()).toBe(true);
+    await field.fill('   ');
+    expect(await add.isDisabled()).toBe(true);
+  }
+  await page.getByText('Bin', { exact: true }).click();
+  expect(await add.isEnabled()).toBe(true);
+  await page.getByText('Asset', { exact: true }).click();
+  expect(await add.isDisabled()).toBe(true);
+});
+
 it('puts a piece label on the asset and Amazon links on its type, then opens the same piece', async () => {
   const az = 'AZ:TESTUNIT0123456789ABCDEFGH';
   await page.goto('/scan');
@@ -97,8 +121,15 @@ it('explains an invalid asset price and lets the person correct it', async () =>
   expect(await app.running.newest()).toMatchObject({ name: 'Pocket lantern', priceCents: 1250 });
 });
 
+async function choosePlace() {
+  await button('Change').click();
+  await page.getByRole('list', { name: 'Places' }).getByText('Toolbox').click();
+}
+
 async function resumeUnnamedAdd() {
+  const bin = await app.running.add({ type: 'bin', name: 'Toolbox' });
   await page.goto('/new');
+  await choosePlace();
   await page.route('**/api/things', async (route) => {
     await route.fetch();
     await route.abort();
@@ -106,6 +137,7 @@ async function resumeUnnamedAdd() {
   await button('Add').click();
   await page.getByText(/^No connection/).waitFor();
   const saved = await app.running.newest();
+  expect(saved).toMatchObject({ name: 'Asset', parent: bin.id });
   await tab('Find').click();
   await tab('Add').click();
   return saved;
@@ -119,6 +151,7 @@ it('retries the same unnamed asset after leaving Add without an answer', async (
   expect(new URL(page.url()).pathname).toBe(`/${saved.code}`);
 
   await tab('Add').click();
+  await choosePlace();
   await button('Add').click();
   await page.waitForURL(/\/itm-/);
   expect(await app.running.search('Asset')).toHaveLength(2);
@@ -128,6 +161,7 @@ it('starts a new unnamed asset instead when asked to start over', async () => {
   await resumeUnnamedAdd();
   await page.getByText('Try Add again to check whether the last save went through.').waitFor();
   await button('Start over').click();
+  await choosePlace();
   await button('Add').click();
   await page.waitForURL(/\/itm-/);
   expect(await app.running.search('Asset')).toHaveLength(2);

@@ -399,6 +399,7 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   add: [
+    { name: 'empty', path: '/new', do: (p) => p.getByLabel('Name', { exact: true }).waitFor() },
     ...foodActions('/new?as=food', (p) => p.getByLabel('Name', { exact: true }).fill('Blueberries'), 'Add'),
     { name: 'asset', path: '/new?as=asset', do: (p) => p.getByLabel('Name', { exact: true }).fill('Soldering iron') },
     {
