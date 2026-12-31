@@ -44,8 +44,8 @@ pub(super) async fn links(db: &mut PgConnection, home: &str) -> sqlx::Result<Has
     Ok(links.into_iter().collect())
 }
 
-fn receipt(card: &Value) -> bool {
-    matches!(card["kind"].as_str(), Some("Receipt" | "Bill"))
+pub(super) fn receipt(card: &Value) -> bool {
+    card["kind"].as_str().and_then(crate::wire::receipt_kind).is_some()
 }
 
 fn normalized(text: &str) -> String {

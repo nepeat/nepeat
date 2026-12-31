@@ -1,0 +1,5 @@
+{
+  "receipts": { "bill": "Bill", "invoice": "Bill", "receipt": "Receipt" },
+  "whole": ["JPY", "KRW", "VND", "CLP", "ISK", "XAF", "XOF"],
+  "thousandths": ["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]
+}

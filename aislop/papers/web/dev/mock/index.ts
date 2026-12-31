@@ -408,8 +408,8 @@ export function createMock() {
       }
       if (route === 'papers' && id && operation === 'versions' && !number) return versions(id, read<Version>(init.body));
       if (route === 'papers' && id && operation === 'inventory' && !number) {
-        const kind = entries.get(id)?.paper.kind;
-        if (!read<{ household?: number }>(init.body) || kind !== 'Bill' && kind !== 'Receipt') return invalid();
+        const doc = entries.get(id)?.paper;
+        if (!read<{ household?: number }>(init.body) || !doc || !isReceipt(doc)) return invalid();
         const url = `https://inventory.example.com/orders/invoices/${id}?household=1`;
         if (inventory.get(id)?.state !== 'paired') inventory.set(id, { state: 'waiting', url });
         return json(inventory.get(id));

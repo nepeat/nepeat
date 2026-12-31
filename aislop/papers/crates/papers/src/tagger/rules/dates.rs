@@ -273,7 +273,7 @@ pub(super) fn locate_written(paper: &Paper, date: Date) -> Option<Place> {
             // The day of a visit is the day of the paper when no other one is there.
             before.contains(w) && (*w != "visit" || other)
         });
-        date.first <= paper.arrived && !for_something_else && !FOR_PAYING.iter().any(|w| before.contains(w))
+        date.first <= paper.arrived && !for_something_else && !FOR_PAYING.is_match(before)
     })
 }
 
@@ -284,10 +284,10 @@ pub(super) fn locate_due(paper: &Paper, date: Date) -> Option<Place> {
         "截止",
     ];
     locate_where(paper, date, |before, behind| {
-        FOR_PAYING
-            .iter()
-            .chain(&UNTIL)
-            .any(|w| before.contains(w) || behind.contains(w))
+        !HISTORICAL.is_match(before)
+            && (FOR_PAYING.is_match(before)
+                || FOR_PAYING.is_match(behind)
+                || UNTIL.iter().any(|w| before.contains(w) || behind.contains(w)))
     })
 }
 
@@ -367,21 +367,14 @@ const FOR_SOMETHING_ELSE: [&str; 40] = [
     "前",
     "ends on",
 ];
-const FOR_PAYING: [&str; 13] = [
-    "due date",
-    "payment due",
-    "pay by",
-    "please pay",
-    "due by",
-    "due on",
-    "due",
-    "支払期限",
-    "お支払期日",
-    "振込期限",
-    "缴费截止",
-    "繳費期限",
-    "截止日期",
-];
+static FOR_PAYING: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(?:due|pay by|please pay)\b|支払期限|お支払期日|振込期限|缴费截止|繳費期限|截止日期").unwrap()
+});
+static HISTORICAL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b(?:previous|prior|last|past|overdue|original|formerly)\b").unwrap());
+static PAYMENT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(?:payment due|pay by|please pay|current (?:amount |balance )?due)\b|支払期限|お支払期日|振込期限|缴费截止|繳費期限|截止日期").unwrap()
+});
 
 struct Candidate {
     date: Date,
@@ -472,7 +465,7 @@ pub(super) fn payroll(paper: &Paper, stub: &mut crate::wire::Paystub) -> Option<
 pub(super) fn written(paper: &Paper) -> Option<(Date, f32, Place)> {
     let mut scored: Vec<(f32, Candidate)> = candidates(paper)
         .into_iter()
-        .filter(|c| c.date.first <= paper.arrived && !FOR_PAYING.iter().any(|w| c.before.contains(w)))
+        .filter(|c| c.date.first <= paper.arrived && !FOR_PAYING.is_match(&c.before))
         .map(|c| {
             if c.date.precision != Precision::Day {
                 let unrelated = FOR_SOMETHING_ELSE
@@ -523,15 +516,20 @@ pub(super) fn written(paper: &Paper) -> Option<(Date, f32, Place)> {
 
 /// The day by which something has to be paid.
 pub(super) fn due(paper: &Paper) -> Option<(Date, f32, Place)> {
-    let found = candidates(paper)
+    let mut dates: Vec<_> = candidates(paper)
         .into_iter()
-        .filter(|c| FOR_PAYING.iter().any(|w| c.before.contains(w)))
-        .min_by_key(|c| std::cmp::Reverse(c.date.precision))?;
+        .filter(|c| FOR_PAYING.is_match(&c.before) && !HISTORICAL.is_match(&c.before))
+        .collect();
+    dates.sort_by_key(|c| std::cmp::Reverse((PAYMENT.is_match(&c.before), c.date.precision)));
+    let found = dates.first()?;
+    let conflict = dates
+        .iter()
+        .any(|c| c.date.last() < found.date.first || c.date.first > found.date.last());
     let near = (paper.arrived - found.date.first).num_days().abs() < 400;
     Some((
         found.date,
-        if near { 0.9 } else { 0.7 } * found.sure.max(0.5),
-        found.place,
+        if near && !conflict { 0.9 } else { 0.7 } * found.sure.max(0.5),
+        found.place.clone(),
     ))
 }
 

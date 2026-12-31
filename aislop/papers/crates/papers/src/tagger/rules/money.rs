@@ -1,9 +1,17 @@
 //! Reads amounts, and finds the one that matters: what is to be paid, or what was.
 
 use super::{Paper, currency, found};
-use crate::wire::{Bill, Field, Guess, is_whole, money};
+use crate::wire::{Bill, Field, Guess, money, scale};
 use regex::Regex;
 use std::{ops::Range, sync::LazyLock};
+
+pub(super) fn minor_units(hundredths: i64, scale: i64) -> Option<i64> {
+    match scale {
+        1 => (hundredths % 100 == 0).then_some(hundredths / 100),
+        1000 => hundredths.checked_mul(10),
+        _ => Some(hundredths),
+    }
+}
 
 const SIGN: &str = r"(?:US|NT|HK|CA|C|AU|A|NZ|S)?\$|¥|€|£|₩|\b(?:USD|CAD|AUD|NZD|SGD|HKD|TWD|EUR|GBP|CHF|JPY|CNY|RMB|KRW|SEK|NOK|DKK)\b|\b(?:kr|Fr|SFr)\b\.?|新臺幣|新台幣|人民币";
 /// "1,204.50", "1.204,50", "1'204.50", "12.90", "12,90" and "8642". A lone "3.459" is the price of a gallon and not
@@ -258,14 +266,9 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
             UNSURE
         };
         let currency = currency.unwrap_or_else(|| paper.home_currency.clone());
-        let mut minor = amount.hundredths;
-        if is_whole(&currency) {
-            // There is no half yen, so one of the two was misread.
-            if minor % 100 != 0 {
-                continue;
-            }
-            minor /= 100;
-        }
+        let Some(minor) = minor_units(amount.hundredths, scale(&currency)) else {
+            continue;
+        };
         let place = line.place(amount.bytes);
         let sure = weight * line.sure.max(0.5) * known;
         let guess = found(Field::Amount, money(&currency, minor), sure, Some(place));

@@ -28,7 +28,7 @@ pub(crate) use rules::{printed_date, printed_number, tag};
 pub fn about() -> About {
     About {
         name: "rules".into(),
-        version: "13".into(),
+        version: "14".into(),
     }
 }
 

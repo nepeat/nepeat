@@ -35,6 +35,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && rm crates/papers/src/lib.rs && echo 'fn main() {}' > crates/papers/src/main.rs \
     && cargo build --release --locked --package papers --features "$FEATURES" && rm -r crates
 COPY papers/crates crates
+COPY papers/web/src/shared/billing.json web/src/shared/
 # Cargo compares times, and a checkout can be older than the empty crates.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     find crates -type f -exec touch {} + \

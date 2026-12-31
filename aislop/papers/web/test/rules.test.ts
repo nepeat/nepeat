@@ -23,6 +23,16 @@ test('months and days descend, only the next six months appear above today', () 
   expect(ahead.slice(-2).map(x => x.kind)).toEqual(['due', 'ends']);
 });
 
+test('deadlines appear at Today on the last day of the printed period; payments stay a week', () => {
+  const papers = [paper('rent', '2026-12-01', { due: '2026-12', ends: '2026' })];
+  const { ahead, current, months } = timeline({ ...home, papers, today: '2026-12-31' });
+  expect(ahead).toEqual([]);
+  expect(current.map(event => event.kind)).toEqual(['due', 'ends']);
+  expect(months.get('2026-12')).toEqual(papers);
+  expect(timeline({ ...home, papers, today: '2027-01-07' }).current.map(event => event.kind)).toEqual(['due']);
+  expect(timeline({ ...home, papers, today: '2027-01-08' }).current).toEqual([]);
+});
+
 test('months follow their days and years follow their months without adding a day to a label', () => {
   const { months, ahead } = timeline({ ...home, papers: [
     paper('year', '2023', { due: '2026' }), paper('month', '2023-04', { ends: '2027-02' }),

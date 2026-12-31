@@ -3,7 +3,7 @@
 use chrono::NaiveDate;
 use page_reader::{Page, Quad};
 use serde::{Deserialize, Serialize};
-use std::fmt;
+use std::{collections::HashMap, fmt, sync::LazyLock};
 
 /// The most bytes of a file that comes in.
 pub const LARGEST_FILE: usize = 256 << 20;
@@ -387,40 +387,65 @@ impl Guess {
     }
 }
 
-/// Currencies without a smaller unit.
-const WHOLE: [&str; 7] = ["JPY", "KRW", "VND", "CLP", "ISK", "XAF", "XOF"];
+#[derive(Deserialize)]
+struct Billing {
+    receipts: HashMap<String, String>,
+    whole: Vec<String>,
+    thousandths: Vec<String>,
+}
 
-pub fn is_whole(currency: &str) -> bool {
-    WHOLE.contains(&currency)
+static BILLING: LazyLock<Billing> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../web/src/shared/billing.json")).expect("billing rules")
+});
+
+pub fn receipt_kind(kind: &str) -> Option<&'static str> {
+    BILLING
+        .receipts
+        .get(&kind.trim().to_ascii_lowercase())
+        .map(String::as_str)
+}
+
+pub fn scale(currency: &str) -> i64 {
+    if BILLING.whole.iter().any(|code| code == currency) {
+        1
+    } else if BILLING.thousandths.iter().any(|code| code == currency) {
+        1000
+    } else {
+        100
+    }
 }
 
 /// An amount in the currency's smallest unit in its one form, such as `USD45.00`, `EUR-2.00` and `JPY8642`.
 pub fn money(currency: &str, minor: i64) -> String {
-    if is_whole(currency) {
+    let scale = scale(currency) as u64;
+    if scale == 1 {
         return format!("{currency}{minor}");
     }
     let sign = if minor < 0 { "-" } else { "" };
     let minor = minor.unsigned_abs();
-    format!("{currency}{sign}{}.{:02}", minor / 100, minor % 100)
+    let digits = scale.ilog10() as usize;
+    format!("{currency}{sign}{}.{:0digits$}", minor / scale, minor % scale)
 }
 
-/// The currency and how many of its smallest unit. It has to be exact: a code, a number, and two digits for the smaller
-/// unit or none.
+/// Older amounts and reassigned lines may have two decimal places even in a three-place currency.
 pub fn parse_money(value: &str) -> Option<(&str, i64)> {
     let (currency, number) = value.split_at_checked(3)?;
     let (sign, number) = number.strip_prefix('-').map_or((1, number), |number| (-1, number));
-    let (whole, cents) = number.split_once('.').unwrap_or((number, "00"));
+    let (whole, fraction) = number.split_once('.').unwrap_or((number, "00"));
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-    if !currency.bytes().all(|b| b.is_ascii_uppercase()) || !digits(whole) || !digits(cents) || cents.len() != 2 {
+    if !currency.bytes().all(|b| b.is_ascii_uppercase()) || !digits(whole) || !digits(fraction) {
         return None;
     }
-    let (whole, cents): (i64, i64) = (whole.parse().ok()?, cents.parse().ok()?);
-    let minor = match is_whole(currency) {
-        true if cents != 0 => return None,
-        true => whole,
-        false => whole.checked_mul(100)?.checked_add(cents)?,
+    let scale = scale(currency);
+    let part: i64 = fraction.parse().ok()?;
+    let minor = match (scale, fraction.len()) {
+        (1, 2) if part == 0 => 0,
+        (100, 2) | (1000, 3) => part,
+        (1000, 2) => part * 10,
+        _ => return None,
     };
-    Some((currency, sign * minor))
+    let total = whole.parse::<i64>().ok()?.checked_mul(scale)?.checked_add(minor)?;
+    Some((currency, sign * total))
 }
 
 pub const KINDS: [&str; 16] = [
@@ -452,6 +477,23 @@ mod tests {
             serde_json::from_str(r#"{"field":"number","state":"found","value":"A-0045","sure":1}"#).unwrap();
         assert_eq!(guess.field.name(), "number");
         assert_eq!(guess.value.as_deref(), Some("A-0045"));
+    }
+
+    #[test]
+    fn thousandths_round_trip_without_rounding() {
+        for (input, units, canonical) in [
+            ("KWD12.345", 12345, "KWD12.345"),
+            ("KWD12.34", 12340, "KWD12.340"),
+            ("BHD10", 10000, "BHD10.000"),
+            ("JOD-0.001", -1, "JOD-0.001"),
+        ] {
+            let (code, minor) = parse_money(input).unwrap();
+            assert_eq!(minor, units);
+            assert_eq!(money(code, minor), canonical);
+        }
+        for input in ["KWD12.3456", "KWD.001", "USD1.001", "BHD9223372036854775.808"] {
+            assert_eq!(parse_money(input), None);
+        }
     }
 
     #[test]

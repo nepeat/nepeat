@@ -3,7 +3,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
-import { isAmount, isDate, label, lastDay, monthName, pageCount, shown, valueOf } from './rules.js';
+import { currencyDigits, isAmount, isDate, label, lastDay, monthName, pageCount, shown, valueOf } from './rules.js';
 import { Focus } from './pages.js';
 import { DOUBLE_TAP, Dialog, answers, fields, isEnter, outlined, scroll, still } from './ui.js';
 import { Viewer } from './viewer.js';
@@ -190,7 +190,7 @@ export function Answers({ edit, confirm = true, write = false, review }: { edit:
     const raw = currency ? node.value.trim().replaceAll(',', '') : node.value.trim();
     if (!raw) return;
     if (!code) return guard.save(raw);
-    const digits = new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2;
+    const digits = currencyDigits(code);
     const [units, fraction = ''] = raw.split('.');
     if (fraction.length > digits) {
       node.setCustomValidity(`Use at most ${digits} decimal places for ${code}.`);

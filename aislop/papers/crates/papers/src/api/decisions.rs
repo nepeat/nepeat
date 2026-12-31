@@ -75,6 +75,9 @@ fn checked(field: Field, value: &str) -> Result<String> {
         return Ok(money(currency, minor));
     }
     if field == Field::Kind {
+        if let Some(kind) = crate::wire::receipt_kind(value) {
+            return Ok(kind.to_owned());
+        }
         if let Some(kind) = KINDS.into_iter().find(|kind| kind.eq_ignore_ascii_case(value)) {
             return Ok(kind.to_owned());
         }
@@ -150,7 +153,7 @@ pub(super) async fn change(
                 let field = Field::ALL.into_iter().find(|f| f.name() == key).ok_or(INVALID)?;
                 if field == Field::Number {
                     let paper = super::catalog::detail(&mut tx, &home, id).await?;
-                    if !matches!(paper["kind"].as_str(), Some("Receipt" | "Bill")) {
+                    if !super::versions::receipt(&paper) {
                         return Err(INVALID);
                     }
                 }
