@@ -68,7 +68,7 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
 
   return (
     <form
-      class="bar-search"
+      class="bar-search relative flex max-w-[46rem] flex-1 items-center [&>.icon]:pointer-events-none [&>.icon]:absolute [&>.icon]:left-3 [&>.icon]:w-5 [&>.icon]:text-quiet"
       role="search"
       onSubmit={(event) => {
         event.preventDefault();
@@ -78,6 +78,7 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
       <Icon name="find" />
       <input
         ref={field}
+        class="peer border-2 border-ink pl-10"
         type="search"
         aria-label="Search"
         aria-keyshortcuts="/"
@@ -94,8 +95,8 @@ export function SearchField({ url, field }: { url: URL; field: RefObject<HTMLInp
           event.currentTarget.blur();
         }}
       />
-      <kbd aria-hidden="true">/</kbd>
-      {error && <p role="alert">{error}</p>}
+      <kbd class="pointer-events-none absolute right-3 rounded-sm border-[1.5px] border-line px-2 text-quiet [font:inherit] text-sm! peer-focus:hidden peer-not-placeholder-shown:hidden" aria-hidden="true">/</kbd>
+      {error && <p class="absolute top-full z-3 my-1 rounded-md bg-bad px-3 py-2 text-ground" role="alert">{error}</p>}
     </form>
   );
 }

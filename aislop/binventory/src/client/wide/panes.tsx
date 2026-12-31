@@ -33,7 +33,7 @@ import { queries, useServer } from '../server.js';
 import { History, Name, Path, Problem, ThingList, useTitle } from '../ui.js';
 import { takeFocus } from './keys.js';
 import { useRowOrder } from './order.js';
-import { Tree } from './tree.js';
+import { paneTitle, Tree } from './tree.js';
 import { useLayout } from './use-wide.js';
 
 function PageTitle({ title }: { title: string }) {
@@ -69,7 +69,7 @@ export function Pane({ title, name, address, share, note, above, items, total, o
     if (isThere) takeFocus(pane.current);
   }, [opened, isThere]);
   const Title = isMain ? 'h1' : 'h2';
-  const heading = <Title class="pane-title"><a href={address}>{title}</a></Title>;
+  const heading = <Title class={paneTitle}><a href={address}>{title}</a></Title>;
   return (
     <section class="pane pane-list" aria-label={name} role={isMain ? 'main' : undefined} ref={pane}>
       {isMain && <PageTitle title={name} />}
@@ -297,10 +297,10 @@ function AllPlaces({ places, filter }: { places: Thing[] | undefined; filter: st
 
 function Panel({ title, address, count, children }: { title: string; address: string; count?: number; children: ComponentChildren }) {
   return (
-    <section class="panel">
-      <header>
+    <section class="panel @container/panel mt-0 mb-4 break-inside-avoid overflow-hidden rounded-md bg-surface">
+      <header class="flex items-baseline justify-between px-4 pt-2 pb-[0.45rem]">
         <h2>
-          <a href={address}>{title}</a>
+          <a class="no-underline hover:underline" href={address}>{title}</a>
         </h2>
         {count !== undefined && <b>{count}</b>}
       </header>
@@ -314,7 +314,7 @@ function ListPanel({ list, count, most }: { list: List; count: number; most: num
   return (
     <Panel title={LIST_TITLES[list]} address={listAddress(list)} count={count}>
       <ThingList things={data?.rows.slice(0, most) ?? []} dense={{ open: ({ code }) => `/${code}?list=${list}` }} />
-      {count > most && <a href={listAddress(list)}>Show all {count}</a>}
+      {count > most && <a class="block border-t border-line px-4 py-2 text-sm" href={listAddress(list)}>Show all {count}</a>}
     </Panel>
   );
 }
@@ -333,11 +333,11 @@ export function HomePane({ overview }: { overview: Overview | undefined }) {
       <ListPanel key={list} list={list} count={overview.lists[list]} most={most} />
     );
   return (
-    <section class="pane pane-home" role="main" aria-label="Home">
+    <section class="pane p-4 [&>.home-reminders]:mt-0 [&>.home-reminders]:mb-4" role="main" aria-label="Home">
       <PageTitle title="Home" />
       <h1 class="unseen">Home</h1>
       <HomeReminders overview={overview} />
-      <div class="panels">
+      <div class="columns-[30rem] gap-x-4">
         {panel(missing)}
         {panel(low)}
         {queue.length > 0 && (

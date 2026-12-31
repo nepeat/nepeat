@@ -228,7 +228,7 @@ export function DatesPage({ url }: { url: URL }) {
         <a href="/list/dates">All lot dates</a>
       </p>}
       <Problem text={error} />
-      {(undo || problem) && <div class="date-result [position:sticky] top-(--inset-top) z-4 border-b-2 border-ink bg-ground py-2">
+      {(undo || problem) && <div class="[position:sticky] top-(--inset-top) z-4 border-b-2 border-ink bg-ground py-2">
         <Problem text={problem} />
         {retry ? <button type="button" disabled={busy} onClick={retry}>Try again</button> : undo && (
           <div class={between} role="status">Threw out {units(undo.count)}.<button type="button" disabled={busy} onClick={() => restore(undo.events)}>Undo</button></div>
