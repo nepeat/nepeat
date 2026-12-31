@@ -20,13 +20,15 @@ impl Hints {
         matches: &HashMap<i64, Match>,
         added: &HashMap<i64, NaiveDate>,
     ) -> sqlx::Result<HashMap<i64, f64>> {
+        let mut tx = super::search_transaction(home).await?;
         let rows: Vec<(i64, String, String)> = sqlx::query_as(
             "SELECT p.id, f.field, f.value FROM visible_papers p JOIN effective_fields f ON f.filing_id=p.id
              WHERE p.home=$1 AND f.field IN ('date','sender','kind') AND f.value IS NOT NULL",
         )
         .bind(&home.name)
-        .fetch_all(&home.pool)
+        .fetch_all(&mut *tx)
         .await?;
+        tx.commit().await?;
         let mut boosts = HashMap::new();
         let mut undated = added.clone();
         for (id, field, value) in rows.into_iter().filter(|(id, ..)| matches.contains_key(id)) {

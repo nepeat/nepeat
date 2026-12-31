@@ -647,6 +647,12 @@ export const tours: Record<string, Step[]> = {
     ...(['files', 'long', 'refused', 'discard'] as const).map(scene => step(scene, page => upload(page, scene))),
     step('oversized', page => photoFailure(page, true)),
     step('failed', page => photoFailure(page, false)),
+    step('repeat', async page => {
+      const file = { name: 'Garden order.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF') };
+      await choose(page, [file, file]);
+      await page.locator('.upload .main').click();
+      await page.locator('.paper h1').filter({ hasText: 'Garden order' }).waitFor();
+    }),
   ],
   unsure: [
     step('question', unsure),
@@ -718,6 +724,10 @@ export const tours: Record<string, Step[]> = {
     }),
   ],
   search: [
+    step('prefix', async page => {
+      await search(page, 'washing machine fil');
+      await button(page, 'Page 118').or(page.getByText('No such paper', { exact: true })).first().waitFor();
+    }),
     step('letter', async page => {
       await search(page, 'the letter about the car from spring');
       await page.getByText('Almost', { exact: true }).waitFor();

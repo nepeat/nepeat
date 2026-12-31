@@ -622,7 +622,7 @@ function Desk() {
         {hide(p.title)} · {p.ready} of {p.pages}<progress value={p.ready} max={p.pages} />
       </span>))}
     </div>}
-    {arrived && <div class="arrived" {...arrivedBox}>
+    {arrived && <div class={`arrived ${selected?.id === arrived.id ? 'flex-nowrap!' : ''}`} {...arrivedBox}>
       <span class="line-clamp-2 text-balance leading-tight">{arrival?.alreadyHere && <strong class="block">Already here</strong>}
         {(!arrival?.alreadyHere || selected?.id !== arrived.id) && hide(arrived.title)}</span>
       <div class="ml-auto flex max-w-full flex-wrap justify-end gap-2">

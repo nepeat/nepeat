@@ -24,7 +24,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 
 | Request | Response |
 | --- | --- |
-| GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen dot and its watermark |
+| GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen dot and its watermark. Send the last in-memory `ETag` as `If-None-Match` for 304 when unchanged |
 | GET `/redaction` | 200 `{profile, revision, rules, appearance}` for this signed-in person only |
 | PUT `/redaction` | Same fields. 200 updated settings, 409 on a different login or stale revision |
 | GET `/papers/{id}/pages/{n}/layout?size=full` | Base64 JPEG `image` paired with the page’s `lines` (text, fractional letter edges and normalized quadrilaterals). `size` is `thumb` or `full`. Add `&original=true` to locate text on the uncropped original photo instead. Old v1/v2 readings retain their original coordinate space. `lines` is empty when the page was read and has no text, and absent while it is not read or when reading it failed. Then the picture has nothing to cover. 503 when there is no picture. |
@@ -47,7 +47,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/deleted` | 200 `Deleted[]`, restorable papers only, newest deletion first |
 | POST `/undo/{token}` without body | 204, restore the prior decision (including unconfirmed guesses and queue membership). Again 204 without a change when it is undone already |
 | POST `/uploads` multipart, repeated `file` fields (one or more, JPEG, PNG, WebP or PDF) in capture order | 202 `Upload`; one job per batch. Keep each PDF intact; group consecutive photos into papers on the server |
-| GET `/uploads/{job}` | 200 `Upload`; poll once a second to done (at least one card) or failed (error required). `papers` includes every card available so far in input order, including successes on partial failure |
+| GET `/uploads/{job}` | 200 `Upload`; poll once a second to done (at least one card) or failed (error required). `papers` includes every card available so far in input order, including successes on partial failure. `alreadyHere: true` on a card means the file was already in this home |
 | GET `/auth/connections` (not under `/api/v1`) | 200 `Connection[]`, the assistants that a person of this home has connected |
 | POST `/auth/connections/{id}/end` | 204; 404 when it has ended |
 

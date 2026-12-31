@@ -42,5 +42,6 @@ if [ -n "${CHROME:-}" ]; then
     browser=$(mktemp -d)
     npm install --prefix "$browser" --no-audit --no-fund --ignore-scripts "playwright-core@$(node -p 'require("./web/package.json").devDependencies["playwright-core"]')"
     cp dev/check-browser.mjs "$browser/"
-    node "$browser/check-browser.mjs"
+    endpoint=$(compose port api 8080)
+    PAPERS_API_PORT=${endpoint##*:} node "$browser/check-browser.mjs"
 fi
