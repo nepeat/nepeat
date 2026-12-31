@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { APP, createShip, objection, PIN, pinned, Stop, tagIn, type Options, type Tools } from '../dev/ship.js';
+import { additive, APP, createShip, objection, PIN, pinned, Stop, tagIn, type Options, type Tools } from '../dev/ship.js';
 
 const DIGEST = `sha256:${'d'.repeat(64)}`;
 const FIRST = '0001_init.sql';
@@ -27,8 +27,10 @@ interface Run {
 }
 
 /** GitHub, the repository and sea1, as far as ship looks at them. Commits are single letters, the oldest first. */
-function world(change: { log?: string; ceph?: string; cephAfter?: string; carried?: string; badPod?: string; checks?: string; files?: { filename: string; status: string }[] } = {}) {
-  const commits: Commit[] = [{ id: 'a', subject: 'live already', migrations: [FIRST], pin: pin('a') }];
+function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfter?: string; carried?: string; badPod?: string; checks?: string; files?: { filename: string; status: string }[] } = {}) {
+  const papers = change.papers;
+  const imageTag = (letter: string) => papers ? `sha-${sha(letter)}` : tag(letter);
+  const commits: Commit[] = [{ id: 'a', subject: 'live already', migrations: [FIRST], pin: pin('a').replace(tag('a'), imageTag('a')) }];
   const runs: Run[] = [];
   const did: string[] = [];
   const said: string[] = [];
@@ -62,10 +64,12 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
     const wanted = tagIn(tip().pin).slice(4, 5);
     const pod = (letter: string, ready: boolean) => ({
       metadata: {},
-      spec: { containers: [{ image: `ghcr.io/nepeat/nepeat/binventory:${tag(letter)}@${DIGEST}` }] },
+      spec: { containers: [{ image: `ghcr.io/nepeat/nepeat/${papers ? 'papers' : 'binventory'}:${imageTag(letter)}@${DIGEST}` }] },
       status: { containerStatuses: [{ ready, restartCount: 0, state: ready ? {} : { waiting: { reason: 'CrashLoopBackOff' } } }] },
     });
-    return { items: [pod(live, true), ...(wanted === live ? [] : [pod(wanted, false)])] };
+    const items = [pod(live, true), ...(wanted === live ? [] : [pod(wanted, false)])];
+    return { items: papers ? items.flatMap(item => ['api', 'reader', 'records', 'tagger'].map(part =>
+      ({ ...item, metadata: { labels: { app: `papers-${part}` } } }))) : items };
   };
 
   const answers: [RegExp, (found: RegExpExecArray, args: string[]) => string | Promise<string>][] = [
@@ -78,7 +82,11 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
     [/^git rev-parse --verify (\w+)/, ([, short]) => sha(short![0]!)],
     [/^git rev-list --count (\w+)\.\.(\w+)/, ([, from, to]) => String(at(to!) - at(from!))],
     [/^git show \w+:.*\/dev\/rollback-floor$/, () => sha('a')],
+    [/^git show \w+:aislop\/ship\/papers-rollback-floor$/, () => sha('a')],
+    [/^git show \w+:.*\/migrations\//, () => 'CREATE TABLE later (id bigint PRIMARY KEY);'],
     [/^git show (\w+):/, ([, id]) => commits[at(id!)]!.pin],
+    [/^git diff --name-status --no-renames (\w+) (\w+)/, ([, from, to]) => commits[at(to!)]!.migrations
+      .filter(name => !commits[at(from!)]!.migrations.includes(name)).map(name => `A\t${APP}/migrations/postgres/${name}`).join('\n')],
     [/^git ls-tree --name-only (\w+)/, ([, id]) => commits[at(id!)]!.migrations.map((name) => `${APP}/migrations/postgres/${name}`).join('\n')],
     [/^git log .*--diff-filter=A .* (\w+)\.\.(\w+) /, ([, from, to]) =>
       commits.slice(at(from!) + 1, at(to!) + 1).filter(({ migrations }, n, all) => migrations.length > (all[n - 1] ?? commits[at(from!)]!).migrations.length).map(({ id }) => sha(id)).join('\n')],
@@ -94,7 +102,7 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
     }],
     [/^gh api --paginate repos\/\S+\/files/, () => JSON.stringify(change.files ?? [{ filename: `${APP}/src/server/app.ts`, status: 'modified' }])],
     [/^gh api repos\/\S+\/commits\/(\S+)\/check-runs/, () => JSON.stringify({
-      check_runs: ['YAML and JSON parse', 'Test in a browser', 'All tests passed'].map((name) => ({
+      check_runs: ['YAML and JSON parse', 'Test in a browser', 'All tests passed', 'Lint, test and build', 'render'].map((name) => ({
         name, status: 'completed', conclusion: name === 'YAML and JSON parse' ? 'success' : (change.checks ?? 'success'), html_url: 'https://x/job/7',
       })).concat([
         { name: 'Binventory pictures (draw)', status: 'in_progress', conclusion: '', html_url: '' },
@@ -137,6 +145,12 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
       return '';
     }],
     [/^kubectl get nodes/, () => 'one Ready x\ntwo Ready x\nthree Ready x\n'],
+    [/^kubectl get .*api\/v2\/alerts/, () => '[]'],
+    [/^bash aislop\/ship\/smoke\/check.sh /, (_, args) => {
+      did.push(`smoke ${args[1]}`);
+      return 'passed';
+    }],
+    [/^kubectl .* psql papers .*redaction_rules/s, () => `10|20|${migrated.length}|${'a'.repeat(32)}|${'b'.repeat(32)}|${'c'.repeat(32)}|10`],
     [/^kubectl -n ceph/, () => (rolled ? change.cephAfter : change.ceph) ?? 'HEALTH_OK'],
     [/^kubectl -n argocd get/, () => 'Synced Healthy'],
     [/^kubectl -n argocd annotate/, () => ''],
@@ -185,7 +199,7 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
       }
       throw new Error(`Not in this world: ${line}`);
     },
-    visit: async () => 200,
+    visit: async url => papers && !url.endsWith('/healthz') ? 401 : 200,
     digest: async () => DIGEST,
     sleep: async (seconds) => void (clock += seconds * 1000),
     now: () => clock,
@@ -195,7 +209,7 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
       return () => void inQueue--;
     },
     commit: async (_base, path, text, _message, branch) => {
-      expect(path).toBe(PIN);
+      expect(path).toBe(papers ? 'argocd/sea1/papers/kustomization.yaml' : PIN);
       const head = String(heads.size + 1).repeat(40);
       heads.set(branch, head);
       branches.set(branch, text);
@@ -204,10 +218,51 @@ function world(change: { log?: string; ceph?: string; cephAfter?: string; carrie
     },
   };
   pulls.set('7', { sha: sha('9'), body: '', merged: '' });
-  return { tools, did, said, jobs, verified, answers, land, pulls, live: () => tag(live), waiting: () => inQueue, ship: (options?: Options) => createShip(tools, options) };
+  return { tools, did, said, jobs, verified, answers, land, pulls, live: () => tag(live), waiting: () => inQueue, ship: (options?: Options) => createShip(tools, { papers, ...options }) };
 }
 
 const stopOf = (work: Promise<unknown>) => work.then(() => null, (error: Stop) => error);
+
+describe('papers on sea1', () => {
+  const change = { papers: true, carried: 'aislop/papers/web/src/client/app.tsx' };
+
+  it('checks the exact digest before pinning it and verifies all four services', async () => {
+    const { ship, did, land, said } = world(change);
+    land('b', 'new pages');
+    await ship().release();
+    expect(did.slice(0, 2)).toEqual([`smoke ghcr.io/nepeat/nepeat/papers:sha-${sha('b')}@${DIGEST}`, `pin sha-${sha('b')}`]);
+    expect(said.join('\n')).toContain('all four services ready');
+  });
+
+  it('does not pin when a browser assertion fails', async () => {
+    const { ship, did, answers, land } = world(change);
+    land('b', 'new pages');
+    answers.unshift([/^bash /, () => { throw new Stop('cover missing'); }]);
+    expect(await stopOf(ship().release())).toMatchObject({ message: 'cover missing' });
+    expect(did).toEqual([]);
+  });
+
+  it('does not use a failed web run even if its image build passed', async () => {
+    const { ship, did, answers, land } = world(change);
+    land('b', 'new pages');
+    answers.unshift([/gh run list .*papers-web.yml/, () => JSON.stringify([{ headSha: sha('b'), status: 'completed', conclusion: 'failure' }])]);
+    expect(await stopOf(ship().release())).toMatchObject({ message: expect.stringContaining('Papers web failed') });
+    expect(did).toEqual([]);
+  });
+
+  it.each(['logs', 'alert', 'changed settings', 'signed-out access'])('returns to the prior digest after %s', async failure => {
+    const { ship, tools, did, answers, live, land } = world(change);
+    land('b', 'new pages');
+    const bad = () => live() === tag('b');
+    if (failure === 'logs') answers.unshift([/logs deployment\/papers-reader/, () => bad() ? 'ERROR' : 'ready']);
+    if (failure === 'alert') answers.unshift([/api\/v2\/alerts/, () => bad() ? '[{"labels":{"alertname":"PapersJobsGivenUp"}}]' : '[]']);
+    if (failure === 'signed-out access') tools.visit = async url => bad() || url.endsWith('/healthz') ? 200 : 401;
+    if (failure === 'changed settings') answers.unshift([/psql papers .*redaction_rules/s, () => `10|20|1|${'a'.repeat(32)}|${'b'.repeat(32)}|${(did.includes('merge 101') ? 'd' : 'c').repeat(32)}|10`]);
+    expect(await stopOf(ship().release())).toMatchObject({ code: 3 });
+    expect(live()).toBe(tag('a'));
+    expect(did.filter(line => line.startsWith('pin'))).toEqual([`pin sha-${sha('b')}`, `pin sha-${sha('a')}`]);
+  });
+});
 
 describe('what may not be merged', () => {
   const file = (filename: string, status = 'modified') => ({ filename: `${APP}/${filename}`, status });
@@ -354,6 +409,19 @@ describe('the rollback floor on master', () => {
 });
 
 describe('a migration', () => {
+  it.each(['ALTER TABLE things ADD COLUMN label text;', 'CREATE TABLE later (id bigint); CREATE INDEX by_id ON later (id);'])('allows %s', sql => {
+    expect(additive(sql)).toBe(true);
+  });
+
+  it.each(['', 'UPDATE things SET label = NULL', 'DROP TABLE things;', 'ALTER TABLE things ADD COLUMN name text, DROP COLUMN label;',
+    'CREATE TABLE later AS SELECT * FROM things;', 'CREATE TABLE later (id bigint); DELETE FROM things;', 'DO $$ BEGIN NULL; END $$;'])('asks before deploying %s', async sql => {
+    const { ship, answers, did, land } = world();
+    land('b', 'change data', ['0002_change.sql']);
+    answers.unshift([/^git show \w+:.*\/migrations\//, () => sql]);
+    expect(await stopOf(ship().release())).toMatchObject({ code: 1, message: expect.stringContaining('Captain') });
+    expect(did).toEqual([]);
+  });
+
   it('uses the first push containing the migration even when a test fix was pushed with it', async () => {
     const { ship, did, land, said, answers } = world();
     answers.unshift([/^git diff --name-only .* -- .*\/src /, () => '']);
