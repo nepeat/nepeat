@@ -6,7 +6,7 @@ export const separate = [
   'loan_items', 'migrations', 'order_fees', 'order_files', 'order_lines', 'orders', 'part_numbers',
   'pending_files', 'pick_entries', 'pick_finishes', 'pick_lists', 'place_hints', 'print_computers', 'print_jobs',
   'printers', 'product_manuals', 'product_scans', 'products', 'rack_photos', 'return_checks', 'saved_requests', 'scripts', 'sent_invoices',
-  'suggestions', 'thing_attributes', 'thing_manuals', 'thing_tags', 'things', 'vendors',
+  'subject_events', 'suggestions', 'thing_attributes', 'thing_manuals', 'thing_tags', 'things', 'vendors',
 ];
 
 export const shared = [
