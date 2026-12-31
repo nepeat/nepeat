@@ -88,9 +88,18 @@ export function usePositions({ head, list, wide, room, catalog, screen, view, se
   useLayoutEffect(() => {
     const goal = mark.current;
     if (selected || goal?.screen !== screen || performance.now() > until.current) return;
+    const library = wide && view === 'library' ? list.current : null;
+    library?.style.setProperty('overflow-anchor', 'none');
     const y = placeOf(goal.id)?.top;
     if (y === undefined || goal.y === undefined) scroller().scrollTop = goal.top;
     else scroller().scrollTop += y - goal.y;
+    if (!library) return;
+    const release = () => library.style.removeProperty('overflow-anchor');
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(release); });
+    return () => {
+      cancelAnimationFrame(frame);
+      release();
+    };
   }, [selected, room, screen]);
   useEffect(() => {
     const node = list.current!;

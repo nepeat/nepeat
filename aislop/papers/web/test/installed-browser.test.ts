@@ -47,14 +47,19 @@ async function phone(installed = true) {
     await page.locator('.today').waitFor();
   }
   const session = page.context().browser()!.browserType().name() === 'chromium' ? await page.context().newCDPSession(page) : null;
-  const turn = async ({ width, height, left = 0, right = 0, top = 0 }: Pose) => {
+  const setInsets = async ({ width, height, left = 0, right = 0, top = 0 }: Pose) => {
     await page.setViewportSize({ width, height });
     if (session) await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left, right, top, bottom: 34 } });
     else await page.evaluate(insets => {
       for (const [key, value] of Object.entries(insets)) document.documentElement.style.setProperty(`--inset-${key}`, `${value}px`);
     }, { left, right, top, bottom: 34 });
   };
-  return { ...home, turn };
+  const turn = async (pose: Pose) => {
+    await setInsets(pose);
+    const edge = pose.left ? 'left' : pose.right ? 'right' : 'top';
+    await page.locator(`html[data-duo="${edge}"]`).waitFor({ state: 'attached' });
+  };
+  return { ...home, turn, setInsets };
 }
 
 const box = (page: Page, selector: string) => page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
@@ -134,13 +139,13 @@ test.each([
 ] as [Pose, number, number][])('the tabs are where they were in the other poses (%o)', async (pose, top, bottom) => {
   const { page, turn } = await phone();
   await turn(pose);
-  await expect.poll(async () => (await box(page, '.tabs')).x).toBe(pose.left ? 14 : pose.width - 84);
+  expect((await box(page, '.tabs')).x).toBe(pose.left ? 14 : pose.width - 84);
   expect((await box(page, '.tabs > button:first-child')).top).toBeCloseTo(top, 1);
   expect((await box(page, '.more-menu > button')).bottom).toBeCloseTo(bottom, 1);
 });
 
 test('pages, sticky actions, viewer, camera and Unsure stay within the remaining screen', async () => {
-  const { page, turn: insets, visit, button, open } = await phone();
+  const { page, setInsets: insets, visit, button, open } = await phone();
   const turn = async (pose: Pose) => {
     await insets(pose);
     if (process.env['BROWSER'] === 'webkit') await page.evaluate(() => window.dispatchEvent(new Event('resize')));
@@ -284,9 +289,9 @@ test('only a turn missing the status band pulses cover, preserving the open dial
 
 test('Safari, symmetric insets, tablets and desktop retain their usual navigation', async () => {
   const safari = await phone(false);
-  await safari.turn(closed);
+  await safari.setInsets(closed);
   expect((await box(safari.page, '.tabs')).width).toBe(466);
-  const { page, turn } = await phone();
+  const { page, setInsets: turn } = await phone();
   await turn({ ...left, left: 59, right: 59 });
   await expect.poll(async () => (await box(page, '.tabs')).width).toBe(131);
   await turn({ width: 1024, height: 768, right: 84 });

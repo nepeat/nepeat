@@ -95,8 +95,10 @@ test('after reconnecting, a failed page can be seen without closing the paper', 
   await first.getByText('Page unavailable').waitFor();
   home.between = undefined;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await first.locator('img').waitFor();
-  await expect.poll(() => first.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  const image = first.locator('img');
+  await image.waitFor();
+  await page.waitForFunction(() => document.querySelector('.paper .leaves button')?.querySelector('img')?.naturalWidth);
+  expect(await image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
 });
 
 test('an expired session is noticed while an earlier picture check is still waiting', async () => {

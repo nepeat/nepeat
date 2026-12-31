@@ -50,7 +50,10 @@ test.each([[382, 580], [1280, 800]])('a long manual is one column that loads onl
   expect(await title(page)).toBe('Page 1 of 212');
   expect(Math.max(...pictures(home))).toBeLessThanOrEqual(4);
   const column = page.locator('.viewer .preview');
-  await column.evaluate(node => { node.scrollTop = document.querySelector<HTMLElement>('.leaf[data-page="2"]')!.offsetTop + 5; });
+  await column.evaluate(node => new Promise<void>(resolve => {
+    node.addEventListener('scroll', () => resolve(), { once: true });
+    node.scrollTop = document.querySelector<HTMLElement>('.leaf[data-page="2"]')!.offsetTop + 5;
+  }));
   await expect.poll(() => title(page)).toBe('Page 2 of 212');
   await button('Next').click();
   await expect.poll(() => title(page)).toBe('Page 3 of 212');

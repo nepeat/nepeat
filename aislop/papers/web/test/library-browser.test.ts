@@ -124,6 +124,7 @@ test('Back undoes a visit to the filter sheet in one step, and a filter with a s
   await choice(home, 'Bill').click();
   await choice(home, 'Letter').click();
   await button('Close').click();
+  await page.waitForURL(url => new URLSearchParams(url.hash.slice(1)).getAll('kind').length === 2);
   await page.goBack();
   await button('Filters').waitFor();
   await page.goForward();
@@ -300,23 +301,33 @@ test.each([
   const { page, button } = home;
   await page.goto(`${page.url()}library${hash}`);
   await page.locator('.library [data-id]').first().waitFor();
-  const top = () => page.evaluate(() => (innerWidth < 1104 ? document.scrollingElement! : document.querySelector('.time')!).scrollTop);
+  await page.evaluate(() => document.fonts.ready);
+  const afterLayout = () => page.locator('.library').evaluate(library => new Promise<number[]>(resolve => {
+    const list = innerWidth < 1104 ? document.scrollingElement! : document.querySelector('.time')!;
+    const observer = new IntersectionObserver(() => {
+      observer.disconnect();
+      const positions = [list.scrollTop];
+      requestAnimationFrame(() => {
+        positions.push(list.scrollTop);
+        requestAnimationFrame(() => resolve([...positions, list.scrollTop]));
+      });
+    });
+    observer.observe(library);
+  }));
   for (const [at, way] of [[600, 'back'], [900, 'close'], [1500, 'back'], [1500, 'escape']] as const) {
     await page.evaluate(at => { (innerWidth < 1104 ? document.scrollingElement! : document.querySelector('.time')!).scrollTop = at; }, at);
-    await page.waitForTimeout(300);
-    const before = await top();
+    const before = (await afterLayout()).at(-1)!;
     await page.evaluate(() => {
       const cards = [...document.querySelectorAll<HTMLElement>('.library [data-id] > .over')];
       cards.find(card => { const { top, bottom } = card.getBoundingClientRect(); return top < innerHeight - 90 && bottom > 200; })!.click();
     });
     await page.locator('.paper h1').waitFor();
-    await page.waitForTimeout(300);
+    await afterLayout();
     if (way === 'back') await page.goBack();
     else if (way === 'close') await button('Back').click();
     else await page.keyboard.press('Escape');
     await page.locator('.paper').waitFor({ state: 'detached' });
-    await page.waitForTimeout(300);
-    expect(Math.abs(await top() - before), `${at}, ${way}`).toBeLessThanOrEqual(1);
+    for (const top of await afterLayout()) expect(Math.abs(top - before), `${at}, ${way}`).toBeLessThanOrEqual(1);
   }
 });
 
