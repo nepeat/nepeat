@@ -74,6 +74,7 @@ export async function data({ call, find, suggest }: Tools) {
     ],
   });
   const bin = (id: string) => codeOf({ id, type: 'bin' });
+  const kites = await call('GET', `/api/things/${bin(await find('Kites'))}`) as ThingDetail;
   const [rack, ...levels] = await call('POST', '/api/shelves', { name: 'Workshop rack', parent: garage, tiers: 2 }) as Thing[];
   const bins = [];
   for (const [i, name] of ['Wire spools', 'Pulleys', 'Crimpers', 'Heat shrink', 'Bench leads', 'Fasteners'].entries()) {
@@ -94,6 +95,7 @@ export async function data({ call, find, suggest }: Tools) {
     { thing, source, kind: 'place', value: levels[1]!.id },
   ]);
   return {
+    top: kites.thing.path.at(-1)!.code, card: await find('Network card'),
     clips: clips.code, suggested: bins[2]!.code,
     rack: rack!.code, middle: bins[1]!.code, review: rackScene([bins[0]!, bins[3]!, bins[2]!, bins[1]!, bins[4]!], levels).buffer,
     bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
@@ -583,10 +585,50 @@ export const tours: Record<string, Step[]> = {
   }],
   printer: [{ name: 'setup', path: '/printer', do: (p) => p.getByRole('heading', { name: 'Printers', exact: true }).waitFor() }],
   scan: [
+    { name: 'tag', path: '/scan', do: async (page, { thing }) => {
+      await page.getByLabel('Code, name or serial').fill(`#${thing.slice(4)}`);
+      await page.getByRole('button', { name: 'Find', exact: true }).click();
+      await page.locator('.matches .asked, .title-line').first().waitFor();
+    } },
     { name: 'ready', path: '/scan', do: (p) => p.getByRole('button', { name: 'Open camera' }).waitFor() },
     { name: 'match', path: '/scan', do: scan },
   ],
   search: [
+    { name: 'racks', path: '/?q=kites', do: (page) => page.locator('.search-path').getByText('Tower').waitFor() },
+    { name: 'count', path: ({ top }) => `/count/${top}`, do: (page) => page.getByRole('checkbox', { name: /Kites/ }).waitFor() },
+    { name: 'selection', path: '/?q=wood', do: async (page) => {
+      await page.getByRole('button', { name: 'Select items' }).click();
+      await page.getByRole('button', { name: /^Select all/ }).click();
+      await page.getByRole('button', { name: 'Clear selection' }).waitFor();
+    } },
+    { name: 'cards', path: '/?q=NC2', do: async (page, { card }) => {
+      await page.route('**/api/picks', (route) => route.fulfill({ json: [
+        { id: 1, name: 'Install', entries: [card], closedAt: null, gathered: 0, total: 1 },
+      ] }));
+      await page.getByRole('button', { name: 'Select items' }).click();
+      await page.getByRole('button', { name: /^Select all/ }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Add to pick list' }).click();
+      await dialog.getByText(/Already on this list/).waitFor();
+    } },
+    { name: 'closed-list', path: '/?q=wood', do: async (page) => {
+      let closedAt: number | null = null;
+      await page.route('**/api/picks', (route) => {
+        if (route.request().method() === 'POST') {
+          closedAt = Date.now();
+          return route.fulfill({ status: 409, json: { error: 'This pick list is closed.' } });
+        }
+        return route.fulfill({ json: [
+          { id: 1, name: 'Install', entries: [], closedAt, gathered: 0, total: 0 },
+          { id: 2, name: 'Upstairs', entries: [], closedAt: null, gathered: 0, total: 0 },
+        ] });
+      });
+      await page.locator('.rows-search > li', { hasText: 'Wood screws' }).getByRole('button', { name: 'Add to pick list' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('spinbutton').fill('4');
+      await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+      await dialog.getByText('This pick list is closed.').waitFor();
+    } },
     { name: 'results', path: '/?q=cable', do: (p) => p.getByRole('link', { name: /Ethernet cable/ }).waitFor() },
     { name: 'bin', path: '/?q=adapter', do: (p) => p.getByRole('link', { name: /^Asset HDMI adapter/ }).waitFor() },
     { name: 'drawer', path: '/?q=washers', do: (p) => p.getByRole('link', { name: /Brass washers/ }).waitFor() },

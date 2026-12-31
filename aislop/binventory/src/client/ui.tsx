@@ -7,8 +7,8 @@ import { CASE_SIZE } from '../shared/drawers.js';
 import { loanLabel } from '../shared/loans.js';
 import { wholeYear } from '../shared/lots.js';
 import type { Problem as Refusal } from '../shared/move.js';
-import { nameOfPlace, placedName, plainText, splitTags, tagged } from '../shared/names.js';
-import { isGone, isPart, isTier, isUsedUp, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
+import { fullName, nameOfPlace, placedName, plainText, splitTags, tagged } from '../shared/names.js';
+import { isGone, isPart, isShelf, isTier, isUsedUp, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
 import { AddToPicks, canAddToPicks } from './add-to-picks.js';
 import { DrawerSketch, SplitSketch } from './bin-sketches.js';
 import { CaseSketch } from './case.js';
@@ -214,8 +214,12 @@ function SearchPath({ thing }: { thing: Thing }) {
     (node.grid && route[i + 1]?.compartment) || (node.split && route[i + 1]?.slot))).lastIndexOf(true);
   const owner = route[mark];
   const middle = Math.ceil(path.length / 2);
-  const split = level ? at + 1 : path[middle]?.slot ? middle - 1 : middle > 1 ? middle : 0;
-  const lines = split > 0 && split < path.length ? [path.slice(0, split), path.slice(split)] : [path];
+  const split = path[middle]?.slot ? middle - 1 : middle > 1 ? middle : 0;
+  const lines: PathNode[][] = [];
+  for (const [i, node] of path.entries()) {
+    if (i === 0 || (level ? isTier(path[i - 1]!) : i === split)) lines.push([]);
+    lines.at(-1)!.push(node);
+  }
   const last = isUsedUp(thing);
   const title = [...thing.path.map(describeNode), compartment].filter(Boolean).join(' › ');
   return (
@@ -226,7 +230,7 @@ function SearchPath({ thing }: { thing: Thing }) {
         {lines.map((line, index) => (
           <ol key={index} class={routeLine}>
             {line.map((node, i) => (
-              <li key={node.id} class={`${routeLine} not-last:after:mx-1 ${arrow} [&>:not(.icon)+*]:ml-1 ${isTier(node) ? 'shrink-0 font-semibold has-[>span+.words]:shrink' : i > 0 ? 'not-last:shrink-4' : ''}`}>
+              <li key={node.id} class={`${routeLine} not-last:after:mx-1 ${arrow} [&>:not(.icon)+*]:ml-1 ${isTier(node) ? 'shrink-0 font-semibold has-[>span+.words]:shrink' : isShelf(node) ? '[&>.words]:whitespace-normal [&>.words]:wrap-anywhere' : level ? 'shrink-100' : i > 0 ? 'not-last:shrink-4' : ''}`}>
                 {last && node === path.at(-1) && <span class="flex-none font-semibold">Last in </span>}
                 {node.binColor && !node.slot && !(node.organizer && node === owner) && <>
                   {!node.organizer && node !== owner && <ThingIcon thing={node} decorative />}
@@ -366,6 +370,7 @@ interface DenseRowProps {
 }
 
 function DenseRow({ thing, showPath, dense, beside, numbers, searchResult }: DenseRowProps) {
+  const title = dense.date === 'counted' && dense.opened && isTier(thing) ? fullName(thing) : tagged(thing);
   const loan = thing.loan && loanLabel(thing.loan);
   const hint = dateHint(thing);
   const status = (
@@ -384,11 +389,11 @@ function DenseRow({ thing, showPath, dense, beside, numbers, searchResult }: Den
         aria-current={isSame(dense.opened, thing.id) ? 'true' : undefined}
       >
         <span class="row-name">
-          <span class="row-title" title={plainText(tagged(thing))}>
+          <span class="row-title" title={plainText(title)}>
             <ThingIcon thing={thing} />
             {!showPath && <Spot of={thing} />}
             {thing.elevation && <b class="elevation">{thing.elevation}</b>}
-            <Name of={thing} />
+            <Names text={title} />
             <RowKind thing={thing} inTitle />
           </span>
           {numbers.length > 0 && <span class="row-numbers"><Labels numbers={numbers} /></span>}

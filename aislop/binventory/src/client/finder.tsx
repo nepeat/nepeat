@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { completeCode } from '../shared/codes.js';
+import { completeCode, isNamedBy, isShortId } from '../shared/codes.js';
 import { tagged } from '../shared/names.js';
 import { namedInFull, settle } from '../shared/match.js';
 import { PAGE_SIZE } from '../shared/pages.js';
@@ -258,7 +258,9 @@ export function ThingPicker({
       const pairing = looksLikePairing(code);
       const things = await unlessCleared(pairing ? api.scan(code) : api.search(code, scanned));
       if (!things || !field.current || isPaused.current) return;
-      const thing = pairing ? (things.length === 1 ? things[0]! : null) : settle(raw, things, { scanned, prefer, host: location.host });
+      const tag = canTake && !scanned && raw.startsWith('#') ? raw.slice(1).toLowerCase() : '';
+      const thing = isShortId(tag) ? (things.length === 1 && isNamedBy(tag, things[0]!) ? things[0]! : null) :
+        pairing ? (things.length === 1 ? things[0]! : null) : settle(raw, things, { scanned, prefer, host: location.host });
       const current = cleanCode(field.current.value);
       const problem = thing && problemOf(thing);
       const isShelf = thing !== null && problem?.tiers !== undefined;

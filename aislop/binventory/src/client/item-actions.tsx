@@ -17,7 +17,7 @@ import { Name, Path, Problem, Whereabouts } from './ui.js';
 import './item-actions.css';
 
 export function SelectItems({ things, total }: { things: Thing[] | undefined; total?: number | undefined }) {
-  const [selection, setSelection] = useState<{ choices: Thing[]; total: number | undefined }>();
+  const [selection, setSelection] = useState<{ choices: Thing[]; total: number | undefined; hasMatches: boolean }>();
   const [moving, setMoving] = useState(false);
   const [picking, setPicking] = useState<Thing[]>();
   const [noting, setNoting] = useState<Thing[]>();
@@ -40,6 +40,7 @@ export function SelectItems({ things, total }: { things: Thing[] | undefined; to
       {available && available.length > 1 && (
         <button type="button" class="select-items ml-auto flex-none [.cat-brand>&]:bg-transparent [.cat-brand>&]:px-0 [.cat-brand>&]:underline [.cat-brand>&]:underline-offset-[0.2em]" onClick={() => setSelection({
           choices: available, total: things && total && total > things.length ? total : undefined,
+          hasMatches: !!things?.some((thing) => !thing.closeMatch),
         })}>Select items</button>
       )}
       {noting ? (
@@ -75,6 +76,7 @@ function ItemLine({ item }: { item: Thing }) {
 
 interface ActionsProps {
   choices: Thing[];
+  hasMatches: boolean;
   total: number | undefined;
   ticked: Set<string>;
   setTicked: (ids: Set<string>) => void;
@@ -87,14 +89,15 @@ interface ActionsProps {
   finish: () => void;
 }
 
-function ItemActions({ choices, total, moving, goOn, goBack, close, finish, ticked, setTicked, pick, note }: ActionsProps) {
+function ItemActions({ choices, hasMatches, total, moving, goOn, goBack, close, finish, ticked, setTicked, pick, note }: ActionsProps) {
   const saving = useAction();
   const selected = choices.filter(({ id }) => ticked.has(id));
   const problem = selected.length > 300 ? 'Move up to 300 items at once.' :
     selected.every(canMoveTogether) ? nestedSelection(selected) : 'Stationary bins cannot move with a selection.';
   useContent({ isUnsaved: false, isSending: saving.busy });
   if (moving) return <MoveSelection items={selected} back={goBack} finish={finish} saving={saving} />;
-  const all = selected.length === choices.length;
+  const matches = hasMatches ? choices.filter((item) => !item.closeMatch) : choices;
+  const all = matches.every(({ id }) => ticked.has(id));
   const toggle = (id: string) => {
     const next = new Set(ticked);
     if (next.has(id)) next.delete(id);
@@ -103,9 +106,11 @@ function ItemActions({ choices, total, moving, goOn, goBack, close, finish, tick
   };
   return (
     <>
-      <button type="button" class="link" onClick={() => setTicked(new Set(all ? [] : choices.map(({ id }) => id)))}>
-        {all ? 'Clear selection' : `Select all ${choices.length}`}
-      </button>
+      {(matches.length > 0 || selected.length > 0) && (
+        <button type="button" class="link" onClick={() => setTicked(new Set(all ? [] : [...ticked, ...matches.map(({ id }) => id)]))}>
+          {all ? 'Clear selection' : matches.length === choices.length ? `Select all ${matches.length}` : `Select all matches (${matches.length})`}
+        </button>
+      )}
       <ul class="ticks">
         {choices.map((item) => (
           <li key={item.id}>
@@ -134,6 +139,12 @@ function ItemActions({ choices, total, moving, goOn, goBack, close, finish, tick
 
 const countItems = (items: Thing[]) => `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
 
+const SelectedItems = ({ items }: { items: Thing[] }) => (
+  <ul class="ticks [&>li>.item-line]:items-center [&>li>.item-line]:gap-x-3 [&>li>.item-line]:px-3 [&>li>.item-line]:py-2">
+    {items.map((item) => <li key={item.id}><ItemLine item={item} /></li>)}
+  </ul>
+);
+
 async function undoNotes(input: UndoNotes, key: string) {
   tell(undefined);
   try {
@@ -160,6 +171,7 @@ function NoteSelection({ items, close, done }: { items: Thing[]; close: () => vo
   return (
     <form class="form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <NoteFields note={draft} change={change} />
+      <SelectedItems items={items} />
       <Problem text={error} reveal />
       <div class="buttons sticky">
         <button type="button" disabled={busy} onClick={close}>Cancel</button>
@@ -215,9 +227,7 @@ function MoveSelection({ items, back, finish, saving }: MoveProps) {
         <>
           <h3>Move {count} to <Name of={to} />?</h3>
           {to.path.length > 0 && <Path path={to.path} />}
-          <ul class="ticks [&>li>.item-line]:items-center [&>li>.item-line]:gap-x-3 [&>li>.item-line]:px-3 [&>li>.item-line]:py-2">
-            {items.map((item) => <li key={item.id}><ItemLine item={item} /></li>)}
-          </ul>
+          <SelectedItems items={items} />
         </>
       ) : (
         <ThingPicker places label={`Where to move ${count}`} check={check} onPick={setTo} />

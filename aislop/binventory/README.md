@@ -41,7 +41,9 @@ name, vendor, type or place one letter away. Scans and identifiers stay literal.
 
 Long lists and search results show 300 rows at a time. **Show more** at the end
 says how many are left in the next group. **Select items** and **Select all**
-apply only to the eligible rows already shown. Back returns to the expanded list.
+apply only to the eligible rows already shown. When there are literal matches,
+**Select all** leaves spelling suggestions unchecked unless you chose them yourself.
+Back returns to the expanded list.
 
 For several assets of the same type, choose or describe the type on **Add** or **New item**.
 **Add & next** saves this one and keeps the place, type and any note. Scan or type the next
@@ -341,7 +343,7 @@ People see its first six characters, and no two things share those, also not aft
 
 The six characters alone say which thing it is. Every page, address and scan takes them with any prefix or without one,
 in small letters or capitals, and the whole ID too. An address then changes to the code of today. Typing a part, such as
-`k7f`, lists what matches.
+`k7f`, lists what matches. In **Scan** you can also type the displayed tag, including the `#`.
 
 **A scan without a prefix or our address** counts as an ID only if something here has it. A serial number or asset
 tag from a maker can look the same. Then both things are found, and a person chooses. A number that was read from a photo

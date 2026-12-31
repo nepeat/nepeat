@@ -172,14 +172,12 @@ export function QueuePane({ overview, opened }: { overview: Overview | undefined
   const queue = overview && countQueue(overview.places);
   return (
     <Pane title="Count a bin" name="Count" address="/count" note="Waited longest first" opened={opened} shows={queue?.length}>
-      {!opened && (
-        <ThingPicker
-          camera
-          label="Code or name of another bin"
-          check={holderProblem}
-          onPick={({ code }) => navigate(`/count/${code}`)}
-        />
-      )}
+      <ThingPicker
+        camera={!opened}
+        label="Code or name of another bin"
+        check={holderProblem}
+        onPick={({ code }) => navigate(`/count/${code}`)}
+      />
       {queue && queue.length > 0 && (
         <ThingList things={queue} dense={{ open: ({ code }) => `/count/${code}`, opened, date: 'counted' }} />
       )}
