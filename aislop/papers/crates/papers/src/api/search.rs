@@ -492,7 +492,7 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
         let purchases: Vec<Purchase> = sqlx::query_as(
             "WITH terms AS MATERIALIZED (
                 SELECT n::int AS term,word,$2[n] AS asian,
-                    CASE WHEN n=$4 THEN to_tsquery('simple',left(word,3) || ':*') ELSE plainto_tsquery('english',word) END AS query
+                    CASE WHEN n=$4 THEN to_tsquery('simple',left(word,2) || ':*') ELSE plainto_tsquery('english',word) END AS query
                 FROM unnest($1::text[]) WITH ORDINALITY AS w(word,n)
              ), candidates AS MATERIALIZED (
                 SELECT b.line_id FROM terms t JOIN bill_lines b

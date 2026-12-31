@@ -41,7 +41,7 @@ function interpret(query: string) {
   const understood = [kind, words.join(' '), [period, year].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   const terms = words.map((word, i) => {
     const forms = (synonyms.get(word) ?? [word]).map(form => form.replaceAll('.', '\\.'));
-    if (/^[a-z]{3,}$/.test(word)) forms.push(`${word.replace(/s$/, '')}s?`);
+    if (i < words.length - 1 && /^[a-z]{3,}$/.test(word)) forms.push(`${word.replace(/s$/, '')}s?`);
     if (i === words.length - 1 && query.trimEnd().toLowerCase().endsWith(word)) forms.push(`${word.replaceAll('.', '\\.')}[\\p{L}\\p{N}]*`);
     return new RegExp(`(?<![\\p{L}\\p{N}])(?:${forms.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
   });
@@ -120,7 +120,8 @@ export function search(query: string, entries: Entry[], retry = true): Results {
   }
   if (!results.found.length && !results.almost.length && alternatives.size === 1) {
     const corrected = query.toLowerCase().replace(words[0]!, [...alternatives][0]!);
-    return search(corrected, entries, false);
+    const alternative = search(corrected, entries, false);
+    if (alternative.found.length) return alternative;
   }
   results.found.sort((a, b) => Number(exact.has(b.id)) - Number(exact.has(a.id)));
   return results;
