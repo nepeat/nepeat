@@ -32,6 +32,7 @@ Commands on the records, with DATABASE_URL:
   again names join FIELD FROM TO [--apply]  the same for one name that only looks alike
   again garbled [PAPER...]  list papers whose text makes no sense and what a new reading gives, or read these again
                            (requires reader and file settings)
+  again tiles [--apply PAPER...]  preview or re-read scans mistaken for text pages (requires reader and file settings)
   again photos             recover grouped photos and re-read pre-scan photos (requires reader and file settings)
   again scans PAPER... [--apply | --undo]
                            preview or replace selected photo scans, or restore their previous readings
@@ -70,6 +71,8 @@ async fn main() -> Result<()> {
         ["again", "names"] | ["again", "names", "--apply"] => records::names(None, args.len() == 3).await,
         ["again", "names", "join", field, from, to] => records::names(Some((field, from, to)), false).await,
         ["again", "names", "join", field, from, to, "--apply"] => records::names(Some((field, from, to)), true).await,
+        ["again", "tiles"] => records::tiles::run(&[]).await,
+        ["again", "tiles", "--apply", ref papers @ ..] if !papers.is_empty() => records::tiles::run(papers).await,
         ["again", "garbled", ref papers @ ..] => {
             let papers = papers
                 .iter()

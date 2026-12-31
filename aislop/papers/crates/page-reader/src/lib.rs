@@ -210,6 +210,15 @@ impl Reader {
     }
 
     pub fn look(&self, file: &[u8]) -> Result<Look> {
+        self.inspect(file, |layer| layer != text::Layer::Text)
+    }
+
+    pub fn tiled_pages(&self, file: &[u8]) -> Result<Vec<u32>> {
+        ensure!(is_pdf(file), "Expected a PDF");
+        Ok(self.inspect(file, |layer| layer == text::Layer::Tiles)?.pictures)
+    }
+
+    fn inspect(&self, file: &[u8], include: impl Fn(text::Layer) -> bool) -> Result<Look> {
         if !is_pdf(file) {
             return Ok(Look {
                 pages: 1,
@@ -219,8 +228,8 @@ impl Reader {
         let pdf = self.pdf(file)?;
         let pages = pdf.pages().len() as u32;
         let pictures = (1..=pages)
-            .map(|n| Ok((n, text::has_good_text(&page(&pdf, n)?, pages)?)))
-            .filter_map(|x: Result<(u32, bool)>| x.map(|(n, good)| (!good).then_some(n)).transpose())
+            .map(|n| Ok((n, text::layer(&page(&pdf, n)?, pages)?)))
+            .filter_map(|x: Result<(u32, text::Layer)>| x.map(|(n, layer)| include(layer).then_some(n)).transpose())
             .collect::<Result<_>>()?;
         Ok(Look { pages, pictures })
     }
@@ -463,7 +472,7 @@ impl Reader {
             let page = page(&pdf, n)?;
             let page = if photos {
                 self.read_photo(n, photo_page(&page)?, legacy)?
-            } else if text::has_good_text(&page, pages)? {
+            } else if text::layer(&page, pages)? == text::Layer::Text {
                 let mut read = text::read(n, &page)?;
                 if matrix::is_label(&read.lines)
                     && let Ok(picture) = render(&page, picture::DOTS_PER_POINT, picture::LONGEST_SIDE)

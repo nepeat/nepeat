@@ -198,18 +198,62 @@ fn a_scan_is_read_page_by_page_and_a_broken_file_is_refused() {
     assert!(reader().read(b"no picture at all", 1..=1).is_err());
 }
 
+#[test]
+fn only_the_visible_union_of_scanner_strips_counts() {
+    let pdf = |pictures: &str, text: &str| {
+        let content = format!("{pictures} BT /F 3 Tf 20 770 Td ({text}) Tj ET");
+        one_page([
+            "<</Type/Catalog /Pages 2 0 R>>".to_owned(),
+            "<</Type/Pages /Count 1 /Kids [3 0 R]>>".to_owned(),
+            "<</Type/Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources <</Font <</F 4 0 R>> /XObject <</I 6 0 R>>>> /Contents 5 0 R>>".to_owned(),
+            "<</Type/Font /Subtype/Type1 /BaseFont/Courier>>".to_owned(),
+            format!("<</Length {}>>\nstream\n{content}\nendstream", content.len()),
+            "<</Type/XObject /Subtype/Image /Width 1 /Height 1 /ColorSpace/DeviceGray /BitsPerComponent 8 /Length 1>>\nstream\nx\nendstream".to_owned(),
+        ])
+    };
+    let header = "Scanner station north tray 42";
+    let halves = "q 600 0 0 400 0 0 cm /I Do Q q 600 0 0 400 0 400 cm /I Do Q";
+    let reader = reader();
+    let strips = pdf(halves, header);
+    assert_eq!(reader.look(&strips).unwrap().pictures, [1]);
+    assert_eq!(reader.tiled_pages(&strips).unwrap(), [1]);
+    assert_eq!(reader.read(&strips, 1..=1).unwrap()[0].source, Source::Picture);
+    let single = pdf("q 600 0 0 800 0 0 cm /I Do Q", header);
+    assert_eq!(reader.look(&single).unwrap().pictures, [1]);
+    assert!(reader.tiled_pages(&single).unwrap().is_empty());
+    for page in [
+        pdf("q 600 0 0 400 0 0 cm /I Do Q q 600 0 0 400 0 120 cm /I Do Q", header),
+        pdf("q 600 0 0 400 0 0 cm /I Do Q q 600 0 0 400 0 700 cm /I Do Q", header),
+        pdf("q 600 0 0 520 0 0 cm /I Do Q q 240 0 0 200 0 600 cm /I Do Q", header),
+        pdf("q 600 0 0 320 0 0 cm /I Do Q q 600 0 0 320 0 480 cm /I Do Q", header),
+        pdf("q 0 0 200 800 re W n 600 0 0 800 0 0 cm /I Do Q", header),
+        pdf("q 600 0 0 280 0 0 cm /I Do Q q 600 0 0 280 0 400 cm /I Do Q", header),
+        pdf(halves, &"Manual".repeat(50)),
+    ] {
+        assert!(
+            reader.look(&page).unwrap().pictures.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&page)
+        );
+        assert_eq!(reader.read(&page, 1..=1).unwrap()[0].source, Source::Text);
+    }
+}
+
 /// A PDF with one page of so many lines of 1,000 letters.
 fn full_page(lines: usize) -> Vec<u8> {
     let line = format!("({}) Tj T*\n", "ABCDEFGHIJKLMNOPQRST".repeat(50));
     let text = format!("BT /F 8 Tf 36 12000 Td 12 TL\n{}ET", line.repeat(lines));
-    let objects = [
+    one_page([
         "<</Type/Catalog /Pages 2 0 R>>".to_owned(),
         "<</Type/Pages /Count 1 /Kids [3 0 R]>>".to_owned(),
         "<</Type/Page /Parent 2 0 R /MediaBox [0 0 7000 12100] /Resources <</Font <</F 4 0 R>>>> /Contents 5 0 R>>"
             .to_owned(),
         "<</Type/Font /Subtype/Type1 /BaseFont/Courier>>".to_owned(),
         format!("<</Length {}>>\nstream\n{text}\nendstream", text.len()),
-    ];
+    ])
+}
+
+fn one_page<const N: usize>(objects: [String; N]) -> Vec<u8> {
     let mut pdf = "%PDF-1.4\n".to_owned();
     let mut table = String::new();
     for (i, object) in objects.iter().enumerate() {
@@ -217,8 +261,9 @@ fn full_page(lines: usize) -> Vec<u8> {
         pdf += &format!("{} 0 obj\n{object}\nendobj\n", i + 1);
     }
     let start = pdf.len();
+    let size = N + 1;
     pdf += &format!(
-        "xref\n0 6\n0000000000 65535 f \n{table}trailer\n<</Size 6 /Root 1 0 R>>\nstartxref\n{start}\n%%EOF\n"
+        "xref\n0 {size}\n0000000000 65535 f \n{table}trailer\n<</Size {size} /Root 1 0 R>>\nstartxref\n{start}\n%%EOF\n"
     );
     pdf.into_bytes()
 }

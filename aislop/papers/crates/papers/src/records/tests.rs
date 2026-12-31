@@ -258,6 +258,59 @@ async fn a_long_file_is_looked_through_once_and_read_to_its_end() {
 }
 
 #[tokio::test]
+async fn an_old_page_count_does_not_select_a_hundred_scans_at_once() -> Result<()> {
+    let (records, world) = start().await;
+    let id = put_in(&records, "manual:150").await;
+    sqlx::query("UPDATE papers SET look='{\"pages\":150,\"pictures\":[]}',looked_at=clock_timestamp() WHERE id=$1")
+        .bind(id)
+        .execute(&records.store.pool())
+        .await?;
+    records.read_a_part(id).await?;
+    assert_eq!(records.store.reading(id, false).await?.unwrap().ready, 8);
+    world.lock().unwrap().version = 2;
+    records.read_a_part(id).await?;
+    assert!(records.store.look(id).await?.is_none());
+    records.read_a_part(id).await?;
+    assert_eq!(world.lock().unwrap().looks, 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_text_manual_yields_to_a_letter_and_resumes_at_the_next_page() {
+    let (records, world) = start().await;
+    let manual = put_in(&records, "manual:201").await;
+    let letter = put_in(&records, "letter:1").await;
+    records
+        .store
+        .looked(
+            manual,
+            &Look {
+                pages: 201,
+                pictures: vec![],
+            },
+            records.store.now().await.unwrap(),
+        )
+        .await
+        .unwrap();
+    records.understand(manual).await.unwrap();
+    assert!(world.lock().unwrap().asked.is_empty());
+    records.read_a_part(manual).await.unwrap();
+    records.understand(letter).await.unwrap();
+    work(&records).await;
+    assert_eq!(texts(&records, manual).await, vec!["manual by 1"; 201]);
+    assert_eq!(
+        world.lock().unwrap().asked,
+        [
+            "read manual:201 from 1",
+            "look letter:1",
+            "read letter:1 from 1",
+            "read manual:201 from 101",
+            "read manual:201 from 201",
+        ]
+    );
+}
+
+#[tokio::test]
 async fn two_long_files_keep_their_own_pages() {
     let (records, _) = start().await;
     let (first, second) = (put_in(&records, "first:20").await, put_in(&records, "second:11").await);
@@ -1080,6 +1133,49 @@ async fn only_old_photos_and_their_arrangements_need_new_readings() {
     assert_eq!(image::load_from_memory(&pixels).unwrap().into_rgb8(), rgb);
     let said = store.corrections(1, HOME).await.unwrap();
     assert_eq!(said[&Field::Title].value.as_deref(), Some("My bill"));
+}
+
+#[tokio::test]
+async fn the_tiles_preview_matches_visible_source_pages_but_never_queues_a_reading() -> Result<()> {
+    let (records, _) = start().await;
+    let store = &records.store;
+    let pool = store.pool();
+    let mut ids = vec![];
+    for file in ["tiles:3", "read:2", "other:1"] {
+        let id = put_in(&records, file).await;
+        let filing: i64 = sqlx::query_scalar(
+            "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('home',$1,'letter.pdf','application/pdf') RETURNING id",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await?;
+        let mut read = made_up(&World::default(), file, 1..=pages(file));
+        if file == "read:2" {
+            read.pages[1].source = Source::Picture;
+        }
+        store.add_pages(id, None, &read, store.now().await?).await?;
+        ids.push((id, filing));
+    }
+    sqlx::query("DELETE FROM jobs").execute(&pool).await?;
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}", socket.local_addr()?);
+    let app = Router::new().route("/tiles", post(|| async { Json([2, 3]) }));
+    tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    let (found, sources) = tiles::find(&pool, records.files.as_ref(), &url).await?;
+    assert_eq!(found, [ids[0].1].into());
+    assert_eq!(sources, [ids[0].0]);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM jobs")
+            .fetch_one(&pool)
+            .await?,
+        0
+    );
+    assert!(store.read_files_again(&sources, &[ids[1].1]).await.is_err());
+    store.read_files_again(&sources, &[ids[0].1]).await?;
+    assert!(store.reading(ids[0].0, false).await?.is_none());
+    assert!(store.reading(ids[1].0, false).await?.is_some());
+    assert!(store.reading(ids[2].0, false).await?.is_some());
+    Ok(())
 }
 
 #[tokio::test]

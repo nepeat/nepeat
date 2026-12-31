@@ -134,6 +134,15 @@ It needs the records settings and the upgraded reader, prints no text and saves 
 then has these papers read again. Lines beside an answer of Sonnet that miss the total are made again from the new text,
 without asking Claude for them. A new reading of a file is tagged by Haiku as usual.
 
+PDF reader version 6 counts the combined area of scanner strips on pages with fewer than 300 non-space characters.
+The strips must cover over 70% of the page and fill over 95% of their bounding rectangle, so separated photos and
+logos do not count as a single scan.
+Photo readings and their saved views stay on version 5. With the records settings and all readers upgraded, run
+`papers again tiles` to list active papers where the strips were skipped. The preview only reads originals and prints
+the count, paper numbers and command. `papers again tiles --apply 12 34` requires the exact numbers from a fresh preview.
+It queues the affected source files and their arrangements, including any other papers sharing those sources.
+Normal tagging costs apply.
+
 After migration `0011` and once all readers are on version 3, run `papers again photos` once with the records settings.
 It recovers old grouped photos, then queues old photo readings and affected arrangements, not scanner PDFs. Until a photo
 is read again it is shown as it was taken, because its places were found on it. Places of corrections, bill lines and
@@ -249,7 +258,8 @@ Whoever gets a number for a paper can throw the file away: it is kept, and the j
 
 An outage is waited for without an end. A paper that fails by itself is tried five times and then listed as given up. It
 gets five new tries when the same file comes again, which also replaces a damaged original, or with `papers again`. A file
-with more than eight pages to read from pictures is read in parts, and others get their turn between them.
+with more than 100 pages or more than eight pages to read from pictures is read in parts, and others get their turn
+between them. A part may be shorter when the pages have a lot of text.
 
 The reader does its work in a second process. One that takes longer than `READER_SECONDS` (300) for a part, or dies, costs
 that part a try and nobody else. Pictures above 600 MB of points and PDFs with more than 5,000 pages are refused.
