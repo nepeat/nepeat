@@ -36,6 +36,7 @@ it('builds a tall three-drawer organizer on a phone, names each drawer and stows
   const names = ['Envelopes', 'Card stock', 'Tracing paper'];
   await face('A1').tap();
   for (const [i, name] of names.entries()) {
+    await dialog().getByRole('heading', { name: `Drawer ${'ABC'[i]}1`, exact: true }).waitFor();
     await dialog().getByRole('textbox', { name: 'Name' }).fill(name);
     await button(['Add & next · B1', 'Add & next · C1', 'New drawer'][i]!).tap();
   }
