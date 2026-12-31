@@ -4,7 +4,7 @@ import { BIG_LENGTH, SMALL_LENGTH } from '../../shared/printers.js';
 import type { LabelLength, LabelPair } from '../../shared/printing.js';
 import type { Labelled } from '../../shared/tree.js';
 import { isPlaceType, isTier, type Reference, type Thing } from '../../shared/types.js';
-import { queries, useServer } from '../server.js';
+import { queries, useOwn } from '../server.js';
 import { Problem } from '../ui.js';
 import { useKeptDraft } from '../unfinished.js';
 import { useLabelLength } from './label.js';
@@ -43,7 +43,7 @@ export function useDesigns(things: Subject[], tape: boolean, { onCombine, adding
   const [preview, show] = useState<string>();
   const [skipped, setSkipped] = useState<string>();
   const eligible = !adding && tape && things.some(({ type, tier }) => type === 'consumable' || (type === 'bin' && tier === null));
-  const { data: pairs, error } = useServer({ ...queries.labelPairs, enabled: eligible });
+  const { data: pairs, error } = useOwn(queries.labelPairs, undefined, eligible);
   const data = eligible ? pairs : NONE;
   const choices = useMemo(() => {
     const bin = adding?.path.at(-1);

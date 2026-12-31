@@ -5,7 +5,7 @@ import type { Activity } from '../shared/activity.js';
 import type { Page } from '../shared/pages.js';
 import type { HintMatch } from '../shared/hints.js';
 import type { HistoryEvent, List, Thing } from '../shared/types.js';
-import { api, NotFound, Refused, SAVED } from './api.js';
+import { api, NoConnection, NotFound, Refused, SAVED } from './api.js';
 import { RETURNED } from './returns.js';
 import { holdPlaces } from './wide/kept-place.js';
 
@@ -35,8 +35,11 @@ export const saved = <T>(key: QueryKey, load: () => Promise<T>, when = LIVE): Qu
   };
 };
 
-/** What is private. Each place loads its own, so that it is never shown from an earlier visit, and it goes with the place. */
-export const own = <T>(key: QueryKey, load: () => Promise<T>) => (place: number): Query<T> => ({ ...saved([...key, { place }], load), gcTime: 1000 });
+/** What is private, or must not be from before. Each place loads its own, so that it is never shown from an earlier visit, and it goes with the place. */
+export const own = <T>(key: QueryKey, load: () => Promise<T>) => (place: number): Query<T> => ({ ...saved([...key, { place }], load), gcTime: 0 });
+
+const ANSWER_WITHIN = 8000;
+const late = (after: number) => new Promise<never>((_, reject) => setTimeout(() => reject(new NoConnection('No answer.')), after));
 
 const NOTHING: Page<never> = { rows: [], total: 0 };
 export interface Search {
@@ -77,10 +80,10 @@ export const queries = {
   assistants: own(['assistants'], api.assistants),
   household: own(['household'], api.household),
   invites: (limit: number, onlyOpen: boolean) => own(['invites', limit, onlyOpen], () => api.invites(limit, onlyOpen)),
-  labelPairs: saved(['label pairs'], api.labelPairs),
+  labelPairs: own(['label pairs'], api.labelPairs),
   recentLabels: (printed: string) => saved(['recent labels', printed], api.recentLabels),
-  /** Printers say more about themselves without anything being saved. */
-  zebras: { ...saved(['zebras'], api.zebras), refetchInterval: 4000 },
+  /** Printers say more about themselves without anything being saved. One slow answer must not hold up the next for long. */
+  zebras: { ...saved(['zebras'], () => Promise.race([api.zebras(), late(ANSWER_WITHIN)])), refetchInterval: 4000 },
   types: saved(['types'], api.products),
   type: (id: number) => saved(['type', id], () => api.product(id)),
   manualsOfType: (id: number) => saved(['type', id, 'manuals'], () => api.productManuals(id)),
@@ -114,8 +117,13 @@ if (typeof addEventListener !== 'undefined') {
   });
 }
 
-/** With every visit to a page, because lists stay open from one page to the next. What this visit loads already is not asked twice. */
-export const loadVisited = () => void client.refetchQueries({ ...live, type: 'active' }, { cancelRefetch: false });
+/**
+ * With every visit to a page, because lists stay open from one page to the next. What this visit loads already is not
+ * asked twice, and the households of the person, which are on every page, do not change with a visit.
+ */
+export const loadVisited = () => void client.refetchQueries(
+  { ...live, type: 'active', predicate: ({ queryKey }) => queryKey[1] !== queries.session.queryKey[1] }, { cancelRefetch: false },
+);
 
 let holding: (() => void) | undefined;
 
@@ -174,13 +182,21 @@ export function useServer<T>(query: Query<T>, keepsLast: boolean | 'asked' = fal
     // One that failed waits before it tries again, and nobody should wait for that.
     if (state?.fetchStatus !== 'fetching' || state.fetchFailureCount) ask();
   });
-  return { data, error: answer.data === undefined && error ? messageOf(error) : failure, reload };
+  /** Does not take an answer that is on its way, for what changes without a save being announced. */
+  const loadAnew = async () => {
+    if (now.current) await client.cancelQueries({ queryKey: now.current.queryKey, exact: true });
+    await reload();
+  };
+  return { data, error: answer.data === undefined && error ? messageOf(error) : failure, reload, loadAnew };
 }
 
 let places = 0;
-export function useOwn<T>(query: (place: number) => Query<T>, keepsLast?: 'asked') {
-  const [place] = useState(() => ++places);
-  return useServer(query(place), keepsLast);
+/** When it is wanted again after it was not, it is asked anew. */
+export function useOwn<T>(query: (place: number) => Query<T>, keepsLast?: 'asked', isWanted = true) {
+  const asked = useRef({ place: 0, isWanted: false }).current;
+  if (isWanted && !asked.isWanted) asked.place = ++places;
+  asked.isWanted = isWanted;
+  return useServer({ ...query(asked.place), enabled: isWanted }, keepsLast);
 }
 
 /**
