@@ -366,7 +366,9 @@ export const api = {
     form.append('file', file, name);
     return call<OrderDraft>('POST', '/api/receipt-reading', form);
   },
-  printing: (pages?: number) => pages ? paged<PrintOverview>('/api/print', pages) : get<PrintOverview>('/api/print'),
+  printing: (pages?: number) => pages
+    ? call<PrintOverview>('GET', '/api/print', undefined, undefined, { pages, signal: AbortSignal.timeout(8000) })
+    : get<PrintOverview>('/api/print'),
   setItemLabel: (value: ItemLabel) => send<void>('PUT', '/api/print/item-label', { value }, crypto.randomUUID()),
   savePrinter: (input: PrinterInput) => send<PrinterTarget>('POST', '/api/print/printers', input),
   makeDaemon: (name: string, id?: number) => send<{ id: number; key: string }>('POST', '/api/print/daemons', { name, id }),

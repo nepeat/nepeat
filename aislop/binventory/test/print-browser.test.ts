@@ -226,7 +226,7 @@ describe.concurrent('a label sent from a phone', () => {
     expect([10, 30, 50].map((y) => second.data[4 * (row + y * second.width)])).toEqual([255, 255, 0]);
   });
 
-  it('reads the Pole QR and barcode on a 25 mm tube', async ({ onTestFinished }) => {
+  it('reads the Pole QR and barcode on a 25 mm tube', { concurrent: false }, async ({ onTestFinished }) => {
     const { running, openContext, openLaptop, printed } = await setUp(onTestFinished);
     const id = 'q6r4pj'.padEnd(26, 'c');
     await running.db.run(
@@ -267,7 +267,7 @@ describe.concurrent('a label sent from a phone', () => {
     }
   });
 
-  it('reads both halves of a shared label, also after trimming, bending and glare', async ({ onTestFinished }) => {
+  it('reads both halves of a shared label, also after trimming, bending and glare', { concurrent: false }, async ({ onTestFinished }) => {
     const { running, openContext, printed, openLaptop } = await setUp(onTestFinished);
     const bin = '7x4j8v'.padEnd(26, 'd');
     const item = 'a5r8pz'.padEnd(26, 'd');
