@@ -5,6 +5,8 @@ import { defineConfig } from 'vitest/config';
 import LongestFirst from './test/order.js';
 
 const BROWSER = 'test/**/*-browser.test.ts';
+const threads = process.env['SERVER_THREADS'] === '1';
+const nativeFonts = ['test/label-letters.test.ts', 'test/assistant-labels.test.ts'];
 
 export default defineConfig({
   plugins: [preact()],
@@ -20,8 +22,18 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'server', include: ['test/**/*.test.{ts,tsx}'], exclude: [BROWSER], globalSetup: 'test/template.ts' },
+        test: {
+          name: 'server',
+          pool: threads ? 'threads' : 'forks',
+          include: ['test/**/*.test.{ts,tsx}'],
+          exclude: threads ? [BROWSER, ...nativeFonts] : [BROWSER],
+          globalSetup: 'test/template.ts',
+        },
       },
+      ...(threads ? [{
+        extends: true as const,
+        test: { name: 'server fonts', pool: 'forks' as const, include: nativeFonts, globalSetup: 'test/template.ts' },
+      }] : []),
       ...browserProjects(BROWSER, ['test/template.ts', 'test/site.ts']),
     ],
   },

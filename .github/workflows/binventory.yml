@@ -140,8 +140,9 @@ jobs:
         env:
           RELATED: ${{ needs.plan.outputs.server }}
           PART: ${{ matrix.part }}
+          SERVER_THREADS: 1
         run: |
-          args=(--project server --pool=threads)
+          args=(--project 'server*')
           if [ -n "$PART" ]; then
             args+=(--shard "$PART")
           else
