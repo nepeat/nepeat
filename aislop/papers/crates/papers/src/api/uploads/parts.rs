@@ -172,9 +172,10 @@ impl Form {
             }
         }
         check(contents, kind == JOIN).await?;
+        File::reserve(&mut tx, photos.iter().collect()).await?;
         for (number, photo) in (first..).zip(photos) {
             let bytes = photo.content.len() as i64;
-            let photo = photo.keep(home).await?;
+            let photo = photo.keep(home, &mut tx).await?;
             sqlx::query(
                 "INSERT INTO upload_photos(job,number,sha256,name,media_type,bytes) VALUES($1,$2,$3,$4,$5,$6)
                  ON CONFLICT(job,number) DO UPDATE SET sha256=excluded.sha256,name=excluded.name,
@@ -313,15 +314,15 @@ pub(crate) async fn make(
         }
     };
     let size = content.len() as i64;
+    let mut tx = pool.begin().await?;
     let file = Stored {
         hash: files
-            .put(content.into())
+            .put_in(&mut tx, content.into())
             .await
             .map_err(|error| Trouble::Outage(format!("the file store: {error:#}")))?,
         name: name.into(),
         media,
     };
-    let mut tx = pool.begin().await?;
     let (home, through): (String, Option<String>) =
         sqlx::query_as("UPDATE uploads SET joined=$2 WHERE job=$1 RETURNING home,through")
             .bind(job)

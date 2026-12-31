@@ -6,6 +6,7 @@ use axum::body::Bytes;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, aws::AmazonS3Builder};
 use sha2::{Digest, Sha256};
+use sqlx::{PgConnection, PgPool};
 use std::{
     collections::HashMap,
     env,
@@ -17,26 +18,49 @@ use std::{
 };
 use tokio::{fs, sync::Mutex};
 
+static KEPT: LazyLock<std::sync::Mutex<Kept>> = LazyLock::new(|| {
+    std::sync::Mutex::new(Kept {
+        most: [160_000_000, 96_000_000],
+        ..Default::default()
+    })
+});
+static LAST: Mutex<Option<(String, Bytes)>> = Mutex::const_new(None);
+
+pub async fn clear_pictures() {
+    let mut last = LAST.lock().await;
+    *last = None;
+    let mut kept = KEPT.lock().unwrap_or_else(|error| error.into_inner());
+    kept.drawn.clear();
+    kept.bytes = [0; 2];
+}
+
 #[async_trait::async_trait]
 pub trait Files: Send + Sync {
     /// Nothing when there is no such file. An error means that the store is off.
     async fn original(&self, sha256: &str) -> Result<Option<Bytes>>;
     /// Keeps a file and returns its SHA-256. The same file again changes nothing, unless the one that is there is damaged.
-    async fn put(&self, file: Bytes) -> Result<String>;
+    async fn put(&self, file: Bytes) -> Result<String> {
+        self.put_at(file, 0).await
+    }
+    async fn put_at(&self, _: Bytes, _: i64) -> Result<String> {
+        anyhow::bail!("A transaction is required for this store")
+    }
+    async fn put_in(&self, _: &mut PgConnection, file: Bytes) -> Result<String> {
+        self.put(file).await
+    }
+    async fn unlink(&self, _: &str) -> Result<()> {
+        anyhow::bail!("Not a physical store")
+    }
+    async fn size(&self, key: &str) -> Result<u64> {
+        Ok(self.original(key).await?.context("Missing file")?.len() as u64)
+    }
     async fn picture(&self, hash: &str, number: u32, thumb: bool, version: &str) -> Result<Bytes> {
         let drawn = self.layout(hash, number, thumb, false, version).await?;
         Ok(STANDARD.decode(drawn.image)?.into())
     }
     async fn layout(&self, hash: &str, number: u32, thumb: bool, original: bool, version: &str) -> Result<Rendered> {
-        static KEPT: LazyLock<std::sync::Mutex<Kept>> = LazyLock::new(|| {
-            std::sync::Mutex::new(Kept {
-                most: [160_000_000, 96_000_000],
-                ..Default::default()
-            })
-        });
         // An open paper asks for ten pages at once. The reader draws one after the other, so the others wait here with
         // nothing in memory, and the file is fetched once for all of them.
-        static LAST: Mutex<Option<(String, Bytes)>> = Mutex::const_new(None);
         let kept = || KEPT.lock().unwrap_or_else(|error| error.into_inner());
         let mut asked = Asked {
             hash: hash.to_owned(),
@@ -161,7 +185,81 @@ impl Kept {
     }
 }
 
-pub fn open() -> Result<Arc<dyn Files>> {
+pub fn open(pool: PgPool) -> Result<Arc<dyn Files>> {
+    Ok(Arc::new(Current(pool, storage()?)))
+}
+
+pub(crate) struct Current(pub PgPool, pub Arc<dyn Files>);
+
+pub async fn reserve(db: &mut PgConnection, hashes: &[String]) -> sqlx::Result<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(445,30)")
+        .execute(&mut *db)
+        .await?;
+    sqlx::query(
+        "INSERT INTO original_paths(sha256,generation)
+         SELECT h,pg_current_xact_id()::text::bigint FROM unnest($1::text[]) AS u(h)
+         WHERE EXISTS (SELECT FROM purged_papers)
+           AND NOT EXISTS (SELECT FROM papers WHERE sha256=h)
+           AND NOT EXISTS (SELECT FROM photo_files WHERE sha256=h)
+           AND NOT EXISTS (SELECT FROM upload_photos WHERE sha256=h)
+         ORDER BY h ON CONFLICT DO NOTHING",
+    )
+    .bind(hashes)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+#[async_trait::async_trait]
+impl Files for Current {
+    async fn original(&self, hash: &str) -> Result<Option<Bytes>> {
+        let generation = sqlx::query_scalar("SELECT generation FROM original_paths WHERE sha256=$1")
+            .bind(hash)
+            .fetch_optional(&self.0)
+            .await?;
+        self.1.original(&key(hash, generation.unwrap_or(0))).await
+    }
+
+    async fn put_in(&self, db: &mut PgConnection, file: Bytes) -> Result<String> {
+        let hash = sha256(&file);
+        reserve(db, std::slice::from_ref(&hash)).await?;
+        let generation = sqlx::query_scalar("SELECT generation FROM original_paths WHERE sha256=$1")
+            .bind(&hash)
+            .fetch_optional(db)
+            .await?;
+        self.1.put_at(file, generation.unwrap_or(0)).await
+    }
+}
+
+pub fn key(hash: &str, generation: i64) -> String {
+    if generation == 0 {
+        hash.to_owned()
+    } else {
+        format!("{hash}.{generation}")
+    }
+}
+
+fn digest(name: &str) -> Result<&str> {
+    let hash = match name.split_once('.') {
+        Some((hash, generation)) => {
+            ensure!(
+                generation
+                    .parse::<i64>()
+                    .is_ok_and(|n| n > 0 && n.to_string() == generation),
+                "Invalid generation"
+            );
+            hash
+        }
+        None => name,
+    };
+    ensure!(
+        hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()),
+        "Invalid file key"
+    );
+    Ok(hash)
+}
+
+pub fn storage() -> Result<Arc<dyn Files>> {
     if let Ok(host) = setting("BUCKET_HOST") {
         let port: u16 = setting("BUCKET_PORT")?.parse()?;
         let scheme = if port == 443 { "https" } else { "http" };
@@ -200,25 +298,33 @@ impl Folder {
 impl Files for Folder {
     async fn original(&self, key: &str) -> Result<Option<Bytes>> {
         self.check().await?;
-        ensure!(key.bytes().all(|c| c.is_ascii_hexdigit()), "Invalid file key");
-        if key.len() != 64 {
+        if key.len() != 64 && key.bytes().all(|c| c.is_ascii_hexdigit()) {
             return Ok(None);
         }
+        let hash = digest(key)?;
         match fs::read(self.0.join(key)).await {
             Ok(bytes) => {
-                check_original(&bytes, key)?;
+                check_original(&bytes, hash)?;
                 Ok(Some(bytes.into()))
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => self.check().await.map(|()| None),
             Err(error) => Err(error).context("reading a file"),
         }
     }
-    async fn put(&self, file: Bytes) -> Result<String> {
+    async fn unlink(&self, name: &str) -> Result<()> {
+        digest(name)?;
+        self.check().await?;
+        match fs::remove_file(self.0.join(name)).await {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => self.check().await,
+            result => Ok(result?),
+        }
+    }
+    async fn put_at(&self, file: Bytes, generation: i64) -> Result<String> {
         self.check().await?;
         let folder = self.0.clone();
         tokio::task::spawn_blocking(move || {
             let name = sha256(&file);
-            keep(&folder, &name, &file).map(|()| name)
+            keep(&folder, &key(&name, generation), &file).map(|()| name)
         })
         .await?
         .context("keeping a file")
@@ -248,10 +354,7 @@ fn check_original(bytes: &[u8], hash: &str) -> Result<()> {
 
 struct Bucket(Arc<dyn ObjectStore>);
 fn path(hash: &str) -> Result<object_store::path::Path> {
-    ensure!(
-        hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()),
-        "Invalid file key"
-    );
+    digest(hash)?;
     Ok(format!("originals/{}/{hash}", &hash[..2]).into())
 }
 
@@ -266,20 +369,29 @@ impl Files for Bucket {
             }
             Err(error) => return Err(error.into()),
         };
-        check_original(&data, sha256)?;
+        check_original(&data, digest(sha256)?)?;
         Ok(Some(data))
     }
 
-    async fn put(&self, content: Bytes) -> Result<String> {
+    async fn size(&self, name: &str) -> Result<u64> {
+        Ok(self.0.head(&path(name)?).await?.size)
+    }
+
+    async fn unlink(&self, name: &str) -> Result<()> {
+        self.0.delete(&path(name)?).await?;
+        Ok(())
+    }
+
+    async fn put_at(&self, content: Bytes, generation: i64) -> Result<String> {
         let hash = crate::files::sha256(&content);
+        let key = path(&key(&hash, generation))?;
         match self
             .0
-            .put_opts(&path(&hash)?, content.clone().into(), PutMode::Create.into())
+            .put_opts(&key, content.clone().into(), PutMode::Create.into())
             .await
         {
             Ok(_) => (),
             Err(object_store::Error::AlreadyExists { .. }) => {
-                let key = path(&hash)?;
                 let object = self.0.get(&key).await?;
                 let version = object_store::UpdateVersion {
                     e_tag: object.meta.e_tag.clone(),

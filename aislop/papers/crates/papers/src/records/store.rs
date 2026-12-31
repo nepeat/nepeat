@@ -312,8 +312,15 @@ impl Store {
     }
 
     /// The paper with this file, together with the job that reads it. The same file again is the same paper.
+    #[cfg(test)]
     pub async fn take_in(&self, sha256: &str) -> sqlx::Result<i64> {
         let mut all = self.pool.begin().await?;
+        let paper = Self::register(&mut all, sha256).await?;
+        all.commit().await?;
+        Ok(paper)
+    }
+
+    pub async fn register(all: &mut PgConnection, sha256: &str) -> sqlx::Result<i64> {
         // Somebody else may add it at the same time. Only a later statement sees that one.
         sqlx::query("INSERT INTO papers (sha256) VALUES ($1) ON CONFLICT DO NOTHING")
             .bind(sha256)
@@ -323,8 +330,7 @@ impl Store {
             .bind(sha256)
             .fetch_one(&mut *all)
             .await?;
-        ask_in(&mut all, paper).await?;
-        all.commit().await?;
+        ask_in(all, paper).await?;
         Ok(paper)
     }
 

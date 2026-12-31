@@ -1,7 +1,7 @@
 import { ConfirmButton } from '@aislop/frontend/confirm-button';
 import { useRedaction } from './cover.js';
 import { useRef, useState } from 'preact/hooks';
-import type { Arrange, Arranged, Card, Deleted, Paper, Revision, SourcePage } from '../shared/types.js';
+import type { Arrange, Arranged, Card, Catalog, Deleted, Paper, Revision, SourcePage } from '../shared/types.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
@@ -160,24 +160,37 @@ function Join({ doc, papers, ...controls }: Controls & { doc: Paper; papers: Car
   </>;
 }
 
-function Trash({ submit, busy }: Controls) {
+function Retention({ catalog }: { catalog: Catalog }) {
+  return <p id="retention" class="text-sm text-quiet">
+    <strong class="text-ink">{catalog.purgeEnabled ? 'Papers are permanently deleted after 30 days.' : 'Permanent deletion after 30 days is paused.'}</strong>{' '}
+    Originals used by other papers and copies sent to Inventory are kept.
+  </p>;
+}
+
+function Trash({ submit, busy, catalog }: Controls & { catalog: Catalog }) {
   const { hide } = useRedaction();
   const { data, error, retry } = useServer(queries.deleted);
   if (!data) return error ? <ErrorMessage error={error} retry={retry} /> : <p role="status">Loading…</p>;
-  return <div class={scroll}>
+  function status(item: Deleted) {
+    if (!catalog.purgeEnabled) return `Deleted ${long(item.deleted)}`;
+    return item.expires <= catalog.today ? 'Removal pending' : `Removal due ${long(item.expires)}`;
+  }
+  return <div class={`${scroll} grid auto-rows-max gap-3`}>
+    <Retention catalog={catalog} />
     {!data.length ? <p>No deleted papers</p> : <ul class="rows">{data.map((item: Deleted) =>
       <li class="row" key={item.id}>
-        <span class="row-main"><span class="row-title">{hide(item.title)}</span><small>{pageCount(item.pages)} · Restore before {long(item.expires)}</small></span>
+        <span class="row-main"><span class="row-title">{hide(item.title)}</span><small class="text-balance">{pageCount(item.pages)} · {status(item)}</small></span>
         <button disabled={busy} onClick={() => submit({ action: 'restore', paper: revision(item) })}>Restore</button>
       </li>)}</ul>}
   </div>;
 }
 
 const names = { menu: 'Paper', split: 'Split', join: 'Join', deleted: 'Deleted' };
-export function ArrangeDialog({ start, doc, reparse, papers, close, done, failed, error }: {
-  start: Action; doc?: Paper; reparse: { start?: () => void; left: number }; papers: Card[]; close: () => void; done: (change: Arrange, result: Arranged) => void;
+export function ArrangeDialog({ start, doc, reparse, catalog, close, done, failed, error }: {
+  start: Action; doc?: Paper; reparse: { start?: () => void; left: number }; catalog: Catalog; close: () => void; done: (change: Arrange, result: Arranged) => void;
   failed: (err: unknown) => void; error?: string;
 }) {
+  const { papers } = catalog;
   const { hide } = useRedaction();
   const [action, set] = useState(start);
   const [busy, setBusy] = useState(false);
@@ -202,10 +215,13 @@ export function ArrangeDialog({ start, doc, reparse, papers, close, done, failed
       {doc.pages > 0 && <li class="grid px-1"><ConfirmButton key={doc.id} question="Reparse?" class={`${change} px-[0.65rem]`} disabled={busy || !reparse.start} onClick={() => { reparse.start!(); close(); }}>
         <Icon name="again" />Reparse<small class="ml-auto text-base text-quiet">{reparse.left ? '1 try' : 'No tries left'}</small>
       </ConfirmButton></li>}
-      <li><button class={`${choice} text-bad [&>.icon]:text-bad!`} disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
+      <li>
+        <button class={`${choice} text-bad [&>.icon]:text-bad!`} aria-describedby="retention" disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button>
+        <div class="px-[0.9rem] pb-3"><Retention catalog={catalog} /></div>
+      </li>
     </ul></div>}
     {doc && !doc.digital && action === 'split' && <Split doc={doc} {...controls} />}
     {doc && !doc.digital && action === 'join' && <Join doc={doc} papers={papers} {...controls} />}
-    {action === 'deleted' && <Trash {...controls} />}
+    {action === 'deleted' && <Trash catalog={catalog} {...controls} />}
   </Dialog>;
 }

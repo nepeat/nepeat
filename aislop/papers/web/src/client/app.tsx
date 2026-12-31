@@ -677,7 +677,7 @@ function Desk() {
     {wide && <footer class="years-bar z-4 col-[2/-1] row-start-3 h-(--strip) border-t border-line bg-surface px-5 pt-2">{strip}</footer>}
     {inSheet && ask && found && <FilterSheet catalog={catalog} ask={ask} change={change} found={found} close={() => openSheet(false)}
       deleted={searching || filters || ask.view === 'list' ? () => { openSheet(false); arrange('deleted'); } : undefined} />}
-    {action && <ArrangeDialog doc={doc} reparse={reparse} start={action} papers={catalog.papers} error={error} done={arranged} failed={unarranged} close={() => {
+    {action && <ArrangeDialog doc={doc} reparse={reparse} start={action} catalog={catalog} error={error} done={arranged} failed={unarranged} close={() => {
       arrange(undefined);
       setError(undefined);
     }} />}

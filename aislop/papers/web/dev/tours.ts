@@ -364,6 +364,22 @@ async function actions(page: Page) {
   await button(page, 'Split').waitFor();
 }
 
+async function deleted(page: Page) {
+  await actions(page);
+  await button(page, 'Delete').click();
+  await button(page, 'Dismiss').click();
+  await button(page, 'Library').click();
+  await button(page, 'Deleted').click();
+  await button(page, 'Restore').waitFor();
+}
+
+async function paused(page: Page) {
+  await page.addInitScript(() => {
+    const json = Response.json;
+    Response.json = (body, init) => json(body?.queue ? { ...body, purgeEnabled: false } : body, init);
+  });
+}
+
 async function split(page: Page) {
   await actions(page);
   await button(page, 'Split').click();
@@ -802,14 +818,8 @@ export const tours: Record<string, Step[]> = {
       await page.locator('.match button').first().click();
       await button(page, 'Join 4 pages').waitFor();
     }),
-    step('deleted', async page => {
-      await actions(page);
-      await button(page, 'Delete').click();
-      await button(page, 'Dismiss').click();
-      await button(page, 'Library').click();
-      await button(page, 'Deleted').click();
-      await button(page, 'Restore').waitFor();
-    }),
+    step('deleted', deleted),
+    { name: 'paused', path: '/', prepare: paused, do: deleted },
   ],
   reader: [
     step('bill', page => open(page, 'vet')),

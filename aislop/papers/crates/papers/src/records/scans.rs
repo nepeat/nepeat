@@ -41,7 +41,7 @@ pub(crate) async fn run(args: &[&str]) -> Result<()> {
     let reader = if action == Action::Undo {
         None
     } else {
-        Some((files::open()?, super::upgraded_reader().await?))
+        Some((files::open(pool.clone())?, super::upgraded_reader().await?))
     };
     change(
         &pool,

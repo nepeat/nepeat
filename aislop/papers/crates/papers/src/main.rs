@@ -3,6 +3,7 @@ mod date;
 mod files;
 mod reader;
 mod records;
+mod retention;
 mod tagger;
 mod wire;
 
@@ -19,6 +20,7 @@ Services, each listening on PAPERS_LISTEN:
   api                      serves the household screens
 
 Commands on the records, with DATABASE_URL:
+  purge                    preview expired filings and shared originals (read only, includes titles)
   again reading|tagging    read or tag all papers again, after an improvement
   again tagging PAPER      tag one paper again, by the number in its address
   again pay-slips [--apply]  count or save local checks of pay on existing statements
@@ -58,6 +60,7 @@ async fn main() -> Result<()> {
         [reader::PROCESS] => reader::process(),
         ["tagger"] => tagger::run().await,
         ["records"] => records::run().await,
+        ["purge"] => retention::preview().await,
         ["api"] => api::run().await,
         ["again", "pay-slips"] | ["again", "pay-slips", "--apply"] => records::pay_slips(args.len() == 3).await,
         ["again", "references"] | ["again", "references", "--apply"] => records::references(args.len() == 3).await,

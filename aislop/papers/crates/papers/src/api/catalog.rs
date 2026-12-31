@@ -390,7 +390,7 @@ pub(super) async fn catalog(
     let mut db = home.pool.acquire().await?;
     rates::estimate(&mut db, &mut papers, today).await?;
     Ok(Json(
-        json!({"today":today,"through":through.to_string(),"unseen":newest>seen,"papers":papers,"queue":queue,"admin":admin,"inventory":inventory,"profile":profile}),
+        json!({"today":today,"through":through.to_string(),"unseen":newest>seen,"papers":papers,"queue":queue,"admin":admin,"inventory":inventory,"profile":profile,"purgeEnabled":crate::retention::enabled()}),
     ))
 }
 

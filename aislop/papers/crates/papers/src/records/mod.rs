@@ -107,8 +107,8 @@ pub async fn run() -> Result<()> {
     let store = Store::open(&setting("DATABASE_URL")?).await?;
     let records = Arc::new(Records {
         queue: Queue::open(store.pool()).await?,
+        files: files::open(store.pool())?,
         store,
-        files: files::open()?,
         http: reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(1200))
@@ -122,6 +122,12 @@ pub async fn run() -> Result<()> {
     });
     // Long files have a worker of their own, so letters never wait for them.
     arranged::resume(&records.store.pool(), &records.queue).await?;
+    if crate::retention::enabled() {
+        let records = records.clone();
+        tokio::spawn(async move {
+            crate::retention::run(records.store.pool(), &records.file).await;
+        });
+    }
     for kinds in [&[PAPER, ARRANGED][..], &[PAPER, ARRANGED], &[LONG], &[JOIN], &[LETTER]] {
         let records = records.clone();
         tokio::spawn(async move {
@@ -232,10 +238,12 @@ async fn add(State(records): State<Shared>, file: Bytes) -> Result<Response, Ref
         let why = "only PDF, JPEG, PNG and WebP can be read";
         return Err(Refusal(StatusCode::UNSUPPORTED_MEDIA_TYPE, why.into()));
     }
-    let kept = records.files.put(file).await;
+    let mut tx = records.store.pool().begin().await?;
+    let kept = records.files.put_in(&mut tx, file).await;
     let sha256 =
         kept.map_err(|error| Refusal(StatusCode::SERVICE_UNAVAILABLE, format!("the file store: {error:#}")))?;
-    let id = records.store.take_in(&sha256).await?;
+    let id = Store::register(&mut tx, &sha256).await?;
+    tx.commit().await?;
     Ok((StatusCode::ACCEPTED, Json(json!({ "id": id }))).into_response())
 }
 
@@ -408,7 +416,7 @@ pub async fn again(what: &str) -> Result<()> {
     Queue::open(store.pool()).await?;
     let papers = if what == "photos" {
         upgraded_reader().await?;
-        let photos = crate::api::photos::backfill(&store.pool(), files::open()?.as_ref()).await?;
+        let photos = crate::api::photos::backfill(&store.pool(), files::open(store.pool())?.as_ref()).await?;
         store.outdate_photos(&photos).await?
     } else {
         store.outdate(what == "reading").await?
@@ -445,7 +453,7 @@ pub async fn garbled(papers: &[i64]) -> Result<()> {
         println!("{} papers will be read again by the records service", papers.len());
         return Ok(());
     }
-    let (files, http, currency) = (files::open()?, reqwest::Client::new(), home_currency()?);
+    let (files, http, currency) = (files::open(store.pool())?, reqwest::Client::new(), home_currency()?);
     for paper in found.chunk_by(|a, b| a.id == b.id) {
         let id = paper[0].id;
         let mut input = arranged::input(&mut *store.pool().acquire().await?, id, currency.clone()).await?;
