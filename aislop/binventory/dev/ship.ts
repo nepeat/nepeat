@@ -45,6 +45,8 @@ const PICTURE_JOB = /^Choose pictures \/ |^(pictures \/ )?(Binventory|Papers|\$\
 /** What the Dockerfile puts into the image. A change to anything else needs no rollout. */
 const IN_IMAGE = new RegExp(`^${APP}/(src/|migrations/|Dockerfile|package\\.json|tsconfig\\.json|vite\\.)`);
 const inImage = (name: string) => IN_IMAGE.test(name) || (belongs(name) && !name.startsWith(`${APP}/`));
+/** How long ago a job that repeats in minutes must have succeeded, so that one failed run does not stop a rollout. */
+const REPEATS_WITHIN = 30 * 60_000;
 const MIGRATION = new RegExp(`^${APP}/migrations/[^/]+/[^/]+`);
 
 export interface Tools {
@@ -108,6 +110,15 @@ interface KubernetesPod {
   metadata: { deletionTimestamp?: string };
   spec: { containers: [{ image: string }] };
   status: { containerStatuses?: [{ ready: boolean; restartCount: number; state?: { waiting?: { reason: string } } }] };
+}
+interface CronJob {
+  metadata: { name: string };
+  spec: { schedule: string };
+  status?: { lastSuccessfulTime?: string };
+}
+interface Job {
+  metadata: { creationTimestamp: string; ownerReferences?: { kind: string; name: string }[] };
+  status?: { conditions?: { type: string; status: string }[] };
 }
 interface Pod {
   image: string;
@@ -246,6 +257,30 @@ export function createShip(tools: Tools, options: Options = {}) {
     });
   }
 
+  /**
+   * ArgoCD calls the whole app Degraded when the last run of any CronJob failed. That is harmless for a job that
+   * runs again within minutes and succeeded lately, as long as nothing else is wrong. Alerts watch the backups.
+   */
+  async function onlyRepeats(): Promise<boolean> {
+    const list = async <T>(kind: string) => (await json<{ items: T[] }>('kubectl', ['-n', 'nepeat-binventory', 'get', kind, '-o', 'json'])).items;
+    const [crons, jobs, deployments] = await Promise.all([
+      list<CronJob>('cronjobs'),
+      list<Job>('jobs'),
+      app('get', 'deployments', '-o', 'jsonpath={range .items[*]}{.spec.replicas} {.status.updatedReplicas} {.status.availableReplicas}{"\\n"}{end}'),
+    ]);
+    const failed = crons.filter(({ metadata: { name } }) => {
+      const ended = jobs
+        .filter(({ metadata }) => metadata.ownerReferences?.some((owner) => owner.kind === 'CronJob' && owner.name === name))
+        .map(({ metadata, status }) => ({ at: metadata.creationTimestamp, how: status?.conditions?.find((one) => one.status === 'True' && /^(Complete|Failed)$/.test(one.type))?.type }))
+        .filter(({ how }) => how)
+        .sort((a, b) => b.at.localeCompare(a.at));
+      return ended[0]?.how === 'Failed';
+    });
+    const ready = deployments.trim().split('\n').every((line) => /^([1-9]\d*) \1 \1$/.test(line));
+    return ready && failed.length > 0 && failed.every(({ spec, status }) =>
+      /^\*\/([1-9]|10) \* \* \* \*$/.test(spec.schedule) && now() - Date.parse(status?.lastSuccessfulTime ?? '') < REPEATS_WITHIN);
+  }
+
   /** What is wrong with the cluster and with the app. Both are empty when all is well. */
   async function look(): Promise<{ cluster: string[]; app: string[] }> {
     const [nodes, ceph, argo, database, running, ...answers] = await Promise.all([
@@ -265,7 +300,7 @@ export function createShip(tools: Tools, options: Options = {}) {
       ...(have === want && Number(have) > 0 ? [] : [`database has ${database.trim()} copies ready`]),
     ];
     const own = [
-      ...(argo.trim() === 'Synced Healthy' ? [] : [`ArgoCD says ${argo.trim()}`]),
+      ...(argo.trim() === 'Synced Healthy' || (argo.trim() === 'Synced Degraded' && (await onlyRepeats())) ? [] : [`ArgoCD says ${argo.trim()}`]),
       ...(running.length === 1 && running[0]!.ready ? [] : [`${running.filter(({ ready }) => ready).length} of ${running.length} app pods ready`]),
       ...(answers.every((status) => status === 200) ? [] : [`the site answers ${answers.join(' and ')}`]),
     ];
