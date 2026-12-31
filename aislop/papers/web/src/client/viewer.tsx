@@ -27,9 +27,9 @@ const STILL = 300;
 const dialog = '@container viewer w-[min(60rem,100%-1.5rem)] flex-col overflow-hidden open:flex *:shrink-0 [&_.short]:hidden ' +
   '[&>header]:gap-2 [&>header]:select-none [&>header>h2]:m-0 [&>header>h2]:mr-auto [&>header>h2]:whitespace-nowrap ' +
   // There is more in the head than fits on a phone: first it gets shorter, then with redaction or on a very narrow one it takes two lines.
-  '@max-[40rem]:[&>header>h2]:text-lg @max-[30rem]:[&_.long]:hidden @max-[30rem]:[&_.short]:inline @max-[24rem]:[&>header]:gap-0.5';
+  '@max-[40rem]:[&>header>h2]:text-lg @max-[30rem]:[&_.long]:hidden @max-[30rem]:[&_.short]:inline';
 const tall = 'h-dvh';
-const withPhotos = `${tall} max-w-[44rem]`;
+const withPhotos = `${tall} max-w-[44rem] @max-[24rem]:[&>header]:gap-0.5`;
 const lines = '@max-[19rem]:[&>header]:grid @max-[19rem]:[&>header]:grid-cols-[1fr_auto_auto] @max-[19rem]:[&>header>:is(h2,.finder-button,button:last-child)]:row-start-1 ' +
   '@max-[19rem]:[&>header>a]:col-[2/-1] @max-[19rem]:[&_.versions>button]:flex-1';
 const linesCovered = '@max-[24rem]:[&>header]:grid @max-[24rem]:[&>header]:gap-2 @max-[24rem]:[&>header]:grid-cols-[1fr_auto_auto] @max-[24rem]:[&>header>:is(h2,.finder-button,button:last-child)]:row-start-1 ' +

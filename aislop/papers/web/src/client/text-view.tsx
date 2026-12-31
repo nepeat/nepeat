@@ -153,7 +153,7 @@ export function TextPage({ page, layout, state, match, sonnet, choose, query, no
       {!isEmpty && <Copy text={isSonnet ? lines!.map(line => line.text).join('\n') : joined(own!)} />}
     </div>
     {isEmpty ? <p class="m-0 py-3 text-quiet select-none">{lines ? 'No text' : state}</p> :
-      <div class="text-lines mt-3 cursor-text overflow-x-auto font-mono text-xs leading-normal @min-[50rem]:text-sm select-text">
+      <div class="text-lines mt-3 cursor-text overflow-x-auto font-mono text-xs leading-normal @min-[30rem]:text-sm select-text">
         {isSonnet ? lines!.map(({ text }, i) => <div key={i} class={`${line} ${long}`}><Words text={text} hits={hits![i]!} now={now} /></div>) :
           <Rows lines={own!} hits={hits!} now={now} />}
       </div>}

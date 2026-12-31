@@ -175,6 +175,26 @@ test('what Sonnet read stands apart from what the reader did, and is searched wh
   await expect.poll(() => count.innerText()).toBe('0');
 });
 
+test('what Sonnet reads comes while the text is open, and is covered too', async () => {
+  const home = await open({ between: rule('Oat milk') });
+  const { page, button } = home;
+  await home.redact();
+  await home.open('groceries');
+  await home.reparse();
+  await page.locator('.paper .leaves button').first().click();
+  await text(home);
+  await button('Find').click();
+  await page.getByRole('searchbox', { name: 'Find in this paper' }).fill('rye bread');
+  await expect.poll(() => page.locator('.find output').innerText()).toMatch(/^1 \//);
+  await button('Sonnet').first().click();
+  const lines = page1(page).locator('.read-line');
+  await expect.poll(() => lines.count()).toBe(5);
+  expect((await lines.allTextContents()).join(' ')).toContain('████');
+  expect(await page.locator('.viewer').evaluate(node => /oat milk/i.test(node.outerHTML))).toBe(false);
+  await page.getByRole('searchbox', { name: 'Find in this paper' }).fill('Fennimore');
+  await expect.poll(() => page.locator('.find output').innerText()).toBe('1 / 1');
+});
+
 test('a page without text says so, one that is not read or does not come too', async () => {
   let isBroken = true;
   const home = await open({ height: 800, between: (_, path) =>
