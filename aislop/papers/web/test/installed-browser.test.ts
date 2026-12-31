@@ -140,7 +140,11 @@ test.each([
 });
 
 test('pages, sticky actions, viewer, camera and Unsure stay within the remaining screen', async () => {
-  const { page, turn, visit, button, open } = await phone();
+  const { page, turn: insets, visit, button, open } = await phone();
+  const turn = async (pose: Pose) => {
+    await insets(pose);
+    if (process.env['BROWSER'] === 'webkit') await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  };
   await turn(closed);
   await expect.poll(async () => (await box(page, '.tabs')).x).toBe(382);
   await open('groceries');
@@ -149,12 +153,19 @@ test('pages, sticky actions, viewer, camera and Unsure stay within the remaining
   await page.locator('.bill').evaluate(el => el.scrollIntoView());
   expect((await box(page, '.more-lines')).bottom).toBeLessThanOrEqual(644);
   await page.locator('.leaves button').first().click();
-  for (const pose of [closed, left, right, landscape, upright]) {
+  const zoomed = { width: 798, height: 548, left: 84 };
+  for (const pose of [closed, left, right, zoomed, landscape, upright]) {
     await turn(pose);
-    const start = pose === left ? 84 : 0;
-    const end = pose.width - (pose === left || pose === upright ? 0 : 84);
+    const start = 'left' in pose ? pose.left : 0;
+    const end = pose.width - ('right' in pose ? pose.right : 0);
     await expect.poll(async () => {
       const rect = await box(page, 'dialog');
+      if (pose !== landscape && pose !== upright) {
+        const header = await box(page, '.viewer header');
+        const scan = await box(page, '.viewer .leaf[aria-current]');
+        return [scan.left === start, scan.right === end, rect.bottom === pose.height - 34 && rect.top === 0,
+          header.left === start + 16 && header.right === end - 16];
+      }
       return [rect.left >= start + 12, rect.right <= end - 12, rect.bottom <= pose.height - 46, rect.top >= (pose === upright ? 94 : 12)];
     }).toEqual([true, true, true, true]);
   }

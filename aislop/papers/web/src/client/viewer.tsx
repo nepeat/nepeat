@@ -8,8 +8,9 @@ import { Icon } from './icons.js';
 import { find, fold, locate, PageText, redact, useSelected, wanted, whole, type Folded, type Hit } from './page-text.js';
 import { leaf, Sheet } from './pages.js';
 import { selectedText, sonnetLines, TextPage } from './text-view.js';
-import { Dialog, slider, small } from './ui.js';
+import { Dialog, DOUBLE_TAP, slider, small } from './ui.js';
 import { client, queries, useServer } from './server.js';
+import './viewer.css';
 
 type Doc = Pick<Paper, 'id' | 'pages' | 'photos' | 'joined' | 'photoPages' | 'reread'>;
 /** `jump`: the column goes there. Not when somebody moved on before it was found. */
@@ -36,6 +37,60 @@ const linesCovered = '@max-[24rem]:[&>header]:grid @max-[24rem]:[&>header]:gap-2
   '@max-[24rem]:[&>header>a]:col-[2/-1] @max-[24rem]:[&_.versions>button]:flex-1';
 const versions = 'versions flex flex-none rounded-md bg-surface [&>button]:min-h-touch [&>button]:bg-transparent [&>button]:px-[0.8rem] [&>button]:py-2 [&>button:focus-visible]:z-1 [&>button[aria-pressed=true]]:bg-ink ' +
   '@max-[40rem]:[&>button]:px-2 @max-[40rem]:[&_.icon]:hidden @max-[30rem]:[&>button]:px-[0.35rem]';
+
+const fit = { scale: 1, left: 0, top: 0 };
+type Tap = { at: number; touch: Touch };
+function fingers(a: Touch, b = a) {
+  return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, span: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) };
+}
+
+function useZoom(box: RefObject<HTMLDivElement | null>) {
+  const [zoom, set] = useState(fit);
+  const tap = useRef<Tap | undefined>(undefined);
+  const start = useRef<Tap | undefined>(undefined);
+  const pinch = useRef<ReturnType<typeof anchor> | undefined>(undefined);
+  function anchor(point: ReturnType<typeof fingers>) {
+    const rect = box.current!.firstElementChild!.getBoundingClientRect();
+    const view = box.current!.getBoundingClientRect();
+    const x = (point.x - rect.left) / zoom.scale, y = (point.y - rect.top) / zoom.scale;
+    return (to: typeof point) => {
+      const scale = point.span ? Math.max(1, Math.min(4, zoom.scale * to.span / point.span)) : zoom.scale === 1 ? 2.5 : 1;
+      set({ scale, left: x * scale - (to.x - view.left), top: y * scale - (to.y - view.top) });
+    };
+  }
+  function cancel() {
+    pinch.current = start.current = tap.current = undefined;
+  }
+  function onTouchStart(event: TouchEvent) {
+    const { touches, target, timeStamp } = event;
+    if (touches.length === 1 && !(target as Element).closest('button, [role=button]')) {
+      start.current = { at: timeStamp, touch: touches[0]! };
+      return;
+    }
+    cancel();
+    if (touches.length !== 2) return;
+    event.preventDefault();
+    pinch.current = anchor(fingers(touches[0]!, touches[1]!));
+  }
+  function onTouchMove(event: TouchEvent) {
+    const { touches } = event;
+    if (pinch.current && touches.length === 2) {
+      event.preventDefault();
+      pinch.current(fingers(touches[0]!, touches[1]!));
+    } else if (start.current && fingers(start.current.touch, touches[0]!).span > 10) cancel();
+  }
+  function onTouchEnd(event: TouchEvent) {
+    const first = start.current, last = tap.current;
+    cancel();
+    if (!first || event.timeStamp - first.at > DOUBLE_TAP) return;
+    if (last && first.at - last.at < DOUBLE_TAP && fingers(last.touch, first.touch).span < 32) {
+      event.preventDefault();
+      const point = fingers(first.touch);
+      anchor(point)(point);
+    } else tap.current = first;
+  }
+  return { zoom, reset: () => { cancel(); set(fit); }, events: { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel: cancel } };
+}
 
 const within = <T,>(items: T[], ok: (item: T) => boolean) => {
   let low = 0, high = items.length;
@@ -208,7 +263,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   const { match } = useRedaction();
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const [[wide, high], setSize] = useState<[number, number]>([0, 0]);
+  const [[wide, high, fullWidth], setSize] = useState<[number, number, boolean]>([0, 0, false]);
   const [measures, setMeasures] = useState<Record<string, number>>({});
   const [originals, setOriginals] = useState<Record<number, number>>({});
   const [isText, setIsText] = useState(false);
@@ -233,6 +288,8 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   /** Counts what a person does to move, because then a hit that is still on its way should not. */
   const moves = useRef(0);
   const search = useFind(doc, ready, match, current, moves, isText && sonnet);
+  const { zoom, reset, events } = useZoom(box);
+  const { scale } = zoom;
 
   const photosOf = useMemo(() => {
     const all = new Map<number, number[]>();
@@ -251,21 +308,23 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
         top += leaf.height + GAP;
         return leaf;
       });
-      return { leaves, height: Math.max(0, top - GAP) };
+      return { leaves, width: wide, height: Math.max(0, top - GAP) };
     }
+    let widest = 0;
     const usual = Object.values(measures)[0] ?? 850 / 1100;
     const leaves = Array.from({ length: doc.pages }, (_, i) => {
       const photos = photosOf(i + 1);
       const photo = photos[(originals[i + 1] ?? 0) - 1];
       const scan = measures[i + 1] ?? sizes?.[i]?.ratio ?? usual;
       const ratio = photo ? measures[`photo ${photo}`] ?? scan : scan;
-      const width = photos.length && (photos.length === 1 || photo) ? Math.min(wide, high * ratio) : wide;
+      const width = photo || photos.length === 1 && !fullWidth ? Math.min(wide, high * ratio) : wide;
+      widest = Math.max(widest, width);
       const leaf = { page: i + 1, photo, ratio, width, height: width / ratio, top };
       top += leaf.height + GAP;
       return leaf;
     });
-    return { leaves, height: Math.max(0, top - GAP) };
-  }, [doc.pages, photosOf, originals, measures, sizes, wide, high, isText, isText && heights]);
+    return { leaves, width: widest, height: Math.max(0, top - GAP) };
+  }, [doc.pages, photosOf, originals, measures, sizes, wide, high, fullWidth, isText, isText && heights]);
 
   const place = useRef({ page: start, part: 0 });
   /** Where a jump ended. The last pages cannot come to the top, but are the ones that were asked for. */
@@ -280,11 +339,17 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   function aim() {
     const page = Math.min(target.page, doc.pages);
     const leaf = column.leaves[page - 1]!;
-    let top = leaf.top + (target.part ?? 0) * leaf.height;
+    let top = (leaf.top + (target.part ?? 0) * leaf.height) * scale;
     if (target.hit?.length || target.down !== undefined) {
-      const y = top + (target.down ?? parseFloat(target.hit![0]!.top) / 100 * leaf.height);
+      const mark = target.hit?.[0];
+      const y = top + (target.down ?? parseFloat(mark!.top) / 100 * leaf.height * scale);
       const from = y - box.current!.scrollTop;
       top = from < high * .1 || from > high * .6 ? Math.max(0, y - high * .3) : box.current!.scrollTop;
+      if (mark && scale > 1) {
+        const x = ((column.width - leaf.width) / 2 + parseFloat(mark.left) / 100 * leaf.width) * scale;
+        const width = parseFloat(mark.width) / 100 * leaf.width * scale;
+        box.current!.scrollLeft = x - Math.max(wide * .05, (wide - width) / 2);
+      }
     }
     go(top, page);
   }
@@ -293,9 +358,9 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
     const { leaves } = column;
     if (!leaves.length) return;
     const top = node.scrollTop;
-    const at = (y: number) => within(leaves, leaf => leaf.top <= y);
-    const first = at(top + GAP);
-    place.current = { page: first + 1, part: (top - leaves[first]!.top) / leaves[first]!.height };
+    const at = (y: number) => within(leaves, leaf => leaf.top * scale <= y);
+    const first = at(top + GAP * scale);
+    place.current = { page: first + 1, part: (top / scale - leaves[first]!.top) / leaves[first]!.height };
     if (goal.current && Math.abs(goal.current.top - top) > 2) goal.current = undefined;
     const most = node.scrollHeight - node.clientHeight;
     const next = {
@@ -303,12 +368,23 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
       first: first + 1, last: at(top + node.clientHeight - 1) + 1,
       from: at(top - node.clientHeight * .75) + 1, to: at(top + node.clientHeight * 1.75) + 1,
     };
+    const width = leaves[next.page - 1]!.width;
+    if (scale > 1 && width < column.width) {
+      const overflow = node.scrollWidth - node.clientWidth;
+      const margin = Math.min(overflow, (column.width - width) * scale) / 2;
+      const left = Math.max(margin, Math.min(overflow - margin, node.scrollLeft));
+      if (Math.abs(left - node.scrollLeft) > 1) node.scrollLeft = left;
+    }
     next.to = Math.min(doc.pages, Math.max(next.to, next.last + 1));
     setView(before => (Object.keys(next) as (keyof typeof next)[]).every(key => before[key] === next[key]) ? before : next);
   }
   useLayoutEffect(() => {
     const node = box.current!;
-    const measure = () => setSize(before => before[0] === node.clientWidth && before[1] === node.clientHeight ? before : [node.clientWidth, node.clientHeight]);
+    const measure = () => {
+      const { clientWidth, clientHeight } = node;
+      const full = clientWidth === node.parentElement!.clientWidth;
+      setSize(before => before[0] === clientWidth && before[1] === clientHeight && before[2] === full ? before : [clientWidth, clientHeight, full]);
+    };
     measure();
     let frame = 0;
     const observer = new ResizeObserver(() => {
@@ -326,10 +402,15 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
     if (!wide || !doc.pages) return;
     if (goal.current) return aim();
     const leaf = column.leaves[Math.min(place.current.page, doc.pages) - 1]!;
-    const top = leaf.top + place.current.part * leaf.height;
+    const top = (leaf.top + place.current.part * leaf.height) * scale;
     if (Math.abs(box.current!.scrollTop - top) > 1) go(top);
     else look();
   }, [column]);
+  useLayoutEffect(() => {
+    if (zoom === fit) return;
+    box.current!.scrollLeft = zoom.left;
+    go(zoom.top);
+  }, [zoom]);
   useLayoutEffect(() => { if (wide && doc.pages) aim(); }, [target, !wide]);
   useEffect(() => { if (!doc.pages) close(0); }, [!doc.pages]);
   function scrolled() {
@@ -423,7 +504,8 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
     if (text === isText) return;
     moved();
     const leaf = column.leaves[page - 1]!;
-    setTarget({ page, part: Math.min(1, Math.max(0, (box.current!.scrollTop - leaf.top) / leaf.height)) });
+    setTarget({ page, part: Math.min(1, Math.max(0, (box.current!.scrollTop / scale - leaf.top) / leaf.height)) });
+    reset();
     setIsText(text);
   }
   const tools = <>
@@ -470,14 +552,16 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
       <button class={small} aria-label="Previous hit" disabled={!search.total} onClick={() => search.step(-1)}><Icon name="up" /></button>
       <button class={small} aria-label="Next hit" disabled={!search.total} onClick={() => search.step(1)}><Icon name="down" /></button>
     </div>}
-    <div class={`preview min-h-0 shrink! overflow-x-hidden overflow-y-auto rounded-sm outline-none [overflow-anchor:none] ${hasPhotos ? 'grid grow content-center-safe' : ''}`} ref={box} tabIndex={-1} onScroll={scrolled} onWheel={moved} onTouchMove={moved} onPointerDown={moved} onKeyDown={moved}
+    <div class={`preview min-h-0 shrink! rounded-sm outline-none [overflow-anchor:none] ${isText ? 'overflow-x-hidden overflow-y-auto' : 'pictures overflow-auto'} ${hasPhotos ? 'grid grow content-center-safe' : ''}`}
+      ref={box} tabIndex={-1} onScroll={scrolled} onWheel={moved} onPointerDown={moved} onKeyDown={moved}
+      onTouchMoveCapture={moved} {...isText ? {} : events}
       onDragStart={e => e.preventDefault()}>
-      <div class="column relative transition-none" style={{ height: `${column.height}px` }}>
+      <div class="column relative mx-auto transition-none" style={{ width: `${column.width * scale}px`, height: `${column.height * scale}px` }}>
         {!!wide && column.leaves.filter(leaf => isNear(leaf.page) || isPicked(leaf.page)).map(leaf => isText ? <TextLeaf key={leaf.page} doc={doc} page={leaf.page}
           single={doc.pages === 1} width={leaf.width} height={leaf.height} top={leaf.top} unread={leaf.page > ready} read={!!sizes?.[leaf.page - 1]} current={leaf.page === page}
           near={isNear(leaf.page)} asked={hit?.page === leaf.page || isPicked(leaf.page)} later={leaf.page !== next && leaf.page !== page} hold={hold}
           sonnet={sonnet} choose={setSonnet} match={match} query={search.query} now={hit?.page === leaf.page ? hit.index : undefined}
-          grown={grown} settled={settle} shown={reach} /> : <Leaf key={leaf.page} {...leaf} doc={doc} current={leaf.page === page}
+          grown={grown} settled={settle} shown={reach} /> : <Leaf key={leaf.page} {...leaf} width={leaf.width * scale} height={leaf.height * scale} top={leaf.top * scale} doc={doc} current={leaf.page === page}
           unread={leaf.page > ready} near={isNear(leaf.page)} inView={leaf.page >= view.first && leaf.page <= view.last} picked={isPicked(leaf.page)}
           later={leaf.page !== next && leaf.page !== page} hold={hold} moving={moving}
           places={places?.filter(p => p.page === leaf.page)} match={match} query={search.query}
