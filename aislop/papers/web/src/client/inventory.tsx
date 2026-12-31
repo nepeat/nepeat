@@ -38,7 +38,7 @@ function Sending({ doc: { id }, busy }: { doc: Paper; busy: boolean }) {
   }
   const state = data?.state ?? 'none';
   const again = state !== 'none';
-  return <div class="to-inventory my-3 grid gap-2">
+  return <div class="my-3 grid gap-2">
     <Actions>
       {again && <b class="font-condensed" role="status">{SAID[state]}</b>}
       {data?.url && <a class="button" href={data.url} target="_blank" rel="noreferrer">{data.order ? `Order ${data.order}` : 'Open'}</a>}
