@@ -97,7 +97,7 @@ function Save({ review, busy, invalid, save }: { review?: ReviewEdit; busy: bool
   if (!review) return <button class={`${submit} @max-[21rem]:col-span-full`} disabled={busy || invalid} onClick={save}>Save</button>;
   return <div class="decide col-span-full grid grid-cols-[auto_1fr] gap-2">
     <button type="button" disabled={busy} onClick={review.cancel}>Cancel</button>
-    <button class={yes} ref={review.button} disabled={busy || invalid} onClick={save}>Save</button>
+    <button class={`primary ${yes}`} ref={review.button} disabled={busy || invalid} onClick={save}>Save</button>
   </div>;
 }
 
@@ -277,7 +277,10 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
   useEffect(() => {
     function press(e: KeyboardEvent) {
       if (!isEnter(e) || e.repeat || busy || viewing || e.target !== document.body) return;
-      if (correcting) return button.current?.click();
+      if (correcting) {
+        e.preventDefault();
+        return button.current?.click();
+      }
       if (!justChanged()) accept(value, choose);
     }
     window.addEventListener('keydown', press);
