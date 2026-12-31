@@ -53,7 +53,16 @@ export function mergeAttributes(before: AttributeValue[], typed: DraftAttribute[
     if (current) fields.splice(fields.indexOf(current), 1);
     if (mine) fields.push({ ...current, ...mine });
   }
-  return [...fields, ...typed.filter((field) => field.id === undefined)];
+  for (const field of typed) {
+    if (field.id !== undefined) continue;
+    const current = fields.find((entry) => entry.name.toLowerCase() === field.name.toLowerCase());
+    if (!current) fields.push(field);
+    else if (field.value && current.value !== field.value) {
+      conflicts.push(field.name);
+      fields.splice(fields.indexOf(current), 1, { ...current, value: field.value });
+    }
+  }
+  return fields;
 }
 
 export const publicAttributes = (fields: AttributeValue[]) => fields.filter((field) => !pairingName(field.name));

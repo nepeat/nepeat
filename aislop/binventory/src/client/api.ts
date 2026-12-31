@@ -69,6 +69,7 @@ import type {
 } from '../shared/types.js';
 import type { Cat, CatChange } from '../shared/cat.js';
 import { keepDrafts, sending } from './reload.js';
+import { endDrafts } from './draft-storage.js';
 
 export const SAVED = 'binventory:saved';
 export const LABEL_SENT = 'binventory:label-sent';
@@ -87,6 +88,7 @@ export async function leaveAfter(work: () => Promise<void>): Promise<void> {
     isLeaving = false;
     throw error;
   }
+  endDrafts();
   location.assign('/');
 }
 

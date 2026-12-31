@@ -7,7 +7,7 @@ import { unsentLabels } from './printing/new-label.js';
 import { keepDrafts, photoLoss, reloadChanges, reloadRisks, RequestReload } from './reload.js';
 import { canGoBack, goBack } from './router.js';
 import { hasUnsavedTaps } from './tally.js';
-import { unfinishedPhotoCount } from './unfinished.js';
+import { unfinishedPairing, unfinishedPhotoCount } from './unfinished.js';
 import { useStandalone } from './wide/use-wide.js';
 
 export function BackButton() {
@@ -24,6 +24,7 @@ function warning(leaving = false) {
   const { lost, sent } = reloadRisks();
   const photos = photoLoss(unfinishedPhotoCount(), 'Add');
   if (photos) lost.add(photos);
+  if (unfinishedPairing()) lost.add('your pairing code changes');
   if (hasUnsavedTaps()) sent.add('your Take and Stow changes');
   const labels = unsentLabels();
   if (labels.sending) sent.add('your labels');

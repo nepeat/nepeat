@@ -99,7 +99,7 @@ export function useKeys(search: { current: HTMLInputElement | null }) {
       const leftFrom = location.href;
       following = setTimeout(() => {
         if (location.href !== leftFrom || document.activeElement !== row) return;
-        navigate(row.pathname + row.search, { replace: isNextInList });
+        navigate(row.pathname + row.search, { replace: isNextInList, check: true });
       }, FOLLOW_AFTER);
     };
 

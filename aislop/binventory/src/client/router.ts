@@ -71,26 +71,47 @@ const hasPreviousPage = () => (history.state as { previousPage?: boolean } | nul
 
 export const canGoBack = () => hasPreviousPage() || pageUrl().pathname + pageUrl().search !== '/';
 
-let beforeLeaving: (() => Promise<boolean>) | undefined;
+let beforeLeaving: { check: () => Promise<boolean>; release: () => void } | undefined;
 
 export function useBeforeLeaving(check: (() => Promise<boolean>) | undefined) {
   useLayoutEffect(() => {
     if (!check) return;
-    beforeLeaving = check;
-    return () => { beforeLeaving = undefined; };
+    const release = holdBack(() => {
+      void check().then(async (leave) => {
+        if (!leave || beforeLeaving?.release !== release) return;
+        release();
+        await leaving;
+        goBack();
+      });
+      return true;
+    });
+    beforeLeaving = { check, release };
+    return () => {
+      beforeLeaving = undefined;
+      release();
+    };
   }, [check]);
 }
 
-export async function goBack() {
-  if (beforeLeaving && !await beforeLeaving()) return;
-  if (hasPreviousPage()) history.back();
+export function goBack() {
+  if (hasPreviousPage() || isOnTop()) history.back();
   else navigate('/', { replace: true });
 }
 
-export function navigate(address: string, { replace = false } = {}) {
+export function navigate(address: string, { replace = false, check = !replace }: { replace?: boolean; check?: boolean } = {}) {
   const to = tabAddress(keepList(pageUrl(), address));
-  if (!replace && beforeLeaving && to !== location.pathname + location.search) {
-    void beforeLeaving().then((leave) => { if (leave) openPage(to, replace); });
+  const guard = beforeLeaving;
+  if (guard && to !== location.pathname + location.search) {
+    const proceed = async () => {
+      if (check && !await guard.check()) return;
+      if (beforeLeaving !== guard) return;
+      if (replace) {
+        guard.release();
+        await leaving;
+      }
+      openPage(to, replace);
+    };
+    void proceed();
     return;
   }
   openPage(to, replace);

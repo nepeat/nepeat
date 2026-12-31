@@ -64,6 +64,50 @@ it('keeps an installed Add across a fresh window, without a session', async () =
   expect(await reopened.getByLabel('Name', { exact: true }).inputValue()).toBe('Pocket light');
 });
 
+it('holds a changed Edit on browser Back until it is discarded', async () => {
+  const bin = await app.running.add({ type: 'bin', name: 'Red tote' });
+  await page.goto(`/${bin.code}`);
+  await page.getByRole('link', { name: 'Edit', exact: true }).click();
+  await name().fill('Red box');
+  await page.goBack();
+  await button('Keep editing').click();
+  expect(await name().inputValue()).toBe('Red box');
+  await page.goBack();
+  await button('Discard').click();
+  await page.waitForURL(`/${bin.code}`);
+  expect((await app.running.thing(bin.id)).name).toBe('Red tote');
+});
+
+it('clears installed recovery when explicitly signing out', async () => {
+  await page.addInitScript('Object.defineProperty(navigator, "standalone", { value: true })');
+  await page.goto('/new');
+  await name().fill('Desk light');
+  await page.goto('/account');
+  await page.route('**/auth/sign-out', (route) => route.fulfill({ status: 204 }));
+  await button('Sign out').click();
+  await page.waitForURL('/');
+  await tab('Add').click();
+  expect(await name().inputValue()).toBe('');
+});
+
+it('restores a public edit without retaining or deleting the saved pairing code', async () => {
+  const code = '3497-011-2332';
+  const lamp = await app.running.add({ name: 'Desk light', attributes: [{ name: 'Matter code', type: 'text', value: code }] });
+  await page.goto(`/${lamp.code}`);
+  await page.getByRole('link', { name: 'Edit', exact: true }).click();
+  await name().fill('Study light');
+  await page.evaluate("dispatchEvent(new Event('pagehide'))");
+  const snapshot = await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]));
+  expect(snapshot).toContain('Study light');
+  expect(snapshot).not.toContain(code);
+  await page.reload();
+  await button('Save').click();
+  await page.waitForURL(`/${lamp.code}`);
+  expect((await app.running.detail(lamp.id)).attributes).toMatchObject([{ value: code }]);
+  await page.goBack();
+  expect(new URL(page.url()).pathname).toBe(`/${lamp.code}`);
+});
+
 it('offers to update a stale edit and keeps the typed description', async () => {
   const lamp = await app.running.add({ name: 'Lamp' });
   await page.goto(`/${lamp.code}/edit`);

@@ -169,7 +169,9 @@ it('asks for a reload when the barcode reader is gone, and keeps what is typed',
 
   await page.reload();
   await page.getByLabel('Name', { exact: true }).waitFor();
-  expect(await page.getByLabel('Name', { exact: true }).inputValue()).toBe('');
+  expect(await page.getByLabel('Name', { exact: true }).inputValue()).toBe('My tester');
+  expect(await page.getByLabel('Description', { exact: true }).inputValue()).toBe('From the attic');
+  expect(await button(`Yes, Serial number ${SERIAL}`).count()).toBe(0);
 });
 
 it('keeps a form that was left half-filled when another page asks for a reload', async () => {
