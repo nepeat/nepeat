@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { answered, browserTests, question } from './browser.js';
+import { answered, browserTests, question, reparseInline } from './browser.js';
 import type { Catalog, Paper, Reread } from '../src/shared/types.js';
 
 const open = browserTests();
@@ -48,7 +48,7 @@ async function amount(outcome: 'amount' | 'title' | 'unchanged' | 'failed', miss
 test.each(['amount', 'title', 'unchanged', 'failed'] as const)('Sonnet: %s while reviewing an amount', async outcome => {
   const home = await amount(outcome);
   const { page, button } = home;
-  await button(read).click();
+  await reparseInline(page);
   if (outcome === 'amount') {
     await question(page).filter({ hasText: 'Glasses' }).waitFor();
     expect(await page.locator('.reread-notice').innerText()).toContain('Amount: USD12.50');
@@ -74,7 +74,7 @@ test.each(['amount', 'title', 'unchanged', 'failed'] as const)('Sonnet: %s while
 
 test('the editor already open when an amount goes missing keeps the draft', async () => {
   const { page, button } = await amount('title', false);
-  await button(read).click();
+  await reparseInline(page);
   await button('Other').click();
   const input = page.getByRole('textbox', { name: 'Amount' });
   await input.fill('17.89');
@@ -85,7 +85,7 @@ test('the editor already open when an amount goes missing keeps the draft', asyn
 test('moving on before Sonnet finishes does not pull the reader back', async () => {
   const { page, button } = await amount('title');
   await page.waitForTimeout(400);
-  await button(read).click();
+  await reparseInline(page);
   await button('Skip').click();
   await question(page).filter({ hasText: 'Glasses' }).waitFor();
   await page.locator('.reread-notice').filter({ hasText: 'Title' }).waitFor();

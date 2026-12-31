@@ -197,6 +197,13 @@ async function dental(page: Page) {
   await page.locator('.paper h1').waitFor();
 }
 
+async function armReparse(page: Page) {
+  const read = page.locator('span > button').filter({ hasText: 'Reparse' });
+  if (!await read.count()) return;
+  await read.click();
+  await page.locator('button[aria-label="Reparse?"]:not([aria-disabled])').waitFor();
+}
+
 async function receiptPage(page: Page) {
   await receipt(page);
   await button(page, 'Page 1').click();
@@ -637,13 +644,25 @@ export const tours: Record<string, Step[]> = {
   reread: [
     { name: 'missing', path: '/unsure', prepare: missingAmount, do: page => page.locator('.check .result').waitFor() },
     step('paper', dental),
+    step('confirm', async page => {
+      await dental(page);
+      await button(page, 'Paper actions').click();
+      await page.locator('.arrange button.row').filter({ hasText: 'Reparse' }).waitFor();
+      await armReparse(page);
+    }),
+    step('unsure', async page => {
+      await unsure(page);
+      await armReparse(page);
+    }),
     step('result', async page => {
       await dental(page);
       const read = button(page, 'Read again with Sonnet');
       if (await read.count()) await read.click();
       else {
         await button(page, 'Paper actions').click();
-        await page.locator('.arrange .row').filter({ hasText: 'Reparse' }).click();
+        await page.locator('.arrange button.row').filter({ hasText: 'Reparse' }).click();
+        const confirm = button(page, 'Reparse?');
+        if (await confirm.count()) await confirm.click();
       }
       await page.locator('.paper .result').waitFor();
     }),
@@ -652,6 +671,8 @@ export const tours: Record<string, Step[]> = {
       const read = page.locator('.check-head .reread button');
       if (await read.count()) {
         await read.click();
+        const confirm = button(page, 'Reparse?');
+        if (await confirm.count()) await confirm.click();
         await page.locator('.reread-notice').waitFor();
       }
     }),

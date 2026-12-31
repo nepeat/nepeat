@@ -1,3 +1,4 @@
+import { ConfirmButton } from '@aislop/frontend/confirm-button';
 import { useQuery } from '@aislop/frontend/query';
 import { useRedaction } from './cover.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -82,9 +83,9 @@ export function useReread(doc: Paper | undefined, busy: boolean) {
   const reread = complete && <div class="reread grid min-w-0 justify-items-start gap-2 font-condensed text-base leading-tight font-semibold wrap-anywhere [.check-head_&]:ml-auto [.paper>&]:mb-3">
     {pending ? <span role="status">Reparsing…<progress aria-label="Reparsing" /></span> : <>
       {error ? <span class="text-bad" role="alert">{hide(error)}</span> : result && <Result result={result} />}
-      {left > 0 && <button class="px-3! py-2! text-base" disabled={!start} onClick={start} aria-description="One try per paper">
+      {left > 0 && <ConfirmButton question="Reparse?" class="min-h-touch! px-4 py-2 text-base" disabled={!start} onClick={start} aria-description="One try per paper">
         Reparse<small class="border-l border-faint pl-2" aria-hidden="true">1 try</small>
-      </button>}
+      </ConfirmButton>}
     </>}
   </div>;
   const box = useNotice(last?.result.state === 'failed' ? undefined : last, () => setLast(undefined));

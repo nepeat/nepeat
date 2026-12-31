@@ -1,21 +1,59 @@
 import { expect, test } from 'vitest';
 import type { Reread } from '../src/shared/types.js';
-import { answered, browserTests, failure, question } from './browser.js';
+import { answered, browserTests, failure, question, reparseInline } from './browser.js';
 
 const open = browserTests();
 const read = 'Reparse';
 const day = '2026-10-06';
 
+test.each(['Unsure', 'Paper actions', 'Retry'])('%s waits for a deliberate second tap to spend a try', async surface => {
+  const home = await open({ between: async (_, path, next) => {
+    if (surface === 'Retry' && path === '/papers/vet') {
+      const reread: Reread = { state: 'failed', day, used: false, error: 'Monthly limit reached' };
+      return Response.json({ ...await (await next()).json(), reread });
+    }
+  } });
+  const { page, button } = home;
+  if (surface === 'Unsure') await home.visit('Unsure');
+  else await home.open('vet');
+  if (surface === 'Paper actions') await button('Paper actions').tap();
+  const original = surface === 'Paper actions' ? button('Reparse 1 try') : button(read);
+  const confirm = button('Reparse?');
+  const cancel = button('Cancel');
+  const requests = () => home.log.filter(line => line.endsWith('/reread'));
+  await original.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const before = (await original.boundingBox())!;
+  expect(before.height).toBeGreaterThanOrEqual(44);
+  await page.mouse.dblclick(before.x + 10, before.y + before.height / 2);
+  await confirm.waitFor();
+  expect(await confirm.isDisabled()).toBe(true);
+  const yes = (await confirm.boundingBox())!;
+  const no = (await cancel.boundingBox())!;
+  expect(Math.min(yes.width, yes.height, no.width, no.height)).toBeGreaterThanOrEqual(44);
+  expect(yes.x + yes.width).toBeLessThanOrEqual(no.x);
+  await cancel.tap();
+  expect(await original.boundingBox()).toEqual(before);
+  await original.tap();
+  await confirm.waitFor();
+  await page.keyboard.press('Escape');
+  await original.tap();
+  await expect.poll(() => confirm.isEnabled()).toBe(true);
+  expect(requests()).toEqual([]);
+  await confirm.tap();
+  await expect.poll(requests).toEqual(['POST /papers/vet/reread']);
+});
+
 test('Unsure keeps the result when the paper is loaded before the list', async () => {
   let done = false;
-  const { page, button, visit } = await open({ between: async (method, path, next) => {
+  const { page, visit } = await open({ between: async (method, path, next) => {
     if (path.endsWith('/reread')) done = true;
     if (path !== '/catalog' || !done) return;
     await new Promise(resolve => setTimeout(resolve, 500));
     return next();
   } });
   await visit('Unsure');
-  await button(read).click();
+  await reparseInline(page);
   await question(page).filter({ hasText: 'Glasses' }).waitFor();
   expect(await page.locator('.reread-notice').innerText()).toContain('Sender: Mossfoot Veterinary');
 });
@@ -28,7 +66,7 @@ test('Unsure keeps the result when the list could not be loaded at first', async
     if (path === '/catalog' && done && !failures++) return Response.error();
   } });
   await visit('Unsure');
-  await button(read).click();
+  await reparseInline(page);
   await button('Try again').click();
   await question(page).filter({ hasText: 'Glasses' }).waitFor();
   expect(await page.locator('.reread-notice').innerText()).toContain('Sender: Mossfoot Veterinary');
@@ -37,7 +75,7 @@ test('Unsure keeps the result when the list could not be loaded at first', async
 test('a result that was dismissed stays away, also after leaving Unsure while it was read', async () => {
   const { page, button, visit, log } = await open();
   await visit('Unsure');
-  await button(read).click();
+  await reparseInline(page);
   await page.getByRole('progressbar', { name: 'Reparsing' }).waitFor();
   await visit('Timeline');
   await visit('Unsure');
@@ -62,7 +100,7 @@ test('a new try is not replaced by the failure before it while the paper is load
   } });
   await show('warranty');
   await page.getByText('Monthly limit reached').first().waitFor();
-  await button(read).click();
+  await reparseInline(page);
   await expect.poll(() => done, { timeout: 5000 }).toBe(true);
   await page.waitForTimeout(400);
   expect(await page.locator('.paper .reread').innerText()).toContain('Read by Sonnet');
@@ -83,7 +121,7 @@ test('a result that was dismissed stays away after coming back before the paper 
     return Response.json(paper);
   } });
   await visit('Unsure');
-  await button(read).click();
+  await reparseInline(page);
   await page.getByRole('progressbar', { name: 'Reparsing' }).waitFor();
   for (const place of ['Timeline', 'Unsure']) await visit(place);
   await page.getByText('Read by Sonnet').waitFor();
@@ -105,7 +143,7 @@ test.each([true, false])('Unsure keeps the result when the paper leaves the queu
   } });
   const { page, button } = home;
   await home.visit('Unsure');
-  await button(read).click();
+  await reparseInline(page);
   await page.getByRole('progressbar', { name: 'Reparsing' }).waitFor();
   expect(await button(read).count()).toBe(0);
   await (more ? question(page).filter({ hasText: 'Glasses' }) : page.getByText('That’s all')).waitFor();
@@ -184,7 +222,7 @@ test('a try already spent in another tab shows the returned labels as given', as
   expect(await page.locator('.paper .result').innerText()).toContain(changes.join(' · '));
   expect(await button(read).count()).toBe(0);
   await button('Paper actions').click();
-  const entry = page.locator('.arrange .row').filter({ hasText: read });
+  const entry = page.locator('.arrange button.row').filter({ hasText: read });
   expect(await entry.innerText()).toContain('No tries left');
   expect(await entry.isDisabled()).toBe(true);
 });
@@ -199,9 +237,9 @@ test('an unused failure and a refused request both leave a retry', async () => {
   } });
   await paper('warranty');
   await page.getByRole('alert').filter({ hasText: 'Monthly limit reached' }).waitFor();
-  await button(read).click();
+  await reparseInline(page);
   await page.getByRole('alert').filter({ hasText: 'Not available yet' }).waitFor();
-  await button(read).click();
+  await reparseInline(page);
   await page.getByText('No changes').waitFor();
   expect(attempts).toBe(2);
   expect(await button(read).count()).toBe(0);
@@ -226,7 +264,7 @@ test('an answer waits for whoever is writing one', async () => {
   const home = await open();
   const { page, button, log } = home;
   await home.visit('Unsure');
-  await button(read).click();
+  await reparseInline(page);
   await button('Other').click();
   const input = page.getByRole('textbox', { name: 'Sender' });
   await input.fill('Dr. Moss');
@@ -283,7 +321,7 @@ test('on a phone held sideways, a failure in Unsure covers nothing and can be tr
   const again = (await home.button(read).boundingBox())!;
   const asked = (await question(home.page).boundingBox())!;
   expect(again.y + again.height).toBeLessThanOrEqual(asked.y);
-  await home.button(read).click();
+  await reparseInline(home.page);
   await expect.poll(() => home.log.filter(line => line.endsWith('/reread')).length).toBe(1);
 });
 
@@ -300,9 +338,10 @@ test('Reparse in the menu of a paper shows the try and cannot be started twice',
   await home.open('warranty');
   expect(await page.locator('.top').innerText()).toBe('');
   await button('Paper actions').click();
-  const entry = page.locator('.arrange .row').filter({ hasText: read });
+  const entry = page.locator('.arrange button.row').filter({ hasText: read });
   expect(await entry.innerText()).toContain('1 try');
   await entry.click();
+  await button('Reparse?').click();
   await page.locator('.top').getByRole('progressbar', { name: 'Reparsing' }).waitFor();
   expect(await page.getByRole('dialog').count()).toBe(0);
   await button('Paper actions').click();

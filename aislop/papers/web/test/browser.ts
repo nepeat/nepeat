@@ -75,7 +75,8 @@ export function browserTests() {
       /** The entry in the menu of the open paper. */
       reparse: async () => {
         await button('Paper actions').click();
-        await page.locator('.arrange .row').filter({ hasText: 'Reparse' }).click();
+        await page.locator('.arrange button.row').filter({ hasText: 'Reparse' }).click();
+        await button('Reparse?').click();
       },
       catalog: () => get<Catalog>('/catalog'),
       paper: (id: string) => get<Paper>(`/papers/${id}`),
@@ -91,6 +92,11 @@ export function browserTests() {
 }
 
 export type Home = Awaited<ReturnType<ReturnType<typeof browserTests>>>;
+
+export async function reparseInline(page: Page) {
+  await page.getByRole('button', { name: 'Reparse', exact: true }).click();
+  await page.getByRole('button', { name: 'Reparse?', exact: true }).click();
+}
 
 export const question = (page: Page) => page.locator('.asking h2');
 export const answered = (home: Home) => home.log.filter(line => line.endsWith('/changes'));
