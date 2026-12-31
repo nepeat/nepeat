@@ -77,12 +77,23 @@ type Shared = Arc<Records>;
 pub(crate) enum Trouble {
     Outage(String),
     Failed(String),
+    Rejected(String),
 }
 
 impl fmt::Display for Trouble {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Self::Outage(text) | Self::Failed(text)) = self;
+        let (Self::Outage(text) | Self::Failed(text) | Self::Rejected(text)) = self;
         f.write_str(text)
+    }
+}
+
+impl From<Trouble> for Outcome {
+    fn from(error: Trouble) -> Self {
+        match error {
+            Trouble::Outage(text) => Self::Outage(text),
+            Trouble::Failed(text) => Self::Failed(text),
+            Trouble::Rejected(text) => Self::Rejected(text),
+        }
     }
 }
 
@@ -133,12 +144,10 @@ pub async fn run() -> Result<()> {
                         }
                     });
                     let outcome = match done.await {
-                        Ok(Ok(outcome)) => outcome,
-                        Ok(Err(Trouble::Outage(text))) => Outcome::Outage(text),
-                        Ok(Err(Trouble::Failed(text))) => Outcome::Failed(text),
+                        Ok(result) => result.unwrap_or_else(Outcome::from),
                         Err(_) => Outcome::Failed("the work on it broke off".into()),
                     };
-                    if let Outcome::Outage(text) | Outcome::Failed(text) = &outcome {
+                    if let Outcome::Outage(text) | Outcome::Failed(text) | Outcome::Rejected(text) = &outcome {
                         eprintln!("{} {}: {text}", job.kind, job.key);
                     }
                     outcome

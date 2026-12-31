@@ -37,12 +37,12 @@ async fn original(files: &dyn Files, hash: &str) -> std::result::Result<Bytes, T
                 .downcast_ref::<std::io::Error>()
                 .is_some_and(|e| e.kind() == std::io::ErrorKind::InvalidData)
             {
-                Trouble::Failed("Damaged photo".into())
+                Trouble::Rejected("Damaged photo".into())
             } else {
                 Trouble::Outage(format!("the file store: {error:#}"))
             }
         })?
-        .ok_or_else(|| Trouble::Failed("Missing photo".into()))
+        .ok_or_else(|| Trouble::Rejected("Missing photo".into()))
 }
 
 /// What the form says about the photos.
@@ -162,8 +162,8 @@ impl Form {
                     original(home.files.as_ref(), &earlier[index].1)
                         .await
                         .map_err(|error| match error {
-                            Trouble::Outage(_) => UNAVAILABLE,
-                            Trouble::Failed(_) => Failure(
+                            Trouble::Outage(_) | Trouble::Failed(_) => UNAVAILABLE,
+                            Trouble::Rejected(_) => Failure(
                                 StatusCode::UNPROCESSABLE_ENTITY,
                                 "An earlier photo is missing or damaged. Try again.",
                             ),
@@ -231,7 +231,11 @@ async fn stitch(
     photos: &[Bytes],
 ) -> std::result::Result<Option<Vec<u8>>, Trouble> {
     let refused = |error: reqwest::Error| {
-        let off = error.is_connect() || error.status() == Some(StatusCode::SERVICE_UNAVAILABLE);
+        let off = error.is_connect()
+            || matches!(
+                error.status(),
+                Some(StatusCode::SERVICE_UNAVAILABLE | StatusCode::TOO_MANY_REQUESTS)
+            );
         let message = format!("joining photos: {}", error.without_url());
         if off {
             Trouble::Outage(message)
@@ -278,7 +282,7 @@ pub(crate) async fn make(
         let photo = original(files, &hash).await?;
         let media = page_reader::media_type(&photo)
             .filter(|&found| found == media)
-            .ok_or_else(|| Trouble::Failed("Wrong photo".into()))?;
+            .ok_or_else(|| Trouble::Rejected("Wrong photo".into()))?;
         photos.push(photo);
         originals.push(Stored { hash, name, media });
     }
@@ -303,7 +307,7 @@ pub(crate) async fn make(
                 tokio::task::spawn_blocking(move || photos::document(&photos, identity))
                     .await
                     .map_err(|_| Trouble::Failed("Assembling the photos broke off".into()))?
-                    .map_err(|error| Trouble::Failed(format!("making a PDF of photos: {error:#}")))?
+                    .map_err(|error| Trouble::Rejected(format!("making a PDF of photos: {error:#}")))?
             };
             ("scan.pdf", "application/pdf", pdf)
         }

@@ -58,6 +58,21 @@ async fn work_that_is_asked_for_during_the_job_is_done_after_it() {
 }
 
 #[tokio::test]
+async fn a_rejection_stops_at_once_but_a_new_request_can_retry() {
+    let (queue, pool) = queue().await;
+    queue.add("letter", "7").await.unwrap();
+    let job = queue.take(&["letter"], LEASE).await.unwrap().unwrap();
+    queue.finish(&job, Outcome::Rejected("too large".into())).await.unwrap();
+    hurry(&pool).await;
+    assert!(queue.take(&["letter"], LEASE).await.unwrap().is_none());
+    let trouble = queue.troubles().await.unwrap().pop().unwrap();
+    assert!(trouble.given_up);
+    assert_eq!(trouble.tries, 1);
+    queue.add("letter", "7").await.unwrap();
+    assert_eq!(queue.take(&["letter"], LEASE).await.unwrap().unwrap().tries, 1);
+}
+
+#[tokio::test]
 async fn an_outage_never_ends_in_giving_up_but_a_failure_does() {
     let (queue, pool) = queue().await;
     queue.add("settle", "7").await.unwrap();
