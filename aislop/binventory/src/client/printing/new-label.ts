@@ -8,7 +8,7 @@ import { countLabels } from '../format.js';
 import { messageOf, useDraft } from '../hooks.js';
 import { reloadChanged, sending } from '../reload.js';
 import { restoreRequests, type Batch, type Requests } from './batch.js';
-import { sendLabel } from './label.js';
+import { pictureKey, previewOf, sendLabel } from './label.js';
 
 interface Progress {
   step: 'choosing' | 'confirming' | 'sending' | 'stopping' | 'failed' | 'sent' | 'stopped';
@@ -94,7 +94,15 @@ async function deliver(id: symbol, batch: Batch, publicUrl: string, checkpoint: 
   }
 }
 
-async function confirmRepeat(batch: Batch, journal: Journal) {
+async function repeatKey({ labels, printer, length, itemLabel, key }: Batch, publicUrl: string) {
+  if (!crypto.subtle) return key;
+  const pictures = labels.map(({ thing, design }) =>
+    pictureKey({ printer, publicUrl, length, ...previewOf(thing, design, itemLabel) }));
+  const bytes = new TextEncoder().encode(JSON.stringify([key, pictures.sort()]));
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).join('.');
+}
+
+async function confirmRepeat(batch: Batch, journal: Journal, key: string) {
   if (journal.savedAt && Date.now() - journal.savedAt > 60_000) {
     return ask({
       question: 'Finish the earlier batch?',
@@ -106,7 +114,7 @@ async function confirmRepeat(batch: Batch, journal: Journal) {
   const raw = localStorage.getItem(STORAGE);
   if (!raw) return true;
   const last = JSON.parse(raw) as { key: string; at: number };
-  if (last.key !== batch.key || Date.now() - last.at >= REPEAT_WITHIN) return true;
+  if (last.key !== key || Date.now() - last.at >= REPEAT_WITHIN) return true;
   return ask({
     question: 'Send another copy?',
     note: `Just sent ${countLabels(batch.things.length)} to ${batch.printer.name}.`,
@@ -149,8 +157,9 @@ function sender(legacy: Requests) {
       throw new Error('Another tab finished or stopped this batch. Check Sent labels.');
     }
     if (retryStop !== !!journal.stop) throw new Error('Another tab changed this batch. Check Sent labels.');
+    const key = await repeatKey(batch, publicUrl);
     if (!journal.stop) {
-      if (!await confirmRepeat(batch, journal) || left) return change(id, { step: 'choosing' });
+      if (!await confirmRepeat(batch, journal, key) || left) return change(id, { step: 'choosing' });
       change(id, { step: 'sending', sent: 0, problem: undefined });
       stop = () => {
         if (current(id).step !== 'sending') return;
@@ -185,7 +194,7 @@ function sender(legacy: Requests) {
       change(id, { step: 'sent' });
       if (!left) void load();
       try {
-        localStorage.setItem(STORAGE, JSON.stringify({ key: batch.key, at: Date.now() }));
+        localStorage.setItem(STORAGE, JSON.stringify({ key, at: Date.now() }));
       } catch {
         return;
       }
