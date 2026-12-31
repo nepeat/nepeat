@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { keepList, viewOf } from '../shared/addresses.js';
 import { clearAsin, pieceLabel } from '../shared/amazon.js';
 import { privateSearch } from '../shared/pairing.js';
@@ -71,13 +71,32 @@ const hasPreviousPage = () => (history.state as { previousPage?: boolean } | nul
 
 export const canGoBack = () => hasPreviousPage() || pageUrl().pathname + pageUrl().search !== '/';
 
-export function goBack() {
+let beforeLeaving: (() => Promise<boolean>) | undefined;
+
+export function useBeforeLeaving(check: (() => Promise<boolean>) | undefined) {
+  useLayoutEffect(() => {
+    if (!check) return;
+    beforeLeaving = check;
+    return () => { beforeLeaving = undefined; };
+  }, [check]);
+}
+
+export async function goBack() {
+  if (beforeLeaving && !await beforeLeaving()) return;
   if (hasPreviousPage()) history.back();
   else navigate('/', { replace: true });
 }
 
 export function navigate(address: string, { replace = false } = {}) {
   const to = tabAddress(keepList(pageUrl(), address));
+  if (!replace && beforeLeaving && to !== location.pathname + location.search) {
+    void beforeLeaving().then((leave) => { if (leave) openPage(to, replace); });
+    return;
+  }
+  openPage(to, replace);
+}
+
+function openPage(to: string, replace: boolean) {
   if (to !== location.pathname + location.search) {
     const previousPage = !replace || isOnTop() || hasPreviousPage();
     if (!replace && !isOnTop()) dispatchEvent(new Event(LEAVING));

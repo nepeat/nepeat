@@ -391,6 +391,35 @@ export const tours: Record<string, Step[]> = {
       },
     },
     { name: 'returned-drawer', path: ({ loose }) => `/${loose}`, do: (p) => p.getByRole('heading', { name: 'Switch caps' }).first().waitFor() },
+    {
+      name: 'leaving', path: ({ bin }) => `/${bin}/edit`,
+      async do(page) {
+        await page.getByLabel('Name', { exact: true }).fill('Cable spares');
+        await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Places', exact: true }).click();
+        await page.getByRole('dialog', { name: 'Leave without saving?' }).or(page.getByLabel('Filter places')).first().waitFor();
+      },
+    },
+    {
+      name: 'conflict', path: ({ bin }) => `/${bin}/edit`,
+      async do(page) {
+        await page.getByLabel('Name', { exact: true }).fill('Cable spares');
+        await page.route('**/api/things/*', async (route) => {
+          if (route.request().method() === 'PATCH') {
+            return route.fulfill({ status: 409, json: { error: 'This changed while you were editing it. Open it again to see the latest version.' } });
+          }
+          const response = await route.fetch();
+          const detail = await response.json() as ThingDetail;
+          await route.fulfill({ response, json: { ...detail, thing: { ...detail.thing, name: 'Spare leads' } } });
+        });
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByText(/This changed while you were editing/).waitFor();
+        const load = page.getByRole('button', { name: 'Load latest' });
+        if (await load.count()) {
+          await load.click();
+          await page.getByRole('dialog', { name: 'Keep your changes?' }).waitFor();
+        }
+      },
+    },
     { name: 'estimate', path: ({ clips }) => `/${clips}`, do: (p) => p.getByRole('heading', { name: 'Spring clips' }).first().waitFor() },
     {
       name: 'amount', path: ({ clips }) => `/${clips}/edit`,
@@ -440,6 +469,16 @@ export const tours: Record<string, Step[]> = {
   ],
   add: [
     { name: 'empty', path: '/new', do: (p) => p.getByLabel('Name', { exact: true }).waitFor() },
+    {
+      name: 'refresh', path: '/new',
+      async do(page) {
+        const name = page.getByLabel('Name', { exact: true });
+        await name.fill('Soldering iron');
+        await page.reload();
+        await name.waitFor();
+        await name.evaluate((box) => box.scrollIntoView({ block: 'center' }));
+      },
+    },
     ...foodActions('/new?as=food', (p) => p.getByLabel('Name', { exact: true }).fill('Blueberries'), 'Add'),
     { name: 'asset', path: '/new?as=asset', do: (p) => p.getByLabel('Name', { exact: true }).fill('Soldering iron') },
     {

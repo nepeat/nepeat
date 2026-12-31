@@ -836,12 +836,16 @@ Open **More** for the other bin actions, including **Photo of contents**, **Edit
 place that is open. Return to **Add** to continue an unfinished item, including
 its photos, until the page reloads.
 
-The app’s own **Reload** keeps the fields in Add, Edit, order and single-line
-receiving forms in this tab, for this account and household. It does not keep
-their photos, receipt files or factory login changes. Count ticks, pick list
-marks and the receiving queue (including its photos) stay on this device.
-An unsubmitted serial number or quantity in the receiving queue does not.
-A browser refresh is not the app’s **Reload** and can clear form fields.
+When the page goes into the background or reloads, Add, Edit and order forms
+keep their fields for this account and household. A browser tab keeps them in
+that tab. The installed app can recover them for 24 hours after closing. Return
+to the same form to continue. These drafts exclude photos, receipt files,
+factory logins and pairing codes. Count ticks, pick list marks and the receiving
+queue (including its photos) stay on this device.
+
+Edit asks before a tab change would discard work. If someone else changed the
+item, **Load latest** keeps the fields you edited and updates the others.
+Check any fields changed on both devices before saving again.
 
 Lists and the tree of places always stand in one column, so that they read from top to
 bottom. Where a line has no room for a whole name, its end is cut off and its tag stays.
