@@ -1,3 +1,4 @@
+import { createPortal } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { clearAsin, pieceLabel } from '../../shared/amazon.js';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
@@ -10,8 +11,8 @@ import { CheckSummary, Deadline } from '../return-checks.js';
 import { otherNumbers, productName, withoutVendor } from '../../shared/products.js';
 import { openingOf } from '../../shared/tree.js';
 import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail, ThingNote } from '../../shared/types.js';
-import { isGone, isPart, isShelf, isUsedUp, LEVELS } from '../../shared/types.js';
-import { AddToPicks } from '../add-to-picks.js';
+import { isBin, isGone, isPart, isShelf, isUsedUp, LEVELS } from '../../shared/types.js';
+import { AddPicksDialog, AddToPicks, canAddToPicks } from '../add-to-picks.js';
 import { AmmoCase } from '../ammo.js';
 import { api, NoConnection, Refused } from '../api.js';
 import { Attributes } from '../attributes.js';
@@ -30,6 +31,7 @@ import { SelectItems } from '../item-actions.js';
 import { LendButton, LendDialog, LoanPanel } from '../loans.js';
 import { LotStock } from '../lot-stock.js';
 import { ManualReminder, ThingManuals } from '../manuals.js';
+import { sayAdded } from '../moved.js';
 import { blankNote, completeNote, criticalNote, NoteFields, noteOf } from '../notes.js';
 import { queries } from '../server.js';
 import { More, useListPosition, usePages, usePortion } from '../pages.js';
@@ -51,19 +53,21 @@ import { stowAgain } from '../stow-again.js';
 import { tagPatch, TagPicker } from '../tags.js';
 import { isUnsaved, tryAgain, useTally } from '../tally.js';
 import { sayUsedUp } from '../used-up.js';
+import { useRoomy } from '../wide/use-wide.js';
 import { AddDialog } from './edit.js';
-import { Badges, Choice, Facts, Field, History, isPlace, Name, Names, Notice, PendingPage, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
+import { Badges, Choice, Facts, Field, History, isPlace, Names, Notice, PendingPage, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
 interface ThingPageProps {
   code: string;
+  more: HTMLLIElement | null;
   showInside?: boolean;
   /** Names what to mark on a shelf. */
   marked?: string | undefined;
 }
 
-export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
+export function ThingPage({ code, showInside = true, marked, more }: ThingPageProps) {
   const key = `thing:${code}`;
   const { data, error: loadError, reload, pages, busy: isLoadingMore, next } = usePages(key, queries.thingPages(code), true);
   const longHistory = (data?.historyTotal ?? 0) >= PAGE_SIZE;
@@ -80,6 +84,8 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const [organizing, setOrganizing] = useState<ThingDetail>();
   const [lending, setLending] = useState<ThingDetail>();
   const [isAdding, setAdding] = useDraft('adding', false);
+  const [picking, setPicking] = useState(false);
+  const roomy = useRoomy();
   const [added, setAdded] = useState<Thing[]>([]);
   const { thing, tally } = useTally(data?.thing);
   useTitle(thing ? fullName(thing) : code);
@@ -114,6 +120,32 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const contents = data.contents.filter((inside) => !inside.slot && !inside.drawer && (!isDrawn || !isShelf(inside)));
   const showContents = showInside && holds && (contents.length > 0 || (isPlace(thing) && !isDrawn && !thing.split && !isFrame(thing) && !thing.grid));
   const newHint = isPlace(thing) && data.hint === null && <PlaceHint thing={thing} hint={null} />;
+  const compact = !roomy && isBin(thing) && !isFrame(thing) && !thing.grid;
+  const suggestions = !loan && !isOut && !!data.suggestions?.length && <Suggestions rows={data.suggestions} />;
+  const rack = <>
+    {!drawBin && reach}
+    {!loan && data.racks?.[0] && reach && <RackPhotos key={thing.id} rack={data.racks[0]} thing={thing} marked={marked} />}
+  </>;
+  const description = <>
+    {thing.description && <p class="whitespace-pre-line wrap-anywhere">{thing.description}</p>}
+    {notes(false)}
+  </>;
+  const layout = <>
+    {data.splitVersion && !isFrame(thing) && !thing.grid && (
+      <button type="button" onClick={() => setSplitting(data)}>{thing.split ? 'Change split' : 'Split bin'}</button>
+    )}
+    {data.splitVersion && !thing.split && !thing.grid && !thing.hideWhenEmpty && (
+      <button type="button" onClick={() => setOrganizing(data)}>{changeName(thing) ?? 'Make an organizer'}</button>
+    )}
+  </>;
+  const secondary = <>
+    <LendButton detail={data} busy={busy || Boolean(tally && isUnsaved(tally))} onLend={setLending} />
+    <button type="button" onClick={() => setPrinting(true)}>Print</button>
+    {data.hasPlaces && !thing.hidden && (
+      <a class="button" href={`/labels?in=${thing.code}`}>Print inside</a>
+    )}
+    <a class="button" href={`/${thing.code}/edit`}>Edit</a>
+  </>;
   const tags = <TagPicker tags={thing.tags} busy={busy} links
     change={loan ? undefined : (tags) => act(() => saveTags((key) => api.update(thing.id, tagPatch(thing.tags, tags), key)))} />;
 
@@ -144,7 +176,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       </p>
       {!!thing.tags?.length && tags}
       {loan ? <LoanPanel key={loan.id} detail={data} loan={loan}>{newHint}</LoanPanel> : !isOut && <Sighting thing={thing} />}
-      {!loan && !isOut && !!data.suggestions?.length && <Suggestions rows={data.suggestions} />}
+      {!isBin(thing) && suggestions}
       {canAdjust && tally?.problem && tally.sent && (
         <Notice tone="warn">
           {tally.sent.by < 0 ? 'Take' : 'Stow'} {Math.abs(tally.sent.by)}: {tally.problem}{' '}
@@ -158,15 +190,13 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {showInside && thing.binLook === 'ammo' && <AmmoCase bin={thing} />}
       {showInside && thing.grid && <Compartments data={data} refresh={reload} marked={marked} />}
       {!loan && !isOut && <DrawerReach {...data} />}
-      {!drawBin && reach}
-      {!loan && data.racks?.[0] && reach && <RackPhotos key={thing.id} rack={data.racks[0]} thing={thing} marked={marked} />}
-      {thing.description && <p class="whitespace-pre-line wrap-anywhere">{thing.description}</p>}
-      {notes(false)}
+      {!compact && rack}
+      {!compact && description}
       <Problem text={error} reveal />
       {!loan && <ScriptOffer thing={thing.code} />}
 
       {!loan && (
-        <div class="buttons">
+        <div class={compact ? 'buttons [&>*]:grow [&>*]:px-2' : 'buttons'}>
           {thing.state === 'in_use' && thing.parent && (
             <button
               type="button"
@@ -182,7 +212,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
               {isPlace(thing) ? 'Stow here' : 'Put something in it'}
             </a>
           )}
-          {newHint}
+          {!compact && newHint}
           {holds && isPlace(thing) && (
             <button type="button" onClick={() => setAdding(true)}>
               New item
@@ -193,12 +223,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
               Count
             </a>
           )}
-          {data.splitVersion && !isFrame(thing) && !thing.grid && (
-            <button type="button" onClick={() => setSplitting(data)}>{thing.split ? 'Change split' : 'Split bin'}</button>
-          )}
-          {data.splitVersion && !thing.split && !thing.grid && !thing.hideWhenEmpty && (
-            <button type="button" onClick={() => setOrganizing(data)}>{changeName(thing) ?? 'Make an organizer'}</button>
-          )}
+          {!compact && layout}
           {!isPart(thing) && !isOut && (
             <a class="button" href={`/move?from=${thing.code}`}>
               Move
@@ -209,18 +234,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
               Mark in use
             </button>
           )}
-          <LendButton detail={data} busy={busy || Boolean(tally && isUnsaved(tally))} onLend={setLending} />
-          <button type="button" onClick={() => setPrinting(true)}>
-            Print
-          </button>
-          {data.hasPlaces && !thing.hidden && (
-            <a class="button" href={`/labels?in=${thing.code}`}>
-              Print inside
-            </a>
-          )}
-          <a class="button" href={`/${thing.code}/edit`}>
-            Edit
-          </a>
+          {!compact && secondary}
           {latest && noteChange && noteChange !== 'undone' && (
             <button type="button" disabled={busy} onClick={() => act(() => undoNote((key) => api.note(thing.id, { undo: latest.id }, key)))}>
               {noteChange === 'removed' ? 'Undo note removal' : noteChange === 'added' ? 'Undo new note' : 'Undo note edit'}
@@ -231,21 +245,17 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
               {tagChange.household ? 'Undo for household' : 'Undo tag change'}
             </button>
           )}
-          <AddToPicks things={[thing]} />
+          {!compact && <AddToPicks things={[thing]} />}
+          {compact && more && createPortal(<>
+            <strong class="block truncate">{placedName(thing)}</strong>
+            <div class="buttons">
+              {newHint}
+              {layout}
+              {secondary}
+              {canAddToPicks(thing) && <button type="button" onClick={() => setPicking(true)}>Add to pick list</button>}
+            </div>
+          </>, more)}
         </div>
-      )}
-      {!loan && added.some((each) => !isUsedUp(each)) && (
-        <Notice tone="good">
-          {added.map((each, index) => (
-            <span key={each.id}>
-              {index > 0 && ', '}
-              <a href={`/${each.code}`}>
-                <Name of={each} />
-              </a>
-            </span>
-          ))}{' '}
-          {added.length === 1 ? 'is' : 'are'} in here now.
-        </Notice>
       )}
       {!loan && <AddedLabels on={thing.id} />}
       {isPlace(thing) && data.hint && <PlaceHint thing={thing} hint={data.hint} />}
@@ -260,7 +270,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         <Section
           title={isRack ? 'Levels' : thing.toolbox ? 'Top compartment' : thing.split || thing.organizer ? 'Loose in the bin' : 'Inside'}
           action={!isRack && <>
-            <small>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>
+            <small class={compact ? 'font-condensed' : undefined}>{thing.lastCountedAt ? `Counted ${ago(thing.lastCountedAt)}` : 'Never counted'}</small>
             {!loan && <SelectItems things={contents} />}
           </>}
         >
@@ -272,6 +282,9 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         </Section>
       )}
       {drawBin && reach}
+      {compact && description}
+      {compact && rack}
+      {isBin(thing) && suggestions}
       {!isPlace(thing) && <Facts facts={factsOf(thing)} />}
       {!loan && !isPlace(thing) && data.attributes && <Attributes thing={thing} values={data.attributes} version={data.version} refresh={reload} />}
       {data.hasFactoryLogin && <FactoryLoginPanel key={data.version} id={thing.id} />}
@@ -293,8 +306,12 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       {splitting && <SplitDialog data={splitting} refresh={reload} onClose={() => setSplitting(undefined)} />}
       {organizing && <OrganizerDialog data={organizing} refresh={reload} onClose={() => setOrganizing(undefined)} />}
       {lending && <LendDialog detail={lending} onClose={() => setLending(undefined)} />}
+      {picking && <AddPicksDialog things={[thing]} close={() => setPicking(false)} />}
       {isAdding && (
-        <AddDialog into={thing} offer={(added[0] && openingOf(added[0])) ?? 'asset'} onAdded={setAdded} onUndone={() => setAdded([])} onClose={() => setAdding(false)} />
+        <AddDialog into={thing} offer={(added[0] && openingOf(added[0])) ?? 'asset'} onAdded={(things) => {
+          setAdded(things);
+          if (things.some((each) => !isUsedUp(each))) sayAdded(things);
+        }} onUndone={() => setAdded([])} onClose={() => setAdding(false)} />
       )}
     </main>
   );

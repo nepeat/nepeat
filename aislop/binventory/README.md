@@ -336,7 +336,8 @@ People see its first six characters, and no two things share those, also not aft
 
 - **As a tag** behind every name, small and faded: `Sleepy Walrus#k7f3qx`. It is not a part of the name.
   `Name` and `Names` in `src/client/ui.tsx` draw it everywhere. Where a line has no room, the name is cut and the tag stays.
-  Only the tree beside a page shows names without tags, because it is narrow.
+  The tree beside a page shows names without tags. On desktop Home, names in the small lists
+  get the full line first; the tag only appears when both fit.
 - **As a code** on labels, in addresses, on the page of a thing and while counting: `loc-k7f3qx` for a location, a
   shelf or a level, `bin-k7f3qx` for a bin or slot, `itm-k7f3qx` for an asset or a consumable. The prefix is only for people.
   It is made from the kind and not stored, so it changes when the kind does.
@@ -814,6 +815,8 @@ to reach the other tabs. Without that inset, the usual layout below applies.
 | 1104 wide | The desktop layout below |
 
 The last tab, **More**, opens a menu with every page that has no tab of its own.
+On a narrow phone a bin keeps **Stow here**, **New item**, **Count** and **Move** above its contents.
+Open **More** for the other bin actions, including **Photo of contents**, **Edit** and **Print**.
 **Count** is a tab on the unfolded landscape screen and other long bars, and in the menu elsewhere. **Add** starts in the
 place that is open. Return to **Add** to continue an unfinished item, including
 its photos, until the page reloads.

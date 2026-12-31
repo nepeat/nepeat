@@ -24,6 +24,7 @@ const jobs = () => app.running.db.all('SELECT id FROM print_jobs');
 async function printOf(name: string) {
   const { code } = await app.running.add({ type: 'bin', name });
   await page.goto(`/${code}`);
+  await button('More').click();
   await button('Print').click();
   await page.getByRole('img', { name: `Label for ${code}` }).waitFor();
   return code;

@@ -291,6 +291,7 @@ describe.concurrent('a label sent from a phone', () => {
     expect(job).toMatchObject({ thing: { id: bin }, consumable: { id: item }, length: 100 });
     await running.db.run("UPDATE print_jobs SET state = 'failed', problem = 'Tape' WHERE id = ?", job!.id);
     await page.goto('/bin-7x4j8v');
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Print', exact: true }).click();
     await dialog.getByRole('button', { name: 'Print it again' }).click();
     await openLaptop();
@@ -738,6 +739,7 @@ describe.concurrent('adding something', () => {
     await page.getByRole('img', { name: `Label for ${code}` }).waitFor();
     expect(await size()).toEqual(['200', '120']);
     await page.goto(`/${code}`);
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Print', exact: true }).click();
     await page.getByRole('img', { name: `Label for ${code}` }).waitFor();
     expect(await size()).toEqual(['400', '240']);
@@ -919,6 +921,7 @@ describe.concurrent('the print dialog of a thing', () => {
     const { running, bin, openContext } = await setUp(onTestFinished);
     const page = await (await openContext(CLOSED)).newPage();
     await page.goto(`/${bin.code}`);
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Print', exact: true }).click();
     const dialog = dialogOf(page);
     await dialog.getByRole('radio', { name: /^Small/ }).check();
@@ -940,6 +943,7 @@ describe.concurrent('the print dialog of a thing', () => {
     const { bin, openContext, states } = await setUp(onTestFinished);
     const page = await (await openContext(CLOSED)).newPage();
     await page.goto(`/${bin.code}`);
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Print', exact: true }).click();
     const dialog = dialogOf(page);
     const send = dialog.getByRole('button', { name: 'Send, to print later' });
@@ -966,6 +970,7 @@ describe.concurrent('the print dialog of a thing', () => {
       await route.continue();
     });
     await page.goto(`/${bin.code}`);
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Print', exact: true }).click();
     const dialog = dialogOf(page);
     await dialog.getByRole('button', { name: 'Send, to print later' }).click();
@@ -986,15 +991,21 @@ describe.concurrent('the print dialog of a thing', () => {
     await page.goto(`/${bin.code}`);
     const print = page.getByRole('button', { name: 'Print', exact: true });
     const dialog = dialogOf(page);
+    const more = page.getByRole('button', { name: 'More', exact: true });
+    if (viewport.width === PHONE.width) await more.click();
     await print.focus();
     await page.keyboard.press('Enter');
     await dialog.getByRole('img', { name: `Label for ${bin.code}` }).waitFor();
     await dialog.getByText('No computer online. Labels will wait.').waitFor();
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
-    expect([new URL(page.url()).pathname, await isFocused(print)]).toEqual([`/${bin.code}`, true]);
+    expect([new URL(page.url()).pathname, await isFocused(viewport.width === PHONE.width ? more : print)]).toEqual([`/${bin.code}`, true]);
 
     await openLaptop();
+    if (viewport.width === PHONE.width) {
+      await page.keyboard.press('Enter');
+      await print.focus();
+    }
     await page.keyboard.press('Enter');
     await dialog.locator('.printer-ready').waitFor();
     await dialog.getByRole('radio', { name: /^Big/ }).focus();
@@ -1006,6 +1017,7 @@ describe.concurrent('the print dialog of a thing', () => {
     expect(await isFocused(send)).toBe(true);
     expect(await readLabel(printed[0]!)).toMatchObject({ height: 240, codes: [{ text: `${pod.address}/${bin.code}`.toUpperCase() }] });
     await dialog.getByRole('button', { name: 'Close' }).click();
+    if (viewport.width === PHONE.width) await more.click();
     await print.click();
     await dialog.getByRole('img').waitFor();
     expect(await dialog.getByText('Printed').count()).toBe(0);
@@ -1303,6 +1315,7 @@ describe.concurrent('the page for several labels', () => {
     const inside = page.getByRole('link', { name: 'Print inside' });
     for (const [place, count] of [[basement, 1], [levels[0]!, 1], [levels[1]!, 0], [tote, 0], [bin, 0], [shelves[3]!, 1]] as const) {
       await page.goto(`/${place.code}`);
+      if (place === bin || place === tote) await page.getByRole('button', { name: 'More', exact: true }).click();
       await page.getByRole('button', { name: 'Print', exact: true }).waitFor();
       expect(await inside.count(), place.name).toBe(count);
     }

@@ -5,7 +5,7 @@ import { namedInFull, settle } from '../shared/match.js';
 import { PAGE_SIZE } from '../shared/pages.js';
 import { looksLikePairing } from '../shared/pairing.js';
 import { holderProblem, type Problem as Refusal } from '../shared/move.js';
-import { isTier, type Thing } from '../shared/types.js';
+import { isBin, isTier, type Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { numbersForSearch } from './format.js';
 import { useAction } from './hooks.js';
@@ -132,6 +132,7 @@ interface PickerProps {
   typeToFocus?: boolean;
   shortcut?: CameraShortcut;
   places?: boolean;
+  binsFirst?: boolean;
   lastStow?: string | null;
   /** Turns the camera off for as long as something else is in front. */
   paused?: boolean;
@@ -149,6 +150,11 @@ interface PickerProps {
   additions?: (text: string, hasMatches: boolean) => Addition[];
 }
 
+function binRank(thing: Thing) {
+  if (thing.drawer || thing.grid || thing.slot) return 2;
+  return isBin(thing) ? 0 : 1;
+}
+
 export function ThingPicker({
   label,
   canTake = false,
@@ -157,6 +163,7 @@ export function ThingPicker({
   typeToFocus = !camera,
   shortcut,
   places = false,
+  binsFirst,
   lastStow,
   paused = false,
   closeCameraAfter,
@@ -207,6 +214,7 @@ export function ThingPicker({
   const shown = showAll || shelf || (total ?? 0) > PAGE_SIZE ? matches : matches.slice(0, SHOWN);
   const recent = !wanted && lastStow ? known?.find((place) => place.id === lastStow && !problemOf(place)) : undefined;
   const browsed = wanted ? [] : (known ?? []).filter((place) => place !== recent && place.type !== 'asset' && !isTier(place) && canChoose(place));
+  if (binsFirst) browsed.sort((a, b) => binRank(a) - binRank(b));
   if (recent) browsed.unshift(recent);
   const placesPage = usePortion(wanted, browsed);
   const added = wanted && found ? (additions?.(wanted, matches.length > 0) ?? []) : [];
@@ -377,7 +385,7 @@ export function ThingPicker({
                   key={thing.id}
                   thing={thing}
                   previous={shown[index - 1]}
-                  searchResult={!!wanted}
+                  searchResult={!!wanted || places}
                   numbers={numbers?.(thing)}
                   canTake={canTake}
                   note={thing === recent ? 'Last stow' : problem?.tiers ? 'Choose a level next' : undefined}

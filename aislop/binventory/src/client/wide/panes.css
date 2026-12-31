@@ -719,6 +719,16 @@
     content: '';
   }
 
+  .lines .history li > span {
+    --one-line: inline;
+
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+  }
+
   .lines .history small {
     display: grid;
     grid-column: span 2;

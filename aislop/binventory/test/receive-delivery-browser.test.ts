@@ -33,6 +33,28 @@ afterEach(async () => {
   await app.close();
 });
 
+it('lists ordinary bins before drawers for receiving and stowing, and gives the destination its own lines', async () => {
+  const frame = await app.running.add({ type: 'bin', name: 'Small parts', organizer: [{ columns: 4, height: 1 }] });
+  await app.running.add({ type: 'bin', name: 'Nuts', parent: frame.id, drawer: 'A1' });
+  await app.running.add({ type: 'bin', name: 'Adapter pouch' });
+  await button('Change bin').click();
+  const places = page.getByRole('list', { name: 'Places' });
+  await places.getByText('Adapter pouch').click();
+  const header = page.locator('.flow-bin h1');
+  const words = header.getByText('Adapter pouch', { exact: true });
+  await words.waitFor();
+  await page.evaluate('document.fonts.ready');
+  expect(await words.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  const box = (await words.boundingBox())!;
+  expect((await header.locator('.name-tag').boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+  await button('Change bin').click();
+  for (const path of ['receive', 'stow']) {
+    if (path === 'stow') await page.goto('/stow');
+    await places.getByText(/Nuts/).waitFor();
+    expect(await places.locator('.row-title').first().innerText(), path).toContain('Adapter pouch');
+  }
+});
+
 it('keeps the typed serial through a bin change, reload and review without submitting until confirmed', async () => {
   const serial = field('Serial number or bin code');
   await serial.fill('SAMPLE-225');
