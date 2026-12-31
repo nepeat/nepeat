@@ -1,6 +1,7 @@
 """Show or run the Papers checks affected by a pull request."""
 
 import argparse
+import json
 import os
 import shlex
 import subprocess
@@ -57,10 +58,26 @@ def changed(base, ci):
     return os.fsdecode(paths).split("\0")[:-1]
 
 
-def commands(selected):
+def workspace_targets():
+    metadata = subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"], cwd=ROOT)
+    targets = set()
+    for package in json.loads(metadata)["packages"]:
+        for target in package["targets"]:
+            kind = target["kind"][0]
+            if target["test"] and kind in {"test", "example", "bench"}:
+                targets.add((kind, target["name"]))
+    targets -= {("test", "long"), ("test", "read")}
+    return shlex.join([arg for kind, name in sorted(targets) for arg in (f"--{kind}", name)])
+
+
+def commands(selected, split=False):
     if "page-reader" in selected:
         yield "sh dev/fetch.sh models"
-        yield "cargo test --workspace --locked"
+        if split:
+            yield "cargo test --workspace --locked --lib --bins " + workspace_targets()
+            yield "cargo test --workspace --locked --doc"
+        else:
+            yield "cargo test --workspace --locked"
     elif "papers" in selected:
         libraries = sorted(selected & LIBRARIES)
         cargo = "cargo test --locked -p papers" + "".join(f" -p {name}" for name in libraries)
@@ -78,14 +95,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="origin/master")
     parser.add_argument("--ci", action="store_true", help="Compare the GitHub merge commit to its first parent")
+    parser.add_argument("--split", action="store_true", help="Run long and read in the parallel reader job")
     parser.add_argument("--run", action="store_true", help="Run the selected Cargo tests (requires TEST_DATABASE_URL)")
     args = parser.parse_args()
     try:
-        selected = set().union(*(affected(path) for path in changed(args.base, args.ci)))
+        selected = ALL if args.split and not args.ci else set().union(*(affected(path) for path in changed(args.base, args.ci)))
     except subprocess.CalledProcessError:
         print("No reliable diff; running all checks.")
         selected = ALL
-    tests = list(commands(selected))
+    tests = list(commands(selected, args.split))
+    if args.split and "page-reader" in selected:
+        print("Run separately: long and read in the reader job")
     for command in tests:
         print(command)
     if "parts" in selected:
@@ -95,7 +115,7 @@ def main():
         omitted.append("papers/tests/reader")
     print("Omitted:", ", ".join(omitted) or "nothing", flush=True)
     if args.ci and not args.run:
-        job = "parts" if os.environ["GITHUB_JOB"] == "parts" else "papers"
+        job = {"parts": "parts", "reader": "page-reader"}.get(os.environ["GITHUB_JOB"], "papers")
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             print(f"run={str(job in selected).lower()}", file=output)
     if args.run and tests:
