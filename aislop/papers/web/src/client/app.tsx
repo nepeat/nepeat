@@ -71,7 +71,7 @@ const moreAccount = 'flex flex-col [&_.icon]:text-quiet [&>:is(a,button)]:flex [
 function holdStill(month: HTMLElement, scroller: () => Element) {
   const place = () => month.getBoundingClientRect().top;
   const depth = () => place() + scroller().scrollTop;
-  const top = place();
+  let top = place();
   let known = depth();
   const end = performance.now() + 1000;
   let left = 10;
@@ -79,7 +79,11 @@ function holdStill(month: HTMLElement, scroller: () => Element) {
   function correct() {
     if (!frame) return;
     if (!month.offsetParent) return stop();
-    if (Math.abs(depth() - known) < 1) return;
+    if (Math.abs(depth() - known) < 1) {
+      // Somebody scrolled without one of the events below, for example with the scroll bar: that place counts from now on.
+      if (Math.abs(place() - top) >= 2) top = place();
+      return;
+    }
     known = depth();
     scroller().scrollTop += place() - top;
   }
@@ -287,7 +291,8 @@ function Desk() {
   const held = useRef<ReturnType<typeof holdStill>>(undefined);
   useLayoutEffect(() => {
     const key = target.current;
-    if (!key || view !== 'time') return;
+    if (view !== 'time') return held.current?.stop();
+    if (!key) return;
     target.current = undefined;
     held.current?.stop();
     const dest = [...list.current!.querySelectorAll<HTMLElement>('[data-month]')].find(el => el.dataset.month! <= key);
