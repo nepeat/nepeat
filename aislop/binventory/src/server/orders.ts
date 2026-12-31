@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { Arrival, orderInput, Order, OrderLine, OrderSummary, receiveInput, ThingOrder } from '../shared/orders.js';
 import type { PairedInvoice } from '../shared/invoices.js';
+import { shiftEstimate } from '../shared/amount.js';
 import { isLineConsistent, lineAmounts, retailNumbers } from '../shared/orders.js';
 import { isGtin, pieceLabel, retailKey } from '../shared/amazon.js';
 import { codeOf } from '../shared/codes.js';
@@ -262,7 +263,8 @@ interface Added {
 }
 
 export async function addArrived(actor: Actor<Queries>, thing: Thing, quantity: number, { to, foodLot }: Added = {}) {
-  if (!thing.lots && !foodLot) return addStock(actor, thing.id, thing.quantity === null ? { level: 'plenty', to } : { add: quantity, to });
+  if (!thing.lots && !foodLot) return addStock(actor, thing.id, thing.quantity === null && !thing.estimate ? { level: 'plenty', to } : { add: quantity, to });
+  if (thing.estimate) throw fail(409, 'Set an exact quantity before tracking lots.');
   const lot = foodLot ?? { number: '', date: '', kind: thing.food ? 'best_by' : 'expires' } as const;
   if (foodLot && !thing.food) await actor.db.run('UPDATE things SET food = 1 WHERE id = ?', thing.id);
   await applyLot(actor, { ...thing, lots: thing.lots ?? [] }, { action: 'stow', lot: { ...lot, quantity: 0 }, amount: quantity, to });
@@ -329,6 +331,13 @@ export const unlinkThing = (actor: Actor, order: number, lineId: number, id: str
     if (arrival.type !== 'consumable') return;
     const thing = await getThing(db, id);
     requireAvailable(thing);
+    if (thing.estimate) {
+      const estimate = shiftEstimate(thing.estimate, -arrival.quantity);
+      if (!estimate) throw fail(409, 'Check the estimate in Edit before unlinking this quantity.');
+      await db.run('UPDATE things SET estimate = ? WHERE id = ?', estimate, id);
+      await recordEvent(actor, { type: 'picked', thing: id, from: thing.parent, detail: { take: arrival.quantity, estimate } });
+      return;
+    }
     if (thing.quantity === null || thing.quantity === 0) return;
     const take = Math.min(thing.quantity, arrival.quantity);
     if (thing.lots) {

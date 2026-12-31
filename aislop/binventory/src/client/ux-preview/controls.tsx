@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { AmountField } from '../amount-field.js';
 import { Attributes, DefinitionFields, type Definition } from '../attributes.js';
 import { Reloads, UpdateButton } from '../app-controls.js';
 import { ConfirmButton } from '../confirm-button.js';
@@ -106,6 +107,7 @@ export const Fields = () => (
     <Block name="Name with a die"><Kept initial="">{(name, change) => <NameField value={name} unnamed="Bin" onChange={change} />}</Kept></Block>
     <Block name="Search"><input class="search" type="search" placeholder="Search or scan" aria-label="Search" /></Block>
     <Block name="Code"><CodeEntry label="Code or name" onCode={nothing} /></Block>
+    <Block name="Stock estimate"><Kept initial="50-100">{(value, change) => <AmountField value={value} change={change} />}</Kept></Block>
     <Block name="Amount"><Kept initial={3}>{(amount, change) => <Stepper label="Amount" value={amount} most={9} onChange={change} />}</Kept></Block>
     <Block name="Currency"><Kept initial="EUR">{(currency, change) => <CurrencySelect value={currency} onChange={change} />}</Kept></Block>
     <Block name="Choice">

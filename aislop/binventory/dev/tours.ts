@@ -44,6 +44,8 @@ export async function data({ call, find, suggest }: Tools) {
   for (const [compartment, name] of [['A1', 'Glass 5 A'], ['A2', 'Glass 10 A'], ['B4', 'Blade 20 A']] as const) {
     await add({ type: 'consumable', name, quantity: 6, parent: fuses, compartment });
   }
+  const clips = await add({ type: 'consumable', name: 'Spring clips', estimate: '>100', level: 'low', parent: fuses, compartment: 'B2' });
+  await add({ type: 'consumable', name: 'Ring terminals', estimate: '50-100', parent: fuses, compartment: 'B3' });
   const frame = await add({
     type: 'bin', name: 'Signal organizer', parent: garage, binColor: 'black',
     organizer: [8, 8, 8, 8, 2, 2].map((columns) => ({ columns, height: columns === 2 ? 2 : 1 })),
@@ -87,7 +89,7 @@ export async function data({ call, find, suggest }: Tools) {
     { thing, source, kind: 'place', value: levels[1]!.id },
   ]);
   return {
-    suggested: bins[2]!.code,
+    clips: clips.code, suggested: bins[2]!.code,
     rack: rack!.code, middle: bins[1]!.code, review: rackScene([bins[0]!, bins[3]!, bins[2]!, bins[1]!, bins[4]!], levels).buffer,
     bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
     drawer: drawer.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
@@ -297,6 +299,15 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   thing: [
+    { name: 'estimate', path: ({ clips }) => `/${clips}`, do: (p) => p.getByRole('heading', { name: 'Spring clips' }).first().waitFor() },
+    {
+      name: 'amount', path: ({ clips }) => `/${clips}/edit`,
+      async do(p) {
+        const field = p.getByLabel(/^Quantity/).first();
+        await field.waitFor();
+        await field.evaluate((box) => box.scrollIntoView({ block: 'center' }));
+      },
+    },
     ...foodActions(({ food }) => `/${food}`, (p) => p.getByText('Sell or get rid of it', { exact: true }).click(), 'Threw it out'),
     {
       name: 'selection', path: ({ ammo }) => `/${ammo}`,

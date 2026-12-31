@@ -9,6 +9,6 @@ export const hasSome = (thing: string) => `(COALESCE(${thing}.quantity, 1) > 0 A
 /** What the history keeps when the last of something goes. */
 export const usedUpBy = (before: Thing): Pick<EventDetail, 'used'> => {
   if (isUsedUp(before)) return {};
-  const { quantity, level, lots, sighting } = before;
-  return { used: { quantity, level, sighting, ...(lots && { lots }) } };
+  const { quantity, estimate, level, lots, sighting } = before;
+  return { used: { quantity, level, sighting, ...(estimate && { estimate }), ...(lots && { lots }) } };
 };

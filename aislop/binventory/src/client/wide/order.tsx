@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
+import { lowerBound } from '../../shared/amount.js';
 import { loanLabel } from '../../shared/loans.js';
 import { otherNumbers, productName } from '../../shared/products.js';
 import { byName } from '../../shared/tree.js';
@@ -53,7 +54,7 @@ function valueOfThing(thing: Thing, by: ThingColumn): Value {
     case 'Qty':
       if (isPlaceType(thing.type)) return thing.contentCount || '';
       if (thing.type === 'asset') return 1;
-      return thing.quantity ?? (thing.level === 'out' ? 0 : thing.level === 'low' ? 1 : Infinity);
+      return (thing.estimate ? lowerBound(thing.estimate) : thing.quantity) ?? (thing.level === 'out' ? 0 : thing.level === 'low' ? 1 : Infinity);
     case 'Status':
       if (thing.loan) return 'Lent';
       if (isUsedUp(thing)) return '';

@@ -1,4 +1,5 @@
 import { clearAsin, isGtin, pieceLabel, retailForms } from '../shared/amazon.js';
+import { printAmount } from '../shared/amount.js';
 import { completeCode, isPartOfCode, parsePartialCode } from '../shared/codes.js';
 import { loanLabel } from '../shared/loans.js';
 import { lotLabel, totalOf } from '../shared/lots.js';
@@ -116,6 +117,7 @@ export const describeThing = (thing: Thing) =>
 export function describeStock(thing: Thing): string | null {
   if (thing.type !== 'consumable') return null;
   if (thing.loan?.remaining) return [thing.quantity && `${thing.quantity} left`, `${thing.loan.remaining} lent`].filter(Boolean).join(' · ');
+  if (thing.estimate) return `${printAmount(thing)} · ${thing.level === 'low' ? 'Low' : 'Plenty'}`;
   if (thing.quantity !== null) return thing.quantity === 0 ? 'Out' : `${thing.quantity} left`;
   return { plenty: 'Plenty', low: 'Low', out: 'Out' }[thing.level ?? 'plenty'];
 }
@@ -148,6 +150,8 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
   const place = to && tagged(to) + (is && `, ${is}`);
   const previous = from && tagged(from) + (was && `, ${was}`);
   const action = LOT_ACTIONS[type];
+  const amount = detail.estimate ?? detail.left;
+  const stock = [amount, detail.level].filter((part) => part !== undefined).join(' · ');
   if (detail.lot && action) {
     const where = type === 'discarded' || type === 'restored' ? detail.place || (from && tagged(from)) || place : type === 'restocked' && from && place;
     return [`${action} ${detail.lot.quantity}`, lotLabel(detail.lot), `${detail.left} left in all`, where].filter(Boolean).join(' · ');
@@ -171,7 +175,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
     case 'loan_undone':
       return `Undid loan to ${detail.loan!.borrower}`;
     case 'added': {
-      const added = detail.binColor ? `Added ${detail.binColor} bin` : 'Added';
+      const added = detail.binColor ? `Added ${detail.binColor} bin` : detail.estimate ? `Added ${stock}` : 'Added';
       return to ? `${added} to ${place}` : added;
     }
     case 'edited':
@@ -210,12 +214,13 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
     case 'missed':
       return `Not seen when counting ${from && tagged(from)}, now ${detail.sighting}`;
     case 'counted':
+      if (stock) return `Counted: ${stock}`;
       return `Counted: ${detail.confirmed} confirmed, ${detail.found} found, ${detail.missed} missing`;
     case 'picked':
-      if (detail.take !== undefined) return `Took ${detail.take}, ${detail.left} left`;
-      return detail.level ? `Used some, now ${detail.level}` : 'Taken into use';
+      if (detail.take !== undefined) return `Took ${detail.take}, ${amount} left`;
+      return detail.level ? `Used some, now ${stock}` : 'Taken into use';
     case 'restocked': {
-      const added = detail.add !== undefined ? `Added ${detail.add}, ${detail.left} now` : `Restocked, now ${detail.level}`;
+      const added = detail.add !== undefined ? `Added ${detail.add}, ${amount} now` : `Restocked, now ${stock}`;
       return from && place ? `${added}, in ${place}` : added;
     }
     case 'liquidated':

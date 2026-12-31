@@ -1,3 +1,4 @@
+import { printAmount } from '../shared/amount.js';
 import { isSame } from '../shared/codes.js';
 import { compartmentsOf, dividersOf, type Compartment, type Grid } from '../shared/cases.js';
 import { tagged, plainText } from '../shared/names.js';
@@ -27,7 +28,7 @@ export const CaseSketch = ({ grid, binColor, full = [], marked }: SketchProps) =
 );
 
 /** There is only room for a number, or for what has to be bought soon. */
-const stockOf = ({ quantity, level }: Thing) => (quantity !== null ? String(quantity) : level === 'low' ? 'Low' : undefined);
+const stockOf = (thing: Thing) => printAmount(thing) || (thing.level === 'low' ? 'Low' : undefined);
 
 interface DrawingProps {
   grid: Grid;
@@ -64,7 +65,7 @@ export function CaseDrawing({ grid, binColor, things = [], marked, selected, exc
               </>
             );
             if (!choose) return <div key={name} class={look} style={areaOf(part)}>{text}</div>;
-            const label = `${name}: ${inside.length ? inside.map((thing) => plainText(tagged(thing))).join(', ') : 'empty'}`;
+            const label = `${name}: ${inside.length ? inside.map((thing) => [plainText(tagged(thing)), thing.estimate].filter(Boolean).join(', ')).join(', ') : 'empty'}`;
             return (
               <button
                 key={name} type="button" class={look} style={areaOf(part)} title={label} aria-label={label}
