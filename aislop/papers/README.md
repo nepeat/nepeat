@@ -434,6 +434,17 @@ Old readings and guesses stay. A correction wins over every guess, also over lat
 
 ## Test
 
+From this folder, `python3 dev/pr_tests.py` prints the pull request's Cargo commands, the separate Compose
+check when needed, and what is omitted. It compares your working tree (including new files) with the merge
+base of `origin/master`; use `--base REF` for another branch. Add `--run` to run the selected Cargo tests
+with `TEST_DATABASE_URL` set as below. CI also checks formatting, Clippy and the TypeScript answers.
+
+Ordinary application changes test the `papers` binary, door and photo. A changed library gets its own tests
+and doctests in the same set of packages, so Cargo can reuse the workspace's compiled dependencies.
+Reader changes bring back the OCR suite. Packaging, service entry points and the parts test bring back
+Compose. Shared fixtures, manifests, unknown inputs and changes to the selector run everything. On master
+the full suite and Compose always run.
+
 ```sh
 sh dev/fetch.sh models
 export MODELS_PATH=$PWD/models PDFIUM_PATH=$PWD/models/libpdfium.so ORT_DYLIB_PATH=$PWD/models/libonnxruntime.so
