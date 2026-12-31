@@ -179,8 +179,9 @@ const CONFIRMED: Partial<Record<Draft['offer'], readonly ConfirmField[]>> = {
 };
 
 function trackLots(draft: Draft, enabled: boolean): Draft {
-  if (!enabled) return { ...draft, trackLots: false, quantity: String(totalOf(draft.lots ?? [])) };
-  const quantity = parseAmount(draft.quantity)?.quantity;
+  const amount = parseAmount(draft.quantity);
+  if (!enabled) return { ...draft, trackLots: false, quantity: amount?.estimate ?? String(totalOf(draft.lots ?? [])) };
+  const quantity = amount?.quantity;
   const lots = draft.lots && totalOf(draft.lots) === quantity
     ? draft.lots
     : [newLot(draft.offer === 'food', quantity ?? (draft.level === 'out' ? 0 : 1))];
@@ -237,7 +238,7 @@ function applyProposal(draft: Draft, { field, value, product, before = '', previ
     if (!lots || (!isWanted && contentOf(draft, field) !== value)) return draft;
     const text = isWanted ? value : before;
     const lot = field === 'quantity'
-      ? { ...lots[0]!, quantity: Number(text) }
+      ? { ...lots[0]!, quantity: parseAmount(text)?.quantity ?? lots[0]!.quantity }
       : fillPackage(lots[0]!, field, text, draft.offer === 'food');
     return { ...draft, lots: [lot, ...lots.slice(1)] };
   }
@@ -761,7 +762,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
             <input type="checkbox" checked={!!lots} onChange={(event) => setDraft(trackLots(draft, event.currentTarget.checked))} />
             <span>
               Track lots and dates
-              {!lots && draft.lots && <small role="status">Saving keeps the quantity but removes the lot numbers and dates.</small>}
+              {!lots && draft.lots && <small role="status">Saving keeps the {parseAmount(draft.quantity)?.estimate ? 'estimate' : 'quantity'} but removes the lot numbers and dates.</small>}
             </span>
           </label>
         </div>
@@ -831,7 +832,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
               ...draft, quantity, ...(quantity && draft.level === 'out' && { level: 'plenty' }),
             })} />
           )}
-          {!lots && !/^\d+$/.test(draft.quantity.trim()) && (
+          {!lots && parseAmount(draft.quantity)?.quantity == null && (
             <Choice
               label="How much is left?"
               value={draft.level}
