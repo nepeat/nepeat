@@ -151,7 +151,7 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
     }],
     [/^kubectl get nodes/, () => 'one Ready x\ntwo Ready x\nthree Ready x\n'],
     [/^kubectl get .*api\/v2\/alerts/, () => '[]'],
-    [/psql papers .*paper_rereads/, () => '0'],
+    [/psql papers .*paper_rereads/s, () => '0'],
     [/^bash aislop\/ship\/smoke\/check.sh /, (_, args) => {
       did.push(`smoke ${args[1]}`);
       return 'passed';
@@ -164,7 +164,7 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
     [/^kubectl .* get deploy\/binventory-wal/, () => '2 2 1 1 1'],
     [/^kubectl .* exec deploy\/binventory-wal .* -- cat \/spool\/.last \/status\/metrics/, () =>
       `${clock >= archivedAt ? WAL[2] : WAL[0]}.gz\nbinventory_wal_archived_timestamp_seconds ${clock / 1000}\n`],
-    [/^kubectl .* create job (binventory-ship-[a-f0-9]{32}) --from=cronjob\/binventory-base /, ([, name]) => {
+    [/^kubectl .* create job ((?:binventory|papers)-ship-[a-f0-9]{32}) --from=cronjob\/(?:binventory|papers)-base /, ([, name]) => {
       did.push('base');
       jobs.push(name!);
       return UID;
@@ -174,7 +174,7 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
     })],
     [/^kubectl .* get pods -l batch.kubernetes.io\/controller-uid=(\S+) --field-selector=status.phase=Succeeded -o name/,
       ([, uid]) => uid === UID ? `pod/${jobs.at(-1)}-abcde\n` : ''],
-    [/^kubectl .* exec deploy\/binventory-wal .* -- sh -c/, (_, args) => {
+    [/^kubectl .* exec deploy\/(?:binventory|papers)-wal .* -- sh -c/, (_, args) => {
       const [kind, name, ...segments] = args.slice(args.indexOf('ship') + 1);
       did.push(`verify ${kind}`);
       if (kind === 'base' && name === `${jobs.at(-1)}-abcde`) return `${snapshot(jobs.at(-1)!)} ${WAL[0]}\n`;
@@ -236,7 +236,7 @@ describe('papers on sea1', () => {
     const { ship, did, land, said } = world(change);
     land('b', 'new pages');
     await ship().release();
-    expect(did.slice(0, 2)).toEqual([`smoke ghcr.io/nepeat/nepeat/papers:sha-${sha('b')}@${DIGEST}`, `pin sha-${sha('b')}`]);
+    expect(did.slice(0, 4)).toEqual([`smoke ghcr.io/nepeat/nepeat/papers:sha-${sha('b')}@${DIGEST}`, 'base', 'verify base', `pin sha-${sha('b')}`]);
     expect(said.join('\n')).toContain('all four services ready');
   });
 
@@ -251,9 +251,22 @@ describe('papers on sea1', () => {
   it('closes the pin without interrupting an unfinished reading', async () => {
     const { ship, did, answers, land } = world(change);
     land('b', 'new pages');
-    answers.unshift([/psql papers .*paper_rereads/, () => '1']);
+    answers.unshift([/psql papers .*paper_rereads/s, () => '1']);
     expect(await stopOf(ship().release())).toMatchObject({ code: 1, message: expect.stringContaining('paper jobs') });
     expect(did.at(-1)).toBe('close 101');
+  });
+
+  it('drains active jobs but skips given-up jobs and expired rereads', async () => {
+    const { ship, answers, land } = world(change);
+    land('b', 'new pages');
+    let polls = 0;
+    answers.unshift([/psql papers .*paper_rereads/s, (_, args) => {
+      expect(args.at(-1)).toContain('NOT given_up OR taken_until > now()');
+      expect(args.at(-1)).toContain("started_at >= now() - interval '7 minutes'");
+      return ++polls > 1 ? '0' : '1';
+    }]);
+    await ship().release();
+    expect(polls).toBe(2);
   });
 
   it('checks existing records without counting a concurrent upload as loss', async () => {

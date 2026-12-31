@@ -406,12 +406,12 @@ export function createShip(tools: Tools, options: Options = {}) {
       throw new Stop('WAL streaming is not healthy');
   }
 
-  async function preflight() {
+  async function preflight(baseOnly = false) {
     if (options.dryRun) return say('would verify a new PostgreSQL base and WAL through a named restore point');
     const job = `${name}-ship-${randomUUID().replaceAll('-', '')}`;
     let step = 'a healthy and fresh WAL stream';
     try {
-      await stream();
+      if (!baseOnly) await stream();
       step = 'creation of the base Job';
       say(`starting ${job} from ${name}-base`);
       const uid = (await app('create', 'job', job, `--from=cronjob/${name}-base`, '-o', 'jsonpath={.metadata.uid}')).trim();
@@ -434,6 +434,10 @@ export function createShip(tools: Tools, options: Options = {}) {
       const match = new RegExp(`^(\\d{8}T\\d{6}Z-${pod.slice(4)}) ([0-9A-F]{16}000000[0-9A-F]{2})$`).exec(base);
       if (!match) throw new Stop(step);
       const [, snapshot, first] = match;
+      if (baseOnly) {
+        say('verified a fresh off-site PostgreSQL base');
+        return;
+      }
       step = 'the PostgreSQL restore point and WAL switch';
       const result = await postgres(`SELECT pg_walfile_name(pg_create_restore_point('${job}'))`, 'SELECT pg_switch_wal() IS NOT NULL');
       const last = /^([0-9A-F]{24})\nt$/.exec(result.trim())?.[1];
@@ -545,6 +549,7 @@ export function createShip(tools: Tools, options: Options = {}) {
       return;
     }
     const through = fresh.length ? await preflight() : undefined;
+    if (papers && !fresh.length && !back) await preflight(true);
 
     const base = await master();
     const text = await pinOn(base);
@@ -574,9 +579,10 @@ export function createShip(tools: Tools, options: Options = {}) {
     if (wrong.length) await giveUp(`Not now: ${wrong.join('; ')}.`);
     if (back) await checkRollback(target, live).catch((error: Error) => giveUp(error.message));
     if (papers && !back) {
-      await until(2, 'unfinished paper jobs', async () => {
+      await until(8, 'unfinished paper jobs', async () => {
         const remaining = await postgres('SET default_transaction_read_only = on',
-          'SELECT (SELECT count(*) FROM jobs) + (SELECT count(*) FROM paper_rereads WHERE finished_at IS NULL)');
+          `SELECT (SELECT count(*) FROM jobs WHERE NOT given_up OR taken_until > now()) +
+            (SELECT count(*) FROM paper_rereads WHERE finished_at IS NULL AND started_at >= now() - interval '7 minutes')`);
         return remaining.trim() === '0' ? true : null;
       }).catch(() => giveUp('Could not verify that all paper jobs finished.'));
     }
