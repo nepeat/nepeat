@@ -29,7 +29,7 @@ it('creates a tag on a bin, reuses it by keyboard on an item and filters the mix
   await link('Field & bench').waitFor();
   await page.goto('/new?as=asset');
   await page.getByLabel('Name', { exact: true }).fill('Pocket meter');
-  await button('Add tag').tap();
+  await button('Choose tag').tap();
   await tagName().fill('fie');
   await page.getByRole('option', { name: 'Field & bench' }).waitFor();
   await tagName().press('ArrowDown');
@@ -54,7 +54,7 @@ it('edits only the tags that changed and manages the unused tag from Find', asyn
   const room = await app.running.add({ type: 'location', name: 'Hall', tags: ['Keep', 'Travel'] });
   await page.goto(`/${room.code}/edit`);
   await button('Remove tag Travel').tap();
-  await button('Add tag').tap();
+  await button('Choose tag').tap();
   await tagName().fill('  kEEp ');
   await page.getByText('Already added').waitFor();
   await tagName().fill('Gear');
@@ -118,7 +118,7 @@ it('picks an existing tag on a desktop shelf form without submitting the form', 
   await page.setViewportSize({ width: 1104, height: 800 });
   await page.goto(`/new?in=${room.code}&as=shelf`);
   await page.getByLabel('Name', { exact: true }).fill('Spare shelves');
-  await button('Add tag').click();
+  await button('Choose tag').click();
   await page.getByRole('option', { name: 'Storage' }).click();
   await button('Remove tag Storage').waitFor();
   await button('Add').click();

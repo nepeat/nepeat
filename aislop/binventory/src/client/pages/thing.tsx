@@ -113,6 +113,8 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const contents = data.contents.filter((inside) => !inside.slot && !inside.drawer && (!isDrawn || !isShelf(inside)));
   const showContents = showInside && holds && (contents.length > 0 || (isPlace(thing) && !isDrawn && !thing.split && !isFrame(thing) && !thing.grid));
   const newHint = isPlace(thing) && data.hint === null && <PlaceHint thing={thing} hint={null} />;
+  const tags = <TagPicker tags={thing.tags} busy={busy} links
+    change={loan ? undefined : (tags) => act(() => saveTags((key) => api.update(thing.id, tagPatch(thing.tags, tags), key)))} />;
 
   return (
     <main>
@@ -131,14 +133,14 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         {thing.oldCode && <small>Old code {thing.oldCode}</small>}
         {!loan && <Badges thing={thing} mobility={false} notes={false} />}
         {!loan && <DateHint place={thing} />}
+        {!thing.tags?.length && tags}
       </p>
       <p class="kind flex flex-wrap items-center gap-x-2 gap-y-1">
         <ThingIcon thing={thing} decorative />
         {describeType(thing)}
         {!loan && !isOut && thing.parent && !isPart(thing) && <small class="basis-full">Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
-      <TagPicker tags={thing.tags} busy={busy} links
-        change={loan ? undefined : (tags) => act(() => saveTags((key) => api.update(thing.id, tagPatch(thing.tags, tags), key)))} />
+      {!!thing.tags?.length && tags}
       {loan ? <LoanPanel key={loan.id} detail={data} loan={loan}>{newHint}</LoanPanel> : !isOut && <Sighting thing={thing} />}
       {!loan && !isOut && !!data.suggestions?.length && <Suggestions rows={data.suggestions} />}
       {canAdjust && tally?.problem && tally.sent && (
