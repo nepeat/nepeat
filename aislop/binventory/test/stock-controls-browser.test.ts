@@ -30,6 +30,38 @@ it('retries an offline Take once with the same request ID when the connection re
   }
 });
 
+it('offers a count correction instead of taking too many, without limiting Add', async ({ onTestFinished }) => {
+  const app = await serveBrowserApp(inject('site'));
+  const page = await (await openChromium()).newPage({ baseURL: app.address, viewport: { width: 382, height: 580 } });
+  onTestFinished(async () => { await page.close(); await app.close(); });
+  const item = await app.running.add({ name: 'Tape', type: 'consumable', quantity: 1 });
+  await page.goto(`/${item.code}`);
+  await page.getByLabel('amount', { exact: true }).fill('5');
+  expect(await page.getByRole('button', { name: 'Take 5' }).isDisabled()).toBe(true);
+  expect(await page.getByRole('link', { name: 'Correct count' }).getAttribute('href')).toBe(`/${item.code}/edit`);
+  await page.getByRole('button', { name: 'Add 5' }).click();
+  await page.getByText('6 left', { exact: true }).first().waitFor();
+  await page.getByRole('button', { name: 'Take 5' }).click();
+  await page.getByText('1 left', { exact: true }).first().waitFor();
+  expect((await app.running.detail(item.id)).history[0]?.detail).toEqual({ take: 5, left: 1 });
+});
+
+it('shows the old and new count in History and can undo the correction', async ({ onTestFinished }) => {
+  const app = await serveBrowserApp(inject('site'));
+  const page = await (await openChromium()).newPage({ baseURL: app.address });
+  onTestFinished(async () => { await page.close(); await app.close(); });
+  const item = await app.running.add({ name: 'Screws', type: 'consumable', quantity: 140 });
+  await page.goto(`/${item.code}/edit`);
+  await page.getByLabel('Quantity', { exact: true }).fill('90');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('90 left', { exact: true }).first().waitFor();
+  expect(await page.locator('.history').innerText()).toContain('Corrected count from 140 to 90');
+  await page.getByRole('button', { name: 'Undo count correction' }).click();
+  await page.getByText('140 left', { exact: true }).first().waitFor();
+  await page.getByText('Undid count correction from 90 to 140').waitFor();
+  expect(await page.getByRole('button', { name: 'Undo count correction' }).count()).toBe(0);
+});
+
 it.each(['quantity', 'level'])('can retry the same %s change even when the item now shows Out', async (kind) => {
   const app = await serveBrowserApp(inject('site'));
   const page = await (await openChromium()).newPage({ baseURL: app.address });

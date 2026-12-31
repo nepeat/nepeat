@@ -47,29 +47,58 @@ export function readLots(row: { stock_lots: string | null; food: number; state: 
   return { lots, ...(row.food && { food: true }), ...(firstDate && { firstDate }) };
 }
 
-export async function markPlaces(db: Queries, things: Thing[]) {
-  if (!things.some((thing) => thing.holdsThings)) return;
-  const rows = await db.all<{ id: string; item: string; parent_id: string; stock_lots: string }>(
-    `WITH RECURSIVE inside(id, item) AS (
-       SELECT parent_id, id FROM things WHERE ${ACTIVE} AND parent_id IS NOT NULL
-       UNION
-       SELECT t.parent_id, i.item FROM inside i JOIN things t ON t.id = i.id WHERE t.parent_id IS NOT NULL
-     ) SELECT i.id, i.item, t.parent_id, t.stock_lots FROM inside i JOIN things t ON i.item = t.id`,
-  );
-  const places = new Map(things.map((thing) => [thing.id, thing]));
-  for (const row of rows) {
-    const place = places.get(row.id);
-    if (!place) continue;
-    const lots = JSON.parse(row.stock_lots) as Lot[];
-    const first = lots.find((lot) => lot.quantity && lot.date);
-    if (first && (!place.firstDate || byDate(first, place.firstDate) < 0)) place.firstDate = first;
-    if (row.id === row.parent_id && first) {
-      const code = codeOf({ type: 'consumable', id: row.item });
-      for (const lot of lots) {
-        if (lot.quantity && lot.date) (place.directDates ??= []).push({ code, date: lot.date });
-      }
+interface DatedItem {
+  item: string;
+  parent_id: string;
+  stock_lots: string;
+}
+
+function markFirst(place: Thing, first: Lot) {
+  if (!place.firstDate || byDate(first, place.firstDate) < 0) place.firstDate = first;
+}
+
+function markDates(place: Thing, row: DatedItem) {
+  const lots = JSON.parse(row.stock_lots) as Lot[];
+  const first = lots.find((lot) => lot.quantity && lot.date);
+  if (!first) return;
+  markFirst(place, first);
+  if (place.id === row.parent_id) {
+    const code = codeOf({ type: 'consumable', id: row.item });
+    for (const lot of lots) {
+      if (lot.quantity && lot.date) (place.directDates ??= []).push({ code, date: lot.date });
     }
   }
+  return first;
+}
+
+export async function markAllPlaces(db: Queries, places: ReadonlyMap<string, Thing>) {
+  if (!places.size) return;
+  const rows = await db.all<DatedItem>(
+    `SELECT id AS item, parent_id, stock_lots FROM things WHERE ${ACTIVE} AND parent_id IS NOT NULL ORDER BY id`,
+  );
+  for (const row of rows) {
+    const place = places.get(row.parent_id);
+    if (!place) continue;
+    const first = markDates(place, row);
+    if (!first) continue;
+    for (const ancestor of place.path) markFirst(places.get(ancestor.id)!, first);
+  }
+}
+
+export async function markPlaces(db: Queries, things: Thing[]) {
+  const places = new Map(things.filter((thing) => thing.holdsThings).map((thing) => [thing.id, thing]));
+  if (!places.size) return;
+  const ids = [...places.keys()];
+  const rows = await db.all<DatedItem & { id: string }>(
+    `WITH RECURSIVE inside(id, item) AS (
+       SELECT parent_id, id FROM things WHERE parent_id IN (${ids.map(() => '?').join(', ')})
+       UNION
+       SELECT i.id, t.id FROM inside i JOIN things t ON t.parent_id = i.item
+     ) SELECT i.id, i.item, parent_id, stock_lots FROM inside i JOIN things ON things.id = i.item
+       WHERE ${ACTIVE} ORDER BY i.id, i.item`,
+    ...ids,
+  );
+  for (const row of rows) markDates(places.get(row.id)!, row);
 }
 
 export async function dateCounts(db: Queries, day: string) {

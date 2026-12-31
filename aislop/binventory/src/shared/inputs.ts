@@ -266,7 +266,7 @@ export const moveInput = z.object({
 /** Names the move by its time, which is when the place was last seen according to the answer to that move. */
 export const undoMoveInput = z.object({ movedAt: z.number().int().positive() });
 export const pickInput = z.union([
-  z.object({ take: quantity.min(1) }),
+  z.object({ take: quantity.min(1), exact: z.literal(true).optional() }),
   z.object({ level: z.enum(LEVELS) }),
   z.object({ inUse: z.literal(true) }),
 ]);

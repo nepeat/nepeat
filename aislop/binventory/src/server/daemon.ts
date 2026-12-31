@@ -5,7 +5,7 @@ import { SMALL_LENGTH, STATION_LENGTHS_HEADER, ZEBRA_SERIAL, type PrinterTarget 
 import { fail, readBody } from './context.js';
 import { daemonAuth } from './daemon-auth.js';
 import { getPrinters } from './printers.js';
-import { expireClaims } from './printing.js';
+import { expireClaims, nextPrintJob } from './printing.js';
 import { labelPrinted } from './suggestion-state.js';
 import type { Database, Queries } from './storage.js';
 
@@ -49,12 +49,7 @@ async function readyPrinter(db: Queries, daemonId: number, status: z.output<type
 }
 
 async function claim(db: Queries, printer: PrinterTarget, now: number, canPrintSmall: boolean) {
-  const job = await db.first<{ job: number; attempt: number; length: number; picture: string; asked_at: number }>(
-    `SELECT id AS job, attempt, length, picture, asked_at FROM print_jobs
-     WHERE printer_id = ?1 AND state = 'waiting' AND asked_at >= ?2
-       AND NOT EXISTS (SELECT 1 FROM print_jobs WHERE printer_id = ?1 AND state IN ('printing','unclear'))
-     ORDER BY CASE WHEN length = ?3 THEN 1 ELSE 0 END, id LIMIT 1`, printer.id, now - FRESH_MILLISECONDS, canPrintSmall ? 0 : SMALL_LENGTH,
-  );
+  const job = await nextPrintJob(db, printer.id, now, canPrintSmall);
   if (!job) return null;
   if (job.length === SMALL_LENGTH && !canPrintSmall) {
     await db.run('UPDATE printers SET problem = ? WHERE id = ?', 'Update the print station for Small labels.', printer.id);
@@ -62,8 +57,8 @@ async function claim(db: Queries, printer: PrinterTarget, now: number, canPrintS
   }
   const token = randomUUID();
   await db.run("UPDATE print_jobs SET state = 'printing', changed_at = ?, page = ?, computer = NULL WHERE id = ?", now, token, job.job);
-  const { asked_at, ...label } = job;
-  return { ...label, claim: token, validFor: asked_at + FRESH_MILLISECONDS - now };
+  const { asked_at, attempt, length, picture } = job;
+  return { job: job.job, attempt, length, picture, claim: token, validFor: asked_at + FRESH_MILLISECONDS - now };
 }
 
 export function daemonRoutes(db: Database, publicUrl: string, trustTraefik?: boolean) {

@@ -313,7 +313,8 @@ describe('stow, pick and liquidate', () => {
     expect((await app.send('POST', `${path}/pick`, { inUse: true })).status).toBe(409);
     const { thing, history } = await app.detail(code);
     expect(thing).toMatchObject({ type: 'consumable', state: 'stored', quantity: 2, parent: tote.id });
-    expect(history.map((event) => event.type)).toEqual(['added']);
+    expect(history.map((event) => event.type)).toEqual(['edited', 'added']);
+    expect(history[0]?.detail.changes).toEqual([{ field: 'Kind', before: 'asset', after: 'consumable' }]);
   });
 
   it('requires putting an asset back before changing it to a consumable', async () => {

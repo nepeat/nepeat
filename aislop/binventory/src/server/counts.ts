@@ -5,14 +5,14 @@ import type { countInput } from '../shared/inputs.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../shared/move.js';
 import { tagged } from '../shared/names.js';
 import type { CountResult } from '../shared/types.js';
-import { change, fail, type Actor } from './context.js';
+import { changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import { findThings, getThing, placeDrawer, relocate } from './things.js';
 
 type Count = z.output<typeof countInput>;
 
 export function recordCount(actor: Actor, id: string, input: Count): Promise<CountResult> {
-  return change(actor, async (actor) => {
+  return changeOnce(actor, ['count', id, input], async (actor) => {
     const { db, now } = actor;
     const place = await getThing(db, id);
     const problem = holderProblem(place);

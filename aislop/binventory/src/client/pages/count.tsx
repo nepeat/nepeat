@@ -6,7 +6,7 @@ import { destinationProblem, holderProblem, sourceProblem } from '../../shared/m
 import { fullName, nameWithShelf, placedName, tagged } from '../../shared/names.js';
 import { isFrame } from '../../shared/drawers.js';
 import { isUsedUp, type CountResult, type Thing } from '../../shared/types.js';
-import { api } from '../api.js';
+import { api, Refused } from '../api.js';
 import { DateHint } from '../date-hint.js';
 import { ask, DOUBLE_TAP } from '../dialog.js';
 import { HolderNotice, ThingPicker } from '../finder.js';
@@ -84,11 +84,17 @@ const Marks = ({ thing }: { thing: Thing | undefined }) =>
     </div>
   ) : null;
 
+interface Submission {
+  requestId: string;
+  reviewed: ReturnType<typeof reviewedCount>;
+}
+
 interface Progress {
   startedAt: number;
   /** IDs. */
   seen: string[];
   extras: Thing[];
+  pending?: Submission;
 }
 const NOTHING: Progress = { startedAt: 0, seen: [], extras: [] };
 
@@ -120,6 +126,7 @@ export function CountPage({ code }: { code: string }) {
   const { data, error: loadError, reload } = useOnce([code], () => api.detail(code));
   const [progress, saveProgress] = useSaved<Progress>(`count:${code}`, NOTHING);
   const latest = useRef(progress);
+  const [resume, setResume] = useState(progress.pending);
   const [toRecheck, setToRecheck] = useState<Thing[]>();
   const [message, setMessage] = useState<string>();
   const [reading, setReading] = useState(false);
@@ -131,6 +138,47 @@ export function CountPage({ code }: { code: string }) {
   useTitle(place ? `Count ${fullName(place)}` : 'Count');
   if (!data || !place) return <PendingPage error={loadError} />;
   if (result) return <Finished place={place} result={result} listed={data.contents} />;
+  const startedAt = progress.startedAt || data.now;
+  const keep = (next: Progress) => {
+    latest.current = next;
+    saveProgress(next);
+  };
+  const ticks = { startedAt, seen: progress.seen, extras: progress.extras };
+  const submit = (pending: Submission) => run(async () => {
+    keep({ ...ticks, pending });
+    try {
+      const input = { startedAt, seen: progress.seen, reviewed: pending.reviewed };
+      setResult(await api.count(place.id, input, pending.requestId));
+      localStorage.removeItem(forAccount(`count:${code}`));
+    } catch (failure) {
+      if (failure instanceof Refused) keep(ticks);
+      throw failure;
+    }
+  });
+  const restart = async () => {
+    if (!(await ask({ question: 'Discard the ticks in this count and start over?', yes: 'Start over' }))) return;
+    localStorage.removeItem(forAccount(`count:${code}`));
+    location.reload();
+  };
+  if (resume) {
+    const continueCounting = () => {
+      keep(ticks);
+      setResume(undefined);
+    };
+    return (
+      <main>
+        <h1>Count <Names text={fullName(place)} /></h1>
+        <p>{progress.seen.length} ticked, {Object.keys(resume.reviewed).length - progress.seen.length} not seen.</p>
+        <Problem text={error} />
+        {!error && <Notice tone="warn">Save again to check whether your count went through.</Notice>}
+        <button type="button" class="mt-4" disabled={busy} onClick={restart}>Start over</button>
+        <div class="buttons sticky">
+          <button type="button" disabled={busy} onClick={continueCounting}>Keep counting</button>
+          <SaveCount disabled={busy} submit={() => submit(resume)} />
+        </div>
+      </main>
+    );
+  }
   if (holderProblem(place)) {
     return (
       <main>
@@ -143,7 +191,6 @@ export function CountPage({ code }: { code: string }) {
     );
   }
 
-  const startedAt = progress.startedAt || data.now;
   const seen = new Set(progress.seen);
   const inside = new Set(data.contents.map((thing) => thing.id));
   const extras = progress.extras.filter((thing) => seen.has(thing.id) && !inside.has(thing.id));
@@ -158,8 +205,7 @@ export function CountPage({ code }: { code: string }) {
     else ids.delete(id);
     const extras = current.extras.filter((thing) => thing.id !== id && ids.has(thing.id) && (thing.hideWhenEmpty || !inside.has(thing.id)));
     if (extra) extras.push(extra);
-    latest.current = { startedAt: current.startedAt || data.now, seen: [...ids], extras };
-    saveProgress(latest.current);
+    keep({ startedAt: current.startedAt || data.now, seen: [...ids], extras });
   };
   const toggle = (thing: Thing, checked: boolean) => {
     setMessage(undefined);
@@ -197,16 +243,7 @@ export function CountPage({ code }: { code: string }) {
     const changes = difference(everything, seen, place.id, startedAt);
     const { confirmed, found, missed } = changes;
     const incomplete = confirmed.length + found.length !== seen.size;
-    const submit = () =>
-      run(async () => {
-        setResult(await api.count(place.id, { startedAt, seen: progress.seen, reviewed: reviewedCount(changes) }));
-        localStorage.removeItem(forAccount(`count:${code}`));
-      });
-    const restart = async () => {
-      if (!(await ask({ question: 'Discard the ticks in this count and start over?', yes: 'Start over' }))) return;
-      localStorage.removeItem(forAccount(`count:${code}`));
-      location.reload();
-    };
+    const saveCount = () => submit(progress.pending ?? { requestId: crypto.randomUUID(), reviewed: reviewedCount(changes) });
     return (
       <main>
         <p class="eyebrow">
@@ -252,12 +289,12 @@ export function CountPage({ code }: { code: string }) {
         )}
         {!incomplete && !error && found.length === 0 && missed.length === 0 && <Notice tone="good">Everything is where it should be.</Notice>}
         <Problem reveal text={incomplete ? 'A ticked thing is no longer listed here. Start over to check the count.' : error} />
-        {(incomplete || error) && <button type="button" disabled={busy} onClick={restart}>Start over</button>}
+        {(incomplete || error) && <button type="button" class="mt-4" disabled={busy} onClick={restart}>Start over</button>}
         <div class="buttons sticky">
           <button type="button" disabled={busy} onClick={() => setToRecheck(undefined)}>
             Keep counting
           </button>
-          <SaveCount disabled={busy || incomplete} submit={submit} />
+          <SaveCount disabled={busy || incomplete} submit={saveCount} />
         </div>
       </main>
     );

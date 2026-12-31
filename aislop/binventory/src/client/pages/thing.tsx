@@ -76,6 +76,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
   const { busy, error, run } = useAction();
   const pick = useRepeatedSave('pick');
   const undoNote = useRepeatedSave('undo-note');
+  const undoCorrection = useRepeatedSave('undo-correction');
   const saveTags = useRepeatedSave('tags');
   const undoTags = useRepeatedSave('undo-tags');
   const [editing, setEditing] = useDraft<ThingNote | null>('note', null);
@@ -238,6 +239,11 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
             </button>
           )}
           {!compact && secondary}
+          {canAdjust && latest?.detail.previousQuantity !== undefined && !latest.detail.correctionUndone && latest.detail.left === thing.quantity && (
+            <button type="button" disabled={busy} onClick={() => act(() => undoCorrection((key) => api.undoCorrection(thing.id, latest.id, key)))}>
+              Undo count correction
+            </button>
+          )}
           {latest && noteChange && noteChange !== 'undone' && (
             <button type="button" disabled={busy} onClick={() => act(() => undoNote((key) => api.note(thing.id, { undo: latest.id }, key)))}>
               {noteChange === 'removed' ? 'Undo note removal' : noteChange === 'added' ? 'Undo new note' : 'Undo note edit'}
@@ -295,7 +301,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
       {!isPlace(thing) && (!loan || data.files.length > 0 || data.scan) && (
         <Files id={thing.id} files={data.files} scan={data.scan && thing.product && { ...data.scan, name: productName(thing.product) }} busy={busy} act={act} />
       )}
-      {!loan && !isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
+      {!loan && !isOut && !isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
       <Section title="History">
         <History events={longHistory ? data.history : recent.rows} about={thing.id} />
         {longHistory ? <More total={data.historyTotal!} shown={data.history.length} busy={isLoadingMore} onMore={next} /> : recent.more}
@@ -357,7 +363,7 @@ function Sighting({ thing }: { thing: Thing }) {
 }
 
 const LEVEL_NAMES: Record<Level, string> = { plenty: 'Plenty', low: 'Low', out: 'Out' };
-type StockChange = { take: number } | { add: number } | { level: Level; restock: boolean };
+type StockChange = { take: number; exact?: true } | { add: number } | { level: Level; restock: boolean };
 
 function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) {
   const [amount, setAmount] = useDraft('stock amount', 1);
@@ -411,18 +417,20 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
     </div>
   );
   if (levels && !thing.estimate) return levels;
+  const tooMany = thing.quantity !== null && amount > thing.quantity;
   return (
     <>
       {levels}
       <div class="stock mt-5 grid grid-cols-[1.3fr_1fr_1fr] gap-2">
         <Stepper label="amount" value={amount} onChange={setAmount} />
-        <button type="button" class="primary" disabled={busy || thing.quantity === 0} onClick={() => change({ take: amount })}>
+        <button type="button" class="primary" disabled={busy || tooMany} onClick={() => change({ take: amount, ...(thing.quantity !== null && { exact: true }) })}>
           Take {amount}
         </button>
         <button type="button" disabled={busy} onClick={() => change({ add: amount })}>
           Add {amount}
         </button>
       </div>
+      {tooMany && <Notice tone="warn">Only {thing.quantity} left. <a href={`/${thing.code}/edit`}>Correct count</a></Notice>}
     </>
   );
 }

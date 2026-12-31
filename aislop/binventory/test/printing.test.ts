@@ -125,6 +125,24 @@ describe('sending a label', () => {
     expect(await only()).toMatchObject({ thing: { id: inside.id }, consumable: { id: item.id } });
   });
 
+  it('holds a moved pair and gives the next valid pair to the computer', async () => {
+    const otherBin = await app.add({ type: 'bin', name: 'Parts' });
+    const moved = await app.add({ type: 'consumable', name: 'Fuses', parent: bin.id });
+    const kept = await app.add({ type: 'consumable', name: 'Clips', parent: bin.id, quantity: 3 });
+    const firstId = await sendLabel({ ...labelFor(bin.id), consumable: moved.id });
+    const nextId = await sendLabel({ ...labelFor(bin.id), consumable: kept.id });
+    expect((await app.move(moved.id, otherBin.id)).ok).toBe(true);
+    await app.act(kept.id, 'pick', { take: 1 });
+
+    const laptop = await connectComputer(app, second);
+    await soon(() => laptop.jobs().length).toBe(1);
+    expect(laptop.jobs().map(({ job }) => job)).toEqual([nextId]);
+    expect(await readJobs(app)).toMatchObject([
+      { id: nextId, state: 'printing' },
+      { id: firstId, state: 'failed', problem: expect.stringContaining('no longer in this bin') },
+    ]);
+  });
+
   it('stops only the original waiting attempts of the requests that were sent', async () => {
     const original = labelFor(bin.id);
     const pending = labelFor(bin.id);

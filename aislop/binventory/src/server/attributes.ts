@@ -94,18 +94,20 @@ export async function pairingMatches(db: Queries, raw: string, field?: ReturnTyp
   return [...matches];
 }
 
-export async function privatePairing(db: Queries, texts: string[]) {
-  if (!texts.length) return false;
+export async function pairingChecker(db: Queries, removed: string[] = []) {
   const saved = await db.all<{ value: string }>(
     `SELECT v.value FROM thing_attributes v JOIN attributes a ON a.id = v.attribute_id
      WHERE a.name_key IN (${PRIVATE_KEYS}) ORDER BY v.thing_id, a.id`,
   );
-  const normalized = texts.map((text) => text.toLowerCase().replace(/[-:\s]/g, ''));
-  return saved.some(({ value }) => {
-    const key = (readUbiquiti(value)?.setupCode ?? value).toLowerCase().replace(/[-:\s]/g, '');
-    return normalized.some((text) => text === key || (key.length >= 5 && text.includes(key)));
-  });
+  const normalize = (text: string) => text.toLowerCase().replace(/[-:\s]/g, '');
+  const keys = [...saved.map(({ value }) => value), ...removed].map((value) => normalize(readUbiquiti(value)?.setupCode ?? value));
+  return (value: string) => {
+    const text = normalize(value);
+    return keys.some((key) => text === key || (key.length >= 5 && text.includes(key)));
+  };
 }
+
+export const privatePairing = async (db: Queries, texts: string[]) => texts.length > 0 && texts.some(await pairingChecker(db));
 
 export async function thingAttributes(db: Queries, thing: Item): Promise<AttributeValue[]> {
   if (isPlaceType(thing.type)) return [];
@@ -124,7 +126,8 @@ export const validAttribute = {
 };
 
 export async function saveAttributes(actor: Actor<Queries>, thing: Item, changes: (AttributeEdit | NewAttributeEdit)[]) {
-  if (!changes.length) return;
+  const removedCodes: string[] = [];
+  if (!changes.length) return removedCodes;
   if (isPlaceType(thing.type)) throw fail(400, 'Only an asset or a consumable can have attributes.');
   const { db } = actor;
   const edits: AttributeEdit[] = [];
@@ -154,6 +157,7 @@ export async function saveAttributes(actor: Actor<Queries>, thing: Item, changes
     const value = barcode ? clearAsin(raw) ?? raw : raw;
     if (current.value === value) continue;
     const pairing = pairingName(current.name);
+    if (pairing && current.value) removedCodes.push(current.value);
     if (value === null) {
       await db.run('DELETE FROM thing_attributes WHERE thing_id = ? AND attribute_id = ?', thing.id, id);
     } else {
@@ -171,4 +175,5 @@ export async function saveAttributes(actor: Actor<Queries>, thing: Item, changes
     await recordEvent(actor, { type: 'attribute', thing: thing.id, detail: { attribute: { ...current, value: pairing && value ? '' : value } } });
   }
   if (warnings.length) throw fail(422, warnings.join(' '));
+  return removedCodes;
 }

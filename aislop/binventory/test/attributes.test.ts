@@ -92,8 +92,11 @@ it('saves only the changes, finds text values and remembers each toggle once', a
   expect((await edit({ description: 'Revised' })).status).toBe(200);
   const changed = await app.detail(item.id);
   expect(changed.attributes).toHaveLength(4);
-  expect(changed.history).toHaveLength(saved.history.length + 1);
+  expect(changed.history).toHaveLength(saved.history.length + 2);
   expect(changed.history[0]).toMatchObject({
+    type: 'edited', detail: { changes: [{ field: 'Description', before: '', after: 'Revised' }] },
+  });
+  expect(changed.history[1]).toMatchObject({
     type: 'attribute', detail: { attribute: { ...scanned('true'), name: 'Scanned', type: 'boolean' } },
   });
   expect((await edit({ attributes: [{ id: note.id, value: null }] })).status).toBe(200);
