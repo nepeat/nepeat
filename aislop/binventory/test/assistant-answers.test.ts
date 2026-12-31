@@ -172,5 +172,10 @@ it('logs what went wrong inside, without the details', async () => {
   } finally {
     await app.db.run('ALTER TABLE away RENAME TO pick_lists');
   }
-  expect(log.mock.calls).toEqual([[expect.stringContaining('The call of an assistant failed:'), expect.stringMatching(/^\w*Error$/)]]);
+  expect(log.mock.calls).toEqual([[expect.stringContaining('The call of an assistant failed:'), expect.objectContaining({
+    method: 'POST', route: '/mcp', error: expect.stringMatching(/^\w*Error$/),
+    code: app.db.kind === 'postgres' ? '42P01' : 'ERR_SQLITE_ERROR',
+    stack: expect.arrayContaining([expect.stringMatching(/\.[jt]s:\d+:\d+$/)]),
+  })]]);
+  expect(JSON.stringify(log.mock.calls)).not.toContain('pick_lists');
 });

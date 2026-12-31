@@ -37,10 +37,14 @@ it('checks readiness with a direct read of the inventory', async () => {
   expect(read).toHaveBeenCalledWith('SELECT id FROM things LIMIT 1');
 });
 
-it('asks for a year of HTTPS only at the live address', async () => {
-  for (const publicUrl of ['https://inventory.owo.me', 'https://preview.example.org:8443', 'http://localhost:8791']) {
+it('asks for a year of HTTPS at every public HTTPS address except loopback', async () => {
+  for (const [publicUrl, secure] of [
+    ['https://inventory.owo.me', true], ['https://preview.example.org:8443', true], ['https://127.example.org', true],
+    ['http://preview.example.org', false], ['http://localhost:8791', false], ['https://localhost:8791', false],
+    ['https://test.localhost.', false], ['https://127.0.0.2', false], ['https://[::1]', false], ['https://[::ffff:127.0.0.1]', false],
+  ] as const) {
     const app = running.open({ signIn: { ...SETTINGS, publicUrl } });
-    const expected = publicUrl === 'https://inventory.owo.me' ? 'max-age=31536000' : null;
+    const expected = secure ? 'max-age=31536000' : null;
     for (const path of ['/', '/healthz', '/api/session']) {
       const response = await app.request(publicUrl + path);
       expect(response.headers.get('strict-transport-security')).toBe(expected);

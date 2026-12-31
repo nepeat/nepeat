@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ import { keptCat, tellCat, type Meal } from './cat.js';
 import { change, changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
 import { inHousehold } from './households.js';
 import { inTurn } from './limit-calls.js';
+import { logFailure } from './request-failure.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
 import { DatabaseUnavailable, type Database, type FileStore, type Queries } from './storage.js';
@@ -110,14 +111,13 @@ async function runChange(actor: Actor, context: ToolContext, task: Task, name: s
   }
 }
 
-function explain(error: unknown) {
+function explain(c: Context, error: unknown) {
   if (error instanceof HTTPException) return error.message;
   if (error instanceof z.ZodError) return explainArguments(error);
+  logFailure(c, 'The call of an assistant failed:', error);
   if (error instanceof DatabaseUnavailable) {
-    console.error(error.message);
     return 'The database is not available right now. Try again in a minute, and a save with the same key.';
   }
-  console.error('The call of an assistant failed:', error instanceof Error ? error.constructor.name : 'unknown error');
   return 'Something went wrong in binventory. Try again, and a save with the same key.';
 }
 
@@ -168,7 +168,7 @@ export function mcpRoutes(db: Database, files: FileStore, settings: SignInSettin
           return reply(answer);
         });
       } catch (error) {
-        return reply({ data: { error: explain(error) } }, true);
+        return reply({ data: { error: explain(c, error) } }, true);
       }
     });
     const transport = new WebStandardStreamableHTTPServerTransport({

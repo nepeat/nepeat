@@ -248,6 +248,23 @@ export async function allPlaces(db: Queries) {
 
 export const listPlaces = async (db: Queries) => (await allPlaces(db)).places;
 
+export async function hasNestedPlace(db: Queries, id: string) {
+  const row = await db.first<{ found: number | boolean }>(
+    `${visibility}, holders(id) AS (
+       SELECT id FROM things WHERE id = ? AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = things.id)
+       UNION
+       SELECT a.id FROM things a JOIN holders h ON a.parent_id = h.id
+       WHERE a.type = 'asset' AND a.removed_at IS NULL AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = a.id)
+     )
+     SELECT EXISTS (
+       SELECT 1 FROM things t JOIN holders h ON t.parent_id = h.id
+       WHERE t.type IN ('location', 'bin') AND t.removed_at IS NULL AND t.id NOT IN (SELECT id FROM hidden)
+         AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = t.id)
+     ) AS found`, id,
+  );
+  return Boolean(row!.found);
+}
+
 /** As many as Home shows on the tallest screen. */
 const NEXT_TO_COUNT = 18;
 

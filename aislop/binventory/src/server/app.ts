@@ -1,4 +1,5 @@
 import { readFile as readPage } from 'node:fs/promises';
+import { BlockList } from 'node:net';
 import { join } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
@@ -41,7 +42,6 @@ import {
 import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
 import { MAX_STILL_BYTES } from '../shared/scan3d.js';
-import { nestsIn } from '../shared/tree.js';
 import { FILE_KINDS, isBin, isPlaceType, isUsedUp, LISTS } from '../shared/types.js';
 import { ASSET_CACHE, readKeptAsset } from './assets.js';
 import { assistantRoutes } from './assistants.js';
@@ -93,6 +93,7 @@ import type { SignInSettings } from './settings.js';
 import { readSession } from './sessions.js';
 import { securityEvent } from './security-events.js';
 import { signInRoutes } from './sign-in.js';
+import { logFailure } from './request-failure.js';
 import { requireOwnSocket } from './sockets.js';
 import { openSplash } from './splash.js';
 import { DatabaseUnavailable, type Database, type FileStore } from './storage.js';
@@ -105,6 +106,7 @@ import {
   deleteVersion,
   editVersion,
   getThing,
+  hasNestedPlace,
   liquidateThing,
   allPlaces,
   listContents,
@@ -113,7 +115,6 @@ import {
   splitBin,
   splitDetails,
   listKinds,
-  listPlaces,
   nextToCount,
   listRacks,
   listShelves,
@@ -148,9 +149,19 @@ const APP_CONNECTIONS = "connect-src 'self' blob:";
 
 const DRAWING = ['/assets/', '/api/print/font', '/api/print/fold'];
 
-const securityHeaders = (publicUrl?: string) => createMiddleware(async (c, next) => {
+function useHsts(publicUrl?: string) {
+  if (!publicUrl) return false;
+  const { protocol, hostname } = new URL(publicUrl);
+  if (protocol !== 'https:' || /(^|\.)localhost\.?$/.test(hostname)) return false;
+  const loopback = new BlockList();
+  loopback.addSubnet('127.0.0.0', 8);
+  loopback.addAddress('::1', 'ipv6');
+  return hostname.startsWith('[') ? !loopback.check(hostname.slice(1, -1), 'ipv6') : !loopback.check(hostname);
+}
+
+const securityHeaders = (hsts: boolean) => createMiddleware(async (c, next) => {
   await next();
-  if (publicUrl === 'https://inventory.owo.me') c.header('strict-transport-security', 'max-age=31536000');
+  if (hsts) c.header('strict-transport-security', 'max-age=31536000');
   c.header('x-content-type-options', 'nosniff');
   // A picture that the browser kept is shown without asking the server, so the browser has to refuse it to other sites.
   c.header('cross-origin-resource-policy', 'same-origin');
@@ -205,15 +216,14 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.onError((error, c) => {
     if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
+    logFailure(c, 'Request failed:', error);
     if (error instanceof DatabaseUnavailable) {
-      console.error(error.message);
       return c.json({ error: 'The database is not available right now. Try again in a minute.' }, 503);
     }
-    console.error('Request failed:', error.constructor.name);
     return c.json({ error: 'Something went wrong' }, 500);
   });
 
-  app.use(metrics.measureRequests, securityHeaders(signIn?.publicUrl));
+  app.use(metrics.measureRequests, securityHeaders(useHsts(signIn?.publicUrl)));
 
   app.get('/healthz', (c) => c.json({ ok: true }));
 
@@ -222,7 +232,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       await inHousehold(FIRST, () => db.first('SELECT id FROM things LIMIT 1'));
       return c.json({ ok: true });
     } catch (error) {
-      console.error('Readiness check failed:', error instanceof Error ? error.constructor.name : 'unknown error');
+      logFailure(c, 'Readiness check failed:', error);
       return c.json({ ok: false }, 503);
     }
   });
@@ -597,7 +607,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       orders: await listOrdersOf(db, id),
       racks: await listRacks(db, thing, contents),
       hasPlaces: isPlaceType(thing.type) && (contents.some((item) => isPlaceType(item.type)) ||
-        (contents.some((item) => item.contentCount > 0) && nestsIn(await listPlaces(db), id).length > 0)),
+        (contents.some((item) => item.contentCount > 0) && await hasNestedPlace(db, id))),
     });
   });
 
