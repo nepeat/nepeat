@@ -49,21 +49,31 @@ jobs:
       PDFIUM_PATH: ${{ github.workspace }}/aislop/papers/models/libpdfium.so
       ORT_DYLIB_PATH: ${{ github.workspace }}/aislop/papers/models/libonnxruntime.so
     steps:
-      - name: Start PostgreSQL
-        working-directory: .
-        run: |
-          docker run --detach --name database --publish 127.0.0.1:17432:5432 --tmpfs /var/lib/postgresql \
-            --env POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" -c fsync=off
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           sparse-checkout: |
             aislop/frontend
             aislop/papers
+      - &plan
+        id: plan
+        if: github.event_name == 'pull_request'
+        run: python3 dev/pr_tests.py --ci
+      - run: python3 -B -m unittest discover -s dev
+        if: github.event_name == 'pull_request'
+      - name: Start PostgreSQL
+        if: &selected steps.plan.outputs.run != 'false'
+        working-directory: .
+        run: |
+          docker run --detach --name database --publish 127.0.0.1:17432:5432 --tmpfs /var/lib/postgresql \
+            --env POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" -c fsync=off
       - &install_rust
+        if: *selected
         run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt && rustup default "$RUST_VERSION"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: *selected
         with:
           path: |
             ~/.cargo/registry
@@ -71,10 +81,17 @@ jobs:
             aislop/papers/models
           key: papers-test-${{ env.RUST_VERSION }}-${{ hashFiles('aislop/papers/Cargo.lock', 'aislop/papers/dev/fetch.sh') }}
       - run: cargo fmt --all --check
+        if: *selected
       - run: cargo clippy --workspace --all-targets --locked -- --deny warnings
+        if: *selected
+      - run: python3 dev/pr_tests.py --ci --run
+        if: github.event_name == 'pull_request' && steps.plan.outputs.run != 'false'
       - run: sh dev/fetch.sh models
+        if: github.event_name != 'pull_request'
       - run: cargo test --workspace --locked
+        if: github.event_name != 'pull_request'
       - run: npm exec --yes --package typescript@5.9.3 -- tsc --noEmit --strict target/answers.ts target/arrangements.ts target/bill-answers.ts
+        if: *selected
 
   parts:
     name: Build and test the image with each part off
@@ -82,16 +99,20 @@ jobs:
     timeout-minutes: 50
     steps:
       - *checkout
+      - *plan
       - *install_rust
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: *selected
         with:
           path: |
             ~/.cargo/registry
             aislop/papers/target
           key: papers-parts-${{ env.RUST_VERSION }}-${{ hashFiles('aislop/papers/Cargo.lock') }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: *selected
       # Only master writes the cache, and every run reads it.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: *selected
         with:
           context: aislop
           file: aislop/papers/Dockerfile
@@ -101,9 +122,11 @@ jobs:
           cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && 'type=gha,scope=papers,mode=max' || '' }}
       # The whole compose project, a paper of each kind, and every part switched off once.
       - run: cargo test --package papers --test parts --locked -- --ignored --nocapture
+        if: *selected
         env:
           BUILT: 1
       - run: sh dev/check-image.sh
+        if: *selected
       - name: Save the tested image
         if: github.event_name == 'push'
         run: |
