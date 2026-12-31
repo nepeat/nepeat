@@ -8,6 +8,18 @@ afterEach(() => {
 });
 const answer = (response: () => Response) => { transport.request = async () => response(); };
 
+test('a conditional catalog refresh uses only the list whose tag was sent', async () => {
+  answer(() => Response.json({ papers: [] }, { headers: { ETag: 'W/"one"' } }));
+  const first = await api.catalog();
+  transport.request = async (_, init) => {
+    expect(new Headers(init?.headers).get('If-None-Match')).toBe('W/"one"');
+    return new Response(null, { status: 304 });
+  };
+  expect(await api.catalog()).toBe(first);
+  answer(() => Response.json({ papers: [{ id: 'new' }] }));
+  expect((await api.catalog()).papers[0]?.id).toBe('new');
+});
+
 test('a request that is never answered ends with an error', async () => {
   const timeout = AbortSignal.timeout.bind(AbortSignal);
   const asked = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(5));

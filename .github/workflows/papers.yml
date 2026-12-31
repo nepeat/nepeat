@@ -170,7 +170,7 @@ jobs:
         env:
           BUILT: 1
         run: |
-          PAPERS_PORT=0 PAPERS_API_PORT=0 sh dev/check-image.sh &
+          CHROME=/usr/bin/google-chrome PAPERS_PORT=0 PAPERS_API_PORT=0 sh dev/check-image.sh &
           smoke=$!
           status=0
           cargo test --package papers --test parts --locked -- --ignored --nocapture || status=1

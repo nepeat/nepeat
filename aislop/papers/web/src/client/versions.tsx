@@ -16,7 +16,8 @@ import { Viewer } from './viewer.js';
 export type Candidate = { digital: string; matches: string[]; replace?: string; suggested?: boolean };
 
 export function candidates(papers: Upload['papers'], target?: Draft['digitalFor']): Candidate[] {
-  return papers.flatMap<Candidate>(({ id, matches }) => {
+  return papers.flatMap<Candidate>(({ id, matches, alreadyHere }) => {
+    if (alreadyHere && (!target || target.id === id)) return [];
     if (target) return [{ digital: id, matches: [target.id], replace: target.replace }];
     return matches?.length ? [{ digital: id, matches, suggested: true }] : [];
   });

@@ -161,7 +161,7 @@ function Desk() {
     go(({ unavailable: _, ...before }) => ({ ...before, selected }));
   };
   const [link, showLink] = useState<Link>();
-  const [arrival, setArrived] = useState<Card>();
+  const [arrival, setArrived] = useState<Card & { alreadyHere?: boolean }>();
   const arrived = arrival && (catalog.papers.find(p => p.id === arrival.id) ?? arrival);
   const [query, setQuery] = useState(place.ask?.q ?? '');
   const [focused, focus] = useState(false);
@@ -528,15 +528,20 @@ function Desk() {
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
   const add = useAdd({ wide, profile: catalog.profile ?? 'local', fail: setError, done: (papers, digitalFor) => {
+    const repeated = papers.find(p => p.alreadyHere);
     const next = candidates(papers, digitalFor);
     if (next.length) setComparisons(waiting => [...waiting, ...next]);
-    if (digitalFor) return;
+    if (digitalFor) {
+      if (repeated) setArrived(repeated);
+      return;
+    }
     const first = papers[0]!;
     setBatch({ ids: [...new Set(papers.map(p => p.id))], scan: true });
     if (!next.length && latest.current.idle()) {
       latest.current.show(first);
       open(first);
-    } else setArrived(first);
+      if (repeated) setArrived(repeated);
+    } else setArrived(repeated ?? first);
   } });
   const { jobs, sending } = add;
   const comparing = comparisons[0];
@@ -618,9 +623,10 @@ function Desk() {
       </span>))}
     </div>}
     {arrived && <div class="arrived" {...arrivedBox}>
-      <span class="line-clamp-2 text-balance leading-tight">{hide(arrived.title)}</span>
+      <span class="line-clamp-2 text-balance leading-tight">{arrival?.alreadyHere && <strong class="block">Already here</strong>}
+        {(!arrival?.alreadyHere || selected?.id !== arrived.id) && hide(arrived.title)}</span>
       <div class="ml-auto flex max-w-full flex-wrap justify-end gap-2">
-        <button onClick={() => open(arrived)}>Open</button>
+        {selected?.id !== arrived.id && <button onClick={() => open(arrived)}>Open</button>}
         <button aria-label="Dismiss" onClick={() => setArrived(undefined)}><Icon name="close" /></button>
       </div>
     </div>}

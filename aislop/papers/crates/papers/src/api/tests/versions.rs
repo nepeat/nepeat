@@ -100,9 +100,18 @@ async fn one_purchase_two_originals_and_two_independent_histories() {
             .all(|card| card.get("matches").is_none())
     );
     assert_eq!(h.shown().await.len(), 3);
+    h.describe("2", "Hiddenmarigold").await;
+    assert_eq!(
+        response(question(&h.api, "hiddenmarigold"), 200).await["found"][0]["id"],
+        "2"
+    );
     let comparison = h.compare("2").await;
     assert_eq!(comparison["differences"], json!([]));
     response(h.join_copy(&comparison, false), 204).await;
+    assert_eq!(
+        response(question(&h.api, "hiddenmarigold"), 200).await["found"],
+        json!([])
+    );
     response(h.join_copy(&comparison, true), 409).await;
     let pair = h.get("papers/1").await;
     assert_eq!(pair["digital"], "2");

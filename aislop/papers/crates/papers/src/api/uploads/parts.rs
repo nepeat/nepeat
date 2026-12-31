@@ -330,7 +330,7 @@ pub(crate) async fn make(
             .fetch_one(&mut *tx)
             .await?;
     let origin = if through.is_some() { "Assistant" } else { "Screen" };
-    let filing = enter(&mut tx, &home, origin, file, size, originals, joined)
+    let (filing, already) = enter(&mut tx, &home, origin, file, size, originals, joined)
         .await
         .map_err(|failure| {
             if failure.0.is_server_error() {
@@ -339,9 +339,10 @@ pub(crate) async fn make(
                 Trouble::Failed(failure.1.into())
             }
         })?;
-    sqlx::query("INSERT INTO upload_parts(job,position,filing_id) VALUES($1,0,$2)")
+    sqlx::query("INSERT INTO upload_parts(job,position,filing_id,already_here) VALUES($1,0,$2,$3)")
         .bind(job)
         .bind(filing)
+        .bind(already)
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM upload_photos WHERE job=$1")

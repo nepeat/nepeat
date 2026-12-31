@@ -109,6 +109,42 @@ async fn get(url: &str, q: &str) -> Value {
 }
 
 #[tokio::test]
+async fn a_prefix_marks_the_line_and_an_unambiguous_typo_is_a_last_resort() {
+    let pool = database("prefix").await;
+    let pages: Vec<_> = (1..=240)
+        .map(|n| {
+            page(
+                n,
+                if n == 217 {
+                    "Alderfinch dental equipment"
+                } else {
+                    "Index"
+                },
+            )
+        })
+        .collect();
+    seed(&pool, "long", &pages, &[]).await;
+    seed(&pool, "prefix", &[page(1, "Alderfinchwood")], &[]).await;
+    let api = serve(home_of(&pool, "test"), true).await;
+    assert_eq!(get(&api, "alderfinch").await["found"][0]["id"], "1");
+    let hits = get(&api, "dental alderf").await;
+    let passage = &hits["found"][0]["passages"][0];
+    assert_eq!(passage["page"], 217);
+    assert_eq!(passage["places"].as_array().unwrap().len(), 2);
+    assert!(hits["words"].as_array().unwrap().contains(&json!("alderfinch")));
+    assert_eq!(get(&api, "alderf dental").await["found"], json!([]));
+    for q in ["dentil", "dentalx", "dnetal", "aldrfinch"] {
+        assert_eq!(get(&api, q).await["found"][0]["id"], "1", "{q}");
+    }
+    assert_eq!(get(&api, "dntal").await["found"], json!([]));
+    seed(&pool, "exact", &[page(1, "Dentil")], &[]).await;
+    let exact = get(&api, "dentil").await;
+    assert_eq!(exact["found"].as_array().unwrap().len(), 1);
+    assert_eq!(exact["found"][0]["id"], "3");
+    assert_eq!(get(&api, "dentul").await["found"], json!([]));
+}
+
+#[tokio::test]
 async fn search_lifts_matches_without_losing_local_hits_or_sharing_the_papers() {
     let mut setup = start("lifts").await;
     for q in [

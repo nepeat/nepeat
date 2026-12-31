@@ -334,11 +334,12 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         _ => "Screen",
     };
     for (i, file, originals, size) in parts {
-        let filing = enter(&mut tx, &home.name, origin, file, size, originals, false).await?;
-        sqlx::query("INSERT INTO upload_parts(job,position,filing_id) VALUES($1,$2,$3)")
+        let (filing, already) = enter(&mut tx, &home.name, origin, file, size, originals, false).await?;
+        sqlx::query("INSERT INTO upload_parts(job,position,filing_id,already_here) VALUES($1,$2,$3,$4)")
             .bind(&job)
             .bind(i as i32)
             .bind(filing)
+            .bind(already)
             .execute(&mut *tx)
             .await?;
     }
@@ -358,7 +359,7 @@ async fn enter(
     size: i64,
     originals: Vec<Stored>,
     joined: bool,
-) -> Result<i64> {
+) -> Result<(i64, bool)> {
     let paper: i64 = sqlx::query_scalar(
         "INSERT INTO papers(sha256,bytes) VALUES($1,$2) ON CONFLICT(sha256) DO UPDATE SET bytes=excluded.bytes RETURNING id",
     )
@@ -366,9 +367,9 @@ async fn enter(
     .bind(size)
     .fetch_one(&mut *db)
     .await?;
-    let filing: i64 = sqlx::query_scalar(
+    let (filing, already): (i64, bool) = sqlx::query_as(
         "INSERT INTO home_papers(home,paper_id,name,media_type,origin) VALUES($1,$2,$3,$4,$5)
-         ON CONFLICT(home,paper_id) DO UPDATE SET home=excluded.home RETURNING id",
+         ON CONFLICT(home,paper_id) DO UPDATE SET home=excluded.home RETURNING id, old.id IS NOT NULL",
     )
     .bind(home)
     .bind(paper)
@@ -394,12 +395,13 @@ async fn enter(
     }
     super::arrange::bring_back(&mut *db, filing).await?;
     crate::records::store::ask_in(&mut *db, paper).await?;
-    Ok(filing)
+    Ok((filing, already))
 }
 
 #[derive(FromRow)]
 struct Sent {
     id: i64,
+    already: bool,
     name: String,
     joined: Option<bool>,
     /// The reader has refused the file more than once. It is tried again, but nobody should wait for that.
@@ -414,7 +416,8 @@ struct Sent {
 
 pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) -> Result<Json<Value>> {
     let sent: Vec<Sent> = sqlx::query_as(
-        "SELECT h.id, h.name, u.joined, coalesce(j.refused,false) AS refused, coalesce(j.taken,false) AS taken, coalesce(j.fresh,false) AS fresh,
+        "SELECT h.id, h.name, u.joined, coalesce(part.already_here,false) AS already,
+            coalesce(j.refused,false) AS refused, coalesce(j.taken,false) AS taken, coalesce(j.fresh,false) AS fresh,
             EXISTS (SELECT FROM visible_papers v WHERE v.id=h.id AND v.tagging IS NOT NULL) AS tagged,
             CASE WHEN paired.scan IS NOT NULL THEN ARRAY[paired.scan]
             WHEN h.state<>'active' THEN ARRAY(SELECT v.id FROM visible_pages v WHERE v.home=h.home AND v.source_id=h.id
@@ -437,7 +440,14 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
     }
     let shown = |file: &Sent| file.parts.clone().unwrap_or_else(|| vec![file.id]);
     let ids: Vec<_> = sent.iter().flat_map(shown).collect();
-    let cards = catalog::cards(&home, &ids, false).await?;
+    let mut cards = catalog::cards(&home, &ids, false).await?;
+    for file in sent.iter().filter(|file| file.already) {
+        for id in shown(file) {
+            if let Some(card) = cards.iter_mut().find(|c| c["id"] == id.to_string()) {
+                card["alreadyHere"] = json!(true);
+            }
+        }
+    }
     let mut papers = vec![];
     let mut refused = vec![];
     let mut pending = false;

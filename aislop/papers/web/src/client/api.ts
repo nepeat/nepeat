@@ -24,6 +24,7 @@ export const transport = {
 
 /** What is not on the screen goes at once, and the rest with this page. */
 export const memory = { clear() {} };
+let lastCatalog: { tag: string; value: Catalog } | undefined;
 
 let left = false;
 /** Once, because each new try would stop the one before. */
@@ -31,6 +32,7 @@ function leaveOnce(signedOut = false) {
   if (signedOut) stopKeeping();
   if (left) return;
   left = true;
+  lastCatalog = undefined;
   memory.clear();
   try { localStorage.removeItem('papers.rules'); } catch { return transport.leave(); }
   transport.leave();
@@ -78,14 +80,14 @@ const PICTURE_WITHIN = 120_000;
 
 const request = <T>(path: string, init?: RequestInit) => ask<T>(base + path, init);
 
-async function ask<T>(path: string, init?: RequestInit): Promise<T> {
+async function answer(path: string, init?: RequestInit): Promise<Response> {
   const signal = init?.body instanceof FormData ? undefined : AbortSignal.timeout(ANSWER_WITHIN);
   const response = await transport.request(path, { signal, ...init }).catch(() => { throw new Error('No connection'); });
   if (response.status === 401) {
     leave();
     return new Promise<never>(() => {});
   }
-  if (!response.ok) {
+  if (!response.ok && response.status !== 304) {
     const failure: Failure | null = await response.json().catch(() => null);
     if (failure?.households) throw new WhichHousehold(failure.households);
     const message = failure?.error || `Request failed (${response.status})`;
@@ -93,6 +95,14 @@ async function ask<T>(path: string, init?: RequestInit): Promise<T> {
     const Kind = response.status === 404 ? Gone : Refused;
     throw new Kind(message, response.status);
   }
+  return response;
+}
+
+async function ask<T>(path: string, init?: RequestInit): Promise<T> {
+  return read(await answer(path, init));
+}
+
+async function read<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
   return response.json().catch(err => { throw new Error(err instanceof SyntaxError ? 'Unexpected answer' : 'No connection'); });
 }
@@ -121,7 +131,15 @@ export const api = {
     request<Layout>(`${paper(id)}/pages/${page}/layout?size=full&image=false`),
   sizes: (id: string) => request<Pages>(`${paper(id)}/pages`),
   text: (id: string) => request<Pages>(`${paper(id)}/pages?text=true`),
-  catalog: () => request<Catalog>('/catalog'),
+  async catalog() {
+    const previous = lastCatalog;
+    const response = await answer(`${base}/catalog`, previous && { headers: { 'If-None-Match': previous.tag } });
+    if (response.status === 304 && previous) return previous.value;
+    const value = await read<Catalog>(response);
+    const tag = response.headers.get('etag');
+    if (!left && lastCatalog === previous) lastCatalog = tag ? { tag, value } : undefined;
+    return value;
+  },
   admin: () => request<Admin>('/admin'),
   adminJob: (job: AdminJob) => post<AdminEstimate>('/admin/action', job),
   async adminEnd(end: AdminEnd, current = false) {

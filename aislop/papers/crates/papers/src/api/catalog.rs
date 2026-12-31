@@ -3,7 +3,8 @@ use crate::wire::{Field, Place, SURE};
 use axum::{
     Json,
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -338,20 +339,14 @@ pub(super) async fn paper(State(home): State<Home>, Path(id): Path<i64>) -> Resu
 pub(super) async fn catalog(
     State(home): State<Home>,
     signed: Option<axum::Extension<sign_in::SignedIn>>,
-) -> Result<Json<Value>> {
+    headers: HeaderMap,
+) -> Result<Response> {
     let admin = signed.as_ref().is_some_and(|person| person.is_admin());
     let inventory = signed.is_some() && home.inventory.is_some();
     let profile = signed.map_or_else(|| "local".to_owned(), |person| person.login_id().to_string());
     let today: NaiveDate = home.today().await?;
     let mut tx = home.pool.begin().await?;
-    sqlx::query("INSERT INTO review(home) VALUES($1) ON CONFLICT DO NOTHING")
-        .bind(&home.name)
-        .execute(&mut *tx)
-        .await?;
-    let (through, seen): (i64, i64) = sqlx::query_as("SELECT through, seen FROM review WHERE home=$1 FOR UPDATE")
-        .bind(&home.name)
-        .fetch_one(&mut *tx)
-        .await?;
+    sqlx::query("SET LOCAL jit = off").execute(&mut *tx).await?;
     let mut papers = vec![];
     let mut queue = vec![];
     let mut ids = vec![];
@@ -369,6 +364,14 @@ pub(super) async fn catalog(
         }
         papers.push(card);
     }
+    sqlx::query("INSERT INTO review(home) VALUES($1) ON CONFLICT DO NOTHING")
+        .bind(&home.name)
+        .execute(&mut *tx)
+        .await?;
+    let (through, seen): (i64, i64) = sqlx::query_as("SELECT through, seen FROM review WHERE home=$1 FOR UPDATE")
+        .bind(&home.name)
+        .fetch_one(&mut *tx)
+        .await?;
     let newest: i64 = sqlx::query_scalar(
         "WITH pending AS (SELECT * FROM unnest($1::bigint[], $2::text[]) AS q(filing_id, field)),
          fresh AS (INSERT INTO questions SELECT *, $3::bigint FROM pending ON CONFLICT DO NOTHING RETURNING watermark)
@@ -380,18 +383,26 @@ pub(super) async fn catalog(
     .bind(through + 1)
     .fetch_one(&mut *tx)
     .await?;
-    let through = through.max(newest);
-    sqlx::query("UPDATE review SET through = $1 WHERE home=$2")
-        .bind(through)
-        .bind(&home.name)
-        .execute(&mut *tx)
-        .await?;
+    if newest > through {
+        sqlx::query("UPDATE review SET through = $1 WHERE home=$2")
+            .bind(newest)
+            .bind(&home.name)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
     let mut db = home.pool.acquire().await?;
     rates::estimate(&mut db, &mut papers, today).await?;
-    Ok(Json(
-        json!({"today":today,"through":through.to_string(),"unseen":newest>seen,"papers":papers,"queue":queue,"admin":admin,"inventory":inventory,"profile":profile,"purgeEnabled":crate::retention::enabled()}),
-    ))
+    let body = serde_json::to_vec(&json!({
+        "today":today,"through":newest.to_string(),"unseen":newest>seen,"papers":papers,"queue":queue,
+        "admin":admin,"inventory":inventory,"profile":profile,"purgeEnabled":crate::retention::enabled()
+    }))
+    .map_err(|_| super::UNAVAILABLE)?;
+    let tag = format!("W/\"{}\"", crate::files::sha256(&body));
+    if headers.get(header::IF_NONE_MATCH).is_some_and(|v| v == tag.as_str()) {
+        return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response());
+    }
+    Ok(([(header::CONTENT_TYPE, "application/json"), (header::ETAG, &tag)], body).into_response())
 }
 
 #[derive(Deserialize)]

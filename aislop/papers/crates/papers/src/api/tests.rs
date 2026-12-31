@@ -303,6 +303,13 @@ async fn screen_requests() {
     rates::import(&pool, xml).await.unwrap();
     let catalog = response(get("catalog"), 200).await;
     assert_eq!(catalog["unseen"], true);
+    let first = get("catalog").send().await.unwrap();
+    let tag = first.headers()["etag"].clone();
+    let conditional = || get("catalog").header("If-None-Match", tag.clone());
+    let same = conditional().send().await.unwrap();
+    assert_eq!(same.status(), 304);
+    assert_eq!(same.headers()["etag"], tag);
+    assert!(same.bytes().await.unwrap().is_empty());
     assert_eq!(catalog["queue"], json!([{"id":"1","key":"sender"}]));
     assert_eq!(catalog["papers"][0]["estimate"]["usd"], -2.50);
     sqlx::query("UPDATE rates SET rate=9 WHERE currency='EUR' AND day='2026-01-02'")
@@ -347,6 +354,7 @@ async fn screen_requests() {
     let skipped = response(post("papers/1/changes").json(&skip), 200).await;
     let hidden = response(get("catalog"), 200).await;
     assert_eq!(hidden["queue"], json!([]));
+    assert_eq!(conditional().send().await.unwrap().status(), 200);
     assert_eq!(hidden["papers"][0]["unsure"], json!(["sender"]));
     response(post(&format!("undo/{}", skipped["undo"].as_str().unwrap())), 204).await;
     seed(&pool, "two", &[page(1, "Second")], &guesses).await;
@@ -1145,6 +1153,7 @@ async fn an_upload_ends_when_there_is_a_title_or_a_file_that_cannot_be_read() {
         .await
         .unwrap();
     assert_eq!(state(&upload).await["state"], "done");
+    assert!(state(&upload).await["papers"][0].get("alreadyHere").is_none());
     let locked = response(send(b"%PDF-1.7 locked", "locked.pdf"), 202).await;
     let last_try = |tries: i32, error: &'static str| {
         sqlx::query("UPDATE jobs SET tries=$1, error=$2 WHERE key='2'")
@@ -1158,6 +1167,10 @@ async fn an_upload_ends_when_there_is_a_title_or_a_file_that_cannot_be_read() {
     let failed = state(&locked).await;
     assert_eq!(failed["state"], "failed");
     assert_eq!(failed["error"], "Could not read locked.pdf");
+    let repeated = response(send(&letter, "renamed.pdf"), 202).await;
+    assert_eq!(repeated["papers"][0]["id"], "1");
+    assert_eq!(repeated["papers"][0]["alreadyHere"], true);
+    assert_eq!(state(&repeated).await["papers"][0]["alreadyHere"], true);
     fs::remove_dir_all(folder).unwrap();
 }
 

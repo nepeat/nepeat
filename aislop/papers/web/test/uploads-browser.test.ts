@@ -30,7 +30,7 @@ async function fileSizes({ page }: Home, sizes: Record<string, number>) {
 sending('a cut between requests keeps only unconfirmed papers, in order, with their own letter breaks', async () => {
   const home = await open();
   const { page, button } = home;
-  const pages = Array.from({ length: 5 }, (_, i) => ({ ...photos[0]!, name: `letter-${i}.png` }));
+  const pages = Array.from({ length: 5 }, (_, i) => ({ ...photos[0]!, name: `letter-${i}.png`, buffer: Buffer.concat([png, Buffer.from([i])]) }));
   await fileSizes(home, { 'letter-0.png': 19_000_000, 'letter-1.png': 6_000_000,
     'letter-2.png': 6_000_000, 'letter-3.png': 6_000_000, 'letter-4.png': 6_000_000, [manual.name]: 65_000_000 });
   await choose(home, pages.slice(0, 1));
@@ -58,7 +58,7 @@ sending('a cut between requests keeps only unconfirmed papers, in order, with th
   await button('Paper 4').waitFor();
   expect(names().slice(2)).toEqual([names()[1], [manual.name]]);
   expect(Buffer.from(await requests[3]![0]!.arrayBuffer())).toEqual(manual.buffer);
-  for (const file of requests[2]!) expect(Buffer.from(await file.arrayBuffer())).toEqual(png);
+  for (const file of requests[2]!) expect(Buffer.from(await file.arrayBuffer())).toEqual(pages.find(({ name }) => name === file.name)!.buffer);
   expect((await home.catalog()).papers.filter(p => p.title.startsWith('letter-')).map(p => [p.title, p.pages]))
     .toEqual([['letter-0', 1], ['letter-1', 2], ['letter-3', 2]]);
   await button('Paper 3').click();
