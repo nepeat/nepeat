@@ -974,10 +974,77 @@ async fn an_ended_connection_opens_nothing_and_keeps_nothing() {
 }
 
 #[tokio::test]
+async fn only_complete_assistant_forms_use_a_turn() {
+    use tower::ServiceExt;
+    let papers = Papers::new("oauth_deadline").await;
+    tokio::time::pause();
+    for (path, kind) in [
+        ("/oauth/register", "application/json"),
+        ("/oauth/token", "application/x-www-form-urlencoded"),
+    ] {
+        let waiting = futures_util::stream::pending::<std::io::Result<axum::body::Bytes>>();
+        let request = axum::http::Request::post(path)
+            .header("content-type", kind)
+            .body(axum::body::Body::from_stream(waiting))
+            .unwrap();
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(12), papers.app.clone().oneshot(request))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+    }
+    for _ in 0..30 {
+        let request = axum::http::Request::post("/oauth/register")
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from("{}"))
+            .unwrap();
+        let answer = papers.app.clone().oneshot(request).await.unwrap();
+        assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test]
+async fn registrations_stay_while_deciding_and_while_exchanging_a_code() {
+    let papers = Papers::new("oauth_deciding").await;
+    let pool = papers.pool.clone();
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let deciding = visitor.register().await;
+    let approved = visitor.register().await;
+    let unused = visitor.register().await;
+    let page = visitor
+        .ask(Method::GET, "/oauth/authorize")
+        .query(&visitor.request(&deciding))
+        .header("cookie", &session)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let code = visitor.code(&session, &approved).await;
+    sqlx::query("UPDATE sign_in_programs SET registered_at = now() - interval '2 days'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    visitor.register().await;
+    assert!(
+        !sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT FROM sign_in_programs WHERE id = $1)")
+            .bind(unused)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+    response(visitor.redeem(&approved, &code), 200).await;
+    let code = visitor.code(&session, &deciding).await;
+    response(visitor.redeem(&deciding, &code), 200).await;
+}
+
+#[tokio::test]
 async fn made_up_tokens_and_a_busy_assistant_are_stopped_soon() {
     let visitor = Papers::new("mcp_flood").await.start();
     let session = visitor.sign_in().await;
     let access = visitor.connect(&session).await.1.access;
+    let (other, tokens) = visitor.connect(&session).await;
+    let (ticket, _) = visitor.offer(&tokens.access).await;
     for _ in 0..120 {
         response(visitor.mcp(&access, "ping", json!({})), 200).await;
     }
@@ -993,6 +1060,13 @@ async fn made_up_tokens_and_a_busy_assistant_are_stopped_soon() {
     }
     response(visitor.mcp(&"a".repeat(43), "ping", json!({})), 429).await;
     response(visitor.send(&"a".repeat(43), &[]), 429).await;
+    response(visitor.mcp(&tokens.access, "ping", json!({})), 200).await;
+    response(visitor.send(&ticket, &[MANUAL]), 202).await;
+    let renewed = response(visitor.refresh(&other, &tokens.refresh), 200).await;
+    let access = renewed["access_token"].as_str().unwrap();
+    response(visitor.mcp(access, "ping", json!({})), 200).await;
+    let (ticket, _) = visitor.offer(access).await;
+    response(visitor.send(&ticket, &[MANUAL]), 202).await;
     response(
         visitor.ask(Method::GET, "/api/v1/catalog").header("cookie", &session),
         200,

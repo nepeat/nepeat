@@ -22,7 +22,7 @@ pub const LETTER: &str = "letter";
 
 async fn check(contents: Vec<Bytes>, long: bool) -> Result<()> {
     let identity = long.then(|| "0".repeat(64));
-    tokio::task::spawn_blocking(move || photos::document(&contents, identity).map(drop))
+    crate::files::blocking(move || photos::document(&contents, identity).map(drop))
         .await
         .map_err(|_| UNAVAILABLE)?
         .map_err(photo_error)

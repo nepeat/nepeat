@@ -813,6 +813,10 @@ async fn made_up_sessions_soon_stop_reaching_the_database() {
     );
     browser.set_session(&session);
     assert_eq!(
+        browser.send(Method::GET, "/file", &at("2001:db8::1")).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
         browser.send(Method::GET, "/file", &at("2001:db8:0:1::1")).await.status,
         StatusCode::OK
     );

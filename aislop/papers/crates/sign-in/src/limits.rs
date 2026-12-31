@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     net::IpAddr,
     sync::Mutex,
     time::{Duration, Instant},
@@ -8,6 +8,50 @@ use tokio::sync::{Semaphore, SemaphorePermit};
 
 const MINUTE: Duration = Duration::from_secs(60);
 const MOST_VISITORS: usize = 16_384;
+
+/// Only used when a visitor's allowance is gone. A match permits the usual database check, never access by itself.
+#[derive(Default)]
+pub struct Issued(tokio::sync::Mutex<Option<Snapshot>>);
+
+struct Snapshot {
+    until: Instant,
+    hashes: HashSet<Vec<u8>>,
+}
+
+impl Issued {
+    pub async fn contains(&self, digest: &[u8], pool: &sqlx::PgPool, active: &'static str) -> sqlx::Result<bool> {
+        let mut known = self.0.lock().await;
+        if let Some(Snapshot { until, hashes }) = &*known
+            && *until > Instant::now()
+        {
+            return Ok(hashes.contains(digest));
+        }
+        let hashes: HashSet<Vec<u8>> = sqlx::query_scalar(active)
+            .bind(MOST_VISITORS as i64)
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .collect();
+        let found = hashes.contains(digest);
+        *known = Some(Snapshot {
+            until: Instant::now() + MINUTE,
+            hashes,
+        });
+        Ok(found)
+    }
+
+    pub async fn add(&self, token: &str) {
+        if let Some(Snapshot { until, hashes }) = self.0.lock().await.as_mut()
+            && *until > Instant::now()
+        {
+            if hashes.len() >= MOST_VISITORS {
+                *until = Instant::now();
+            } else {
+                hashes.insert(crate::hash(token));
+            }
+        }
+    }
+}
 
 /// Whoever has an IPv6 address has a whole network of them, so that counts as one.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

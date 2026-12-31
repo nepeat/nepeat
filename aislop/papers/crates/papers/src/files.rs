@@ -16,7 +16,22 @@ use std::{
     sync::{Arc, LazyLock},
     time::Duration,
 };
-use tokio::{fs, sync::Mutex};
+use tokio::{
+    fs,
+    sync::{Mutex, OwnedSemaphorePermit},
+};
+
+tokio::task_local! {
+    pub(crate) static UPLOAD: Arc<(OwnedSemaphorePermit, Option<OwnedSemaphorePermit>)>;
+}
+
+pub(crate) fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> tokio::task::JoinHandle<T> {
+    let places = UPLOAD.try_with(Arc::clone).ok();
+    tokio::task::spawn_blocking(move || {
+        let _places = places;
+        work()
+    })
+}
 
 static KEPT: LazyLock<std::sync::Mutex<Kept>> = LazyLock::new(|| {
     std::sync::Mutex::new(Kept {
@@ -322,7 +337,7 @@ impl Files for Folder {
     async fn put_at(&self, file: Bytes, generation: i64) -> Result<String> {
         self.check().await?;
         let folder = self.0.clone();
-        tokio::task::spawn_blocking(move || {
+        blocking(move || {
             let name = sha256(&file);
             keep(&folder, &key(&name, generation), &file).map(|()| name)
         })

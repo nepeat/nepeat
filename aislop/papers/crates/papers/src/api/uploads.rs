@@ -1,4 +1,5 @@
 use super::{Failure, Home, INVALID, Result, UNAVAILABLE, catalog, files::filename};
+use crate::files::{UPLOAD, blocking};
 use axum::{
     Json,
     extract::{Extension, Multipart, Path, Request, State, multipart::MultipartError},
@@ -141,14 +142,45 @@ fn assemble(mut files: Vec<Input>) -> anyhow::Result<(File, Vec<File>)> {
     Ok((pdf, files.into_iter().map(Input::original).collect()))
 }
 
-/// An upload is in memory until it is answered, so a few large or slow ones would take all of it.
-pub(super) async fn few_at_once(places: State<Arc<Semaphore>>, request: Request, next: Next) -> Result<Response> {
+#[tokio::test]
+async fn both_places_follow_the_work_until_it_finishes() {
+    let all = Arc::new(Semaphore::new(1));
+    let own = Arc::new(Semaphore::new(1));
+    let place = Arc::new((
+        all.clone().try_acquire_owned().unwrap(),
+        Some(own.clone().try_acquire_owned().unwrap()),
+    ));
+    let (started, working) = tokio::sync::oneshot::channel();
+    let (finish, wait) = std::sync::mpsc::channel();
+    let request = tokio::spawn(UPLOAD.scope(place, async move {
+        blocking(move || {
+            started.send(()).unwrap();
+            wait.recv().unwrap();
+        })
+        .await
+        .unwrap();
+    }));
+    working.await.unwrap();
+    request.abort();
+    assert!(request.await.is_err());
+    assert_eq!((all.available_permits(), own.available_permits()), (0, 0));
+    finish.send(()).unwrap();
+    let _again = (all.acquire().await.unwrap(), own.acquire().await.unwrap());
+}
+
+pub(super) async fn few_at_once(
+    State(places): State<Arc<Semaphore>>,
+    request: Request,
+    next: Next,
+) -> Result<Response> {
     let busy = Failure(
         StatusCode::TOO_MANY_REQUESTS,
         "Other papers are arriving. Try again in a minute.",
     );
-    let _place = places.try_acquire().map_err(|_| busy)?;
-    timeout(LONGEST, next.run(request)).await.map_err(|_| SLOW)
+    let place = places.try_acquire_owned().map_err(|_| busy)?;
+    timeout(LONGEST, UPLOAD.scope(Arc::new((place, None)), next.run(request)))
+        .await
+        .map_err(|_| SLOW)
 }
 
 pub(super) async fn upload(
@@ -245,7 +277,7 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
     }
     let mut assembled = vec![];
     for group in groups {
-        let file = tokio::task::spawn_blocking(move || assemble(group))
+        let file = blocking(move || assemble(group))
             .await
             .map_err(|_| UNAVAILABLE)?
             .map_err(photo_error)?;

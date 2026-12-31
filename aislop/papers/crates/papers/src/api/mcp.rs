@@ -56,6 +56,7 @@ struct Way {
     /// all of them from the screens.
     own: Arc<Semaphore>,
     places: Arc<Semaphore>,
+    issued: Arc<sign_in::Issued>,
 }
 
 /// What needs the token of a connection, and what needs a ticket.
@@ -65,6 +66,7 @@ pub(super) fn routes(home: Home, door: Door, places: Arc<Semaphore>) -> (Router,
         door,
         own: Arc::new(Semaphore::new(1)),
         places,
+        issued: Arc::default(),
     };
     let programs = Router::new()
         .route(GRANT.path, post(answer).layer(DefaultBodyLimit::max(64 * 1024)))
@@ -545,6 +547,7 @@ impl Way {
         .fetch_one(&mut *tx)
         .await?;
         tx.commit().await?;
+        self.issued.add(&ticket).await;
         Ok((job, ticket))
     }
 
@@ -599,7 +602,17 @@ async fn admit(State(way): State<Way>, request: Request, next: Next) -> Result<R
         _ => return Err(TICKET),
     };
     let ticket = sign_in::bearer(&parts.headers).map(sign_in::hash).ok_or(TICKET)?;
-    if way.door.is_guessing(&parts) {
+    if way.door.is_guessing(&parts)
+        && !way
+            .issued
+            .contains(
+                &ticket,
+                &way.home.pool,
+                "SELECT ticket_hash FROM tickets WHERE taken_at IS NULL AND made_at > now()-interval '15 minutes'
+             ORDER BY made_at DESC LIMIT $1",
+            )
+            .await?
+    {
         return Err(Failure(StatusCode::TOO_MANY_REQUESTS, "Too many tries. Wait a minute."));
     }
     let found: Option<(String, i64, Option<i64>, Option<i32>)> = sqlx::query_as(
@@ -616,9 +629,10 @@ async fn admit(State(way): State<Way>, request: Request, next: Next) -> Result<R
         return Err(TICKET);
     };
     let connection = way.door.connection(connection).await?.ok_or(ENDED)?;
-    let _places = if is_upload {
-        let own = way.own.try_acquire().map_err(|_| BUSY)?;
-        Some((own, way.places.try_acquire().map_err(|_| BUSY)?))
+    let places = if is_upload {
+        let own = way.own.try_acquire_owned().map_err(|_| BUSY)?;
+        let all = way.places.try_acquire_owned().map_err(|_| BUSY)?;
+        Some(Arc::new((all, Some(own))))
     } else {
         None
     };
@@ -665,9 +679,15 @@ async fn admit(State(way): State<Way>, request: Request, next: Next) -> Result<R
         filing,
         page,
     });
-    timeout(uploads::LONGEST, next.run(Request::from_parts(parts, body)))
-        .await
-        .map_err(|_| uploads::SLOW)
+    let work = next.run(Request::from_parts(parts, body));
+    timeout(uploads::LONGEST, async move {
+        match places {
+            Some(places) => crate::files::UPLOAD.scope(places, work).await,
+            None => work.await,
+        }
+    })
+    .await
+    .map_err(|_| uploads::SLOW)
 }
 
 async fn upload(

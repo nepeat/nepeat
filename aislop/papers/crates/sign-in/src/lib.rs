@@ -21,6 +21,7 @@ mod settings;
 pub mod stand_in;
 
 pub use headers::harden;
+pub use limits::Issued;
 pub use page::Look;
 pub use programs::{Connection, Grant, bearer};
 pub use sessions::{end_all, hash, secret};
@@ -66,8 +67,11 @@ struct Inside {
     asks: Limit,
     answers: Limit,
     unknown: Visits,
+    sessions: Issued,
     programs: Limit,
+    deciding: programs::Deciding,
     unknown_tokens: Visits,
+    access: Issued,
     calls: Visits,
     refused: AtomicU64,
 }
@@ -160,8 +164,11 @@ impl Door {
             asks: Limit::new(),
             answers: Limit::new(),
             unknown: Visits::new(MOST_UNKNOWN),
+            sessions: Issued::default(),
             programs: Limit::new(),
+            deciding: programs::Deciding::default(),
             unknown_tokens: Visits::new(MOST_UNKNOWN),
+            access: Issued::default(),
             calls: Visits::new(MOST_CALLS),
             refused: AtomicU64::new(0),
         })))
@@ -221,7 +228,12 @@ impl Door {
             return Err(Refused::SignIn);
         };
         let visitor = self.visitor(parts);
-        if unknown.is_full(visitor) {
+        if unknown.is_full(visitor)
+            && !self.0.sessions.contains(
+                &hash(token), pool,
+                "SELECT token_hash FROM sign_in_sessions WHERE expires_at > now() ORDER BY expires_at DESC LIMIT $1",
+            ).await.map_err(|error| unavailable(&error))?
+        {
             return Err(Refused::TooMany);
         }
         match sessions::active_login(pool, settings, token).await {
@@ -401,6 +413,7 @@ impl Door {
         };
         match sessions::admit(pool, settings, &identity, session_token(&parts.headers, look)).await {
             Ok(Some(admitted)) => {
+                self.0.sessions.add(&admitted.token).await;
                 println!("security event=signed-in login={}", admitted.login);
                 let mut response = Redirect::to(&attempt.to).into_response();
                 keep(&mut response, &session_cookie(look), &admitted.token, sessions::SECONDS);
