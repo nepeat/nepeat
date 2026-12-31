@@ -154,11 +154,13 @@ jobs:
           cache-from: type=gha,scope=papers
           cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && 'type=gha,scope=papers,mode=max' || '' }}
       # The whole compose project, a paper of each kind, and every part switched off once.
-      - run: cargo test --package papers --test parts --locked -- --ignored --nocapture
+      - name: Test outages and crash recovery
+        run: cargo test --package papers --test parts --locked -- --ignored --nocapture
         if: *selected
         env:
           BUILT: 1
-      - run: sh dev/check-image.sh
+      - name: Check metrics, sign-in and web assets
+        run: sh dev/check-image.sh
         if: *selected
       - name: Save the tested image
         if: github.event_name == 'push'
