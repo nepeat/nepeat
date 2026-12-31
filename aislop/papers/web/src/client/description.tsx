@@ -49,6 +49,13 @@ function render(tokens: Token[]): ComponentChildren {
   });
 }
 
+function withoutEmptyItem(text: string) {
+  if (!/\n[ \t]*(?:[-*+]|\d+[.)])[ \t]*$/.test(text)) return text;
+  const last = lexer(text).at(-1);
+  return last?.type === 'list' && last.items.length > 1 && last.items.at(-1)?.text === ''
+    ? text.slice(0, text.lastIndexOf('\n')) : text;
+}
+
 function Markdown({ text }: { text: string }) {
   try {
     return <div class={markdown}>{render(lexer(text, { gfm: true, breaks: true }))}</div>;
@@ -85,7 +92,7 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
   }
   useLayoutEffect(() => {
-    const savedWhileClosed = restored.current && draft?.text === text && !descriptionDrafts.has(doc.id);
+    const savedWhileClosed = restored.current && draft && withoutEmptyItem(draft.text) === text && !descriptionDrafts.has(doc.id);
     if (!decisions.busy && (submitted.current === text || savedWhileClosed)) close();
   }, [decisions.busy, text]);
   useLayoutEffect(() => {
@@ -117,7 +124,7 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     </button>
     {text && (match ? <div class={`${markdown} whitespace-pre-wrap`}>{hide(text)}</div> : <Markdown text={text} />)}
   </section>;
-  const description = draft.text.trim() ? draft.text : '';
+  const description = draft.text.trim() ? withoutEmptyItem(draft.text) : '';
   const limit = Math.max(text.length, 20_000);
   const canSave = description !== text && description.length <= limit;
   function save() {

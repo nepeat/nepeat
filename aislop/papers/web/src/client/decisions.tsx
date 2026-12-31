@@ -156,6 +156,11 @@ export function Answers({ edit, confirm = true, write = false, review }: { edit:
   const covered = protectedValue && !revealed;
   const input = useRef<HTMLInputElement>(null);
   const message = useRef<HTMLTextAreaElement>(null);
+  const options = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const group = options.current;
+    if (!editing && group?.closest('.paper')) group.scrollIntoView({ block: 'nearest' });
+  }, [field, editing]);
   const currency = isAmount(field) ? (value?.value || doc.amount || doc.gross || value?.choices[0]?.value || 'USD').slice(0, 3) : '';
   const [code, setCode] = useState(currency);
   useLayoutEffect(() => {
@@ -213,7 +218,7 @@ export function Answers({ edit, confirm = true, write = false, review }: { edit:
   }
   const nullable = isDate(field) || ['number', 'message', 'tracking', 'event', 'recipient'].includes(field) || doc.kind === 'Postcard' && field === 'sender';
   return <>
-    {(!editing || missing && (!!choices?.length || nullable)) && <div class={answers} role="group" aria-label={label(field, doc.kind)}>
+    {(!editing || missing && (!!choices?.length || nullable)) && <div ref={options} class={`${answers} scroll-my-4`} role="group" aria-label={label(field, doc.kind)}>
       {!editing && confirm && value?.value && <button class="main" disabled={busy} onClick={() => pick({ value: value.value!, place: value.place })}><Icon name="check" />Yes</button>}
       {choices?.map(choice =>
         <button disabled={busy} key={choice.value} class={confirm ? '' : 'on-surface'} onClick={() => pick(choice)}>{hide(shown(field, choice.value))}</button>)}
@@ -251,7 +256,7 @@ function accept(value: Value, choose: Edit['choose']) {
 
 const side = 'check-side contents min-w-0 *:shrink-0 rail:flex rail:flex-col rail:gap-3 rail:overflow-y-auto rail:short:has-[.currency]:gap-2 slim:gap-2 ' +
   'desk:flex desk:flex-col desk:gap-4 desk:overflow-y-auto desk:border-l desk:border-line desk:p-5';
-const head = 'check-head -order-1 flex min-h-[2.2rem] flex-wrap items-center gap-2 desk:order-none desk:justify-between [&_button]:min-h-8 [&_button]:text-base ' +
+const head = 'check-head -order-1 flex min-h-[2.2rem] flex-wrap items-center gap-2 desk:order-none desk:justify-between [&_button]:min-h-touch desk:[&_button]:min-h-8 [&_button]:text-base ' +
   '[&>.reread]:ml-auto [&>.reread-notice]:basis-full [&>.reread-notice_button]:p-2 slim:[&:has(.reread)>h1]:absolute slim:[&:has(.reread)>h1]:[clip-path:inset(50%)]';
 /** Beside a page on its side there may be no room for a currency, an amount and Save in one line. */
 const asking = 'asking grid min-w-0 gap-2 wrap-anywhere desk:gap-3 slim:gap-1 rail:short:has-[.currency]:gap-1 rail:short:@container rail:short:@max-[19rem]:[&_.writing:has(.currency)]:grid ' +
@@ -294,7 +299,7 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
   return <main class="check">
     <div class={`check-page relative z-0 min-h-[6rem] min-w-0 pb-2 rail:h-full desk:p-5 ${more ? another : ''}`}><div class="relative h-full motion-safe:animate-[next_0.24s_ease-out] desk:[container-type:size] [&>.pageview]:h-full">
       <Focus doc={doc} value={value} all={wide} choose={choose} />
-      <button class="absolute right-2 bottom-2 z-2 min-h-8 rounded-sm bg-on-label/78 px-2 py-0 text-base text-white desk:right-[max(0.5rem,50cqw-38.6cqh+0.6rem)]" onClick={() => setViewing(true)}>{pageCount(source.pages)}</button>
+      <button class="absolute right-2 bottom-2 z-2 min-h-touch rounded-sm bg-on-label/78 px-2 py-0 text-base text-white desk:right-[max(0.5rem,50cqw-38.6cqh+0.6rem)] desk:min-h-8" onClick={() => setViewing(true)}>{pageCount(source.pages)}</button>
     </div>{corner}</div>
     <div class={side}>
       <div class={head}>

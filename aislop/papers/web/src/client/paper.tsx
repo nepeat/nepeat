@@ -24,7 +24,7 @@ export const look = 'paper fixed top-0 right-0 bottom-(--bar) left-(--rail) z-5 
 const heading = 'mt-6 mb-2';
 const choices = 'choices mb-3 grid gap-2 [&_.pageview]:h-[9rem]';
 /** Text that is a button, and looks like one only under a mouse. */
-const editable = 'plain block min-h-0 text-left [font:inherit] hover:underline hover:decoration-dotted hover:underline-offset-[0.15em]';
+const editable = 'plain block min-h-touch text-left [font:inherit] hover:underline hover:decoration-dotted hover:underline-offset-[0.15em] desk:min-h-0';
 const action = 'min-w-touch p-0 desk:bg-transparent';
 const unsure = <b class="unsure ml-1 text-warn">?</b>;
 
@@ -126,13 +126,25 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const leaves = 'leaves -mr-(--end) -ml-(--start) flex snap-x snap-proximity scroll-pr-(--end) scroll-pl-(--start) gap-3 overflow-x-auto pt-1 pr-(--end) pb-3 pl-(--start) [scrollbar-width:thin] desk:-mx-5 desk:mb-4 desk:scroll-px-5 desk:px-5' +
     (single ? ' [&_.print]:w-full! [&_.sheet]:aspect-(--ratio) [&_.sheet]:w-[calc(clamp(15.5rem,55dvh,32rem)*var(--ratio))] [&_.sheet]:max-w-full' : '');
   const marks = hit?.places;
+  const bill = isReceipt(doc);
+  const correction = editing && <div class={choices} key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>;
   return <main class={look} ref={box} tabIndex={-1} aria-label={hide(doc.title, true)}>
     <div class="top mb-2 flex min-h-[2.2rem] items-center justify-between gap-1 desk:float-right desk:m-0 desk:min-h-0 desk:flex-row-reverse">
       <button class={action} aria-label="Back" onClick={close}><Icon name={wide ? 'close' : 'back'} /></button>
       {!wide && reread}
       <button class={`${action} [&>.icon]:stroke-[3.5]`} aria-label="Paper actions" disabled={decisions.busy} onClick={() => arrange('menu')}><Icon name="more" /></button>
     </div>
-    {wide && <>{title}{reread}</>}
+    {(wide || bill) && title}
+    {wide && reread}
+    {bill && <>
+      {editing === 'title' && correction}
+      <Price doc={doc} />
+      {(doc.sender || doc.date || doc.due) && <div class="bill-details mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-condensed text-lg leading-tight font-medium">
+        {doc.sender && <span class="basis-full">{hide(doc.sender)}{doc.fields.sender?.unsure && unsure}</span>}
+        {doc.date && <span class="text-quiet">{hide(long(doc.date))}{doc.fields.date?.unsure && unsure}</span>}
+        {doc.due && <b>Due {hide(long(doc.due))}{doc.fields.due?.unsure && unsure}</b>}
+      </div>}
+    </>}
     {doc.digital && <div class="versions mb-2 grid grid-cols-2 gap-1 rounded-lg bg-fill p-1 *:min-h-touch *:bg-transparent *:aria-pressed:bg-ink *:aria-pressed:text-surface" role="group" aria-label="Receipt version">
       <button aria-pressed={!digital} onClick={() => setDigital(false)}><Icon name="paper" />Paper</button>
       <button aria-pressed={digital} onClick={() => setDigital(true)}><Icon name="upload" />Digital</button>
@@ -152,7 +164,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
       <input type="range" min="1" max={pages} value={at} aria-label="Page" onInput={e => go(+e.currentTarget.value)} />
       <b class="min-w-[4.6rem] flex-none text-right font-condensed text-[1.05rem] leading-none font-semibold tabular-nums">{at} / {pages}</b>
     </div>}
-    {!wide && title}
+    {!wide && !bill && title}
     {batch && !doc.digital && (batch.ids.length > 1 || batch.scan && doc.pages > 1) && <div class="just-scanned my-3 flex flex-wrap items-center gap-2">
       {batch.ids.length > 1 && <div class="parts flex basis-full gap-2 overflow-auto py-1">{batch.ids.map((id, i) => {
         const part = papers.find(p => p.id === id);
@@ -164,16 +176,16 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {!doc.date && doc.thing && <ul class="rows mt-4 [:is(h1,.turn)+&]:mt-3"><Linked link={doc.thing} icon="asset" showLink={showLink} /></ul>}
     {!doc.digital && doc.editions && <div class="editions mt-3 flex flex-wrap gap-2" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
       <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}><span>{hide(one.name)}</span></button>)}</div>}
-    {doc.kind === 'Paystub' ? <Paystub doc={doc} decisions={decisions} /> : <Price doc={doc} />}
-    {digitalActions}
-    {inventory && !edition && <Inventory doc={doc} busy={decisions.busy} />}
+    {doc.kind === 'Paystub' ? <Paystub doc={doc} decisions={decisions} /> : !bill && <Price doc={doc} />}
     {(doc.summary || doc.fields.summary?.unsure) && <button class={`summary mb-4 ${editable} [:is(.editions,.rows)+&]:mt-4`} onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
       <span class="block font-condensed text-base leading-normal font-semibold text-quiet">Summary</span>{hide(doc.summary)}{doc.fields.summary?.unsure && unsure}
     </button>}
-    {editing && <div class={choices} key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>}
+    {(!bill || editing !== 'title') && correction}
     <Description doc={doc} decisions={decisions} />
     {doc.kind !== 'Paystub' && <Bill doc={doc} decisions={decisions} />}
     {!unreadable && <Facts doc={doc} decisions={decisions} />}
+    {digitalActions}
+    {inventory && !edition && <Inventory doc={doc} busy={decisions.busy} />}
     {!edition && !!source?.chapters?.length && <><h2 class={heading}>Contents</h2><ul class="rows">{source.chapters.map(({ name, page }) =>
       <li key={name}><button class="row" onClick={() => { go(page); box.current!.scrollTop = 0; }}>
         <span class="row-main">{hide(name)}</span><b class="flex-none font-condensed tabular-nums">{page}</b>
