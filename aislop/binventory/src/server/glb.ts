@@ -18,8 +18,9 @@ const MOST = 1000;
 
 const index = z.number().int().min(0).max(100_000);
 const bytes = z.number().int().min(0).max(MAX_UNPACKED_BYTES);
-const list = <T extends z.ZodType>(item: T, most = MOST) => z.array(item).max(most);
-const numbers = (length: number) => z.array(z.number()).length(length);
+const list = <T extends z.ZodType>(item: T, most = MOST, least = 0) =>
+  z.preprocess((value) => Array.isArray(value) && value.length > most ? null : value, z.array(item).min(least));
+const numbers = (length: number) => list(z.number(), length, length);
 const factor = z.number().min(0).max(1);
 const text = z.string().max(CREDIT_LENGTH);
 
@@ -69,13 +70,13 @@ const model = z.strictObject({
   })),
   materials: list(z.strictObject({
     pbrMetallicRoughness: z.strictObject({
-      baseColorFactor: z.array(factor).length(4).optional(), baseColorTexture: textureInfo.optional(),
+      baseColorFactor: list(factor, 4, 4).optional(), baseColorTexture: textureInfo.optional(),
       metallicFactor: factor.optional(), roughnessFactor: factor.optional(), metallicRoughnessTexture: textureInfo.optional(),
     }).optional(),
     normalTexture: textureInfo.optional(),
     occlusionTexture: textureInfo.optional(),
     emissiveTexture: textureInfo.optional(),
-    emissiveFactor: z.array(factor).length(3).optional(),
+    emissiveFactor: list(factor, 3, 3).optional(),
     alphaMode: z.enum(['OPAQUE', 'MASK', 'BLEND']).optional(),
     alphaCutoff: z.number().min(0).optional(),
     doubleSided: z.boolean().optional(),
@@ -96,8 +97,8 @@ const model = z.strictObject({
     normalized: z.boolean().optional(),
     count: z.number().int().min(1).max(MAX_TRIANGLES * 3),
     type: z.enum(['SCALAR', 'VEC2', 'VEC3', 'VEC4']),
-    min: z.array(z.number()).max(4).optional(),
-    max: z.array(z.number()).max(4).optional(),
+    min: list(z.number(), 4).optional(),
+    max: list(z.number(), 4).optional(),
   })),
   bufferViews: list(z.strictObject({
     buffer: z.number().int().min(0).max(1),
@@ -107,10 +108,10 @@ const model = z.strictObject({
     target: z.literal([34962, 34963]).optional(),
     extensions: z.strictObject({ EXT_meshopt_compression: packed }).optional(),
   })),
-  buffers: z.array(z.strictObject({
+  buffers: list(z.strictObject({
     byteLength: bytes,
     extensions: z.strictObject({ EXT_meshopt_compression: z.strictObject({ fallback: z.literal(true) }) }).optional(),
-  })).min(1).max(2),
+  }), 2, 1),
 });
 type Model = z.output<typeof model>;
 
@@ -150,10 +151,12 @@ function checkStorage({ buffers, bufferViews, accessors }: Model, binary: Buffer
   const [own, unpacked] = buffers;
   if (own!.extensions || binary.length - own!.byteLength < 0 || binary.length - own!.byteLength > 3) return refuse('This GLB is incomplete');
   if (unpacked && !unpacked.extensions) return refuse('This GLB is incomplete');
+  let unpackedBytes = 0;
   for (const { buffer, byteOffset = 0, byteLength, extensions } of bufferViews) {
     if (byteOffset + byteLength > at(buffers, buffer).byteLength) return refuse('This GLB is incomplete');
     const part = extensions?.EXT_meshopt_compression;
     if (Boolean(part) !== (buffer === 1)) return refuse('This GLB is incomplete');
+    if (part && (unpackedBytes += byteLength) > MAX_UNPACKED_BYTES) return refuse('The unpacked scan is too large');
     if (part && ((part.byteOffset ?? 0) + part.byteLength > own!.byteLength || part.count * part.byteStride !== byteLength)) {
       return refuse('This GLB is incomplete');
     }
@@ -198,6 +201,7 @@ function measure({ scenes: [{ nodes: shown }], nodes, meshes, accessors, materia
       const corners = at(accessors, indices);
       if (corners.type !== 'SCALAR' || ![5121, 5123, 5125].includes(corners.componentType) || corners.count % 3) return refuse('This GLB is incomplete');
       triangles += corners.count / 3;
+      if (triangles > MAX_TRIANGLES) return refuse(`A scan can have at most ${MAX_TRIANGLES.toLocaleString('en')} triangles`);
       const position = at(accessors, attributes.POSITION);
       const { min, max, type, normalized, componentType, count } = position;
       if (type !== 'VEC3' || min?.length !== 3 || max?.length !== 3) return refuse('This GLB is incomplete');
@@ -213,7 +217,6 @@ function measure({ scenes: [{ nodes: shown }], nodes, meshes, accessors, materia
     }
   }
   if (!triangles) return refuse('This file has no shape in it');
-  if (triangles > MAX_TRIANGLES) return refuse(`A scan can have at most ${MAX_TRIANGLES.toLocaleString('en')} triangles`);
   const size = most.map((value, axis) => value - least[axis]!) as Size3d;
   if (!(size[1] >= LEAST_HEIGHT && size[1] <= MOST_HEIGHT * 1.001) || Math.max(...size) > MOST_HEIGHT * 10) return refuse('This height cannot be right');
   return size;
@@ -238,8 +241,9 @@ export function readWebP(file: Buffer): { width: number; height: number } {
   if (file.readUInt32LE(4) + 8 !== file.length) return wrong();
   let canvas: string | undefined;
   let drawn: { width: number; height: number } | undefined;
+  let chunks = 0;
   for (let start = 12; start < file.length; ) {
-    if (start + 8 > file.length) return wrong();
+    if (++chunks > 16 || start + 8 > file.length) return wrong();
     const kind = file.toString('latin1', start, start + 4);
     const length = file.readUInt32LE(start + 4);
     const part = file.subarray(start + 8, start + 8 + length);

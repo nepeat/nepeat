@@ -50,6 +50,7 @@ export function stripPng(bytes, { keepOrientation, keepColorProfile }) {
     let at = 8;
     let ended = false;
     while (at < bytes.length && !ended) {
+        reader.nextPart();
         const next = at + 12 + reader.uint(at, 4);
         if (next > bytes.length)
             throw damaged('a PNG chunk has the wrong length');

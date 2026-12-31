@@ -46,6 +46,7 @@ export function stripJpeg(bytes, { keepOrientation, keepColorProfile }) {
     let exifIndex = 1;
     let at = 2;
     while (at < bytes.length) {
+        reader.nextPart();
         if (bytes[at] !== 0xff)
             throw damaged('a JPEG marker is missing');
         while (bytes[at + 1] === 0xff)

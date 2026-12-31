@@ -1,6 +1,6 @@
 import { matchesFileType, WRONG_FILE_TYPE } from '../shared/file-types.js';
 import { fail } from './context.js';
-import { ExiflessError, stripBytes } from './exifless/index.js';
+import { ExiflessError, MAX_IMAGE_PARTS, stripBytes } from './exifless/index.js';
 import type { StoredFile } from './storage.js';
 
 const GIF_IMAGE = 0x2c;
@@ -14,7 +14,8 @@ function stripGif(bytes: Buffer) {
   const paletteSize = (flags: number) => (flags & 0x80 ? 3 << ((flags & 7) + 1) : 0);
   let at = 13 + paletteSize(bytes[10]!);
   let kept = at;
-  while (at < bytes.length) {
+  let remaining = MAX_IMAGE_PARTS;
+  while (at < bytes.length && remaining-- > 0) {
     const start = at;
     const marker = bytes[at++];
     if (marker === GIF_END) {
