@@ -3,8 +3,12 @@ import type { Admin, AdminEnd, AdminJob, Connection } from '../../src/shared/typ
 export function createAdmin(connections: Connection[]) {
   const data: Admin = {
     services: { API: true, Database: true, Records: true, Reader: true, Tagger: true },
-    queue: { waiting: 7, running: 2, givenUp: 1, oldest: 126 },
-    failed: [{ id: 'warranty', stage: 'Reading pages', retrying: false }],
+    queue: { waiting: 7, running: 2, givenUp: 2, oldest: 126 },
+    failed: [
+      { id: 'warranty', stage: 'Reading pages', retrying: false },
+      { id: '501aae44-09da-4c40-b6c1-c21330ebe30e', stage: 'Making a PDF', retrying: false, state: 'failed', photos: 8, age: 5400 },
+      { id: 'e5237fbe-53e8-48c0-a99c-7c4f232fbb91', stage: 'Joining photos', retrying: false, state: 'waiting', photos: 3, age: 126 },
+    ],
     budget: {
       month: '2026-12', limit: 5, used: 2.84, held: .18, refused: 0,
       days: [
@@ -50,15 +54,17 @@ export function createAdmin(connections: Connection[]) {
       }
       return { count: 0 };
     }
-    if (action !== 'retry' && action !== 'read' && action !== 'tag') return 400;
-    const failed = data.failed.findIndex(item => item.id === id);
-    if (action === 'retry' ? failed < 0 : id !== undefined && !exists(id)) return 404;
+    const retry = action === 'retry' || action === 'retryPhotos';
+    if (!retry && action !== 'read' && action !== 'tag') return 400;
+    const failed = data.failed.findIndex(item => item.id === id && !!item.photos === (action === 'retryPhotos'));
+    if (retry ? failed < 0 : id !== undefined && !exists(id)) return 404;
     const count = id === undefined ? data.papers.count : 1;
     if ('expected' in body) {
       if (body.expected !== count) return 409;
       data.queue.waiting += count;
-      if (action === 'retry') {
-        data.failed.splice(failed, 1);
+      if (retry) {
+        if (action === 'retryPhotos') data.failed[failed]!.state = 'waiting';
+        else data.failed.splice(failed, 1);
         data.queue.givenUp--;
       }
     }

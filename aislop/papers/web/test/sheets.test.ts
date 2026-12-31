@@ -42,3 +42,12 @@ test('what cannot be sent is said beforehand', () => {
   expect(problem(sheets('+a b c d e f g h i j k'))).toBe('Long page: up to 10 photos');
   expect(problem(sheets('+a w'))).toBe('Long page: JPEG or PNG only');
 });
+
+test('a letter over 200 photos needs a split and the smaller letters go separately', () => {
+  const photos = sheets(Array(201).fill('a0').join(' '));
+  expect(problem(photos)).toMatch(/Split.*200/);
+  photos[100]!.start = true;
+  expect(problem(photos)).toBeUndefined();
+  expect(batches(photos).map(batch => batch.files.length)).toEqual([100, 101]);
+  expect(problem(photos.slice(0, 200))).toBeUndefined();
+});

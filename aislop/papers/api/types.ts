@@ -73,7 +73,7 @@ export interface Admin {
   profile?: string;
   services: Record<string, boolean>;
   queue: { waiting: number; running: number; givenUp: number; oldest: number | null };
-  failed: { id: string; stage: string; retrying: boolean }[];
+  failed: { id: string; stage: string; retrying: boolean; photos?: number; age?: number; state?: 'waiting' | 'running' | 'retrying' | 'failed' }[];
   budget: {
     month: string;
     limit: number;
@@ -101,7 +101,7 @@ export interface Admin {
   }[];
   refused: number;
 }
-export type AdminJob = ({ action: 'retry'; id: string } | { action: 'read' | 'tag'; id?: string }) & { expected?: number };
+export type AdminJob = ({ action: 'retry' | 'retryPhotos'; id: string } | { action: 'read' | 'tag'; id?: string }) & { expected?: number };
 export interface AdminEstimate { count: number; usd: number }
 export interface AdminEnd { action: 'session' | 'connection'; id: string }
 export interface Line {

@@ -335,6 +335,22 @@ async function original(page: Page) {
   await page.locator('.viewer img').first().waitFor();
 }
 
+async function photoFailure(page: Page, oversized: boolean) {
+  await choose(page, letter().slice(1));
+  if (!oversized) await button(page, 'Long page').click();
+  await page.evaluate(large => {
+    const json = Response.json;
+    Response.json = (body, init) => {
+      if (!body?.job) return json(body, init);
+      Response.json = json;
+      return large ? json({ error: 'The PDF would exceed 128 MiB. Split the photos into smaller letters.' }, { status: 413 }) :
+        json({ ...body, state: 'failed', error: 'Could not assemble the photos. Try again or split the letter.' }, init);
+    };
+  }, oversized);
+  await page.locator('.upload .main').click();
+  await page.getByRole('alert').filter({ hasText: /PDF would exceed|Could not assemble/ }).waitFor();
+}
+
 async function actions(page: Page) {
   await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
   await button(page, 'Paper actions').click();
@@ -557,7 +573,11 @@ export const tours: Record<string, Step[]> = {
   ],
   scan: (['choice', 'camera', 'pages', 'letters', 'guide', 'page', 'retake', 'discard', 'lost', 'blocked', 'done'] as const)
     .map(scene => step(scene, page => scan(page, scene))),
-  upload: (['files', 'long', 'refused', 'discard'] as const).map(scene => step(scene, page => upload(page, scene))),
+  upload: [
+    ...(['files', 'long', 'refused', 'discard'] as const).map(scene => step(scene, page => upload(page, scene))),
+    step('oversized', page => photoFailure(page, true)),
+    step('failed', page => photoFailure(page, false)),
+  ],
   unsure: [
     step('question', unsure),
     step('arrived', async page => {

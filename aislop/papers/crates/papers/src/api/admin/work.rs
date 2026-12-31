@@ -11,6 +11,35 @@ use std::collections::BTreeSet;
 const CHANGED: Failure = Failure(StatusCode::CONFLICT, "The work changed. Check the count again.");
 const HAIKU_MICRODOLLARS_PER_SEND: i64 = 12_048;
 
+pub(super) async fn retry_photos(
+    db: &mut PgConnection,
+    home: &Home,
+    job: &str,
+    expected: Option<i64>,
+) -> Result<Value> {
+    let kind: Option<String> = sqlx::query_scalar(
+        "SELECT j.kind FROM jobs j JOIN uploads u ON u.job=j.key WHERE u.job=$1 AND u.home=$2
+         AND j.kind IN ('join','letter') AND j.given_up AND j.taken_until IS NULL
+         AND EXISTS (SELECT FROM upload_photos WHERE job=u.job) FOR UPDATE OF j",
+    )
+    .bind(job)
+    .bind(&home.name)
+    .fetch_optional(&mut *db)
+    .await?;
+    let kind = kind.ok_or(if expected.is_some() { CHANGED } else { GONE })?;
+    if let Some(count) = expected {
+        if count != 1 {
+            return Err(CHANGED);
+        }
+        sqlx::query("UPDATE jobs SET due_at=now(),tries=0,given_up=false,error=NULL WHERE kind=$1 AND key=$2")
+            .bind(kind)
+            .bind(job)
+            .execute(db)
+            .await?;
+    }
+    Ok(json!({"count":1, "usd":HAIKU_MICRODOLLARS_PER_SEND as f64 / 1_000_000.0}))
+}
+
 #[derive(FromRow)]
 struct Filing {
     id: i64,

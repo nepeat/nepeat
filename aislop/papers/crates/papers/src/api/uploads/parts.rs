@@ -3,22 +3,47 @@
 
 use super::{
     super::{Failure, GONE, Home, INVALID, MAX_UPLOAD_BYTES, Result, UNAVAILABLE, photos},
-    File, Sender, Stored, UNREADABLE, enter,
+    File, Sender, Stored, enter, photo_error,
 };
 use crate::{
     files::{Files, sha256},
     reader::together,
+    records::Trouble,
 };
-use anyhow::{Context, ensure};
 use axum::{Json, body::Bytes, http::StatusCode};
 use job_queue::Queue;
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 /// Makes one long page of the photos of an upload. The key is its number.
 pub const JOIN: &str = "join";
 /// Makes a letter of them, with a page for each.
 pub const LETTER: &str = "letter";
+
+async fn check(contents: Vec<Bytes>, long: bool) -> Result<()> {
+    let identity = long.then(|| "0".repeat(64));
+    tokio::task::spawn_blocking(move || photos::document(&contents, identity).map(drop))
+        .await
+        .map_err(|_| UNAVAILABLE)?
+        .map_err(photo_error)
+}
+
+async fn original(files: &dyn Files, hash: &str) -> std::result::Result<Bytes, Trouble> {
+    files
+        .original(hash)
+        .await
+        .map_err(|error| {
+            if error
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::InvalidData)
+            {
+                Trouble::Failed("Damaged photo".into())
+            } else {
+                Trouble::Outage(format!("the file store: {error:#}"))
+            }
+        })?
+        .ok_or_else(|| Trouble::Failed("Missing photo".into()))
+}
 
 /// What the form says about the photos.
 #[derive(Default)]
@@ -54,23 +79,11 @@ impl Form {
         let kind = if self.is_long == Some(true) { JOIN } else { LETTER };
         let first = self.first.unwrap_or(1);
         let is_program = matches!(sender, Sender::Program(..));
-        if photos.is_empty() || is_program && (more || self.job.is_some()) {
+        if photos.is_empty() || first < 1 || is_program && (more || self.job.is_some()) {
             return Err(INVALID);
         }
-        let contents: Vec<_> = photos.iter().map(|photo| photo.content.clone()).collect();
-        // A photo that cannot become a page is refused while its sender still has it.
-        tokio::task::spawn_blocking(move || photos::document(&contents, None).map(drop))
-            .await
-            .map_err(|_| UNAVAILABLE)?
-            .map_err(|_| UNREADABLE)?;
         sender.check().await?;
-        let mut kept = vec![];
-        for photo in photos {
-            let bytes = photo.content.len() as i64;
-            kept.push((photo.keep(home).await?, bytes));
-        }
         let mut tx = home.pool.begin().await?;
-        sender.hold(&mut tx).await?;
         let job: String = match (self.job, sender) {
             (Some(job), _) => {
                 sqlx::query("SELECT FROM uploads WHERE job=$1 AND home=$2 AND through IS NULL FOR UPDATE")
@@ -89,6 +102,7 @@ impl Form {
                 .fetch_one(&mut *tx)
                 .await?;
                 if is_complete {
+                    sender.hold(&mut tx).await?;
                     return Ok(job);
                 }
                 job
@@ -108,7 +122,59 @@ impl Form {
                 .await?
             }
         };
-        for (number, (photo, bytes)) in (first..).zip(kept) {
+        let earlier: Vec<(i32, String, i64)> =
+            sqlx::query_as("SELECT number,sha256,bytes FROM upload_photos WHERE job=$1 ORDER BY number")
+                .bind(&job)
+                .fetch_all(&mut *tx)
+                .await?;
+        let from = first as usize - 1;
+        let end = from + photos.len();
+        let count = earlier.len().max(end);
+        if count > super::MAX_PHOTOS {
+            return Err(super::TOO_MANY_PHOTOS);
+        }
+        if from > earlier.len()
+            || kind == JOIN && count > 10
+            || count < 2 && !more
+            || earlier.iter().zip(1..).any(|((number, _, _), n)| *number != n)
+        {
+            return Err(INVALID);
+        }
+        let bytes = photos.iter().map(|photo| photo.content.len() as i64).sum::<i64>()
+            + earlier
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !(from..end).contains(i))
+                .map(|(_, (_, _, bytes))| bytes)
+                .sum::<i64>();
+        if bytes > MAX_UPLOAD_BYTES as i64 {
+            return Err(Failure(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "Send at most 95 MB for one paper",
+            ));
+        }
+        let mut contents = vec![];
+        for index in 0..count {
+            if (from..end).contains(&index) {
+                contents.push(photos[index - from].content.clone());
+            } else if !more {
+                contents.push(
+                    original(home.files.as_ref(), &earlier[index].1)
+                        .await
+                        .map_err(|error| match error {
+                            Trouble::Outage(_) => UNAVAILABLE,
+                            Trouble::Failed(_) => Failure(
+                                StatusCode::UNPROCESSABLE_ENTITY,
+                                "An earlier photo is missing or damaged. Try again.",
+                            ),
+                        })?,
+                );
+            }
+        }
+        check(contents, kind == JOIN).await?;
+        for (number, photo) in (first..).zip(photos) {
+            let bytes = photo.content.len() as i64;
+            let photo = photo.keep(home).await?;
             sqlx::query(
                 "INSERT INTO upload_photos(job,number,sha256,name,media_type,bytes) VALUES($1,$2,$3,$4,$5,$6)
                  ON CONFLICT(job,number) DO UPDATE SET sha256=excluded.sha256,name=excluded.name,
@@ -123,21 +189,7 @@ impl Form {
             .execute(&mut *tx)
             .await?;
         }
-        let (count, bytes, is_whole): (i64, i64, bool) = sqlx::query_as(
-            "SELECT count(*),sum(bytes)::bigint,min(number)=1 AND max(number)=count(*) FROM upload_photos WHERE job=$1",
-        )
-        .bind(&job)
-        .fetch_one(&mut *tx)
-        .await?;
-        if !is_whole || kind == JOIN && count > 10 || count < 2 && !more {
-            return Err(INVALID);
-        }
-        if bytes > MAX_UPLOAD_BYTES as i64 {
-            return Err(Failure(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "Send at most 95 MB for one paper",
-            ));
-        }
+        sender.hold(&mut tx).await?;
         if is_program {
             sqlx::query("UPDATE tickets SET bytes=$2 WHERE job=$1")
                 .bind(&job)
@@ -155,34 +207,56 @@ impl Form {
 
 /// The state of an upload that is no paper yet.
 pub(super) async fn waits(home: &Home, job: &str) -> Result<Json<Value>> {
-    let waits: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM uploads u JOIN upload_photos USING(job) WHERE u.job=$1 AND u.home=$2)",
+    let failed: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM jobs WHERE key=u.job AND kind IN ('join','letter') AND given_up)
+         FROM uploads u WHERE u.job=$1 AND u.home=$2 AND (EXISTS (SELECT FROM upload_photos WHERE job=u.job)
+             OR EXISTS (SELECT FROM upload_parts WHERE job=u.job))",
     )
     .bind(job)
     .bind(&home.name)
-    .fetch_one(&home.pool)
-    .await?;
-    if !waits {
-        return Err(GONE);
+    .fetch_optional(&home.pool)
+    .await?
+    .ok_or(GONE)?;
+    if failed {
+        return Ok(Json(json!({"job":job,"state":"failed","papers":[],
+            "error":"Could not assemble the photos. Try again or split the letter."})));
     }
     Ok(Json(json!({"job":job,"state":"waiting","papers":[]})))
 }
 
 /// Nothing when the reader does not find it certain that the photos show one page. An error when it is not there.
-async fn stitch(http: &reqwest::Client, reader: &str, photos: &[Bytes]) -> anyhow::Result<Option<Vec<u8>>> {
+async fn stitch(
+    http: &reqwest::Client,
+    reader: &str,
+    photos: &[Bytes],
+) -> std::result::Result<Option<Vec<u8>>, Trouble> {
+    let refused = |error: reqwest::Error| {
+        let off = error.is_connect() || error.status() == Some(StatusCode::SERVICE_UNAVAILABLE);
+        let message = format!("joining photos: {}", error.without_url());
+        if off {
+            Trouble::Outage(message)
+        } else {
+            Trouble::Failed(message)
+        }
+    };
     let answer = http
         .post(format!("{reader}/stitch"))
         .body(together(photos))
         .send()
-        .await?;
+        .await
+        .map_err(refused)?;
     if answer.status() == StatusCode::UNPROCESSABLE_ENTITY {
         return Ok(None);
     }
-    let page = answer.error_for_status()?.bytes().await?;
-    ensure!(
-        page_reader::media_type(&page) == Some("image/jpeg"),
-        "The reader gave no picture"
-    );
+    let page = answer
+        .error_for_status()
+        .map_err(refused)?
+        .bytes()
+        .await
+        .map_err(refused)?;
+    if page_reader::media_type(&page) != Some("image/jpeg") {
+        return Err(Trouble::Failed("The reader gave no picture".into()));
+    }
     Ok(Some(page.into()))
 }
 
@@ -193,7 +267,7 @@ pub(crate) async fn make(
     files: &dyn Files,
     reader: Option<(&reqwest::Client, &str)>,
     job: &str,
-) -> anyhow::Result<()> {
+) -> std::result::Result<(), Trouble> {
     let rows: Vec<(String, String, String)> =
         sqlx::query_as("SELECT sha256,name,media_type FROM upload_photos WHERE job=$1 ORDER BY number")
             .bind(job)
@@ -201,10 +275,10 @@ pub(crate) async fn make(
             .await?;
     let (mut photos, mut originals) = (vec![], vec![]);
     for (hash, name, media) in rows {
-        let photo = files.original(&hash).await?.context("Missing photo")?;
+        let photo = original(files, &hash).await?;
         let media = page_reader::media_type(&photo)
             .filter(|&found| found == media)
-            .context("Wrong photo")?;
+            .ok_or_else(|| Trouble::Failed("Wrong photo".into()))?;
         photos.push(photo);
         originals.push(Stored { hash, name, media });
     }
@@ -226,14 +300,20 @@ pub(crate) async fn make(
         None => {
             let pdf = {
                 let identity = reader.is_some().then_some(identity);
-                tokio::task::spawn_blocking(move || photos::document(&photos, identity)).await??
+                tokio::task::spawn_blocking(move || photos::document(&photos, identity))
+                    .await
+                    .map_err(|_| Trouble::Failed("Assembling the photos broke off".into()))?
+                    .map_err(|error| Trouble::Failed(format!("making a PDF of photos: {error:#}")))?
             };
             ("scan.pdf", "application/pdf", pdf)
         }
     };
     let size = content.len() as i64;
     let file = Stored {
-        hash: files.put(content.into()).await?,
+        hash: files
+            .put(content.into())
+            .await
+            .map_err(|error| Trouble::Outage(format!("the file store: {error:#}")))?,
         name: name.into(),
         media,
     };
@@ -247,7 +327,13 @@ pub(crate) async fn make(
     let origin = if through.is_some() { "Assistant" } else { "Screen" };
     let filing = enter(&mut tx, &home, origin, file, size, originals, joined)
         .await
-        .map_err(|failure| anyhow::anyhow!("{}", failure.1))?;
+        .map_err(|failure| {
+            if failure.0.is_server_error() {
+                Trouble::Outage(failure.1.into())
+            } else {
+                Trouble::Failed(failure.1.into())
+            }
+        })?;
     sqlx::query("INSERT INTO upload_parts(job,position,filing_id) VALUES($1,0,$2)")
         .bind(job)
         .bind(filing)
@@ -257,6 +343,41 @@ pub(crate) async fn make(
         .bind(job)
         .execute(&mut *tx)
         .await?;
+    if through.is_none() {
+        resolve(&mut tx, &home, job).await?;
+    }
     tx.commit().await?;
     Ok(())
+}
+
+pub(super) async fn resolve(db: &mut PgConnection, home: &str, job: &str) -> sqlx::Result<()> {
+    sqlx::query(
+        "WITH stopped AS (
+            SELECT u.job,j.kind FROM jobs j JOIN uploads u ON u.job=j.key
+            WHERE u.home=$1 AND u.through IS NULL AND j.kind IN ('letter','join')
+              AND j.given_up AND j.taken_until IS NULL AND NOT EXISTS (SELECT FROM upload_parts WHERE job=u.job)
+            ORDER BY u.job FOR UPDATE OF j
+         ), matched AS (
+            SELECT s.job,s.kind,f.number,saved.id,saved.fresh FROM stopped s JOIN upload_photos f USING(job)
+            LEFT JOIN LATERAL (
+                SELECT h.id,EXISTS (SELECT FROM upload_parts WHERE job=$2 AND filing_id=h.id) AS fresh
+                FROM home_papers h JOIN papers p ON p.id=h.paper_id
+                WHERE h.home=$1 AND h.state='active' AND (p.sha256=f.sha256 OR EXISTS (
+                    SELECT FROM photo_files WHERE filing_id=h.id AND sha256=f.sha256))
+                ORDER BY fresh DESC,h.id LIMIT 1
+            ) saved ON true
+         ), covered AS (
+            SELECT job,kind FROM matched GROUP BY job,kind HAVING bool_and(id IS NOT NULL) AND bool_or(fresh)
+         ), done AS (
+            DELETE FROM jobs j USING covered c WHERE j.kind=c.kind AND j.key=c.job AND j.given_up AND j.taken_until IS NULL
+            RETURNING j.key AS job
+         )
+         INSERT INTO upload_parts(job,position,filing_id)
+         SELECT job,min(number)-1,id FROM matched JOIN done USING(job) GROUP BY job,id",
+    )
+    .bind(home)
+    .bind(job)
+    .execute(db)
+    .await
+    .map(drop)
 }

@@ -88,6 +88,53 @@ async fn pages_that_were_given_up_can_be_retried_while_the_tagging_waits() {
 }
 
 #[tokio::test]
+async fn admin_shows_stuck_photos_without_filenames_and_can_retry_a_failed_assembly_in_this_home() {
+    let papers = admins("admin_photos").await;
+    let pool = papers.pool.clone();
+    sqlx::raw_sql(
+        "INSERT INTO uploads(job,home) VALUES('legacy','test'),('failed','test'),('private','other'),('old','test');
+         INSERT INTO upload_photos SELECT job,n,'hash','private name','image/png',4 FROM uploads,generate_series(1,2) n;
+         INSERT INTO jobs(kind,key,tries,given_up,error,added_at) VALUES
+         ('letter','legacy',0,false,'private error',now()-interval '1 day'),
+         ('letter','old',0,false,NULL,now()-interval '3 hours'),
+         ('join','failed',5,true,'private error',now()),('join','private',5,true,'private error',now());",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let ask = |method, path: &str| visitor.ask(method, path).header("cookie", &session);
+    let dashboard = || ask(Method::GET, "/api/v1/admin");
+    let panel = response(dashboard(), 200).await;
+    assert!(!panel.to_string().contains("private"));
+    assert_eq!(panel["failed"][0]["photos"], 2);
+    assert_eq!(panel["failed"][0]["id"], "legacy");
+    assert_eq!(panel["failed"][0]["retrying"], true);
+    assert_eq!(panel["failed"][0]["state"], "retrying");
+    assert_eq!(panel["failed"][1]["id"], "old");
+    assert_eq!(panel["failed"][1]["state"], "waiting");
+    assert_eq!(panel["failed"][2]["id"], "failed");
+    assert_eq!(panel["failed"][2]["state"], "failed");
+    let retry = |id: &str, expected: Value| {
+        ask(Method::POST, "/api/v1/admin/action").json(&json!({"action":"retryPhotos","id":id,"expected":expected}))
+    };
+    for id in ["legacy", "private"] {
+        response(retry(id, Value::Null), 404).await;
+    }
+    assert_eq!(response(retry("failed", Value::Null), 200).await["count"], 1);
+    response(retry("failed", json!(2)), 409).await;
+    response(retry("failed", json!(1)), 200).await;
+    response(retry("failed", json!(1)), 409).await;
+    assert_eq!(response(dashboard(), 200).await["failed"][2]["state"], "waiting");
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM upload_photos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 8);
+}
+
+#[tokio::test]
 async fn admin_only_sees_counts_across_homes_and_writes_with_a_current_session_from_here() {
     let papers = admins("admin_access").await;
     let pool = papers.pool.clone();

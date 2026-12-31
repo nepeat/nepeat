@@ -87,8 +87,9 @@ export function stopKeeping() {
  * So that nothing is lost when a phone ends the app in the background. The files of the drafts that it `replaces` come all
  * at once with those drafts going, so that no file is in two of them.
  */
-export async function keep({ id, at, mode, sheets, next, digitalFor }: Draft, profile: string, replaces: string[] = []) {
+export async function keep({ sheets, ...draft }: Draft, profile: string, replaces: string[] = []) {
   if (!available) return true;
+  const { id } = draft;
   void claim(id);
   const done = await inTurn(async () => {
     const old = await transact((_, files) => answer(files.getAllKeys(filesOf(id)))) as string[];
@@ -106,7 +107,7 @@ export async function keep({ id, at, mode, sheets, next, digitalFor }: Draft, pr
         there.add(key);
       }
       work?.(drafts, files);
-      drafts.put({ id, at, mode, next, digitalFor, profile, sheets: kept.filter(sheet => there.has(sheet.key)) } satisfies Kept);
+      drafts.put({ ...draft, profile, sheets: kept.filter(sheet => there.has(sheet.key)) } satisfies Kept);
     });
     const fresh = new Map<string, Stored>();
     for (const [i, { file }] of sheets.entries()) {
@@ -130,6 +131,30 @@ export async function keep({ id, at, mode, sheets, next, digitalFor }: Draft, pr
 function erase(id: string, drafts: IDBObjectStore, files: IDBObjectStore) {
   drafts.delete(id);
   files.delete(filesOf(id));
+}
+
+/** Move a whole letter out of a longer draft while it waits for assembly. Both survive a restart. */
+export async function separate(id: string, pending: Draft) {
+  if (!available) return true;
+  void claim(pending.id);
+  const moved = await inTurn(() => transact(async (drafts, files) => {
+    const draft = await answer(drafts.get(id) as IDBRequest<Kept | undefined>);
+    if (!draft || over || draft.sheets.length < pending.sheets.length) return;
+    const sheets = draft.sheets.splice(0, pending.sheets.length);
+    for (const sheet of sheets) {
+      const old = sheet.key;
+      sheet.key = `${pending.id}:${crypto.randomUUID()}`;
+      const bytes = await answer(files.get(old));
+      if (!bytes) throw new Error('Missing draft photo');
+      files.delete(old);
+      files.put(bytes, sheet.key);
+    }
+    drafts.put(draft);
+    drafts.put({ ...draft, id: pending.id, assembly: pending.assembly, sheets } satisfies Kept);
+    return sheets;
+  }));
+  moved?.forEach(({ key }, i) => keys.set(pending.sheets[i]!.file, key));
+  return !!moved;
 }
 
 export async function forget(ids: string[]) {
@@ -173,7 +198,7 @@ export async function unsent(profile: string) {
         keys.set(file, key);
         return [{ file, start, long }];
       });
-      return { id, at: kept.at, mode: kept.mode, next: kept.next, digitalFor: kept.digitalFor, sheets };
+      return { id, at: kept.at, mode: kept.mode, next: kept.next, digitalFor: kept.digitalFor, assembly: kept.assembly, sheets };
     }));
     if (draft?.sheets.length) found.push(draft);
   }

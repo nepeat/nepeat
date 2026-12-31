@@ -206,7 +206,7 @@ impl Files for Folder {
         }
         match fs::read(self.0.join(key)).await {
             Ok(bytes) => {
-                ensure!(sha256(&bytes) == key, "Stored file does not match its key");
+                check_original(&bytes, key)?;
                 Ok(Some(bytes.into()))
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => self.check().await.map(|()| None),
@@ -238,6 +238,14 @@ fn keep(folder: &Path, name: &str, file: &[u8]) -> std::io::Result<()> {
     File::open(folder)?.sync_all()
 }
 
+fn check_original(bytes: &[u8], hash: &str) -> Result<()> {
+    ensure!(
+        sha256(bytes) == hash,
+        std::io::Error::new(std::io::ErrorKind::InvalidData, "Stored file does not match its key")
+    );
+    Ok(())
+}
+
 struct Bucket(Arc<dyn ObjectStore>);
 fn path(hash: &str) -> Result<object_store::path::Path> {
     ensure!(
@@ -258,10 +266,7 @@ impl Files for Bucket {
             }
             Err(error) => return Err(error.into()),
         };
-        ensure!(
-            crate::files::sha256(&data) == sha256,
-            "Stored file does not match its key"
-        );
+        check_original(&data, sha256)?;
         Ok(Some(data))
     }
 
