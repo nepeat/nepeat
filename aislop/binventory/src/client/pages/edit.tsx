@@ -47,7 +47,7 @@ import { SCANNER_GAP } from '../wide/keys.js';
 import { Choice, DateInput, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, tick, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
 import { useThingDraft } from '../edit-changes.js';
-import { saveEdit, useAddThing, useThingSave, type SaveThing } from '../save-thing.js';
+import { saveEdit, useAddThing, useThingSave, type SaveThing } from '../thing-save.js';
 import {
   applyProposal, assignScan, caseNames, chosenLayout, contentOf, divide, doorsOf, editableLots, EMPTY,
   isFilledIn, isWorthKeeping, nameOf, toDraft, trackLots, withOffer, type Draft,
