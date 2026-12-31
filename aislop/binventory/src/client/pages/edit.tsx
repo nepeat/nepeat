@@ -22,6 +22,7 @@ import { BinLook, DEFAULT_LAYOUTS, LayoutPicker, NewCases, type BinLayout } from
 import { DEFAULT_GRID, type Grid } from '../../shared/cases.js';
 import { api, PairingWarning } from '../api.js';
 import { hasAttributeDraft, useAttributes, type DraftAttribute } from '../attributes.js';
+import { ConfirmButton } from '../confirm-button.js';
 import { CurrencySelect } from '../currency.js';
 import { ask, Dialog, useContent } from '../dialog.js';
 import { useFactoryFields } from '../factory-login.js';
@@ -357,6 +358,7 @@ interface FormProps {
     label: ConfirmedLabel,
     repeat: DraftAttribute[] | undefined,
     print?: (added: readonly Thing[]) => void,
+    confirmAdd?: () => boolean,
   ) => Promise<unknown>;
   /** More buttons next to the one that saves. */
   children?: ComponentChildren;
@@ -604,6 +606,9 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   const oneOff = draft.offer === 'one-off';
   const lots = editableLots(draft);
   const login = useFactoryFields(hasFactoryLogin ? saved?.id : undefined);
+  const addFood = isNew && draft.offer === 'food' && lots ? `add ${totalOf(lots)}` : undefined;
+  const addCheck = useRef<() => boolean>(null);
+  const nextCheck = useRef<() => boolean>(null);
   const item = !isPlaceOffer(draft.offer);
   const extra = useAttributes(attributes, oneOff, item, nextFields, draft.offer === 'asset' ? {
     numbers: [draft.serialNumber, ...linesOf(draft.identifiers)],
@@ -720,7 +725,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
           const key = JSON.stringify(patch.attributes);
           const save = (keep: boolean) => onSave(keep && patch.attributes
             ? { ...patch, attributes: patch.attributes.map((edit) => ({ ...edit, keepAnyway: true })) }
-            : patch, label.photos, label.confirmed, repeat, print.print);
+            : patch, label.photos, label.confirmed, repeat, print.print, () => (repeat ? nextCheck : addCheck).current?.() ?? false);
           try {
             await save(!!key && accepted.current === key);
           } catch (error) {
@@ -898,10 +903,12 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       <Problem text={error} reveal />
       <div class="buttons sticky">
         {children}
-        <button type="submit" class="primary" disabled={disabled}>
+        <ConfirmButton type="submit" class="primary" disabled={disabled} action={addFood} afterCheck={addCheck}>
           {label.isReading ? 'Reading the photo…' : item && extra.defining ? 'Finish the new attribute first' : submit}
-        </button>
-        {isNew && (chosen || (pairing && !oneOff)) && <button type="submit" value="next" disabled={disabled}>Add &amp; next</button>}
+        </ConfirmButton>
+        {isNew && (chosen || (pairing && !oneOff)) && (
+          <ConfirmButton type="submit" value="next" disabled={disabled} action={addFood && `${addFood} & next`} afterCheck={nextCheck}>Add &amp; next</ConfirmButton>
+        )}
       </div>
     </form>
   );
@@ -1035,7 +1042,9 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
         portable={portable}
         submit="Add"
         isNew
-        onSave={async ({ shelves, ...patch }, photos, label, repeat, print) => {
+        onSave={async ({ shelves, ...patch }, photos, label, repeat, print, confirmAdd) => {
+          const twin = patch.type === 'consumable' && (await usedUpTwin(patch.name, patch.barcode));
+          if (patch.food && !twin && !confirmAdd?.()) return;
           const requestId = pending ?? crypto.randomUUID();
           setPending(requestId);
           const into = target?.id ?? null;
@@ -1050,7 +1059,6 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
           const numbers = JSON.stringify([patch.serialNumber, patch.identifiers]);
           if (checked.current !== numbers && !(await isMeantToBeAnother(patch))) return;
           checked.current = numbers;
-          const twin = patch.type === 'consumable' && (await usedUpTwin(patch.name, patch.barcode));
           if (twin) {
             const { lots, quantity, level, food } = patch;
             const isDescribed = lots?.some(({ number, date }) => number.trim() || date);

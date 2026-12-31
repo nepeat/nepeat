@@ -85,6 +85,7 @@ it('warns about a partial quantity and about losing Undo, not about the saved lo
   await page.getByText('The quantity you chose to throw out would be lost.').waitFor();
   await on('Keep working').click();
   await first.getByText('Throw out 1', { exact: true }).click();
+  await on('Confirm throw out 1?').click();
   await first.getByText('Throw out 2', { exact: true }).waitFor();
   await reload();
   await page.getByText('The option to undo the disposal would be lost.').waitFor();
@@ -102,10 +103,12 @@ it('shows both queues on the local date and undoes partial and whole lot disposa
   const first = page.locator('.date-row', { hasText: 'Lot Older' });
   await first.getByText('Some', { exact: true }).click();
   await first.getByText('Throw out 1', { exact: true }).click();
+  await on('Confirm throw out 1?').click();
   await first.getByText('Throw out 2', { exact: true }).waitFor();
   await on('Undo').click();
   await first.getByText('Throw out 3', { exact: true }).waitFor();
   await first.getByText('Throw out 3', { exact: true }).click();
+  await on('Confirm throw out 3?').click();
   await first.waitFor({ state: 'detached' });
   expect(await page.locator('.date-past h2 span').innerText()).toBe('1');
   expect(await page.locator('.date-soon h2 span').innerText()).toBe('1');
@@ -159,10 +162,77 @@ it('recovers the undo for a quick disposal whose reply was lost', async () => {
     await route.abort();
   }, { times: 1 });
   await on('Throw out 3').click();
+  await on('Confirm throw out 3?').click();
   await on('Try again').click();
   await on('Undo').click();
   await on('Throw out 3').waitFor();
   expect((await app.running.detail(food.id)).history.map((event) => event.type)).toEqual(['restored', 'discarded', 'added']);
+});
+
+it('keeps food in place until a deliberate confirmation, without moving the tap targets', async () => {
+  await page.goto('/list/dates');
+  const original = on('Throw out 3');
+  const confirm = on('Confirm throw out 3?');
+  const cancel = on('Cancel throw out 3');
+  await original.waitFor();
+  await page.evaluate('document.fonts.ready');
+  const before = (await original.boundingBox())!;
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/disposals')) requests.push(request.method());
+  });
+  await page.mouse.dblclick(before.x + before.width / 2, before.y + before.height / 2);
+  await confirm.waitFor();
+  expect(await confirm.boundingBox()).toEqual(before);
+  const x = (await cancel.boundingBox())!;
+  expect(x.x).toBeGreaterThanOrEqual(before.x + before.width);
+  expect(Math.min(x.width, x.height)).toBeGreaterThanOrEqual(44);
+  await cancel.click();
+  expect(await original.evaluate((button) => button.matches(':focus'))).toBe(true);
+  await original.click();
+  await page.keyboard.press('Escape');
+  await original.click();
+  await on('Throw out 4').click();
+  await on('Undo').waitFor();
+  expect(await original.isVisible()).toBe(true);
+  expect((await app.running.thing(food.id)).quantity).toBe(5);
+  expect(requests).toEqual(['POST']);
+  await original.click();
+  await confirm.click();
+  await original.waitFor({ state: 'detached' });
+  expect((await app.running.thing(food.id)).quantity).toBe(2);
+  expect(requests).toEqual(['POST', 'POST']);
+});
+
+it('disarms a second food action when leaving the list and confirms the whole thing separately', async () => {
+  await app.running.add({ type: 'consumable', name: 'Tea', food: true, lots: [
+    { number: 'Leaf', date: '2028-02-01', kind: 'expires', quantity: 7 },
+  ] });
+  await page.goto('/list/dates');
+  await on('Throw out 7').click();
+  await on('Throw out 3').click();
+  expect(await on('Throw out 7').isVisible()).toBe(true);
+  await page.locator('.date-row a', { hasText: 'Oat bites' }).click();
+  await page.getByText('Sell or get rid of it', { exact: true }).click();
+  await on('Threw it out').click();
+  await on('Cancel throw out 5').click();
+  await page.goBack();
+  await on('Throw out 3').waitFor();
+  expect((await app.running.thing(food.id)).state).toBe('stored');
+});
+
+it('confirms stowing a food search result and moves it once', async () => {
+  const box = await app.running.add({ type: 'bin', name: 'Lunch box' });
+  await page.goto(`/stow/${box.code}`);
+  await page.getByLabel('What are you putting in?').fill('Oat');
+  const choice = page.getByRole('button', { name: /Oat bites/ }).first();
+  await choice.click();
+  await on('Cancel stow 5 Oat bites').click();
+  expect((await app.running.thing(food.id)).parent).toBe(food.parent);
+  await choice.click();
+  await on('Confirm stow 5 Oat bites?').click();
+  await page.getByText('Stowed just now (1)').waitFor();
+  expect((await app.running.thing(food.id)).parent).toBe(box.id);
 });
 
 it.each([669, 1104])('passes the lot count down the visible branches and opens the affected things at %i px', async (width) => {

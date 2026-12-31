@@ -15,6 +15,7 @@ import { AddToPicks } from '../add-to-picks.js';
 import { AmmoCase } from '../ammo.js';
 import { api, Refused } from '../api.js';
 import { Attributes } from '../attributes.js';
+import { ConfirmButton } from '../confirm-button.js';
 import { CurrencySelect } from '../currency.js';
 import { DateHint } from '../date-hint.js';
 import { ask, Dialog, useContent } from '../dialog.js';
@@ -545,9 +546,9 @@ function Liquidate({ thing, data, busy, act }: { thing: Thing; data: ThingDetail
         <button type="button" disabled={busy} onClick={() => finish('given_away')}>
           Gave it away
         </button>
-        <button type="button" disabled={busy} onClick={() => finish('thrown_out')}>
+        <ConfirmButton action={thing.food ? `throw out ${thing.quantity}` : undefined} disabled={busy} onClick={() => finish('thrown_out')}>
           Threw it out
-        </button>
+        </ConfirmButton>
       </div>
     </details>
   );

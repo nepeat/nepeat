@@ -7,6 +7,7 @@
 @source './app-controls.tsx';
 @source './attributes.tsx';
 @source './compartments.tsx';
+@source './confirm-button.tsx';
 @source './currency.tsx';
 @source './date-hint.tsx';
 @source './drawers.tsx';

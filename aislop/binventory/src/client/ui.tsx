@@ -17,6 +17,7 @@ import { ago, describeCount, describeEvent, describeStock, describeThing, descri
 import { RequestReload, useReloadLoss } from './reload.js';
 import { Icon, ThingIcon } from './icons.js';
 import { needsReload } from './parts.js';
+import { ConfirmButton } from './confirm-button.js';
 import { TakeOrStow } from './take-or-stow.js';
 import { useTally } from './tally.js';
 import { ToolboxSketch } from './toolbox.js';
@@ -300,6 +301,7 @@ interface RowProps {
   note?: string | undefined;
   problem?: Refusal | null;
   onChoose?: (thing: Thing) => void;
+  confirmChoice?: string | undefined;
   /** Turns on that things can go into this asset, and chooses it. */
   onAllow?: (thing: Thing) => void;
   /** The address of the thing, with the list it is opened from. */
@@ -481,8 +483,8 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
     <li class={beside ? 'row-counted grid grid-cols-[minmax(0,1fr)_max-content] items-center' : undefined}>
       {onChoose ? (
         <>
-          <button
-            type="button"
+          <ConfirmButton
+            action={props.confirmChoice}
             class="row"
             aria-label={plainText(
               [describeThing(thing), dateWarning(thing)?.text, ...numbers.map((number) => number.join(' ')), note, problem && `Unavailable: ${problem.text}`]
@@ -493,7 +495,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
             onClick={() => problem || onChoose(thing)}
           >
             {body}
-          </button>
+          </ConfirmButton>
           {problem && thing.loan ? (
             <a class={belowRow} href={`/${thing.loan.root.code}`}>It is back</a>
           ) : problem?.open && (

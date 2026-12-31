@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Attributes, DefinitionFields, type Definition } from '../attributes.js';
 import { Reloads, UpdateButton } from '../app-controls.js';
+import { ConfirmButton } from '../confirm-button.js';
 import { CurrencySelect } from '../currency.js';
 import { Icon } from '../icons.js';
 import { PhotoButton } from '../photo-button.js';
@@ -44,6 +45,7 @@ export const Buttons = () => (
         </div>
       </Block>
     ))}
+    <Block name="Inline confirmation"><ConfirmButton action="throw out 2" onClick={nothing}>Throw out 2</ConfirmButton></Block>
     <Block name="Share"><div class="share-head"><h2>Places</h2><Share title="Places" path="/places" /></div></Block>
     <Block name="Critical note"><NoteFields note={{ text: 'Inspect before use', critical: true, ai: false }} change={nothing} clear={nothing} /></Block>
     <Block name="Tags"><Kept initial={['Workshop', 'Travel kit']}>{(tags, change) => <TagPicker tags={tags} change={change} />}</Kept></Block>

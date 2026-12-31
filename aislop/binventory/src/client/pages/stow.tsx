@@ -241,6 +241,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
             paused={isAdding || isAgain}
             scanFlow={{ waiting, busy, stop: error || asking || unknown }}
             label="What are you putting in?"
+            confirmPick={(thing) => thing.food && !isUsedUp(thing) ? `stow ${thing.quantity} ${thing.name}` : undefined}
             check={(thing) => (isOtherPlace(thing) || isUsedUp(thing) ? null : problemOf(thing))}
             onPick={pick}
             onUnknownScan={askName}

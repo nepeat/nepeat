@@ -143,6 +143,7 @@ interface PickerProps {
   chooseAnother?: string;
   prefer?: (thing: Thing) => boolean;
   onPick: (thing: Thing, how: 'code' | 'list') => unknown;
+  confirmPick?: (thing: Thing) => string | undefined;
   onUnknownScan?: (code: string) => unknown;
   additions?: (text: string, hasMatches: boolean) => Addition[];
 }
@@ -163,6 +164,7 @@ export function ThingPicker({
   chooseAnother,
   prefer,
   onPick,
+  confirmPick,
   onUnknownScan,
   additions,
 }: PickerProps) {
@@ -270,7 +272,7 @@ export function ThingPicker({
         setAlreadyThere(problem.text);
         return;
       }
-      if (thing && !problem) {
+      if (thing && !problem && !confirmPick?.(thing)) {
         if (isDone) clear();
         return onPick(thing, 'code');
       }
@@ -371,6 +373,7 @@ export function ThingPicker({
                   canTake={canTake}
                   note={thing === recent ? 'Last stow' : problem?.tiers ? 'Choose a level next' : undefined}
                   problem={problem?.tiers ? null : problem}
+                  confirmChoice={!problem ? confirmPick?.(thing) : undefined}
                   onChoose={() => {
                     if (problem?.tiers) return showLevels(thing);
                     if (canTake) {
