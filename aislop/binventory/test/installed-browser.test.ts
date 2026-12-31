@@ -433,6 +433,42 @@ it('uses the camera column for the tabs, including after turning without a resiz
   expect(await tab('Count').count()).toBe(0);
 });
 
+it('keeps the tabs clear of the camera on the closed phone on its side at every page zoom', async () => {
+  const session = await page.context().newCDPSession(page);
+  await page.goto('/places');
+  const tabs = page.locator('.tabs > a, .tabs > .back, .more > button');
+  for (const zoom of [0.8, 0.85, 0.9, 0.95]) {
+    const width = Math.round(678 / zoom);
+    const height = Math.round(466 / zoom);
+    const island = 147 / zoom;
+    for (const side of ['left', 'right'] as const) {
+      await page.setViewportSize({ width, height });
+      await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 0, right: 0, [side]: 84, bottom: 34 } });
+      await expect.poll(async () => (await page.locator('.tabs').boundingBox())?.x).toBe(side === 'left' ? 14 : width - 84);
+      const boxes = await tabs.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
+      expect(boxes).toHaveLength(7);
+      expect(boxes[0].top).toBeGreaterThanOrEqual(side === 'left' ? island : 8);
+      expect(boxes[6].bottom).toBeLessThanOrEqual(height - (side === 'left' ? 8 : island));
+      for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(await page.locator('.tabs').evaluate((bar) => bar.scrollHeight - bar.clientHeight)).toBe(0);
+    }
+  }
+});
+
+it.each([
+  [951, 669, 'left', 106, 627], [951, 669, 'right', 106, 627], [951, 587, 'right', 106, 545],
+  [678, 466, 'left', 72, 432], [678, 466, 'right', 8, 394], [466, 678, 'right', 170, 636],
+] as const)('leaves the tabs where they were at %i by %i with the camera %s', async (width, height, side, top, bottom) => {
+  const session = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width, height });
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { [side]: 84, bottom: 34 } });
+  await page.goto('/places');
+  await expect.poll(async () => (await page.locator('.tabs').boundingBox())?.x).toBe(side === 'left' ? 14 : width - 84);
+  expect((await button('Back').boundingBox())!.y).toBeCloseTo(top, 0);
+  const last = (await button('More').boundingBox())!;
+  expect(last.y + last.height).toBeCloseTo(bottom, 0);
+});
+
 it('keeps the bar fixed while scrolling through History across a fold and a turn', async () => {
   const session = await page.context().newCDPSession(page);
   for (let i = 0; i < 24; i++) await app.running.add({ name: `Cable ${i}` });

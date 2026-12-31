@@ -44,4 +44,17 @@
       --rail-bottom: 72px;
     }
   }
+
+  /* The closed phone on its side with the page zoomed out. The Dynamic Island keeps its size on the glass. */
+  @media (height > 30rem) and (23/16 < aspect-ratio < 3/2) {
+    :root:is([data-inset-tabs], [data-duo]) { --pill-inset: 1px; }
+    :root:is([data-inset-tabs=left], [data-duo=left]) {
+      --rail-top: calc(100vw * 155 / 678);
+      --rail-bottom: clamp(8px, 100dvh - var(--rail-top) - 7 * 44px, 8px + var(--rail-inset-bottom));
+    }
+    :root:is([data-inset-tabs=right], [data-duo=right]) {
+      --rail-top: 8px;
+      --rail-bottom: calc(100vw * 155 / 678);
+    }
+  }
 }
