@@ -116,6 +116,8 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
         { name: 'pictures / Binventory pictures (publish)', status: 'completed', conclusion: 'cancelled', html_url: '' },
         { name: 'Choose pictures / Look for what aislop/binventory uses', status: 'completed', conclusion: 'cancelled', html_url: '' },
         { name: 'pictures / Papers pictures (draw)', status: 'in_progress', conclusion: '', html_url: '' },
+        { name: 'pictures / stripes pictures (draw)', status: 'in_progress', conclusion: '', html_url: '' },
+        { name: 'pictures / stripes pictures (publish)', status: 'completed', conclusion: 'cancelled', html_url: '' },
         { name: 'pictures / ${{ inputs.app }} pictures (check)', status: 'completed', conclusion: 'cancelled', html_url: '' },
       ]),
     })],

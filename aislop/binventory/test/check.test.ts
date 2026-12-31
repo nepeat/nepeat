@@ -34,6 +34,19 @@ it('maps only to real browser tests', () => {
   expect([...new Set(files)].filter((file) => !existsSync(file))).toEqual([]);
 });
 
+it('checks drawer sketches in search as well as on the bin', () => {
+  expect(browserTests(['src/client/bin-sketches.tsx'])).toEqual([
+    'test/drawers-browser.test.ts', 'test/slots-browser.test.ts', 'test/search-results-browser.test.ts',
+  ]);
+});
+
+it('directs shipping changes to their tests, but keeps the full fallback for the selector', () => {
+  const plan = prChecks(['dev/ship.ts', 'test/ship.test.ts']);
+  expect(plan?.browser).toBe('none');
+  expect(plan?.server).toContain('test/ship.test.ts');
+  expect(prChecks(['dev/selection.ts'])).toBeUndefined();
+});
+
 it('falls back to the full suite for unknown, shared, build and harness changes, even beside a known page', () => {
   expect(prChecks([])).toBeUndefined();
   for (const file of [
