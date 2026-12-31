@@ -106,10 +106,13 @@ export const api = {
   saveRedaction: (settings: Settings) => request<Settings>('/redaction', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings),
   }),
-  layout: (path: string) => request<Layout>(`/papers/${path}`, { signal: AbortSignal.timeout(PICTURE_WITHIN) }),
+  layout(path: string, gone?: AbortSignal) {
+    const late = AbortSignal.timeout(PICTURE_WITHIN);
+    return request<Layout>(`/papers/${path}`, { signal: gone ? AbortSignal.any([gone, late]) : late });
+  },
   /** Only the text of a page and where it is, without the picture. */
   lines: (id: string, page: number) =>
-    request<Layout>(`${paper(id)}/pages/${page}/layout?size=full&image=false`).then(({ lines }) => lines!),
+    request<Layout>(`${paper(id)}/pages/${page}/layout?size=full&image=false`),
   sizes: (id: string) => request<Pages>(`${paper(id)}/pages`),
   text: (id: string) => request<Pages>(`${paper(id)}/pages?text=true`),
   catalog: () => request<Catalog>('/catalog'),

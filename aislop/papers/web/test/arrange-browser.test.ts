@@ -119,7 +119,7 @@ test('only the photos in a mixed join get comparison and individual downloads', 
   const joined = (await home.catalog()).papers.find(paper => paper.id.startsWith('join-'))!;
   await button('Page 1').click();
   const viewer = page.getByRole('dialog');
-  expect(await viewer.getByRole('group', { name: 'Page view' }).count()).toBe(0);
+  expect(await viewer.getByRole('group', { name: 'Page view' }).getByRole('button').allInnerTexts()).toEqual(['Page', 'Text']);
   await button('Next').click();
   await button('Original').click();
   const path = `/api/v1/papers/${joined.id}/pages/2`;

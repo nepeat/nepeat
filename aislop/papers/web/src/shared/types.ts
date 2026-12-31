@@ -191,5 +191,5 @@ export interface Inventory {
 /** `households` when the person has several and none was chosen. */
 export interface Failure { error: string; households?: { id: number; name: string }[] }
 
-/** For each page its width by its height and, if asked for, its text. Null for one that is not read yet. */
-export type Pages = ({ ratio: number; lines?: string[] } | null)[];
+/** For each page its width by its height and, if asked for, its text and what Sonnet read on it. Null for one that is not read yet. */
+export type Pages = ({ ratio: number; lines?: string[]; sonnet?: string } | null)[];

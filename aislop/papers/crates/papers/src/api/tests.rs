@@ -646,6 +646,31 @@ async fn redaction_uses_the_visible_source_page() {
     let lines: Vec<_> = back.lines.iter().map(|line| &line.text).collect();
     let whole = h.get(&format!("{pages}?text=true")).await;
     assert_eq!(whole, json!([{"ratio": ratio, "lines": lines}]));
+    sqlx::query("INSERT INTO reread_text(filing_id,number,text) VALUES($1,1,'Cafe 12.00')")
+        .bind(id.parse::<i64>().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (query, is_there) in [
+        ("size=full&image=false", true),
+        ("size=full", true),
+        ("size=full&original=true", false),
+    ] {
+        let sonnet = h.get(&format!("{path}?{query}")).await.get("sonnet").cloned();
+        assert_eq!(sonnet, is_there.then(|| json!("Cafe 12.00")), "{query}");
+    }
+    let searched = h.get(&format!("{pages}?text=true")).await;
+    assert_eq!(
+        searched,
+        json!([{"ratio": ratio, "lines": lines, "sonnet": "Cafe 12.00"}])
+    );
+    assert_eq!(h.get(&pages).await, json!([{"ratio": ratio}]));
+    let front = split["papers"][0]["id"].as_str().unwrap();
+    let front = h
+        .get(&format!("papers/{front}/pages/1/layout?size=full&image=false"))
+        .await;
+    assert!(front.get("sonnet").is_none());
+    sqlx::query("DELETE FROM reread_text").execute(&pool).await.unwrap();
     let name = |answer: &Value| (answer["lines"][0]["text"].clone(), answer["lines"][0]["quad"].clone());
     for change in [
         "UPDATE pages SET layout=jsonb_set(layout,'{source}','\"picture\"') WHERE number=2",
