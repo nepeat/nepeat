@@ -191,6 +191,15 @@ it('checks an unknown serial and a name that a new layout would replace', async 
   expect((await app.thing(crate.code)).name).toBe('Bin');
 });
 
+it('checks the currency of a price before saving it', async () => {
+  const url = `/api/things/${drill.code}`;
+  await app.send('PATCH', url, { priceCents: 1000, currency: 'USD' });
+  const args = { edits: [{ code: drill.code, patch: { priceCents: 2000 } }] };
+  const { saved } = await meanwhile('edit', args, () => app.send('PATCH', url, { currency: 'EUR' }));
+  expect(saved.error).toContain(CHANGED);
+  expect(await app.thing(drill.code)).toMatchObject({ priceCents: 1000, currency: 'EUR' });
+});
+
 it('does not clear a later sale when moving a sold item back into a bin', async () => {
   await app.act(drill.code, 'liquidate', { state: 'sold', priceCents: 1000 });
   const { saved } = await meanwhile('move', { codes: [drill.code], to: bin.code }, async () => {
@@ -216,6 +225,25 @@ it('moves, takes and splits only from the place and the amount that the preview 
   expect(divided.saved.error).toContain(CHANGED);
   expect((await app.thing(bin.code)).split).toBeUndefined();
   expect((await meanwhile('split', split, async () => {})).saved).toMatchObject({ saved: true, moved: [{ code: clips.code, from: bag.code }] });
+});
+
+it('checks which used-up supply a delivery would refill and how it is counted', async () => {
+  const order = await assistant<Order>('order', { lines: [{ description: 'Clips', quantity: 5 }], ...save() });
+  const args = {
+    order: order.id, line: order.lines[0]!.id, place: bin.code,
+    things: [{ as: 'consumable', name: 'Clips', quantity: 2 }],
+  };
+  const empty = () => app.act(clips.code, 'pick', { take: 10 });
+  expect((await meanwhile('receive', args, empty)).saved.error).toContain(CHANGED);
+  const restocked = await meanwhile('receive', args, () => app.act(clips.code, 'restock', { add: 5 }));
+  expect(restocked.saved.error).toContain(CHANGED);
+  expect((await app.thing(clips.code)).quantity).toBe(5);
+  await empty();
+  const changed = await meanwhile('receive', args, () => app.send('PATCH', `/api/things/${clips.code}`, { level: 'out' }));
+  expect(changed.saved.error).toContain(CHANGED);
+  expect((await app.get<Order>(`/api/orders/${order.id}`)).lines[0]!.received).toBe(0);
+  const fresh = await meanwhile('receive', args, async () => {});
+  expect(fresh.saved).toMatchObject({ saved: true, received: [{ code: clips.code, level: 'plenty' }] });
 });
 
 it('receives, picks and adds only as the preview showed', async () => {

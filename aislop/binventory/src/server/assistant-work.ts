@@ -116,11 +116,12 @@ const receiveDelivery = tool('receive', 'write',
         continue;
       }
       const stock = item.as === 'restock' && await getThing(db, await namedId(db, item.thing));
-      if (stock) basis.push(situation(stock));
       const isTyped = item.as === 'asset' && (item.product || expected?.product);
       const name = item.as === 'restock' || isTyped ? undefined : item.name || suggested;
       const input = receiveInput.parse(stock ? { ...item, thing: stock.id, ...(isUsedUp(stock) && parent && { to: parent }) } : { ...item, parent, ...(name && { name }) });
-      const id = await receive(actor, order, line, input);
+      const id = await receive(actor, order, line, input, undefined, (previous) => {
+        basis.push(previous ? [situation(previous), previous.food] : null);
+      });
       received.push(entered(await getThing(db, id), publicUrl));
     }
     const progress = (await getOrder(db, order)).lines.find((row) => row.id === line)!;
