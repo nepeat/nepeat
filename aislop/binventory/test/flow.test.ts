@@ -60,6 +60,17 @@ it('requires a key on each operation, a real unit number or a positive count, an
   expect(await app.scan('SN-1')).toEqual([]);
 });
 
+it('guards a partial quantity against the same count on another device, without blocking retries', async () => {
+  const key = randomUUID();
+  const input = { ...batch(2), received: 0 };
+  const first = await read(await post(input, key));
+  expect((await read(await post(input, key))).thing.id).toBe(first.thing.id);
+  expect((await post(input)).status).toBe(409);
+  expect((await current()).lines[1]!.received).toBe(2);
+  expect((await post({ ...input, received: 2 })).status).toBe(201);
+  expect((await current()).lines[1]!.received).toBe(4);
+});
+
 it('receives a food lot exactly once with the order count and can undo just that batch', async () => {
   const lot = { number: 'DEMO-3', date: '2029-08', kind: 'best_by' } as const;
   const input = { ...batch(3), foodLot: lot };

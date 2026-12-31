@@ -1766,11 +1766,14 @@ each subsequent receipt. Undo cannot take back a label that was already sent.
 
 The browser keeps work for `/orders/:id/receive` in IndexedDB, including pending
 photos until decoded, corrections, the destination and the request IDs. Photos are
-read locally, not uploaded, attached or sent to Claude. Reopen **Receive** in the
+read locally, not uploaded, attached or sent to Claude. The same tab also keeps
+an unfinished bin, typed serial, selected line, quantity and food batch until
+they are submitted or the delivery ends. Reopen **Receive** in the
 same browser to resume. This requires browser storage and a connection to load
 the app; clearing site data loses unsent work. Each device has its own delivery.
 All see the order totals. `POST /api/orders/:id/flow` checks the order version,
-unit numbers, line kind and remaining quantity in the write transaction.
+unit numbers, line kind and remaining quantity in the write transaction. If two
+devices submit a quantity against the same count, the second asks for a check.
 It and `/api/orders/:id/flow/undo` require an `Idempotency-Key`. A lost reply
 reuses the same key. Undo names the original receipt's key and checks the arrival
 and the item, including later changes to stock, lots, files or history.

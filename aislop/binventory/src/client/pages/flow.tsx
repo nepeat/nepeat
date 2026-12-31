@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { useStore } from '@aislop/frontend/store';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { pieceLabel } from '../../shared/amazon.js';
 import { completeCode, isNamedBy, readId } from '../../shared/codes.js';
 import { isNvidiaBox } from '../../shared/label-rules.js';
@@ -7,11 +8,13 @@ import { holderProblem } from '../../shared/move.js';
 import { MAX_NAME } from '../../shared/names.js';
 import type { Order, OrderLine } from '../../shared/orders.js';
 import { sizeName } from '../../shared/printers.js';
-import type { BinColor, Reference, Thing } from '../../shared/types.js';
+import type { Thing } from '../../shared/types.js';
 import { readPpid, unitKey } from '../../shared/units.js';
+import { api } from '../api.js';
+import { ask } from '../dialog.js';
 import { ThingPicker } from '../finder.js';
 import { groupFlowUnits, productCode } from '../flow-photos.js';
-import { queries, useServer } from '../server.js';
+import { own, useOwn } from '../server.js';
 import { useReloadLoss } from '../reload.js';
 import { LotFields, newLot } from '../lot-fields.js';
 import { PackagePhoto } from '../lot-stock.js';
@@ -21,12 +24,14 @@ import { NameField } from '../name-field.js';
 import { usePrinting } from '../printing/jobs.js';
 import { SizeChoice, useLabelLength } from '../printing/label.js';
 import { PrinterPicker, usePrinter } from '../printing/picker.js';
-import { chooseBin, found, key, productLines, reference, scan, selectProduct, startFlow, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
+import { createReceipt, type Receipt as PageState } from '../receive-order.js';
+import { chooseBin, found, key, productLines, reference, scan, selectProduct, submit, takeNext, target, useReceiving, type Draft, type Flow, type Receipt, type Update } from '../receiving.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
+import { cleanCode } from '../scanning/codes.js';
 import { useDelivery } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
-import { arrival, Field, Name, Names, Notice, PendingPage, Problem, tick, useTitle } from '../ui.js';
+import { arrival, Field, Name, Names, Notice, PendingPage, PickerEntry, Problem, tick, useTitle } from '../ui.js';
 import { BinColors } from './edit.js';
 
 const page = '[&_.field]:block [&_.lot-precision_input]:min-h-0! [&_details]:mt-3 [&_p]:wrap-anywhere [&_section]:mt-3 pointer-coarse:[&_.button]:min-h-touch pointer-coarse:[&_button]:min-h-touch pointer-coarse:[&_input:not([type=file])]:min-h-touch pointer-coarse:[&_summary]:min-h-touch';
@@ -38,7 +43,7 @@ const left = (line: OrderLine) => line.quantity - line.received;
 const sum = (receipts: Receipt[]) => receipts.reduce((n, entry) => n + entry.quantity, 0);
 
 export function FlowPage({ id }: { id: number }) {
-  const { data: order, error, reload } = useServer(queries.order(id));
+  const { data: order, error, reload } = useOwn(own(['delivery', id], () => api.order(id)));
   useTitle(`Receive · ${order?.seller ?? 'Order'}`);
   if (!order) return <PendingPage error={error} />;
   return <Receiving order={order} refresh={reload} />;
@@ -48,40 +53,44 @@ interface Props {
   order: Order;
   flow: Flow;
   update: Update;
+  chain: ReturnType<typeof createReceipt>;
+  entry: NonNullable<PageState['draft']['delivery']>;
 }
 
 function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<void> }) {
   const { flow, update, storageError, failure, retry } = useReceiving(order);
-  const { data: overview } = useServer(queries.overview);
-  const [changing, setChanging] = useState(false);
+  const { data: overview, error: placesError } = useOwn(own(['delivery places'], api.overview));
+  const [chain] = useState(() => createReceipt(order.id));
+  const { draft, step, choosing, error } = useStore(chain.store);
+  useLayoutEffect(() => chain.leave, [chain]);
+  useLayoutEffect(() => { if (flow) chain.queued(flow); }, [flow]);
+  const entry = draft.delivery ?? {};
+  const changing = choosing || !!entry.bin;
   const [scanningPrinter, setScanningPrinter] = useState(false);
-  const [finished, setFinished] = useState(false);
+  const finished = step === 'summary';
   const where = flow?.bin;
   const path = `/orders/${order.id}`;
   useEffect(() => {
     if (flow) navigate(`${path}/receive${where ? `?in=${where.code}` : ''}`, { replace: true });
   }, [where?.code, !!flow]);
-  if (!flow) return <PendingPage error={storageError} />;
-  const props = { order, flow, update };
-  const place = overview?.places.find((place) => place.id === where?.id);
+  if (!flow || !overview) return <PendingPage error={storageError ?? placesError} />;
+  const props = { order, flow, update, chain, entry };
+  const place = overview.places.find((place) => place.id === where?.id);
   const current = flow.jobs[0];
   const addingBin = flow.jobs.some((job) => job.kind === 'bin');
   const choosingBin = changing || addingBin;
   const done = () => {
-    if (!flow.jobs.length && !flow.checks.length) setFinished(true);
+    if (!flow.jobs.length && !flow.checks.length) chain.finish();
   };
-  const pick = async (bin: Thing) => {
-    await update((flow) => chooseBin(flow, bin));
-    setChanging(false);
-  };
+  const pick = (bin: Thing) => update((flow) => chooseBin(flow, bin), chain.closePicker);
   const enter = async (code: string, binOnly = false) => {
     const label = completeCode(code, location.host);
     const id = label ?? readId(code);
-    const named = id && overview?.places.find((place) => isNamedBy(id, place));
+    const named = id && overview.places.find((place) => isNamedBy(id, place));
     if (named && named.type !== 'asset') {
       const issue = holderProblem(named);
       if (issue) {
-        setChanging(true);
+        chain.choose(true);
         return update((flow) => { flow.note = issue.text; });
       }
       return pick(named);
@@ -91,12 +100,12 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
       flow.note = 'Scan a bin label or enter the quantity by hand.';
     });
     if (id && /^(bin|loc)-/i.test(id)) {
-      setChanging(true);
+      chain.choose(true);
       return update((flow) => { flow.note = 'Choose the new bin before scanning more.'; });
     }
     const typed = code.trim().toLowerCase();
-    if (overview?.places.some(({ type, name }) => type !== 'asset' && name.toLowerCase() === typed)) {
-      setChanging(true);
+    if (overview.places.some(({ type, name }) => type !== 'asset' && name.toLowerCase() === typed)) {
+      chain.choose(true);
       return update((flow) => { flow.note = `${code.trim()} is the name of a place. Choose it in the list or scan its label.`; });
     }
     await update(await scan(order, label ?? code, flow));
@@ -109,6 +118,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
           <button type="button" class="flex-none" disabled={!!current || !!flow.checks.length} onClick={done}>Finish</button>
         )}
       </header>
+      <Problem text={error} />
       {storageError && (
         <Notice tone="bad">{storageError} <button type="button" onClick={() => void update()}>Try again</button></Notice>
       )}
@@ -118,17 +128,16 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
           <Progress {...props} />
           <Summary {...props} />
           <div class="buttons">
-            <button type="button" onClick={() => setFinished(false)}>Keep receiving</button>
-            <button type="button" class="primary" disabled={!!current} onClick={async () => {
-              await update((state) => {
-                if (!state.jobs.length && !state.checks.length) Object.assign(state, startFlow());
-              });
-              navigate(path);
+            <button type="button" onClick={chain.resume}>Keep receiving</button>
+            <button type="button" class="primary" disabled={!!current || !!flow.checks.length} onClick={async () => {
+              const pending = entry.serial || entry.entered?.amount || entry.batch || entry.bin;
+              if (pending && !await ask({ question: 'Discard the unfinished entry?', yes: 'Discard', no: 'Keep it' })) return;
+              await chain.end(update, () => navigate(path));
             }}>Back to order</button>
           </div>
         </>
       ) : !where || choosingBin ? (
-        <Destination {...props} onPick={pick} onCancel={() => setChanging(false)} adding={addingBin} />
+        <Destination {...props} onPick={pick} onCancel={chain.closePicker} adding={addingBin} />
       ) : (
         <>
           <div class={`flow-bin [position:sticky] top-(--inset-top) z-2 mt-2 rounded-md border-l-[5px] border-label bg-surface px-3 py-2 shadow-[0_0_0_0.4rem_var(--ground)] desk:top-0 ${line}`}>
@@ -137,7 +146,7 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
               <small>Receiving into</small>
               <h1 class="m-0 text-[1.5rem] whitespace-nowrap [--one-line:flex]"><Name of={place ? reference(place) : where} /></h1>
             </div>
-            <button type="button" class="flex-none px-2" onClick={() => setChanging(true)}>Change bin</button>
+            <button type="button" class="flex-none px-2" onClick={() => chain.choose(true)}>Change bin</button>
           </div>
           <Progress {...props} />
         </>
@@ -180,42 +189,40 @@ function Receiving({ order, refresh }: { order: Order; refresh: () => Promise<vo
   );
 }
 
-function Destination({ flow, update, adding, onPick, onCancel }: Props & {
+function Destination({ flow, update, adding, onPick, onCancel, entry, chain }: Props & {
   adding: boolean;
   onPick: (thing: Thing) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState('');
-  const [color, setColor] = useState<BinColor | null>(null);
-  const [inside, setInside] = useState<Reference | null>(null);
+  const { bin } = entry;
+  const { data, error } = useOwn(own(['new bin', bin?.parent], () => api.detail(bin!.parent!)), undefined, bin?.parent ?? false);
+  const inside = data && reference(data.thing);
   const [choosing, setChoosing] = useState(false);
-  useReloadLoss(!adding && !!(name || color || inside) && 'the new bin details');
   return (
     <>
       <header class="section-head">
-        <h1>{creating ? 'New bin' : 'Receive into which bin?'}</h1>
-        {!creating && !adding && <button type="button" onClick={() => setCreating(true)}><Icon name="add" />New bin</button>}
+        <h1>{bin ? 'New bin' : 'Receive into which bin?'}</h1>
+        {!bin && !adding && <button type="button" onClick={() => chain.delivery({ bin: { key: key(), name: '', color: null } })}><Icon name="add" />New bin</button>}
       </header>
       {flow.bin && <p>Current bin: <Name of={flow.bin} /> {!adding && <button type="button" class="link" onClick={onCancel}>Cancel</button>}</p>}
-      {!adding && (creating ? (
+      {!adding && (bin ? (
         <>
-          <NameField label="Bin name" value={name} maxLength={MAX_NAME} unnamed="Bin" onChange={setName} />
-          <BinColors value={color} onChange={setColor} />
+          <NameField label="Bin name" value={bin.name} maxLength={MAX_NAME} unnamed="Bin" onChange={(name) => chain.delivery({ bin: { ...bin, name } })} />
+          <BinColors value={bin.color} onChange={(color) => chain.delivery({ bin: { ...bin, color } })} />
+          <Problem text={error} />
           <p>{inside ? <>In <Name of={inside} /></> : 'On its own'} · <button type="button" class="link" onClick={() => setChoosing(!choosing)}>
             {choosing ? 'Cancel' : 'Choose a place'}
           </button></p>
           {choosing && <ThingPicker places camera label="Place for the new bin" check={holderProblem} onPick={(place) => {
-            setInside(reference(place));
+            chain.delivery({ bin: { ...bin, parent: place.id } });
             setChoosing(false);
           }} />}
           <div class="buttons">
-            <button type="button" onClick={() => setCreating(false)}>Existing bin</button>
-            <button type="button" class="primary" disabled={choosing} onClick={() => {
+            <button type="button" onClick={() => { chain.choose(true); chain.delivery({ bin: undefined }); }}>Existing bin</button>
+            <button type="button" class="primary" disabled={choosing || (!!bin.parent && !inside)} onClick={() => {
               void update((flow) => {
-                if (!flow.jobs.some((job) => job.kind === 'bin')) flow.jobs.push({ kind: 'bin', name, parent: inside?.id ?? null, binColor: color, key: key() });
+                if (!flow.jobs.some((job) => job.kind === 'bin')) flow.jobs.push({ kind: 'bin', name: bin.name, parent: inside?.id ?? null, binColor: bin.color, key: bin.key });
               });
-              onCancel();
             }}>Create and use bin</button>
           </div>
         </>
@@ -245,17 +252,15 @@ function Progress({ order, flow }: Props) {
   );
 }
 
-function Capture({ order, flow, update, enter, paused }: Props & { enter: (text: string, binOnly?: boolean) => Promise<void>; paused: boolean }) {
-  const [entered, setEntered] = useState<{ line: number; amount: string }>();
-  const [selected, setSelected] = useState(0);
-  const [byQuantity, setByQuantity] = useState(false);
-  const [batch, setBatch] = useState<{ line: number; lot: Lot }>();
-  useReloadLoss(!!entered?.amount && 'the quantity you entered');
-  useReloadLoss(!!batch && 'the new food batch details');
+function Capture({ order, flow, update, enter, paused, chain, entry }: Props & { enter: (text: string, binOnly?: boolean) => Promise<void>; paused: boolean }) {
+  const { entered, selected = 0, byQuantity, batch, serial = '' } = entry;
+  const field = useRef<HTMLInputElement>(null);
+  useReloadLoss(!!serial && 'the serial number or bin code you typed');
+  const setBatch = (batch: typeof entry.batch) => chain.delivery({ batch });
   const lines = order.lines.filter((line) => line.arrivals[0]?.type !== 'asset' && left(line) > 0);
   const quantityOnly = order.lines.every((line) => counted(line) || !left(line));
   const quantity = lines.length > 0 && (byQuantity || quantityOnly);
-  const [report, forget] = useDelivery((code) => enter(code, true));
+  const [report, forget] = useDelivery((code) => enter(code, quantity));
   useLayoutEffect(() => {
     if (!quantity || paused) return void forget();
     return listenForScans(report);
@@ -268,25 +273,24 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
   if (quantity) return (
     <form class="flow-quantity mt-3 wrap-anywhere" onSubmit={(event) => {
       event.preventDefault();
-      if (!valid || !single) return;
-      setBatch(undefined);
+      if (!valid || !single || !entered || flow.jobs.length) return;
       void update((state) => {
+        if (state.jobs.length) return;
         takeNext(state, flow);
         submit(state, {
-          ...target(flow, order), line: single.id, key: key(), serial: '', extra: '', quantity: Number(amount),
+          ...target(flow, order), line: single.id, key: entered.key, serial: '', extra: '', quantity: Number(amount),
           ...(food && { foodLot: { number: food.number.trim(), kind: food.kind, date: wholeYear(food.date) } }),
-        });
+        }, undefined, single.received);
       });
-      setEntered(undefined);
     }}>
-      {lines.length > 1 && <LinePicker lines={lines} line={selected} choose={setSelected} />}
+      {lines.length > 1 && <LinePicker lines={lines} line={selected} choose={(selected) => chain.delivery({ selected })} />}
       <div class="beside">
         <Field label={`Quantity${single ? ` · ${title(single)}` : ''}`}>
           <input type="number" min="1" inputMode="numeric" value={amount} disabled={!single}
-            onInput={(e) => single && setEntered({ line: single.id, amount: e.currentTarget.value })} />
+            onInput={(e) => single && chain.amount(single.id, e.currentTarget.value)} />
         </Field>
         {single && (
-          <button type="button" onClick={() => setEntered({ line: single.id, amount: String(left(single)) })}>
+          <button type="button" onClick={() => chain.amount(single.id, String(left(single)))}>
             All {left(single)}
           </button>
         )}
@@ -308,34 +312,39 @@ function Capture({ order, flow, update, enter, paused }: Props & { enter: (text:
       )}
       <div class="buttons">
         <button class="primary" type="submit" disabled={!valid || !!flow.jobs.length}>Receive quantity</button>
-        {!quantityOnly && <button type="button" onClick={() => setByQuantity(false)}>Back to scanning</button>}
+        {!quantityOnly && <button type="button" onClick={() => chain.delivery({ byQuantity: false })}>Back to scanning</button>}
       </div>
     </form>
   );
   return (
     <div class="group mt-4 grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-x-2 [&_.camera]:col-span-full [&_.camera]:mb-2 [&_.camera]:rounded-md [&_.camera-open]:mb-2 [&_.camera-open]:rounded-md [&_.entry]:col-span-full [&_.entry_button]:flex-none [&_.entry_button]:rounded-none [&_.entry_button]:rounded-r-md [&_.entry_input]:rounded-none [&_.entry_input]:rounded-l-md [&_.link]:justify-self-start [&_.scan-panel]:contents [&_video]:aspect-auto [&_video]:h-[clamp(10rem,35svh,19rem)]">
-      <ScanPanel paused={paused} label="Serial number or bin code" button="Receive" onCode={async (code, sightings) => {
-        if (!sightings) return enter(code);
-        const piece = pieceLabel(code);
-        const product = productCode(code);
-        const isKnown = readPpid(code) !== null || isNvidiaBox(code);
-        if (!piece && !product && !isKnown && !/^S.{2}/.test(code)) return enter(code);
-        const units = await groupFlowUnits(sightings);
-        const unit = units.find(({ serialNumber, identifiers, partNumbers }) => {
-          if (piece) return identifiers.includes(piece.identifier);
-          if (product) return identifiers.some((id) => pieceLabel(id)) && partNumbers.includes(product);
-          return isKnown ? unitKey(code) === unitKey(serialNumber) || identifiers.includes(code) : code === `S${serialNumber}`;
-        });
-        if (!unit) return enter(code);
-        await update((state) => found(state, order, [unit], target(flow, order), takeNext(state, flow)));
-      }} />
+      <PickerEntry.Provider value={{ field, text: serial, onText: (serial) => chain.delivery({ serial }), onEnter: (text) => {
+        report([cleanCode(text)]);
+        chain.delivery({ serial: '' });
+      } }}>
+        <ScanPanel paused={paused} label="Serial number or bin code" button="Receive" onCode={async (code, sightings) => {
+          if (!sightings) return enter(code);
+          const piece = pieceLabel(code);
+          const product = productCode(code);
+          const isKnown = readPpid(code) !== null || isNvidiaBox(code);
+          if (!piece && !product && !isKnown && !/^S.{2}/.test(code)) return enter(code);
+          const units = await groupFlowUnits(sightings);
+          const unit = units.find(({ serialNumber, identifiers, partNumbers }) => {
+            if (piece) return identifiers.includes(piece.identifier);
+            if (product) return identifiers.some((id) => pieceLabel(id)) && partNumbers.includes(product);
+            return isKnown ? unitKey(code) === unitKey(serialNumber) || identifiers.includes(code) : code === `S${serialNumber}`;
+          });
+          if (!unit) return enter(code);
+          await update((state) => found(state, order, [unit], target(flow, order), takeNext(state, flow)));
+        }} />
+      </PickerEntry.Provider>
       <PhotoButton class="relative col-start-2 row-start-1 mb-2 overflow-hidden rounded-md group-has-[.camera]:row-start-3 group-has-[.camera]:mt-2" multiple inputLabel="Photos of labels" onFiles={(files) => update((state) => {
         const next = takeNext(state, flow);
         files.forEach((file, index) => state.jobs.push({ kind: 'photo', key: key(), file, next: index ? null : next, ...target(flow, order) }));
       })}>
         Photos
       </PhotoButton>
-      {lines.length > 0 && <button type="button" class="link" onClick={() => setByQuantity(true)}>Receive by quantity</button>}
+      {lines.length > 0 && <button type="button" class="link" onClick={() => chain.delivery({ byQuantity: true })}>Receive by quantity</button>}
     </div>
   );
 }
@@ -368,7 +377,7 @@ function Review({ order, flow, update, draft }: Props & { draft: Draft }) {
     const index = state.checks.findIndex((item) => item.key === draft.key);
     if (index === -1) return;
     const [item] = state.checks.splice(index, 1);
-    if (receive) submit(state, { ...item!, version: order.version! }, existing?.thing.id);
+    if (receive) submit(state, { ...item!, version: order.version! }, existing?.thing.id, line?.received);
   });
   return (
     <div class="flow-review mt-2 rounded-md border-2 border-warn bg-surface p-3 wrap-anywhere [&_.field]:mt-4 [&_p:first-child]:mt-0">

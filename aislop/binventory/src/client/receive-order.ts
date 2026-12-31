@@ -1,10 +1,13 @@
 import { createStore } from '@aislop/frontend/store';
+import type { Lot } from '../shared/lots.js';
 import type { OrderLine, ReceiveInput } from '../shared/orders.js';
+import type { BinColor } from '../shared/types.js';
 import { isUnitNumberOf, unitKey } from '../shared/units.js';
 import { forAccount } from './account-storage.js';
 import { api, Conflict, Refused } from './api.js';
 import { messageOf } from './hooks.js';
 import { keepPhotos, type TakenPhoto } from './label-photos.js';
+import { startFlow, type Flow, type Update } from './receiving.js';
 
 interface Unit {
   productId: number | null;
@@ -20,6 +23,15 @@ interface Unit {
 
 type Booking = 'link' | 'asset' | number;
 
+interface Delivery {
+  bin?: { key: string; name: string; color: BinColor | null; parent?: string } | undefined;
+  serial?: string;
+  selected?: number;
+  byQuantity?: boolean;
+  entered?: { key: string; line: number; amount: string } | undefined;
+  batch?: { line: number; lot: Lot } | undefined;
+}
+
 interface Draft {
   request: string;
   attempted?: Booking;
@@ -30,10 +42,11 @@ interface Draft {
   target?: string | null;
   checkedProduct?: string;
   unit: Unit;
+  delivery?: Delivery;
 }
 
 export interface Receipt {
-  step: 'editing' | 'checking' | 'duplicate' | 'saving' | 'refreshing' | 'failed';
+  step: 'editing' | 'checking' | 'duplicate' | 'saving' | 'refreshing' | 'failed' | 'summary';
   draft: Draft;
   choosing: boolean;
   taken?: string;
@@ -49,8 +62,8 @@ const empty = (): Draft => ({
   },
 });
 
-export function createReceipt(order: number, line: number) {
-  const key = forAccount(`receive:${order}:${line}`);
+export function createReceipt(order: number, line?: number) {
+  const key = forAccount(`receive:${order}:${line ?? 'delivery'}`);
   const kept = sessionStorage.getItem(key);
   const draft = kept ? JSON.parse(kept) as Draft : empty();
   if (kept && !draft.attempted) draft.request = crypto.randomUUID();
@@ -67,6 +80,24 @@ export function createReceipt(order: number, line: number) {
       sessionStorage.setItem(key, JSON.stringify(next));
     } catch {
       set({ error: 'Cannot keep this form on this device. Check free space before leaving.' });
+    }
+  }
+
+  function delivery(change: Partial<Delivery>) {
+    edit({ delivery: { ...now().draft.delivery, ...change } });
+  }
+
+  function closePicker() {
+    delivery({ bin: undefined });
+    set({ choosing: false });
+  }
+
+  function queued(flow: Flow) {
+    const { entered, bin } = now().draft.delivery ?? {};
+    if (bin && flow.jobs.some((job) => job.key === bin.key)) closePicker();
+    if (entered && (flow.jobs.some((job) => job.key === entered.key) ||
+      flow.checks.some((item) => item.key === entered.key) || flow.done.some((item) => item.key === entered.key))) {
+      delivery({ entered: undefined, batch: undefined });
     }
   }
 
@@ -87,7 +118,7 @@ export function createReceipt(order: number, line: number) {
     { basis, reload, arrivals }: { basis: string; reload: () => Promise<void>; arrivals: OrderLine['arrivals'] },
     input: ReceiveInput | { link: string }, another = false, photos: TakenPhoto[] = [],
   ) {
-    if (left || busy(now())) return;
+    if (!line || left || busy(now())) return;
     const { draft } = now();
     set({ step: 'checking', error: undefined, taken: undefined });
     try {
@@ -143,6 +174,23 @@ export function createReceipt(order: number, line: number) {
       complete(receipt);
     },
     unit: (change: Partial<Unit>) => edit({ unit: { ...now().draft.unit, ...change } }),
+    delivery, queued, closePicker,
+    amount: (line: number, amount: string) => delivery({ entered: { key: crypto.randomUUID(), line, amount } }),
+    finish: () => set({ step: 'summary' }),
+    resume: () => set({ step: 'editing' }),
+    end(update: Update, back: () => void) {
+      let ended = false;
+      return update((state) => {
+        if (state.jobs.length || state.checks.length) return;
+        Object.assign(state, startFlow());
+        ended = true;
+      }, () => {
+        if (left) return;
+        if (!ended) return set({ step: 'editing' });
+        sessionStorage.removeItem(key);
+        back();
+      });
+    },
     choose: (choosing: boolean) => set({ choosing }),
     fail: (error: string) => set({ step: 'failed', error }),
     leave: () => { left = true; },

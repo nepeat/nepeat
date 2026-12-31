@@ -234,6 +234,15 @@ export function useDelivery() {
 const additions = new Map<symbol, Batch>();
 export type NewLabel = Batch & Progress & { isSending: boolean };
 
+export async function sendQueuedLabel(batch: Batch, publicUrl: string) {
+  change(batch.id, { step: 'sending' });
+  try {
+    await deliver(batch.id, batch, publicUrl, () => {});
+  } finally {
+    forget(batch.id);
+  }
+}
+
 export async function sendNewLabel(batch: Batch) {
   const { id } = batch;
   const { step } = current(id);

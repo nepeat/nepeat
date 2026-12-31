@@ -14,7 +14,8 @@ import { forAccount } from './account-storage.js';
 import { labelledPiece, productCode, readFlowPhoto, type FlowUnit } from './flow-photos.js';
 import { messageOf } from './hooks.js';
 import { linesOf } from './lines.js';
-import { sendLabel } from './printing/label.js';
+import { batchOf } from './printing/batch.js';
+import { sendQueuedLabel } from './printing/new-label.js';
 import { RETURNED } from './returns.js';
 
 interface Target {
@@ -69,7 +70,7 @@ export interface Flow {
 
 export const startFlow = (): Flow => ({ bin: null, next: null, print: null, jobs: [], checks: [], done: [], note: '' });
 export type Edit = (flow: Flow) => void;
-export type Update = (edit: Edit) => Promise<void>;
+export type Update = (edit: Edit, committed?: () => void) => Promise<void>;
 export const reference = (thing: Thing): Reference => ({ id: thing.id, name: nameWithShelf(thing), code: thing.code });
 export const key = () => crypto.randomUUID();
 
@@ -120,14 +121,14 @@ export function takeNext(flow: Flow, shown: Flow) {
   return visible ? next : null;
 }
 
-export function submit(flow: Flow, draft: Draft, link?: string) {
+export function submit(flow: Flow, draft: Draft, link?: string, received?: number) {
   const { line, into, version, quantity, serial, extra } = draft;
   if (!line) return;
   const common = { line, parent: into.id, version };
   const input: FlowInput = quantity === null
     ? { ...common, as: 'asset', serialNumber: serial.trim(), identifiers: linesOf(extra), ...(link && { link }) }
-    : { ...common, as: 'consumable', quantity, ...(draft.foodLot && { foodLot: draft.foodLot }) };
-  flow.jobs.push({ kind: 'save', key: key(), draft, input });
+    : { ...common, as: 'consumable', quantity, received, ...(draft.foodLot && { foodLot: draft.foodLot }) };
+  flow.jobs.push({ kind: 'save', key: quantity === null ? key() : draft.key, draft, input });
 }
 
 const repeated = 'Same piece. Nothing added.';
@@ -312,7 +313,8 @@ async function perform(job: Job, order: Order): Promise<Edit> {
       const [{ thing }, { publicUrl }, { printers, defaultItemLabel }] = await Promise.all([api.detail(job.thing.id), api.session(), api.printing()]);
       const printer = printers.find(({ id }) => id === job.printerId);
       if (!printer) throw new Error('Printer not found. Choose another under Labels, then try again.');
-      await sendLabel(thing, { printer, publicUrl, length: job.length, request: job.key, itemLabel: defaultItemLabel });
+      const batch = batchOf([{ thing, design: undefined, request: job.key }], printer, job.length, {}, defaultItemLabel);
+      await sendQueuedLabel(batch, publicUrl);
       return (flow) => { flow.note = `Label sent for ${tagged(job.thing)} to ${printer.name}.`; };
     }
     case 'save': {
@@ -373,11 +375,12 @@ export function useReceiving(order: Order) {
     void opened.then(setDb).catch(() => setStorageError('Allow storage in this browser to start receiving.'));
     return () => { void opened.then((db) => db.close(), () => {}); };
   }, []);
-  const update = useCallback(async (edit?: Edit) => {
+  const update = useCallback(async (edit?: Edit, committed?: () => void) => {
     if (!db) return;
     try {
       show(await change(db, order.id, edit));
       setStorageError(undefined);
+      committed?.();
     } catch {
       setStorageError('Could not save on this device. Check free space, then try again.');
     }
