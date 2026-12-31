@@ -135,6 +135,7 @@ pub(crate) fn read(number: u32, page: &PdfPage<'_>) -> Result<Page> {
         }
     }
     Ok(Page {
+        scan: None,
         number,
         width,
         height,

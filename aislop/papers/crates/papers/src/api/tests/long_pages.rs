@@ -50,8 +50,8 @@ impl Files for Stored {
         self.0.original(hash).await
     }
 
-    async fn picture(&self, hash: &str, number: u32, _thumb: bool, original: bool) -> anyhow::Result<Bytes> {
-        assert!(original && number == 1);
+    async fn picture(&self, hash: &str, number: u32, _thumb: bool, version: &str) -> anyhow::Result<Bytes> {
+        assert!(version == "1" && number == 1);
         Ok(self.original(hash).await?.unwrap())
     }
 }

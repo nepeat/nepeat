@@ -134,7 +134,7 @@ impl Files for PausedFile {
         ))))
     }
 
-    async fn picture(&self, _: &str, _: u32, _: bool, _: bool) -> anyhow::Result<Bytes> {
+    async fn picture(&self, _: &str, _: u32, _: bool, _: &str) -> anyhow::Result<Bytes> {
         self.original("").await.map(Option::unwrap)
     }
 

@@ -33,6 +33,7 @@ fn sample() -> ToTag {
     ToTag {
         known: vec![],
         pages: vec![Page {
+            scan: None,
             number: 1,
             width: 600.,
             height: 800.,

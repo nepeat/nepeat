@@ -69,6 +69,7 @@ pub(crate) fn page(number: u32, text: &str) -> Page {
         });
     }
     Page {
+        scan: None,
         number,
         source: Source::Text,
         width: 612.,

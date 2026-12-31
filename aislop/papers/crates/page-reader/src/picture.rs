@@ -193,13 +193,18 @@ impl Ocr {
 
     /// `size` is the size of the PDF page the picture was drawn from.
     pub(crate) fn read(&self, number: u32, picture: RgbImage, size: Option<(f32, f32)>) -> Result<Page> {
+        self.read_ref(number, &picture, size)
+    }
+
+    pub(crate) fn read_ref(&self, number: u32, picture: &RgbImage, size: Option<(f32, f32)>) -> Result<Page> {
         let (width, height) = (picture.width() as f32, picture.height() as f32);
-        let mut lines = self.read_upright(&picture)?;
+        let mut lines = self.read_upright(picture)?;
         if matrix::is_label(&lines) {
-            matrix::append(&mut lines, &picture);
+            matrix::append(&mut lines, picture);
         }
         let (width, height) = size.unwrap_or((width, height));
         Ok(Page {
+            scan: None,
             number,
             width,
             height,

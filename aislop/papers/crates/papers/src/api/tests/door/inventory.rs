@@ -14,7 +14,7 @@ impl Files for Drawn {
         Local::default().original(hash).await
     }
 
-    async fn picture(&self, _: &str, _: u32, _: bool, _: bool) -> anyhow::Result<Bytes> {
+    async fn picture(&self, _: &str, _: u32, _: bool, _: &str) -> anyhow::Result<Bytes> {
         Ok(Bytes::from_static(include_bytes!(
             "../../../../tests/papers/vet-bill.jpg"
         )))

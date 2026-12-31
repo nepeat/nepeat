@@ -50,18 +50,37 @@ impl Records {
             if first.is_wordless() {
                 let name = self.store.sha256_of(paper).await?;
                 let name = name.ok_or_else(|| Trouble::Failed("there is no such paper".into()))?;
-                let pages: Vec<_> = first.pages.iter().map(|page| (name.clone(), page.number)).collect();
+                let pages: Vec<_> = first
+                    .pages
+                    .iter()
+                    .map(|page| {
+                        (
+                            name.clone(),
+                            page.number,
+                            page.scan.as_ref().unwrap_or(&reading.version).clone(),
+                        )
+                    })
+                    .collect();
                 first.images = self.pictures(&pages).await?;
             }
+            let mut moved = match previous {
+                None => self.moved(paper, reading.id).await?,
+                Some(_) => vec![],
+            };
             let tagged = self.tag(&first, None).await?;
             if !tagged.retry || previous.is_none() {
-                let moved = match previous {
-                    None => self.moved(paper, reading.id).await?,
-                    Some(_) => vec![],
-                };
-                self.store
+                let mut retries = 3;
+                while !self
+                    .store
                     .add_guesses_and_move(reading.id, &tagged, begun, &moved)
-                    .await?;
+                    .await?
+                {
+                    if retries == 0 {
+                        return Err(Trouble::Failed("Saved places kept changing during the reading".into()));
+                    }
+                    retries -= 1;
+                    moved = self.moved(paper, reading.id).await?;
+                }
             }
             if tagged.retry {
                 // After a minute, then after an hour, and then ever more seldom: what goes wrong each time may cost each time.
@@ -73,10 +92,10 @@ impl Records {
     }
 
     /// The first pages as the screens show them, small enough for Claude. None when the reader cannot draw one of them.
-    pub(super) async fn pictures(&self, pages: &[(String, u32)]) -> Result<Vec<String>, Trouble> {
+    pub(super) async fn pictures(&self, pages: &[(String, u32, String)]) -> Result<Vec<String>, Trouble> {
         let mut pictures = vec![];
-        for (name, number) in pages.iter().take(VISION_PAGES as usize) {
-            let drawn = match self.files.picture(name, *number, false, false).await {
+        for (name, number, version) in pages.iter().take(VISION_PAGES as usize) {
+            let drawn = match self.files.picture(name, *number, false, version).await {
                 Ok(drawn) => drawn,
                 Err(error) => {
                     let status = error.downcast_ref::<reqwest::Error>().and_then(reqwest::Error::status);
@@ -193,6 +212,8 @@ impl Records {
 fn other_pages() -> Trouble {
     Trouble::Failed("the reader gave other pages than it was asked for".into())
 }
+
+impl std::error::Error for Trouble {}
 
 /// The answer of a service of ours.
 pub(super) async fn understood<T: DeserializeOwned>(who: &str, sent: reqwest::Result<Response>) -> Result<T, Trouble> {

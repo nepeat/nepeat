@@ -123,9 +123,12 @@ impl Files for Local {
     async fn original(&self, hash: &str) -> anyhow::Result<Option<Bytes>> {
         Ok((hash == "one").then(|| Bytes::from_static(include_bytes!("../../tests/papers/manual.pdf"))))
     }
-    async fn picture(&self, _: &str, _: u32, thumb: bool, original: bool) -> anyhow::Result<Bytes> {
-        if original {
+    async fn picture(&self, _: &str, _: u32, thumb: bool, version: &str) -> anyhow::Result<Bytes> {
+        if matches!(version, "1" | "2") {
             return Ok("original".into());
+        }
+        if version == "5" {
+            return Ok("new scan".into());
         }
         Ok(if thumb { "small".into() } else { "large".into() })
     }
@@ -141,7 +144,10 @@ impl Files for Local {
         Ok(Rendered {
             image: if hash == "one" {
                 use base64::{Engine, prelude::BASE64_STANDARD};
-                BASE64_STANDARD.encode(self.picture(hash, number, thumb, original).await?)
+                BASE64_STANDARD.encode(
+                    self.picture(hash, number, thumb, if original { "1" } else { "" })
+                        .await?,
+                )
             } else {
                 format!("{hash}:{number}:{thumb}:{original}:{version}")
             },
@@ -409,7 +415,7 @@ async fn screen_requests() {
         assert_eq!(picture.headers()["content-type"], "image/jpeg");
         assert_eq!(picture.text().await.unwrap(), bytes);
     }
-    for (version, bytes) in [("2", "original"), ("3", "large")] {
+    for (version, bytes) in [("2", "original"), ("3", "large"), ("5", "new scan"), ("4", "large")] {
         sqlx::query("UPDATE readings SET reader='pp-ocrv6-small',version=$1 WHERE paper_id=1")
             .bind(version)
             .execute(&pool)

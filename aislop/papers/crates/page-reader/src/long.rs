@@ -363,6 +363,7 @@ pub fn sections(image: &RgbImage, count: u32) -> Vec<std::ops::Range<u32>> {
 
 pub(crate) fn read(ocr: &picture::Ocr, image: RgbImage) -> Result<Page> {
     let mut page = Page {
+        scan: None,
         number: 1,
         width: image.width() as f32,
         height: image.height() as f32,

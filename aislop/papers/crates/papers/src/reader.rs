@@ -28,7 +28,17 @@ use tokio::{
 };
 
 /// Raise it with every change that may give another text for the same file.
-const VERSION: &str = "4";
+const VERSION: &str = "5";
+const WRITE_VERSION: &str = "4";
+
+pub(crate) fn picture_version(version: &str) -> &'static str {
+    match version {
+        "1" | "2" => "1",
+        "3" | "4" | "" => "4",
+        _ => VERSION,
+    }
+}
+
 /// The first argument that makes this program the second process.
 pub const PROCESS: &str = "reader-process";
 const LONGEST_START: Duration = Duration::from_secs(120);
@@ -37,6 +47,13 @@ pub(crate) fn about() -> About {
     About {
         name: "pp-ocrv6-small".into(),
         version: VERSION.into(),
+    }
+}
+
+fn writer() -> About {
+    About {
+        version: WRITE_VERSION.into(),
+        ..about()
     }
 }
 
@@ -59,6 +76,7 @@ enum Ask {
     Read { from: u32, to: u32 },
     Picture(Picture),
     Marks { page: u32, quads: Vec<Quad> },
+    Remap { page: u32 },
 }
 
 fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
@@ -76,9 +94,18 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
             let is_photo = page_reader::media_type(file) != Some("application/pdf") || page_reader::photo_group(file);
             let widths = if thumb { [500, 1800] } else { [1800, 500] };
             let widths = &widths[..if is_photo && layout.is_some() { 2 } else { 1 }];
-            // Before there were scans, places were kept on the photo.
-            let legacy = matches!(layout.as_deref(), Some("1" | "2"));
-            let mut drawn = reader.pictures(file, page, widths, !(original || legacy))?.into_iter();
+            let version = if original {
+                "1"
+            } else {
+                picture_version(layout.as_deref().unwrap_or(WRITE_VERSION))
+            };
+            let mut drawn = match version {
+                "1" => reader.pictures(file, page, widths, false)?,
+                "4" => reader.legacy_pictures(file, page, widths)?,
+                _ if layout.as_deref().is_none_or(|s| s == VERSION) => reader.pictures(file, page, widths, true)?,
+                _ => reader.saved_pictures(file, page, widths, layout.as_deref().context("Scan layout")?)?,
+            }
+            .into_iter();
             let jpeg = drawn.next().context("a picture")?;
             if layout.is_some() {
                 let geometry = if original && is_photo {
@@ -88,10 +115,13 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
                 } else {
                     Geometry::Stored
                 };
-                serde_json::to_vec(&Rendered {
-                    image: STANDARD.encode(jpeg),
-                    other: drawn.next().map(|jpeg| STANDARD.encode(jpeg)),
-                    geometry,
+                serde_json::to_vec(&Drawing {
+                    layout,
+                    rendered: Rendered {
+                        image: STANDARD.encode(jpeg),
+                        other: drawn.next().map(|jpeg| STANDARD.encode(jpeg)),
+                        geometry,
+                    },
                 })?
             } else {
                 jpeg
@@ -99,13 +129,26 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
         }
         Ask::Marks { page, quads } => {
             ensure!((1..=i32::MAX as u32).contains(&page), "Invalid page");
-            serde_json::to_vec(&reader.on_scan(file, page, quads)?)?
+            serde_json::to_vec(&reader.on_legacy(file, page, quads)?)?
+        }
+        Ask::Remap { page } => {
+            ensure!((1..=i32::MAX as u32).contains(&page), "Invalid page");
+            let parts = parts(file)?;
+            ensure!(parts.len() == 3, "Expected places, a layout and a file");
+            let quads = serde_json::from_slice(&file[parts[0].clone()])?;
+            let (from_scan, saved): (bool, String) = serde_json::from_slice(&file[parts[1].clone()])?;
+            let moved = reader.remap_scan(&file[parts[2].clone()], page, quads, from_scan, &saved)?;
+            serde_json::to_vec(&(about(), moved))?
         }
         Ask::Read { from, to } => serde_json::to_vec(&Read {
-            by: about(),
+            by: writer(),
             total: reader.count(file)?,
             plain: from <= 1 && reader.plain(file).unwrap_or(false),
-            pages: reader.read_scans(file, from.max(1)..=to)?,
+            pages: if WRITE_VERSION == "4" {
+                reader.read_legacy(file, from.max(1)..=to)?
+            } else {
+                reader.read_scans(file, from.max(1)..=to)?
+            },
         })?,
     };
     Ok(answer)
@@ -286,6 +329,13 @@ struct Picture {
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct Drawing {
+    pub layout: Option<String>,
+    #[serde(flatten)]
+    pub rendered: Rendered,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Rendered {
     pub image: String,
     /// A photo in the size that was not asked for, which will be next.
@@ -305,6 +355,11 @@ struct Marks {
     quads: String,
 }
 
+#[derive(Deserialize)]
+struct Remap {
+    page: u32,
+}
+
 pub async fn run() -> Result<()> {
     let service = Service {
         // Starting it now shows at once whether the models are there.
@@ -318,7 +373,7 @@ pub async fn run() -> Result<()> {
     };
     let json = |answer: Vec<u8>| ([(CONTENT_TYPE, "application/json")], answer).into_response();
     let app = Router::new()
-        .route("/healthz", get(|| async { Json(about()) }))
+        .route("/healthz", get(|| async { Json(writer()) }))
         .route(
             "/stitch",
             post({
@@ -353,6 +408,14 @@ pub async fn run() -> Result<()> {
                 move |State(service): State<Service>, Query(Marks { page, quads }): Query<Marks>, file: Bytes| async move {
                     let quads = serde_json::from_str(&quads).map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
                     service.ask(Ask::Marks { page, quads }, file).await.map(json)
+                },
+            ),
+        )
+        .route(
+            "/remap",
+            post(
+                move |State(service): State<Service>, Query(Remap { page }): Query<Remap>, file: Bytes| async move {
+                    service.ask(Ask::Remap { page }, file).await.map(json)
                 },
             ),
         )

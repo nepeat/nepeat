@@ -257,7 +257,16 @@ pub(super) async fn layout(
     let thumb = matches!(query.size, Size::Thumb);
     let drawn = home
         .files
-        .layout(&hash, page, thumb, query.original, &source.version)
+        .layout(
+            &hash,
+            page,
+            thumb,
+            query.original,
+            found
+                .as_ref()
+                .and_then(|p| p.scan.as_deref())
+                .unwrap_or(&source.version),
+        )
         .await;
     let (image, lines) = match drawn {
         Ok(Rendered { image, geometry, .. }) => match geometry {
@@ -323,13 +332,13 @@ pub(super) async fn picture(home: &Home, id: i64, number: i32, thumb: bool, orig
                 .fetch_optional(&home.pool)
                 .await?
     {
-        return home.files.picture(&hash, 1, thumb, true).await.map_err(|_| UNAVAILABLE);
+        return home.files.picture(&hash, 1, thumb, "1").await.map_err(|_| UNAVAILABLE);
     }
     // What was read before there were scans has its places on the photo.
-    let (hash, source, original): (String, i32, bool) = sqlx::query_as(
-        "SELECT f.sha256,v.source_page,
-            $4 OR EXISTS (SELECT FROM readings r WHERE r.id=v.reading AND r.reader='pp-ocrv6-small' AND r.version IN ('1','2'))
-         FROM visible_pages v JOIN home_papers h ON h.id=v.source_id JOIN papers f ON f.id=h.paper_id
+    let (hash, source, version): (String, i32, String) = sqlx::query_as(
+        "SELECT f.sha256,v.source_page,CASE WHEN $4 THEN '1' WHEN r.reader='pp-ocrv6-small' THEN coalesce(p.layout->>'scan',r.version) ELSE '' END
+         FROM visible_pages v JOIN readings r ON r.id=v.reading JOIN papers f ON f.id=r.paper_id
+         LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
          WHERE v.id=$1 AND v.number=$2 AND v.home=$3",
     )
     .bind(id)
@@ -340,7 +349,7 @@ pub(super) async fn picture(home: &Home, id: i64, number: i32, thumb: bool, orig
     .await?
     .ok_or(GONE)?;
     home.files
-        .picture(&hash, source as u32, thumb, original)
+        .picture(&hash, source as u32, thumb, &version)
         .await
         .map_err(|_| UNAVAILABLE)
 }

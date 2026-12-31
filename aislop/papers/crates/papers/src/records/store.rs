@@ -505,7 +505,9 @@ impl Store {
     }
 
     pub async fn add_guesses(&self, reading: i64, tagged: &Tagged, begun: DateTime<Utc>) -> sqlx::Result<()> {
-        self.add_guesses_and_move(reading, tagged, begun, &[]).await
+        let mut all = self.pool.begin().await?;
+        Self::save_guesses(&mut all, reading, tagged, begun).await?;
+        all.commit().await
     }
 
     pub(super) async fn add_guesses_and_move(
@@ -514,11 +516,38 @@ impl Store {
         tagged: &Tagged,
         begun: DateTime<Utc>,
         moved: &[Mark],
-    ) -> sqlx::Result<()> {
+    ) -> sqlx::Result<bool> {
         let mut all = self.pool.begin().await?;
+        let paper: Option<i64> = sqlx::query_scalar(
+            "SELECT r.paper_id FROM readings r JOIN source_readings s ON s.paper_id=r.paper_id
+             JOIN readings old ON old.id=s.id WHERE r.id=$1 AND r.reader='pp-ocrv6-small'
+             AND r.version='5' AND old.version IN ('1','2','3','4')
+             AND EXISTS (SELECT FROM pages WHERE reading_id=r.id AND layout ? 'scan')",
+        )
+        .bind(reading)
+        .fetch_optional(&mut *all)
+        .await?;
+        if let Some(paper) = paper {
+            sqlx::query(
+                "SELECT h.id FROM home_papers h WHERE h.paper_id=$1 OR h.id IN (
+                SELECT p.filing_id FROM paper_pages p JOIN home_papers src ON p.source_id=src.id WHERE src.paper_id=$1
+            ) ORDER BY h.id FOR UPDATE",
+            )
+            .bind(paper)
+            .execute(&mut *all)
+            .await?;
+            let mut current = super::marks::all(&mut all, paper, None).await?;
+            for (mark, planned) in current.iter_mut().zip(moved) {
+                mark.to = planned.to;
+            }
+            if current != moved {
+                return Ok(false);
+            }
+        }
         super::marks::save(&mut all, moved).await?;
         Self::save_guesses(&mut all, reading, tagged, begun).await?;
-        all.commit().await
+        all.commit().await?;
+        Ok(true)
     }
 
     async fn save_guesses(

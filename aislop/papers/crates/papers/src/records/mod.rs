@@ -7,6 +7,7 @@ mod marks;
 pub(crate) mod names;
 mod numbers;
 mod read;
+pub(crate) mod scans;
 pub(crate) mod store;
 #[cfg(test)]
 mod tests;
