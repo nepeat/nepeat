@@ -19,9 +19,9 @@ test('Admin shows waiting photos separately and retries a failed assembly withou
   await page.locator('li').filter({ hasText: 'Making a PDF' }).getByText('Waiting').waitFor();
 });
 
-async function choose({ page, button }: Home) {
+async function choose({ page, button }: Home, files = photos) {
   await button('Add').click();
-  await page.locator('dialog input[multiple]').setInputFiles(photos);
+  await page.locator('dialog input[multiple]').setInputFiles(files);
   await button('Long page').click();
   await page.locator('.upload .main').click();
 }
@@ -31,7 +31,7 @@ sending('a refusal before assembly leaves both photos to split', async () => {
   const { page, button } = home;
   const message = 'The PDF would exceed 128 MiB. Split the photos into smaller letters.';
   home.between = (_, path) => path === '/uploads' ? failure(413, message) : undefined;
-  await choose(home);
+  await choose(home, photos.map((file, i) => ({ ...file, buffer: Buffer.concat([png, Buffer.from([i])]) })));
   await page.getByRole('alert').getByText(message).waitFor();
   expect(await names(home)).toEqual(photos.map(file => file.name));
   await button('Long page').click();
