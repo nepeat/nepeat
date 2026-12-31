@@ -145,7 +145,7 @@ function Move({ from }: { from: string | null }) {
             {receipt.path.length > 0 ? <Path path={receipt.path} compartment={receipt.compartment} links /> : <p>{isPlace(receipt) ? 'On its own' : previousPlace(receipt)}</p>}
             {move && (
               <>
-                <p>Before: <Names text={previousPlace(move.source)} /></p>
+                {!isPlace(move.source) && <p>Before: <Names text={previousPlace(move.source)} /></p>}
                 <button type="button" disabled={busy} onClick={() => undo(move.moved)}>Undo move</button>
               </>
             )}
