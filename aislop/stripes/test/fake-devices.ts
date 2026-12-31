@@ -62,26 +62,34 @@ class Port extends EventTarget {
   connected = true;
   readable: ReadableStream<Uint8Array> | null = null;
   writable: WritableStream<Uint8Array> | null = null;
-  private out?: ReadableStreamDefaultController<Uint8Array>;
+  private out: ReadableStreamDefaultController<Uint8Array> | undefined;
   getInfo() { return { usbVendorId: VENDOR, usbProductId: 0x1701 }; }
 
   async open() {
     if (this.readable) throw new DOMException('The port is already open.', 'InvalidStateError');
     counts.opened.serial++;
-    this.readable = new ReadableStream({ start: controller => { this.out = controller; } });
+    this.readable = new ReadableStream({
+      start: controller => { this.out = controller; },
+      cancel: () => { this.out = undefined; },
+    });
+    const out = this.out;
     this.writable = new WritableStream({ write: bytes => {
       if (bytes.length === 1) return;
       const command = bytes[6]!;
       const answer = bytes[1] !== Op.manage ? packet(Op.ack, [], 0, 0)
         : packet(Op.manage, command === 0x20 ? [0, 8, 0x20, 0, 0, 0xf0, 0, 0xf0] : [0, 6, command, 0, 0xff, 0xff], 0, 0);
-      setTimeout(() => this.out?.enqueue(answer), 1);
+      setTimeout(() => { if (out === this.out) out?.enqueue(answer); }, 1);
     } });
   }
-  async close() { this.readable = this.writable = null; }
+  async close() {
+    this.out = undefined;
+    this.readable = this.writable = null;
+  }
   drop() {
     this.connected = false;
     this.readable = null;
     this.out?.error(new DOMException('The device has been lost.', 'NetworkError'));
+    this.out = undefined;
   }
 }
 

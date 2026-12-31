@@ -2,7 +2,7 @@ name: Release check notice
 
 on:
   workflow_run:
-    workflows: [binventory, papers, papers web]
+    workflows: [binventory, papers, papers web, stripes]
     branches: [master]
     types: [completed]
 

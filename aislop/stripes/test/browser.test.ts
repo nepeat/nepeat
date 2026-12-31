@@ -1,12 +1,11 @@
 /** The built app in Chromium against the simulated scanner. The steps share one page and build on each other. */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { launchChromium } from '@aislop/frontend/shots/browser';
 import type { Browser, Page } from 'playwright-core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bench, build, serve, SITE } from '../dev/site.js';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { bench, serve, SITE } from '../dev/site.js';
 import { TUNES } from '../src/extras/beeper.js';
 import { SOUNDS } from '../src/sim/beeps.js';
 
@@ -14,7 +13,7 @@ declare global {
   interface Window { tones: number }
 }
 
-const out = mkdtempSync(join(tmpdir(), 'stripes-'));
+const out = inject('site');
 const errors: string[] = [];
 let browser: Browser;
 let page: Page;
@@ -34,7 +33,6 @@ async function flip(id: number, name: string) {
 }
 
 beforeAll(async () => {
-  build(out);
   browser = await launchChromium();
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(10_000);
@@ -53,7 +51,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await browser?.close();
-  rmSync(out, { recursive: true, force: true });
 });
 
 describe('the app with a simulated scanner', { timeout: 60_000 }, () => {
