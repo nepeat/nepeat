@@ -1,14 +1,11 @@
 /** The built app in Chromium with fake devices behind WebHID, WebUSB and Web Serial: each is asked for and opened once. */
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { launchChromium } from '@aislop/frontend/shots/browser';
 import type { Browser, Page } from 'playwright-core';
 import { build as bundle, type Rolldown } from 'vite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { build, serve, SITE } from '../dev/site.js';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { serve, SITE } from '../dev/site.js';
 
-const out = mkdtempSync(join(tmpdir(), 'stripes-'));
+const out = inject('site');
 let browser: Browser;
 let page: Page;
 let fakes: string;
@@ -22,7 +19,6 @@ const PAGES = ['scanner', 'settings', 'settings/profiles', 'settings/compare', '
   'extras/tunes', 'extras/lights', 'extras/dex', 'extras/race', 'extras/count', 'extras/reader', 'probe'];
 
 beforeAll(async () => {
-  build(out);
   const built = await bundle({
     configFile: false, logLevel: 'error',
     build: { write: false, minify: false, lib: { entry: 'test/fake-devices.ts', formats: ['iife'], name: 'fakes' } },
@@ -33,7 +29,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await browser?.close();
-  rmSync(out, { recursive: true, force: true });
 });
 
 beforeEach(async () => {
@@ -54,7 +49,7 @@ afterEach(async () => {
 async function walk() {
   for (const at of PAGES) {
     await go(at);
-    await page.waitForTimeout(100);
+    await page.locator(`a[href="#${at}"][aria-current="page"]`).first().waitFor();
   }
 }
 

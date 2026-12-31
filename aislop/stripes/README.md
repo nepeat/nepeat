@@ -46,6 +46,7 @@ Everything else has only run against the simulator, which was written from the s
 ```sh
 pnpm lint
 pnpm test
+pnpm run check   # types, lint and both suites together; only changed tests for a test-only change
 pnpm browser    # the built app in Chromium against the simulator
 pnpm run shots  # pictures of every page, in .data/shots
 ```

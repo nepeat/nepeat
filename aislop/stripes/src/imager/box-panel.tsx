@@ -1,5 +1,5 @@
 import type { SVGAttributes } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Actions, Field, Panel } from '@aislop/frontend/parts';
 import { Barcode } from '../client/barcode.js';
 import { cradle, fail, lab, useLab } from '../client/lab.js';
@@ -27,7 +27,7 @@ function BoxArt({ box, strokes, ...rest }: { box: Box; strokes: Stroke[] } & SVG
 function useCrispWidth(box: Box) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number>();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const fit = () => {
       const space = host.current!.clientWidth;
       const modules = Math.floor(Math.min(space / box.width, innerHeight * 0.6 / box.height) * devicePixelRatio);

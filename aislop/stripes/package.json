@@ -9,8 +9,9 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "tsc --noEmit && eslint . --max-warnings 0",
-    "test": "vitest run --exclude \"test/*browser.test.ts\"",
-    "browser": "vitest run --no-file-parallelism browser.test.ts",
+    "test": "vitest run --project unit",
+    "browser": "vitest run --project browser",
+    "check": "node dev/check.ts",
     "shots": "tsx dev/shots.ts"
   },
   "dependencies": {
