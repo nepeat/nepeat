@@ -191,12 +191,12 @@ export function useServer<T>(query: Query<T>, keepsLast: boolean | 'asked' = fal
 }
 
 let places = 0;
-/** When it is wanted again after it was not, it is asked anew. */
-export function useOwn<T>(query: (place: number) => Query<T>, keepsLast?: 'asked', isWanted = true) {
-  const asked = useRef({ place: 0, isWanted: false }).current;
-  if (isWanted && !asked.isWanted) asked.place = ++places;
-  asked.isWanted = isWanted;
-  return useServer({ ...query(asked.place), enabled: isWanted }, keepsLast);
+/** With every change of what is `wanted` it is asked anew, and never answered by what was asked before. */
+export function useOwn<T>(query: (place: number) => Query<T>, keepsLast?: 'asked', wanted: string | boolean = true) {
+  const asked = useRef<{ place: number; wanted: string | boolean }>({ place: 0, wanted: false }).current;
+  if (wanted && wanted !== asked.wanted) asked.place = ++places;
+  asked.wanted = wanted;
+  return useServer({ ...query(asked.place), enabled: !!wanted }, keepsLast);
 }
 
 /**

@@ -53,6 +53,37 @@ it('sends nothing from a list that was open before until that is loaded again, a
   expect(await send().count()).toBe(0);
 });
 
+it('does not take the list that was still loading when it was cleared', async () => {
+  await page.goto(`/labels?codes=${bin.code}`);
+  await send().waitFor();
+  await page.waitForLoadState('networkidle');
+  const released = Promise.withResolvers<void>();
+  let asked = 0;
+  await page.route(`**/api/scan?code=${tape.code}`, async (route) => {
+    const response = await route.fetch();
+    if (++asked <= 2) await released.promise;
+    await route.fulfill({ response }).catch(() => undefined);
+  });
+  const field = page.getByPlaceholder('Code or name to label');
+  const add = async (code: string) => {
+    await field.fill(code);
+    await field.press('Enter');
+  };
+  await page.evaluate(`history.replaceState(history.state, '', '/labels?codes=${bin.code},${tape.code}'); dispatchEvent(new PopStateEvent('popstate'))`);
+  await expect.poll(() => asked).toBe(1);
+  await button('Clear').click();
+  await page.getByText('Choose what to label.').waitFor();
+  asked = 2;
+  await app.running.send('PATCH', `/api/things/${tape.id}`, { name: 'Tape, wide' });
+  await add(bin.code);
+  await send().waitFor();
+  await add(tape.code);
+  await page.getByRole('checkbox', { name: /Tape, wide/ }).waitFor();
+  released.resolve();
+  await page.waitForTimeout(200);
+  expect(await page.getByText('Tape refill').count()).toBe(0);
+});
+
 it('asks again whether a pair is still together when its label is chosen again', async () => {
   const other = await app.running.add({ type: 'bin', name: 'Other box' });
   await page.goto(`/labels?codes=${bin.code}`);
@@ -69,15 +100,20 @@ it('asks again whether a pair is still together when its label is chosen again',
 
 it('shows what was printed by the time of Refresh, also when an older answer is still on its way', async () => {
   const released = Promise.withResolvers<void>();
-  let asked = 0;
+  const answers: string[] = [];
+  let heading = 'Before';
   await page.route('**/api/print/recent', async (route) => {
-    const id = ++asked;
-    if (id === 1) await released.promise;
-    await route.fulfill({ json: [{ id, custom: { heading: id === 1 ? 'Before' : 'After', text: 'Demo' }, length: 75, printedAt: 1 }] }).catch(() => undefined);
+    const now = heading;
+    answers.push(now);
+    if (now === 'Before') await released.promise;
+    await route.fulfill({ json: [{ id: 1, custom: { heading: now, text: 'Demo' }, length: 75, printedAt: 1 }] }).catch(() => undefined);
   });
   await page.goto('/labels');
+  // A connection that comes up late loads everything once more, which must not be what answers here.
+  await page.waitForLoadState('networkidle');
   await page.getByText('Reprint', { exact: true }).first().click();
-  await expect.poll(() => asked).toBe(1);
+  await expect.poll(() => answers).toContain('Before');
+  heading = 'After';
   await button('Refresh').click();
   await page.getByText('After · Demo').waitFor();
   released.resolve();

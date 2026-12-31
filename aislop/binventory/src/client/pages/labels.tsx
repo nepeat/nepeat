@@ -62,7 +62,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
   const wanted = codes ? [...new Set(codes.split(','))] : [];
   const asked = `${around} ${codes}`;
   const { data: session, error: sessionError, reload: retrySession } = useOnce(['session'], api.session);
-  const { data, error } = useOwn(own(['labels', around, codes], async () => ({ asked, listed: await loadListed(wanted, around) })), 'asked');
+  const { data, error } = useOwn(own(['labels', around, codes], async () => ({ asked, listed: await loadListed(wanted, around) })), 'asked', asked);
   const isCurrent = data?.asked === asked;
   // What was listed before stays until the answer is there, so that the page does not jump.
   const { nests, first }: Listed = ((isCurrent || !error) && data?.listed) || { nests: [], first: {} };
