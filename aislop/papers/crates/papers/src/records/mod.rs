@@ -74,7 +74,7 @@ type Shared = Arc<Records>;
 
 /// Why something did not work. An outage is waited for, a failure is tried a few times.
 #[derive(Debug)]
-enum Trouble {
+pub(crate) enum Trouble {
     Outage(String),
     Failed(String),
 }
@@ -167,7 +167,6 @@ impl Records {
         parts::make(&self.store.pool(), self.files.as_ref(), reader, upload)
             .await
             .map(|()| Outcome::Done)
-            .map_err(|error| Trouble::Outage(format!("making a paper of photos: {error:#}")))
     }
 }
 

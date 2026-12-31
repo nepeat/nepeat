@@ -36,7 +36,7 @@ const age = (s: number | null) => s === null ? '—' : s < 60 ? `${s}s` : s < 36
   s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
 const countOf = (n: number, item: string) => `${number(n)} ${item}${n === 1 ? '' : 's'}`;
 const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const names = { retry: 'Retry', read: 'Read again', tag: 'Tag again' };
+const names = { retry: 'Retry', retryPhotos: 'Retry photos', read: 'Read again', tag: 'Tag again' };
 type Choice = { job: AdminJob } | { end: AdminEnd; label: string; current?: boolean };
 type Choose = (choice: Choice) => void;
 
@@ -54,12 +54,14 @@ function Status({ data: { services, queue, failed }, choose }: { data: Admin; ch
       <Figure value={number(queue.givenUp)} bad={queue.givenUp > 0}>Given up</Figure>
       <Figure value={age(queue.oldest)}>Oldest</Figure>
     </div>
-    {failed.length > 0 && <ul class={`${below} grid max-h-[14rem] gap-3 overflow-y-auto`}>{failed.map(({ id, stage, retrying }) =>
+    {failed.length > 0 && <ul class={`${below} grid max-h-[14rem] gap-3 overflow-y-auto`}>{failed.map(({ id, stage, retrying, photos, age: seconds, state }) =>
       <li key={`${stage}:${id}`} class={line}>
-        <div><strong class="text-bad">{title(stage)} failed</strong><small>
-          {location.protocol === 'file:' ? id : <a href={`/papers/${encodeURIComponent(id)}`}>Paper {id}</a>}
+        <div>{state && state !== 'failed' ? <strong>{title(stage)}</strong> : <strong class="text-bad">{title(stage)} failed</strong>}<small>
+          {photos ? `${countOf(photos, 'photo')} · ${age(seconds ?? null)} ago · ${id.slice(0, 8)}` :
+            location.protocol === 'file:' ? id : <a href={`/papers/${encodeURIComponent(id)}`}>Paper {id}</a>}
         </small></div>
-        {retrying ? <small>Retrying</small> : <button onClick={() => choose({ job: { action: 'retry', id } })}>Retry</button>}
+        {state && state !== 'failed' ? <small>{title(state)}</small> : retrying ? <small>Retrying</small> :
+          <button onClick={() => choose({ job: { action: photos ? 'retryPhotos' : 'retry', id } })}>{photos ? 'Retry photos' : 'Retry'}</button>}
       </li>)}</ul>}
   </section>;
 }

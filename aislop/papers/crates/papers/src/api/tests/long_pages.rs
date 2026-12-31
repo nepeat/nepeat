@@ -61,7 +61,7 @@ async fn join(pool: &PgPool, folder: &tempfile::TempDir, sent: &Value) -> anyhow
     let reader = search_tests::listen(Router::new().route("/stitch", post(stitch))).await;
     let job = sent["job"].as_str().unwrap();
     let files = Folder(folder.path().into());
-    uploads::parts::make(pool, &files, Some((&Client::new(), &reader)), job).await
+    Ok(uploads::parts::make(pool, &files, Some((&Client::new(), &reader)), job).await?)
 }
 
 async fn waiting(pool: &PgPool) -> Vec<String> {
@@ -215,6 +215,261 @@ async fn only_one_group_of_overlapping_photos_can_become_a_long_page() {
 }
 
 #[tokio::test]
+async fn photo_limit_applies_to_the_request_and_to_the_letter_across_requests() {
+    let pool = database("photo_count").await;
+    let folder = tempfile::tempdir().unwrap();
+    let api = start(&pool, &folder).await;
+    let photos = |n| (0..n).fold(Form::new(), |form, _| form.part("file", part(20)));
+    let too_many = api.send_form(photos(201).text("starts", "[101]"), 413).await;
+    assert!(too_many["error"].as_str().unwrap().contains("Split"));
+    assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+    let sent = api.send_form(photos(199).text("more", "true"), 202).await;
+    let last = |n| {
+        photos(n)
+            .text("job", sent["job"].as_str().unwrap().to_owned())
+            .text("first", "200")
+    };
+    assert_eq!(api.send_form(last(2), 413).await, too_many);
+    assert_eq!(api.send_form(last(1), 202).await, sent);
+}
+
+#[tokio::test]
+#[ignore = "assembles over 128 MiB of invented pixels"]
+async fn the_last_part_must_fit_with_all_the_earlier_photos() {
+    use image::{
+        ImageEncoder,
+        codecs::png::{CompressionType, FilterType, PngEncoder},
+    };
+
+    let pool = database("expanded_parts").await;
+    let folder = tempfile::tempdir().unwrap();
+    let api = start(&pool, &folder).await;
+    let mut rng = 42_u32;
+    let mut pixels = vec![0_u8; 4096 * 4096 * 3];
+    for i in 3..pixels.len() {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        pixels[i] = pixels[i - 3].wrapping_add((rng & 7) as u8);
+    }
+    let mut png = vec![];
+    PngEncoder::new_with_quality(&mut png, CompressionType::Default, FilterType::Sub)
+        .write_image(&pixels, 4096, 4096, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    let mut stream = lopdf::Stream::new(lopdf::Dictionary::new(), pixels);
+    stream.compress().unwrap();
+    let raw = 3 * (png.len() + 1);
+    let expanded = 3 * stream.content.len();
+    println!("Three PNGs: {raw} bytes, {expanded} bytes of PDF image streams");
+    assert!(raw < MAX_UPLOAD_BYTES && expanded > 128 << 20);
+    let image = |number: u8| {
+        let mut file = png.clone();
+        file.push(number);
+        file
+    };
+    let send = |number: u8, more: bool| {
+        Form::new()
+            .text("more", more.to_string())
+            .text("first", number.to_string())
+            .part("file", Part::bytes(image(number)).file_name("gradient.png"))
+    };
+    let first = api.send_form(send(1, true), 202).await;
+    let job = first["job"].as_str().unwrap();
+    api.send_form(send(2, true).text("job", job.to_owned()), 202).await;
+    let refused = api.send_form(send(3, false).text("job", job.to_owned()), 413).await;
+    assert!(refused["error"].as_str().unwrap().contains("Split"));
+    let counts: (i64, i64) = sqlx::query_as("SELECT (SELECT count(*) FROM upload_photos),(SELECT count(*) FROM jobs)")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(counts, (2, 0));
+    assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 2);
+
+    let files = Folder(folder.path().into());
+    let hash = files.put(image(3).into()).await.unwrap();
+    sqlx::query("INSERT INTO upload_photos SELECT job,3,$1,name,media_type,bytes FROM upload_photos WHERE number=1")
+        .bind(hash)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let result = uploads::parts::make(&pool, &files, None, job).await;
+    assert!(
+        matches!(result, Err(crate::records::Trouble::Failed(message)) if message.contains("Assembled document too large"))
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM upload_photos")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn final_part_checks_the_previous_photos_and_worker_distinguishes_outages_from_bad_files() {
+    use crate::records::Trouble;
+
+    let pool = database("bad_parts").await;
+    let folder = tempfile::tempdir().unwrap();
+    let files = Folder(folder.path().into());
+    let api = start(&pool, &folder).await;
+    let first = api
+        .send_form(Form::new().part("file", part(20)).text("more", "true"), 202)
+        .await;
+    let job = first["job"].as_str().unwrap();
+    let broken = files.put(Bytes::from_static(b"not a picture")).await.unwrap();
+    sqlx::query("UPDATE upload_photos SET sha256=$1")
+        .bind(&broken)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let last = Form::new()
+        .part("file", part(40))
+        .text("job", job.to_owned())
+        .text("first", "2");
+    api.send_form(last, 415).await;
+    let make = || uploads::parts::make(&pool, &files, None, job);
+    assert!(matches!(make().await, Err(Trouble::Failed(_))));
+    fs::write(folder.path().join(&broken), b"damaged").unwrap();
+    assert!(matches!(make().await, Err(Trouble::Failed(_))));
+    let resend = || {
+        Form::new()
+            .part("file", part(40))
+            .text("job", job.to_owned())
+            .text("first", "2")
+    };
+    assert!(
+        api.send_form(resend(), 422).await["error"]
+            .as_str()
+            .unwrap()
+            .contains("Try again")
+    );
+    fs::remove_file(folder.path().join(&broken)).unwrap();
+    assert!(matches!(make().await, Err(Trouble::Failed(_))));
+    api.send_form(resend(), 422).await;
+    let off = Folder(folder.path().join("missing"));
+    assert!(matches!(
+        uploads::parts::make(&pool, &off, None, job).await,
+        Err(Trouble::Outage(_))
+    ));
+}
+
+#[tokio::test]
+async fn failed_photo_assembly_stops_waiting_and_keeps_the_originals() {
+    let pool = database("photo_failure").await;
+    let folder = tempfile::tempdir().unwrap();
+    let api = start(&pool, &folder).await;
+    for long in [true, false] {
+        let upload = |shade| {
+            if long {
+                form(shade)
+            } else {
+                Form::new()
+                    .part("file", part(shade))
+                    .part("file", part(10))
+                    .text("more", "false")
+            }
+        };
+        let shade = if long { 40 } else { 80 };
+        let sent = api.send_form(upload(shade), 202).await;
+        let job = sent["job"].as_str().unwrap();
+        sqlx::query("UPDATE jobs SET tries=2,error='private error' WHERE key=$1")
+            .bind(job)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(api.get(&format!("uploads/{job}")).await["state"], "waiting");
+        sqlx::query("UPDATE jobs SET given_up=true,tries=5,error='private error' WHERE key=$1")
+            .bind(job)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let status = api.get(&format!("uploads/{job}")).await;
+        assert_eq!(status["state"], "failed");
+        assert!(status["error"].as_str().unwrap().contains("Try again"));
+        assert!(!status.to_string().contains("private"));
+        let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM upload_photos WHERE job=$1")
+            .bind(job)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 2);
+        let make = async |sent: &Value| {
+            if long {
+                join(&pool, &folder, sent).await.unwrap();
+            } else {
+                uploads::parts::make(
+                    &pool,
+                    &Folder(folder.path().into()),
+                    None,
+                    sent["job"].as_str().unwrap(),
+                )
+                .await
+                .unwrap();
+            }
+        };
+        make(&api.send_form(upload(50), 202).await).await;
+        assert_eq!(api.get(&format!("uploads/{job}")).await["state"], "failed");
+        let again = api.send_form(upload(shade), 202).await;
+        assert_eq!(api.get(&format!("uploads/{job}")).await["state"], "failed");
+        make(&again).await;
+        let ids: Vec<i64> = sqlx::query_scalar("SELECT filing_id FROM upload_parts WHERE job IN ($1,$2)")
+            .bind(job)
+            .bind(again["job"].as_str().unwrap())
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(ids.len(), 2);
+        assert_eq!(ids[0], ids[1]);
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM jobs WHERE given_up")
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            0
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_split_does_not_discard_a_partial_upload() {
+    let pool = database("split_partial").await;
+    let folder = tempfile::tempdir().unwrap();
+    let api = start(&pool, &folder).await;
+    let upload = || Form::new().part("file", part(30)).part("file", part(40));
+    api.send_form(upload().text("more", "true"), 202).await;
+    let failed = api.send_form(upload().text("more", "false"), 202).await;
+    let job = failed["job"].as_str().unwrap();
+    sqlx::query("UPDATE jobs SET given_up=true,tries=5,error='stopped' WHERE key=$1")
+        .bind(job)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for shade in [30, 40] {
+        api.send_form(Form::new().part("file", part(shade)), 202).await;
+        let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM upload_photos")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 4);
+        let alerted: bool = sqlx::query_scalar("SELECT EXISTS(SELECT FROM jobs WHERE key=$1 AND given_up)")
+            .bind(job)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(alerted, shade == 30);
+    }
+    let linked: Vec<i64> = sqlx::query_scalar("SELECT filing_id FROM upload_parts WHERE job=$1 ORDER BY position")
+        .bind(job)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(linked, [1, 2]);
+    assert_eq!(api.bytes("1/original").await, photo(30));
+    assert_eq!(api.bytes("2/original").await, photo(40));
+}
+
+#[tokio::test]
 async fn a_long_page_can_come_in_several_requests_and_waits_for_a_reader_that_is_off() {
     let pool = database("long_parts").await;
     let folder = tempfile::tempdir().unwrap();
@@ -231,7 +486,16 @@ async fn a_long_page_can_come_in_several_requests_and_waits_for_a_reader_that_is
     assert_eq!(waiting(&pool).await, std::slice::from_ref(&job));
     let files = Folder(folder.path().into());
     let off = uploads::parts::make(&pool, &files, Some((&Client::new(), "http://127.0.0.1:1")), &job).await;
-    assert!(off.is_err());
+    assert!(matches!(off, Err(crate::records::Trouble::Outage(_))));
+    for status in [StatusCode::SERVICE_UNAVAILABLE, StatusCode::BAD_REQUEST, StatusCode::OK] {
+        let reader = search_tests::listen(Router::new().route("/stitch", post(move || async move { status }))).await;
+        let result = uploads::parts::make(&pool, &files, Some((&Client::new(), &reader)), &job).await;
+        if status == StatusCode::SERVICE_UNAVAILABLE {
+            assert!(matches!(result, Err(crate::records::Trouble::Outage(_))));
+        } else {
+            assert!(matches!(result, Err(crate::records::Trouble::Failed(_))));
+        }
+    }
     let paper = api.finish(&pool, &folder, &last, &[page(1, "Whole")]).await;
     assert_eq!(paper["photoPages"], json!([1, 1]));
     assert_eq!(api.bytes("1/pages/1/original").await, photo(70));

@@ -73,7 +73,7 @@ async fn queue(home: &Home) -> Result<(Value, Vec<Value>)> {
     )
     .fetch_one(&home.pool)
     .await?;
-    let failed = sqlx::query_scalar(
+    let mut failed: Vec<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('id',h.id::text,'retrying',NOT bool_or(j.given_up),'stage',
            CASE WHEN bool_or(j.kind='long') THEN 'Reading pages'
                 WHEN bool_or(j.kind='arranged') THEN 'Tagging'
@@ -87,6 +87,20 @@ async fn queue(home: &Home) -> Result<(Value, Vec<Value>)> {
     .bind(&home.name)
     .fetch_all(&home.pool)
     .await?;
+    let photos: Vec<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object('id',u.job,'retrying',NOT j.given_up AND j.error IS NOT NULL,'photos',count(*),
+            'age',extract(epoch FROM now()-j.added_at)::bigint,
+            'state',CASE WHEN j.given_up THEN 'failed' WHEN j.taken_until>now() THEN 'running'
+                         WHEN j.error IS NOT NULL THEN 'retrying' ELSE 'waiting' END,
+            'stage',CASE WHEN j.kind='join' THEN 'Joining photos' ELSE 'Making a PDF' END)
+         FROM jobs j JOIN uploads u ON u.job=j.key JOIN upload_photos f ON f.job=u.job
+         WHERE u.home=$1 AND j.kind IN ('join','letter')
+         GROUP BY u.job,j.kind,j.key ORDER BY j.added_at",
+    )
+    .bind(&home.name)
+    .fetch_all(&home.pool)
+    .await?;
+    failed.extend(photos);
     Ok((counts, failed))
 }
 
@@ -174,6 +188,7 @@ async fn action(
     let result = match body.action.as_str() {
         "session" => json!({"count":person.end_session(&mut tx,id.ok_or(INVALID)?).await?}),
         "connection" => json!({"count":person.end_connection(&mut tx,number(id.ok_or(INVALID)?)?).await?}),
+        "retryPhotos" => work::retry_photos(&mut tx, &home, id.ok_or(INVALID)?, body.expected).await?,
         "retry" | "read" | "tag" => {
             work::work(&mut tx, &home, &body.action, id.map(number).transpose()?, body.expected).await?
         }

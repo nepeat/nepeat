@@ -1,7 +1,7 @@
 import { createStore } from '@aislop/frontend/store';
 import type { Upload } from '../shared/types.js';
-import { api, Gone } from './api.js';
-import { forget, keep, unsent } from './drafts.js';
+import { api, Gone, Refused } from './api.js';
+import { forget, keep, separate, unsent } from './drafts.js';
 import { messageOf, poll } from './hooks.js';
 import { intake } from './intake.js';
 import { client, queries, refresh } from './server.js';
@@ -144,13 +144,28 @@ export function createAdding(profile: string, listener: () => Listener) {
           set({ sending: { current: ++current, total } });
           job = await api.upload(paper.files, paper.starts);
         }
-        left = { ...left, sheets: left.sheets.slice(paper.files.length) };
-        void save(left);
-        mine.accepted.push(follow(job));
+        const rest = left.sheets.slice(paper.files.length);
+        let pending: Draft | undefined;
+        if (paper.parts && !job.papers.length) {
+          pending = { ...left, id: rest.length ? crypto.randomUUID() : left.id, assembly: job.job, sheets: left.sheets.slice(0, paper.files.length) };
+          if (!rest.length) void save(pending);
+          else if (!await separate(left.id, pending)) {
+            while (!job.papers.length && (job.state === 'waiting' || job.state === 'reading')) {
+              const next = await poll(() => isStopped() ? Promise.resolve(undefined) : api.progress(job.job));
+              if (!next || isStopped()) return;
+              job = next;
+            }
+            if (!job.papers.length) throw new Error(job.error ?? 'Could not assemble the photos. Try again or split the letter.');
+            pending = undefined;
+          }
+        }
+        left = { ...left, sheets: rest };
+        if (!pending) void save(left);
+        mine.accepted.push(follow(job, pending));
       }
     } catch (err) {
       if (isStopped()) return;
-      if (err instanceof Gone) mine.begun = undefined;
+      if (err instanceof Refused) mine.begun = undefined;
       reopen(left);
       set({ error: messageOf(err) });
       refresh();
@@ -175,7 +190,7 @@ export function createAdding(profile: string, listener: () => Listener) {
     void save(next);
   }
 
-  async function follow(job: Upload): Promise<Upload['papers']> {
+  async function follow(job: Upload, pending?: Draft): Promise<Upload['papers']> {
     if (isStopped()) return [];
     const { job: id } = job;
     const query = queries.upload(id);
@@ -186,6 +201,8 @@ export function createAdding(profile: string, listener: () => Listener) {
       while (job.state === 'waiting' || job.state === 'reading') {
         if (!isListed && job.papers[0]) {
           isListed = true;
+          if (pending) void forget([pending.id]);
+          pending = undefined;
           refresh();
         }
         const next = await poll(async () => isStopped() ? undefined : client.fetchQuery(query));
@@ -193,12 +210,22 @@ export function createAdding(profile: string, listener: () => Listener) {
         if (!next || isStopped()) return [];
         job = next;
       }
+      if (pending && job.state === 'failed' && !job.papers.length) {
+        reopen({ ...pending, assembly: undefined });
+        set({ error: job.error ?? 'Could not assemble the photos. Try again or split the letter.' });
+        return [];
+      }
+      if (pending) void forget([pending.id]);
       if (job.state === 'failed') listener().fail(job.error ?? 'Upload failed');
       else if (job.joined === false) listener().fail('Could not join the photos. They were saved as separate pages.');
       return job.papers;
     } catch (err) {
+      if (isStopped()) return [];
       // Its papers were deleted while they were read.
-      if (!(err instanceof Gone)) listener().fail(messageOf(err));
+      if (pending) {
+        reopen({ ...pending, assembly: undefined });
+        set({ error: messageOf(err) });
+      } else if (!(err instanceof Gone)) listener().fail(messageOf(err));
       return [];
     } finally {
       refresh();
@@ -232,7 +259,13 @@ export function createAdding(profile: string, listener: () => Listener) {
     refuse: (error: string) => set({ error }),
     /** Brings back what was not sent when the app ended. Returns what ends all this. */
     start() {
-      void unsent(profile).then(found => { if (!isOver) found.reverse().forEach(reopen); });
+      void unsent(profile).then(found => {
+        if (isOver) return;
+        for (const draft of found.reverse()) {
+          if (draft.assembly) void follow({ job: draft.assembly, state: 'waiting', papers: [] }, draft);
+          else reopen(draft);
+        }
+      });
       return () => { isOver = true; };
     },
   };

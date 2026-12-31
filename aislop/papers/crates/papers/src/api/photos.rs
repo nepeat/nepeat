@@ -6,6 +6,18 @@ use sqlx::PgPool;
 use std::io::Cursor;
 
 const LONG_SIDE: f32 = 842.0;
+const MAX_PDF: usize = 128 << 20;
+
+#[derive(Debug)]
+pub(super) struct TooLarge;
+
+impl std::fmt::Display for TooLarge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Assembled document too large")
+    }
+}
+
+impl std::error::Error for TooLarge {}
 
 pub(crate) async fn backfill(pool: &PgPool, files: &dyn Files) -> Result<Vec<i64>> {
     let candidates: Vec<(i64, String, bool)> = sqlx::query_as(
@@ -103,6 +115,7 @@ pub(super) fn document(files: &[impl AsRef<[u8]>], identity: Option<String>) -> 
         pdf.trailer.set("PapersOriginals", Object::string_literal(identity));
     }
     pdf.save_to(&mut out)?;
+    ensure!(out.len() <= MAX_PDF, TooLarge);
     Ok(out)
 }
 
@@ -165,7 +178,7 @@ fn add_picture(
         }
     };
     *size += picture.content.len();
-    ensure!(*size <= 128 << 20, "Assembled document too large");
+    ensure!(*size <= MAX_PDF, TooLarge);
     picture.allows_compression = false;
     for (name, value) in [
         ("Type", "XObject".into()),

@@ -3,10 +3,14 @@ import { uploadBytes, uploadIsTooLarge } from './api.js';
 /** A chosen file or a photo. `start` begins another letter, and `long` on the first of a letter makes one page of it. */
 export type Sheet = { file: File; start?: boolean; long?: boolean };
 /** What is not sent yet, begun `at` that time. `next` is for the photo that comes. */
-export type Draft = { id: string; at: number; mode: 'scan' | 'upload'; sheets: Sheet[]; next?: Omit<Sheet, 'file'>; digitalFor?: { id: string; replace?: string } };
+export type Draft = {
+  id: string; at: number; mode: 'scan' | 'upload'; sheets: Sheet[]; next?: Omit<Sheet, 'file'>;
+  digitalFor?: { id: string; replace?: string }; assembly?: string;
+};
 
 /** More of it can take longer on a slow line than the proxies wait. */
 const target = 30_000_000;
+const MAX_PHOTOS = 200;
 const MOST_JOINED = 10;
 export const pdf = (file: File) => file.type === 'application/pdf';
 
@@ -56,6 +60,7 @@ export function append({ sheets, next, ...draft }: Draft, files: File[]): Draft 
 
 export function problem(sheets: Sheet[]) {
   for (const letter of letters(sheets)) {
+    if (letter.length > MAX_PHOTOS) return 'Split the letter into groups of up to 200 photos.';
     if (uploadIsTooLarge(letter.map(sheet => sheet.file))) return pdf(letter[0]!.file) ? 'PDF over 95 MB' : 'Letter over 95 MB';
     if (isLong(letter) && !canBeLong(letter)) return isFull(letter) ? 'Long page: up to 10 photos' : 'Long page: JPEG or PNG only';
   }
@@ -71,7 +76,7 @@ export function batches(sheets: Sheet[]) {
     const before = all.at(-1);
     if (isLong(letter)) all.push({ files, starts: [], long: true, parts: photoParts(files) });
     else if (files.length > 1 && uploadBytes(files) > target) all.push({ files, starts: [], parts: photoParts(files) });
-    else if (before && !before.parts && uploadBytes([...before.files, ...files]) <= target) {
+    else if (before && !before.parts && before.files.length + files.length <= MAX_PHOTOS && uploadBytes([...before.files, ...files]) <= target) {
       if (!pdf(files[0]!) && !pdf(before.files.at(-1)!)) before.starts.push(before.files.length + 1);
       before.files.push(...files);
     } else all.push({ files, starts: [] });

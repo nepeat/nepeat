@@ -32,7 +32,7 @@ export function Discard({ what, keep, close }: { what: string; keep: () => void;
 }
 
 export function SendLabel({ sending, error, text }: { sending: boolean; error?: string; text: string }) {
-  return sending ? <>Uploading…</> : <><Icon name="check" />{error === 'No connection' ? 'Try again' : text}</>;
+  return sending ? <>Uploading…</> : <><Icon name="check" />{error === 'No connection' || error?.includes('Try again') ? 'Try again' : text}</>;
 }
 
 const size = (bytes: number) => bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` :

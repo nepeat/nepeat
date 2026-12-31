@@ -88,6 +88,22 @@ impl File {
 }
 
 const UNREADABLE: Failure = Failure(StatusCode::UNSUPPORTED_MEDIA_TYPE, "One of the photos cannot be read");
+const MAX_PHOTOS: usize = 200;
+const TOO_MANY_PHOTOS: Failure = Failure(
+    StatusCode::PAYLOAD_TOO_LARGE,
+    "Split the photos into groups of up to 200.",
+);
+
+fn photo_error(error: anyhow::Error) -> Failure {
+    if error.is::<super::photos::TooLarge>() {
+        Failure(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "The PDF would exceed 128 MiB. Split the photos into smaller letters.",
+        )
+    } else {
+        UNREADABLE
+    }
+}
 
 fn multipart_error(e: MultipartError) -> Failure {
     Failure(e.status(), "Could not read the upload")
@@ -145,6 +161,7 @@ pub(super) async fn upload(
 /// Keeps what is in the form and returns the number of the upload.
 pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> Result<String> {
     let mut files: Vec<Input> = vec![];
+    let mut photos = 0;
     let mut starts: Option<Vec<usize>> = None;
     let mut parts = parts::Form::default();
     while let Some(part) = form.next_field().await.map_err(multipart_error)? {
@@ -178,6 +195,12 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
             }
             input.original = Some(file);
         } else {
+            if media != "application/pdf" {
+                photos += 1;
+                if photos > MAX_PHOTOS {
+                    return Err(TOO_MANY_PHOTOS);
+                }
+            }
             files.push(Input { file, original: None });
         }
     }
@@ -217,7 +240,7 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         let file = tokio::task::spawn_blocking(move || assemble(group))
             .await
             .map_err(|_| UNAVAILABLE)?
-            .map_err(|_| UNREADABLE)?;
+            .map_err(photo_error)?;
         assembled.push(file);
     }
     sender.check().await?;
@@ -270,6 +293,9 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
             .bind(filing)
             .execute(&mut *tx)
             .await?;
+    }
+    if photos > 0 && origin == "Screen" {
+        parts::resolve(&mut tx, &home.name, &job).await?;
     }
     tx.commit().await?;
     Ok(job)
