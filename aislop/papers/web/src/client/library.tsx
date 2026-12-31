@@ -10,7 +10,7 @@ import { Icon, PATHS } from './icons.js';
 import { Sheet } from './pages.js';
 import { dated, long, money, pageCount, shelves } from './rules.js';
 import { Entry, Passage, type ListProps } from './timeline.js';
-import { Dialog, filterList, over, type Open, type ShowLink } from './ui.js';
+import { Dialog, type Open, type ShowLink, Unsure, also, blank, bought, chosen, filterList, over, path } from './ui.js';
 import './library.css';
 
 const count = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'paper' : 'papers'}`;
@@ -214,10 +214,10 @@ function Row({ doc, hit, words, open, current }: { doc: Card; hit?: Hit; words: 
   const tone = (key: string, own = '') => hit?.off === key ? 'off font-semibold text-warn' : own;
   const amount = doc.amount ?? doc.gross;
   return <li class={`slip relative grid min-h-(--slip) content-center gap-x-3 border-line px-3 py-2 not-first:border-t columned:py-1 desk:hover:bg-fill [.near+.near_&]:border-t
-    [&>.sheet]:shadow-[0_0_0_1px_rgb(20_24_26/0.16)] [&>.sheet]:[grid-area:pic] ${hit ? '[&>.sheet]:self-start' : 'h-(--slip) [&>.sheet]:self-center'} ${current ? 'current bg-fill' : ''}`} data-id={doc.id}>
+    [&>.sheet]:shadow-[0_0_0_1px_rgb(20_24_26/0.16)] [&>.sheet]:[grid-area:pic] ${hit ? '[&>.sheet]:self-start' : 'h-(--slip) [&>.sheet]:self-center'} ${current ? `bg-fill ${chosen}` : ''}`} data-id={doc.id}>
     <button class={`${over} focus-visible:-outline-offset-[3px]`} aria-label={hide(doc.title, true) + (first ? `, page ${first.page}` : '')} aria-current={current ? 'true' : undefined} onClick={() => open(doc, first)} />
     <Sheet doc={doc} cover={first ? undefined : doc} page={first?.page} places={first?.places} unread={doc.ready < (first?.page ?? 1)} />
-    <span class="name flex min-w-0 items-center gap-2 font-condensed text-lg leading-tight font-semibold [grid-area:name] columned:self-center"><span class="truncate">{hide(doc.title)}</span>{doc.unsure.length > 0 && <i class="mark-unsure flex-none" title="Needs a look">?</i>}</span>
+    <span class="name flex min-w-0 items-center gap-2 font-condensed text-lg leading-tight font-semibold [grid-area:name] columned:self-center"><span class="truncate">{hide(doc.title)}</span>{doc.unsure.length > 0 && <Unsure title="Needs a look" />}</span>
     <span class="by flex min-w-0 gap-2 text-sm text-quiet [grid-area:by] columned:contents"><span class="sender truncate empty:hidden columned:self-center columned:[grid-area:sender]">{hide(doc.sender ?? doc.maker)}</span><span class={`kind flex-none truncate columned:self-center columned:[grid-area:kind] ${tone('kind')}`}>{hide(doc.kind)}</span></span>
     <span class={`when truncate text-right font-condensed text-base leading-normal [grid-area:when] columned:self-center columned:text-left ${tone('date', 'font-medium text-quiet')}`}>{hide(dated(doc, long))}</span>
     <span class="sum truncate text-right font-condensed text-lg leading-tight font-semibold tabular-nums [grid-area:sum] columned:self-center">{amount && hide(money(amount))}</span>
@@ -235,10 +235,10 @@ function Reason({ hit, words, open }: { hit: Hit; words: string[]; open: (passag
     {off && <small class="off block font-semibold text-warn">{hide(off)}</small>}
     {hit.inDescription && <small class="block">Description</small>}
     {hit.lines.length > 0 && first && <b>Page {first.page}</b>}
-    {hit.lines.length ? <ul class="bought">{hit.lines.map((line, i) =>
+    {hit.lines.length ? <ul class={bought}>{hit.lines.map((line, i) =>
       <li key={i}><span><Passage text={line.name} words={words} /></span><b>{hide(money(line.amount))}</b></li>)}</ul> :
       first && <p class="line-clamp-3"><b>Page {first.page}</b> <Passage text={first.text} words={words} /></p>}
-    {hit.passages.length > 1 && <div class="also mt-1">{hit.passages.slice(1, 4).map(passage =>
+    {hit.passages.length > 1 && <div class={`mt-1 ${also}`}>{hit.passages.slice(1, 4).map(passage =>
       <button key={passage.page} onClick={() => open(passage)}>Page {passage.page}</button>)}</div>}
   </div>;
 }
@@ -303,7 +303,7 @@ function Covers({ papers, open, current, step }: { papers: Card[]; open: Open; c
     return () => observer.disconnect();
   }, [drawn, more]);
   return <ul class="covers [.hits+&]:mt-2">{papers.slice(0, drawn).map(doc => <li key={doc.id} data-id={doc.id}
-    class={`${cover} ${doc.editions?.length ? 'several' : ''} ${current === doc.id ? 'current' : ''}`}>
+    class={`${cover} ${doc.editions?.length ? 'several' : ''} ${current === doc.id ? chosen : ''}`}>
     <button class={over} aria-label={hide(doc.title, true)} onClick={() => open(doc)} />
     <Sheet doc={doc} cover={doc} unread={!doc.ready} />
     <b class="line-clamp-2 font-condensed text-lg leading-tight font-semibold">{hide(doc.short ?? doc.title)}</b>
@@ -324,7 +324,7 @@ function Shelves({ papers, ranked, hits, words, showLink, wide, ...list }: ListP
   let before = 0;
   const heading = (thing: Link) => <>
     <button class="plain relative z-2 -my-3 min-h-0 items-baseline gap-2 py-3 text-left text-xl font-bold [&>.icon]:self-center" onClick={() => showLink(thing)}><Icon name="asset" />{hide(thing.name)}</button>
-    <span class="path font-sans font-normal">{hide(thing.model)}</span>
+    <span class={`font-sans font-normal ${path}`}>{hide(thing.model)}</span>
   </>;
   return <div class="shelves grid grid-cols-1 gap-x-6 gap-y-4 pt-2 @min-[36rem]:grid-flow-dense @min-[36rem]:grid-cols-2 @min-[36rem]:gap-6 @min-[80rem]:grid-cols-3 desk:pt-1">{rows.map(({ key, name, thing, papers }) => {
     const found = papers.filter(doc => hits?.has(doc.id));
@@ -342,7 +342,7 @@ function Shelves({ papers, ranked, hits, words, showLink, wide, ...list }: ListP
   })}</div>;
 }
 
-const section = 'results pt-0 [section+&]:pt-5';
+const section = 'results pt-0 [section+&]:pt-5 [&>h2]:mb-2';
 
 export function Library({ catalog, ask, change, results: given, found, wide, room, panel, tools, showLink, deleted, ...list }: ListProps & {
   catalog: Catalog; ask: Ask; change: Change; results?: Results; found: Answer; wide: boolean; room: number; panel: boolean;
@@ -373,7 +373,7 @@ export function Library({ catalog, ask, change, results: given, found, wide, roo
         {(asked || ask.view === 'list') && shown.length > 0 && <h2 class={`total ${ask.view === 'list' ? 'mb-1!' : 'mb-0!'}`}>{ask.q && results?.understood ? <>{hide(results.understood, true)} <small class={amount}>{count(shown.length)}</small></> :
           <small class={amount}>{count(shown.length)}</small>}</h2>}
         {shown.length > 0 || !asked ? draw(shown) :
-          <div class="nothing"><h2>No such paper</h2><button onClick={() => change({ ...nothing, q: '' })}>Show all</button></div>}
+          <div class={`py-12 ${blank}`}><h2>No such paper</h2><button onClick={() => change({ ...nothing, q: '' })}>Show all</button></div>}
       </section>}
       {almost.length > 0 && <section class={section}><h2>{isClosest ? 'Closest' : 'Almost'}</h2>{draw(almost, isClosest)}</section>}
       {!inside && <button class="plain mt-6 mb-3 gap-2 text-quiet" onClick={deleted}><Icon name="restore" />Deleted</button>}

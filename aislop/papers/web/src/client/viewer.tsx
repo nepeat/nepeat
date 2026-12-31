@@ -7,7 +7,7 @@ import type { Line } from './covered-page.js';
 import { Icon } from './icons.js';
 import { find, fold, locate, PageText, redact, useSelected, wanted, whole, type Folded, type Hit } from './page-text.js';
 import { leaf, Sheet } from './pages.js';
-import { Dialog, small } from './ui.js';
+import { Dialog, slider, small } from './ui.js';
 import { client, queries, useServer } from './server.js';
 
 type Doc = Pick<Paper, 'id' | 'pages' | 'photos' | 'joined' | 'photoPages'>;
@@ -408,7 +408,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
           now={hit?.page === leaf.page ? hit.index : undefined} measured={measured} settled={settle} />)}
       </div>
     </div>
-    {total > 1 && <div class={`turn mt-4 mb-0 select-none ${search.open ? 'short:hidden' : ''} ${hasPhotos ? 'desk:[&>button]:min-h-touch' : ''}`}>
+    {total > 1 && <div class={`mt-4 select-none ${slider} ${search.open ? 'short:hidden' : ''} ${hasPhotos ? 'desk:[&>button]:min-h-touch' : ''}`}>
       <button disabled={at === 1} onClick={() => turn(at - 1)}>Previous</button>
       <input type="range" aria-label={browsing ? 'Go to photo' : 'Go to page'} min="1" max={total} value={at} onInput={e => {
         hold.current = performance.now() + REST;

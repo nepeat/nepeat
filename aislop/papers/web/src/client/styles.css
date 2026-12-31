@@ -7,7 +7,7 @@
   --paper-ink: #1d2426;
 }
 body { font: 1rem/1.45 'Libre Franklin', system-ui, sans-serif; }
-h1, h2, h3, .wordmark, button, .button, .tabs, .cond { font-family: var(--condensed); }
+h1, h2, h3, .wordmark, button, .button, .tabs { font-family: var(--condensed); }
 h1 { margin: 0; }
 h3 { margin: 0; font-size: 1.05rem; font-weight: 700; }
 p { margin: 0; }
@@ -24,7 +24,6 @@ button, .button { min-height: var(--control); line-height: 1.2; }
 .main { background: var(--label); color: #14181a; }
 .plain { padding: 0; background: none; }
 .on-surface { background: var(--surface); }
-.path { color: var(--quiet); font-size: 0.925rem; }
 
 kbd { padding: 0 0.45rem; border: 1.5px solid var(--line); border-radius: 0.3rem; color: var(--quiet); font: inherit; font-size: 0.85rem; }
 mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color: #14181a; }
@@ -48,10 +47,6 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 
 .corner { position: fixed; right: var(--end); bottom: var(--corner, 1rem); z-index: 9; max-width: min(24rem, 100vw - 2rem); }
 .corner > div { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.5rem 0.5rem 0.9rem; border: 2px solid var(--good); border-radius: var(--radius); background: var(--surface); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.35); font-weight: 600; }
-.drop { position: fixed; inset: 0; z-index: 7; display: grid; place-items: center; background: rgb(20 24 26 / 0.45); color: #14181a; font: 700 1.6rem/1.1 var(--condensed); pointer-events: none; }
-.drop::before { position: absolute; inset: 0.75rem; border: 4px dashed var(--label); border-radius: 1rem; content: ''; }
-.drop span { display: grid; justify-items: center; gap: 0.8rem; padding: 2rem 3rem 4.5rem; border-radius: 1rem; background: var(--label); }
-.drop .icon { width: 3rem; height: 3rem; }
 @media (min-width: 69rem) {
   :root { --control: 2.25rem; }
   input { min-height: 2.5rem; padding: 0.35rem 0.7rem; }
@@ -87,65 +82,13 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
   :is(.tabs, .more-menu) > button { max-width: none; }
 }
 
-.guess { position: relative; z-index: 2; gap: 0.25rem; min-height: 2.2rem; margin: -0.35rem 0; padding: 0; border-radius: 0.3rem; background: none; color: var(--warn); font: 600 0.925rem/1.2 'Libre Franklin', system-ui, sans-serif; text-align: left; text-decoration: underline dotted; text-underline-offset: 0.2em; }
-.guess b { display: inline-grid; flex: none; place-content: center; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--warn); color: var(--ground); font: 700 0.85rem/1 var(--condensed); }
-.current .sheet { outline: 3px solid var(--ink); outline-offset: 2px; }
-.answers { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
-.answers button { padding-inline: 0.85rem; }
-.answers .icon { width: 1.1rem; height: 1.1rem; }
-.answers .outlined { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
-
-.results { padding-top: 0.6rem; }
-.results + .results { padding-top: 1.25rem; }
-.results > h2 { margin-bottom: 0.6rem; }
-.nothing { display: grid; justify-items: center; align-content: center; gap: 1rem; padding: 3rem 0; }
-.nothing > .icon { width: 3rem; height: 3rem; color: var(--good); }
-
 .check { position: fixed; inset: 0 0 var(--bar) var(--rail); z-index: 5; display: grid; grid-template-rows: auto minmax(6.5rem, 1fr) auto auto; gap: 0.65rem; padding: max(0.75rem, var(--inset-top)) var(--end) calc(var(--foot) + 0.75rem) var(--start); background: var(--ground); }
 @keyframes next { from { transform: translateY(0.5rem) scale(0.97); } }
 .check-done { place-content: center; justify-items: center; grid-template-rows: auto; gap: 1rem; }
 
 .desk:has(.description.writing) .corner > .undo { display: none; }
 
-.amount { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.45rem; }
-.amount b { font: 600 1.05rem/1.25 var(--condensed); }
-.amount small { font-size: 0.85rem; white-space: nowrap; }
-.paystub { --ytd: 25%; margin: 0.75rem 0 1rem; font: 500 1rem/1.25 var(--condensed); }
-.pay-period { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem; margin-bottom: 0.6rem; font-size: 1.1rem; }
-.pay-period span:first-child { color: var(--quiet); }
-.pay-check { margin-bottom: 0.6rem; color: var(--warn); }
-.paystub table { width: 100%; table-layout: fixed; border-spacing: 0; border-radius: var(--radius); background: var(--surface); font: inherit; font-variant-numeric: tabular-nums; overflow: hidden; }
-.paystub .hours { width: 12%; }
-.paystub .rate { width: 17%; }
-.paystub .current { width: 22%; }
-.paystub .ytd { width: var(--ytd); }
-.paystub th, .paystub td { padding: 0.35rem 0.2rem; font-weight: 500; text-align: right; }
-.paystub th:first-child { padding-left: 0.75rem; text-align: left; }
-.paystub :is(th, td):last-child { padding-right: 0.75rem; }
-.paystub tbody + tbody tr:first-child > * { border-top: 1px solid var(--line); }
-.paystub .pay-head th { padding-top: 0.65rem; color: var(--quiet); font-size: 0.85rem; line-height: 1.1; }
-.paystub .pay-head th:first-child { color: var(--ink); font-size: 1.05rem; font-weight: 700; }
-.paystub tr:last-child:not(.pay-total) > * { padding-bottom: 0.65rem; }
-.paystub .pay-total td { padding: 0; }
-.pay-total td > button { display: grid; grid-template-columns: 1fr auto var(--ytd); gap: 0; width: 100%; min-height: 2.75rem; padding: 0.5rem 0; border-radius: 0; background: none; font-variant-numeric: tabular-nums; }
-.pay-total td > button:focus-visible { outline-offset: -3px; }
-.pay-total td > button span { padding-left: 0.75rem; text-align: left; }
-.pay-total td > button b { padding-right: 0.2rem; }
-.pay-total td > button :is(.icon, .mark-unsure) { justify-self: end; margin-right: 0.75rem; }
-.pay-total td > button .icon { width: 1rem; height: 1rem; color: var(--quiet); }
-.pay-total:last-child td > button { background: var(--fill); font-size: 1.25rem; font-weight: 700; }
-@media (height < 40rem) {
-  .paystub th, .paystub td { padding-block: 0.1rem; }
-  .paystub .pay-head th { padding-top: 0.4rem; }
-  .paystub tr:last-child:not(.pay-total) > * { padding-bottom: 0.4rem; }
-}
-
-.mark-unsure { display: inline-grid; place-content: center; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--warn); color: var(--surface); font: 700 0.85rem/1 var(--condensed); }
-.on-page { display: grid; gap: 0.75rem; padding: 0.1rem 0.9rem 0.9rem; }
-.on-page .pageview { height: 5rem; }
-.bought { max-width: 26rem; }
-.bought li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0.75rem; }
-.bought b { display: inline-flex; align-items: center; gap: 0.35rem; font: 600 1.05rem/1.35 var(--condensed); }
+.guess { position: relative; z-index: 2; gap: 0.25rem; min-height: 2.2rem; margin: -0.35rem 0; padding: 0; border-radius: 0.3rem; background: none; color: var(--warn); font: 600 0.925rem/1.2 'Libre Franklin', system-ui, sans-serif; text-align: left; text-decoration: underline dotted; text-underline-offset: 0.2em; }
 
 .covers { --cover: 6.4rem; display: flex; gap: 1rem; margin: 0 calc(-1 * var(--end)) 0 calc(-1 * var(--start)); padding: 0.7rem var(--end) 0.2rem var(--start); overflow-x: auto; scrollbar-width: none; scroll-padding-inline: var(--start) var(--end); background: linear-gradient(light-dark(#59676c, #83949a) 0 0.12rem, light-dark(#2c3437, #56656b) 0 78%, light-dark(#232a2c, #455156) 0) 0 calc(0.7rem + var(--cover) * 1.2941) / 100% 0.55rem no-repeat; }
 .cover .sheet { margin-bottom: 0.95rem; border-radius: 0.15rem 0.15rem 0 0; box-shadow: 0 0 0 1px rgb(20 24 26 / 0.14); }
@@ -154,11 +97,6 @@ progress { display: block; width: 100%; height: 0.4rem; margin-top: 0.25rem; app
 progress::-webkit-progress-bar { background: var(--line); }
 progress::-webkit-progress-value { background: var(--ink); }
 progress::-moz-progress-bar { background: var(--ink); }
-.also { position: relative; z-index: 2; display: flex; pointer-events: none; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
-.also button { pointer-events: auto; min-height: 2.3rem; padding: 0.1rem 0.7rem; font-size: 1rem; }
-.turn { display: flex; align-items: center; gap: 0.75rem; min-height: 2.4rem; margin-bottom: 0.3rem; }
-.turn input { flex: 1; min-width: 0; min-height: 2.4rem; padding: 0; border: 0; background: none; accent-color: var(--ink); }
-.turn b { flex: none; min-width: 4.6rem; font: 600 1.05rem/1 var(--condensed); font-variant-numeric: tabular-nums; text-align: right; }
 
 @media (width < 35rem) and (height < 26rem) {
   .desk:has(.fix .writing) :is(.head, .month > h2) { position: static; }
@@ -179,7 +117,6 @@ progress::-moz-progress-bar { background: var(--ink); }
   :root { --bar: 0rem; --head: 0rem; --strip: 3.8rem; --corner: calc(var(--strip) + 1rem); --side: 15rem; }
   .desk { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: var(--side) minmax(0, 1fr); height: 100dvh; }
   .desk.split { grid-template-columns: var(--side) minmax(0, 1fr) clamp(25rem, 33vw, 40rem); }
-  .results { padding: 1.25rem 0 0; }
   .covers { --cover: 8.4rem; }
 
   .check { position: relative; inset: auto; z-index: 3; grid-row: 2; grid-column: 2 / -1; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) clamp(24rem, 31vw, 36rem); gap: 0; padding: 0; }
@@ -190,13 +127,12 @@ body:has(dialog[open]) { overflow: hidden; }
 .sheet { container-type: size; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
 .dialog { color: var(--ink); border: none; width: min(34rem, 100% - 1.5rem); max-height: calc(100dvh - 1.5rem - var(--inset-top) - var(--inset-bottom)); padding: 1rem; }
 .dialog::backdrop { background: rgb(0 0 0 / 0.58); }
-.dialog .path + .rows { margin-block: 1rem 0; }
 .corner { display: grid; gap: 0.5rem; }
 .corner > div { flex-wrap: wrap; max-height: 28dvh; overflow: auto; }
 .corner span { flex: 1; min-width: 0; }
 .corner > [role='alert'] { border-color: var(--bad); }
 .corner button { min-height: 2.4rem; padding: 0.3rem 0.8rem; font-size: 1rem; }
-.shelf-row h2, .row-main, .answers button, .corner, .cover { overflow-wrap: anywhere; }
+.shelf-row h2, .row-main, .corner, .cover { overflow-wrap: anywhere; }
 .check { overflow-y: auto; }
 /* What a notice stands on can be scrolled out from under it. In Unsure it stands on the picture, not on the answers. */
 .desk:has(> .corner > div) .paper { padding-bottom: calc(var(--foot) + 7rem); }
