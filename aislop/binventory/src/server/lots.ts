@@ -209,15 +209,11 @@ export const undoUse = (actor: Actor, id: string, input: { usedAt: number }) =>
 
 export const discard = (actor: Actor, input: Disposal) =>
   changeOnce(actor, ['discard', input], async (actor) => {
-    const events: number[] = [];
-    for (const { id, path, lot, amount } of input.entries) {
-      const thing = await requirePresentItem(actor.db, id);
-      if (thing.path.map(({ id }) => id).join('/') !== path.join('/')) throw changed();
-      const status = lotStatus(lot, input.day);
-      if (!status || (input.entries.length > 1 && status !== 'past')) throw changed();
-      events.push(await applyLot(actor, thing, { action: 'discard', lot, amount }));
-    }
-    return events;
+    const [{ id, path, lot, amount }] = input.entries;
+    const thing = await requirePresentItem(actor.db, id);
+    if (thing.path.map(({ id }) => id).join('/') !== path.join('/')) throw changed();
+    if (!lotStatus(lot, input.day)) throw changed();
+    return [await applyLot(actor, thing, { action: 'discard', lot, amount })];
   });
 
 export const restore = (actor: Actor, events: number[]) =>

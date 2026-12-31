@@ -2,9 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Disposal } from '../../shared/inputs.js';
 import { dateLabel, daysLeft, lotKey, lotStatus, SOON_DAYS, today, type Lot } from '../../shared/lots.js';
 import { compareThings } from '../../shared/tree.js';
-import { isShelf, type PathNode, type RackView, type Thing } from '../../shared/types.js';
+import type { PathNode, RackView, Thing } from '../../shared/types.js';
 import { api, NoConnection } from '../api.js';
-import { ask } from '../dialog.js';
 import { describeStock } from '../format.js';
 import { useAction } from '../hooks.js';
 import { warningColor } from '../lot-fields.js';
@@ -31,7 +30,6 @@ function walk(a: Row, b: Row) {
 }
 
 const units = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`;
-const sum = (rows: Row[]) => rows.reduce((n, { lot }) => n + lot.quantity, 0);
 
 function when(lot: Lot) {
   const days = daysLeft(lot);
@@ -47,7 +45,7 @@ const dated = 'group grid min-w-0 flex-[1_1_13rem] wrap-anywhere no-underline @m
 
 interface Actions {
   busy: boolean;
-  dispose: (rows: Row[], amount?: number) => void;
+  dispose: (row: Row, amount: number) => void;
 }
 
 function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) {
@@ -64,7 +62,7 @@ function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) 
       </a>
       {item.loan ? <div class={buttons}><a class="button" href={`/${item.code}`}>It is back</a></div> : <div class={`${buttons} ${!part && lot.quantity > 1 ? '@max-[26rem]/dates:flex-col @max-[26rem]/dates:items-stretch' : ''}`}>
         {part && <Stepper label="How many to throw out" most={lot.quantity} value={quantity} onChange={setQuantity} />}
-        <button type="button" class={`text-bad ${action}`} disabled={busy} onClick={() => dispose([{ item, lot }], part ? quantity : lot.quantity)}>
+        <button type="button" class={`text-bad ${action}`} disabled={busy} onClick={() => dispose({ item, lot }, part ? quantity : lot.quantity)}>
           Throw out {part ? quantity : lot.quantity}
         </button>
         {lot.quantity > 1 && <button type="button" class={action} disabled={busy} onClick={() => setPart(!part)}>{part ? 'Cancel' : 'Some'}</button>}
@@ -91,29 +89,14 @@ function rackForLots(rack: RackView, rows: Row[]): RackView {
   };
 }
 
-function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; racks: RackView[]; past: boolean; scope: string | null } & Actions) {
+function LotsByPlace({ rows, racks, past, ...actions }: { rows: Row[]; racks: RackView[]; past: boolean } & Actions) {
   const groups = new Map<string | null, Row[]>();
   const byShelf = new Map(racks.map((rack) => [rack.shelf.id, rack]));
-  const scopes = new Map<string, Row[]>();
   for (const row of rows.sort(walk)) {
-    const { parent, path } = row.item;
+    const { parent } = row.item;
     if (!groups.has(parent)) groups.set(parent, []);
     groups.get(parent)!.push(row);
-    if (!past || scope || row.item.loan) continue;
-    for (const place of path) {
-      if (place.type !== 'bin' || isShelf(place) || place.slot) continue;
-      if (!scopes.has(place.id)) scopes.set(place.id, []);
-      scopes.get(place.id)!.push(row);
-    }
   }
-  const confirm = async (place: PathNode, inside: Row[]) => {
-    const count = sum(inside);
-    if (await ask({
-      question: `Throw out ${units(count)} in ${place.name}?`,
-      note: `This removes ${inside.length} lots past their date, including any past a best-by date. Other lots stay.`,
-      yes: `Throw out all ${count}`,
-    })) actions.dispose(inside);
-  };
   return (
     <section class={`mt-4 ${past ? 'date-past' : 'date-soon'}`}>
       <h2 class={`border-b-2 border-line py-1 ${between}`}>{past ? 'Past date' : `Soon · next ${SOON_DAYS} days`} <span>{rows.length}</span></h2>
@@ -130,14 +113,6 @@ function LotsByPlace({ rows, racks, past, scope, ...actions }: { rows: Row[]; ra
             <ul>
               {inside.map((row) => <DateRow key={`${row.item.id}:${lotKey(row.lot)}:${row.lot.quantity}`} row={row} {...actions} />)}
             </ul>
-            {item.path.map((place) => {
-              const lots = scopes.get(place.id);
-              return lots && inside.includes(lots[0]!) && lots.length > 1 && (
-                <button key={place.id} type="button" class={`my-1 mr-2 ${action}`} disabled={actions.busy} onClick={() => void confirm(place, lots)}>
-                  Throw out all {sum(lots)} past date in {place.name}…
-                </button>
-              );
-            })}
           </div>
         );
       })}
@@ -184,16 +159,13 @@ export function DatesPage({ url }: { url: URL }) {
     });
     void send();
   };
-  const dispose = (rows: Row[], amount?: number) => {
+  const dispose = ({ item, lot }: Row, amount: number) => {
     const key = crypto.randomUUID();
     const input: Disposal = {
       day: today(),
-      entries: rows.map(({ item, lot }) => ({
-        id: item.id, path: item.path.map(({ id }) => id),
-        lot, amount: amount ?? lot.quantity,
-      })),
+      entries: [{ id: item.id, path: item.path.map(({ id }) => id), lot, amount }],
     };
-    save(async () => setUndo({ events: await api.discard(input, key), count: amount ?? sum(rows) }));
+    save(async () => setUndo({ events: await api.discard(input, key), count: amount }));
   };
   const restore = (events: number[]) => {
     const key = crypto.randomUUID();
@@ -235,7 +207,7 @@ export function DatesPage({ url }: { url: URL }) {
         )}
       </div>}
       {history ? <Disposed /> : data && (['past', 'soon'] as const).map((status) => (
-        <LotsByPlace key={status} rows={groups[status]} past={status === 'past'} scope={scope}
+        <LotsByPlace key={status} rows={groups[status]} past={status === 'past'}
           racks={data.racks} busy={busy || Boolean(retry)} dispose={dispose} />
       ))}
     </main>

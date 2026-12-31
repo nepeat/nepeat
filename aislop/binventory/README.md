@@ -168,12 +168,10 @@ judgment. The counts on this page and on the start page are lots, not individual
 Only an item shows its date in red or amber. A place that holds it shows a quiet count
 instead. Tap the count to open the item, or, for several items, their rows on **Lot dates**.
 A folded branch in **Places** counts everything inside. Open it and each place counts
-only the lots it holds directly. **All lot dates** brings back the whole list, including
-the option to discard past-date lots together.
+only the lots it holds directly. **All lot dates** brings back the whole list.
 
 Follow the locations and shelf drawings to the right bin. **Throw out** takes the whole
-lot off the count immediately. **Some** lets you set a smaller amount. To discard all
-past-date lots in one bin or on a level, check the total and confirm. **Undo** is available
+lot off the count immediately. **Some** lets you set a smaller amount. **Undo** is available
 for 30 seconds after the last action. **Disposed** and History show what was thrown out
 and what was restored, by whom, when and where. An empty item still appears under Low.
 
@@ -209,9 +207,10 @@ the lots or none. It works without lots before too, and then starts tracking the
 happened, the answer has `stowedAt`. Send that to `POST /api/things/:thing/stock/undo` to take them back.
 
 Send the local calendar day as `X-Local-Day` to `GET /api/overview`, `GET /api/dates`
-and `GET /api/things?list=dates`. `POST /api/disposals` takes that `day` and `entries`
-with `id`, `path` (ancestor IDs), `lot` and `amount`, returning the event IDs. Undo with
-`POST /api/disposals/undo` and `events` (those IDs); read with `GET /api/history?disposals=1`.
+and `GET /api/things?list=dates`. `POST /api/disposals` takes that `day` and an `entries`
+array with exactly one entry: `id`, `path` (ancestor IDs), `lot` and `amount`. Pass the
+returned array of event IDs as `events` to `POST /api/disposals/undo`. Read the history
+with `GET /api/history?disposals=1`.
 Use the same `Idempotency-Key` UUID when retrying a save. A changed count or path refuses
 the whole disposal. Only the person who discarded a lot can undo it, once, with the
 server allowing two minutes for retries.

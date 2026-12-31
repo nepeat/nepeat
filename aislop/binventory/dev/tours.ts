@@ -60,6 +60,7 @@ export async function data({ call, find, suggest }: Tools) {
   const food = await add({
     type: 'consumable', name: 'Oat bars', parent: pantry, food: true,
     lots: [
+      { number: 'OB-08', date: date(-9), kind: 'best_by', quantity: 3 },
       { number: 'OB-14', date: date(-3), kind: 'best_by', quantity: 2 },
       { number: 'OB-29', date: date(6), kind: 'best_by', quantity: 8 },
     ],
