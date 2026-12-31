@@ -300,6 +300,20 @@ describe('pairing', () => {
     });
   });
 
+  it('does not put a price on a line whose name is only alike', async () => {
+    const order = await addOrder({ currency: 'USD', lines: [{ description: 'Apple', quantity: 1, unitMinor: null, lineMinor: null, productId: null }] });
+    await send('7', { ...BILL, lines: [{ kind: 'item', name: 'Apple Watch', quantity: null, unit: null, amount: '399.00' }] });
+    expect((await pair('7', order)).status).toBe(200);
+    expect((await read<Order>(`/api/orders/${order.id}`)).lines).toMatchObject([{ description: 'Apple', lineMinor: null }]);
+  });
+
+  it('leaves out an amount that no order can have', async () => {
+    expect((await send('7', { ...BILL, total: '1000000000000.00' })).status).toBe(200);
+    expect((await read<Invoice>('/api/invoices/7')).draft.totalMinor).toBeNull();
+    expect((await send('7', { ...BILL, currency: 'JPY', total: '9223372036854775807', lines: [] })).status).toBe(200);
+    expect((await read<Invoice>('/api/invoices/7')).draft.totalMinor).toBeNull();
+  });
+
   it('refuses values that nobody saw, also when they came in the same millisecond', async () => {
     const order = await addOrder();
     vi.spyOn(Date, 'now').mockReturnValue(Date.now());

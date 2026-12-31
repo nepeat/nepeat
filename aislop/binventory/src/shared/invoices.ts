@@ -7,8 +7,8 @@ export const paperId = z.string().regex(/^[\w-]{1,64}$/);
 
 const text = (most: number) => z.string().max(4000).transform((value) => value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, most).trim());
 const optional = (most: number) => text(most).nullable().transform((value) => value || null);
-/** In whole units of the currency with a point, such as -2.50. */
-const amount = z.string().regex(/^-?\d{1,12}(\.\d{1,4})?$/).nullable();
+/** In whole units of the currency with a point, such as -2.50. As long as papers can have it; an order takes less. */
+const amount = z.string().regex(/^-?\d{1,19}(\.\d{1,4})?$/).nullable();
 
 export const LINE_KINDS = ['item', 'discount', 'shipping', 'tax', 'fee'] as const;
 const MOST_LINES = 200;
@@ -144,7 +144,7 @@ export const sameSeller = (a: string | null, b: string | null) => {
   return !!one && !!other && (one === other || ` ${one} `.includes(` ${other} `) || ` ${other} `.includes(` ${one} `));
 };
 
-/** The line of the order that each line of the invoice is about. Each is taken once. */
+/** The line of the order that each line of the invoice is about. Each is taken once. A name that is only alike can be another thing. */
 function matchLines(order: Order, draft: OrderDraft): Map<DraftLine, OrderLine> {
   const found = new Map<DraftLine, OrderLine>();
   const left = new Set(order.lines);
@@ -154,7 +154,6 @@ function matchLines(order: Order, draft: OrderDraft): Map<DraftLine, OrderLine> 
       const codes = retailNumbers(own);
       return retailNumbers({ description: line.description }).some((code) => codes.includes(code));
     },
-    (line, own) => sameSeller(line.description, own.description),
   ];
   for (const isSame of ways) {
     for (const line of draft.lines) {
