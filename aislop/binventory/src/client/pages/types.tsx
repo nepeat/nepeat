@@ -20,6 +20,7 @@ import { countTypes, newTypeAddress, NoTypes, openVendor, typesOf, TypeRows, use
 import { Facts, PendingPage, Problem, Section, ThingList, useTitle } from '../ui.js';
 import { useLayout } from '../wide/use-wide.js';
 import { numberFacts } from './thing.js';
+import { useSubjectHistory } from './history.js';
 
 /** The vendors, then the types of one. On the desktop both are in panes. */
 export function TypesPage({ url, vendor }: { url: URL; vendor: string | null | undefined }) {
@@ -85,6 +86,7 @@ function VendorPage({ vendor: asked }: { vendor: string | null }) {
 export function TypePage({ id }: { id: number }) {
   const { choose, dialog } = useScanChoice(id);
   const { data: type, error } = useServer(queries.type(id));
+  const history = useSubjectHistory(`products/${id}`);
   const { rows: things, total, more, error: thingsError } = usePaged(`type:${id}`, queries.thingsOfType(id), false);
   useTitle(type ? productName(type) : 'Type');
   if (!type) return <PendingPage error={error} />;
@@ -124,6 +126,7 @@ export function TypePage({ id }: { id: number }) {
         {things?.length === 0 && <p class="empty">Nothing here right now.</p>}
         {more}
       </Section>
+      {history}
     </main>
   );
 }

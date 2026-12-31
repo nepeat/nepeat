@@ -32,6 +32,23 @@ const details = (thing: Thing): Record<string, string> => ({
   'Track lots': thing.lots ? 'Yes' : 'No',
 });
 
+export async function historyMask(db: Queries, removedCodes: string[], login: string[]) {
+  const known = await pairingChecker(db, removedCodes);
+  return (value: string, field: string) => {
+    if (!value) return false;
+    const tags = value.match(/(?:\d{4}[A-Z] ?)?[0-9A-F]{12}-[0-9A-Za-z]{6}|https:\/\/qr\.ui\.com\/[0-9A-F]{4}\/1\/[0-9A-Z]{21}/gi);
+    return tags?.some((tag) => readUbiquiti(tag)?.setupCode) || known(value) || holdsLogin(value) ||
+      login.some((secret) => secret && value.includes(secret)) || containsPairing(value) ||
+      (field !== 'Serial number' && field !== 'Other numbers' && looksLikePairing(value));
+  };
+}
+
+export const hiddenFieldsOf = (kind: Database['kind'], thing: string) => {
+  const fields = `${kind === 'sqlite' ? 'detail' : 'detail::json'} ->> 'hiddenFields'`;
+  return `SELECT ${fields} AS fields FROM events WHERE thing_id = ${thing} AND type = 'edited'
+          AND ${fields} IS NOT NULL ORDER BY id DESC LIMIT 1`;
+};
+
 export async function recordEdits(actor: Actor<Queries>, before: Thing, after: Thing,
   { kind, removedCodes, login }: { kind: Database['kind']; removedCodes: string[]; login: string[] }) {
   const was = details(before);
@@ -42,22 +59,10 @@ export async function recordEdits(actor: Actor<Queries>, before: Thing, after: T
     changes.push({ field: 'Stock', before: String(before.quantity ?? before.level), after: String(after.quantity ?? after.level) });
   }
   if (!changes.length && !removedCodes.length && !login.length) return;
-  const known = await pairingChecker(actor.db, removedCodes);
-  const marker = await actor.db.first<{ fields: string }>(
-    `SELECT ${kind === 'sqlite' ? 'detail' : 'detail::json'} ->> 'hiddenFields' AS fields
-     FROM events WHERE thing_id = ? AND type = 'edited'
-       AND ${kind === 'sqlite' ? 'detail' : 'detail::json'} ->> 'hiddenFields' IS NOT NULL
-     ORDER BY id DESC LIMIT 1`,
-    before.id,
-  );
+  const mask = await historyMask(actor.db, removedCodes, login);
+  const marker = await actor.db.first<{ fields: string }>(hiddenFieldsOf(kind, '?'), before.id);
   const previous: string[] = JSON.parse(marker?.fields ?? '[]');
-  const hide = (value: string, field: string) => {
-    if (!value) return false;
-    const tags = value.match(/(?:\d{4}[A-Z] ?)?[0-9A-F]{12}-[0-9A-Za-z]{6}|https:\/\/qr\.ui\.com\/[0-9A-F]{4}\/1\/[0-9A-Z]{21}/gi);
-    return previous.includes(field) || tags?.some((tag) => readUbiquiti(tag)?.setupCode) || known(value) || holdsLogin(value) ||
-      login.some((secret) => secret && value.includes(secret)) || containsPairing(value) ||
-      (field !== 'Serial number' && field !== 'Other numbers' && looksLikePairing(value));
-  };
+  const hide = (value: string, field: string) => value && (previous.includes(field) || mask(value, field));
   const hiddenFields = Object.keys(now).filter((field) => hide(now[field]!, field));
   const mark = hiddenFields.length !== previous.length || hiddenFields.some((field) => !previous.includes(field));
   if (!changes.length && !mark) return;

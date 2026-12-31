@@ -48,6 +48,8 @@ import type {
 import { isBin, isGone, isPart, isPlaceType, isShelf, isTier, isUsedUp, LOOKS, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, readSerial, serialToStore, unitKey } from '../shared/units.js';
 import { saveAttributes, thingAttributes } from './attributes.js';
+import { protectSubjects } from './subject-history.js';
+import { pairingName } from '../shared/pairing.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { factoryLogin as readLogin, loginRevision, saveFactoryLogin } from './factory-login.js';
 import { visibility, visible } from './empty-bins.js';
@@ -529,7 +531,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   const stock = stockFor(type, tracked.quantity ?? input.quantity ?? null, input.level ?? null, input.estimate);
   const id = await newId(db);
   await requireFreeTag(db, input.assetTag ?? '', id);
-  const product = input.product ? await chooseProduct(db, input.product, now) : null;
+  const product = input.product ? await chooseProduct(actor, input.product, input) : null;
   const serialNumber = cleanUnitNumber(input.serialNumber ?? '');
   await db.run(
     `INSERT INTO things (id, type, name, description, parent_id, portable, elevation, serial_number, asset_tag,
@@ -1188,7 +1190,7 @@ export async function updateThing(actor: Actor, id: string, patch: Edit) {
     await checkConversion(db, current, next, patch, login);
     const { stock, tracked } = await editStock(db, current, next, patch);
     await requireFreeTag(db, next.assetTag, id);
-    const product = choice ? await chooseProduct(db, choice, Date.now()) : choice === null ? null : (current.product?.id ?? null);
+    const product = choice ? await chooseProduct(actor, choice, patch) : choice === null ? null : (current.product?.id ?? null);
     const isRetyped = product !== null && product !== current.product?.id;
     const oldLogin = login ? await readLogin(db, id) : undefined;
     const isUnnamed = patch.name === '' || (patch.name === undefined && isRetyped && next.type === 'asset' && isDefaultName(current));
@@ -1233,6 +1235,7 @@ export async function updateThing(actor: Actor, id: string, patch: Edit) {
     await recordEdits(actor, current, toThing(saved!), {
       kind, removedCodes, login: [...Object.values(oldLogin ?? {}), ...Object.values(factoryLogin ?? {})],
     });
+    await protectSubjects(actor, removedCodes, factoryLogin !== undefined ? oldLogin : undefined);
     if (factoryLogin !== undefined) await saveFactoryLogin(db, id, next.type, factoryLogin);
     if (tiers !== undefined) removed = await setTiers(actor, current, tiers);
     if (addTags || removeTags) await editTags(actor, id, addTags, removeTags);
@@ -1642,10 +1645,12 @@ export async function removeThing(actor: Actor, code: string, version?: string) 
     if (hasContents(thing)) throw fail(409, `Move everything out of ${tagged(thing)} first`);
     const files = await db.all<{ id: string; size: number }>('DELETE FROM files WHERE thing_id = ? RETURNING id, size', id);
     const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
-    if (version !== undefined && version !== (await deleteVersion(db, thing, files, await thingAttributes(db, thing), login))) {
+    const attributes = await thingAttributes(db, thing);
+    if (version !== undefined && version !== (await deleteVersion(db, thing, files, attributes, login))) {
       throw fail(409, 'This changed. Check it before deleting it.');
     }
     await keepDeletedFiles(db, files, actor.now);
+    await protectSubjects(actor, attributes.flatMap(({ name, value }) => pairingName(name) ? [value] : []), login ? await readLogin(db, id) : undefined);
     if (login) await saveFactoryLogin(db, id, thing.type, null);
     await db.run('DELETE FROM thing_attributes WHERE thing_id = ?', id);
     removed = await markRemoved(actor, thing);

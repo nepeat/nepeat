@@ -39,7 +39,7 @@ import {
   undoRestockInput,
   undoUseInput,
 } from '../shared/inputs.js';
-import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
+import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER, SUBJECT_HISTORY_HEADER } from '../shared/changes.js';
 import { SOCKET_PATH } from '../shared/printing.js';
 import { MAX_STILL_BYTES } from '../shared/scan3d.js';
 import { FILE_KINDS, isBin, isPlaceType, isUsedUp, LISTS } from '../shared/types.js';
@@ -59,6 +59,7 @@ import { addFile, hasFile, listFiles, MAX_FILE_BYTES, readFile } from './files.j
 import { getHint, saveHint, searchHints } from './hints.js';
 import { chooseSuggestions, suggestionChoice, suggestionCount, suggestions } from './suggestions.js';
 import { listHistory } from './history.js';
+import { activityHistory, subjectHistory } from './subject-history.js';
 import { pace } from './pace.js';
 import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, membershipsOf } from './households.js';
 import { loanRoutes } from './loan-routes.js';
@@ -489,13 +490,14 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
   app.get('/api/history', async (c) => {
     const before = Number(c.req.query('before'));
-    return c.json((await listHistory(db, {
-      ...(before > 0 && { before }),
+    const subjects = !c.req.header(PAGE_HEADER) || !!c.req.header(SUBJECT_HISTORY_HEADER);
+    return c.json(await activityHistory(db, {
+      ...(Number.isSafeInteger(before) && before !== 0 && { before }),
       ...historySupport(c),
       disposals: c.req.query('disposals') === '1',
       activity: activityOf(c.req.query('activity')),
       userId: c.get('session').userId,
-    })).rows);
+    }, subjects));
   });
   app.post('/api/disposals', async (c) => c.json(await discard(actor(c), await readBody(c, disposal))));
   app.get('/api/dates', async (c) => c.json(await datedThings(db, localDay(c))));
@@ -534,6 +536,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     c.json(await createProduct(actor(c), await readBody(c, productInput)), 201),
   );
   app.get('/api/products/:id', async (c) => c.json(await getProductDetail(db, Number(c.req.param('id')))));
+  app.get('/api/products/:id/history', async (c) =>
+    listResponse(c, await subjectHistory(db, 'type', Number(c.req.param('id')), listLimit(c))),
+  );
   app.get('/api/products/:id/things', async (c) =>
     listResponse(c, await listOfType(db, Number(c.req.param('id')), listLimit(c))),
   );

@@ -113,7 +113,7 @@ it('retries the object removal after deletion of an order or an item has committ
   const id = await addFile(actor(), store, lamp.id, photo());
   const bought = await order();
   await addOrderFile(actor(), store, bought, photo());
-  await removeOrder(app.db, offline, bought);
+  await removeOrder(actor(), offline, bought);
   expect((await app.request(`/api/things/${lamp.id}`, { method: 'DELETE' }, app.open({ files: offline }))).status).toBe(204);
   expect(await pending()).toHaveLength(2);
   expect(await store.list('files/')).toHaveLength(2);

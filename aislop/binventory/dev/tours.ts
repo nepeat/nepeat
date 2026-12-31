@@ -110,7 +110,16 @@ export async function data({ call, find, suggest }: Tools) {
     { thing, source, kind: 'label', value: 'code' },
     { thing, source, kind: 'place', value: levels[1]!.id },
   ]);
+  const meter = await add({ product: { vendor: 'Example', name: 'Meter', model: 'M1' } });
+  const meterType = meter.product!.id;
+  await call('PUT', `/api/products/${meterType}`, { vendor: 'Example', name: 'Light meter', model: 'M2' });
+  const sale = { ...receipt, seller: 'Elm Street Tools', purchaseDate: '2025-04-05', lines: [{ ...receipt.lines[0]!, description: 'Light meter' }] };
+  const purchase = await call('POST', '/api/orders', sale) as { id: number };
+  await call('PUT', `/api/orders/${purchase.id}`, { ...sale, shippingMinor: 900, totalMinor: 32900 });
+  const spare = await call('POST', '/api/products', { name: 'Spare dial' }) as { id: number };
+  await call('DELETE', `/api/products/${spare.id}`);
   return {
+    meter: meter.code, meterType, purchase: purchase.id,
     top: kites.thing.path.at(-1)!.code, card: await find('Network card'),
     clips: clips.code, suggested: bins[2]!.code, loose: loose.code,
     tape: tape.code, nails: nails.code, empty: empty.code,
@@ -644,6 +653,8 @@ export const tours: Record<string, Step[]> = {
     } },
   ],
   types: [
+    { name: 'history', path: ({ meterType }) => `/types/${meterType}`, do: (p) => p.locator('main h1', { hasText: 'Light meter' }).waitFor() },
+    { name: 'rename', path: ({ meter }) => `/${meter}`, do: (p) => p.locator('main .history').scrollIntoViewIfNeeded() },
     { name: 'vendor', path: '/types?vendor=Example', do: (p) => p.getByRole('link', { name: /Network card/ }).waitFor() },
     {
       name: 'detail', path: '/types?vendor=Example',
@@ -666,6 +677,7 @@ export const tours: Record<string, Step[]> = {
     { name: 'new', path: '/orders/invoices/31/new', do: (p) => p.getByRole('heading', { name: 'Costs' }).waitFor() },
   ],
   orders: [
+    { name: 'history', path: ({ purchase }) => `/orders/${purchase}`, do: (p) => p.getByRole('button', { name: 'Delete the order' }).scrollIntoViewIfNeeded() },
     {
       name: 'bins', path: '/orders',
       async do(page) {

@@ -23,7 +23,7 @@ import type {
   UndoMoveInput,
   UndoNotes,
 } from '../shared/inputs.js';
-import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER } from '../shared/changes.js';
+import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER, SUBJECT_HISTORY_HEADER } from '../shared/changes.js';
 import { today, type LotChange, type LotRestock } from '../shared/lots.js';
 import type { AdminOverview, HouseholdAction, ManagedPerson, StartInvites } from '../shared/operator.js';
 import type { HouseholdChange } from '../shared/households.js';
@@ -49,10 +49,12 @@ import { MAX_CODES, type ConfirmedLabel, type LabelMode, type LabelReading, type
 import type { LabelCode } from '../shared/labels.js';
 import type { LoanReturn, LoanTerms } from '../shared/loans.js';
 import type {
+  ActivityEvent,
   CountedProduct,
   CountResult,
   FileKind,
   HistoryEvent,
+  SubjectEvent,
   Household,
   HouseholdInvite,
   HouseholdTag,
@@ -143,6 +145,7 @@ async function request<T>(method: string, path: string, body?: BodyInit, content
         [PAGE_HEADER]: PAGE,
         [ATTRIBUTE_HISTORY_HEADER]: '1',
         [LOT_HISTORY_HEADER]: '1',
+        [SUBJECT_HISTORY_HEADER]: '1',
         [DAY_HEADER]: today(),
         ...(options.pages && { [PAGES_HEADER]: String(options.pages) }),
         ...(contentType && { 'content-type': contentType }),
@@ -254,8 +257,9 @@ export const api = {
     const params = new URLSearchParams();
     if (before) params.set('before', String(before));
     if (activity !== 'all') params.set('activity', activity);
-    return get<HistoryEvent[]>(`/api/history${params.size ? `?${params}` : ''}`);
+    return get<ActivityEvent[]>(`/api/history${params.size ? `?${params}` : ''}`);
   },
+  subjectHistory: (path: string, pages: number) => list<SubjectEvent>(`/api/${path}/history`, pages),
   loans: () => get<Thing[]>('/api/loans'),
   borrowers: () => get<string[]>('/api/loans/borrowers'),
   lend: (id: string, input: LoanTerms & { version: string }, key: string) =>

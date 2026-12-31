@@ -344,7 +344,7 @@ it('drops a file whose order disappeared during the upload', async () => {
   const put = store.put;
   store.put = async (key, file) => {
     await put(key, file);
-    await removeOrder(app.db, store, id);
+    await removeOrder({ db: app.db, now: Date.now(), userId: 1 }, store, id);
   };
   await expect(addOrderFile({ db: app.db, now: Date.now(), userId: 1 }, store, id, receipt())).rejects.toMatchObject({ status: 404 });
   expect(await store.list('files/')).toEqual([]);

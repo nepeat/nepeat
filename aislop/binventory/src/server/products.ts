@@ -5,8 +5,11 @@ import { nameFromType, namesFromType } from '../shared/names.js';
 import type { CountedProduct, FileInfo, Product, ProductDetail } from '../shared/types.js';
 import { plainNumber } from '../shared/units.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
+import { hiddenFieldsOf } from './edit-history.js';
+import { incomingCodes } from './attributes.js';
 import { canAddScans, detachScan, scanOf } from './scans3d.js';
-import type { Queries, SqlValue } from './storage.js';
+import type { Database, Queries, SqlValue } from './storage.js';
+import { typeHistory } from './subject-history.js';
 
 type Input = z.output<typeof productInput>;
 type Choice = NonNullable<z.output<typeof thingPatch>['product']>;
@@ -63,10 +66,39 @@ export async function getProductDetail(db: Queries, id: number): Promise<Product
 }
 
 /** Things whose name only said what the type said go on saying that. A name that someone typed stays. */
-async function renameThings(db: Queries, before: Product, after: Product): Promise<void> {
+async function renameThings(actor: Actor<Queries>, before: Product, after: Product, kind: Database['kind']): Promise<void> {
+  const { db, now, userId, assistant } = actor;
+  const history = await typeHistory(actor, before, after);
+  if (!history) return;
   if (before.vendor === after.vendor && before.name === after.name && before.model === after.model) return;
-  const names = namesFromType(before);
-  await db.run(`UPDATE things SET name = ? WHERE ${followsType(names)}`, nameFromType(after), after.id, ...names);
+  const name = nameFromType(after);
+  const names = namesFromType(before).filter((value) => value !== name);
+  if (!names.length) return;
+  const things = await db.all<{ id: string; name: string; fields: string | null }>(
+    `SELECT t.id, t.name, (${hiddenFieldsOf(kind, 't.id')}) AS fields FROM things t WHERE ${followsType(names)} ORDER BY t.id`,
+    after.id, ...names,
+  );
+  const groups = new Map<string, string[]>();
+  for (const row of things) {
+    actor.changedThings?.add(row.id);
+    const previous: string[] = JSON.parse(row.fields ?? '[]');
+    const hide = history.privateName || previous.includes('Name') || previous.includes('Type');
+    const hidden = hide || history.mask(name, 'Name');
+    const detail = JSON.stringify({
+      viaType: true, changes: [{ field: 'Name', before: hide || history.mask(row.name, 'Name') ? 'Hidden' : row.name, after: hidden ? 'Hidden' : name }],
+      ...(hidden && { hiddenFields: [...new Set([...previous, 'Name', 'Type'])] }),
+    });
+    if (!groups.has(detail)) groups.set(detail, []);
+    groups.get(detail)!.push(row.id);
+  }
+  for (const [detail, ids] of groups) {
+    await db.run(
+      `INSERT INTO events (at, actor, assistant, type, thing_id, detail)
+       SELECT ?, ?, ?, 'edited', id, ? FROM things WHERE id IN (${ids.map(() => '?').join(', ')}) ORDER BY id`,
+      now, userId, assistant ?? null, detail, ...ids,
+    );
+  }
+  await db.run(`UPDATE things SET name = ? WHERE ${followsType(names)}`, name, after.id, ...names);
 }
 
 async function vendorId(db: Queries, name: string, now: number): Promise<number | null> {
@@ -92,7 +124,7 @@ async function addPartNumbers(db: Queries, product: number, partNumbers: string[
 }
 
 /** Uses the product that has the same vendor, name and model, unless another one is wanted, or adds a new one. */
-async function findOrAdd(db: Queries, input: Input, now: number): Promise<number> {
+async function findOrAdd(db: Queries, input: Input, now: number) {
   const vendor = await vendorId(db, input.vendor, now);
   const known = await db.first<{ id: number }>(
     `SELECT id FROM products
@@ -101,7 +133,7 @@ async function findOrAdd(db: Queries, input: Input, now: number): Promise<number
     input.name.toLowerCase(),
     input.model.toLowerCase(),
   );
-  if (known && !input.another) return known.id;
+  if (known && !input.another) return { id: known.id, existing: true };
   const added = await db.first<{ id: number }>(
     'INSERT INTO products (vendor, name, model, created_at) VALUES (?, ?, ?, ?) RETURNING id',
     vendor,
@@ -109,23 +141,30 @@ async function findOrAdd(db: Queries, input: Input, now: number): Promise<number
     input.model,
     now,
   );
-  return added!.id;
+  return { id: added!.id, existing: false };
 }
 
 /** Runs inside the transaction that saves the thing, so a failure adds neither. */
-export async function chooseProduct(db: Queries, choice: Choice, now: number): Promise<number> {
-  const id = 'id' in choice ? (await getProduct(db, choice.id)).id : await findOrAdd(db, choice, now);
+export async function chooseProduct(actor: Actor<Queries>, choice: Choice, input?: z.output<typeof thingPatch>): Promise<number> {
+  const { db, now } = actor;
+  const { id, existing } = 'id' in choice ? { id: choice.id, existing: true } : await findOrAdd(db, choice, now);
+  const before = existing ? await getProduct(db, id) : undefined;
   await addPartNumbers(db, id, choice.partNumbers);
+  if (before && choice.partNumbers.length) {
+    const codes = await incomingCodes(db, input?.attributes ?? []);
+    await typeHistory(actor, before, (await selectProducts(db, 'p.id = ?', id))[0]!, { codes, login: input?.factoryLogin });
+  }
   return id;
 }
 
 export async function createProduct(actor: Actor, input: Input): Promise<CountedProduct> {
-  const id = await changeOnce(actor, ['product', input], ({ db, now }) => chooseProduct(db, input, now));
+  const id = await changeOnce(actor, ['product', input], (current) => chooseProduct(current, input));
   return getProduct(actor.db, id);
 }
 
 export async function updateProduct(actor: Actor, id: number, input: Input): Promise<CountedProduct> {
-  await changeOnce(actor, ['edit product', id, input], async ({ db, now }) => {
+  await changeOnce(actor, ['edit product', id, input], async (current) => {
+    const { db, now } = current;
     const before = await getProduct(db, id, input.version);
     if (input.partNumbers.length > Math.max(30, before.partNumbers.length)) throw fail(400, 'Keep at most 30 part numbers on this type.');
     const vendor = await vendorId(db, input.vendor, now);
@@ -133,20 +172,22 @@ export async function updateProduct(actor: Actor, id: number, input: Input): Pro
     await db.run('DELETE FROM part_numbers WHERE product = ?', id);
     await addPartNumbers(db, id, input.partNumbers);
     const [after] = await selectProducts(db, 'p.id = ?', id);
-    await renameThings(db, before, after!);
+    await renameThings(current, before, after!, actor.db.kind);
   });
   return getProduct(actor.db, id);
 }
 
 export async function removeProduct(actor: Actor, id: number, version?: string): Promise<{ id: string }[]> {
   let files: { id: string }[] = [];
-  await changeOnce(actor, ['remove product', id, version], async ({ db }) => {
-    const { name } = await getProduct(db, id, version);
+  await changeOnce(actor, ['remove product', id, version], async (current) => {
+    const { db } = current;
+    const product = await getProduct(db, id, version);
     if (await db.first('SELECT 1 FROM things WHERE product = ? AND removed_at IS NULL', id)) {
-      throw fail(409, `Something is still a ${name}`);
+      throw fail(409, `Something is still a ${product.name}`);
     }
     await db.run('UPDATE things SET product = NULL WHERE product = ?', id);
     files = await detachScan(db, id);
+    await typeHistory(current, product);
     await db.run('DELETE FROM products WHERE id = ?', id);
   });
   return files;

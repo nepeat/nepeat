@@ -8,7 +8,7 @@ import { loanLabel } from '../shared/loans.js';
 import { wholeYear } from '../shared/lots.js';
 import type { Problem as Refusal } from '../shared/move.js';
 import { fullName, nameOfPlace, placedName, plainText, splitTags, tagged } from '../shared/names.js';
-import { isGone, isPart, isShelf, isTier, isUsedUp, type HistoryEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
+import { isGone, isPart, isShelf, isTier, isUsedUp, type ActivityEvent, type PathNode, type Reference, type Thing } from '../shared/types.js';
 import { AddToPicks, canAddToPicks } from './add-to-picks.js';
 import { DrawerSketch, SplitSketch } from './bin-sketches.js';
 import { CaseSketch } from './case.js';
@@ -845,7 +845,7 @@ export function Stepper({ value, onChange, label, most = Infinity }: StepperProp
 }
 
 interface HistoryProps {
-  events: HistoryEvent[];
+  events: ActivityEvent[];
   /** The ID of the thing whose page this is on. */
   about?: string;
   open?: (code: string) => string;
@@ -856,7 +856,10 @@ export const History = ({ events, about, open = (code) => `/${code}`, opened }: 
   <ol class="history">
     {events.map((event) => (
       <li key={event.id} class="border-b border-line py-[0.65rem] wrap-anywhere">
-        {event.thing.id !== about && (
+        {'subject' in event && !event.changes && (event.exists ? (
+          <a class="block font-semibold" href={`/${event.subject}s/${event.subjectId}`}>{event.title}</a>
+        ) : <strong class="block">{event.title}</strong>)}
+        {'thing' in event && event.thing.id !== about && (
           <a class="block font-semibold" href={open(event.thing.code)} aria-current={isSame(event.thing.id, opened) ? 'true' : undefined}>
             <Name of={event.thing} />
           </a>

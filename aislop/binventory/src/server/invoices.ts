@@ -154,7 +154,8 @@ async function attach(db: Queries, { paper, fileId }: Row, order: number) {
 }
 
 const pairWith = (actor: Actor, paper: string, input: z.output<typeof pairInput>): Promise<number> =>
-  changeOnce(actor, ['pair invoice', paper, input], async ({ db }) => {
+  changeOnce(actor, ['pair invoice', paper, input], async (current) => {
+    const { db } = current;
     const row = await requireOpen(db, paper);
     if (row.sentAt !== input.sentAt) throw fail(409, 'This invoice was sent again. Look at it once more before you pair it.');
     const order = await getOrder(db, input.order);
@@ -164,7 +165,7 @@ const pairWith = (actor: Actor, paper: string, input: z.output<typeof pairInput>
     if (input.use.some((key) => !known.has(key))) throw fail(400, 'That is not one of the differences');
     const merged = orderInput.safeParse(mergeInvoice(order, draft, input.use));
     if (!merged.success) throw fail(409, merged.error.issues[0]?.message ?? 'The invoice does not fit this order');
-    await saveOrder(db, order.id, merged.data);
+    await saveOrder(current, order.id, merged.data);
     await attach(db, row, order.id);
     return order.id;
   });
