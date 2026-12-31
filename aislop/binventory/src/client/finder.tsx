@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { completeCode, isNamedBy, isShortId } from '../shared/codes.js';
+import { completeCode, isNamedBy, readTagId } from '../shared/codes.js';
 import { tagged } from '../shared/names.js';
 import { namedInFull, settle } from '../shared/match.js';
 import { PAGE_SIZE } from '../shared/pages.js';
@@ -129,6 +129,7 @@ interface PickerProps {
   canTake?: boolean;
   clearable?: boolean;
   camera?: boolean;
+  typeToFocus?: boolean;
   shortcut?: CameraShortcut;
   places?: boolean;
   lastStow?: string | null;
@@ -153,6 +154,7 @@ export function ThingPicker({
   canTake = false,
   clearable = false,
   camera = false,
+  typeToFocus = !camera,
   shortcut,
   places = false,
   lastStow,
@@ -258,9 +260,9 @@ export function ThingPicker({
       const pairing = looksLikePairing(code);
       const things = await unlessCleared(pairing ? api.scan(code) : api.search(code, scanned));
       if (!things || !field.current || isPaused.current) return;
-      const tag = canTake && !scanned && raw.startsWith('#') ? raw.slice(1).toLowerCase() : '';
-      const thing = isShortId(tag) ? (things.length === 1 && isNamedBy(tag, things[0]!) ? things[0]! : null) :
-        pairing ? (things.length === 1 ? things[0]! : null) : settle(raw, things, { scanned, prefer, host: location.host });
+      const tag = canTake && !scanned ? readTagId(raw) : null;
+      const thing = pairing || tag ? (things.length === 1 && (!tag || isNamedBy(tag, things[0]!)) ? things[0]! : null)
+        : settle(raw, things, { scanned, prefer, host: location.host });
       const current = cleanCode(field.current.value);
       const problem = thing && problemOf(thing);
       const isShelf = thing !== null && problem?.tiers !== undefined;
@@ -310,7 +312,7 @@ export function ThingPicker({
       event.preventDefault();
       if (next < 0) field.current?.focus();
       else rows[next]?.focus();
-    } else if (!camera && event.key.length === 1 && event.key !== ' ' && event.target !== field.current) {
+    } else if (typeToFocus && event.key.length === 1 && event.key !== ' ' && event.target !== field.current) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       field.current?.focus();
       field.current?.select();

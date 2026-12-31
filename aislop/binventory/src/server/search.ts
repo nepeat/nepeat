@@ -1,5 +1,5 @@
 import { clearAsin, pieceLabel, retailForms } from '../shared/amazon.js';
-import { completeCode, isPrintedCode, parsePartialCode, parseScan, readAddressed, readId } from '../shared/codes.js';
+import { completeCode, isPrintedCode, parsePartialCode, parseScan, readAddressed, readId, readTagId } from '../shared/codes.js';
 import { canSuggest, correction, SEARCH_LIMIT } from '../shared/match.js';
 import { compartmentAt } from '../shared/cases.js';
 import { householdTagName, placedName } from '../shared/names.js';
@@ -172,7 +172,8 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
   if (!phrase) return { rows: [], total: 0 };
   const words = phrase.split(' ').slice(0, 10);
   const part = parsePartialCode(phrase, { scanned });
-  const [isNamed, name] = named(completeCode(query, host) ?? (scanned ? readId(phrase) : readAddressed(phrase)) ?? '', `?${words.length + 7}`);
+  const code = completeCode(query, host) ?? (scanned ? readId(phrase) : readTagId(phrase) ?? readAddressed(phrase));
+  const [isNamed, name] = named(code ?? '', `?${words.length + 7}`);
 
   const whole = `?${words.length + 1}`;
   const values = [...words, phrase, part?.prefix ?? '', part?.digits ?? '', ...unitKeys(typed), part?.id ?? '', name, ...(except ? [except] : [])];
