@@ -28,9 +28,6 @@
 }
 [data-duo] .bill .more-lines:has([aria-expanded=true]) { bottom: var(--foot); }
 [data-duo] .corner { right: calc(var(--rail-right) + 1rem); max-width: min(24rem, 100vw - var(--rail) - 2rem); }
-@media (height <= 30rem) {
-  [data-duo] .desk:has(.check) .corner { left: calc(var(--rail-left) + 1rem); }
-}
 [data-duo] .dialog[open] {
   inset: var(--safe-top) var(--rail-right) var(--safe-bottom) var(--rail-left);
   width: min(34rem, var(--cover-width, 100vw) - var(--rail) - 1.5rem);
