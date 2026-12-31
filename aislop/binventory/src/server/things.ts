@@ -50,6 +50,7 @@ import { saveAttributes, thingAttributes } from './attributes.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { loginRevision, saveFactoryLogin } from './factory-login.js';
 import { recordEvent } from './history.js';
+import { editTags } from './household-tags.js';
 import { randomId } from './ids.js';
 import { LOAN_COLUMNS, LOAN_JOINS, readLoan, requireAvailable, type LoanColumns } from './loan-items.js';
 import { markPlaces, readLots, stockLots } from './lots.js';
@@ -116,6 +117,7 @@ interface ThingRow extends LoanColumns {
   product_vendor: string;
   part_numbers: string | null;
   identifiers: string | null;
+  tags: string | null;
 }
 
 /** SQL for each thing in a place that a count of it asks for. */
@@ -132,6 +134,7 @@ const SELECT_THINGS = `
       (SELECT c.name FROM things c WHERE c.parent_id = t.id AND c.removed_at IS NULL AND ${hasSome('c')} ORDER BY c.created_at, c.id LIMIT 1)
     END AS first_inside,
     ${PART_NUMBERS} AS part_numbers,
+    (SELECT string_agg(h.name, '\n' ORDER BY h.name_key) FROM thing_tags x JOIN household_tags h ON h.id = x.tag_id WHERE x.thing_id = t.id) AS tags,
     (SELECT string_agg(i.value, '\n' ORDER BY i.value) FROM identifiers i WHERE i.thing_id = t.id) AS identifiers,
     (SELECT COUNT(*) FROM things c WHERE c.parent_id = t.id AND (c.tier IS NULL OR c.tier = 0) AND c.slot IS NULL AND ${hasSome('c')})
       + CASE WHEN t.tier = 0 OR t.split IS NOT NULL THEN
@@ -158,6 +161,7 @@ const toThing = (row: ThingRow, compartment = compartmentOf(row)): Thing => ({
   name: row.name,
   description: row.description,
   ...(row.notes && { notes: JSON.parse(row.notes) as ThingNote[] }),
+  ...(row.tags && { tags: splitLines(row.tags) }),
   parent: row.parent_id,
   path: [],
   portable: row.portable === 1,
@@ -329,9 +333,11 @@ const LIST_FILTERS: Record<Exclude<List, 'dates'>, string> = {
 export async function matchingThings(
   db: Queries, where: string, values: SqlValue[], order: string, limit: number,
   include?: (matches: Set<string>) => Promise<void>, offset = 0,
-  { before = '', from = 'things', suggest }: { before?: string; from?: string; suggest?: ((matches: Set<string>) => Promise<void>) | undefined } = {},
+  { before = '', from = 'things', suggest, tagged }: {
+    before?: string; from?: string; suggest?: ((matches: Set<string>) => Promise<void>) | undefined; tagged?: Set<string> | undefined;
+  } = {},
 ): Promise<Page<Thing>> {
-  const bounded = !include && Number.isFinite(limit);
+  const bounded = !include && !tagged && Number.isFinite(limit);
   const found = await db.all<{ id: string; total: number }>(
     `${before} SELECT t.id, COUNT(*) OVER () AS total FROM ${from} t
      WHERE t.removed_at IS NULL AND ${where} ORDER BY ${order}${bounded ? ` LIMIT ?${values.length + 1}` : ''}`,
@@ -339,7 +345,8 @@ export async function matchingThings(
   );
   const matches = new Set(found.map(({ id }) => id));
   await include?.(matches);
-  const total = include ? matches.size : (found[0]?.total ?? 0);
+  if (tagged) for (const id of matches) if (!tagged.has(id)) matches.delete(id);
+  const total = include || tagged ? matches.size : (found[0]?.total ?? 0);
   if (total < 2) await suggest?.(matches);
   const ids = [...matches].slice(offset, limit);
   const byId = new Map<string, Thing>();
@@ -523,6 +530,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   if (input.attributes) await saveAttributes(actor, { id, type }, input.attributes);
   if (input.split) await applySplit(actor, { id }, [], [], input.split);
   if (input.notes?.length) await addNotes(actor, id, input.notes);
+  if (input.tags?.length) await editTags(actor, id, input.tags);
   return id;
 }
 
@@ -655,6 +663,7 @@ export const createShelves = (actor: Actor, input: z.output<typeof shelvesInput>
       for (let tier = 1; tier <= tiers; tier++) await addTier(actor, shelf, tier);
       await recordEvent(actor, { type: 'added', thing: shelf, to: parent });
       if (input.notes?.length) await addNotes(actor, shelf, input.notes);
+      if (input.tags?.length) await editTags(actor, shelf, input.tags);
       ids.push(shelf);
     }
     return ids;
@@ -917,6 +926,7 @@ export const editVersion = (thing: Thing, contents: Thing[], attributes: Attribu
   ...(thing.binColor && !thing.slot ? [thing.binColor] : []),
   ...(thing.binLook ? [thing.binLook] : []),
   ...(thing.oneOffKind ? [thing.oneOffKind] : []),
+  ...(thing.tags ? [thing.tags] : []),
   ...(thing.lots ? [thing.food, thing.lots] : []),
   ...attributes,
   ...(login ? [login] : []),
@@ -970,11 +980,14 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     const current = await getThing(db, id);
     requireAvailable(current);
     checkNumbers(patch);
-    const { version, product: choice, tiers, levels, factoryLogin, attributes, binColor, binLook, lots, food, ...rest } = patch;
+    const { version, product: choice, tiers, levels, factoryLogin, attributes, binColor, binLook, lots, food, addTags, removeTags, ...rest } = patch;
     const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
     const contents = version !== undefined || (isShelf(current) && tiers === undefined) ? await listContents(db, id) : [];
     if (version !== undefined && version !== editVersion(current, contents, await thingAttributes(db, current), login)) {
       throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
+    }
+    if ((addTags || removeTags) && Object.keys(patch).every((key) => ['version', 'addTags', 'removeTags'].includes(key))) {
+      return editTags(actor, id, addTags, removeTags);
     }
     if (levels) {
       if (current.type !== 'location' || tiers !== undefined || (patch.type && patch.type !== 'bin')) {
@@ -1097,6 +1110,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     if (factoryLogin !== undefined) await saveFactoryLogin(db, id, next.type, factoryLogin);
     if (attributes) await saveAttributes(actor, next, attributes);
     if (tiers !== undefined) removed = await setTiers(actor, current, tiers);
+    if (addTags || removeTags) await editTags(actor, id, addTags, removeTags);
   });
   return removed;
 }

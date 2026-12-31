@@ -85,7 +85,7 @@ const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 const stepsTo = ({ path, compartment }: Thing) => path.flatMap((node) => [...(node.compartment ? [node.compartment] : []), placedName(node)]).concat(compartment ?? []);
 
 export const summary = (thing: Thing, url: string) => ({
-  code: thing.code, name: thing.name, type: thing.type, url: `${url}/${thing.code}`,
+  code: thing.code, name: thing.name, type: thing.type, url: `${url}/${thing.code}`, tags: thing.tags,
   ...(thing.notes?.some((note) => note.critical) && { critical: true }),
   ...(isUsedUp(thing)
     ? { place: null, path: [], usedUp: true, lastPlace: thing.path.at(-1)?.code ?? null, lastPath: thing.path.map(placedName) }

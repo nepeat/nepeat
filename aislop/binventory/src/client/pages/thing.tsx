@@ -47,6 +47,7 @@ import { ScanTile } from '../scan3d/viewer.js';
 import { ScriptOffer } from '../script-offer.js';
 import { Share } from '../share.js';
 import { stowAgain } from '../stow-again.js';
+import { tagPatch, TagPicker } from '../tags.js';
 import { isUnsaved, tryAgain, useTally } from '../tally.js';
 import { sayUsedUp } from '../used-up.js';
 import { AddDialog } from './edit.js';
@@ -70,6 +71,8 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const { busy, error, run } = useAction();
   const pick = useRepeatedSave('pick');
   const undoNote = useRepeatedSave('undo-note');
+  const saveTags = useRepeatedSave('tags');
+  const undoTags = useRepeatedSave('undo-tags');
   const [editing, setEditing] = useDraft<ThingNote | null>('note', null);
   const [isPrinting, setPrinting] = useState(false);
   const [splitting, setSplitting] = useState<ThingDetail>();
@@ -89,6 +92,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
   const { loan } = thing;
   const latest = data.history.find((event) => event.thing.id === thing.id);
   const noteChange = latest?.detail.noteChange;
+  const tagChange = latest?.detail.tagChange;
   const notes = (critical: boolean) => thing.notes?.filter((note) => note.critical === critical).map((note) => (
     <div key={note.id} class={`my-3 grid gap-2 rounded-md p-4 wrap-anywhere ${critical ? criticalNote : 'border border-line bg-surface'}`} role={critical ? 'alert' : undefined}>
       <header class="flex items-center justify-between gap-2">
@@ -133,6 +137,8 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
         {describeType(thing)}
         {!loan && !isOut && thing.parent && !isPart(thing) && <small class="basis-full">Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
+      <TagPicker tags={thing.tags} busy={busy} links
+        change={loan ? undefined : (tags) => act(() => saveTags((key) => api.update(thing.id, tagPatch(thing.tags, tags), key)))} />
       {loan ? <LoanPanel key={loan.id} detail={data} loan={loan}>{newHint}</LoanPanel> : !isOut && <Sighting thing={thing} />}
       {!loan && !isOut && !!data.suggestions?.length && <Suggestions rows={data.suggestions} />}
       {canAdjust && tally?.problem && tally.sent && (
@@ -214,6 +220,11 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           {latest && noteChange && noteChange !== 'undone' && (
             <button type="button" disabled={busy} onClick={() => act(() => undoNote((key) => api.note(thing.id, { undo: latest.id }, key)))}>
               {noteChange === 'removed' ? 'Undo note removal' : noteChange === 'added' ? 'Undo new note' : 'Undo note edit'}
+            </button>
+          )}
+          {latest && tagChange && !tagChange.undone && (
+            <button type="button" disabled={busy} onClick={() => act(() => undoTags((key) => api.undoTags(thing.id, latest.id, key)))}>
+              {tagChange.household ? 'Undo for household' : 'Undo tag change'}
             </button>
           )}
           <AddToPicks things={[thing]} />

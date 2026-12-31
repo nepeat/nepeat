@@ -64,6 +64,7 @@ import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, membershi
 import { loanRoutes } from './loan-routes.js';
 import { lendingDetails, loanCount } from './loans.js';
 import { householdRoutes, isAdmin } from './invites.js';
+import { changeHouseholdTag, listTags, manageTag, undoTags } from './household-tags.js';
 import { invoiceRoutes } from './invoices.js';
 import { readLabelFont } from './label-font.js';
 import { labelRoutes } from './label-routes.js';
@@ -434,18 +435,30 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       suggestions: await suggestionCount(db),
     });
   });
+  app.get('/api/tags', async (c) => c.json(await listTags(db)));
+  app.post('/api/tags/:id', async (c) => {
+    await changeHouseholdTag(actor(c), c.req.param('id'), await readBody(c, manageTag));
+    return c.body(null, 204);
+  });
+  app.post('/api/things/:thing/tags/undo', async (c) => {
+    const { undo } = await readBody(c, z.strictObject({ undo: z.int().positive() }));
+    await undoTags(actor(c), await thingParam(c, db), undo);
+    return c.body(null, 204);
+  });
   app.get('/api/search', async (c) =>
     listResponse(c, await search(db, c.req.query('q') ?? '', {
       scanned: c.req.query('scanned') !== undefined, oneOffs: c.req.query('oneOffs') !== undefined, host,
-      places: c.req.query('places') !== undefined, except: c.req.query('except'), limit: listLimit(c),
+      places: c.req.query('places') !== undefined, except: c.req.query('except'), limit: listLimit(c), tag: c.req.query('tag'),
     })),
   );
   app.get('/api/scan', async (c) => c.json(await scan(db, c.req.query('code') ?? '', host)));
   app.post('/api/search', async (c) => {
     const { query, exact, ...options } = await readBody(c, z.strictObject({
-      query: z.string().min(1).max(4000), exact: z.boolean().optional(), scanned: z.boolean().optional(),
+      query: z.string().max(4000), tag: z.string().trim().min(1).max(80).optional(), exact: z.boolean().optional(), scanned: z.boolean().optional(),
       oneOffs: z.boolean().optional(), places: z.boolean().optional(), except: z.string().optional(),
     }));
+    if (!query && !options.tag) throw fail(400, 'Give a query or a tag.');
+    if (exact && options.tag) throw fail(400, 'Use a tag with search, not a scan.');
     if (exact) return c.json(await scan(db, query, host));
     return listResponse(c, await search(db, query, { ...options, host, limit: listLimit(c) }));
   });

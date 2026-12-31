@@ -234,6 +234,20 @@ for the next unit until you choose **Clear note**. It does not apply to existing
 For items already in a list, choose **Select items**, tick the rows and choose **Add note**.
 **Undo** takes it off all those items together, unless something else happened to one of them.
 
+## Tags
+
+Give a thing or place a tag when adding or editing it, or change its tags directly on its page.
+Choose an existing name or type a new one. Names are private to this household; **Field kit** and
+**field kit** are the same tag. Removing a tag from one thing leaves the tag available for reuse.
+
+Search includes tag names. Open a tag to see all its things and places, narrow the list, rename
+the tag or delete it everywhere. Deleting a tag never deletes its things. Undo a tag change from
+the thing's page while it is still the latest event on every affected thing.
+
+Assistants can set `things[].tags` in `add`, change only the named tags with `edits[].patch.addTags`
+and `edits[].patch.removeTags` in `edit`, read `tags` in `look` and filter `find` by `tag` with
+or without `query`. These tags are separate from an asset tag or a printed code.
+
 ## Extra attributes
 
 On an asset or consumable, use **Add attribute** to pick an existing field or

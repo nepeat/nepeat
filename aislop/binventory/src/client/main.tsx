@@ -54,6 +54,7 @@ import { loadPart } from './parts.js';
 import { currentVisit, restoreTab, useUrl } from './router.js';
 import { loadVisited, useOnce } from './server.js';
 import { Tabs } from './tabs.js';
+import { TagsPage } from './tags.js';
 import { PendingPage } from './ui.js';
 import { useKeptPlace } from './wide/kept-place.js';
 import { Beside, Desk, DeskEnd, layoutOf, panesOf } from './wide/desk.js';
@@ -131,6 +132,8 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
       return <SuggestionsPage />;
     case 'attributes':
       return <AttributesPage />;
+    case 'tags':
+      return <TagsPage tag={url.searchParams.get('tag')} query={url.searchParams.get('q') ?? ''} />;
     case 'types':
       if (!second) return <TypesPage url={url} vendor={vendorOf(url)} />;
       if (second === 'new') return <EditTypePage key="new" id={null} vendor={vendorOf(url) ?? ''} />;

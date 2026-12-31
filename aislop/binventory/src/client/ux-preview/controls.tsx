@@ -18,6 +18,7 @@ import { PairingField } from '../pairing-fields.js';
 import { NewProductFields, ProductFields } from '../product-fields.js';
 import { ReceiptReader } from '../receipt-reader.js';
 import { ReturnDateField } from '../return-checks.js';
+import { TagPicker } from '../tags.js';
 import { Share } from '../share.js';
 import { SimilarTypes } from '../similar-types.js';
 import { TypeForm } from '../type-form.js';
@@ -45,6 +46,7 @@ export const Buttons = () => (
     ))}
     <Block name="Share"><div class="share-head"><h2>Places</h2><Share title="Places" path="/places" /></div></Block>
     <Block name="Critical note"><NoteFields note={{ text: 'Inspect before use', critical: true, ai: false }} change={nothing} clear={nothing} /></Block>
+    <Block name="Tags"><Kept initial={['Workshop', 'Travel kit']}>{(tags, change) => <TagPicker tags={tags} change={change} />}</Kept></Block>
     <Block name="Pressed">
       <div class="buttons">
         <button type="button" aria-pressed="true">Yes</button>

@@ -55,6 +55,7 @@ import type {
   HistoryEvent,
   Household,
   HouseholdInvite,
+  HouseholdTag,
   InvalidCodes,
   NewInvite,
   List,
@@ -179,10 +180,10 @@ async function list<T>(path: string, pages: number): Promise<Page<T>> {
   const result = await paged<Page<T> | T[]>(path, pages);
   return Array.isArray(result) ? { rows: result, total: result.length } : result;
 }
-const matches = (query: string, pages: number, scanned = false, oneOffs = false, places = false, except?: string) =>
+const matches = (query: string, pages: number, scanned = false, oneOffs = false, places = false, except?: string, tag?: string) =>
   privateSearch(query)
-    ? call<Page<Thing>>('POST', '/api/search', JSON.stringify({ query, scanned, oneOffs, places, except }), 'application/json', { pages })
-    : list<Thing>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}${oneOffs ? '&oneOffs' : ''}${places ? '&places' : ''}${except ? `&except=${encodeURIComponent(except)}` : ''}`, pages);
+    ? call<Page<Thing>>('POST', '/api/search', JSON.stringify({ query, scanned, oneOffs, places, except, tag }), 'application/json', { pages })
+    : list<Thing>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}${oneOffs ? '&oneOffs' : ''}${places ? '&places' : ''}${except ? `&except=${encodeURIComponent(except)}` : ''}${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`, pages);
 const remove = (path: string, version?: string) =>
   call<void>('DELETE', version ? `${path}?version=${encodeURIComponent(version)}` : path);
 const send = <T>(method: string, path: string, body: unknown, requestId?: string, keepalive?: boolean) =>
@@ -301,6 +302,10 @@ export const api = {
   /** Answers with each shelf, followed by its levels from the top down. */
   createShelves: (input: ShelvesInput, requestId: string) => send<Thing[]>('POST', '/api/shelves', input, requestId),
   update: (thing: string, patch: ThingPatch, requestId?: string) => send<Thing>('PATCH', `/api/things/${thing}`, patch, requestId),
+  tags: () => get<HouseholdTag[]>('/api/tags'),
+  changeTag: ({ id, name }: HouseholdTag, change: { rename: string } | { remove: true }, key: string) =>
+    send<void>('POST', `/api/tags/${id}`, { name, ...change }, key),
+  undoTags: (thing: string, undo: number, key: string) => send<void>('POST', `/api/things/${thing}/tags/undo`, { undo }, key),
   note: (thing: string, change: NoteChange, requestId: string) => send<void>('POST', `/api/things/${thing}/note`, change, requestId),
   noteItems: (input: NoteItemsInput, key: string) => send<UndoNotes>('POST', '/api/notes', input, key),
   split: (thing: string, input: SplitInput, requestId: string) => send<void>('POST', `/api/things/${thing}/split`, input, requestId),

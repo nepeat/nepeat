@@ -14,7 +14,7 @@ const NOBODY = (n: number) => 900_000_000 + n;
 export const nobody = (other: Home): Home => {
   const id = (n: number) => ('n4th' + 'abcdefghjk'[n] + 'g').padEnd(26, 'z');
   return {
-    ...other, loginId: NOBODY(17), marker: 'NOBODYHAS', bin: id(0), binCode: 'bin-n4thag', place: id(1), shelf: id(2), asset: id(3), assetCode: 'itm-n4thdg', food: id(4), manual: id(5), lent: id(6), serial: 'NOBODYHAS-SN-1', pairing: '24129507533',
+    ...other, tag: randomUUID(), loginId: NOBODY(17), marker: 'NOBODYHAS', bin: id(0), binCode: 'bin-n4thag', place: id(1), shelf: id(2), asset: id(3), assetCode: 'itm-n4thdg', food: id(4), manual: id(5), lent: id(6), serial: 'NOBODYHAS-SN-1', pairing: '24129507533',
     scan: randomUUID(), scanStill: randomUUID(), file: randomUUID(), hintPhoto: randomUUID(), orderFile: randomUUID(), invoice: 'NOBODYHAS-paper', order: NOBODY(1), line: NOBODY(2), openLine: NOBODY(3), arrival: NOBODY(4), product: NOBODY(5), attribute: NOBODY(6),
     script: NOBODY(7), pick: NOBODY(8), printer: NOBODY(9), station: NOBODY(10), job: NOBODY(11), request: randomUUID(), invite: NOBODY(12), userId: NOBODY(13), event: other.event + 100, loan: NOBODY(15), flowKey: randomUUID(), assistantId: NOBODY(16),
   };
@@ -79,6 +79,9 @@ export function calls(a: Home, o: Home): Call[] {
     on('PATCH /api/things/:thing', `/api/things/${a.asset}`, { attributes: [{ id: o.attribute, value: 'x' }] }),
     on('DELETE /api/things/:thing', `/api/things/${o.manual}`),
     on('POST /api/things/:thing/note', `/api/things/${o.asset}/note`, { text: 'Check the batch', critical: true }),
+    on('GET /api/tags', '/api/tags'),
+    on('POST /api/tags/:id', `/api/tags/${o.tag}`, { name: `${o.marker} kit`, remove: true }),
+    on('POST /api/things/:thing/tags/undo', `/api/things/${o.place}/tags/undo`, { undo: o.event }),
     on('POST /api/notes', '/api/notes', { items: [a.asset, o.asset], note: { text: 'Inspect before use' } }),
     on('POST /api/notes', '/api/notes', { undo: [{ id: o.asset, event: 1 }] }),
     on('POST /api/things/:thing/split', `/api/things/${o.bin}/split`, { version: hex, split: null }),

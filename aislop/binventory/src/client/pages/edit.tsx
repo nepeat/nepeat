@@ -47,6 +47,7 @@ import { doorName, RackSketch } from '../rack.js';
 import { navigate } from '../router.js';
 import { stowAgain, usedUpTwin } from '../stow-again.js';
 import { sayStowed } from '../used-up.js';
+import { tagPatch, TagPicker } from '../tags.js';
 import { SCANNER_GAP } from '../wide/keys.js';
 import { Choice, DateInput, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, tick, useTitle, Whereabouts } from '../ui.js';
 import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinished.js';
@@ -54,6 +55,8 @@ import { forgetUnfinished, Kept, openUnfinished, useKeptDraft } from '../unfinis
 export interface Draft {
   version?: string;
   note?: NoteDraft | undefined;
+  tags?: string[];
+  originalTags?: string[];
   offer: Offer;
   oneOffKind: string;
   name: string;
@@ -145,7 +148,7 @@ const readDraft = (initial: Draft, kept: Draft): Draft => ({
 });
 
 const isFilledIn = (draft: Draft, preset: Product | null = null) =>
-  Object.entries(EMPTY).some(([key, empty]) => key !== 'oneOffKind' && draft[key as keyof Draft] !== (key === 'product' ? preset : empty));
+  !!draft.tags?.length || Object.entries(EMPTY).some(([key, empty]) => key !== 'oneOffKind' && draft[key as keyof Draft] !== (key === 'product' ? preset : empty));
 
 const OFFER_NAMES: Record<Offer, string> = {
   location: 'Location',
@@ -328,7 +331,7 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
 }
 
 /** `shelves` is there only for a shelf, and says how many to add. */
-type NamedPatch = ThingPatch & { name: string; shelves?: number; split?: Split; notes?: NoteDraft[] } & Pick<ThingInput, 'organizer' | 'toolbox' | 'grid'>;
+type NamedPatch = ThingPatch & { name: string; shelves?: number; split?: Split; notes?: NoteDraft[] } & Pick<ThingInput, 'organizer' | 'toolbox' | 'grid' | 'tags'>;
 
 interface FormProps {
   parent?: Thing | null;
@@ -709,6 +712,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
         void run(async () => {
           const patch = {
             ...toPatch(draft, portable, saved),
+            ...(isNew ? draft.tags?.length && { tags: draft.tags } : draft.tags && tagPatch(draft.originalTags, draft.tags)),
             ...(isNew && draft.note && { notes: [noteOf(draft.note)] }),
             ...(type === 'asset' && login.patch),
             ...(item && extra.patch.length > 0 && { attributes: extra.patch }),
@@ -766,7 +770,11 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
           }))
         }
       />
-      {isNew && <NewNote note={draft.note} change={(note) => setDraft({ ...draft, note })} />}
+      <div class={draft.note ? '' : 'flex flex-wrap items-center gap-x-4 [&>.link]:mt-0'}>
+        <TagPicker tags={draft.tags ?? saved?.tags} busy={busy}
+          change={(tags) => setDraft({ ...draft, tags, originalTags: draft.originalTags ?? saved?.tags ?? [] })} />
+        {isNew && <NewNote note={draft.note} change={(note) => setDraft({ ...draft, note })} />}
+      </div>
       {oneOff && (
         <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <KindField value={draft.oneOffKind} saved={saved?.oneOffKind} onChange={(oneOffKind) => setDraft((before) => ({ ...before, oneOffKind }))} />
@@ -1033,7 +1041,7 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
           const into = target?.id ?? null;
           if (shelves !== undefined) {
             const { name, description = '', portable = false, look = 'steel', tiers = 1 } = patch;
-            const input = { name, description, portable, look, tiers, notes: patch.notes, count: shelves, parent: into, ...(patch.doors && { doors: patch.doors }) };
+            const input = { name, description, portable, look, tiers, notes: patch.notes, tags: patch.tags, count: shelves, parent: into, ...(patch.doors && { doors: patch.doors }) };
             const added = await api.createShelves(input, requestId);
             print?.(added);
             onAdded(added.filter(isShelf));
@@ -1047,7 +1055,7 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
             const { lots, quantity, level, food } = patch;
             const isDescribed = lots?.some(({ number, date }) => number.trim() || date);
             const answer = await stowAgain(twin, {
-              into: target ?? undefined, level: level ?? undefined, canAdd: true, hasNewNote: !!patch.notes,
+              into: target ?? undefined, level: level ?? undefined, canAdd: true, hasNewNote: !!patch.notes, hasNewTags: !!patch.tags,
               // A food starts with one that nobody typed.
               amount: lots && quantity === 1 ? undefined : quantity ?? undefined,
               ...(lots && isDescribed && { lots, food, onLots: (lots) => { patch = { ...patch, lots, quantity: totalOf(lots) }; } }),

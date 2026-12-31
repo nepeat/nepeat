@@ -33,6 +33,7 @@ const ANSWERS: Record<string, unknown> = {
   '/api/print': overview,
   '/api/print/pairs': as('labelPairs', [{ bin: referTo(cables), consumable: referTo(screws) }]),
   '/api/picks': LISTS,
+  '/api/tags': as('tags', [{ id: '1', name: 'Workshop', count: 3 }, { id: '2', name: 'Spare parts', count: 8 }]),
   '/api/products': as('products', types),
   '/api/products/1/manuals': as('productManuals', [manual]),
   '/api/vendors': as('vendors', ['Example', 'Example Hardware']),

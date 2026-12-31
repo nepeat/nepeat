@@ -87,6 +87,7 @@
 @source './slots.tsx';
 @source './stow-place.tsx';
 @source './suggestions.tsx';
+@source './tags.tsx';
 @source './tabs.tsx';
 @source './take-or-stow.tsx';
 @source './type-form.tsx';

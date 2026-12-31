@@ -26,6 +26,7 @@ interface Options {
   /** Offers to add something new that is called the same. */
   canAdd?: boolean;
   hasNewNote?: boolean;
+  hasNewTags?: boolean;
 }
 
 interface FormProps extends Pick<Options, 'into' | 'amount' | 'level'> {
@@ -123,7 +124,7 @@ function LotsForm({ thing, into, lots, food, onLots, cancel, finish, children }:
 
 type Answer = Thing | 'new' | undefined;
 
-export function StowAgain({ thing, canAdd, hasNewNote, lots: typed, food = false, onLots, onAnswer, ...options }: Options & { thing: Thing; onAnswer: (answer: Answer) => void }) {
+export function StowAgain({ thing, canAdd, hasNewNote, hasNewTags, lots: typed, food = false, onLots, onAnswer, ...options }: Options & { thing: Thing; onAnswer: (answer: Answer) => void }) {
   const answer = useRef<Answer>(undefined);
   const [lots, setLots] = useState(typed);
   const change = (next: Lot[]) => {
@@ -139,7 +140,7 @@ export function StowAgain({ thing, canAdd, hasNewNote, lots: typed, food = false
         };
         const form = { ...options, thing, cancel: close, finish: finishWith };
         const other = canAdd && <>
-          {hasNewNote && <p class="notice notice-warn">Stowing the old item leaves out the new note.</p>}
+          {(hasNewNote || hasNewTags) && <p class="notice notice-warn">Stowing the old item leaves out the new {hasNewNote && hasNewTags ? 'note and tags' : hasNewNote ? 'note' : 'tags'}.</p>}
           <button type="button" class="link" disabled={isSending} onClick={() => finishWith('new')}>Add a new one instead</button>
         </>;
         if (lots) return <LotsForm {...form} lots={lots} food={food || !!thing.food} onLots={change}>{other}</LotsForm>;

@@ -143,6 +143,9 @@ export const noteChange = z.union([
 ]);
 export type NoteChange = z.input<typeof noteChange>;
 
+export const tagName = z.string().trim().min(1).max(80).regex(/^[^\0\r\n]+$/);
+const tags = z.array(tagName).max(100);
+
 export const thingPatch = z
   .object({
     version: z.string().length(64),
@@ -159,6 +162,8 @@ export const thingPatch = z
     serialNumber: short,
     identifiers: numbers(line),
     assetTag: short,
+    addTags: tags,
+    removeTags: tags,
     factoryLogin: factoryLogin.partial().nullable(),
     attributes,
     barcode: retail,
@@ -218,15 +223,17 @@ export const organizerInput = z.object({
   grid: grid.nullable().optional(),
 }).refine(({ organizer, toolbox, grid }) => [organizer, toolbox, grid].filter((each) => each !== undefined).length === 1, 'Give rows, slots or compartments.');
 export const thingInput = thingPatch
-  .omit({ version: true, tiers: true, look: true, doors: true, levels: true })
+  .omit({ version: true, tiers: true, look: true, doors: true, levels: true, addTags: true, removeTags: true })
   .extend({
     notes,
+    tags: tags.optional(),
     name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(),
     split: layout.optional(), organizer: organizer.optional(), drawer: drawer.optional(),
     toolbox: newToolbox.optional(), grid: grid.optional(), compartment: cell.optional().describe('Where it lies in the case that it goes into, such as B4.'),
   });
 /** One or more shelves that are the same, each with all of its tiers. */
 export const shelvesInput = z.object({
+  tags: tags.optional(),
   name: name.default(''),
   description: text.default(''),
   notes,

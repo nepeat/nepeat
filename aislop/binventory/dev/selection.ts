@@ -1,6 +1,7 @@
 export const pages = /^src\/(client|shared|splash)\//;
 
 export const areas = {
+  tags: { tours: ['tags'], files: /\/(household-)?tags\b/ },
   suggestions: { tours: ['suggestions'], files: /\/suggestions\b/ },
   cat: { tours: ['cat'], files: /\/cat\b/ },
   browse: { tours: ['home', 'places', 'search'], files: /\/(home|places|finder|place-tree|search|filter-field)\b/ },
@@ -18,6 +19,7 @@ export const areas = {
 };
 
 const browsers: Record<keyof typeof areas, string[]> = {
+  tags: ['tags'],
   suggestions: ['suggestions'],
   cat: ['cat'],
   browse: ['search-results', 'navigation', 'list-pages', 'shelves', 'wide'],

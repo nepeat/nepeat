@@ -44,6 +44,7 @@ const late = (after: number) => new Promise<never>((_, reject) => setTimeout(() 
 const NOTHING: Page<never> = { rows: [], total: 0 };
 export interface Search {
   text: string;
+  tag?: string | undefined;
   scanned?: boolean | undefined;
   oneOffs?: boolean | undefined;
   places?: boolean | undefined;
@@ -73,6 +74,7 @@ export const queries = {
   dates: saved(['dates'], api.dates),
   pace: saved(['pace'], api.pace),
   suggestions: saved(['suggestions'], api.suggestions),
+  tags: saved(['tags'], api.tags),
   attributes: saved(['attributes'], api.attributes),
   scripts: saved(['scripts'], api.scripts),
   session: saved(['session'], api.session),
@@ -105,9 +107,9 @@ export const queries = {
   ordersWith: (words: string) => (pages: number) => saved(['orders', pages, words], () => api.orders(pages, words)),
   invoices: saved(['invoices'], api.invoices),
   invoice: (paper: string) => saved(['invoice', paper], () => api.invoice(paper)),
-  search: ({ text, scanned, oneOffs, places, except }: Search) => (pages: number) =>
-    saved(['search', text, { scanned, oneOffs, places, except }, pages], async (): Promise<Page<Thing>> =>
-      text ? api.matches(text, pages, scanned, oneOffs, places, except) : NOTHING),
+  search: ({ text, scanned, oneOffs, places, except, tag }: Search) => (pages: number) =>
+    saved(['search', text, { scanned, oneOffs, places, except, tag }, pages], async (): Promise<Page<Thing>> =>
+      text || tag ? api.matches(text, pages, scanned, oneOffs, places, except, tag) : NOTHING),
   hints: (text: string) => (pages: number) => saved(['hints', text, pages], async (): Promise<Page<HintMatch>> => text ? api.hints(text, pages) : NOTHING),
   history: (activity: Activity) => (pages: number) => saved(['history', activity, pages], () => historyOf(api.history, activity, pages)),
   disposals: (pages: number) => saved(['disposals', pages], () => historyOf(api.disposals, 'all', pages)),

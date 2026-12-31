@@ -23,6 +23,7 @@ const SHOWN = 8;
 export const SEARCH_AFTER = 100;
 
 interface SearchOptions {
+  tag?: string;
   scanned?: boolean;
   oneOffs?: boolean;
   places?: boolean;
@@ -32,15 +33,15 @@ interface SearchOptions {
 
 export const searchKey = (text: string, scanned = false) => `${scanned ? 'scan' : 'search'}:${text}`;
 
-export function useSearch(query: string, { scanned = false, oneOffs, places, except, remember = false }: SearchOptions = {}) {
+export function useSearch(query: string, { scanned = false, oneOffs, places, except, tag, remember = false }: SearchOptions = {}) {
   const [settled, setSettled] = useState(query);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(query), SEARCH_AFTER);
     return () => clearTimeout(timer);
   }, [query]);
   const wanted = settled.trim();
-  const key = remember && !scanned ? searchKey(wanted) : JSON.stringify([wanted, scanned, oneOffs, places, except]);
-  const page = usePaged(key, queries.search({ text: wanted, scanned, oneOffs, places, except }), remember);
+  const key = remember && !scanned && !tag ? searchKey(wanted) : JSON.stringify([wanted, scanned, oneOffs, places, except, tag]);
+  const page = usePaged(key, queries.search({ text: wanted, scanned, oneOffs, places, except, tag }), remember);
   const current = wanted === query.trim();
   return { results: current ? page.rows : undefined, total: current ? page.total : undefined, more: current && page.more, error: page.error };
 }
