@@ -281,7 +281,7 @@ impl Projection {
 
 #[cfg(test)]
 mod tests {
-    use crate::scan::{plan, scan};
+    use crate::scan::{Proof, plan, scan};
     use image::{GrayImage, Luma, Rgb, RgbImage};
 
     fn table(bow: f32) -> RgbImage {
@@ -377,6 +377,63 @@ mod tests {
         assert!(page.width() < 470 && page.height() < 590);
         let blank = RgbImage::from_pixel(540, 720, Rgb([190; 3]));
         assert!(scan(&blank, spill).is_none());
+    }
+
+    #[test]
+    fn a_dark_tray_may_belong_to_the_foreground_but_not_to_the_sheet() {
+        let tray = |_: &RgbImage| {
+            Some(GrayImage::from_fn(540, 720, |x, y| {
+                Luma([if (40..500).contains(&x) && (35..685).contains(&y) {
+                    255
+                } else {
+                    0
+                }])
+            }))
+        };
+        let paper = |image: &RgbImage| {
+            assert_eq!(image.get_pixel(75, 45)[0], 0);
+            assert!(image.get_pixel(135, 100)[0] > 200);
+            Some(GrayImage::from_fn(540, 720, |x, y| {
+                Luma([if (50..490).contains(&x) && (80..640).contains(&y) {
+                    255
+                } else {
+                    0
+                }])
+            }))
+        };
+        let mut photo = table(0.);
+        for y in 640..660 {
+            for x in 0..540 {
+                photo.put_pixel(x, y, Rgb([70; 3]));
+            }
+        }
+        let proof = Proof::new(&photo, tray).unwrap();
+        assert!(proof.plan(true).is_none());
+        assert!(proof.plan(false).is_none());
+        let grid = proof.retry(paper).unwrap();
+        let page = grid.render(&photo);
+        assert!((440..470).contains(&page.width()) && (560..590).contains(&page.height()));
+        assert!(deviation(&page) <= 1.);
+        for x in [51., 488.] {
+            for y in [81., 638.] {
+                assert!(grid.encloses(x, y));
+            }
+        }
+        let mut line = vec![[75., 150.], [185., 150.], [185., 168.], [75., 168.]];
+        assert!(!grid.contains_print(&[]));
+        assert!(grid.contains_print(std::slice::from_ref(&line)));
+        line[0][0] = 30.;
+        assert!(!grid.contains_print(&[line]));
+        for ink in [[30, 80, 220], [28, 75, 110], [195; 3]] {
+            for y in 640..680 {
+                for x in 50..490 {
+                    photo.put_pixel(x, y, Rgb(ink));
+                }
+            }
+            assert!(Proof::new(&photo, tray).unwrap().retry(paper).is_none());
+        }
+        let blank = RgbImage::from_pixel(540, 720, Rgb([70; 3]));
+        assert!(Proof::new(&blank, tray).unwrap().retry(mask).is_none());
     }
 
     #[test]

@@ -101,7 +101,10 @@ paper and projects its four corners to a rectangle with a narrow margin. An edge
 shows it, or when U²-Net (small, Apache 2.0, 4.6 MB, on this machine) sees the paper end there and the light does not
 contradict. Where a paper leaves the photo, the photo's border takes the place of the edge. The photo stays whole when
 the model sees paper outside, or when more than a few words lie there, as with two papers in one photo. A small spill
-in the model's outline is allowed when all four edges show a strong transition to a darker background. It estimates
+in the model's outline is allowed when all four edges show a strong transition to a darker background. If no outline
+passes, the reader tries the model again with darker shadows. It checks the edges against the original light. This
+second outline needs four strong edges, a clear mask, and agreement with the first mask except for dark background.
+It must contain every corner of every detected line of text and uses only a straight perspective correction. It estimates
 illumination from the lighter pixels near each point, and leaves color prints and dark cards as they are. It doesn't
 fill in missing print. A fold with no effect on the visible outline, a hard shadow or a bright reflection can remain.
 Ordinary PDFs bypass this path.
