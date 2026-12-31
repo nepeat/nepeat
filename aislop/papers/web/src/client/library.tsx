@@ -144,7 +144,7 @@ export function Filters({ papers, ask, change, counts, deleted, live }: {
     const found = fits && new Set(choices.filter(choice => fits(choice.name)).map(choice => choice.value));
     return { facet, found, choices: choices.filter(choice => !found || choice.checked || found.has(choice.value)) };
   });
-  const look = 'Needs a look';
+  const look = 'Unsure';
   const canLook = (counts.look > 0 || !!ask.look) && (!fits || !!ask.look || fits(look));
   const isNone = fits && !fits(look) && groups.every(({ found }) => !found!.size);
   const cleared = filterCount(ask) === 0;
@@ -184,7 +184,7 @@ function useChips(papers: Card[], ask: Ask, change: Change): Chip[] {
   const chip = (key: string, name: string, without: Partial<Ask>): Chip =>
     ({ key, name: hide(name, true), shown: hide(name), remove: () => change(without) });
   return [
-    ...ask.look ? [chip('look', 'Needs a look', { look: undefined })] : [],
+    ...ask.look ? [chip('look', 'Unsure', { look: undefined })] : [],
     ...facets.flatMap(facet => ask[facet].map(value =>
       chip(`${facet}:${value}`, nameOf(facet, value), { [facet]: ask[facet].filter(own => own !== value) }))),
     ...ask.from || ask.to ? [chip('date', span(ask.from && long(ask.from), ask.to && long(ask.to)), { from: undefined, to: undefined })] : [],
@@ -231,7 +231,7 @@ function Row({ doc, hit, words, open, current }: { doc: Card; hit?: Hit; words: 
     [&>.sheet]:shadow-[0_0_0_1px_rgb(20_24_26/0.16)] [&>.sheet]:[grid-area:pic] ${hit ? '[&>.sheet]:self-start' : 'h-(--slip) [&>.sheet]:self-center'} ${current ? `bg-fill ${chosen}` : ''}`} data-id={doc.id}>
     <button class={`${over} focus-visible:-outline-offset-[3px]`} aria-label={hide(doc.title, true) + (first ? `, page ${first.page}` : '')} aria-current={current ? 'true' : undefined} onClick={() => open(doc, first)} />
     <Sheet doc={doc} cover={first ? undefined : doc} page={first?.page} places={first?.places} unread={doc.ready < (first?.page ?? 1)} />
-    <span class="name flex min-w-0 items-center gap-2 font-condensed text-lg leading-tight font-semibold [grid-area:name] columned:self-center"><span class="truncate">{hide(doc.title)}</span>{doc.unsure.length > 0 && <Unsure title="Needs a look" />}</span>
+    <span class="name flex min-w-0 items-center gap-2 font-condensed text-lg leading-tight font-semibold [grid-area:name] columned:self-center"><span class="truncate">{hide(doc.title)}</span>{doc.unsure.length > 0 && <Unsure title="Unsure" />}</span>
     <span class="by flex min-w-0 gap-2 text-sm text-quiet [grid-area:by] columned:contents"><span class="sender truncate empty:hidden columned:self-center columned:[grid-area:sender]">{hide(doc.sender ?? doc.maker)}</span><span class={`kind flex-none truncate columned:self-center columned:[grid-area:kind] ${tone('kind')}`}>{hide(doc.kind)}</span></span>
     <span class={`when truncate text-right font-condensed text-base leading-normal [grid-area:when] columned:self-center columned:text-left ${tone('date', 'font-medium text-quiet')}`}>{hide(dated(doc, long))}</span>
     <span class="sum truncate text-right font-condensed text-lg leading-tight font-semibold tabular-nums [grid-area:sum] columned:self-center">{amount && hide(money(amount))}</span>
