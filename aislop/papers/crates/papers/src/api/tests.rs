@@ -207,9 +207,7 @@ async fn response(req: reqwest::RequestBuilder, status: u16) -> Value {
 
 fn contract(file: &str, samples: &[(&str, &Value)]) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let web = root.join("web/src/shared/types.ts");
-    let types = if web.exists() { web } else { root.join("api/types.ts") };
-    let mut source = fs::read_to_string(types).unwrap();
+    let mut source = fs::read_to_string(root.join("web/src/shared/types.ts")).unwrap();
     for (name, value) in samples {
         source.push_str(&format!("\n({value} satisfies {name});\n"));
     }

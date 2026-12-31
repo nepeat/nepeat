@@ -21,7 +21,7 @@ def affected(path):
     if not path.startswith("aislop/papers/"):
         return set()
     path = path.removeprefix("aislop/papers/")
-    if path in {"api/types.ts", "web/src/shared/types.ts", "web/src/shared/billing.json"}:
+    if path in {"web/src/shared/types.ts", "web/src/shared/billing.json"}:
         return {"papers"}
     if path.startswith("web/src/client/public/auth/look/"):
         return {"papers", "parts"}
