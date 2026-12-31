@@ -148,6 +148,7 @@ test('Markdown colours, prose input, list continuation and undo', async () => {
   expect(await field.getAttribute('spellcheck')).toBe('true');
   const text = '# Heading\n**Bold** and *italic* [link](https://example.invalid) `code`\n> Quote\n\n- One';
   await page.keyboard.insertText(text);
+  await field.locator('.cm-line span').filter({ hasText: 'Heading' }).first().waitFor();
   const styles = await field.evaluate(el => {
     const plain = getComputedStyle(el);
     return {

@@ -9,6 +9,7 @@
     "demo": "tsx dev/demo.ts",
     "lint": "tsc --noEmit && eslint . --max-warnings 0",
     "test": "vitest run",
+    "check": "tsx dev/check.ts",
     "shots": "tsx dev/shots.ts"
   },
   "dependencies": {

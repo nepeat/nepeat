@@ -70,6 +70,7 @@ jobs:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
           sparse-checkout: |
             aislop/frontend
@@ -129,6 +130,8 @@ jobs:
           export TEST_SLICES="${SLICE#*/}"
           if [ "$ENGINE" = WebKit ]; then
             BROWSER=webkit pnpm vitest run --project "browser $SLICE" -t '^(?!.*(a long description wraps|only covers in front are drawn))'
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            CHROME=/usr/bin/google-chrome pnpm run check --browser
           else
             CHROME=/usr/bin/google-chrome pnpm vitest run --project "browser $SLICE"
           fi

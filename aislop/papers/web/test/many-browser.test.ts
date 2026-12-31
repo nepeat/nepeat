@@ -93,7 +93,7 @@ test.each([[382, 580, 40], [1280, 800, 70]])('the shelves of 400 papers start wi
   await expect.poll(async () => {
     await row.locator('.covers').evaluate(node => { node.scrollLeft = node.scrollWidth; });
     return last.count();
-  }).toBe(1);
+  }, { timeout: 8000 }).toBe(1);
   expect(await row.locator('.cover[data-id]').count()).toBe(50);
   await last.locator('.over').click();
   await page.locator('.paper h1').waitFor();

@@ -80,6 +80,8 @@ The development server keeps uploaded bytes, not just filenames. Consecutive pho
 
 ```sh
 pnpm run lint
+pnpm run check          # lint, types, pure tests and the affected pages since origin/master
+pnpm run check viewer   # choose pages explicitly for a shared change; changed test files still run
 pnpm test
 pnpm run build
 pnpm run demo
