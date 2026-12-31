@@ -79,6 +79,7 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
       if (at(older!) > at(newer!)) throw new Error('not in it');
       return '';
     }],
+    [/^git rev-parse --verify (\w+)\^$/, ([, id]) => sha(commits[at(id!) - 1]!.id)],
     [/^git rev-parse --verify (\w+)/, ([, short]) => sha(short![0]!)],
     [/^git rev-list --count (\w+)\.\.(\w+)/, ([, from, to]) => String(at(to!) - at(from!))],
     [/^git show \w+:.*\/dev\/rollback-floor$/, () => sha('a')],
@@ -90,6 +91,10 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
     [/^git ls-tree --name-only (\w+)/, ([, id]) => commits[at(id!)]!.migrations.map((name) => `${APP}/migrations/postgres/${name}`).join('\n')],
     [/^git log .*--diff-filter=A .* (\w+)\.\.(\w+) /, ([, from, to]) =>
       commits.slice(at(from!) + 1, at(to!) + 1).filter(({ migrations }, n, all) => migrations.length > (all[n - 1] ?? commits[at(from!)]!).migrations.length).map(({ id }) => sha(id)).join('\n')],
+    [/^git log -1 --format=%H (\w+)\.\.(\w+)\^ /, ([, from, to]) => {
+      const prior = commits.slice(at(from!) + 1, at(to!)).filter(({ subject }) => !subject.startsWith('pin')).at(-1);
+      return prior ? sha(prior.id) : '';
+    }],
     [/^git log -1 --format=%H (\w+)/, () => sha(commits.filter(({ subject }) => !subject.startsWith('pin')).at(-1)!.id)],
     [/^git log --format=%s (\w+)\.\.(\w+)/, ([, from, to]) => commits.slice(at(from!) + 1, at(to!) + 1).map(({ subject }) => subject).join('\n')],
     [/^git diff --name-only/, () => change.carried ?? `${APP}/src/server/app.ts`],
@@ -146,11 +151,12 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
     }],
     [/^kubectl get nodes/, () => 'one Ready x\ntwo Ready x\nthree Ready x\n'],
     [/^kubectl get .*api\/v2\/alerts/, () => '[]'],
+    [/psql papers .*paper_rereads/, () => '0'],
     [/^bash aislop\/ship\/smoke\/check.sh /, (_, args) => {
       did.push(`smoke ${args[1]}`);
       return 'passed';
     }],
-    [/^kubectl .* psql papers .*redaction_rules/s, () => `10|20|${migrated.length}|${'a'.repeat(32)}|${'b'.repeat(32)}|${'c'.repeat(32)}|10`],
+    [/^kubectl .* psql papers .*redaction_rules/s, () => `10|20|${migrated.length}|${'a'.repeat(32)}|${'b'.repeat(32)}|${'c'.repeat(32)}|10|10|20|30|40`],
     [/^kubectl -n ceph/, () => (rolled ? change.cephAfter : change.ceph) ?? 'HEALTH_OK'],
     [/^kubectl -n argocd get/, () => 'Synced Healthy'],
     [/^kubectl -n argocd annotate/, () => ''],
@@ -242,6 +248,26 @@ describe('papers on sea1', () => {
     expect(did).toEqual([]);
   });
 
+  it('closes the pin without interrupting an unfinished reading', async () => {
+    const { ship, did, answers, land } = world(change);
+    land('b', 'new pages');
+    answers.unshift([/psql papers .*paper_rereads/, () => '1']);
+    expect(await stopOf(ship().release())).toMatchObject({ code: 1, message: expect.stringContaining('paper jobs') });
+    expect(did.at(-1)).toBe('close 101');
+  });
+
+  it('checks existing records without counting a concurrent upload as loss', async () => {
+    const { ship, answers, land, live } = world(change);
+    land('b', 'new pages');
+    answers.unshift([/psql papers .*redaction_rules/s, (_, args) => {
+      const added = live() === tag('b');
+      if (added) expect(args.at(-1)).toContain('FROM papers WHERE id <= 10');
+      return `10|20|1|${'a'.repeat(32)}|${'b'.repeat(32)}|${'c'.repeat(32)}|10|${added ? 11 : 10}|20|30|40`;
+    }]);
+    await ship().release();
+    expect(live()).toBe(tag('b'));
+  });
+
   it('does not use a failed web run even if its image build passed', async () => {
     const { ship, did, answers, land } = world(change);
     land('b', 'new pages');
@@ -257,7 +283,7 @@ describe('papers on sea1', () => {
     if (failure === 'logs') answers.unshift([/logs deployment\/papers-reader/, () => bad() ? 'ERROR' : 'ready']);
     if (failure === 'alert') answers.unshift([/api\/v2\/alerts/, () => bad() ? '[{"labels":{"alertname":"PapersJobsGivenUp"}}]' : '[]']);
     if (failure === 'signed-out access') tools.visit = async url => bad() || url.endsWith('/healthz') ? 200 : 401;
-    if (failure === 'changed settings') answers.unshift([/psql papers .*redaction_rules/s, () => `10|20|1|${'a'.repeat(32)}|${'b'.repeat(32)}|${(did.includes('merge 101') ? 'd' : 'c').repeat(32)}|10`]);
+    if (failure === 'changed settings') answers.unshift([/psql papers .*redaction_rules/s, () => `10|20|1|${'a'.repeat(32)}|${'b'.repeat(32)}|${(did.includes('merge 101') ? 'd' : 'c').repeat(32)}|10|10|20|30|40`]);
     expect(await stopOf(ship().release())).toMatchObject({ code: 3 });
     expect(live()).toBe(tag('a'));
     expect(did.filter(line => line.startsWith('pin'))).toEqual([`pin sha-${sha('b')}`, `pin sha-${sha('a')}`]);
@@ -413,7 +439,7 @@ describe('a migration', () => {
     expect(additive(sql)).toBe(true);
   });
 
-  it.each(['', 'UPDATE things SET label = NULL', 'DROP TABLE things;', 'ALTER TABLE things ADD COLUMN name text, DROP COLUMN label;',
+  it.each(['', 'UPDATE things SET label = NULL', 'DROP TABLE things;', 'CREATE UNIQUE INDEX by_name ON things (name);', 'ALTER TABLE things ADD COLUMN name text, DROP COLUMN label;',
     'CREATE TABLE later AS SELECT * FROM things;', 'CREATE TABLE later (id bigint); DELETE FROM things;', 'DO $$ BEGIN NULL; END $$;'])('asks before deploying %s', async sql => {
     const { ship, answers, did, land } = world();
     land('b', 'change data', ['0002_change.sql']);
@@ -603,7 +629,7 @@ describe('when something is wrong', () => {
       return 'Synced Healthy';
     }]);
     await ship().release();
-    expect(did.filter((line) => line.startsWith('pin'))).toEqual([`pin ${tag('c')}`, `pin ${tag('d')}`]);
+    expect(did.filter((line) => line.startsWith('pin'))).toEqual([`pin ${tag('b')}`, `pin ${tag('c')}`, `pin ${tag('d')}`]);
   });
 
   it('gives a verdict when it cannot look any more after the pin', async () => {

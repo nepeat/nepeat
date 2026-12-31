@@ -67,7 +67,7 @@ export interface Tools {
   now: () => number;
   say: (line: string) => void;
   /** Waits until no other ship on this computer rolls out, and gives what ends its own turn. */
-  queue: () => Promise<() => void>;
+  queue: (shared?: boolean) => Promise<() => void>;
   /** Makes one commit that writes a file on top of another commit, and pushes it as a branch. */
   commit: (base: string, path: string, text: string, message: string, branch: string) => Promise<string>;
 }
@@ -173,11 +173,17 @@ function walRange(first: string, last: string): string[] {
 
 export function additive(sql: string): boolean {
   const statements = sql.replace(/--[^\n]*/g, '').split(';').map(s => s.trim()).filter(Boolean);
+  const created = new Set<string>();
   return statements.length > 0 && statements.every(statement => {
     if (/['"$`\\]|\/\*|\b(drop|rename|update|delete|truncate|insert|replace|execute|select|generated|as|default|inherits|partition|like|cascade|call|do|copy|merge)\b/i.test(statement.replace(/\bon delete (cascade|set null|restrict)\b/gi, ''))) return false;
-    return /^create table \w+\s*\([^;]+\)$/is.test(statement)
-      || /^create (unique )?index \w+ on \w+\s*\([\w,\s]+\)( where \w+ is (not )?null)?$/i.test(statement)
-      || /^alter table \w+ add column \w+ (text|bigint|int|integer|boolean|jsonb|timestamptz|real|double precision)( references \w+(\(\w+\))?)?$/i.test(statement);
+    const table = /^create table (\w+)\s*\([^;]+\)$/is.exec(statement);
+    if (table) {
+      created.add(table[1]!.toLowerCase());
+      return true;
+    }
+    const index = /^create (unique )?index \w+ on (\w+)\s*\([\w,\s]+\)( where \w+ is (not )?null)?$/i.exec(statement);
+    if (index) return !index[1] || created.has(index[2]!.toLowerCase());
+    return /^alter table \w+ add column \w+ (text|bigint|int|integer|boolean|jsonb|timestamptz|real|double precision)( references \w+(\(\w+\))?)?$/i.test(statement);
   });
 }
 
@@ -265,7 +271,9 @@ export function createShip(tools: Tools, options: Options = {}) {
     if (files.some(({ filename }) => paperImage(filename) && !filename.startsWith(`${PAPERS}/crates/`) &&
       (filename.startsWith(`${PAPERS}/web/`) || belongs(filename)))) needed.push('Lint, test and build');
     await checked(sha, needed, 30);
-    for (const { filename } of files.filter(({ filename }) => filename.startsWith(`${PAPER_MIGRATIONS}/`) || filename.startsWith(`${APP}/migrations/postgres/`))) {
+    const schema = files.filter(({ filename }) => filename.startsWith(`${PAPER_MIGRATIONS}/`) || filename.startsWith(`${APP}/migrations/postgres/`));
+    if (schema.length) await git('fetch', '--quiet', '--no-write-fetch-head', URL, sha);
+    for (const { filename } of schema) {
       if (!additive(await git('show', `${sha}:${filename}`)))
         throw new Stop(`Migration ${filename} is not clearly additive. Ask the Captain before merging.`);
     }
@@ -304,7 +312,7 @@ export function createShip(tools: Tools, options: Options = {}) {
       k('-n', 'argocd', 'get', 'application', namespace, '-o', 'jsonpath={.status.sync.status} {.status.health.status}'),
       app('get', 'cluster.postgresql.cnpg.io', `${name}-db`, '-o', 'jsonpath={.status.readyInstances}/{.spec.instances}'),
       pods(),
-      ...(papers ? ['healthz', 'api/v1/catalog', ''] : ['healthz', 'readyz']).map((path) => tools.visit(`${site}/${path}`)),
+      ...(papers ? ['healthz', 'api/v1/catalog', '', 'api/v1/uploads', 'mcp'] : ['healthz', 'readyz']).map((path) => tools.visit(`${site}/${path}`)),
     ]);
     const ready = nodes.trim().split('\n').map((line) => line.trim().split(/\s+/));
     const [have, want] = database.trim().split('/');
@@ -316,7 +324,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     ];
     const own = [
       ...(argo.trim() === 'Synced Healthy' ? [] : [`ArgoCD says ${argo.trim()}`]),
-      ...(complete(running) && running.every(pod => pod.ready && (!papers || !pod.restarts)) ? [] : [`${running.filter(({ ready }) => ready).length} of ${running.length} app pods ready`]),
+      ...(complete(running) && running.every(pod => pod.ready) ? [] : [`${running.filter(({ ready }) => ready).length} of ${running.length} app pods ready`]),
       ...(answers.every((status, i) => status === (papers && i > 0 ? 401 : 200)) ? [] : [`the site answers ${answers.join(' and ')}`]),
     ];
     return { cluster, app: own };
@@ -347,17 +355,20 @@ export function createShip(tools: Tools, options: Options = {}) {
     return active.map(alert => alert.labels.alertname).filter(label => label.startsWith('Papers'));
   }
 
-  async function counts() {
+  async function counts(limits?: string[]) {
     if (papers) {
+      const upto = (i: number) => limits ? ` WHERE id <= ${limits[i]}` : '';
       const row = await postgres('SET default_transaction_read_only = on', `SELECT
-        (SELECT count(*) FROM papers), (SELECT count(*) FROM corrections), (SELECT count(*) FROM _sqlx_migrations WHERE success),
-        (SELECT md5(coalesce(string_agg(row_to_json(c)::text, ',' ORDER BY id),'')) FROM corrections c),
-        (SELECT md5(coalesce(string_agg(row_to_json(c)::text, ',' ORDER BY id),'')) FROM line_corrections c),
-        (SELECT md5(coalesce(string_agg(row_to_json(r)::text, ',' ORDER BY login_id),'')) FROM redaction_rules r),
-        (SELECT count(*) FROM home_papers)`);
-      if (!/^\d+\|\d+\|\d+(\|[a-f0-9]{32}){3}\|\d+$/.test(row.trim())) throw new Stop('Cannot verify papers counts');
-      const [things, events, migrations, ...hashes] = row.trim().split('|');
-      return { things: Number(things), events: Number(events), migrations: Number(migrations), fingerprint: hashes.join('|') };
+        (SELECT count(*) FROM papers${upto(0)}), (SELECT count(*) FROM corrections${upto(1)}), (SELECT count(*) FROM _sqlx_migrations WHERE success),
+        (SELECT md5(coalesce(string_agg(json_build_array(id,paper_id,home,field,value,place,made_at,derived_id)::text, ',' ORDER BY id),'')) FROM corrections${upto(1)}),
+        (SELECT md5(coalesce(string_agg(json_build_array(id,home,line_id,decision,value,place,printed)::text, ',' ORDER BY id),'')) FROM line_corrections${upto(2)}),
+        (SELECT md5(coalesce(string_agg(json_build_array(login_id,revision,rules,appearance,unlocked,gamification)::text, ',' ORDER BY login_id),'')) FROM redaction_rules),
+        (SELECT count(*) FROM home_papers${upto(3)}),
+        (SELECT coalesce(max(id),0) FROM papers), (SELECT coalesce(max(id),0) FROM corrections),
+        (SELECT coalesce(max(id),0) FROM line_corrections), (SELECT coalesce(max(id),0) FROM home_papers)`);
+      if (!/^\d+\|\d+\|\d+(\|[a-f0-9]{32}){3}(\|\d+){5}$/.test(row.trim())) throw new Stop('Cannot verify papers counts');
+      const [things, events, migrations, ...rest] = row.trim().split('|');
+      return { things: Number(things), events: Number(events), migrations: Number(migrations), fingerprint: rest.slice(0, 4).join('|'), limits: rest.slice(4) };
     }
     const text = await app('exec', `service/${name}-db-rw`, '-c', 'postgres', '--', 'psql', name, '-XqAt', '-v', 'ON_ERROR_STOP=1', '-F', ' ',
       '-c', 'SET default_transaction_read_only = on',
@@ -365,7 +376,7 @@ export function createShip(tools: Tools, options: Options = {}) {
       '-c', 'SELECT (SELECT count(*) FROM things), (SELECT count(*) FROM events), (SELECT count(*) FROM migrations)');
     const [things, events, migrations] = text.trim().split(' ').map(Number);
     if (!/^\d+ \d+ \d+$/.test(text.trim())) throw new Stop('Cannot verify binventory counts');
-    return { things: things!, events: events!, migrations: migrations!, fingerprint: '' };
+    return { things: things!, events: events!, migrations: migrations!, fingerprint: '', limits: undefined };
   }
 
   const postgres = (...commands: string[]) => app('exec', `service/${name}-db-rw`, '-c', 'postgres', '--',
@@ -516,7 +527,16 @@ export function createShip(tools: Tools, options: Options = {}) {
       const firing = await alerts();
       if (firing.length) throw new Stop(`Papers alerts: ${firing.join(', ')}`);
     }
-    const before = await counts();
+    const finishPin = papers && back !== 'automatic' ? await tools.queue(true) : undefined;
+    try {
+      await activate(target, live, tag, digest, had, has, back);
+    } finally {
+      finishPin?.();
+    }
+  }
+
+  async function activate(target: string, live: string, tag: string, digest: string, had: string[], has: string[], back?: 'manual' | 'automatic') {
+    let before = await counts();
     if (!back && before.migrations !== had.length) throw new Stop(`The ${name} database does not match its pinned migrations. Ask the Captain before deploying.`);
     const fresh = has.filter((name) => !had.includes(name));
     if (fresh.length > 1) say(`${tag} includes multiple new migrations: ${fresh.join(', ')}`);
@@ -553,8 +573,18 @@ export function createShip(tools: Tools, options: Options = {}) {
     const wrong = back ? [] : await lasting().catch((error: Error) => giveUp(error.message));
     if (wrong.length) await giveUp(`Not now: ${wrong.join('; ')}.`);
     if (back) await checkRollback(target, live).catch((error: Error) => giveUp(error.message));
+    if (papers && !back) {
+      await until(2, 'unfinished paper jobs', async () => {
+        const remaining = await postgres('SET default_transaction_read_only = on',
+          'SELECT (SELECT count(*) FROM jobs) + (SELECT count(*) FROM paper_rereads WHERE finished_at IS NULL)');
+        return remaining.trim() === '0' ? true : null;
+      }).catch(() => giveUp('Could not verify that all paper jobs finished.'));
+    }
     if (through) await stream(through).catch(() => giveUp('The WAL stream is no longer healthy.'));
-    if (await pinOn(await master()).catch(() => '') !== text) await giveUp('The pin moved while checking it.');
+    if (await master().then(pinOn).catch(() => '') !== text) await giveUp('The pin moved while checking it.');
+    const latest = await counts().catch(() => giveUp('Cannot verify database before merging.'));
+    if (latest.migrations !== before.migrations) await giveUp('The database changed during preflight.');
+    before = latest;
     await run('gh', ['pr', 'merge', number, '-R', REPO, '--rebase', '--match-head-commit', head]).catch((error: Error) => giveUp(error.message.trim()));
     await k('-n', 'argocd', 'annotate', 'application', namespace, 'argocd.argoproj.io/refresh=normal', '--overwrite').catch(() => '');
 
@@ -585,11 +615,16 @@ export function createShip(tools: Tools, options: Options = {}) {
     if (after.cluster.length) throw new Stop(`${tag} is pinned, but the cluster is not well: ${[...after.cluster, ...after.app].join('; ')}`, broken ? 4 : 2);
     if (papers && !after.app.length) {
       try {
-        const [then, firing, ...logs] = await Promise.all([counts(), alerts(), ...services.map(service => app('logs', `deployment/${service}`, '--tail', '300'))]);
+        await sleep(15);
+        const settled = await pods();
+        if (!complete(settled) || settled.some(pod => !pod.ready || !pod.image.endsWith(image) || pod.restarts > 1))
+          after.app.push('a papers service did not stay ready on the pinned digest');
+        const [then, firing, ...logs] = await Promise.all([counts(before.limits), alerts(), ...services.map(service => app('logs', `deployment/${service}`, '--since-time', new Date(start).toISOString(), '--tail', '300'))]);
         if (then.things !== before.things || then.events !== before.events || then.fingerprint !== before.fingerprint)
           after.app.push('papers, corrections or settings changed; check for concurrent edits');
         if (then.migrations !== before.migrations + fresh.length) after.app.push('unexpected migration count');
-        if (firing.length) after.app.push(`alerts: ${firing.join(', ')}`);
+        if (firing.length && back) say(`Check remaining alerts: ${firing.join(', ')}`);
+        else if (firing.length) after.app.push(`alerts: ${firing.join(', ')}`);
         logs.forEach((log, i) => {
           if (/\b(error|fatal|panicked|panic)\b/i.test(log)) after.app.push(`${services[i]} logged an error`);
         });
@@ -613,8 +648,9 @@ export function createShip(tools: Tools, options: Options = {}) {
     say(`live after ${Math.round((now() - start) / 1000)} s, ${answered} of ${answered + missed} requests to /healthz answered on the way`);
 
     if (papers) return say(`${tag} is live: all four services ready, signed-out requests refused, counts and settings unchanged, logs and alerts clear`);
-    const log = (await app('logs', 'deployment/binventory', '--tail', '300')).split('\n').filter((line) => /error|fatal|unhandled/i.test(line));
-    const then = await counts();
+    const [lines, then] = await Promise.all([app('logs', 'deployment/binventory', '--tail', '300'), counts()])
+      .catch(() => { throw new Stop(`${tag} is live, but logs and counts could not be verified`, 2); });
+    const log = lines.split('\n').filter((line) => /error|fatal|unhandled/i.test(line));
     const notes = [
       ...(log.length ? [`${log.length} lines with an error in the log, first: ${log[0]!.slice(0, 200)}`] : []),
       ...(then.things < before.things || then.events < before.events ? ['there are fewer things or history entries than before'] : []),
@@ -670,9 +706,11 @@ export function createShip(tools: Tools, options: Options = {}) {
       if (wrong.length) throw new Stop(`Not now: ${wrong.join('; ')}. Nothing changed. Run it again when that is over.`);
       const steps = (await git('log', '--reverse', '--diff-filter=A', '--format=%H', `${live}..${tip}`, '--', migrations)).split('\n').filter(Boolean);
       const first = steps[0] && await holds(goal, steps[0]) ? steps[0] : undefined;
-      const ceiling = !first && steps[0] ? await git('rev-parse', '--verify', `${steps[0]}^`) : tip;
-      const target = await tested(first ?? goal, ceiling, live, !!first);
-      if (first && first !== target) {
+      const prior = first && await git('log', '-1', '--format=%H', `${live}..${first}^`, '--', ...inputs);
+      const ahead = prior && (await git('diff', '--name-only', live, prior, '--', ...inputs)).split('\n').some(builtBy) ? prior : undefined;
+      const ceiling = steps[0] && (!first || ahead) ? await git('rev-parse', '--verify', `${steps[0]}^`) : tip;
+      const target = await tested(ahead ?? first ?? goal, ceiling, live, !!first && !ahead);
+      if (first && !ahead && first !== target) {
         const later = await git('diff', '--name-only', first, target, '--', ...(papers ? [`${PAPERS}/crates`, `${PAPERS}/web/src`] : [`${APP}/src`]), 'aislop/frontend/src');
         say(`first build with migration ${short(first)} is sha-${short(target)}${later ? ', also carrying later src/ changes' : ''}`);
       }
@@ -701,7 +739,7 @@ export function createShip(tools: Tools, options: Options = {}) {
   async function rollback(tag: string) {
     const done = await tools.queue();
     try {
-      const live = await running();
+      const live = await git('rev-parse', '--verify', `${tagIn(await pinOn(await master())).slice(4)}^{commit}`);
       const target = await git('rev-parse', '--verify', `${tag.replace(/^sha-/, '')}^{commit}`);
       await deploy(target, live, 'manual');
     } finally {
@@ -721,7 +759,8 @@ export function realTools(papers = false): { tools: Tools; close: () => void } {
   const env: NodeJS.ProcessEnv = { ...process.env, GH_PROMPT_DISABLED: '1' };
   const once = (program: string, args: string[], input?: string, cwd = root) =>
     new Promise<string>((done, fail) => {
-      const child = execFile(program, args, { cwd, env, maxBuffer: 1 << 28, timeout: 180_000 }, (error, stdout, stderr) => (error ? fail(new Error(stderr || error.message)) : done(stdout)));
+      const timeout = program === 'bash' && args[0] === 'aislop/ship/smoke/check.sh' ? 600_000 : 180_000;
+      const child = execFile(program, args, { cwd, env, maxBuffer: 1 << 28, timeout }, (error, stdout, stderr) => (error ? fail(new Error(stderr || error.message)) : done(stdout)));
       // A program that ends without reading its input is no reason to stop.
       child.stdin?.on('error', () => {}).end(input ?? '');
     });
@@ -763,9 +802,9 @@ export function realTools(papers = false): { tools: Tools; close: () => void } {
     sleep: (seconds) => new Promise((done) => setTimeout(done, seconds * 1000)),
     now: Date.now,
     say: (line) => console.log(`${new Date().toISOString().slice(11, 19)} ${line}`),
-    queue: async () => {
+    queue: async (shared = false) => {
       // flock lets go when this process ends, however it ends.
-      const child = spawn('flock', ['-x', join(STATE, papers ? 'papers.lock' : 'lock'), 'sh', '-c', 'echo mine; cat >/dev/null'], { stdio: ['pipe', 'pipe', 'inherit'] });
+      const child = spawn('flock', ['-x', join(STATE, papers && !shared ? 'papers.lock' : 'lock'), 'sh', '-c', 'echo mine; cat >/dev/null'], { stdio: ['pipe', 'pipe', 'inherit'] });
       const late = setTimeout(() => tools.say('waiting for another ship on this computer'), 1500);
       await new Promise((done, fail) => {
         child.stdout.once('data', done);
@@ -832,25 +871,27 @@ async function main(args: string[]): Promise<number> {
     console.log(HELP);
     return 0;
   }
-  if (what === 'follow') return follow(more ?? '', Number(flags.find((flag) => flag.startsWith('--for='))?.slice(6) ?? 50));
+  const papers = flags.includes('--papers');
+  const operation = what === 'follow' ? more ?? '' : what;
+  const key = papers && !/^#?\d+$/.test(operation) ? `papers-${operation}` : operation;
+  if (what === 'follow') return follow(key, Number(flags.find((flag) => flag.startsWith('--for='))?.slice(6) ?? 50));
   if (flags.includes('--detach')) {
     mkdirSync(STATE, { recursive: true, mode: 0o700 });
-    const note = join(STATE, `${what}.pid`);
-    if (existsSync(note) && !existsSync(join(STATE, `${what}.result`)) && isRunning(Number(readFileSync(note, 'utf8')))) {
-      console.log(`runs already, read it with: node dev/ship.ts follow ${what}`);
+    const note = join(STATE, `${key}.pid`);
+    if (existsSync(note) && !existsSync(join(STATE, `${key}.result`)) && isRunning(Number(readFileSync(note, 'utf8')))) {
+      console.log(`runs already, read it with: node dev/ship.ts follow ${key}`);
       return 0;
     }
-    rmSync(join(STATE, `${what}.result`), { force: true });
-    const log = openSync(join(STATE, `${what}.log`), 'w', 0o600);
+    rmSync(join(STATE, `${key}.result`), { force: true });
+    const log = openSync(join(STATE, `${key}.log`), 'w', 0o600);
     const rest = args.filter((arg) => arg !== '--detach');
     const script = 'node "$@"; echo $? > "$RESULT"';
-    const child = spawn('sh', ['-c', script, 'ship', import.meta.filename, ...rest], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, RESULT: join(STATE, `${what}.result`) } });
+    const child = spawn('sh', ['-c', script, 'ship', import.meta.filename, ...rest], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, RESULT: join(STATE, `${key}.result`) } });
     child.unref();
     writeFileSync(note, String(child.pid));
-    console.log(`started, read it with: node dev/ship.ts follow ${what}`);
+    console.log(`started, read it with: node dev/ship.ts follow ${key}`);
     return 0;
   }
-  const papers = flags.includes('--papers');
   const { tools, close } = realTools(papers);
   try {
     const ship = createShip(tools, { papers, dryRun: flags.includes('--dry-run'), noPictures: flags.includes('--no-pictures') });
@@ -864,7 +905,7 @@ async function main(args: string[]): Promise<number> {
         const results = await Promise.allSettled([...ship.affected].map(async app => {
           const adapter = realTools(app === 'papers');
           try {
-            await createShip(adapter.tools, { papers: app === 'papers' }).release(merged);
+            await createShip(adapter.tools, { papers: app === 'papers', dryRun: flags.includes('--dry-run') }).release(merged);
           } finally {
             adapter.close();
           }
