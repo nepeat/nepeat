@@ -9,6 +9,7 @@ spec:
     metadata:
       labels: {app: papers-api}
     spec:
+      serviceAccountName: papers-api
       containers:
         - name: papers
           args: [api]
@@ -35,17 +36,31 @@ spec:
               value: https://papers.owo.me
             - name: TRUST_TRAEFIK
               value: "1"
+            - name: INVENTORY_URL
+              value: https://inventory.owo.me
+            - name: INVENTORY_SERVER
+              value: http://binventory.nepeat-binventory:8081
+            - name: INVENTORY_TOKEN_FILE
+              value: /var/run/secrets/inventory/token
           envFrom:
             - configMapRef: {name: papers-bucket}
             - secretRef: {name: papers-bucket}
             - secretRef: {name: papers-google}
           volumeMounts:
             - {name: database-ca, mountPath: /etc/papers-db, readOnly: true}
+            - {name: inventory-token, mountPath: /var/run/secrets/inventory, readOnly: true}
       volumes:
         - name: database-ca
           secret:
             secretName: papers-db-ca
             items: [{key: ca.crt, path: ca.crt}]
+        - name: inventory-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: inventory-invoices
+                  expirationSeconds: 600
+                  path: token
 ---
 apiVersion: apps/v1
 kind: Deployment

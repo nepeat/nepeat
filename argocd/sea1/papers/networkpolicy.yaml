@@ -82,6 +82,13 @@ specs:
       - toEndpoints:
           - matchLabels: {app: papers-records}
         toPorts: *http
+      # Bills and receipts that somebody sends to inventory.
+      - toEndpoints:
+          - matchLabels:
+              io.kubernetes.pod.namespace: nepeat-binventory
+              app: binventory
+        toPorts:
+          - ports: [{port: "8081", protocol: TCP}]
       - toFQDNs:
           - matchName: accounts.google.com
           - matchName: oauth2.googleapis.com
