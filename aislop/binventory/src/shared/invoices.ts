@@ -36,7 +36,7 @@ export type SentInvoice = z.output<typeof sentInvoice>;
 
 /** A number of pieces. A weight or a length stays in the description. */
 function piecesIn(quantity: string | null) {
-  const count = Number(/^(?:x\s*)?(\d{1,6})(?:\.0+)?\s*(?:x|×|ea|each|pcs?|pieces?|units?|qty)?\.?$/i.exec(quantity ?? '')?.[1] ?? 0);
+  const count = Number(/^(?:x\s*)?(\d{1,6})(?:\.0+)?\s*(?:x|×|ea|each|pcs?|pieces?|units?|qty|Stk|Stück|[点個个件本枚])?\.?(?:\s*(?:x|×|@)\s*\p{Sc}?\s*\d[\d.,]*)?$/iu.exec(quantity ?? '')?.[1] ?? 0);
   return count >= 1 ? count : null;
 }
 
@@ -155,7 +155,6 @@ function matchLines(order: Order, draft: OrderDraft): Map<DraftLine, OrderLine> 
       return retailNumbers({ description: line.description }).some((code) => codes.includes(code));
     },
     (line, own) => sameSeller(line.description, own.description),
-    (line, own) => order.currency === draft.currency && line.lineMinor !== null && line.lineMinor === own.lineMinor && (line.quantity ?? 1) === own.quantity,
   ];
   for (const isSame of ways) {
     for (const line of draft.lines) {
@@ -166,8 +165,6 @@ function matchLines(order: Order, draft: OrderDraft): Map<DraftLine, OrderLine> 
       left.delete(matches[0]!);
     }
   }
-  const [line, own] = [draft.lines[0], order.lines[0]];
-  if (draft.lines.length === 1 && order.lines.length === 1 && !found.size) found.set(line!, own!);
   return found;
 }
 
@@ -205,7 +202,7 @@ export function compareInvoice(order: Order, draft: OrderDraft): { filled: Diffe
   }
   const fees = [...order.fees];
   for (const [index, invoice] of draft.fees.entries()) {
-    const at = fees.findIndex(({ amountMinor }) => amountMinor === invoice.amountMinor);
+    const at = fees.findIndex(({ name, amountMinor }) => amountMinor === invoice.amountMinor && sameText(name, invoice.name));
     if (at >= 0) fees.splice(at, 1);
     else (order.fees.length ? differing : filled).push({ key: `new-fee:${index}`, kind: 'new fee', invoice });
   }

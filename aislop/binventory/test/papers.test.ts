@@ -127,15 +127,21 @@ describe('who may send', () => {
     const now = Date.now();
     vi.spyOn(Date, 'now').mockReturnValue(now + 31_000);
     // The check of a token has a clock of its own, which stays.
-    const token = () => cluster.token({ issued: -31 });
+    const token = (ahead = 31) => cluster.token({ issued: -ahead, expires: 600 - ahead });
     expect((await send('1', BILL, { token: await token() })).status).toBe(200);
     const asked = cluster.state.asked;
     for (let i = 0; i < 5; i++) await send('1', BILL, { token: await cluster.token({ issued: -31, forged: true }) });
     expect(cluster.state.asked).toBe(asked);
 
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    papers = open();
     cluster.state.isDown = true;
+    vi.spyOn(Date, 'now').mockReturnValue(now + 50 * 60_000);
+    expect((await send('1', BILL, { token: await token(50 * 60) })).status).toBe(200);
+    // For longer nobody can say that a key still counts.
+    vi.spyOn(Date, 'now').mockReturnValue(now + 62 * 60_000);
+    expect((await send('1', BILL, { token: await token(62 * 60) })).status).toBe(503);
+    vi.spyOn(Date, 'now').mockReturnValue(now + 31_000);
+    papers = open();
     expect(await send('1', BILL, { token: await token() })).toEqual({ status: 503, body: { error: 'Inventory is not available right now' } });
   });
 
@@ -218,6 +224,12 @@ describe('what is sent', () => {
     expect(await waiting()).toMatchObject([{ title: '<b>Bill of</b>', seller: `x'; DROP TABLE orders; --`, currency: null, totalMinor: null }]);
   });
 
+  it.each([['2 x 3.99', 2], ['2点', 2], ['3 × $1.29', 3], ['12 pcs', 12], ['1.18 kg x 1.99', null], ['338 kWh', null], ['0', null]])('counts the pieces in “%s”', async (quantity, count) => {
+    await send('1', { ...BILL, lines: [{ kind: 'item', name: 'Tea', quantity, unit: null, amount: '7.98' }] });
+    const [line] = (await read<Invoice>('/api/invoices/1')).draft.lines;
+    expect(line).toMatchObject({ quantity: count, description: count ? 'Tea' : `Tea, ${quantity}` });
+  });
+
   it('gives a paper without lines one line with its total', async () => {
     await send('1', { ...BILL, lines: [], number: null });
     expect((await read<Invoice>('/api/invoices/1')).draft.lines).toEqual([{ description: 'Network cards', quantity: 1, unitMinor: 5800, lineMinor: 5800, productId: null }]);
@@ -274,6 +286,27 @@ describe('pairing', () => {
     const now = await read<Order>(`/api/orders/${order.id}`);
     expect(now).toMatchObject({ seller: 'Example Surplus', totalMinor: 6100 });
     expect(now.lines).toMatchObject([{ quantity: 2, lineMinor: 4000 }, { description: 'Copper wire, 3.5 m', quantity: 1, lineMinor: 1000 }]);
+  });
+
+  it('does not take another item or fee for the same because it costs as much', async () => {
+    const lines = [{ description: 'Desk', quantity: 1, unitMinor: 1000, lineMinor: 1000, productId: null }];
+    const order = await addOrder({ currency: 'USD', lines, fees: [{ name: 'Handling', amountMinor: 200 }] });
+    await send('7', { ...BILL, lines: [
+      { kind: 'item', name: 'Laptop', quantity: null, unit: null, amount: '10.00' }, { kind: 'fee', name: 'Packaging', quantity: null, unit: null, amount: '2.00' },
+    ] });
+    expect((await pair('7', order, ['new-line:0', 'new-fee:0'])).status).toBe(200);
+    expect(await read(`/api/orders/${order.id}`)).toMatchObject({
+      lines: [{ description: 'Desk' }, { description: 'Laptop' }], fees: [{ name: 'Handling' }, { name: 'Packaging' }],
+    });
+  });
+
+  it('refuses values that nobody saw, also when they came in the same millisecond', async () => {
+    const order = await addOrder();
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    await send('7');
+    const { sentAt } = await read<Invoice>('/api/invoices/7');
+    await send('7', { ...BILL, seller: 'New vendor' });
+    expect((await post('/api/invoices/7/pair', { order: order.id, version: order.version, sentAt, use: [] })).status).toBe(409);
   });
 
   it('leaves prices in another currency alone', async () => {

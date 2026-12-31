@@ -19,6 +19,7 @@ import { DatabaseUnavailable, type Database, type FileStore } from './storage.js
 
 /** What a token has to be made for. No other service takes one like it, and this one takes no other. */
 export const AUDIENCE = 'inventory-invoices';
+/** Asked for again after half of it. A cluster that does not answer for all of it is not believed any more. */
 const KEYS_FOR = 60 * 60 * 1000;
 const ASK_AGAIN_AFTER = 30 * 1000;
 const ALGORITHMS = ['RS256', 'ES256', 'ES384', 'ES512'];
@@ -96,13 +97,13 @@ export function trustCluster(settings: PapersSettings): Verify {
     }
   })());
   const check = async (token: string) => {
-    if (!known) throw new NoKeys();
+    if (!known || Date.now() - known.at > KEYS_FOR) throw new NoKeys();
     await jwtVerify(token, known.keys, {
       issuer: known.issuer, audience: AUDIENCE, subject: settings.account, algorithms: ALGORITHMS, requiredClaims: ['exp', 'iat'], maxTokenAge: '1h', clockTolerance: 5,
     });
   };
   return async (token) => {
-    if ((!known || Date.now() - known.at > KEYS_FOR) && (loading || Date.now() - triedAt > (known ? ASK_AGAIN_AFTER : 1000))) await load();
+    if ((!known || Date.now() - known.at > KEYS_FOR / 2) && (loading || Date.now() - triedAt > (known ? ASK_AGAIN_AFTER : 1000))) await load();
     try {
       await check(token);
       return true;
