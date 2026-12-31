@@ -1,7 +1,8 @@
 import { messageOf } from '@aislop/frontend/events';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { forAccount, withoutHousehold } from './account-storage.js';
-import { keepDrafts, RELOADING } from './reload.js';
+import { takeDraft, watchDraft } from './draft-storage.js';
+import { keepDrafts } from './reload.js';
 
 export { messageOf };
 
@@ -60,25 +61,19 @@ export const fillIn = <T>(initial: T, kept: T): T =>
   kept && typeof kept === 'object' && !Array.isArray(kept) ? { ...initial, ...kept } : kept;
 
 /**
- * Like useState for something that is typed or chosen, and keeps it when the app asks for a reload. `read` takes what
+ * Like useState for something that is typed or chosen, and keeps it when the page goes away. `read` takes what
  * was kept, which may be from an older version of the app.
  */
-export function useDraft<T>(name: string, initial: T, read = (kept: T) => fillIn(initial, kept)) {
+export function useDraft<T>(name: string | null, initial: T, read = (kept: T) => fillIn(initial, kept), write = (value: T) => value) {
   const { pathname, search } = withoutHousehold(location.href);
-  const key = forAccount(`draft:${pathname}${search}:${name}`);
+  const key = name && forAccount(`draft:${pathname}${search}:${name}`);
   const [value, setValue] = useState<T>(() => {
-    const kept = sessionStorage.getItem(key);
-    sessionStorage.removeItem(key);
-    if (kept === null) return initial;
-    return read((JSON.parse(kept) as { value: T }).value);
+    const kept = key ? takeDraft<{ value: T }>(key) : undefined;
+    return kept ? read(kept.value) : initial;
   });
   const latest = useRef(value);
   latest.current = value;
-  useLayoutEffect(() => {
-    const keep = () => sessionStorage.setItem(key, JSON.stringify({ value: latest.current }));
-    addEventListener(RELOADING, keep);
-    return () => removeEventListener(RELOADING, keep);
-  }, [key]);
+  useLayoutEffect(() => key ? watchDraft(key, () => ({ value: write(latest.current) })) : undefined, [key]);
   return [value, setValue] as const;
 }
 

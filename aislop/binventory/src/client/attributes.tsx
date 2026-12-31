@@ -124,6 +124,7 @@ function AttributeField({ field: { id, name, type, value }, onChange, onRemove }
 interface AttributeDraft {
   fields: DraftAttribute[];
   creating: Definition | null;
+  withoutPairing?: boolean;
 }
 
 export function hasAttributeDraft(values: ReadonlyMap<string, unknown>) {
@@ -134,7 +135,10 @@ export function hasAttributeDraft(values: ReadonlyMap<string, unknown>) {
 const keyOf = (field: Definition & { id?: number }) => field.id ?? field.name.toLowerCase();
 
 export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, enabled: boolean, next: DraftAttribute[] = [], offer?: PairingOffer) {
-  const [{ fields, creating }, setDraft] = useKeptDraft<AttributeDraft>('attributes', { fields: [...initialValues, ...next], creating: null });
+  const [{ fields, creating }, setDraft] = useKeptDraft<AttributeDraft>('attributes', { fields: [...initialValues, ...next], creating: null },
+    (kept) => kept.withoutPairing
+      ? { fields: [...kept.fields, ...initialValues.filter((field) => pairingName(field.name))], creating: kept.creating }
+      : kept);
   const { data: definitions = [], error: problem } = useServer({ ...queries.attributes, enabled });
   const choices: (Definition & { id?: number })[] = [...definitions];
   if (!definitions.some(({ name }) => pairingName(name) === UNIFI)) choices.push({ name: UNIFI, type: 'text' });
@@ -230,7 +234,8 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
       )}
     </>
   );
-  return { scanned, editor, patch, fields, definitions, apply, changed: patch.length > 0 || !!creating, defining: !!creating, busy };
+  const replace = (fields: DraftAttribute[]) => setDraft({ fields, creating });
+  return { scanned, editor, patch, fields, definitions, apply, replace, changed: patch.length > 0 || !!creating, defining: !!creating, busy };
 }
 
 interface AttributesProps {

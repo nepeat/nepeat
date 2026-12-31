@@ -1,8 +1,10 @@
 import { createContext } from 'preact';
+import { pairingName } from '../shared/pairing.js';
 import { forAccount } from './account-storage.js';
+import { takeDraft, watchDraft } from './draft-storage.js';
 import { useContext, useState } from 'preact/hooks';
 import { fillIn, useDraft } from './hooks.js';
-import { reloadChanged, RELOADING } from './reload.js';
+import { reloadChanged } from './reload.js';
 
 type Values = Map<string, unknown>;
 
@@ -10,27 +12,26 @@ const KEY = forAccount('unfinished');
 /** What a reload can keep. A photo cannot be written down. */
 const TYPED = ['thing', 'portable', 'where', 'addRequest', 'labels', 'paired-labels', 'label-kinds-inside', 'attributes', 'printRequests'] as const;
 
-/**
- * The form for a new thing that was left without saving. It is kept until it is saved or the page is loaded again,
- * and what is typed in it also when the app asks for the reload.
- */
 let left = readLeft();
 
 export const unfinishedPhotoCount = () => (left?.values.get('photos') as unknown[] | undefined)?.length ?? 0;
 
 function readLeft(): { search: string; values: Values } | undefined {
-  const kept = sessionStorage.getItem(KEY);
-  sessionStorage.removeItem(KEY);
-  if (kept === null) return undefined;
-  const { search, values } = JSON.parse(kept) as { search: string; values: [string, unknown][] };
-  return { search, values: new Map(values) };
+  const kept = takeDraft<{ search: string; values: [string, unknown][] }>(KEY);
+  return kept && { search: kept.search, values: new Map(kept.values) };
 }
 
-addEventListener(RELOADING, () => {
+function forReload<T>(name: string, value: T): T {
+  if (name !== 'attributes') return value;
+  const { fields } = value as { fields: { name: string }[] };
+  return { ...value, fields: fields.filter((field) => !pairingName(field.name)), withoutPairing: true };
+}
+
+watchDraft(KEY, () => {
   if (!left) return;
   const { search, values } = left;
-  const typed = TYPED.filter((name) => values.has(name)).map((name) => [name, values.get(name)]);
-  sessionStorage.setItem(KEY, JSON.stringify({ search, values: typed }));
+  const typed = TYPED.filter((name) => values.has(name)).map((name) => [name, forReload(name, values.get(name))]);
+  return { search, values: typed };
 });
 
 /** The values of a form that is kept, or null in every other form. */
@@ -47,7 +48,7 @@ export function useKept<T>(name: string, initial: T) {
 /** Like useKept, and like useDraft in every form. */
 export function useKeptDraft<T>(name: (typeof TYPED)[number], initial: T, read = (kept: T) => fillIn(initial, kept)) {
   const values = useContext(Kept);
-  const [value, setValue] = useDraft<T>(name, values?.has(name) ? read(values.get(name) as T) : initial, read);
+  const [value, setValue] = useDraft<T>(values ? null : name, values?.has(name) ? read(values.get(name) as T) : initial, read, (value) => forReload(name, value));
   values?.set(name, value);
   return [value, setValue] as const;
 }

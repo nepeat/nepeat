@@ -16,13 +16,14 @@ import type { Split } from '../../shared/slots.js';
 import { MAX_SHELVES, MAX_TIERS, type ThingInput, type ThingPatch } from '../../shared/inputs.js';
 import { isFactoryField } from '../../shared/labels.js';
 import { defaultName, isDefaultName, MAX_NAME, numberedNames, plainText, tagged } from '../../shared/names.js';
-import type { BinColor, Door, Level, Look, Product, Thing } from '../../shared/types.js';
+import type { BinColor, Door, Level, Look, Product, Thing, ThingDetail } from '../../shared/types.js';
 import { BIN_COLORS, isBin, isPart, isShelf, isTier, LEVELS, LOOKS } from '../../shared/types.js';
 import { Icon } from '../icons.js';
 import { SplitPicker } from '../slots.js';
 import { BinLook, DEFAULT_LAYOUTS, LayoutPicker, NewCases, type BinLayout } from '../layouts.js';
 import { DEFAULT_GRID, type Grid } from '../../shared/cases.js';
-import { api, PairingWarning } from '../api.js';
+import { api, Conflict, PairingWarning } from '../api.js';
+import { mergeAttributes, mergeEdit, publicAttributes } from '../edit-changes.js';
 import { hasAttributeDraft, useAttributes, type DraftAttribute } from '../attributes.js';
 import { ConfirmButton } from '../confirm-button.js';
 import { CurrencySelect } from '../currency.js';
@@ -30,7 +31,7 @@ import { ask, Dialog, useContent } from '../dialog.js';
 import { useFactoryFields } from '../factory-login.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { parsePrice } from '../format.js';
-import { fillIn, useAction, useRepeatedSave } from '../hooks.js';
+import { fillIn, useAction, useDraft, useRepeatedSave } from '../hooks.js';
 import { useOnce } from '../server.js';
 import { rememberLabel } from '../label-follow-up.js';
 import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
@@ -47,7 +48,7 @@ import { cleanScannerCode } from '../scanning/codes.js';
 import { useLabelOption } from '../printing/label-option.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { doorName, RackSketch } from '../rack.js';
-import { navigate } from '../router.js';
+import { navigate, useBeforeLeaving } from '../router.js';
 import { stowAgain, usedUpTwin } from '../stow-again.js';
 import { sayMoved, sayStowed } from '../used-up.js';
 import { tagPatch, TagPicker } from '../tags.js';
@@ -343,6 +344,7 @@ interface FormProps {
   parent?: Thing | null;
   /** The thing that is edited. */
   saved?: Thing;
+  onLatest?: (data: ThingDetail) => void;
   hasFactoryLogin?: boolean;
   attributes?: AttributeValue[];
   initial: Draft;
@@ -598,8 +600,10 @@ export function BinColors({ value, onChange }: { value: BinColor | null; onChang
   );
 }
 
-function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, last, nextFields, onSave, children }: FormProps) {
+function ThingForm({ saved, onLatest, parent, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, last, nextFields, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
+  const [before, setBefore] = useDraft(saved ? 'edit basis' : null, { draft: initial, portable: initiallyPortable, attributes: publicAttributes(attributes) });
+  const [stale, setStale] = useState(false);
   if (isNew && !offers.includes(draft.offer)) setDraft({ ...draft, offer: initial.offer });
   const [isPortable, setPortable] = useKeptDraft('portable', initiallyPortable);
   const builtIn = draft.offer === 'shelf' && draft.look === 'built-in';
@@ -650,6 +654,29 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
     submit,
   });
   const changedNote = !!draft.note && draft.note !== initial.note;
+  const changed = saved && (login.changed || label.hasPhotos || extra.changed || isPortable !== before.portable || JSON.stringify(draft) !== JSON.stringify(before.draft));
+  useBeforeLeaving(changed ? () => ask({ question: 'Leave without saving?', yes: 'Discard', no: 'Keep editing' }) : undefined);
+  const loadLatest = () => run(async () => {
+    if (!saved || !onLatest) return;
+    const latest = await api.detail(saved.id);
+    const fresh = { ...toDraft(latest.thing, latest.contents), version: latest.version };
+    const { draft: merged, conflicts } = mergeEdit(before.draft, draft, fresh, latest.thing.tags);
+    const previous = [...before.attributes, ...attributes.filter((field) => pairingName(field.name))];
+    const fields = mergeAttributes(previous, extra.fields, latest.attributes, conflicts);
+    if (login.changed && latest.hasFactoryLogin) conflicts.push('Factory login');
+    if (conflicts.length && !await ask({
+      question: 'Keep your changes?',
+      note: `Also changed elsewhere: ${conflicts.join(', ')}.`,
+      yes: 'Keep mine',
+      no: 'Cancel',
+    })) return;
+    if (isPortable === before.portable) setPortable(latest.thing.portable);
+    setBefore({ draft: fresh, portable: latest.thing.portable, attributes: publicAttributes(latest.attributes) });
+    setDraft(merged);
+    extra.replace(fields);
+    onLatest(latest);
+    setStale(false);
+  });
   useContent({ isUnsaved: login.changed || label.hasPhotos || isFilledIn(draft, initial.product) || changedNote || extra.changed, isSending: busy || extra.busy });
   const chosen = draft.offer === 'asset' ? typeOf(draft) : null;
   const isRack = draft.offer === 'shelf';
@@ -722,6 +749,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   return (
     <form
       class="form thing-form [&>.notice>p:last-child]:scroll-mb-[6rem]"
+      inert={stale && busy}
       onKeyDown={(event) => {
         // A scanner presses Enter after the serial number, before anyone has said what this is, or whether it is the last one.
         const isInField = event.target instanceof HTMLInputElement && event.target.type !== 'file';
@@ -732,7 +760,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        if (emptyAsset || (item && extra.defining) || print.unavailable) return;
+        if (stale || emptyAsset || (item && extra.defining) || print.unavailable) return;
         const repeat = event.submitter?.getAttribute('value') === 'next'
           ? extra.fields.filter(({ name }) => pairingName(name)).map((field) => ({ ...field, value: '' }))
           : undefined;
@@ -753,6 +781,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
           try {
             await save(!!key && accepted.current === key);
           } catch (error) {
+            if (saved && error instanceof Conflict && error.message.startsWith('This changed while you were editing')) setStale(true);
             if (!(error instanceof PairingWarning)) throw error;
             if (await ask({ question: 'Keep the pairing code anyway?', note: error.message, yes: 'Keep anyway', no: 'Check again' })) {
               accepted.current = key;
@@ -922,10 +951,12 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
       </OptionalDetails>
       {item && !oneOff && extra.editor}
       {isNew && !oneOff && print.panel}
-      <Problem text={error} reveal />
+      <Problem text={stale ? 'This changed while you were editing it. Load the latest version to keep your changes.' : error} reveal />
+      {stale && error && !error.startsWith('This changed while you were editing') && <Problem text={error} reveal />}
       <div class="buttons sticky">
         {children}
-        <ConfirmButton type="submit" class="primary" disabled={disabled} question={addFood && `${addFood}?`} afterCheck={addCheck}>
+        {stale && <button type="button" class="primary" disabled={busy} onClick={loadLatest}>Load latest</button>}
+        <ConfirmButton type="submit" class={stale ? '' : 'primary'} disabled={disabled || stale} question={addFood && `${addFood}?`} afterCheck={addCheck}>
           {label.isReading ? 'Reading the photo…' : item && extra.defining ? 'Finish the new attribute first' : submit}
         </ConfirmButton>
         {isNew && (chosen || (pairing && !oneOff)) && (
@@ -1268,7 +1299,10 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
 }
 
 export function EditPage({ code }: { code: string }) {
-  const { data, error, reload } = useOnce([code], () => api.detail(code));
+  const { data: opened, error, reload: refresh } = useOnce([code], () => api.detail(code));
+  const [latest, setLatest] = useState<ThingDetail>();
+  const data = latest ?? opened;
+  const reload = async () => { await refresh(); setLatest(undefined); };
   const save = useRepeatedSave('edit');
   const discard = useRepeatedSave('delete thing');
   const [choosing, setChoosing] = useState(false);
@@ -1309,6 +1343,7 @@ export function EditPage({ code }: { code: string }) {
       <ThingManuals data={data} refresh={reload} />
       <ThingForm
         saved={thing}
+        onLatest={setLatest}
         hasFactoryLogin={data.hasFactoryLogin}
         attributes={data.attributes}
         initial={{ ...draft, version: data.version }}
