@@ -19,7 +19,7 @@ it('retries an offline Take once with the same request ID when the connection re
     await take.click();
     await page.getByRole('button', { name: 'Try again: Take 1' }).waitFor();
     await page.context().setOffline(false);
-    await page.getByText('4 left', { exact: true }).waitFor();
+    await page.locator('.title-line').getByText('4 left', { exact: true }).waitFor();
     await take.waitFor();
     expect(keys[0]).toBeTruthy();
     expect(keys).toEqual([keys[0], keys[0]]);

@@ -198,7 +198,7 @@ export function useServer<T>(query: Query<T>, keepsLast: boolean | 'asked' = fal
     if (now.current) await client.cancelQueries({ queryKey: now.current.queryKey, exact: true });
     await reload();
   };
-  return { data, error: answer.data === undefined && error ? messageOf(error) : failure, reload, loadAnew };
+  return { data, error: answer.data === undefined && error ? messageOf(error) : failure, gone: answer.gone, reload, loadAnew };
 }
 
 let places = 0;
