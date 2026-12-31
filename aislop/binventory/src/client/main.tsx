@@ -18,6 +18,7 @@ import { MovedNotice } from './moved.js';
 import { PickListPage } from './pick-list.js';
 import { PickListsPage } from './pick-lists.js';
 import { resumePicks } from './pick-queue.js';
+import { resumeReceiving, useDeliveries } from './receiving.js';
 import { HouseholdPage, Households } from './pages/household.js';
 import { AccountPage } from './pages/account.js';
 import { CountPage, CountQueuePage } from './pages/count.js';
@@ -163,6 +164,21 @@ function WithCat({ children }: { children: ComponentChildren }) {
   return <Pet.Provider value={state}>{children}<CatNews /></Pet.Provider>;
 }
 
+function DeliveryStatus({ path }: { path: string }) {
+  const deliveries = useDeliveries();
+  return <>{[...deliveries].map(([id, { jobs, checks, failure }]) => {
+    const href = `/orders/${id}/receive`;
+    if (path === href) return null;
+    return (
+      <div key={id} role="status">
+        <a class={failure || checks ? 'corner-warn' : 'corner-good'} href={href}>
+          {failure ? `Delivery ${id} · ${jobs} not sent` : checks ? `Delivery ${id} · ${checks} to check` : `Saving delivery ${id} · ${jobs} pending`}
+        </a>
+      </div>
+    );
+  })}</>;
+}
+
 function App() {
   const [connection, setConnection] = useState<Connection>('online');
   const [update, setUpdate] = useState(false);
@@ -193,6 +209,7 @@ function App() {
       <PrintCorner key="corner" path={url.pathname}>
         <MovedNotice />
         <HintStatus path={url.pathname} />
+        <DeliveryStatus path={url.pathname} />
       </PrintCorner>
     </div>
   );
@@ -214,6 +231,7 @@ if (restored) {
 } else {
   resumePrinting();
   resumePicks();
+  resumeReceiving();
   joinCopiedTags();
   render(<Reloads><Households><WithCat><App /></WithCat></Households></Reloads>, root);
 }

@@ -1,3 +1,4 @@
+import { createStore, useStore } from '@aislop/frontend/store';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { containsPieceLabel, isFnsku, pieceLabel, retailKey } from '../shared/amazon.js';
 import { readAddressed } from '../shared/codes.js';
@@ -9,7 +10,7 @@ import { retailNumbers, type Order, type OrderLine } from '../shared/orders.js';
 import { savedLabelLength, type LabelLength } from '../shared/printing.js';
 import type { BinColor, Reference, Thing } from '../shared/types.js';
 import { plainNumber, unitKey } from '../shared/units.js';
-import { api, Refused } from './api.js';
+import { api, NoConnection, Refused } from './api.js';
 import { forAccount } from './account-storage.js';
 import { labelledPiece, productCode, readFlowPhoto, type FlowUnit } from './flow-photos.js';
 import { messageOf } from './hooks.js';
@@ -337,13 +338,41 @@ async function perform(job: Job, order: Order): Promise<Edit> {
   }
 }
 
+let opening: Promise<IDBDatabase> | undefined;
 function openStore(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  return opening ??= new Promise<IDBDatabase>((resolve, reject) => {
     const open = indexedDB.open(forAccount('binventory-receiving'), 1);
     open.onupgradeneeded = () => open.result.createObjectStore('orders');
-    open.onsuccess = () => resolve(open.result);
-    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      open.result.onclose = () => { opening = undefined; };
+      resolve(open.result);
+    };
+    open.onerror = () => {
+      opening = undefined;
+      reject(open.error);
+    };
   });
+}
+
+interface Pending {
+  jobs: number;
+  checks: number;
+  failure?: string | undefined;
+}
+
+const pending = createStore<Map<number, Pending>>()(() => new Map());
+export const useDeliveries = () => useStore(pending);
+const running = new Set<number>();
+const changes = new EventTarget();
+
+function report(id: number, flow: Flow, failure?: string) {
+  const next = new Map(pending.getState());
+  const jobs = flow.jobs.length;
+  const checks = flow.checks.length;
+  if (jobs || checks) next.set(id, { jobs, checks, failure: jobs ? failure : undefined });
+  else next.delete(id);
+  pending.setState(next, true);
+  changes.dispatchEvent(new CustomEvent(String(id), { detail: flow }));
 }
 
 function change(db: IDBDatabase, order: number, edit?: Edit): Promise<Flow> {
@@ -359,65 +388,110 @@ function change(db: IDBDatabase, order: number, edit?: Edit): Promise<Flow> {
       edit(flow);
       store.put(flow, order);
     };
-    transaction.oncomplete = () => resolve(flow);
+    transaction.oncomplete = () => {
+      report(order, flow, pending.getState().get(order)?.failure);
+      resolve(flow);
+    };
     transaction.onabort = () => reject(transaction.error);
   });
 }
 
+async function processJob(current: Job, order: Order): Promise<Edit> {
+  try {
+    return await perform(current, order);
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    return (flow) => {
+      if (current.kind === 'save' || current.kind === 'identify') {
+        const draft = { ...current.draft, problem: messageOf(error) };
+        delete draft.existing;
+        flow.checks.push(draft);
+      } else flow.note = messageOf(error);
+    };
+  }
+}
+
+async function deliver(id: number, order?: Order) {
+  if (running.has(id)) return;
+  running.add(id);
+  const send = async () => {
+    const db = await openStore();
+    let flow = await change(db, id);
+    while (flow.jobs.length) {
+      const current = flow.jobs[0]!;
+      order ??= await api.order(id);
+      const edit = await processJob(current, order);
+      flow = await change(db, id, (latest) => {
+        if (latest.jobs[0]?.key !== current.key) return;
+        latest.jobs.shift();
+        edit(latest);
+      });
+    }
+  };
+  try {
+    if (navigator.locks) await navigator.locks.request(forAccount(`delivery:${id}`), send);
+    else await send();
+  } catch (error) {
+    const next = new Map(pending.getState());
+    const state = next.get(id);
+    if (state?.jobs) {
+      next.set(id, { ...state, failure: messageOf(error) });
+      pending.setState(next, true);
+      if (error instanceof NoConnection) setTimeout(() => {
+        if (pending.getState().get(id)?.failure) void deliver(id);
+      }, 5000);
+    }
+  } finally {
+    running.delete(id);
+    const state = pending.getState().get(id);
+    if (state?.jobs && !state.failure) void deliver(id);
+  }
+}
+
+export function resumeReceiving() {
+  const retry = () => {
+    for (const id of pending.getState().keys()) void deliver(id);
+  };
+  addEventListener('online', retry);
+  addEventListener(RETURNED, retry);
+  void openStore().then((db) => {
+    const read = db.transaction('orders').objectStore('orders').openCursor();
+    read.onsuccess = () => {
+      const cursor = read.result;
+      if (!cursor) return;
+      const id = Number(cursor.key);
+      const flow = cursor.value as Flow;
+      if (flow.jobs.length || flow.checks.length) report(id, flow);
+      if (flow.jobs.length) void deliver(id);
+      cursor.continue();
+    };
+  }).catch(() => {});
+}
+
 export function useReceiving(order: Order) {
-  const [db, setDb] = useState<IDBDatabase>();
   const [flow, show] = useState<Flow>();
   const [storageError, setStorageError] = useState<string>();
-  const [failure, setFailure] = useState<string>();
-  const retry = () => setFailure(undefined);
-  useEffect(() => {
-    const opened = openStore();
-    void opened.then(setDb).catch(() => setStorageError('Allow storage in this browser to start receiving.'));
-    return () => { void opened.then((db) => db.close(), () => {}); };
-  }, []);
+  const failure = useDeliveries().get(order.id)?.failure;
   const update = useCallback(async (edit?: Edit, committed?: () => void) => {
-    if (!db) return;
     try {
-      show(await change(db, order.id, edit));
+      const next = await change(await openStore(), order.id, edit);
       setStorageError(undefined);
       committed?.();
+      if (next.jobs.length && !pending.getState().get(order.id)?.failure) void deliver(order.id, order);
     } catch {
       setStorageError('Could not save on this device. Check free space, then try again.');
     }
-  }, [db, order.id]);
+  }, [order]);
   useEffect(() => {
-    void update();
-    const resume = () => {
-      void update();
-      retry();
-    };
+    const refresh = (event: Event) => show((event as CustomEvent<Flow>).detail);
+    const resume = () => void update();
+    changes.addEventListener(String(order.id), refresh);
     addEventListener(RETURNED, resume);
-    return () => removeEventListener(RETURNED, resume);
-  }, [update]);
-  const current = flow?.jobs[0];
-  useEffect(() => {
-    if (!current || failure || storageError) return;
-    let left = false;
-    const complete = (edit: Edit) => {
-      if (left) return;
-      void update((flow) => {
-        if (flow.jobs[0]?.key !== current.key) return;
-        flow.jobs.shift();
-        edit(flow);
-      });
+    resume();
+    return () => {
+      changes.removeEventListener(String(order.id), refresh);
+      removeEventListener(RETURNED, resume);
     };
-    void perform(current, order).then(complete, (error: unknown) => {
-      if (left) return;
-      if (!(error instanceof Refused)) return setFailure(messageOf(error));
-      complete((flow) => {
-        if (current.kind === 'save' || current.kind === 'identify') {
-          const draft = { ...current.draft, problem: messageOf(error) };
-          delete draft.existing;
-          flow.checks.push(draft);
-        } else flow.note = messageOf(error);
-      });
-    });
-    return () => { left = true; };
-  }, [current?.key, failure, storageError]);
-  return { flow, update, storageError, failure, retry };
+  }, [update]);
+  return { flow, update, storageError, failure, retry: () => void deliver(order.id, order) };
 }

@@ -2,6 +2,34 @@ import { expect, inject, it } from 'vitest';
 import type { Thing } from '../src/shared/types.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 
+it('retries an offline Take once with the same request ID when the connection returns', async () => {
+  const app = await serveBrowserApp(inject('site'));
+  const page = await (await openChromium()).newPage({ baseURL: app.address });
+  try {
+    const tape = await app.running.add({ type: 'consumable', name: 'Tape', quantity: 5 });
+    const keys: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/pick')) keys.push(request.headers()['idempotency-key']!);
+    });
+    await page.goto(`/${tape.code}`);
+    const take = page.getByRole('button', { name: 'Take 1', exact: true });
+    await take.waitFor();
+    await page.context().setOffline(true);
+    await page.getByText(/Offline ·/).waitFor();
+    await take.click();
+    await page.getByRole('button', { name: 'Try again: Take 1' }).waitFor();
+    await page.context().setOffline(false);
+    await page.getByText('4 left', { exact: true }).waitFor();
+    await take.waitFor();
+    expect(keys[0]).toBeTruthy();
+    expect(keys).toEqual([keys[0], keys[0]]);
+    expect((await app.running.thing(tape.id)).quantity).toBe(4);
+  } finally {
+    await page.close();
+    await app.close();
+  }
+});
+
 it.each(['quantity', 'level'])('can retry the same %s change even when the item now shows Out', async (kind) => {
   const app = await serveBrowserApp(inject('site'));
   const page = await (await openChromium()).newPage({ baseURL: app.address });

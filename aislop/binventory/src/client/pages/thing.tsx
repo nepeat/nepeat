@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { clearAsin, pieceLabel } from '../../shared/amazon.js';
 import { DEFAULT_CURRENCY, formatMoney } from '../../shared/money.js';
 import { holderProblem } from '../../shared/move.js';
@@ -13,7 +13,7 @@ import type { FileInfo, FileKind, Level, Product, State, Thing, ThingDetail, Thi
 import { isGone, isPart, isShelf, isUsedUp, LEVELS } from '../../shared/types.js';
 import { AddToPicks } from '../add-to-picks.js';
 import { AmmoCase } from '../ammo.js';
-import { api, Refused } from '../api.js';
+import { api, NoConnection, Refused } from '../api.js';
 import { Attributes } from '../attributes.js';
 import { ConfirmButton } from '../confirm-button.js';
 import { CurrencySelect } from '../currency.js';
@@ -343,7 +343,9 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
   const [amount, setAmount] = useDraft('stock amount', 1);
   const save = useRepeatedSave('stock');
   const [retry, setRetry] = useDraft<StockChange | null>('stock retry', null);
+  const [offline, setOffline] = useState(false);
   const change = (input: StockChange) => act(async () => {
+    setOffline(false);
     try {
       const saved = await save((key) => {
         if ('take' in input) return api.pick(thing.id, input, key);
@@ -355,9 +357,17 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
       sayUsedUp(saved);
     } catch (failure) {
       setRetry(failure instanceof Refused ? null : input);
+      setOffline('take' in input && failure instanceof NoConnection && !navigator.onLine);
       throw failure;
     }
   });
+  useEffect(() => {
+    if (!retry || !offline || busy) return;
+    const resume = () => void change(retry);
+    if (navigator.onLine) return resume();
+    addEventListener('online', resume);
+    return () => removeEventListener('online', resume);
+  }, [retry, offline, busy]);
   if (retry) {
     const label = 'take' in retry ? `Take ${retry.take}` : 'add' in retry ? `Add ${retry.add}` : LEVEL_NAMES[retry.level];
     return <button type="button" disabled={busy} onClick={() => change(retry)}>Try again: {label}</button>;

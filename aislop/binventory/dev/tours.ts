@@ -519,6 +519,21 @@ export const tours: Record<string, Step[]> = {
       },
     },
     {
+      name: 'waiting', path: '/orders',
+      async do(page) {
+        await page.route('**/api/orders/*/flow', (route) => route.abort());
+        await page.getByRole('link', { name: /Example NC-2 network card/ }).click();
+        await page.getByRole('button', { name: 'Receive', exact: true }).click();
+        await page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Cable tote/ }).first().click();
+        const serial = page.getByLabel('Serial number or bin code', { exact: true });
+        await serial.fill('SAMPLE-1007');
+        await serial.press('Enter');
+        await page.getByText(/Still on this device/).waitFor();
+        await page.getByRole('link', { name: /example-surplus/ }).click();
+        await page.locator('main h1', { hasText: 'example-surplus' }).waitFor();
+      },
+    },
+    {
       name: 'receive', path: '/orders',
       async do(page, { bin }) {
         await page.getByRole('link', { name: /Example NC-2 network card/ }).click();
