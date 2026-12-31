@@ -200,13 +200,13 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
                   )}
                 </small>
               </p>
-              {busy && (
+              {sender.canStop && (
                 <button type="button" onClick={stop}>
                   Stop
                 </button>
               )}
-              <button type="button" class="primary flex-[3_1_auto] px-2" disabled={busy || !isCurrent || sender.invalid} onClick={send}>
-                {busy ? `Sending ${sent} of ${things.length}` : canPrintNow(printer) ? `Send ${count} to the printer` : `Send ${count}, to print later`}
+              <button type="button" class="primary flex-[3_1_auto] px-2" disabled={busy || !isCurrent || sender.invalid || !!loadError} onClick={send}>
+                {busy ? sender.retryStop ? 'Stopping…' : `Sending ${sent} of ${things.length}` : sender.retryStop ? 'Retry stop' : canPrintNow(printer) ? `Send ${count} to the printer` : `Send ${count}, to print later`}
               </button>
             </div>
           )}

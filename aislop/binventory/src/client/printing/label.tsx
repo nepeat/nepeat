@@ -195,6 +195,7 @@ interface SendOptions {
   /** Sending the same request again after a lost answer does not make a second job. */
   request: string;
   design?: Design;
+  signal?: AbortSignal;
 }
 
 export async function pictureFor(options: PictureProps) {
@@ -207,14 +208,16 @@ export async function pictureFor(options: PictureProps) {
   return pictureIn(canvas, options);
 }
 
-async function send(thing: string, label: LabelContent, { printer, publicUrl, length, request, design }: SendOptions) {
+async function send(thing: string, label: LabelContent, { printer, publicUrl, length, request, design, signal }: SendOptions) {
   const pole = design === 'pole';
   const pair = pole ? undefined : design;
+  const picture = await pictureFor({ printer, label, publicUrl, length: savedLabelLength(length), pole });
+  signal?.throwIfAborted();
   const { id } = await api.sendLabel({
     request, thing: pair?.bin.id ?? thing, consumable: pair?.consumable.id, pole, printerId: printer.id,
     stickerCode: label.printerCode,
     labelSerial: label.labelSerial,
-    ...await pictureFor({ printer, label, publicUrl, length: savedLabelLength(length), pole }),
+    ...picture,
   });
   saveSent([...readSent(), id]);
   return id;

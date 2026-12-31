@@ -11,18 +11,20 @@ import { PrinterHint, PrinterIcon, printerState } from './status.js';
 
 interface Options {
   initialId?: number;
+  selection?: { printerId: number | undefined; choosePrinter: (id: number) => void };
   tapeOnly?: boolean;
   onChoose?: (printer: PrinterTarget) => void;
   reload?: () => void;
 }
 
-export function usePrinter(overview: PrintOverview | undefined, { initialId, tapeOnly, onChoose, reload }: Options = {}) {
+export function usePrinter(overview: PrintOverview | undefined, { initialId, selection, tapeOnly, onChoose, reload }: Options = {}) {
   const first = useRef(initialId);
   first.current ??= overview?.lastPrinterId;
   const [selected, setSelected] = useState<number>();
-  const printer = overview?.printers.find(({ id }) => id === (selected ?? first.current));
+  const printer = overview?.printers.find(({ id }) => id === (selection?.printerId ?? selected ?? first.current));
   const choose = (next: PrinterTarget) => {
-    setSelected(next.id);
+    if (selection) selection.choosePrinter(next.id);
+    else setSelected(next.id);
     if (!overview?.printers.some((p) => p.id === next.id && p.address === next.address && p.dpi === next.dpi)) reload?.();
     onChoose?.(next);
   };
