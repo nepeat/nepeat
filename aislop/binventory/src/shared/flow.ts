@@ -22,6 +22,7 @@ export const flowInput = z.discriminatedUnion('as', [
   target.extend({
     as: z.literal('consumable'),
     quantity: quantityInput.min(1),
+    received: z.number().int().nonnegative().optional(),
     foodLot: lot.omit({ quantity: true }).optional(),
   }),
 ]);

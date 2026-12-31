@@ -97,6 +97,9 @@ export async function receiveFlow(actor: Actor, order: number, input: FlowInput,
     const current = await getOrder(db, order);
     const line = current.lines.find(({ id }) => id === input.line);
     if (!line || input.version !== current.version) throw fail(409, 'The order changed. Open it again before receiving more.');
+    if (input.as === 'consumable' && input.received !== undefined && input.received !== line.received) {
+      throw fail(409, 'The quantity received has changed. Check what arrived before receiving more.');
+    }
     requireArrivalKind(line, input.as);
     const match = input.as === 'asset' ? await matchingAsset(db, line, input, host) : undefined;
     if (match) {

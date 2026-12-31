@@ -386,6 +386,15 @@ export const tours: Record<string, Step[]> = {
       },
     },
     {
+      name: 'delivery', path: '/orders',
+      async do(page) {
+        await page.getByRole('link', { name: /Example NC-2 network card/ }).click();
+        await page.getByRole('button', { name: 'Receive', exact: true }).click();
+        await page.getByRole('list', { name: 'Places' }).getByRole('button', { name: /Cable tote/ }).first().click();
+        await page.getByLabel('Serial number or bin code', { exact: true }).fill('NC2-0004');
+      },
+    },
+    {
       name: 'receive', path: '/orders',
       async do(page, { bin }) {
         await page.getByRole('link', { name: /Example NC-2 network card/ }).click();

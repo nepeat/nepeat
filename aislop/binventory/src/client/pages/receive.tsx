@@ -17,7 +17,7 @@ import { describeSerial } from '../format.js';
 import { useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import { decideLine, linesOf } from '../lines.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
-import { busy as isBusy, createReceipt, type Receipt } from '../receive-line.js';
+import { busy as isBusy, createReceipt, type Receipt } from '../receive-order.js';
 import { own, queries, useOwn, useServer } from '../server.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
