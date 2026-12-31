@@ -1,5 +1,6 @@
 import type { Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import { propose } from '../src/server/suggestions.js';
 import type { Thing } from '../src/shared/types.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 
@@ -22,7 +23,7 @@ afterEach(async () => {
 });
 
 it('shows the first item above the tabs and puts the other bin actions in More', async () => {
-  await page.goto(`/${bin.code}`);
+  await page.goto(`/${bin.id}`);
   const item = page.locator('main .rows').getByText('Short lead').first();
   await item.waitFor();
   await page.evaluate('document.fonts.ready');
@@ -52,6 +53,27 @@ it('floats the new item link above the tabs briefly', async () => {
   expect(box.y + box.height).toBeLessThan((await page.locator('.tabs').boundingBox())!.y);
   await page.clock.fastForward(6000);
   expect(await notice.isVisible()).toBe(false);
+  await button('New item').tap();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Blue cord');
+  await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).tap();
+  await page.locator('.moved a').tap();
+  await page.getByRole('heading', { name: 'Blue cord' }).waitFor();
+  expect(await notice.isVisible()).toBe(false);
+});
+
+it('keeps critical notes above the actions and suggestions below the contents', async () => {
+  const kit = await app.running.add({ type: 'bin', name: 'Travel kit', notes: [{ critical: true, text: 'Keep dry' }] });
+  await app.running.add({ name: 'Spare lead', parent: kit.id });
+  await app.running.db.transaction(db => propose({ db, userId: 1, now: Date.now() }, [
+    { source: 'Rack photo', thing: kit.id, kind: 'name', value: 'Travel cables' },
+  ]));
+  await page.goto(`/${kit.code}`);
+  const warning = (await page.getByText('Keep dry', { exact: true }).first().boundingBox())!;
+  const action = (await button('New item').boundingBox())!;
+  const contents = (await page.locator('main .rows').getByText('Spare lead').first().boundingBox())!;
+  const suggestion = (await page.locator('.suggestion-row').boundingBox())!;
+  expect(warning.y + warning.height).toBeLessThan(action.y);
+  expect(contents.y + contents.height).toBeLessThan(suggestion.y);
 });
 
 it('puts stow matches ahead of the choices for new items', async () => {

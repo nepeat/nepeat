@@ -68,7 +68,7 @@ function useInsetRail(installed: boolean) {
  * The pages of the phone: at the bottom of an upright screen, and at the side where there is little height or
  * much width. Every page without a tab of its own is in a menu at the end.
  */
-export function Tabs({ url, update, setMore }: { url: URL; update: boolean; setMore?: (slot: HTMLLIElement | null) => void }) {
+export function Tabs({ url, update, setMore }: { url: URL; update: boolean; setMore?: ((slot: HTMLLIElement | null) => void) | undefined }) {
   const installed = useStandalone();
   const [isMenuOpen, setMenuOpen] = useState(false);
   const nav = useRef<HTMLElement>(null);
@@ -135,7 +135,7 @@ export function Tabs({ url, update, setMore }: { url: URL; update: boolean; setM
           <>
             <div class="fixed inset-0 -z-1" onClick={close} />
             <ul id="more-pages" class="more-pages" ref={menu} onClick={() => setMenuOpen(false)}>
-              {setMore && placeAt(url) && <li ref={setMore} class="bin-actions" onClickCapture={() => button.current?.focus()} />}
+              {setMore && <li ref={setMore} class="bin-actions" onClickCapture={() => button.current?.focus()} />}
               {(update || installed) && <li><UpdateButton available={update} /></li>}
               {multipleHomes && <li><HouseholdList /></li>}
               {more.map((entry) => {
