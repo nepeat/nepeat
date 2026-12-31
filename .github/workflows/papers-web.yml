@@ -120,8 +120,18 @@ jobs:
       - *node
       - *pnpm
       - *install
-      - if: matrix.browser == 'WebKit'
-        run: pnpm exec playwright-core install --with-deps webkit
+      - name: Install WebKit or prepare the matching Playwright container on a slow mirror
+        if: matrix.browser == 'WebKit'
+        run: |
+          status=0
+          timeout --kill-after=10s 120s pnpm exec playwright-core install --with-deps webkit || status=$?
+          case "$status" in
+            0) exit 0 ;;
+            124|137) echo "::warning::WebKit installation timed out; pulling Playwright for the browser helper" ;;
+            *) exit "$status" ;;
+          esac
+          version=$(node -p "require('playwright-core/package.json').version")
+          docker pull "mcr.microsoft.com/playwright:v${version}-noble"
       - name: Test the built pages
         env:
           SLICE: ${{ matrix.slice }}
