@@ -14,7 +14,7 @@ import { PrinterPicker } from '../printing/picker.js';
 import { Queue, useRemoval } from '../printing/queue.js';
 import { MoreLabels, sendBar } from '../printing/more-labels.js';
 import { navigate } from '../router.js';
-import { saved, useOnce, useServer } from '../server.js';
+import { own, useOnce, useOwn } from '../server.js';
 import { Choice, Problem, Section, useTitle } from '../ui.js';
 import { useLayout } from '../wide/use-wide.js';
 
@@ -62,7 +62,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
   const wanted = codes ? [...new Set(codes.split(','))] : [];
   const asked = `${around} ${codes}`;
   const { data: session, error: sessionError, reload: retrySession } = useOnce(['session'], api.session);
-  const { data, error } = useServer(saved(['labels', around, codes], async () => ({ asked, listed: await loadListed(wanted, around) })), 'asked');
+  const { data, error } = useOwn(own(['labels', around, codes], async () => ({ asked, listed: await loadListed(wanted, around) })), 'asked');
   const isCurrent = data?.asked === asked;
   // What was listed before stays until the answer is there, so that the page does not jump.
   const { nests, first }: Listed = ((isCurrent || !error) && data?.listed) || { nests: [], first: {} };

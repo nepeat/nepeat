@@ -134,14 +134,14 @@ function printName({ custom, thing, consumable, stickerName, pole }: PrintedLabe
 }
 
 function Recent({ printer, busy, send, printed, status }: Task & { printed: string }) {
-  const { data, error, reload } = useServer(queries.recentLabels(printed), 'asked');
+  const { data, error, loadAnew } = useServer(queries.recentLabels(printed), 'asked');
   const [chosen, choose] = useState<number[]>([]);
   const compatible = (row: PrintedLabel) => (row.length === 25) === (printer.media === '2x1');
   const selected = data?.filter((row) => !row.removed && compatible(row) && chosen.includes(row.id)).map(({ id }) => id) ?? [];
   const reprint = (ids: number[]) => send({ reprint: ids, printerId: printer.id });
   return (
     <div class="labels-choice">
-      <Section title="Recently printed" action={<button type="button" class="link" onClick={reload}>Refresh</button>}>
+      <Section title="Recently printed" action={<button type="button" class="link" onClick={loadAnew}>Refresh</button>}>
         <Problem text={error} />
         {data?.length === 0 && <p class="empty">No labels printed in the last 7 days.</p>}
         <ul class="ticks">

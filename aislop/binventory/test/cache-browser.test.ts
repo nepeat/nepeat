@@ -299,3 +299,17 @@ it('takes back that it could not load once it could, also when nothing is new', 
   await tell('returned');
   await page.getByText('No connection.', { exact: true }).waitFor({ state: 'detached' });
 });
+
+it('asks for the households of the person once, and not with every page', async () => {
+  let asked = 0;
+  page.on('request', (request) => { if (request.url().endsWith('/api/session')) asked++; });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  const before = asked;
+  await page.locator('main a[href="/list/low"]').click();
+  await row('Flour').waitFor();
+  await page.goBack();
+  await page.locator('main a[href="/list/low"]').waitFor();
+  await page.waitForLoadState('networkidle');
+  expect(asked).toBe(before);
+});

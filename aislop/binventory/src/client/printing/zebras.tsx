@@ -9,7 +9,7 @@ import { ask, Dialog, useContent } from '../dialog.js';
 import { ago } from '../format.js';
 import { messageOf, useAction } from '../hooks.js';
 import { ScanPanel } from '../scanner.js';
-import { client, queries, useServer } from '../server.js';
+import { queries, useServer } from '../server.js';
 import { Field, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 
 const card = 'min-w-0 rounded-md border border-line bg-surface wrap-anywhere';
@@ -156,12 +156,7 @@ function PrinterInfo({ printer: p }: { printer: ZebraPrinter }) {
 
 export function ZebraPage() {
   useTitle('Mobile Zebras');
-  const { data, error, reload: load } = useServer(queries.zebras);
-  /** An answer that is still on its way is from before the printer was set up. */
-  const reload = async () => {
-    await client.cancelQueries({ queryKey: queries.zebras.queryKey });
-    await load();
-  };
+  const { data, error, loadAnew } = useServer(queries.zebras);
   const { busy, error: problem, run } = useAction();
   const [hostId, setHostId] = useState<number>();
   const [review, setReview] = useState<{ serial: string; restore: boolean }>();
@@ -177,7 +172,7 @@ export function ZebraPage() {
     const address = printerAddress(text);
     if (!address || !daemonId) throw new Error('Type or scan the printer’s IPv4 address.');
     const result = await api.setupZebra(daemonId, { action: 'inspect', address });
-    await reload();
+    await loadAnew();
     if (preview) setReview({ serial: result.serial, restore: false });
   });
   const resend = (printers: ZebraPrinter[]) => run(async () => {
@@ -195,7 +190,7 @@ export function ZebraPage() {
         failed.push(`${name}: ${messageOf(error)}`);
       }
     }
-    await reload();
+    await loadAnew();
     if (failed.length) throw new Error(failed.join(' '));
     setNotice('Settings checked against the printers.');
   });
@@ -246,7 +241,7 @@ export function ZebraPage() {
               finish();
               remember(profile);
               setNotice(status.managed ? 'Settings read back. Turn the printer off and on to load the menu.' : 'Original settings read back. Restart the printer.');
-              void reload();
+              void loadAnew();
             }} />}
         </Dialog>
       )}
