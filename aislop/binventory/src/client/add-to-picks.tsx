@@ -3,9 +3,9 @@ import { plainText, tagged } from '../shared/names.js';
 import type { PickSummary } from '../shared/picks.js';
 import { isBin, isGone, type Thing } from '../shared/types.js';
 import { forAccount } from './account-storage.js';
-import { api, Refused } from './api.js';
+import { api, Conflict, Refused } from './api.js';
 import { Dialog, useContent } from './dialog.js';
-import { STATE_NAMES } from './format.js';
+import { labelNumbers, STATE_NAMES } from './format.js';
 import { useAction } from './hooks.js';
 import { useOnce } from './server.js';
 import { Field, Name, Notice, Problem, Stepper } from './ui.js';
@@ -88,7 +88,7 @@ export function AddPicksDialog({ close, ...props }: DialogProps) {
   return (
     <Dialog title={ADD} focusNothing onClose={close}>
       {(cancel) => lists && !closed ? (
-        <PickForm key={props.listId} {...props} lists={lists} cancel={cancel} />
+        <PickForm key={props.listId} {...props} lists={lists} reload={reload} loadError={error} cancel={cancel} />
       ) : (
         <>
           {problem ? <Problem text={problem} /> : <p role="status">Loading…</p>}
@@ -104,6 +104,8 @@ export function AddPicksDialog({ close, ...props }: DialogProps) {
 
 interface FormProps extends Omit<DialogProps, 'close'> {
   lists: PickSummary[];
+  reload: () => Promise<void>;
+  loadError: string | undefined;
   cancel: () => void;
 }
 
@@ -111,12 +113,13 @@ type AddRequest = Parameters<typeof api.addPicks>;
 
 const focusName = (field: HTMLInputElement | null) => field?.focus();
 
-function PickForm({ things, lists, listId, cancel, added }: FormProps) {
+function PickForm({ things, lists, listId, reload, loadError, cancel, added }: FormProps) {
   const { busy, error, run } = useAction();
   const [retry, setRetry] = useState<AddRequest>();
   const initial = listId ?? lists[0]?.id;
   const [chosen, choose] = useState(initial);
-  const [creating, setCreating] = useState(!lists.length);
+  const [newList, setCreating] = useState(false);
+  const creating = newList || !lists.length;
   const [name, setName] = useState('');
   const [amounts, setAmounts] = useState<Record<string, number>>({});
   const [saved, setSaved] = useState<number>();
@@ -141,12 +144,13 @@ function PickForm({ things, lists, listId, cancel, added }: FormProps) {
   }));
   const items = rows.filter(({ reason }) => !reason).map(({ thing }) => ({ id: thing.id, quantity: amounts[thing.id] ?? 1 }));
   const tooMany = items.length > 500;
-  const ready = !!retry || (items.length > 0 && !tooMany && (list !== undefined || name.trim() !== ''));
+  const ready = !!retry || (!loadError && items.length > 0 && !tooMany && (creating ? name.trim() !== '' : !!list));
   const submit = () => run(async () => {
     if (!ready) return;
     const request: AddRequest = retry ?? [list ? { id: list.id } : { name: name.trim() }, items, crypto.randomUUID()];
-    const { id } = await api.addPicks(...request).catch((failure: unknown) => {
+    const { id } = await api.addPicks(...request).catch(async (failure: unknown) => {
       setRetry(failure instanceof Refused ? undefined : request);
+      if (failure instanceof Conflict && list) await reload();
       throw failure;
     });
     rememberPickList(id);
@@ -159,12 +163,13 @@ function PickForm({ things, lists, listId, cancel, added }: FormProps) {
       event.preventDefault();
       void submit();
     }}>
-      <div inert={busy || !!retry}>
+      <div inert={busy || !!retry || !!loadError}>
         {listId !== undefined && list ? <p class="wrap-anywhere">To <strong>{list.name}</strong></p> : (
           <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-            {list ? (
+            {!creating ? (
               <Field label="Pick list">
-                <select value={list.id} onChange={(event) => choose(Number(event.currentTarget.value))}>
+                <select value={list?.id ?? ''} onChange={(event) => choose(Number(event.currentTarget.value))}>
+                  {!list && <option value="" disabled>Choose a list</option>}
                   {lists.map((each) => <option key={each.id} value={each.id}>{each.name}</option>)}
                 </select>
               </Field>
@@ -184,6 +189,7 @@ function PickForm({ things, lists, listId, cancel, added }: FormProps) {
             <li key={thing.id} class="flex flex-wrap items-center justify-between gap-2 p-3 wrap-anywhere">
               <div class="[&>small]:block [&>small]:text-warn">
                 <b><Name of={thing} /></b>
+                {labelNumbers(thing).map(([label, value]) => <div key={label} class="text-sm">{label} <b>{value}</b></div>)}
                 {reason && <small>{reason} · Not added</small>}
                 {!reason && thing.state === 'in_use' && <small>In use</small>}
                 {!reason && other.length > 0 && <small>Already on: {other.join(', ')}</small>}
@@ -203,10 +209,12 @@ function PickForm({ things, lists, listId, cancel, added }: FormProps) {
           ))}
         </ul>
       </div>
-      <Problem text={error} reveal />
+      <Problem text={loadError ?? error} reveal />
       <div class="sticky buttons">
         <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-        {list && !listId && !items.length && !retry ? (
+        {loadError ? (
+          <button type="button" disabled={busy} onClick={() => run(reload)}>Try again</button>
+        ) : list && !listId && !items.length && !retry ? (
           <a class="button" href={`/picks/${list.id}`}>Open list</a>
         ) : (
           <button type="submit" class="primary" disabled={!ready || busy}>

@@ -43,6 +43,46 @@ async function makeList() {
   expect(added.status).toBe(200);
 }
 
+it('identifies identical units even on the skipped rows of a pick selection', async () => {
+  const first = await app.add({ name: 'Network card', serialNumber: 'NC2-0001' });
+  await app.add({ name: 'Network card', assetTag: 'LAB-42' });
+  await app.send('POST', '/api/picks', { target: { name: 'Install' }, items: [{ id: first.id, quantity: 1 }] });
+  const page = await phone();
+  await page.goto('/?q=network');
+  await button(page, 'Select items').click();
+  await button(page, 'Select all 2').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Add to pick list' }).click();
+  await dialog.getByText(/Already on this list/).waitFor();
+  expect(await dialog.locator('li', { hasText: 'Not added' }).innerText()).toContain('NC2-0001');
+  expect(await dialog.locator('li', { hasNotText: 'Not added' }).innerText()).toContain('LAB-42');
+});
+
+it('requires a fresh choice without losing quantities after another device finishes a list', async () => {
+  await makeList();
+  const clips = await app.add({ name: 'Clips', type: 'consumable', quantity: 8 });
+  const page = await phone();
+  await page.goto(`/${clips.code}`);
+  await button(page, 'Add to pick list').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('spinbutton').fill('4');
+  await app.send('POST', '/api/picks/1', { kind: 'mark', id: cable.id, quantity: 1, revision: 1 });
+  const { version } = await app.get<{ version: string }>('/api/picks/1/preview?revision=2&kind=nothing');
+  const finished = await app.send('POST', '/api/picks/1', { kind: 'finish', revision: 2, action: { kind: 'nothing' }, version });
+  expect(finished.ok).toBe(true);
+  await app.send('POST', '/api/picks', { target: { name: 'New job' }, items: [{ id: bin.id, quantity: 1 }] });
+  const add = dialog.getByRole('button', { name: 'Add', exact: true });
+  await add.click();
+  await dialog.getByText(/This pick list is closed/).waitFor();
+  expect(await add.isDisabled()).toBe(true);
+  expect(await dialog.locator('option').allTextContents()).not.toContain('Bring upstairs');
+  await dialog.getByRole('combobox').selectOption({ label: 'New job' });
+  expect(await dialog.getByRole('spinbutton').inputValue()).toBe('4');
+  await add.click();
+  await dialog.getByRole('link', { name: 'Open list' }).waitFor();
+  expect((await app.get<PickList>('/api/picks/2')).entries.find(({ id }) => id === clips.id)?.requested).toBe(4);
+});
+
 it('shares ticks, who and when, and undo between two household members without reloading', async () => {
   const invite = await (await app.send('POST', '/api/household/invites')).json() as NewInvite;
   const login = await loginFor(app.db, MAIN.key, identityOf('jo@example.com'), proofOf(invite));

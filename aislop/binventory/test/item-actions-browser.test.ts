@@ -26,6 +26,34 @@ afterEach(async () => {
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const dialog = () => page.getByRole('dialog');
 
+it('selects literal matches by default and keeps spelling suggestions available by choice', async () => {
+  await page.setViewportSize({ width: 669, height: 867 });
+  await app.running.add({ name: 'Wood screws', type: 'consumable', quantity: 12 });
+  await app.running.add({ name: 'Cat food', type: 'consumable', quantity: 4 });
+  await page.goto('/?q=wood');
+  await button('Select items').click();
+  await dialog().getByRole('button', { name: /^Select all/ }).click();
+  const food = dialog().getByRole('checkbox', { name: /Cat food/ });
+  expect(await food.isChecked()).toBe(false);
+  expect(await dialog().getByRole('checkbox', { name: /Wood screws/ }).isChecked()).toBe(true);
+  await food.check();
+  await button('Move (2)').waitFor();
+  await food.uncheck();
+  await dialog().getByRole('button', { name: 'Add note' }).click();
+  await button('Save note').waitFor();
+  expect(await dialog().innerText()).toContain('Wood screws');
+  expect(await dialog().innerText()).not.toContain('Cat food');
+});
+
+it('names the individual units before saving a note, even for a suggestions-only search', async () => {
+  await page.goto('/?q=raido');
+  await button('Select items').click();
+  await button('Select all 3').click();
+  await dialog().getByRole('button', { name: 'Add note' }).click();
+  await button('Save note').waitFor();
+  for (const unit of units) expect(await dialog().innerText()).toContain(unit.serialNumber);
+});
+
 it('adds one critical note to selected rows and undoes them together on a phone', async () => {
   await page.setViewportSize({ width: 382, height: 580 });
   await page.goto('/?q=Radio');

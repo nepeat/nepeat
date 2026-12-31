@@ -619,6 +619,11 @@
     .rows-dense .row-path {
       display: none;
     }
+
+    .rows-counted .row-title .words {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
   }
 
   .rows-dense.rows-search {

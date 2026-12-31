@@ -84,6 +84,64 @@ it('offers Take and Stow in Scan, where the row opens the thing', async () => {
   expect((await app.running.detail(cable.code)).history.map(({ type }) => type)).toEqual(['added']);
 });
 
+it('opens a unique complete displayed tag in Scan but asks about a partial or ambiguous one', async () => {
+  await page.setViewportSize(closed);
+  const find = async (text: string) => {
+    await page.goto('/scan');
+    await page.getByLabel('Code, name or serial').fill(text);
+    await page.getByRole('button', { name: 'Find', exact: true }).click();
+    await page.locator('.matches .asked, .title-line').first().waitFor();
+  };
+  const tag = tagOf(cable);
+  await find(tag.slice(0, -1));
+  await row(cable).waitFor();
+  await find(tag);
+  expect(new URL(page.url()).pathname).toBe(`/${cable.code}`);
+  const other = await app.running.add({ name: 'Spare', barcode: tag });
+  await find(tag);
+  await page.locator('.rows-search .row-title', { hasText: tag }).waitFor();
+  await row(other).waitFor();
+});
+
+async function nestedRacks() {
+  const room = await app.running.add({ type: 'location', name: 'Basement' });
+  const top = async (parent: string, name: string, tiers: number) => {
+    const rack = await app.running.send('POST', '/api/shelves', { parent, name, tiers });
+    return (await rack.json() as Thing[])[1]!;
+  };
+  const outer = await top(room.id, 'Metal rack 1', 4);
+  const inner = await top(outer.id, 'Tower', 10);
+  const kites = await app.running.add({ type: 'bin', name: 'Kites', parent: inner.id });
+  return { outer, inner, kites };
+}
+
+it.each([closed, open])('leaves both rack names readable with their levels at $width px', async (size) => {
+  const { kites } = await nestedRacks();
+  await page.setViewportSize(size);
+  await page.goto('/?q=kites');
+  const path = row(kites).locator('.search-path');
+  await path.waitFor();
+  await page.evaluate('document.fonts.ready');
+  const clipped = await path.locator('.words').evaluateAll((words) =>
+    words.filter((word) => word.scrollWidth > word.clientWidth + 1).map((word) => word.textContent));
+  expect(clipped.filter((name) => name !== 'Basement')).toEqual([]);
+  expect(await path.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+it('keeps rack names and the bin finder beside an open count', async () => {
+  const { inner, outer } = await nestedRacks();
+  await app.running.add({ name: 'String', parent: outer.id });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/count/${inner.code}`);
+  const queue = page.locator('.rows-counted');
+  const next = queue.locator(`a[href="/count/${outer.code}"]`);
+  await next.waitFor();
+  expect(await next.innerText()).toMatch(/Metal rack 1.*Level 4/s);
+  await page.getByLabel('Code or name of another bin').fill(bin.code);
+  await page.locator('.pane-list .picker').getByRole('button', { name: 'Find', exact: true }).click();
+  await page.waitForURL(`**/count/${bin.code}`);
+});
+
 it('keeps the shelf or bin beside its level or slot on the last visible line of a phone result', async () => {
   const house = await app.running.add({ type: 'location', name: 'House' });
   const room = await app.running.add({ type: 'location', name: 'Basement', parent: house.id });
