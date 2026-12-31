@@ -844,6 +844,15 @@ export const tours: Record<string, Step[]> = {
       await page.locator('.viewer').waitFor({ state: 'detached' });
       await page.locator('.leaves img').first().waitFor();
     }),
+    step('zoomed', async page => {
+      await viewer(page, 'found');
+      if (page.viewportSize()!.width >= 1104) return;
+      const mark = page.locator('.leaf[data-page="43"] .hit.now').first();
+      if (!await mark.count()) return;
+      const rect = await mark.boundingBox();
+      if (!rect) return;
+      for (let i = 0; i < 2; i++) await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    }),
     step('between', page => viewer(page, 'between')),
     step('found', page => viewer(page, 'found')),
     step('selected', page => viewer(page, 'selected')),
