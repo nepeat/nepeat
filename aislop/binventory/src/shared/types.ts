@@ -197,6 +197,8 @@ export interface FileInfo {
 }
 
 export interface EventDetail {
+  changes?: { field: string; before: string; after: string }[];
+  hiddenFields?: string[];
   noteChange?: 'added' | 'edited' | 'removed' | 'undone';
   tagChange?: { added: string[]; removed: string[]; undone?: boolean; household?: boolean };
   tagBatch?: string;
@@ -221,6 +223,8 @@ export interface EventDetail {
   attribute?: AttributeEdit & Pick<AttributeValue, 'name' | 'type'>;
   binColor?: BinColor | null;
   previousBinColor?: BinColor;
+  previousQuantity?: number;
+  correctionUndone?: true;
   add?: number;
   take?: number;
   left?: number;

@@ -156,6 +156,108 @@ it('defaults to the oldest, warns without blocking, takes another lot and counts
   ]);
 });
 
+it('reviews a stale take on the same lot after it changes position, keeping the amount for correction', async () => {
+  await page.goto(`/${food.code}`);
+  await on('Take').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText(/Lot Fresh/).click();
+  const amount = dialog.getByLabel('How many to take?');
+  await amount.fill('2');
+  const [older, fresh] = food.lots!;
+  await app.running.act(food.id, 'lot', { action: 'take', lot: older, amount: 3 });
+  await app.running.act(food.id, 'lot', { action: 'take', lot: fresh, amount: 1 });
+  const cupboard = await app.running.add({ type: 'location', name: 'Cupboard' });
+  await app.running.move(food.id, cupboard.id);
+  const refused = page.waitForResponse((r) => r.url().endsWith('/lot'));
+  await inDialog('Take 2').click();
+  expect((await refused).status()).toBe(409);
+  await dialog.getByText(/This lot changed/).waitFor();
+  expect(await inDialog('Try again').count()).toBe(0);
+  await inDialog('Review latest').click();
+  await dialog.getByText(/1 left · Lot Fresh/).waitFor();
+  await dialog.getByText(/Cupboard/).waitFor();
+  expect(await amount.inputValue()).toBe('2');
+  expect(await inDialog('Take').isDisabled()).toBe(true);
+  expect((await app.running.thing(food.id)).quantity).toBe(1);
+  await inDialog('Less').click();
+  await inDialog('Take 1').click();
+  await dialog.waitFor({ state: 'hidden' });
+  expect((await app.running.thing(food.id)).quantity).toBe(0);
+});
+
+it('requires an explicit choice when the selected lot runs out, even with one other lot left', async () => {
+  await page.goto(`/${food.code}`);
+  await on('Take').click();
+  await app.running.act(food.id, 'lot', { action: 'take', lot: food.lots![0], amount: 3 });
+  await inDialog('Take 1').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText(/This lot changed/).waitFor();
+  expect(await inDialog('Review latest').count()).toBe(1);
+  await inDialog('Review latest').click();
+  const other = dialog.getByRole('radio', { name: /Lot Fresh/ });
+  await other.waitFor();
+  expect(await other.isChecked()).toBe(false);
+  expect(await inDialog('Take').isDisabled()).toBe(true);
+  await dialog.getByText(/Lot Fresh/).click();
+  await inDialog('Take 1').click();
+  await dialog.waitFor({ state: 'hidden' });
+  expect((await app.running.thing(food.id)).lots).toMatchObject([{ quantity: 0 }, { quantity: 1 }]);
+});
+
+it('does not apply a stale count to a different date with the same lot number', async () => {
+  await page.goto(`/${food.code}`);
+  await page.getByRole('button', { name: /^Count Lot Fresh/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('New count').fill('8');
+  const { version } = await app.running.detail(food.id);
+  const lots = food.lots!.map((lot) => lot.number === 'Fresh' ? { ...lot, date: '2029-04' } : lot);
+  expect((await app.running.send('PATCH', `/api/things/${food.id}`, { version, lots })).ok).toBe(true);
+  await inDialog('Save count').click();
+  await inDialog('Review latest').click();
+  await dialog.getByText(/This lot is no longer available/).waitFor();
+  expect(await dialog.getByLabel('New count').inputValue()).toBe('8');
+  expect(await inDialog('Save count').isDisabled()).toBe(true);
+  expect((await app.running.thing(food.id)).lots).toEqual(lots);
+});
+
+it('retries a failed review without repeating a stale discard or switching lots', async () => {
+  await page.goto(`/${food.code}`);
+  await page.getByRole('button', { name: /^Discard Lot Fresh/ }).click();
+  await app.running.act(food.id, 'lot', { action: 'take', lot: food.lots![1], amount: 1 });
+  await inDialog('Discard 2').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText(/This lot changed/).waitFor();
+  expect(await inDialog('Review latest').count()).toBe(1);
+  await page.route(`**/api/things/${food.id}`, (route) => route.abort(), { times: 1 });
+  await inDialog('Review latest').click();
+  await dialog.getByText(/No connection/).waitFor();
+  await inDialog('Review latest').click();
+  await dialog.getByText(/1 left · Lot Fresh/).waitFor();
+  expect(await dialog.getByText(/Lot Older/).count()).toBe(0);
+  expect(await dialog.getByLabel('How many to discard?').inputValue()).toBe('2');
+  expect(await inDialog('Discard').isDisabled()).toBe(true);
+});
+
+it('retries an unanswered lot save with the identical request, without reviewing or taking twice', async () => {
+  await page.goto(`/${food.code}`);
+  await on('Take').click();
+  const attempts: unknown[] = [];
+  await page.route('**/api/things/*/lot', async (route) => {
+    const request = route.request();
+    attempts.push([request.headers()['idempotency-key'], request.postDataJSON()]);
+    if (attempts.length > 1) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await inDialog('Take 1').click();
+  await page.getByRole('dialog').getByText(/No connection/).waitFor();
+  expect(await inDialog('Review latest').count()).toBe(0);
+  await inDialog('Try again').click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  expect(attempts).toEqual([attempts[0], attempts[0]]);
+  expect((await app.running.thing(food.id)).quantity).toBe(4);
+});
+
 it('recovers the undo for a quick disposal whose reply was lost', async () => {
   await page.goto('/list/dates');
   await page.route('**/api/disposals', async (route) => {

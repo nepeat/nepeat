@@ -273,7 +273,7 @@ export function Badges({ thing, mobility = true, stock = true, notes = true }: {
       {mobility && isPlace(thing) && !isPart(thing) && <Mobility portable={thing.portable} />}
       {stock && <Stock thing={thing} />}
       <DateBadge thing={thing} />
-      {thing.state !== 'stored' && <span class="badge">{STATE_NAMES[thing.state]}</span>}
+      {thing.state !== 'stored' && !isUsedUp(thing) && <span class="badge">{STATE_NAMES[thing.state]}</span>}
       {thing.sighting !== 'seen' && !isUsedUp(thing) && (
         <span class={`badge ${thing.sighting === 'lost' ? 'badge-bad' : 'badge-warn'}`}>
           {thing.sighting === 'lost' ? 'Lost' : 'Unverified'}

@@ -127,6 +127,7 @@ import {
   removeThing,
   restockThing,
   thingParam,
+  undoCorrection,
   undoLiquidation,
   undoMove,
   updateThing,
@@ -697,8 +698,10 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.post('/api/things/:thing/stock/undo', async (c) => {
     const id = await thingParam(c, db);
-    const input = await readBody(c, z.union([undoUseInput, undoRestockInput]));
-    await ('usedAt' in input ? undoUse(actor(c), id, input) : undoRestock(actor(c), id, input));
+    const input = await readBody(c, z.union([undoUseInput, undoRestockInput, z.strictObject({ correction: z.int().positive() })]));
+    if ('correction' in input) await undoCorrection(actor(c), id, input.correction);
+    else if ('usedAt' in input) await undoUse(actor(c), id, input);
+    else await undoRestock(actor(c), id, input);
     return c.json(await getThing(db, id));
   });
 

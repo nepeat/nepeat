@@ -57,6 +57,29 @@ async function daemon(app: TestApp, name: string) {
 beforeEach(async () => { app = await startApp(); });
 afterEach(async () => app.close());
 
+it('holds a depleted pair on every station claim but lets a bin label through', async () => {
+  const home = await daemon(app, 'Office');
+  await add({ daemonId: home.id, name: 'Tape', kind: 'signmaker', connection: 'usb', dpi: 203, serialNumber: null, address: null });
+  const bin = await app.add({ type: 'bin', name: 'Pads' });
+  const item = await app.add({ type: 'consumable', name: 'Foam', parent: bin.id, quantity: 1 });
+  const paired = { ...labelFor(bin.id), consumable: item.id, printerId: 2 };
+  expect((await app.send('POST', '/api/print/jobs', paired)).status).toBe(201);
+  await app.act(item.id, 'pick', { take: 1 });
+  const claim = () => home.api<{ job: { job: number } | null }>('status', {
+    id: 2, address: null, serialNumber: null, dpi: 203, battery: null, problem: null, take: true,
+  });
+  expect((await claim()).job?.job ?? null).toBeNull();
+  expect((await overview()).jobs).toMatchObject([
+    { id: 1, state: 'failed', problem: expect.stringContaining('out of stock') },
+  ]);
+  expect((await app.send('POST', '/api/print/answers', {
+    answer: 'print', jobs: [{ id: 1, attempt: 1, state: 'failed' }],
+  })).ok).toBe(true);
+  expect((await app.send('POST', '/api/print/jobs', { ...labelFor(bin.id), printerId: 2 })).status).toBe(201);
+  expect((await claim()).job?.job).toBe(2);
+  expect((await overview()).jobs).toMatchObject([{ state: 'printing' }, { state: 'failed', attempt: 2 }]);
+});
+
 it('keeps fold-over labels waiting for a capable station without blocking older lengths', async () => {
   const home = await daemon(app, 'Office');
   await add({ daemonId: home.id, name: 'Tape', kind: 'signmaker', connection: 'usb', dpi: 203, serialNumber: null, address: null });

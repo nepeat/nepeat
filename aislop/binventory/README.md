@@ -742,12 +742,18 @@ it, such as on Move and Stow, shows the same numbers but has no buttons to chang
 
 `src/client/tally.ts` counts the taps, and `src/client/take-or-stow.tsx` draws the buttons.
 
+On the item page **Take** stops at the exact count; **Add** does not. If the shelf disagrees,
+**Correct count** opens Edit. History shows the old and new quantities, not a withdrawal.
+**Undo count correction** is available until the next action on that item.
+Edits to details such as the name, description, serial number, price and seller appear
+together in History with their previous values. Factory logins and pairing codes stay out.
+
 ## When something is used up
 
 A consumable or a food at zero, or set to out, leaves its place: the list, the number of things, the shelf
 drawing, the drawer, the count, what goes along on a loan and the paired labels. Whatever took the last one makes
 no difference. It is not deleted. Search and a scan find it, say **Out** and which place it was in last, and
-**Running low or out** on Home lists it.
+**Running low or out** on Home lists it. An item marked for sale leaves **To sell** until it is back in stock.
 
 - **Take** says so in a message with **Undo**, which puts back the quantity, the lots and the place.
 - **Stow** asks how many there are now. Its last place is offered first, and while stowing or counting it goes
@@ -763,7 +769,7 @@ the answer that used up the stock. A retry still returns the current stock, but 
 ## If a save loses its answer
 
 Try the same save again without starting over. Adding a thing, type or order,
-receiving a delivery and changing stock each send an `Idempotency-Key`. The
+receiving a delivery, saving a count and changing stock each send an `Idempotency-Key`. The
 server records the key, a fingerprint of the request and the resulting ID
 in the same transaction as the change. A retry gets the same ID,
 even through another server. Changing the request after it went through gives a
@@ -2043,6 +2049,11 @@ once, centred under both codes. Otherwise each name stays on its own side.
 The names wrap to two lines, and very long ones end in an ellipsis. The middle
 41 mm of the tape holds everything, so the white edges can be trimmed for a shallow
 bin front, and 4 mm can come off each end too.
+
+When a computer or print station takes a **Bin + item** label, it checks that the
+bin still holds that item and some is left. If not, **Sent labels** shows why
+the label failed and the rest of the queue continues. Put the item back or
+restock it before choosing **Print it again**, or choose **Forget it**.
 
 The ordinary and shared **Big** labels for a slot show its own code,
 its name in bold and the name of the bin. The black part of the little map

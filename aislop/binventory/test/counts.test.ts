@@ -93,6 +93,36 @@ describe('counting a bin', () => {
     expect((await app.thing(lamp.code)).sighting).toBe('unverified');
   });
 
+  it('replays only the same reviewed count and still rejects a competing submission', async () => {
+    const lamp = await app.add({ name: 'Lamp', parent: tote.id });
+    await app.db.run('UPDATE things SET last_seen_at = 1 WHERE id = ?', lamp.id);
+    const drill = await app.add({ name: 'Drill', parent: drawer.id });
+    const seen = [drill.id];
+    const startedAt = Date.now();
+    const reviewed = reviewedCount(difference([await app.thing(lamp.id), drill], new Set(seen), tote.id, startedAt));
+    const input = { startedAt, seen, reviewed };
+    const key = crypto.randomUUID();
+    const save = (body = input, requestId: string = key, place = tote) => app.request(`/api/things/${place.code}/count`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': requestId }, body: JSON.stringify(body),
+    });
+    const saved = await save();
+    expect(saved.status).toBe(200);
+    const result = await saved.json();
+    expect(result).toMatchObject({ found: [{ id: drill.id }], missed: [{ id: lamp.id, sighting: 'unverified' }] });
+    const retry = await save();
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(result);
+    const changed = await save({ ...input, reviewed: {} });
+    expect(changed.status).toBe(409);
+    expect(await changed.text()).toContain('previous version was saved');
+    expect((await save(input, key, drawer)).status).toBe(409);
+    const other = await save(input, crypto.randomUUID());
+    expect(other.status).toBe(409);
+    expect(await other.text()).toContain('already saved since this one started');
+    expect((await app.detail(tote.code)).history.filter(({ type }) => type === 'counted')).toHaveLength(1);
+    expect((await app.thing(lamp.code)).sighting).toBe('unverified');
+  });
+
   it('does not move back a ticked item that changed after the comparison', async () => {
     const lamp = await app.add({ name: 'Lamp', parent: tote.id });
     const { parent, state, sighting, lastSeenAt } = lamp;

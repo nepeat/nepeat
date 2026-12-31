@@ -7,7 +7,7 @@ import type { Proposal, Suggestion, SuggestionChoice } from '../shared/suggestio
 import { isBin, isGone, isPlaceType, isUsedUp, type BinColor, type Thing } from '../shared/types.js';
 import { changeOnce, fail, fingerprint, inTransaction, savedChange, type Actor } from './context.js';
 import { visible } from './empty-bins.js';
-import { fullNameOf, readReference, recordEvent, referenceTo } from './history.js';
+import { fullNameOf, readReference, referenceTo } from './history.js';
 import type { Queries } from './storage.js';
 import { fulfilled, readChange } from './suggestion-state.js';
 import { findThings, getThing, moveThing, restoreMove, updateThing, type ItemBeforeMove } from './things.js';
@@ -163,7 +163,6 @@ interface Applied {
 async function edit(actor: Actor, thing: string, fields: ThingPatch) {
   if (!Object.keys(fields).length) return;
   await updateThing(actor, thing, fields);
-  if (fields.name !== undefined || fields.binLook !== undefined) await recordEvent(actor, { type: 'edited', thing });
 }
 
 const latest = async (db: Queries, thing: string) =>

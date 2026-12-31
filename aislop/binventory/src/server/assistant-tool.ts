@@ -6,6 +6,7 @@ import { placedName } from '../shared/names.js';
 import { isUsedUp, type Thing } from '../shared/types.js';
 import { isUnitNumberOf, unitKey } from '../shared/units.js';
 import { fail, type Actor } from './context.js';
+import { holdsLogin } from './factory-login.js';
 import { findNumbered } from './search.js';
 import type { FileStore, Queries } from './storage.js';
 
@@ -116,9 +117,6 @@ export const entered = (thing: Thing, url: string) => ({
 /** Where something is and how much is left, for the basis of a change. */
 export const situation = ({ id, path, state, sighting, quantity, estimate, level, lots, drawer, organizer, toolbox, grid, compartment }: Thing) =>
   [id, path.map((node) => [node.id, node.drawer, node.compartment]), state, sighting, quantity, level, lots, drawer, organizer, toolbox, grid, compartment, estimate];
-
-/** An old way to keep a factory login, from before it had its own fields. */
-export const holdsLogin = (description: string) => /ilo factory defaults,/i.test(description);
 
 export const describe = (thing: Thing, url: string) => ({
   ...summary(thing, url),

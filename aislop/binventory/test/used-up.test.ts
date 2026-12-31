@@ -102,6 +102,61 @@ describe('in the app', () => {
   });
   afterEach(() => app.close());
 
+  it('refuses an exact Take if another device has already taken some', async () => {
+    const { id } = await supply({ quantity: 5 });
+    await app.act(id, 'pick', { take: 4 });
+    expect((await post(`/api/things/${id}/pick`, { take: 5, exact: true })).status).toBe(409);
+    expect((await app.thing(id)).quantity).toBe(1);
+    expect((await app.detail(id)).history).toHaveLength(2);
+  });
+
+  it.each([[140, 90], [1, 0], [0, 4]])('corrects %i to %i once and undoes only that count', async (before, after) => {
+    const { id } = await supply({ quantity: before });
+    await edit(id, { quantity: after, name: 'Short screws' });
+    await edit(id, { quantity: after });
+    const { history } = await app.detail(id);
+    expect(history.map(({ type }) => type)).toEqual(['counted', 'edited', 'added']);
+    expect(history[1]?.detail.changes).toEqual([{ field: 'Name', before: 'Treats', after: 'Short screws' }]);
+    expect(history[0]?.detail).toEqual({ previousQuantity: before, left: after });
+    const undo = (key?: string) => post(`/api/things/${id}/stock/undo`, { correction: history[0]!.id }, key);
+    const key = randomUUID();
+    expect(await ok(undo(key))).toMatchObject({ name: 'Short screws', quantity: before });
+    await ok(undo(key));
+    expect((await undo()).status).toBe(409);
+    expect((await app.detail(id)).history.map(({ type }) => type)).toEqual(['counted', 'counted', 'edited', 'added']);
+  });
+
+  it('does not undo a correction over another stock change, even back to the same amount', async () => {
+    const { id } = await supply();
+    await edit(id, { quantity: 2 });
+    const correction = (await app.detail(id)).history[0]!.id;
+    await app.act(id, 'pick', { take: 1 });
+    await app.act(id, 'restock', { add: 1 });
+    expect((await post(`/api/things/${id}/stock/undo`, { correction })).status).toBe(409);
+    expect((await app.thing(id)).quantity).toBe(2);
+  });
+
+  it('can undo the correction after saving tags and an attribute alongside it', async () => {
+    const { id } = await supply();
+    await edit(id, { quantity: 8, addTags: ['Travel'], attributes: [{ name: 'Size', type: 'text', value: 'Small' }] });
+    const correction = (await app.detail(id)).history[0]!.id;
+    await ok(post(`/api/things/${id}/stock/undo`, { correction }));
+    expect(await app.detail(id)).toMatchObject({ thing: { quantity: 3, tags: ['Travel'] }, attributes: [{ value: 'Small' }] });
+  });
+
+  it('keeps a used-up supply off To sell and finds it again when buying more', async () => {
+    const { id } = await supply({ quantity: 1 });
+    const sale = async () => (await app.get<Thing[]>('/api/things?list=for_sale')).map((thing) => thing.id);
+    await app.act(id, 'liquidate', { state: 'for_sale' });
+    expect(await sale()).toEqual([id]);
+    await app.act(id, 'pick', { take: 1 });
+    expect(await sale()).toEqual([]);
+    await expectUsedUp(id);
+    expect((await app.get<Overview>('/api/overview')).lists).toMatchObject({ for_sale: 0, low: 1 });
+    expect(await receive(await buy(), { as: 'consumable', name: 'Treats', parent: bin.id, quantity: 4 })).toMatchObject({ id });
+    expect(await sale()).toEqual([id]);
+  });
+
   const WAYS: [string, () => Promise<Thing>, (thing: Thing) => Promise<unknown>][] = [
     ['taking the last', supply, ({ id }) => app.act(id, 'pick', { take: 3 })],
     ['taps in a list', supply, ({ id }) => app.act(id, 'stock', [{ by: -1, key: randomUUID() }, { by: -2, key: randomUUID() }])],

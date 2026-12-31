@@ -1,5 +1,6 @@
 import type { Page } from 'playwright-core';
 import { encode } from 'uqr';
+import { PAIR_CHANGED } from '../src/server/printing.js';
 import { codeOf } from '../src/shared/codes.js';
 import type { Cat, Mood } from '../src/shared/cat.js';
 import type { ThingInput } from '../src/shared/inputs.js';
@@ -73,6 +74,12 @@ export async function data({ call, find, suggest }: Tools) {
   const lamp = await add({ name: 'Bench lamp', parent: meters.id });
   const sold = await call('POST', `/api/things/${lamp.id}/liquidate`, { state: 'sold' }) as Thing;
   const pantry = await find('Pantry shelf');
+  const tape = await add({ type: 'consumable', name: 'Masking tape', parent: garage, quantity: 1 });
+  const nails = await add({ type: 'consumable', name: 'Nails', parent: garage, quantity: 140, description: 'Steel' });
+  await call('PATCH', `/api/things/${nails.id}`, { name: 'Finishing nails', quantity: 90, description: '' });
+  const empty = await add({ type: 'consumable', name: 'Twine', parent: garage, quantity: 1 });
+  await call('POST', `/api/things/${empty.id}/liquidate`, { state: 'for_sale' });
+  await call('POST', `/api/things/${empty.id}/pick`, { take: 1 });
   const date = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const food = await add({
     type: 'consumable', name: 'Oat bars', parent: pantry, food: true,
@@ -106,6 +113,7 @@ export async function data({ call, find, suggest }: Tools) {
   return {
     top: kites.thing.path.at(-1)!.code, card: await find('Network card'),
     clips: clips.code, suggested: bins[2]!.code, loose: loose.code,
+    tape: tape.code, nails: nails.code, empty: empty.code,
     rack: rack!.code, middle: bins[1]!.code, review: rackScene([bins[0]!, bins[3]!, bins[2]!, bins[1]!, bins[4]!], levels).buffer,
     bin: bin(tote), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }), moved, sold,
     drawer: drawer.code, tower: tower.code, display: display!.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
@@ -420,6 +428,28 @@ export const tours: Record<string, Step[]> = {
         }
       },
     },
+    {
+      name: 'overdraw', path: ({ tape }) => `/${tape}`,
+      async do(page) {
+        await page.getByLabel('amount', { exact: true }).fill('5');
+        await page.getByRole('button', { name: 'Take 5' }).waitFor();
+      },
+    },
+    { name: 'correction', path: ({ nails }) => `/${nails}`, do: (page) => page.getByText('90 left', { exact: true }).first().waitFor() },
+    { name: 'edits', path: ({ nails }) => `/${nails}`, do: (page) => page.locator('.history').scrollIntoViewIfNeeded() },
+    { name: 'out', path: ({ empty }) => `/${empty}`, do: (page) => page.locator('.title-line').getByText('Out', { exact: true }).waitFor() },
+    {
+      name: 'count-retry', path: ({ ammo }) => `/count/${ammo}`,
+      async do(page) {
+        await page.route('**/api/things/*/count', (route) => route.abort());
+        for (const name of ['HDMI adapter', 'USB adapter']) await page.getByRole('checkbox', { name }).check();
+        await page.getByRole('button', { name: 'Compare (2 ticked)' }).click();
+        await page.getByRole('button', { name: 'Save count' }).click();
+        await page.getByText(/^No connection/).waitFor();
+        await page.reload();
+        await page.getByRole('button', { name: /Save count|Compare \(2 ticked\)/ }).and(page.locator(':enabled')).waitFor();
+      },
+    },
     { name: 'estimate', path: ({ clips }) => `/${clips}`, do: (p) => p.getByRole('heading', { name: 'Spring clips' }).first().waitFor() },
     {
       name: 'amount', path: ({ clips }) => `/${clips}/edit`,
@@ -521,6 +551,19 @@ export const tours: Record<string, Step[]> = {
         await dialog.getByLabel('Lot number').fill('OB-42');
         await dialog.getByLabel('Date', { exact: true }).fill(date);
         await dialog.getByRole('button', { name: 'Stow 1' }).waitFor();
+      },
+    },
+    {
+      name: 'stale-lot', path: ({ food }) => `/${food}`,
+      async do(page) {
+        await page.route('**/api/things/*/lot', (route) => route.fulfill({
+          status: 409, json: { error: 'This lot changed. Check the latest count and place before trying again.' },
+        }));
+        await page.getByRole('button', { name: 'Take', exact: true }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByLabel('How many to take?').fill('2');
+        await dialog.getByRole('button', { name: 'Take 2' }).click();
+        await dialog.getByText(/This lot changed/).waitFor();
       },
     },
   ],
@@ -696,6 +739,22 @@ export const tours: Record<string, Step[]> = {
     async do(page) {
       await drawnLabel(page);
       await page.locator('canvas.label-preview').first().scrollIntoViewIfNeeded();
+    },
+  }, {
+    name: 'held-pair', path: '/labels',
+    async prepare(page) {
+      await page.route('**/api/print', async (route) => {
+        const overview = await (await route.fetch()).json();
+        await route.fulfill({ json: { ...overview, jobs: [{
+          id: 1, attempt: 1, length: 100, printerId: 1, state: 'failed', problem: PAIR_CHANGED,
+          thing: { name: 'Electrical kit', code: 'bin-k7f3qx' }, consumable: { name: 'Fuses', code: 'itm-a7g4xe' },
+        }] } });
+      });
+    },
+    async do(page) {
+      const reason = page.locator('.labels-sent').getByText(PAIR_CHANGED);
+      await reason.waitFor();
+      await reason.scrollIntoViewIfNeeded();
     },
   }, {
     name: 'custom', path: '/labels',

@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { markPlaces } from '../src/server/lots.js';
+import { allPlaces } from '../src/server/things.js';
 import { DAY_HEADER, PAGE_HEADER } from '../src/shared/changes.js';
 import { daysLeft, lastDay, lotStatus, type Lot } from '../src/shared/lots.js';
 import type { HistoryEvent, Overview, RackView, Thing } from '../src/shared/types.js';
@@ -57,7 +59,58 @@ it('converts in place and back, preserving the tag, quantity, photos and history
   const after = await app.detail(item.code);
   expect(after.thing).toEqual(item);
   expect(after.files).toEqual(files);
-  expect(after.history.map((event) => event.type)).toEqual(['counted', 'added']);
+  expect(after.history.map((event) => event.type)).toEqual(['edited', 'edited', 'counted', 'edited', 'added']);
+  expect(after.history[0]?.detail.changes).toEqual([{ field: 'Track lots', before: 'Yes', after: 'No' }]);
+  expect(after.history[1]?.detail.changes).toEqual([{ field: 'Food', before: 'Yes', after: 'No' }]);
+  expect(after.history[3]?.detail.changes).toEqual([
+    { field: 'Food', before: 'No', after: 'Yes' }, { field: 'Track lots', before: 'No', after: 'Yes' },
+  ]);
+});
+
+it('reads no lot rows for an empty bin even when its sibling has dated stock', async () => {
+  const home = await app.add({ type: 'location', name: 'House' });
+  const pantry = await app.add({ type: 'bin', name: 'Pantry', parent: home.id });
+  const box = await app.add({ type: 'bin', name: 'Tea chest', parent: home.id, hideWhenEmpty: true });
+  await add(pantry.id);
+  const all = vi.spyOn(app.db, 'all');
+  await markPlaces(app.db, [box]);
+  expect(all.mock.settledResults).toMatchObject([{ value: [] }]);
+  expect(box.hidden).toBe(true);
+  expect(box.firstDate).toBeUndefined();
+});
+
+it('reads dates only for the requested places, including overlapping subtrees', async () => {
+  const home = await app.add({ type: 'location', name: 'House' });
+  const pantry = await app.add({ type: 'bin', name: 'Pantry', parent: home.id });
+  const box = await app.add({ type: 'bin', name: 'Tea chest', parent: pantry.id });
+  const item = await add(box.id);
+  await add(home.id);
+  const all = vi.spyOn(app.db, 'all');
+  await markPlaces(app.db, [pantry, box]);
+  expect(all.mock.settledResults).toMatchObject([{ value: [{ item: item.id }, { item: item.id }] }]);
+  expect(pantry.firstDate).toEqual(early);
+  expect(pantry.directDates).toBeUndefined();
+  expect(box.directDates).toEqual([early, later].map(({ date }) => ({ code: item.code, date })));
+});
+
+it('carries the earliest date up the overview without repeating each item for every ancestor', async () => {
+  const kitchen = await app.add({ type: 'location', name: 'Kitchen' });
+  const pantry = await app.add({ type: 'bin', name: 'Pantry', parent: kitchen.id, hideWhenEmpty: true });
+  const box = await app.add({ type: 'bin', name: 'Tea chest', parent: pantry.id, hideWhenEmpty: true });
+  const tea = await add(box.id);
+  const coffee = await app.add({ type: 'consumable', name: 'Coffee', parent: pantry.id, lots: [later] });
+  const all = vi.spyOn(app.db, 'all');
+  const { places } = await allPlaces(app.db);
+  expect(all.mock.settledResults.at(-1)).toMatchObject({ value: [expect.anything(), expect.anything()] });
+  expect(places.find(({ id }) => id === kitchen.id)?.firstDate).toEqual(early);
+  expect(places.find(({ id }) => id === pantry.id)).toMatchObject({
+    firstDate: early, directDates: [{ code: coffee.code, date: later.date }],
+  });
+  await app.act(tea.id, 'liquidate', { state: 'thrown_out' });
+  const after = await local<Overview>('/api/overview');
+  expect(after.hiddenBins).toMatchObject([{ id: box.id }]);
+  expect(after.hiddenBins![0]!.firstDate).toBeUndefined();
+  expect(after.places.find(({ id }) => id === kitchen.id)?.firstDate).toEqual(later);
 });
 
 it('finds dated lots and carries their first date through a slot, bin, shelf level and location', async () => {

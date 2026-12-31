@@ -20,7 +20,8 @@ import { fail } from './context.js';
 import { loginRevision } from './factory-login.js';
 import { listFiles } from './files.js';
 import { getHint } from './hints.js';
-import { listHistory, recordEvent } from './history.js';
+import { holdsLogin } from './factory-login.js';
+import { listHistory } from './history.js';
 import { changeLot } from './lots.js';
 import { listOrdersOf } from './orders.js';
 import { pace } from './pace.js';
@@ -31,7 +32,7 @@ import {
   splitBin, splitDetails, undoMove, updateThing, usedUpLike,
 } from './things.js';
 import {
-  batch, cleared, code, describe, entered, holdsLogin, id, key, noTwins, page, photo, save, situation, summary, tool,
+  batch, cleared, code, describe, entered, id, key, noTwins, page, photo, save, situation, summary, tool,
 } from './assistant-tool.js';
 
 const find = tool('find', 'read', 'Consumables return exact quantity or a separate estimate (">100" or "50-100") and level. Search names, tags, codes, ASINs, Amazon product links and unit labels. Give tag alone or with a query to match one exact tag name, ignoring case. Set places to browse locations and bins. Hidden empty bins only match an exact code. State stored says how it is kept, not that it is there: lent means it is away, missing that counts did not see it (unverified once, lost twice), and usedUp that none are left, with lastPlace where they were.', z.strictObject({
@@ -67,8 +68,8 @@ const look = tool('look', 'read', 'An estimate (">100" or "50-100") is not an ex
     more: contents.length > offset + 25,
     photos: files.slice(0, 25).map(({ id, name, kind }) => ({ name, kind, url: `${publicUrl}/files/${id}` })),
     orders: orders.slice(0, 10).map(({ id, line }) => ({ id, line, url: `${publicUrl}/orders/${id}` })),
-    history: history.map(({ id, type, actor, at, from, to, thing, detail: { noteChange, tagChange, take, add, left, estimate, level, fromDrawer, toDrawer, fromCompartment, toCompartment } }) => ({
-      id, type, actor, noteChange, tagChange, at: new Date(at).toISOString(), code: thing.code, from: from?.code, to: to?.code, fromDrawer, toDrawer, fromCompartment, toCompartment, take, add, left, estimate, level,
+    history: history.map(({ id, type, actor, at, from, to, thing, detail: { changes, previousQuantity, correctionUndone, noteChange, tagChange, take, add, left, estimate, level, fromDrawer, toDrawer, fromCompartment, toCompartment } }) => ({
+      id, type, actor, changes, previousQuantity, correctionUndone, noteChange, tagChange, at: new Date(at).toISOString(), code: thing.code, from: from?.code, to: to?.code, fromDrawer, toDrawer, fromCompartment, toCompartment, take, add, left, estimate, level,
     })),
   } };
 });
@@ -135,9 +136,7 @@ const edit = tool('edit', 'write', 'Correct details by code. For undated consuma
     const changingTags = names.some(tagField);
     if (names.length) {
       const version = editVersion(before, contents, attributes, await loginRevision(db, id));
-      if (changingTags && names.some((name) => !tagField(name))) await recordEvent(actor, { type: 'edited', thing: id });
       await updateThing(actor, id, { ...fields, version });
-      if (!changingTags) await recordEvent(actor, { type: 'edited', thing: id });
     }
     const loose = grid !== undefined
       ? contents.filter(({ compartment }) => compartment && !compartmentAt(grid, compartment)).map(({ code, compartment }) => ({ code, compartment }))

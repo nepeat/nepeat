@@ -5,6 +5,8 @@ import { fail } from './context.js';
 import { FIRST, requireHousehold } from './households.js';
 import type { Queries } from './storage.js';
 
+export const holdsLogin = (description: string) => /ilo factory defaults,/i.test(description);
+
 export async function loginRevision(db: Queries, id: string) {
   const row = await db.first<{ revision: string }>('SELECT revision FROM factory_logins WHERE thing_id = ?', id);
   return row?.revision;

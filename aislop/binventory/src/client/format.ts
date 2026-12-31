@@ -107,7 +107,7 @@ export const describeThing = (thing: Thing) =>
     tagged(thing),
     describeType(thing),
     describeStock(thing),
-    thing.state !== 'stored' && STATE_NAMES[thing.state],
+    thing.state !== 'stored' && !isUsedUp(thing) && STATE_NAMES[thing.state],
     thing.sighting !== 'seen' && !isUsedUp(thing) && thing.sighting,
     thing.loan ? loanLabel(thing.loan) : thing.path.length > 0 && `${isUsedUp(thing) ? 'last in' : 'in'} ${[...thing.path.map(tagged), ...(thing.compartment ? [thing.compartment] : [])].join(', ')}`,
   ]
@@ -179,6 +179,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
       return to ? `${added} to ${place}` : added;
     }
     case 'edited':
+      if (detail.changes) return detail.changes.map(({ field, before, after }) => `${field}: ${before || '—'} → ${after || '—'}`).join(' · ');
       if (detail.tagChange) {
         const { added, removed, undone, household } = detail.tagChange;
         if (undone) return 'Undid a tag change';
@@ -214,6 +215,9 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
     case 'missed':
       return `Not seen when counting ${from && tagged(from)}, now ${detail.sighting}`;
     case 'counted':
+      if (detail.previousQuantity !== undefined) {
+        return `${detail.correctionUndone ? 'Undid count correction' : 'Corrected count'} from ${detail.previousQuantity} to ${detail.left}`;
+      }
       if (stock) return `Counted: ${stock}`;
       return `Counted: ${detail.confirmed} confirmed, ${detail.found} found, ${detail.missed} missing`;
     case 'picked':

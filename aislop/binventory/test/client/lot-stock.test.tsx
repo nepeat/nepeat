@@ -2,7 +2,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
-import { api, NoConnection } from '../../src/client/api.js';
+import { api, Conflict, NoConnection } from '../../src/client/api.js';
 import { describeEvent, describeType } from '../../src/client/format.js';
 import { LotStock } from '../../src/client/lot-stock.js';
 import { ThingList } from '../../src/client/ui.js';
@@ -57,11 +57,13 @@ it('takes from the first nonempty lot by default and retries that exact change e
 });
 
 it('explains how to get the current stock after a stale count is refused', async () => {
-  vi.spyOn(api, 'changeLot').mockRejectedValue(new Error('The lot has changed.'));
+  vi.spyOn(api, 'changeLot').mockRejectedValue(new Conflict('The lot has changed.'));
   await showList([first]);
   await press('Take');
   await press('Take 1');
-  await expect.poll(() => document.querySelector('dialog')!.textContent).toContain('open it again');
+  await expect.poll(() => button('Review latest')).toBeTruthy();
+  expect(document.querySelector('dialog')!.textContent).toContain('The lot has changed.');
+  expect(button('Try again')).toBeUndefined();
   await showList([{ ...first, quantity: 1 }]);
   await press('Cancel');
   await press('Take');

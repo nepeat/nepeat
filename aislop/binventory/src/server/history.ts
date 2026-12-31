@@ -130,6 +130,7 @@ export async function listHistory(
     delete detail.used;
     delete detail.out;
     delete detail.previousNote;
+    delete detail.hiddenFields;
     delete detail.tagBatch;
     if (attribute?.value && pairingName(attribute.name)) attribute.value = '';
   }

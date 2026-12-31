@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { BROWSER_PRINTER, pictureBytes, printerCode, STICKER_CODE, type PrinterTarget } from '../shared/printers.js';
+import { BROWSER_PRINTER, pictureBytes, printerCode, SMALL_LENGTH, STICKER_CODE, type PrinterTarget } from '../shared/printers.js';
 import { zebraBytes } from '../shared/zpl.js';
 import { readPicture, readZebra } from '../shared/picture.js';
 import {
@@ -54,6 +54,9 @@ const PAIRS = `FROM things b JOIN things i ON i.parent_id = b.id
   WHERE b.type = 'bin' AND b.tier IS NULL AND b.removed_at IS NULL
     AND i.type = 'consumable' AND i.removed_at IS NULL AND ${hasSome('i')}`;
 
+const labelPair = (db: Queries, bin: string | null, item: string) =>
+  db.first(`SELECT 1 ${PAIRS} AND b.id = ? AND i.id = ?`, bin, item);
+
 export async function labelPairs(db: Queries): Promise<LabelPair[]> {
   const rows = await db.all<object>(
     `SELECT ${referenceTo('b', 'bin')}, ${referenceTo('i', 'item')} ${PAIRS} ORDER BY lower(i.name), i.id`,
@@ -96,7 +99,7 @@ export function sendLabel(actor: Actor, input: InventoryJob | CustomJob): Promis
         throw fail(409, 'The printer address changed. Check the sticker and try again.');
       }
     } else if (source?.consumable) {
-      const pair = await db.first(`SELECT 1 ${PAIRS} AND b.id = ? AND i.id = ?`, source.thing, source.consumable);
+      const pair = await labelPair(db, source.thing, source.consumable);
       if (!pair) throw fail(409, 'That consumable is not in this bin. Choose the label again.');
     } else if (source) await getThing(db, source.thing);
     await db.run(
@@ -427,6 +430,32 @@ export async function reportStatus(
 export const goodbye = (db: Queries, { id, computer }: Connection) =>
   db.run('UPDATE print_computers SET connection = NULL WHERE id = ? AND connection = ?', computer, id);
 
+export const PAIR_CHANGED = 'The item is no longer in this bin or is out of stock. Check the bin before retrying.';
+
+export async function nextPrintJob(db: Queries, printerId: number, now: number, canPrintSmall: boolean) {
+  for (;;) {
+    const row = await db.first<Omit<JobForComputer, 'code'> & {
+      asked_at: number; thing_id: string | null; consumable_id: string | null; sticker_id: number | null; custom_label: string | null;
+    }>(
+      `SELECT j.id AS job, j.attempt, j.length, j.picture, j.asked_at, j.consumable_id, j.sticker_id, j.custom_label,
+              ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}
+       FROM print_jobs j LEFT JOIN things t ON t.id = j.thing_id
+       LEFT JOIN things i ON i.id = j.consumable_id
+       WHERE j.id = (
+         SELECT id FROM print_jobs WHERE printer_id = ?1 AND state = 'waiting' AND asked_at >= ?2
+           AND (printer_id = 1 OR NOT EXISTS (SELECT 1 FROM print_jobs WHERE printer_id = ?1 AND state IN ('printing', 'unclear')))
+         ORDER BY CASE WHEN length = ?3 THEN 1 ELSE 0 END, id LIMIT 1
+       )`,
+      printerId, now - FRESH_MILLISECONDS, canPrintSmall ? 0 : SMALL_LENGTH,
+    );
+    if (!row?.consumable_id || await labelPair(db, row.thing_id, row.consumable_id)) return row;
+    await db.run(
+      "UPDATE print_jobs SET state = 'failed', problem = ?, changed_at = ?, computer = NULL, page = NULL WHERE id = ?",
+      PAIR_CHANGED, now, row.job,
+    );
+  }
+}
+
 /** Gives the next job to this computer and to no other. After an unclear job, someone has to look at the printer first. */
 export async function takeJob(db: Database, { id, computer, page }: Connection, now = Date.now()) {
   const oldest = now - FRESH_MILLISECONDS;
@@ -441,13 +470,7 @@ export async function takeJob(db: Database, { id, computer, page }: Connection, 
       id,
     );
     if (!isFree) return null;
-    const row = await db.first<Omit<JobForComputer, 'code'> & { sticker_id: number | null; custom_label: string | null }>(
-      `SELECT j.id AS job, j.attempt, j.length, j.picture, j.sticker_id, j.custom_label, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}
-       FROM print_jobs j LEFT JOIN things t ON t.id = j.thing_id
-       LEFT JOIN things i ON i.id = j.consumable_id
-       WHERE j.id = (SELECT id FROM print_jobs WHERE ${isWaiting} ORDER BY id LIMIT 1)`,
-      oldest,
-    );
+    const row = await nextPrintJob(db, BROWSER_PRINTER, now, true);
     if (!row) return null;
     const { job, attempt, length, picture } = row;
     await db.run(

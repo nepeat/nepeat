@@ -324,10 +324,11 @@ export const api = {
     send<Thing & { stowedAt?: number }>('POST', `/api/things/${thing}/lot`, { action: 'restock', ...input }, requestId, true),
   undoRestock: (thing: string, input: { stowedAt: number }, requestId: string) => send<Thing>('POST', `/api/things/${thing}/stock/undo`, input, requestId),
   undoUse: (thing: string, input: { usedAt: number }, requestId: string) => send<Thing>('POST', `/api/things/${thing}/stock/undo`, input, requestId),
+  undoCorrection: (thing: string, correction: number, key: string) => send<Thing>('POST', `/api/things/${thing}/stock/undo`, { correction }, key),
   restock: (thing: string, input: RestockInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/restock`, input, requestId, true),
   liquidate: (thing: string, input: LiquidateInput, key: string) => send<Thing>('POST', `/api/things/${thing}/liquidate`, input, key),
   undoLiquidation: (thing: string, event: number, key: string) => send<void>('POST', `/api/things/${thing}/liquidate/undo`, { event }, key),
-  count: (thing: string, input: CountInput) => send<CountResult>('POST', `/api/things/${thing}/count`, input),
+  count: (thing: string, input: CountInput, requestId: string) => send<CountResult>('POST', `/api/things/${thing}/count`, input, requestId),
   attach: (thing: string, kind: FileKind, name: string, file: Blob) =>
     upload(`/api/things/${thing}/files?kind=${kind}&name=${encodeURIComponent(name)}`, file),
   detach: (id: string) => call<void>('DELETE', `/api/files/${id}`),

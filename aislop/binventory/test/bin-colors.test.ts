@@ -60,10 +60,11 @@ it('records only real changes, checks the edit version and does not mark a missi
   await edit(bin, { binColor: null });
   const after = await app.detail(bin.id);
   expect(after.thing).toEqual({ ...thing, description: 'Top drawer' });
-  expect(after.history).toHaveLength(history.length + 3);
-  expect(after.history.slice(0, 3)).toMatchObject([
+  expect(after.history).toHaveLength(history.length + 4);
+  expect(after.history.slice(0, 4)).toMatchObject([
     { type: 'bin_color', detail: { binColor: null, previousBinColor: 'black' } },
     { type: 'bin_color', detail: { binColor: 'black', previousBinColor: 'red' } },
+    { type: 'edited', detail: { changes: [{ field: 'Description', before: '', after: 'Top drawer' }] } },
     { type: 'bin_color', detail: { binColor: 'red' } },
   ]);
 });

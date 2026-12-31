@@ -3,8 +3,8 @@ import { useRef, useState } from 'preact/hooks';
 import { isPackageField, PACKAGE_FIELDS } from '../shared/label-values.js';
 import { dateLabel, lotKey, lotLabel, lotStatus, wholeYear, type Lot, type LotChange } from '../shared/lots.js';
 import { tagged } from '../shared/names.js';
-import { isUsedUp, type Thing } from '../shared/types.js';
-import { api, NoConnection } from './api.js';
+import { isGone, isUsedUp, type Thing } from '../shared/types.js';
+import { api, Conflict, Refused } from './api.js';
 import { lotWarning } from './date-hint.js';
 import { Dialog, useContent } from './dialog.js';
 import { useAction, useRepeatedSave } from './hooks.js';
@@ -12,7 +12,7 @@ import { useLabelPhotos } from './label-photos.js';
 import { fillPackage, LotFields, lotOptions, newLot, packageValue, warningColor } from './lot-fields.js';
 import { RETURNED } from './returns.js';
 import { useStowPlace } from './stow-place.js';
-import { Choice, Notice, Problem, Section } from './ui.js';
+import { Choice, Notice, Problem, Section, Whereabouts } from './ui.js';
 import { sayUsedUp } from './used-up.js';
 
 const VERB = { take: 'Take', stow: 'Stow', count: 'Count', discard: 'Discard' };
@@ -120,40 +120,59 @@ interface FormProps extends Selection {
   children?: ComponentChildren;
 }
 
-export function LotForm({ action, lots, thing, into, amount: first, cancel, finish, children }: FormProps) {
+export function LotForm({ action, lots: original, thing, into, amount: first, cancel, finish, children }: FormProps) {
   const { busy, error, run } = useAction();
   const save = useRepeatedSave(`lot ${thing.id}`);
-  const [uncertain, setUncertain] = useState(false);
-  const initial = action === 'stow' ? 'new' : '0';
+  const [pending, setPending] = useState<LotChange>();
+  const [stale, setStale] = useState(false);
+  const [latest, setLatest] = useState<Thing>();
+  const initial = action === 'stow' ? 'new' : lotKey(original[0]!);
   const [choice, choose] = useState(initial);
   const [fresh, setFresh] = useState(() => newLot(!!thing.food, 0));
-  const options: [string, string][] = lots.map((lot, i) => [String(i), `${lot.quantity} left · ${lotLabel(lot)}`]);
+  const lots = latest?.lots?.filter((lot) => {
+    if (action === 'stow') return true;
+    if (action === 'take') return lot.quantity > 0;
+    return lotKey(lot) === choice && (action === 'count' || lot.quantity > 0);
+  }) ?? original;
+  const options: [string, string][] = lots.map((lot) => [lotKey(lot), `${lot.quantity} left · ${lotLabel(lot)}`]);
   if (action === 'stow') options.unshift(['new', 'New lot']);
   // The notice below must not come and go as the field is left, because the button that is pressed would move away.
   const added = { ...fresh, number: fresh.number.trim(), date: wholeYear(fresh.date) };
-  const existing = choice === 'new' ? lots.find((lot) => lotKey(lot) === lotKey(added)) : lots[Number(choice)];
-  const lot = existing ?? added;
-  const status = lotStatus(action === 'stow' ? { ...lot, quantity: 1 } : lot);
-  const start = action === 'count' || action === 'discard' ? String(lot.quantity) : String(first || 1);
+  const key = choice === 'new' ? lotKey(added) : choice;
+  const existing = lots.find((lot) => lotKey(lot) === key);
+  const lot = existing ?? (choice === 'new' ? added : undefined);
+  const status = lot && lotStatus(action === 'stow' ? { ...lot, quantity: 1 } : lot);
+  const start = action === 'count' || action === 'discard' ? String(original[0]!.quantity) : String(first || 1);
   const [typed, setTyped] = useState(start);
   const amount = Number(typed);
   const min = action === 'count' ? 0 : 1;
-  const max = action === 'take' || action === 'discard' ? lot.quantity : 1_000_000;
-  const valid = typed !== '' && Number.isInteger(amount) && amount >= min && amount <= max;
-  const where = useStowPlace(thing, into);
+  const max = lot && (action === 'take' || action === 'discard') ? lot.quantity : 1_000_000;
+  const valid = !!lot && typed !== '' && Number.isInteger(amount) && amount >= min && amount <= max;
+  const where = useStowPlace(latest ?? thing, into);
   const { to } = where;
   const changed = choice !== initial || typed !== start || Boolean(fresh.number || fresh.date) || where.isChanged;
   useContent({ isUnsaved: changed, isSending: busy });
 
+  const review = () => run(async () => {
+    const { thing: current } = await api.detail(thing.id);
+    if (current.id !== thing.id || !current.lots || current.loan || isGone(current.state)) {
+      throw new Error('This item is no longer available to adjust by lot.');
+    }
+    setLatest(current);
+    setStale(false);
+  });
   const fields = useRef<HTMLDivElement>(null);
   const submit = () => run(async () => {
+    if (!lot || stale) return;
     // A date that is typed halfway has no value, and would be left out without a word.
     const mistake = fields.current!.querySelector<HTMLInputElement>('input:invalid');
     if (mistake) return void mistake.reportValidity();
+    const input = pending ?? { action, lot, amount, ...(action === 'stow' && to && { to }) };
     try {
-      finish(await save((key) => api.changeLot(thing.id, { action, lot, amount, ...(action === 'stow' && to && { to }) }, key)));
+      finish(await save((key) => api.changeLot(thing.id, input, key)));
     } catch (failure) {
-      setUncertain(failure instanceof NoConnection);
+      setPending(failure instanceof Refused ? undefined : input);
+      setStale(failure instanceof Conflict);
       dispatchEvent(new Event(RETURNED));
       throw failure;
     }
@@ -167,14 +186,16 @@ export function LotForm({ action, lots, thing, into, amount: first, cancel, fini
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') event.stopPropagation();
       }}
     >
-      <div ref={fields} inert={busy || uncertain}>
+      <div ref={fields} inert={busy || !!pending || stale}>
+        {latest && !(action === 'stow' && isUsedUp(latest)) && <Whereabouts thing={latest} />}
         {action === 'stow' && where.field}
-        {options.length > 1 ? (
+        {!lot && <Notice tone="warn">This lot is no longer available.{options.length > 0 && ' Choose another lot.'}</Notice>}
+        {options.length > 1 || (!lot && options.length > 0) ? (
           <div class={lotOptions}>
             <Choice label="Lot" options={options} value={choice} onChange={choose} />
           </div>
         ) : (
-          action !== 'stow' && <p>{options[0]![1]}</p>
+          action !== 'stow' && lot && <p>{options[0]![1]}</p>
         )}
         {choice === 'new' && (
           <>
@@ -183,10 +204,10 @@ export function LotForm({ action, lots, thing, into, amount: first, cancel, fini
             <PackagePhoto lot={fresh} food={!!thing.food} onChange={setFresh} />
           </>
         )}
-        {status && <Notice tone="warn">{status === 'past' ? PAST[lot.kind] : 'This date is coming up soon.'}</Notice>}
+        {lot && status && <Notice tone="warn">{status === 'past' ? PAST[lot.kind] : 'This date is coming up soon.'}</Notice>}
         <div class="field">
           <span>{label}</span>
-          <div class="stepper">
+          <div class="stepper" inert={!options.length}>
             <button type="button" aria-label="Less" disabled={amount <= min} onClick={() => setTyped(String(amount - 1))}>−</button>
             <input
               aria-label={label}
@@ -199,17 +220,20 @@ export function LotForm({ action, lots, thing, into, amount: first, cancel, fini
             />
             <button type="button" aria-label="More" disabled={amount >= max} onClick={() => setTyped(String(amount + 1))}>+</button>
           </div>
-          {!valid && <small class="text-bad">Enter a whole number from {min} to {max} for this lot.</small>}
+          {lot && !valid && <small class="text-bad">Enter a whole number from {min} to {max} for this lot.</small>}
         </div>
       </div>
       <Problem text={error} reveal />
-      {error && !uncertain && <p>If the stock changed, close this dialog and open it again for the latest counts.</p>}
       {children}
       <div class="sticky buttons">
         <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-        <button type="button" class={action === 'discard' ? 'danger' : 'primary'} disabled={!valid || busy || where.isChoosing} onClick={submit}>
-          {error ? 'Try again' : action === 'count' ? 'Save count' : `${VERB[action]}${valid ? ` ${amount}` : ''}`}
-        </button>
+        {stale ? (
+          <button type="button" class="primary" disabled={busy} onClick={review}>Review latest</button>
+        ) : (
+          <button type="button" class={action === 'discard' ? 'danger' : 'primary'} disabled={!valid || busy || where.isChoosing} onClick={submit}>
+            {error ? 'Try again' : action === 'count' ? 'Save count' : `${VERB[action]}${valid ? ` ${amount}` : ''}`}
+          </button>
+        )}
       </div>
     </div>
   );
