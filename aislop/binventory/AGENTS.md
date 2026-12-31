@@ -46,6 +46,7 @@ function in the module of its subject. What a request may contain is a zod schem
 | Count | `pages/count`, `tally` | `counts` | `count` | `counts`, `count-camera-browser` |
 | Food, lots and dates | `pages/dates`, `lot-stock`, `lot-fields` | `lots` | `lots` | `lots`, `dates-browser`, `lot-forms-browser` |
 | Orders and receiving | `pages/orders`, `order`, `order-form`, `flow`, `receive`, `receipt-reader` | `orders`, `flow`, `receipt-*`, `return-*` | `orders`, `flow` | `orders`, `flow`, `receipts`, `return-checks` |
+| Invoices from papers | `pages/invoice` | `papers` (what papers reaches), `invoices` | `invoices` | `papers`, `invoices-browser` |
 | Pick lists, lending, manuals, hints | `pick-*`, `loans`, `manuals`, `hint*` | `picks`, `gather`, `loans`, `manuals`, `hints` | same names | same names |
 | Scanning and photos of labels | `pages/scan`, `scanner`, `decoder`, `label-photos` | `label-*`, `claude`, `scripts` | `label-rules`, `label-values` | `scan-browser`, `label-photos`, `scripts` |
 | Product lookup | `lookup`, `lookup-values` | `lookup-*` | `lookup` | `lookup`, `lookup-browser` |

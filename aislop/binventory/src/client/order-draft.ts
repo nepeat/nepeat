@@ -306,3 +306,7 @@ export function findIn(reading: OrderDraft, products: readonly Product[]): Found
     ...amount('total', 'Total', reading.totalMinor),
   ];
 }
+
+/** A new order with all that was found already in it, for a person to go over. */
+export const formOf = (reading: OrderDraft, products: readonly Product[]): OrderForm =>
+  findIn(reading, products).reduce((form, found) => found.put(form), emptyForm());

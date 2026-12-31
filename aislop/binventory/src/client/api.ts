@@ -38,6 +38,7 @@ import type { Suggestion, SuggestionChoice } from '../shared/suggestions.js';
 import type { GatherAction, GatherPreview } from '../shared/gather.js';
 import type { PickAddition, PickChange, PickList, PickSummary } from '../shared/picks.js';
 import type { Order, OrderDraft, OrderInput, OrderSummary, ReceiveInput } from '../shared/orders.js';
+import type { Invoice, InvoiceSummary, PairInput } from '../shared/invoices.js';
 import { PAGES_HEADER, type Page } from '../shared/pages.js';
 import type { ReturnCheckInput, ReturnOrder } from '../shared/return-checks.js';
 import type { LabelContent } from '../shared/picture.js';
@@ -320,7 +321,14 @@ export const api = {
   attach: (thing: string, kind: FileKind, name: string, file: Blob) =>
     upload(`/api/things/${thing}/files?kind=${kind}&name=${encodeURIComponent(name)}`, file),
   detach: (id: string) => call<void>('DELETE', `/api/files/${id}`),
-  orders: (pages: number) => list<OrderSummary>('/api/orders', pages),
+  orders: (pages: number, words = '') => list<OrderSummary>(words ? `/api/orders?q=${encodeURIComponent(words)}` : '/api/orders', pages),
+  invoices: () => get<InvoiceSummary[]>('/api/invoices'),
+  invoice: (paper: string) => get<Invoice>(`/api/invoices/${paper}`),
+  pairInvoice: (paper: string, input: PairInput, requestId: string) => send<Order>('POST', `/api/invoices/${paper}/pair`, input, requestId),
+  orderFromInvoice: (paper: string, input: OrderInput, requestId: string) => send<Order>('POST', `/api/invoices/${paper}/order`, input, requestId),
+  dismissInvoice: (paper: string) => send<void>('POST', `/api/invoices/${paper}/dismiss`, {}),
+  restoreInvoice: (paper: string) => send<void>('POST', `/api/invoices/${paper}/restore`, {}),
+  unpairInvoice: (paper: string, order: number) => call<void>('DELETE', `/api/invoices/${paper}/order/${order}`),
   openReturns: () => get<ReturnOrder[]>('/api/return-checks'),
   setReturnCheck: (order: number, input: ReturnCheckInput, requestId: string) =>
     send<void>('POST', `/api/orders/${order}/checks`, input, requestId),

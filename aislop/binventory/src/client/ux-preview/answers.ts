@@ -41,6 +41,10 @@ const ANSWERS: Record<string, unknown> = {
   '/api/attributes': as('attributes', [
     { id: 1, name: 'Scanned', type: 'boolean', things: 2 }, { id: 2, name: 'Color', type: 'text', things: 5 }, { id: 3, name: 'Weight in kg', type: 'number', things: 1 },
   ]),
+  '/api/invoices': as('invoices', [
+    { paper: '31', title: 'Network cards and cable', seller: 'Example Surplus', purchaseDate: dayIn(-3), currency: 'USD', totalMinor: 5800, sentAt: ago(1), state: 'waiting' },
+    { paper: '30', title: 'Paint and brushes', seller: 'Example Hardware', purchaseDate: dayIn(-9), currency: 'USD', totalMinor: 3240, sentAt: ago(2), state: 'dismissed' },
+  ]),
   '/api/loans': as('loans', [lent, lentPart]),
   '/api/loans/borrowers': as('borrowers', ['Robin', 'Sam', 'Alex']),
   '/api/history': as('history', history),

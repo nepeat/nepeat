@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { asin, clearAsin, containsPieceLabel, isGtin } from './amazon.js';
 import { currencyInput, idInput, nameInput, quantityInput, thingInput } from './inputs.js';
+import type { PairedInvoice } from './invoices.js';
 import type { ReturnCheck, TestResult } from './return-checks.js';
 import type { FileInfo, Product } from './types.js';
 
@@ -11,7 +12,7 @@ const optionalText = (max: number) =>
     .max(max)
     .nullable()
     .transform((text) => text || null);
-const MAX_AMOUNT = 1_000_000_000_000;
+export const MAX_AMOUNT = 1_000_000_000_000;
 const amount = z.number().int().min(0).max(MAX_AMOUNT);
 const id = z.number().int().positive();
 const units = quantityInput.min(1);
@@ -146,7 +147,7 @@ export interface OrderLine {
   arrivals: Arrival[];
 }
 
-export type Order = OrderFields & { id: number; version?: string; deleteVersion?: string; lines: OrderLine[]; files: Omit<FileInfo, 'kind'>[]; checks?: ReturnCheck[] };
+export type Order = OrderFields & { id: number; version?: string; deleteVersion?: string; lines: OrderLine[]; files: Omit<FileInfo, 'kind'>[]; checks?: ReturnCheck[]; invoices?: PairedInvoice[] };
 
 /** What a list of orders shows. It leaves out the addresses. */
 export type OrderSummary = Pick<OrderFields, 'seller' | 'orderNumber' | 'purchaseDate' | 'currency' | 'totalMinor'> & {

@@ -364,6 +364,18 @@ export const tours: Record<string, Step[]> = {
       },
     },
   ],
+  invoices: [
+    { name: 'waiting', path: '/orders', do: (p) => p.getByRole('link', { name: /Network cards and cable/ }).waitFor() },
+    { name: 'open', path: '/orders/invoices/31', do: (p) => p.getByRole('heading', { name: 'Likely' }).waitFor() },
+    {
+      name: 'pair', path: '/orders/invoices/31',
+      do: async (p) => {
+        await p.locator('.orders a').first().click();
+        await p.getByRole('button', { name: 'Pair', exact: true }).waitFor();
+      },
+    },
+    { name: 'new', path: '/orders/invoices/31/new', do: (p) => p.getByRole('heading', { name: 'Costs' }).waitFor() },
+  ],
   orders: [
     { name: 'list', path: '/orders', do: (p) => p.getByRole('link', { name: /Example NC-2 network card/ }).waitFor() },
     {

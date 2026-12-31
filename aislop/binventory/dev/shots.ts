@@ -3,7 +3,9 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { run } from '@aislop/frontend/shots/run';
 import { build } from 'vite';
 import { startLocal } from './local.js';
+import { openDirectory } from '../src/server/directory.js';
 import { propose } from '../src/server/suggestions.js';
+import { sendInvoices } from './invoices.js';
 import type { Proposal } from '../src/shared/suggestions.js';
 import { areas, pages } from './selection.js';
 import { data, tours } from './tours.js';
@@ -80,6 +82,7 @@ Both sides use the current server. A list's data({ call, find }) can supply path
           await app.db.transaction(db => propose({ db, userId: 1, now: Date.now() - 300_000 }, rows));
         }
       };
+      if (list.shots.some(shot => shot.name.startsWith('invoices.'))) await sendInvoices(app.db, openDirectory(files));
       const input = await list.data?.({ call, find, suggest });
       await call('PUT', '/api/cat/visit', {});
       return {

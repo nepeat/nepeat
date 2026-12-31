@@ -10,7 +10,7 @@ import { useReloadLoss } from '../reload.js';
 import { useOnce } from '../server.js';
 import { Icon } from '../icons.js';
 import { tell } from '../moved.js';
-import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, toForm, toInput, typeIn, type LineDraft, type OrderForm } from '../order-draft.js';
+import { amountsOf, changeLine, emptyFee, emptyForm, emptyLine, formOf, toForm, toInput, typeIn, type LineDraft, type OrderForm } from '../order-draft.js';
 import { ReceiptReader, type ReceiptFile } from '../receipt-reader.js';
 import { ReturnDateField } from '../return-checks.js';
 import { navigate } from '../router.js';
@@ -19,17 +19,32 @@ import { Field, Notice, PendingPage, Problem, useTitle } from '../ui.js';
 
 const AMOUNT = { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '0.00', pattern: '-?[0-9., ]*' } as const;
 
-export function OrderFormPage({ id }: { id: number | null }) {
+/** With the number of a paper, a new order starts with what its invoice says. */
+export function OrderFormPage({ id, paper }: { id: number | null; paper?: string }) {
   const { data, error } = useOnce(
-    ['order', id],
-    async () => ({ products: await api.products(), form: id === null ? emptyForm() : toForm(await api.order(id)) }),
+    ['order', id, paper],
+    async () => {
+      const products = await api.products();
+      if (!paper) return { products, form: id === null ? emptyForm() : toForm(await api.order(id)) };
+      const { draft, state } = await api.invoice(paper);
+      if (state === 'paired') throw new Error('This invoice already belongs to an order.');
+      return { products, form: formOf(draft, products) };
+    },
   );
   useTitle(id === null ? 'Add an order' : 'Edit the order');
   if (!data) return <PendingPage error={error} />;
-  return <EditOrder id={id} initial={data.form} products={data.products} />;
+  return <EditOrder id={id} initial={data.form} products={data.products} invoice={paper} />;
 }
 
-function EditOrder({ id, initial, products: known }: { id: number | null; initial: OrderForm; products: Product[] }) {
+interface EditOrderProps {
+  id: number | null;
+  initial: OrderForm;
+  products: Product[];
+  /** The invoice that a new order is made from. It brings its own file. */
+  invoice: string | undefined;
+}
+
+function EditOrder({ id, initial, products: known, invoice }: EditOrderProps) {
   const [form, setForm] = useDraft('order', initial);
   const [requestId] = useDraft('new order request', crypto.randomUUID());
   const [products, setProducts] = useState(known);
@@ -42,7 +57,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
   const save = () =>
     run(async () => {
       const input = toInput(form);
-      const saved = await (id === null ? api.createOrder(input, requestId) : api.updateOrder(id, input));
+      const saved = await (id !== null ? api.updateOrder(id, input) : invoice ? api.orderFromInvoice(invoice, input, requestId) : api.createOrder(input, requestId));
       if (receipt) {
         await api.attachToOrder(saved.id, receipt.name, receipt.file).catch(() => {
           tell({ text: 'The order is saved, but the file was not. You can add it again on its page.', tone: 'bad', stays: true });
@@ -71,7 +86,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
   return (
     <main>
       <h1>{id === null ? 'Add an order' : 'Edit the order'}</h1>
-      {id === null && <p>A purchase order or a receipt. What is on it counts as yours only after you receive it.</p>}
+      {id === null && !invoice && <p>A purchase order or a receipt. What is on it counts as yours only after you receive it.</p>}
       <form
         class="form"
         onSubmit={(event) => {
@@ -79,7 +94,7 @@ function EditOrder({ id, initial, products: known }: { id: number | null; initia
           if (!reading) void save();
         }}
       >
-        {id === null && <ReceiptReader form={form} products={products} onChange={setForm} onFile={setReceipt} onReading={setReading} saving={busy} />}
+        {id === null && !invoice && <ReceiptReader form={form} products={products} onChange={setForm} onFile={setReceipt} onReading={setReading} saving={busy} />}
         <div class="pair">
           <Field label="Seller">{input('seller')}</Field>
           <Field label="Order number">{input('orderNumber')}</Field>
