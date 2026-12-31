@@ -23,11 +23,12 @@ const extensions = [
 
 interface DescriptionEditorProps {
   initial: string;
+  focus: boolean;
   readOnly: boolean;
   onChange: (value: string) => void;
 }
 
-export function DescriptionEditor({ initial, readOnly, onChange }: DescriptionEditorProps) {
+export function DescriptionEditor({ initial, focus, readOnly, onChange }: DescriptionEditorProps) {
   const view = useRef<EditorView>(null);
   useLayoutEffect(() => {
     const editor = view.current!;
@@ -46,7 +47,7 @@ export function DescriptionEditor({ initial, readOnly, onChange }: DescriptionEd
       if (rect.bottom > bottom) paper.scrollTop += rect.bottom - bottom;
       else if (rect.top < top) paper.scrollTop += rect.top - top;
     }
-    editor.focus();
+    if (focus) editor.focus();
     reveal();
     let frame: number;
     const resize = new ResizeObserver(() => {

@@ -1,7 +1,6 @@
-import { useState } from 'preact/hooks';
 import { useRedaction } from './cover.js';
 import type { Money, Paper, PayRow } from '../shared/types.js';
-import { Answers, Correction, editor, type Decisions } from './decisions.js';
+import { Correction, editor, useEditing, type Decisions } from './decisions.js';
 import { Icon } from './icons.js';
 import { label, long, money } from './rules.js';
 import { Unsure, onPage } from './ui.js';
@@ -17,7 +16,7 @@ const rowLook = '*:pt-[0.35rem] *:pb-[0.35rem] last:*:pb-[0.65rem] tight:*:pt-[0
 
 export function Paystub({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide } = useRedaction();
-  const [open, setOpen] = useState<'gross' | 'amount'>();
+  const [open, setOpen] = useEditing<'gross' | 'amount'>(doc, decisions);
   const { start, end, rows = [], failed = [] } = doc.paystub ?? {};
   const period = start?.length === 10 && end?.length === 10 && start <= end ? dates.formatRange(new Date(start), new Date(end))
     : start && end ? `${long(start)} – ${long(end)}` : start ? `From ${long(start)}` : end && `Through ${long(end)}`;
@@ -52,7 +51,7 @@ export function Paystub({ doc, decisions }: { doc: Paper; decisions: Decisions }
         {unsure ? <Unsure look="mr-3 justify-self-end" /> : <Icon name="edit" />}
       </button>
       {open === field && <div class={onPage}>
-        {edit.value?.value || unsure ? <Correction edit={edit} /> : <Answers edit={edit} write />}
+        <Correction edit={edit} />
       </div>}
     </td></tr>;
   }

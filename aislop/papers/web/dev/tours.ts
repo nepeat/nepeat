@@ -498,6 +498,41 @@ export const tours: Record<string, Step[]> = {
   description: [
     step('write', page => description(page, false)),
     step('read', page => description(page, true)),
+    step('return', async page => {
+      await description(page, false);
+      await button(page, 'Back').click();
+      await open(page, 'warranty');
+      await page.locator('.description .cm-editor, .description [aria-label="Add description"]').first().waitFor();
+      await page.locator('.description').evaluate(node => node.scrollIntoView({ block: 'center' }));
+    }),
+    step('conflict', async page => {
+      await page.evaluate(() => {
+        const json = Response.json;
+        Response.json = (body, init) => {
+          if (body?.id === 'warranty' && body.fields) {
+            body.revision = 'earlier';
+            Response.json = json;
+          }
+          return json(body, init);
+        };
+      });
+      await description(page, false);
+      await page.evaluate(() => {
+        const json = Response.json;
+        Response.json = (body, init) => {
+          if (body?.id === 'warranty' && body.fields) {
+            body.description = 'Filter replaced on May 9. Keep the spare in the laundry room.';
+            body.title = 'Washer warranty';
+            Response.json = json;
+          }
+          return json(body, init);
+        };
+        window.dispatchEvent(new Event('online'));
+      });
+      await page.locator('.paper h1').filter({ hasText: 'Washer warranty' }).waitFor();
+      await button(page, 'Save').click();
+      await page.locator('dialog[open], .paper .markdown').first().waitFor();
+    }),
   ],
   timeline: [
     step('home', ready),

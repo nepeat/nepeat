@@ -1,7 +1,7 @@
 import { useRedaction } from './cover.js';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Key, Paper } from '../shared/types.js';
-import { Answers, editor, type Decisions } from './decisions.js';
+import { Answers, editor, useEditing, type Decisions } from './decisions.js';
 import { Focus } from './pages.js';
 import { difference, long, money } from './rules.js';
 import { Unsure, estimate, onPage } from './ui.js';
@@ -19,7 +19,7 @@ export function Price({ doc }: { doc: Paper }) {
 
 export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide } = useRedaction();
-  const [open, setOpen] = useState<string>();
+  const [open, setOpen] = useEditing<Key | 'off'>(doc, decisions);
   const [all, setAll] = useState(false);
   const more = useRef<HTMLLIElement>(null);
   const folding = useRef(false);
@@ -30,7 +30,7 @@ export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   if (!doc.lines?.length) return null;
   const items = doc.lines.filter(line => line.kind === 'item');
   const extra = doc.lines.filter(line => line.kind !== 'item');
-  const seen = items.filter((line, i) => items.length <= 8 || i < 3 || line.amount.unsure);
+  const seen = items.filter((line, i) => items.length <= 8 || i < 3 || line.amount.unsure || line.key === open);
   const diff = doc.amount && difference(doc.amount, doc.lines);
   function row(id: Key | 'off', name: string, quantity?: string, extra = false) {
     const edit = editor(doc, id === 'off' ? 'amount' : id, decisions);
@@ -57,7 +57,7 @@ export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
       </button>
     </li>}
     {extra.map(line => row(line.key, line.name, line.quantity, true))}
-    {diff && row('off', 'Not in the lines', undefined, true)}
-    {doc.amount && row('amount', 'Total')}
+    {(diff || open === 'off') && row('off', 'Not in the lines', undefined, true)}
+    {(doc.amount || open === 'amount') && row('amount', 'Total')}
   </ul>;
 }

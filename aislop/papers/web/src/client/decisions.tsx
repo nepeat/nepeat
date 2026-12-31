@@ -5,24 +5,73 @@ import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
 import { isAmount, isDate, label, lastDay, monthName, pageCount, shown, valueOf } from './rules.js';
 import { Focus } from './pages.js';
-import { DOUBLE_TAP, answers, fields, isEnter, outlined } from './ui.js';
+import { DOUBLE_TAP, Dialog, answers, fields, isEnter, outlined, scroll, still } from './ui.js';
 import { Viewer } from './viewer.js';
 
 export interface Decisions {
   save: (doc: Paper, change: Change, message: string) => void;
   busy: boolean;
   /** Changes when a decision was saved and is on the screen. An editor stays open until then, also after an error. */
-  done: number;
+  done?: { id: string; field: Key };
+}
+
+export function useEditing<T extends Key | 'off'>(doc: Pick<Paper, 'id'>, { done }: Decisions) {
+  const [active, setActive] = useState<T>();
+  useLayoutEffect(() => {
+    if (done?.id === doc.id && done.field === (active === 'off' ? 'amount' : active)) setActive(undefined);
+  }, [done]);
+  return [active, setActive] as const;
 }
 
 export function editor(doc: Paper, field: Key, decisions: Decisions) {
-  const choose = (choice: Choice | null) => decisions.save(doc, {
-    action: 'correct', revision: doc.revision, key: field, value: choice?.value ?? null, place: choice?.place ?? null,
+  const choose = (choice: Choice | null, revision = doc.revision) => decisions.save(doc, {
+    action: 'correct', revision, key: field, value: choice?.value ?? null, place: choice?.place ?? null,
   }, field === 'message' ? 'Message updated' : shown(field, choice?.value ?? null));
   return { field, doc, choose, value: valueOf(doc, field), busy: decisions.busy };
 }
 
 type Edit = ReturnType<typeof editor>;
+
+export function useDraftSave(doc: Paper, base: { revision: string; value: string } | undefined, field: Key | 'description', busy: boolean,
+  send: (text: string, revision: string) => void) {
+  const [attempt, setAttempt] = useState<{ text: string; sent?: string }>();
+  const saved = field === 'description' ? doc.description ?? '' : valueOf(doc, field)?.value ?? '';
+  const changed = base && base.revision !== doc.revision && base.value !== saved;
+  function submit(text: string, revision: string) {
+    setAttempt({ text, sent: revision });
+    send(text, revision);
+  }
+  function save(text: string) {
+    if (busy) return;
+    if (changed && text !== saved) setAttempt({ text });
+    else submit(text, doc.revision);
+  }
+  const cancel = () => setAttempt(undefined);
+  const compare = changed && attempt && (!attempt.sent || !busy) && attempt.sent !== doc.revision && attempt.text !== saved &&
+    <Conflict key={attempt.sent} field={field} saved={saved} draft={attempt.text} revision={doc.revision}
+      busy={busy} close={cancel} replace={revision => submit(attempt.text, revision)} />;
+  return { save, compare, cancel };
+}
+
+function Conflict({ field, saved, draft, revision, busy, close, replace }: {
+  field: Key | 'description'; saved: string; draft: string; revision: string; busy: boolean;
+  close: () => void; replace: (revision: string) => void;
+}) {
+  const { hide } = useRedaction();
+  const [seen] = useState({ saved, revision });
+  const name = field === 'description' ? 'Description' : label(field);
+  const display = (text: string) => text ? hide(field === 'description' ? text : shown(field, text)) : <i>Empty</i>;
+  return <Dialog title={`${name} changed`} look={`${still} w-[min(30rem,100%-2rem)]`} close={close}>
+    <dl class={`${scroll} grid gap-2 [&>dt]:font-condensed [&>dt]:font-semibold [&>dd]:rounded-md [&>dd]:bg-fill [&>dd]:p-3 [&>dd]:whitespace-pre-wrap`}>
+      <dt>Saved now</dt><dd>{display(seen.saved)}</dd>
+      <dt>Your draft</dt><dd>{display(draft)}</dd>
+    </dl>
+    <div class={`${answers} justify-end`}>
+      <button class={outlined} onClick={close}>Keep saved</button>
+      <button class="primary" disabled={busy} onClick={() => replace(seen.revision)}>Use draft</button>
+    </div>
+  </Dialog>;
+}
 
 const unread: Value = { state: 'missing', value: null, sure: 0, unsure: true, corrected: false, place: null, choices: [] };
 
@@ -38,16 +87,16 @@ function useJustChanged(value: string | null | undefined) {
 const part = 'min-h-touch min-w-0 rounded-md border-[1.5px] border-line bg-surface py-2 pl-2 font-condensed text-lg leading-tight font-medium text-inherit';
 const submit = 'primary flex-none whitespace-nowrap';
 
-function DateInput({ edit, draft, change }: { edit: Edit; draft: boolean; change: () => void }) {
-  const [y, m, d] = edit.value?.value?.split('-') ?? [];
+function DateInput({ edit, draft, change, save }: { edit: Edit; draft?: Paper; change: () => void; save: (text: string) => void }) {
+  const [y, m, d] = valueOf(draft ?? edit.doc, edit.field)?.value?.split('-') ?? [];
   const [year, setYear] = useState(y ?? '');
   const [month, setMonth] = useState(m ?? '');
   const [day, setDay] = useState(d ?? '');
   const days = month && year.length === 4 ? Number(lastDay(`${year}-${month}`).slice(8)) : 31;
   const numbers = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1).padStart(2, '0'));
-  return <div class="@container"><form class={`${fields} writing date-input grid grid-cols-[4.6rem_minmax(6rem,1fr)_4rem_auto] @max-[21rem]:grid-cols-[4.6rem_minmax(0,1fr)_4rem]`} data-draft={draft || undefined} onInput={change} onSubmit={e => {
+  return <div class="@container"><form class={`${fields} writing date-input grid grid-cols-[4.6rem_minmax(6rem,1fr)_4rem_auto] @max-[21rem]:grid-cols-[4.6rem_minmax(0,1fr)_4rem]`} data-draft={!!draft || undefined} onInput={change} onSubmit={e => {
     e.preventDefault();
-    if (!edit.busy) edit.choose({ value: [year, month, day].filter(Boolean).join('-'), place: null });
+    if (!edit.busy) save([year, month, day].filter(Boolean).join('-'));
   }}>
     <input class={part} aria-label="Year" placeholder="Year" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year}
       onFocus={e => e.currentTarget.select()} onInput={e => setYear(e.currentTarget.value.replace(/\D/g, ''))} />
@@ -72,11 +121,19 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
   const justChanged = useJustChanged(value?.value);
   const pick = (choice: Choice | null) => { if (!justChanged()) choose(choice); };
   const [writing, setWriting] = useState(write);
-  const [draft, setDraft] = useState(false);
+  const [draft, setDraft] = useState(write ? doc : undefined);
   const missing = !confirm && (!value || value.state === 'missing');
-  const editing = writing || missing || draft;
+  const editing = writing || missing || !!draft;
+  const original = valueOf(draft ?? doc, field)?.value;
+  const base = draft && { revision: draft.revision, value: original ?? '' };
+  const guard = useDraftSave(doc, base, field, busy, (value, revision) => choose({ value, place: null }, revision));
+  const change = () => {
+    if (!draft) setDraft(doc);
+    guard.cancel();
+  };
+  const [text, setText] = useState<string>();
   const [revealed, reveal] = useState(false);
-  const protectedValue = !!(value?.value && match && (match(value.value).length || match(shown(field, value.value)).length));
+  const protectedValue = !!(match && original && (match(original).length || match(shown(field, original)).length));
   const covered = protectedValue && !revealed;
   const input = useRef<HTMLInputElement>(null);
   const message = useRef<HTMLTextAreaElement>(null);
@@ -101,7 +158,8 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     const { value, selectionStart, selectionEnd, selectionDirection } = node;
     const shift = value.startsWith('-') ? -1 : 1;
     node.value = shift < 0 ? value.slice(1) : `-${value}`;
-    setDraft(true);
+    setText(node.value);
+    change();
     node.focus();
     node.setSelectionRange(Math.max(0, selectionStart! + shift), Math.max(0, selectionEnd! + shift), selectionDirection!);
   }
@@ -111,7 +169,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     if (wrong) return void wrong.reportValidity();
     const raw = currency ? node.value.trim().replaceAll(',', '') : node.value.trim();
     if (!raw) return;
-    if (!code) return choose({ value: raw, place: null });
+    if (!code) return guard.save(raw);
     const digits = new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2;
     const [units, fraction = ''] = raw.split('.');
     if (fraction.length > digits) {
@@ -119,9 +177,9 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
       node.reportValidity();
       return;
     }
-    choose({ value: `${code}${units}${digits ? '.' + fraction.padEnd(digits, '0') : ''}`, place: null });
+    guard.save(`${code}${units}${digits ? '.' + fraction.padEnd(digits, '0') : ''}`);
   };
-  if (editing && covered) return <div class={`${answers} writing`} data-draft={writing || draft || undefined}>
+  if (editing && covered) return <div class={`${answers} writing`} data-draft={!!draft || undefined}>
     <button class={`${outlined} flex-none whitespace-nowrap`} onClick={() => reveal(true)}>Show original to edit</button>
   </div>;
   const choices = value?.choices.filter((c, i, all) => c.value !== value.value && all.findIndex(one => one.value === c.value) === i);
@@ -136,28 +194,29 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
       {choices?.map(choice =>
         <button disabled={busy} key={choice.value} class={confirm ? '' : 'on-surface'} onClick={() => pick(choice)}>{hide(shown(field, choice.value))}</button>)}
       {nullable && <button disabled={busy} class={confirm ? '' : 'on-surface'} onClick={() => pick(null)}>{shown(field, null)}</button>}
-      {!editing && <button class={outlined} disabled={busy} onClick={() => setWriting(true)}><Icon name="edit" />Other</button>}
+      {!editing && <button class={outlined} disabled={busy} onClick={() => { setWriting(true); change(); }}><Icon name="edit" />Other</button>}
     </div>}
-    {editing && isDate(field) && <DateInput edit={edit} draft={writing || draft} change={() => setDraft(true)} />}
-    {editing && !isDate(field) && <div class={`${fields} writing flex flex-nowrap ${field === 'message' ? 'flex-col' : ''}`} data-draft={writing || draft || undefined} onInput={() => setDraft(true)}>
+    {editing && isDate(field) && <DateInput edit={edit} save={guard.save} draft={draft} change={change} />}
+    {editing && !isDate(field) && <div class={`${fields} writing flex flex-nowrap ${field === 'message' ? 'flex-col' : ''}`} data-draft={!!draft || undefined} onInput={change}>
       {currency && <input class="currency min-w-0 flex-[0_0_4.5rem]" aria-label="Currency" required pattern="[A-Z]{3}" maxLength={3} value={code} disabled={field.startsWith('line:')}
         onInput={e => { input.current?.setCustomValidity(''); setCode(e.currentTarget.value.toUpperCase()); }} />}
-      {field === 'message' ? <textarea class="w-full resize-y rounded-md border-[1.5px] border-line bg-surface p-3 text-inherit [font:inherit]" ref={message} rows={5} required aria-label="Message" defaultValue={value?.value ?? ''} /> :
+      {field === 'message' ? <textarea class="w-full resize-y rounded-md border-[1.5px] border-line bg-surface p-3 text-inherit [font:inherit]" ref={message} rows={5} required aria-label="Message" value={text ?? original ?? ''} onInput={e => setText(e.currentTarget.value)} /> :
       <input class="min-w-0" ref={input} required type="text" inputMode={currency ? 'decimal' : undefined}
         pattern={currency ? '-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]{1,3})?' : undefined} aria-label={label(field, doc.kind)}
-        defaultValue={value?.value?.slice(currency.length) ?? ''}
-        onInput={e => e.currentTarget.setCustomValidity('')}
-        onKeyDown={e => { if (isEnter(e)) { e.stopPropagation(); save(); } }} />}
+        value={text ?? original?.slice(currency.length) ?? ''}
+        onInput={e => { setText(e.currentTarget.value); e.currentTarget.setCustomValidity(''); }}
+        onKeyDown={e => { if (isEnter(e)) { e.preventDefault(); e.stopPropagation(); save(); } }} />}
       {currency && <button class="w-touch flex-none p-0! text-[1.4rem] whitespace-nowrap" aria-label="Change sign" onPointerDown={e => e.preventDefault()} onClick={changeSign}>±</button>}
       <button class={submit} onClick={save} disabled={busy}>Save</button>
     </div>}
+    {guard.compare}
   </>;
 }
 
 export function Correction({ edit }: { edit: Edit }) {
   return <>
     {edit.value && <Focus doc={edit.doc} value={edit.value} choose={edit.choose} />}
-    <Answers edit={edit} />
+    <Answers edit={edit} write={!edit.value?.value && !edit.value?.unsure} />
   </>;
 }
 

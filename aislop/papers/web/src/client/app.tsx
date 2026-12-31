@@ -21,7 +21,7 @@ import { useNotice } from './notice.js';
 import { look as paperLook, PaperView } from './paper.js';
 import { useReread } from './reread.js';
 import { useReview } from './review.js';
-import { isCurrent, queries, refresh, useServer } from './server.js';
+import { descriptionDrafts, isCurrent, queries, refresh, useServer } from './server.js';
 import { answer, everything, filterCount, fromAddress, spelled, toAddress, type Ask, type Shape } from './asking.js';
 import { COLUMNS, Filters, FilterSheet, Library, PANEL, Tools, useRoom } from './library.js';
 import { isReceipt, timeline } from './rules.js';
@@ -186,7 +186,16 @@ function Desk() {
   const refines = useRef(false);
   const filteredInSheet = useRef(false);
   const target = useRef<string | undefined>(undefined);
-  const time = useMemo(() => timeline(catalog), [catalog]);
+  const [editing, setEditing] = useState(new Map<string, string>());
+  const time = useMemo(() => timeline(catalog, editing), [catalog, editing]);
+  function keepPlace(id: string, day: string) {
+    setEditing(before => new Map(before).set(id, day));
+    return () => setEditing(before => {
+      const next = new Map(before);
+      next.delete(id);
+      return next;
+    });
+  }
   const reviewing = view === 'unsure' && !selected;
   const review = useReview(catalog, reviewing, isCurrent(queries.catalog), saves);
   const { question } = review;
@@ -203,8 +212,9 @@ function Desk() {
   const isOver = !wide && (!!selected || view === 'unsure');
   const news = catalog.unseen && ack !== catalog.through;
   const busy = saving || !isCurrent(queries.catalog) || !!doc && !isCurrent(queries.paper(doc.id));
-  const done = useRef(0);
-  if (!busy) done.current = saves;
+  const correction = useRef<Decisions['done']>(undefined);
+  const done = useRef<Decisions['done']>(undefined);
+  if (!busy) done.current = correction.current;
   const stale = loaded.error ?? (doc && detail.error);
 
   useEffect(() => {
@@ -456,8 +466,11 @@ function Desk() {
     if (busy) return;
     setSaving(true);
     setError(undefined);
+    const draft = descriptionDrafts.get(doc.id);
     try {
       setLast({ ...await api.change(doc.id, change), message, view, reviewed: question?.id });
+      if (change.action === 'describe' && descriptionDrafts.get(doc.id) === draft) descriptionDrafts.delete(doc.id);
+      if (change.action === 'correct') correction.current = { id: doc.id, field: change.key };
       saved();
     } catch (err) {
       if (!(err instanceof Refused)) setLast(undefined);
@@ -552,7 +565,7 @@ function Desk() {
   const lists = useMemo(() => {
     const props = { decisions, open, current };
     return {
-      dates: <Dates {...props} time={time} today={catalog.today} wide={wide} at={goal} />,
+      dates: <Dates {...props} time={time} today={catalog.today} wide={wide} at={goal} keepPlace={keepPlace} />,
       library: ask && found && <Library {...props} catalog={catalog} ask={ask} results={results.data} found={found} wide={wide} room={room}
         panel={panel} change={next => latest.current.change(next)} showLink={showLink} deleted={() => arrange('deleted')} />,
       filters: wide && !folded && ask && found && <Filters papers={catalog.papers} ask={ask} change={next => latest.current.change(next)} counts={found.counts}
