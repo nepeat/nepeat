@@ -33,7 +33,7 @@ it('keeps a food addition confirmed when accepting a pairing warning', async () 
   await field('Add attribute').selectOption({ label: 'Matter code' });
   await field('Matter code').fill('3497-011-2333');
   await button('Add').click();
-  await button('Confirm add 1?').click();
+  await button('Add 1?').click();
   await button('Keep anyway').click();
   await page.getByText('This code didn’t pass the check.').waitFor();
   expect(await app.running.newest()).toMatchObject({ name: 'Cocoa', food: true, quantity: 1 });

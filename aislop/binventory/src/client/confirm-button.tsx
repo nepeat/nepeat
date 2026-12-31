@@ -3,7 +3,7 @@ import { useImperativeHandle, useLayoutEffect, useRef, useState } from 'preact/h
 import { LEAVING } from './router.js';
 
 interface Props {
-  action?: string | undefined;
+  question?: string | undefined;
   children: ComponentChildren;
   class?: string;
   type?: 'button' | 'submit';
@@ -16,8 +16,9 @@ interface Props {
   afterCheck?: RefObject<(() => boolean) | null>;
 }
 
-export function ConfirmButton({ action, children, afterCheck, onClick, onAbort, type = 'button', ...props }: Props) {
+export function ConfirmButton({ question, children, afterCheck, onClick, onAbort, type = 'button', ...props }: Props) {
   const button = useRef<HTMLButtonElement>(null);
+  const cancelLeft = useRef(false);
   const [phase, setPhase] = useState<'idle' | 'waiting' | 'ready'>('idle');
   const armed = phase !== 'idle';
   const cancel = () => setPhase('idle');
@@ -61,34 +62,43 @@ export function ConfirmButton({ action, children, afterCheck, onClick, onAbort, 
       window.removeEventListener(LEAVING, cancel);
     };
   }, [armed]);
-  useLayoutEffect(cancel, [action]);
+  useLayoutEffect(cancel, [question]);
   useLayoutEffect(() => {
     if (armed && !props.disabled) button.current?.focus({ preventScroll: true });
   }, [armed, props.disabled]);
 
-  if (!action) return <button type={type} {...props} onClick={onClick}>{children}</button>;
-  const question = `Confirm ${action}?`;
+  if (!question) return <button type={type} {...props} onClick={onClick}>{children}</button>;
+  const row = props.class === 'row';
+  const cell = 'col-start-1 row-start-1';
   return (
-    <span class={`inline-grid max-w-full grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-1 ${props.class === 'row' ? 'w-full pr-2' : ''}`}>
+    <span class={`inline-grid max-w-full min-w-[6.75rem] ${row ? 'w-full' : ''}`}>
       <button
         {...props}
         ref={button}
         type={type}
-        class={`${props.class ?? ''} grid! min-h-touch min-w-0 gap-0! px-2 wrap-anywhere`}
+        class={`${props.class ?? ''} ${cell} ${armed ? `contain-inline-size w-auto! min-h-touch justify-center! px-1! py-0! text-center! text-base! leading-[1.1]! font-semibold! text-balance wrap-anywhere ${cancelLeft.current ? 'ml-12' : 'mr-12'}` : ''}`}
         aria-label={armed ? question : props['aria-label']}
         aria-disabled={phase === 'waiting' || undefined}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && event.repeat) event.preventDefault();
         }}
         onClick={(event) => {
+          if (!armed) {
+            const { right } = event.currentTarget.getBoundingClientRect();
+            cancelLeft.current = event.detail > 0 && right - event.clientX < 50;
+          }
           if (phase === 'waiting' || (!afterCheck && !check())) event.preventDefault();
           else onClick?.();
         }}
       >
-        <span class={`col-start-1 row-start-1 flex min-w-0 items-center justify-center gap-2 ${armed ? 'invisible' : ''}`}>{children}</span>
-        <span class={`col-start-1 row-start-1 text-center font-semibold ${armed ? '' : 'invisible'}`}>{question}</span>
+        {armed ? question : children}
       </button>
-      {armed && <button type="button" class="size-touch min-h-touch p-0 text-2xl" aria-label={`Cancel ${action}`} onClick={abort}>×</button>}
+      {armed && (
+        <>
+          <span aria-hidden="true" class={`button invisible ${cell} ${props.class ?? ''}`}>{children}</span>
+          <button type="button" class={`${cell} size-touch min-h-touch self-center p-0 text-2xl ${cancelLeft.current ? 'justify-self-start' : 'justify-self-end'}`} aria-label="Cancel" onClick={abort}>×</button>
+        </>
+      )}
     </span>
   );
 }

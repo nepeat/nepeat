@@ -55,16 +55,16 @@ function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) 
   const amount = part ? quantity : lot.quantity;
   useReloadLoss(part && 'the quantity you chose to throw out');
   return (
-    <li class="date-row flex flex-wrap items-center justify-between gap-2 border-t border-line py-3 @min-[37rem]/dates:py-1">
+    <li class={`date-row flex ${item.food && !part ? 'flex-nowrap' : 'flex-wrap'} items-center justify-between gap-2 border-t border-line py-3 @min-[37rem]/dates:py-1`}>
       <a class={dated} href={`/${item.code}?list=dates`}>
         <b class="group-hover:underline"><Name of={item} /> × {lot.quantity}</b>
         <span class={`font-condensed text-base leading-[1.4] font-semibold ${warningColor[lotStatus(lot)!]}`}>{dateLabel(lot)} · {when(lot)}</span>
         {lot.number && <small>Lot {lot.number}</small>}
         {item.loan && <small>{describeStock(item)}</small>}
       </a>
-      {item.loan ? <div class={buttons}><a class="button" href={`/${item.code}`}>It is back</a></div> : <div class={`${buttons} ${!item.food && !part && lot.quantity > 1 ? '@max-[26rem]/dates:flex-col @max-[26rem]/dates:items-stretch' : ''}`}>
+      {item.loan ? <div class={buttons}><a class="button" href={`/${item.code}`}>It is back</a></div> : <div class={`${buttons} ${!part && lot.quantity > 1 ? '@max-[26rem]/dates:flex-col @max-[26rem]/dates:items-stretch' : ''} ${item.food && !part ? 'shrink-0' : ''}`}>
         {part && <Stepper label="How many to throw out" most={lot.quantity} value={quantity} onChange={setQuantity} />}
-        <ConfirmButton action={item.food ? `throw out ${amount}` : undefined} class={`text-bad ${action}`} disabled={busy} onClick={() => dispose({ item, lot }, amount)}>
+        <ConfirmButton question={item.food ? `Throw out ${amount}?` : undefined} class={`text-bad ${action}`} disabled={busy} onClick={() => dispose({ item, lot }, amount)}>
           Throw out {amount}
         </ConfirmButton>
         {lot.quantity > 1 && <button type="button" class={action} disabled={busy} onClick={() => setPart(!part)}>{part ? 'Cancel' : 'Some'}</button>}

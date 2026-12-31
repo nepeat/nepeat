@@ -110,7 +110,7 @@ it('shows a shared stamp for ambiguous dates and receives only the date chosen f
   await button('Yes, Package date Best by Apr 3, 2029').click();
   expect(await field('Date').inputValue()).toBe('2029-04-03');
   await button('Receive quantity').click();
-  await button('Confirm receive 2?').click();
+  await button('Receive 2?').click();
   await page.getByText('2 of 3 in', { exact: false }).waitFor();
   expect((await app.running.newest()).lots).toMatchObject([{ date: '2029-04-03', kind: 'best_by', quantity: 2 }]);
   await field('New food batch').check();
