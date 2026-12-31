@@ -153,11 +153,12 @@ test('pages, sticky actions, viewer, camera and Unsure stay within the remaining
   await page.locator('.bill').evaluate(el => el.scrollIntoView());
   expect((await box(page, '.more-lines')).bottom).toBeLessThanOrEqual(644);
   await page.locator('.leaves button').first().click();
-  const zoomed = { width: 798, height: 548, left: 84 };
-  for (const pose of [closed, left, right, zoomed, landscape, upright]) {
+  const poses: Pose[] = [closed, left, right, { width: 798, height: 548, left: 84 },
+    { width: 848, height: 583, left: 84 }, { width: 583, height: 848, right: 84 }, landscape, upright];
+  for (const pose of poses) {
     await turn(pose);
-    const start = 'left' in pose ? pose.left : 0;
-    const end = pose.width - ('right' in pose ? pose.right : 0);
+    const start = pose.left ?? 0;
+    const end = pose.width - (pose.right ?? 0);
     await expect.poll(async () => {
       const rect = await box(page, 'dialog');
       if (pose !== landscape && pose !== upright) {

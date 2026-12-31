@@ -113,10 +113,54 @@ touch('a narrow original stays in view after panning the scan to the edge', asyn
   await button('Original').click();
   const image = page.getByAltText('Original photo 1');
   await image.evaluate((img: HTMLImageElement) => img.decode());
-  await expect.poll(async () => {
+  const fromCenter = async () => {
     const rect = (await image.boundingBox())!;
     return Math.abs(rect.x + rect.width / 2 - 191);
-  }).toBeLessThan(1);
+  };
+  await expect.poll(fromCenter).toBeLessThan(1);
+  await preview.evaluate(async node => {
+    node.scrollTop = node.querySelector('.leaf')!.clientHeight - 300;
+    node.scrollLeft = 0;
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+  expect(await page.locator('.leaf[data-in-view]').count()).toBe(2);
+  expect(await preview.evaluate(node => node.scrollLeft)).toBe(0);
+  await preview.evaluate(node => { node.scrollTop = 0; });
+  await expect.poll(fromCenter).toBeLessThan(1);
+});
+
+test('rotating a magnified scan keeps the same right edge in view', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await home.open('groceries');
+  await button('Page 1').click();
+  await page.locator('.leaf[data-page="1"] .page-text').waitFor();
+  const preview = page.locator('.viewer .preview');
+  await doubleTap(page, 280, 244);
+  await preview.evaluate(node => new Promise<void>(done => {
+    node.addEventListener('scroll', () => done(), { once: true });
+    node.scrollLeft = node.scrollWidth;
+  }));
+  await page.setViewportSize({ width: 594, height: 368 });
+  await expect.poll(() => preview.evaluate(node => [node.scrollWidth, node.scrollWidth - node.scrollLeft - node.clientWidth])).toEqual([1485, 0]);
+});
+
+touch('a browser already magnified can pinch back out over the scan', async () => {
+  const home = await open();
+  const { page, button } = home;
+  const swipe = await fingers(page);
+  await home.open('groceries');
+  await button('Page 1').click();
+  const leaf = page.locator('.leaf[data-page="1"]');
+  await leaf.locator('.page-text').waitFor();
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.5 });
+  const action = () => page.locator('.viewer .preview').evaluate(node => getComputedStyle(node).touchAction);
+  await expect.poll(action).toBe('auto');
+  await swipe([50, 240, 153, 240], [330, 240, 227, 240]);
+  await expect.poll(() => page.evaluate(() => visualViewport!.scale)).toBe(1);
+  await expect.poll(action).toBe('pan-x pan-y');
+  expect(await leaf.evaluate(node => node.clientWidth)).toBe(382);
 });
 
 touch('zooming in the middle of a long scan keeps its place and one finger can still scroll to the next page', async () => {

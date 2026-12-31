@@ -1,6 +1,6 @@
-.viewer .pictures { touch-action: pan-x pan-y; overscroll-behavior: contain; }
+.viewer .pictures { overscroll-behavior: contain; }
 
-@media (width < 35rem), (height <= 35rem) and (width < 56rem) {
+@media (width < 37rem), (height <= 37rem) and (width < 56rem) {
   dialog.dialog.viewer[open] {
     inset: var(--safe-top, var(--inset-top)) var(--rail-right, var(--inset-right)) var(--safe-bottom, var(--inset-bottom)) var(--rail-left, var(--inset-left));
     width: calc(var(--cover-width, 100vw) - var(--rail-left, var(--inset-left)) - var(--rail-right, var(--inset-right)));
