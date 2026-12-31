@@ -8,6 +8,9 @@ if [[ $# != 1 || ! $image =~ ^ghcr\.io/nepeat/nepeat/papers:sha-[0-9a-f]{40}@sha
 fi
 
 prefix=papers-smoke-$(node -p 'crypto.randomUUID()')
+if [[ -z ${PW:-} && ! -d aislop/papers/web/node_modules/playwright-core ]]; then
+  (cd aislop/papers/web && pnpm install --ignore-scripts --frozen-lockfile --silent)
+fi
 postgres=postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
 containers=()
 cleanup() {
@@ -52,6 +55,7 @@ ready() {
 }
 
 echo "Starting isolated papers services: $image"
+docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image"
 network=$(docker network create --internal "$prefix")
 front=$(docker network create "$prefix-front")
 files=$(docker volume create)

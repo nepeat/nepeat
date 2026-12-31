@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+case " $* " in
+  *" --detach "*) echo "Run this command in the background instead of detaching the child." >&2; exit 1 ;;
+esac
+git fetch -q origin master
+revision=$(git rev-parse origin/master)
+dir=$(mktemp -d)
+tree=$dir/master
+cleanup() {
+  git worktree remove --force "$tree" || return 1
+  rmdir "$dir"
+}
+git worktree add --quiet --detach --no-checkout "$tree" "$revision"
+trap cleanup EXIT
+if [[ -z ${VKUBE:-} && -x $root/../megarepo/bin/vkube ]]; then
+  export VKUBE=$root/../megarepo/bin/vkube
+fi
+cd "$tree"
+git sparse-checkout set --no-cone /aislop/ship/ /aislop/binventory/dev/ship.ts /aislop/binventory/dev/ship-archive.sh \
+  /aislop/binventory/package.json /aislop/package.json /aislop/pnpm-workspace.yaml /aislop/pnpm-lock.yaml \
+  /aislop/papers/web/package.json /aislop/frontend/package.json
+git checkout --quiet
+unset PW
+node aislop/binventory/dev/ship.ts "$@"
