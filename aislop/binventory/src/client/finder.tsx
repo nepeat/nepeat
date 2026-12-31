@@ -379,6 +379,7 @@ export function ThingPicker({
                   note={thing === recent ? 'Last stow' : problem?.tiers ? 'Choose a level next' : undefined}
                   problem={problem?.tiers ? null : problem}
                   confirmChoice={!problem ? confirmPick?.(thing) : undefined}
+                  onAbortChoice={answer?.confirming && answer.scanned ? clear : undefined}
                   onChoose={() => {
                     if (problem?.tiers) return showLevels(thing);
                     if (canTake) {
