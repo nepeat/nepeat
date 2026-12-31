@@ -1,54 +1,44 @@
+import { useQuery } from '@aislop/frontend/query';
 import { createPortal, type ComponentChildren } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { BIG_LENGTH, sizeName, type PrinterTarget } from '../../shared/printers.js';
-import { MAX_ANSWER_JOBS, type AnswerInput, type ItemLabel, type PrintJob, type PrintOverview } from '../../shared/printing.js';
+import type { AnswerInput, PrintJob, PrintOverview } from '../../shared/printing.js';
 import { isSame } from '../../shared/codes.js';
 import { fullName, tagged } from '../../shared/names.js';
 import { isPart, type Thing } from '../../shared/types.js';
 import { api } from '../api.js';
-import { ask, Dialog, useContent } from '../dialog.js';
-import { ago, countLabels } from '../format.js';
-import { messageOf, useAction, useDraft } from '../hooks.js';
+import { Dialog, useContent } from '../dialog.js';
+import { ago } from '../format.js';
+import { messageOf, useAction } from '../hooks.js';
 import { sending } from '../reload.js';
 import { Icon } from '../icons.js';
 import { More } from '../pages.js';
-import { useOnce } from '../server.js';
+import { client, useOnce } from '../server.js';
 import { PAGE_SIZE } from '../../shared/pages.js';
 import { Name, Names, Notice, Problem, Section } from '../ui.js';
 import { useComputer } from './computer.js';
-import { batchOf, restoreRequests, type Requests } from './batch.js';
+import { batchOf } from './batch.js';
 import { ItemLabelChoice, LabelDesign, readSent, saveSent } from './label.js';
 import { useDesigns } from './pairs.js';
 import { PrinterPicker, usePrinter } from './picker.js';
-import { forgetNewLabel, sendNewLabel, useNewLabels, type NewLabel } from './new-label.js';
+import { batches, forgetNewLabel, sendNewLabel, useDelivery, useNewLabels, type NewLabel } from './new-label.js';
 import { Reroute } from './reroute.js';
 
 const LOOK_EVERY = 1_500;
-const REPEAT_WITHIN = 8_000;
+let visits = 0;
 
-/** Asks the server again and again while the page can be seen. */
 function usePrinting(enabled = true, isNeeded: () => boolean = () => true, paged = false) {
-  const [overview, setOverview] = useState<PrintOverview>();
   const [pages, setPages] = useState(1);
-  const [error, setError] = useState<string>();
-  const request = useRef(0);
-  const load = useCallback(async () => {
-    const mine = ++request.current;
-    try {
-      const next = await api.printing(paged ? pages : undefined);
-      if (request.current !== mine) return;
-      setOverview(next);
-      setError(undefined);
-    } catch (failure) {
-      if (request.current === mine) setError(messageOf(failure));
-    }
-  }, [pages, paged]);
+  const [visit] = useState(() => ++visits);
+  const queryKey = ['printing', visit, enabled];
+  const { data, error, refetch } = useQuery({
+    queryKey, queryFn: () => api.printing(paged ? pages : undefined),
+    enabled: false, gcTime: 0, structuralSharing: false,
+  }, client);
+  const overview = enabled ? data : undefined;
+  const load = async () => void await refetch();
   useEffect(() => {
-    if (!enabled) {
-      setOverview(undefined);
-      setError(undefined);
-      return;
-    }
+    if (!enabled) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let isActive = true;
     const look = async () => {
@@ -58,16 +48,17 @@ function usePrinting(enabled = true, isNeeded: () => boolean = () => true, paged
     void look();
     return () => {
       isActive = false;
-      request.current++;
+      void client.cancelQueries({ queryKey });
       clearTimeout(timer);
     };
-  }, [enabled, load]);
+  }, [enabled, pages]);
   const moreJobs = () => setPages(Math.ceil((overview?.jobs.length ?? 0) / PAGE_SIZE) + 1);
   const change = (next: PrintOverview) => {
+    void client.cancelQueries({ queryKey });
     if (pages > 1 || next.jobs.length > PAGE_SIZE) void load();
-    else setOverview(next);
+    else client.setQueryData(queryKey, next);
   };
-  return { overview, error, load, setOverview: change, moreJobs };
+  return { overview, error: enabled && error ? messageOf(error) : undefined, load, setOverview: change, moreJobs };
 }
 
 export const canPrintNow = (printer: PrinterTarget | undefined) => printer?.online && !printer.problem;
@@ -93,9 +84,6 @@ const TONES: Partial<Record<PrintJob['state'], string>> = { failed: 'text-bad', 
 
 type Answer = (answer: Exclude<AnswerInput['answer'], 'stop'>, jobs: Pick<PrintJob, 'id' | 'attempt' | 'state'>[]) => void;
 
-function* batches<T>(items: T[]) {
-  for (let start = 0; start < items.length; start += MAX_ANSWER_JOBS) yield items.slice(start, start + MAX_ANSWER_JOBS);
-}
 
 type JobSummary = Pick<PrintJob, 'state' | 'isOld'>;
 const isStuck = ({ state, isOld }: JobSummary) => state === 'failed' || state === 'unclear' || isOld;
@@ -306,7 +294,7 @@ function NewLabelNotice({ label }: { label: NewLabel }) {
   const { things } = label;
   const name = fullName(things[0]!);
   const isOne = things.length === 1;
-  if (label.job !== undefined) return <SentLabel key={label.job} label={label} />;
+  if (label.step === 'sent') return <SentLabel key={label.jobs[0]} label={label} />;
   if (!label.problem) return <Notice tone="good">Sending {isOne ? <Names text={`the label of ${name}`} /> : `${things.length} labels`}…</Notice>;
   return (
     <Notice tone="bad">
@@ -334,9 +322,12 @@ function SentLabel({ label }: { label: NewLabel }) {
   useEffect(() => () => forgetNewLabel(label), []);
   const what = <Names text={describeLabels(label)} />;
   const [were, wait] = label.things.length === 1 ? ['was', 'waits'] : ['were', 'wait'];
-  const job = overview?.jobs.find(({ id }) => id === label.job);
-  if (!job) return <Notice tone="good">{what} {were} sent to {label.printer.name}.</Notice>;
-  if (isStuck(job)) return null;
+  const jobs = overview?.jobs.filter(({ id }) => label.jobs.includes(id)) ?? [];
+  if (jobs.some(isStuck)) return null;
+  const job = jobs[0];
+  if (!job || jobs.length !== label.things.length || jobs.some((other) => other.state !== job.state || other.printerId !== job.printerId)) {
+    return <Notice tone="good">{what} {were} sent to {label.printer.name}.</Notice>;
+  }
   if (job.state !== 'waiting') return <Notice tone="good">{what}: {describeJob(job)}.</Notice>;
   const printer = overview?.printers.find(({ id }) => id === job.printerId);
   if (printer && canPrintNow(printer)) return <Notice tone="good">{what} {were} sent to {printer.name}.</Notice>;
@@ -347,62 +338,20 @@ function SentLabel({ label }: { label: NewLabel }) {
 /** Draws and sends labels one after the other, for the Print labels page and for the dialog of one thing. */
 export function useLabelSender(things: Thing[], publicUrl: string | undefined, onCombine?: (id: string) => void) {
   const { overview, error: loadError, load, setOverview, moreJobs } = usePrinting(true, undefined, true);
-  const { busy, error, run } = useAction();
-  const picker = usePrinter(overview, { reload: load });
+  const delivery = useDelivery();
+  const picker = usePrinter(overview, { reload: load, selection: delivery });
   const { printer } = picker;
   const designs = useDesigns(things, printer?.media === 'tape', { onCombine });
   const { length, designFor } = designs;
-  const [sent, setSent] = useState(0);
-  const [jobs, setJobs] = useState<number[]>([]);
-  /** Of the labels that are not all sent yet. The job is there once the server has it. */
-  const [pending] = useDraft<Requests>('print requests', {}, restoreRequests);
-  const last = useRef<{ batch: string; at: number }>(undefined);
-  const isStopped = useRef(false);
-  const [override, setOverride] = useState<ItemLabel>();
-  const itemLabel = override ?? overview?.defaultItemLabel ?? 'serial';
+  const itemLabel = delivery.override ?? overview?.defaultItemLabel ?? 'serial';
   const choice = things.some((thing) => thing.serialNumber && !designFor(thing.id)) &&
-    <ItemLabelChoice value={itemLabel} onChange={setOverride} />;
-  const batch = printer && batchOf(things.map((thing) => ({ thing, design: designFor(thing.id) })), printer, length, pending, itemLabel);
-
-  const send = async () => {
-    if (busy || !batch || !publicUrl || designs.invalid) return;
-    if (last.current?.batch === batch.key && Date.now() - last.current.at < REPEAT_WITHIN) {
-      const again = await ask({
-        question: 'Send another copy?',
-        note: `Just sent ${countLabels(things.length)} to ${batch.printer.name}.`,
-        yes: 'Send again',
-        isHarmless: true,
-      });
-      if (!again) return;
-    }
-    await run(async () => {
-      last.current = undefined;
-      isStopped.current = false;
-      const done = sending('your labels');
-      try {
-        await batch.send(publicUrl, (index) => {
-          if (isStopped.current) return false;
-          setSent(index + 1);
-          return true;
-        }, (job) => setJobs((before) => [...before, job]));
-        if (!isStopped.current) await load();
-      } catch (failure) {
-        if (!isStopped.current) throw failure;
-      } finally {
-        done();
-      }
-      if (isStopped.current) {
-        for (const requests of batches(batch.attempted())) setOverview(await api.answerJobs({ answer: 'stop', requests }));
-      } else last.current = { batch: batch.key, at: Date.now() };
-      batch.clear();
-    });
+    <ItemLabelChoice value={itemLabel} onChange={delivery.choose} />;
+  const batch = printer && batchOf(things.map((thing) => ({ thing, design: designFor(thing.id) })), printer, length, {}, itemLabel);
+  const { unsent, retryStop } = batch ? delivery.status(batch) : { unsent: things.length, retryStop: false };
+  const send = () => {
+    if (batch && publicUrl && !designs.invalid && !loadError) return delivery.send(batch, retryStop, publicUrl, load, setOverview);
   };
-
-  /** Sends no more, and cancels those that wait. */
-  const stop = () => void (isStopped.current = true);
-  const unsent = batch?.remaining() ?? things.length;
-
-  return { overview, setOverview, moreJobs, loadError, picker, ...designs, itemLabel, choice, send, stop, unsent, busy, sent, jobs, error };
+  return { overview, setOverview, moreJobs, loadError, picker, ...designs, ...delivery, itemLabel, choice, send, unsent, retryStop };
 }
 
 /** Prints the label of one thing without leaving its page. */
@@ -417,9 +366,11 @@ export const PrintDialog = ({ thing, onClose }: { thing: Thing; onClose: () => v
   </Dialog>
 );
 
-function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
+function OneLabel({ thing: selected, close }: { thing: Thing; close: () => void }) {
+  const { data, error: detailError } = useOnce(['print', selected.id], () => api.detail(selected.id));
+  const thing = data?.thing ?? selected;
   const { data: session, error: sessionError } = useOnce(['session'], api.session);
-  const publicUrl = session?.publicUrl;
+  const publicUrl = data && session?.publicUrl;
   const sender = useLabelSender([thing], publicUrl);
   const { printer } = sender.picker;
   const design = sender.designFor(thing.id);
@@ -457,13 +408,13 @@ function OneLabel({ thing, close }: { thing: Thing; close: () => void }) {
           </LabelDesign>
         )}
       </div>
-      <Problem text={sessionError ?? error ?? answerError} />
+      <Problem text={detailError ?? sessionError ?? error ?? answerError} />
       <div class="buttons sticky [@media(max-height:40rem)]:mt-0">
         <button type="button" class="flex-none" disabled={isSending} onClick={close}>
           Close
         </button>
-        <button type="button" class="primary" disabled={!printer || !publicUrl || sender.invalid || isAnswering} onClick={send}>
-          {busy ? 'Sending…' : canPrintNow(printer) ? 'Send to the printer' : 'Send, to print later'}
+        <button type="button" class="primary" disabled={!printer || !publicUrl || sender.invalid || isAnswering || !!loadError} onClick={send}>
+          {busy ? 'Sending…' : sender.retryStop ? 'Retry stop' : canPrintNow(printer) ? 'Send to the printer' : 'Send, to print later'}
         </button>
       </div>
     </>

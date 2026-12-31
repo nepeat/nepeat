@@ -81,7 +81,7 @@ export const queries = {
   household: own(['household'], api.household),
   invites: (limit: number, onlyOpen: boolean) => own(['invites', limit, onlyOpen], () => api.invites(limit, onlyOpen)),
   labelPairs: own(['label pairs'], api.labelPairs),
-  recentLabels: (printed: string) => saved(['recent labels', printed], api.recentLabels),
+  recentLabels: (printed: string) => own(['recent labels', printed], api.recentLabels),
   /** Printers say more about themselves without anything being saved. One slow answer must not hold up the next for long. */
   zebras: { ...saved(['zebras'], () => Promise.race([api.zebras(), late(ANSWER_WITHIN)])), refetchInterval: 4000 },
   types: saved(['types'], api.products),

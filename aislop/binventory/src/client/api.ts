@@ -99,6 +99,7 @@ export class NoConnection extends Error {}
 export class Refused extends Error {}
 export class NotFound extends Refused {}
 export class Conflict extends Refused {}
+export class RetiredLabel extends Refused {}
 export class PairingWarning extends Refused {}
 
 interface RequestOptions {
@@ -165,6 +166,7 @@ async function request<T>(method: string, path: string, body?: BodyInit, content
   const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
   if (response.status === 404 && json?.error) throw new NotFound(json.error);
   if (response.status === 409 && json?.error) throw new Conflict(json.error);
+  if (response.status === 410 && path === '/api/print/jobs' && json?.error) throw new RetiredLabel(json.error);
   if (response.status === 422 && json?.error) throw new PairingWarning(json.error);
   if (response.status >= 400 && response.status < 500 && json?.error) throw new Refused(json.error);
   if (!response.ok || !json) throw new Error(json?.error ?? 'The server did not answer as expected.');

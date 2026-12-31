@@ -2172,7 +2172,8 @@ a failed or unclear result. Once printed or canceled, only the job details remai
 
 Each label is a job of its own. The labels of a batch are sent and printed one after the other.
 **Stop** sends no more of them and cancels those that wait. **Cancel all** cancels everything
-that waits, from other people too, and also stops what this page is still sending. If sending breaks off, sending again adds only those that are missing.
+that waits, from other people too, and also stops what this page is still sending. If sending breaks off, sending the same selection again adds only those that are missing, even after reopening the page in the same browser and account.
+If the answer to Stop is lost, **Retry stop** repeats only the cancellation.
 When 500 labels are waiting across all printers, the next new label waits on your device.
 Print or cancel some under **Sent labels**, then send again from the same page to finish
 the batch. Waiting jobs never expire. You can still change a printer or decide what to
@@ -2188,7 +2189,7 @@ do about an unclear label.
 | `src/client/printing/label.tsx` | The choice of the size, the preview, and sending one label |
 | `src/client/printing/choice.tsx` | The list with a checkbox for each label |
 | `src/client/printing/queue.tsx` | The labels that will be printed, and taking them out |
-| `src/client/printing/new-label.ts` | The labels of things that were just added, until they are sent |
+| `src/client/printing/new-label.ts` | Choosing, sending, stopping and retrying batches, including labels sent after Add |
 | `src/client/printing/agent.ts` | Takes jobs and prints them, without knowing about USB |
 | `src/client/printing/link.ts` | What a connection to a printer must offer. `usb.ts` does it with WebUSB. |
 
