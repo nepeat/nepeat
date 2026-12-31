@@ -12,6 +12,7 @@ use std::{
 
 const SECRET: &str = "only-for-this-test";
 const PATIENCE: Duration = Duration::from_secs(300);
+const POLL: Duration = Duration::from_millis(250);
 
 struct Stack {
     project: &'static str,
@@ -89,7 +90,10 @@ impl Stack {
     }
 
     fn value(&self, id: i64, field: &str) -> Value {
-        let paper = self.paper(id);
+        Self::field(&self.paper(id), field)
+    }
+
+    fn field(paper: &Value, field: &str) -> Value {
         let mut values = paper["values"].as_array().into_iter().flatten();
         values.find(|v| v["field"] == field).cloned().unwrap_or_default()
     }
@@ -113,8 +117,13 @@ impl Stack {
     fn wait_for_values(&self, id: i64, wanted: [&str; 6]) {
         let start = Instant::now();
         loop {
-            let values = ["title", "sender", "kind", "date", "amount", "due"]
-                .map(|field| self.value(id, field)["value"].as_str().unwrap_or_default().to_owned());
+            let paper = self.paper(id);
+            let values = ["title", "sender", "kind", "date", "amount", "due"].map(|field| {
+                Self::field(&paper, field)["value"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            });
             if values == wanted {
                 println!("the values of paper {id} after {:.0} s", start.elapsed().as_secs_f32());
                 return;
@@ -124,7 +133,7 @@ impl Stack {
                 "paper {id} should have {wanted:?} and has {values:?}\n{}",
                 self.problems()
             );
-            std::thread::sleep(Duration::from_secs(1));
+            std::thread::sleep(POLL);
         }
     }
 
@@ -165,7 +174,7 @@ fn wait(what: &str, mut look: impl FnMut() -> Option<()>) {
     let start = Instant::now();
     while look().is_none() {
         assert!(start.elapsed() < PATIENCE, "no {what} after {PATIENCE:?}");
-        std::thread::sleep(Duration::from_secs(1));
+        std::thread::sleep(POLL);
     }
     println!("{what} after {:.0} s", start.elapsed().as_secs_f32());
 }
