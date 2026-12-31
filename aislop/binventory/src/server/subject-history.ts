@@ -22,7 +22,7 @@ function orderFields(order: Order): Fields {
   const money = (amount: number | null) => amount === null ? '' : formatMoney(amount, order.currency!);
   const fields: Fields = {
     Seller: order.seller ?? '', 'Order number': order.orderNumber ?? '', Bought: order.purchaseDate ?? '',
-    Paid: order.paymentDate ?? '', 'Return by': order.returnBy ?? '', 'Billing address': order.billingAddress ?? '',
+    Paid: order.paymentDate ?? '', 'Return date': order.returnBy ?? '', 'Billing address': order.billingAddress ?? '',
     'Shipping address': order.shippingAddress ?? '', Currency: order.currency ?? '', Tax: money(order.taxMinor),
     Shipping: money(order.shippingMinor), Total: money(order.totalMinor),
   };
