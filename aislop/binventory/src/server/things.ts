@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { z } from 'zod';
 import { asin, containsPieceLabel, isFnsku, pieceLabel } from '../shared/amazon.js';
+import { shiftEstimate } from '../shared/amount.js';
 import { SCANNED, type AttributeValue } from '../shared/attributes.js';
 import { codeOf, isNamedBy, lookupOf, readAddressed, shortIdOf } from '../shared/codes.js';
 import { compartmentAt, DEFAULT_GRID, type Grid, type Toolbox } from '../shared/cases.js';
@@ -87,6 +88,7 @@ interface ThingRow extends LoanColumns {
   currency: string;
   seller: string;
   quantity: number | null;
+  estimate: string | null;
   stock_lots: string | null;
   food: number;
   level: Level | null;
@@ -220,6 +222,7 @@ const toThing = (row: ThingRow, compartment = compartmentOf(row)): Thing => ({
   currency: row.currency,
   seller: row.seller,
   quantity: row.quantity,
+  ...(row.estimate && { estimate: row.estimate }),
   ...readLots(row),
   level: row.level,
   soldPriceCents: row.sold_price_cents,
@@ -401,10 +404,13 @@ export async function countLists(db: Queries, dates: number): Promise<Record<Lis
   return { ...counts!, dates };
 }
 
-function stockFor(type: ThingType, quantity: number | null, level: Level | null) {
-  if (type !== 'consumable') return { quantity: null, level: null };
-  if (quantity !== null) return { quantity, level: null };
-  return { quantity: null, level: level ?? ('plenty' as const) };
+function stockFor(type: ThingType, quantity: number | null, level: Level | null, estimate?: string | null) {
+  if (estimate && (type !== 'consumable' || quantity !== null || level === 'out')) {
+    throw fail(409, 'Use an estimate only for a consumable without an exact count, lots or an Out level.');
+  }
+  if (type !== 'consumable') return { quantity: null, level: null, estimate: null };
+  if (quantity !== null) return { quantity, level: null, estimate: null };
+  return { quantity: null, level: level ?? ('plenty' as const), estimate: estimate ? shiftEstimate(estimate, 0)! : null };
 }
 
 async function requireFreeTag(db: Queries, tag: string, id: string): Promise<void> {
@@ -500,7 +506,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   }
   const portable = isPlaceType(type) ? (input.portable ?? type === 'bin') : true;
   const tracked = stockLots(type, input);
-  const stock = stockFor(type, tracked.quantity ?? input.quantity ?? null, input.level ?? null);
+  const stock = stockFor(type, tracked.quantity ?? input.quantity ?? null, input.level ?? null, input.estimate);
   const id = await newId(db);
   await requireFreeTag(db, input.assetTag ?? '', id);
   const product = input.product ? await chooseProduct(db, input.product, now) : null;
@@ -508,8 +514,8 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   await db.run(
     `INSERT INTO things (id, type, name, description, parent_id, portable, elevation, serial_number, asset_tag,
                          barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product, currency,
-                         holds_things, one_off_kind, bin_color, stock_lots, food, bin_look, hide_when_empty)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)`,
+                         holds_things, one_off_kind, bin_color, stock_lots, food, bin_look, hide_when_empty, estimate)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)`,
     id,
     type,
     input.name || (await nameFor(db, type, product, null, input)),
@@ -535,6 +541,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     tracked.food,
     input.binLook ?? null,
     input.hideWhenEmpty ? 1 : null,
+    stock.estimate,
   );
   await saveIdentifiers(db, id, serialNumber, input.identifiers ?? []);
   if (input.organizer) await db.run('UPDATE things SET organizer = ? WHERE id = ?', JSON.stringify(input.organizer), id);
@@ -545,7 +552,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   if (input.factoryLogin) await saveFactoryLogin(db, id, type, input.factoryLogin);
   await recordEvent(actor, {
     type: 'added', thing: id, to: input.parent,
-    detail: { ...(input.binColor && { binColor: input.binColor }), ...(tracked.lots && { lots: tracked.lots }), ...(input.drawer && { toDrawer: input.drawer }), ...(compartment && { toCompartment: compartment }) },
+    detail: { ...(stock.estimate && { estimate: stock.estimate, level: stock.level! }), ...(input.binColor && { binColor: input.binColor }), ...(tracked.lots && { lots: tracked.lots }), ...(input.drawer && { toDrawer: input.drawer }), ...(compartment && { toCompartment: compartment }) },
   });
   if (input.toolbox) await addCases(actor, id, input.toolbox);
   if (input.attributes) await saveAttributes(actor, { id, type }, input.attributes);
@@ -944,7 +951,7 @@ export async function splitBin(actor: Actor, id: string, input: z.output<typeof 
 export const editVersion = (thing: Thing, contents: Thing[], attributes: AttributeValue[], login?: string) => fingerprint([
   thing.type, thing.name, thing.description, thing.portable, thing.elevation, thing.product?.id,
   serialToStore(thing), thing.identifiers, thing.assetTag, thing.barcode, thing.purchaseDate, thing.priceCents,
-  thing.currency, thing.seller, thing.quantity, thing.level,
+  thing.currency, thing.seller, thing.quantity, thing.level, ...(thing.estimate ? [thing.estimate] : []),
   ...(isShelf(thing) ? [thing.look, contents.filter(isTier).length] : []),
   ...(thing.doors ? [thing.doors] : []),
   ...(thing.type === 'location' ? contents.filter((place) => place.type === 'location').map(({ id, name, portable }) => [id, name, portable]) : []),
@@ -1008,7 +1015,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     const current = await getThing(db, id);
     requireAvailable(current);
     checkNumbers(patch);
-    const { version, product: choice, tiers, levels, factoryLogin, attributes, binColor, binLook, lots, food, addTags, removeTags, ...rest } = patch;
+    const { version, product: choice, tiers, levels, factoryLogin, attributes, binColor, binLook, lots, food, estimate, addTags, removeTags, ...rest } = patch;
     const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
     const contents = version !== undefined || (isShelf(current) && tiers === undefined) ? await listContents(db, id) : [];
     if (version !== undefined && version !== editVersion(current, contents, await thingAttributes(db, current), login)) {
@@ -1087,8 +1094,11 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     const switchedToLevel = Boolean(patch.level) && patch.quantity === undefined;
     if ((lots !== undefined || food !== undefined) && !version) throw fail(409, 'Reopen this item before editing its lots.');
     const tracked = stockLots(next.type, patch, current);
-    const stock = stockFor(next.type, tracked.quantity ?? (switchedToLevel ? null : next.quantity), next.level);
-    if (next.type !== current.type || (stock.quantity === null) !== (current.quantity === null)) {
+    const quantity = tracked.quantity ?? (switchedToLevel || estimate ? patch.quantity ?? null : next.quantity);
+    const keepEstimate = next.type === 'consumable' && patch.quantity === undefined && !tracked.lots && next.level !== 'out';
+    const level = estimate && !patch.level && next.level === 'out' ? 'plenty' : next.level;
+    const stock = stockFor(next.type, quantity, level, estimate === undefined && keepEstimate ? current.estimate : estimate);
+    if (next.type !== current.type || (!current.estimate && !stock.estimate && (stock.quantity === null) !== (current.quantity === null))) {
       if (await db.first('SELECT 1 FROM arrivals WHERE thing_id = ? LIMIT 1', id)) {
         throw fail(409, 'Unlink this item from its orders before changing how it is counted.');
       }
@@ -1100,7 +1110,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
-                         quantity = ?, level = ?, holds_things = ?, tier = ?, look = ?, doors = ?, one_off_kind = ?, bin_color = ?, stock_lots = ?, food = ?, bin_look = ?, hide_when_empty = ?
+                         quantity = ?, level = ?, estimate = ?, holds_things = ?, tier = ?, look = ?, doors = ?, one_off_kind = ?, bin_color = ?, stock_lots = ?, food = ?, bin_look = ?, hide_when_empty = ?
        WHERE id = ?`,
       product,
       next.type,
@@ -1117,6 +1127,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       next.seller,
       stock.quantity,
       stock.level,
+      stock.estimate,
       Number(next.type === 'asset' && next.holdsThings),
       next.tier,
       next.look,
@@ -1135,6 +1146,11 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     }
     if (tracked.lots && tracked.json !== JSON.stringify(current.lots)) {
       await recordEvent(actor, { type: 'counted', thing: id, from: next.parent, detail: { lots: tracked.lots, left: stock.quantity! } });
+    } else if (next.type === 'consumable' && (stock.estimate || current.estimate) &&
+        (stock.estimate !== current.estimate || stock.level !== current.level)) {
+      await recordEvent(actor, { type: 'counted', thing: id, from: next.parent, detail: {
+        ...(stock.estimate && { estimate: stock.estimate }), ...(stock.level ? { level: stock.level } : { left: stock.quantity! }),
+      } });
     } else if (!actor.assistant && isUsedUp(current) && (stock.quantity !== current.quantity || stock.level !== current.level)) {
       await recordEvent(actor, { type: 'edited', thing: id });
     }
@@ -1367,24 +1383,31 @@ export async function usedUpLike(db: Queries, { name, barcodes = [], line }: Lik
 
 type Adjustment = { by: number } | { level: Level };
 
-export async function adjustStock(db: Queries, thing: Thing, change: Adjustment, now: number): Promise<number | null> {
+async function adjustStock(db: Queries, thing: Thing, change: Adjustment, now: number) {
   if (thing.lots) throw fail(409, 'Open this item and choose a lot to change its count.');
   const seenAt = Math.max(now, thing.lastSeenAt + 1);
   if ('level' in change) {
     if (thing.level === null) throw fail(409, `${tagged(thing)} does not have a stock level`);
     await db.run(
-      'UPDATE things SET level = ?, misses = 0, last_seen_at = ? WHERE id = ?',
+      'UPDATE things SET level = ?, estimate = ?, misses = 0, last_seen_at = ? WHERE id = ?',
       change.level,
+      change.level === 'out' ? null : thing.estimate ?? null,
       seenAt,
       thing.id,
     );
-    return null;
+    return { level: change.level, ...(change.level !== 'out' && thing.estimate && { estimate: thing.estimate }) };
+  }
+  if (thing.estimate) {
+    const estimate = shiftEstimate(thing.estimate, change.by);
+    if (!estimate) throw fail(409, 'Check how much is left. Set a new quantity in Edit or choose Out.');
+    await db.run('UPDATE things SET estimate = ?, misses = 0, last_seen_at = ? WHERE id = ?', estimate, seenAt, thing.id);
+    return { estimate };
   }
   if (thing.quantity === null) throw fail(409, `${tagged(thing)} does not have a quantity`);
   const left = Math.max(0, thing.quantity + change.by);
   if (!Number.isSafeInteger(left)) throw fail(409, 'The new quantity would be too large.');
   await db.run('UPDATE things SET quantity = ?, misses = 0, last_seen_at = ? WHERE id = ?', left, seenAt, thing.id);
-  return left;
+  return { left };
 }
 
 export function pickThing(actor: Actor, id: string, input: z.output<typeof pickInput>) {
@@ -1393,7 +1416,7 @@ export function pickThing(actor: Actor, id: string, input: z.output<typeof pickI
     const empty = 'take' in input ? thing.quantity === 0 : 'level' in input && input.level === 'out' && thing.level === 'out';
     if (empty && !thing.lots) return 0;
     await applyPick(actor, thing, input);
-    const used = 'take' in input ? input.take >= thing.quantity! : 'level' in input && input.level === 'out';
+    const used = 'take' in input ? thing.quantity !== null && input.take >= thing.quantity : 'level' in input && input.level === 'out';
     return used ? Math.max(actor.now, thing.lastSeenAt + 1) : 0;
   });
 }
@@ -1402,12 +1425,12 @@ export async function applyPick(actor: Actor<Queries>, thing: Thing, input: z.ou
   const { db, now } = actor;
   const picked = { type: 'picked', thing: thing.id, from: thing.parent } as const;
   if ('take' in input) {
-    const left = (await adjustStock(db, thing, { by: -input.take }, now))!;
-    await recordEvent(actor, { ...picked, detail: { take: input.take, left, ...(left === 0 && usedUpBy(thing)) } });
+    const after = await adjustStock(db, thing, { by: -input.take }, now);
+    await recordEvent(actor, { ...picked, detail: { take: input.take, ...after, ...(after.left === 0 && usedUpBy(thing)) } });
   } else if ('level' in input) {
-    await adjustStock(db, thing, input, now);
+    const after = await adjustStock(db, thing, input, now);
     if (input.level !== 'out') await comeBack(db, thing);
-    await recordEvent(actor, { ...picked, detail: { level: input.level, ...(input.level === 'out' && usedUpBy(thing)) } });
+    await recordEvent(actor, { ...picked, detail: { ...after, ...(input.level === 'out' && usedUpBy(thing)) } });
   } else {
     if (thing.type !== 'asset') throw fail(409, `Only assets can be marked in use. ${tagged(thing)} is a consumable.`);
     await db.run("UPDATE things SET state = 'in_use', misses = 0, last_seen_at = ? WHERE id = ?", now, thing.id);
@@ -1428,11 +1451,17 @@ export async function addStock(actor: Actor<Queries>, id: string, input: z.outpu
   const to = 'level' in input && input.level === 'out' ? thing.parent : await comeBack(db, thing, input.to);
   const restocked = { type: 'restocked', thing: id, ...(to !== thing.parent && { from: thing.parent }), to } as const;
   if ('add' in input) {
-    const left = (await adjustStock(db, thing, { by: input.add }, now))!;
-    await recordEvent(actor, { ...restocked, detail: { add: input.add, left } });
+    const after = await adjustStock(db, thing, { by: input.add }, now);
+    await recordEvent(actor, { ...restocked, detail: { add: input.add, ...after } });
   } else {
-    await adjustStock(db, thing, input, now);
-    await recordEvent(actor, { ...restocked, detail: { level: input.level } });
+    if (input.estimate) {
+      if (!isUsedUp(thing) || thing.lots || input.level === 'out') throw fail(409, 'Open Edit to change the estimate.');
+      const estimate = shiftEstimate(input.estimate, 0)!;
+      await db.run('UPDATE things SET quantity = NULL, level = ?, estimate = ? WHERE id = ?', input.level, estimate, id);
+      thing = { ...thing, quantity: null, level: input.level, estimate };
+    }
+    const detail = await adjustStock(db, thing, input, now);
+    await recordEvent(actor, { ...restocked, detail });
   }
 }
 

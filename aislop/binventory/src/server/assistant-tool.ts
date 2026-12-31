@@ -92,7 +92,7 @@ export const summary = (thing: Thing, url: string) => ({
     : { place: thing.path.at(-1)?.code ?? null, path: stepsTo(thing) }),
   drawer: thing.drawer, drawerSize: thing.drawerSize, organizer: thing.organizer, toolbox: thing.toolbox, grid: thing.grid, compartment: thing.compartment,
   binLook: thing.binLook, hideWhenEmpty: thing.hideWhenEmpty, hidden: thing.hidden,
-  state: thing.state, slot: thing.slot, quantity: thing.quantity ?? undefined, level: thing.level ?? undefined,
+  state: thing.state, slot: thing.slot, estimate: thing.estimate, quantity: thing.quantity ?? undefined, level: thing.level ?? undefined,
   inside: thing.contentCount || undefined,
   ...(thing.loan && { lent: {
     to: thing.loan.borrower, since: day(thing.loan.since), due: thing.loan.due, count: thing.loan.remaining, home: thing.loan.home?.code,
@@ -114,8 +114,8 @@ export const entered = (thing: Thing, url: string) => ({
 });
 
 /** Where something is and how much is left, for the basis of a change. */
-export const situation = ({ id, path, state, sighting, quantity, level, lots, drawer, organizer, toolbox, grid, compartment }: Thing) =>
-  [id, path.map((node) => [node.id, node.drawer, node.compartment]), state, sighting, quantity, level, lots, drawer, organizer, toolbox, grid, compartment];
+export const situation = ({ id, path, state, sighting, quantity, estimate, level, lots, drawer, organizer, toolbox, grid, compartment }: Thing) =>
+  [id, path.map((node) => [node.id, node.drawer, node.compartment]), state, sighting, quantity, level, lots, drawer, organizer, toolbox, grid, compartment, estimate];
 
 /** An old way to keep a factory login, from before it had its own fields. */
 export const holdsLogin = (description: string) => /ilo factory defaults,/i.test(description);

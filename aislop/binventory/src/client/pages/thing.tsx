@@ -369,9 +369,8 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
       </div>
     );
   }
-  if (thing.quantity === null) {
-    const order = (level: Level) => LEVELS.indexOf(level);
-    return (
+  const order = (level: Level) => LEVELS.indexOf(level);
+  const levels = thing.quantity === null && (
       <div inert={busy}>
         <Choice
           label="How much is left?"
@@ -380,9 +379,11 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
           onChange={(level) => change({ level, restock: order(level) < order(thing.level!) })}
         />
       </div>
-    );
-  }
+  );
+  if (levels && !thing.estimate) return levels;
   return (
+    <>
+    {levels}
     <div class="stock mt-5 grid grid-cols-[1.3fr_1fr_1fr] gap-2">
       <Stepper label="amount" value={amount} onChange={setAmount} />
       <button type="button" class="primary" disabled={busy || thing.quantity === 0} onClick={() => change({ take: amount })}>
@@ -392,6 +393,7 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
         Add {amount}
       </button>
     </div>
+    </>
   );
 }
 

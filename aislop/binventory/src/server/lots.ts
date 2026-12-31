@@ -193,15 +193,15 @@ export const undoUse = (actor: Actor, id: string, input: { usedAt: number }) =>
       throw fail(409, `${tagged(thing)} has changed since then. Check its history.`);
     }
     await comeBack(db, thing, thing.parent ?? undefined);
-    await db.run('UPDATE things SET quantity = ?, level = ?, stock_lots = ?, misses = ?, last_seen_at = ? WHERE id = ?',
-      used.quantity, used.level, used.lots ? JSON.stringify(used.lots) : null, MISSES[used.sighting], Math.max(now, thing.lastSeenAt + 1), id);
+    await db.run('UPDATE things SET quantity = ?, level = ?, estimate = ?, stock_lots = ?, misses = ?, last_seen_at = ? WHERE id = ?',
+      used.quantity, used.level, used.estimate ?? null, used.lots ? JSON.stringify(used.lots) : null, MISSES[used.sighting], Math.max(now, thing.lastSeenAt + 1), id);
     const left = used.quantity ?? 0;
     const isDisposal = last.type === 'discarded';
     await recordEvent(actor, {
       type: isDisposal ? 'restored' : last.type === 'counted' ? 'counted' : 'restocked', thing: id, to: thing.parent,
       restores: last.id,
       detail: last.type === 'counted' && used.lots ? { lots: used.lots, left } : {
-        ...(lot && { lot, lotLeft: left }), ...(used.level ? { level: used.level } : { add: left, left }),
+        ...(lot && { lot, lotLeft: left }), ...(used.level ? { level: used.level, ...(used.estimate && { estimate: used.estimate }) } : { add: left, left }),
         ...(isDisposal && { place: thing.path.map(({ name }) => name).join(' › ') }),
       },
     });

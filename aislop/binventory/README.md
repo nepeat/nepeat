@@ -179,6 +179,13 @@ and what was restored, by whom, when and where. An empty item still appears unde
 
 ### Stock API
 
+On an undated consumable, type `>100` or `50-100` in Quantity, or choose **More than** or **Range**.
+Keep Plenty or Low alongside the estimate. A tick in Count confirms it. Take and Add on the item
+shift the bounds, as do deliveries; if a withdrawal would cross the lower bound, edit the amount
+or choose Out. Pick lists and lending still require exact counts. In the API and MCP, use
+`estimate: ">100"` or `estimate: "50-100"` instead of `quantity`. A range includes both ends.
+Setting a quantity or choosing Out removes the estimate; set `estimate: null` for just a level.
+
 `POST /api/things` and `PATCH /api/things/:thing` accept `food` and `lots` on a
 consumable. Use `version` from the detail when editing. For example:
 

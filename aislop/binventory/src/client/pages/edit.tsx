@@ -1,5 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { asin, clearAsin, pieceLabel } from '../../shared/amazon.js';
+import { amountError, parseAmount, printAmount } from '../../shared/amount.js';
+import { AmountField } from '../amount-field.js';
 import { isProductCode } from '../../shared/label-rules.js';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { knownKind, MAX_KIND, STARTER_KINDS } from '../../shared/kinds.js';
@@ -176,11 +178,9 @@ const CONFIRMED: Partial<Record<Draft['offer'], readonly ConfirmField[]>> = {
   consumable: [...DESCRIPTION, 'barcode', 'quantity'],
 };
 
-const quantityOf = (text: string) => text.trim() === '' ? null : Math.max(0, Math.round(Number(text)) || 0);
-
 function trackLots(draft: Draft, enabled: boolean): Draft {
   if (!enabled) return { ...draft, trackLots: false, quantity: String(totalOf(draft.lots ?? [])) };
-  const quantity = quantityOf(draft.quantity);
+  const quantity = parseAmount(draft.quantity)?.quantity;
   const lots = draft.lots && totalOf(draft.lots) === quantity
     ? draft.lots
     : [newLot(draft.offer === 'food', quantity ?? (draft.level === 'out' ? 0 : 1))];
@@ -317,8 +317,9 @@ function toPatch(draft: Draft, portable: boolean, saved?: Thing): NamedPatch {
     const supply = { ...shared, barcode: draft.barcode };
     const { lots } = draft;
     if (draft.trackLots && lots) return { ...supply, food: draft.offer === 'food', lots, quantity: totalOf(lots), level: null };
-    const quantity = quantityOf(draft.quantity);
-    return { ...supply, quantity, level: quantity === null ? draft.level : null, ...(lots && { food: false, lots: null }) };
+    const amount = parseAmount(draft.quantity);
+    if (!amount) throw new Error(amountError);
+    return { ...supply, ...amount, level: amount.quantity === null ? draft.level : null, ...(lots && { food: false, lots: null }) };
   }
   return {
     ...shared,
@@ -673,7 +674,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
   const disabled = busy || label.isReading || (item && extra.defining) || print.unavailable || (!!draft.note && !completeNote(draft.note));
   const typedAt = useRef(-Infinity);
 
-  const input = (key: 'quantity' | 'barcode' | 'assetTag' | 'price' | 'seller' | 'elevation', attributes: Record<string, unknown> = {}) => (
+  const input = (key: 'barcode' | 'assetTag' | 'price' | 'seller' | 'elevation', attributes: Record<string, unknown> = {}) => (
     <input
       type="text"
       autocomplete="off"
@@ -765,6 +766,7 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
           </label>
         </div>
       )}
+      {lots && parseAmount(draft.quantity)?.estimate && <Notice tone="warn">Saving replaces the estimate with the lot quantities.</Notice>}
       {lots && lots.length > 1 && <p><small>Quantity, lot number and date from a photo go into Lot 1.</small></p>}
       {item && (oneOff ? lookup : label.panel)}
       <NameField
@@ -825,16 +827,16 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
           {lots ? (
             <LotEditor lots={lots} food={draft.offer === 'food'} onRemoveFirst={label.forgetLot} onChange={(lots) => setDraft({ ...draft, lots })} />
           ) : (
-            <Field label="Quantity" hint="Leave empty to track plenty, low or out instead.">
-              {input('quantity', { inputMode: 'numeric', pattern: '[0-9]*' })}
-            </Field>
+            <AmountField value={draft.quantity} change={(quantity) => setDraft({
+              ...draft, quantity, ...(quantity && draft.level === 'out' && { level: 'plenty' }),
+            })} />
           )}
-          {!lots && draft.quantity.trim() === '' && (
+          {!lots && !/^\d+$/.test(draft.quantity.trim()) && (
             <Choice
               label="How much is left?"
               value={draft.level}
               options={LEVELS.map((level) => [level, level[0]!.toUpperCase() + level.slice(1)] as const)}
-              onChange={(level) => setDraft({ ...draft, level })}
+              onChange={(level) => setDraft({ ...draft, level, ...(level === 'out' && { quantity: '' }) })}
             />
           )}
           <Field label="Barcode">{input('barcode')}</Field>
@@ -1076,7 +1078,7 @@ function AddForm({ parent, compartment: spot, isPlaceSettled = false, offer, ser
             const { lots, quantity, level, food } = patch;
             const isDescribed = lots?.some(({ number, date }) => number.trim() || date);
             const answer = await stowAgain(twin, {
-              into: target ?? undefined, level: level ?? undefined, canAdd: true, hasNewNote: !!patch.notes, hasNewTags: !!patch.tags,
+              into: target ?? undefined, level: level ?? undefined, estimate: patch.estimate ?? undefined, canAdd: true, hasNewNote: !!patch.notes, hasNewTags: !!patch.tags,
               // A food starts with one that nobody typed.
               amount: lots && quantity === 1 ? undefined : quantity ?? undefined,
               ...(lots && isDescribed && { lots, food, onLots: (lots) => { patch = { ...patch, lots, quantity: totalOf(lots) }; } }),
@@ -1239,7 +1241,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
     price: moneyText(thing.priceCents, thing.currency),
     currency: thing.currency,
     seller: thing.seller,
-    quantity: thing.quantity === null ? '' : String(thing.quantity),
+    quantity: printAmount(thing),
     level: thing.level ?? 'plenty',
     trackLots: !!thing.lots,
     lots: thing.lots ?? null,

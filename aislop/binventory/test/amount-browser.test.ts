@@ -1,0 +1,33 @@
+import { expect, inject, it } from 'vitest';
+import { openChromium, serveBrowserApp } from './browser-app.js';
+
+it('types a bound, uses some, then chooses a range on a closed phone', async ({ onTestFinished }) => {
+  const app = await serveBrowserApp(inject('site'));
+  const page = await (await openChromium()).newPage({ baseURL: app.address, viewport: { width: 382, height: 580 }, hasTouch: true });
+  onTestFinished(async () => { await page.close(); await app.close(); });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const item = await app.running.add({ type: 'consumable', name: 'Panel clips', quantity: 12 });
+  const edit = () => page.goto(`/${item.code}/edit`);
+  const quantity = page.getByLabel('Quantity', { exact: true });
+  const mode = page.getByRole('combobox', { name: 'Amount', exact: true });
+  await edit();
+  await quantity.fill('>100');
+  expect(await mode.inputValue()).toBe('more');
+  await page.getByText('Low', { exact: true }).click();
+  await button('Save').click();
+  await page.getByText('>100 · Low', { exact: true }).first().waitFor();
+  await button('Take 1').click();
+  await page.getByText('>99 · Low', { exact: true }).first().waitFor();
+  await edit();
+  await mode.selectOption('range');
+  await page.getByLabel('From', { exact: true }).fill('50');
+  await page.getByLabel('To', { exact: true }).fill('100');
+  await button('Save').click();
+  await page.getByText('50-100 · Low', { exact: true }).first().waitFor();
+  expect(await app.running.thing(item.id)).toMatchObject({ estimate: '50-100', quantity: null, level: 'low' });
+  await edit();
+  await mode.selectOption('exact');
+  await quantity.fill('0');
+  await button('Save').click();
+  await expect.poll(async () => (await app.running.thing(item.id)).quantity).toBe(0);
+});

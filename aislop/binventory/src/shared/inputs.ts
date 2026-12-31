@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { clearAsin } from './amazon.js';
+import { amountError, shiftEstimate } from './amount.js';
 import { ATTRIBUTE_TYPES } from './attributes.js';
 import { isWholeId, readAddressed } from './codes.js';
 import { isGrid, MAX_GRID_COLUMNS, MAX_GRID_ROWS, MAX_SLOTS } from './cases.js';
@@ -20,6 +21,8 @@ const short = z.string().trim().max(200);
 /** Pages from before the IDs send something else. */
 const id = z.string().refine(isWholeId, OUTDATED);
 const cents = z.number().int().min(0).max(1_000_000_000);
+const estimate = z.string().max(60).refine((value) => !!shiftEstimate(value, 0), amountError)
+  .describe('Undated consumable only. More than N (">100") or inclusive range ("50-100"), instead of quantity.');
 const quantity = z.number().int().min(0).max(1_000_000);
 const date = z.iso.date();
 const loanLine = z.string().trim().min(1).regex(/^[^\0\r\n]+$/);
@@ -175,6 +178,7 @@ export const thingPatch = z
     currency,
     seller: short,
     quantity: z.number().int().nonnegative().nullable(),
+    estimate: estimate.nullable(),
     level: z.enum(LEVELS).nullable(),
     /** Only for a shelf. More are added on top, and the highest ones go first. */
     tiers,
@@ -270,7 +274,7 @@ export const pickInput = z.union([
  */
 export const restockInput = z.union([
   z.object({ add: quantity.min(1), to: id.optional(), counted: z.literal(true).optional() }),
-  z.object({ level: z.enum(LEVELS), to: id.optional() }),
+  z.object({ level: z.enum(LEVELS), estimate: estimate.optional(), to: id.optional() }),
 ]);
 /** Names what used it up by its time, which is when the thing was last seen according to the answer to that. */
 export const undoUseInput = z.object({ usedAt: z.number().int().positive() });

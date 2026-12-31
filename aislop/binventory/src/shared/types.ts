@@ -180,6 +180,7 @@ export interface Thing extends PathNode {
   currency: string;
   seller: string;
   quantity: number | null;
+  estimate?: string;
   level: Level | null;
   soldPriceCents: number | null;
   soldCurrency: string;
@@ -223,6 +224,7 @@ export interface EventDetail {
   add?: number;
   take?: number;
   left?: number;
+  estimate?: string;
   level?: Level;
   state?: State;
   priceCents?: number;
@@ -237,7 +239,7 @@ export interface EventDetail {
   /** What was known about a location or bin before it was moved, for putting it back. */
   before?: { sighting: Sighting; lastSeenAt: number; drawerSize?: string };
   /** What there was before the last of it went, for putting it back. */
-  used?: Pick<Thing, 'quantity' | 'level' | 'lots' | 'sighting'>;
+  used?: Pick<Thing, 'quantity' | 'estimate' | 'level' | 'lots' | 'sighting'>;
   /** How it was while there was none, for taking back the lots that were stowed at once. */
   out?: Pick<Thing, 'parent' | 'quantity' | 'level' | 'food' | 'lots' | 'sighting'>;
 }

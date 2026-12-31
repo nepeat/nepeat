@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks';
+import { amountError, parseAmount } from '../shared/amount.js';
+import { AmountField } from './amount-field.js';
 import { compartmentsOf } from '../shared/cases.js';
 import { confirmedMove } from '../shared/move.js';
 import { MAX_NAME } from '../shared/names.js';
@@ -94,12 +96,15 @@ function SpotForm({ data, spot, next, close, addOther, done }: SpotFormProps) {
     await done();
   });
   const add = (goOn: boolean) => run(async () => {
+    const amount = parseAmount(quantity);
+    if (!amount) throw new Error(amountError);
     const twin = await usedUpTwin(name);
-    const answer = twin ? await stowAgain(twin, { into: place, canAdd: true, ...(quantity && { amount: Number(quantity) }) }) : 'new';
+    const answer = twin ? await stowAgain(twin, {
+      into: place, canAdd: true, amount: amount.quantity ?? undefined, estimate: amount.estimate ?? undefined,
+    }) : 'new';
     if (!answer) return;
     if (answer === 'new') {
-      const amount = quantity.trim() === '' ? null : Math.max(0, Math.round(Number(quantity)) || 0);
-      await save((key) => api.create({ type: 'consumable', name: name.trim(), parent: place.id, compartment: spot, quantity: amount }, key));
+      await save((key) => api.create({ type: 'consumable', name: name.trim(), parent: place.id, compartment: spot, ...amount }, key));
     } else if (spot) await api.move(answer.id, { ...confirmedMove(answer, place), compartment: spot });
     await done(goOn);
   });
@@ -140,14 +145,10 @@ function SpotForm({ data, spot, next, close, addOther, done }: SpotFormProps) {
             if (name.trim()) void add(event.submitter?.getAttribute('value') === 'next');
           }}
         >
-          <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
-            <Field label="Name">
-              <input type="text" value={name} maxLength={MAX_NAME} autocomplete="off" onInput={(event) => setName(event.currentTarget.value)} />
-            </Field>
-            <Field label="Quantity">
-              <input type="text" inputMode="numeric" pattern="[0-9]*" value={quantity} autocomplete="off" onInput={(event) => setQuantity(event.currentTarget.value)} />
-            </Field>
-          </div>
+          <Field label="Name">
+            <input type="text" value={name} maxLength={MAX_NAME} autocomplete="off" onInput={(event) => setName(event.currentTarget.value)} />
+          </Field>
+          <AmountField value={quantity} change={setQuantity} />
           <div class="buttons">
             <button type="submit" class="primary" disabled={busy || !name.trim()}>Add</button>
             {next && <button type="submit" value="next" disabled={busy || !name.trim()}>Add &amp; next · {next}</button>}

@@ -17,6 +17,7 @@ interface Options {
   into?: Thing | undefined;
   /** How many were typed already. */
   amount?: number | undefined;
+  estimate?: string | undefined;
   level?: Level | undefined;
   /** Were typed already, with a number or a date. All of them are stowed at once, also if it had no lots before. */
   lots?: Lot[] | undefined;
@@ -29,14 +30,14 @@ interface Options {
   hasNewTags?: boolean;
 }
 
-interface FormProps extends Pick<Options, 'into' | 'amount' | 'level'> {
+interface FormProps extends Pick<Options, 'into' | 'amount' | 'level' | 'estimate'> {
   thing: Thing;
   cancel: () => void;
   finish: (saved: Thing) => void;
   children: ComponentChildren;
 }
 
-function SupplyForm({ thing, into, amount: typed, level: typedLevel, cancel, finish, children }: FormProps) {
+function SupplyForm({ thing, into, amount: typed, estimate, level: typedLevel, cancel, finish, children }: FormProps) {
   const { busy, error, run } = useAction();
   const save = useRepeatedSave(`stow ${thing.id}`);
   const first = typed || 1;
@@ -44,14 +45,15 @@ function SupplyForm({ thing, into, amount: typed, level: typedLevel, cancel, fin
   const [amount, setAmount] = useState(first);
   const [level, setLevel] = useState<Exclude<Level, 'out'>>(firstLevel);
   const { field, to, isChoosing, isChanged } = useStowPlace(thing, into);
-  const isCounted = thing.quantity !== null || !!typed;
+  const isCounted = !estimate && (thing.quantity !== null || !!typed);
   useContent({ isUnsaved: isChanged || amount !== first || level !== firstLevel, isSending: busy });
   const submit = () => run(async () =>
-    finish(await save((key) => api.restock(thing.id, { ...(isCounted ? { add: amount, counted: true } : { level }), ...(to && { to }) }, key))));
+    finish(await save((key) => api.restock(thing.id, { ...(isCounted ? { add: amount, counted: true } : { level, estimate }), ...(to && { to }) }, key))));
   return (
     <div class="form">
       <div inert={busy}>
         {field}
+        {estimate && <b>{estimate} to stow</b>}
         {isCounted ? (
           <div class="field">
             <span>How many to stow?</span>
@@ -143,6 +145,7 @@ export function StowAgain({ thing, canAdd, hasNewNote, hasNewTags, lots: typed, 
           {(hasNewNote || hasNewTags) && <p class="notice notice-warn">Stowing the old item leaves out the new {hasNewNote && hasNewTags ? 'note and tags' : hasNewNote ? 'note' : 'tags'}.</p>}
           <button type="button" class="link" disabled={isSending} onClick={() => finishWith('new')}>Add a new one instead</button>
         </>;
+        if (options.estimate && thing.lots) return <div class="form"><p>Stock with lots needs an exact quantity.</p>{other}</div>;
         if (lots) return <LotsForm {...form} lots={lots} food={food || !!thing.food} onLots={change}>{other}</LotsForm>;
         return thing.lots
           ? <LotForm {...form} action="stow" lots={thing.lots}>{other}</LotForm>
