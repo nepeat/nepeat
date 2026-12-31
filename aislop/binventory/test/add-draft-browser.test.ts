@@ -111,9 +111,20 @@ it('explains an invalid asset price and lets the person correct it', async () =>
   await price.click();
   await price.fill('13..51');
   await price.press('Enter');
-  const alert = (await page.getByRole('alert').boundingBox())!;
-  expect(alert.y).toBeGreaterThanOrEqual(0);
-  expect(alert.y + alert.height).toBeLessThan((await button('Add').boundingBox())!.y);
+  const checkAlert = async () => {
+    const alert = (await page.getByRole('alert').boundingBox())!;
+    expect(alert.y).toBeGreaterThanOrEqual(0);
+    expect(alert.y + alert.height).toBeLessThan((await button('Add').boundingBox())!.y);
+  };
+  await checkAlert();
+  await page.evaluate(`new Promise(resolve => {
+    const input = document.activeElement;
+    input.blur();
+    input.focus();
+    input.form.requestSubmit();
+    requestAnimationFrame(resolve);
+  })`);
+  await checkAlert();
   expect(await app.running.search('lantern')).toEqual([]);
   await price.fill('12.50');
   await button('Add').click();

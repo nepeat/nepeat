@@ -89,7 +89,7 @@ describe('the wide layout', () => {
     await expect.poll(() => loads.at(-1)).toBe('?home');
   });
 
-  it('keeps deeply nested place names visible and clickable in the list and the side tree', async () => {
+  it.each([382, 669, 951, 1440])('keeps deeply nested place names visible and clickable in the list and the side tree at %i px', async (width) => {
     let parent = bin;
     for (let i = 1; i <= 15; i++) {
       parent = await app.running.add({ type: 'bin', name: `Box ${i}`, parent: parent.id });
@@ -99,19 +99,17 @@ describe('the wide layout', () => {
       type: 'consumable', name: 'Tea', parent: leaf.id,
       lots: [{ number: '', date: '2020-02', kind: 'best_by', quantity: 4 }],
     });
-    for (const width of [382, 669, 951, 1440]) {
-      await page.setViewportSize({ width, height: 580 });
-      await open(width < 951 ? '/places' : `/${parent.code}`);
-      await page.locator('.tree .branch').first().waitFor();
-      const folded = page.locator('.fold[aria-expanded=false]');
-      while ((await folded.count()) > 0) await folded.first().click();
-      const link = page.locator(`.branch[data-place="${leaf.id}"] a`).first();
-      expect(await link.locator('> span').first().evaluate((name) => name.getBoundingClientRect().width)).toBeGreaterThan(0);
-      expect(await page.locator('.tree').evaluate((tree) => tree.scrollWidth - tree.clientWidth)).toBe(0);
-      await link.click();
-      await page.locator('main h1', { hasText: leaf.name }).waitFor();
-      expect(address()).toBe(`/${leaf.code}`);
-    }
+    await page.setViewportSize({ width, height: 580 });
+    await open(width < 951 ? '/places' : `/${parent.code}`);
+    await page.locator('.tree .branch').first().waitFor();
+    const folded = page.locator('.fold[aria-expanded=false]');
+    while ((await folded.count()) > 0) await folded.first().click();
+    const link = page.locator(`.branch[data-place="${leaf.id}"] a`).first();
+    expect(await link.locator('> span').first().evaluate((name) => name.getBoundingClientRect().width)).toBeGreaterThan(0);
+    expect(await page.locator('.tree').evaluate((tree) => tree.scrollWidth - tree.clientWidth)).toBe(0);
+    await link.click();
+    await page.locator('main h1', { hasText: leaf.name }).waitFor();
+    expect(address()).toBe(`/${leaf.code}`);
   });
 
   it('filters places including folded bins, without changing which branches were open', async () => {

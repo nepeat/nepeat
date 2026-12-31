@@ -301,9 +301,39 @@ it('uses exact part numbers, asks about unknown lines, and persists corrections 
   await field('Serial number').fill('CORRECT-1');
   await field('Other numbers · one per line').fill('TAG-1');
   await page.reload();
+  await expect.poll(() => field('Serial number').inputValue()).toBe('CORRECT-1');
+  await expect.poll(() => page.locator('.flow-review textarea').inputValue()).toBe('TAG-1');
   await button('Confirm and receive').click();
   await expect.poll(async () => (await saved()).lines.map((line) => line.received)).toEqual([2, 1]);
   expect(await app.running.scan('TAG-1')).toMatchObject([{ serialNumber: 'CORRECT-1' }]);
+});
+
+it('keeps a committed correction across reload after an earlier edit failed to save', async () => {
+  await start(4, true);
+  await type('UNSURE-2');
+  await field('Order line').selectOption(String(order.lines[1]!.id));
+  const confirm = button('Confirm and receive');
+  await expect.poll(() => confirm.isEnabled()).toBe(true);
+  await page.evaluate(`{
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      if (this.name === 'orders') {
+        IDBObjectStore.prototype.put = put;
+        this.transaction.abort();
+      }
+      return request;
+    };
+  }`);
+  const serial = field('Serial number');
+  const error = page.getByText(/Could not save on this device/);
+  await serial.fill('A');
+  await error.waitFor();
+  await serial.fill('AB');
+  await error.waitFor({ state: 'hidden' });
+  await page.reload();
+  await confirm.click();
+  await expect.poll(async () => (await saved()).lines[1]!.arrivals[0]?.serialNumber).toBe('AB');
 });
 
 it('asks about a box whose part number is not the one of the line', async () => {

@@ -11,8 +11,10 @@ import { sizeName } from '../../shared/printers.js';
 import type { Thing } from '../../shared/types.js';
 import { readPpid, unitKey } from '../../shared/units.js';
 import { api } from '../api.js';
+import { forAccount } from '../account-storage.js';
 import { ConfirmButton } from '../confirm-button.js';
 import { ask } from '../dialog.js';
+import { takeDraft, watchDraft } from '../draft-storage.js';
 import { ThingPicker } from '../finder.js';
 import { groupFlowUnits, productCode } from '../flow-photos.js';
 import { useAction } from '../hooks.js';
@@ -379,10 +381,23 @@ function LinePicker({ lines, line, choose }: { lines: OrderLine[]; line: number 
 function Review({ order, flow, update, draft }: Props & { draft: Draft }) {
   const { existing } = draft;
   const piece = !draft.serial && pieceLabel(draft.extra);
-  const patch = (change: Partial<Draft>) => update((state) => {
-    const item = state.checks.find((item) => item.key === draft.key);
-    if (item) Object.assign(item, change);
-  });
+  const storage = forAccount(`review:${order.id}:${draft.key}`);
+  const [pending] = useState(() => new Map<string, [string, unknown]>());
+  const patch = (change: Partial<Draft>) => {
+    const edits = Object.entries(change);
+    for (const edit of edits) pending.set(edit[0], edit);
+    return update((state) => {
+      const item = state.checks.find((item) => item.key === draft.key);
+      if (item) Object.assign(item, change);
+    }, () => {
+      for (const edit of edits) if (pending.get(edit[0]) === edit) pending.delete(edit[0]);
+    });
+  };
+  useLayoutEffect(() => {
+    const kept = takeDraft<Partial<Draft>>(storage);
+    if (kept) void patch(kept);
+    return watchDraft(storage, () => pending.size ? Object.fromEntries(pending.values()) : undefined);
+  }, [storage]);
   const lines = draft.productCode ? productLines(order.lines, draft.productCode) : piece ? [] : order.lines;
   const line = lines.find(({ id }) => id === draft.line);
   const valid = line && (draft.quantity === null ? (draft.serial.trim() || piece) && !counted(line) : line.arrivals[0]?.type !== 'asset' && draft.quantity > 0 && Number.isInteger(draft.quantity))

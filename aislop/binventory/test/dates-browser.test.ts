@@ -268,6 +268,7 @@ it('recovers the undo for a quick disposal whose reply was lost', async () => {
   await on('Throw out 3?').click();
   await on('Try again').click();
   await on('Undo').click();
+  await on('Undo').waitFor({ state: 'detached' });
   await on('Throw out 3').waitFor();
   expect((await app.running.detail(food.id)).history.map((event) => event.type)).toEqual(['restored', 'discarded', 'added']);
 });

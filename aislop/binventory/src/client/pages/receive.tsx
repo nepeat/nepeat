@@ -98,7 +98,7 @@ export function ReceivePage({ id, lineId, place: address }: PageProps) {
           <Where id={id} lineId={lineId} into={destination} choosing={choosing} onChoose={chain.choose} />
           <Problem text={placeError} />
           <fieldset disabled={choosing} style={{ display: 'contents' }}>
-            {type === 'consumable' ? <Supply key={draft.request} {...shared} /> : into && <Unit key={draft.request} {...shared} />}
+            {type === 'consumable' ? <Supply key={draft.request} {...shared} placeError={placeError} /> : into && <Unit key={draft.request} {...shared} />}
           </fieldset>
         </fieldset>
       )}
@@ -507,8 +507,9 @@ function AddTo({ stock, into, quantity, busy, onAdd, children }: AddToProps) {
 }
 
 /** Adds to a consumable that is here, or starts a new one. */
-function Supply({ chain, state, save, line, into, suggested }: StepProps) {
+function Supply({ chain, state, save, line, into, suggested, placeError }: StepProps & { placeError: string | undefined }) {
   const name = state.draft.name ?? suggested;
+  const opening = !!state.draft.place && !into && !placeError;
   const open = line.quantity - line.received;
   const { amount = open, target = line.arrivals.find(({ type }) => type === 'consumable')?.id } = state.draft;
   const { data: held, error: stockError } = useOwn(own(['stock', target], () => api.detail(target!)), undefined, target ?? false);
@@ -536,8 +537,8 @@ function Supply({ chain, state, save, line, into, suggested }: StepProps) {
         <>
           <Section title="Add to one you have">
             <ThingPicker
-              camera={!!into}
-              paused={busy}
+              camera={!!into || opening}
+              paused={busy || opening}
               label="Name, code or barcode"
               check={(thing) => (thing.type === 'consumable' ? null : { text: 'Only a consumable has a quantity.' })}
               onPick={({ id }) => chain.edit({ target: id })}

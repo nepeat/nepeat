@@ -79,9 +79,10 @@ it('keeps what was typed when the sign-in ends', async () => {
   await page.getByLabel('Name', { exact: true }).fill('Red toolbox');
   await page.getByRole('link', { name: 'Find', exact: true }).click();
   await page.getByRole('searchbox').waitFor();
-  // Or what is still loaded finds out first, and leaves by itself.
-  await page.waitForLoadState('networkidle');
-  await app.running.db.run('UPDATE sessions SET expires_at = 1');
+  await page.route('**/api/overview', async (route) => {
+    await app.running.db.run('UPDATE sessions SET expires_at = 1');
+    await route.continue();
+  }, { times: 1 });
   await page.getByRole('link', { name: 'Places', exact: true }).click();
   await page.waitForURL('**/?ended=1');
   await app.running.db.run('UPDATE sessions SET expires_at = ?', Date.now() + 60_000);
@@ -260,9 +261,11 @@ describe.skipIf(!SERVER)('Two households', () => {
     page = await context.newPage();
     await page.goto(`/account/household?household=${second}`);
     await button('Leave household').click();
+    const saved = page.waitForResponse('**/hint');
     await button('Leave').click();
     await page.getByRole('searchbox').waitFor();
-    await expect.poll(async () => (await app.running.get<ThingDetail>(`/api/things/${bin.code}`)).hint)
+    expect((await saved).ok()).toBe(true);
+    expect((await app.running.get<ThingDetail>(`/api/things/${bin.code}`)).hint)
       .toMatchObject({ note: 'Spare hinges', photo: { actor: 'demo' } });
     expect(requests.length).toBeGreaterThan(0);
     expect(new Set(requests)).toEqual(new Set(['1']));

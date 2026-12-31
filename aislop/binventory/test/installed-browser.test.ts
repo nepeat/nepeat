@@ -52,8 +52,9 @@ it('offers the same install before and after sign-in and publishes only the inst
   }
   for (const signedIn of [true, false]) {
     if (!signedIn) {
+      await page.goto('about:blank');
       await app.running.db.run('DELETE FROM sessions');
-      await page.reload();
+      await page.goto('/');
       await button('Login with Main').waitFor();
     }
     expect(await page.locator('link[rel=manifest]').getAttribute('href')).toBe('/manifest.webmanifest');

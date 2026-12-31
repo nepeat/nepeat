@@ -321,21 +321,51 @@ it('puts a food with its lots back, and one kept as plenty, low or out', async (
   await expect.poll(async () => (await app.running.thing(foil.id)).level).toBe('low');
 });
 
-it('receives a delivery into the chosen place', async () => {
+async function delivery() {
   await useUp();
   const line = { description: 'Example bites', quantity: 5, unitMinor: null, lineMinor: null, productId: null };
   const order = await (await app.running.send('POST', '/api/orders', {
     seller: null, orderNumber: null, purchaseDate: null, paymentDate: null, billingAddress: null, shippingAddress: null,
     currency: null, taxMinor: null, shippingMinor: null, totalMinor: null, fees: [], lines: [line],
   })).json() as Order;
-  await open(`/orders/${order.id}/receive/${order.lines[0]!.id}?in=${box.code}`, CLOSED);
-  await page.getByText('A consumable', { exact: true }).click();
+  return `/orders/${order.id}/receive/${order.lines[0]!.id}?in=${box.code}`;
+}
+
+it('receives a delivery into the chosen place', async () => {
+  const path = await delivery();
+  const place = Promise.withResolvers<void>();
+  await open('about:blank', CLOSED);
+  await page.route(`**/api/things/${box.code}`, async (route) => {
+    await place.promise;
+    await route.continue();
+  }, { times: 1 });
+  await page.goto(path);
   const field = page.getByLabel('Name, code or barcode');
-  await field.fill(treats.code);
+  try {
+    await page.getByText('A consumable', { exact: true }).click();
+    await field.fill(treats.code);
+  } finally {
+    place.resolve();
+  }
+  await button('Change').waitFor();
+  expect(await field.and(page.locator(':focus')).count()).toBe(1);
   await field.press('Enter');
   await button(/^Add 5 to Cat treats/).click();
   await page.getByRole('heading', { name: 'Received just now (1)' }).waitFor();
   expect(await now()).toMatchObject({ quantity: 5, parent: box.id });
+});
+
+it('accepts a typed consumable code when the delivery place failed to load', async () => {
+  const path = await delivery();
+  await open('about:blank', CLOSED);
+  await page.route(`**/api/things/${box.code}`, (route) => route.fulfill({ status: 404, json: { error: 'Missing delivery place' } }));
+  await page.goto(path);
+  await page.getByText('Missing delivery place').waitFor();
+  await page.getByText('A consumable', { exact: true }).click();
+  const field = page.getByLabel('Name, code or barcode');
+  await field.fill(treats.code);
+  await field.press('Enter');
+  await button(/^Add 5 to Cat treats/).waitFor();
 });
 
 it('stands beside what runs low on a desktop, not beside a bin that it is not in', async () => {

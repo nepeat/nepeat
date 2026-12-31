@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import * as ids from '../src/server/ids.js';
 import { compartmentAt, compartmentsOf, DEFAULT_GRID, dividersOf, isGrid, resizeGrid, type Grid } from '../src/shared/cases.js';
 import { labelOf } from '../src/shared/picture.js';
 import type { Thing } from '../src/shared/types.js';
@@ -84,6 +85,8 @@ describe('a toolbox and its cases', () => {
 
   it('says where something lies down to the compartment, and finds it there', async () => {
     const fuses = cases[1]!;
+    const nextId = vi.spyOn(ids, 'randomId').mockReturnValueOnce('k7f3qx'.padEnd(26, 'z'));
+    onTestFinished(() => nextId.mockRestore());
     const thing = await app.add({ type: 'consumable', name: 'Glass fuse', quantity: 8, parent: fuses.id, compartment: 'B4' });
     expect(thing.compartment).toBe('B4');
     expect(thing.path.map(({ name, drawer }) => [name, drawer])).toEqual([['Studio', undefined], ['Fasteners', undefined], ['Fuses', '3']]);

@@ -38,7 +38,9 @@ it('celebrates a level without covering navigation, and names no look for papers
 });
 
 const sizes = { closed: [382, 580], open: [669, 867], side: [951, 585], installed: [466, 678], 'installed-side': [951, 669], desktop: [1280, 800] } as const;
-it.each(Object.entries(sizes))('moves nothing and takes no tap for a new level or a finished mission: %s', async (size, [width, height]) => {
+const visits = Object.entries(sizes).flatMap(([size, [width, height]]) =>
+  ['/', '/scan', '/stow', '/item', '/cat'].map((path) => ({ size, width, height, path })));
+it.each(visits)('moves nothing and takes no tap for a new level or a finished mission on $path: $size', async ({ size, width, height, path }) => {
   if (SERVER) await startHousehold(app.running.db, 'Workshop', 1);
   const bin = await app.running.add({ type: 'bin', name: 'Blue' });
   const { code } = await app.running.add({ name: 'Cup', parent: bin.id });
@@ -58,34 +60,31 @@ it.each(Object.entries(sizes))('moves nothing and takes no tap for a new level o
     now = { ...now, ...next };
     await page.evaluate('dispatchEvent(new Event("binventory:returned"))');
   };
-  for (const path of ['/', '/scan', '/stow', `/${code}`, '/cat']) {
-    now = cat;
-    await page.goto(path);
-    await page.locator('h1').first().waitFor();
-    if (path !== '/cat') await page.locator('.side .cat-link, .tabs').first().waitFor();
-    await page.waitForLoadState('networkidle');
-    const before = await places();
-    await change({ done: 3, points: 239 });
-    await page.locator('.emma.munch').first().waitFor({ state: 'attached' });
-    expect(await places(), `${path} mission`).toEqual(before);
-    await change({ level: 5, points: 240 });
-    const news = page.locator('.cat-news');
-    await news.waitFor();
-    expect(await places(), `${path} level`).toEqual(before);
-    const seen = await page.evaluate<{ taken: boolean; left: number; right: number; top: number }>(`(() => {
-      const news = document.querySelector('.cat-news');
-      const { left, right, top, bottom } = news.firstElementChild.getBoundingClientRect();
-      const taken = [left + 2, (left + right) / 2, right - 2].some((x) => news.contains(document.elementFromPoint(x, (top + bottom) / 2)));
-      return { taken, left, right, top };
-    })()`);
-    expect(seen.taken).toBe(false);
-    expect(seen.left).toBeGreaterThanOrEqual(0);
-    expect(seen.right).toBeLessThanOrEqual(width - (size.startsWith('installed') ? 84 : 0));
-    const bar = page.locator('#app > .current-home');
-    if (await bar.count()) {
-      const { y, height } = (await bar.boundingBox())!;
-      expect(seen.top).toBeGreaterThanOrEqual(y + height);
-    }
+  await page.goto(path === '/item' ? `/${code}` : path);
+  await page.locator('h1').first().waitFor();
+  if (path !== '/cat') await page.locator('.side .cat-link, .tabs').first().waitFor();
+  await page.waitForLoadState('networkidle');
+  const before = await places();
+  await change({ done: 3, points: 239 });
+  await page.locator('.emma.munch').first().waitFor({ state: 'attached' });
+  expect(await places(), `${path} mission`).toEqual(before);
+  await change({ level: 5, points: 240 });
+  const news = page.locator('.cat-news');
+  await news.waitFor();
+  expect(await places(), `${path} level`).toEqual(before);
+  const seen = await page.evaluate<{ taken: boolean; left: number; right: number; top: number }>(`(() => {
+    const news = document.querySelector('.cat-news');
+    const { left, right, top, bottom } = news.firstElementChild.getBoundingClientRect();
+    const taken = [left + 2, (left + right) / 2, right - 2].some((x) => news.contains(document.elementFromPoint(x, (top + bottom) / 2)));
+    return { taken, left, right, top };
+  })()`);
+  expect(seen.taken).toBe(false);
+  expect(seen.left).toBeGreaterThanOrEqual(0);
+  expect(seen.right).toBeLessThanOrEqual(width - (size.startsWith('installed') ? 84 : 0));
+  const bar = page.locator('#app > .current-home');
+  if (await bar.count()) {
+    const { y, height } = (await bar.boundingBox())!;
+    expect(seen.top).toBeGreaterThanOrEqual(y + height);
   }
 });
 

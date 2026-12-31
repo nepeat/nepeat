@@ -74,9 +74,11 @@ export function watchPlayer(frame: HTMLIFrameElement, isMuted: boolean, tell: (i
 export function createCover(frame: HTMLIFrameElement): HTMLElement {
   const cover = document.createElement('div');
   cover.className = 'cover';
+  cover.style.zIndex = '1';
   const turnOn = () => {
     // Keys like Escape do not count as a tap, and the browser would pause the video.
     if (!cover.isConnected || !navigator.userActivation.hasBeenActive) return;
+    cover.style.zIndex = '';
     for (const func of ['unMute', 'playVideo']) send(frame, { event: 'command', func, args: [] });
   };
   cover.addEventListener('click', turnOn);

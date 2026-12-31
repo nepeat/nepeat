@@ -169,9 +169,9 @@ describe('search', () => {
   });
 
   it.each([
-    ['a serial number', '123-456-789'],
-    ['a serial number without its dashes', '123456789'],
-    ['part of a serial number', '34567'],
+    ['a serial number', '123-406-789'],
+    ['a serial number without its dashes', '123406789'],
+    ['part of a serial number', '34067'],
     ['an asset tag', 'tag-77'],
     ['words from the description', 'cordless brushless'],
     ['words in another order', 'drill cordless'],
@@ -180,7 +180,7 @@ describe('search', () => {
     await app.add({
       name: 'Impact drill',
       description: 'Brushless, cordless',
-      serialNumber: '123-456-789',
+      serialNumber: '123-406-789',
       assetTag: 'TAG-77',
       parent: tote.id,
     });
@@ -204,9 +204,9 @@ describe('search', () => {
   });
 
   it('puts an exact serial number first', async () => {
-    await app.add({ name: '555 timer' });
-    await app.add({ name: 'Switch', serialNumber: '555' });
-    expect(names(await app.search('555'))).toEqual(['Switch', '555 timer']);
+    await app.add({ name: '501 timer' });
+    await app.add({ name: 'Switch', serialNumber: '501' });
+    expect(names(await app.search('501'))).toEqual(['Switch', '501 timer']);
   });
 });
 

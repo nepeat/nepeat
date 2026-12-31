@@ -44,9 +44,10 @@ async function openTwice() {
 
 it('shows a list that was open before at once, and then what is new in it', async () => {
   // A connection that comes up late says that something may have changed, and then this list has to wait for its answer.
-  await page.routeWebSocket(/api\/changes/, () => {});
+  await page.routeWebSocket(/api\/changes/, (socket) => socket.close());
+  await page.clock.install();
   const { again } = await openTwice();
-  await page.waitForTimeout(1100);
+  await page.clock.fastForward(1100);
   await app.running.add({ type: 'consumable', name: 'Rice', level: 'low' });
   const { release, wasAsked } = await hold(LOW);
   await again();
