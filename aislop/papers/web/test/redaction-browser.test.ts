@@ -214,6 +214,64 @@ test('viewers wait for page geometry and only uncover one hit temporarily', asyn
   expect(await cover.getAttribute('style')).toEqual(scan);
 });
 
+test('Original shows the upload while its own positions are pending, then covers only the match', async () => {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  const home = await open({ between: async (_, path) => {
+    if (path === '/redaction') return Response.json({ ...saved, rules: [{ kind: 'text', text: 'Oat milk', label: '', enabled: true }] });
+    if (path.endsWith('/layout?size=full&original=true')) await promise;
+  } });
+  const { page, button } = home;
+  await home.redact();
+  await home.visit('Timeline');
+  await home.open('groceries');
+  await button('Page 1').click();
+  const leaf = page.locator('.viewer .leaf[aria-current]');
+  const scan = await leaf.locator('.dust').first().getAttribute('style');
+  await button('Original').click();
+  const photo = leaf.getByAltText('Original photo 1');
+  const notice = page.getByText('Original not redacted', { exact: true });
+  try {
+    await expect.poll(() => photo.evaluateAll(images => (images[0] as HTMLImageElement | undefined)?.naturalWidth ?? 0)).toBeGreaterThan(0);
+    await notice.waitFor();
+    expect(await leaf.locator('.dust').count()).toBe(0);
+  } finally {
+    resolve();
+  }
+  await notice.waitFor({ state: 'hidden' });
+  expect(await leaf.locator('.dust').first().getAttribute('style')).not.toBe(scan);
+  expect(await leaf.locator('.dust').count()).toBe(1);
+});
+
+test('a joined page uses the selected upload without positions and can retry a broken picture', async () => {
+  let broken = true;
+  const home = await open({ between: async (_, path, next) => {
+    if (path === '/redaction') return Response.json(saved);
+    if (path === '/papers/groceries') return Response.json({
+      ...await (await next()).json(), joined: true, photos: [1, 3, 2], photoPages: [1, 1, 2],
+    });
+    if (path.endsWith('/1/layout?size=full&original=true')) return Response.json({ ...await (await next()).json(), lines: [] });
+    if (path.endsWith('/3/layout?size=full&original=true')) return failure(503);
+    if (path.endsWith('/3/original')) return new Response(broken ? 'invalid' : cat, { headers: { 'Content-Type': 'image/svg+xml' } });
+  } });
+  const { page, button } = home;
+  await home.redact();
+  await home.visit('Timeline');
+  await home.open('groceries');
+  await button('Page 1').click();
+  await button('Photos (2)').click();
+  await page.getByAltText('Original photo 1').waitFor();
+  await page.getByText('Original not redacted', { exact: true }).waitFor();
+  await button('Next').click();
+  await page.locator('.viewer').getByText('Page unavailable').waitFor();
+  broken = false;
+  await button('Try again').click();
+  await expect.poll(() => page.getByAltText('Original photo 3').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1600);
+  await page.getByText('Original not redacted', { exact: true }).waitFor();
+  await page.locator('.versions').getByText('Scan').click();
+  await page.getByText('Original not redacted', { exact: true }).waitFor({ state: 'hidden' });
+});
+
 test('appearance and duration follow the person, not the active device switch', async () => {
   const home = await open();
   const { page, button } = home;

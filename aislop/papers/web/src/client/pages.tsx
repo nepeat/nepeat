@@ -86,18 +86,22 @@ export function Sheet({ doc, page = 1, places, cover, full, shape = 850 / 1100, 
   const art = cover?.plain && ['Manual', 'Datasheet'].includes(cover.kind);
   const alt = full ? `${original ? 'Original photo' : 'Page'} ${page}` : '';
   const src = art || match ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb', original);
+  const fail = () => {
+    setFailed(true);
+    full?.done();
+  };
   return <span ref={sheet} class={full ? leaf : 'sheet'} style={{ '--ratio': full ? undefined : ratio }}>
     {cover?.pages === 0 ? <span class={missing}>Unreadable</span> : art ? <Drawn doc={cover!} /> :
-      failed ? <span class={missing}>{unread ? 'Not read yet' : 'Page unavailable'}</span> :
+      failed ? <span class="grid justify-items-center gap-2 p-2 text-sm">
+        <span>{unread && !original ? 'Not read yet' : 'Page unavailable'}</span>
+        {full && <button onClick={() => setFailed(false)}>Try again</button>}
+      </span> :
         <span class={`print relative block max-h-full w-full min-w-0 ${full ? 'h-full transition-none' : ''}`} style={{ background: full?.rough && src && !original && !unread ? `0 0 / 100% 100% url("${transport.image(doc.id, page, 'thumb')}")` : undefined,
           aspectRatio: full ? undefined : ratio, width: full ? undefined : `${Math.min(1, ratio * 1100 / 850) * 100}%` }}>
           {match ?
-            <CoveredPage id={doc.id} page={page} full={!!full} original={original} match={match} alt={alt} ratio={setRatio} unread={unread || !!cover && cover.ready < page} failed={full?.done} lines={original ? undefined : full?.lines} /> :
+            <CoveredPage id={doc.id} page={page} full={!!full} original={original} match={match} alt={alt} ratio={setRatio} unread={unread || !!cover && cover.ready < page} failed={full && fail} lines={original ? undefined : full?.lines} /> :
             <img class={`block size-full ${full ? 'pointer-events-none' : ''}`} ref={full && cancel} src={src} alt={alt} decoding={full ? 'async' : undefined} loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
-            onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={() => {
-              setFailed(true);
-              full?.done();
-            }} />}
+            onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={fail} />}
           {!original && places?.map((place, i) => <i key={i} class={`${spot} ${marked} rounded-[2px]`} style={box(place)} />)}
         </span>}
     {cover && cover.ready < cover.pages && <i class="reading absolute inset-0 animate-[reading_1.1s_linear_infinite] bg-[linear-gradient(transparent_0_40%,rgb(255_210_31/0.5)_49%,var(--label)_50%,transparent_50.5%)] bg-size-[100%_200%]" />}
