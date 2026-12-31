@@ -240,10 +240,22 @@ impl Reader {
     }
 
     fn scan(&self, photo: &image::RgbImage, number: u32, legacy: bool) -> Option<Scan> {
-        let (grid, candidate) = scan::plan(photo, |proof| self.front.see(proof).ok(), legacy)?;
-        if !self.has_all_words(photo, &grid)? {
+        let see = |proof: &image::RgbImage| self.front.see(proof).ok();
+        let proof = scan::Proof::new(photo, see)?;
+        let (grid, candidate) = if let Some(plan) = proof.plan(legacy) {
+            if !self.has_all_words(photo, &plan.0)? {
+                return None;
+            }
+            plan
+        } else if !legacy {
+            let grid = proof.retry(see)?;
+            if !grid.contains_print(&self.words_on(photo)?) {
+                return None;
+            }
+            (grid, None)
+        } else {
             return None;
-        }
+        };
         let image = grid.render(photo);
         let turn = self.turn_of(&image);
         let mut scan = Scan {

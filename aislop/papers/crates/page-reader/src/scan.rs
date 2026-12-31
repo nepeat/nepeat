@@ -149,7 +149,8 @@ fn vivid(pixel: &Rgb<u8>) -> bool {
 }
 
 /// A small copy of the photo, and where a model sees a thing that lies in front of something else.
-struct Proof {
+pub(crate) struct Proof {
+    scale: f32,
     color: RgbImage,
     gray: GrayImage,
     mask: GrayImage,
@@ -526,25 +527,39 @@ impl Sheet {
         (0..4).flat_map(side).collect()
     }
 
-    /// Whether everything that the model sees as the paper is inside.
-    fn holds(&self, proof: &Proof, check_rim: bool) -> bool {
-        let mask = &proof.mask;
+    fn coverage(&self, mask: &GrayImage, color: &RgbImage) -> Coverage {
         let (edge, margin) = (self.outline(0.), self.outline(7.));
-        let (mut seen, mut out, mut sheet, mut filled) = (0, 0, 0, 0);
+        let mut counts = Coverage::default();
         for y in (0..mask.height()).step_by(3) {
             for x in (0..mask.width()).step_by(3) {
                 let p = Point(x as f32, y as f32);
                 let is_seen = mask.get_pixel(x, y)[0] > 150;
                 if is_seen {
-                    seen += 1;
-                    out += u32::from(!encloses(&margin, p));
+                    counts.seen += 1;
+                    if !encloses(&margin, p) {
+                        counts.out += 1;
+                        let pixel = color.get_pixel(x, y);
+                        counts.not_dark += u32::from(vivid(pixel) || pixel.0.into_iter().any(|v| v >= 120));
+                    }
                 }
                 if encloses(&edge, p) {
-                    sheet += 1;
-                    filled += u32::from(is_seen);
+                    counts.sheet += 1;
+                    counts.filled += u32::from(is_seen);
                 }
             }
         }
+        counts
+    }
+
+    /// Whether everything that the model sees as the paper is inside.
+    fn holds(&self, proof: &Proof, check_rim: bool) -> bool {
+        let Coverage {
+            seen,
+            out,
+            sheet,
+            filled,
+            ..
+        } = self.coverage(&proof.mask, &proof.color);
         // A gap in what the model sees says that it sees a part of the paper only, and that its edges are not to be trusted.
         (out * 100 <= seen * 3 && (!proof.clear || filled * 100 >= sheet * 96))
             || (check_rim && proof.clear && out * 100 <= seen * 5 && filled * 100 >= sheet * 98 && self.has_rim(proof))
@@ -591,6 +606,13 @@ pub(crate) struct Projection {
 }
 
 impl Projection {
+    pub(crate) fn contains_print(&self, words: &[Vec<[f32; 2]>]) -> bool {
+        !words.is_empty()
+            && words
+                .iter()
+                .all(|line| line.len() >= 4 && line.iter().all(|p| self.encloses(p[0], p[1])))
+    }
+
     /// Whether this point of the photo is on the paper.
     pub(crate) fn encloses(&self, x: f32, y: f32) -> bool {
         encloses(&self.sheet.outline(4.), Point(x, y) * (1. / self.scale))
@@ -735,40 +757,93 @@ fn light(page: &mut RgbImage) {
     });
 }
 
-/// `see` gives for a photo of any size how much each point belongs to what is in front, in any size.
-pub(crate) fn plan(
+#[derive(Default)]
+struct Coverage {
+    seen: u32,
+    out: u32,
+    not_dark: u32,
+    sheet: u32,
+    filled: u32,
+}
+
+impl Proof {
+    fn clear(mask: &GrayImage) -> bool {
+        let count = |from: u8, to: u8| mask.pixels().filter(|p| (from..=to).contains(&p[0])).count();
+        count(40, 214) * 10 < count(151, 255)
+    }
+
+    pub(crate) fn new(photo: &RgbImage, see: impl FnOnce(&RgbImage) -> Option<GrayImage>) -> Option<Self> {
+        if photo.width().min(photo.height()) < 120 {
+            return None;
+        }
+        let scale = (photo.width().max(photo.height()) as f32 / 720.).max(1.);
+        let color = imageops::thumbnail(
+            photo,
+            (photo.width() as f32 / scale).round() as u32,
+            (photo.height() as f32 / scale).round() as u32,
+        );
+        let (w, h) = color.dimensions();
+        if w.min(h) < 64 {
+            return None;
+        }
+        let mask = imageops::resize(&see(&color)?, w, h, imageops::FilterType::Triangle);
+        let gray = imageops::grayscale(&color);
+        Some(Self {
+            clear: Self::clear(&mask),
+            scale,
+            color,
+            gray,
+            mask,
+        })
+    }
+
+    pub(crate) fn plan(&self, legacy: bool) -> Option<(Projection, Option<Projection>)> {
+        let sheet = Sheet::find(self, legacy)?;
+        if legacy {
+            return Some((sheet.projection(self.scale), None));
+        }
+        Some(sheet.straighten(self, self.scale))
+    }
+
+    pub(crate) fn retry(mut self, see: impl FnOnce(&RgbImage) -> Option<GrayImage>) -> Option<Projection> {
+        let (w, h) = self.color.dimensions();
+        let contrast = RgbImage::from_fn(w, h, |x, y| {
+            Rgb(self
+                .color
+                .get_pixel(x, y)
+                .0
+                .map(|v| v.saturating_sub(100).saturating_mul(2)))
+        });
+        let mask = imageops::resize(&see(&contrast)?, w, h, imageops::FilterType::Triangle);
+        if !Self::clear(&mask) {
+            return None;
+        }
+        let original = std::mem::replace(&mut self.mask, mask);
+        self.clear = true;
+        let sheet = Sheet::find(&self, false)?;
+        let four_edges = |sheet: &Sheet| sheet.corners.iter().all(|&p| self.has(p)) && sheet.has_rim(&self);
+        if !four_edges(&sheet) {
+            return None;
+        }
+        let (grid, _) = sheet.straighten(&self, self.scale);
+        let first = grid.sheet.coverage(&original, &self.color);
+        (four_edges(&grid.sheet)
+            && first.filled * 100 >= first.sheet * 98
+            && first.out * 100 > first.seen * 3
+            && first.out * 5 <= first.seen
+            && first.not_dark * 20 <= first.out
+            && grid.sheet.holds(&self, false))
+        .then_some(grid)
+    }
+}
+
+#[cfg(test)]
+fn plan(
     photo: &RgbImage,
     see: impl FnOnce(&RgbImage) -> Option<GrayImage>,
     legacy: bool,
 ) -> Option<(Projection, Option<Projection>)> {
-    if photo.width().min(photo.height()) < 120 {
-        return None;
-    }
-    let scale = (photo.width().max(photo.height()) as f32 / 720.).max(1.);
-    let color = imageops::thumbnail(
-        photo,
-        (photo.width() as f32 / scale).round() as u32,
-        (photo.height() as f32 / scale).round() as u32,
-    );
-    let (w, h) = color.dimensions();
-    if w.min(h) < 64 {
-        return None;
-    }
-    let mask = imageops::resize(&see(&color)?, w, h, imageops::FilterType::Triangle);
-    let gray = imageops::grayscale(&color);
-    let count = |from: u8, to: u8| mask.pixels().filter(|p| (from..=to).contains(&p[0])).count();
-    let clear = count(40, 214) * 10 < count(151, 255);
-    let proof = Proof {
-        color,
-        gray,
-        mask,
-        clear,
-    };
-    let sheet = Sheet::find(&proof, legacy)?;
-    if legacy {
-        return Some((sheet.projection(scale), None));
-    }
-    Some(sheet.straighten(&proof, scale))
+    Proof::new(photo, see)?.plan(legacy)
 }
 
 #[cfg(test)]
