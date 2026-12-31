@@ -536,6 +536,19 @@ export const tours: Record<string, Step[]> = {
   ],
   timeline: [
     step('home', ready),
+    step('sender', async page => {
+      await page.addInitScript(() => {
+        const json = Response.json;
+        Response.json = (body, init) => {
+          const first = (body as Partial<Catalog>)?.papers?.find(card => card.id === 'vet');
+          if (first) Object.assign(first, { sender: 'Greenwood Veterinary Hospital and Animal Rehabilitation Centre', unsure: ['sender'] });
+          return json(body, init);
+        };
+      });
+      await page.reload();
+      await ready(page);
+      await page.locator('.entry[data-id="vet"] .guess').evaluate(node => node.scrollIntoView({ block: 'center' }));
+    }),
     step('added', async page => {
       await ready(page);
       const rent = page.locator('.entry[data-id="rent"]');
@@ -617,6 +630,10 @@ export const tours: Record<string, Step[]> = {
     step('menu', async page => {
       await account(page);
       await button(page, 'Sign out').scrollIntoViewIfNeeded();
+      if (await page.locator('.more-pages').count()) {
+        await page.mouse.move(24, 32);
+        await page.mouse.wheel(0, 240);
+      }
     }),
   ],
   library: [step('note', async page => {

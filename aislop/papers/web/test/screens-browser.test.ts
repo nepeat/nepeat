@@ -131,6 +131,15 @@ test('opening the phone in the middle of a correction keeps it', async () => {
   }
 });
 
+test('a wrapped uncertain sender leaves room for the kind below', async () => {
+  const { page } = await open({ between: withCards(card({ unsure: ['sender'] })) });
+  const sender = page.locator('.meta .guess > span');
+  const kind = page.locator('.meta > span').last();
+  const text = (await sender.boundingBox())!;
+  expect(text.height).toBeGreaterThan(36);
+  expect(text.y + text.height).toBeLessThanOrEqual((await kind.boundingBox())!.y);
+});
+
 test('a guess passes under the name of the month', async () => {
   const { page } = await open({ between: withCards(card({ unsure: ['date'] }), ...Array.from({ length: 20 }, (_, i) => card({ id: `b${i}` }))) });
   const guess = page.locator('.guess').first();

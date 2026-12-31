@@ -331,7 +331,7 @@ function Shelves({ papers, ranked, hits, words, showLink, wide, ...list }: ListP
     const isFirst = before < all;
     before += Math.min(papers.length, shelf);
     const others = found.length ? papers.filter(doc => !hits!.has(doc.id)) : papers;
-    return <section class={`shelf-row min-w-0 ${papers.length > 3 || found.length ? '@min-[36rem]:col-span-full @min-[80rem]:col-span-2' : ''}`} key={key}>
+    return <section class={`shelf-row min-w-0 desk:min-h-(--shelf) ${papers.length > 3 || found.length ? '@min-[36rem]:col-span-full @min-[80rem]:col-span-2' : ''}`} key={key}>
       <Near start={isFirst} keep stay={!!found.length || papers.some(doc => doc.id === list.current)} wide={wide} height="var(--shelf)">{() => <>
         <h2 class="grid min-h-[2.2rem] grid-flow-col content-center items-baseline justify-start gap-2">{thing ? heading(thing) : <span>{hide(name)}</span>}<small class={amount}>{papers.length.toLocaleString('en-US')}</small></h2>
         {found.length > 0 && <ul class={'hits grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-2 [&_.passage]:text-base [&_h3]:text-lg ' +
@@ -363,7 +363,7 @@ export function Library({ catalog, ask, change, results: given, found, wide, roo
     <Shelves {...list} papers={papers} ranked={!!ask.q} hits={hits} words={words} showLink={showLink} wide={wide} />;
   const inside = asked || ask.view === 'list' ? deleted : undefined;
   const isClosest = !shown.length && almost.length > 0;
-  return <div class={`library @container [--shelf:13.5rem] desk:[--shelf:16.5rem] ${isWideList ? 'in-columns [--slip:3.1rem]' : '[--slip:4.1rem]'}
+  return <div class={`library @container [--shelf:13.5rem] desk:[--shelf:18.625rem] ${isWideList ? 'in-columns [--slip:3.1rem]' : '[--slip:4.1rem]'}
     ${panel ? 'grid grid-cols-[15.5rem_minmax(0,1fr)] items-start gap-6' : ''}`}>
     {panel && <aside class={`filter-panel sticky top-(--head) -mr-4 -ml-1 max-h-[calc(100dvh-var(--head)-var(--bar)-var(--foot))] pr-4 pb-4 pl-1 ${filterList}`} aria-label="Filters"><Filters papers={catalog.papers} ask={ask} change={change} counts={counts} deleted={inside} /></aside>}
     <div class="shown min-w-0 pt-2 desk:pt-1 [&>.filter-chips]:mb-2">

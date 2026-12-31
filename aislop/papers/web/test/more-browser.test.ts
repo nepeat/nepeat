@@ -6,6 +6,21 @@ const open = browserTests();
 const names = ['Settings', 'Connections', 'Admin', 'Sign out'];
 const more = (page: Page) => page.locator('.more-menu > button');
 
+test('wheeling outside More only scrolls Timeline after closing the menu', async () => {
+  const { page } = await open();
+  await more(page).click();
+  await page.locator('.more-pages').waitFor();
+  const top = await page.evaluate(() => scrollY);
+  await page.mouse.move(24, 32);
+  await page.mouse.wheel(0, 240);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await page.evaluate(() => scrollY)).toBe(top);
+  await page.keyboard.press('Escape');
+  await page.locator('.more-pages').waitFor({ state: 'detached' });
+  await page.mouse.wheel(0, 240);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(top);
+});
+
 test.each([[382, 580], [466, 678], [594, 368], [669, 951], [844, 390], [951, 669]] as const)(
   'More holds what a desktop has in its sidebar, on the screen and one line each (%i × %i)', async (width, height) => {
     const { page, visit } = await open({ width, height });

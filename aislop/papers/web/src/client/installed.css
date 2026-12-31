@@ -5,7 +5,7 @@
 }
 
 .inner-scroll .desk { height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
-.inner-scroll .desk:has(.paper, .check, dialog[open]) { overflow: hidden; }
+.inner-scroll .desk:has(.paper, .check, dialog[open], .more-pages) { overflow: hidden; }
 :root[data-duo] {
   --rail-inset-bottom: var(--inset-bottom);
   --safe-top: var(--inset-top);

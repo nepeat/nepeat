@@ -88,7 +88,7 @@ mark { padding: 0 0.1em; border-radius: 0.15em; background: var(--label); color:
 
 .desk:has(.description.writing) .corner > .undo { display: none; }
 
-.guess { position: relative; z-index: 2; gap: 0.25rem; min-height: 2.2rem; margin: -0.35rem 0; padding: 0; border-radius: 0.3rem; background: none; color: var(--warn); font: 600 0.925rem/1.2 'Libre Franklin', system-ui, sans-serif; text-align: left; text-decoration: underline dotted; text-underline-offset: 0.2em; }
+.guess { position: relative; z-index: 2; gap: 0.25rem; min-height: 2.2rem; margin: -0.35rem 0; padding: 0.45rem 0; border-radius: 0.3rem; background: none; color: var(--warn); font: 600 0.925rem/1.2 'Libre Franklin', system-ui, sans-serif; text-align: left; text-decoration: underline dotted; text-underline-offset: 0.2em; }
 
 .covers { --cover: 6.4rem; display: flex; gap: 1rem; margin: 0 calc(-1 * var(--end)) 0 calc(-1 * var(--start)); padding: 0.7rem var(--end) 0.2rem var(--start); overflow-x: auto; scrollbar-width: none; scroll-padding-inline: var(--start) var(--end); background: linear-gradient(light-dark(#59676c, #83949a) 0 0.12rem, light-dark(#2c3437, #56656b) 0 78%, light-dark(#232a2c, #455156) 0) 0 calc(0.7rem + var(--cover) * 1.2941) / 100% 0.55rem no-repeat; }
 .cover .sheet { margin-bottom: 0.95rem; border-radius: 0.15rem 0.15rem 0 0; box-shadow: 0 0 0 1px rgb(20 24 26 / 0.14); }
@@ -123,7 +123,7 @@ progress::-moz-progress-bar { background: var(--ink); }
   .check-done { display: grid; grid-template-columns: auto; padding: 1.25rem; }
 }
 
-body:has(dialog[open]) { overflow: hidden; }
+body:has(dialog[open], .more-pages) { overflow: hidden; }
 .sheet { container-type: size; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
 .dialog { color: var(--ink); border: none; width: min(34rem, 100% - 1.5rem); max-height: calc(100dvh - 1.5rem - var(--inset-top) - var(--inset-bottom)); padding: 1rem; }
 .dialog::backdrop { background: rgb(0 0 0 / 0.58); }
