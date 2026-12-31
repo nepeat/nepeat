@@ -124,8 +124,11 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
   const [draft, setDraft] = useState(write ? doc : undefined);
   const missing = !confirm && (!value || value.state === 'missing');
   const editing = writing || missing || !!draft;
-  const original = valueOf(draft ?? doc, field)?.value;
-  const base = draft && { revision: draft.revision, value: original ?? '' };
+  const before = valueOf(draft ?? doc, field);
+  const original = before?.value;
+  const suggestion = !confirm && before?.unsure && !before.corrected && value && !value.corrected &&
+    draft?.reread?.state !== 'done' && doc.reread?.state === 'done';
+  const base = draft && !suggestion ? { revision: draft.revision, value: original ?? '' } : undefined;
   const guard = useDraftSave(doc, base, field, busy, (value, revision) => choose({ value, place: null }, revision));
   const change = () => {
     if (!draft) setDraft(doc);
