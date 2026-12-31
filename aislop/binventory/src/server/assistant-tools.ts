@@ -115,6 +115,7 @@ const patch = thingPatch.omit({ factoryLogin: true, version: true, type: true, t
   .refine(({ binLook, organizer, toolbox, grid }) => binLook === undefined || [organizer, toolbox, grid].every((each) => each === undefined), 'Change the bin look separately from its layout.')
   .refine((fields) => Object.keys(fields).length > 0, 'Give at least one field to change');
 const tagField = (field: string) => field === 'addTags' || field === 'removeTags';
+const stockFields = ['quantity', 'estimate', 'level', 'lots'];
 const edit = tool('edit', 'write', 'Correct details by code. For undated consumables set patch.estimate to ">100" or "50-100" instead of quantity, or null to clear. Setting quantity or level out clears the estimate. Use patch.hideWhenEmpty (boolean) on ordinary or split bins. Give patch.addTags or patch.removeTags arrays of names to change just those tags, ignoring case. Append with patch.note = {text, critical, ai, model}. For AI decisions set ai:true and give the model name; otherwise omit model. Include the current note id from look to replace that note in full, or send {id, remove:true}. Use {undo:eventID} to undo the latest note change if nothing else happened. To convert a location to a shelf, set levels to the child codes from bottom up, with look and optional doors. Use move for places or stock for incremental counts. Cannot change credentials.', z.strictObject({
   edits: batch(z.strictObject({ code, patch })), ...save,
 }), async ({ actor, publicUrl }, { edits }) => {
@@ -148,13 +149,15 @@ const edit = tool('edit', 'write', 'Correct details by code. For undated consuma
     if (note && !initialNotes.has(id)) initialNotes.set(id, before.notes);
     const event = note && await changeNote(actor, id, note);
     const after = await getThing(db, id);
+    const keys = new Set(Object.keys(patch));
+    if (stockFields.some((field) => keys.has(field))) for (const field of stockFields) keys.add(field);
+    if (patch.look || patch.doors || patch.levels) for (const field of ['look', 'doors', 'portable']) keys.add(field);
+    if (before.binLook !== after.binLook) keys.add('binLook');
+    if (before.name !== after.name) keys.add('name');
+    if (patch.serialNumber !== undefined) keys.add('serialUnknown');
     const values = async (thing: Thing) => {
       const visible = { ...describe(thing, publicUrl), ...(patch.attributes && { attributes: thing === before ? attributes : await thingAttributes(db, thing) }) };
-      const keys = patch.look || patch.doors || patch.levels ? { ...patch, look: true, doors: true, portable: true }
-        : before.binLook !== after.binLook ? { ...patch, binLook: true } : patch;
-      const stock = (before.estimate || after.estimate) && ('estimate' in patch || 'quantity' in patch || 'level' in patch);
-      const fields = stock ? { ...keys, estimate: true, quantity: true, level: true } : keys;
-      const values = Object.fromEntries(Object.keys(fields).map((field) => {
+      const values = Object.fromEntries(Array.from(keys, (field) => {
         if (tagField(field)) return ['tags', thing.tags ?? []];
         if (field === 'hideWhenEmpty') return [field, Boolean(thing.hideWhenEmpty)];
         const key = field === 'note' ? 'notes' : field;
@@ -176,6 +179,10 @@ const edit = tool('edit', 'write', 'Correct details by code. For undated consuma
   }
   return { data: { edited }, basis };
 });
+
+const beforeMove = (thing: Thing) => [
+  situation(thing), thing.drawerSize, thing.soldPriceCents, thing.soldCurrency, thing.disposedOn,
+];
 
 const move = tool('move', 'write', 'Move or stow codes together. Move a single place to null to stand alone. For a fixed place explicitly allow moveStationary. This records a missing thing as found, so leave it out unless the person has it.', z.strictObject({
   codes: batch(code), to: code.nullable(), moveStationary: moveInput.shape.moveStationary, ...save,
@@ -209,7 +216,7 @@ const move = tool('move', 'write', 'Move or stow codes together. Move a single p
     moved.push({ ...summary(thing, publicUrl), ...cleared(old), from: old.path.at(-1)?.code ?? null,
       ...(isPlaceType(thing.type) && (!swap || old === sources[0]) && { undo: { code: thing.code, movedAt: thing.lastSeenAt } }) });
   }
-  return { data: { moved }, basis: [destination && situation(destination), sources.map(situation)] };
+  return { data: { moved }, basis: [destination && situation(destination), sources.map(beforeMove)] };
 });
 
 const undo = tool('undo', 'write', 'Undo bin or location moves using the undo objects from move. Use pick or receive for their own undo.', z.strictObject({
@@ -279,7 +286,7 @@ const split = tool('split', 'write', 'Divide a bin across or deep. Cuts are sixt
     for (const code of codes) {
       const thing = await getThing(db, await namedId(db, code));
       if (thing.parent === slot.id) continue;
-      basis.push(situation(thing));
+      basis.push(beforeMove(thing));
       const after = await moveThing(actor, thing.id, moveInput.parse({ from: thing.parent, to: slot.id }));
       moved.push({ code: after.code, from: thing.path.at(-1)?.code ?? null, slot: name, ...cleared(thing) });
     }

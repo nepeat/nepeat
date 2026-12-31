@@ -86,7 +86,12 @@ async function runChange(actor: Actor, context: ToolContext, task: Task, name: s
     const saved = await changeOnce({ ...actor, meal, requestId: task.save ? actor.requestId : undefined }, ['assistant', name, digest], async ({ db }) => {
       await requireAssistant(db, context.tokenId);
       const current = { ...actor, meal, db: inTransaction(actor.db, limited(db)), requestId: undefined };
-      const answer = await task.run({ ...context, actor: current });
+      const answer = await task.run({ ...context, actor: current }).catch((error: unknown) => {
+        if (name === 'edit' && task.args.digest && error instanceof HTTPException && error.status === 409) {
+          throw fail(409, `${error.message} Preview it again.`);
+        }
+        throw error;
+      });
       const seen = answer.data.digest ?? fingerprint([name, { ...task.args, save: undefined, key: undefined, digest: undefined }, answer.basis]);
       if (task.args.digest && task.args.digest !== seen) throw fail(409, 'This is not what the preview showed, because something changed since then. Preview it again.');
       if (!task.save) {

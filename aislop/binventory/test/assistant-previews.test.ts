@@ -146,6 +146,61 @@ it('saves an edit only over the values that the preview showed', async () => {
   expect((await app.thing(drill.code)).description).toBe('Green');
 });
 
+it('does not clear a restock when changing a count to a level', async () => {
+  const args = { edits: [{ code: clips.code, patch: { level: 'out' } }] };
+  const { saved } = await meanwhile('edit', args, () => app.act(clips.code, 'restock', { add: 5 }));
+  expect(await app.thing(clips.code)).toMatchObject({ quantity: 15 });
+  expect(saved.error).toContain(CHANGED);
+  expect(saved.error).toContain('Preview it again');
+  const fresh = await meanwhile('edit', args, () => app.send('PATCH', `/api/things/${clips.code}`, { description: 'Steel' }));
+  expect(fresh.saved).toMatchObject({ saved: true, edited: [{ from: { quantity: 15 }, to: { level: 'out', quantity: null } }] });
+  expect(await app.thing(clips.code)).toMatchObject({ level: 'out', quantity: null, description: 'Steel' });
+});
+
+it('checks the old level before counting and the old estimate before starting lots', async () => {
+  const { code } = await app.add({ type: 'consumable', name: 'Washers', level: 'plenty' });
+  const edit = (patch: object, change: object) => meanwhile('edit', { edits: [{ code, patch }] }, () => app.send('PATCH', `/api/things/${code}`, change));
+  expect((await edit({ quantity: 20 }, { level: 'low' })).saved.error).toContain(CHANGED);
+  expect((await app.thing(code)).level).toBe('low');
+  const lots = [{ number: 'B', date: '', kind: 'expires', quantity: 20 }];
+  expect((await edit({ lots }, { estimate: '>25' })).saved.error).toContain(CHANGED);
+  expect(await app.thing(code)).toMatchObject({ estimate: '>25', level: 'low' });
+});
+
+it('checks lots even when the total stays the same or the old edit no longer applies', async () => {
+  const { code } = clips;
+  const lot = { number: 'A', date: '', kind: 'expires', quantity: 10 };
+  const replace = async (number: string) => app.send('PATCH', `/api/things/${code}`, {
+    version: (await app.detail(code)).version, lots: [{ ...lot, number }],
+  });
+  const stale = await meanwhile('edit', { edits: [{ code, patch: { level: 'out' } }] }, () => replace('A'));
+  expect(stale.saved.error).toContain('Preview it again');
+  const remove = await meanwhile('edit', { edits: [{ code, patch: { lots: null } }] }, () => replace('B'));
+  expect(remove.saved.error).toContain(CHANGED);
+  expect(await app.thing(code)).toMatchObject({ lots: [{ ...lot, number: 'B' }], quantity: 10 });
+});
+
+it('checks an unknown serial and a name that a new layout would replace', async () => {
+  const serial = await meanwhile('edit', { edits: [{ code: drill.code, patch: { serialNumber: 'DR-7' } }] },
+    () => app.send('PATCH', `/api/things/${drill.code}`, { serialNumber: 'Unknown' }));
+  expect(serial.saved.error).toContain(CHANGED);
+  expect((await app.thing(drill.code)).serialUnknown).toBe(true);
+  const layout = await meanwhile('edit', { edits: [{ code: crate.code, patch: { toolbox: { slots: 2 } } }] },
+    () => app.send('PATCH', `/api/things/${crate.code}`, { name: 'Bin' }));
+  expect(layout.saved.error).toContain(CHANGED);
+  expect((await app.thing(crate.code)).name).toBe('Bin');
+});
+
+it('does not clear a later sale when moving a sold item back into a bin', async () => {
+  await app.act(drill.code, 'liquidate', { state: 'sold', priceCents: 1000 });
+  const { saved } = await meanwhile('move', { codes: [drill.code], to: bin.code }, async () => {
+    await app.move(drill.code, crate.id);
+    await app.act(drill.code, 'liquidate', { state: 'sold', priceCents: 1500 });
+  });
+  expect(saved.error).toContain(CHANGED);
+  expect(await app.thing(drill.code)).toMatchObject({ state: 'sold', soldPriceCents: 1500 });
+});
+
 it('moves, takes and splits only from the place and the amount that the preview showed', async () => {
   const bag = await app.add({ type: 'bin', name: 'Bag' });
   const moved = await meanwhile('move', { codes: [drill.code], to: crate.code }, () => app.move(drill.code, bag.id));
