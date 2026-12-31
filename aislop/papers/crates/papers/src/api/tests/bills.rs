@@ -283,6 +283,9 @@ async fn only_current_lines_with_known_currency_can_be_confirmed() {
     assert_eq!(canadian["lines"][1]["amount"]["value"], "CAD-1500.00");
     let hit = response(question(&api, "discount"), 200).await;
     assert_eq!(hit["found"][0]["lines"][0]["amount"], "CAD-1500.00");
+    let prefix = response(question(&api, "disco"), 200).await;
+    assert_eq!(prefix["found"][0]["lines"], hit["found"][0]["lines"]);
+    assert!(prefix["words"].as_array().unwrap().contains(&json!("discount")));
 }
 
 #[tokio::test]

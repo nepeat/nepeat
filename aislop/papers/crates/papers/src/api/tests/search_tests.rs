@@ -116,7 +116,7 @@ async fn a_prefix_marks_the_line_and_an_unambiguous_typo_is_a_last_resort() {
             page(
                 n,
                 if n == 217 {
-                    "Alderfinch dental equipment"
+                    "Alderfinch dental equipment car insurance"
                 } else {
                     "Index"
                 },
@@ -127,6 +127,10 @@ async fn a_prefix_marks_the_line_and_an_unambiguous_typo_is_a_last_resort() {
     seed(&pool, "prefix", &[page(1, "Alderfinchwood")], &[]).await;
     let api = serve(home_of(&pool, "test"), true).await;
     assert_eq!(get(&api, "alderfinch").await["found"][0]["id"], "1");
+    for q in ["insura", "car insura", "car insuranc", "car insurance"] {
+        assert_eq!(get(&api, q).await["found"][0]["passages"][0]["page"], 217, "{q}");
+    }
+    assert_eq!(get(&api, "insurk").await["found"], json!([]));
     let hits = get(&api, "dental alderf").await;
     let passage = &hits["found"][0]["passages"][0];
     assert_eq!(passage["page"], 217);
