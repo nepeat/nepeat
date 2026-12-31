@@ -677,6 +677,8 @@ remain readable at their original addresses.
 ## Lending to a friend
 
 **Mark in use** is for using an asset yourself. **Take** uses up stock.
+If a Take on the item fails while offline, leave the item open. It retries with
+the same request ID when the connection returns.
 **Lend to a friend** records who has a thing and expects it back. Only the
 name is required. Names are suggestions for next time, not accounts or
 invitations. The return day and what goes along are optional. A passed day
@@ -1810,8 +1812,9 @@ The browser keeps work for `/orders/:id/receive` in IndexedDB, including pending
 photos until decoded, corrections, the destination and the request IDs. Photos are
 read locally, not uploaded, attached or sent to Claude. The same tab also keeps
 an unfinished bin, typed serial, selected line, quantity and food batch until
-they are submitted or the delivery ends. Reopen **Receive** in the
-same browser to resume. This requires browser storage and a connection to load
+they are submitted or the delivery ends. The queue keeps going on other pages
+and resumes when the app opens in the same browser. Follow the delivery link
+to check a piece or retry a failed save. This requires browser storage and a connection to load
 the app; clearing site data loses unsent work. Each device has its own delivery.
 All see the order totals. `POST /api/orders/:id/flow` checks the order version,
 unit numbers, line kind and remaining quantity in the write transaction. If two

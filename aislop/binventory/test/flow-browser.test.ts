@@ -66,6 +66,37 @@ afterEach(async () => {
   expect(errors).toEqual([]);
 });
 
+it('saves the rest of a delivery after switching tabs', async () => {
+  await start();
+  const gate = Promise.withResolvers<void>();
+  await page.route('**/api/orders/*/flow', async (route) => {
+    await gate.promise;
+    await route.continue();
+  }, { times: 1 });
+  await type('SAMPLE-1001');
+  await type('SAMPLE-1002');
+  await page.getByText(/2 pending/).waitFor();
+  await page.locator('.tabs').getByRole('link', { name: 'Find' }).click();
+  const link = page.locator(`.corner a[href="/orders/${order.id}/receive"]`);
+  await link.filter({ hasText: /2 pending/ }).waitFor();
+  gate.resolve();
+  await expect.poll(async () => (await saved()).lines[0]!.received).toBe(2);
+  await link.waitFor({ state: 'hidden' });
+});
+
+it('resumes a stuck delivery from Home on startup', async () => {
+  await start();
+  await page.route('**/api/orders/*/flow', (route) => route.abort());
+  await type('SAMPLE-1003');
+  await button('Try again').waitFor();
+  await page.locator('.tabs').getByRole('link', { name: 'Find' }).click();
+  await page.getByRole('link', { name: /1 not sent/ }).waitFor();
+  await page.unroute('**/api/orders/*/flow');
+  await page.reload();
+  await expect.poll(async () => (await saved()).lines[0]!.received).toBe(1);
+  expect(await app.running.scan('SAMPLE-1003')).toHaveLength(1);
+});
+
 it('does not interrupt a delivery or lose the next serial number when an update arrives', async () => {
   await page.addInitScript('Object.defineProperty(navigator, "standalone", { value: true })');
   await start();
