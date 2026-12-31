@@ -85,6 +85,21 @@ test('a rejected write compares the new title without losing the draft', async (
   expect(await input.inputValue()).toBe('Kitchen');
 });
 
+test('Enter from the page leaves a conflicting Unsure correction open for comparison', async () => {
+  const home = await open({ width: 1280, height: 800 });
+  const { page, button } = home;
+  await home.visit('Unsure');
+  await button('Other').click();
+  const sender = page.getByRole('textbox', { name: 'Sender' });
+  await sender.fill('Dr. Moss');
+  await home.elsewhere('vet', { key: 'sender', value: 'Dr. Green' });
+  await reconnect(home, 'vet');
+  await sender.blur();
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByText('Dr. Green').waitFor();
+  expect(home.log.filter(line => line.endsWith('/changes'))).toEqual([]);
+});
+
 test('a human correction during a reread still needs a comparison in Unsure', async () => {
   const home = await open();
   const { page, button } = home;
