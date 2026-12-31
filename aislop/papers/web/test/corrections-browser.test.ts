@@ -14,6 +14,39 @@ async function asks({ page }: Home, text: string) {
 }
 const written = (home: Home) => home.page.locator('.writing input').last().inputValue();
 
+test('Other selects the old answer for replacement', async () => {
+  const home = await open({ width: 1280, height: 800 });
+  const { page, button } = home;
+  await home.open('warranty');
+  await page.locator('.facts .value').first().click();
+  await button('Other').click();
+  const sender = page.getByRole('textbox', { name: 'Sender' });
+  await expect.poll(() => sender.evaluate(node => node === document.activeElement)).toBe(true);
+  await page.keyboard.type('Acme');
+  expect(await sender.inputValue()).toBe('Acme');
+});
+
+test('Enter uses the correction as soon as Other opens, before the next frame', async () => {
+  const home = await open();
+  await home.visit('Unsure');
+  await asks(home, 'Dental');
+  await home.button('Other').evaluate((other: HTMLElement) => {
+    const observer = new MutationObserver(() => {
+      const input = document.querySelector<HTMLInputElement>('.writing input');
+      if (!input) return;
+      observer.disconnect();
+      input.value = 'Animal Clinic';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.blur();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    other.click();
+  });
+  await question(home.page).filter({ hasText: 'Glasses' }).waitFor();
+  expect((await home.paper('vet')).sender).toBe('Animal Clinic');
+});
+
 test.each(['primary', 'Enter', 'Cancel'])('Unsure handles Other with %s', async action => {
   const home = await open();
   const { page, button } = home;

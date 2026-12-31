@@ -603,6 +603,11 @@ export const tours: Record<string, Step[]> = {
   upload: (['files', 'long', 'refused', 'discard'] as const).map(scene => step(scene, page => upload(page, scene))),
   unsure: [
     step('question', unsure),
+    step('replacement', async page => {
+      await unsure(page);
+      await button(page, 'Other').click();
+      await page.locator('.writing input').last().pressSequentially('Animal Clinic');
+    }),
     step('correction', async page => {
       await unsure(page);
       await button(page, 'Other').click();
