@@ -58,6 +58,7 @@ pub enum Outcome {
     Outage(String),
     /// The job itself failed.
     Failed(String),
+    Rejected(String),
 }
 
 /// A job that did not end well so far.
@@ -172,16 +173,18 @@ impl Queue {
                 .execute(&self.pool)
                 .await?;
         }
+        let rejected = matches!(outcome, Outcome::Rejected(_));
         let (tries, error, pause) = match outcome {
             Outcome::Done | Outcome::More => (0, None, Duration::ZERO),
             Outcome::Later(pause) => (0, None, pause),
             Outcome::Outage(error) => (job.tries - 1, Some(error), PAUSE_IN_AN_OUTAGE),
             Outcome::Failed(error) => (job.tries, Some(error), pause(job.tries)),
+            Outcome::Rejected(error) => (job.tries, Some(error), Duration::ZERO),
         };
         // Whoever asked while the job was running gets all tries from now on, however this one ended.
         sqlx::query(
             "UPDATE jobs SET taken_until = NULL, error = $4, tries = CASE WHEN again THEN 0 ELSE $5 END,
-             given_up = NOT again AND $5 >= $6,
+             given_up = NOT again AND ($5 >= $6 OR $8),
              due_at = now() + CASE WHEN again THEN interval '0' ELSE make_interval(secs => $7) END
              WHERE kind = $1 AND key = $2 AND ticket = $3",
         )
@@ -192,6 +195,7 @@ impl Queue {
         .bind(tries)
         .bind(MOST_TRIES)
         .bind(pause.as_secs_f64())
+        .bind(rejected)
         .execute(&self.pool)
         .await
         .map(drop)

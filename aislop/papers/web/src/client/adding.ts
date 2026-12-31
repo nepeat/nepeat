@@ -165,7 +165,7 @@ export function createAdding(profile: string, listener: () => Listener) {
       }
     } catch (err) {
       if (isStopped()) return;
-      if (err instanceof Refused) mine.begun = undefined;
+      if (err instanceof Refused && err.status !== 429) mine.begun = undefined;
       reopen(left);
       set({ error: messageOf(err) });
       refresh();

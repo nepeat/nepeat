@@ -294,7 +294,7 @@ async fn the_last_part_must_fit_with_all_the_earlier_photos() {
         .unwrap();
     let result = uploads::parts::make(&pool, &files, None, job).await;
     assert!(
-        matches!(result, Err(crate::records::Trouble::Failed(message)) if message.contains("Assembled document too large"))
+        matches!(result, Err(crate::records::Trouble::Rejected(message)) if message.contains("Assembled document too large"))
     );
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM upload_photos")
@@ -329,9 +329,9 @@ async fn final_part_checks_the_previous_photos_and_worker_distinguishes_outages_
         .text("first", "2");
     api.send_form(last, 415).await;
     let make = || uploads::parts::make(&pool, &files, None, job);
-    assert!(matches!(make().await, Err(Trouble::Failed(_))));
+    assert!(matches!(make().await, Err(Trouble::Rejected(_))));
     fs::write(folder.path().join(&broken), b"damaged").unwrap();
-    assert!(matches!(make().await, Err(Trouble::Failed(_))));
+    assert!(matches!(make().await, Err(Trouble::Rejected(_))));
     let resend = || {
         Form::new()
             .part("file", part(40))
@@ -345,13 +345,48 @@ async fn final_part_checks_the_previous_photos_and_worker_distinguishes_outages_
             .contains("Try again")
     );
     fs::remove_file(folder.path().join(&broken)).unwrap();
-    assert!(matches!(make().await, Err(Trouble::Failed(_))));
+    assert!(matches!(make().await, Err(Trouble::Rejected(_))));
     api.send_form(resend(), 422).await;
     let off = Folder(folder.path().join("missing"));
     assert!(matches!(
         uploads::parts::make(&pool, &off, None, job).await,
         Err(Trouble::Outage(_))
     ));
+}
+
+#[tokio::test]
+async fn the_queue_retries_a_reader_error_but_stops_for_a_damaged_photo() {
+    let pool = database("photo_queue").await;
+    let folder = tempfile::tempdir().unwrap();
+    let files = Folder(folder.path().into());
+    let api = start(&pool, &folder).await;
+    let sent = api.send_form(form(70), 202).await;
+    let id = sent["job"].as_str().unwrap();
+    let reader =
+        search_tests::listen(Router::new().route("/stitch", post(|| async { StatusCode::INTERNAL_SERVER_ERROR })))
+            .await;
+    let queue = job_queue::Queue::open(pool.clone()).await.unwrap();
+    for damaged in [false, true] {
+        if damaged {
+            fs::write(folder.path().join(crate::files::sha256(&photo(70))), b"damaged").unwrap();
+            sqlx::query("UPDATE jobs SET due_at=now()")
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let job = queue
+            .take(&[uploads::parts::JOIN], std::time::Duration::from_secs(60))
+            .await
+            .unwrap()
+            .unwrap();
+        let error = uploads::parts::make(&pool, &files, Some((&Client::new(), &reader)), id)
+            .await
+            .unwrap_err();
+        queue.finish(&job, error.into()).await.unwrap();
+        assert_eq!(queue.troubles().await.unwrap()[0].given_up, damaged);
+        let status = api.get(&format!("uploads/{id}")).await;
+        assert_eq!(status["state"], if damaged { "failed" } else { "waiting" });
+    }
 }
 
 #[tokio::test]

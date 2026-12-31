@@ -63,7 +63,9 @@ export async function checkPicture(src: string) {
 }
 
 /** The server has said no, so nothing was changed. After any other error a change may still have arrived. */
-export class Refused extends Error {}
+export class Refused extends Error {
+  constructor(message: string, readonly status?: number) { super(message); }
+}
 export class Gone extends Refused {}
 /** The person has several households in inventory. */
 export class WhichHousehold extends Refused {
@@ -86,8 +88,10 @@ async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const failure: Failure | null = await response.json().catch(() => null);
     if (failure?.households) throw new WhichHousehold(failure.households);
-    const Kind = response.status === 404 ? Gone : response.status < 500 ? Refused : Error;
-    throw new Kind(failure?.error || `Request failed (${response.status})`);
+    const message = failure?.error || `Request failed (${response.status})`;
+    if (response.status >= 500) throw new Error(message);
+    const Kind = response.status === 404 ? Gone : Refused;
+    throw new Kind(message, response.status);
   }
   if (response.status === 204) return undefined as T;
   return response.json().catch(err => { throw new Error(err instanceof SyntaxError ? 'Unexpected answer' : 'No connection'); });

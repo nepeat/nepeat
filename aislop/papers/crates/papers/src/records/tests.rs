@@ -220,10 +220,7 @@ async fn work(records: &Records) -> usize {
             LONG => records.read_a_part(paper).await,
             _ => records.understand(paper).await,
         };
-        let outcome = outcome.unwrap_or_else(|trouble| match trouble {
-            Trouble::Outage(text) => Outcome::Outage(text),
-            Trouble::Failed(text) => Outcome::Failed(text),
-        });
+        let outcome = outcome.unwrap_or_else(Outcome::from);
         records.queue.finish(&job, outcome).await.unwrap();
         done += 1;
         assert!(done < 60, "the work never ends");
