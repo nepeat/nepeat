@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { propose } from '../src/server/suggestions.js';
+import { reviewedCount } from '../src/shared/count.js';
 import type { Quad } from '../src/shared/rack-photo.js';
 import type { Overview, Thing } from '../src/shared/types.js';
 import { startApp, type TestApp } from './helpers.js';
@@ -106,9 +107,11 @@ it('reserves the drawer and keeps an already queued label', async () => {
   await app.act(supply.id, 'pick', { take: 1 });
   expect(await readJobs(app)).toMatchObject([{ state: 'waiting', thing: { code: drawer.code } }]);
   expect(await app.detail(owner.id)).toMatchObject({ reservedDrawers: ['A1'], contents: [] });
+  const sibling = await app.add({ type: 'bin', name: 'Bolts', parent: owner.id, drawer: 'A2' });
+  expect(await app.detail(sibling.id)).toMatchObject({ nearbyDrawers: [{ code: sibling.code }], reservedNearby: ['A1'] });
 });
 
-it('rejects stale photos and counts, pauses suggestions in either direction and never marks an empty bin missed', async () => {
+it('keeps open photos and counts, pauses suggestions in either direction and never marks an empty bin missed', async () => {
   const screw = await app.add({ name: 'Screw', parent: bin.id });
   const other = await app.add({ name: 'Hook' });
   const source = 'Rack photo';
@@ -122,13 +125,29 @@ it('rejects stale photos and counts, pauses suggestions in either direction and 
   const before = await app.thing(bin.id);
   body.set('input', JSON.stringify({ bins: [{ id: bin.id, from: level.id, level: level.id, lastSeenAt: before.lastSeenAt, box, left: 0, width: 0.5 }], anchors: [{ id: level.id, label: box }], base: null }));
   body.set('photo', new File([JPEG], 'rack.jpg', { type: 'image/jpeg' }));
-  const startedAt = Date.now() + 1;
-  expect((await app.move(screw.id, level.id)).ok).toBe(true);
+  const startedAt = before.lastSeenAt + 1;
+  const spare = await app.add({ type: 'bin', name: 'Spare' });
+  expect((await app.move(screw.id, spare.id)).ok).toBe(true);
   expect((await overview()).suggestions).toBe(0);
   expect(await app.get('/api/suggestions')).toEqual([]);
-  expect((await app.request(`/api/things/${rack.code}/rack-photo`, { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body })).status).toBe(409);
-  expect((await app.send('POST', `/api/things/${level.code}/count`, { startedAt, seen: [bin.id] })).status).toBe(409);
-  expect((await app.count(level.id, [screw.id])).missed).toEqual([]);
+  const path = `/api/things/${rack.code}/rack-photo`;
+  expect((await app.request(path, { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body })).ok).toBe(true);
+  const adjust = async (boxes: object[]) => {
+    const { photo, revision } = (await app.detail(rack.id)).racks![0]!.photos![0]!;
+    return app.send('POST', `${path}/adjust`, { photo, revision, boxes });
+  };
+  expect((await adjust([{ id: bin.id, level: level.id, box, left: 0.3, width: 0.2 }])).ok).toBe(true);
+  expect((await adjust([])).ok).toBe(true);
+  expect(await onShelf()).toEqual([]);
+  const reviewed = reviewedCount({ confirmed: [before], missed: [], found: [] });
+  const count = await app.send('POST', `/api/things/${level.code}/count`, { startedAt, seen: [bin.id], reviewed });
+  expect(await count.json()).toMatchObject({ confirmed: 1, missed: [] });
+  const current = await app.thing(bin.id);
+  const missed = reviewedCount({ confirmed: [], missed: [current], found: [] });
+  const untouched = await app.send('POST', `/api/things/${level.code}/count`, { startedAt: Date.now() + 1000, seen: [], reviewed: missed });
+  expect(await untouched.json()).toMatchObject({ confirmed: 0, missed: [] });
+  expect((await app.thing(bin.id)).sighting).toBe('seen');
   await app.move(screw.id, bin.id);
+  expect(await onShelf()).toMatchObject([{ id: bin.id, spot: { left: 0.3 } }]);
   expect((await overview()).suggestions).toBe(2);
 });

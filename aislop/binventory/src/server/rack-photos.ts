@@ -80,7 +80,7 @@ async function place(actor: Actor<Queries>, rack: string, input: RackInput, phot
   for (const { id, level, from, lastSeenAt, later, box, color, labelIssue, code, label } of input.bins) {
     const bin = bins.find((bin) => bin.id === id);
     const destination = levels.get(level);
-    if (!bin || bin.hidden || (!canPlace(bin) && !(bin.type === 'asset' && from === level)) ||
+    if (!bin || (!canPlace(bin) && !(bin.type === 'asset' && from === level)) ||
         !destination || bin.parent !== from || bin.lastSeenAt !== lastSeenAt) throw changed();
     requireAvailable(bin);
     const source = { thing: id, source: 'Rack photo', picture: { photo, box } };
@@ -164,12 +164,16 @@ export function correctRack(actor: Actor, rack: string, input: RackCorrection) {
     const ids = input.boxes.map(({ id }) => id);
     if (hidden.some(bin => ids.includes(bin.id))) throw changed();
     if (new Set(ids).size !== ids.length) throw fail(400, 'Give each bin only one outline.');
-    const things = ids.length ? await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids) : [];
+    const all = [...new Set([...ids, ...before.bins.map(bin => bin.id)])];
+    const things = all.length ? await findThings(db, `t.id IN (${all.map(() => '?').join(', ')})`, all) : [];
+    for (const bin of before.bins) {
+      if (!ids.includes(bin.id) && !hidden.includes(bin) && things.find(t => t.id === bin.id)?.hidden) hidden.push(bin);
+    }
     const last = await db.first<{ id: number }>('SELECT COALESCE(MAX(id), 0) AS id FROM events');
     const bins = input.boxes.map((box) => {
       const bin = things.find(({ id }) => id === box.id);
       const previous = before.bins.find(({ id }) => id === box.id);
-      if (!bin || bin.hidden || bin.parent !== box.level || bin.path.at(-2)?.id !== rack || !isTier(bin.path.at(-1)!) ||
+      if (!bin || bin.parent !== box.level || bin.path.at(-2)?.id !== rack || !isTier(bin.path.at(-1)!) ||
           !(canPlace(bin) || (previous && bin.type === 'asset'))) throw changed();
       requireAvailable(bin);
       return { ...previous, ...box, from: bin.parent, lastSeenAt: bin.lastSeenAt, through: last!.id };

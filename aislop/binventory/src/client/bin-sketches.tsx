@@ -22,7 +22,7 @@ export function Front({ rows, drawers, marked, selected, moving, choose, reserve
         <span class="drawer-row" key={i} style={{ '--height': rows[i]!.height }}>
           {places.map((place) => {
             const bin = bins.get(place);
-            if (reserved?.includes(place)) return (
+            if (reserved?.includes(place)) return !choose ? <span key={place} class="drawer-face" /> : (
               <button key={place} type="button" class="drawer-face" disabled aria-label={`${place}: hidden bin`}>
                 <b>{place}</b><span>Hidden</span>
               </button>

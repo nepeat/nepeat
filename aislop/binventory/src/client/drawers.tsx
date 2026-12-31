@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { compartmentAt, DEFAULT_GRID } from '../shared/cases.js';
-import { fitsFrame, framePlaces, isFrame, looseIn, MAX_COLUMNS, MAX_ROWS, rowName, type DrawerRow } from '../shared/drawers.js';
+import { drawerSize, fitsFrame, framePlaces, isFrame, looseIn, MAX_COLUMNS, MAX_ROWS, rowName, type DrawerRow } from '../shared/drawers.js';
 import { confirmedMove, destinationProblem } from '../shared/move.js';
 import { MAX_NAME, placedName } from '../shared/names.js';
 import { isBin, type Thing, type ThingDetail } from '../shared/types.js';
@@ -27,7 +27,7 @@ const total = (rows: DrawerRow[]) => rows.reduce((sum, row) => sum + row.columns
 export { DrawerSketch };
 
 /** Where to reach: the drawer in its organizer, the case in its toolbox, and the compartment in its case. */
-export function DrawerReach({ thing, nearbyDrawers }: ThingDetail) {
+export function DrawerReach({ thing, nearbyDrawers, reservedNearby }: ThingDetail) {
   const path = [...thing.path, thing];
   const at = path.map((node) => !!node.drawer).lastIndexOf(true);
   const owner = path[at - 1];
@@ -39,7 +39,7 @@ export function DrawerReach({ thing, nearbyDrawers }: ThingDetail) {
     <>
       {bin && owner?.organizer && nearbyDrawers && (
         <a class={`drawer-reach ${reach}`} href={`/${owner.code}?at=${bin.code}`}>
-          <Front rows={owner.organizer} drawers={nearbyDrawers} marked={bin.code} />
+          <Front rows={owner.organizer} drawers={nearbyDrawers} reserved={reservedNearby} marked={bin.code} />
           <span><b>Drawer {bin.drawer}</b><small><Name of={owner} /></small></span>
         </a>
       )}
@@ -197,6 +197,7 @@ function LayoutForm({ data, refresh, finish }: PanelProps & { finish: () => void
   const kind = Object.keys(layout)[0] as keyof typeof PLACES;
   const { places, inside, holder } = PLACES[kind];
   const { grid } = layout;
+  const unseated = data.reservedDrawers?.filter((position) => !isKept || drawerSize(data.thing.organizer, position) !== drawerSize(layout.organizer, position));
   const lost = grid
     ? data.contents.filter(({ compartment }) => compartment && (!isKept || !compartmentAt(grid, compartment)))
     : looseIn(data.contents, isKept ? layout : {});
@@ -213,6 +214,7 @@ function LayoutForm({ data, refresh, finish }: PanelProps & { finish: () => void
         <button type="button" class="link" onClick={() => setKept(!isKept)}>{isKept ? `Remove all ${places}` : `Keep ${places}`}</button>
       )}
       {lost.length > 0 && <Notice tone="warn">These {inside} will be loose in the {isKept || kind === 'organizer' ? holder : 'bin'}: {lost.map(placedName).join(', ')}.</Notice>}
+      {!!unseated?.length && <Notice tone="warn">Hidden bins at {unseated.join(', ')} will be loose.</Notice>}
       <Problem text={error} />
       <div class="sticky buttons">
         <button type="button" disabled={busy} onClick={finish}>Cancel</button>
