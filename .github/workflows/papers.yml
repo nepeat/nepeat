@@ -23,8 +23,9 @@ on:
 permissions:
   contents: read
 
+# Each commit on master is built at once and to the end, because a rollout may wait for exactly that one.
 concurrency:
-  group: papers-${{ github.ref }}
+  group: papers-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
