@@ -14,37 +14,34 @@ const SECRET: &str = "only-for-this-test";
 const PATIENCE: Duration = Duration::from_secs(300);
 
 struct Stack {
+    project: &'static str,
     http: Client,
     records: String,
     port: u16,
 }
 
 impl Stack {
-    fn start() -> Self {
+    fn start(project: &'static str, build: &str) -> Self {
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let stack = Self {
+            project,
             http: Client::builder().timeout(Duration::from_secs(60)).build().unwrap(),
             records: format!("http://127.0.0.1:{port}"),
             port,
         };
         stack.compose(&["down", "--volumes"]);
-        // The workflow has built the image already.
-        let build = if std::env::var_os("BUILT").is_some() {
-            "--no-build"
-        } else {
-            "--build"
-        };
         stack.compose(&["up", build, "--detach", "--wait", "--wait-timeout", "300"]);
         stack
     }
 
     fn compose(&self, args: &[&str]) {
-        println!("compose {}", args.join(" "));
+        println!("{}: compose {}", self.project, args.join(" "));
         let done = Command::new("docker")
-            .args(["compose", "--project-name", "papers-check", "--env-file", "/dev/null"])
+            .args(["compose", "--project-name", self.project, "--env-file", "/dev/null"])
             .args(args)
             .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
             .env("PAPERS_PORT", self.port.to_string())
+            .env("PAPERS_API_PORT", "0")
             .envs(["DATABASE_PASSWORD", "PAPERS_KEY"].map(|x| (x, SECRET)))
             .status()
             .expect("Docker is installed");
@@ -209,14 +206,31 @@ const RENT: [&str; 6] = [
 #[test]
 #[ignore = "starts the whole compose project"]
 fn no_paper_is_lost_whatever_is_off() {
-    let stack = Stack::start();
-    let vet = everything_is_on(&stack);
-    the_reader_is_off(&stack);
-    the_tagger_is_off(&stack);
-    the_database_is_off(&stack);
-    the_file_store_is_off(&stack, vet);
-    a_person_is_right_for_ever(&stack, vet);
-    a_long_file_holds_up_nobody_and_survives_a_crash(&stack);
+    if std::env::var_os("BUILT").is_some() {
+        let recovery = Stack::start("papers-crash", "--no-build");
+        std::thread::scope(|scope| {
+            scope.spawn(|| crash(&recovery));
+            outages(&Stack::start("papers-check", "--no-build"));
+        });
+    } else {
+        let stack = Stack::start("papers-check", "--build");
+        outages(&stack);
+        crash(&stack);
+    }
+}
+
+fn outages(stack: &Stack) {
+    let vet = everything_is_on(stack);
+    the_reader_is_off(stack);
+    the_tagger_is_off(stack);
+    the_database_is_off(stack);
+    the_file_store_is_off(stack, vet);
+    a_person_is_right_for_ever(stack, vet);
+    stack.wait_for_the_end();
+}
+
+fn crash(stack: &Stack) {
+    a_long_file_holds_up_nobody_and_survives_a_crash(stack);
     stack.wait_for_the_end();
 }
 
