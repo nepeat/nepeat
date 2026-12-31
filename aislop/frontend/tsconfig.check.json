@@ -7,5 +7,5 @@
     "jsx": "react-jsx",
     "jsxImportSource": "preact"
   },
-  "include": ["src", "shots"]
+  "include": ["src", "shots", "test"]
 }

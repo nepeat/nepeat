@@ -45,6 +45,10 @@ const PICTURE_JOB = /^Choose pictures \/ |^(pictures \/ )?(Binventory|Papers|\$\
 /** What the Dockerfile puts into the image. A change to anything else needs no rollout. */
 const IN_IMAGE = new RegExp(`^${APP}/(src/|migrations/|Dockerfile|package\\.json|tsconfig\\.json|vite\\.)`);
 const inImage = (name: string) => IN_IMAGE.test(name) || (belongs(name) && !name.startsWith(`${APP}/`));
+/** Also what one failed run of a job makes of the whole app until its next run has ended. */
+const PASSING = /^ArgoCD says Synced (Degraded|Progressing)$/;
+/** Longer than the five minutes between two runs of the mirror. */
+const PASSING_MS = 7 * 60_000;
 const MIGRATION = new RegExp(`^${APP}/migrations/[^/]+/[^/]+`);
 
 export interface Tools {
@@ -273,6 +277,24 @@ export function createShip(tools: Tools, options: Options = {}) {
   }
   const problems = () => look().then(({ cluster, app: own }) => [...cluster, ...own]);
 
+  /**
+   * One failed run of a job that repeats every five minutes makes ArgoCD call the whole app Degraded until the next
+   * run. ArgoCD does not say which part it means, so ship waits for the next run and never assumes that it is harmless.
+   */
+  const maybePassing = (found: string[]) => found.length === 1 && PASSING.test(found[0]!);
+  async function lasting(): Promise<string[]> {
+    let found = await problems();
+    if (maybePassing(found)) say(`${found[0]} and all else is well, waiting up to 7 minutes`);
+    const end = now() + PASSING_MS;
+    while (maybePassing(found) && now() + 5000 < end) {
+      await sleep(5);
+      const next = await problems();
+      if (now() >= end) break;
+      found = next;
+    }
+    return found;
+  }
+
   async function counts() {
     const text = await app('exec', 'service/binventory-db-rw', '-c', 'postgres', '--', 'psql', 'binventory', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-F', ' ',
       '-c', 'SET default_transaction_read_only = on',
@@ -434,7 +456,7 @@ export function createShip(tools: Tools, options: Options = {}) {
     };
     await checked(head, [PARSED], 5).catch((error: Error) => giveUp(error.message));
     // Going back has to work while the cluster is not well.
-    const wrong = back ? [] : await problems();
+    const wrong = back ? [] : await lasting().catch((error: Error) => giveUp(error.message));
     if (wrong.length) await giveUp(`Not now: ${wrong.join('; ')}.`);
     if (back) await checkRollback(target, live).catch((error: Error) => giveUp(error.message));
     if (through) await stream(through).catch(() => giveUp('The WAL stream is no longer healthy.'));
@@ -455,9 +477,13 @@ export function createShip(tools: Tools, options: Options = {}) {
     }, 1).catch((error: Error) => error.message);
     let after = broken ? { app: [broken], cluster: [] } : await look();
     // ArgoCD says Progressing for a moment after the pod is ready.
-    for (let tries = 0; !broken && after.app.length + after.cluster.length && tries < 12; tries++) {
+    const end = now() + PASSING_MS;
+    for (let tries = 0; !broken && after.app.length + after.cluster.length && now() + 5000 < end; tries++) {
+      if (tries >= 12 && !maybePassing([...after.cluster, ...after.app])) break;
       await sleep(5);
-      after = await look();
+      const next = await look().catch(() => after);
+      if (now() >= end) break;
+      after = next;
     }
     // An older image does not repair a node or Ceph.
     if (after.cluster.length) throw new Stop(`${tag} is pinned, but the cluster is not well: ${[...after.cluster, ...after.app].join('; ')}`, broken ? 4 : 2);
@@ -517,19 +543,19 @@ export function createShip(tools: Tools, options: Options = {}) {
     const done = await tools.queue();
     try {
       for (;;) {
-        let live = await running();
+        const live = await running();
         await others(live);
-        live = await running();
+        // Before anything is chosen, because master and the live image can change during the wait.
+        const wrong = await lasting();
+        if (live !== await running()) continue;
         const tip = await master();
         const goal = wanted ?? (await git('log', '-1', '--format=%H', tip, '--', ...INPUTS));
         if (await holds(live, goal)) {
-          const wrong = await problems();
           if (wrong.length) throw new Stop(`sha-${short(live)} has it, but: ${wrong.join('; ')}`, 2);
           return say(`sha-${short(live)} is live and has ${short(goal)}`);
         }
         const carried = (await git('diff', '--name-only', live, goal, '--', ...INPUTS)).split('\n');
         if (!carried.some(inImage)) return say(`nothing in ${short(goal)} reaches the image, so sha-${short(live)} stays`);
-        const wrong = await problems();
         if (wrong.length) throw new Stop(`Not now: ${wrong.join('; ')}. Nothing changed. Run it again when that is over.`);
         const steps = (await git('log', '--reverse', '--diff-filter=A', '--format=%H', `${live}..${tip}`, '--', `${APP}/migrations/postgres`)).split('\n').filter(Boolean);
         const first = steps[0];

@@ -1,0 +1,37 @@
+name: Release check notice
+
+on:
+  workflow_run:
+    workflows: [binventory, papers, papers web]
+    branches: [master]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Tell the pull request which check stopped the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CHECK: ${{ github.event.workflow_run.name }}
+          RESULT: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -eu
+          pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
+            --jq '.[] | select(.merged_at and .base.ref == "master") | .number')
+          for pr in $pulls; do
+            gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" \
+              --body "The [${CHECK} check on master]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) ended with $RESULT for $SHA. This run cannot authorize a release. Check its logs or the latest successful run containing this change."
+          done

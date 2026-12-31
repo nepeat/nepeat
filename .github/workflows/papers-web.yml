@@ -67,46 +67,68 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
             aislop/frontend
             aislop/papers/web
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: npm install --global --no-audit --no-fund "$(node -p "require(process.env.GITHUB_WORKSPACE + '/aislop/package.json').packageManager")"
-      - run: pnpm install --frozen-lockfile
+      - &pnpm
+        run: npm install --global --no-audit --no-fund "$(node -p "require(process.env.GITHUB_WORKSPACE + '/aislop/package.json').packageManager")"
+      - &install
+        run: pnpm install --frozen-lockfile
       - run: pnpm --filter @aislop/frontend run lint
       - run: pnpm run lint
-      - run: pnpm test
+      - run: pnpm test --project pure
       - run: pnpm run build
+
+  exercise:
+    name: Offline demo and HTTP
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *node
+      - *pnpm
+      - *install
       - run: pnpm run demo
       - run: pnpm run shots --exercise
         env:
           CHROME: /usr/bin/google-chrome
 
-  # nepeat uses Safari. The two tests that are left out fail in WebKit on Linux for reasons of their own.
-  webkit:
-    name: Page tests in WebKit
+  browser:
+    name: Page tests in ${{ matrix.browser }} (${{ matrix.slice }})
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["Chromium"]' || '["Chromium", "WebKit"]') }}
+        slice: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            aislop/frontend
-            aislop/papers/web
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - run: npm install --global --no-audit --no-fund "$(node -p "require(process.env.GITHUB_WORKSPACE + '/aislop/package.json').packageManager")"
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright-core install --with-deps webkit
-      - run: pnpm vitest run browser -t '^(?!.*(a long description wraps|only covers in front are drawn))'
+      - *checkout
+      - *node
+      - *pnpm
+      - *install
+      - if: matrix.browser == 'WebKit'
+        run: pnpm exec playwright-core install --with-deps webkit
+      - name: Test the built pages
         env:
-          BROWSER: webkit
+          SLICE: ${{ matrix.slice }}
+          ENGINE: ${{ matrix.browser }}
+        run: |
+          export TEST_SLICES="${SLICE#*/}"
+          if [ "$ENGINE" = WebKit ]; then
+            BROWSER=webkit pnpm vitest run --project "browser $SLICE" -t '^(?!.*(a long description wraps|only covers in front are drawn))'
+          else
+            CHROME=/usr/bin/google-chrome pnpm vitest run --project "browser $SLICE"
+          fi
