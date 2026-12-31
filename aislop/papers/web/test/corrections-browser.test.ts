@@ -14,6 +14,31 @@ async function asks({ page }: Home, text: string) {
 }
 const written = (home: Home) => home.page.locator('.writing input').last().inputValue();
 
+test.each(['primary', 'Enter', 'Cancel'])('Unsure handles Other with %s', async action => {
+  const home = await open();
+  const { page, button } = home;
+  await home.visit('Unsure');
+  await asks(home, 'Dental');
+  await button('Skip').tap();
+  await asks(home, 'Glasses');
+  await write(home, 'Prescription');
+  if (action === 'Cancel') {
+    await button('Cancel').tap();
+    expect(await button('Yes').isVisible()).toBe(true);
+    await button('Other').tap();
+    expect(await written(home)).toBe('Letter');
+    expect(answered(home)).toHaveLength(1);
+    return;
+  }
+  if (action === 'Enter') {
+    await page.locator('.writing input').blur();
+    await page.keyboard.press('Enter');
+  } else await page.locator('.decide .main').tap();
+  await question(page).filter({ hasNotText: 'Glasses' }).waitFor();
+  expect((await home.paper('glasses')).kind).toBe('Prescription');
+  expect(answered(home)).toHaveLength(2);
+});
+
 test('a month can be confirmed in Unsure and changed to just a year or a whole day', async () => {
   const home = await open({ width: 466, height: 678 });
   const { page, button } = home;

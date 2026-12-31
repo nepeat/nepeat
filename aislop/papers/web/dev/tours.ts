@@ -573,6 +573,11 @@ export const tours: Record<string, Step[]> = {
   upload: (['files', 'long', 'refused', 'discard'] as const).map(scene => step(scene, page => upload(page, scene))),
   unsure: [
     step('question', unsure),
+    step('correction', async page => {
+      await unsure(page);
+      await button(page, 'Other').click();
+      await page.locator('.writing input').last().fill('Biscuit Animal Clinic');
+    }),
     step('arrived', async page => {
       await unsure(page);
       await choose(page, { name: 'Oil change and filter service.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF') });
