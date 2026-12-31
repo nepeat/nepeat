@@ -13,14 +13,14 @@ const latest = async (code: string) => (await app.detail(code)).history[0]!;
 const undo = (code: string, undo: number) => app.send('POST', `/api/things/${code}/tags/undo`, { undo });
 
 it('shares the first spelling across places and things and intersects search with an exact tag', async () => {
-  const bin = await app.add({ name: 'Crate', type: 'bin', tags: ['  Field kit ', 'FIELD KIT'] });
+  const bin = await app.add({ name: 'Crate', type: 'bin', tags: ['  Field   kit ', 'FIELD\tKIT'] });
   const lamp = await app.add({ name: 'Lamp', tags: ['field KIT', 'Spare'] });
   await app.add({ name: 'Lamp stand', tags: ['Field kits'] });
   expect(bin.tags).toEqual(['Field kit']);
   expect(lamp.tags).toEqual(['Field kit', 'Spare']);
   expect((await tags())[0]).toMatchObject({ name: 'Field kit', count: 2 });
   expect(names(await app.search('kit lamp'))).toEqual(['Lamp', 'Lamp stand']);
-  expect(names(await app.get<Thing[]>('/api/search?tag=+FIELD+kit+'))).toEqual(['Crate', 'Lamp']);
+  expect(names(await app.get<Thing[]>('/api/search?tag=+FIELD++kit+'))).toEqual(['Crate', 'Lamp']);
   expect(names(await app.get<Thing[]>('/api/search?q=lamp&tag=field+kit'))).toEqual(['Lamp']);
   expect(await app.get('/api/search?tag=field')).toEqual([]);
   expect(await (await app.send('POST', '/api/search', { query: '', tag: 'spare' })).json()).toMatchObject([{ id: lamp.id }]);

@@ -7,7 +7,7 @@ import { MAX_COLUMNS, MAX_ROWS } from './drawers.js';
 import { MAX_KIND } from './kinds.js';
 import { totalOf } from './lots.js';
 import { DEFAULT_CURRENCY, isCurrency } from './money.js';
-import { MAX_NAME } from './names.js';
+import { householdTagName, MAX_NAME } from './names.js';
 import { BIN_COLORS, GONE_STATES, LEVELS, LOOKS, STATES, THING_TYPES } from './types.js';
 
 /** A page that was open during an update shows this, with a button that reloads it and keeps what is typed. */
@@ -143,7 +143,7 @@ export const noteChange = z.union([
 ]);
 export type NoteChange = z.input<typeof noteChange>;
 
-export const tagName = z.string().trim().min(1).max(80).regex(/^[^\0\r\n]+$/);
+export const tagName = z.string().trim().min(1).max(80).regex(/^[^\0\r\n]+$/).transform(householdTagName);
 const tags = z.array(tagName).max(100);
 
 export const thingPatch = z

@@ -90,6 +90,9 @@ it('confirms a household rename and undoes it on every entry from one item', asy
   await page.getByLabel('New name').fill('Camping');
   await button('Rename for household').click();
   await heading('Camping').waitFor();
+  await page.goBack();
+  await heading('Tags').waitFor();
+  await link('Camping 2').click();
   await page.locator('main a.row', { hasText: 'Radio' }).click();
   await link('Camping').waitFor();
   await button('Undo for household').click();

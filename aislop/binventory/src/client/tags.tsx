@@ -1,16 +1,17 @@
 import { createPortal } from 'preact';
 import { useId, useState } from 'preact/hooks';
+import { householdTagName } from '../shared/names.js';
 import type { HouseholdTag } from '../shared/types.js';
 import { api } from './api.js';
 import { ask, Dialog, useContent } from './dialog.js';
 import { FilterField } from './filter-field.js';
 import { useSearch } from './finder.js';
 import { useAction, useDraft, useRepeatedSave } from './hooks.js';
-import { navigate, searchLink } from './router.js';
+import { followTop, navigate, searchLink } from './router.js';
 import { queries, useServer } from './server.js';
 import { Field, Problem, ThingList, useTitle } from './ui.js';
 
-const keyOf = (name: string) => name.trim().toLowerCase();
+const keyOf = (name: string) => householdTagName(name).toLowerCase();
 const tagLink = (name: string, query = '') => `${searchLink(query, '/tags')}${query ? '&' : '?'}tag=${encodeURIComponent(name)}`;
 
 export function tagPatch(before: string[] = [], after: string[]) {
@@ -36,7 +37,7 @@ function AddTag({ tags, choose, close }: { tags: string[]; choose: (name: string
   const choices = matches.slice(0, 8);
   const duplicate = assigned.has(wanted);
   const picked = choices[active] ?? exact;
-  const name = picked?.name ?? text.trim();
+  const name = picked?.name ?? householdTagName(text);
   return (
     <form class="mt-4" onSubmit={(event) => {
       event.preventDefault();
@@ -107,7 +108,8 @@ function RenameTag({ tag, close, finish }: { tag: HouseholdTag; close: () => voi
   const [text, setText] = useDraft('rename tag', tag.name);
   const { busy, error, run } = useAction();
   const save = useRepeatedSave('rename-tag');
-  const rename = text.trim();
+  const [closed] = useState(followTop);
+  const rename = householdTagName(text);
   useContent({ isUnsaved: tag.name !== rename, isSending: busy });
   return (
     <form onSubmit={(event) => {
@@ -115,6 +117,7 @@ function RenameTag({ tag, close, finish }: { tag: HouseholdTag; close: () => voi
       void run(async () => {
         await save((key) => api.changeTag(tag, { rename }, key));
         finish();
+        await closed();
         navigate(tagLink(rename), { replace: true });
       });
     }}>

@@ -2,7 +2,7 @@ import { clearAsin, pieceLabel, retailForms } from '../shared/amazon.js';
 import { completeCode, isPrintedCode, parsePartialCode, parseScan, readId } from '../shared/codes.js';
 import { canSuggest, correction, SEARCH_LIMIT } from '../shared/match.js';
 import { compartmentAt } from '../shared/cases.js';
-import { placedName } from '../shared/names.js';
+import { householdTagName, placedName } from '../shared/names.js';
 import type { Page } from '../shared/pages.js';
 import { looksLikePairing } from '../shared/pairing.js';
 import { STICKER_CODE } from '../shared/printers.js';
@@ -141,7 +141,7 @@ interface Circumstances {
 
 export async function search(db: Database, query: string, { scanned, oneOffs, host, places, except, limit, offset, assistant = false, tag }: Circumstances = {}): Promise<Page<Thing>> {
   if (scanned && STICKER_CODE.test(query.trim())) return { rows: [], total: 0 };
-  const tagKey = tag?.trim().toLowerCase();
+  const tagKey = tag === undefined ? undefined : householdTagName(tag).toLowerCase();
   const members = 'SELECT x.thing_id FROM thing_tags x JOIN household_tags h ON h.id = x.tag_id WHERE h.name_key = ?';
   if (tagKey !== undefined && !query.trim()) {
     const page = await matchingThings(db, `${oneOffs ? 't.one_off_kind IS NOT NULL AND ' : ''}t.id <> ? AND t.id IN (${members})`,
