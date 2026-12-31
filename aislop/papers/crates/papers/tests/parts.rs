@@ -21,8 +21,8 @@ struct Stack {
 }
 
 impl Stack {
-    fn start(project: &'static str, build: &str) -> Self {
-        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    fn start(project: &'static str, build: &str, reservation: TcpListener) -> Self {
+        let port = reservation.local_addr().unwrap().port();
         let stack = Self {
             project,
             http: Client::builder().timeout(Duration::from_secs(60)).build().unwrap(),
@@ -30,6 +30,7 @@ impl Stack {
             port,
         };
         stack.compose(&["down", "--volumes"]);
+        drop(reservation);
         stack.compose(&["up", build, "--detach", "--wait", "--wait-timeout", "300"]);
         stack
     }
@@ -206,14 +207,16 @@ const RENT: [&str; 6] = [
 #[test]
 #[ignore = "starts the whole compose project"]
 fn no_paper_is_lost_whatever_is_off() {
+    let reserve = || TcpListener::bind("127.0.0.1:0").unwrap();
+    let check_port = reserve();
     if std::env::var_os("BUILT").is_some() {
-        let recovery = Stack::start("papers-crash", "--no-build");
+        let crash_port = reserve();
         std::thread::scope(|scope| {
-            scope.spawn(|| crash(&recovery));
-            outages(&Stack::start("papers-check", "--no-build"));
+            scope.spawn(|| crash(&Stack::start("papers-crash", "--no-build", crash_port)));
+            outages(&Stack::start("papers-check", "--no-build", check_port));
         });
     } else {
-        let stack = Stack::start("papers-check", "--build");
+        let stack = Stack::start("papers-check", "--build", check_port);
         outages(&stack);
         crash(&stack);
     }
