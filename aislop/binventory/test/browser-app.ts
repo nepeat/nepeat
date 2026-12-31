@@ -33,7 +33,7 @@ export async function serveBrowserApp(site: string, input: Partial<AppOptions> |
   try {
     const options = typeof input === 'function' ? input(running) : input;
     let app = running.open({ site, ...options });
-    const cookie = sessionCookie(await createSession(running.db, running.loginId));
+    let cookie = sessionCookie(await createSession(running.db, running.loginId));
     const server = await new Promise<ServerType>((resolve) => {
       const started = serve({
         hostname: '127.0.0.1',
@@ -51,6 +51,9 @@ export async function serveBrowserApp(site: string, input: Partial<AppOptions> |
       running,
       address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       files: openDirectory(running.directory),
+      signInAs: async (loginId: number) => {
+        cookie = sessionCookie(await createSession(running.db, loginId));
+      },
       /** Puts another build of the app in place of this one. */
       update: (next: string, more: Partial<AppOptions> = {}) => {
         app = running.open({ site: next, ...options, ...more });

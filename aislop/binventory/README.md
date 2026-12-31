@@ -1650,6 +1650,9 @@ one cost. Nothing needs an order, and a thing without one works as before.
   show up in searches, lists, counts or metrics. **Receive** at the top starts a
   delivery into one or more bins. **Receive with details** on a line still opens
   the form for a single unit, attaching photos or adding to a consumable already here.
+  That tab keeps the unfinished details for the same person, household and line,
+  except photos and factory logins. After a lost reply it checks the order with
+  the same request key. Opening the form never sends a receipt.
 - **Linking.** An asset that is already here can be linked to a line, on the page
   of the order or of the asset, and then counts as received. Unlinking an asset
   only takes the order away. Unlinking a consumable also takes out what was added.

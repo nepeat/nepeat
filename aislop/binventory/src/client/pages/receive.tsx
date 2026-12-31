@@ -1,24 +1,24 @@
+import { useStore } from '@aislop/frontend/store';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { asin, isFnsku, isGtin, pieceLabel, retailKey } from '../../shared/amazon.js';
 import { isProductCode } from '../../shared/label-rules.js';
 import { holderProblem } from '../../shared/move.js';
 import { defaultName, MAX_NAME, tagged } from '../../shared/names.js';
-import { retailNumbers, type Order, type OrderLine } from '../../shared/orders.js';
+import { retailNumbers, type OrderLine, type ReceiveInput } from '../../shared/orders.js';
 import { isSame } from '../../shared/codes.js';
-import type { Product, Reference, Thing } from '../../shared/types.js';
-import { isUnitNumberOf, plainNumber, serialToStore, unitKey } from '../../shared/units.js';
+import type { Product, Thing } from '../../shared/types.js';
+import { isUnitNumberOf, plainNumber, serialToStore } from '../../shared/units.js';
 import { api } from '../api.js';
 import { Dialog } from '../dialog.js';
 import { useFactoryFields } from '../factory-login.js';
 import { HolderNotice, isTouch, ThingPicker } from '../finder.js';
 import { describeSerial } from '../format.js';
-import { useAction, useDraft } from '../hooks.js';
-import { useReloadLoss } from '../reload.js';
-import { keepPhotos, useLabelPhotos, type ConfirmField, type Proposal } from '../label-photos.js';
+import { useLabelPhotos, type ConfirmField, type Proposal, type TakenPhoto } from '../label-photos.js';
 import { decideLine, linesOf } from '../lines.js';
 import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
-import { queries, useServer } from '../server.js';
+import { busy as isBusy, createReceipt, type Receipt } from '../receive-line.js';
+import { own, queries, useOwn, useServer } from '../server.js';
 import { navigate } from '../router.js';
 import { ScanPanel } from '../scanner.js';
 import { useStowPlace } from '../stow-place.js';
@@ -31,19 +31,20 @@ interface PageProps {
 }
 
 /** Turns what is expected into things in the house. It can be left at any time and continued later. */
-export function ReceivePage({ id, lineId, place }: PageProps) {
-  // What is received here loads the order again itself, together with an empty form for the next unit.
-  const [visit] = useState(() => crypto.randomUUID());
-  const { data: order, error, reload } = useServer(queries.orderToReceive(id, visit));
-  const { data: holder, error: placeError } = useServer({ ...queries.thing(place ?? ''), enabled: !!place }, true);
+export function ReceivePage({ id, lineId, place: address }: PageProps) {
+  const [chain] = useState(() => createReceipt(id, lineId));
+  const state = useStore(chain.store);
+  const { draft, choosing, step } = state;
+  const place = address ?? draft.place;
+  const { data: order, error, loadAnew } = useServer(queries.orderToReceive(id, chain.visit, chain.pending));
+  const { data: holder, error: placeError } = useOwn(own(['place', place], () => api.detail(place!)), 'asked', place ?? false);
+  useLayoutEffect(() => chain.leave, [chain]);
+  useLayoutEffect(() => chain.reconcile(order?.request, order?.receipt), [order, step]);
+  useLayoutEffect(() => {
+    if (address && address !== draft.place) chain.edit({ place: address });
+  }, [address]);
   // The form of the unit stays while another place is loaded.
   const into = place ? holder?.thing : undefined;
-  const [chosen, setChosen] = useDraft<OrderLine['arrivals'][number]['type'] | undefined>('type', undefined);
-  const [name, setName] = useDraft<string | undefined>('name', undefined);
-  const [done, setDone] = useState<{ thing: Reference; note: string }[]>([]);
-  const [finishing, setFinishing] = useState(false);
-  const [choosing, setChoosing] = useState(false);
-  const action = useAction();
   const line = order?.lines.find((line) => line.id === lineId);
   const title = line?.product?.name ?? line?.description ?? 'Receive';
   useTitle(`Receive ${title}`);
@@ -51,17 +52,17 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
     return <PendingPage error={error ?? (order && 'That line is not on this order.')} />;
   }
 
-  const type = line.arrivals[0]?.type ?? chosen ?? 'asset';
-  const finish = async (thing: Reference, note: string) => {
-    setFinishing(true);
-    await reload();
-    setDone((before) => [{ thing, note }, ...before.filter((each) => each.thing.id !== thing.id)]);
-    setFinishing(false);
-  };
+  const type = line.arrivals[0]?.type ?? draft.chosen ?? 'asset';
+  const done = state.done.flatMap(({ id, booking }) => {
+    const thing = line.arrivals.find((one) => one.id === id);
+    if (!thing) return [];
+    const note = booking === 'link' ? 'Was already here' : booking === 'asset' ? describeSerial(thing) : `${booking} added`;
+    return [{ thing, note }];
+  });
   const destination = into && isSame(into.id, place) ? into : null;
   const shared = {
-    order, line, into: choosing ? null : destination, action,
-    typed: name, suggested: title.slice(0, MAX_NAME), onName: setName, onDone: finish,
+    chain, state, line, into: choosing ? null : destination, suggested: title.slice(0, MAX_NAME),
+    save: chain.save.bind(null, { basis: order.deleteVersion!, reload: loadAnew, arrivals: line.arrivals }),
   };
   return (
     <main>
@@ -71,17 +72,18 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
         <Arrived received={line.received} quantity={line.quantity} />
         <a href={`/orders/${id}`}>Back to the order</a>
       </p>
-      {finishing ? (
-        <p role="status">Updating the order…</p>
-      ) : error ? (
+      {error && step !== 'refreshing' && (
         <>
           <Problem text={error} />
-          <button type="button" onClick={() => void reload()}>Refresh the order</button>
+          <button type="button" onClick={() => void loadAnew()}>Refresh the order</button>
         </>
-      ) : line.received >= line.quantity ? (
+      )}
+      {step === 'refreshing' ? (
+        <p role="status">Updating the order…</p>
+      ) : error && step !== 'failed' ? null : line.received >= line.quantity ? (
         <Notice tone="good">Everything on this line has arrived.</Notice>
       ) : (
-        <fieldset disabled={action.busy} style={{ display: 'contents' }}>
+        <fieldset disabled={isBusy(state) || !!error} style={{ display: 'contents' }}>
           {line.arrivals.length === 0 && (
             <Choice
               label="What are they?"
@@ -90,17 +92,17 @@ export function ReceivePage({ id, lineId, place }: PageProps) {
                 ['asset', 'Assets, one by one'],
                 ['consumable', 'A consumable'],
               ]}
-              onChange={setChosen}
+              onChange={(chosen) => chain.edit({ chosen })}
             />
           )}
-          <Where id={id} lineId={lineId} into={destination} choosing={choosing} onChoose={setChoosing} />
+          <Where id={id} lineId={lineId} into={destination} choosing={choosing} onChoose={chain.choose} />
           <Problem text={placeError} />
           <fieldset disabled={choosing} style={{ display: 'contents' }}>
-            {type === 'consumable' ? <Supply {...shared} /> : into && <Unit {...shared} />}
+            {type === 'consumable' ? <Supply key={draft.request} {...shared} /> : into && <Unit key={draft.request} {...shared} />}
           </fieldset>
         </fieldset>
       )}
-      {done.length > 0 && (
+      {step !== 'refreshing' && !error && done.length > 0 && (
         <Section
           title={`Received just now (${done.length})`}
           action={<a href={`/labels?codes=${done.map(({ thing }) => thing.code).join(',')}`}>Print labels</a>}
@@ -169,40 +171,18 @@ function Where({ id, lineId, into, choosing, onChoose }: WhereProps) {
 }
 
 interface StepProps {
-  order: Order;
+  chain: ReturnType<typeof createReceipt>;
+  state: Receipt;
+  save: (input: ReceiveInput | { link: string }, another?: boolean, photos?: TakenPhoto[]) => Promise<void>;
   line: OrderLine;
   into: Thing | null;
-  action: ReturnType<typeof useAction>;
-  /** The name, once someone has changed it. */
-  typed: string | undefined;
   suggested: string;
-  onName: (name: string) => void;
-  onDone: (thing: Reference, note: string) => Promise<void>;
 }
 
-interface UnitDraft {
+interface UnitDraft extends Omit<Receipt['draft']['unit'], 'productId'> {
   product: Product | null;
-  typeName: string;
-  vendor: string;
-  model: string;
-  partNumbers: string;
-  identifiers: string;
-  serialNumber: string;
-  serialUnknown: boolean;
-  assetTag: string;
 }
 
-const EMPTY: UnitDraft = {
-  product: null,
-  typeName: '',
-  vendor: '',
-  model: '',
-  partNumbers: '',
-  identifiers: '',
-  serialNumber: '',
-  serialUnknown: false,
-  assetTag: '',
-};
 const UNIT_FIELDS: readonly ConfirmField[] = ['serialNumber', 'assetTag', 'identifier'];
 const TYPE_FIELDS: readonly ConfirmField[] = ['product', 'name', 'vendor', 'model', 'partNumber'];
 
@@ -226,11 +206,11 @@ function contentOf(draft: UnitDraft, field: ConfirmField): string | null {
   return '';
 }
 
-function apply(draft: UnitDraft, { field, value, product, before = '', previousProduct, unknownSerial }: Proposal, isWanted: boolean): UnitDraft {
+function apply(draft: Receipt['draft']['unit'], { field, value, product, before = '', previousProduct, unknownSerial }: Proposal, isWanted: boolean) {
   switch (field) {
     case 'product':
-      if (!isWanted && draft.product?.id !== product?.id) return draft;
-      return { ...draft, product: isWanted ? product! : previousProduct ?? null };
+      if (!isWanted && draft.productId !== product?.id) return draft;
+      return { ...draft, productId: (isWanted ? product : previousProduct)?.id ?? null };
     case 'identifier':
       return { ...draft, identifiers: decideLine(draft.identifiers, value, before, isWanted) };
     case 'partNumber':
@@ -256,23 +236,25 @@ interface ScannedNumbers {
 }
 
 /** One asset. The next one starts with a new copy of this. */
-function Unit({ order, line, into, action, typed, suggested, onName, onDone }: StepProps) {
-  const [unit, setDraft] = useDraft<UnitDraft>('unit', EMPTY);
-  const draft = line.product ? { ...unit, product: line.product, partNumbers: '' } : unit;
+function Unit({ chain, state, save, line, into, suggested }: StepProps) {
+  const { unit, checkedProduct, name: typed } = state.draft;
+  const { productId } = unit;
+  const { data: product, error: productError, reload: reloadType } = useOwn(
+    own(['type', productId], () => api.product(productId!)), undefined, !line.product && productId ? String(productId) : false,
+  );
+  const draft = line.product ? { ...unit, product: line.product, partNumbers: '' } : { ...unit, product: product ?? null };
   // Once the type has a name, that says more than the text on the receipt.
   const name = typed ?? (draft.product || draft.typeName.trim() ? '' : suggested);
-  const [requestId] = useDraft('unit request', crypto.randomUUID());
-  const checked = useRef<string>(undefined);
-  const [taken, setTaken] = useState<Thing>();
+  const { data: match, error: matchError } = useOwn(own(['match', state.taken], () => api.detail(state.taken!)), undefined, state.taken ?? false);
+  const taken = state.taken && match?.thing;
   const [hint, setHint] = useState<string>();
   const [options, setOptions] = useState<ScannedNumbers>();
-  const [checkedProduct, setCheckedProduct] = useDraft('product barcode', '');
   const piece = linesOf(draft.identifiers).map(pieceLabel).find(Boolean);
   const field = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const { busy, error, run } = action;
+  const busy = isBusy(state);
   const unnamed = defaultName({ type: 'asset', product: typeOf({ ...draft, name }) });
-  const change = (next: Partial<UnitDraft>) => setDraft((before) => ({ ...before, ...next }));
+  const change = ({ product, ...next }: Partial<UnitDraft>) => chain.unit({ ...next, ...(product !== undefined && { productId: product?.id ?? null }) });
   const login = useFactoryFields();
   const label = useLabelPhotos({
     form: 'Receive',
@@ -281,7 +263,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
     login,
     fields: line.product ? UNIT_FIELDS : [...UNIT_FIELDS, ...TYPE_FIELDS],
     contentOf: (field) => contentOf(draft, field),
-    onDecide: (proposal, isWanted) => setDraft((before) => apply(before, proposal, isWanted)),
+    onDecide: (proposal, isWanted) => chain.unit(apply(chain.store.getState().draft.unit, proposal, isWanted)),
     submit: 'Receive',
     ...(line.product && { needs: ['serialNumber'] as const }),
   });
@@ -307,7 +289,6 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
     const isKnown = known.some((number) => retailKey(number) === retailKey(product));
     if (typed && !label && isGtin(product) && !isKnown) return false;
     if (typed) change({ serialNumber: '' });
-    setTaken(undefined);
     if (isFnsku(code)) {
       setHint('Amazon stock label (FNSKU). Scan the product barcode or ASIN.');
       return true;
@@ -321,7 +302,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
       return true;
     }
     if (product) {
-      setCheckedProduct(product);
+      chain.edit({ checkedProduct: product });
       if (!line.product) change({ partNumbers: decideLine(draft.partNumbers, product, '', true) });
     }
     if (label) {
@@ -333,7 +314,6 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
 
   const scanned = async (code: string) => {
     if (readRetail(code)) return;
-    setTaken(undefined);
     setHint(undefined);
     const box = { x: 0, y: 0, width: 0, height: 0 };
     const { findings } = await api.readLabel('detect', [{ text: code, format: '', box }]).catch(() => ({ findings: [] }));
@@ -351,36 +331,15 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
     fill({ serialNumber, assetTag });
   };
 
-  const link = (thing: Thing) =>
-    run(async () => {
-      await api.link(order.id, line.id, thing.id);
-      await onDone(thing, 'Was already here');
-    });
-  const receive = (serialNumber: string, isAnother = false) =>
-    run(async () => {
-      if (!into) throw new Error('Choose a place first.');
-      if (label.isReading) throw new Error('The photo is still being read. Try again in a moment.');
-      const numbers = JSON.stringify([serialNumber, draft.identifiers]);
-      if (!isAnother && checked.current !== numbers) {
-        for (const number of [serialNumber, ...linesOf(draft.identifiers)]) {
-          const same = unitKey(number) && (await api.scan(number)).find((thing) => isUnitNumberOf(number, thing));
-          if (same) return setTaken(same);
-        }
-      }
-      checked.current = numbers;
-      const received = await api.receive(order.id, line.id, {
-        as: 'asset',
-        name,
-        parent: into.id,
-        serialNumber,
-        assetTag: draft.assetTag,
-        ...login.patch,
-        identifiers: linesOf(draft.identifiers),
-        product: typeToSave({ ...draft, name }),
-      }, requestId);
-      await keepPhotos(received.id, label.photos);
-      await onDone(received, describeSerial(received));
-    });
+  const receive = (serialNumber: string, isAnother = false) => {
+    if (!into) return chain.fail('Choose a place first.');
+    if (label.isReading) return chain.fail('The photo is still being read. Try again in a moment.');
+    if (!line.product && productId && !product) return chain.fail('Check the type before receiving.');
+    return save({
+      as: 'asset', name, parent: into.id, serialNumber, assetTag: draft.assetTag, ...login.patch,
+      identifiers: linesOf(draft.identifiers), product: typeToSave({ ...draft, name }),
+    }, isAnother, label.photos);
+  };
 
   const isHere = taken && line.arrivals.some(({ id }) => id === taken.id);
   const samePiece = taken && piece && isUnitNumberOf(piece.identifier, taken);
@@ -395,10 +354,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
         value={{
           field,
           text: draft.serialNumber,
-          onText: (serialNumber) => {
-            change({ serialNumber });
-            setTaken(undefined);
-          },
+          onText: (serialNumber) => change({ serialNumber }),
           onEnter: (serialNumber) => {
             if (!readRetail(serialNumber, true)) void receive(serialNumber);
           },
@@ -454,7 +410,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
         </Dialog>
       )}
       {hint && <Notice tone="warn">{hint}</Notice>}
-      <Problem text={error} />
+      <Problem text={state.error ?? productError ?? matchError} />
       {taken && (
         <Notice tone="warn">
           <p>{samePiece ? isHere ? 'Same piece. Already received.' : 'This piece is already in binventory.'
@@ -464,7 +420,7 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
           </ul>
           <div class="buttons">
             {!isHere && (
-              <button type="button" class="primary" disabled={busy} onClick={() => link(taken)}>
+              <button type="button" class="primary" disabled={busy} onClick={() => save({ link: taken.id })}>
                 Yes, link it
               </button>
             )}
@@ -481,14 +437,13 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
         <label class="serial-unknown flex min-h-touch cursor-pointer items-center gap-2">
           <input type="checkbox" class={tick} checked={draft.serialUnknown} onChange={() => {
             change({ serialUnknown: !draft.serialUnknown });
-            setTaken(undefined);
             setHint(undefined);
           }} />
           Unknown
         </label>
       </div>
       <Field label="Name">
-        <input type="text" autocomplete="off" placeholder={unnamed} value={name} onInput={(event) => onName(event.currentTarget.value)} />
+        <input type="text" autocomplete="off" placeholder={unnamed} value={name} onInput={(event) => chain.edit({ name: event.currentTarget.value })} />
       </Field>
       {login.editor(
         <Field label="Asset tag" hint="Optional">
@@ -511,6 +466,12 @@ function Unit({ order, line, into, action, typed, suggested, onName, onDone }: S
           onInput={(event) => change({ identifiers: event.currentTarget.value })}
         />
       </Field>
+      {productError && (
+        <div class="buttons">
+          <button type="button" onClick={reloadType}>Try again</button>
+          <button type="button" onClick={() => change({ product: null })}>Clear type</button>
+        </div>
+      )}
       {!line.product && <ProductFields draft={{ ...draft, name }} onChange={change} />}
     </div>
   );
@@ -546,30 +507,26 @@ function AddTo({ stock, into, quantity, busy, onAdd, children }: AddToProps) {
 }
 
 /** Adds to a consumable that is here, or starts a new one. */
-function Supply({ order, line, into, action, typed, suggested, onName, onDone }: StepProps) {
-  const name = typed ?? suggested;
+function Supply({ chain, state, save, line, into, suggested }: StepProps) {
+  const name = state.draft.name ?? suggested;
   const open = line.quantity - line.received;
-  const [amount, setAmount] = useDraft('amount', open);
-  const [requestId] = useDraft('supply request', crypto.randomUUID());
-  const [target, setTarget] = useState<Reference | undefined>(line.arrivals.find(({ type }) => type === 'consumable'));
-  useReloadLoss(target?.id !== line.arrivals.find(({ type }) => type === 'consumable')?.id && 'your choice of stock to receive');
-  const { data: held, error: stockError } = useServer({ ...queries.thing(target?.id ?? ''), enabled: !!target });
+  const { amount = open, target = line.arrivals.find(({ type }) => type === 'consumable')?.id } = state.draft;
+  const { data: held, error: stockError } = useOwn(own(['stock', target], () => api.detail(target!)), undefined, target ?? false);
   const stock = held?.thing;
-  const { busy, error, run } = action;
+  const busy = isBusy(state);
   const quantity = Math.min(amount, open);
-  const receive = (input: Parameters<typeof api.receive>[2]) =>
-    run(async () => onDone(await api.receive(order.id, line.id, input, requestId), `${quantity} added`));
   return (
     <>
       <Section title="How many arrived?">
-        <Stepper label="amount" value={quantity} onChange={setAmount} />
+        <Stepper label="amount" value={quantity} onChange={(amount) => chain.edit({ amount })} />
       </Section>
       {target ? (
         <>
           <Problem text={stockError} />
-          {stock?.id === target.id && (
-            <AddTo key={stock.id} stock={stock} into={into} quantity={quantity} busy={busy} onAdd={receive}>
-              <button type="button" onClick={() => setTarget(undefined)}>
+          {stockError && <button type="button" onClick={() => chain.edit({ target: null })}>Add to something else</button>}
+          {stock?.id === target && (
+            <AddTo key={stock.id} stock={stock} into={into} quantity={quantity} busy={busy} onAdd={save}>
+              <button type="button" onClick={() => chain.edit({ target: null })}>
                 Add to something else
               </button>
             </AddTo>
@@ -583,25 +540,25 @@ function Supply({ order, line, into, action, typed, suggested, onName, onDone }:
               paused={busy}
               label="Name, code or barcode"
               check={(thing) => (thing.type === 'consumable' ? null : { text: 'Only a consumable has a quantity.' })}
-              onPick={setTarget}
+              onPick={({ id }) => chain.edit({ target: id })}
             />
           </Section>
           <Section title="Or start a new one">
             <Field label="Name">
-              <input type="text" autocomplete="off" placeholder={defaultName({ type: 'consumable', product: null })} value={name} onInput={(event) => onName(event.currentTarget.value)} />
+              <input type="text" autocomplete="off" placeholder={defaultName({ type: 'consumable', product: null })} value={name} onInput={(event) => chain.edit({ name: event.currentTarget.value })} />
             </Field>
             <button
               type="button"
               class="primary wide"
               disabled={busy || !into}
-              onClick={() => into && receive({ as: 'consumable', name, parent: into.id, quantity })}
+              onClick={() => into && save({ as: 'consumable', name, parent: into.id, quantity })}
             >
               {into ? <Names text={`Add ${quantity} to ${tagged(into)}`} /> : 'Choose a place first'}
             </button>
           </Section>
         </>
       )}
-      <Problem text={error} />
+      <Problem text={state.error} />
     </>
   );
 }

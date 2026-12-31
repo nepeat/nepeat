@@ -386,6 +386,16 @@ export const tours: Record<string, Step[]> = {
       },
     },
     {
+      name: 'receive', path: '/orders',
+      async do(page, { bin }) {
+        await page.getByRole('link', { name: /Example NC-2 network card/ }).click();
+        const path = await page.getByRole('link', { name: 'Receive with details' }).getAttribute('href');
+        await page.goto(`${path}?in=${bin}`);
+        await page.getByLabel('Serial number', { exact: true }).fill('NC2-0004');
+        await page.getByRole('button', { name: 'Change', exact: true }).waitFor();
+      },
+    },
+    {
       name: 'receipt', path: '/orders/new',
       async do(page) {
         await page.route('**/api/receipt-reading', (route) => route.fulfill({ json: receipt }));

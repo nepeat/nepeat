@@ -334,17 +334,19 @@ export const api = {
   openReturns: () => get<ReturnOrder[]>('/api/return-checks'),
   setReturnCheck: (order: number, input: ReturnCheckInput, requestId: string) =>
     send<void>('POST', `/api/orders/${order}/checks`, input, requestId),
-  order: (id: number) => get<Order>(`/api/orders/${id}`),
+  order: (id: number, requestId?: string) =>
+    call<Order & { receipt?: string | null }>('GET', `/api/orders/${id}`, undefined, undefined, { requestId }),
   createOrder: (input: OrderInput, requestId: string) => send<Order>('POST', '/api/orders', input, requestId),
   updateOrder: (id: number, input: OrderInput) => send<Order>('PUT', `/api/orders/${id}`, input),
   removeOrder: (id: number, version?: string) => remove(`/api/orders/${id}`, version),
-  receive: (id: number, line: number, input: ReceiveInput, requestId: string) =>
-    send<Thing>('POST', `/api/orders/${id}/lines/${line}/receive`, input, requestId),
+  receive: (id: number, line: number, input: ReceiveInput, requestId: string, basis: string) =>
+    send<Thing>('POST', `/api/orders/${id}/lines/${line}/receive`, { ...input, basis }, requestId),
   receiveInFlow: (id: number, input: FlowInput, requestId: string) =>
     send<FlowResult>('POST', `/api/orders/${id}/flow`, input, requestId, true),
   undoReceipt: (id: number, requestId: string, key: string) =>
     send<void>('POST', `/api/orders/${id}/flow/undo`, { requestId }, key, true),
-  link: (id: number, line: number, thing: string) => send<Order>('POST', `/api/orders/${id}/lines/${line}/things`, { thing }),
+  link: (id: number, line: number, thing: string, requestId?: string, basis?: string) =>
+    send<Order>('POST', `/api/orders/${id}/lines/${line}/things`, { thing, basis }, requestId),
   unlink: (id: number, line: number, thing: string, quantity: number) =>
     call<Order>('DELETE', `/api/orders/${id}/lines/${line}/things/${thing}?quantity=${quantity}`),
   attachToOrder: (id: number, name: string, file: Blob) =>
