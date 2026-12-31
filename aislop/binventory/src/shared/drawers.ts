@@ -8,6 +8,7 @@ export interface DrawerRow {
 
 export const MAX_ROWS = 26;
 export const MAX_COLUMNS = 12;
+export const isTower = (rows: DrawerRow[]) => rows.length > 1 && rows.every(row => row.columns === 1);
 export const rowName = (row: number) => String.fromCharCode(65 + row);
 export const drawerPlaces = (rows: DrawerRow[]) => rows.map(({ columns }, index) =>
   Array.from({ length: columns }, (_, column) => `${rowName(index)}${column + 1}`));

@@ -234,7 +234,8 @@ export const thingInput = thingPatch
     notes,
     tags: tags.optional(),
     name: name.default(''), parent: id.nullable().default(null), quantity: quantity.nullable().optional(),
-    split: layout.optional(), organizer: organizer.optional(), drawer: drawer.optional(),
+    split: layout.optional(), organizer: organizer.optional().describe('Drawer rows top down, height 1–3. For a three-drawer tower give three rows with columns 1 and height 1.'),
+    drawer: drawer.optional(),
     toolbox: newToolbox.optional(), grid: grid.optional(), compartment: cell.optional().describe('Where it lies in the case that it goes into, such as B4.'),
   });
 /** One or more shelves that are the same, each with all of its tiers. */

@@ -292,6 +292,49 @@ it('keeps shelf styles and tall level numbers distinct, without marking anything
   }
 });
 
+it('keeps a case’s owner above its name and draws equal drawers at the same proportions', async () => {
+  const organizer = Array.from({ length: 3 }, () => ({ columns: 1, height: 1 }));
+  const box = await app.add({ type: 'bin', name: 'Crafts', organizer });
+  const part = await app.add({ type: 'bin', name: 'Case', parent: box.id, drawer: 'B1' });
+  const label = labelOf(part);
+  expect(label).toMatchObject({ name: 'Crafts\nCase', drawerMap: { rows: organizer, position: 'B1' } });
+  const pictures = await Promise.all([1, 2, 3].map(async height => {
+    const drawerMap = { rows: organizer.map(row => ({ ...row, height })), position: 'B1' };
+    return readPicture(await labelPicture(null, { ...label, drawerMap }, SETTINGS.publicUrl, 30));
+  }));
+  expect(new Set(pictures).size).toBe(1);
+});
+
+it.each([30, 100] as const)('marks a tower and a dense organizer from the top left on %i mm tape', async (length) => {
+  for (const [count, columns, positions] of [[3, 1, ['A1', 'B1', 'C1']], [6, 8, ['A1', 'C5', 'F8']]] as const) {
+    const rows = Array.from({ length: count }, () => ({ height: 1, columns }));
+    const box = await app.add({ type: 'bin', name: 'Supplies', organizer: rows });
+    const labels = [];
+    for (const drawer of positions) {
+      const bin = await app.add({ type: 'bin', name: 'Card stock', parent: box.id, drawer });
+      labels.push({ code: bin.code });
+    }
+    const args = { labels, length };
+    const preview = await run(args);
+    for (const [index, position] of positions.entries()) {
+      const { code } = labels[index]!;
+      const view = await app.send('POST', '/api/print/fold', { code, name: 'Card stock', length, drawerMap: { rows, position } });
+      const png = preview.images![index]!;
+      expect(await view.json()).toEqual({ png });
+      const { pixels, codes } = await read(png, length);
+      expect(codes.sort()).toEqual([code.toUpperCase(), labelAddress(SETTINGS.publicUrl, code)].sort());
+      const ink = (x: number, y: number) => pixels.data[4 * (y * pixels.width + x)] === 0;
+      const y = length === 30 ? 7 : 8;
+      const x = Array.from({ length: 100 }, (_, i) => i).find((i) => !ink(i, y))!;
+      const points = columns === 1 ? [[12, 7], [12, 16], [12, 24]] : [[8, 8], [22, 14], [32, 24]];
+      expect(points.map(([dx, dy]) => ink(x + dx!, y + dy!))).toEqual(positions.map(p => p === position));
+    }
+    const saved = await run({ ...args, digest: preview.data['digest'] }, false);
+    await app.db.run("UPDATE print_jobs SET state = 'printed', picture = ''");
+    expect((await run({ reprint: saved.data['jobs'] })).images).toEqual(preview.images);
+  }
+});
+
 it('keeps the slot map and both names beside the slot’s own QR on a 30 mm label', async () => {
   const bin = await app.add({ type: 'bin', name: 'Small parts', split: { axis: 'across', cuts: [2] } });
   const [left] = (await app.detail(bin.id)).contents;

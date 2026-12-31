@@ -22,6 +22,40 @@ const button = (name: string) => page.getByRole('button', { name, exact: true })
 const dialog = () => page.getByRole('dialog');
 const face = (place: string) => page.locator(`.drawer-panel button[aria-label^="${place}:"]`);
 
+it('builds a tall three-drawer organizer on a phone, names each drawer and stows inside it', async () => {
+  await page.goto('/new');
+  await page.getByText('Organizer', { exact: true }).tap();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Paper tower');
+  await button('3 drawers').tap();
+  expect(await page.locator('.row-preview .drawer-face').count()).toBe(3);
+  await button('Add').tap();
+  await face('C1').waitFor();
+  const owner = new URL(page.url()).pathname.slice(1);
+  const front = await page.locator('.drawer-panel > .drawer-front').boundingBox();
+  expect(front!.height).toBeGreaterThan(front!.width);
+  const names = ['Envelopes', 'Card stock', 'Tracing paper'];
+  await face('A1').tap();
+  for (const [i, name] of names.entries()) {
+    await dialog().getByRole('textbox', { name: 'Name' }).fill(name);
+    await button(['Add & next · B1', 'Add & next · C1', 'New drawer'][i]!).tap();
+  }
+  await dialog().waitFor({ state: 'detached' });
+  const { thing, contents } = await app.running.detail(owner);
+  expect(contents.map(({ name }) => name)).toEqual(names);
+  const sheet = await app.running.add({ name: 'Vellum' });
+  await page.goto(`/move?from=${sheet.code}`);
+  await page.getByLabel('Code or name of the new place').waitFor();
+  await typeLikeScanner(page, `${contents[1]!.code}\n`);
+  await page.getByRole('link', { name: 'Stow more here' }).waitFor();
+  expect((await app.running.thing(sheet.code)).parent).toBe(contents[1]!.id);
+  const result = await app.running.send('POST', '/api/shelves', { name: 'Craft shelf', tiers: 2 });
+  const [shelf, level] = await result.json() as { code: string; id: string }[];
+  await app.running.act(thing.id, 'move', { to: level!.id, moveStationary: true });
+  await page.goto(`/${shelf!.code}`);
+  const tower = await page.locator('.rack-full .box:has(.drawer-tower)').boundingBox();
+  expect(tower!.height).toBeGreaterThan(tower!.width);
+});
+
 it('offers an opening on a scan of the organizer and stows directly on a scan of the drawer', async () => {
   const bin = await app.running.add({ type: 'bin', name: 'Parts', organizer: [{ columns: 4, height: 1 }] });
   const drawer = await app.running.add({ type: 'bin', name: 'Nuts' });

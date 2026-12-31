@@ -42,6 +42,19 @@ it('previews an ammo case and changes the look of a full bin without replacing i
   expect((await app.thing(bin.id)).binLook).toBeUndefined();
 });
 
+it('adds a tower, names its three drawers and stows into the middle one through the assistant', async () => {
+  const organizer = Array.from({ length: 3 }, () => ({ columns: 1, height: 1 }));
+  const things = [{ type: 'bin', name: 'Paper tower', organizer }];
+  expect(await assistant('add', { things })).toMatchObject({ added: [{ organizer }] });
+  const tower = await assistant<{ added: Thing[] }>('add', { things, ...save() });
+  const place = tower.added[0]!.code;
+  const drawers = ['Envelopes', 'Card stock', 'Tracing paper'].map((name, i) => ({ type: 'bin', name, drawer: 'ABC'[i] + '1' }));
+  const { added } = await assistant<{ added: Thing[] }>('add', { things: drawers, place, ...save() });
+  expect(added).toMatchObject(drawers);
+  await assistant('move', { codes: [drill.code], to: added[1]!.code, ...save() });
+  expect(await assistant('look', { code: added[1]!.code })).toMatchObject({ name: 'Card stock', drawer: 'B1', contents: [{ code: drill.code }] });
+});
+
 it('previews drawer moves and shows which drawer becomes loose before removing a row', async () => {
   const organizer = [{ columns: 8, height: 1 }];
   const edits = [{ code: bin.code, patch: { organizer } }];

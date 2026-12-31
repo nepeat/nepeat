@@ -506,6 +506,15 @@ The 36-drawer layout has four rows of eight small drawers and two taller rows of
 Adjust each group of rows or start from 60 drawers. Rows go from A at the top down, numbers from
 1 at the left. B2 is the second drawer in the second row.
 
+For a tower choose **3 drawers**. Each row is one drawer wide, with A1 at the top,
+B1 in the middle and C1 at the bottom. Use the same three rows of
+`{ "columns": 1, "height": 1 }` with the assistant.
+
+On **Small** and **Big** drawer labels, the black rectangle to the left of the code marks
+the drawer. Its position, such as B1, appears on the right. Dense organizers show just
+the black rectangle inside the frame. Above eight rows or eight columns in the
+marked row, only the written position appears.
+
 Dark openings have no drawer recorded. Tap one for **New drawer** or **Put a bin here**. Use **Add & next**
 to name and optionally label a run of drawers. The **Small** label goes on the drawer, not on the frame.
 A drawer with nothing recorded inside still has a front. **Show names** lists the drawers in order.

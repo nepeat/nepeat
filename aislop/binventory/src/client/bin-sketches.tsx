@@ -1,5 +1,5 @@
 import { isSame } from '../shared/codes.js';
-import { drawerPlaces, fitsFrame, type DrawerRow } from '../shared/drawers.js';
+import { drawerPlaces, fitsFrame, isTower, type DrawerRow } from '../shared/drawers.js';
 import { slotsOf, type Split } from '../shared/slots.js';
 import type { Standing, Thing } from '../shared/types.js';
 
@@ -17,7 +17,7 @@ export function Front({ rows, drawers, marked, selected, moving, choose, reserve
   const bins = new Map(drawers?.map((thing) => [thing.drawer, thing]));
   const canTrade = moving?.drawer && bins.get(moving.drawer)?.id === moving.id;
   return (
-    <span class={`drawer-front${choose ? '' : ' drawer-sketch'}`} aria-hidden={!choose || undefined}>
+    <span class={`drawer-front${choose ? '' : ' drawer-sketch'}${isTower(rows) ? ' drawer-tower' : ''}`} aria-hidden={!choose || undefined}>
       {drawerPlaces(rows).map((places, i) => (
         <span class="drawer-row" key={i} style={{ '--height': rows[i]!.height }}>
           {places.map((place) => {
