@@ -11,7 +11,7 @@ use crate::{
 };
 use axum::{
     Extension, Json, Router,
-    body::to_bytes,
+    body::{Body, Bytes, to_bytes},
     extract::{Path, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     middleware::Next,
@@ -23,7 +23,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 use url::{Host, Url, form_urlencoded};
 
 const ACCESS_SECONDS: i64 = 60 * 60;
@@ -31,6 +34,8 @@ const CODE_SECONDS: i64 = 60;
 /// Registering needs no sign-in, so what nobody said yes to is only kept for a day and up to this number.
 const MOST_UNUSED: i64 = 5000;
 const LARGEST_BODY: usize = 16 * 1024;
+const BODY_TIME: Duration = Duration::from_secs(10);
+pub(crate) type Deciding = tokio::sync::Mutex<HashMap<String, Instant>>;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS sign_in_programs (
@@ -181,7 +186,12 @@ impl Door {
 
     async fn program(&self, parts: &Parts, grant: &Grant) -> Result<Connection, Refused> {
         let token = bearer(&parts.headers).ok_or(Refused::SignIn)?;
-        if self.is_guessing(parts) {
+        if self.is_guessing(parts)
+            && !self.0.access.contains(
+                &hash(token), &self.0.pool,
+                "SELECT access_hash FROM sign_in_tokens WHERE access_until > now() ORDER BY access_until DESC LIMIT $1",
+            ).await.map_err(|error| unavailable(&error))?
+        {
             return Err(Refused::TooMany);
         }
         let settings = &self.0.settings;
@@ -349,16 +359,25 @@ struct Registration {
     token_endpoint_auth_method: Option<String>,
 }
 
+async fn read_form(body: Body) -> Option<Bytes> {
+    tokio::time::timeout(BODY_TIME, to_bytes(body, LARGEST_BODY))
+        .await
+        .ok()?
+        .ok()
+}
+
 async fn register(State((door, grant)): Shared, request: Request) -> Response {
     let (parts, body) = request.into_parts();
-    let Some(_place) = door.0.programs.turn(door.visitor(&parts)).await else {
-        return wait_a_minute(wrong(StatusCode::TOO_MANY_REQUESTS, "temporarily_unavailable"));
-    };
     if !is_kind(&parts, "application/json") {
         return wrong(StatusCode::UNSUPPORTED_MEDIA_TYPE, "invalid_request");
     }
-    let asked = to_bytes(body, LARGEST_BODY).await.ok();
-    let Some(asked) = asked.and_then(|body| serde_json::from_slice::<Registration>(&body).ok()) else {
+    let Some(body) = read_form(body).await else {
+        return wrong(StatusCode::BAD_REQUEST, "invalid_client_metadata");
+    };
+    let Some(_place) = door.0.programs.turn(door.visitor(&parts)).await else {
+        return wait_a_minute(wrong(StatusCode::TOO_MANY_REQUESTS, "temporarily_unavailable"));
+    };
+    let Ok(asked) = serde_json::from_slice::<Registration>(&body) else {
         return wrong(StatusCode::BAD_REQUEST, "invalid_client_metadata");
     };
     if !(1..=8).contains(&asked.redirect_uris.len()) || !asked.redirect_uris.iter().all(|address| is_redirect(address))
@@ -376,6 +395,9 @@ async fn register(State((door, grant)): Shared, request: Request) -> Response {
     let id = secret();
     let key = (method != "none").then(secret);
     let added = async {
+        let mut deciding = door.0.deciding.lock().await;
+        let now = Instant::now();
+        deciding.retain(|_, until| *until > now);
         sqlx::query("INSERT INTO sign_in_programs (id, name, redirects, secret_hash) VALUES ($1, $2, $3, $4)")
             .bind(&id)
             .bind(&name)
@@ -389,9 +411,12 @@ async fn register(State((door, grant)): Shared, request: Request) -> Response {
                     SELECT id, registered_at, row_number() OVER (ORDER BY registered_at DESC) AS place
                     FROM sign_in_programs p
                     WHERE NOT EXISTS (SELECT FROM sign_in_connections WHERE program_id = p.id)
+                      AND NOT EXISTS (SELECT FROM sign_in_codes WHERE program_id = p.id AND expires_at > now())
+                      AND p.id <> ALL($2)
                 ) unused WHERE place > $1 OR registered_at < now() - interval '1 day')",
         )
         .bind(MOST_UNUSED)
+        .bind(deciding.keys().collect::<Vec<_>>())
         .execute(&door.0.pool)
         .await
     };
@@ -454,14 +479,23 @@ impl Door {
     }
 }
 
-/// The page on which the signed-in person decides. It keeps nothing: the form sends the whole request again.
+/// The form sends the whole request again. Keep the registration while the person decides.
 async fn ask(State((door, grant)): Shared, request: Request) -> Response {
     let (parts, _) = request.into_parts();
     let Some(all) = parameters(query_of(&parts)) else {
         return page::not_valid(door.0.look);
     };
+    let mut deciding = door.0.deciding.lock().await;
     match door.asked(grant, &all).await {
-        Ok(Some(asked)) => page::consent(door.0.look, grant, &asked.name, &asked.redirect, &all),
+        Ok(Some(asked)) => {
+            let now = Instant::now();
+            deciding.retain(|_, until| *until > now);
+            if deciding.len() >= MOST_UNUSED as usize && !deciding.contains_key(&asked.program) {
+                return door.refuse(Refused::TooMany, &parts);
+            }
+            deciding.insert(asked.program, now + Duration::from_secs(600));
+            page::consent(door.0.look, grant, &asked.name, &asked.redirect, &all)
+        }
         Ok(None) => page::not_valid(door.0.look),
         Err(refused) => door.refuse(refused, &parts),
     }
@@ -514,14 +548,16 @@ async fn answer(State((door, grant)): Shared, Extension(person): Extension<Signe
 
 async fn token(State((door, grant)): Shared, request: Request) -> Response {
     let (parts, body) = request.into_parts();
-    let Some(_place) = door.0.programs.turn(door.visitor(&parts)).await else {
-        return wait_a_minute(wrong(StatusCode::TOO_MANY_REQUESTS, "temporarily_unavailable"));
-    };
     if !is_kind(&parts, "application/x-www-form-urlencoded") {
         return wrong(StatusCode::BAD_REQUEST, "invalid_request");
     }
-    let form = to_bytes(body, LARGEST_BODY).await.ok();
-    let Some(form) = form.and_then(|body| parameters(&body)) else {
+    let Some(body) = read_form(body).await else {
+        return wrong(StatusCode::BAD_REQUEST, "invalid_request");
+    };
+    let Some(_place) = door.0.programs.turn(door.visitor(&parts)).await else {
+        return wait_a_minute(wrong(StatusCode::TOO_MANY_REQUESTS, "temporarily_unavailable"));
+    };
+    let Some(form) = parameters(&body) else {
         return wrong(StatusCode::BAD_REQUEST, "invalid_request");
     };
     let get = |name: &str| form.get(name).map_or("", String::as_str);
@@ -539,7 +575,11 @@ async fn token(State((door, grant)): Shared, request: Request) -> Response {
         };
         Ok(tokens.ok_or((StatusCode::BAD_REQUEST, "invalid_grant")))
     };
-    match made.await {
+    let made = made.await;
+    if let Ok(Ok(tokens)) = &made {
+        door.0.access.add(&tokens.access).await;
+    }
+    match made {
         Ok(Ok(Tokens { access, refresh })) => Json(json!({
             "token_type": "Bearer",
             "access_token": access,
