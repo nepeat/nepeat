@@ -5,6 +5,7 @@ import type { Thing } from '../shared/types.js';
 import { api } from './api.js';
 import { formatDate } from './format.js';
 import { useAction, useRepeatedSave } from './hooks.js';
+import { useReloadLoss } from './reload.js';
 import { queries, useServer } from './server.js';
 import { Icon } from './icons.js';
 import { PairingCard, PairingField, type PairingOffer } from './pairing-fields.js';
@@ -156,6 +157,7 @@ export function useAttributes(initialValues: AttributeValue[], oneOff: boolean, 
     }
     if (value !== (before.get(id)?.value ?? null)) patch.push({ id, value });
   }
+  useReloadLoss(patch.some((edit) => pairingName('name' in edit ? edit.name : before.get(edit.id)?.name ?? current.get(edit.id)?.name ?? '')) && 'your pairing code changes');
   const used = new Set(current.keys());
   if (oneOff) used.add(SCANNED);
   const change = (field: Definition & { id?: number }, value: string | null) => {

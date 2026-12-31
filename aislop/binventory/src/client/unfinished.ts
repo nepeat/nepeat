@@ -15,6 +15,10 @@ const TYPED = ['thing', 'portable', 'where', 'addRequest', 'labels', 'paired-lab
 let left = readLeft();
 
 export const unfinishedPhotoCount = () => (left?.values.get('photos') as unknown[] | undefined)?.length ?? 0;
+export function unfinishedPairing() {
+  const draft = left?.values.get('attributes') as { fields: { name: string; value: string }[] } | undefined;
+  return draft?.fields.some((field) => field.value && pairingName(field.name));
+}
 
 function readLeft(): { search: string; values: Values } | undefined {
   const kept = takeDraft<{ search: string; values: [string, unknown][] }>(KEY);

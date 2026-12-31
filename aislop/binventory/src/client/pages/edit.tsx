@@ -600,9 +600,13 @@ export function BinColors({ value, onChange }: { value: BinColor | null; onChang
   );
 }
 
+const leaveEdit = () => ask({ question: 'Leave without saving?', yes: 'Discard', no: 'Keep editing' });
+
 function ThingForm({ saved, onLatest, parent, hasFactoryLogin, attributes = [], initial, offers, portable: initiallyPortable = null, isHolding = false, submit, isNew = false, last, nextFields, onSave, children }: FormProps) {
   const [draft, setDraft] = useKeptDraft('thing', initial, (kept) => readDraft(initial, kept));
-  const [before, setBefore] = useDraft(saved ? 'edit basis' : null, { draft: initial, portable: initiallyPortable, attributes: publicAttributes(attributes) });
+  const [before, setBefore] = useDraft(saved ? 'edit basis' : null, { draft: initial, portable: initiallyPortable, attributes },
+    (kept) => ({ ...kept, attributes: [...kept.attributes, ...attributes.filter((field) => pairingName(field.name))] }),
+    (basis) => ({ ...basis, attributes: publicAttributes(basis.attributes) }));
   const [stale, setStale] = useState(false);
   if (isNew && !offers.includes(draft.offer)) setDraft({ ...draft, offer: initial.offer });
   const [isPortable, setPortable] = useKeptDraft('portable', initiallyPortable);
@@ -655,23 +659,25 @@ function ThingForm({ saved, onLatest, parent, hasFactoryLogin, attributes = [], 
   });
   const changedNote = !!draft.note && draft.note !== initial.note;
   const changed = saved && (login.changed || label.hasPhotos || extra.changed || isPortable !== before.portable || JSON.stringify(draft) !== JSON.stringify(before.draft));
-  useBeforeLeaving(changed ? () => ask({ question: 'Leave without saving?', yes: 'Discard', no: 'Keep editing' }) : undefined);
+  useBeforeLeaving(changed ? leaveEdit : undefined);
   const loadLatest = () => run(async () => {
     if (!saved || !onLatest) return;
     const latest = await api.detail(saved.id);
     const fresh = { ...toDraft(latest.thing, latest.contents), version: latest.version };
     const { draft: merged, conflicts } = mergeEdit(before.draft, draft, fresh, latest.thing.tags);
-    const previous = [...before.attributes, ...attributes.filter((field) => pairingName(field.name))];
-    const fields = mergeAttributes(previous, extra.fields, latest.attributes, conflicts);
-    if (login.changed && latest.hasFactoryLogin) conflicts.push('Factory login');
-    if (conflicts.length && !await ask({
+    const fields = mergeAttributes(before.attributes, extra.fields, latest.attributes, conflicts);
+    const warnings = [
+      conflicts.length && `Also changed elsewhere: ${conflicts.join(', ')}.`,
+      login.changed && 'Check the factory login before saving. It may have changed.',
+    ].filter(Boolean);
+    if (warnings.length && !await ask({
       question: 'Keep your changes?',
-      note: `Also changed elsewhere: ${conflicts.join(', ')}.`,
+      note: warnings.join(' '),
       yes: 'Keep mine',
       no: 'Cancel',
     })) return;
     if (isPortable === before.portable) setPortable(latest.thing.portable);
-    setBefore({ draft: fresh, portable: latest.thing.portable, attributes: publicAttributes(latest.attributes) });
+    setBefore({ draft: fresh, portable: latest.thing.portable, attributes: latest.attributes });
     setDraft(merged);
     extra.replace(fields);
     onLatest(latest);
