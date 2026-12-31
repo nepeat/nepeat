@@ -26,7 +26,7 @@ const browsers: Record<keyof typeof areas, string[]> = {
     'add-draft', 'attributes', 'count-camera', 'drag-mouse', 'drag-touch', 'history-filter', 'item-actions', 'lend-picks', 'loan-list',
     'loans', 'manuals', 'move-feedback', 'names', 'open-forms', 'pace', 'pending-picks', 'pick-list', 'pictures', 'take-or-stow',
   ],
-  food: ['dates', 'last-stow', 'lot-forms', 'stock-controls', 'take-or-stow', 'used-up'],
+  food: ['dates', 'last-stow', 'lot-forms', 'search-results', 'stock-controls', 'take-or-stow', 'used-up'],
   catalog: ['add-draft', 'lookup', 'names', 'scans3d', 'types'],
   orders: ['flow', 'invoices', 'orders', 'package-photo', 'return-checks'],
   labels: ['label', 'label-letters', 'print', 'print-lists', 'printer-setup', 'zebra', 'zebra-setup'],

@@ -33,9 +33,6 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/nepeat/nepeat/binventory
-  TEST_INPUTS: >-
-    map(select(.name == "binventory" or .name == "frontend" or .name == "package.json" or
-    .name == "pnpm-workspace.yaml" or .name == "pnpm-lock.yaml")) | sort_by(.name) | map(.sha) | join("-")
   POSTGRES_IMAGE: postgres:18.7-alpine
   S3_IMAGE: versity/versitygw:v1.12.0
 
@@ -77,37 +74,6 @@ jobs:
         working-directory: aislop/binventory
         continue-on-error: true
         run: node dev/check-pr.mjs
-
-  known:
-    name: Look for the same files in a tested pull request
-    if: github.event_name == 'push'
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      tested: ${{ steps.look.outputs.tested }}
-    steps:
-      - id: look
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # A pull request that was up to date with master tested exactly what is now on master. Its last job
-        # leaves the names of what it tested. One from a fork does not count, because a fork can change that job.
-        run: |
-          set -o pipefail
-          app="$(gh api "repos/$GITHUB_REPOSITORY/contents/aislop?ref=$GITHUB_SHA" --jq "$TEST_INPUTS" | sha256sum | cut -d' ' -f1)"
-          workflow="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/binventory.yml?ref=$GITHUB_SHA" --jq .sha)"
-          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$app-$workflow&per_page=20" --jq '
-            .artifacts[] | select(.expired | not).workflow_run | select(.head_repository_id == .repository_id).id')"
-          for run in $runs; do
-            found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.path) \(.event) \(.conclusion)"')"
-            if [ "$found" = '.github/workflows/binventory.yml pull_request success' ]; then
-              echo "Run $run tested these files"
-              echo tested=true >> "$GITHUB_OUTPUT"
-              break
-            fi
-          done
 
   test:
     needs: [changes, plan]
@@ -358,11 +324,11 @@ jobs:
 
   publish:
     name: Push the tested image
-    needs: [known, test, browser, lint, image]
+    needs: [test, browser, lint, image]
     if: >-
-      ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && needs.image.result == 'success' &&
-      (needs.known.outputs.tested == 'true' ||
-      (needs.test.result == 'success' && needs.browser.result == 'success' && needs.lint.result == 'success')) }}
+      ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' &&
+      needs.image.result == 'success' && needs.test.result == 'success' &&
+      needs.browser.result == 'success' && needs.lint.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

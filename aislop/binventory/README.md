@@ -918,11 +918,11 @@ them against VersityGW. The scanning tests need Chrome, or the Chromium from
 `pnpm exec playwright-core install chromium`.
 
 The tests use SQLite, or PostgreSQL if `TEST_DATABASE_URL` names a server where
-they may create databases. For a change, the workflow runs those without a browser on
-both and those with one on PostgreSQL, spread over several computers. Every night it
-runs all of them on both. Its last check, "All tests passed", is green only if every
-other one is. On master it does not repeat the tests if a pull request has already passed with
-exactly the same files, so the image is there about half a minute sooner.
+they may create databases. On a pull request, known areas run the related server tests
+on both databases and the affected browser tests on PostgreSQL. Unknown and shared
+changes run the full suites. The "All tests passed" check requires every selected job.
+Every relevant master push runs all server tests on both databases, all browser tests on
+PostgreSQL and the image checks before publishing. Nightly runs also use SQLite in the browser.
 
 ```sh
 docker run --rm --detach --name binventory-test-database \
