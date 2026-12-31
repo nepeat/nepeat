@@ -48,7 +48,7 @@
 [data-duo].keyboard .desk:has(.fix .writing) :is(.head, .month > h2) { position: static; }
 [data-duo].keyboard .writing { scroll-margin-block: 0.75rem; }
 [data-duo].keyboard .date-input { scroll-margin-block: 1rem; }
-[data-duo].keyboard .check:has(.writing) .decide { display: none; }
+[data-duo].keyboard .check:has(.writing) .check-side > .decide { display: none; }
 [data-duo].keyboard .check:has(.writing) { grid-template-rows: auto minmax(4rem, 1fr) auto; }
 [data-duo].keyboard .check-page { min-height: 4rem; }
 @media (height <= 30rem) {

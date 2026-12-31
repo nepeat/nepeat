@@ -1,5 +1,5 @@
 import { useRedaction } from './cover.js';
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
@@ -87,7 +87,21 @@ function useJustChanged(value: string | null | undefined) {
 const part = 'min-h-touch min-w-0 rounded-md border-[1.5px] border-line bg-surface py-2 pl-2 font-condensed text-lg leading-tight font-medium text-inherit';
 const submit = 'primary flex-none whitespace-nowrap';
 
-function DateInput({ edit, draft, change, save }: { edit: Edit; draft?: Paper; change: () => void; save: (text: string) => void }) {
+interface ReviewEdit {
+  start: () => void;
+  cancel: () => void;
+  button: RefObject<HTMLButtonElement | null>;
+}
+
+function Save({ review, busy, invalid, save }: { review?: ReviewEdit; busy: boolean; invalid?: boolean; save?: () => void }) {
+  if (!review) return <button class={`${submit} @max-[21rem]:col-span-full`} disabled={busy || invalid} onClick={save}>Save</button>;
+  return <div class="decide col-span-full grid grid-cols-[auto_1fr] gap-2">
+    <button type="button" disabled={busy} onClick={review.cancel}>Cancel</button>
+    <button class={yes} ref={review.button} disabled={busy || invalid} onClick={save}>Save</button>
+  </div>;
+}
+
+function DateInput({ edit, draft, change, save, review }: { edit: Edit; draft?: Paper; change: () => void; save: (text: string) => void; review?: ReviewEdit }) {
   const [y, m, d] = valueOf(draft ?? edit.doc, edit.field)?.value?.split('-') ?? [];
   const [year, setYear] = useState(y ?? '');
   const [month, setMonth] = useState(m ?? '');
@@ -96,7 +110,7 @@ function DateInput({ edit, draft, change, save }: { edit: Edit; draft?: Paper; c
   const numbers = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1).padStart(2, '0'));
   return <div class="@container"><form class={`${fields} writing date-input grid grid-cols-[4.6rem_minmax(6rem,1fr)_4rem_auto] @max-[21rem]:grid-cols-[4.6rem_minmax(0,1fr)_4rem]`} data-draft={!!draft || undefined} onInput={change} onSubmit={e => {
     e.preventDefault();
-    if (!edit.busy) save([year, month, day].filter(Boolean).join('-'));
+    if (!edit.busy && Number(day) <= days) save([year, month, day].filter(Boolean).join('-'));
   }}>
     <input class={part} aria-label="Year" placeholder="Year" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year}
       onFocus={e => e.currentTarget.select()} onInput={e => setYear(e.currentTarget.value.replace(/\D/g, ''))} />
@@ -111,11 +125,11 @@ function DateInput({ edit, draft, change, save }: { edit: Edit; draft?: Paper; c
       <option value="">Day</option>
       {numbers(Math.max(days, Number(day))).map(n => <option key={n} value={n} disabled={Number(n) > days}>{Number(n)}</option>)}
     </select>
-    <button class={`${submit} @max-[21rem]:col-span-full`} disabled={edit.busy || Number(day) > days}>Save</button>
+    <Save review={review} busy={edit.busy} invalid={Number(day) > days} />
   </form></div>;
 }
 
-export function Answers({ edit, confirm = true, write = false }: { edit: Edit; confirm?: boolean; write?: boolean }) {
+export function Answers({ edit, confirm = true, write = false, review }: { edit: Edit; confirm?: boolean; write?: boolean; review?: ReviewEdit }) {
   const { hide, match } = useRedaction();
   const { field, doc, choose, value, busy } = edit;
   const justChanged = useJustChanged(value?.value);
@@ -132,9 +146,11 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
   const guard = useDraftSave(doc, base, field, busy, (value, revision) => choose({ value, place: null }, revision));
   const change = () => {
     if (!draft) setDraft(doc);
+    review?.start();
     guard.cancel();
   };
   const [text, setText] = useState<string>();
+  const controls = draft ? review : undefined;
   const [revealed, reveal] = useState(false);
   const protectedValue = !!(match && original && (match(original).length || match(shown(field, original)).length));
   const covered = protectedValue && !revealed;
@@ -167,6 +183,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     node.setSelectionRange(Math.max(0, selectionStart! + shift), Math.max(0, selectionEnd! + shift), selectionDirection!);
   }
   const save = () => {
+    if (busy) return;
     const node = message.current ?? input.current!;
     const wrong = [...node.parentElement!.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input,textarea')].find(field => !field.checkValidity());
     if (wrong) return void wrong.reportValidity();
@@ -184,6 +201,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
   };
   if (editing && covered) return <div class={`${answers} writing`} data-draft={!!draft || undefined}>
     <button class={`${outlined} flex-none whitespace-nowrap`} onClick={() => reveal(true)}>Show original to edit</button>
+    {controls && <button onClick={controls.cancel}>Cancel</button>}
   </div>;
   const choices = value?.choices.filter((c, i, all) => c.value !== value.value && all.findIndex(one => one.value === c.value) === i);
   if (isDate(field) && value?.unsure && value.value?.length === 10) {
@@ -199,8 +217,8 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
       {nullable && <button disabled={busy} class={confirm ? '' : 'on-surface'} onClick={() => pick(null)}>{shown(field, null)}</button>}
       {!editing && <button class={outlined} disabled={busy} onClick={() => { setWriting(true); change(); }}><Icon name="edit" />Other</button>}
     </div>}
-    {editing && isDate(field) && <DateInput edit={edit} save={guard.save} draft={draft} change={change} />}
-    {editing && !isDate(field) && <div class={`${fields} writing flex flex-nowrap ${field === 'message' ? 'flex-col' : ''}`} data-draft={!!draft || undefined} onInput={change}>
+    {editing && isDate(field) && <DateInput edit={edit} save={guard.save} review={controls} draft={draft} change={change} />}
+    {editing && !isDate(field) && <div class={`${fields} writing ${controls ? 'grid grid-cols-[1fr] has-[.currency]:grid-cols-[4.5rem_minmax(0,1fr)_2.75rem]' : 'flex flex-nowrap'} ${field === 'message' ? 'flex-col' : ''}`} data-draft={!!draft || undefined} onInput={change}>
       {currency && <input class="currency min-w-0 flex-[0_0_4.5rem]" aria-label="Currency" required pattern="[A-Z]{3}" maxLength={3} value={code} disabled={field.startsWith('line:')}
         onInput={e => { input.current?.setCustomValidity(''); setCode(e.currentTarget.value.toUpperCase()); }} />}
       {field === 'message' ? <textarea class="w-full resize-y rounded-md border-[1.5px] border-line bg-surface p-3 text-inherit [font:inherit]" ref={message} rows={5} required aria-label="Message" value={text ?? original ?? ''} onInput={e => setText(e.currentTarget.value)} /> :
@@ -210,7 +228,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
         onInput={e => { setText(e.currentTarget.value); e.currentTarget.setCustomValidity(''); }}
         onKeyDown={e => { if (isEnter(e)) { e.preventDefault(); e.stopPropagation(); save(); } }} />}
       {currency && <button class="w-touch flex-none p-0! text-[1.4rem] whitespace-nowrap" aria-label="Change sign" onPointerDown={e => e.preventDefault()} onClick={changeSign}>±</button>}
-      <button class={submit} onClick={save} disabled={busy}>Save</button>
+      <Save review={controls} save={save} busy={busy} />
     </div>}
     {guard.compare}
   </>;
@@ -244,6 +262,9 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
 }) {
   const { hide } = useRedaction();
   const [viewing, setViewing] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const button = useRef<HTMLButtonElement>(null);
   const shownAt = useRef(performance.now());
   const justChanged = useJustChanged(valueOf(doc, field)?.value);
   const save: Decisions['save'] = (...decision) => {
@@ -254,12 +275,13 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
   const line = doc.lines?.find(l => l.key === field);
   useEffect(() => {
     function press(e: KeyboardEvent) {
-      if (e.key !== 'Enter' || e.repeat || busy || viewing || e.target !== document.body) return;
+      if (!isEnter(e) || e.repeat || busy || viewing || e.target !== document.body) return;
+      if (correcting) return button.current?.click();
       if (!justChanged()) accept(value, choose);
     }
     window.addEventListener('keydown', press);
     return () => window.removeEventListener('keydown', press);
-  }, [value, busy, viewing, choose, justChanged]);
+  }, [value, busy, viewing, choose, justChanged, correcting]);
   const canAccept = value.state !== 'missing';
   const source = !doc.pages && doc.digital && doc.digitalPages ? { id: doc.digital, pages: doc.digitalPages } : doc;
   return <main class="check">
@@ -278,13 +300,16 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
         <h2 class="truncate leading-tight desk:text-2xl desk:leading-[1.1] desk:whitespace-normal">{hide(doc.title)}{field !== 'date' && doc.date && <small class="ml-2 font-condensed text-base leading-none font-medium desk:mt-1 desk:ml-0 desk:block">{hide(shown('date', doc.date))}</small>}</h2>
         <div class="value-asked flex min-h-[3.25rem] min-w-0 items-center gap-3 rounded-md bg-surface px-3 py-2 fold:min-h-[3.75rem]"><span class="font-condensed text-base leading-tight font-medium text-quiet">{hide(line?.name ?? label(field))}</span><b class="flex min-w-0 flex-1 items-center justify-between font-condensed text-xl leading-tight font-bold whitespace-pre-wrap">{canAccept ? hide(shown(field, value.value)) :
           doc.reread?.state === 'done' ? 'Still unknown' : 'Unknown'}<i class="grid size-5 flex-none place-content-center rounded-full bg-warn text-sm leading-none text-ground not-italic">?</i></b></div>
-        <Answers edit={edit} confirm={false} />
+        <Answers key={attempt} edit={edit} confirm={false} review={{ button, start: () => setCorrecting(true), cancel: () => {
+          setCorrecting(false);
+          setAttempt(attempt + 1);
+        } }} />
       </div>
-      <div class="decide grid grid-cols-[auto_1fr] gap-2">
+      {!correcting && <div class="decide grid grid-cols-[auto_1fr] gap-2">
         <button class={canAccept ? '' : yes} disabled={busy}
           onClick={next ?? (() => save(doc, { action: 'skip', revision: doc.revision }, 'Skipped'))}>{next ? 'Next' : 'Skip'}</button>
         {canAccept && <button class={yes} disabled={busy} onClick={() => { if (!justChanged()) accept(value, choose); }}><Icon name="check" />Yes{wide && <kbd class="border-on-label/40 text-inherit">Enter</kbd>}</button>}
-      </div>
+      </div>}
     </div>
     {viewing && <Viewer doc={source} start={value.place?.page ?? 1} close={() => setViewing(false)} />}
   </main>;
