@@ -57,14 +57,15 @@ interface Sent {
 
 /** One entry for each paper. Sending it again corrects what waits, and leaves alone what an order has. */
 export async function keepSent({ db, userId, now }: Actor, store: FileStore, { paper, invoice, file }: Sent): Promise<void> {
-  const values = [invoice.title, invoice.kind, JSON.stringify(draftOf(invoice)), userId, now] as const;
+  // Later than the one before, also within one millisecond, because pairing asks whether it is still the same.
+  const values = (row?: Row) => [invoice.title, invoice.kind, JSON.stringify(draftOf(invoice)), userId, Math.max(now, (row?.sentAt ?? 0) + 1)] as const;
   const { sha256, type, name } = invoice.file;
   const isKept = await db.transaction(async (tx) => {
     await requireRoom(tx);
     const row = await find(tx, paper);
     if (row?.order != null) return true;
     if (!row || row.fileHash !== sha256 || !row.fileId) return false;
-    await tx.run('UPDATE sent_invoices SET title = ?, kind = ?, draft = ?, sent_by = ?, sent_at = ?, dismissed_at = NULL WHERE paper = ?', ...values, paper);
+    await tx.run('UPDATE sent_invoices SET title = ?, kind = ?, draft = ?, sent_by = ?, sent_at = ?, dismissed_at = NULL WHERE paper = ?', ...values(row), paper);
     return true;
   });
   if (isKept) return;
@@ -83,7 +84,7 @@ export async function keepSent({ db, userId, now }: Actor, store: FileStore, { p
       `INSERT INTO sent_invoices (title, kind, draft, sent_by, sent_at, paper, file_id, file_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (paper) DO UPDATE SET title = excluded.title, kind = excluded.kind, draft = excluded.draft, sent_by = excluded.sent_by,
          sent_at = excluded.sent_at, file_id = excluded.file_id, file_hash = excluded.file_hash, dismissed_at = NULL`,
-      ...values, paper, id, sha256,
+      ...values(row), paper, id, sha256,
     );
     replaced = await removeFile(tx, row?.fileId ?? null);
     return { id };
