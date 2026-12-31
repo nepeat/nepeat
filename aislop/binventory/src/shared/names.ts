@@ -4,6 +4,7 @@ import { productName, productTitle } from './products.js';
 import { isPart, isTier, type PathNode, type Product, type Reference, type Thing, type ThingType } from './types.js';
 
 export const MAX_NAME = 200;
+export const householdTagName = (text: string) => text.trim().replace(/\s+/g, ' ').normalize('NFC');
 
 type Named = Pick<Product, 'vendor' | 'name' | 'model'>;
 
