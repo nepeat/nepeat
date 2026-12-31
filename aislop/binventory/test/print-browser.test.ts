@@ -606,15 +606,23 @@ describe.concurrent('a label sent from a phone', () => {
     await saveLabelFont(openDirectory(running.directory), new Uint8Array(readFileSync(createRequire(import.meta.url).resolve(other))));
     await openLaptop();
     const { page, send } = await openPhone();
+    const hasPrivateFont = () => page.evaluate<boolean>(`[...document.fonts].some(face => face.family === 'Label code' && face.status === 'loaded')`);
+    await drawnLabel(page);
+    expect(await hasPrivateFont()).toBe(true);
     await send();
     await untilPrinted(printed, 1);
-    let failed = 0;
-    await page.route('**/api/print/font*', (route) => failed++ ? route.continue() : route.fulfill({ status: 500 }));
+    const url = '**/api/print/font*';
+    let requests = 0;
+    await page.route(url, (route) => requests++ ? route.continue() : route.fulfill({ status: 500 }));
+    const failed = page.waitForResponse(url);
     await page.reload();
     await page.getByRole('img', { name: `Label for ${bin.code}` }).waitFor();
-    await vi.waitFor(() => expect(failed).toBeGreaterThan(0));
+    expect((await failed).status()).toBe(500);
+    await drawnLabel(page);
     await send();
     await untilPrinted(printed, 2);
+    expect(requests).toBeGreaterThanOrEqual(2);
+    expect(await hasPrivateFont()).toBe(true);
     expect(printed[1]!.equals(printed[0]!)).toBe(true);
   });
 
