@@ -10,7 +10,7 @@ export function options(args: string[]) {
     options: {
       help: { type: 'boolean' }, webkit: { type: 'boolean' }, demo: { type: 'boolean' }, check: { type: 'boolean' },
       base: { type: 'string' }, devices: { type: 'string' }, sizes: { type: 'string' }, crop: { type: 'string' },
-      out: { type: 'string' }, pr: { type: 'boolean' }, exercise: { type: 'boolean' }, align: { type: 'boolean' },
+      out: { type: 'string' }, shard: { type: 'string' }, pr: { type: 'boolean' }, exercise: { type: 'boolean' }, align: { type: 'boolean' },
     },
   });
   const pr = values.pr ? directive(process.env['PR_BODY'] ?? '') : undefined;
