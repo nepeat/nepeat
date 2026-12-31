@@ -57,6 +57,8 @@ test('only the last word is a prefix, and an unambiguous typo still finds the ma
   expect(partial.found.find(h => h.id === 'w-manual')?.passages[0]?.page).toBe(43);
   expect((await search('washin machine')).found).toEqual([]);
   expect((await search('filtar')).found.find(h => h.id === 'w-manual')?.passages[0]?.page).toBe(43);
+  expect((await search('lemon market')).found.some(h => h.id === 'groceries')).toBe(true);
+  expect((await search('term account')).found.some(h => h.id === 'terms')).toBe(true);
 });
 
 test('a renamed file opens the same paper without replacing a correction', async () => {

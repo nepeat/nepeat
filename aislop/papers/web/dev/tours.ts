@@ -649,7 +649,12 @@ export const tours: Record<string, Step[]> = {
     step('failed', page => photoFailure(page, false)),
     step('repeat', async page => {
       const file = { name: 'Garden order.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF') };
-      await choose(page, [file, file]);
+      await choose(page, file);
+      await page.locator('.upload .main').click();
+      await page.locator('.paper h1').filter({ hasText: 'Garden order' }).waitFor();
+      await page.goBack();
+      await page.locator('.paper h1').waitFor({ state: 'detached' });
+      await choose(page, file);
       await page.locator('.upload .main').click();
       await page.locator('.paper h1').filter({ hasText: 'Garden order' }).waitFor();
     }),

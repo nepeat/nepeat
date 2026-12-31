@@ -41,6 +41,7 @@ function interpret(query: string) {
   const understood = [kind, words.join(' '), [period, year].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   const terms = words.map((word, i) => {
     const forms = (synonyms.get(word) ?? [word]).map(form => form.replaceAll('.', '\\.'));
+    if (/^[a-z]{3,}$/.test(word)) forms.push(`${word.replace(/s$/, '')}s?`);
     if (i === words.length - 1 && query.trimEnd().toLowerCase().endsWith(word)) forms.push(`${word.replaceAll('.', '\\.')}[\\p{L}\\p{N}]*`);
     return new RegExp(`(?<![\\p{L}\\p{N}])(?:${forms.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
   });
@@ -62,7 +63,7 @@ export function search(query: string, entries: Entry[], retry = true): Results {
   const { understood, terms, words, year, start, end, kind } = interpret(query);
   const results: Results = { understood, words: [...words], found: [], almost: [] };
   if (!understood) return results;
-  const typo = retry && words.length === 1 && !year && !kind ? oneEdit(words[0]!) : undefined;
+  const typo = retry && words.length === 1 && !kind ? oneEdit(words[0]!) : undefined;
   const alternatives = new Set<string>();
   const exact = new Set<string>();
   const day = (entry: Entry) => entry.paper.date ?? added(entry)!;
@@ -117,7 +118,10 @@ export function search(query: string, entries: Entry[], retry = true): Results {
       }
     }
   }
-  if (!results.found.length && !results.almost.length && alternatives.size === 1) return search([...alternatives][0]!, entries, false);
+  if (!results.found.length && !results.almost.length && alternatives.size === 1) {
+    const corrected = query.toLowerCase().replace(words[0]!, [...alternatives][0]!);
+    return search(corrected, entries, false);
+  }
   results.found.sort((a, b) => Number(exact.has(b.id)) - Number(exact.has(a.id)));
   return results;
 }

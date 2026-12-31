@@ -492,7 +492,7 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
         let purchases: Vec<Purchase> = sqlx::query_as(
             "WITH terms AS MATERIALIZED (
                 SELECT n::int AS term,word,$2[n] AS asian,
-                    CASE WHEN n=$4 THEN to_tsquery('simple',word || ':*') ELSE plainto_tsquery('english',word) END AS query
+                    CASE WHEN n=$4 THEN to_tsquery('simple',left(word,3) || ':*') ELSE plainto_tsquery('english',word) END AS query
                 FROM unnest($1::text[]) WITH ORDINALITY AS w(word,n)
              ), candidates AS MATERIALIZED (
                 SELECT b.line_id FROM terms t JOIN bill_lines b
@@ -503,6 +503,8 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
              SELECT l.filing_id,l.name,l.amount,l.printed_currency,l.currency,l.value,matched.terms
              FROM visible_bill_lines l CROSS JOIN LATERAL (
                 SELECT array_agg(term) AS terms FROM terms WHERE CASE WHEN asian THEN holds(l.name,word)
+                    WHEN term=$4 THEN lower(concat_ws(' ',l.name,l.quantity,l.value,substr(l.value,4)) COLLATE pg_c_utf8)
+                        ~ ('(^|[^[:alnum:]])' || word)
                     ELSE searchable_words(concat_ws(' ',l.name,l.quantity,l.value,substr(l.value,4))) @@ query END
              ) matched
              WHERE l.home=$3 AND l.line_id IN (SELECT line_id FROM candidates)
@@ -627,6 +629,8 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
     let mut rest = vec![];
     let mut pages = vec![];
     let mut ids = vec![];
+    let mut marks = words.clone();
+    let start = words.last().filter(|_| prefix).map(String::as_str);
     for (_, id, off, m) in ranked {
         let mut hit = json!({"id":id.to_string(),"passages":[],"lines":m.lines});
         if m.description {
@@ -662,33 +666,44 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
                 pages.push(number);
             }
         }
+        if let Some(start) = start {
+            for line in &m.lines {
+                let name = line["name"].as_str().unwrap_or_default().to_lowercase();
+                for word in name
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|w| w.starts_with(start))
+                {
+                    if !marks.iter().any(|m| m == word) {
+                        marks.push(word.to_owned());
+                    }
+                }
+            }
+        }
         target.push(hit);
     }
     let layouts: Vec<(i64, i32, DbJson<Page>, Option<String>)> = if ids.is_empty() {
         vec![]
     } else {
         sqlx::query_as(
-        "SELECT m.id, m.page, p.layout, r.text FROM unnest($1::bigint[],$2::integer[]) WITH ORDINALITY AS m(id,page,n)
-         JOIN visible_pages v ON v.id=m.id AND v.home=$3 AND v.number=m.page
-         LEFT JOIN reread_text r ON r.filing_id=v.id AND r.number=v.number
-         JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page ORDER BY m.n",
-    )
-    .bind(ids)
-    .bind(pages)
-    .bind(&home.name)
-    .fetch_all(pool)
-    .await?
+            "SELECT m.id, m.page, p.layout, r.text FROM unnest($1::bigint[],$2::integer[]) WITH ORDINALITY AS m(id,page,n)
+             JOIN visible_pages v ON v.id=m.id AND v.home=$3 AND v.number=m.page
+             LEFT JOIN reread_text r ON r.filing_id=v.id AND r.number=v.number
+             JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page ORDER BY m.n",
+        )
+        .bind(ids)
+        .bind(pages)
+        .bind(&home.name)
+        .fetch_all(pool)
+        .await?
     };
     let stemmer = Stemmer::create(Algorithm::English);
     let stems: HashSet<_> = expanded.iter().map(|w| stemmer.stem(w).into_owned()).collect();
-    let mut marks = words.clone();
     for (id, number, mut page, repair) in layouts {
         page.number = number as u32;
         let id = links.get(&id).unwrap_or(&id).to_string();
         let Some(hit) = found.iter_mut().chain(&mut almost).find(|h| h["id"] == id) else {
             continue;
         };
-        let start = words.last().filter(|_| prefix).map(String::as_str);
         if let Some(passage) = passage(&page, repair.as_deref(), &stems, &stemmer, &mut marks, start) {
             hit["passages"].as_array_mut().unwrap().push(passage);
         }

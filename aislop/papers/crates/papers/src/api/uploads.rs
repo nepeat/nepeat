@@ -440,34 +440,33 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
     }
     let shown = |file: &Sent| file.parts.clone().unwrap_or_else(|| vec![file.id]);
     let ids: Vec<_> = sent.iter().flat_map(shown).collect();
-    let mut cards = catalog::cards(&home, &ids, false).await?;
-    for file in sent.iter().filter(|file| file.already) {
-        for id in shown(file) {
-            if let Some(card) = cards.iter_mut().find(|c| c["id"] == id.to_string()) {
-                card["alreadyHere"] = json!(true);
-            }
-        }
-    }
-    let mut papers = vec![];
+    let cards = catalog::cards(&home, &ids, false).await?;
+    let mut papers: Vec<Value> = vec![];
     let mut refused = vec![];
     let mut pending = false;
     for file in &sent {
         let find = |id: i64| {
             let id = id.to_string();
-            cards.iter().find(|c| c["id"] == id)
+            let mut card = cards.iter().find(|c| c["id"] == id)?.clone();
+            if file.already {
+                card["alreadyHere"] = json!(true);
+            }
+            Some(card)
         };
         if let Some(parts) = &file.parts {
             for card in parts.iter().filter_map(|id| find(*id)) {
                 // Two of the files can be in one paper since.
-                if !papers.contains(&card) {
+                if !papers.iter().any(|shown| shown["id"] == card["id"]) {
                     papers.push(card);
                 }
             }
             continue;
         }
         let card = find(file.id);
-        papers.extend(card);
-        if card.is_some_and(|c| c["pages"] != 0 && c["ready"] == c["pages"]) {
+        if card
+            .as_ref()
+            .is_some_and(|c| c["pages"] != 0 && c["ready"] == c["pages"])
+        {
             // It has no title before the tagger has answered. When that is off, the paper is there all the same.
             pending |= !file.tagged && file.fresh;
         } else if file.refused {
@@ -475,6 +474,7 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
         } else {
             pending = true;
         }
+        papers.extend(card);
     }
     let state = if pending {
         if !papers.is_empty() || sent.iter().any(|s| s.taken) {
