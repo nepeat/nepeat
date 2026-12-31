@@ -30,7 +30,6 @@ use tokio::{
 /// Raise it with every change that may give another text for the same file.
 const VERSION: &str = "5";
 const WRITE_VERSION: &str = VERSION;
-pub(crate) const PDF_VERSION: &str = "6";
 
 pub(crate) fn picture_version(version: &str) -> &'static str {
     match version {
@@ -146,7 +145,7 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
         Ask::Read { from, to } => serde_json::to_vec(&Read {
             by: if page_reader::media_type(file) == Some("application/pdf") && !page_reader::photo_group(file) {
                 About {
-                    version: PDF_VERSION.into(),
+                    version: page_reader::PDF_VERSION.into(),
                     ..writer()
                 }
             } else {

@@ -260,12 +260,14 @@ mod tests {
     #[test]
     fn a_part_ends_before_it_has_too_many_pictures() {
         let scanned = Look {
+            pdf_version: page_reader::PDF_VERSION.into(),
             pages: 20,
             pictures: (1..=20).collect(),
         };
         assert_eq!(last_page(&scanned, 1), 8);
         assert_eq!(last_page(&scanned, 17), 20);
         let manual = Look {
+            pdf_version: page_reader::PDF_VERSION.into(),
             pages: 210,
             pictures: vec![1, 210],
         };
