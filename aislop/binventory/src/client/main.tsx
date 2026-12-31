@@ -198,7 +198,7 @@ function App() {
       {isPair && hasListBeside(view) && <Beside key="beside" url={url} />}
       {!(isWide && isListOnly(view)) && <Page key="page" url={url} showInside={!isShownBeside} offline={connection === 'offline'} more={more} />}
       {(isWide || isPair) && <DeskEnd key="end" url={url} />}
-      {!isWide && <Tabs key="tabs" url={url} update={update} setMore={setMore} />}
+      {!isWide && <Tabs key="tabs" url={url} update={update} setMore={'opened' in view && view.opened ? setMore : undefined} />}
       {connection !== 'online' && (
         <div class="connection-note" role="status">
           {connection !== 'offline' ? 'Live updates paused · Reconnecting…'
