@@ -1571,6 +1571,43 @@ async fn a_file_can_come_again_after_its_paper_was_deleted_split_or_joined() {
 }
 
 #[tokio::test]
+async fn uploading_a_partially_purged_split_files_missing_pages_as_a_new_paper() {
+    let pool = database("purged_split").await;
+    let hands = hands(&pool).await;
+    seed(&pool, "one", &[page(1, "First"), page(2, "Second")], &[]).await;
+    let split = hands
+        .arrange(json!({"action":"split","paper":hands.revision(&json!("1")).await,"starts":[2],"keep":1}))
+        .await;
+    let first = &split["papers"][0]["id"];
+    let second = &split["papers"][1]["id"];
+    hands
+        .arrange(json!({"action":"delete","paper":hands.revision(first).await}))
+        .await;
+    sqlx::query(
+        "UPDATE home_papers SET deleted_on=current_date-31,deleted_at=now()-interval '31 days' WHERE state='deleted'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    crate::retention::retire(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let one: &[u8] = include_bytes!("../../tests/papers/manual.pdf");
+    let cards = hands.upload(&[one]).await;
+    assert_eq!(cards.len(), 2);
+    assert_ne!(&cards[0], first);
+    assert_eq!(&cards[1], second);
+    assert_eq!(hands.upload(&[one]).await, cards);
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>("SELECT source_page FROM visible_pages ORDER BY source_page")
+            .fetch_all(&pool)
+            .await
+            .unwrap(),
+        [1, 2]
+    );
+}
+
+#[tokio::test]
 async fn an_answer_that_comes_late_does_not_stop_an_undo() {
     let pool = database("late").await;
     let hands = hands(&pool).await;
