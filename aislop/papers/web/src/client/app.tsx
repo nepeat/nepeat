@@ -114,7 +114,8 @@ function Desk() {
   const results = useServer(queries.search(settled));
   const searching = !!settled;
   const screen = ask ? JSON.stringify(ask) : view;
-  const room = useRoom(list, !!selected);
+  const widthProbe = useRef<HTMLDivElement>(null);
+  const room = useRoom(widthProbe, !!selected);
   const roomy = room >= 48;
   const inSheet = sheet && !wide && !roomy;
   const filters = ask ? filterCount(ask) : 0;
@@ -412,6 +413,7 @@ function Desk() {
       {wide ? add.button(<><Icon name="add" />Add</>, 'primary') : view === 'library' ? tools : strip}
     </header>
     <main class="time pr-(--end) pb-[calc(var(--bar)+var(--foot)+1.5rem)] pl-(--start) desk:col-start-2 desk:row-start-2 desk:overflow-y-auto desk:px-5 desk:pb-12" ref={list} inert={isOver || view === 'unsure'}>
+      <div ref={widthProbe} aria-hidden="true" class="h-0 w-full" />
       {ask && <>
         {wide && tools}
         {lost ? <ErrorMessage error={lost} retry={retry} /> :

@@ -28,10 +28,7 @@ export function useRoom(ref: RefObject<HTMLElement | null>, isSplit: boolean) {
   useLayoutEffect(() => {
     const node = ref.current!;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const measure = () => {
-      const { paddingLeft, paddingRight } = getComputedStyle(node);
-      setRoom(Math.floor((node.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)) / rem));
-    };
+    const measure = () => setRoom(Math.floor(node.clientWidth / rem));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
