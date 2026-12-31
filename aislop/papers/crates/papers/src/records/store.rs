@@ -506,7 +506,7 @@ impl Store {
 
     pub async fn add_guesses(&self, reading: i64, tagged: &Tagged, begun: DateTime<Utc>) -> sqlx::Result<()> {
         let mut all = self.pool.begin().await?;
-        Self::save_guesses(&mut all, reading, tagged, begun).await?;
+        Self::save_guesses(&mut all, reading, tagged, begun, None).await?;
         all.commit().await
     }
 
@@ -531,7 +531,7 @@ impl Store {
             sqlx::query(
                 "SELECT h.id FROM home_papers h WHERE h.paper_id=$1 OR h.id IN (
                 SELECT p.filing_id FROM paper_pages p JOIN home_papers src ON p.source_id=src.id WHERE src.paper_id=$1
-            ) ORDER BY h.id FOR UPDATE",
+            ) ORDER BY h.id FOR NO KEY UPDATE",
             )
             .bind(paper)
             .execute(&mut *all)
@@ -544,8 +544,8 @@ impl Store {
                 return Ok(false);
             }
         }
-        super::marks::save(&mut all, moved).await?;
-        Self::save_guesses(&mut all, reading, tagged, begun).await?;
+        let transition = (paper.is_some() || !moved.is_empty()).then_some(moved);
+        Self::save_guesses(&mut all, reading, tagged, begun, transition).await?;
         all.commit().await?;
         Ok(true)
     }
@@ -555,6 +555,7 @@ impl Store {
         reading: i64,
         tagged: &Tagged,
         begun: DateTime<Utc>,
+        transition: Option<&[Mark]>,
     ) -> sqlx::Result<()> {
         let tagging: i64 = sqlx::query_scalar(
             "INSERT INTO taggings (reading_id, tagger, version, made_at, retry, paystub)
@@ -568,6 +569,16 @@ impl Store {
         .bind(tagged.paystub.as_ref().map(Json))
         .fetch_one(&mut *all)
         .await?;
+        if let Some(moved) = transition {
+            let shown: bool = sqlx::query_scalar("SELECT EXISTS(SELECT FROM source_readings WHERE id=$1)")
+                .bind(reading)
+                .fetch_one(&mut *all)
+                .await?;
+            if !shown {
+                return Ok(());
+            }
+            super::marks::save(all, moved).await?;
+        }
         for guess in &tagged.guesses {
             let state = match guess.state {
                 State::Found => "found",
@@ -869,7 +880,7 @@ impl Store {
                 };
                 if let Some(reading) = c.reading {
                     tagged.guesses = self.guesses_for(c.tagging).await?;
-                    Self::save_guesses(&mut tx, reading, &tagged, c.made_at).await?;
+                    Self::save_guesses(&mut tx, reading, &tagged, c.made_at, None).await?;
                 } else {
                     super::arranged::save_lines(&mut tx, c.id, &paper, &tagged).await?;
                 }

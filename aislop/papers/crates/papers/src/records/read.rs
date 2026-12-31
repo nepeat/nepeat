@@ -35,6 +35,18 @@ impl Records {
         let Some(reading) = reading.filter(|r| r.finished || r.ready >= TAGGED_PAGES) else {
             return Ok(Outcome::Done);
         };
+        if !reading.finished
+            && sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT FROM source_readings s JOIN readings r ON r.paper_id=s.paper_id
+             WHERE r.id=$1 AND r.id<>s.id AND r.reader='pp-ocrv6-small' AND EXISTS (
+              SELECT FROM pages p WHERE p.reading_id IN (s.id,r.id) AND p.layout ? 'scan'))",
+            )
+            .bind(reading.id)
+            .fetch_one(&self.store.pool())
+            .await?
+        {
+            return Ok(Outcome::Done);
+        }
         let previous = self.store.tagging_needs_retry(reading.id).await?;
         if !matches!(previous, Some((false, _))) {
             let begun = self.store.now().await?;
@@ -63,10 +75,7 @@ impl Records {
                     .collect();
                 first.images = self.pictures(&pages).await?;
             }
-            let mut moved = match previous {
-                None => self.moved(paper, reading.id).await?,
-                Some(_) => vec![],
-            };
+            let mut moved = self.moved(paper, reading.id).await?;
             let tagged = self.tag(&first, None).await?;
             if !tagged.retry || previous.is_none() {
                 let mut retries = 3;
