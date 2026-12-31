@@ -28,7 +28,13 @@ impl Stack {
             port,
         };
         stack.compose(&["down", "--volumes"]);
-        stack.compose(&["up", "--build", "--detach", "--wait", "--wait-timeout", "300"]);
+        // The workflow has built the image already.
+        let build = if std::env::var_os("BUILT").is_some() {
+            "--no-build"
+        } else {
+            "--build"
+        };
+        stack.compose(&["up", build, "--detach", "--wait", "--wait-timeout", "300"]);
         stack
     }
 
