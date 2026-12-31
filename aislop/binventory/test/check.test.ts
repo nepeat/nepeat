@@ -24,7 +24,8 @@ it('keeps both PostgreSQL shards populated and runs every slice of a selected br
   expect(plan.slices).toEqual(['1/4', '2/4', '3/4', '4/4']);
   const food = prChecks(['src/client/pages/dates.tsx'])!;
   expect(food.browser).toContain('test/dates-browser.test.ts');
-  expect(food.slices).toEqual(['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']);
+  expect(food.slices).toEqual(['1/7', '2/7', '3/7', '4/7', '5/7', '6/7', '7/7']);
+  expect(prChecks(['src/client/take-or-stow.tsx'])?.browser).toContain('test/search-results-browser.test.ts');
   expect(prChecks(['test/moves.test.ts'])?.browser).toBe('none');
 });
 

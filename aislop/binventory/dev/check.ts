@@ -94,6 +94,7 @@ async function main(args: string[]): Promise<number> {
   ]);
   for (const { ok, text } of results) if (!ok || / passed, /.test(text)) console.log(text.split('\n').slice(0, 60).join('\n').slice(0, 6000));
   if (!mapped) console.log('Some changes have no browser mapping. Name the tests that open those pages.');
+  if (!lintOnly) console.log(`Only related server tests and ${browser.length} browser files here; the full suite runs on master.`);
   const ok = results.every((result) => result.ok);
   console.log(ok ? 'All good' : 'Something failed');
   return ok ? 0 : 1;
