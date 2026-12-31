@@ -8,14 +8,18 @@ const titles = ({ page }: Home) => page.locator('.slip .name > span').allTextCon
 const total = ({ page }: Home) => page.locator('.total small').textContent();
 const choice = ({ page }: Home, name: string) => page.getByRole('checkbox', { name: new RegExp(`^${name}, `) });
 
-test('Clear all removes an unfinished amount as well as the active bounds', async () => {
-  const { page, visit, button } = await open();
+test.each([382, 1440])('Clear all removes an unfinished amount as well as the active bounds at %i wide', async width => {
+  const { page, visit, button } = await open({ width, height: 800 });
   await visit('Library');
-  await button('Filters').click();
+  await button('List').click();
+  if (width === 382) await button('Filters').click();
+  const from = page.locator('.bounds:not(.days) input').first();
+  await from.fill('500');
+  await from.blur();
   const to = page.locator('.bounds:not(.days) input').last();
   await to.pressSequentially('12x');
   await page.getByText('Invalid amount').waitFor();
-  await page.getByRole('dialog').getByRole('button', { name: 'Clear all' }).click();
+  await page.locator(width === 382 ? '.filter-sheet' : '.filter-chips').getByRole('button', { name: 'Clear all' }).click();
   expect(await to.inputValue()).toBe('');
   expect(await page.getByText('Invalid amount').count()).toBe(0);
 });
