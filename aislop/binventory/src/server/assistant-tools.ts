@@ -115,7 +115,7 @@ const patch = thingPatch.omit({ factoryLogin: true, version: true, type: true, t
   .refine(({ binLook, organizer, toolbox, grid }) => binLook === undefined || [organizer, toolbox, grid].every((each) => each === undefined), 'Change the bin look separately from its layout.')
   .refine((fields) => Object.keys(fields).length > 0, 'Give at least one field to change');
 const tagField = (field: string) => field === 'addTags' || field === 'removeTags';
-const stockFields = ['quantity', 'estimate', 'level', 'lots'];
+const comparedTogether = [['quantity', 'estimate', 'level', 'lots'], ['priceCents', 'currency']];
 const edit = tool('edit', 'write', 'Correct details by code. For undated consumables set patch.estimate to ">100" or "50-100" instead of quantity, or null to clear. Setting quantity or level out clears the estimate. Use patch.hideWhenEmpty (boolean) on ordinary or split bins. Give patch.addTags or patch.removeTags arrays of names to change just those tags, ignoring case. Append with patch.note = {text, critical, ai, model}. For AI decisions set ai:true and give the model name; otherwise omit model. Include the current note id from look to replace that note in full, or send {id, remove:true}. Use {undo:eventID} to undo the latest note change if nothing else happened. To convert a location to a shelf, set levels to the child codes from bottom up, with look and optional doors. Use move for places or stock for incremental counts. Cannot change credentials.', z.strictObject({
   edits: batch(z.strictObject({ code, patch })), ...save,
 }), async ({ actor, publicUrl }, { edits }) => {
@@ -150,7 +150,9 @@ const edit = tool('edit', 'write', 'Correct details by code. For undated consuma
     const event = note && await changeNote(actor, id, note);
     const after = await getThing(db, id);
     const keys = new Set(Object.keys(patch));
-    if (stockFields.some((field) => keys.has(field))) for (const field of stockFields) keys.add(field);
+    for (const group of comparedTogether) {
+      if (group.some((field) => keys.has(field))) for (const field of group) keys.add(field);
+    }
     if (patch.look || patch.doors || patch.levels) for (const field of ['look', 'doors', 'portable']) keys.add(field);
     if (before.binLook !== after.binLook) keys.add('binLook');
     if (before.name !== after.name) keys.add('name');

@@ -1021,7 +1021,8 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     const contents = version !== undefined || (isShelf(current) && tiers === undefined) ? await listContents(db, id) : [];
     if (version !== undefined) {
       const attributes = await thingAttributes(db, current);
-      const keepsHolding = current.type === 'asset' && (patch.type ?? current.type) === 'asset' && patch.holdsThings === undefined;
+      const willHold = (patch.type ?? current.type) === 'asset' && (patch.holdsThings ?? current.holdsThings);
+      const keepsHolding = current.type === 'asset' && willHold === current.holdsThings;
       if (version !== editVersion(current, contents, attributes, login) &&
           !(keepsHolding && version === editVersion({ ...current, holdsThings: !current.holdsThings }, contents, attributes, login))) {
         throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');

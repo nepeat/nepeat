@@ -271,7 +271,9 @@ export async function addArrived(actor: Actor<Queries>, thing: Thing, quantity: 
 }
 
 /** Turns expected items into real ones, and returns the ID of the thing that they became or were added to. */
-export const receive = (actor: Actor, order: number, lineId: number, input: z.output<typeof receiveInput>, basis?: string): Promise<string> =>
+export const receive = (
+  actor: Actor, order: number, lineId: number, input: z.output<typeof receiveInput>, basis?: string, beforeStock?: (thing: Thing | undefined) => void,
+): Promise<string> =>
   changeOnce(actor, ['receive', order, lineId, input], async (actor) => {
     const { db } = actor;
     const line = await requireLine(db, order, lineId, basis);
@@ -294,6 +296,7 @@ export const receive = (actor: Actor, order: number, lineId: number, input: z.ou
     if (input.as === 'consumable') {
       const { name, parent } = input;
       const again = await boughtAgain(db, line, name);
+      beforeStock?.(again);
       if (again) await addArrived(actor, again, quantity, { to: parent });
       const id = again?.id ?? await addThing(actor, { type: 'consumable', name, parent, quantity });
       await arrive(actor, line, id, quantity);
@@ -301,6 +304,7 @@ export const receive = (actor: Actor, order: number, lineId: number, input: z.ou
     }
     const thing = await requirePresentItem(db, input.thing);
     if (thing.type !== 'consumable') throw fail(409, `${tagged(thing)} is not a consumable`);
+    beforeStock?.(thing);
     await addArrived(actor, thing, quantity, { to: input.to });
     await arrive(actor, line, thing.id, quantity);
     return thing.id;

@@ -151,6 +151,13 @@ describe('an asset', () => {
     expect((await set(false)).status).toBe(409);
   });
 
+  it('can convert a formerly full asset after the last thing moves out', async () => {
+    await app.addOld('ITM-0900', 'Card', { parent_id: server.id });
+    const { version } = await app.detail(server.code);
+    await app.move('ITM-0900', shelf.id);
+    expect((await app.send('PATCH', `/api/things/${server.code}`, { version, type: 'consumable', quantity: 1 })).status).toBe(200);
+  });
+
   it('is found by searching and scanning either way', async () => {
     for (const holdsThings of [false, true]) {
       await set(holdsThings);
