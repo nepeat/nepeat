@@ -68,6 +68,7 @@ test('a card with both totals in doubt marks the gross too', async () => {
     return Response.json(catalog);
   } });
   const card = home.page.locator('[data-id="pay"]');
+  await card.getByRole('button', { name: 'Net, not certain' }).waitFor();
   expect(await card.getByRole('button', { name: 'Net, not certain' }).count()).toBe(1);
   expect(await card.locator('.amount small').innerText()).toMatch(/Gross \$2,332\.75\s*\?/);
 });

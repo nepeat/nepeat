@@ -35,8 +35,9 @@ test.each([[382, 580], [1280, 800]])('edit, search, clear and undo a description
     expect(rect!.y + rect!.height).toBeLessThanOrEqual(230);
   }
   await button('Save').click();
-  await button('Edit description').waitFor();
-  await expect.poll(() => button('Edit description').evaluate(el => el === document.activeElement)).toBe(true);
+  const edit = button('Edit description');
+  await edit.and(page.locator(':focus')).waitFor();
+  expect(await edit.evaluate(el => el === document.activeElement)).toBe(true);
   const note = page.locator('.markdown');
   expect(await note.innerText()).toBe('Sapphire\nBox / shelf 3');
   expect(await note.locator('strong').innerText()).toBe('Sapphire');
@@ -48,6 +49,7 @@ test.each([[382, 580], [1280, 800]])('edit, search, clear and undo a description
   await button('Cancel').click();
   await button('Dismiss').click();
   await button('Back').click();
+  await page.locator('.paper').waitFor({ state: 'detached' });
   const search = page.getByRole('searchbox');
   await search.fill('sapphire');
   await search.press('Enter');
@@ -58,7 +60,8 @@ test.each([[382, 580], [1280, 800]])('edit, search, clear and undo a description
   await replace(field, 'Discard this');
   await field.press('Escape');
   await button('Discard').click();
-  await expect.poll(() => button('Edit description').evaluate(el => el === document.activeElement)).toBe(true);
+  await edit.and(page.locator(':focus')).waitFor();
+  expect(await edit.evaluate(el => el === document.activeElement)).toBe(true);
   await button('Edit description').click();
   expect(await field.innerText()).toBe(text);
   await replace(field, '');

@@ -11,7 +11,8 @@ test('Escape from a missing date restores its Add button', async () => {
   await add.click();
   await expect.poll(() => home.page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Year');
   await home.page.keyboard.press('Escape');
-  await expect.poll(() => add.evaluate(node => node === document.activeElement)).toBe(true);
+  await add.and(home.page.locator(':focus')).waitFor();
+  expect(await add.evaluate(node => node === document.activeElement)).toBe(true);
 });
 
 test.each(['choices', 'Other'])('Escape closes the field, not the paper, from %s', async mode => {

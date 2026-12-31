@@ -624,16 +624,30 @@ sending('a PDF that failed to upload comes back into an open scan, without its p
 
 test('what is still on its way to the device does not arrive after signing out in another tab', async () => {
   const { page } = await open({ width: 1280, height: 800 });
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  await page.exposeFunction('draftSettled', finish);
   await page.context().route('**/auth/signed-out**', async route => {
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    await pending;
     await route.fulfill({ contentType: 'text/html', body: 'Signed out' });
   });
   await page.evaluate(() => {
     const read = File.prototype.arrayBuffer;
     File.prototype.arrayBuffer = async function () {
+      const bytes = await read.call(this);
+      const tab = new BroadcastChannel('papers signed out');
       Object.assign(window, { reading: true });
-      await new Promise(resolve => setTimeout(resolve, 700));
-      return read.call(this);
+      await new Promise<void>(resolve => { tab.onmessage = () => resolve(); });
+      tab.close();
+      const request = indexedDB.open('papers-unsent');
+      request.onsuccess = () => {
+        const tx = request.result.transaction(['drafts', 'files']);
+        tx.oncomplete = () => {
+          request.result.close();
+          (window as unknown as { draftSettled: () => void }).draftSettled();
+        };
+      };
+      return bytes;
     };
   });
   await give(page, 'drop', [photo('private.png')]);

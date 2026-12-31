@@ -31,12 +31,14 @@ test('a cleared deadline and a missing end date can be added after reload', asyn
   await page.locator('.today').waitFor();
   if (!await page.locator('.paper').count()) await home.open('vet');
   for (const [key, name] of [['due', 'Add due date'], ['ends', 'Add end date']] as const) {
+    await button(name).waitFor();
     expect(await button(name).count()).toBe(1);
     await button(name).click();
     await page.getByLabel('Year', { exact: true }).fill('2027');
     await button('Save').click();
     await expect.poll(async () => (await home.paper('vet'))[key]).toBe('2027');
     await button('Dismiss').click();
+    await button(name).waitFor({ state: 'detached' });
     expect(await button(name).count()).toBe(0);
   }
 });
