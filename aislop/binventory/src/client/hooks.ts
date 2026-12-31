@@ -35,6 +35,20 @@ export function useRepeatedSave(name: string) {
   };
 }
 
+export function usePendingSaves(name: string, targets: string[]) {
+  const [requests] = useDraft<Record<string, string>>(name, {});
+  useLayoutEffect(() => {
+    for (const target of Object.keys(requests)) {
+      if (!targets.includes(target)) delete requests[target];
+    }
+  }, [requests, targets]);
+  return async (target: string, save: (key: string) => Promise<unknown>) => {
+    const key = requests[target] ??= crypto.randomUUID();
+    await save(key);
+    delete requests[target];
+  };
+}
+
 /** Reloads the page and keeps what is typed in it. */
 export function reloadPage() {
   keepDrafts();

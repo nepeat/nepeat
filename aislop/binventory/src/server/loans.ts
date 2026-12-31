@@ -1,3 +1,4 @@
+import { HTTPException } from 'hono/http-exception';
 import { canLend, type Loan, type LoanReturn, type LoanTerms } from '../shared/loans.js';
 import { lotKey } from '../shared/lots.js';
 import { destinationProblem, holderProblem } from '../shared/move.js';
@@ -135,16 +136,35 @@ async function close(actor: Writer, loan: Loan, undo: boolean, to: string | null
   }
 }
 
+async function loanOrigin(db: Queries, id: number) {
+  const event = await db.first<{ from_id: string | null; detail: string }>('SELECT from_id, detail FROM events WHERE id = ?', id);
+  const { fromDrawer } = JSON.parse(event!.detail) as { fromDrawer?: string };
+  return { home: event!.from_id, fromDrawer };
+}
+
 export async function undoLoan(actor: Writer, thing: Thing, id: number) {
   const loan = openLoan(thing, id);
   if (loan.remaining !== loan.quantity) throw fail(409, 'Part of this loan is already back.');
-  const event = await actor.db.first<{ from_id: string | null; detail: string }>('SELECT from_id, detail FROM events WHERE id = ?', id);
-  const to = event!.from_id;
+  const { home: to, fromDrawer } = await loanOrigin(actor.db, id);
   await checkPlace(actor.db, thing, to);
   if (loan.quantity) await changeStock(actor.db, thing, loan, loan.quantity);
   await close(actor, loan, true, to);
-  const { fromDrawer } = JSON.parse(event!.detail) as { fromDrawer?: string };
   if (fromDrawer && to) await placeDrawer(actor.db, thing, to, fromDrawer);
+}
+
+async function returnDrawer(db: Queries, thing: Thing, id: number, to: string | null) {
+  if (!thing.drawerSize) return {};
+  const { home, fromDrawer } = await loanOrigin(db, id);
+  if (!fromDrawer) return {};
+  if (to && to === home) {
+    try {
+      await placeDrawer(db, thing, to, fromDrawer);
+      return { toDrawer: fromDrawer };
+    } catch (error) {
+      if (!(error instanceof HTTPException && error.status === 409)) throw error;
+    }
+  }
+  return { fromDrawer };
 }
 
 export async function returnLoan(actor: Writer, thing: Thing, input: LoanReturn) {
@@ -176,6 +196,7 @@ export async function returnLoan(actor: Writer, thing: Thing, input: LoanReturn)
   await recordEvent(actor, {
     type: 'returned', thing: thing.id, ...(thing.parent !== to && { from: thing.parent }), to, detail: {
       loan: { borrower: loan.borrower },
+      ...await returnDrawer(db, thing, loan.id, to),
       ...(quantity !== undefined && { add: quantity, remaining: keepRest ? rest : 0, writtenOff: keepRest ? 0 : rest }),
     },
   });

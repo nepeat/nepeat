@@ -19,7 +19,7 @@ function DefinitionForm({ initial, onClose, onSave }: FormProps) {
   const before = initial === 'new' ? NEW_ATTRIBUTE : initial;
   const [draft, setDraft] = useDraft<Definition>('attribute definition', before);
   const { busy, error, run } = useAction();
-  const add = useRepeatedSave('new attribute');
+  const save = useRepeatedSave('new attribute');
   const name = draft.name.trim();
   const changed = name !== before.name || draft.type !== before.type;
   useContent({ isUnsaved: changed, isSending: busy });
@@ -29,8 +29,7 @@ function DefinitionForm({ initial, onClose, onSave }: FormProps) {
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
-          if (initial === 'new') await add((key) => api.addAttribute(name, draft.type, key));
-          else await api.renameAttribute(initial.id, name);
+          await save((key) => initial === 'new' ? api.addAttribute(name, draft.type, key) : api.renameAttribute(initial.id, name, key));
           onSave();
         });
       }}

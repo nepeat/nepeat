@@ -1,6 +1,7 @@
 import { nameOfPlace, tagged } from '../shared/names.js';
-import { isUsedUp, type Thing } from '../shared/types.js';
+import { isGone, isUsedUp, type Thing } from '../shared/types.js';
 import { api, Refused } from './api.js';
+import { STATE_NAMES } from './format.js';
 import { messageOf } from './hooks.js';
 import { tell } from './moved.js';
 import { RETURNED } from './returns.js';
@@ -18,6 +19,26 @@ async function takeBack(thing: Thing, failed: string, save: (key: string) => Pro
 }
 
 const usedUp = (place: string | undefined) => (place ? ` is used up and no longer in ${place}.` : ' is used up.');
+
+export function previousPlace(thing: Thing) {
+  const place = nameOfPlace(thing.path);
+  if (place) return `${place}${thing.compartment ? `, ${thing.compartment}` : ''}`;
+  return isGone(thing.state) ? STATE_NAMES[thing.state] : 'No place';
+}
+
+export function sayMoved(before: Thing, moved: Thing) {
+  const place = nameOfPlace(moved.path);
+  tell({
+    tone: 'good',
+    about: moved,
+    text: `${place ? ` is in ${place}` : ' stands on its own'}. Before: ${previousPlace(before)}.`,
+    undo: () => void takeBack(moved, 'was not put back.', async (key) => {
+      const back = await api.undoMove(moved.id, { movedAt: moved.lastSeenAt }, key);
+      dispatchEvent(new Event(RETURNED));
+      return { about: back, text: ` · Move undone. ${previousPlace(back)}.` };
+    }),
+  });
+}
 
 /** Says that a change took the last of something, which is gone from the list by then, and takes that change back. */
 export function sayUsedUp(thing: Thing & { usedAt?: number }) {

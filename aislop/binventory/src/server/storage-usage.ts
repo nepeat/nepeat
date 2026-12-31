@@ -22,14 +22,17 @@ export async function requireRoom(db: Queries) {
   if (bytes >= MOST_BYTES) throw fail(409, 'This household has no room for more entries. Ask the person who runs inventory.');
 }
 
-export async function storedBytes(db: Queries): Promise<number> {
+export async function storedBytes(db: Queries, includeUnclaimed = false): Promise<number> {
   const total = await db.first<{ bytes: number }>(
     `SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) AS bytes FROM (
        SELECT size FROM files
        UNION ALL SELECT size FROM order_files
        UNION ALL SELECT size FROM place_hints WHERE photo_id IS NOT NULL
        UNION ALL SELECT scan_size + still_size FROM product_scans
+       UNION ALL SELECT size FROM pending_files p WHERE operation = 'remove' OR
+         (operation = 'upload' AND (? = 1 OR NOT EXISTS (SELECT 1 FROM assistant_uploads a WHERE a.file_id = p.id)))
      ) AS attachments`,
+    Number(includeUnclaimed),
   );
   return total!.bytes;
 }

@@ -56,7 +56,8 @@ it.each(['', '2028-02-24'])('rolls an untouched sale date over at local midnight
   await summary.click();
   await expect.poll(() => date.inputValue()).toBe(chosen || '2028-03-01');
   await on('Sold').click();
-  await page.getByText('Sold. If that was a mistake', { exact: false }).waitFor();
+  await on('Sell?').click();
+  await page.locator('.notice-warn').getByText('Sold.', { exact: true }).waitFor();
   expect((await app.running.thing(lamp.id)).disposedOn).toBe(chosen || '2028-03-01');
 });
 

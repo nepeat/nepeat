@@ -48,7 +48,7 @@ import type {
 import { isBin, isGone, isPart, isPlaceType, isShelf, isTier, isUsedUp, LOOKS, sightingOf } from '../shared/types.js';
 import { cleanUnitNumber, readSerial, serialToStore, unitKey } from '../shared/units.js';
 import { saveAttributes, thingAttributes } from './attributes.js';
-import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
+import { changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { loginRevision, saveFactoryLogin } from './factory-login.js';
 import { visibility, visible } from './empty-bins.js';
 import { recordEvent } from './history.js';
@@ -56,7 +56,7 @@ import { editTags } from './household-tags.js';
 import { randomId } from './ids.js';
 import { LOAN_COLUMNS, LOAN_JOINS, readLoan, requireAvailable, type LoanColumns } from './loan-items.js';
 import { markPlaces, readLots, stockLots } from './lots.js';
-import { queueRemovals } from './pending-files.js';
+import { keepDeletedFiles, queueRemovals } from './pending-files.js';
 import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.js';
 import { placeBins } from './rack-layout.js';
 import type { Queries, SqlValue } from './storage.js';
@@ -1207,6 +1207,14 @@ export interface Spot {
   compartment?: string | null | undefined;
 }
 
+function beforeMove({ sighting, lastSeenAt, drawerSize, type, state, soldPriceCents, soldCurrency, disposedOn }: Thing) {
+  return {
+    sighting, lastSeenAt, ...(drawerSize && { drawerSize }),
+    ...(!isPlaceType(type) && { state, soldCurrency }),
+    ...(isGone(state) && { soldPriceCents, disposedOn }),
+  };
+}
+
 export async function moveTo(actor: Actor<Queries>, source: Thing, to: string | null, { drawer, compartment }: Spot = {}, traded?: Thing) {
   const now = Math.max(actor.now, source.lastSeenAt + 1, (traded?.lastSeenAt ?? 0) + 1);
   if (drawer === undefined && source.parent === to) drawer = source.drawer;
@@ -1224,7 +1232,7 @@ export async function moveTo(actor: Actor<Queries>, source: Thing, to: string | 
     to,
     detail: {
       ...(source.compartment && { fromCompartment: source.compartment }), ...(compartment && { toCompartment: compartment }),
-      ...(isPlaceType(source.type) && { before: { sighting: source.sighting, lastSeenAt: source.lastSeenAt, ...(source.drawerSize && { drawerSize: source.drawerSize }) } }),
+      before: beforeMove(source),
       ...(source.drawer && { fromDrawer: source.drawer }), ...(drawer && { toDrawer: drawer }), ...(traded && { traded: traded.id }),
     },
   });
@@ -1297,29 +1305,38 @@ export function moveThing(actor: Actor, id: string, input: z.output<typeof moveI
 
 export const MISSES = { seen: 0, unverified: 1, lost: 2 } as const;
 
-/** Puts a location or bin back as if it had not been moved. Refused once anything else has happened to it. */
 export function undoMove(actor: Actor, id: string, input: z.output<typeof undoMoveInput>): Promise<void> {
   return changeOnce(actor, ['undo move', id, input], (current) => restoreMove(current, id, input.movedAt));
 }
 
 export type ItemBeforeMove = NonNullable<EventDetail['before']> & { state: State };
 
-export async function restoreMove(actor: Actor<Queries>, id: string, movedAt: number, itemBeforeMove?: ItemBeforeMove) {
+export function undoLiquidation(actor: Actor, id: string, event: number) {
+  return changeOnce(actor, ['undo liquidation', id, event], (current) => restoreMove(current, id, { event }));
+}
+
+export async function restoreMove(actor: Actor<Queries>, id: string, expected: number | { event: number }, itemBeforeMove?: ItemBeforeMove) {
     const { db } = actor;
     const check = async (id: string) => {
       const thing = await getThing(db, id);
       requireAvailable(thing);
-      const last = await db.first<{ at: number; type: EventType; from_id: string | null; detail: string }>(
-        'SELECT at, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
-      const { before = itemBeforeMove, fromDrawer, toDrawer, fromCompartment, toCompartment, traded } = JSON.parse(last?.detail ?? '{}') as EventDetail;
-      if (!before || !last || (last.type !== 'moved' && !(itemBeforeMove && last.type === 'stowed')) ||
-          last.at !== movedAt || thing.lastSeenAt !== last.at || thing.drawer !== toDrawer || thing.compartment !== toCompartment) {
+      const last = await db.first<{ id: number; at: number; type: EventType; from_id: string | null; detail: string }>(
+        'SELECT id, at, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+      const { before = itemBeforeMove, fromDrawer, toDrawer, fromCompartment, toCompartment, traded, state } = JSON.parse(last?.detail ?? '{}') as EventDetail;
+      if (typeof expected !== 'number') {
+        if (!before?.state || last?.id !== expected.event || last.type !== 'liquidated' || !isGone(thing.state) ||
+            state !== thing.state || thing.parent !== null || thing.lastSeenAt !== before.lastSeenAt) {
+          throw fail(409, `${tagged(thing)} has changed since then. Check its history.`);
+        }
+      } else if (!before || !last || (last.type !== 'moved' && !(before.state && last.type === 'stowed')) ||
+          last.at !== expected || thing.lastSeenAt !== last.at || thing.drawer !== toDrawer || thing.compartment !== toCompartment) {
         throw fail(409, `${tagged(thing)} was moved or counted again since then.`);
       }
-      if (last.from_id !== thing.parent && !(itemBeforeMove && last.from_id === null)) {
+      if (before.state && isGone(before.state) && hasContents(thing)) throw fail(409, `Move everything out of ${tagged(thing)} first`);
+      if (last.from_id !== thing.parent && !(before.state && last.from_id === null)) {
         const destination = last.from_id === null ? null : await getThing(db, last.from_id);
         const problem = destinationProblem(thing, destination);
-        if (problem && (itemBeforeMove || !problem.allow)) throw fail(409, problem.text);
+        if (problem && (before.state || !problem.allow)) throw fail(409, problem.text);
       }
       return { thing, before, to: last.from_id, fromDrawer, fromCompartment, traded };
     };
@@ -1335,13 +1352,16 @@ export async function restoreMove(actor: Actor<Queries>, id: string, movedAt: nu
     }
     for (const { thing, before, to, fromDrawer, fromCompartment } of moves) {
       await db.run(
-        'UPDATE things SET parent_id = ?, state = ?, misses = ?, last_seen_at = ?, drawer_size = ? WHERE id = ?',
-        to, itemBeforeMove?.state ?? thing.state, MISSES[before.sighting], before.lastSeenAt, before.drawerSize ?? null, thing.id,
+        `UPDATE things SET parent_id = ?, state = ?, misses = ?, last_seen_at = ?, drawer_size = ?,
+          sold_price_cents = ?, sold_currency = ?, disposed_on = ? WHERE id = ?`,
+        to, before.state ?? thing.state, MISSES[before.sighting], before.lastSeenAt, before.drawerSize ?? null,
+        before.soldPriceCents ?? null, before.soldCurrency ?? thing.soldCurrency, before.disposedOn ?? null, thing.id,
       );
       if (fromDrawer && to) await placeDrawer(db, await getThing(db, thing.id), to, fromDrawer);
       await putBackInCase(db, thing.id, to, fromCompartment);
-      await recordEvent(actor, { type: 'moved', thing: thing.id, from: thing.parent, to, restores: 'previous',
+      await recordEvent(actor, { type: typeof expected === 'number' ? 'moved' : 'liquidated', thing: thing.id, from: thing.parent, to, restores: 'previous',
         detail: {
+          ...(typeof expected !== 'number' && { state: before.state! }),
           ...(thing.drawer && { fromDrawer: thing.drawer }), ...(fromDrawer && { toDrawer: fromDrawer }),
           ...(thing.compartment && { fromCompartment: thing.compartment }), ...(fromCompartment && { toCompartment: fromCompartment }),
         } });
@@ -1489,7 +1509,7 @@ export function liquidateThing(
   id: string,
   input: z.output<typeof liquidateInput>,
 ): Promise<void> {
-  return change(actor, async (actor) => applyLiquidation(actor, await requirePresentItem(actor.db, id), input));
+  return changeOnce(actor, ['liquidate', id, input], async (actor) => applyLiquidation(actor, await requirePresentItem(actor.db, id), input));
 }
 
 export async function applyLiquidation(actor: Actor<Queries>, thing: Thing, input: z.output<typeof liquidateInput>) {
@@ -1515,7 +1535,10 @@ export async function applyLiquidation(actor: Actor<Queries>, thing: Thing, inpu
     type: 'liquidated',
     thing: thing.id,
     from: thing.parent,
-    detail: { state: input.state, ...(price !== null && { priceCents: price, currency: input.currency }) },
+    detail: {
+      state: input.state, ...(price !== null && { priceCents: price, currency: input.currency }),
+      ...(gone && { before: beforeMove(thing) }), ...(thing.compartment && { fromCompartment: thing.compartment }),
+    },
   });
 }
 
@@ -1530,9 +1553,11 @@ export async function markRemoved(actor: Actor<Queries>, thing: Thing, restores?
   return isPlaceType(thing.type) ? removeHints(actor.db, removed) : [];
 }
 
-export function removeThing(actor: Actor, id: string, version?: string): Promise<{ id: string }[]> {
-  return change(actor, async (actor) => {
+export async function removeThing(actor: Actor, code: string, version?: string) {
+  let removed: { id: string }[] = [];
+  await changeOnce(actor, ['delete thing', code, version], async (actor) => {
     const { db } = actor;
+    const id = await namedId(db, code);
     const thing = await getThing(db, id);
     requireAvailable(thing);
     if (thing.slot) throw fail(409, 'Change the split on the bin instead of deleting a slot.');
@@ -1540,14 +1565,15 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
       throw fail(409, `${tagged(thing)} is a part of ${tagged(thing.path.at(-1)!)}. Change how many levels the shelf has instead.`);
     }
     if (hasContents(thing)) throw fail(409, `Move everything out of ${tagged(thing)} first`);
-    const files = await db.all<{ id: string }>('DELETE FROM files WHERE thing_id = ? RETURNING id', id);
+    const files = await db.all<{ id: string; size: number }>('DELETE FROM files WHERE thing_id = ? RETURNING id, size', id);
     const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
     if (version !== undefined && version !== (await deleteVersion(db, thing, files, await thingAttributes(db, thing), login))) {
       throw fail(409, 'This changed. Check it before deleting it.');
     }
-    await queueRemovals(db, files);
+    await keepDeletedFiles(db, files, actor.now);
     if (login) await saveFactoryLogin(db, id, thing.type, null);
     await db.run('DELETE FROM thing_attributes WHERE thing_id = ?', id);
-    return files.concat(await markRemoved(actor, thing));
+    removed = await markRemoved(actor, thing);
   });
+  return removed;
 }

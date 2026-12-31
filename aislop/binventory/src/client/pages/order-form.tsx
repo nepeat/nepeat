@@ -57,7 +57,7 @@ function EditOrder({ id, initial, products: known, invoice }: EditOrderProps) {
   const save = () =>
     run(async () => {
       const input = toInput(form);
-      const saved = await (id !== null ? api.updateOrder(id, input) : invoice ? api.orderFromInvoice(invoice, input, requestId) : api.createOrder(input, requestId));
+      const saved = await (id !== null ? api.updateOrder(id, input, requestId) : invoice ? api.orderFromInvoice(invoice, input, requestId) : api.createOrder(input, requestId));
       if (receipt) {
         await api.attachToOrder(saved.id, receipt.name, receipt.file).catch(() => {
           tell({ text: 'The order is saved, but the file was not. You can add it again on its page.', tone: 'bad', stays: true });

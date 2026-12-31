@@ -110,6 +110,57 @@ function photoWith(...codes: string[]) {
   return photoOf({ width: 1500, height: 1000, seed: 5, placed, conditions: CLEAR });
 }
 
+it.each(['order', 'thing'])('reuses the request ID after a lost unlink reply on the %s page', async (from) => {
+  const bought = await addOrder(1);
+  const card = await app.running.add({ name: 'Spare card' });
+  const path = `/api/orders/${bought.id}/lines/${bought.lines[0]!.id}/things`;
+  expect((await app.running.send('POST', path, { thing: card.id })).status).toBe(201);
+  await open(from === 'order' ? `/orders/${bought.id}` : `/${card.code}`, 390);
+  const keys: (string | undefined)[] = [];
+  await page.route(`**${path}/*`, (route) => {
+    keys.push(route.request().headers()['idempotency-key']);
+    return keys.length === 1 ? route.fulfill({ contentType: 'application/json', body: '{' }) : route.continue();
+  });
+  const start = button(from === 'order' ? 'Unlink Spare card' : 'Unlink from the order');
+  const unlink = async () => {
+    await start.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Unlink' }).click();
+  };
+  await unlink();
+  await text('The server did not answer as expected.').waitFor();
+  await unlink();
+  await start.waitFor({ state: 'hidden' });
+  expect(keys[0]).toBeTruthy();
+  expect(keys).toEqual([keys[0], keys[0]]);
+});
+
+it.each(['order', 'thing'])('unlinks a new arrival after a lost reply and a refresh on the %s page', async (from) => {
+  const bought = await addOrder(1);
+  const card = await app.running.add({ name: 'Spare card' });
+  const path = `/api/orders/${bought.id}/lines/${bought.lines[0]!.id}/things`;
+  const link = async () => expect((await app.running.send('POST', path, { thing: card.id })).status).toBe(201);
+  await link();
+  await open(from === 'order' ? `/orders/${bought.id}` : `/${card.code}`, 390);
+  await page.route(`**${path}/*`, async (route) => {
+    await route.fetch();
+    await route.fulfill({ contentType: 'application/json', body: '{' });
+  }, { times: 1 });
+  const start = button(from === 'order' ? 'Unlink Spare card' : 'Unlink from the order');
+  const unlink = async () => {
+    await start.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Unlink' }).click();
+  };
+  await unlink();
+  await text('The server did not answer as expected.').waitFor();
+  await page.evaluate('dispatchEvent(new Event("binventory:returned"))');
+  await start.waitFor({ state: 'hidden' });
+  await link();
+  await page.evaluate('dispatchEvent(new Event("binventory:returned"))');
+  await unlink();
+  await start.waitFor({ state: 'hidden' });
+  expect((await app.running.detail(card.id)).orders).toHaveLength(0);
+});
+
 it('only links a scan to the open order line', async () => {
   const bought = await addOrder(2);
   const first = bought.lines[0]!;

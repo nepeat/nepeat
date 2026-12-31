@@ -60,6 +60,19 @@ async function noOtherActions() {
   expect(await main().getByRole('list', { name: 'Where it is' }).count()).toBe(0);
 }
 
+it('says when a returned drawer is loose because its position was filled', async () => {
+  const parts = await app.running.add({ type: 'bin', name: 'Small parts', organizer: [{ columns: 4, height: 1 }] });
+  const drawer = await app.running.add({ type: 'bin', name: 'Bolts', parent: parts.id, drawer: 'A2' });
+  await start(drawer);
+  await lend();
+  await button('It is back').click();
+  await dialog().getByText(`Put back in ${shown(parts)}`).waitFor();
+  await app.running.add({ type: 'bin', name: 'Pins', parent: parts.id, drawer: 'A2' });
+  await button('Put back').click();
+  await button('Lend to a friend').waitFor();
+  expect(await main().getByRole('status').allTextContents()).toContain('Returned loose. Previous position: A2.');
+});
+
 it('needs only a name, remembers it, and keeps lending separate from personal use', async () => {
   const drill = await app.running.add({ name: 'Drill', parent: bin.id });
   await page.goto(`/${drill.code}`);

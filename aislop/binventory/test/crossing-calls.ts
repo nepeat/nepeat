@@ -100,6 +100,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/things/:thing/stock', `/api/things/${o.food}/stock`, [{ by: -1, key: randomUUID() }]),
     on('POST /api/things/:thing/restock', `/api/things/${o.food}/restock`, { add: 1 }),
     on('POST /api/things/:thing/liquidate', `/api/things/${o.asset}/liquidate`, { state: 'for_sale' }),
+    on('POST /api/things/:thing/liquidate/undo', `/api/things/${o.asset}/liquidate/undo`, { event: o.event }),
     on('POST /api/things/:thing/count', `/api/things/${o.bin}/count`, { startedAt: Date.now() + 5000, seen: [] }),
     on('POST /api/things/:thing/count', `/api/things/${a.bin}/count`, { startedAt: Date.now() + 5000, seen: [o.asset] }),
     on('POST /api/things/:thing/files', `/api/things/${o.asset}/files?kind=photo`, undefined, pixel),

@@ -110,6 +110,7 @@ it('shows each remaining paper once while selling, without changing it', async (
   expect(await sale.innerText()).toContain('Spare files');
   expect(await sale.innerText()).not.toContain('Old guide');
   await button('Gave it away').click();
+  await button('Give away?').click();
   await sale.waitFor({ state: 'detached' });
   expect(await app.running.thing(guide.code)).toEqual(guide);
 });

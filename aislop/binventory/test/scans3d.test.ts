@@ -87,6 +87,21 @@ it('takes the files along when the type is deleted', async () => {
   expect(await app.db.all('SELECT * FROM product_scans')).toEqual([]);
 });
 
+it('does not delete the scan files again after a lost type deletion reply', async () => {
+  await save();
+  await app.send('PATCH', `/api/things/${lamp.id}`, { product: null });
+  const { version } = await detail();
+  const site = app.open({ files: store });
+  const dropped = vi.spyOn(store, 'delete');
+  const headers = { 'idempotency-key': crypto.randomUUID() };
+  const remove = (expected = version) => app.request(`/api/products/${type}?version=${expected}`, { method: 'DELETE', headers }, site);
+  expect((await remove()).status).toBe(204);
+  expect((await remove()).status).toBe(204);
+  expect((await remove('different')).status).toBe(409);
+  expect(dropped).toHaveBeenCalledTimes(2);
+  expect(await kept()).toEqual([]);
+});
+
 it('keeps a scan added or replaced while the type was open for deletion', async () => {
   await app.send('PATCH', `/api/things/${lamp.id}`, { product: null });
   const remove = ({ version }: ProductDetail) => app.send('DELETE', `/api/products/${type}?version=${version}`);

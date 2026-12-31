@@ -14,6 +14,7 @@ import { useReloadLoss } from '../reload.js';
 import { MoveQuestion } from '../move-question.js';
 import { isPlace, Name, NameLink, Names, Notice, Path, ThingRow, useTitle } from '../ui.js';
 import { reveal } from '../wide/kept-place.js';
+import { previousPlace } from '../used-up.js';
 
 /** Whether a place asks where in it something goes: a drawer, a slot for a case or a compartment. */
 const step = "border-t-4 border-line pt-2 text-quiet [counter-increment:step] before:content-[counter(step)_'._'] aria-[current]:border-label aria-[current]:font-semibold aria-[current]:text-ink";
@@ -28,7 +29,8 @@ export function MovePage({ from }: { from: string | null }) {
 function Move({ from }: { from: string | null }) {
   useTitle('Move');
   const [flow, setFlow] = useState<MoveFlow>(startMove);
-  const [moved, setMoved] = useState<Thing>();
+  const [move, setMove] = useState<{ moved: Thing; source: Thing }>();
+  const moved = move?.moved;
   const [restored, setRestored] = useState<Thing>();
   const receipt = moved ?? restored;
   const revision = useRef(0);
@@ -39,7 +41,7 @@ function Move({ from }: { from: string | null }) {
   const bin = problem?.moveBin;
   const destination = moved?.path.at(-1);
   useReloadLoss(!from && flow.step !== 'source' && 'your choice of what to move');
-  useReloadLoss(!!moved && isPlace(moved) && 'the option to undo the move');
+  useReloadLoss(!!moved && 'the option to undo the move');
 
   const reset = () => {
     revision.current++;
@@ -48,7 +50,7 @@ function Move({ from }: { from: string | null }) {
   const save = async (ready: MoveFlow & { step: 'ready' }, spot: { drawer?: string | null; swap?: string | undefined; compartment?: string | null } = {}) => {
     const { source, destination } = ready;
     try {
-      setMoved(await api.move(source.id, { ...confirmedMove(source, destination), ...spot }));
+      setMove({ source, moved: await api.move(source.id, { ...confirmedMove(source, destination), ...spot }) });
       setFlow(startMove);
     } catch (failure) {
       setFlow(reportProblem(ready, { text: messageOf(failure) }));
@@ -67,7 +69,7 @@ function Move({ from }: { from: string | null }) {
       // Only taking the move back makes this earlier.
       if (now && now.thing.lastSeenAt < thing.lastSeenAt) back = now.thing;
     }
-    setMoved(undefined);
+    setMove(undefined);
     setRestored(back);
     setFlow(back ? startMove : problem);
   });
@@ -85,7 +87,7 @@ function Move({ from }: { from: string | null }) {
     const next = chooseThing(flow, thing);
     if (next.step === 'ready' && !moveQuestion(next.source, next.destination)) return save(next);
     if (next.step === 'destination' && flow.step === 'source') {
-      setMoved(undefined);
+      setMove(undefined);
       setRestored(undefined);
     }
     setFlow(next);
@@ -140,9 +142,12 @@ function Move({ from }: { from: string | null }) {
               </b>{' '}
               {restored ? 'is back here:' : 'is now here:'}
             </p>
-            {receipt.path.length > 0 ? <Path path={receipt.path} compartment={receipt.compartment} links /> : <p>On its own</p>}
-            {moved && isPlace(moved) && (
-              <button type="button" disabled={busy} onClick={() => undo(moved)}>Undo move</button>
+            {receipt.path.length > 0 ? <Path path={receipt.path} compartment={receipt.compartment} links /> : <p>{isPlace(receipt) ? 'On its own' : previousPlace(receipt)}</p>}
+            {move && (
+              <>
+                <p>Before: <Names text={previousPlace(move.source)} /></p>
+                <button type="button" disabled={busy} onClick={() => undo(move.moved)}>Undo move</button>
+              </>
             )}
           </Notice>
         </div>

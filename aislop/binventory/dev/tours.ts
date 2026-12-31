@@ -55,14 +55,23 @@ export async function data({ call, find, suggest }: Tools) {
     type: 'bin', name: 'Signal organizer', parent: garage, binColor: 'black',
     organizer: [8, 8, 8, 8, 2, 2].map((columns) => ({ columns, height: columns === 2 ? 2 : 1 })),
   });
+  const loose = await add({ type: 'bin', name: 'Switch caps', parent: frame.id, drawer: 'F1' });
+  const { lendVersion } = await call('GET', `/api/things/${loose.code}`) as ThingDetail;
+  const loan = await call('POST', `/api/loans/${loose.id}`, { borrower: 'Lio', version: lendVersion }) as { id: number };
   const leads = await add({ type: 'bin', name: 'Signal leads', parent: frame.id, drawer: 'F1' });
+  await call('POST', `/api/loans/${loose.id}/return`, { loan: loan.id, to: frame.id });
   await add({ name: 'Signal coupler', parent: leads.id });
   await add({ name: 'Circuit relay', parent: fuses, compartment: 'B4' });
   const split = await add({ type: 'bin', name: 'Connectors', parent: garage, binColor: 'blue', split: { axis: 'across', cuts: [3] } });
   const { contents } = await call('GET', `/api/things/${split.code}`) as ThingDetail;
   await add({ name: 'Circuit plug', parent: contents[1]!.id });
   const meters = await add({ type: 'bin', name: 'Meters', parent: level!.id, binColor: 'gray' });
-  await add({ name: 'Circuit tester', parent: meters.id });
+  const tester = await add({ name: 'Circuit tester', parent: meters.id });
+  const tote = await find('Cable tote');
+  const moved = await call('POST', `/api/things/${tester.id}/move`, { to: tote }) as Thing;
+  await call('POST', `/api/things/${tester.id}/move/undo`, { movedAt: moved.lastSeenAt });
+  const lamp = await add({ name: 'Bench lamp', parent: meters.id });
+  const sold = await call('POST', `/api/things/${lamp.id}/liquidate`, { state: 'sold' }) as Thing;
   const pantry = await find('Pantry shelf');
   const date = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const food = await add({
@@ -96,9 +105,9 @@ export async function data({ call, find, suggest }: Tools) {
   ]);
   return {
     top: kites.thing.path.at(-1)!.code, card: await find('Network card'),
-    clips: clips.code, suggested: bins[2]!.code,
+    clips: clips.code, suggested: bins[2]!.code, loose: loose.code,
     rack: rack!.code, middle: bins[1]!.code, review: rackScene([bins[0]!, bins[3]!, bins[2]!, bins[1]!, bins[4]!], levels).buffer,
-    bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
+    bin: bin(tote), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }), moved, sold,
     drawer: drawer.code, tower: tower.code, display: display!.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
     pantry: bin(pantry), food: food.code, date: date(60),
     ammo: ammo.code, stand: stand!.code, shelfLevel: level!.code, drive: drive.code, hidden: hidden.code,
@@ -351,6 +360,37 @@ export const tours: Record<string, Step[]> = {
     },
   ],
   thing: [
+    {
+      name: 'sell', path: ({ moved }) => `/${moved.code}`,
+      async do(page, { moved }) {
+        await page.getByText('Sell or get rid of it', { exact: true }).click();
+        await page.route('**/liquidate', async (route) => {
+          const thing = { ...moved, state: 'sold', parent: null, path: [] };
+          await page.route(`**/api/things/${moved.code}`, async (get) => {
+            const detail = await (await get.fetch()).json() as ThingDetail;
+            await get.fulfill({ json: { ...detail, thing } });
+          });
+          await route.fulfill({ json: thing });
+        });
+        await page.getByRole('button', { name: 'Sold', exact: true }).click();
+        await page.locator('button[aria-label="Sell?"], .notice-warn').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      },
+    },
+    {
+      name: 'sold', path: ({ sold }) => `/${sold.code}`,
+      do: (page) => page.locator('main .notice-warn').filter({ hasText: 'Sold' }).evaluate((el) => el.scrollIntoView({ block: 'center' })),
+    },
+    {
+      name: 'moved', path: ({ moved }) => `/move?from=${moved.code}`,
+      async do(page, { moved, bin }) {
+        await page.route('**/move', (route) => route.fulfill({ json: moved }));
+        const field = page.getByLabel('Code or name of the new place');
+        await field.fill(bin);
+        await field.press('Enter');
+        await page.getByText('is now here:').waitFor();
+      },
+    },
+    { name: 'returned-drawer', path: ({ loose }) => `/${loose}`, do: (p) => p.getByRole('heading', { name: 'Switch caps' }).first().waitFor() },
     { name: 'estimate', path: ({ clips }) => `/${clips}`, do: (p) => p.getByRole('heading', { name: 'Spring clips' }).first().waitFor() },
     {
       name: 'amount', path: ({ clips }) => `/${clips}/edit`,
@@ -420,6 +460,16 @@ export const tours: Record<string, Step[]> = {
       async do(page) {
         await page.getByLabel('What are you putting in?').fill('USB');
         await page.getByRole('list', { name: 'Matches' }).getByText('USB-C to HDMI adapter').waitFor();
+      },
+    },
+    {
+      name: 'moved', path: ({ bin }) => `/stow/${bin}`,
+      async do(page, { moved }) {
+        await page.route('**/move', (route) => route.fulfill({ json: moved }));
+        const field = page.getByLabel('What are you putting in?');
+        await field.fill(moved.code);
+        await field.press('Enter');
+        await page.getByText('Stowed just now (1)').evaluate((el) => el.scrollIntoView({ block: 'center' }));
       },
     },
     ...foodActions(({ bin }) => `/stow/${bin}`, (p) => p.getByLabel('What are you putting in?').fill('Oat'), /Oat bars/),

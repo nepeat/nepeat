@@ -46,6 +46,25 @@ const names = () => page.locator('.rows-types .row-title').allInnerTexts().then(
 const vendors = () => page.locator('.vendors a');
 const address = () => page.url().slice(app.address.length);
 
+it('retries a lost type deletion reply', async () => {
+  await open(`/types/${known.id}/edit`, 382);
+  const remove = async () => {
+    await button('Delete').click();
+    await button('Delete', page.getByRole('dialog')).click();
+  };
+  const path = `**/api/products/${known.id}?version=*`;
+  await page.route(path, async (route) => {
+    await route.fetch();
+    await route.fulfill({ contentType: 'application/json', body: '{' });
+  }, { times: 1 });
+  await remove();
+  await page.getByText('The server did not answer as expected.').waitFor();
+  const retry = page.waitForResponse(path);
+  await remove();
+  expect((await retry).status()).toBe(204);
+  await expect.poll(address).toBe('/types');
+});
+
 it('keeps a pending save from accepting more edits or taking over another page', async () => {
   await open(`/types/${known.id}/edit`, 382);
   const hold = Promise.withResolvers<void>();

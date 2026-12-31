@@ -236,8 +236,8 @@ export interface EventDetail {
   missed?: number;
   /** A tier that a shelf got or lost later. */
   tier?: number;
-  /** What was known about a location or bin before it was moved, for putting it back. */
-  before?: { sighting: Sighting; lastSeenAt: number; drawerSize?: string };
+  before?: Pick<Thing, 'sighting' | 'lastSeenAt' | 'drawerSize'> &
+    Partial<Pick<Thing, 'state' | 'soldPriceCents' | 'soldCurrency' | 'disposedOn'>>;
   /** What there was before the last of it went, for putting it back. */
   used?: Pick<Thing, 'quantity' | 'estimate' | 'level' | 'lots' | 'sighting'>;
   /** How it was while there was none, for taking back the lots that were stowed at once. */

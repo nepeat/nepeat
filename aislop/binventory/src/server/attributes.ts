@@ -7,7 +7,7 @@ import { readUbiquiti } from '../shared/units.js';
 import { isPlaceType, type Thing } from '../shared/types.js';
 import { change, changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
-import type { Database, Queries } from './storage.js';
+import type { Queries } from './storage.js';
 
 const COUNTED = `SELECT a.id, a.name, a.type, COUNT(t.id) AS things
   FROM attributes a LEFT JOIN thing_attributes v ON v.attribute_id = a.id
@@ -51,13 +51,14 @@ export async function createAttribute(actor: Actor, input: Pick<Attribute, 'name
   return getAttribute(actor.db, id);
 }
 
-export const renameAttribute = (db: Database, id: number, name: string) =>
-  db.transaction(async (db) => {
-    const current = await customAttribute(db, id);
+export async function renameAttribute(actor: Actor, id: number, name: string) {
+  await changeOnce(actor, ['rename attribute', id, name], async ({ db }) => {
+    await customAttribute(db, id);
     if (pairingName(name)) throw fail(409, 'That name is reserved for a pairing code.');
     await db.run('UPDATE attributes SET name = ?, name_key = ? WHERE id = ?', name, await freeName(db, name, id), id);
-    return { ...current, name };
   });
+  return getAttribute(actor.db, id);
+}
 
 export const removeAttribute = (actor: Actor, id: number, expected: number) =>
   change(actor, async ({ db, now, userId }) => {

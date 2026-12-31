@@ -11,7 +11,7 @@ import type { Lot } from '../shared/lots.js';
 import type { Thing } from '../shared/types.js';
 import { readSerial } from '../shared/units.js';
 import { feedLater } from './cat.js';
-import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
+import { changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { sendFile, storeFile, type Upload } from './files.js';
 import { recordEvent } from './history.js';
 import { deleteFile, dropFiles, queueRemovals } from './pending-files.js';
@@ -191,9 +191,12 @@ export async function createOrder(actor: Actor, input: Input): Promise<Order> {
   return getOrder(actor.db, await changeOnce(actor, ['order', input], (current) => insertOrder(current, input)));
 }
 
-export const updateOrder = (db: Database, id: number, input: Input): Promise<Order> => db.transaction((tx) => saveOrder(tx, id, input));
+export async function updateOrder(actor: Actor, id: number, input: Input): Promise<Order> {
+  await changeOnce(actor, ['edit order', id, input], ({ db }) => saveOrder(db, id, input));
+  return getOrder(actor.db, id);
+}
 
-export async function saveOrder(db: Queries, id: number, input: Input): Promise<Order> {
+export async function saveOrder(db: Queries, id: number, input: Input): Promise<void> {
   const current = await getOrder(db, id);
   if (input.version !== undefined && current.version !== input.version) {
     throw fail(409, 'This order changed. Open the order again to see the latest version before editing it.');
@@ -207,7 +210,6 @@ export async function saveOrder(db: Queries, id: number, input: Input): Promise<
     id,
   );
   await saveParts(db, id, input, current.lines);
-  return getOrder(db, id);
 }
 
 /** The things that arrived stay where they are. */
@@ -324,7 +326,7 @@ export const linkThing = (actor: Actor, order: number, lineId: number, id: strin
 
 /** An asset only loses its order. What was added to a consumable is taken out again. */
 export const unlinkThing = (actor: Actor, order: number, lineId: number, id: string, expected?: number): Promise<void> =>
-  change(actor, async (actor) => {
+  changeOnce(actor, ['unlink', order, lineId, id, expected], async (actor) => {
     const { db } = actor;
     const arrival = (await requireLine(db, order, lineId)).arrivals.find((arrival) => arrival.id === id);
     if (!arrival) throw fail(404, 'That is not linked to this line');

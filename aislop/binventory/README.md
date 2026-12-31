@@ -563,6 +563,13 @@ from the top down, such as `[{ "name": "Fuses" }, null]`), `grid` for a case (`{
 slot (`"3"`) and `compartment` the one in the case, or null for loose. The assistant takes the same fields in
 `add`, `edit` and `move`, and `add` answers with the code of each case.
 
+## Taking a move or sale back
+
+**Move** and **Stow** show the previous place of an item and offer **Undo**.
+On the item page, confirm **Sold**, **Gave it away** or **Threw it out** on the same button.
+**Undo** puts the item back in its previous place and state. A later change can prevent undoing it.
+Use **Move** to choose a different bin if the old one is gone.
+
 ## Moving a place by dragging it
 
 In the tree, on the Places page and next to the page, a location or bin can be dragged
@@ -699,6 +706,8 @@ appears on the thing itself; there are no messages or notifications.
   shows how many are left and how many are out. Finish the loan before changing
   that stock again. **Lot dates** still lists what stayed at home.
 - **It is back** suggests the previous place. Confirm or choose another one.
+  A drawer goes back into its old position if you return it to the same organizer
+  and the position is free. Otherwise it comes back loose.
   If only part comes back, keep the rest on loan or write it off. A change of
   place moves the balance there too. **None back** closes the loan without
   adding anything. **Undo loan** restores the previous state and count until
@@ -769,8 +778,14 @@ At startup and hourly the app checks only those IDs, never everything in the buc
 - It records a new upload before writing the file. Attaching it clears that record in the same
   transaction. After 24 hours an upload that never finished can no longer attach, and the app removes
   the unreferenced file and any partial copy.
-- Deleting a thing or an order records the files to remove in the transaction that removes their
-  references. If the file store is unavailable or the server stops, the next check tries again.
+- Deleting a thing hides its attached photos and receipts immediately. Their files stay in storage
+  for 30 days and count toward the household limit until the next successful cleanup. The app
+  has no undo for deletion. Restoring the attachments also requires the earlier database records.
+  These unreferenced files use the timed `upload` queue with its 24-hour grace period starting
+  on day 29. Older workers also honor that deadline, even during a rollback.
+- Deleting an order still removes its attachments immediately. Both kinds of deletion record
+  the files to remove in the transaction that removes their references. If the file store is
+  unavailable or the server stops, the next check retries any removals that are due.
 - When deleting just one attachment, a refused deletion leaves it in place. If the file was removed
   but the server stopped before it could clear the reference, the next check finishes that step.
 
@@ -1922,8 +1937,8 @@ docker run --rm --env-file binventory.env --volume binventory:/data \
   ghcr.io/nepeat/nepeat/binventory dist/server/restore.js backups/<name>.db
 ```
 
-It refuses to replace an existing database. A photo that was deleted after the
-backup was made stays deleted.
+It refuses to replace an existing database. Restoring the database does not
+bring back files that have already been removed from storage.
 
 ## Labels and scanning
 

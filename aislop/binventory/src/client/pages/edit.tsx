@@ -49,7 +49,7 @@ import { ProductFields, typeOf, typeToSave } from '../product-fields.js';
 import { doorName, RackSketch } from '../rack.js';
 import { navigate } from '../router.js';
 import { stowAgain, usedUpTwin } from '../stow-again.js';
-import { sayStowed } from '../used-up.js';
+import { sayMoved, sayStowed } from '../used-up.js';
 import { tagPatch, TagPicker } from '../tags.js';
 import { SCANNER_GAP } from '../wide/keys.js';
 import { Choice, DateInput, Field, isPlace, Name, Notice, PendingPage, Problem, Section, Stepper, tick, useTitle, Whereabouts } from '../ui.js';
@@ -1270,6 +1270,7 @@ function toDraft(thing: Thing, contents: Thing[]): Draft {
 export function EditPage({ code }: { code: string }) {
   const { data, error, reload } = useOnce([code], () => api.detail(code));
   const save = useRepeatedSave('edit');
+  const discard = useRepeatedSave('delete thing');
   const [choosing, setChoosing] = useState(false);
   const [asked, setAsked] = useState<Thing | null>();
   const { busy, error: actionError, run } = useAction();
@@ -1281,7 +1282,7 @@ export function EditPage({ code }: { code: string }) {
   const parent = thing.path.at(-1);
   const moveTo = (to: Thing | null) =>
     run(async () => {
-      await api.move(thing.id, confirmedMove(thing, to));
+      sayMoved(thing, await api.move(thing.id, confirmedMove(thing, to)));
       navigate(`/${thing.code}`);
     });
   const recheck = async (place: Thing) => {
@@ -1295,7 +1296,7 @@ export function EditPage({ code }: { code: string }) {
     const note = isShelf(thing) ? 'Its levels are deleted too.' : thing.split ? 'Its slots are deleted too.' : 'Its photos and receipts are deleted too.';
     if (!(await ask({ question: `Delete ${tagged(thing)}?`, note, yes: 'Delete' }))) return;
     void run(async () => {
-      await api.remove(thing.id, data.deleteVersion);
+      await discard((key) => api.remove(thing.id, data.deleteVersion, key));
       navigate(parent ? `/${parent.code}` : '/', { replace: true });
     });
   };

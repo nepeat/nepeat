@@ -20,6 +20,7 @@ import { currentVisit, navigate } from '../router.js';
 import type { WaitingScans } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
 import { stowAgain, usedUpTwin } from '../stow-again.js';
+import { previousPlace } from '../used-up.js';
 import { Choice, Field, isPlace, Name, Names, Notice, PendingPage, Problem, SlotLinks, ThingList, ThingRow, useTitle, Whereabouts } from '../ui.js';
 import { AddDialog } from './edit.js';
 
@@ -121,9 +122,11 @@ function StowSpot({ place, contents, compartment, choose }: { place: Thing; cont
   );
 }
 
+type Stowed = Thing & { undo?: { from: string; key: string } };
+
 function StowInto({ code, compartment: wanted, waiting }: { code: string; compartment: string | null; waiting: WaitingScans | undefined }) {
   const { data, error: loadError } = useServer(queries.thing(code));
-  const [stowed, setStowed] = useDraft<Thing[]>('stowed things', []);
+  const [stowed, setStowed] = useDraft<Stowed[]>('stowed things', []);
   const [type, setType] = useDraft<NewType>('new items', wanted ? 'consumable' : 'asset');
   const [cell, setCell] = useDraft('compartment', wanted);
   const [isAdding, setAdding] = useDraft('adding', false);
@@ -144,7 +147,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
     if (!place) return listenForScans((codes) => waiting.push(...codes.map((code) => ({ code }))));
   }, [waiting, place, loadError, isAdding]);
 
-  const finish = (...things: Thing[]) => {
+  const finish = (...things: Stowed[]) => {
     if (place && things.some((thing) => thing.parent === place.id)) sessionStorage.setItem(lastStow, place.id);
     const ids = things.map((thing) => thing.id);
     setStowed((list) => [...things, ...list.filter((other) => !ids.includes(other.id))]);
@@ -154,9 +157,17 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
   if (!place) return <PendingPage error={loadError && waiting ? `${loadError} Check the bin and scan again.` : loadError} />;
 
   const compartment = compartmentAt(place.grid, cell);
-  const put = async (thing: Thing) => finish(await api.move(thing.id, {
-    from: thing.parent, fromDrawer: thing.drawer ?? null, fromState: thing.state, to: place.id, ...(place.grid && { compartment: compartment ?? null }),
-  }));
+  const put = async (thing: Thing) => {
+    const moved = await api.move(thing.id, {
+      from: thing.parent, fromDrawer: thing.drawer ?? null, fromCompartment: thing.compartment ?? null,
+      fromState: thing.state, to: place.id, ...(place.grid && { compartment: compartment ?? null }),
+    });
+    finish({ ...moved, undo: { from: previousPlace(thing), key: crypto.randomUUID() } });
+  };
+  const undo = (thing: Stowed) => run(async () => {
+    const back = await api.undoMove(thing.id, { movedAt: thing.lastSeenAt }, thing.undo!.key);
+    setStowed((list) => list.flatMap((item) => item.id !== thing.id ? item : back.parent === place.id ? back : []));
+  });
   const putBack = async (thing: Thing, canAdd = false) => {
     setAgain(true);
     const answer = await stowAgain(thing, { into: place, canAdd, hasNewNote: !!note });
@@ -286,7 +297,11 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
         <>
           <h2>Stowed just now ({stowed.length})</h2>
           <ul class="rows">
-            {stowed.map((thing) => <ThingRow key={thing.id} thing={thing} showPath={false} numbers={labelNumbers(thing)} />)}
+            {stowed.map((thing) => (
+              <ThingRow key={thing.id} thing={thing} showPath={false} numbers={labelNumbers(thing)}
+                note={thing.undo && `Before: ${thing.undo.from}`}
+                beside={thing.undo && <button type="button" disabled={busy} onClick={() => undo(thing)}>Undo</button>} />
+            ))}
           </ul>
         </>
       )}

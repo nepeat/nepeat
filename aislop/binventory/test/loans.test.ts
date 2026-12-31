@@ -27,6 +27,27 @@ const back = (thing: Thing, loan: number, more = {}) =>
   app.send('POST', `/api/loans/${thing.id}/return`, { loan, to: home.id, ...more });
 const undo = (thing: Thing, loan: number) => app.send('POST', `/api/loans/${thing.id}/undo`, { loan });
 
+it.each(['free', 'occupied', 'removed', 'elsewhere', 'standalone'])('returns a drawer when its position is %s', async (state) => {
+  const organizer = [{ columns: 4, height: 1 }];
+  const parts = await app.add({ type: 'bin', name: 'Small parts', organizer });
+  const drawer = await app.add({ type: 'bin', name: 'Bolts', parent: parts.id, drawer: 'A2' });
+  const loan = await lend(drawer);
+  const other = state === 'occupied' && await app.add({ type: 'bin', name: 'Pins', parent: parts.id, drawer: 'A2', hideWhenEmpty: true });
+  if (state === 'removed') {
+    const { splitVersion: version } = await app.detail(parts.id);
+    expect((await app.send('POST', `/api/things/${parts.id}/organizer`, { organizer: null, version })).status).toBe(204);
+  }
+  const to = state === 'elsewhere' ? (await app.add({ type: 'bin', name: 'Spare parts', organizer })).id
+    : state === 'standalone' ? null : parts.id;
+  expect((await back(drawer, loan, { to })).status).toBe(204);
+  const { thing, history } = await app.detail(drawer.id);
+  expect(thing.loan).toBeUndefined();
+  expect(thing.parent).toBe(to);
+  expect(thing.drawer).toBe(state === 'free' ? 'A2' : undefined);
+  expect(history[0]).toMatchObject({ type: 'returned', detail: state === 'free' ? { toDrawer: 'A2' } : { fromDrawer: 'A2' } });
+  if (other) expect((await app.thing(other.id)).drawer).toBe('A2');
+});
+
 it('recognizes the borrower on old and new labels without counting an absent item as missing', async () => {
   await app.count(home.code, []);
   const id = await lend(lens);

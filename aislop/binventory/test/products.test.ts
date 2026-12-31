@@ -136,6 +136,17 @@ it('keeps the type and the numbers unless an edit changes them', async () => {
   expect(await app.thing(code)).toMatchObject({ product: null, identifiers: [] });
 });
 
+it('accepts a lost type edit reply without accepting a different name on the same key', async () => {
+  const { product } = await app.add({ product: CARD });
+  const path = `/api/products/${product!.id}`;
+  const before = await app.get<CountedProduct>(path);
+  const headers = { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() };
+  const save = (name: string) => app.request(path, { method: 'PUT', headers, body: JSON.stringify({ ...before, name }) });
+  expect((await save('Adapter')).status).toBe(200);
+  expect((await save('Adapter')).status).toBe(200);
+  expect((await save('Modem')).status).toBe(409);
+});
+
 it('does not replace part numbers added through a different form', async () => {
   const first = await app.add({ name: 'Card', product: CARD });
   const path = `/api/products/${first.product!.id}`;
