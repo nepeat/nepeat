@@ -152,6 +152,9 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
       return '';
     }],
     [/^kubectl get nodes/, () => 'one Ready x\ntwo Ready x\nthree Ready x\n'],
+    [/^kubectl .* create -f -$/, () => ''],
+    [/^kubectl .* get pods -l ship-pull=/, () => pullPods()],
+    [/^kubectl .* delete jobs -l ship-pull=/, () => ''],
     [/^kubectl get .*api\/v2\/alerts/, () => '[]'],
     [/psql papers .*paper_rereads/s, () => '0'],
     [/^bash aislop\/ship\/smoke\/check.sh /, (_, args) => {
@@ -230,6 +233,60 @@ function world(change: { papers?: boolean; log?: string; ceph?: string; cephAfte
 }
 
 const stopOf = (work: Promise<unknown>) => work.then(() => null, (error: Stop) => error);
+
+function pullPods(reason = '') {
+  return JSON.stringify({ items: ['one', 'two', 'three'].map(nodeName => ({
+    spec: { nodeName },
+    status: reason && nodeName === 'two'
+      ? { phase: 'Pending', containerStatuses: [{ state: { waiting: { reason } } }] }
+      : { phase: 'Succeeded' },
+  })) });
+}
+
+describe('pulling the candidate on sea1', () => {
+  it.each([false, true])('waits outside the lock for every node to pull the exact digest (papers: %s)', async papers => {
+    const { ship, land, tools, did, waiting, said } = world({ papers, carried: papers ? 'aislop/papers/web/src/main.ts' : undefined });
+    land('b', 'new image');
+    const run = tools.run;
+    const app = papers ? 'papers' : 'binventory';
+    const target = papers ? `sha-${sha('b')}` : tag('b');
+    let polls = 0;
+    let cleaned = false;
+    tools.run = async (program, args, input) => {
+      if (args.includes('-f') && args.includes('create')) {
+        const { items } = JSON.parse(input!);
+        expect(items.map((job: typeof items[number]) => job.spec.template.spec.nodeSelector['kubernetes.io/hostname'])).toEqual(['one', 'two', 'three']);
+        for (const job of items) expect(job.spec.template.spec).toMatchObject({
+          automountServiceAccountToken: false,
+          containers: [{ image: `ghcr.io/nepeat/nepeat/${app}:${target}@${DIGEST}`, command: ['/bin/true'], imagePullPolicy: 'Always' }],
+        });
+      }
+      if (args.some(arg => arg.startsWith('ship-pull='))) {
+        expect(waiting()).toBe(0);
+        expect(did).toEqual([]);
+        if (args.includes('delete')) cleaned = true;
+        else return pullPods(['ErrImagePull', 'ImagePullBackOff', ''][polls++]);
+      }
+      return run(program, args, input);
+    };
+    await ship().release();
+    expect(polls).toBe(3);
+    expect(cleaned).toBe(true);
+    expect(said.join('\n')).toContain('ErrImagePull');
+    expect(did).toContain(`pin ${target}`);
+  });
+
+  it('stops before making a pin when the manifest exists but a node cannot fetch a blob', async () => {
+    const { ship, land, tools, answers, did, live } = world();
+    land('b', 'unreadable');
+    const start = tools.now();
+    answers.unshift([/get pods -l ship-pull=/, () => pullPods('ImagePullBackOff')]);
+    expect(await stopOf(ship().release())).toMatchObject({ code: 1, message: expect.stringMatching(/sha-bbbbbbb.*two.*ImagePullBackOff/) });
+    expect(tools.now() - start).toBeLessThan(16 * 60_000);
+    expect(did).toEqual([]);
+    expect(live()).toBe(tag('a'));
+  });
+});
 
 describe('papers on sea1', () => {
   const change = { papers: true, carried: 'aislop/papers/web/src/client/app.tsx' };
