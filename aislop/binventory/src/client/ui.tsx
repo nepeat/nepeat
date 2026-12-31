@@ -302,6 +302,7 @@ interface RowProps {
   problem?: Refusal | null;
   onChoose?: (thing: Thing) => void;
   confirmChoice?: string | undefined;
+  onAbortChoice?: (() => void) | undefined;
   /** Turns on that things can go into this asset, and chooses it. */
   onAllow?: (thing: Thing) => void;
   /** The address of the thing, with the list it is opened from. */
@@ -485,6 +486,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
         <>
           <ConfirmButton
             action={props.confirmChoice}
+            onAbort={props.onAbortChoice}
             class="row"
             aria-label={plainText(
               [describeThing(thing), dateWarning(thing)?.text, ...numbers.map((number) => number.join(' ')), note, problem && `Unavailable: ${problem.text}`]

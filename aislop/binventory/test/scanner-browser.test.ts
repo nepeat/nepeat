@@ -223,7 +223,7 @@ describe('scans on a slow connection', () => {
 });
 
 describe('scanning with a scanner that types', () => {
-  it('holds the next food scan until the current choice is settled', async () => {
+  it.each(['Confirm', 'Cancel'])('holds the next food scan until the current choice is settled with %s', async (decision) => {
     const food = (name: string) => app.running.add({ name, type: 'consumable', food: true, lots: [
       { number: '', kind: 'best_by', date: '', quantity: 2 },
     ] });
@@ -234,9 +234,9 @@ describe('scanning with a scanner that types', () => {
     await scan(`${oats.code}\n${rice.code}\n`);
     const choices = page.getByRole('list', { name: 'Matches' });
     await choices.getByRole('button', { name: /Oats/ }).click();
-    await page.getByRole('button', { name: 'Confirm stow 2 Oats?' }).click();
+    await page.getByRole('button', { name: `${decision} stow 2 Oats` }).click();
     await choices.getByRole('button', { name: /Rice/ }).click();
-    expect(await parentOf(oats.code)).toBe(app.bin.id);
+    expect(await parentOf(oats.code)).toBe(decision === 'Confirm' ? app.bin.id : null);
     expect(await parentOf(rice.code)).toBeNull();
     await page.getByRole('button', { name: 'Confirm stow 2 Rice?' }).click();
     await expect.poll(() => parentOf(rice.code)).toBe(app.bin.id);

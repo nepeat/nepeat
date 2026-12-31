@@ -12,10 +12,11 @@ interface Props {
   'aria-label'?: string;
   'aria-disabled'?: 'true' | undefined;
   onClick?: () => void;
+  onAbort?: (() => void) | undefined;
   afterCheck?: RefObject<(() => boolean) | null>;
 }
 
-export function ConfirmButton({ action, children, afterCheck, onClick, type = 'button', ...props }: Props) {
+export function ConfirmButton({ action, children, afterCheck, onClick, onAbort, type = 'button', ...props }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const [phase, setPhase] = useState<'idle' | 'waiting' | 'ready'>('idle');
   const armed = phase !== 'idle';
@@ -23,6 +24,7 @@ export function ConfirmButton({ action, children, afterCheck, onClick, type = 'b
   const abort = () => {
     cancel();
     button.current?.focus({ preventScroll: true });
+    onAbort?.();
   };
   const check = () => {
     if (!armed) setPhase('waiting');
