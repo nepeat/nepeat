@@ -499,6 +499,49 @@ describe('read-back checks in the archive pod', () => {
 });
 
 describe('when something is wrong', () => {
+  describe('and ArgoCD says Degraded', () => {
+    const cron = (name: string, schedule: string, minutes: number) => ({
+      metadata: { name }, spec: { schedule }, status: { lastSuccessfulTime: new Date(Date.UTC(2026, 5, 5, 12) - minutes * 60_000).toISOString() },
+    });
+    const job = (name: string, minute: number, type: string) => ({
+      metadata: { creationTimestamp: `2026-06-05T11:${minute}:00Z`, ownerReferences: [{ kind: 'CronJob', name }] },
+      status: { conditions: [{ type: 'FailureTarget', status: 'True' }, { type, status: 'True' }] },
+    });
+    const degraded = (crons: object[], jobs: object[], deployments = '1 1 1\n1 1 1\n') => {
+      const here = world();
+      here.land('b', 'mine');
+      here.answers.unshift(
+        [/^kubectl -n argocd get/, () => 'Synced Degraded'],
+        [/get cronjobs/, () => JSON.stringify({ items: crons })],
+        [/get jobs/, () => JSON.stringify({ items: jobs })],
+        [/get deployments/, () => deployments],
+      );
+      return here;
+    };
+    const mirror = cron('mirror', '*/5 * * * *', 10);
+    const base = cron('base', '35 3 * * *', 20);
+    const missed = [job('mirror', 50, 'Complete'), job('mirror', 55, 'Failed'), job('base', 40, 'Complete')];
+
+    it('goes on when only a job that repeats in minutes failed', async () => {
+      const { ship, live } = degraded([mirror, base], missed);
+      await ship().release();
+      expect(live()).toBe(tag('b'));
+    });
+
+    it.each([
+      ['that job has not succeeded for long', [cron('mirror', '*/5 * * * *', 31), base], missed, undefined],
+      ['that job never succeeded', [{ ...mirror, status: {} }, base], missed, undefined],
+      ['a daily backup failed', [mirror, base], [job('base', 40, 'Failed')], undefined],
+      ['a daily backup failed as well', [mirror, base], [...missed, job('base', 45, 'Failed')], undefined],
+      ['no job explains it', [mirror, base], [job('mirror', 55, 'Complete')], undefined],
+      ['a deployment is not ready', [mirror, base], missed, '1 1 1\n1 1 \n'],
+    ])('stops when %s', async (_, crons, jobs, deployments) => {
+      const { ship, did } = degraded(crons, jobs, deployments);
+      expect(await stopOf(ship().release())).toMatchObject({ code: 1, message: expect.stringContaining('ArgoCD says Synced Degraded') });
+      expect(did).toEqual([]);
+    });
+  });
+
   it('starts nothing while Ceph is not healthy', async () => {
     const { ship, did, land, waiting } = world({ ceph: 'HEALTH_WARN' });
     land('b', 'mine');
