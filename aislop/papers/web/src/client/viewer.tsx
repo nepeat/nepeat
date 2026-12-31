@@ -203,7 +203,7 @@ function TextLeaf({ doc, page, single, width, height, top, unread, read, current
 }
 
 export function Viewer({ doc, start, close, places, ready = doc.pages }: {
-  doc: Doc; start: number; close: () => void; places?: Place[]; ready?: number;
+  doc: Doc; start: number; close: (page: number) => void; places?: Place[]; ready?: number;
 }) {
   const { match } = useRedaction();
   const box = useRef<HTMLDivElement>(null);
@@ -331,7 +331,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
     else look();
   }, [column]);
   useLayoutEffect(() => { if (wide && doc.pages) aim(); }, [target, !wide]);
-  useEffect(() => { if (!doc.pages) close(); }, [!doc.pages]);
+  useEffect(() => { if (!doc.pages) close(0); }, [!doc.pages]);
   function scrolled() {
     // A new size moves the column too, until it is laid out for that.
     if (box.current?.clientWidth !== wide || box.current.clientHeight !== high) return;
@@ -454,7 +454,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   // One after the other from the one that is read, first downwards, so that it does not share the connection.
   const away = (n: number) => n < page ? page - n + .5 : n - page;
   const next = column.leaves.slice(view.from - 1, view.to).map(leaf => leaf.page).filter(n => !settled.has(n)).sort((a, b) => away(a) - away(b))[0];
-  return <Dialog title={browsing ? `${at} / ${total}` : `Page ${page} of ${doc.pages}`} short={total > 1 ? `${at}/${total}` : ''} close={close} look={`${dialog} ${hasPhotos ? `${withPhotos} ${match && total > 1 ? linesCovered : lines}` : `max-w-none ${isText ? tall : ''}`}`} tools={tools}>
+  return <Dialog title={browsing ? `${at} / ${total}` : `Page ${page} of ${doc.pages}`} short={total > 1 ? `${at}/${total}` : ''} close={() => close(page)} look={`${dialog} ${hasPhotos ? `${withPhotos} ${match && total > 1 ? linesCovered : lines}` : `max-w-none ${isText ? tall : ''}`}`} tools={tools}>
     {search.open && <div class="find mb-3 flex gap-2">
       <div class="relative min-w-0 flex-1">
         <input class="min-h-touch pr-[5.5rem]" ref={field} type="search" aria-label="Find in this paper" placeholder="Find" autocomplete="off" autocapitalize="off" spellcheck={false}

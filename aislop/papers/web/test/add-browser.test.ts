@@ -8,6 +8,27 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR
 const photo = (name: string) => ({ name, mimeType: 'image/png', buffer: png });
 const manual = { name: 'brio-2-manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') };
 
+test.each(['Scan', 'Upload'])('Keep takes the place of the primary action when closing %s', async mode => {
+  const home = await open();
+  const { page, button } = home;
+  if (mode === 'Scan') {
+    await scan(home);
+    await shoot(home);
+  } else {
+    await button('Add').click();
+    await page.locator('dialog input[multiple]').setInputFiles(photo('one.png'));
+  }
+  const primary = page.locator('.scan .done, .upload .main');
+  const box = (await primary.boundingBox())!;
+  await button('Close').click();
+  await button('Keep').waitFor();
+  const at = await page.evaluate(({ x, y, width, height }) =>
+    document.elementFromPoint(x + width / 2, y + height / 2)?.closest('button')?.textContent, box);
+  expect(at).toBe('Keep');
+  await button('Keep').click();
+  await primary.waitFor();
+});
+
 /** Every photo has another width, so that they can be told apart. */
 async function camera(page: Page, works = true) {
   await page.evaluate(works => {

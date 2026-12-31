@@ -12,6 +12,37 @@ export type ShowLink = (link: Link) => void;
 export { DOUBLE_TAP } from '@aislop/frontend/dialog';
 export { isEnter } from '@aislop/frontend/events';
 
+const dialogs: HTMLDialogElement[] = [];
+let returning = false;
+
+export function syncDialogs() {
+  if (returning) return;
+  const depth = history.state?.dialogs ?? 0;
+  if (dialogs.length > depth) {
+    history.pushState({ ...history.state, dialogs: dialogs.length }, '');
+  } else if (dialogs.length < depth) {
+    returning = true;
+    history.go(dialogs.length - depth);
+  }
+}
+
+export function dismissDialog() {
+  if (returning) {
+    returning = false;
+    syncDialogs();
+    return true;
+  }
+  const top = dialogs.at(-1);
+  if (!top) {
+    if (!history.state?.dialogs) return false;
+    syncDialogs();
+    return true;
+  }
+  top.dispatchEvent(new Event('cancel', { cancelable: true }));
+  queueMicrotask(syncDialogs);
+  return true;
+}
+
 /** `short` stands for the title where there is little room. */
 export function Dialog({ title, short, close, children, look = '', tools }: {
   title: string; short?: string; close: () => void; children: ComponentChildren; look?: string; tools?: ComponentChildren;
@@ -20,7 +51,13 @@ export function Dialog({ title, short, close, children, look = '', tools }: {
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    return () => dialog.close();
+    dialogs.push(dialog);
+    queueMicrotask(syncDialogs);
+    return () => {
+      dialog.close();
+      dialogs.splice(dialogs.indexOf(dialog), 1);
+      queueMicrotask(syncDialogs);
+    };
   }, []);
   return <dialog class={`dialog ${look}`} ref={ref} aria-label={title} {...useDismiss(close)}>
     <header class="dialog-head"><h2>{short !== undefined ? <><span class="long">{title}</span><span class="short" aria-hidden="true">{short}</span></> : title}</h2>{tools}<button aria-label="Close" onClick={close}><Icon name="close" /></button></header>

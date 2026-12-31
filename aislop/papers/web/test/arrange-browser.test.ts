@@ -12,6 +12,19 @@ async function start(home: Home, id: string, action: 'Split' | 'Join') {
   await home.page.locator('.arrange').getByRole('button', { name: action }).click();
 }
 const submit = ({ page }: Home) => page.locator('.arrange footer .main').click();
+
+test('Back after splitting a paper skips the retired source', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await start(home, 'vet', 'Split');
+  await button('Start a paper at page 2').click();
+  await submit(home);
+  await page.locator('.paper .parts').waitFor();
+  await button('Back').click();
+  await page.locator('.paper').waitFor({ state: 'detached' });
+  await page.locator('.today').waitFor();
+  expect(await page.getByText('Paper unavailable').count()).toBe(0);
+});
 const titled = async (home: Home, title: string) => (await home.catalog()).papers.filter(paper => paper.title === title);
 
 /** The request arrives, and its answer does not. */

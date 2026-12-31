@@ -3,6 +3,75 @@ import { browserTests, failure, question } from './browser.js';
 
 const open = browserTests();
 
+test.each(['reload', 'forward'])('the viewer does not leave an extra Back step after %s', async way => {
+  const home = await open();
+  const { page, button } = home;
+  await home.open('vet');
+  await button('Page 1').click();
+  await page.locator('.viewer').waitFor();
+  if (way === 'reload') await page.reload();
+  else {
+    await page.goBack();
+    await page.locator('.viewer').waitFor({ state: 'detached' });
+    await page.goForward();
+  }
+  await button('Back').click();
+  await page.locator('.paper').waitFor({ state: 'detached' });
+  await page.locator('.today').waitFor();
+});
+
+test('Back from a linked paper reaches the original list', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await home.visit('Library');
+  await home.open('w-manual');
+  await page.locator('.paper .row').filter({ hasText: 'Washing machine' }).first().click();
+  await page.locator('dialog .row').filter({ hasText: 'warranty' }).click();
+  await page.locator('.paper h1').filter({ hasText: 'warranty' }).waitFor();
+  await button('Back').click();
+  await page.locator('.paper').waitFor({ state: 'detached' });
+  expect(page.url()).toContain('/library');
+});
+
+test('Back closes the viewer first and then the paper', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await home.open('vet');
+  await button('Page 1').click();
+  await page.locator('.viewer').waitFor();
+  await page.goBack();
+  await page.locator('.viewer').waitFor({ state: 'detached' });
+  expect(await page.locator('.paper').isVisible()).toBe(true);
+  await page.goBack();
+  await page.locator('.paper').waitFor({ state: 'detached' });
+});
+
+test('Back dismisses Settings without changing the list behind it', async () => {
+  const { page, visit, button } = await open({ width: 1280, height: 800 });
+  await visit('Library');
+  await page.locator('.library').waitFor();
+  const list = page.url();
+  await button('Settings').click();
+  await page.locator('.settings').waitFor();
+  await page.goBack();
+  expect(page.url()).toBe(list);
+  await page.locator('.settings').waitFor({ state: 'detached' });
+});
+
+test('closing a search result does not put the paper behind the list in history', async () => {
+  const home = await open();
+  const { page, button } = home;
+  const root = page.url();
+  await page.getByRole('searchbox').fill('Hotel Lindenhof');
+  await page.locator('.results [data-id="hotel"]').waitFor();
+  await home.open('hotel');
+  await button('Back').click();
+  await page.locator('.paper').waitFor({ state: 'detached' });
+  expect(page.url()).toContain('q=Hotel+Lindenhof');
+  await page.goBack();
+  expect(page.url()).toBe(root);
+});
+
 test('Back closes a paper and goes to the page before, and does not leave the app', async () => {
   const home = await open();
   const { page } = home;

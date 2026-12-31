@@ -23,6 +23,31 @@ export function useEditing<T extends Key | 'off'>(doc: Pick<Paper, 'id'>, { done
   return [active, setActive] as const;
 }
 
+export function useFieldEditor<T extends Key | 'off'>(doc: Paper, decisions: Decisions) {
+  const [active, setActive] = useEditing<T>(doc, decisions);
+  const restore = useRef<T | undefined>(undefined);
+  function escape(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || e.target instanceof HTMLSelectElement) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (decisions.busy) return;
+    restore.current = active;
+    setActive(undefined);
+  }
+  const toggle = (field: T) => ({
+    'aria-expanded': active === field,
+    ref: (button: HTMLButtonElement | null) => {
+      if (button && restore.current === field) {
+        restore.current = undefined;
+        button.focus();
+      }
+    },
+    onClick: () => setActive(active === field ? undefined : field),
+    onKeyDown: active === field ? escape : undefined,
+  });
+  return { active, toggle, escape };
+}
+
 export function editor(doc: Paper, field: Key, decisions: Decisions) {
   const choose = (choice: Choice | null, revision = doc.revision) => decisions.save(doc, {
     action: 'correct', revision, key: field, value: choice?.value ?? null, place: choice?.place ?? null,
@@ -106,13 +131,15 @@ function DateInput({ edit, draft, change, save, review }: { edit: Edit; draft?: 
   const [year, setYear] = useState(y ?? '');
   const [month, setMonth] = useState(m ?? '');
   const [day, setDay] = useState(d ?? '');
+  const yearInput = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => { if (draft && !y) yearInput.current?.focus(); }, []);
   const days = month && year.length === 4 ? Number(lastDay(`${year}-${month}`).slice(8)) : 31;
   const numbers = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1).padStart(2, '0'));
   return <div class="@container"><form class={`${fields} writing date-input grid grid-cols-[4.6rem_minmax(6rem,1fr)_4rem_auto] @max-[21rem]:grid-cols-[4.6rem_minmax(0,1fr)_4rem]`} data-draft={!!draft || undefined} onInput={change} onSubmit={e => {
     e.preventDefault();
     if (!edit.busy && Number(day) <= days) save([year, month, day].filter(Boolean).join('-'));
   }}>
-    <input class={part} aria-label="Year" placeholder="Year" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year}
+    <input class={part} ref={yearInput} aria-label="Year" placeholder="Year" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year}
       onFocus={e => e.currentTarget.select()} onInput={e => setYear(e.currentTarget.value.replace(/\D/g, ''))} />
     <select class={`${part} pr-6`} aria-label="Month" value={month} onChange={e => {
       setMonth(e.currentTarget.value);
@@ -295,6 +322,11 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
     return () => window.removeEventListener('keydown', press);
   }, [value, busy, viewing, choose, justChanged, correcting]);
   const canAccept = value.state !== 'missing';
+  function cancel() {
+    shownAt.current = performance.now();
+    setCorrecting(false);
+    setAttempt(attempt + 1);
+  }
   const source = !doc.pages && doc.digital && doc.digitalPages ? { id: doc.digital, pages: doc.digitalPages } : doc;
   return <main class="check">
     <div class={`check-page relative z-0 min-h-[6rem] min-w-0 pb-2 rail:h-full desk:p-5 ${more ? another : ''}`}><div class="relative h-full motion-safe:animate-[next_0.24s_ease-out] desk:[container-type:size] [&>.pageview]:h-full">
@@ -308,15 +340,17 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
         {reread}
         {notice}
       </div>
-      <div class={asking}>
+      <div class={asking} onKeyDown={e => {
+        if (correcting && !busy && e.key === 'Escape' && !e.isComposing && !(e.target instanceof HTMLSelectElement)) {
+          e.preventDefault();
+          e.stopPropagation();
+          cancel();
+        }
+      }}>
         <h2 class="truncate leading-tight desk:text-2xl desk:leading-[1.1] desk:whitespace-normal">{hide(doc.title)}{field !== 'date' && doc.date && <small class="ml-2 font-condensed text-base leading-none font-medium desk:mt-1 desk:ml-0 desk:block">{hide(shown('date', doc.date))}</small>}</h2>
         <div class="value-asked flex min-h-[3.25rem] min-w-0 items-center gap-3 rounded-md bg-surface px-3 py-2 fold:min-h-[3.75rem]"><span class="font-condensed text-base leading-tight font-medium text-quiet">{hide(line?.name ?? label(field))}</span><b class="flex min-w-0 flex-1 items-center justify-between font-condensed text-xl leading-tight font-bold whitespace-pre-wrap">{canAccept ? hide(shown(field, value.value)) :
           doc.reread?.state === 'done' ? 'Still unknown' : 'Unknown'}<i class="grid size-5 flex-none place-content-center rounded-full bg-warn text-sm leading-none text-ground not-italic">?</i></b></div>
-        <Answers key={attempt} edit={edit} confirm={false} review={{ button, start: () => setCorrecting(true), cancel: () => {
-          shownAt.current = performance.now();
-          setCorrecting(false);
-          setAttempt(attempt + 1);
-        } }} />
+        <Answers key={attempt} edit={edit} confirm={false} review={{ button, start: () => setCorrecting(true), cancel }} />
       </div>
       {!correcting && <div class="decide grid grid-cols-[auto_1fr] gap-2">
         <button class={canAccept ? '' : yes} disabled={busy}

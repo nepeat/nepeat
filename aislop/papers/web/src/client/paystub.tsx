@@ -1,6 +1,6 @@
 import { useRedaction } from './cover.js';
 import type { Money, Paper, PayRow } from '../shared/types.js';
-import { Correction, editor, useEditing, type Decisions } from './decisions.js';
+import { Correction, editor, useFieldEditor, type Decisions } from './decisions.js';
 import { Icon } from './icons.js';
 import { label, long, money } from './rules.js';
 import { Unsure, onPage } from './ui.js';
@@ -16,7 +16,7 @@ const rowLook = '*:pt-[0.35rem] *:pb-[0.35rem] last:*:pb-[0.65rem] tight:*:pt-[0
 
 export function Paystub({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide } = useRedaction();
-  const [open, setOpen] = useEditing<'gross' | 'amount'>(doc, decisions);
+  const { active: open, toggle, escape } = useFieldEditor<'gross' | 'amount'>(doc, decisions);
   const { start, end, rows = [], failed = [] } = doc.paystub ?? {};
   const period = start?.length === 10 && end?.length === 10 && start <= end ? dates.formatRange(new Date(start), new Date(end))
     : start && end ? `${long(start)} – ${long(end)}` : start ? `From ${long(start)}` : end && `Through ${long(end)}`;
@@ -45,12 +45,12 @@ export function Paystub({ doc, decisions }: { doc: Paper; decisions: Decisions }
     const edit = editor(doc, field, decisions);
     const unsure = edit.value?.unsure;
     return <tr class="pay-total"><td class="p-0 text-right font-medium" colSpan={5}>
-      <button class={`grid min-h-touch w-full grid-cols-[1fr_auto_25%] gap-0 rounded-none px-0 py-2 tabular-nums focus-visible:-outline-offset-[3px] [&>.icon]:mr-3 [&>.icon]:size-4 [&>.icon]:justify-self-end [&>.icon]:text-quiet ${field === 'amount' ? 'bg-fill text-xl font-bold' : 'bg-transparent'}`} aria-expanded={open === field} onClick={() => setOpen(open === field ? undefined : field)}>
+      <button class={`grid min-h-touch w-full grid-cols-[1fr_auto_25%] gap-0 rounded-none px-0 py-2 tabular-nums focus-visible:-outline-offset-[3px] [&>.icon]:mr-3 [&>.icon]:size-4 [&>.icon]:justify-self-end [&>.icon]:text-quiet ${field === 'amount' ? 'bg-fill text-xl font-bold' : 'bg-transparent'}`} {...toggle(field)}>
         <span class="pl-3 text-left">{label(field, doc.kind)}</span>
         <b class="pr-1">{doc[field] ? hide(money(doc[field])) : unsure ? 'Unknown' : 'Add'}</b>
         {unsure ? <Unsure look="mr-3 justify-self-end" /> : <Icon name="edit" />}
       </button>
-      {open === field && <div class={onPage}>
+      {open === field && <div class={onPage} onKeyDown={escape}>
         <Correction edit={edit} />
       </div>}
     </td></tr>;

@@ -5,7 +5,7 @@ import type { Paper } from '../shared/types.js';
 import { type Decisions, useDraftSave } from './decisions.js';
 import { Icon } from './icons.js';
 import { descriptionDrafts } from './server.js';
-import { answers, isEnter, outlined } from './ui.js';
+import { Dialog, answers, isEnter, outlined } from './ui.js';
 import { useRedaction } from './cover.js';
 
 const list = 'list-[revert] pl-6';
@@ -71,6 +71,7 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
   const { match, hide } = useRedaction();
   const [revealed, reveal] = useState(false);
   const [draft, setDraft] = useState(() => descriptionDrafts.get(doc.id));
+  const [discarding, confirmDiscard] = useState(false);
   const restored = useRef(!!draft);
   const covered = !!(match && !revealed);
   const editing = draft !== undefined && !covered;
@@ -83,6 +84,7 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     decisions.save(doc, { revision, action: 'describe', description }, description ? 'Description saved' : 'Description removed');
   });
   function close() {
+    confirmDiscard(false);
     submitted.current = undefined;
     restored.current = false;
     descriptionDrafts.delete(doc.id);
@@ -139,7 +141,10 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     }
   }} onKeyDown={e => {
     e.stopPropagation();
-    if (e.key === 'Escape' && !e.isComposing && !decisions.busy) close();
+    if (e.key !== 'Escape' || e.isComposing || decisions.busy) return;
+    e.preventDefault();
+    if (draft.text !== draft.base.value) confirmDiscard(true);
+    else close();
   }}>
     <div><span class={heading}>Description</span>
       {description.length > limit && <small role="alert"> · Over {limit.toLocaleString()} characters</small>}
@@ -158,5 +163,12 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
       <button class={outlined} disabled={decisions.busy} onClick={close}>Cancel</button>
       <button class="primary" disabled={decisions.busy || !canSave} onClick={save}>Save</button>
     </div>
-  </section>{guard.compare}</>;
+  </section>{guard.compare}
+    {discarding && <Dialog title="Discard description changes?" close={() => confirmDiscard(false)}>
+      <div class={`${answers} justify-end`}>
+        <button class="plain text-bad" onClick={close}>Discard</button>
+        <button class="primary" onClick={() => confirmDiscard(false)}>Keep editing</button>
+      </div>
+    </Dialog>}
+  </>;
 }
