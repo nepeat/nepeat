@@ -1061,6 +1061,9 @@ mod tests {
             "Last bill $50 Payment due: 2027-01-25",
             "Duedate01/25/2027",
             "Paymentdue: 2027-01-25",
+            "Minimumpaymentdueby01/25/2027",
+            "Totalamountdue01/25/2027",
+            "Dueon01/25/2027",
             "Past 30 days: $0.00 Payment due: 2027-01-25",
             "支払期限 2027-01-25",
         ] {
@@ -1082,6 +1085,7 @@ mod tests {
             "Previous minimum payment due date: 2026-11-11",
             "Membership dues: 2026-11-11",
             "Past due: 2026-11-11",
+            "Past-due balance: 2026-11-11",
         ] {
             for lines in [["Invoice", other, payment], ["Invoice", payment, other]] {
                 assert_eq!(guess(Field::Due, &lines), (expected.clone(), true), "{lines:?}");

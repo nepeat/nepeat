@@ -218,7 +218,7 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             State::None
         };
         let unverified = match (field, &value) {
-            (Field::Due, _) if local.is_some_and(Guess::unsure) => true,
+            (Field::Due, _) if local.is_some_and(Guess::unsure) && page.competing_deadlines() => true,
             (Field::Gross, _) | (Field::Amount, _) if payroll => true,
             (Field::Recipient | Field::Message | Field::Tracking | Field::Event, Some(_)) => !proven,
             (Field::Sender, Some(name)) => {

@@ -803,6 +803,14 @@ fn a_second_reader_cannot_confirm_one_of_two_competing_payment_dates() {
         let tagged = interpret(&paper, &local, &answer).unwrap();
         assert!(tagged.guesses.iter().find(|g| g.field == Field::Due).unwrap().unsure());
     }
+    let (old, _) = with(&["INVOICE", "Payment due: 2020-01-25"]);
+    let local = tagger::answer(&old);
+    for date in [json!("2020-01-25"), Value::Null] {
+        let mut answer = letter();
+        answer["due"] = date;
+        let tagged = interpret(&old, &local, &answer).unwrap();
+        assert!(!tagged.guesses.iter().find(|g| g.field == Field::Due).unwrap().unsure());
+    }
 }
 
 #[test]
