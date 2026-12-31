@@ -21,7 +21,8 @@ const short = z.string().trim().max(200);
 /** Pages from before the IDs send something else. */
 const id = z.string().refine(isWholeId, OUTDATED);
 const cents = z.number().int().min(0).max(1_000_000_000);
-const estimate = z.string().max(60).refine((value) => !!shiftEstimate(value, 0), amountError)
+const estimate = z.string().max(60).transform((value) => shiftEstimate(value, 0))
+  .pipe(z.string({ error: amountError }))
   .describe('Undated consumable only. More than N (">100") or inclusive range ("50-100"), instead of quantity.');
 const quantity = z.number().int().min(0).max(1_000_000);
 const date = z.iso.date();

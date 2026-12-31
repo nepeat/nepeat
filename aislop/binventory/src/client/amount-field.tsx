@@ -1,16 +1,22 @@
-import { useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { rangeFields } from '../shared/amount.js';
 import { Field } from './ui.js';
 
 export function AmountField({ value, change }: { value: string; change: (value: string) => void }) {
   const high = useRef<HTMLInputElement>(null);
-  const range = /^\s*(\d*)\s*[-–]\s*(\d*)\s*$/.exec(value);
-  const more = value.startsWith('>');
-  const first = range?.[1] ?? (more ? value.slice(1) : value);
+  const moveToHigh = useRef(false);
+  useLayoutEffect(() => {
+    if (moveToHigh.current) high.current?.focus();
+    moveToHigh.current = false;
+  }, [value]);
+  const range = rangeFields(value);
+  const more = value.trimStart().startsWith('>');
+  const first = range?.[1] ?? (more ? value.trimStart().slice(1) : value);
   const choose = (mode: string) => change(mode === 'range' ? first + '-' : mode === 'more' ? '>' + first : first);
   const input = (text: string) => {
     if (/^\s*>|[-–]/.test(text)) {
       change(text);
-      if (/^\d+[-–]$/.test(text)) requestAnimationFrame(() => high.current?.focus());
+      moveToHigh.current = /^\d+[-–]$/.test(text);
     } else change(range ? `${text}-${range[2]}` : more ? '>' + text : text);
   };
   return (

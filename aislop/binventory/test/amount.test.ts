@@ -20,10 +20,12 @@ it('reads, prints and shifts bounds without manufacturing an exact quantity', ()
 it('keeps the level through use, counting, undo and edits', async ({ onTestFinished }) => {
   const app = await startApp();
   onTestFinished(() => app.close());
-  const bin = await app.add({ type: 'bin', name: 'Spare parts' });
+  const bin = await app.add({ type: 'bin', name: 'Spare parts', hideWhenEmpty: true });
   const original = { estimate: '>100', quantity: null, level: 'low' } as const;
   const { id } = await app.add({ name: 'Clips', type: 'consumable', parent: bin.id, ...original });
   const path = '/api/things/' + id;
+  expect((await app.send('POST', path + '/pick', { take: 101 })).status).toBe(409);
+  expect((await app.thing(bin.id)).hidden).toBeFalsy();
   expect((await app.detail(bin.id)).contents).toMatchObject([original]);
   expect(await app.search('Clips')).toMatchObject([original]);
   expect(await app.get<Thing[]>('/api/things?list=low')).toMatchObject([original]);
@@ -36,11 +38,13 @@ it('keeps the level through use, counting, undo and edits', async ({ onTestFinis
   const out = await app.act(id, 'pick', { level: 'out' });
   expect(out).not.toHaveProperty('estimate');
   expect((await app.detail(bin.id)).contents).toHaveLength(0);
+  expect((await app.thing(bin.id)).hidden).toBe(true);
   expect(await app.act(id, 'stock/undo', { usedAt: out.lastSeenAt })).toMatchObject(original);
+  expect((await app.thing(bin.id)).hidden).toBeFalsy();
   for (const [patch, result] of [
-    [{ level: 'plenty' }, { ...original, level: 'plenty' }],
+    [{ quantity: null, level: 'plenty' }, { ...original, level: 'plenty' }],
     [{ quantity: 0 }, { quantity: 0, level: null }],
-    [{ estimate: '50-100' }, { quantity: null, estimate: '50-100', level: 'plenty' }],
+    [{ estimate: ' 50 – 100 ' }, { quantity: null, estimate: '50-100', level: 'plenty' }],
     [{ quantity: 12 }, { quantity: 12, level: null }],
     [{ estimate: '>2' }, { quantity: null, estimate: '>2', level: 'plenty' }],
     [{ estimate: null }, { quantity: null, level: 'plenty' }],
@@ -76,6 +80,7 @@ it('adds an exact delivery to a range and reverses it on unlink', async ({ onTes
   expect((await app.send('POST', path + '/receive', { as: 'restock', thing: id, quantity: 12 })).ok).toBe(true);
   expect(await app.thing(id)).toMatchObject({ quantity: null, estimate: '62-112', level: 'low' });
   expect((await app.get<Order>('/api/orders/' + order.id)).lines[0]?.received).toBe(12);
+  expect((await app.send('PATCH', '/api/things/' + id, { estimate: null })).status).toBe(409);
   expect((await app.send('DELETE', path + '/things/' + id + '?quantity=12')).ok).toBe(true);
   expect(await app.thing(id)).toMatchObject({ quantity: null, estimate: '50-100', level: 'low' });
 });
@@ -103,4 +108,12 @@ it('returns estimates separately in MCP tools, including history and previews', 
   const exact = await assistant('look', { code });
   expect(exact.quantity).toBe(5);
   expect(exact).not.toHaveProperty('estimate');
+
+  const attributes = [{ name: 'Rough count', type: 'text', value: '>100' }];
+  await assistant('edit', { edits: [{ code, patch: { attributes } }], ...save() });
+  const old = await assistant<{ attributes: { id: number }[] }>('look', { code });
+  const migrate = [{ code, patch: { estimate: '>100', level: 'plenty', attributes: [{ id: old.attributes[0]!.id, value: null }] } }];
+  const checked = await assistant<{ digest: string }>('edit', { edits: migrate });
+  expect(await assistant('edit', { edits: migrate, digest: checked.digest, ...save() })).toMatchObject({ saved: true });
+  expect(await assistant('look', { code })).toMatchObject({ estimate: '>100', level: 'plenty', attributes: [] });
 });

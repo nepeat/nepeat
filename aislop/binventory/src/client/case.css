@@ -82,6 +82,7 @@
 
 .cell-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.15rem;
@@ -104,7 +105,7 @@
 }
 
 .cell-head > small {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: inherit;
   font-size: inherit;
   font-weight: 400;

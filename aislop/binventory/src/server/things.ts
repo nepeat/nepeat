@@ -410,7 +410,7 @@ function stockFor(type: ThingType, quantity: number | null, level: Level | null,
   }
   if (type !== 'consumable') return { quantity: null, level: null, estimate: null };
   if (quantity !== null) return { quantity, level: null, estimate: null };
-  return { quantity: null, level: level ?? ('plenty' as const), estimate: estimate ? shiftEstimate(estimate, 0)! : null };
+  return { quantity: null, level: level ?? ('plenty' as const), estimate: estimate ?? null };
 }
 
 async function requireFreeTag(db: Queries, tag: string, id: string): Promise<void> {
@@ -1091,14 +1091,15 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       throw fail(409, `Something is inside ${tagged(current)}. Move everything out before you turn off that things can go in it.`);
     }
     const portable = isPlaceType(next.type) ? next.look !== 'built-in' && next.portable && !isPart(current) : true;
-    const switchedToLevel = Boolean(patch.level) && patch.quantity === undefined;
+    const switchedToLevel = (patch.level || estimate) && patch.quantity === undefined;
     if ((lots !== undefined || food !== undefined) && !version) throw fail(409, 'Reopen this item before editing its lots.');
     const tracked = stockLots(next.type, patch, current);
-    const quantity = tracked.quantity ?? (switchedToLevel || estimate ? patch.quantity ?? null : next.quantity);
-    const keepEstimate = next.type === 'consumable' && patch.quantity === undefined && !tracked.lots && next.level !== 'out';
+    const quantity = tracked.quantity ?? (switchedToLevel ? null : next.quantity);
+    const keepEstimate = next.type === 'consumable' && patch.quantity == null && !tracked.lots && next.level !== 'out';
     const level = estimate && !patch.level && next.level === 'out' ? 'plenty' : next.level;
     const stock = stockFor(next.type, quantity, level, estimate === undefined && keepEstimate ? current.estimate : estimate);
-    if (next.type !== current.type || (!current.estimate && !stock.estimate && (stock.quantity === null) !== (current.quantity === null))) {
+    const levelOnly = (item: { quantity: number | null; estimate?: string | null }) => item.quantity === null && !item.estimate;
+    if (next.type !== current.type || levelOnly(stock) !== levelOnly(current)) {
       if (await db.first('SELECT 1 FROM arrivals WHERE thing_id = ? LIMIT 1', id)) {
         throw fail(409, 'Unlink this item from its orders before changing how it is counted.');
       }
@@ -1381,21 +1382,21 @@ export async function usedUpLike(db: Queries, { name, barcodes = [], line }: Lik
   return found;
 }
 
-type Adjustment = { by: number } | { level: Level };
+type Adjustment = { by: number } | { level: Level; estimate?: string | undefined };
 
 async function adjustStock(db: Queries, thing: Thing, change: Adjustment, now: number) {
   if (thing.lots) throw fail(409, 'Open this item and choose a lot to change its count.');
   const seenAt = Math.max(now, thing.lastSeenAt + 1);
   if ('level' in change) {
-    if (thing.level === null) throw fail(409, `${tagged(thing)} does not have a stock level`);
+    const { level } = change;
+    if (change.estimate && (!isUsedUp(thing) || level === 'out')) throw fail(409, 'Open Edit to change the estimate.');
+    if (!change.estimate && thing.level === null) throw fail(409, `${tagged(thing)} does not have a stock level`);
+    const estimate = level === 'out' ? null : change.estimate ?? thing.estimate ?? null;
     await db.run(
-      'UPDATE things SET level = ?, estimate = ?, misses = 0, last_seen_at = ? WHERE id = ?',
-      change.level,
-      change.level === 'out' ? null : thing.estimate ?? null,
-      seenAt,
-      thing.id,
+      'UPDATE things SET quantity = NULL, level = ?, estimate = ?, misses = 0, last_seen_at = ? WHERE id = ?',
+      level, estimate, seenAt, thing.id,
     );
-    return { level: change.level, ...(change.level !== 'out' && thing.estimate && { estimate: thing.estimate }) };
+    return { level, ...(estimate && { estimate }) };
   }
   if (thing.estimate) {
     const estimate = shiftEstimate(thing.estimate, change.by);
@@ -1454,12 +1455,6 @@ export async function addStock(actor: Actor<Queries>, id: string, input: z.outpu
     const after = await adjustStock(db, thing, { by: input.add }, now);
     await recordEvent(actor, { ...restocked, detail: { add: input.add, ...after } });
   } else {
-    if (input.estimate) {
-      if (!isUsedUp(thing) || thing.lots || input.level === 'out') throw fail(409, 'Open Edit to change the estimate.');
-      const estimate = shiftEstimate(input.estimate, 0)!;
-      await db.run('UPDATE things SET quantity = NULL, level = ?, estimate = ? WHERE id = ?', input.level, estimate, id);
-      thing = { ...thing, quantity: null, level: input.level, estimate };
-    }
     const detail = await adjustStock(db, thing, input, now);
     await recordEvent(actor, { ...restocked, detail });
   }

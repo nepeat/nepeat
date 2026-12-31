@@ -1,11 +1,14 @@
 export const amountError = 'Enter a whole number, >100 or a range like 50-100.';
 
 const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
+export const rangeFields = (value: string) => /^(\d*)\s*[-–]\s*(\d*)$/.exec(value.trim());
+
 const bounds = (estimate: string) => {
-  const match = /^(?:>\s*(\d+)|(\d+)\s*[-–]\s*(\d+))$/.exec(estimate.trim());
-  if (!match) return;
-  const lower = Number(match[1] ?? match[2]);
-  const upper = match[3] === undefined ? null : Number(match[3]);
+  const more = /^>\s*(\d+)$/.exec(estimate.trim());
+  const range = rangeFields(estimate);
+  if (!more && !(range?.[1] && range[2])) return;
+  const lower = Number(more?.[1] ?? range?.[1]);
+  const upper = range ? Number(range[2]) : null;
   if (valid(lower) && (upper === null || (valid(upper) && upper > lower))) return { lower, upper };
 };
 
