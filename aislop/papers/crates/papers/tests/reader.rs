@@ -57,6 +57,51 @@ impl Service {
 }
 
 #[test]
+fn a_new_photo_supplies_the_grid_for_drawing_and_moving_saved_places() {
+    use serde_json::Value;
+    let service = Service::start(120);
+    let (status, body) = service.read("vet-bill.jpg", "from=1&to=1");
+    assert_eq!(status, StatusCode::OK);
+    let reading: Value = serde_json::from_str(&body).unwrap();
+    let grid = reading["pages"][0]["scan"].as_str().unwrap();
+    assert!(grid.starts_with("5:{"));
+    let file = include_bytes!("papers/vet-bill.jpg");
+    let client = Client::new();
+    let picture = |layout: &str| {
+        client
+            .post(format!("{}/picture?page=1&thumb=true", service.url))
+            .query(&[("layout", layout)])
+            .body(file.to_vec())
+            .send()
+            .unwrap()
+    };
+    let drawn: Value = picture(grid).error_for_status().unwrap().json().unwrap();
+    assert_eq!(drawn["layout"], grid);
+    assert_eq!(drawn["geometry"], "Stored");
+    assert!(!picture("5:missing").status().is_success());
+    let legacy: Value = picture("").error_for_status().unwrap().json().unwrap();
+    let old: Value = picture("4").error_for_status().unwrap().json().unwrap();
+    assert_eq!(legacy["image"], old["image"]);
+    let mut request = vec![];
+    let map = serde_json::to_vec(&(true, grid)).unwrap();
+    for part in [b"[[[0.2,0.2],[0.4,0.2],[0.4,0.3],[0.2,0.3]]]".as_slice(), &map, file] {
+        request.extend((part.len() as u32).to_le_bytes());
+        request.extend(part);
+    }
+    let answer: Value = client
+        .post(format!("{}/remap?page=1", service.url))
+        .body(request)
+        .send()
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .unwrap();
+    assert_eq!(answer[0]["version"], "5");
+    assert_eq!(answer[1][0].as_array().unwrap().len(), 4);
+}
+
+#[test]
 fn original_layout_is_read_in_the_coordinates_of_the_uncropped_picture() {
     use base64::{Engine, engine::general_purpose::STANDARD};
     use serde_json::Value;
