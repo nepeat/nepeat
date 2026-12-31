@@ -509,7 +509,8 @@ it('keeps what is typed in a window when the same person signs in again in anoth
   expect(await description.inputValue()).toBe('Half a sentence');
   await description.fill('A whole sentence');
   await first.getByRole('button', { name: 'Save', exact: true }).click();
-  await first.getByText('A whole sentence').waitFor();
+  await first.getByText('A whole sentence', { exact: true }).waitFor();
+  await first.locator('.history').getByText('Description: — → A whole sentence').waitFor();
 });
 
 it('keeps an unfinished receipt and count on the first account across a switch in the same browser', async () => {

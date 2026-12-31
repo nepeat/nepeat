@@ -146,14 +146,15 @@ describe.skipIf(!SERVER)('Two households', () => {
     await switchTo('Elm Street');
     await page.getByRole('link', { name: 'adding a room' }).waitFor();
     await other.getByRole('button', { name: 'Save', exact: true }).click();
-    await other.getByText('Old steel toolbox').waitFor();
+    await other.getByText('Old steel toolbox', { exact: true }).waitFor();
+    await other.locator('.history').getByText('Description: — → Old steel toolbox').waitFor();
     await other.reload();
-    await other.getByText('Old steel toolbox').waitFor();
+    await other.getByText('Old steel toolbox', { exact: true }).waitFor();
     await page.getByRole('link', { name: 'Scan', exact: true }).click();
     const code = page.getByLabel('Code, name or serial', { exact: true });
     await code.fill('BIN-001');
     await code.press('Enter');
-    await page.getByText('Old steel toolbox').waitFor();
+    await page.getByText('Old steel toolbox', { exact: true }).waitFor();
     await switchTo('Elm Street');
     await page.goto(`/account/household?household=${second}`);
     await heading('Elm Street').waitFor();
@@ -163,7 +164,7 @@ describe.skipIf(!SERVER)('Two households', () => {
     await heading('This household is no longer available').waitFor();
     await page.getByRole('link', { name: 'Open my inventory' }).click();
     await page.getByRole('searchbox').waitFor();
-    expect(await other.getByText('Old steel toolbox').isVisible()).toBe(true);
+    expect(await other.getByText('Old steel toolbox', { exact: true }).isVisible()).toBe(true);
   });
 
   it('opens a new tab in the household of the tab it came from', async () => {
