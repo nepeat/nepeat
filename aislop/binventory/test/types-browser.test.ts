@@ -322,7 +322,7 @@ describe('the vendors, their types and the open type', () => {
     await expect.poll(names).toEqual(['Network card', 'Radio']);
     expect((await counts())[2]).toBe('Sample\n2');
     await page.getByRole('link', { name: 'Edit', exact: true }).click();
-    await button('Delete Radio').click();
+    await button('Delete').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
     await expect.poll(address).toBe('/types');
     await expect.poll(names).toHaveLength(5);

@@ -527,9 +527,9 @@ describe('editing', () => {
   it('deletes an empty shelf with its levels', async () => {
     const [shelf] = await addShelf();
     await open(`/${shelf.code}/edit`);
-    await button(`Delete ${shown(shelf)}`).click();
+    await main().getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByText('Its levels are deleted too.').waitFor();
-    await button('Delete').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
     await main().getByRole('heading', { name: 'Basement' }).waitFor();
     expect(names(await places())).toEqual(['Basement', 'Cable tote']);
   });
