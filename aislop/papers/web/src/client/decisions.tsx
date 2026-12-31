@@ -266,9 +266,10 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
   const [attempt, setAttempt] = useState(0);
   const button = useRef<HTMLButtonElement>(null);
   const shownAt = useRef(performance.now());
+  const ready = () => performance.now() - shownAt.current > DOUBLE_TAP;
   const justChanged = useJustChanged(valueOf(doc, field)?.value);
   const save: Decisions['save'] = (...decision) => {
-    if (performance.now() - shownAt.current > DOUBLE_TAP) decisions.save(...decision);
+    if (ready()) decisions.save(...decision);
   };
   const edit = editor(doc, field, { ...decisions, save });
   const { value = unread, choose, busy } = edit;
@@ -301,13 +302,14 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
         <div class="value-asked flex min-h-[3.25rem] min-w-0 items-center gap-3 rounded-md bg-surface px-3 py-2 fold:min-h-[3.75rem]"><span class="font-condensed text-base leading-tight font-medium text-quiet">{hide(line?.name ?? label(field))}</span><b class="flex min-w-0 flex-1 items-center justify-between font-condensed text-xl leading-tight font-bold whitespace-pre-wrap">{canAccept ? hide(shown(field, value.value)) :
           doc.reread?.state === 'done' ? 'Still unknown' : 'Unknown'}<i class="grid size-5 flex-none place-content-center rounded-full bg-warn text-sm leading-none text-ground not-italic">?</i></b></div>
         <Answers key={attempt} edit={edit} confirm={false} review={{ button, start: () => setCorrecting(true), cancel: () => {
+          shownAt.current = performance.now();
           setCorrecting(false);
           setAttempt(attempt + 1);
         } }} />
       </div>
       {!correcting && <div class="decide grid grid-cols-[auto_1fr] gap-2">
         <button class={canAccept ? '' : yes} disabled={busy}
-          onClick={next ?? (() => save(doc, { action: 'skip', revision: doc.revision }, 'Skipped'))}>{next ? 'Next' : 'Skip'}</button>
+          onClick={next ? () => { if (ready()) next(); } : () => save(doc, { action: 'skip', revision: doc.revision }, 'Skipped')}>{next ? 'Next' : 'Skip'}</button>
         {canAccept && <button class={yes} disabled={busy} onClick={() => { if (!justChanged()) accept(value, choose); }}><Icon name="check" />Yes{wide && <kbd class="border-on-label/40 text-inherit">Enter</kbd>}</button>}
       </div>}
     </div>

@@ -25,6 +25,9 @@ test.each(['primary', 'Enter', 'Cancel'])('Unsure handles Other with %s', async 
   if (action === 'Cancel') {
     await button('Cancel').tap();
     expect(await button('Yes').isVisible()).toBe(true);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+    expect(answered(home)).toHaveLength(1);
     await button('Other').tap();
     expect(await written(home)).toBe('Letter');
     expect(answered(home)).toHaveLength(1);
@@ -37,6 +40,21 @@ test.each(['primary', 'Enter', 'Cancel'])('Unsure handles Other with %s', async 
   await question(page).filter({ hasNotText: 'Glasses' }).waitFor();
   expect((await home.paper('glasses')).kind).toBe('Prescription');
   expect(answered(home)).toHaveLength(2);
+});
+
+test('a date correction in Unsure uses the same primary action as text', async () => {
+  const home = await open();
+  const { page, button } = home;
+  await home.visit('Unsure');
+  for (const title of ['Dental', 'Glasses']) {
+    await asks(home, title);
+    await button('Skip').tap();
+  }
+  await asks(home, 'Windshield');
+  await button('Other').click();
+  await page.getByLabel('Year', { exact: true }).fill('2025');
+  await page.locator('.decide .main').click();
+  await expect.poll(async () => (await home.paper('glass')).date).toBe('2025-07-15');
 });
 
 test('a month can be confirmed in Unsure and changed to just a year or a whole day', async () => {
