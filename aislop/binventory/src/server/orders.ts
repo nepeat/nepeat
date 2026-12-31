@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { Arrival, orderInput, Order, OrderLine, OrderSummary, receiveInput, ThingOrder } from '../shared/orders.js';
+import type { PairedInvoice } from '../shared/invoices.js';
 import { isLineConsistent, lineAmounts, retailNumbers } from '../shared/orders.js';
 import { isGtin, pieceLabel, retailKey } from '../shared/amazon.js';
 import { codeOf } from '../shared/codes.js';
@@ -29,15 +30,20 @@ const FIELDS = `seller, order_number AS "orderNumber", purchase_date AS "purchas
 /** Things deleted as a mistake never arrived. Things that were sold or thrown out later did. */
 const ARRIVED = 'FROM arrivals a JOIN things t ON t.id = a.thing_id AND t.removed_at IS NULL';
 
-export async function listOrders(db: Queries, limit = PAGE_SIZE): Promise<Page<OrderSummary>> {
+/** Each word has to be somewhere on the order. */
+export async function listOrders(db: Queries, limit = PAGE_SIZE, search = ''): Promise<Page<OrderSummary>> {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 10);
+  const where = words.map(() => `strpos(lower(COALESCE(o.seller, '') || ' ' || COALESCE(o.order_number, '') || ' ' || COALESCE(o.purchase_date, '')
+    || ' ' || COALESCE((SELECT string_agg(w.description, ' ') FROM order_lines w WHERE w.order_id = o.id), '')), ?) > 0`);
   const orders = await db.all<OrderSummary & { total: number }>(
     `SELECT COUNT(*) OVER () AS total, o.id, o.seller, o.order_number AS "orderNumber", o.purchase_date AS "purchaseDate", o.currency,
             o.total_minor AS "totalMinor", COUNT(l.id) AS lines, CAST(COALESCE(SUM(l.quantity), 0) AS BIGINT) AS quantity,
             COALESCE((SELECT f.description FROM order_lines f WHERE f.order_id = o.id ORDER BY f.position LIMIT 1), '') AS description,
             CAST(COALESCE((SELECT SUM(a.quantity) ${ARRIVED} JOIN order_lines r ON r.id = a.line WHERE r.order_id = o.id), 0) AS BIGINT) AS received
      FROM orders o LEFT JOIN order_lines l ON l.order_id = o.id
+     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
      GROUP BY o.id
-     ORDER BY COALESCE(o.purchase_date, '') DESC, o.id DESC LIMIT ?`, limit,
+     ORDER BY COALESCE(o.purchase_date, '') DESC, o.id DESC LIMIT ?`, ...words, limit,
   );
   return { rows: orders.map(({ total: _, ...order }) => order), total: orders[0]?.total ?? 0 };
 }
@@ -75,6 +81,7 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
     'SELECT id, name, content_type AS "contentType", size FROM order_files WHERE order_id = ? ORDER BY created_at, id',
     id,
   );
+  const invoices = await db.all<PairedInvoice>('SELECT paper, title FROM sent_invoices WHERE order_id = ? ORDER BY sent_at, paper', id);
   const version = fingerprint([order, lines, fees]);
   const checks = order.returnBy ? await orderChecks(db, id) : undefined;
   return {
@@ -93,6 +100,7 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
       };
     }),
     files,
+    ...(invoices.length && { invoices }),
   };
 }
 
@@ -165,39 +173,41 @@ const fieldsOf = (input: Input) =>
     input.totalMinor,
   ] as const;
 
-export async function createOrder(actor: Actor, input: Input): Promise<Order> {
-  const order = await changeOnce(actor, ['order', input], async ({ db, now }) => {
-    const { id } = (await db.first<{ id: number }>(
-      `INSERT INTO orders (seller, order_number, purchase_date, payment_date, billing_address, shipping_address,
-                           currency, tax_minor, shipping_minor, total_minor, return_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-      ...fieldsOf(input),
-      input.returnBy ?? null,
-      now,
-    ))!;
-    await saveParts(db, id, input);
-    return id;
-  });
-  return getOrder(actor.db, order);
+export async function insertOrder({ db, now }: Actor<Queries>, input: Input): Promise<number> {
+  const { id } = (await db.first<{ id: number }>(
+    `INSERT INTO orders (seller, order_number, purchase_date, payment_date, billing_address, shipping_address,
+                         currency, tax_minor, shipping_minor, total_minor, return_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    ...fieldsOf(input),
+    input.returnBy ?? null,
+    now,
+  ))!;
+  await saveParts(db, id, input);
+  return id;
 }
 
-export const updateOrder = (db: Database, id: number, input: Input): Promise<Order> =>
-  db.transaction(async (db) => {
-    const current = await getOrder(db, id);
-    if (input.version !== undefined && current.version !== input.version) {
-      throw fail(409, 'This order changed. Open the order again to see the latest version before editing it.');
-    }
-    await db.run(
-      `UPDATE orders SET seller = ?, order_number = ?, purchase_date = ?, payment_date = ?, billing_address = ?,
-                         shipping_address = ?, currency = ?, tax_minor = ?, shipping_minor = ?, total_minor = ?, return_by = ?
-       WHERE id = ?`,
-      ...fieldsOf(input),
-      input.returnBy === undefined ? current.returnBy ?? null : input.returnBy,
-      id,
-    );
-    await saveParts(db, id, input, current.lines);
-    return getOrder(db, id);
-  });
+export async function createOrder(actor: Actor, input: Input): Promise<Order> {
+  return getOrder(actor.db, await changeOnce(actor, ['order', input], (current) => insertOrder(current, input)));
+}
+
+export const updateOrder = (db: Database, id: number, input: Input): Promise<Order> => db.transaction((tx) => saveOrder(tx, id, input));
+
+export async function saveOrder(db: Queries, id: number, input: Input): Promise<Order> {
+  const current = await getOrder(db, id);
+  if (input.version !== undefined && current.version !== input.version) {
+    throw fail(409, 'This order changed. Open the order again to see the latest version before editing it.');
+  }
+  await db.run(
+    `UPDATE orders SET seller = ?, order_number = ?, purchase_date = ?, payment_date = ?, billing_address = ?,
+                       shipping_address = ?, currency = ?, tax_minor = ?, shipping_minor = ?, total_minor = ?, return_by = ?
+     WHERE id = ?`,
+    ...fieldsOf(input),
+    input.returnBy === undefined ? current.returnBy ?? null : input.returnBy,
+    id,
+  );
+  await saveParts(db, id, input, current.lines);
+  return getOrder(db, id);
+}
 
 /** The things that arrived stay where they are. */
 export async function removeOrder(db: Database, store: FileStore, id: number, version?: string): Promise<void> {

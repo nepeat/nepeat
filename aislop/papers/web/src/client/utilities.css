@@ -19,6 +19,7 @@
 @source './page-text.tsx';
 @source './pages.tsx';
 @source './paper.tsx';
+@source './paystub.tsx';
 @source './reread.tsx';
 @source './review.tsx';
 @source './scan.tsx';
@@ -29,6 +30,7 @@
 @source './viewer.tsx';
 
 @custom-variant low (@media (max-height: 620px));
+@custom-variant tight (@media (height < 40rem));
 @custom-variant short (@media (max-height: 30rem));
 /* A phone on its side. */
 @custom-variant flat (@media (max-height: 30rem) and (min-width: 30rem));

@@ -8,7 +8,7 @@ import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
 import { queries, useServer } from './server.js';
 import { dated, label, long, marked, money, monthIndex, monthKey, monthName, periodName, placed, short, weekday, yearStep, type Timeline } from './rules.js';
-import { Amount, ErrorMessage, over, type Open } from './ui.js';
+import { Amount, ErrorMessage, type Open, also, bought, chosen, over, round } from './ui.js';
 
 const olderRoom = 7;
 
@@ -169,7 +169,7 @@ export function Entry({ doc, open, first, current, decisions, hit, words = [] }:
   }, [fix, detail.data, detail.error]);
   const firstHit = hit?.passages[0];
   const day = placed(doc);
-  const look = [hit ? hitCard : card, '[&>.sheet]:self-start', fix && !hit && 'max-fold:[&>.sheet]:hidden', current === doc.id && 'current'].filter(Boolean).join(' ');
+  const look = [hit ? hitCard : card, '[&>.sheet]:self-start', fix && !hit && 'max-fold:[&>.sheet]:hidden', current === doc.id && chosen].filter(Boolean).join(' ');
   const off = 'off font-semibold text-warn';
   const date = `date font-condensed text-base leading-tight font-semibold ${hit?.off === 'date' ? 'off text-warn' : 'text-quiet'}`;
   function guess(key: Key, text: string) {
@@ -178,7 +178,7 @@ export function Entry({ doc, open, first, current, decisions, hit, words = [] }:
       const node = ref.current!;
       setRight(node.getBoundingClientRect().left + 370 > node.closest('.time')!.getBoundingClientRect().right);
       setFix(fix === key ? undefined : key);
-    }}><span>{hide(text)}</span><b>?</b></button>;
+    }}><span>{hide(text)}</span><b class={`${round} text-ground`}>?</b></button>;
   }
   const extra = doc.unsure.find(key => !key.startsWith('line:') && !(key === 'sender' && doc.sender || key === 'date' && doc.date || key === 'kind' && doc.kind));
   return <li class={look} ref={ref} data-id={doc.id} onKeyDown={e => {
@@ -204,10 +204,10 @@ export function Entry({ doc, open, first, current, decisions, hit, words = [] }:
       {!fix && <Amount doc={doc} />}
       {hit ? <>
         {hit.off && !['date', 'kind'].includes(hit.off) && <small class={off}>{hide(hit.off)}</small>}
-        {hit.lines.length ? <ul class="passage bought mt-1 text-base leading-[1.4]">{hit.lines.map((line, i) =>
+        {hit.lines.length ? <ul class={`passage mt-1 text-base leading-[1.4] ${bought}`}>{hit.lines.map((line, i) =>
           <li key={i}><span><Passage text={line.name} words={words} /></span><b>{hide(money(line.amount))}</b></li>)}</ul> :
           <p class="passage mt-1 text-base leading-[1.4]"><Passage text={firstHit?.text ?? doc.summary} words={words} /></p>}
-        {hit.passages.length > 1 && <div class="also">{hit.passages.slice(1, 4).map(p =>
+        {hit.passages.length > 1 && <div class={`mt-2 ${also}`}>{hit.passages.slice(1, 4).map(p =>
           <button key={p.page} onClick={() => open(doc, p)}>Page {p.page}</button>)}</div>}
       </> : !fix && <p class={`mt-0.5 text-sm leading-[1.35] ${doc.amount ? 'line-clamp-1' : 'line-clamp-2'} fold:line-clamp-3`}>{hide(doc.summary)}</p>}
     </div>

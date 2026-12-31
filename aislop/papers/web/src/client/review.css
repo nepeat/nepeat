@@ -1,15 +1,3 @@
-.review-count {
-  min-width: 1.5rem;
-  padding-inline: 0.35rem;
-  border-radius: 1rem;
-  background: var(--fill);
-  color: var(--ink);
-  font: 700 1rem/1.4 var(--condensed);
-  font-variant-numeric: tabular-nums;
-}
-.tabs .review-count { order: -1; }
-.side .review-count { margin-left: auto; background: var(--ground); }
-.review-count.new { background: var(--label); color: #14181a; }
 .desk { --review: clamp(12rem, 28vw, 16rem); }
 .desk > .review-list ~ .check { margin-left: var(--review); }
 [data-duo] .desk > .review-list ~ .check { width: calc(var(--cover-width, 100%) - var(--rail) - var(--review)); }

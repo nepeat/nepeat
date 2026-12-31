@@ -8,7 +8,7 @@ export const areas = {
   things: { tours: ['thing', 'add', 'history'], files: /\/(thing|item-actions|edit|name-field|history|pace|attributes|photo|drag|move|pick|manuals|loans|count|tally)\b/ },
   food: { tours: ['stow', 'dates'], files: /\/(dates|lot|lots|stow|take-or-stow|used-up|date-hint)\b/ },
   catalog: { tours: ['types'], files: /\/(type|types|product|products|lookup|scan3d|similar-types)\b/ },
-  orders: { tours: ['orders'], files: /\/(order|orders|flow|receive|receiving|receipt|return-checks)\b/ },
+  orders: { tours: ['orders', 'invoices'], files: /\/(invoice|invoices|order|orders|flow|receive|receiving|receipt|return-checks)\b/ },
   labels: { tours: ['labels', 'printer'], files: /\/(label|labels|printing|printer|pairing|tspl|zpl|zebra|picture|letters)\b/ },
   printing: { tours: ['printing'], files: /\/(labels|printing|more-labels|picture)\b/ },
   scanning: { tours: ['scan'], files: /\/(scan|scanner|scanning|decoder|label-photos|label-rules|label-values)\b/ },
