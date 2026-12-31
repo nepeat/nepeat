@@ -75,6 +75,9 @@ export function ConfirmButton({ action, children, afterCheck, onClick, type = 'b
         class={`${props.class ?? ''} grid! min-h-touch min-w-0 gap-0! px-2 wrap-anywhere`}
         aria-label={armed ? question : props['aria-label']}
         aria-disabled={phase === 'waiting' || undefined}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        }}
         onClick={(event) => {
           if (phase === 'waiting' || (!afterCheck && !check())) event.preventDefault();
           else onClick?.();

@@ -223,6 +223,25 @@ describe('scans on a slow connection', () => {
 });
 
 describe('scanning with a scanner that types', () => {
+  it('holds the next food scan until the current choice is settled', async () => {
+    const food = (name: string) => app.running.add({ name, type: 'consumable', food: true, lots: [
+      { number: '', kind: 'best_by', date: '', quantity: 2 },
+    ] });
+    const oats = await food('Oats');
+    const rice = await food('Rice');
+    await open(`/stow/${app.bin.code}`);
+    await page.getByLabel('What are you putting in?').waitFor();
+    await scan(`${oats.code}\n${rice.code}\n`);
+    const choices = page.getByRole('list', { name: 'Matches' });
+    await choices.getByRole('button', { name: /Oats/ }).click();
+    await page.getByRole('button', { name: 'Confirm stow 2 Oats?' }).click();
+    await choices.getByRole('button', { name: /Rice/ }).click();
+    expect(await parentOf(oats.code)).toBe(app.bin.id);
+    expect(await parentOf(rice.code)).toBeNull();
+    await page.getByRole('button', { name: 'Confirm stow 2 Rice?' }).click();
+    await expect.poll(() => parentOf(rice.code)).toBe(app.bin.id);
+  });
+
   it('accepts Pole Code 128 from a typing scanner in Scan, Move, Count and Stow', async () => {
     const item = await app.running.add({ type: 'consumable', quantity: 12, name: 'Bolts' });
     const read = (thing: { code: string }) => scan(`]C0${thing.code.toUpperCase()}\n`);

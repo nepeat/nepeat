@@ -172,7 +172,7 @@ export function ThingPicker({
   const [text, setText] = useState(restored?.text ?? '');
   useReloadLoss(!canTake && !!text && `your entry in “${label}”`);
   const [alreadyThere, setAlreadyThere] = useState<string>();
-  const [answer, setAnswer] = useState<{ text: string; things: Thing[]; scanned: boolean; shelf?: Thing } | undefined>(
+  const [answer, setAnswer] = useState<{ text: string; things: Thing[]; scanned: boolean; shelf?: Thing; confirming?: boolean } | undefined>(
     restored?.scanned ? { ...restored, things: [] } : undefined,
   );
   const [showAll, setShowAll] = useState(false);
@@ -193,7 +193,7 @@ export function ThingPicker({
   const { busy, error, run } = useAction();
 
   const isAsked = answer?.text === wanted;
-  const found = isAsked && answer.shelf ? answer.things : (results ?? (isAsked ? answer.things : undefined));
+  const found = isAsked && (answer.shelf || answer.confirming) ? answer.things : (results ?? (isAsked ? answer.things : undefined));
   const problemOf = (thing: Thing) => check?.(thing) ?? null;
   const matches = found ?? [];
   const shelf = isAsked ? answer.shelf : undefined;
@@ -272,7 +272,12 @@ export function ThingPicker({
         setAlreadyThere(problem.text);
         return;
       }
-      if (thing && !problem && !confirmPick?.(thing)) {
+      if (thing && !problem) {
+        if (confirmPick?.(thing)) {
+          change(code);
+          setAnswer({ text: code, things: [thing], scanned, confirming: true });
+          return refocus();
+        }
         if (isDone) clear();
         return onPick(thing, 'code');
       }
@@ -322,7 +327,7 @@ export function ThingPicker({
             onCode={scan}
             flow={scanFlow && {
               ...scanFlow,
-              busy: paused || busy || Boolean(scanFlow.busy),
+              busy: paused || busy || !!answer?.confirming || Boolean(scanFlow.busy),
               stop: error || (scanFlow.stopAtChoice && (answer || alreadyThere)) || scanFlow.stop,
             }}
           />

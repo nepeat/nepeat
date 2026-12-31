@@ -189,7 +189,11 @@ it('keeps food in place until a deliberate confirmation, without moving the tap 
   expect(Math.min(x.width, x.height)).toBeGreaterThanOrEqual(44);
   await cancel.click();
   expect(await original.evaluate((button) => button.matches(':focus'))).toBe(true);
-  await original.click();
+  await page.keyboard.down('Enter');
+  await expect.poll(() => confirm.getAttribute('aria-disabled')).toBeNull();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(await confirm.isVisible()).toBe(true);
   await page.keyboard.press('Escape');
   await original.click();
   await on('Throw out 4').click();
