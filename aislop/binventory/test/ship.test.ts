@@ -520,6 +520,49 @@ describe('when something is wrong', () => {
     expect(did.filter((line) => line.startsWith('pin'))).toEqual([`pin ${tag('b')}`]);
   });
 
+  it('still takes the migration first when it lands during the wait', async () => {
+    const { ship, tools, answers, did, land } = world();
+    const start = tools.now();
+    let landed = false;
+    land('b', 'mine');
+    answers.unshift([/^kubectl -n argocd get/, () => {
+      if (tools.now() - start < 60_000) return 'Synced Degraded';
+      if (!landed) {
+        landed = true;
+        land('c', 'tables for later', ['0002_later.sql']);
+        land('d', 'use the tables');
+      }
+      return 'Synced Healthy';
+    }]);
+    await ship().release();
+    expect(did.filter((line) => line.startsWith('pin'))).toEqual([`pin ${tag('c')}`, `pin ${tag('d')}`]);
+  });
+
+  it('gives a verdict when it cannot look any more after the pin', async () => {
+    const { ship, answers, land, live } = world();
+    let looks = 0;
+    land('b', 'mine');
+    answers.unshift([/^kubectl -n argocd get/, () => {
+      if (live() !== tag('b')) return 'Synced Healthy';
+      if (++looks > 13) throw new Error('no answer');
+      return 'Synced Degraded';
+    }]);
+    expect(await stopOf(ship().release())).toMatchObject({ code: 3 });
+    expect(live()).toBe(tag('a'));
+  });
+
+  it('closes the pin when it cannot look before merging it', async () => {
+    const { ship, answers, did, land, live } = world();
+    land('b', 'mine');
+    answers.unshift([/^kubectl -n argocd get/, () => {
+      if (did.includes('create -R')) throw new Error('no answer');
+      return 'Synced Healthy';
+    }]);
+    expect(await stopOf(ship().release())).toMatchObject({ code: 1 });
+    expect(did.at(-1)).toBe('close 101');
+    expect(live()).toBe(tag('a'));
+  });
+
   it('starts nothing while ArgoCD stays Degraded', async () => {
     const { ship, answers, did, land } = world();
     land('b', 'mine');
