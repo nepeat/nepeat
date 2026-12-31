@@ -304,28 +304,11 @@ gross less deductions against net, and deposits plus check against net. Benefits
 count toward current pay. A void copy need not prove payment when earnings and deductions reconcile. Other
 paystubs can use Haiku. A model's amount alone stays a question. Sonnet is available by request.
 
-`papers again pay-slips` previews the conversion of single-page statements, including skipped papers and Sonnet
-rereads, using stored text only. It reports how many pass every check and counts failures by check (a stub may
-fail more than one). Use `--apply` to save the paystubs and their rows, then preview again to check for zero.
-It skips papers with a corrected kind. Every other correction stays on top. Papers whose corrected net pay is not
-the one that was proved are listed by number.
-
 Rate sheets, price lists, standards, public guides, blank forms and worked examples belong in Library as
-`Reference`, even with an effective date. A worked total is not a purchase. To recheck active papers using
-only their saved text, run `papers again references`, review the paper numbers, then `papers again references --apply`
-and `papers again references` again. This replaces guesses without calling Claude, including on finished rereads
-and arrangements. It skips readings awaiting a retry and papers with corrected kind, amount, due date or bill
-lines. Other corrections, including the date and sender, stay in effect over the new guesses.
-
-Run `papers again discounts`, review the paper numbers, then run `papers again discounts --apply` and preview
-again. Using saved readings only, this removes explanatory prices and savings if the remaining lines now match
-the unchanged total. It skips bills that already add up and papers with a corrected amount or line.
+`Reference`, even with an effective date. A worked total is not a purchase.
 
 Manuals and datasheets also stay in Library when dated. A lone year on a pay slip or tax form is not its issue date.
-Dates keep the printed day, month or year. `papers again dates` previews local checks of the saved pages,
-without calling Claude. It lists paper numbers for missing dates and matching firsts that can be replaced with
-a printed month or year. It lists corrected firsts backed only by a printed month separately, without changing
-them. Run `papers again dates --apply` to save the guesses, then `papers again dates` to check what remains.
+Dates keep the printed day, month or year.
 
 Splitting or joining queues each resulting paper for the same tagger, in the new page order. The rules give it
 provisional values immediately. A late answer changes guesses only. It never refuses a correction or an undo that somebody

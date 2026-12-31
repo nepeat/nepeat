@@ -298,6 +298,7 @@ fn height(quad: Quad, ratio: f32) -> f32 {
     (x * x + y * y).sqrt()
 }
 
+#[cfg(test)]
 pub(crate) fn printed_date(from: &ToTag) -> Option<Guess> {
     let paper = Paper::new(from);
     if let Some(guesses) = reference::read(&paper) {
