@@ -3,6 +3,19 @@ import { browserTests } from './browser.js';
 
 const start = browserTests();
 
+test('typing a slash in a postcard stays in the message', async () => {
+  const home = await start({ width: 1280, height: 800 });
+  const { page } = home;
+  await home.elsewhere('note', { key: 'kind', value: 'Postcard' });
+  await home.visit('Library');
+  await home.open('note');
+  await page.locator('.facts > div').filter({ hasText: /^Message/ }).getByRole('button', { name: 'Add' }).click();
+  const message = page.getByRole('textbox', { name: 'Message' });
+  await message.pressSequentially('Arrived 10/15');
+  expect(await page.getByRole('searchbox').inputValue()).toBe('');
+  expect(await message.inputValue()).toBe('Arrived 10/15');
+});
+
 test('a handwritten card can be filed without a date or address and transcribed over several lines', async () => {
   const home = await start();
   const { page, button } = home;

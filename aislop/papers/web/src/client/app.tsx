@@ -27,7 +27,7 @@ import { COLUMNS, Filters, FilterSheet, Library, PANEL, Tools, useRoom } from '.
 import { isReceipt, timeline } from './rules.js';
 import { MoreMenu } from '@aislop/frontend/more';
 import { Dates, Strip } from './timeline.js';
-import { Dialog, ErrorMessage, type Open, blank, filterList, isEnter, path } from './ui.js';
+import { Dialog, ErrorMessage, type Open, blank, dismissDialog, filterList, isEnter, path, syncDialogs } from './ui.js';
 import { candidates, Compare, DigitalActions, type Candidate } from './versions.js';
 import { phoneScroller, watchInsets } from './installed.js';
 import './installed.css';
@@ -184,7 +184,7 @@ function Desk() {
   const positions = useRef(new Map<string, number>());
   /** The next step takes the place of this one in the history. */
   const refines = useRef(false);
-  const filteredInSheet = useRef(false);
+  const [dialogStep, returned] = useState(0);
   const target = useRef<string | undefined>(undefined);
   const [editing, setEditing] = useState(new Map<string, string>());
   const time = useMemo(() => timeline(catalog, editing), [catalog, editing]);
@@ -207,6 +207,7 @@ function Desk() {
   const screen = ask ? JSON.stringify(ask) : view;
   const room = useRoom(list, !!selected);
   const roomy = room >= 48;
+  const inSheet = sheet && !wide && !roomy;
   const filters = ask ? filterCount(ask) : 0;
   const found = useMemo(() => ask && (!ask.q || results.data) ? answer(catalog.papers, ask, results.data, match) : undefined, [catalog, screen, results.data, match]);
   const isOver = !wide && (!!selected || view === 'unsure');
@@ -323,19 +324,29 @@ function Desk() {
   }, [selected, wide, catalog]);
 
   useLayoutEffect(() => {
+    if (inSheet) return;
     const before = spot();
     const now: Spot = place.unavailable ? { view, selected } : ask ? { ...place, ask } : place;
     const url = address(now, covered);
-    const same = before?.view === view && before.selected?.id === selected?.id && before.selected?.passage?.page === selected?.passage?.page &&
-      JSON.stringify(before.ask && spelled(before.ask, catalog.papers, match)) === JSON.stringify(now.ask);
-    if (!before || place.unavailable || refines.current && !same) history.replaceState({ papers: now }, '', url);
-    else if (!same) history.pushState({ papers: now }, '', url);
-    else if (url && url !== here()) history.replaceState({ papers: now }, '', url);
+    const sameList = before?.view === view && JSON.stringify(before.ask && spelled(before.ask, catalog.papers, match)) === JSON.stringify(now.ask);
+    const same = sameList && before.selected?.id === selected?.id && before.selected?.passage?.page === selected?.passage?.page;
+    if (history.state?.dialogs && !same) return;
+    const replace = !before || place.unavailable || refines.current && !same;
+    const previous = before?.selected ? history.state.toList : 0;
+    const toList = selected && sameList && previous !== undefined ? previous + Number(!replace) : undefined;
+    const state = { papers: now, toList };
+    if (replace) history.replaceState(state, '', url);
+    else if (!same) history.pushState(state, '', url);
+    else if (url && url !== here()) history.replaceState({ ...history.state, papers: now }, '', url);
     refines.current = false;
-  }, [place, match]);
-  useEffect(() => {
+  }, [place, match, inSheet, dialogStep]);
+  useLayoutEffect(() => {
     history.scrollRestoration = 'manual';
     function step() {
+      if (dismissDialog()) {
+        returned(n => n + 1);
+        return;
+      }
       latest.current.remember();
       arrange(undefined);
       openSheet(false);
@@ -345,6 +356,7 @@ function Desk() {
       setQuery(next.ask?.q ?? '');
     }
     window.addEventListener('popstate', step);
+    syncDialogs();
     return () => window.removeEventListener('popstate', step);
   }, []);
 
@@ -388,17 +400,24 @@ function Desk() {
     };
   }, [wide, view, catalog]);
 
+  function back() {
+    if (!selected) return;
+    if (history.state?.toList) return history.go(-history.state.toList);
+    refines.current = true;
+    select(undefined);
+  }
   useEffect(() => {
     function press(e: KeyboardEvent) {
-      if (document.querySelector('dialog[open]') || e.target instanceof HTMLInputElement) return;
-      if (e.key === 'Escape') select(undefined);
+      if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]') ||
+        e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea, select'))) return;
+      if (e.key === 'Escape') back();
       if (e.key === '/' && !isOver) { e.preventDefault(); search.current?.focus(); }
     }
     window.addEventListener('keydown', press);
     return () => {
       window.removeEventListener('keydown', press);
     };
-  }, [isOver]);
+  }, [isOver, selected]);
 
   function remember() {
     if (view !== 'unsure') positions.current.set(screen, scroller().scrollTop);
@@ -413,8 +432,6 @@ function Desk() {
   }
   function change(next: Partial<Ask>) {
     remember();
-    refines.current = sheet && filteredInSheet.current;
-    filteredInSheet.current = sheet;
     if (next.q !== undefined) setQuery(next.q);
     go({ view: 'library', from: place.from, ask: { ...ask ?? everything(rememberedShape()), ...next } });
   }
@@ -442,6 +459,7 @@ function Desk() {
     arrange(undefined);
     setError(undefined);
     const first = result.papers[0];
+    refines.current = !!selected && !!first;
     if (first) open(first);
     else select(undefined);
     saved();
@@ -580,15 +598,11 @@ function Desk() {
   const lost = results.data ? undefined : results.error;
   const tools = ask && <Tools ask={ask} change={change} choose={choose} filters={filters} opened={wide || roomy ? !folded : undefined}
     sortable={ask.view === 'list' && room - (panel ? PANEL : 0) < COLUMNS} open={() => {
-      if (!wide && !roomy) {
-        filteredInSheet.current = false;
-        return openSheet(true);
-      }
+      if (!wide && !roomy) return openSheet(true);
       store(FOLDED, folded ? 'open' : 'folded');
       fold(!folded);
     }}>{searching && !results.data && !results.error && <small role="status">Searching…</small>}</Tools>;
   const title = <span class={`wordmark ${wide ? 'px-4' : 'pointer-events-none relative top-[max(0.75rem,var(--inset-top))] z-5 mb-2 flex min-h-[2.2rem] items-center pl-(--start) fold:max-desk:short:hidden'}`}>papers</span>;
-  const back = () => select(undefined);
   const { reread, outcome, reparse, notice } = useReread(doc, busy);
   const lastBox = useNotice(last, () => setLast(undefined), busy);
   const arrivedBox = useNotice(arrival, () => setArrived(undefined), !!comparing);
@@ -661,7 +675,7 @@ function Desk() {
       passage={selected.digital === doc.digital ? selected.passage : undefined} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
     {wide && <footer class="years-bar z-4 col-[2/-1] row-start-3 h-(--strip) border-t border-line bg-surface px-5 pt-2">{strip}</footer>}
-    {sheet && !wide && !roomy && ask && found && <FilterSheet catalog={catalog} ask={ask} change={change} found={found} close={() => openSheet(false)}
+    {inSheet && ask && found && <FilterSheet catalog={catalog} ask={ask} change={change} found={found} close={() => openSheet(false)}
       deleted={searching || filters || ask.view === 'list' ? () => { openSheet(false); arrange('deleted'); } : undefined} />}
     {action && <ArrangeDialog doc={doc} reparse={reparse} start={action} papers={catalog.papers} error={error} done={arranged} failed={unarranged} close={() => {
       arrange(undefined);
@@ -686,5 +700,6 @@ function Desk() {
 export function mount() {
   watchInsets();
   const admin = location.protocol === 'file:' ? location.search === '?admin' : location.pathname === '/admin';
+  if (admin) window.addEventListener('popstate', dismissDialog);
   render(admin ? <Dashboard /> : <App />, document.getElementById('app')!);
 }

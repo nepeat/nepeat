@@ -1,7 +1,7 @@
 import { useRedaction } from './cover.js';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Key, Paper } from '../shared/types.js';
-import { Answers, editor, useEditing, type Decisions } from './decisions.js';
+import { Answers, editor, useFieldEditor, type Decisions } from './decisions.js';
 import { Focus } from './pages.js';
 import { difference, long, money } from './rules.js';
 import { Unsure, estimate, onPage } from './ui.js';
@@ -19,7 +19,7 @@ export function Price({ doc }: { doc: Paper }) {
 
 export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide } = useRedaction();
-  const [open, setOpen] = useEditing<Key | 'off'>(doc, decisions);
+  const { active: open, toggle, escape } = useFieldEditor<Key | 'off'>(doc, decisions);
   const [all, setAll] = useState(false);
   const more = useRef<HTMLLIElement>(null);
   const folding = useRef(false);
@@ -39,11 +39,11 @@ export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
     const total = id === 'amount';
     const amount = id === 'off' ? diff : id === 'amount' ? doc.amount : value?.value;
     return <li key={id} class={total ? 'border-t-2! border-ink!' : ''}>
-      <button class={`${line} grid-cols-[minmax(0,1fr)_auto] justify-stretch text-left ${total ? 'font-condensed text-xl font-bold' : `font-sans text-base font-normal ${extra ? 'text-quiet' : ''}`}`} aria-expanded={open === id} onClick={() => setOpen(open === id ? undefined : id)}>
+      <button class={`${line} grid-cols-[minmax(0,1fr)_auto] justify-stretch text-left ${total ? 'font-condensed text-xl font-bold' : `font-sans text-base font-normal ${extra ? 'text-quiet' : ''}`}`} {...toggle(id)}>
         <span>{hide(name)}{quantity && <small class="ml-1 font-condensed text-sm leading-tight font-medium whitespace-nowrap"> {hide(quantity.replace(' x ', ' × '))}</small>}</span>
         <b class={`inline-flex flex-none items-center gap-1 font-condensed leading-tight tabular-nums ${total ? 'text-xl font-bold' : `text-lg ${extra && !unsure ? 'font-medium' : 'font-semibold'}`} ${unsure ? 'text-warn' : ''}`}>{amount && hide(money(amount, id === 'amount'))}{unsure && <Unsure />}</b>
       </button>
-      {open === id && <div class={onPage}>
+      {open === id && <div class={onPage} onKeyDown={escape}>
         {value && <Focus doc={doc} value={value} />}
         <Answers edit={edit} confirm={unsure} />
       </div>}

@@ -4,6 +4,36 @@ import { browserTests, failure, type Home } from './browser.js';
 
 const open = browserTests();
 const title = (page: Page) => page.locator('.viewer').getAttribute('aria-label');
+
+test('closing the viewer keeps the last page found in the strip', async () => {
+  const { page, button } = await open();
+  await page.getByRole('searchbox').fill('washing machine filter');
+  await page.locator('.results [data-id="w-manual"] .over').click();
+  await button('Page 43').click();
+  await button('Find').click();
+  await page.getByRole('searchbox', { name: 'Find in this paper' }).fill('E18');
+  await page.locator('.leaf[data-page="43"] .hit.now').first().waitFor();
+  await button('Next hit').click();
+  await page.locator('.leaf[data-page="118"] .hit.now').first().waitFor();
+  await button('Close').click();
+  await page.locator('.viewer').waitFor({ state: 'detached' });
+  expect(await page.locator('.turn b').innerText()).toBe('118 / 212');
+});
+
+test('the page strip takes one Tab and moves by arrow keys', async () => {
+  const { page, button } = await open({ width: 1280, height: 800 });
+  await page.goto(`${page.url()}papers/w-manual?page=43`);
+  await button('Page 43').focus();
+  await page.keyboard.press('Tab');
+  const focus = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+  expect(await focus()).toBe('Page');
+  await page.keyboard.press('Shift+Tab');
+  expect(await focus()).toBe('Page 43');
+  await page.keyboard.press('ArrowRight');
+  expect(await focus()).toBe('Page 44');
+  await page.keyboard.press('ArrowLeft');
+  expect(await focus()).toBe('Page 43');
+});
 const pictures = (home: Home) => home.log.filter(line => /\/pages\/\d+\?size=full/.test(line)).map(line => Number(/pages\/(\d+)/.exec(line)![1]));
 
 async function manual(home: Home) {

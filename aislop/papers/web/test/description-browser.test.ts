@@ -57,6 +57,7 @@ test.each([[382, 580], [1280, 800]])('edit, search, clear and undo a description
   expect(await field.innerText()).toBe(text);
   await replace(field, 'Discard this');
   await field.press('Escape');
+  await button('Discard').click();
   await expect.poll(() => button('Edit description').evaluate(el => el === document.activeElement)).toBe(true);
   await button('Edit description').click();
   expect(await field.innerText()).toBe(text);

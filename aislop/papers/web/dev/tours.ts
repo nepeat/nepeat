@@ -534,6 +534,10 @@ export const tours: Record<string, Step[]> = {
   ],
   description: [
     step('write', page => description(page, false)),
+    step('escape', async page => {
+      await description(page, false);
+      await page.keyboard.press('Escape');
+    }),
     step('read', page => description(page, true)),
     step('return', async page => {
       await description(page, false);
@@ -730,6 +734,13 @@ export const tours: Record<string, Step[]> = {
       await filters.click();
       await page.locator('.filter-sheet').waitFor();
     }
+  }), step('amount', async page => {
+    await asList(page, false);
+    if (!await page.locator('.filter-panel').count()) await page.locator('.filters-button').click();
+    const from = page.locator('.bounds:not(.days) input').first();
+    await from.fill('12,50');
+    await from.scrollIntoViewIfNeeded();
+    if (!await page.locator('.filter-sheet').count()) await from.blur();
   }), step('typed', async page => {
     await asList(page, false);
     if (!await page.locator('.filter-panel').count()) await page.locator('.filters-button').click();
@@ -805,6 +816,14 @@ export const tours: Record<string, Step[]> = {
   ],
   viewer: [
     step('page', page => viewer(page)),
+    step('return', async page => {
+      await viewer(page, 'found');
+      await button(page, 'Next hit').click();
+      await page.locator('.leaf[data-page="118"] .hit.now').first().waitFor();
+      await button(page, 'Close').click();
+      await page.locator('.viewer').waitFor({ state: 'detached' });
+      await page.locator('.leaves img').first().waitFor();
+    }),
     step('between', page => viewer(page, 'between')),
     step('found', page => viewer(page, 'found')),
     step('selected', page => viewer(page, 'selected')),

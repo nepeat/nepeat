@@ -6,7 +6,7 @@ import { api } from './api.js';
 import type { Action } from './arrange.js';
 import { sorted } from './asking.js';
 import { Bill, Price } from './bill.js';
-import { Correction, editor, useEditing, type Decisions } from './decisions.js';
+import { Correction, editor, useFieldEditor, type Decisions } from './decisions.js';
 import { Description } from './description.js';
 import { Icon } from './icons.js';
 import { Inventory } from './inventory.js';
@@ -30,7 +30,7 @@ const unsure = <b class="unsure ml-1 text-warn">?</b>;
 
 function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide } = useRedaction();
-  const [active, setActive] = useEditing<Field>(doc, decisions);
+  const { active, toggle, escape } = useFieldEditor<Field>(doc, decisions);
   const fields: Field[] = ['sender', 'number', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends'];
   const dates = (['date', 'due', 'ends'] as const).filter(key => !doc[key] && !doc.fields[key]?.unsure && active !== key);
   if (doc.kind !== 'Paystub') fields.push('gross', 'amount');
@@ -41,17 +41,16 @@ function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
       if (active !== field && ((!value?.value && !value?.unsure && !writable && field !== 'kind') || (field === 'amount' && doc.lines?.length))) return null;
       return <div key={field} class={`grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-3 border-b border-line ${active === field ? 'pb-3' : ''}`}>
         <dt class="text-quiet">{label(field)}</dt>
-        <dd class="min-w-0"><button class="value min-h-touch w-full justify-start rounded-none bg-transparent px-0 py-1 text-left wrap-anywhere [font:inherit] [&>.icon]:ml-auto [&>.icon]:size-4 [&>.icon]:text-quiet" aria-label={field === 'number' && !value?.value ? 'Add receipt number' : undefined} aria-expanded={active === field} onClick={() => setActive(active === field ? undefined : field)}>
+        <dd class="min-w-0"><button class="value min-h-touch w-full justify-start rounded-none bg-transparent px-0 py-1 text-left wrap-anywhere [font:inherit] [&>.icon]:ml-auto [&>.icon]:size-4 [&>.icon]:text-quiet" aria-label={field === 'number' && !value?.value ? 'Add receipt number' : undefined} {...toggle(field)}>
           <span class="min-w-0 whitespace-pre-wrap">{value?.value ? hide(shown(field, value.value)) : value?.unsure ? 'Unknown' : field === 'kind' ? hide(doc.kind) : 'Add'}</span>
           {value?.unsure && unsure}<Icon name="edit" />
         </button></dd>
-        {active === field && <dd class={`${choices} col-span-full min-w-0 py-2`}><Correction edit={editor(doc, field, decisions)} /></dd>}
+        {active === field && <dd class={`${choices} col-span-full min-w-0 py-2`} onKeyDown={escape}><Correction edit={editor(doc, field, decisions)} /></dd>}
       </div>;
     })}</dl>
     {dates.length > 0 && <div class={`dating mt-3 ${answers}`}>{dates.map(key => {
       const title = key === 'date' ? 'Date' : key === 'due' ? 'Due date' : 'End date';
-      return <button key={key} class={outlined} aria-label={`Add ${title.toLowerCase()}`}
-        onClick={() => setActive(key)}><Icon name="add" />{title}</button>;
+      return <button key={key} class={outlined} aria-label={`Add ${title.toLowerCase()}`} {...toggle(key)}><Icon name="add" />{title}</button>;
     })}</div>}
   </>;
 }
@@ -89,6 +88,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const { hide, match } = useRedaction();
   const box = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const placed = useRef<number | undefined>(undefined);
   const [edition, setEdition] = useState(0);
   const [digital, setDigital] = useState(!!doc.digital);
   useLayoutEffect(() => { if (passage && doc.digital) setDigital(true); }, [passage]);
@@ -96,7 +96,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const source = digital ? other.data : doc;
   const [at, setAt] = useState(passage?.page ?? 1);
   const [viewing, setViewing] = useState<number>();
-  const [editing, setEditing] = useEditing<'title' | 'summary'>(doc, decisions);
+  const { active: editing, toggle, escape } = useFieldEditor<'title' | 'summary'>(doc, decisions);
   useLayoutEffect(() => { if (!wide) box.current!.focus({ preventScroll: true }); }, []);
   const current = source?.editions?.[edition] ?? source;
   const hit = !edition && (!doc.digital || digital) ? passage : undefined;
@@ -110,8 +110,14 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     return next ? next.offsetLeft - first.offsetLeft : 1;
   }
   function go(page: number) {
-    strip.current!.scrollLeft = (page - 1) * step();
+    const node = strip.current!;
+    node.scrollLeft = (page - 1) * step();
+    placed.current = node.scrollLeft;
     setAt(page);
+  }
+  function focusPage(page: number) {
+    go(page);
+    (strip.current!.children[page - 1] as HTMLElement | undefined)?.focus({ preventScroll: true });
   }
   useLayoutEffect(() => {
     box.current!.scrollTop = 0;
@@ -119,7 +125,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   }, [current?.id, hit, wide]);
   const titled = 'mt-1 mb-2 text-2xl desk:mt-0 desk:mr-[6rem] desk:min-h-[2.25rem] desk:pt-1';
   const unreadable = !doc.pages && !doc.digital;
-  const title = unreadable ? <h1 class={titled}>{hide(doc.title)}</h1> : <h1 class={titled}><button class={editable} onClick={() => setEditing(editing === 'title' ? undefined : 'title')}>
+  const title = unreadable ? <h1 class={titled}>{hide(doc.title)}</h1> : <h1 class={titled}><button class={editable} {...toggle('title')}>
     {hide(doc.title)}{doc.fields.title?.unsure && unsure}
   </button></h1>;
   const single = pages === 1;
@@ -127,7 +133,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     (single ? ' [&_.print]:w-full! [&_.sheet]:aspect-(--ratio) [&_.sheet]:w-[calc(clamp(15.5rem,55dvh,32rem)*var(--ratio))] [&_.sheet]:max-w-full' : '');
   const marks = hit?.places;
   const bill = isReceipt(doc);
-  const correction = editing && <div class={choices} key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>;
+  const correction = editing && <div class={choices} key={editing} onKeyDown={escape}><Correction edit={editor(doc, editing, decisions)} /></div>;
   return <main class={look} ref={box} tabIndex={-1} aria-label={hide(doc.title, true)}>
     <div class="top mb-2 flex min-h-[2.2rem] items-center justify-between gap-1 desk:float-right desk:m-0 desk:min-h-0 desk:flex-row-reverse">
       <button class={action} aria-label="Back" onClick={close}><Icon name={wide ? 'close' : 'back'} /></button>
@@ -152,10 +158,17 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {!source && (other.error ? <ErrorMessage error={other.error} retry={other.retry} /> : <span role="status">Loading digital version…</span>)}
     <div class={leaves} ref={strip} onScroll={() => {
       const node = strip.current!;
+      if (node.scrollLeft === placed.current) return;
+      placed.current = undefined;
       setAt(node.scrollLeft > 0 && node.scrollWidth - node.clientWidth - node.scrollLeft <= 1 ?
         pages : Math.min(pages, 1 + Math.round(node.scrollLeft / step())));
     }}>
-      {current && Array.from({ length: pages }, (_, i) => <button key={`${current.id}:${i}`} class={`snap-start bg-transparent p-0 ${single ? 'min-w-0 flex-initial' : 'w-[12rem] flex-none fold:w-[19rem] desk:w-[17rem]'}`} aria-label={`Page ${i + 1}`} onClick={() => setViewing(i + 1)}>
+      {current && Array.from({ length: pages }, (_, i) => <button key={`${current.id}:${i}`} class={`snap-start bg-transparent p-0 ${single ? 'min-w-0 flex-initial' : 'w-[12rem] flex-none fold:w-[19rem] desk:w-[17rem]'}`} aria-label={`Page ${i + 1}`} tabIndex={at === i + 1 ? 0 : -1}
+        onKeyDown={e => {
+          if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+          e.preventDefault();
+          focusPage(e.key === 'Home' ? 1 : e.key === 'End' ? pages : e.key === 'ArrowLeft' ? Math.max(1, i) : Math.min(pages, i + 2));
+        }} onClick={() => setViewing(i + 1)}>
         {Math.abs(at - i - 1) < 5 ? <Sheet doc={current} page={i + 1} shape={sizes?.[i]?.ratio} unread={i >= ready} places={marks?.filter(place => place.page === i + 1)} /> : <span class="sheet" />}
       </button>)}
     </div>
@@ -177,7 +190,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {!doc.digital && doc.editions && <div class="editions mt-3 flex flex-wrap gap-2" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
       <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}><span>{hide(one.name)}</span></button>)}</div>}
     {doc.kind === 'Paystub' ? <Paystub doc={doc} decisions={decisions} /> : !bill && <Price doc={doc} />}
-    {(doc.summary || doc.fields.summary?.unsure) && <button class={`summary mb-4 ${editable} [:is(.editions,.rows)+&]:mt-4`} onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
+    {(doc.summary || doc.fields.summary?.unsure) && <button class={`summary mb-4 ${editable} [:is(.editions,.rows)+&]:mt-4`} {...toggle('summary')}>
       <span class="block font-condensed text-base leading-normal font-semibold text-quiet">Summary</span>{hide(doc.summary)}{doc.fields.summary?.unsure && unsure}
     </button>}
     {(!bill || editing !== 'title') && correction}
@@ -207,6 +220,9 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
             {!doc.date && <small>{p.date ? hide(long(p.date)) : pageCount(p.pages)}</small>}</span>
         </button>
       </li>)}</ul></>}
-    {viewing && current && source && <Viewer key={current.id} doc={edition ? current : source} ready={ready} start={viewing} places={marks} close={() => setViewing(undefined)} />}
+    {viewing && current && source && <Viewer key={current.id} doc={edition ? current : source} ready={ready} start={viewing} places={marks} close={page => {
+      setViewing(undefined);
+      if (page) queueMicrotask(() => { if (strip.current) focusPage(page); });
+    }} />}
   </main>;
 }

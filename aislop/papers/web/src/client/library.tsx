@@ -69,24 +69,36 @@ export function Tools({ ask, change, choose, filters, open, opened, sortable, ch
 const field = 'min-h-touch w-full min-w-0 rounded-md border-[1.5px] border-line bg-surface px-2 py-1 text-left font-condensed text-base leading-tight font-medium text-ink desk:min-h-10';
 
 /** Shows what redaction covers only while somebody is changing it. */
-function Bound({ label, type, value = '', shown = value, set }: {
-  label: string; type: 'date' | 'amount'; value?: string; shown?: string; set: (value: string) => void;
+function Bound({ label, type, value = '', shown = value, set, live }: {
+  label: string; type: 'date' | 'amount'; value?: string; shown?: string; set: (value: string) => void; live?: boolean;
 }) {
   const { match, hide } = useRedaction();
   const [open, show] = useState(false);
+  const [draft, write] = useState<string>();
+  const invalid = !!draft?.trim() && amountOf(draft.trim()) === undefined;
   const input = useRef<HTMLInputElement>(null);
   const covered = !open && !!value && !!match && match(value).length + match(shown).length > 0;
   useLayoutEffect(() => { if (open && document.activeElement !== input.current) input.current?.focus(); }, [open]);
   return <label class={`grid min-w-0 gap-0.5 text-sm text-quiet ${type === 'date' && !covered ? `day-field relative
     [&>.icon]:pointer-events-none [&>.icon]:absolute [&>.icon]:right-2 [&>.icon]:bottom-3 [&>.icon]:size-[1.15rem] desk:[&>.icon]:bottom-[0.68rem]` : ''}`}>{label}{covered ? <button class={field} type="button" onClick={() => show(true)}>{hide(value === shown ? value : shown, true)}</button> :
-    <input class={type === 'date' ? `${field} h-touch appearance-none desk:h-10` : field} ref={input} {...type === 'date' ? { type } : { type: 'text', inputMode: 'decimal' as const, placeholder: '$' }} value={value}
-      onFocus={() => show(true)} onBlur={() => show(false)} onChange={e => set(e.currentTarget.value.trim())} />}
+    <input class={type === 'date' ? `${field} h-touch appearance-none desk:h-10` : field} ref={input} {...type === 'date' ? { type } : { type: 'text', inputMode: 'decimal' as const, placeholder: '$' }} value={draft ?? value}
+      aria-invalid={invalid || undefined} onFocus={() => show(true)} onBlur={() => { show(false); if (!invalid) write(undefined); }}
+      onInput={type === 'amount' ? e => {
+        const raw = e.currentTarget.value;
+        write(raw);
+        if (live && (!raw.trim() || amountOf(raw.trim()) !== undefined)) set(raw.trim());
+      } : undefined}
+      onChange={e => { if (!live && !invalid) set(e.currentTarget.value.trim()); }} />}
+    {invalid && <span class="text-bad" role="alert">Invalid amount</span>}
     {type === 'date' && !covered && <Icon name="calendar" />}</label>;
 }
 
 function amountOf(text: string) {
-  const number = Number(text.replace(/[$,\s]/g, ''));
-  return text && Number.isFinite(number) ? number : undefined;
+  const raw = text.replace(/^\$\s*/, '');
+  const decimal = /^-?\d*,\d{1,2}$/.test(raw) ? raw.replace(',', '.') : raw;
+  if (!/^-?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?|\.\d{1,2})$/.test(decimal)) return;
+  const number = Number(decimal.replaceAll(',', ''));
+  return Number.isFinite(number) ? number : undefined;
 }
 
 function useNames(papers: Card[]) {
@@ -99,8 +111,8 @@ function useNames(papers: Card[]) {
   }, [papers]);
 }
 
-export function Filters({ papers, ask, change, counts, deleted }: {
-  papers: Card[]; ask: Ask; change: Change; counts: Answer['counts']; deleted?: () => void;
+export function Filters({ papers, ask, change, counts, deleted, live }: {
+  papers: Card[]; ask: Ask; change: Change; counts: Answer['counts']; deleted?: () => void; live?: boolean;
 }) {
   const { match, hide } = useRedaction();
   const [typed, type] = useState('');
@@ -151,8 +163,8 @@ export function Filters({ papers, ask, change, counts, deleted }: {
       <Bound label="To" type="date" value={ask.to} shown={ask.to && long(ask.to)} set={to => change({ to: to || undefined })} />
     </fieldset>}
     {(!fits || ask.min !== undefined || ask.max !== undefined) && <fieldset class="filter-group bounds grid-cols-2 gap-2"><legend>Amount</legend>
-      <Bound label="From" type="amount" value={ask.min?.toString()} set={text => change({ min: amountOf(text) })} />
-      <Bound label="To" type="amount" value={ask.max?.toString()} set={text => change({ max: amountOf(text) })} />
+      <Bound label="From" type="amount" live={live} value={ask.min?.toString()} set={text => change({ min: amountOf(text) })} />
+      <Bound label="To" type="amount" live={live} value={ask.max?.toString()} set={text => change({ max: amountOf(text) })} />
     </fieldset>}
     {deleted && !fits && <button class="plain gap-2 justify-self-start text-quiet" onClick={deleted}><Icon name="restore" />Deleted</button>}
   </div>;
@@ -413,10 +425,15 @@ export function FilterSheet({ catalog, ask, change, found, deleted, close }: {
   catalog: Catalog; ask: Ask; change: Change; found: Answer; deleted?: () => void; close: () => void;
 }) {
   const content = useRef<HTMLDivElement>(null);
+  const [reset, clear] = useState(0);
   useKeyboardRoom(content);
   return <Dialog title="Filters" look="filter-sheet flex-col gap-3 overflow-hidden open:flex [&>header]:m-0 [&>header]:flex-none [&>header>h2]:mr-auto" close={close}
-    tools={filterCount(ask) > 0 && <button class="plain bg-transparent! px-2!" onClick={() => change(nothing)}>Clear all</button>}>
-    <div class={`scroll -mr-4 -ml-1 min-h-0 flex-auto pr-4 pb-1 pl-1 ${filterList}`} ref={content}><Filters papers={catalog.papers} ask={ask} change={change} counts={found.counts} deleted={deleted} /></div>
-    <button class="primary flex-none" onClick={close}>{count(found.shown.length)}</button>
+    tools={filterCount(ask) > 0 && <button class="plain bg-transparent! px-2!" onClick={() => { clear(reset + 1); change(nothing); }}>Clear all</button>}>
+    <div class={`scroll -mr-4 -ml-1 min-h-0 flex-auto pr-4 pb-1 pl-1 ${filterList}`} ref={content}><Filters key={reset} live papers={catalog.papers} ask={ask} change={change} counts={found.counts} deleted={deleted} /></div>
+    <button class="primary flex-none" onClick={() => {
+      const invalid = content.current?.querySelector<HTMLInputElement>('input[aria-invalid=true]');
+      if (invalid) invalid.focus();
+      else close();
+    }}>{count(found.shown.length)}</button>
   </Dialog>;
 }

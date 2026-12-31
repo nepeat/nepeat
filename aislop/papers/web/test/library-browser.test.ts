@@ -8,6 +8,56 @@ const titles = ({ page }: Home) => page.locator('.slip .name > span').allTextCon
 const total = ({ page }: Home) => page.locator('.total small').textContent();
 const choice = ({ page }: Home, name: string) => page.getByRole('checkbox', { name: new RegExp(`^${name}, `) });
 
+test('Clear all removes an unfinished amount as well as the active bounds', async () => {
+  const { page, visit, button } = await open();
+  await visit('Library');
+  await button('Filters').click();
+  const to = page.locator('.bounds:not(.days) input').last();
+  await to.pressSequentially('12x');
+  await page.getByText('Invalid amount').waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear all' }).click();
+  expect(await to.inputValue()).toBe('');
+  expect(await page.getByText('Invalid amount').count()).toBe(0);
+});
+
+test('closing Settings keeps a newly covered search out of the address', async () => {
+  const home = await open({ width: 1440, height: 900, between: (_, path) => path === '/redaction' ?
+    Response.json({ profile: 'local', revision: 1, rules: [{ kind: 'text', text: 'Tansy', label: '', enabled: true }] }) : undefined });
+  const { page } = home;
+  await page.getByRole('searchbox').fill('Tansy');
+  await page.locator('.results').waitFor();
+  expect(page.url()).toContain('q=Tansy');
+  await home.redact();
+  await page.waitForFunction(() => !history.state.dialogs);
+  expect(page.url()).not.toContain('Tansy');
+});
+
+test.each([['12,50', '$12.50'], ['1,250', '$1,250'], ['1,250.50', '$1,250.50']])('an amount filter distinguishes cents from groups in %s', async (text, chip) => {
+  const { page, button, visit } = await open();
+  await visit('Library');
+  await button('List').click();
+  await button('Filters').click();
+  await page.locator('.bounds:not(.days) input').first().pressSequentially(text);
+  await page.locator('.filter-sheet > .primary').click();
+  expect(await page.locator('.filter-chips').innerText()).toContain(`From ${chip}`);
+});
+
+test('the count in the filter sheet follows an amount before blur', async () => {
+  const home = await open({ width: 669, height: 867 });
+  const { page, button, visit } = home;
+  await visit('Library');
+  await button('List').click();
+  await button('Filters').click();
+  const apply = page.locator('.filter-sheet > .primary');
+  const from = page.locator('.bounds:not(.days) input').first();
+  await from.pressSequentially('500');
+  const count = await apply.innerText();
+  await apply.click();
+  expect(count).toBe(await total(home));
+  await page.goBack();
+  await button('Filters').waitFor();
+});
+
 test('the view is chosen on the page, remembered on the device and used for a search', async () => {
   const home = await open();
   const { page, button } = home;

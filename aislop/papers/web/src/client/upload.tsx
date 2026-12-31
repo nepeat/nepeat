@@ -26,8 +26,8 @@ const bar = "relative before:absolute before:-top-2 before:left-8 before:h-4 bef
 
 export function Discard({ what, keep, close }: { what: string; keep: () => void; close: () => void }) {
   return <div class={answers} role="group" aria-label="Discard">
-    <button class="flex-[1_0_auto]" onClick={keep}>Keep</button>
-    <button class="primary flex-[1_0_auto]" onClick={close}>Discard {what}</button>
+    <button class="plain flex-1 text-bad" onClick={close}>Discard {what}</button>
+    <button class="primary flex-1" onClick={keep}>Keep</button>
   </div>;
 }
 
