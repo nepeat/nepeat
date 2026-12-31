@@ -84,7 +84,8 @@ jobs:
         if: *selected
       - run: cargo clippy --workspace --all-targets --locked -- --deny warnings
         if: *selected
-      - run: python3 dev/pr_tests.py --ci --run
+      - name: Run the selected Rust suites
+        run: python3 dev/pr_tests.py --ci --run
         if: github.event_name == 'pull_request' && steps.plan.outputs.run != 'false'
       - run: sh dev/fetch.sh models
         if: github.event_name != 'pull_request'
