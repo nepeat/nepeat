@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'jose';
 import { AUDIENCE } from '../src/server/papers.js';
 
@@ -31,8 +31,14 @@ export async function createTestCluster(issuer = 'https://cluster.example.com') 
     if (state.isDown) return c.text('down', 503);
     return next();
   });
-  app.get('/.well-known/openid-configuration', (c) => c.json({ issuer, jwks_uri: `${issuer}/openid/v1/jwks` }));
-  app.get('/openid/v1/jwks', (c) => c.json({ keys: [key.jwk] }));
+  /** Kubernetes answers 406 to who does not accept exactly this type. */
+  const only = (type: string, body: () => object) => (c: Context) => {
+    const accepted = (c.req.header('accept') ?? '*/*').split(',').map((one) => one.split(';')[0]!.trim());
+    if (!accepted.includes(type) && !accepted.includes('*/*')) return c.json({ code: 406 }, 406);
+    return c.body(JSON.stringify(body()), 200, { 'content-type': type });
+  };
+  app.get('/.well-known/openid-configuration', only('application/json', () => ({ issuer, jwks_uri: `${issuer}/openid/v1/jwks` })));
+  app.get('/openid/v1/jwks', only('application/jwk-set+json', () => ({ keys: [key.jwk] })));
   return {
     app,
     state,
