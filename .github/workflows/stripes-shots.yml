@@ -22,7 +22,7 @@ jobs:
   changes:
     # ship.ts knows this name and does not wait for it.
     name: Choose pictures
-    if: github.event.action != 'closed'
+    if: github.event.pull_request.state == 'open'
     permissions:
       contents: read
     uses: ./.github/workflows/changes.yml
@@ -31,7 +31,9 @@ jobs:
 
   pictures:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.pictures != 'false' }}
+    if: >-
+      ${{ !cancelled() && (github.event.action == 'closed' ||
+      (github.event.pull_request.state == 'open' && needs.changes.outputs.pictures != 'false')) }}
     permissions:
       contents: write
       pull-requests: write
