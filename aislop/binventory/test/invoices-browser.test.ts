@@ -156,7 +156,8 @@ it('keeps detailed receiving in its own account after signing out in the same ta
   const switchTo = async (login: number) => {
     await page.goto('/account');
     await button('Sign out').click();
-    await page.waitForURL(`${app.address}/`);
+    await button('Login with Main').waitFor();
+    expect(page.url()).toBe(`${app.address}/`);
     await app.signInAs(login);
     await page.goto(path);
   };
