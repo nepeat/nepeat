@@ -20,7 +20,7 @@ use std::{fs, path::PathBuf, sync::Mutex, time::Instant};
 
 mod search_tests;
 
-async fn database(name: &str) -> PgPool {
+pub(crate) async fn database(name: &str) -> PgPool {
     let url = env::var("TEST_DATABASE_URL").unwrap();
     let db = PgPool::connect(&url).await.unwrap();
     let schema = format!("screens_{name}_{}", std::process::id());
@@ -832,10 +832,16 @@ async fn arrangements_follow_pages_and_undo_as_one_decision() {
     response(undo(&removed), 409).await;
     response(undo(&back), 204).await;
     let expired = response(get("deleted"), 200).await;
-    sqlx::query("UPDATE home_papers SET deleted_on=deleted_on-30 WHERE state='deleted'")
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE home_papers SET deleted_on=deleted_on-31,deleted_at=now()-interval '31 days' WHERE state='deleted'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(response(get("deleted"), 200).await[0]["id"], expired[0]["id"]);
+    let mut tx = pool.begin().await.unwrap();
+    crate::retention::retire(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
     assert_eq!(response(get("deleted"), 200).await, json!([]));
     response(arrange(&json!({"action":"restore","paper":revision(&expired[0])})), 404).await;
     seed(&pool, "three", &[page(1, "Late")], &[]).await;

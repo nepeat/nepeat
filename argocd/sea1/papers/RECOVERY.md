@@ -80,7 +80,9 @@ k exec "$pod" -c postgres -- sh /tools/recover.sh verify
 certificate or source bucket credentials. Init containers download and verify
 the base digest, PostgreSQL manifest, compressed WAL and file snapshot. The
 server listens on a Unix socket only. The final command checks each
-`papers.sha256` against the restored file at `originals/<first two hex digits>/<hash>`.
+distinct hash from `papers`, `photo_files` and `upload_photos` against the restored
+file at `originals/<first two hex digits>/<hash>`. When `original_paths` has
+a generation for that hash, append `.<generation>` to the filename.
 Require the expected counts, replay boundary and a successful digest check.
 An unexpected zero count is not a success. A missing WAL segment can make
 `latest` stop early. A newer database may refer to files that missed the last
@@ -151,6 +153,18 @@ prefix** to avoid WAL name collisions. Preserve the old prefix and keys. Take
 and rehearse a new base and file snapshot before retiring old storage.
 
 ## Coverage and gaps
+
+Removal affects the live database and source bucket only. It never rewrites a
+backup. R2 locks each encrypted base, WAL segment and full file snapshot for
+32 days from creation, then lifecycle expiry applies, even during an outage.
+A copy made just before removal can thus remain for about another 32 days.
+This is not a secure-erasure deadline: expiry is asynchronous, a delayed file
+unlink can appear in later snapshots, and physical PostgreSQL backups may
+contain dead tuples until vacuum and page reuse. A restore to an earlier point
+can bring papers back. Review the removal ledger and pending unlinks before
+cutover; keep automatic removal off during recovery. Use a file snapshot from
+before the removal for a database target that still references the old generation.
+Never roll writers back to an image unaware of generations after activation.
 
 - The receiver streams from the primary over verified TLS without a slot.
   It retains its resume point on a separate 2 GiB PVC. The uploader acknowledges

@@ -190,6 +190,36 @@ test('a dialog about a paper closes when the paper is gone', async () => {
   expect(await page.locator('.arrange').count()).toBe(0);
 });
 
+test.each([
+  { purgeEnabled: false, overdue: true, status: 'Deleted Nov 27, 2026' },
+  { purgeEnabled: true, overdue: true, status: 'Removal pending' },
+  { purgeEnabled: true, overdue: false, status: 'Removal due Jan 27, 2027' },
+])('Deleted allows restore until removal: $status', async ({ purgeEnabled, overdue, status }) => {
+  const home = await open({ between: async (_, path, next) => {
+    if (path === '/catalog') return Response.json({ ...await (await next()).json(), purgeEnabled });
+    if (path === '/deleted' && overdue) {
+      const [item] = await (await next()).json();
+      return Response.json([{ ...item, deleted: '2026-11-27', expires: '2026-12-27' }]);
+    }
+  } });
+  const { page, button } = home;
+  await home.open('vet');
+  await button('Paper actions').click();
+  const warning = purgeEnabled ? 'Papers are permanently deleted after 30 days.' : 'Permanent deletion after 30 days is paused.';
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText(warning).waitFor();
+  await dialog.getByText(/Originals used by other papers and copies sent to Inventory are kept/).waitFor();
+  await button('Delete').click();
+  await page.getByText('Paper deleted').waitFor();
+  await home.visit('Library');
+  await button('Deleted').click();
+  await dialog.getByText(warning).waitFor();
+  await dialog.getByText(status, { exact: false }).waitFor();
+  await button('Restore').click();
+  await page.getByText('Paper restored').waitFor();
+  expect((await home.catalog()).papers.some(paper => paper.id === 'vet')).toBe(true);
+});
+
 test('Deleted loads again after a restore that failed', async () => {
   const home = await open();
   const { page, button } = home;

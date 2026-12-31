@@ -74,8 +74,16 @@ struct Stored {
 }
 
 impl File {
-    async fn keep(self, home: &Home) -> Result<Stored> {
-        let hash = home.files.put(self.content).await.map_err(|error| {
+    async fn reserve(db: &mut PgConnection, files: Vec<&File>) -> Result<()> {
+        if files.len() > 1 {
+            let hashes: Vec<_> = files.iter().map(|f| crate::files::sha256(&f.content)).collect();
+            crate::files::reserve(db, &hashes).await?;
+        }
+        Ok(())
+    }
+
+    async fn keep(self, home: &Home, db: &mut PgConnection) -> Result<Stored> {
+        let hash = home.files.put_in(db, self.content).await.map_err(|error| {
             eprintln!("the file store: {error:#}");
             UNAVAILABLE
         })?;
@@ -244,22 +252,30 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         assembled.push(file);
     }
     sender.check().await?;
+    let mut tx = home.pool.begin().await?;
+    File::reserve(
+        &mut tx,
+        assembled
+            .iter()
+            .flat_map(|(file, photos)| std::iter::once(file).chain(photos))
+            .collect(),
+    )
+    .await?;
     let mut uploaded = vec![];
     for (file, photos) in assembled {
         let size = file.content.len() as i64;
         // Whoever sends photos forgets them once they are taken. So all of them are kept, or the whole batch is refused.
-        uploaded.push((uploaded.len(), file.keep(home).await?, photos, size));
+        uploaded.push((uploaded.len(), file.keep(home, &mut tx).await?, photos, size));
     }
     let mut parts = vec![];
     for (i, file, photos, size) in uploaded {
         let mut originals = vec![];
         for photo in photos {
-            originals.push(photo.keep(home).await?);
+            originals.push(photo.keep(home, &mut tx).await?);
         }
         parts.push((i, file, originals, size));
     }
     parts.sort_by(|a, b| a.1.hash.cmp(&b.1.hash));
-    let mut tx = home.pool.begin().await?;
     sender.hold(&mut tx).await?;
     let (job, through) = match sender {
         Sender::Program(connection, job) => (Some(job), Some(&connection.name)),

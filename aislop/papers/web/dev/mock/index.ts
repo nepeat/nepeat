@@ -127,7 +127,7 @@ export function createMock() {
     const list = active();
     const queue = list.flatMap(({ paper, skipped }) => paper.unsure.filter(key => !skipped.has(key)).map(key => ({ id: paper.id, key })));
     return {
-      admin: true, inventory: true, today: day(), papers: list.map(e => card(e)), queue,
+      admin: true, inventory: true, purgeEnabled: true, today: day(), papers: list.map(e => card(e)), queue,
       unseen: queue.some(({ id }) => entries.get(id)!.arrived > seen), through: `seen-${arrivals}`,
     };
   }

@@ -95,8 +95,8 @@ impl Home {
         job_queue::Queue::open(pool.clone()).await?;
         let home = Self {
             name: env::var("PAPERS_HOME").unwrap_or_else(|_| "home".into()),
+            files: crate::files::open(pool.clone())?,
             pool,
-            files: crate::files::open()?,
             zone: env::var("PAPERS_ZONE").unwrap_or_else(|_| "America/Los_Angeles".into()),
             local: env::var("PAPERS_LOCAL").as_deref() == Ok("1"),
             tagger: crate::setting("TAGGER_URL")
@@ -121,6 +121,7 @@ impl Home {
 
 pub async fn run() -> anyhow::Result<()> {
     let home = Home::open().await?;
+    tokio::spawn(crate::retention::clear_after_purge(home.pool.clone()));
     crate::home_currency()?;
     tokio::spawn(rates::refresh(home.pool.clone()));
     // Also with half of the settings, so that a slip cannot open a server that others can reach.

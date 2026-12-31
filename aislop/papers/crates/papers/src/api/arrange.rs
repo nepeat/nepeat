@@ -43,11 +43,10 @@ pub(super) async fn deleted(State(home): State<Home>) -> Result<Json<Value>> {
     let list: Vec<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('id',h.id::text,'revision',revision,'title',deleted_title,'deleted',deleted_on,
             'expires',deleted_on+30,'pages',(SELECT count(*) FROM paper_pages WHERE filing_id=h.id))
-         FROM home_papers h WHERE home=$1 AND state='deleted' AND deleted_on+30>$2
+         FROM home_papers h WHERE home=$1 AND state='deleted'
          AND NOT EXISTS (SELECT FROM receipt_versions WHERE digital=h.id) ORDER BY deleted_at DESC,id DESC",
     )
     .bind(&home.name)
-    .bind(home.today().await?)
     .fetch_all(&home.pool)
     .await?;
     Ok(Json(json!(list)))
@@ -113,7 +112,7 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
             return Err(STALE);
         }
         if kind == "restore" {
-            if state != "deleted" || deleted.is_none_or(|d| (today - d).num_days() >= 30) {
+            if state != "deleted" || deleted.is_none() {
                 return Err(GONE);
             }
         } else if state != "active" {
@@ -292,8 +291,6 @@ async fn derive(
     Ok(id)
 }
 
-/// Takes the papers with pages of a file that came again out of the trash, also after the 30 days. Pages that are in a paper
-/// already stay there, so that every page is shown once and none is missing.
 pub(super) async fn bring_back(db: &mut PgConnection, filing: i64) -> Result<()> {
     let back: Vec<i64> = sqlx::query_scalar(
         "WITH missing AS (
@@ -319,6 +316,21 @@ pub(super) async fn bring_back(db: &mut PgConnection, filing: i64) -> Result<()>
     .fetch_all(&mut *db)
     .await?;
     arranged::enqueue(db, &back).await?;
+    let missing: Vec<(String, i32)> = sqlx::query_as(
+        "SELECT h.home,p.number FROM home_papers h JOIN paper_pages p ON p.filing_id=h.id
+         WHERE h.id=$1 AND h.state='superseded' AND EXISTS (SELECT FROM purged_papers)
+           AND NOT EXISTS (SELECT FROM paper_pages v JOIN home_papers live ON v.filing_id=live.id
+             WHERE v.source_id=h.id AND v.source_page=p.source_page AND live.state IN ('active','deleted'))
+         ORDER BY p.number",
+    )
+    .bind(filing)
+    .fetch_all(&mut *db)
+    .await?;
+    if let Some((home, _)) = missing.first() {
+        let pages: Vec<_> = missing.iter().map(|(_, number)| (filing, *number)).collect();
+        let id = derive(db, home, &[], &pages, false, false).await?;
+        arranged::enqueue(db, &[id]).await?;
+    }
     Ok(())
 }
 

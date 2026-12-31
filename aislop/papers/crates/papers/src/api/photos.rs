@@ -81,11 +81,12 @@ async fn recover(pool: &PgPool, files: &dyn Files, id: i64, file: &[u8]) -> Resu
                 image::codecs::png::PngEncoder::new(&mut png).write_image(&rgb, w, h, ExtendedColorType::Rgb8)?;
                 (png, "png", "image/png")
             };
-        let hash = files.put(content.into()).await?;
-        photos.push((number as i32, hash, format!("recovered-{number}.{extension}"), media));
+        photos.push((number as i32, content, format!("recovered-{number}.{extension}"), media));
     }
+    photos.sort_by_cached_key(|(_, content, _, _)| crate::files::sha256(content));
     let mut tx = pool.begin().await?;
-    for (number, hash, name, media) in photos {
+    for (number, content, name, media) in photos {
+        let hash = files.put_in(&mut tx, content.into()).await?;
         sqlx::query(
             "INSERT INTO photo_files(filing_id,number,sha256,name,media_type,recovered)
              SELECT id,$2,$3,$4,$5,true FROM home_papers WHERE paper_id=$1 ON CONFLICT DO NOTHING",

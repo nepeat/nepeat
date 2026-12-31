@@ -73,10 +73,20 @@ case "$1" in
         ;;
     verify)
         cd files
-        psql -XAt -v ON_ERROR_STOP=1 -h /work -U postgres -d papers \
-            -c 'SELECT sha256 FROM public.papers' > ../hashes
-        awk 'length != 64 || /[^a-f0-9]/ {exit 1}
-             {print $0 "  originals/" substr($0,1,2) "/" $0}' ../hashes > ../manifest
+        query() { psql -XAt -v ON_ERROR_STOP=1 -h /work -U postgres -d papers -c "$1"; }
+        sources='SELECT sha256 FROM public.papers'
+        for table in photo_files upload_photos; do
+            present=$(query "SELECT to_regclass('public.$table') IS NOT NULL")
+            if [ "$present" = t ]; then sources="$sources UNION SELECT sha256 FROM public.$table"; fi
+        done
+        paths=$(query "SELECT to_regclass('public.original_paths') IS NOT NULL")
+        if [ "$paths" = t ]; then
+            query "SELECT sha256,coalesce(generation,0) FROM ($sources) files LEFT JOIN public.original_paths USING(sha256)" > ../hashes
+        else
+            query "SELECT sha256,0 FROM ($sources) files" > ../hashes
+        fi
+        awk -F'|' 'NF!=2 || length($1)!=64 || $1 ~ /[^a-f0-9]/ || $2 !~ /^[0-9]+$/ {exit 1}
+             {print $1 "  originals/" substr($1,1,2) "/" $1 ($2=="0" ? "" : "." $2)}' ../hashes > ../manifest
         if [ -s ../manifest ] && ! sha256sum --quiet -c ../manifest >/dev/null 2>&1; then
             echo "Original missing or damaged; do not promote this pair" >&2
             exit 1

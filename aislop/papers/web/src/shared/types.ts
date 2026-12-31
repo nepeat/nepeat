@@ -61,6 +61,7 @@ export interface Catalog {
   admin?: boolean;
   /** Bills and receipts can be sent to inventory. */
   inventory?: boolean;
+  purgeEnabled?: boolean;
   profile?: string;
   today: Day;
   papers: Card[];
