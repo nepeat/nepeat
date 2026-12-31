@@ -135,6 +135,15 @@ describe('an asset', () => {
     expect(await app.thing(server.code)).toMatchObject({ name: 'Rack server', holdsThings: true });
   });
 
+  it('checks the setting before converting an asset but keeps it on an unrelated edit', async () => {
+    const { version } = await app.detail(server.code);
+    await set(true);
+    const edit = (patch: object) => app.send('PATCH', `/api/things/${server.code}`, { version, ...patch });
+    expect((await edit({ type: 'consumable', quantity: 1 })).status).toBe(409);
+    expect((await edit({ type: 'asset', name: 'Rack server' })).status).toBe(200);
+    expect(await app.thing(server.code)).toMatchObject({ name: 'Rack server', holdsThings: true });
+  });
+
   it('counts as allowed when something was put in without asking', async () => {
     await app.addOld('ITM-0900', 'Card', { parent_id: server.id });
     expect((await app.thing(server.code)).holdsThings).toBe(true);

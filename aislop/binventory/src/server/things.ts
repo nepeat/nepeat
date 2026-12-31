@@ -959,6 +959,7 @@ export const editVersion = (thing: Thing, contents: Thing[], attributes: Attribu
   ...(thing.binLook ? [thing.binLook] : []),
   ...(thing.hideWhenEmpty ? [true] : []),
   ...(thing.oneOffKind ? [thing.oneOffKind] : []),
+  ...(thing.type === 'asset' && thing.holdsThings ? [{ holdsThings: true }] : []),
   ...(thing.tags ? [thing.tags] : []),
   ...(thing.lots ? [thing.food, thing.lots] : []),
   ...attributes,
@@ -1018,8 +1019,13 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     const { version, product: choice, tiers, levels, factoryLogin, attributes, binColor, binLook, lots, food, estimate, addTags, removeTags, ...rest } = patch;
     const login = current.type === 'asset' ? await loginRevision(db, id) : undefined;
     const contents = version !== undefined || (isShelf(current) && tiers === undefined) ? await listContents(db, id) : [];
-    if (version !== undefined && version !== editVersion(current, contents, await thingAttributes(db, current), login)) {
-      throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
+    if (version !== undefined) {
+      const attributes = await thingAttributes(db, current);
+      const keepsHolding = current.type === 'asset' && (patch.type ?? current.type) === 'asset' && patch.holdsThings === undefined;
+      if (version !== editVersion(current, contents, attributes, login) &&
+          !(keepsHolding && version === editVersion({ ...current, holdsThings: !current.holdsThings }, contents, attributes, login))) {
+        throw fail(409, 'This changed while you were editing it. Open it again to see the latest version.');
+      }
     }
     if ((addTags || removeTags) && Object.keys(patch).every((key) => ['version', 'addTags', 'removeTags'].includes(key))) {
       return editTags(actor, id, addTags, removeTags);
