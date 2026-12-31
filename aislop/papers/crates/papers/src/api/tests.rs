@@ -4,6 +4,7 @@ mod door;
 mod file_in;
 mod long_pages;
 mod reread;
+mod versions;
 use super::*;
 pub(crate) use crate::tagger::plain_page as page;
 use crate::{records::text as records_text, tagger, wire::ToTag};

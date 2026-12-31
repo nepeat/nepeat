@@ -121,6 +121,7 @@ export function arrange(edit: Arrange, entries: Map<string, Entry>, serial: numb
   for (const { id, revision } of refs) {
     const entry = entries.get(id);
     if (!entry) return 404;
+    if (entry.paper.digital && (edit.action === 'split' || edit.action === 'join')) return 409;
     if (entry.paper.revision !== revision || !!entry.deleted !== (edit.action === 'restore')) return 409;
     before.push(entry);
   }

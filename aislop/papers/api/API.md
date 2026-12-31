@@ -36,6 +36,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | POST `/papers/{id}/reread` without body | 202 `Reread`: start a Sonnet scan of a complete paper or return the current run or used try. Poll detail until `done` or `failed`. Only `failed` with `used: false` allows another try. |
 | POST `/papers/{id}/inventory` with `{household?}` | 200 `Inventory`: sent to inventory as the paper is now. 400 unless it is a Bill or Receipt, 409 with `households` when one has to be chosen, 403 when the person has none there, 503 when inventory does not answer. Sending again corrects what waits and leaves alone what an order has |
 | GET `/papers/{id}/inventory` | 200 `Inventory`: what became of it there. 404 without an inventory; then `Catalog.inventory` is false |
+| POST `/papers/{id}/versions` | [Compare, confirm or remove a digital receipt](../web/API.md). Compare returns the two readings and a token. Join recomputes the comparison under row locks and rejects stale tokens or an unacknowledged difference with 409. |
 | GET `/papers/{id}/original` | 200 untouched file, original Content-Type and Content-Disposition: attachment with safe filename and UTF-8 filename*. For a paper assembled from photos, return the assembled document as filed |
 | GET `/papers/{id}/pages/{n}?size=thumb` or `size=full` | 200 JPEG of the page as read. Add `&original=true` for the uncropped photo. Page numbers start at 1 |
 | GET `/papers/{id}/pages/{n}/original` | 200 photo attachment with its filename and media type, or 404 for a non-photo page |

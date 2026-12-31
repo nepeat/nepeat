@@ -2,6 +2,7 @@ const areas: [RegExp, string[]][] = [
   [/^admin$/, ['admin']],
   [/^connections$/, ['connections', 'session']],
   [/^inventory$/, ['inventory', 'review']],
+  [/^versions$/, ['versions', 'uploads', 'inventory', 'arrange']],
   [/^description(-editor)?$/, ['description', 'redaction']],
   [/^(viewer|page-text|text-view)$/, ['viewer', 'text', 'redaction']],
   [/^paystub$/, ['paystub', 'redaction']],

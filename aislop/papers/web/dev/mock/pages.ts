@@ -242,6 +242,7 @@ export function draw(doc: Sample, n: number, edition = 0) {
     ['Robin Vale', '18 Juniper Court, Apt 4B', 'Port Ellery'].forEach((part, i) => text(90, top + i * 27, part, 20));
     if (p.tpl === 'bill') {
       sans(770, 214, p.word ?? 'INVOICE', 40, { ...right, key: 'kind', value: doc.kind });
+      if (doc.number) sans(770, 328, doc.number, 24, { ...right, key: 'number' });
       if (p.behalf) {
         sans(90, 330, 'For services by', 18, { weight: 400, fill: gray });
         text(90, 362, p.behalf, 27, { weight: 600, key: 'sender' });

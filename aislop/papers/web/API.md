@@ -16,6 +16,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/papers/{id}/pages/{n}/layout?size=full&image=false` | 200 `{lines, sonnet}`: only the text and its places, to four decimals, for the Text view and for selecting and marking text over the picture. Lines with the same `row` stand beside each other, and `sure` is how certain the reader is, from 0 to 1. 400 with `original=true`, because the lines of a photo are not kept |
 | GET `/papers/{id}/pages` | 200 `Pages`: for each page in order `{ratio}`, its width by its height, or null while it is not read. `?text=true` adds `lines` and `sonnet`, the same texts in the same order as in `layout`, so that the whole paper can be searched before its pages are loaded |
 | GET `/papers/{id}` | 200 `Paper`: effective values, alternatives, chapters, bill lines, optional `reread` and `photos` |
+| POST `/papers/{id}/versions` | `Version`: `compare` → 200 `Comparison`; `join` or `remove` → 204 |
 | POST `/papers/{id}/reread` without body | 202 `Reread`: **Reparse**: ask Sonnet to read the paper again |
 | POST `/papers/{id}/inventory` with `{household?}` | 200 `Inventory`: sent to inventory as the paper is now. 400 unless it is a Bill or Receipt, 409 with `households` when one has to be chosen, 403 when the person has none there, 503 when inventory does not answer. Sending again corrects what waits and leaves alone what an order has |
 | GET `/papers/{id}/inventory` | 200 `Inventory`: what became of it there. 404 without an inventory; then `Catalog.inventory` is false |
@@ -63,6 +64,15 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 After a reread keep earlier guesses and their page locations in `choices` when they differ from the current value. Keep the earlier bill lines if no bill was found. A missing value opens an empty editor without focusing it. An untouched editor does not hold a resolved question open.
 
 **Money.** ISO code immediately followed by signed decimal in major units (`USD28.40`, `EUR-2.00`, `JPY570`). `amount` is the total; lines are extended amounts in that currency, adjustments included once, no subtotal. An inferred amount is a guess marked unsure. Empty lines mean total only. Optional estimate is USD at USD/unit on `day`, last available rate on or before the paper date (store it), or today for a bill still due. No invented fallback rate.
+
+**Receipt number.** `number` is an optional, searchable string, including leading zeroes and punctuation. It can be the receipt or invoice number. Offer the field on receipts and bills even when absent; correct or clear it through `changes` as for other text.
+
+**Receipt versions.** Upload the digital file as usual. On completion, a card in `Upload.papers` may have `matches`, IDs of unpaired papers with the same sender and number. Offer a comparison, never an automatic join. For an upload from a particular paper, use that ID instead of suggestions, even for an unclassified upload. An unreadable scan can be paired with a readable receipt or bill.
+
+- Send `{action:"compare", digital}` to the original paper's `versions`. For replacement, pass `replace` (the current digital ID) to both compare and join. The response contains both `paper` and `digital` details, a `token`, and `differences` (`number`, `sender`, `date`, `amount`, `currency`, `lines`, including missing information).
+- Keep separate makes no write. An ordinary upload can swap which file is the scan; compare again with the two IDs reversed. To join, send `{action:"join", digital, token, anyway}`. Only explicit **Join anyway** sends `anyway:true` when there are differences. Compare again after a stale answer. Compare items only when both papers have them.
+- The original ID stays in the catalog. On a readable scan, its values, locations, corrections and inventory stay with it. Cards and detail carry `digital`, the other ID, and `digitalPages`, its page count. Fetch its own detail for that version's pages, text, photos and downloads. Default to Digital. On pairs, search passages refer only to digital pages; scan locations stay on the scan. Do not split or join pages on a pair.
+- Send `{action:"remove", digital, revision}` with the original paper's revision to separate the two. Removal and replacement both leave the previous digital file as its own paper.
 
 **Photos.** `Photo` is a picture that is not a document. It has a title, a summary and usually nothing else, no key in `unsure`, and stands with the other undated papers in Library.
 

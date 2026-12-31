@@ -117,6 +117,25 @@ async function receipt(page: Page) {
   await button(page, '36 more').waitFor();
 }
 
+async function versions(page: Page, scene: 'number' | 'match' | 'conflict' | 'digital' | 'paper') {
+  await open(page, 'washer');
+  if (scene === 'number') {
+    await page.locator('.facts').evaluate(node => node.scrollIntoView({ block: 'center' }));
+    return;
+  }
+  const file = page.locator('.digital-actions input');
+  if (!await file.count()) return;
+  const name = scene === 'conflict' ? 'revised.pdf' : 'online.pdf';
+  await file.setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF') });
+  await page.locator('.upload .main').click();
+  await page.locator('.compare dl').waitFor();
+  if (scene === 'conflict' || scene === 'match') return;
+  await page.locator('.compare .main').click();
+  await page.locator('.versions').waitFor();
+  if (scene === 'paper') await button(page, 'Paper').click();
+  await page.locator('.paper .leaves img').first().waitFor();
+}
+
 async function description(page: Page, save: boolean) {
   await open(page, 'warranty');
   const add = button(page, 'Add description');
@@ -693,6 +712,7 @@ export const tours: Record<string, Step[]> = {
       await page.getByRole('link', { name: 'Order 17' }).waitFor();
     } },
   ],
+  versions: (['number', 'match', 'conflict', 'digital', 'paper'] as const).map(scene => step(scene, page => versions(page, scene))),
   receipt: [
     step('groceries', receipt),
     step('scan', receiptPage),
@@ -735,6 +755,7 @@ export const areas = {
   connect: { tours: ['connections'], files: /\/connections\b/ },
   organize: { tours: ['arrange'], files: /\/arrange\b/ },
   inventory: { tours: ['inventory'], files: /\/inventory\b/ },
+  versions: { tours: ['versions'], files: /\/versions\b/ },
   review: { tours: ['unsure', 'receipt', 'reread', 'dates'], files: /\/(decisions|bill|amount|reread|review)\b/ },
   postal: { tours: ['postcard'], files: /chaos-post|\/(paper|decisions)\b/ },
   payroll: { tours: ['paystub'], files: /\/paystub\b/ },

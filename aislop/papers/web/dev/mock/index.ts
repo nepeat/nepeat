@@ -1,4 +1,5 @@
-import type { AdminEnd, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Inventory, Query, Reread, Seen, Upload } from '../../src/shared/types.js';
+import type { AdminEnd, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Inventory, Query, Reread, Seen, Upload, Version } from '../../src/shared/types.js';
+import { isReceipt } from '../../src/client/rules.js';
 import { createAdmin } from './admin.js';
 import { arrange, validStarts, type Plan } from './arrange.js';
 import { samples, today } from './fixtures.js';
@@ -6,6 +7,7 @@ import { draw, svg } from './pages.js';
 import { added, card, correct, filed, samplePaper, type Entry } from './papers.js';
 import { search } from './search.js';
 import { attachment, pdfPage, prepare } from './uploads.js';
+import { comparison, suggestions } from './versions.js';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
@@ -61,7 +63,29 @@ export function createMock() {
   }
   const epoch = localDate();
   const day = (offset = 0) => new Date(Date.parse(today) + localDate() - epoch + offset * 86400000).toISOString().slice(0, 10);
-  const active = () => [...entries.values()].filter(e => !e.deleted).sort((a, b) => a.rank - b.rank);
+  const active = () => {
+    const digital = new Set([...entries.values()].map(e => e.paper.digital));
+    return [...entries.values()].filter(e => !e.deleted && !digital.has(e.paper.id)).sort((a, b) => a.rank - b.rank);
+  };
+
+  function versions(id: string, action?: Version) {
+    if (!action) return invalid();
+    const entry = entries.get(id), other = entries.get(action.digital);
+    if (!entry || !other || entry.deleted || other.deleted) return missing();
+    const { paper } = entry, digital = other.paper;
+    if (action.action === 'remove') {
+      if (paper.digital !== digital.id || paper.revision !== action.revision) return stale();
+      entry.paper = { ...paper, revision: `r${++serial}`, digital: undefined, digitalPages: undefined };
+      return empty();
+    }
+    if (paper.digital !== action.replace || digital.digital || !active().includes(other)) return stale();
+    if (id === digital.id || !isReceipt(paper) || (!isReceipt(digital) && !['Document', 'Paper'].includes(digital.kind))) return invalid();
+    const result = comparison(paper, digital);
+    if (action.action === 'compare') return json(result);
+    if (action.action !== 'join' || result.token !== action.token || result.differences.length && !action.anyway) return stale();
+    entry.paper = { ...paper, revision: `r${++serial}`, digital: digital.id, digitalPages: digital.pages };
+    return empty();
+  }
 
   function expire() {
     const date = day();
@@ -135,7 +159,8 @@ export function createMock() {
   }
 
   function original(id: string) {
-    for (const entry of active()) {
+    for (const entry of entries.values()) {
+      if (entry.deleted) continue;
       const source = entry.pages.find(p => p.source.id === id)?.source;
       if (!source) continue;
       return source.original ?? new File([draw(source.sample!, 1).svg], source.name, { type: svgType });
@@ -309,6 +334,10 @@ export function createMock() {
     expire();
     if (method === 'GET' && route === 'uploads' && id && !operation) {
       const result = jobs.get(id)?.(true);
+      if (result?.state === 'done') {
+        const earlier = active().filter(e => !result.papers.some(p => p.id === e.paper.id));
+        for (const paper of result.papers) paper.matches = suggestions(paper, earlier);
+      }
       return result?.papers.length ? json(result) : missing();
     }
     for (const advance of jobs.values()) advance();
@@ -367,7 +396,7 @@ export function createMock() {
       }
       if (route === 'search' && !id) {
         const q = read<Query>(init.body)?.q;
-        return typeof q === 'string' ? json(search(q, [...entries.values()])) : invalid();
+        return typeof q === 'string' ? json(search(q, active())) : invalid();
       }
       if (route === 'seen' && !id) {
         const through = read<Seen>(init.body)?.through;
@@ -377,6 +406,7 @@ export function createMock() {
         seen = Math.max(seen, watermark);
         return empty();
       }
+      if (route === 'papers' && id && operation === 'versions' && !number) return versions(id, read<Version>(init.body));
       if (route === 'papers' && id && operation === 'inventory' && !number) {
         const kind = entries.get(id)?.paper.kind;
         if (!read<{ household?: number }>(init.body) || kind !== 'Bill' && kind !== 'Receipt') return invalid();

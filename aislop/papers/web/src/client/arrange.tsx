@@ -137,18 +137,19 @@ function Join({ doc, papers, ...controls }: Controls & { doc: Paper; papers: Car
   const [query, setQuery] = useState('');
   const [id, choose] = useState<string>();
   const other = useServer(queries.paper(id));
-  const hits = papers.filter(p => p.id !== doc.id && p.pages > 0 && p.ready === p.pages &&
-    [p.title, p.sender, p.maker, p.date, p.kind].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
-  if (other.data) return <Order a={doc} b={other.data} change={() => choose(undefined)} {...controls} />;
+  const hits = papers.filter(p => p.id !== doc.id && !p.digital && p.pages > 0 && p.ready === p.pages &&
+    [p.title, p.sender, p.number, p.maker, p.date, p.kind].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  if (other.data && !other.data.digital) return <Order a={doc} b={other.data} change={() => choose(undefined)} {...controls} />;
   return <>
     <div class={pair}><div class={one}><b class={letter}>A</b><span class="truncate">{hide(doc.title)}</span></div></div>
     <input aria-label="Find the other paper" type="search" class="focus-visible:outline-offset-1" value={focused ? query : hide(query, true)} placeholder="Find the other paper"
       onFocus={() => focus(true)} onBlur={() => focus(false)} onInput={e => setQuery(e.currentTarget.value)} />
     {other.error && <p role="alert">{hide(other.error)}</p>}
+    {other.data?.digital && <p role="alert">Remove the digital version before joining pages.</p>}
     <div class={scroll}>
       {!hits.length && <p>No matching papers</p>}
       <ul class="rows match [&_.sheet]:w-12 [&_.sheet]:flex-none">{hits.map(p => <li key={p.id}>
-        <button class="row" onClick={() => choose(p.id)} disabled={!!id && !other.error}>
+        <button class="row" onClick={() => choose(p.id)} disabled={!!id && !other.error && !other.data}>
           <Sheet doc={p} cover={p} />
           <span class="row-main"><span class="row-title">{hide(p.title)}</span><small>{hide([p.date && long(p.date), pageCount(p.pages)].filter(Boolean).join(' · '))}</small></span>
           <Icon name="chevron" />
@@ -195,15 +196,15 @@ export function ArrangeDialog({ start, doc, reparse, papers, close, done, failed
   return <Dialog title={names[action]} look={`arrange ${still} [&>.dialog-head>h2]:text-[1.4rem] [&_[role=alert]]:text-bad`} close={() => { if (!busy) close(); }}>
     {error && <p role="alert">{hide(error)}</p>}
     {doc && action === 'menu' && <div class={scroll}><ul class="rows">
-      {doc.pages > 1 && <li><button class={change} disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
-      {doc.pages > 0 && papers.length > 1 && <li><button class={change} disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}
+      {!doc.digital && doc.pages > 1 && <li><button class={change} disabled={busy || doc.ready !== doc.pages} onClick={() => set('split')}><Icon name="split" />Split</button></li>}
+      {!doc.digital && doc.pages > 0 && papers.length > 1 && <li><button class={change} disabled={busy || doc.ready !== doc.pages} onClick={() => set('join')}><Icon name="join" />Join</button></li>}
       {doc.pages > 0 && <li><button class={change} disabled={busy || !reparse.start} onClick={() => { reparse.start!(); close(); }}>
         <Icon name="again" />Reparse<small class="ml-auto text-base text-quiet">{reparse.left ? '1 try' : 'No tries left'}</small>
       </button></li>}
       <li><button class={`${choice} text-bad [&>.icon]:text-bad!`} disabled={busy} onClick={() => controls.submit({ action: 'delete', paper: revision(doc) })}><Icon name="delete" />Delete</button></li>
     </ul></div>}
-    {doc && action === 'split' && <Split doc={doc} {...controls} />}
-    {doc && action === 'join' && <Join doc={doc} papers={papers} {...controls} />}
+    {doc && !doc.digital && action === 'split' && <Split doc={doc} {...controls} />}
+    {doc && !doc.digital && action === 'join' && <Join doc={doc} papers={papers} {...controls} />}
     {action === 'deleted' && <Trash {...controls} />}
   </Dialog>;
 }

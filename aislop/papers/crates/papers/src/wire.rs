@@ -302,7 +302,7 @@ impl Field {
         matches!(self, Field::Recipient | Field::Message | Field::Tracking | Field::Event)
     }
 
-    pub const ALL: [Field; 16] = [
+    pub const ALL: [Field; 17] = [
         Field::Title,
         Field::Kind,
         Field::Sender,
@@ -311,6 +311,7 @@ impl Field {
         Field::Tracking,
         Field::Event,
         Field::Date,
+        Field::Number,
         Field::Amount,
         Field::Gross,
         Field::Due,

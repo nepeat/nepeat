@@ -5,6 +5,7 @@
 pub(crate) mod arranged;
 mod marks;
 pub(crate) mod names;
+mod numbers;
 mod read;
 pub(crate) mod store;
 #[cfg(test)]
@@ -523,6 +524,21 @@ pub async fn discounts(apply: bool) -> Result<()> {
     }
     let action = if apply { "saved" } else { "would save" };
     println!("{action} {} bills", papers.len());
+    Ok(())
+}
+
+pub async fn numbers(apply: bool) -> Result<()> {
+    let pool = sqlx::PgPool::connect(&setting("DATABASE_URL")?).await?;
+    let counts = numbers::check(&pool, apply).await?;
+    let action = if apply { "saved" } else { "would save" };
+    println!(
+        "{} bills and receipts: {} existing numbers, {} corrections, {action} {} numbers, {} left empty",
+        counts.checked,
+        counts.existing,
+        counts.corrected,
+        counts.found,
+        counts.checked - counts.existing - counts.corrected - counts.found
+    );
     Ok(())
 }
 

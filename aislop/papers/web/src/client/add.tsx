@@ -87,5 +87,5 @@ export function useAdd({ wide, profile, ...listener }: Listener & { wide: boolea
     {props && (props.draft.mode === 'scan' ? <Scan {...props} setError={refuse} /> : <UploadList {...props} receive={take} />)}
     {drag && <div class="drop pointer-events-none fixed inset-0 z-7 grid place-items-center bg-[rgb(20_24_26/0.45)] font-condensed text-2xl leading-[1.1] font-bold text-on-label before:absolute before:inset-3 before:rounded-[1rem] before:border-4 before:border-dashed before:border-label before:content-['']"><span class="grid justify-items-center gap-3 rounded-[1rem] bg-label px-12 pt-8 pb-[4.5rem] [&>.icon]:size-12"><Icon name="drop" />Add</span></div>}
   </>;
-  return { button, dialogs, jobs, sending, preparing: preparing > 0 && !draft };
+  return { button, dialogs, jobs, sending, preparing: preparing > 0 && !draft, take };
 }

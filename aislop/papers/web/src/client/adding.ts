@@ -1,5 +1,5 @@
 import { createStore } from '@aislop/frontend/store';
-import type { Card, Upload } from '../shared/types.js';
+import type { Upload } from '../shared/types.js';
 import { api, Gone } from './api.js';
 import { forget, keep, unsent } from './drafts.js';
 import { messageOf, poll } from './hooks.js';
@@ -24,7 +24,7 @@ export interface Adding {
 export interface Listener {
   fail: (message?: string) => void;
   /** Gets the papers that arrived. */
-  done: (papers: Card[]) => void;
+  done: (papers: Upload['papers'], digitalFor?: Draft['digitalFor']) => void;
 }
 
 const empty = (mode: Draft['mode']): Draft => ({ id: crypto.randomUUID(), at: Date.now(), mode, sheets: [] });
@@ -34,7 +34,7 @@ function together(waiting: Draft, now?: Draft): Draft {
   if (!now) return waiting;
   const [first, ...rest] = now.sheets;
   const sheets = [...waiting.sheets, ...first ? [{ ...first, start: true }, ...rest] : []];
-  return { ...now, at: waiting.at, sheets, next: first ? now.next : { ...now.next, start: true } };
+  return { ...now, digitalFor: undefined, at: waiting.at, sheets, next: first ? now.next : { ...now.next, start: true } };
 }
 
 /**
@@ -60,7 +60,7 @@ export function createAdding(profile: string, listener: () => Listener) {
   /** The drafts that went into another one, until that is on the device. */
   const merged = new Map<string, string[]>();
   /** Since the last time that nothing was left to send. `begun` is the paper that went only in part. */
-  let batch: { accepted: Promise<Card[]>[]; begun?: Batch & { sent: number; job?: string } } = { accepted: [] };
+  let batch: { accepted: Promise<Upload['papers']>[]; begun?: Batch & { sent: number; job?: string } } = { accepted: [] };
 
   const isStopped = () => isOver || api.leaving();
   const show = (draft?: Draft) => set(({ draft: before, isKept }) => ({ draft, isKept: draft?.id === before?.id ? isKept : true }));
@@ -72,7 +72,7 @@ export function createAdding(profile: string, listener: () => Listener) {
     if (now().draft?.id === draft.id) set({ isKept });
   }
 
-  function take(files: File[]) {
+  function take(files: File[], digitalFor?: Draft['digitalFor']) {
     set(({ preparing }) => ({ isChoosing: false, preparing: preparing + 1 }));
     listener().fail();
     const before = { discarded, reopened, joins: !!now().draft };
@@ -80,7 +80,11 @@ export function createAdding(profile: string, listener: () => Listener) {
       let isFirst = true;
       const refused = await intake(files, file => {
         if (isOver || before.discarded !== discarded) return false;
-        if (!now().draft) show(empty('upload'));
+        if (!now().draft) show({ ...empty('upload'), digitalFor });
+        else if (now().draft?.digitalFor) {
+          set({ error: 'Choose one file for the digital version.' });
+          return false;
+        }
         // An upload that failed meanwhile has another letter.
         const start = isFirst && !before.joins && before.reopened !== reopened;
         isFirst = false;
@@ -154,7 +158,7 @@ export function createAdding(profile: string, listener: () => Listener) {
     } finally {
       set({ sending: undefined });
     }
-    await finish();
+    await finish(draft.digitalFor);
   }
 
   function goesOn(begun: typeof batch.begun, { long, files }: Batch): begun is NonNullable<typeof begun> {
@@ -171,7 +175,7 @@ export function createAdding(profile: string, listener: () => Listener) {
     void save(next);
   }
 
-  async function follow(job: Upload): Promise<Card[]> {
+  async function follow(job: Upload): Promise<Upload['papers']> {
     if (isStopped()) return [];
     const { job: id } = job;
     const query = queries.upload(id);
@@ -202,11 +206,11 @@ export function createAdding(profile: string, listener: () => Listener) {
     }
   }
 
-  async function finish() {
+  async function finish(digitalFor?: Draft['digitalFor']) {
     const { accepted } = batch;
     batch = { accepted: [] };
     const papers = (await Promise.all(accepted)).flat();
-    if (papers.length) listener().done(papers);
+    if (papers.length) listener().done(papers, digitalFor);
   }
 
   function discard() {

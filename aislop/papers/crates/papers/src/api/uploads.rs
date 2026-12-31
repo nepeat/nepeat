@@ -342,9 +342,11 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
     let sent: Vec<Sent> = sqlx::query_as(
         "SELECT h.id, h.name, u.joined, coalesce(j.refused,false) AS refused, coalesce(j.taken,false) AS taken, coalesce(j.fresh,false) AS fresh,
             EXISTS (SELECT FROM visible_papers v WHERE v.id=h.id AND v.tagging IS NOT NULL) AS tagged,
-            CASE WHEN h.state<>'active' THEN ARRAY(SELECT v.id FROM visible_pages v WHERE v.home=h.home AND v.source_id=h.id
+            CASE WHEN paired.scan IS NOT NULL THEN ARRAY[paired.scan]
+            WHEN h.state<>'active' THEN ARRAY(SELECT v.id FROM visible_pages v WHERE v.home=h.home AND v.source_id=h.id
                 GROUP BY v.id ORDER BY min(v.source_page),v.id) END AS parts
          FROM uploads u JOIN upload_parts part USING(job) JOIN home_papers h ON part.filing_id=h.id AND h.home=u.home
+         LEFT JOIN receipt_versions paired ON paired.digital=h.id
          LEFT JOIN LATERAL (
             SELECT bool_or(given_up OR tries>1 AND error IS NOT NULL AND taken_until IS NULL) AS refused,
                 bool_or(taken_until IS NOT NULL) AS taken, bool_or(kind='paper' AND error IS NULL) AS fresh
@@ -402,6 +404,11 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
         "done"
     };
     let mut result = json!({"job":job,"state":state,"papers":papers});
+    if state == "done"
+        && let Some(papers) = result["papers"].as_array_mut()
+    {
+        super::versions::suggestions(&home, papers).await?;
+    }
     if let Some(joined) = sent[0].joined {
         result["joined"] = json!(joined);
     }

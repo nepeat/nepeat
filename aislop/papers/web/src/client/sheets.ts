@@ -3,7 +3,7 @@ import { uploadBytes, uploadIsTooLarge } from './api.js';
 /** A chosen file or a photo. `start` begins another letter, and `long` on the first of a letter makes one page of it. */
 export type Sheet = { file: File; start?: boolean; long?: boolean };
 /** What is not sent yet, begun `at` that time. `next` is for the photo that comes. */
-export type Draft = { id: string; at: number; mode: 'scan' | 'upload'; sheets: Sheet[]; next?: Omit<Sheet, 'file'> };
+export type Draft = { id: string; at: number; mode: 'scan' | 'upload'; sheets: Sheet[]; next?: Omit<Sheet, 'file'>; digitalFor?: { id: string; replace?: string } };
 
 /** More of it can take longer on a slow line than the proxies wait. */
 const target = 30_000_000;

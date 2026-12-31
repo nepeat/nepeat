@@ -54,7 +54,7 @@ function cancel(img: HTMLImageElement | null) {
  * is none to see. `shape` is the ratio before there is a picture. `lines` gets those that came with a covered one.
  */
 export function Sheet({ doc, page = 1, places, cover, full, shape = 850 / 1100, unread = false, original = false }: {
-  doc: Pick<Card, 'id'>; page?: number; places?: Place[]; cover?: Card; full?: Full; shape?: number;
+  doc: Pick<Card, 'id' | 'digital'>; page?: number; places?: Place[]; cover?: Card; full?: Full; shape?: number;
   unread?: boolean; original?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
@@ -85,15 +85,16 @@ export function Sheet({ doc, page = 1, places, cover, full, shape = 850 / 1100, 
   const setRatio = full?.done ?? setOwn;
   const art = cover?.plain && ['Manual', 'Datasheet'].includes(cover.kind);
   const alt = full ? `${original ? 'Original photo' : 'Page'} ${page}` : '';
-  const src = art || match ? '' : transport.image(doc.id, page, full ? 'full' : 'thumb', original);
+  const id = doc.digital && (places || cover?.pages === 0) ? doc.digital : doc.id;
+  const src = art || match ? '' : transport.image(id, page, full ? 'full' : 'thumb', original);
   return <span ref={sheet} class={full ? leaf : 'sheet'} style={{ '--ratio': full ? undefined : ratio }}>
-    {cover?.pages === 0 ? <span class={missing}>Unreadable</span> : art ? <Drawn doc={cover!} /> :
+    {cover?.pages === 0 && !cover.digital ? <span class={missing}>Unreadable</span> : art ? <Drawn doc={cover!} /> :
       failed && full ? <Unavailable unread={unread && !original} retry={() => setFailed(false)} /> :
-      failed ? <span class={missing}>{unread ? 'Not read yet' : 'Page unavailable'}</span> :
-        <span class={`print relative block max-h-full w-full min-w-0 ${full ? 'h-full transition-none' : ''}`} style={{ background: full?.rough && src && !original && !unread ? `0 0 / 100% 100% url("${transport.image(doc.id, page, 'thumb')}")` : undefined,
+      failed ? <span class={missing}>{id === doc.id && unread ? 'Not read yet' : 'Page unavailable'}</span> :
+        <span class={`print relative block max-h-full w-full min-w-0 ${full ? 'h-full transition-none' : ''}`} style={{ background: full?.rough && src && !original && !unread ? `0 0 / 100% 100% url("${transport.image(id, page, 'thumb')}")` : undefined,
           aspectRatio: full ? undefined : ratio, width: full ? undefined : `${Math.min(1, ratio * 1100 / 850) * 100}%` }}>
           {match ?
-            <CoveredPage id={doc.id} page={page} full={!!full} original={original} match={match} alt={alt} ratio={setRatio} unread={unread || !!cover && cover.ready < page} failed={full?.done} lines={original ? undefined : full?.lines} /> :
+            <CoveredPage id={id} page={page} full={!!full} original={original} match={match} alt={alt} ratio={setRatio} unread={id === doc.id && (unread || !!cover && cover.ready < page)} failed={full?.done} lines={original ? undefined : full?.lines} /> :
             <img class={`block size-full ${full ? 'pointer-events-none' : ''}`} ref={full && cancel} src={src} alt={alt} decoding={full ? 'async' : undefined} loading={full || src.startsWith('data:') ? 'eager' : 'lazy'}
             onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} onError={() => {
               setFailed(true);
@@ -108,6 +109,7 @@ export function Sheet({ doc, page = 1, places, cover, full, shape = 850 / 1100, 
 export function Focus({ doc, value, all, choose }: {
   doc: Card; value: Value; all?: boolean; choose?: (choice: Choice) => void;
 }) {
+  const id = !doc.pages && doc.digital ? doc.digital : doc.id;
   const ref = useRef<HTMLDivElement>(null);
   const { match, hide } = useRedaction();
   const [size, setSize] = useState<[number, number]>([0, 0]);
@@ -136,8 +138,8 @@ export function Focus({ doc, value, all, choose }: {
   }
   return <div ref={ref} class={`pageview relative min-h-0 rounded-sm ${all ? '' : 'overflow-hidden bg-(--paper) shadow-[0_0_0_1px_rgb(20_24_26/0.12),0_0.15rem_0.6rem_rgb(20_24_26/0.18)]'}`}>
     <div class={`absolute bg-(--paper) ${all ? 'shadow-[0_4px_18px_rgb(20_24_26/0.18)]' : ''}`} style={{ left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${width / ratio}px` }}>
-      {match ? <CoveredPage id={doc.id} page={page} full match={match} alt={`Page ${page}`} ratio={setRatio} /> :
-        <img class="block size-full" src={transport.image(doc.id, page, 'full')} alt={`Page ${page}`} onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} />}
+      {match ? <CoveredPage id={id} page={page} full match={match} alt={`Page ${page}`} ratio={setRatio} /> :
+        <img class="block size-full" src={transport.image(id, page, 'full')} alt={`Page ${page}`} onLoad={({ currentTarget: img }) => setRatio(img.naturalWidth / img.naturalHeight)} />}
       {picks.map((pick, i) => choose && pick.value ?
         <button key={i} class={`${spot} ${pickable}`} aria-pressed={pick === value} aria-label={hide(pick.value, true)}
           style={box(pick.place!)} onClick={() => choose({ value: pick.value!, place: pick.place })} /> :

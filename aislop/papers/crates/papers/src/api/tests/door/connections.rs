@@ -170,6 +170,43 @@ async fn count(pool: &PgPool, table: &'static str) -> i64 {
 }
 
 #[tokio::test]
+async fn receipt_versions_offer_one_digital_reading_and_file() {
+    let papers = Papers::new("mcp_versions").await;
+    seed(&papers.pool, "scan", &[page(1, "Carbon"), page(2, "Copy")], &[]).await;
+    seed(&papers.pool, "one", &[page(1, "Web receipt")], &[]).await;
+    sqlx::query("INSERT INTO receipt_versions VALUES(1,2)")
+        .execute(&papers.pool)
+        .await
+        .unwrap();
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let access = visitor.connect(&session).await.1.access;
+    let list = visitor.call(&access, "list", json!({})).await.unwrap();
+    assert_eq!(list["total"], 1);
+    assert_eq!(list["papers"][0]["pages"], 1);
+    let read = visitor
+        .call(&access, "read_paper", json!({"paper":"1","from_page":1}))
+        .await
+        .unwrap();
+    assert_eq!(read["scan_available"], true);
+    assert_eq!(read["version"], "Digital");
+    assert_eq!(read["text"][0]["text"], "Web receipt");
+    let download = visitor
+        .call(&access, "original_file", json!({"paper":"1"}))
+        .await
+        .unwrap();
+    let url = format!("{}/mcp/files", visitor.origin);
+    let file = visitor
+        .client
+        .get(url)
+        .bearer_auth(ticket(&download["curl"][0]))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(file.bytes().await.unwrap(), MANUAL);
+}
+
+#[tokio::test]
 async fn listing_an_interval_keeps_the_precision_of_overlapping_dates() {
     let papers = Papers::new("mcp_periods").await;
     for date in ["2023", "2023-04", "2023-04-20", "2023-03"] {

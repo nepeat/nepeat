@@ -5,6 +5,7 @@ mod bill;
 mod currency;
 mod dates;
 mod money;
+mod numbers;
 pub(super) mod pay_slip;
 pub(super) mod postcard;
 pub(super) mod reference;
@@ -16,6 +17,8 @@ use chrono::NaiveDate;
 use page_reader::Quad;
 use regex::Regex;
 use std::sync::LazyLock;
+
+pub(crate) use numbers::printed_number;
 
 /// A line of the paper. Its text has a normal letter for each full-width one, so letters keep their number.
 pub(super) struct Line {
@@ -326,6 +329,9 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>, Option<crate::wire
     let bill = bill.filter(|_| matches!(kind, "Bill" | "Receipt") || (kind == "Statement" && adds_up));
     let thing = matches!(kind, "Manual" | "Datasheet");
     let mut guesses = vec![found(Field::Kind, kind.into(), kind_sure, kind_place)];
+    if matches!(kind, "Bill" | "Receipt") {
+        guesses.extend(printed_number(&from.pages, None));
+    }
     let sender = sender(&paper);
     let heading = heading(&paper, sender.as_ref());
     let model = model(&paper, thing);
@@ -399,7 +405,7 @@ fn found(field: Field, value: String, sure: f32, place: Option<Place>) -> Guess 
     }
 }
 
-fn absent(field: Field, expected: bool) -> Guess {
+pub(super) fn absent(field: Field, expected: bool) -> Guess {
     let state = if expected { State::Missing } else { State::None };
     Guess {
         field,

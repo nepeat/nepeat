@@ -28,6 +28,8 @@ struct Row {
     lines: Vec<bills::Line>,
     #[sqlx(skip)]
     added: Option<NaiveDate>,
+    #[sqlx(skip)]
+    digital: Option<(i64, i32)>,
 }
 
 #[derive(Deserialize)]
@@ -53,6 +55,10 @@ impl Row {
         if let Some(name) = &self.unreadable {
             card["title"] = json!(name);
             card["kind"] = json!("Unreadable");
+        }
+        if let Some((id, pages)) = self.digital {
+            card["digital"] = json!(id.to_string());
+            card["digitalPages"] = json!(pages);
         }
         let mut unsure = vec![];
         let mut fields = json!({});
@@ -143,7 +149,7 @@ pub(super) async fn added(
     Ok(days.into_iter().collect())
 }
 
-async fn rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Result<Vec<Row>> {
+async fn raw_rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Result<Vec<Row>> {
     let mut rows: Vec<Row> = sqlx::query_as(
         "SELECT p.id, p.revision, p.skipped, p.total,
             p.ready,
@@ -171,12 +177,14 @@ async fn rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Result
          ) f ON f.filing_id = p.id
          WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1))
          UNION ALL
-         SELECT h.id,h.revision,true,0,0::bigint,false,h.name,'[]'::json,NULL::jsonb,
+         SELECT h.id,h.revision,true,0,0::bigint,false,h.name,
+            coalesce((SELECT json_agg(to_json(e)) FROM effective_fields e WHERE e.filing_id=h.id),'[]'::json),NULL::jsonb,
             CASE WHEN $1 IS NOT NULL THEN nullif(h.description,'') END
          FROM home_papers h
          WHERE h.home=$2 AND h.state='active' AND ($1 IS NULL OR h.id=ANY($1))
-            AND EXISTS (SELECT FROM jobs WHERE kind IN ('paper','long') AND key=h.paper_id::text
-                        AND (given_up OR tries>1 AND error IS NOT NULL))
+            AND (EXISTS (SELECT FROM receipt_versions WHERE scan=h.id)
+                 OR EXISTS (SELECT FROM jobs WHERE kind IN ('paper','long') AND key=h.paper_id::text
+                        AND (given_up OR tries>1 AND error IS NOT NULL)))
             AND NOT EXISTS (SELECT FROM visible_papers WHERE id=h.id)
          ORDER BY id DESC",
     )
@@ -191,6 +199,64 @@ async fn rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Result
     for row in &mut rows {
         row.added = added.get(&row.id).copied();
         row.lines = lines.remove(&row.id).unwrap_or_default();
+    }
+    Ok(rows)
+}
+
+pub(super) async fn unpaired(db: &mut PgConnection, home: &Home, id: i64) -> Result<Value> {
+    Ok(raw_rows(db, home, Some(&[id])).await?.pop().ok_or(GONE)?.card(true))
+}
+
+async fn rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Result<Vec<Row>> {
+    let links = super::versions::links(db, &home.name).await?;
+    let expanded = ids.map(|ids| {
+        let mut all = ids.to_vec();
+        all.extend(links.iter().filter_map(|(&d, s)| ids.contains(s).then_some(d)));
+        all
+    });
+    let mut rows = raw_rows(db, home, expanded.as_deref()).await?;
+    if links.is_empty() {
+        return Ok(rows);
+    }
+    let mut copies = HashMap::new();
+    rows.retain_mut(|row| {
+        if let Some(scan) = links.get(&row.id)
+            && ids.is_none_or(|ids| !ids.contains(&row.id))
+        {
+            copies.insert(*scan, (row.id, row.total, std::mem::take(&mut row.fields)));
+            return false;
+        }
+        true
+    });
+    for row in &mut rows {
+        let Some((id, pages, fields)) = copies.remove(&row.id) else {
+            continue;
+        };
+        row.digital = Some((id, pages));
+        for mut field in fields {
+            if !matches!(
+                field.field.name(),
+                "number" | "date" | "sender" | "amount" | "kind" | "title"
+            ) {
+                continue;
+            }
+            let existing = row.fields.iter_mut().find(|f| f.field == field.field);
+            if existing
+                .as_ref()
+                .is_some_and(|f| f.corrected || f.value.is_some() && !field.corrected)
+                || field.value.is_none() && !field.corrected
+            {
+                continue;
+            }
+            field.place = None;
+            field.guessed_place = None;
+            field.previous_place = None;
+            if let Some(old) = existing {
+                *old = field;
+            } else {
+                row.fields.push(field);
+            }
+        }
     }
     Ok(rows)
 }

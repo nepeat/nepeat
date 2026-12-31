@@ -650,6 +650,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
         "/api/v1/papers/{id}/changes",
         "/api/v1/papers/{id}/reread",
         "/api/v1/papers/{id}/inventory",
+        "/api/v1/papers/{id}/versions",
         "/api/v1/undo/{token}",
         "/api/v1/uploads",
         "/api/v1/uploads/{job}",
@@ -672,6 +673,19 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
             .header("cookie", &session)
     };
     let mut timings = [Vec::new(), Vec::new()];
+    for (scan, digital) in [(1, "2"), (2, "1")] {
+        for body in [
+            json!({"action":"compare","digital":digital}),
+            json!({"action":"join","digital":digital,"token":"stale","anyway":true}),
+            json!({"action":"remove","digital":digital,"revision":"stale"}),
+        ] {
+            response(
+                ask(Method::POST, &format!("/api/v1/papers/{scan}/versions")).json(&body),
+                404,
+            )
+            .await;
+        }
+    }
     response(ask(Method::GET, "/api/v1/admin"), 404).await;
     response(
         ask(Method::POST, "/api/v1/admin/action").json(&json!({"action":"read","id":"2","expected":1})),

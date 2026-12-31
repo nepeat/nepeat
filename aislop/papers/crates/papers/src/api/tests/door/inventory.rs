@@ -149,6 +149,31 @@ async fn setup(name: &str) -> (Visitor, StandIn, tempfile::NamedTempFile, PgPool
 }
 
 #[tokio::test]
+async fn receipt_versions_send_the_digital_file_only_on_request() {
+    let (visitor, inventory, _token, pool) = setup("inventory_versions").await;
+    seed(&pool, "scan", &[page(1, "Receipt")], &guesses("Receipt")).await;
+    let session = visitor.sign_in().await;
+    let send = |path: &str, body: Value| visitor.ask(Method::POST, path).header("cookie", &session).json(&body);
+    let path = "/api/v1/papers/3/versions";
+    let preview = response(send(path, json!({"action":"compare","digital":"1"})), 200).await;
+    response(
+        send(
+            path,
+            json!({"action":"join","digital":"1","token":preview["token"],"anyway":true}),
+        ),
+        204,
+    )
+    .await;
+    assert!(inventory.sent.lock().unwrap().is_empty());
+    inventory.say(200, json!({"state":"waiting","path":"/orders/invoices/3?household=1"}));
+    response(send("/api/v1/papers/3/inventory", json!({})), 200).await;
+    let sent = inventory.sent.lock().unwrap();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].id, "3");
+    assert_eq!(sent[0].file, MANUAL);
+}
+
+#[tokio::test]
 async fn a_bill_is_sent_with_its_corrections_and_who_asked() {
     let (visitor, inventory, token, _) = setup("inventory_send").await;
     let session = visitor.sign_in().await;

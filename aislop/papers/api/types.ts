@@ -1,6 +1,6 @@
 export type Day = string;
 export type Money = string;
-export type Field = 'title' | 'sender' | 'recipient' | 'tracking' | 'event' | 'message' | 'kind' | 'summary' | 'maker' | 'model' | 'date' | 'due' | 'ends' | 'amount' | 'gross';
+export type Field = 'title' | 'sender' | 'number' | 'recipient' | 'tracking' | 'event' | 'message' | 'kind' | 'summary' | 'maker' | 'model' | 'date' | 'due' | 'ends' | 'amount' | 'gross';
 export type Key = Field | `line:${string}`;
 export interface Place {
   page: number;
@@ -32,6 +32,10 @@ export interface Card {
   sender?: string;
   recipient?: string;
   tracking?: string;
+  number?: string;
+  digital?: string;
+  digitalPages?: number;
+  matches?: string[];
   event?: string;
   message?: string;
   maker?: string;

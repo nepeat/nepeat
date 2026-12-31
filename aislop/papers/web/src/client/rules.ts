@@ -74,8 +74,9 @@ export function searchState(input: string, settled: string, results?: Results) {
 
 export const isDate = (key: Key) => ['date', 'due', 'ends'].includes(key);
 export const isAmount = (key: Key) => key === 'amount' || key === 'gross' || key.startsWith('line:');
+export const isReceipt = (doc: Card) => doc.kind === 'Receipt' || doc.kind === 'Bill' || doc.kind === 'Invoice';
 export const label = (key: Key, kind?: string) => key === 'amount' && kind === 'Paystub' ? 'Net'
-  : key.startsWith('line:') ? 'Amount' : key[0]!.toUpperCase() + key.slice(1);
+  : key === 'number' ? 'Receipt number' : key.startsWith('line:') ? 'Amount' : key[0]!.toUpperCase() + key.slice(1);
 export const valueOf = (p: Paper, key: Key): Value | undefined =>
   key.startsWith('line:') ? p.lines?.find(line => line.key === key)?.amount : p.fields[key as keyof Paper['fields']];
 

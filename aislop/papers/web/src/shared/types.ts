@@ -1,6 +1,6 @@
 export type Day = string;
 export type Money = string;
-export type Field = 'title' | 'sender' | 'recipient' | 'tracking' | 'event' | 'message' | 'kind' | 'summary' | 'maker' | 'model' | 'date' | 'due' | 'ends' | 'amount' | 'gross';
+export type Field = 'title' | 'sender' | 'number' | 'recipient' | 'tracking' | 'event' | 'message' | 'kind' | 'summary' | 'maker' | 'model' | 'date' | 'due' | 'ends' | 'amount' | 'gross';
 export type Key = Field | `line:${string}`;
 export interface Place {
   page: number;
@@ -30,6 +30,7 @@ export interface Card {
   title: string;
   kind: string;
   sender?: string;
+  number?: string;
   recipient?: string;
   tracking?: string;
   event?: string;
@@ -48,6 +49,8 @@ export interface Card {
   unsure: Key[];
   pages: number;
   ready: number;
+  digital?: string;
+  digitalPages?: number;
   plain: boolean;
   thing?: Link;
   original?: Link;
@@ -138,6 +141,16 @@ export interface Paper extends Card {
   through?: string;
 }
 export interface Revision { id: string; revision: string }
+export type Version =
+  | { action: 'compare'; digital: string; replace?: string }
+  | { action: 'join'; digital: string; token: string; anyway: boolean; replace?: string }
+  | { action: 'remove'; digital: string; revision: string };
+export interface Comparison {
+  paper: Paper;
+  digital: Paper;
+  differences: string[];
+  token: string;
+}
 export interface SourcePage { id: string; page: number }
 export type Arrange =
   | { action: 'split'; paper: Revision; starts: number[]; keep: number }
@@ -177,7 +190,7 @@ export interface Upload {
   job: string;
   joined?: boolean;
   state: 'waiting' | 'reading' | 'done' | 'failed';
-  papers: Card[];
+  papers: (Card & { matches?: string[] })[];
   error?: string;
 }
 /** From `/auth/connections`. The times are ISO 8601. */
