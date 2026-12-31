@@ -34,6 +34,7 @@ class Selection(unittest.TestCase):
         for path in ("Dockerfile", "Dockerfile.dockerignore", "compose.yaml", "dev/check-image.sh"):
             self.assertEqual(select(path), {"parts"})
         self.assertEqual(select("crates/papers/tests/parts.rs"), {"papers", "parts"})
+        self.assertEqual(select("web/src/client/public/auth/look/icon.svg"), {"papers", "parts"})
         self.assertEqual(select("crates/page-reader/src/long.rs", "compose.yaml"), ALL)
         for file in ("main.rs", "reader.rs", "api/mod.rs", "records/mod.rs", "tagger/mod.rs"):
             self.assertIn("parts", select(f"crates/papers/src/{file}"))

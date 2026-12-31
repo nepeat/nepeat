@@ -7,6 +7,7 @@ on:
     paths:
       - "aislop/papers/**"
       - "!aislop/papers/web/**"
+      - "aislop/papers/web/src/client/public/auth/look/**"
       - "aislop/papers/web/src/shared/types.ts"
       - "aislop/papers/web/src/shared/billing.json"
       - ".github/workflows/papers.yml"

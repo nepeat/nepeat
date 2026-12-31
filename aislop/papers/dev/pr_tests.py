@@ -23,6 +23,8 @@ def affected(path):
     path = path.removeprefix("aislop/papers/")
     if path in {"api/types.ts", "web/src/shared/types.ts", "web/src/shared/billing.json"}:
         return {"papers"}
+    if path.startswith("web/src/client/public/auth/look/"):
+        return {"papers", "parts"}
     if path.startswith("web/") or path in {"README.md", "api/API.md", "crates/claude-budget/README.md", "dev/phone.py"}:
         return set()
     if path in {".env.example", "Dockerfile", "Dockerfile.dockerignore", "compose.yaml", "dev/check-image.sh"}:
