@@ -15,7 +15,7 @@ export const nobody = (other: Home): Home => {
   const id = (n: number) => ('n4th' + 'abcdefghjk'[n] + 'g').padEnd(26, 'z');
   return {
     ...other, loginId: NOBODY(17), marker: 'NOBODYHAS', bin: id(0), binCode: 'bin-n4thag', place: id(1), shelf: id(2), asset: id(3), assetCode: 'itm-n4thdg', food: id(4), manual: id(5), lent: id(6), serial: 'NOBODYHAS-SN-1', pairing: '24129507533',
-    scan: randomUUID(), scanStill: randomUUID(), file: randomUUID(), hintPhoto: randomUUID(), orderFile: randomUUID(), order: NOBODY(1), line: NOBODY(2), openLine: NOBODY(3), arrival: NOBODY(4), product: NOBODY(5), attribute: NOBODY(6),
+    scan: randomUUID(), scanStill: randomUUID(), file: randomUUID(), hintPhoto: randomUUID(), orderFile: randomUUID(), invoice: 'NOBODYHAS-paper', order: NOBODY(1), line: NOBODY(2), openLine: NOBODY(3), arrival: NOBODY(4), product: NOBODY(5), attribute: NOBODY(6),
     script: NOBODY(7), pick: NOBODY(8), printer: NOBODY(9), station: NOBODY(10), job: NOBODY(11), request: randomUUID(), invite: NOBODY(12), userId: NOBODY(13), event: other.event + 100, loan: NOBODY(15), flowKey: randomUUID(), assistantId: NOBODY(16),
   };
 };
@@ -67,7 +67,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('PUT /api/cat', '/api/cat', { name: 'Bowtie', household: o.household }),
     ...['', '?disposals=1', '?activity=mine', '?activity=others', `?before=${o.event + 1}`].map((query) => on('GET /api/history', `/api/history${query}`)),
     ...['low', 'missing', 'to_scan', 'for_sale', 'in_use', 'unplaced', 'gone', 'dates'].map((list) => on('GET /api/things', `/api/things?list=${list}`)),
-    ...['account', 'assistants', 'attributes', 'dates', 'household', 'household/invites', 'household/people', 'kinds', 'labels', 'loans', 'loans/borrowers', 'orders', 'overview', 'picks', 'print', 'print/font', 'print/pairs',
+    ...['account', 'assistants', 'attributes', 'dates', 'household', 'household/invites', 'household/people', 'invoices', 'kinds', 'labels', 'loans', 'loans/borrowers', 'orders', 'overview', 'picks', 'print', 'print/font', 'print/pairs',
       'print/zebra', 'products', 'return-checks', 'scripts', 'session', 'suggestions', 'vendors'].map((name) => on(`GET /api/${name}`, `/api/${name}`)),
     on('POST /api/suggestions', '/api/suggestions', { action: 'apply', items: [{ id: o.file, version: hex }] }, key()),
     on('POST /api/things', '/api/things', { type: 'asset', name: 'mine', parent: o.bin }),
@@ -129,6 +129,15 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/orders/:id/files', `/api/orders/${o.order}/files?name=x`, undefined, pixel),
     on('DELETE /api/orders/:id/files/:file', `/api/orders/${o.order}/files/${o.orderFile}`),
     on('DELETE /api/orders/:id/files/:file', `/api/orders/${a.order}/files/${o.orderFile}`),
+    on('GET /api/invoices/:paper', `/api/invoices/${o.invoice}`),
+    on('GET /api/invoices/:paper/file', `/api/invoices/${o.invoice}/file`),
+    on('POST /api/invoices/:paper/pair', `/api/invoices/${o.invoice}/pair`, { order: a.order, version: hex, sentAt: 1, use: [] }),
+    on('POST /api/invoices/:paper/pair', `/api/invoices/${a.invoice}/pair`, { order: o.order, version: hex, sentAt: 1, use: [] }),
+    on('POST /api/invoices/:paper/order', `/api/invoices/${o.invoice}/order`, { ...orderBody, lines: [{ description: 'x', quantity: 1, unitMinor: null, lineMinor: null, productId: null }] }),
+    on('POST /api/invoices/:paper/dismiss', `/api/invoices/${o.invoice}/dismiss`),
+    on('POST /api/invoices/:paper/restore', `/api/invoices/${o.invoice}/restore`),
+    on('DELETE /api/invoices/:paper/order/:order', `/api/invoices/${o.invoice}/order/${o.order}`),
+    on('DELETE /api/invoices/:paper/order/:order', `/api/invoices/${a.invoice}/order/${o.order}`),
     on('POST /api/orders/:id/checks', `/api/orders/${o.order}/checks`, { arrival: o.arrival, version: hex, result: 'passed' }),
     on('POST /api/orders/:id/checks', `/api/orders/${a.order}/checks`, { arrival: o.arrival, version: hex, result: 'passed' }),
     on('POST /api/orders/:id/flow', `/api/orders/${o.order}/flow`, { as: 'asset', line: o.openLine, parent: a.bin, version: hex, serialNumber: 'ZZ-9', identifiers: [] }, key()),

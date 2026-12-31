@@ -46,6 +46,8 @@ const own = (id: string) => <T,>(before: T | undefined, query?: { queryKey: read
 export const queries = {
   catalog: queryOptions({ queryKey: ['papers', 'catalog'], queryFn: api.catalog }),
   paper: (id?: string) => queryOptions({ queryKey: ['papers', 'paper', id], queryFn: () => api.detail(id!), enabled: !!id }),
+  /** With the papers, because an order can be paired or deleted while this is open. */
+  inventory: (id: string) => queryOptions({ queryKey: ['papers', 'inventory', id], queryFn: () => api.inventory(id) }),
   search: (words: string) => queryOptions({ queryKey: ['papers', 'search', words], queryFn: () => api.search(words), enabled: !!words }),
   deleted: queryOptions({ queryKey: ['papers', 'deleted'], queryFn: api.deleted }),
   /** `ready`: how many pages are read, because the others have no size and no text yet. */

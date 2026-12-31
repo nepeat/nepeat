@@ -12,7 +12,9 @@ import { More } from '../pages.js';
 import { AssistantsSection } from '../pages/assistants.js';
 import { HomeReminders } from '../pages/home.js';
 import { HouseholdSection, InviteList } from '../pages/household.js';
+import { WaitingInvoices } from '../pages/invoice.js';
 import { LoanList } from '../pages/loans.js';
+import { OrderList } from '../pages/orders.js';
 import { PlacesPage } from '../pages/places.js';
 import { TypesPage } from '../pages/types.js';
 import { PairingCard } from '../pairing-fields.js';
@@ -139,6 +141,12 @@ export const Cards = () => (
     </Block>
     <Block name="Return reminder"><div class="home-reminders"><ReturnAttention due={{ orders: 1, first: dayIn(0) }} /></div></Block>
     <Block name="Open pick lists"><div class="home-reminders"><OpenPicks /></div></Block>
+    <Block name="Invoices from papers"><WaitingInvoices /></Block>
+    <Block name="Orders">
+      <OrderList address={(id) => `/orders/${id}`} orders={[
+        { id: 1, seller: 'Example Surplus', orderNumber: 'EX-1001', purchaseDate: dayIn(-3), currency: 'USD', totalMinor: 5800, description: 'Network card', lines: 2, quantity: 3, received: 1 },
+      ]} />
+    </Block>
     <Block name="Lent"><LoanPanel detail={detailOf(lent)} loan={lent.loan!}><a class="button" href="/loans">All loans</a></LoanPanel></Block>
     <Block name="Lent in part, overdue"><LoanPanel detail={detailOf(lentPart)} loan={lentPart.loan!}>{null}</LoanPanel></Block>
     <Block name="Lend"><LendButton detail={detailOf(drill, { lendVersion: '1' })} busy={false} onLend={nothing} /></Block>

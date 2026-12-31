@@ -79,6 +79,7 @@ async fn start(pool: &PgPool, folder: &tempfile::TempDir) -> Hands {
         zone: "UTC".into(),
         local: true,
         tagger: None,
+        inventory: None,
     };
     Hands {
         api: serve(home, true).await,

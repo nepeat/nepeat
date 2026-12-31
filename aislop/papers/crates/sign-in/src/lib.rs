@@ -81,9 +81,33 @@ pub struct SignedIn {
     address: String,
 }
 
+/// For another service that knows people by the same provider.
+pub struct Person {
+    pub issuer: String,
+    /// The permanent number of the account.
+    pub subject: String,
+    /// The verified address with which it first came in.
+    pub address: String,
+}
+
 impl SignedIn {
     pub fn login_id(&self) -> i64 {
         self.login_id
+    }
+
+    /// Who this is at the provider. Nothing when the login is gone.
+    pub async fn person(&self) -> sqlx::Result<Option<Person>> {
+        let subject = sqlx::query_scalar("SELECT subject FROM sign_in_logins WHERE id=$1 AND issuer=$2 AND address=$3")
+            .bind(self.login_id)
+            .bind(&self.door.0.settings.issuer)
+            .bind(&self.address)
+            .fetch_optional(&self.door.0.pool)
+            .await?;
+        Ok(subject.map(|subject| Person {
+            issuer: self.door.0.settings.issuer.clone(),
+            subject,
+            address: self.address.clone(),
+        }))
     }
 
     pub fn is_admin(&self) -> bool {

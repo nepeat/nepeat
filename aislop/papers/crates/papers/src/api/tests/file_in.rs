@@ -57,6 +57,7 @@ async fn files_from_another_archive_come_one_by_one_and_each_once() {
         zone: "UTC".into(),
         local: false,
         tagger: None,
+        inventory: None,
         files: Arc::new(crate::files::Folder(kept.path().into())),
     };
     let rent = include_bytes!("../../../tests/papers/rent-letter.pdf").as_slice();

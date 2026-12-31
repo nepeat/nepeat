@@ -161,6 +161,7 @@ async fn fixture(name: &str) -> (Home, String) {
         zone: "UTC".into(),
         local: true,
         tagger: None,
+        inventory: None,
         files: Arc::new(Local::default()),
     };
     let api = serve(home.clone(), true).await;

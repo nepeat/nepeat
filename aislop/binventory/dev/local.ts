@@ -12,11 +12,13 @@ import { startHousehold } from '../src/server/households.js';
 import { createMetrics } from '../src/server/metrics.js';
 import { openDatabase } from '../src/server/open.js';
 import { createScriptRunner } from '../src/server/script-runner.js';
+import { papersApp, trustCluster } from '../src/server/papers.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { readDatabaseSettings, type Provider } from '../src/server/settings.js';
 import { createSocketServer } from '../src/server/sockets.js';
 import { approveEmail, createFirstUser, recognizeLogin } from '../src/server/users.js';
 import { createTestClaude, EMPTY_ANSWER, EMPTY_RECEIPT, isAboutReceipt, reply, TEST_KEY } from './claude.js';
+import { createTestCluster, PAPERS_ACCOUNT } from './cluster.js';
 import { freePort, startDatabase, stopDatabase } from './database.js';
 import { createTestIdp, DEMO_ACCOUNTS } from './idp.js';
 import { seed } from './seed.js';
@@ -43,6 +45,8 @@ export interface LocalOptions {
   /** Every request counts as signed in. */
   signedIn?: boolean;
   secondHome?: boolean;
+  /** Takes invoices as from papers too, from a cluster that is pretended. The person of papers has the login of the demo. */
+  papers?: { url: string; issuer?: string };
   /** How long the pretended Claude thinks, in milliseconds. */
   thinking?: number;
 }
@@ -127,7 +131,15 @@ export async function startLocal(options: LocalOptions) {
     signInFetch: async (url: string, init?: object) => idp.app.request(url, init as RequestInit),
     claude,
   };
-  let app = createApp({ ...settings, site: options.site ?? 'dist/client' });
+  const papersUrl = options.papers?.url;
+  let app = createApp({ ...settings, site: options.site ?? 'dist/client', papersUrl });
+  const cluster = options.papers && await createTestCluster(`${publicUrl}/test-cluster`);
+  const issuer = options.papers?.issuer;
+  const fromPapers = cluster && papersApp({
+    db, files: settings.files, metrics: settings.metrics,
+    providers: issuer ? [{ ...provider, issuer, key: issuer.replace(/\/+$/, '') }] : [provider],
+    verify: trustCluster({ account: PAPERS_ACCOUNT, cluster: `${publicUrl}/test-cluster` }),
+  });
 
   let cookie: string | undefined;
   if (options.signedIn) {
@@ -138,6 +150,7 @@ export async function startLocal(options: LocalOptions) {
   const root = new Hono();
   root.all('/test-idp/*', (c) => idp.app.fetch(c.req.raw));
   root.route('/test-claude', testClaude.app);
+  if (cluster) root.route('/test-cluster', cluster.app);
   root.all('*', (c) => {
     if (!cookie) return app.fetch(c.req.raw, c.env);
     const headers = new Headers(c.req.raw.headers);
@@ -148,14 +161,18 @@ export async function startLocal(options: LocalOptions) {
   const server = await new Promise<ReturnType<typeof serve>>((done) => {
     const started = serve({ fetch: root.fetch, hostname: '127.0.0.1', port, websocket }, () => done(started));
   });
+  const papersPort = fromPapers && await freePort();
+  const papersServer = fromPapers && serve({ fetch: fromPapers.fetch, hostname: '127.0.0.1', port: papersPort! });
   return {
     db,
     url: publicUrl,
+    ...(cluster && { papers: { url: `http://127.0.0.1:${papersPort}`, cluster } }),
     /** Puts another build of the pages in place of this one. */
     show: (site: string, splash = settings.splash) => {
-      app = createApp({ ...settings, site, splash });
+      app = createApp({ ...settings, site, splash, papersUrl });
     },
     close: async () => {
+      papersServer?.close();
       if ('closeAllConnections' in server) server.closeAllConnections();
       await new Promise((done) => server.close(done));
       await runner.close();

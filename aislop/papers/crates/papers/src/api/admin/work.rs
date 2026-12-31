@@ -155,6 +155,7 @@ mod tests {
             zone: "UTC".into(),
             local: true,
             tagger: None,
+            inventory: None,
             files: Arc::new(crate::files::Folder(Default::default())),
         };
         let mut tx = home.pool.begin().await.unwrap();

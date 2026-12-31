@@ -6,8 +6,10 @@ import { expireAuthorizations } from './assistant-oauth.js';
 import { describeClaude, openClaude, readClaudeSettings } from './claude.js';
 import { inHousehold, openHouseholds } from './households.js';
 import { keyInvites } from './invites.js';
+import { forgetDismissed } from './invoices.js';
 import { createMetrics } from './metrics.js';
 import { openDatabase, openFiles } from './open.js';
+import { papersApp, readPapersSettings, readPapersUrl, trustCluster } from './papers.js';
 import { recoverFiles } from './pending-files.js';
 import { createScriptRunner } from './script-runner.js';
 import { readFirstUser, readSignInSettings, readStorageSettings } from './settings.js';
@@ -59,12 +61,17 @@ const app = createApp({
   signIn: 'settings' in signIn ? signIn.settings : null,
   claude: 'settings' in claude ? openClaude(claude.settings, db) : null,
   allowNewHouseholds: process.env['ALLOW_NEW_HOUSEHOLDS'] === 'true',
+  papersUrl: readPapersUrl(process.env),
 });
+
+const papers = readPapersSettings(process.env);
+const fromPapers = papers && 'settings' in signIn
+  ? papersApp({ db, files, metrics, providers: signIn.settings.providers, verify: trustCluster(papers) }) : null;
 
 let stopping = false;
 const sockets = createSocketServer();
 
-const listen = (name: string, answer: typeof app.fetch, port: number, websocket?: { server: typeof sockets }) => {
+const listen = (name: string, answer: typeof metrics.app.fetch, port: number, websocket?: { server: typeof sockets }) => {
   const fetch: typeof answer = async (...request) => {
     const response = await answer(...request);
     if (stopping) response.headers.set('connection', 'close');
@@ -76,6 +83,7 @@ const listen = (name: string, answer: typeof app.fetch, port: number, websocket?
 const servers = [
   listen('binventory', app.fetch, Number(process.env['PORT'] || 8080), { server: sockets }),
   listen('metrics', metrics.app.fetch, Number(process.env['METRICS_PORT'] || 9090)),
+  ...(fromPapers ? [listen('invoices of papers', fromPapers.fetch, Number(process.env['PAPERS_PORT'] || 8081))] : []),
 ];
 
 async function stop() {
@@ -121,6 +129,9 @@ console.log(`the ${db.kind} database is ready`);
 async function hourlyMaintenance() {
   try {
     for (const id of await openHouseholds(db)) {
+      await inHousehold(id, () => forgetDismissed(db, metrics.watchFiles(files))).catch(() => {
+        console.error('Could not remove dismissed invoices. Will retry.');
+      });
       await inHousehold(id, () => recoverFiles(db, metrics.watchFiles(files))).catch(() => {
         console.error('Could not check for interrupted attachment changes. Will retry.');
       });

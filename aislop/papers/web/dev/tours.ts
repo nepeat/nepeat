@@ -165,6 +165,14 @@ async function missingAmount(page: Page) {
   });
 }
 
+/** Somebody paired it with an order in inventory. */
+async function paired(page: Page) {
+  await page.addInitScript(() => {
+    const json = Response.json;
+    Response.json = (body, init) => json(body?.state === 'none' ? { state: 'paired', order: 17, url: 'https://inventory.example.com/orders/17?household=1' } : body, init);
+  });
+}
+
 async function dental(page: Page) {
   await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
   await page.locator('.paper h1').waitFor();
@@ -661,6 +669,18 @@ export const tours: Record<string, Step[]> = {
       });
     }),
   ],
+  inventory: [
+    step('send', dental),
+    step('sent', async page => {
+      await dental(page);
+      await button(page, 'Send to inventory').click();
+      await page.getByText('Sent to inventory').waitFor();
+    }),
+    { name: 'paired', path: '/', prepare: paired, do: async page => {
+      await dental(page);
+      await page.getByRole('link', { name: 'Order 17' }).waitFor();
+    } },
+  ],
   receipt: [
     step('groceries', receipt),
     step('scan', receiptPage),
@@ -702,6 +722,7 @@ export const areas = {
   capture: { tours: ['scan', 'upload', 'long'], files: /\/(add|scan|camera|upload|sheets|intake|preview)\b/ },
   connect: { tours: ['connections'], files: /\/connections\b/ },
   organize: { tours: ['arrange'], files: /\/arrange\b/ },
+  inventory: { tours: ['inventory'], files: /\/inventory\b/ },
   review: { tours: ['unsure', 'receipt', 'reread', 'dates'], files: /\/(decisions|bill|amount|reread|review)\b/ },
   postal: { tours: ['postcard'], files: /chaos-post|\/(paper|decisions)\b/ },
   payroll: { tours: ['paystub'], files: /\/paystub\b/ },

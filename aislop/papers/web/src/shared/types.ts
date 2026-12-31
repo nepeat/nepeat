@@ -56,6 +56,8 @@ export interface Card {
 }
 export interface Catalog {
   admin?: boolean;
+  /** Bills and receipts can be sent to inventory. */
+  inventory?: boolean;
   profile?: string;
   today: Day;
   papers: Card[];
@@ -180,7 +182,14 @@ export interface Upload {
 }
 /** From `/auth/connections`. The times are ISO 8601. */
 export interface Connection { id: string; name: string; made: string; used: string }
-export interface Failure { error: string }
+/** What became of a paper in inventory. `url` opens it there: what waits, or the order it was paired with. */
+export interface Inventory {
+  state: 'none' | 'waiting' | 'paired' | 'dismissed';
+  order?: number;
+  url?: string;
+}
+/** `households` when the person has several and none was chosen. */
+export interface Failure { error: string; households?: { id: number; name: string }[] }
 
 /** For each page its width by its height and, if asked for, its text and what Sonnet read on it. Null for one that is not read yet. */
 export type Pages = ({ ratio: number; lines?: string[]; sonnet?: string } | null)[];

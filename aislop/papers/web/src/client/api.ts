@@ -1,4 +1,4 @@
-import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Pages, Paper, Query, Reread, Results, Seen, Upload } from '../shared/types.js';
+import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Inventory, Pages, Paper, Query, Reread, Results, Seen, Upload } from '../shared/types.js';
 import { forgetAll, stopKeeping } from './drafts.js';
 import type { Layout } from './covered-page.js';
 import type { Settings } from './settings.js';
@@ -63,6 +63,10 @@ export async function checkPicture(src: string) {
 /** The server has said no, so nothing was changed. After any other error a change may still have arrived. */
 export class Refused extends Error {}
 export class Gone extends Refused {}
+/** The person has several households in inventory. */
+export class WhichHousehold extends Refused {
+  constructor(readonly households: NonNullable<Failure['households']>) { super('Choose a household'); }
+}
 
 const ANSWER_WITHIN = 20_000;
 /** As long as the server waits for a picture. Pages of photos are drawn one after the other. */
@@ -79,6 +83,7 @@ async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const failure: Failure | null = await response.json().catch(() => null);
+    if (failure?.households) throw new WhichHousehold(failure.households);
     const Kind = response.status === 404 ? Gone : response.status < 500 ? Refused : Error;
     throw new Kind(failure?.error || `Request failed (${response.status})`);
   }
@@ -86,9 +91,10 @@ async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json().catch(err => { throw new Error(err instanceof SyntaxError ? 'Unexpected answer' : 'No connection'); });
 }
 
-function post<T>(path: string, body?: Change | Query | Seen | Arrange | AdminJob | AdminEnd) {
+function post<T>(path: string, body?: Change | Query | Seen | Arrange | AdminJob | AdminEnd | { household?: number }, signal?: AbortSignal) {
   return request<T>(path, {
     method: 'POST',
+    ...(signal && { signal }),
     headers: body && { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
@@ -119,6 +125,10 @@ export const api = {
   },
   detail: (id: string) => request<Paper>(paper(id)),
   reread: (id: string) => post<Reread>(`${paper(id)}/reread`),
+  inventory: (id: string) => request<Inventory>(`${paper(id)}/inventory`),
+  /** The file goes along, so it takes as long as an upload. */
+  sendToInventory: (id: string, household?: number) =>
+    post<Inventory>(`${paper(id)}/inventory`, { ...(household && { household }) }, AbortSignal.timeout(PICTURE_WITHIN)),
   original: (id: string) => `${base}${paper(id)}/original`,
   photo: (id: string, n: number) => `${base}${paper(id)}/pages/${n}/original`,
   search: (q: string) => post<Results>('/search', { q }),

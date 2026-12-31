@@ -65,27 +65,44 @@ const moreAccount = 'flex flex-col [&_.icon]:text-quiet [&>:is(a,button)]:flex [
 
 /**
  * The months above one that was jumped to are drawn just after, and get higher. Safari does not make up for that by
- * itself. This ends as soon as somebody moves on.
+ * itself. This ends as soon as somebody moves on, or after a second. A busy browser may draw nothing in that time, so
+ * some frames must have passed as well.
  */
 function holdStill(month: HTMLElement, scroller: () => Element) {
-  const top = month.getBoundingClientRect().top;
-  const observer = new ResizeObserver(() => {
+  const place = () => month.getBoundingClientRect().top;
+  const depth = () => place() + scroller().scrollTop;
+  let top = place();
+  let known = depth();
+  const end = performance.now() + 1000;
+  let left = 10;
+  let frame = requestAnimationFrame(look);
+  function correct() {
+    if (!frame) return;
     if (!month.offsetParent) return stop();
-    const by = month.getBoundingClientRect().top - top;
-    if (Math.abs(by) >= 1) scroller().scrollTop += by;
-  });
-  for (let period = month.closest('.period'); period; period = period.previousElementSibling) observer.observe(period);
+    if (Math.abs(depth() - known) < 1) {
+      // Somebody scrolled without one of the events below, for example with the scroll bar: that place counts from now on.
+      if (Math.abs(place() - top) >= 2) top = place();
+      return;
+    }
+    known = depth();
+    scroller().scrollTop += place() - top;
+  }
+  function look() {
+    correct();
+    if (!frame) return;
+    if (--left > 0 || performance.now() < end) frame = requestAnimationFrame(look);
+    else stop();
+  }
   const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
   function stop() {
-    observer.disconnect();
-    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    frame = 0;
     for (const event of events) window.removeEventListener(event, moved, true);
   }
   // A finger that goes along the years jumps again and again, and does not scroll.
   const moved = ({ target }: Event) => { if (!(target instanceof Element && target.closest('.strip'))) stop(); };
-  const timer = setTimeout(stop, 1000);
   for (const event of events) window.addEventListener(event, moved, { capture: true, passive: true });
-  return stop;
+  return { stop, correct };
 }
 
 type Covered = (text: string) => boolean;
@@ -271,20 +288,21 @@ function Desk() {
     return () => events.forEach(event => node.removeEventListener(event, move));
   }, []);
 
-  const letGo = useRef<() => void>(undefined);
+  const held = useRef<ReturnType<typeof holdStill>>(undefined);
   useLayoutEffect(() => {
     const key = target.current;
-    if (!key || view !== 'time') return;
+    if (view !== 'time') return held.current?.stop();
+    if (!key) return;
     target.current = undefined;
-    letGo.current?.();
+    held.current?.stop();
     const dest = [...list.current!.querySelectorAll<HTMLElement>('[data-month]')].find(el => el.dataset.month! <= key);
     if (key > catalog.today.slice(0, 7)) return void (scroller().scrollTop = 0);
     const month = dest ?? [...list.current!.querySelectorAll<HTMLElement>('[data-month]')].at(-1);
     if (!month) return;
     month.scrollIntoView({ block: 'start' });
-    letGo.current = holdStill(month, scroller);
+    held.current = holdStill(month, scroller);
   });
-  useEffect(() => () => letGo.current?.(), []);
+  useEffect(() => () => held.current?.stop(), []);
 
   useLayoutEffect(() => {
     if (!selected) return;
@@ -337,6 +355,7 @@ function Desk() {
   useEffect(() => {
     const watch = () => {
       if (view !== 'time') return;
+      held.current?.correct();
       const y = head.current!.getBoundingClientRect().bottom + 40;
       const months = list.current!.querySelectorAll<HTMLElement>('[data-month]');
       let key = catalog.today.slice(0, 7);
@@ -583,7 +602,7 @@ function Desk() {
     </main>}
     {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key} reread={reread} notice={notice}
       menu={review.menu} next={review.next} more={review.count > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}
-    {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={outcome}
+    {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={outcome} inventory={!!catalog.inventory}
       passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
     {wide && <footer class="years-bar z-4 col-[2/-1] row-start-3 h-(--strip) border-t border-line bg-surface px-5 pt-2">{strip}</footer>}

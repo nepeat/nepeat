@@ -30,6 +30,7 @@ import { ListPage } from './pages/list.js';
 import { LoansPage } from './pages/loans.js';
 import { SuggestionsPage } from './suggestions.js';
 import { MovePage } from './pages/move.js';
+import { InvoicePage, PairPage } from './pages/invoice.js';
 import { OrderFormPage } from './pages/order-form.js';
 import { OrderPage } from './pages/order.js';
 import { OrdersPage } from './pages/orders.js';
@@ -95,6 +96,11 @@ function Page({ url, showInside, offline }: { url: URL; showInside: boolean; off
       const link = readAddressed(url.searchParams.get('link') ?? '');
       if (!second) return <OrdersPage link={link} />;
       if (second === 'new') return <OrderFormPage key="new" id={null} />;
+      if (second === 'invoices' && third) {
+        if (fourth === 'new') return <OrderFormPage key={third} id={null} paper={third} />;
+        if (fourth) return <PairPage key={url.pathname} paper={third} id={Number(fourth)} />;
+        return <InvoicePage key={third} paper={third} />;
+      }
       const id = Number(second);
       if (third === 'edit') return <OrderFormPage key={id} id={id} />;
       if (third === 'receive') {

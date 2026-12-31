@@ -274,6 +274,7 @@ pub(super) async fn catalog(
     signed: Option<axum::Extension<sign_in::SignedIn>>,
 ) -> Result<Json<Value>> {
     let admin = signed.as_ref().is_some_and(|person| person.is_admin());
+    let inventory = signed.is_some() && home.inventory.is_some();
     let profile = signed.map_or_else(|| "local".to_owned(), |person| person.login_id().to_string());
     let today: NaiveDate = home.today().await?;
     let mut tx = home.pool.begin().await?;
@@ -323,7 +324,7 @@ pub(super) async fn catalog(
     let mut db = home.pool.acquire().await?;
     rates::estimate(&mut db, &mut papers, today).await?;
     Ok(Json(
-        json!({"today":today,"through":through.to_string(),"unseen":newest>seen,"papers":papers,"queue":queue,"admin":admin,"profile":profile}),
+        json!({"today":today,"through":through.to_string(),"unseen":newest>seen,"papers":papers,"queue":queue,"admin":admin,"inventory":inventory,"profile":profile}),
     ))
 }
 

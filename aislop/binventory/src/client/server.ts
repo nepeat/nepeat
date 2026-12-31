@@ -96,6 +96,9 @@ export const queries = {
   pickLists: saved(['pick lists'], api.pickLists),
   pickList: (id: number) => saved(['pick list', id], () => api.pickList(id)),
   orders: (pages: number) => saved(['orders', pages], () => api.orders(pages)),
+  ordersWith: (words: string) => (pages: number) => saved(['orders', pages, words], () => api.orders(pages, words)),
+  invoices: saved(['invoices'], api.invoices),
+  invoice: (paper: string) => saved(['invoice', paper], () => api.invoice(paper)),
   search: ({ text, scanned, oneOffs, places, except }: Search) => (pages: number) =>
     saved(['search', text, { scanned, oneOffs, places, except }, pages], async (): Promise<Page<Thing>> =>
       text ? api.matches(text, pages, scanned, oneOffs, places, except) : NOTHING),
