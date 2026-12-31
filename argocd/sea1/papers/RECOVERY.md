@@ -164,7 +164,13 @@ contain dead tuples until vacuum and page reuse. A restore to an earlier point
 can bring papers back. Review the removal ledger and pending unlinks before
 cutover; keep automatic removal off during recovery. Use a file snapshot from
 before the removal for a database target that still references the old generation.
-Never roll writers back to an image unaware of generations after activation.
+**Rollback floor after enabling removal:** use
+`sha-af19fbc16adc6066ef14076cb2365c8156814657` or a descendant for every
+Papers service, subject to any newer migration floor. This is the first
+released image that reads and writes generation-specific original paths.
+The migration check alone is not sufficient: older images with the same
+schema can look for the wrong file. Setting `PAPERS_PURGE` to `"0"` on
+both API and records pauses future runs but does not lower this floor.
 
 - The receiver streams from the primary over verified TLS without a slot.
   It retains its resume point on a separate 2 GiB PVC. The uploader acknowledges

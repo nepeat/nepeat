@@ -33,7 +33,7 @@ spec:
             - name: PAPERS_ZONE
               value: America/Los_Angeles
             - name: PAPERS_PURGE
-              value: "0"
+              value: "1"
             - name: PUBLIC_URL
               value: https://papers.owo.me
             - name: TRUST_TRAEFIK
@@ -98,7 +98,7 @@ spec:
               valueFrom:
                 secretKeyRef: {name: papers-records, key: PAPERS_KEY}
             - name: PAPERS_PURGE
-              value: "0"
+              value: "1"
           envFrom:
             - configMapRef: {name: papers-bucket}
             - secretRef: {name: papers-bucket}
