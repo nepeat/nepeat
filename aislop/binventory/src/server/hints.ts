@@ -7,6 +7,7 @@ import { SEARCH_LIMIT } from '../shared/match.js';
 import type { Page } from '../shared/pages.js';
 import { isPlaceType, type ThingType } from '../shared/types.js';
 import { feedLater } from './cat.js';
+import { visible } from './empty-bins.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { storeFile } from './files.js';
 import { dropFiles, queueRemovals } from './pending-files.js';
@@ -67,7 +68,7 @@ export async function searchHints(db: Database, query: string, limit?: number): 
   const text = query.trim().toLowerCase();
   if (!text) return { rows: [], total: 0 };
   const words = text.split(/\s+/, 10);
-  const { matches, total } = await hints(db, words.map(() => 'strpos(lower(h.note), ?) > 0').join(' AND '), words, limit);
+  const { matches, total } = await hints(db, [visible('t'), ...words.map(() => 'strpos(lower(h.note), ?) > 0')].join(' AND '), words, limit);
   if (!matches.size) return { rows: [], total: 0 };
   const ids = [...matches.keys()];
   const things = await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids);

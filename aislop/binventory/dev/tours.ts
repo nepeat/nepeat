@@ -19,6 +19,7 @@ interface Tools {
 export async function data({ call, find, suggest }: Tools) {
   const add = (input: ThingInput) => call('POST', '/api/things', input) as Promise<Thing>;
   const garage = await find('Garage');
+  const hidden = await add({ type: 'bin', name: 'Packing tote', parent: garage, hideWhenEmpty: true });
   const drive = await add({
     name: 'Spare drive', parent: garage, tags: ['Bench spares', 'Check first'],
     notes: [{ text: 'Batch B14 failed inspection. Check the serial number before use.', critical: true, ai: true, model: 'example/inspector-2' }],
@@ -91,7 +92,7 @@ export async function data({ call, find, suggest }: Tools) {
     bin: bin(await find('Cable tote')), thing: codeOf({ id: await find('Cordless drill'), type: 'asset' }),
     drawer: drawer.code, toolbox: toolbox.code, case: bin(fuses), shelf: bin(await find('Tower')),
     pantry: bin(pantry), food: food.code, date: date(60),
-    ammo: ammo.code, stand: stand!.code, drive: drive.code,
+    ammo: ammo.code, stand: stand!.code, drive: drive.code, hidden: hidden.code,
   };
 }
 
@@ -260,7 +261,29 @@ export const tours: Record<string, Step[]> = {
   ],
   splash: [{ name: 'invite', path: '/auth/invite', prepare: placeCats, do: (p) => p.locator('canvas.ready').waitFor() }],
   home: [{ name: 'reminders', path: '/', do: (p) => p.getByRole('group', { name: 'Reminders' }).getByRole('link', { name: /Lot dates/ }).waitFor() }],
-  places: [{ name: 'tree', path: '/places', do: (p) => p.locator('.tree').getByText('House', { exact: true }).waitFor() }],
+  places: [
+    { name: 'tree', path: '/places', do: (p) => p.locator('.tree').getByText('House', { exact: true }).waitFor() },
+    {
+      name: 'hidden', path: '/places',
+      async do(page) {
+        await page.getByLabel('Filter places').waitFor();
+        const summary = page.locator('summary', { hasText: 'Hidden bins' });
+        if (await summary.count()) {
+          await summary.click();
+          await page.locator('details').getByText('Packing tote', { exact: true }).waitFor();
+        }
+      },
+    },
+    { name: 'empty', path: ({ hidden }) => `/${hidden}`, do: (p) => p.getByRole('link', { name: 'Stow here' }).first().waitFor() },
+    {
+      name: 'switch', path: ({ hidden }) => `/${hidden}/edit`,
+      async do(page) {
+        const choice = page.getByRole('checkbox', { name: 'Ammo case' });
+        await choice.waitFor();
+        if ((page.viewportSize()?.height ?? 0) < 700) await choice.evaluate((input) => input.scrollIntoView({ block: 'center' }));
+      },
+    },
+  ],
   bin: [
     { name: 'overview', path: ({ bin }) => `/${bin}`, do: (p) => p.getByRole('heading', { name: 'Cable tote' }).first().waitFor() },
     {

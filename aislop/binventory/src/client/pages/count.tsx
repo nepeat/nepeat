@@ -180,6 +180,7 @@ export function CountPage({ code }: { code: string }) {
       await reload();
     });
   const problemOf = (thing: Thing) => {
+    if (thing.hidden) return { text: 'This empty bin is hidden.', open: thing.code };
     if (seen.has(thing.id)) return { text: 'Already ticked.' };
     if (isUsedUp(thing)) return null;
     return !thing.loan && thing.parent === place.id ? null : (sourceProblem(thing) ?? destinationProblem(thing, place));

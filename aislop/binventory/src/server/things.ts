@@ -49,6 +49,7 @@ import { cleanUnitNumber, readSerial, serialToStore, unitKey } from '../shared/u
 import { saveAttributes, thingAttributes } from './attributes.js';
 import { change, changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { loginRevision, saveFactoryLogin } from './factory-login.js';
+import { visibility, visible } from './empty-bins.js';
 import { recordEvent } from './history.js';
 import { editTags } from './household-tags.js';
 import { randomId } from './ids.js';
@@ -62,6 +63,9 @@ import { requirePlace } from './storage-usage.js';
 import { hasSome, usedUpBy } from './used-up.js';
 
 interface ThingRow extends LoanColumns {
+  hide_when_empty: number | null;
+  hidden: number;
+  concealed_count: number;
   id: string;
   old_code: string | null;
   type: ThingType;
@@ -122,16 +126,22 @@ interface ThingRow extends LoanColumns {
 
 /** SQL for each thing in a place that a count of it asks for. */
 const COUNTABLE = `c.parent_id = t.id AND c.portable = 1 AND c.type <> 'location'
+        AND c.id NOT IN (SELECT id FROM hidden)
         AND c.state IN ('stored', 'for_sale') AND c.misses < 2 AND ${hasSome('c')}
         AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = c.id)`;
 
-const SELECT_THINGS = `
+const SELECT_THINGS = `${visibility}
   SELECT t.*, ${LOAN_COLUMNS}, p.name AS product_name, p.model AS product_model, COALESCE(v.name, '') AS product_vendor,
+    CASE WHEN t.id IN (SELECT id FROM hidden) THEN 1 ELSE 0 END AS hidden,
+    (SELECT COUNT(*) FROM empty_bins e WHERE e.parent_id = t.id OR
+      ((t.tier = 0 OR t.split IS NOT NULL) AND e.parent_id IN
+        (SELECT s.id FROM things s WHERE s.parent_id = t.id AND (s.tier > 0 OR s.slot IS NOT NULL)))) AS concealed_count,
     CASE WHEN t.tier = 0 THEN (SELECT COUNT(*) FROM things l WHERE l.parent_id = t.id AND l.tier > 0 AND l.removed_at IS NULL) END AS level_count,
     CASE WHEN t.slot IS NULL THEN t.bin_color ELSE (SELECT b.bin_color FROM things b WHERE b.id = t.parent_id) END AS color,
     CASE WHEN t.compartment_owner = t.parent_id THEN (SELECT b.grid FROM things b WHERE b.id = t.parent_id) END AS case_grid,
     CASE WHEN t.drawer_owner = t.parent_id AND t.name IN ('Bin', 'Case') THEN
-      (SELECT c.name FROM things c WHERE c.parent_id = t.id AND c.removed_at IS NULL AND ${hasSome('c')} ORDER BY c.created_at, c.id LIMIT 1)
+      (SELECT c.name FROM things c WHERE c.parent_id = t.id AND c.removed_at IS NULL AND ${hasSome('c')}
+         AND c.id NOT IN (SELECT id FROM hidden) ORDER BY c.created_at, c.id LIMIT 1)
     END AS first_inside,
     ${PART_NUMBERS} AS part_numbers,
     (SELECT string_agg(h.name, '\n' ORDER BY h.name_key) FROM thing_tags x JOIN household_tags h ON h.id = x.tag_id WHERE x.thing_id = t.id) AS tags,
@@ -186,7 +196,10 @@ const toThing = (row: ThingRow, compartment = compartmentOf(row)): Thing => ({
   sighting: sightingOf(row.misses),
   lastSeenAt: row.last_seen_at,
   lastCountedAt: row.last_counted_at,
-  contentCount: row.content_count,
+  ...(row.hide_when_empty === 1 && { hideWhenEmpty: true }),
+  ...(row.hidden && { hidden: true }),
+  ...(row.concealed_count && { hasHiddenContents: true }),
+  contentCount: row.content_count - row.concealed_count,
   countableCount: row.countable_count,
   // The version before this setting can still put something into an asset that has it off.
   holdsThings: isPlaceType(row.type) || (row.type === 'asset' && (row.holds_things === 1 || row.content_count > 0)),
@@ -215,18 +228,22 @@ const toThing = (row: ThingRow, compartment = compartmentOf(row)): Thing => ({
   createdAt: row.created_at,
 });
 
-export async function listPlaces(db: Queries): Promise<Thing[]> {
+export async function allPlaces(db: Queries) {
   const rows = await db.all<ThingRow>(
     `${SELECT_THINGS}
      AND li.thing_id IS NULL
-     AND (t.type IN ('location', 'bin') OR EXISTS (SELECT 1 FROM things c WHERE c.parent_id = t.id AND ${hasSome('c')}))`,
+     AND (t.type IN ('location', 'bin') OR EXISTS (SELECT 1 FROM things c WHERE c.parent_id = t.id AND ${hasSome('c')} AND c.id NOT IN (SELECT id FROM hidden)))`,
   );
   const places = new Map(rows.map((row) => [row.id, toThing(row)]));
   await markPlaces(db, [...places.values()]);
-  return [...places.values()]
+  const ordered = [...places.values()]
     .map((place) => ({ ...place, path: pathTo(places, place.parent) }))
     .sort(compareThings);
+  const hiddenBins = ordered.filter((p) => p.hidden && !p.slot);
+  return { places: ordered.filter((p) => !p.hidden), ...(hiddenBins.length && { hiddenBins }) };
 }
+
+export const listPlaces = async (db: Queries) => (await allPlaces(db)).places;
 
 /** As many as Home shows on the tallest screen. */
 const NEXT_TO_COUNT = 18;
@@ -234,7 +251,7 @@ const NEXT_TO_COUNT = 18;
 /** What Home shows of the places: the first of the `countQueue` of them all, and how many are in it. */
 export async function nextToCount(db: Queries): Promise<Pick<Overview, 'places' | 'home'>> {
   const rows = await db.all<Pick<ThingRow, 'id' | 'type' | 'name' | 'elevation' | 'tier' | 'slot' | 'drawer' | 'created_at' | 'last_counted_at'>>(
-    `SELECT t.id, t.type, t.name, t.elevation, t.tier, t.slot, t.created_at, t.last_counted_at,
+    `${visibility} SELECT t.id, t.type, t.name, t.elevation, t.tier, t.slot, t.created_at, t.last_counted_at,
        CASE WHEN t.drawer_owner = t.parent_id THEN t.drawer END AS drawer
      FROM things t
      WHERE t.removed_at IS NULL AND t.type IN ('location', 'bin') AND NOT EXISTS (SELECT 1 FROM loan_items l WHERE l.thing_id = t.id)
@@ -245,7 +262,7 @@ export async function nextToCount(db: Queries): Promise<Pick<Overview, 'places' 
   }));
   const ids = countQueue(waiting.sort(compareThings)).slice(0, NEXT_TO_COUNT).map(({ id }) => id);
   const next = ids.length ? await findThings(db, `t.id IN (${ids.map(() => '?').join(', ')})`, ids) : [];
-  const hasPlaces = rows.length > 0 || Boolean(await db.first("SELECT 1 FROM things WHERE removed_at IS NULL AND type IN ('location', 'bin') LIMIT 1"));
+  const hasPlaces = rows.length > 0 || Boolean(await db.first(`SELECT 1 FROM things t WHERE removed_at IS NULL AND type IN ('location', 'bin') AND ${visible('t')} LIMIT 1`));
   return { places: ids.flatMap((id) => next.find((place) => place.id === id) ?? []), home: { toCount: rows.length, hasPlaces } };
 }
 
@@ -340,7 +357,7 @@ export async function matchingThings(
   const bounded = !include && !tagged && Number.isFinite(limit);
   const found = await db.all<{ id: string; total: number }>(
     `${before} SELECT t.id, COUNT(*) OVER () AS total FROM ${from} t
-     WHERE t.removed_at IS NULL AND ${where} ORDER BY ${order}${bounded ? ` LIMIT ?${values.length + 1}` : ''}`,
+     WHERE t.removed_at IS NULL AND ${from === 'things' ? `${visible('t')} AND ` : ''}${where} ORDER BY ${order}${bounded ? ` LIMIT ?${values.length + 1}` : ''}`,
     ...values, ...(bounded ? [limit] : []),
   );
   const matches = new Set(found.map(({ id }) => id));
@@ -379,7 +396,7 @@ export async function countLists(db: Queries, dates: number): Promise<Record<Lis
     ([list, filter]) => `COUNT(*) FILTER (WHERE ${filter}) AS ${list}`,
   );
   const counts = await db.first<Record<List, number>>(
-    `SELECT ${columns.join(', ')} FROM things t WHERE t.removed_at IS NULL`,
+    `SELECT ${columns.join(', ')} FROM things t WHERE t.removed_at IS NULL AND ${visible('t')}`,
   );
   return { ...counts!, dates };
 }
@@ -406,7 +423,7 @@ async function newId(db: Queries): Promise<string> {
 }
 
 export const listNames = async (db: Queries): Promise<string[]> =>
-  (await db.all<{ name: string }>('SELECT DISTINCT name FROM things WHERE removed_at IS NULL ORDER BY name')).map(({ name }) => name);
+  (await db.all<{ name: string }>(`SELECT DISTINCT name FROM things t WHERE removed_at IS NULL AND ${visible('t')} ORDER BY name`)).map(({ name }) => name);
 
 export async function listKinds(db: Queries, except = ''): Promise<string[]> {
   const rows = await db.all<{ kind: string }>(
@@ -469,6 +486,9 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   checkNumbers(input);
   const type = input.type ?? 'asset';
   const kinds = [input.split, input.organizer, input.toolbox, input.grid].filter(Boolean).length;
+  if (input.hideWhenEmpty !== undefined && (type !== 'bin' || input.organizer || input.toolbox || input.grid)) {
+    throw fail(409, 'Only an ordinary or split bin can hide when empty.');
+  }
   if (input.binLook && (type !== 'bin' || kinds)) throw fail(409, 'Only a bin with one open space can be an ammo case.');
   if (kinds > 1 || (kinds > 0 && type !== 'bin')) throw fail(409, 'A bin is split, an organizer, a toolbox or a case, and nothing else is.');
   if (input.drawer && (type !== 'bin' || !input.parent)) throw fail(409, 'A drawer must be a bin in an organizer.');
@@ -488,8 +508,8 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   await db.run(
     `INSERT INTO things (id, type, name, description, parent_id, portable, elevation, serial_number, asset_tag,
                          barcode, purchase_date, price_cents, seller, quantity, level, last_seen_at, created_at, product, currency,
-                         holds_things, one_off_kind, bin_color, stock_lots, food, bin_look)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)`,
+                         holds_things, one_off_kind, bin_color, stock_lots, food, bin_look, hide_when_empty)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)`,
     id,
     type,
     input.name || (await nameFor(db, type, product, null, input)),
@@ -514,6 +534,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
     tracked.json,
     tracked.food,
     input.binLook ?? null,
+    input.hideWhenEmpty ? 1 : null,
   );
   await saveIdentifiers(db, id, serialNumber, input.identifiers ?? []);
   if (input.organizer) await db.run('UPDATE things SET organizer = ? WHERE id = ?', JSON.stringify(input.organizer), id);
@@ -733,7 +754,7 @@ export async function datedThings(db: Queries, day: string) {
 async function drawRacks(db: Queries, shown: string[]): Promise<RackView[]> {
   if (shown.length === 0) return [];
   const parts = await findThings(db, standingOn(shown), shown);
-  const groups = Map.groupBy(parts, ({ parent }) => parent);
+  const groups = Map.groupBy(parts.filter((part) => !part.hidden), ({ parent }) => parent);
   const on = ({ id }: Thing) => (groups.get(id) ?? []).sort(compareThings);
   const rackOf = (shelf: Thing): RackView => ({
     shelf: { ...standing(shelf), look: shelf.look!, ...(shelf.doors && { doors: shelf.doors }) },
@@ -769,7 +790,7 @@ async function setTiers(actor: Actor<Queries>, shelf: Thing, wanted: number) {
   const { db, now } = actor;
   const tiers = (await listContents(db, shelf.id)).filter(isTier);
   const leaving = tiers.filter(({ tier }) => tier! > wanted);
-  const full = leaving.filter(({ contentCount }) => contentCount > 0).map(tagged);
+  const full = leaving.filter(hasContents).map(tagged);
   if (full.length > 0) throw fail(409, `Move everything off ${new Intl.ListFormat('en').format(full.reverse())} first.`);
   for (const { id, tier } of leaving) {
     await db.run('UPDATE things SET removed_at = ?, parent_id = NULL WHERE id = ?', now, id);
@@ -843,6 +864,7 @@ export function arrangeBin(actor: Actor, id: string, input: Arrangement & { vers
     const [[kind, layout]] = Object.entries(next) as [[keyof Arrangement, object | null]];
     const others = (['organizer', 'toolbox', 'grid'] as const).filter((each) => each !== kind);
     if (!isBin(bin) || bin.split || others.some((each) => bin[each])) throw fail(409, 'Only an ordinary bin can become an organizer, a toolbox or a case.');
+    if (layout && bin.hideWhenEmpty) throw fail(409, 'Turn off Hide when empty before changing this bin’s layout.');
     const contents = await listContents(db, id);
     if (input.version !== (await splitDetails(db, bin, contents)).splitVersion) {
       throw fail(409, `This bin changed. Open it again before changing the ${toolbox !== undefined ? 'slots' : grid !== undefined ? 'compartments' : 'rows'}.`);
@@ -925,6 +947,7 @@ export const editVersion = (thing: Thing, contents: Thing[], attributes: Attribu
   ...(thing.type === 'location' ? contents.filter((place) => place.type === 'location').map(({ id, name, portable }) => [id, name, portable]) : []),
   ...(thing.binColor && !thing.slot ? [thing.binColor] : []),
   ...(thing.binLook ? [thing.binLook] : []),
+  ...(thing.hideWhenEmpty ? [true] : []),
   ...(thing.oneOffKind ? [thing.oneOffKind] : []),
   ...(thing.tags ? [thing.tags] : []),
   ...(thing.lots ? [thing.food, thing.lots] : []),
@@ -971,6 +994,8 @@ async function makeLocations(actor: Actor<Queries>, levels: Thing[]) {
     await recordEvent(actor, { type: 'edited', thing: id });
   }
 }
+
+const hasContents = (thing: Thing) => thing.contentCount > 0 || thing.hasHiddenContents;
 
 export async function updateThing(actor: Actor, id: string, patch: z.output<typeof thingPatch>) {
   let removed: { id: string }[] = [];
@@ -1019,6 +1044,9 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     if (next.type !== current.type && (current.slot || current.split)) throw fail(409, 'A split bin and its slots cannot become anything else.');
     if (next.type !== current.type && (isFrame(current) || current.grid || current.drawerSize)) throw fail(409, 'An organizer, toolbox, drawer or case must stay a bin.');
     if (binColor !== undefined && !isBin(next)) throw fail(409, 'Only a bin can have its own color.');
+    if (patch.hideWhenEmpty !== undefined && (!isBin(next) || isFrame(next) || next.grid)) {
+      throw fail(409, 'Only an ordinary or split bin can hide when empty.');
+    }
     if (binLook !== undefined && (!isBin(next) || next.split || isFrame(next) || next.grid)) {
       throw fail(409, 'Only a bin with one open space can be an ammo case.');
     }
@@ -1036,7 +1064,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       const inside = await db.first("SELECT id FROM things WHERE parent_id = ? AND type = 'location' LIMIT 1", id);
       if (inside) throw fail(409, 'Move the locations out before making this a bin');
     }
-    if (next.type === 'consumable' && current.contentCount > 0) {
+    if (next.type === 'consumable' && hasContents(current)) {
       throw fail(409, 'Move everything out of it before making it a consumable');
     }
     if (current.type === 'asset' && next.type === 'consumable' && current.state === 'in_use') {
@@ -1049,7 +1077,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       `SELECT 1 FROM thing_manuals m JOIN things t ON m.thing_id = t.id WHERE m.manual_id = ? AND t.removed_at IS NULL
        UNION ALL SELECT 1 FROM product_manuals WHERE manual_id = ? LIMIT 1`, id, id,
     )) throw fail(409, 'Unlink what this manual belongs to before changing it from a one-off.');
-    if (patch.holdsThings === false && current.type === 'asset' && current.contentCount > 0) {
+    if (patch.holdsThings === false && current.type === 'asset' && hasContents(current)) {
       throw fail(409, `Something is inside ${tagged(current)}. Move everything out before you turn off that things can go in it.`);
     }
     const portable = isPlaceType(next.type) ? next.look !== 'built-in' && next.portable && !isPart(current) : true;
@@ -1069,7 +1097,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
     await db.run(
       `UPDATE things SET product = ?, type = ?, name = ?, description = ?, portable = ?, elevation = ?, serial_number = ?,
                          asset_tag = ?, barcode = ?, purchase_date = ?, price_cents = ?, currency = ?, seller = ?,
-                         quantity = ?, level = ?, holds_things = ?, tier = ?, look = ?, doors = ?, one_off_kind = ?, bin_color = ?, stock_lots = ?, food = ?, bin_look = ?
+                         quantity = ?, level = ?, holds_things = ?, tier = ?, look = ?, doors = ?, one_off_kind = ?, bin_color = ?, stock_lots = ?, food = ?, bin_look = ?, hide_when_empty = ?
        WHERE id = ?`,
       product,
       next.type,
@@ -1095,6 +1123,7 @@ export async function updateThing(actor: Actor, id: string, patch: z.output<type
       tracked.json,
       tracked.food,
       isBin(next) && binLook === undefined ? current.binLook ?? null : binLook ?? null,
+      isBin(next) && next.hideWhenEmpty ? 1 : null,
       id,
     );
     if ((stock.quantity ?? 1) > 0 && stock.level !== 'out') await comeBack(db, current);
@@ -1418,7 +1447,7 @@ export async function applyLiquidation(actor: Actor<Queries>, thing: Thing, inpu
   if (input.state === 'stored' && thing.state !== 'for_sale') {
     throw fail(409, 'Move the item to a bin to bring it back');
   }
-  if (gone && thing.contentCount > 0) throw fail(409, `Move everything out of ${tagged(thing)} first`);
+  if (gone && hasContents(thing)) throw fail(409, `Move everything out of ${tagged(thing)} first`);
 
   const price = input.state === 'sold' ? input.priceCents : null;
   await db.run(
@@ -1459,7 +1488,7 @@ export function removeThing(actor: Actor, id: string, version?: string): Promise
     if (isTier(thing)) {
       throw fail(409, `${tagged(thing)} is a part of ${tagged(thing.path.at(-1)!)}. Change how many levels the shelf has instead.`);
     }
-    if (thing.contentCount > 0) throw fail(409, `Move everything out of ${tagged(thing)} first`);
+    if (hasContents(thing)) throw fail(409, `Move everything out of ${tagged(thing)} first`);
     const files = await db.all<{ id: string }>('DELETE FROM files WHERE thing_id = ? RETURNING id', id);
     const login = thing.type === 'asset' ? await loginRevision(db, id) : undefined;
     if (version !== undefined && version !== (await deleteVersion(db, thing, files, await thingAttributes(db, thing), login))) {

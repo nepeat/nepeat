@@ -4,6 +4,7 @@ import { slotsOf, type Split } from '../shared/slots.js';
 import type { Standing, Thing } from '../shared/types.js';
 
 interface FrontProps {
+  reserved?: string[] | undefined;
   rows: DrawerRow[];
   drawers?: (Standing & { firstInside?: string })[] | undefined;
   marked?: string | undefined;
@@ -12,7 +13,7 @@ interface FrontProps {
   choose?: (place: string) => void;
 }
 
-export function Front({ rows, drawers, marked, selected, moving, choose }: FrontProps) {
+export function Front({ rows, drawers, marked, selected, moving, choose, reserved }: FrontProps) {
   const bins = new Map(drawers?.map((thing) => [thing.drawer, thing]));
   const canTrade = moving?.drawer && bins.get(moving.drawer)?.id === moving.id;
   return (
@@ -21,6 +22,11 @@ export function Front({ rows, drawers, marked, selected, moving, choose }: Front
         <span class="drawer-row" key={i} style={{ '--height': rows[i]!.height }}>
           {places.map((place) => {
             const bin = bins.get(place);
+            if (reserved?.includes(place)) return (
+              <button key={place} type="button" class="drawer-face" disabled aria-label={`${place}: hidden bin`}>
+                <b>{place}</b><span>Hidden</span>
+              </button>
+            );
             const here = drawers ? bin && isSame(bin.id, marked) : place === marked;
             const name = bin?.firstInside || bin?.name;
             const title = bin ? `${place}: ${name}${bin.contentCount ? '' : ', empty drawer'}` : `${place}: no drawer`;

@@ -140,7 +140,7 @@ function ChoosePosition({ data, bin, busy, move }: ChoosePositionProps) {
           box={{ ...data.thing, toolbox: data.thing.toolbox }} cases={data.contents} marked={bin.id}
           choose={{ selected: target, onSlot: setTarget, canTake: (place) => canTake(data, bin, place) }}
         />
-      ) : <Front rows={data.thing.organizer!} drawers={data.contents} moving={bin} selected={target} marked={bin.code} choose={setTarget} />}
+      ) : <Front rows={data.thing.organizer!} drawers={data.contents} reserved={data.reservedDrawers} moving={bin} selected={target} marked={bin.code} choose={setTarget} />}
       {other && <p>Trade <Name of={bin} /> with <Name of={other} />?</p>}
       {target && <button type="button" class="primary" disabled={busy} onClick={() => move(target, other?.id)}>
         {other ? `Trade ${bin.drawer} and ${target}` : `Move to ${data.thing.toolbox ? 'slot ' : ''}${target}`}
@@ -233,7 +233,7 @@ export function Drawers({ data, refresh, marked }: PanelProps & { marked?: strin
   const undo = useRepeatedSave('undo-drawer');
   const { organizer: rows, toolbox } = data.thing;
   const drawers = data.contents.filter((bin) => bin.drawer);
-  const taken = new Set(drawers.map((bin) => bin.drawer));
+  const taken = new Set([...drawers.map((bin) => bin.drawer), ...data.reservedDrawers ?? []]);
   const places = framePlaces(data.thing);
   const next = places.slice(places.indexOf(place!) + 1).find((name) => !taken.has(name));
   return (
@@ -250,7 +250,7 @@ export function Drawers({ data, refresh, marked }: PanelProps & { marked?: strin
       )}
       {isTop && <SpotDialog data={data} refresh={refresh} onClose={() => setTop(false)} />}
       {rows && (list ? <ThingList things={drawers} showPath={false} /> : (
-        <Front rows={rows} drawers={drawers} marked={marked} choose={setPlace} />
+        <Front rows={rows} drawers={drawers} reserved={data.reservedDrawers} marked={marked} choose={setPlace} />
       ))}
       {moved && (
         <Notice tone="good">

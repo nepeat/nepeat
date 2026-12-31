@@ -137,6 +137,9 @@ export interface HouseholdTag {
 }
 
 export interface Thing extends PathNode {
+  hideWhenEmpty?: boolean;
+  hidden?: boolean;
+  hasHiddenContents?: boolean;
   tags?: string[];
   rackMark?: Pick<Spot, 'left' | 'width' | 'stack'>;
   closeMatch?: string;
@@ -302,6 +305,7 @@ export interface Session {
 }
 
 export interface Overview {
+  hiddenBins?: Thing[];
   suggestions?: number;
   empty?: boolean;
   loans?: number;
@@ -334,6 +338,7 @@ export interface ManualLinks {
 }
 
 export interface ThingDetail extends ManualLinks {
+  reservedDrawers?: string[];
   suggestions?: Suggestion[];
   /** Of its type. */
   scan?: Scan3d;

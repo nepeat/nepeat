@@ -139,6 +139,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
       <p class="kind flex flex-wrap items-center gap-x-2 gap-y-1">
         <ThingIcon thing={thing} decorative />
         {describeType(thing)}
+        {thing.hidden && <b>Empty and hidden</b>}
         {!loan && !isOut && thing.parent && !isPart(thing) && <small class="basis-full">Last seen here {ago(thing.lastSeenAt)}</small>}
       </p>
       {!!thing.tags?.length && tags}
@@ -195,7 +196,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           {data.splitVersion && !isFrame(thing) && !thing.grid && (
             <button type="button" onClick={() => setSplitting(data)}>{thing.split ? 'Change split' : 'Split bin'}</button>
           )}
-          {data.splitVersion && !thing.split && !thing.grid && (
+          {data.splitVersion && !thing.split && !thing.grid && !thing.hideWhenEmpty && (
             <button type="button" onClick={() => setOrganizing(data)}>{changeName(thing) ?? 'Make an organizer'}</button>
           )}
           {!isPart(thing) && !isOut && (
@@ -212,7 +213,7 @@ export function ThingPage({ code, showInside = true, marked }: ThingPageProps) {
           <button type="button" onClick={() => setPrinting(true)}>
             Print
           </button>
-          {data.hasPlaces && (
+          {data.hasPlaces && !thing.hidden && (
             <a class="button" href={`/labels?in=${thing.code}`}>
               Print inside
             </a>
