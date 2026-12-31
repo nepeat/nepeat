@@ -67,6 +67,7 @@ it('keeps an installed Add across a fresh window, without a session', async () =
 it('holds a changed Edit on browser Back until it is discarded', async () => {
   const bin = await app.running.add({ type: 'bin', name: 'Red tote' });
   await page.goto(`/${bin.code}`);
+  await button('More').click();
   await page.getByRole('link', { name: 'Edit', exact: true }).click();
   await name().fill('Red box');
   await page.goBack();
