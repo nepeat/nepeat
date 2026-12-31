@@ -168,7 +168,7 @@ function Leaf({ doc, page, photo, ratio, width, height, top, unread, current, ne
   const shown = useMemo(() => photo || !text ? undefined : redact(text, match), [!photo, text, match]);
   const hits = useMemo(() => shown && query ? locate(shown, query) : [], [shown, query]);
   // No transition: with less motion everything else has one of an instant, which would leave the column at its height from before.
-  return <div class="leaf absolute inset-x-0 mx-auto contain-strict transition-none" data-page={page} aria-current={current ? 'page' : undefined}
+  return <div class="leaf absolute inset-x-0 mx-auto contain-strict transition-none" data-page={page} data-in-view={inView || undefined} aria-current={current ? 'page' : undefined}
     style={{ top: `${top}px`, width: `${width}px`, height: `${height}px` }}>
     {live && near ? <Sheet key={photo ?? 0} doc={doc} page={photo ?? page} original={!!photo} unread={unread} places={places} full={{
       ratio, rough: !drawn && inView, lines: found => client.setQueryData(queries.lines(doc.id, page).queryKey, found),
@@ -484,7 +484,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
           now={hit?.page === leaf.page ? hit.index : undefined} measured={measured} settled={settle} />)}
       </div>
     </div>
-    {match && hasPhotos && <span role="status" class="mt-2 hidden text-center text-sm font-semibold in-[.viewer:has([aria-current=page]_[data-unredacted])]:block">Original not redacted</span>}
+    {match && hasPhotos && <span role="status" class="mt-2 hidden text-center text-sm font-semibold in-[.viewer:has([data-in-view]_[data-unredacted])]:block">Original not redacted</span>}
     {total > 1 && <div class={`mt-4 select-none ${slider} ${search.open ? 'short:hidden' : ''} ${hasPhotos ? 'desk:[&>button]:min-h-touch' : ''}`}>
       <button disabled={at === 1} onClick={() => turn(at - 1)}>Previous</button>
       <input type="range" aria-label={browsing ? 'Go to photo' : 'Go to page'} min="1" max={total} value={at} onInput={e => {

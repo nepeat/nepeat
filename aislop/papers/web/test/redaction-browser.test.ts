@@ -243,6 +243,31 @@ test('Original shows the upload while its own positions are pending, then covers
   expect(await leaf.locator('.dust').count()).toBe(1);
 });
 
+test('Original keeps the upload during a refetch and its warning while part of the page is visible', async () => {
+  let requests = 0;
+  const home = await open({ between: (_, path) => {
+    if (path === '/redaction') return Response.json(saved);
+    if (path.endsWith('/layout?size=full&original=true')) return ++requests === 1 ? failure(503) : 'none';
+  } });
+  const { page, button } = home;
+  await home.redact();
+  await home.visit('Timeline');
+  await home.open('groceries');
+  await button('Page 1').click();
+  await button('Original').click();
+  const image = await page.getByAltText('Original photo 1').elementHandle();
+  const notice = page.getByText('Original not redacted', { exact: true });
+  await notice.waitFor();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => requests, { timeout: 4000 }).toBeGreaterThan(1);
+  await page.locator('.viewer .preview').evaluate(view => { view.scrollTop = view.clientHeight * .7; });
+  await page.locator('.leaf[data-page="2"][aria-current]').waitFor();
+  expect(await image.evaluate(img => img.isConnected && img.getBoundingClientRect().bottom > img.closest('.preview')!.getBoundingClientRect().top)).toBe(true);
+  expect(await notice.isVisible()).toBe(true);
+  await page.locator('.viewer .preview').evaluate(view => { view.scrollTop = view.scrollHeight; });
+  await notice.waitFor({ state: 'hidden' });
+});
+
 test('a joined page uses the selected upload without positions and can retry a broken picture', async () => {
   let broken = true;
   const home = await open({ between: async (_, path, next) => {
@@ -251,7 +276,7 @@ test('a joined page uses the selected upload without positions and can retry a b
       ...await (await next()).json(), joined: true, photos: [1, 3, 2], photoPages: [1, 1, 2],
     });
     if (path.endsWith('/1/layout?size=full&original=true')) return Response.json({ ...await (await next()).json(), lines: [] });
-    if (path.endsWith('/3/layout?size=full&original=true')) return failure(503);
+    if (path.endsWith('/3/layout?size=full&original=true')) return broken ? 'none' : failure(503);
     if (path.endsWith('/3/original')) return new Response(broken ? 'invalid' : cat, { headers: { 'Content-Type': 'image/svg+xml' } });
   } });
   const { page, button } = home;
