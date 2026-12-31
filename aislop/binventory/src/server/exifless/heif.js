@@ -2,8 +2,12 @@ import { damaged, Reader, text } from './bytes.js';
 import { minimalExif, readExif, xmpHasGps } from './exif.js';
 /** Boxes at the top of the file that the picture needs. */
 const NEEDED = new Set(['ftyp', 'styp', 'meta', 'mdat', 'moov', 'moof', 'sidx', 'mfra', 'free', 'skip']);
+const MAX_BOXES = 65536;
+const MAX_LOCATIONS = 4096;
 function* boxes(reader, at, end) {
     while (at + 8 <= end) {
+        if (--reader.boxesLeft < 0)
+            throw damaged('too many picture boxes');
         let size = reader.uint(at, 4);
         let body = at + 8;
         if (size === 1) {
@@ -47,23 +51,35 @@ function readItems(reader, { body, end }) {
     return items;
 }
 /** "iloc" lists where the bytes of each item are. */
-function readLocations(reader, { body }, idat) {
+function readLocations(reader, { body, end: boxEnd }, idat) {
     const locations = new Map();
+    if (body + 6 > boxEnd)
+        throw damaged('incomplete item locations');
     const version = reader.uint(body, 1);
     const sizes = reader.uint(body + 4, 2);
     const [offsetSize, lengthSize, baseSize] = [sizes >> 12, (sizes >> 8) & 15, (sizes >> 4) & 15];
     const indexSize = version > 0 ? sizes & 15 : 0;
     const wide = version < 2 ? 2 : 4;
     let at = body + 6;
-    const read = (size) => reader.uint((at += size) - size, size);
+    const read = (size) => {
+        if (at + size > boxEnd)
+            throw damaged('incomplete item locations');
+        return reader.uint((at += size) - size, size);
+    };
     const count = read(wide);
+    if ((reader.locationsLeft -= count) < 0)
+        throw damaged('too many item locations');
     for (let i = 0; i < count; i++) {
         const id = read(wide);
         const method = version > 0 ? read(2) & 15 : 0;
         const source = read(2);
         const base = read(baseSize);
         const extents = [];
-        for (let left = read(2); left > 0; left--) {
+        const pieces = read(2);
+        const width = indexSize + offsetSize + lengthSize;
+        if ((reader.locationsLeft -= pieces) < 0 || (width === 0 && pieces > 1) || at + pieces * width > boxEnd)
+            throw damaged('invalid item pieces');
+        for (let left = pieces; left > 0; left--) {
             read(indexSize);
             extents.push([base + read(offsetSize), read(lengthSize)]);
         }
@@ -87,10 +103,23 @@ function readLocations(reader, { body }, idat) {
 export function stripHeif(bytes) {
     const output = new Uint8Array(bytes);
     const reader = new Reader(bytes);
+    reader.boxesLeft = MAX_BOXES;
+    reader.locationsLeft = Math.min(MAX_LOCATIONS, bytes.length);
     const metadata = [];
+    const spans = [];
+    let remaining = bytes.length;
     let hasGps = false;
     const cleanItem = (item, ranges) => {
-        const body = new Uint8Array(ranges.reduce((sum, [start, end]) => sum + end - start, 0));
+        let length = 0;
+        for (const [start, end] of ranges) {
+            length += end - start;
+            if (length > remaining)
+                throw damaged('too much item data');
+            if (start < end)
+                spans.push([start, end]);
+        }
+        remaining -= length;
+        const body = new Uint8Array(length);
         let at = 0;
         for (const [start, end] of ranges) {
             body.set(bytes.subarray(start, end), at);
@@ -161,6 +190,11 @@ export function stripHeif(bytes) {
         // A "free" box is empty space that readers skip.
         output.set([0x66, 0x72, 0x65, 0x65], box.start + 4);
         output.fill(0, box.body, box.end);
+    }
+    spans.sort(([a], [b]) => a - b);
+    for (let i = 1; i < spans.length; i++) {
+        if (spans[i][0] < spans[i - 1][1])
+            throw damaged('item pieces overlap');
     }
     return { output, metadata, hasGps };
 }
