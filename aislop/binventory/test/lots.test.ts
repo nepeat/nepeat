@@ -155,20 +155,20 @@ it('throws out part or all with a dated, located audit trail; undo and retries n
   expect((await local<Overview>('/api/overview')).dates).toEqual({ past: 0, soon: 0 });
 });
 
-it('rolls back a whole batch if a bin moved, and refuses to undo over a later count', async () => {
+it('rejects multiple lots and stale paths, and refuses to undo over a later count', async () => {
   const place = await app.add({ type: 'location', name: 'Bathroom' });
   const box = await app.add({ type: 'bin', name: 'Drawer' });
   const first = await add(place.id);
   const second = await add(box.id);
-  const batch = (path: string[]) => post('/api/disposals', { day, entries: [
-    { id: first.id, path: [place.id], lot: early, amount: 3 },
-    { id: second.id, path, lot: early, amount: 3 },
-  ] });
+  const a = { id: first.id, path: [place.id], lot: early, amount: 3 };
+  const b = { id: second.id, path: [box.id], lot: early, amount: 3 };
+  expect((await post('/api/disposals', { day, entries: [a, b] })).status).toBe(400);
   await app.move(box.id, place.id);
-  expect((await batch([box.id])).status).toBe(409);
+  expect((await post('/api/disposals', { day, entries: [b] })).status).toBe(409);
   expect((await app.thing(first.id)).quantity).toBe(13);
   expect(await history()).toEqual([]);
-  const events = await (await batch([place.id, box.id])).json() as number[];
+  const events = await (await post('/api/disposals', { day, entries: [a] })).json() as number[];
+  events.push(...await (await post('/api/disposals', { day, entries: [{ ...b, path: [place.id, box.id] }] })).json() as number[]);
   expect(events).toHaveLength(2);
   await app.act(second.code, 'lot', { action: 'count', lot: { ...early, quantity: 0 }, amount: 2 });
   expect((await post('/api/disposals/undo', { events })).status).toBe(409);

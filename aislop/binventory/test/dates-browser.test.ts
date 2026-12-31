@@ -93,7 +93,7 @@ it('warns about a partial quantity and about losing Undo, not about the saved lo
   expect(await on('Undo').count()).toBe(0);
 });
 
-it('shows both queues on the local date, throws out only part, undoes it and confirms a whole level', async () => {
+it('shows both queues on the local date and undoes partial and whole lot disposals', async () => {
   await page.goto('/');
   await page.locator('.date-flag', { hasText: '2 past' }).filter({ hasText: '1 soon' }).click();
   await page.locator('.date-past .reach').waitFor();
@@ -105,11 +105,11 @@ it('shows both queues on the local date, throws out only part, undoes it and con
   await first.getByText('Throw out 2', { exact: true }).waitFor();
   await on('Undo').click();
   await first.getByText('Throw out 3', { exact: true }).waitFor();
-  expect(await on('Throw out all 7 past date in Snacks…').count()).toBe(1);
-  await on('Throw out all 7 past date in Level 3…').click();
-  await page.getByRole('dialog').getByText('Throw out 7 items in Level 3?').waitFor();
-  await inDialog('Throw out all 7').click();
-  await page.getByText('Nothing past its date.').waitFor();
+  await first.getByText('Throw out 3', { exact: true }).click();
+  await first.waitFor({ state: 'detached' });
+  expect(await page.locator('.date-past h2 span').innerText()).toBe('1');
+  expect(await page.locator('.date-soon h2 span').innerText()).toBe('1');
+  await on('Throw out 4').waitFor();
   expect((await app.running.thing(food.id)).quantity).toBe(2);
   await on('Disposed').click();
   await page.locator('.history li', { hasText: 'Discarded 3' }).filter({ hasText: 'Lot Older' }).filter({ hasText: 'Snacks' }).waitFor();
@@ -218,7 +218,7 @@ it('points from the bin on the shelf straight to the one item, not the level or 
   await page.locator('h1', { hasText: 'Supplies' }).waitFor();
 });
 
-it('opens a closed branch’s lots without including a different place or offering a partial bulk discard', async () => {
+it('opens a closed branch’s lots without including a different place', async () => {
   const [, , level] = food.path;
   await app.running.add({
     type: 'consumable', name: 'Oil', parent: null,
@@ -228,7 +228,6 @@ it('opens a closed branch’s lots without including a different place or offeri
   await page.locator(`.branch[data-place="${level!.id}"] .date-hint`).click();
   await page.locator('.date-row', { hasText: 'Oat bites' }).waitFor();
   expect(await page.locator('.date-row').count()).toBe(3);
-  expect(await page.getByRole('button', { name: /Throw out all/ }).count()).toBe(0);
   await page.getByRole('link', { name: 'All lot dates' }).click();
   await page.locator('.date-row', { hasText: 'Oil' }).waitFor();
   expect(await page.locator('.date-row').count()).toBe(4);
@@ -270,7 +269,6 @@ it('keeps the dates of what stayed at home while some of it is lent, without thr
   const lent = page.locator('.date-row', { hasText: 'Oat bites' });
   await lent.getByText('4 left · 1 lent').waitFor();
   expect(await lent.getByRole('button').count()).toBe(0);
-  expect(await page.getByRole('button', { name: /^Throw out all/ }).count()).toBe(0);
   await lent.getByRole('link', { name: 'It is back' }).click();
   await on('It is back').waitFor();
 });

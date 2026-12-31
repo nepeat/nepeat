@@ -55,7 +55,7 @@ const lotRestock = z.strictObject({
 export const lotInput = z.discriminatedUnion('action', [lotChange, lotRestock]);
 export const disposal = z.strictObject({
   day: date,
-  entries: z.array(z.strictObject({ id, path: z.array(id), lot, amount: quantity.min(1) })).min(1).max(2000),
+  entries: z.tuple([z.strictObject({ id, path: z.array(id), lot, amount: quantity.min(1) })]),
 });
 export const restoration = z.strictObject({ events: z.array(z.number().int().positive()).min(1).max(2000) });
 export type Disposal = z.input<typeof disposal>;
