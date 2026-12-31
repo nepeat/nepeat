@@ -578,7 +578,6 @@ function Desk() {
   const { reread, outcome, reparse, notice } = useReread(doc, busy);
   const lastBox = useNotice(last, () => setLast(undefined), busy);
   const arrivedBox = useNotice(arrival, () => setArrived(undefined), !!comparing);
-  const onPage = !wide && !!question && !!doc;
   const corner = <div class="corner" aria-live="polite">
     {!reviewing && notice}
     {add.preparing && <div class="uploading grid! p-3!"><span>Preparing…<progress /></span></div>}
@@ -603,6 +602,7 @@ function Desk() {
     {last && view !== 'unsure' && <div class="undo" {...lastBox}><span>{hide(last.message)}</span><button disabled={busy} onClick={undo}>Undo</button>
       <button aria-label="Dismiss" onClick={() => setLast(undefined)}><Icon name="close" /></button></div>}
   </div>;
+  const reviewCorner = reviewing && !wide && corner;
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
     {wide && <aside class="side col-start-1 row-span-full flex min-h-0 flex-col gap-3 overflow-y-auto border-r border-line bg-surface pt-3 pb-2">{title}{menu}
       {ask && !folded && !lost && <section class={`filter-panel min-h-[9rem] flex-[1_1_0] border-y border-line px-4 pb-3 [&_.filter-find]:bg-surface [&_.filter-find]:pt-3 ${filterList}`} aria-label="Filters">{drawn.current.filters}</section>}{account}</aside>}
@@ -630,14 +630,16 @@ function Desk() {
     {reviewing && review.panel}
     {reviewing && !question && <main class={`check check-done ${blank}`}>{review.menu}<Icon name="check" /><h1>That’s all</h1>
       {notice}
+      {reviewCorner}
       {last?.view === 'unsure' && <button disabled={busy} onClick={undo}>Undo</button>}
       <button class="primary" onClick={() => visit('time')}>Timeline</button></main>}
     {(selected || question) && !doc && <main class={selected ? paperLook : `check ${blank}`}>
       {question && review.menu}
+      {reviewCorner}
       {selected && <button onClick={back}>Back</button>}
       {detail.error ? <ErrorMessage error={detail.error} retry={retry} /> : <span role="status">Loading…</span>}
     </main>}
-    {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key} reread={reread} notice={notice} corner={onPage && corner}
+    {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key} reread={reread} notice={notice} corner={reviewCorner}
       menu={review.menu} next={review.next} more={review.count > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}
     {doc && selected && <PaperView key={`${doc.id}:${doc.digital ?? ''}`} doc={doc} papers={catalog.papers} decisions={decisions} reread={outcome} inventory={!!catalog.inventory}
       digitalActions={(isReceipt(doc) || doc.digital || doc.kind === 'Unreadable') &&
@@ -663,7 +665,7 @@ function Desk() {
       setComparisons(waiting => waiting.slice(1));
       if (paper) changedVersions(paper);
     }} />}
-    {!onPage && corner}
+    {!reviewCorner && corner}
   </div>;
 }
 

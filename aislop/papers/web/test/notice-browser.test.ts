@@ -101,7 +101,8 @@ test('in Unsure, Undo is no notice and stays', async () => {
 });
 
 test.each([[382, 580], [594, 368]])('a finished upload leaves room for its title in Unsure (%i × %i)', async (width, height) => {
-  const { page, visit, button } = await open({ width, height });
+  const { page, visit, button } = await open({ width, height, between: (_, path) => path === '/papers/glasses' ? 'none' : undefined });
+  await page.clock.install();
   await visit('Unsure');
   await page.locator('.asking').waitFor();
   const title = 'Oil change and filter service';
@@ -120,6 +121,13 @@ test.each([[382, 580], [594, 368]])('a finished upload leaves room for its title
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     await action.click({ trial: true });
   }
+  const yes = page.locator('.decide .main');
+  const previous = (await yes.boundingBox())!;
+  await page.clock.runFor(500);
+  await yes.click();
+  await page.locator('.check').getByText('Loading…').waitFor();
+  const loading = (await corner.boundingBox())!;
+  expect(loading.y + loading.height).toBeLessThan(previous.y);
 });
 
 sending('a finished upload is confirmed for some seconds, and a running one stays', async () => {

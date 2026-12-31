@@ -129,6 +129,9 @@ body:has(dialog[open]) { overflow: hidden; }
 .dialog::backdrop { background: rgb(0 0 0 / 0.58); }
 .corner { display: grid; gap: 0.5rem; max-height: calc(100dvh - var(--corner) - var(--inset-top) - 1rem); }
 .corner:has(> :nth-child(2)) { grid-auto-rows: max-content; overflow-y: auto; }
+.desk .check > .corner { position: static; grid-column: 1 / -1; align-self: start; max-width: min(24rem, 100%); }
+.check > .corner:empty { display: none; }
+.check:not(.check-done):has(> .corner:not(:empty)) { grid-template: auto auto 1fr / minmax(0, 1fr); }
 .desk .check-page > .corner { position: absolute; inset: 0 0 auto auto; max-width: min(24rem, 100%); max-height: 100%; }
 .corner > div { flex-wrap: wrap; max-height: 28dvh; overflow: auto; }
 .corner > .arrived { gap: 0.5rem; padding: 0.5rem; max-height: none; }
@@ -136,7 +139,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .corner span { flex: 1; min-width: 0; }
 .corner > [role='alert'] { border-color: var(--bad); }
 .corner button { min-height: 2.4rem; padding: 0.3rem 0.8rem; font-size: 1rem; }
-.corner .arrived button { min-width: 44px; min-height: max(44px, 2.75rem); padding: 0.25rem; white-space: nowrap; }
+.corner .arrived button { min-width: 44px; min-height: max(44px, 2.75rem); padding: 0.25rem 0.4rem; white-space: nowrap; }
 .shelf-row h2, .row-main, .corner, .cover { overflow-wrap: anywhere; }
 .check { overflow-y: auto; }
 /* What a notice stands on can be scrolled out from under it. In Unsure it stands on the picture, not on the answers. */
