@@ -112,7 +112,7 @@ Traffic on the service network:
 | Caller | Allowed destinations |
 |---|---|
 | Traefik | API HTTP 8080 only |
-| API | Reader, tagger, records health check, database, Ceph originals, Google sign-in and ECB rates |
+| API | Reader, tagger, records health check, database, Ceph originals, Google sign-in, ECB rates and inventory's port for invoices, 8081 |
 | Records | Reader, tagger, database and Ceph originals; internal Service only. The API has no records key. |
 | Reader | No outgoing connections |
 | Tagger | Database for the spending ledger and Claude HTTPS |
@@ -123,6 +123,8 @@ App Services map 80 to 8080. Database clients verify the CNPG CA and
 hostname on 5432. Internal HTTP and the host-network Ceph gateway on 7480
 are not TLS hops. Policy restricts identities and ports, and for
 the API's way to records also the request: only `GET /healthz`.
+The API signs in to inventory with a token of its ServiceAccount `papers-api`,
+which is in megarepo. Without that account its pods do not start.
 The tagger, records and API share the database owner; this is not isolation
 between SQL schemas. Protect the namespace, Vault readers and Git write access.
 
