@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+git fetch --quiet origin master
+base=$(git rev-parse origin/master)
+if result=$(git merge-tree --write-tree --name-only --no-messages "$base" HEAD); then
+  echo "Merges cleanly with ${base:0:9}. No need to update the branch."
+else
+  echo "Merge master into this branch before starting checks. Conflicts:" >&2
+  printf '%s\n' "$result" | tail -n +2 >&2
+  exit 1
+fi
+
+branch=$(git branch --show-current)
+changes=$(git diff --name-only "$base"...HEAD)
+if [[ -n $changes ]]; then
+  gh pr list -R nepeat/nepeat --base master --limit 100 --json number,headRefName,files |
+    jq -r --arg branch "$branch" --arg paths "$changes" '
+      ($paths | split("\n")) as $mine |
+      .[] | select(.headRefName != $branch) |
+      .number as $pr | .files[].path as $path |
+      select($mine | index($path)) |
+      "Also edited in nepeat#\($pr): \($path)"'
+fi
