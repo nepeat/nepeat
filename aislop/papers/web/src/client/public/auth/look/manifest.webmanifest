@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "papers",
+  "short_name": "papers",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#e9ecec",
+  "background_color": "#e9ecec",
+  "icons": [
+    { "src": "/auth/look/icon.svg", "sizes": "192x192", "type": "image/svg+xml" },
+    { "src": "/auth/look/apple-touch-icon.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/auth/look/apple-touch-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

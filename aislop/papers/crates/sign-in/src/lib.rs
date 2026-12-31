@@ -186,8 +186,8 @@ impl Door {
             .route("/auth/callback", get(finish))
             .route("/auth/sign-out", post(sign_out))
             .route("/auth/signed-out", get(signed_out))
-            .route("/auth/look/{file}", get(look))
             .with_state(self.clone())
+            .merge(self.0.look.routes())
             .merge(open);
         // In this order, because the fallback of the second one is kept, and only that one is behind the door.
         let app = front.merge(app.layer(middleware::from_fn_with_state(self.clone(), guard)));
@@ -488,8 +488,16 @@ async fn signed_out(State(door): State<Door>, request: Request) -> Response {
     )
 }
 
-async fn look(State(door): State<Door>, Path(file): Path<String>) -> Response {
-    page::file(door.0.look, &file).unwrap_or_else(|| failure(StatusCode::NOT_FOUND, "Not found"))
+impl Look {
+    /// The same public files with or without a sign-in door.
+    pub fn routes(&'static self) -> Router {
+        Router::new().route(
+            "/auth/look/{file}",
+            get(move |Path(file): Path<String>| async move {
+                page::file(self, &file).unwrap_or_else(|| failure(StatusCode::NOT_FOUND, "Not found"))
+            }),
+        )
+    }
 }
 
 fn failure(status: StatusCode, text: &str) -> Response {

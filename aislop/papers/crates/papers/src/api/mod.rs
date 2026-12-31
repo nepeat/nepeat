@@ -44,6 +44,18 @@ const LOOK: Look = Look {
     files: &[
         ("style.css", include_bytes!("look/style.css")),
         (
+            "icon.svg",
+            include_bytes!("../../../../web/src/client/public/auth/look/icon.svg"),
+        ),
+        (
+            "apple-touch-icon.png",
+            include_bytes!("../../../../web/src/client/public/auth/look/apple-touch-icon.png"),
+        ),
+        (
+            "manifest.webmanifest",
+            include_bytes!("../../../../web/src/client/public/auth/look/manifest.webmanifest"),
+        ),
+        (
             "barlow-semi-condensed-600.woff2",
             include_bytes!("look/barlow-semi-condensed-600.woff2"),
         ),
@@ -140,7 +152,7 @@ async fn app(home: Home, site: Router, settings: std::result::Result<Settings, V
     let places = Arc::new(Semaphore::new(uploads::AT_ONCE));
     let inside = site.nest("/api/v1", routes(home.clone(), places.clone()));
     let app = match settings {
-        _ if is_local => sign_in::harden(inside, false),
+        _ if is_local => sign_in::harden(inside.merge(LOOK.routes()), false),
         Ok(settings) => {
             claude_budget::init(&pool).await?;
             let door = Door::open(pool, settings, &LOOK).await?;

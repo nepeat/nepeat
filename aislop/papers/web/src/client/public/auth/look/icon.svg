@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 512 512">
+  <title>papers</title>
+  <rect width="512" height="512" fill="#ffd21f"/>
+  <g stroke="#14181a" stroke-width="22" stroke-linejoin="round">
+    <rect x="128" y="127" width="194" height="248" rx="19" transform="rotate(-13 225 251)" fill="#cdd4d5"/>
+    <path d="M192 111H304L386 193V380Q386 401 365 401H192Q171 401 171 380V132Q171 111 192 111Z" fill="#fff"/>
+    <path d="M304 111V173Q304 193 324 193H386Z" fill="#ffd21f"/>
+    <path d="M221 247H336M221 290H336M221 333H286" stroke-linecap="round"/>
+  </g>
+</svg>

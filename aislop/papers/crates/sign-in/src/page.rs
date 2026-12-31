@@ -19,7 +19,7 @@ pub(crate) struct Notice<'a> {
     pub detail: &'a str,
 }
 
-const POLICY: &str = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; \
+const POLICY: &str = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; \
                       form-action 'none'; frame-ancestors 'none'";
 
 pub(crate) fn sign_in_link(to: &str) -> String {
@@ -131,13 +131,20 @@ fn show(look: &Look, status: StatusCode, notice: Option<Notice>, link: &str, tex
 }
 
 fn write(look: &Look, status: StatusCode, head: &str, content: &str) -> Response {
+    let icons = if look.files.iter().any(|(name, _)| *name == "manifest.webmanifest") {
+        r#"<link rel="manifest" href="/auth/look/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/auth/look/apple-touch-icon.png">
+<link rel="icon" href="/auth/look/icon.svg" type="image/svg+xml">"#
+    } else {
+        r#"<link rel="icon" href="data:,">"#
+    };
     let page = format!(
         "<!doctype html>
 <html lang=\"en\">
 <meta charset=\"utf-8\">
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">
 <title>{name}</title>
-<link rel=\"icon\" href=\"data:,\">
+{icons}
 <link rel=\"stylesheet\" href=\"/auth/look/style.css\">
 {head}<main><h1>{name}</h1>{content}</main>
 </html>
@@ -152,7 +159,9 @@ pub(crate) fn file(look: &Look, name: &str) -> Option<Response> {
     let (_, content) = look.files.iter().find(|(file, _)| *file == name)?;
     let kind = match name.rsplit_once('.')?.1 {
         "css" => "text/css; charset=utf-8",
+        "png" => "image/png",
         "svg" => "image/svg+xml",
+        "webmanifest" => "application/manifest+json",
         "woff2" => "font/woff2",
         _ => return None,
     };
