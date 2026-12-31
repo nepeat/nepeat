@@ -51,7 +51,7 @@ impl Tagger {
         }
         let exact: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM visible_papers p JOIN effective_fields f ON f.filing_id=p.id
-             WHERE p.home=$1 AND CASE WHEN f.field IN ('sender','maker','model','tracking','recipient','event')
+             WHERE p.home=$1 AND CASE WHEN f.field IN ('sender','maker','model','tracking','recipient','event','number')
              THEN strpos(' ' || lower(f.value COLLATE pg_c_utf8) || ' ', ' ' || lower($2::text COLLATE pg_c_utf8) || ' ') > 0
              ELSE f.field='title' AND lower(f.value COLLATE pg_c_utf8) = lower($2::text COLLATE pg_c_utf8) END)",
         )
@@ -349,7 +349,25 @@ pub(super) async fn find(home: &Home, q: &str, today: NaiveDate) -> Result<Value
     if q.len() > 512 {
         return Err(INVALID);
     }
-    let (words, when) = interpret(q, today);
+    let (mut words, mut when) = interpret(q, today);
+    if (when.year.is_some() || !when.months.is_empty()) && q.contains(|c: char| c.is_ascii_digit()) {
+        let number: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM visible_papers v JOIN effective_fields f ON f.filing_id=v.id
+             WHERE v.home=$1 AND f.field='number' AND lower(f.value)=lower($2))",
+        )
+        .bind(&home.name)
+        .bind(q.trim().trim_start_matches('#'))
+        .fetch_one(&home.pool)
+        .await?;
+        if number {
+            when = When::default();
+            words = q
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|s| !s.is_empty())
+                .map(str::to_lowercase)
+                .collect();
+        }
+    }
     // PostgreSQL leaves out more words than the ones above, such as "our". No paper has them, so none may miss them.
     let words: Vec<String> = sqlx::query_scalar(
         "SELECT word FROM unnest($1::text[]) WITH ORDINALITY AS w(word,n)
@@ -381,6 +399,8 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
         }
     }
     let asian: Vec<_> = expanded.iter().map(|w| east_asian(w)).collect();
+    let links = super::versions::links(&mut *pool.acquire().await?, &home.name).await?;
+    let preferred: HashMap<_, _> = links.iter().map(|(&d, &s)| (s, d)).collect();
     let rows: Vec<(i64, i32, i32, Option<String>, i32)> = sqlx::query_as(include_str!("search.sql"))
         .bind(&expanded)
         .bind(&asian)
@@ -391,9 +411,12 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
     let mut matches = HashMap::<i64, Match>::new();
     let mut counts = vec![0.; words.len()];
     let mut dates = HashMap::new();
-    for (id, n, page, field, total) in rows {
+    for (source, n, page, field, total) in rows {
+        let id = links.get(&source).copied().unwrap_or(source);
         if n == 0 {
-            dates.insert(id, field.and_then(|v| v.parse::<Date>().ok()));
+            if source == id {
+                dates.insert(id, field.and_then(|v| v.parse::<Date>().ok()));
+            }
             continue;
         }
         let m = matches.entry(id).or_default();
@@ -404,12 +427,12 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
         let weight = match field.as_deref() {
             Some("summary" | "text") => 1.25,
             Some("kind") => 1.55,
-            Some("title" | "sender" | "recipient" | "tracking" | "event" | "model" | "maker") => 2.2,
+            Some("title" | "sender" | "recipient" | "tracking" | "event" | "model" | "maker" | "number") => 2.2,
             Some(_) => 1.5,
             None => 1.,
         } * if n < words.len() { 1.0 } else { 0.62 };
         m.include(index, weight, &mut counts);
-        if page > 0 {
+        if page > 0 && !preferred.contains_key(&source) {
             m.pages.entry(page).or_default().insert(index);
         } else {
             m.fields.insert(index);
@@ -447,14 +470,17 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
             let Some(amount) = bills::in_currency(&row.currency, &raw) else {
                 continue;
             };
-            let m = matches.entry(row.filing_id).or_default();
+            let id = links.get(&row.filing_id).copied().unwrap_or(row.filing_id);
+            let m = matches.entry(id).or_default();
             for term in row.terms {
                 let n = term as usize - 1;
                 let index = indices[n];
                 let weight = if n < words.len() { 1.5 } else { 0.93 };
                 m.include(index, weight, &mut counts);
             }
-            m.lines.push(json!({"name":row.name,"amount":amount}));
+            if id == row.filing_id {
+                m.lines.push(json!({"name":row.name,"amount":amount}));
+            }
         }
     }
     let added = if timed || hints.is_some_and(Hints::timed) {
@@ -463,6 +489,14 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
         HashMap::new()
     };
     if timed {
+        if !preferred.is_empty() {
+            let ids: Vec<_> = preferred.keys().copied().collect();
+            for card in catalog::cards(home, &ids, false).await? {
+                if let Some(id) = card["id"].as_str().and_then(|id| id.parse().ok()) {
+                    dates.insert(id, card["date"].as_str().and_then(|d| d.parse().ok()));
+                }
+            }
+        }
         if words.is_empty() {
             for id in dates.keys() {
                 matches.entry(*id).or_default();
@@ -564,7 +598,7 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
                 .collect();
             best.sort_by(|a, b| b.1.total_cmp(&a.1));
             for (number, _) in best.into_iter().take(3) {
-                ids.push(id);
+                ids.push(preferred.get(&id).copied().unwrap_or(id));
                 pages.push(number);
             }
         }
@@ -586,7 +620,7 @@ async fn ranked(home: &Home, words: Vec<String>, when: When, hints: Option<&Hint
     let mut marks = words.clone();
     for (id, number, mut page, repair) in layouts {
         page.number = number as u32;
-        let id = id.to_string();
+        let id = links.get(&id).unwrap_or(&id).to_string();
         let Some(hit) = found.iter_mut().chain(&mut almost).find(|h| h["id"] == id) else {
             continue;
         };

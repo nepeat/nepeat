@@ -25,6 +25,7 @@ Commands on the records, with DATABASE_URL:
   again references [--apply]  list or reclassify documentation using saved text
   again discounts [--apply]  preview or remove savings already in item prices
   again dates [--apply]    preview or save printed months and years from existing readings
+  again numbers [--apply]  count or save bill and receipt numbers from existing readings
   again names [--apply]    preview or join senders, makers and models that differ only in punctuation or case
   again names join FIELD FROM TO [--apply]  the same for one name that only looks alike
   again garbled [PAPER...]  list papers whose text makes no sense and what a new reading gives, or read these again
@@ -60,6 +61,7 @@ async fn main() -> Result<()> {
         ["again", "references"] | ["again", "references", "--apply"] => records::references(args.len() == 3).await,
         ["again", "discounts"] | ["again", "discounts", "--apply"] => records::discounts(args.len() == 3).await,
         ["again", "dates"] | ["again", "dates", "--apply"] => records::dates(args.len() == 3).await,
+        ["again", "numbers"] | ["again", "numbers", "--apply"] => records::numbers(args.len() == 3).await,
         ["again", "names"] | ["again", "names", "--apply"] => records::names(None, args.len() == 3).await,
         ["again", "names", "join", field, from, to] => records::names(Some((field, from, to)), false).await,
         ["again", "names", "join", field, from, to, "--apply"] => records::names(Some((field, from, to)), true).await,

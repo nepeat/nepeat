@@ -12,7 +12,6 @@ use axum::{
 };
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use page_reader::Page;
-use regex::Regex;
 use reqwest::{
     Url,
     multipart::{Form, Part},
@@ -23,12 +22,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sign_in::SignedIn;
 use sqlx::types::Json as DbJson;
-use std::{
-    collections::{BTreeSet, HashMap},
-    path::PathBuf,
-    sync::LazyLock,
-    time::Duration,
-};
+use std::{collections::HashMap, path::PathBuf, time::Duration};
 use tokio::sync::Semaphore;
 
 const DOWN: Failure = Failure(StatusCode::SERVICE_UNAVAILABLE, "Inventory does not answer. Try again.");
@@ -169,7 +163,9 @@ pub(super) async fn state(
 }
 
 async fn exists(home: &Home, id: i64) -> Result<()> {
-    sqlx::query_scalar::<_, i32>("SELECT 1 FROM visible_papers WHERE id=$1 AND home=$2")
+    sqlx::query_scalar::<_, i32>("SELECT 1 FROM home_papers h WHERE id=$1 AND home=$2 AND state='active'
+        AND NOT EXISTS (SELECT FROM receipt_versions WHERE digital=h.id)
+        AND (EXISTS (SELECT FROM visible_papers WHERE id=h.id) OR EXISTS (SELECT FROM receipt_versions WHERE scan=h.id))")
         .bind(id)
         .bind(&home.name)
         .fetch_optional(&home.pool)
@@ -202,7 +198,13 @@ pub(super) async fn send(
         return Err(INVALID);
     }
     let mut invoice = invoice(&home, id, &paper).await?;
-    let file = file(&home, id, &paper).await?;
+    let file = if let Some(digital) = paper["digital"].as_str() {
+        let digital = digital.parse().map_err(|_| GONE)?;
+        let copy = catalog::cards(&home, &[digital], true).await?.pop().ok_or(GONE)?;
+        file(&home, digital, &copy).await?
+    } else {
+        file(&home, id, &paper).await?
+    };
     invoice["file"] = json!({
         "name": file.name, "type": file.media,
         "sha256": Sha256::digest(&file.content).iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
@@ -273,50 +275,27 @@ async fn invoice(home: &Home, id: i64, paper: &Value) -> Result<Value> {
             })
         })
         .collect();
-    let first: Vec<DbJson<Page>> = sqlx::query_scalar(
-        "SELECT p.layout FROM visible_pages v JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+    let number = if paper["fields"].get("number").is_some() {
+        paper["number"].as_str().map(str::to_owned)
+    } else {
+        let first: Vec<DbJson<Page>> = sqlx::query_scalar(
+            "SELECT p.layout FROM visible_pages v JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
          WHERE v.id=$1 AND v.home=$2 AND v.number<=$3 ORDER BY v.number",
-    )
-    .bind(id)
-    .bind(&home.name)
-    .bind(NUMBERED_PAGES)
-    .fetch_all(&home.pool)
-    .await?;
-    let text: Vec<String> = first.iter().map(|DbJson(page)| crate::records::text(page)).collect();
+        )
+        .bind(id)
+        .bind(&home.name)
+        .bind(NUMBERED_PAGES)
+        .fetch_all(&home.pool)
+        .await?;
+        let pages: Vec<_> = first.into_iter().map(|DbJson(page)| page).collect();
+        crate::tagger::printed_number(&pages, None).and_then(|guess| guess.value)
+    };
     // Only a whole day. A month or a year would be a made-up one.
     let date = paper["date"].as_str().filter(|date| date.len() == 10);
     Ok(json!({
-        "title":paper["title"], "kind":paper["kind"], "seller":paper["sender"], "number":number(&text.join("\n")),
+        "title":paper["title"], "kind":paper["kind"], "seller":paper["sender"], "number":number,
         "date":date, "currency":currency, "total":decimal(total, currency.as_deref()), "lines":lines,
     }))
-}
-
-/// The number that the paper gives itself: of the order, or else of the invoice or the receipt. Nothing when there are
-/// several, because then only a person can tell.
-fn number(text: &str) -> Option<String> {
-    static LABELLED: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r"(?i)\b(order|invoice|receipt)\s*(?:(?:number|num|no|nr)\b\s*\.?\s*[:#]?|id\s*[:#]|[#№:]{1,2})\s*#?\s*([a-z\d][a-z\d/-]{2,39})(?:[\s,;|)]|\.?$|\.\s)",
-        )
-        .unwrap()
-    });
-    static DAY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{1,4}[/-]\d{1,2}[/-]\d{1,4}$").unwrap());
-    let mut found: HashMap<String, BTreeSet<String>> = HashMap::new();
-    for line in text.lines() {
-        for label in LABELLED.captures_iter(line) {
-            let value = &label[2];
-            if value.contains(|c: char| c.is_ascii_digit()) && !DAY.is_match(value) {
-                found
-                    .entry(label[1].to_lowercase())
-                    .or_default()
-                    .insert(value.trim_end_matches(['/', '-']).to_owned());
-            }
-        }
-    }
-    let best = ["order", "invoice", "receipt"]
-        .iter()
-        .find_map(|kind| found.get(*kind))?;
-    best.first().filter(|_| best.len() == 1).cloned()
 }
 
 struct File {
@@ -381,6 +360,10 @@ async fn file(home: &Home, id: i64, paper: &Value) -> Result<File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn number(text: &str) -> Option<String> {
+        crate::tagger::printed_number(&[crate::tagger::plain_page(1, text)], None).and_then(|guess| guess.value)
+    }
 
     #[test]
     fn a_number_counts_only_when_there_is_one_of_its_kind() {

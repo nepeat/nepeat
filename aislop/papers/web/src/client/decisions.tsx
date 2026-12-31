@@ -129,7 +129,7 @@ export function Answers({ edit, confirm = true, write = false }: { edit: Edit; c
     const month = value.value.slice(0, 7);
     if (!choices?.some(c => c.value === month)) choices?.unshift({ value: month, place: value.place });
   }
-  const nullable = isDate(field) || ['message', 'tracking', 'event', 'recipient'].includes(field) || doc.kind === 'Postcard' && field === 'sender';
+  const nullable = isDate(field) || ['number', 'message', 'tracking', 'event', 'recipient'].includes(field) || doc.kind === 'Postcard' && field === 'sender';
   return <>
     {(!editing || missing && (!!choices?.length || nullable)) && <div class={answers} role="group" aria-label={label(field, doc.kind)}>
       {!editing && confirm && value?.value && <button class="main" disabled={busy} onClick={() => pick({ value: value.value!, place: value.place })}><Icon name="check" />Yes</button>}
@@ -199,10 +199,11 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
     return () => window.removeEventListener('keydown', press);
   }, [value, busy, viewing, choose, justChanged]);
   const canAccept = value.state !== 'missing';
+  const source = !doc.pages && doc.digital && doc.digitalPages ? { id: doc.digital, pages: doc.digitalPages } : doc;
   return <main class="check">
     <div class={`check-page relative z-0 min-h-[6rem] min-w-0 pb-2 rail:h-full desk:p-5 ${more ? another : ''}`}><div class="relative h-full motion-safe:animate-[next_0.24s_ease-out] desk:[container-type:size] [&>.pageview]:h-full">
       <Focus doc={doc} value={value} all={wide} choose={choose} />
-      <button class="absolute right-2 bottom-2 z-2 min-h-8 rounded-sm bg-on-label/78 px-2 py-0 text-base text-white desk:right-[max(0.5rem,50cqw-38.6cqh+0.6rem)]" onClick={() => setViewing(true)}>{pageCount(doc.pages)}</button>
+      <button class="absolute right-2 bottom-2 z-2 min-h-8 rounded-sm bg-on-label/78 px-2 py-0 text-base text-white desk:right-[max(0.5rem,50cqw-38.6cqh+0.6rem)]" onClick={() => setViewing(true)}>{pageCount(source.pages)}</button>
     </div></div>
     <div class={side}>
       <div class={head}>
@@ -223,6 +224,6 @@ export function Unsure({ doc, field, more, wide, decisions, undo, reread, notice
         {canAccept && <button class={yes} disabled={busy} onClick={() => { if (!justChanged()) accept(value, choose); }}><Icon name="check" />Yes{wide && <kbd class="border-on-label/40 text-inherit">Enter</kbd>}</button>}
       </div>
     </div>
-    {viewing && <Viewer doc={doc} start={value.place?.page ?? 1} close={() => setViewing(false)} />}
+    {viewing && <Viewer doc={source} start={value.place?.page ?? 1} close={() => setViewing(false)} />}
   </main>;
 }

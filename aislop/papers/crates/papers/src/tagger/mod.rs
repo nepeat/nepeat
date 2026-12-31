@@ -23,12 +23,12 @@ pub(crate) use compare::names as compare_names;
 #[cfg(test)]
 pub(crate) use compare::page as plain_page;
 pub(crate) use rules::pay_slip::merge as merge_pay_slip;
-pub(crate) use rules::{printed_date, tag};
+pub(crate) use rules::{printed_date, printed_number, tag};
 
 pub fn about() -> About {
     About {
         name: "rules".into(),
-        version: "12".into(),
+        version: "13".into(),
     }
 }
 

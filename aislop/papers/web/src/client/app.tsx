@@ -24,10 +24,11 @@ import { useReview } from './review.js';
 import { isCurrent, queries, refresh, useServer } from './server.js';
 import { answer, everything, filterCount, fromAddress, spelled, toAddress, type Ask, type Shape } from './asking.js';
 import { COLUMNS, Filters, FilterSheet, Library, PANEL, Tools, useRoom } from './library.js';
-import { timeline } from './rules.js';
+import { isReceipt, timeline } from './rules.js';
 import { MoreMenu } from '@aislop/frontend/more';
 import { Dates, Strip } from './timeline.js';
 import { Dialog, ErrorMessage, type Open, blank, filterList, isEnter, path } from './ui.js';
+import { candidates, Compare, DigitalActions, type Candidate } from './versions.js';
 import { phoneScroller, watchInsets } from './installed.js';
 import './installed.css';
 import './review.css';
@@ -133,11 +134,11 @@ function destination(papers: Card[], covered: Covered): Spot {
   const doc = papers.find(p => p.id === id);
   if (!doc) return unavailable;
   const page = Number(new URLSearchParams(location.search).get('page'));
-  const passage = Number.isInteger(page) && page > 0 && page <= doc.pages ? { page, text: '', places: [] } : undefined;
-  return { view: 'time', selected: { id: doc.id, passage } };
+  const passage = Number.isInteger(page) && page > 0 && page <= (doc.digitalPages ?? doc.pages) ? { page, text: '', places: [] } : undefined;
+  return { view: 'time', selected: { id: doc.id, passage, digital: doc.digital } };
 }
 
-type Selection = { id: string; passage?: Hit['passages'][number] };
+type Selection = { id: string; passage?: Hit['passages'][number]; digital?: string };
 
 function App() {
   const { data, error, retry } = useServer(queries.catalog);
@@ -175,6 +176,7 @@ function Desk() {
   const [action, arrange] = useState<Action>();
   const [connecting, setConnecting] = useState(false);
   const [batch, setBatch] = useState<{ ids: string[]; scan: boolean }>();
+  const [comparisons, setComparisons] = useState<Candidate[]>([]);
   const [error, setError] = useState<string>();
   const head = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -448,7 +450,7 @@ function Desk() {
   const open: Open = (doc, passage) => {
     showLink(undefined);
     setArrived(undefined);
-    select({ id: doc.id, passage: passage && { ...passage, text: '' } });
+    select({ id: doc.id, passage: passage && { ...passage, text: '' }, digital: doc.digital });
   };
   async function save(doc: Paper, change: Change, message: string) {
     if (busy) return;
@@ -494,15 +496,25 @@ function Desk() {
     show: doc => visit(doc.date ? 'time' : 'library'),
     idle: () => view !== 'unsure' && !selected && !query && !document.querySelector('.fix, dialog[open]'),
   };
-  const add = useAdd({ wide, profile: catalog.profile ?? 'local', fail: setError, done: papers => {
+  const add = useAdd({ wide, profile: catalog.profile ?? 'local', fail: setError, done: (papers, digitalFor) => {
+    const next = candidates(papers, digitalFor);
+    if (next.length) setComparisons(waiting => [...waiting, ...next]);
+    if (digitalFor) return;
     const first = papers[0]!;
     setBatch({ ids: [...new Set(papers.map(p => p.id))], scan: true });
-    if (latest.current.idle()) {
+    if (!next.length && latest.current.idle()) {
       latest.current.show(first);
       open(first);
     } else setArrived(first);
   } });
   const { jobs, sending } = add;
+  const comparing = comparisons[0];
+  function changedVersions(paper: Paper) {
+    setLast(undefined);
+    setBatch(undefined);
+    open(paper);
+    saved();
+  }
 
   function nav(name: View, text: string) {
     const unsure = name === 'unsure';
@@ -565,7 +577,7 @@ function Desk() {
   const back = () => select(undefined);
   const { reread, outcome, reparse, notice } = useReread(doc, busy);
   const lastBox = useNotice(last, () => setLast(undefined), busy);
-  const arrivedBox = useNotice(arrival, () => setArrived(undefined));
+  const arrivedBox = useNotice(arrival, () => setArrived(undefined), !!comparing);
   return <div class={`desk${selected ? ' split' : ''}${match ? ' redacting' : ''}`}>
     {wide && <aside class="side col-start-1 row-span-full flex min-h-0 flex-col gap-3 overflow-y-auto border-r border-line bg-surface pt-3 pb-2">{title}{menu}
       {ask && !folded && !lost && <section class={`filter-panel min-h-[9rem] flex-[1_1_0] border-y border-line px-4 pb-3 [&_.filter-find]:bg-surface [&_.filter-find]:pt-3 ${filterList}`} aria-label="Filters">{drawn.current.filters}</section>}{account}</aside>}
@@ -602,8 +614,10 @@ function Desk() {
     </main>}
     {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key} reread={reread} notice={notice}
       menu={review.menu} next={review.next} more={review.count > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}
-    {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={outcome} inventory={!!catalog.inventory}
-      passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
+    {doc && selected && <PaperView key={`${doc.id}:${doc.digital ?? ''}`} doc={doc} papers={catalog.papers} decisions={decisions} reread={outcome} inventory={!!catalog.inventory}
+      digitalActions={(isReceipt(doc) || doc.digital || doc.kind === 'Unreadable') &&
+        <DigitalActions doc={doc} busy={busy || !!sending || add.preparing} take={add.take} removed={() => changedVersions(doc)} />}
+      passage={selected.digital === doc.digital ? selected.passage : undefined} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
     {wide && <footer class="years-bar z-4 col-[2/-1] row-start-3 h-(--strip) border-t border-line bg-surface px-5 pt-2">{strip}</footer>}
     {sheet && !wide && !roomy && ask && found && <FilterSheet catalog={catalog} ask={ask} change={change} found={found} close={() => openSheet(false)}
@@ -620,6 +634,10 @@ function Desk() {
     </Dialog>}
     {connecting && <Connections close={() => setConnecting(false)} />}
     {add.dialogs}
+    {comparing && <Compare key={comparing.digital} candidate={comparing} done={paper => {
+      setComparisons(waiting => waiting.slice(1));
+      if (paper) changedVersions(paper);
+    }} />}
     <div class="corner" aria-live="polite">
       {!reviewing && notice}
       {add.preparing && <div class="uploading grid! p-3!"><span>Preparing…<progress /></span></div>}

@@ -60,6 +60,37 @@ fn receipt() -> Value {
 }
 
 #[test]
+fn printed_numbers_win_and_only_verbatim_labelled_alternatives_count() {
+    for (kind, line, suggested, expected) in [
+        ("Bill", "Invoice #: EX-1001", "S-102", Some("EX-1001")),
+        ("Receipt", "Order No. 00-24680-13579", "S-102", Some("00-24680-13579")),
+        ("Receipt", "Receipt # A123", "A123", Some("A123")),
+        ("Receipt", "Rcpt No. aBc-001", "aBc-001", Some("aBc-001")),
+        ("Receipt", "Rcpt No. aBc-001", "ABC-001", None),
+        ("Receipt", "Rcpt No. aBc-001", "001", None),
+        ("Receipt", "Receipt # A123 Receipt # B234", "A123", None),
+        ("Bill", "Invoice no. 881 Invoice no. 882", "882", None),
+        ("Bill", "Payment data", "S-102", None),
+        ("Receipt", "Account ID: 123456", "123456", None),
+        ("Receipt", "Order date: 2026-04-02", "2026-04-02", None),
+        ("Receipt", "Unlabelled A123", "A123", None),
+        ("Statement", "Invoice #: EX-1001", "EX-1001", None),
+    ] {
+        let (paper, _) = with(&["Town Market", "Store # S-102", line, "Total $5.00"]);
+        let mut answer = receipt();
+        answer["kind"] = json!(kind);
+        answer["number"] = json!(suggested);
+        let tagged = read(&paper, &tagger::answer(&paper), &answer.to_string()).unwrap();
+        let number = tagged.guesses.iter().find(|g| g.field == Field::Number);
+        assert_eq!(number.and_then(|g| g.value.as_deref()), expected, "{line}");
+        if let Some(guess) = number {
+            assert_eq!(json!(guess)["field"], "number");
+            assert!(!guess.unsure() && guess.place.is_some());
+        }
+    }
+}
+
+#[test]
 fn printed_precision_wins_over_a_supplied_first_of_the_month_or_a_missing_day() {
     for (line, reply, expected) in [
         ("April 2023", "2023-04-01", "2023-04"),

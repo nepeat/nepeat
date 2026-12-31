@@ -44,7 +44,7 @@ export function card(entry: Entry): Card {
   return { ...rest, added: added(entry) };
 }
 
-const fields: Field[] = ['title', 'sender', 'recipient', 'tracking', 'event', 'message', 'kind', 'summary', 'maker', 'model', 'date', 'due', 'ends', 'amount', 'gross'];
+const fields: Field[] = ['title', 'sender', 'number', 'recipient', 'tracking', 'event', 'message', 'kind', 'summary', 'maker', 'model', 'date', 'due', 'ends', 'amount', 'gross'];
 const rates = [
   { code: 'EUR', day: today, rate: 1.091 },
   { code: 'EUR', day: '2026-10-17', rate: 1.084 },
@@ -97,7 +97,7 @@ export function samplePaper(doc: Sample): Paper {
   const money = (s: string) => (doc.currency ?? 'USD') + s.replaceAll(',', '');
   const bill = p.tpl === 'bill' || p.tpl === 'receipt';
   const paper = detail({
-    id, title, kind, pages, ready: pages, thing, original, short, summary, due, ends, sender,
+    id, title, kind, pages, ready: pages, thing, original, short, summary, due, ends, sender, number: doc.number,
     plain, model, maker: book ? sender : undefined, date: doc.date ?? null,
     amount: bill ? money(p.total) : doc.amount, unsure: doc.unsure ? [doc.unsure] : [],
     gross: p.tpl === 'paystub' ? p.gross : undefined,

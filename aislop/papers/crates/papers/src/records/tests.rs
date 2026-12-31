@@ -648,6 +648,98 @@ async fn discount_preview_only_repairs_unedited_bills_that_now_add_up() {
 }
 
 #[tokio::test]
+async fn numbers_only_fill_missing_fields_from_saved_bills_and_receipts() {
+    let store = Store::open(&database().await).await.unwrap();
+    Queue::open(store.pool()).await.unwrap();
+    for (i, (kind, text)) in [
+        ("Receipt", "Store # 112\nReceipt No. 00-127"),
+        ("Bill", "Invoice number: AB-523"),
+        ("Bill", "Invoice # 001"),
+        ("Receipt", "Receipt # 002"),
+        ("Receipt", "Receipt # 003"),
+        ("Receipt", "Receipt # 004\nReceipt # 005"),
+        ("Statement", "Invoice # 006"),
+        ("Receipt", "Rcpt No. 007"),
+        ("Bill", "Invoice # 008"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = store.take_in(&i.to_string()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('test',$1,'purchase.pdf','application/pdf')",
+        )
+        .bind(id)
+        .execute(&store.pool())
+        .await
+        .unwrap();
+        let mut read = made_up(&World::default(), "file:1", 1..=1);
+        read.pages[0] = crate::tagger::plain_page(1, text);
+        let now = store.now().await.unwrap();
+        let reading = store.add_pages(id, None, &read, now).await.unwrap().unwrap();
+        let tagged = Tagged {
+            choices: vec![],
+            by: about("prior", 1),
+            paystub: None,
+            guesses: vec![
+                title("Saved title"),
+                Guess {
+                    field: Field::Kind,
+                    ..title(kind)
+                },
+            ],
+            bill: None,
+            retry: id == 9,
+        };
+        store.add_guesses(reading, &tagged, now).await.unwrap();
+    }
+    store.correct(3, "test", "number", None, None).await.unwrap();
+    store
+        .correct(4, "test", "number", Some("corrected"), None)
+        .await
+        .unwrap();
+    let pool = store.pool();
+    sqlx::raw_sql(
+        "INSERT INTO arranged_tagging(filing_id,finished_at) VALUES(2,now());
+         INSERT INTO arranged_guesses(filing_id,field,state,value,sure) VALUES(2,'kind','found','Bill',1);
+         INSERT INTO guesses(tagging_id,field,state,value,sure) VALUES(5,'number','found','existing',1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = numbers::Counts {
+        checked: 7,
+        existing: 1,
+        corrected: 2,
+        found: 2,
+    };
+    assert_eq!(numbers::check(&pool, false).await.unwrap(), before);
+    assert_eq!(numbers::check(&pool, true).await.unwrap(), before);
+    let after = numbers::Counts {
+        existing: 3,
+        found: 0,
+        ..before
+    };
+    assert_eq!(numbers::check(&pool, true).await.unwrap(), after);
+    let saved: Vec<(i64, Option<String>, bool)> = sqlx::query_as(
+        "SELECT filing_id,value,corrected FROM effective_fields WHERE field='number' ORDER BY filing_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        saved,
+        [
+            (1, Some("00-127".into()), false),
+            (2, Some("AB-523".into()), false),
+            (3, None, true),
+            (4, Some("corrected".into()), true),
+            (5, Some("existing".into()), false),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn printed_dates_can_be_previewed_saved_and_previewed_again() {
     let store = Store::open(&database().await).await.unwrap();
     Queue::open(store.pool()).await.unwrap();

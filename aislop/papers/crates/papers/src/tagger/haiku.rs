@@ -25,7 +25,7 @@ pub(super) const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "10".into(),
+        version: "11".into(),
     }
 }
 
@@ -141,6 +141,15 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             continue;
         }
         let local = rules.guesses.iter().find(|g| g.field == field);
+        if field == Field::Number {
+            if !payroll && matches!(answer["kind"].as_str(), Some("Bill" | "Receipt")) {
+                let number = local
+                    .cloned()
+                    .or_else(|| rules::printed_number(&paper.pages, answer["number"].as_str()));
+                guesses.push(number.unwrap_or_else(|| rules::absent(field, false)));
+            }
+            continue;
+        }
         if reference
             && field == Field::Date
             && let Some(guess) = local.filter(|g| rules.is_kind("Reference") && g.value.is_some() && !g.unsure())
@@ -155,9 +164,10 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             guesses.push(guess.clone());
             continue;
         }
-        let value = value(answer, field)?.filter(|v| {
-            !(field == Field::Gross && !payroll)
-                && !(field == Field::Date && v.len() == 4 && (answer["kind"] == "Tax form" || page.year_is_period()))
+        let value = value(answer, field)?.filter(|v| match field {
+            Field::Gross => payroll,
+            Field::Date if v.len() == 4 => answer["kind"] != "Tax form" && !page.year_is_period(),
+            _ => true,
         });
         if matches!(field, Field::Date | Field::Due)
             && let Some(guess) = local.filter(|g| !g.unsure())
@@ -319,7 +329,7 @@ pub(super) fn read(paper: &ToTag, rules: &Tagged, answer: &str) -> Result<Tagged
 }
 
 fn keep(guess: &Guess) -> bool {
-    if guess.field == Field::Gross {
+    if matches!(guess.field, Field::Gross | Field::Number) {
         guess.state != State::None
     } else {
         !guess.field.postal() || guess.value.is_some()

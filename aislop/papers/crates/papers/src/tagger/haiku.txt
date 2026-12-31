@@ -11,6 +11,7 @@ due: printed deadline to pay or act.
 ends: printed expiration or last day of coverage, membership, lease or warranty, not the end of a billing period.
 For date, due and ends keep the precision printed: YYYY-MM-DD for a day, YYYY-MM for a month (April 2023, 04/2023 or 2023年4月), YYYY for a year alone. Never supply a missing day or month. Prefer the full date for the same event. Use a manual's publication date, even just a year. Ignore copyright, model and tax years.
 amount: printed total paid or owed, not a subtotal, balance of savings or individual charge. A string with ISO currency and signed decimal, no spaces or grouping, e.g. "USD28.40", "EUR-2.00", "JPY570". Use home_currency for an ambiguous symbol only if nothing specifies otherwise.
+number: only for Bill or Receipt. Copy the explicitly labelled order number, otherwise invoice or bill number, otherwise receipt number, otherwise transaction number or transaction ID. Copy exactly as printed including case, punctuation and leading zeros. Never a store, terminal, phone, member, account, card, authorization or tax ID. Use null if missing, ambiguous or unclear.
 maker: manufacturer of the main product.
 model: model name or number of that product, not a serial number.
 summary: one short sentence about what matters, including an important day or amount if applicable.

@@ -7,15 +7,17 @@ import { canBeLong, isLong, letters, pdf, problem, toggle, without, type Draft }
 import { Dialog, LetterBreak, answers, scroll, small, still } from './ui.js';
 
 /** Opens the picker of the device. An iPhone makes JPEG of its HEIC photos because only that is in the list. */
-export function PickFiles({ receive, children, look }: { receive: (files: File[]) => void; children: ComponentChildren; look?: string }) {
+export function PickFiles({ receive, children, look, single, disabled }: {
+  receive: (files: File[]) => void; children: ComponentChildren; look?: string; single?: boolean; disabled?: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
   return <>
-    <input hidden type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" ref={input} onChange={e => {
+    <input hidden type="file" multiple={!single} accept="application/pdf,image/jpeg,image/png,image/webp" ref={input} onChange={e => {
       const files = Array.from(e.currentTarget.files ?? []);
       e.currentTarget.value = '';
       if (files.length) receive(files);
     }} />
-    <button class={look} onClick={() => input.current?.click()}>{children}</button>
+    <button class={look} disabled={disabled} onClick={() => input.current?.click()}>{children}</button>
   </>;
 }
 
@@ -72,13 +74,13 @@ export function UploadList({ draft, change, close, send, receive, sending, prepa
       </li>;
     });
   });
-  return <Dialog title="Upload" close={() => setLeaving(!leaving)} look={`upload ${still}`}>
+  return <Dialog title={draft.digitalFor ? 'Upload digital version' : 'Upload'} close={() => setLeaving(!leaving)} look={`upload ${still}`}>
     <ul class={`rows empty:hidden ${scroll}`} ref={list}>{rows}</ul>
     {wrong && <p class="font-semibold text-bad" role="alert">{hide(wrong)}</p>}
     {note && <small role="status">{note}</small>}
     {leaving ? <Discard what={count === 1 ? '1 file' : `${count} files`} keep={() => setLeaving(false)} close={close} /> :
       <div class={answers}>
-        <PickFiles receive={receive} look="grow"><Icon name="add" />More files</PickFiles>
+        {!draft.digitalFor && <PickFiles receive={receive} look="grow"><Icon name="add" />More files</PickFiles>}
         <button class="main grow" disabled={!count || preparing || sending || !!problem(sheets)} onClick={send}>
           {preparing ? 'Preparing…' : <SendLabel sending={sending} error={error} text="Upload" />}</button>
       </div>}

@@ -56,7 +56,7 @@ export function search(query: string, entries: Entry[]): Results {
     const date = day(entry);
     const { id, title, sender, maker, model, summary, amount, thing, lines } = paper;
     const sources = [...new Set(pages.map(p => p.source))];
-    const about = [title, sender, paper.recipient, paper.tracking, paper.event, paper.message, maker, model, paper.kind, thing?.name, thing?.model, thing?.tag,
+    const about = [title, sender, paper.number, paper.recipient, paper.tracking, paper.event, paper.message, maker, model, paper.kind, thing?.name, thing?.model, thing?.tag,
       ...sources.map(s => s.title)].join(' ');
     const inside = pages.flatMap(({ source: { sample }, n }, index) => {
       const match = sample?.inside?.find(p => p.page === n);

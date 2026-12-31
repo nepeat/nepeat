@@ -87,7 +87,7 @@ export function stopKeeping() {
  * So that nothing is lost when a phone ends the app in the background. The files of the drafts that it `replaces` come all
  * at once with those drafts going, so that no file is in two of them.
  */
-export async function keep({ id, at, mode, sheets, next }: Draft, profile: string, replaces: string[] = []) {
+export async function keep({ id, at, mode, sheets, next, digitalFor }: Draft, profile: string, replaces: string[] = []) {
   if (!available) return true;
   void claim(id);
   const done = await inTurn(async () => {
@@ -106,7 +106,7 @@ export async function keep({ id, at, mode, sheets, next }: Draft, profile: strin
         there.add(key);
       }
       work?.(drafts, files);
-      drafts.put({ id, at, mode, next, profile, sheets: kept.filter(sheet => there.has(sheet.key)) } satisfies Kept);
+      drafts.put({ id, at, mode, next, digitalFor, profile, sheets: kept.filter(sheet => there.has(sheet.key)) } satisfies Kept);
     });
     const fresh = new Map<string, Stored>();
     for (const [i, { file }] of sheets.entries()) {
@@ -173,7 +173,7 @@ export async function unsent(profile: string) {
         keys.set(file, key);
         return [{ file, start, long }];
       });
-      return { id, at: kept.at, mode: kept.mode, next: kept.next, sheets };
+      return { id, at: kept.at, mode: kept.mode, next: kept.next, digitalFor: kept.digitalFor, sheets };
     }));
     if (draft?.sheets.length) found.push(draft);
   }

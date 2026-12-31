@@ -43,7 +43,8 @@ pub(super) async fn deleted(State(home): State<Home>) -> Result<Json<Value>> {
     let list: Vec<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('id',h.id::text,'revision',revision,'title',deleted_title,'deleted',deleted_on,
             'expires',deleted_on+30,'pages',(SELECT count(*) FROM paper_pages WHERE filing_id=h.id))
-         FROM home_papers h WHERE home=$1 AND state='deleted' AND deleted_on+30>$2 ORDER BY deleted_at DESC,id DESC",
+         FROM home_papers h WHERE home=$1 AND state='deleted' AND deleted_on+30>$2
+         AND NOT EXISTS (SELECT FROM receipt_versions WHERE digital=h.id) ORDER BY deleted_at DESC,id DESC",
     )
     .bind(&home.name)
     .bind(home.today().await?)
@@ -75,7 +76,7 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
         Arrange::Delete { paper } => ("delete", std::slice::from_ref(paper)),
         Arrange::Restore { paper } => ("restore", std::slice::from_ref(paper)),
     };
-    let ids: Vec<i64> = inputs
+    let mut ids: Vec<i64> = inputs
         .iter()
         .map(|p| p.id.parse().map_err(|_| INVALID))
         .collect::<Result<_>>()?;
@@ -83,6 +84,16 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
         return Err(INVALID);
     }
     let mut tx = home.pool.begin().await?;
+    let links = super::versions::links(&mut tx, &home.name).await?;
+    if ids.iter().any(|id| links.contains_key(id)) {
+        return Err(STALE);
+    }
+    if let Some((&digital, _)) = links.iter().find(|(_, scan)| ids.contains(scan)) {
+        if !matches!(kind, "delete" | "restore") {
+            return Err(STALE);
+        }
+        ids.push(digital);
+    }
     hold_files(&mut tx, &home.name, &ids).await?;
     let locked: Vec<(i64, String, String, Option<NaiveDate>, bool)> = sqlx::query_as(
         "SELECT id,revision,state,deleted_on,skipped FROM home_papers
@@ -96,8 +107,9 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
         return Err(GONE);
     }
     for (id, revision, state, deleted, _) in &locked {
-        let input = &inputs[ids.iter().position(|i| i == id).unwrap()];
-        if input.revision != *revision {
+        if let Some(input) = inputs.get(ids.iter().position(|i| i == id).unwrap())
+            && input.revision != *revision
+        {
             return Err(STALE);
         }
         if kind == "restore" {
@@ -297,7 +309,11 @@ pub(super) async fn bring_back(db: &mut PgConnection, filing: i64) -> Result<()>
          )
          UPDATE home_papers SET state='active',revision=gen_random_uuid()::text,decision=NULL,
             deleted_title=NULL,deleted_on=NULL,deleted_at=NULL
-         WHERE state='deleted' AND id IN (SELECT filing_id FROM back) RETURNING id",
+         WHERE state='deleted' AND id IN (
+            SELECT filing_id FROM back
+            UNION SELECT scan FROM receipt_versions WHERE digital IN (SELECT filing_id FROM back)
+            UNION SELECT digital FROM receipt_versions WHERE scan IN (SELECT filing_id FROM back)
+         ) RETURNING id",
     )
     .bind(filing)
     .fetch_all(&mut *db)

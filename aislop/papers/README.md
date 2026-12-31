@@ -170,11 +170,28 @@ Usage is grouped by UTC reservation date. Unsettled requests stay held. Earlier 
 down by day or use. Older originals may have no recorded byte count or source. Refused sign-ins count
 unlisted or unverified accounts since this API process started, not failed network requests.
 
+## Two versions of one receipt
+
+Bills and receipts have a searchable **Receipt number**. Correct it like the sender or total. It identifies a
+purchase only together with the sender. `papers again numbers` previews how many numbers the printed labels in
+existing readings can supply, without any model calls. Only `--apply` saves them. It skips shared originals,
+corrections and existing numbers.
+
+Choose **Upload digital** on a scan, or upload normally and choose a matching sender and number. Compare the
+two before joining. Differences and missing details need **Join anyway**. The scan keeps its identity, items and
+values; the digital file fills missing purchase details. Corrections take priority, the scan's first. Both files
+keep their own readings. **Remove digital** makes the two separate papers again. Replacing a digital version
+also leaves the previous one in the library. Separate them before splitting or rearranging pages.
+
+The viewer and MCP show the digital file first. MCP lists one paper with `scan_available: true`. Deleting
+or restoring the entry affects both files.
+
 ## Sending to inventory
 
 **Send to inventory** on a bill or a receipt passes it to [binventory](../binventory), where it waits under **Orders** until
 somebody pairs it with an order, makes a new one from it, or dismisses it. The values go as they are now, with every
-correction, together with the file. A part of a split or joined paper goes as a PDF of its own pages, and so does a file
+correction, together with the digital file when present. Changing versions does not resend the invoice.
+A part of a split or joined paper goes as a PDF of its own pages, and so does a file
 over 15 MB. Claude is not asked. Sending again corrects what waits. What became of it is known only in inventory, and
 papers asks when the paper is open.
 

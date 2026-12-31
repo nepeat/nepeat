@@ -100,7 +100,9 @@ pub(super) async fn change(
     let (revision, skipped, total, paper, previous): (String, bool, i32, Option<i64>, Option<String>) = sqlx::query_as(
         "SELECT d.revision, d.skipped, coalesce(v.total,0), d.paper_id, CASE WHEN $3 THEN d.description END
          FROM home_papers d LEFT JOIN visible_papers v ON v.id=d.id
-         WHERE d.id=$1 AND d.home=$2 AND d.state='active' AND (v.id IS NOT NULL OR $3 AND EXISTS (
+         WHERE d.id=$1 AND d.home=$2 AND d.state='active'
+           AND NOT EXISTS (SELECT FROM receipt_versions WHERE digital=d.id)
+           AND (v.id IS NOT NULL OR EXISTS (SELECT FROM receipt_versions WHERE scan=d.id) OR $3 AND EXISTS (
             SELECT FROM jobs WHERE kind IN ('paper','long') AND key=d.paper_id::text
             AND (given_up OR tries>1 AND error IS NOT NULL))) FOR UPDATE OF d",
     )
@@ -146,6 +148,12 @@ pub(super) async fn change(
                 None
             } else {
                 let field = Field::ALL.into_iter().find(|f| f.name() == key).ok_or(INVALID)?;
+                if field == Field::Number {
+                    let paper = super::catalog::detail(&mut tx, &home, id).await?;
+                    if !matches!(paper["kind"].as_str(), Some("Receipt" | "Bill")) {
+                        return Err(INVALID);
+                    }
+                }
                 let value = value.map(|v| checked(field, &v)).transpose()?;
                 let correction: i64 = sqlx::query_scalar(
                     "INSERT INTO corrections(paper_id, field, value, place, home, derived_id)

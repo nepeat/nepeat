@@ -31,6 +31,7 @@ export interface Sample {
   due?: string;
   ends?: string;
   amount?: string;
+  number?: string;
   currency?: 'JPY' | 'EUR';
   unsure?: Field;
   original?: Link;
@@ -173,7 +174,7 @@ export const samples: Sample[] = [
   { id: 'warranty', short: '5-year warranty', title: 'Washing machine, 5-year warranty', date: '2025-03-14', kind: 'Warranty', pages: 4, ends: '2030-03-14', original: BLUE, thing: WASHER,
     summary: 'Halden W7, serial HW7-2291-0846. Parts and labor for five years from March 14, 2025.', words: 'washer laundry guarantee',
     paper: { tpl: 'certificate', from: 'meridew', subject: 'Five-Year Warranty', who: 'Halden W7 washing machine', about: 'Serial HW7-2291-0846, through March 14, 2030' } },
-  { id: 'washer', short: 'Receipt', title: 'Receipt, washing machine', date: '2025-03-14', kind: 'Receipt', pages: 1, original: BLUE, thing: WASHER,
+  { id: 'washer', short: 'Receipt', title: 'Receipt, washing machine', number: 'MW-2074', date: '2025-03-14', kind: 'Receipt', pages: 1, original: BLUE, thing: WASHER,
     summary: 'Halden W7 $699.00, delivery and removal $50.00. Paid by card.', words: 'washer laundry bought',
     paper: { tpl: 'bill', from: 'meridew', word: 'RECEIPT', head: 'Halden W7 washing machine', meta: [['Date', '2025-03-14']], items: [['Halden W7', '699.00']], sums: [['Delivery and removal', '50.00']], total: '749.00' } },
   { id: 'lease', title: 'Lease, Apartment 4B', date: '2025-02-20', kind: 'Contract', pages: 18, original: BLUE,
@@ -267,7 +268,17 @@ export const samples: Sample[] = [
     paper: { tpl: 'bill', from: 'tanabe', head: 'Order 5518', meta: [['Date', '2026-12-15'], ['Due', '2027-01-22']], items: [['Santoku knife, 165 mm', '19,800'], ['Whetstone, grit 1000', '4,600'], ['Engraving', '1,500']], sums: [['Discount', '-1,500'], ['Shipping', '2,400']], total: '26,800' } },
 ];
 
+const emailed: Sample = {
+  id: 'online', title: 'Halden W7, online receipt', number: 'MW-2074', date: '2025-03-14', kind: 'Receipt', pages: 2,
+  summary: 'Paid online. Delivery and removal included.', words: 'online receipt',
+  paper: { tpl: 'bill', from: 'meridew', word: 'PAID', head: 'Online receipt', meta: [['Date', '2025-03-14']],
+    items: [['Halden W7', '699.00']], sums: [['Delivery and removal', '50.00']], total: '749.00' },
+};
 export const demoPdfs = new Map<string, Sample>([
+  ['online.pdf', emailed],
+  ['revised.pdf', { ...emailed, title: 'Halden W7, revised receipt', date: '2025-03-15',
+    paper: { tpl: 'bill', from: 'meridew', word: 'REVISED', head: 'Revised receipt', meta: [['Date', '2025-03-15']],
+      items: [['Halden W7', '699.00']], sums: [['Express delivery', '80.00']], total: '779.00' } }],
   ['brightwater-nov.pdf', { id: 'power', title: 'Power and water, November', date: '2026-12-21', kind: 'Bill', pages: 2, due: '2027-01-11',
     summary: 'Power 338 kWh, water 8 units. Total $73.15.', words: 'electricity utility',
     paper: { tpl: 'bill', from: 'brightwater', head: 'Power and water, November', meta: [['Date', '2026-12-21'], ['Due', '2027-01-11']], items: [['Power, 338 kWh', '48.15'], ['Water, 8 units', '25.00']], total: '73.15' } }],

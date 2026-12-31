@@ -216,6 +216,7 @@ fn short(card: &Value) -> Value {
         "title",
         "kind",
         "sender",
+        "number",
         "recipient",
         "event",
         "tracking",
@@ -237,7 +238,11 @@ fn short(card: &Value) -> Value {
     if card["unsure"].as_array().is_some_and(|keys| !keys.is_empty()) {
         out["unsure"] = card["unsure"].clone();
     }
-    if card["ready"] != card["pages"] {
+    if card["digital"].is_string() {
+        out["pages"] = card["digitalPages"].clone();
+        out["version"] = json!("Digital");
+        out["scan_available"] = json!(true);
+    } else if card["ready"] != card["pages"] {
         out["pages_read"] = card["ready"].clone();
     }
     out
@@ -375,11 +380,22 @@ impl Way {
                     from_page,
                     to_page,
                 } = arguments(given)?;
-                let id = id(&paper)?;
-                let Json(paper) = catalog::paper(State(home.clone()), Path(id)).await?;
+                let scan = id(&paper)?;
+                let Json(paper) = catalog::paper(State(home.clone()), Path(scan)).await?;
+                let file = paper["digital"].as_str().map(id).transpose()?.unwrap_or(scan);
+                let source = if file == scan {
+                    None
+                } else {
+                    Some(catalog::paper(State(home.clone()), Path(file)).await?.0)
+                };
                 let mut out = short(&paper);
-                for field in ["description", "reread", "paystub", "photos", "photoPages", "joined"] {
+                for field in ["description", "reread", "paystub"] {
                     if let Some(value) = paper.get(field) {
+                        out[field] = value.clone();
+                    }
+                }
+                for field in ["photos", "photoPages", "joined"] {
+                    if let Some(value) = source.as_ref().unwrap_or(&paper).get(field) {
                         out[field] = value.clone();
                     }
                 }
@@ -395,18 +411,18 @@ impl Way {
                 }
                 if let Some(from) = from_page {
                     let to = to_page.unwrap_or(from).clamp(from, from.saturating_add(4));
-                    out["text"] = json!(self.pages(id, from, to).await?);
+                    out["text"] = json!(self.pages(file, from, to).await?);
                 }
                 text(&out)
             }
             "page_picture" => {
                 let Picture { paper, page } = arguments(given)?;
-                let picture = files::picture(home, id(&paper)?, page, false, false).await?;
+                let picture = files::picture(home, self.preferred(&paper).await?, page, false, false).await?;
                 json!({"type":"image","mimeType":"image/jpeg","data":BASE64_STANDARD.encode(picture)})
             }
             "original_file" => {
                 let Paper { paper, page } = arguments(given)?;
-                let id = id(&paper)?;
+                let id = self.preferred(&paper).await?;
                 let Json(found) = catalog::paper(State(home.clone()), Path(id)).await?;
                 // A paper that was split or joined has the files that its pages are from.
                 let files: Vec<i64> = match (page, found["sources"].as_array()) {
@@ -444,6 +460,16 @@ impl Way {
             }
             _ => return Err(Failure(StatusCode::NOT_FOUND, "There is no such tool")),
         })
+    }
+
+    async fn preferred(&self, paper: &str) -> Result<i64> {
+        let scan = id(paper)?;
+        let home = &self.home;
+        let links = super::versions::links(&mut *home.pool.acquire().await?, &home.name).await?;
+        Ok(links
+            .into_iter()
+            .find_map(|(d, s)| (s == scan).then_some(d))
+            .unwrap_or(scan))
     }
 
     async fn pages(&self, id: i64, from: i32, to: i32) -> Result<Vec<Value>> {

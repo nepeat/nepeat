@@ -12,11 +12,11 @@ import { Icon } from './icons.js';
 import { Inventory } from './inventory.js';
 import { Sheet } from './pages.js';
 import { Paystub } from './paystub.js';
-import { label, long, pageCount, shelves, short, shown } from './rules.js';
+import { isReceipt, label, long, pageCount, shelves, short, shown } from './rules.js';
 import { queries, useServer } from './server.js';
 import type { Open, ShowLink } from './ui.js';
 import { Viewer } from './viewer.js';
-import { answers, outlined, path, slider } from './ui.js';
+import { answers, ErrorMessage, outlined, path, slider } from './ui.js';
 
 /** Also without the paper, while it loads. */
 export const look = 'paper fixed top-0 right-0 bottom-(--bar) left-(--rail) z-5 overflow-y-auto overscroll-contain bg-ground pt-[max(0.75rem,var(--inset-top))] pr-(--end) pb-[calc(var(--foot)+1.25rem)] pl-(--start) wrap-anywhere focus-visible:outline-none ' +
@@ -31,16 +31,16 @@ const unsure = <b class="unsure ml-1 text-warn">?</b>;
 function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide } = useRedaction();
   const [active, setActive] = useState<Field>();
-  const fields: Field[] = ['sender', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends'];
+  const fields: Field[] = ['sender', 'number', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends'];
   if (doc.kind !== 'Paystub') fields.push('gross', 'amount');
   return <>
     <dl class="facts border-t border-line">{fields.map(field => {
       const value = doc.fields[field];
-      const writable = doc.kind === 'Postcard' && ['sender', 'recipient', 'message'].includes(field);
+      const writable = field === 'number' && isReceipt(doc) || doc.kind === 'Postcard' && ['sender', 'recipient', 'message'].includes(field);
       if ((!value?.value && !value?.unsure && !writable && field !== 'kind') || (field === 'amount' && doc.lines?.length)) return null;
       return <div key={field} class={`grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-3 border-b border-line ${active === field ? 'pb-3' : ''}`}>
         <dt class="text-quiet">{label(field)}</dt>
-        <dd class="min-w-0"><button class="value min-h-touch w-full justify-start rounded-none bg-transparent px-0 py-1 text-left wrap-anywhere [font:inherit] [&>.icon]:ml-auto [&>.icon]:size-4 [&>.icon]:text-quiet" aria-expanded={active === field} onClick={() => setActive(active === field ? undefined : field)}>
+        <dd class="min-w-0"><button class="value min-h-touch w-full justify-start rounded-none bg-transparent px-0 py-1 text-left wrap-anywhere [font:inherit] [&>.icon]:ml-auto [&>.icon]:size-4 [&>.icon]:text-quiet" aria-label={field === 'number' && !value?.value ? 'Add receipt number' : undefined} aria-expanded={active === field} onClick={() => setActive(active === field ? undefined : field)}>
           <span class="min-w-0 whitespace-pre-wrap">{value?.value ? hide(shown(field, value.value)) : value?.unsure ? 'Unknown' : field === 'kind' ? hide(doc.kind) : 'Add'}</span>
           {value?.unsure && unsure}<Icon name="edit" />
         </button></dd>
@@ -76,9 +76,10 @@ function related(doc: Paper, papers: Card[]) {
     .sort((a, b) => distance(a) - distance(b)).slice(0, 5).sort((a, b) => b.date!.localeCompare(a.date!));
 }
 
-export function PaperView({ doc, papers, wide, passage, close, open, showLink, decisions, arrange, batch, reread, inventory }: {
+export function PaperView({ doc, papers, wide, passage, close, open, showLink, decisions, arrange, batch, reread, inventory, digitalActions }: {
   doc: Paper; papers: Card[]; wide: boolean; passage?: Hit['passages'][number]; close: () => void;
   reread: ComponentChildren;
+  digitalActions: ComponentChildren;
   /** Bills and receipts can be sent there. */
   inventory: boolean;
   open: Open; showLink: ShowLink; decisions: Decisions;
@@ -88,15 +89,20 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const box = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const [edition, setEdition] = useState(0);
+  const [digital, setDigital] = useState(!!doc.digital);
+  useLayoutEffect(() => { if (passage && doc.digital) setDigital(true); }, [passage]);
+  const other = useServer(queries.paper(digital ? doc.digital : undefined));
+  const source = digital ? other.data : doc;
   const [at, setAt] = useState(passage?.page ?? 1);
   const [viewing, setViewing] = useState<number>();
   const [editing, setEditing] = useState<'title' | 'summary'>();
   useLayoutEffect(() => setEditing(undefined), [decisions.done]);
   useLayoutEffect(() => { if (!wide) box.current!.focus({ preventScroll: true }); }, []);
-  const current = doc.editions?.[edition] ?? doc;
-  const pages = current.pages;
-  const ready = edition ? pages : doc.ready;
-  const sizes = useServer(queries.sizes(current.id, ready, pages === 1)).data;
+  const current = source?.editions?.[edition] ?? source;
+  const hit = !edition && (!doc.digital || digital) ? passage : undefined;
+  const pages = current?.pages ?? 0;
+  const ready = edition ? pages : source?.ready ?? 0;
+  const sizes = useServer(queries.sizes(current?.id ?? '', ready, pages === 1)).data;
   const beside = useMemo(() => related(doc, papers), [doc, papers]);
   function step() {
     const first = strip.current!.children[0] as HTMLElement;
@@ -109,16 +115,17 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   }
   useLayoutEffect(() => {
     box.current!.scrollTop = 0;
-    go(edition ? 1 : passage?.page ?? 1);
-  }, [edition, passage, wide]);
+    go(hit?.page ?? 1);
+  }, [current?.id, hit, wide]);
   const titled = 'mt-1 mb-2 text-2xl desk:mt-0 desk:mr-[6rem] desk:min-h-[2.25rem] desk:pt-1';
-  const title = pages === 0 ? <h1 class={titled}>{hide(doc.title)}</h1> : <h1 class={titled}><button class={editable} onClick={() => setEditing(editing === 'title' ? undefined : 'title')}>
+  const unreadable = !doc.pages && !doc.digital;
+  const title = unreadable ? <h1 class={titled}>{hide(doc.title)}</h1> : <h1 class={titled}><button class={editable} onClick={() => setEditing(editing === 'title' ? undefined : 'title')}>
     {hide(doc.title)}{doc.fields.title?.unsure && unsure}
   </button></h1>;
   const single = pages === 1;
   const leaves = 'leaves -mr-(--end) -ml-(--start) flex snap-x snap-proximity scroll-pr-(--end) scroll-pl-(--start) gap-3 overflow-x-auto pt-1 pr-(--end) pb-3 pl-(--start) [scrollbar-width:thin] desk:-mx-5 desk:mb-4 desk:scroll-px-5 desk:px-5' +
     (single ? ' [&_.print]:w-full! [&_.sheet]:aspect-(--ratio) [&_.sheet]:w-[calc(clamp(15.5rem,55dvh,32rem)*var(--ratio))] [&_.sheet]:max-w-full' : '');
-  const marks = !edition ? passage?.places : undefined;
+  const marks = hit?.places;
   return <main class={look} ref={box} tabIndex={-1} aria-label={hide(doc.title, true)}>
     <div class="top mb-2 flex min-h-[2.2rem] items-center justify-between gap-1 desk:float-right desk:m-0 desk:min-h-0 desk:flex-row-reverse">
       <button class={action} aria-label="Back" onClick={close}><Icon name={wide ? 'close' : 'back'} /></button>
@@ -126,21 +133,27 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
       <button class={`${action} [&>.icon]:stroke-[3.5]`} aria-label="Paper actions" disabled={decisions.busy} onClick={() => arrange('menu')}><Icon name="more" /></button>
     </div>
     {wide && <>{title}{reread}</>}
+    {doc.digital && <div class="versions mb-2 grid grid-cols-2 gap-1 rounded-lg bg-fill p-1 *:min-h-touch *:bg-transparent *:aria-pressed:bg-ink *:aria-pressed:text-surface" role="group" aria-label="Receipt version">
+      <button aria-pressed={!digital} onClick={() => setDigital(false)}><Icon name="paper" />Paper</button>
+      <button aria-pressed={digital} onClick={() => setDigital(true)}><Icon name="upload" />Digital</button>
+    </div>}
+    {!source && (other.error ? <ErrorMessage error={other.error} retry={other.retry} /> : <span role="status">Loading digital version…</span>)}
     <div class={leaves} ref={strip} onScroll={() => {
       const node = strip.current!;
       setAt(node.scrollLeft > 0 && node.scrollWidth - node.clientWidth - node.scrollLeft <= 1 ?
         pages : Math.min(pages, 1 + Math.round(node.scrollLeft / step())));
     }}>
-      {Array.from({ length: pages }, (_, i) => <button key={`${current.id}:${i}`} class={`snap-start bg-transparent p-0 ${single ? 'min-w-0 flex-initial' : 'w-[12rem] flex-none fold:w-[19rem] desk:w-[17rem]'}`} aria-label={`Page ${i + 1}`} onClick={() => setViewing(i + 1)}>
+      {current && Array.from({ length: pages }, (_, i) => <button key={`${current.id}:${i}`} class={`snap-start bg-transparent p-0 ${single ? 'min-w-0 flex-initial' : 'w-[12rem] flex-none fold:w-[19rem] desk:w-[17rem]'}`} aria-label={`Page ${i + 1}`} onClick={() => setViewing(i + 1)}>
         {Math.abs(at - i - 1) < 5 ? <Sheet doc={current} page={i + 1} shape={sizes?.[i]?.ratio} unread={i >= ready} places={marks?.filter(place => place.page === i + 1)} /> : <span class="sheet" />}
       </button>)}
     </div>
+    {source && !pages && <p>Could not read this file</p>}
     {pages > 6 && <div class={`mb-1 ${slider}`}>
       <input type="range" min="1" max={pages} value={at} aria-label="Page" onInput={e => go(+e.currentTarget.value)} />
       <b class="min-w-[4.6rem] flex-none text-right font-condensed text-[1.05rem] leading-none font-semibold tabular-nums">{at} / {pages}</b>
     </div>}
     {!wide && title}
-    {batch && (batch.ids.length > 1 || batch.scan && doc.pages > 1) && <div class="just-scanned my-3 flex flex-wrap items-center gap-2">
+    {batch && !doc.digital && (batch.ids.length > 1 || batch.scan && doc.pages > 1) && <div class="just-scanned my-3 flex flex-wrap items-center gap-2">
       {batch.ids.length > 1 && <div class="parts flex basis-full gap-2 overflow-auto py-1">{batch.ids.map((id, i) => {
         const part = papers.find(p => p.id === id);
         return part && <button key={id} class="flex-none focus-visible:-outline-offset-[3px]" aria-pressed={id === doc.id} onClick={() => open(part)}>Paper {i + 1}</button>;
@@ -149,9 +162,10 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
         <button onClick={() => arrange('split')}><Icon name="split" />Split</button></>}
     </div>}
     {!doc.date && doc.thing && <ul class="rows mt-4 [:is(h1,.turn)+&]:mt-3"><Linked link={doc.thing} icon="asset" showLink={showLink} /></ul>}
-    {doc.editions && <div class="editions mt-3 flex flex-wrap gap-2" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
+    {!doc.digital && doc.editions && <div class="editions mt-3 flex flex-wrap gap-2" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
       <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}><span>{hide(one.name)}</span></button>)}</div>}
     {doc.kind === 'Paystub' ? <Paystub key={`pay:${decisions.done}`} doc={doc} decisions={decisions} /> : <Price doc={doc} />}
+    {digitalActions}
     {inventory && !edition && <Inventory doc={doc} busy={decisions.busy} />}
     {(doc.summary || doc.fields.summary?.unsure) && <button class={`summary mb-4 ${editable} [:is(.editions,.rows)+&]:mt-4`} onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
       <span class="block font-condensed text-base leading-normal font-semibold text-quiet">Summary</span>{hide(doc.summary)}{doc.fields.summary?.unsure && unsure}
@@ -159,8 +173,8 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {editing && <div class={choices} key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>}
     <Description doc={doc} decisions={decisions} />
     {doc.kind !== 'Paystub' && <Bill key={`bill:${decisions.done}`} doc={doc} decisions={decisions} />}
-    {pages === 0 ? <p>Could not read this file</p> : <Facts key={decisions.done} doc={doc} decisions={decisions} />}
-    {!edition && !!doc.chapters?.length && <><h2 class={heading}>Contents</h2><ul class="rows">{doc.chapters.map(({ name, page }) =>
+    {!unreadable && <Facts key={decisions.done} doc={doc} decisions={decisions} />}
+    {!edition && !!source?.chapters?.length && <><h2 class={heading}>Contents</h2><ul class="rows">{source.chapters.map(({ name, page }) =>
       <li key={name}><button class="row" onClick={() => { go(page); box.current!.scrollTop = 0; }}>
         <span class="row-main">{hide(name)}</span><b class="flex-none font-condensed tabular-nums">{page}</b>
       </button></li>)}</ul></>}
@@ -168,9 +182,9 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     <ul class="rows">
       {doc.original && <Linked link={doc.original} icon="bin" showLink={showLink} />}
       {doc.date && doc.thing && <Linked link={doc.thing} icon="asset" showLink={showLink} />}
-      {doc.sources?.length ? doc.sources.map(source =>
+      {source?.sources?.length ? source.sources.map(source =>
         <li key={source.id}><a class="row" href={api.original(source.id)} download><Icon name="drop" /><span>{hide(source.name)}</span></a></li>) :
-        <li><a class="row" href={api.original(current.id)} download><Icon name="drop" />Download original</a></li>}
+        current && <li><a class="row" href={api.original(current.id)} download><Icon name="drop" />Download original</a></li>}
     </ul>
     {doc.through && <p class={`mt-2 ${path}`}>Added by {hide(doc.through)}</p>}
     {beside.some(p => p.id !== doc.id) && <><h2 class={heading}>{doc.date ? 'Around that time' : 'Beside it'}</h2>
@@ -181,6 +195,6 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
             {!doc.date && <small>{p.date ? hide(long(p.date)) : pageCount(p.pages)}</small>}</span>
         </button>
       </li>)}</ul></>}
-    {viewing && <Viewer doc={edition ? current : doc} ready={ready} start={viewing} places={marks} close={() => setViewing(undefined)} />}
+    {viewing && current && source && <Viewer key={current.id} doc={edition ? current : source} ready={ready} start={viewing} places={marks} close={() => setViewing(undefined)} />}
   </main>;
 }

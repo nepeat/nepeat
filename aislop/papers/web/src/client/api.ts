@@ -1,4 +1,4 @@
-import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Inventory, Pages, Paper, Query, Reread, Results, Seen, Upload } from '../shared/types.js';
+import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Comparison, Connection, Deleted, Failure, Inventory, Pages, Paper, Query, Reread, Results, Seen, Upload, Version } from '../shared/types.js';
 import { forgetAll, stopKeeping } from './drafts.js';
 import type { Layout } from './covered-page.js';
 import type { Settings } from './settings.js';
@@ -93,7 +93,7 @@ async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json().catch(err => { throw new Error(err instanceof SyntaxError ? 'Unexpected answer' : 'No connection'); });
 }
 
-function post<T>(path: string, body?: Change | Query | Seen | Arrange | AdminJob | AdminEnd | { household?: number }, signal?: AbortSignal) {
+function post<T>(path: string, body?: Change | Query | Seen | Arrange | Version | AdminJob | AdminEnd | { household?: number }, signal?: AbortSignal) {
   return request<T>(path, {
     method: 'POST',
     ...(signal && { signal }),
@@ -126,6 +126,8 @@ export const api = {
     return result;
   },
   detail: (id: string) => request<Paper>(paper(id)),
+  compare: (id: string, digital: string, replace?: string) => post<Comparison>(`${paper(id)}/versions`, { action: 'compare', digital, replace }),
+  version: (id: string, body: Exclude<Version, { action: 'compare' }>) => post<void>(`${paper(id)}/versions`, body),
   reread: (id: string) => post<Reread>(`${paper(id)}/reread`),
   inventory: (id: string) => request<Inventory>(`${paper(id)}/inventory`),
   /** The file goes along, so it takes as long as an upload. */

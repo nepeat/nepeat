@@ -28,6 +28,7 @@
 @source './timeline.tsx';
 @source './ui.tsx';
 @source './upload.tsx';
+@source './versions.tsx';
 @source './viewer.tsx';
 
 @custom-variant low (@media (max-height: 620px));
