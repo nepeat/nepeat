@@ -80,6 +80,9 @@ export function sendLabel(actor: Actor, input: InventoryJob | CustomJob): Promis
       if (previous.sent_by !== userId) throw fail(409, 'This label request was already used.');
       return { id: previous.id };
     }
+    if (await db.first('SELECT 1 FROM saved_requests WHERE actor = ? AND request_id = ?', userId, `print:${input.request}`)) {
+      throw fail(410, 'This label request was stopped or has left print history. Check the printer before sending another copy.');
+    }
     if (await db.first("SELECT 1 FROM print_jobs WHERE state = 'waiting' LIMIT 1 OFFSET ?", MAX_WAITING - 1)) {
       throw fail(409, `At least ${MAX_WAITING} labels are waiting. Print or cancel some under Sent labels, then try again.`);
     }
@@ -96,6 +99,12 @@ export function sendLabel(actor: Actor, input: InventoryJob | CustomJob): Promis
       const pair = await db.first(`SELECT 1 ${PAIRS} AND b.id = ? AND i.id = ?`, source.thing, source.consumable);
       if (!pair) throw fail(409, 'That consumable is not in this bin. Choose the label again.');
     } else if (source) await getThing(db, source.thing);
+    await db.run(
+      `INSERT INTO saved_requests (actor, request_id, fingerprint, result)
+       SELECT sent_by, 'print:' || request, 'finished', 'null' FROM print_jobs
+       WHERE state IN ('printed', 'cancelled') AND changed_at < ? ON CONFLICT DO NOTHING`,
+      now - PRINT_HISTORY,
+    );
     await db.run("DELETE FROM print_jobs WHERE state IN ('printed', 'cancelled') AND changed_at < ?", now - PRINT_HISTORY);
     await db.run(
       `INSERT INTO print_jobs (request, thing_id, consumable_id, pole, length, picture, sent_by, created_at, asked_at, changed_at, printer_id, sticker_id, label_serial, custom_label)
@@ -146,6 +155,13 @@ export async function answerJobs(actor: Actor, input: z.output<typeof answerInpu
   let retired = false;
   await change(actor, async ({ db, now, userId }) => {
     if (input.answer === 'stop') {
+      const requests = actor.db.kind === 'sqlite' ? 'json_each(?)' : 'json_array_elements_text(?) AS requests(value)';
+      await db.run(
+        `INSERT INTO saved_requests (actor, request_id, fingerprint, result)
+         SELECT ?, 'print:' || value, 'stopped', 'null' FROM ${requests}
+         WHERE NOT EXISTS (SELECT 1 FROM print_jobs WHERE request = value) ON CONFLICT DO NOTHING`,
+        userId, JSON.stringify(input.requests),
+      );
       return db.run(
         `UPDATE print_jobs SET state = 'cancelled', picture = '', changed_at = ?
          WHERE sent_by = ? AND attempt = 1 AND state = 'waiting'
