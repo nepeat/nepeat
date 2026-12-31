@@ -1,11 +1,5 @@
 import { inject, TestRunner, vi, type RunnerTestCase, type RunnerTestFile, type RunnerTestSuite, type TestRunnerConfig } from 'vitest';
-
-declare module 'vitest' {
-  interface ProvidedContext {
-    /** Which tests of each long file run here: every `of`-th one, beginning with number `number`. */
-    slice: { number: number; of: number; long: string[] };
-  }
-}
+import type {} from './projects.js';
 
 /** Leaves only the tests of this slice in a long file. The other slices have the rest of them. */
 function cut(file: RunnerTestFile) {

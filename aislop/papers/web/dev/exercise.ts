@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openBrowser } from '@aislop/frontend/shots/browser';
@@ -12,12 +13,13 @@ const sizes = { closed: SIZES.closed, side: SIZES.landscape, open: SIZES.open, l
 const design = process.argv[2] === '--exercise' ? undefined : process.argv[2];
 const out = '.data/shots';
 const browser = await openBrowser(process.argv.includes('--webkit'));
-const errors: string[] = [];
 
 function check(page: Page) {
+  const errors: string[] = [];
   page.setDefaultTimeout(7000);
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
   page.on('pageerror', error => errors.push(error.message));
+  return errors;
 }
 
 async function capture(page: Page, path: string) {
@@ -38,7 +40,7 @@ async function capture(page: Page, path: string) {
   await page.screenshot({ path: `${out}/${path}.png`, animations: 'disabled', caret: 'hide' });
 }
 
-async function exercise(page: Page, prefix: string) {
+async function exercise(page: Page, prefix: string, errors: string[]) {
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const search = page.getByRole('searchbox');
   const shot = (name: string) => capture(page, `${prefix}-${name}`);
@@ -139,13 +141,15 @@ async function comparison(width: number, height: number, prefix: string) {
 try {
   await mkdir(out, { recursive: true });
   const demo = pathToFileURL(resolve('.data/papers.html')).href;
-  for (const [name, [width, height]] of Object.entries(sizes)) {
-    for (const colorScheme of ['light', 'dark'] as const) {
+  const todo = Object.entries(sizes).flatMap(([name, size]) => (['light', 'dark'] as const).map(colorScheme => ({ name, size, colorScheme })));
+  const work = async () => {
+    for (let next = todo.shift(); next; next = todo.shift()) {
+      const { name, size: [width, height], colorScheme } = next;
       const page = await browser.newPage({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce', hasTouch: width < 1104 });
-      check(page);
+      const errors = check(page);
       try {
         await page.goto(demo);
-        await exercise(page, `${name}-${colorScheme}`);
+        await exercise(page, `${name}-${colorScheme}`, errors);
         if (name === 'closed' || name === 'desktop') {
           await page.reload();
           await repairs(page, scene => capture(page, `${name}-${colorScheme}-repair-${scene}`));
@@ -160,16 +164,20 @@ try {
         await page.close();
       }
     }
-    if (design && ['closed', 'desktop'].includes(name)) await comparison(width, height, name);
+  };
+  await Promise.all(Array.from({ length: availableParallelism() }, work));
+  if (design) for (const name of ['closed', 'desktop'] as const) {
+    const [width, height] = sizes[name];
+    await comparison(width, height, name);
   }
   const server = await createServer({ server: { host: '127.0.0.1', port: 0 } });
   try {
     await server.listen();
     const [width, height] = SIZES.desktop;
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
-    check(page);
+    const errors = check(page);
     await page.goto(server.resolvedUrls!.local[0]!);
-    await exercise(page, 'http');
+    await exercise(page, 'http', errors);
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.locator('input[multiple]').setInputFiles({
       name: 'brio-2-manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n%%EOF'),

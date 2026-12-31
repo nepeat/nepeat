@@ -25,11 +25,4 @@ export default defineConfig(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_$', varsIgnorePattern: '^_$', ignoreRestSiblings: true }],
     },
   },
-  {
-    name: 'Vitest awaits onAfterRunTask despite its void base signature',
-    files: ['test/slice.ts'],
-    rules: {
-      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { inheritedMethods: false } }],
-    },
-  },
 );
