@@ -291,6 +291,54 @@ async fn a_late_correction_must_be_moved_before_the_scan_can_take_over() -> Resu
 }
 
 #[tokio::test]
+async fn a_temporary_answer_does_not_move_places_until_the_scan_is_visible() -> Result<()> {
+    let (records, world) = start().await;
+    let mut records = Arc::into_inner(records).unwrap();
+    records.reader = camera().await;
+    let id = photo(&records, false).await;
+    let mut read = made_up(&World::default(), "photo:1", 1..=1);
+    read.by = reader::about();
+    read.pages[0].source = Source::Picture;
+    read.pages[0].scan = Some("5:photo".into());
+    let now = records.store.now().await?;
+    records.store.add_pages(id, None, &read, now).await?;
+    let state = || async {
+        sqlx::query_as::<_, (String, Vec<f64>)>(
+            "SELECT version, ARRAY(SELECT (place#>>'{quad,0,1}')::double precision FROM corrections ORDER BY id)
+           FROM readings r JOIN source_readings s ON r.id=s.id WHERE r.paper_id=$1",
+        )
+        .bind(id)
+        .fetch_one(&records.store.pool())
+        .await
+        .unwrap()
+    };
+    let previous = state().await;
+    assert_eq!(previous.0, "4");
+    world.lock().unwrap().fallback = true;
+    records.understand(id).await.unwrap();
+    assert_eq!(state().await, previous);
+    let mut place = Place {
+        page: 1,
+        quad: read.pages[0].lines[0].quad,
+    };
+    place.quad[0][1] = 0.12;
+    records
+        .store
+        .correct(id, HOME, "sender", Some("Shop"), Some(&place))
+        .await?;
+    let (_, old) = state().await;
+    world.lock().unwrap().fallback = false;
+    records.understand(id).await.unwrap();
+    let (version, places) = state().await;
+    assert_eq!(version, "5");
+    assert_eq!(places.len(), 2);
+    for (place, before) in places.iter().zip(old) {
+        assert!((place - before / 2.).abs() < 0.0001);
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_failed_remap_never_calls_the_tagger() -> Result<()> {
     let (records, world) = start().await;
     let mut records = Arc::into_inner(records).unwrap();
