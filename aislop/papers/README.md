@@ -392,6 +392,11 @@ by supplying `PAPERS_ANTHROPIC_API_KEY`. An ambient Anthropic key is not forward
 
 ### Search
 
+The last word can be the beginning of an indexed word. A whole match comes before a prefix.
+For a single word of 6–20 English letters with no hits or near misses, the API also tries one
+insertion, deletion, substitution or adjacent swap. It uses a correction only if it finds one
+unambiguous spelling. A digital receipt's separate description is not searched while it is paired.
+
 Set `TAGGER_URL` on the API to the internal tagger address (`http://tagger:8080` in Compose). Only the tagger needs Claude
 credentials and internet access to Claude. For a question of several words the API searches the database as always and at
 the same time asks the tagger for search terms and filters with `POST /search`. It does not ask when the question is a

@@ -8,7 +8,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 
 | Request | Response |
 | --- | --- |
-| GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen flag and its watermark |
+| GET `/catalog` | 200 `Catalog`: all cards, no page text; household-local today; Unsure in review order, unseen flag and its watermark. Send the last in-memory `ETag` as `If-None-Match` for 304 when unchanged |
 | GET `/admin` | `Admin`: service and queue status, Claude usage in USD, paper counts, sessions and connections |
 | POST `/admin/action` | `AdminEnd` → `{ count: number }`, or `AdminJob` → `AdminEstimate`. Omit `expected` for a preview, send the preview count to start. Omit `id` for all papers on `read` or `tag` only. |
 | GET, PUT `/redaction` | Read or replace the signed-in person's rules and appearance. [Personal settings](../api/API.md#redaction) |
@@ -31,7 +31,7 @@ Same origin, `/api/v1` prefix. JSON in both directions except files and empty re
 | GET `/deleted` | 200 `Deleted[]`, restorable papers only, newest deletion first |
 | POST `/undo/{token}` without body | 204, restore the prior decision (including unconfirmed guesses and queue membership). Again 204 without a change when it is undone already |
 | POST `/uploads` multipart, repeated `file` fields (one or more, JPEG, PNG or PDF) in capture order | 202 `Upload`; one job per batch. Keep each PDF intact; group consecutive photos into papers on the server |
-| GET `/uploads/{job}` | 200 `Upload`; poll once a second to done (at least one card) or failed (error required). `papers` includes every card available so far in input order, including successes on partial failure |
+| GET `/uploads/{job}` | 200 `Upload`; poll once a second to done (at least one card) or failed (error required). `papers` includes every card available so far in input order, including successes on partial failure. `alreadyHere: true` on a card means the file was already in this home |
 
 **Dates.** `date`, `due` and `ends`, including corrections, use `YYYY-MM-DD`, `YYYY-MM` or `YYYY` at the printed precision. A month follows its days and a year follows its months. Ahead uses the last day of a partial deadline without showing a made-up day. For exchange rates, use the end of the period, or today in the current period. `today`, rate days, activity dates and range bounds remain whole days.
 

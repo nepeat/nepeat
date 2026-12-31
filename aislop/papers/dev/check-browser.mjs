@@ -21,7 +21,7 @@ try {
   await page.goto(origin);
   const search = page.getByRole('searchbox', { name: 'Find a paper' });
   await search.fill('alderf');
-  await page.locator('.results [data-id] .over').first().click();
+  await page.locator('.results [data-id] .over').first().click({ position: { x: 32, y: 32 } });
   await page.waitForURL(paper);
   const catalog = await page.request.get(`${origin}/api/v1/catalog`);
   assert.equal((await catalog.json()).papers.length, 1);

@@ -79,7 +79,8 @@ pub trait Files: Send + Sync {
     async fn layout(&self, hash: &str, number: u32, thumb: bool, original: bool, version: &str) -> Result<Rendered> {
         // An open paper asks for ten pages at once. The reader draws one after the other, so the others wait here with
         // nothing in memory, and the file is fetched once for all of them.
-        static DRAWING: LazyLock<std::sync::Mutex<HashMap<String, Weak<Mutex<()>>>>> = LazyLock::new(Default::default);
+        type Drawing = Mutex<Option<(Bytes, tokio::sync::SemaphorePermit<'static>)>>;
+        static DRAWING: LazyLock<std::sync::Mutex<HashMap<String, Weak<Drawing>>>> = LazyLock::new(Default::default);
         let kept = || KEPT.lock().unwrap_or_else(|error| error.into_inner());
         let mut asked = Asked {
             hash: hash.to_owned(),
@@ -101,27 +102,33 @@ pub trait Files: Send + Sync {
             files.retain(|_, lock| lock.strong_count() > 0);
             let lock = files.entry(hash.to_owned()).or_default();
             lock.upgrade().unwrap_or_else(|| {
-                let new = Arc::new(Mutex::new(()));
+                let new = Arc::new(Mutex::new(None));
                 *lock = Arc::downgrade(&new);
                 new
             })
         };
-        let _drawing = drawing.lock().await;
+        let mut drawing = drawing.lock().await;
         // Whoever was before may have asked for the same page.
         if let Some(drawn) = kept().get(&asked) {
             return Ok(drawn);
         }
-        let _slot = SLOTS.acquire().await?;
-        let last = || LAST.lock().unwrap_or_else(|e| e.into_inner());
-        let cached = last()
-            .as_ref()
-            .filter(|(of, _)| of == hash)
-            .map(|(_, file)| file.clone());
-        let file = match cached {
-            Some(file) => file,
-            _ => self.original(hash).await?.context("Missing original")?,
+        let file = if let Some((file, _)) = &*drawing {
+            file.clone()
+        } else {
+            let slot = SLOTS.acquire().await?;
+            let last = || LAST.lock().unwrap_or_else(|e| e.into_inner());
+            let cached = last()
+                .as_ref()
+                .filter(|(of, _)| of == hash)
+                .map(|(_, file)| file.clone());
+            let file = match cached {
+                Some(file) => file,
+                None => self.original(hash).await?.context("Missing original")?,
+            };
+            *last() = Some((hash.to_owned(), file.clone()));
+            *drawing = Some((file.clone(), slot));
+            file
         };
-        *last() = Some((hash.to_owned(), file.clone()));
         let mut drawn = self.draw(&asked, file).await?;
         let other = drawn.other.take();
         let mut kept = kept();
@@ -512,6 +519,40 @@ mod tests {
         assert_eq!(std::fs::read(&file)?, data);
         std::fs::remove_dir_all(root)?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_thumbnail_need_not_wait_for_another_file_to_finish_drawing() {
+        struct Reader(tokio::sync::Notify);
+        #[async_trait::async_trait]
+        impl Files for Reader {
+            async fn original(&self, _: &str) -> Result<Option<Bytes>> {
+                Ok(Some(Bytes::new()))
+            }
+            async fn put(&self, _: Bytes) -> Result<String> {
+                unreachable!()
+            }
+            async fn draw(&self, asked: &Asked, _: Bytes) -> Result<Rendered> {
+                if !asked.thumb {
+                    self.0.notify_one();
+                    std::future::pending::<()>().await;
+                }
+                Ok(Rendered {
+                    image: STANDARD.encode("thumb"),
+                    other: None,
+                    geometry: crate::reader::Geometry::Stored,
+                })
+            }
+        }
+        let files = Reader(tokio::sync::Notify::new());
+        let thumb = async {
+            files.0.notified().await;
+            files.picture("other file", 1, true, "4").await.unwrap()
+        };
+        tokio::select! {
+            _ = files.picture("slow file", 1, false, "4") => panic!("unexpected drawing"),
+            bytes = tokio::time::timeout(Duration::from_secs(3), thumb) => assert_eq!(bytes.unwrap(), "thumb"),
+        }
     }
 
     #[tokio::test]

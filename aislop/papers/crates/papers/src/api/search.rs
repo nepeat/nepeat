@@ -15,6 +15,12 @@ use tokio::time::Instant;
 
 mod refine;
 
+async fn search_transaction(home: &Home) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Postgres>> {
+    let mut tx = home.pool.begin().await?;
+    sqlx::query("SET LOCAL jit = off").execute(&mut *tx).await?;
+    Ok(tx)
+}
+
 #[derive(Clone)]
 pub(super) struct Tagger {
     http: reqwest::Client,
@@ -49,6 +55,7 @@ impl Tagger {
         if self.lost().is_some_and(|until| Instant::now() < until) {
             return None;
         }
+        let mut tx = search_transaction(home).await.ok()?;
         let exact: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM visible_papers p JOIN effective_fields f ON f.filing_id=p.id
              WHERE p.home=$1 AND CASE WHEN f.field IN ('sender','maker','model','tracking','recipient','event','number')
@@ -57,9 +64,10 @@ impl Tagger {
         )
         .bind(&home.name)
         .bind(&question.query)
-        .fetch_one(&home.pool)
+        .fetch_one(&mut *tx)
         .await
         .ok()?;
+        tx.commit().await.ok()?;
         if exact {
             return None;
         }
@@ -394,11 +402,13 @@ pub(super) async fn find(home: &Home, q: &str, today: NaiveDate) -> Result<Value
         && (6..=20).contains(&word.len())
         && word.bytes().all(|b| b.is_ascii_lowercase())
     {
+        let mut tx = search_transaction(home).await?;
         let candidates: Vec<String> = sqlx::query_scalar(include_str!("search/spelling.sql"))
             .bind(word)
             .bind(&home.name)
-            .fetch_all(&home.pool)
+            .fetch_all(&mut *tx)
             .await?;
+        tx.commit().await?;
         if candidates.len() == 1 {
             let corrected = ranked(home, candidates, &when, None, false).await?;
             if corrected["found"].as_array().is_some_and(|a| !a.is_empty()) {
@@ -435,8 +445,7 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
     let asian: Vec<_> = expanded.iter().map(|w| east_asian(w)).collect();
     let links = super::versions::links(&mut *pool.acquire().await?, &home.name).await?;
     let preferred: HashMap<_, _> = links.iter().map(|(&d, &s)| (s, d)).collect();
-    let mut tx = pool.begin().await?;
-    sqlx::query("SET LOCAL jit = off").execute(&mut *tx).await?;
+    let mut tx = search_transaction(home).await?;
     let rows: Vec<(i64, i32, i32, Option<String>, i32)> = sqlx::query_as(include_str!("search.sql"))
         .bind(&expanded)
         .bind(&asian)
@@ -655,7 +664,10 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
         }
         target.push(hit);
     }
-    let layouts: Vec<(i64, i32, DbJson<Page>, Option<String>)> = sqlx::query_as(
+    let layouts: Vec<(i64, i32, DbJson<Page>, Option<String>)> = if ids.is_empty() {
+        vec![]
+    } else {
+        sqlx::query_as(
         "SELECT m.id, m.page, p.layout, r.text FROM unnest($1::bigint[],$2::integer[]) WITH ORDINALITY AS m(id,page,n)
          JOIN visible_pages v ON v.id=m.id AND v.home=$3 AND v.number=m.page
          LEFT JOIN reread_text r ON r.filing_id=v.id AND r.number=v.number
@@ -665,7 +677,8 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
     .bind(pages)
     .bind(&home.name)
     .fetch_all(pool)
-    .await?;
+    .await?
+    };
     let stemmer = Stemmer::create(Algorithm::English);
     let stems: HashSet<_> = expanded.iter().map(|w| stemmer.stem(w).into_owned()).collect();
     let mut marks = words.clone();
