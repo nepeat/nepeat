@@ -27,6 +27,18 @@ const field = (label: string) => page.getByLabel(label, { exact: true });
 const name = () => page.locator('input[name=name]');
 const matter = 'MT:Y.K9042C00KA0648G00';
 
+it('keeps a food addition confirmed when accepting a pairing warning', async () => {
+  await page.goto('/new?as=food');
+  await name().fill('Cocoa');
+  await field('Add attribute').selectOption({ label: 'Matter code' });
+  await field('Matter code').fill('3497-011-2333');
+  await button('Add').click();
+  await button('Confirm add 1?').click();
+  await button('Keep anyway').click();
+  await page.getByText('This code didn’t pass the check.').waitFor();
+  expect(await app.running.newest()).toMatchObject({ name: 'Cocoa', food: true, quantity: 1 });
+});
+
 it('keeps an empty field for the next lamp, validates a slip and asks once before accepting it', async () => {
   await page.goto('/new?as=asset');
   expect(await field('Matter code').count()).toBe(0);

@@ -723,9 +723,11 @@ function ThingForm({ saved, parent, hasFactoryLogin, attributes = [], initial, o
             ...(item && extra.patch.length > 0 && { attributes: extra.patch }),
           };
           const key = JSON.stringify(patch.attributes);
+          let confirmed = false;
+          const confirmAdd = () => confirmed ||= (repeat ? nextCheck : addCheck).current?.() ?? false;
           const save = (keep: boolean) => onSave(keep && patch.attributes
             ? { ...patch, attributes: patch.attributes.map((edit) => ({ ...edit, keepAnyway: true })) }
-            : patch, label.photos, label.confirmed, repeat, print.print, () => (repeat ? nextCheck : addCheck).current?.() ?? false);
+            : patch, label.photos, label.confirmed, repeat, print.print, confirmAdd);
           try {
             await save(!!key && accepted.current === key);
           } catch (error) {
