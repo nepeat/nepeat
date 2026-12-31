@@ -35,6 +35,8 @@ spec:
               containerPort: 8080
             - name: metrics
               containerPort: 9090
+            - name: papers
+              containerPort: 8081
           env:
             - name: PUBLIC_URL
               value: https://inventory.owo.me
@@ -53,6 +55,14 @@ spec:
               value: "false"
             - name: ANTHROPIC_IDENTITY_TOKEN_FILE
               value: /var/run/secrets/anthropic.com/token
+            - name: PAPERS_ACCOUNT
+              value: system:serviceaccount:nepeat-papers:papers-api
+            - name: PAPERS_URL
+              value: https://papers.owo.me
+            - name: CLUSTER_TOKEN_FILE
+              value: /var/run/secrets/cluster/token
+            - name: CLUSTER_CA_FILE
+              value: /var/run/secrets/cluster/ca.crt
           envFrom:
             - secretRef:
                 name: binventory-secrets
@@ -92,6 +102,9 @@ spec:
             - name: anthropic-token
               mountPath: /var/run/secrets/anthropic.com
               readOnly: true
+            - name: cluster-token
+              mountPath: /var/run/secrets/cluster
+              readOnly: true
       volumes:
         - name: database-ca
           secret:
@@ -107,3 +120,15 @@ spec:
                   audience: https://api.anthropic.com
                   expirationSeconds: 600
                   path: token
+        # Reads the keys that service account tokens are signed with. The account has no other rights.
+        - name: cluster-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  expirationSeconds: 3600
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt

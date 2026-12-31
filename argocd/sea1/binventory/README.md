@@ -19,6 +19,11 @@ devices of one household. Traefik answers 404 for a route whose middleware is
 missing, so the middleware is applied first and removed last. To take the limit
 out, revert the change to `ingress.yaml`.
 
+Port 8081 takes invoices from papers. It is on the Service, not in the Ingress, and
+the app policy allows only `papers-api` there. The app checks the caller's
+service account token with the cluster's published keys, which it reads with a
+token of its own. To close the port, take out `PAPERS_ACCOUNT`.
+
 ## Settings in Vault
 
 Every key at `secret/app/binventory` becomes an environment variable. A change
