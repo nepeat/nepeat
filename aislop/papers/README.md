@@ -491,7 +491,9 @@ The last one puts papers in, switches every part off once, and stops the records
 ## The release image
 
 The Compose integration test builds `papers` and exercises it with one
-service down at a time. `sh dev/check-image.sh` starts that same image
+service down at a time. With `BUILT=1` it uses an existing image and runs
+the crash test in a separate Compose project alongside the outages.
+`sh dev/check-image.sh` starts that same image
 on a fresh database and checks monitoring, that a stranger gets only the
 sign-in page, and that a session gets the production client. The build context is `aislop/`
 (`docker build -f papers/Dockerfile .` there). The frozen workspace build of `web/` and
