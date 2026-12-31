@@ -2,7 +2,7 @@ import { useRedaction } from './cover.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TargetedPointerEvent } from 'preact';
 import type { Card, Hit, Key } from '../shared/types.js';
-import { Correction, editor, type Decisions } from './decisions.js';
+import { Correction, editor, useEditing, type Decisions } from './decisions.js';
 import { useMedia } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
@@ -141,6 +141,7 @@ export function Passage({ text = '', words }: { text?: string; words: string[] }
 }
 
 export interface ListProps {
+  keepPlace?: (id: string, day: string) => () => void;
   open: Open;
   current?: string;
   decisions: Decisions;
@@ -155,20 +156,22 @@ const correction = 'fix relative z-2 col-span-full mt-2 grid gap-3 rounded-md bg
 /** Over the cards beside it. */
 const floating = 'fold:absolute fold:top-[5rem] fold:z-6 fold:m-0 fold:w-[22rem] fold:shadow-[0_0.75rem_2rem_rgb(0_0_0/0.4)] fold:max-desk:short:w-[min(22rem,(100vw-var(--rail))*2/3-1rem)]';
 
-export function Entry({ doc, open, first, current, decisions, hit, words = [] }: ListProps & {
+export function Entry({ doc, open, first, current, decisions, hit, words = [], keepPlace }: ListProps & {
   doc: Card; first?: boolean; hit?: Hit; words?: string[];
 }) {
   const { hide } = useRedaction();
-  const [fix, setFix] = useState<Key>();
+  const [fix, setFix] = useEditing<Key>(doc, decisions);
   const ref = useRef<HTMLLIElement>(null);
   const [right, setRight] = useState(false);
   const detail = useServer(queries.paper(fix && doc.id));
-  useLayoutEffect(() => { setFix(undefined); }, [decisions.done]);
   useLayoutEffect(() => {
     if (fix) ref.current?.scrollIntoView({ block: 'nearest' });
   }, [fix, detail.data, detail.error]);
   const firstHit = hit?.passages[0];
   const day = placed(doc);
+  useLayoutEffect(() => {
+    if (fix && day) return keepPlace?.(doc.id, day);
+  }, [!!fix]);
   const look = [hit ? hitCard : card, '[&>.sheet]:self-start', fix && !hit && 'max-fold:[&>.sheet]:hidden', current === doc.id && chosen].filter(Boolean).join(' ');
   const off = 'off font-semibold text-warn';
   const date = `date font-condensed text-base leading-tight font-semibold ${hit?.off === 'date' ? 'off text-warn' : 'text-quiet'}`;

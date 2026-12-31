@@ -8,14 +8,21 @@ const server = createServer({
   onSuccess: (data, key) => { if (key[1] === 'catalog') meet((data as Catalog).profile); },
 });
 export const { client, isCurrent } = server;
-memory.clear = () => server.forget();
+export const descriptionDrafts = new Map<string, { base: { revision: string; value: string }; text: string }>();
+memory.clear = () => {
+  descriptionDrafts.clear();
+  server.forget();
+};
 // Until nobody shows it any more. There is nothing to come back to.
 client.setQueryDefaults(['upload'], { gcTime: 1000 });
 
 let person: string | undefined;
 /** Nothing of one person is there for the next. */
 function meet(profile = 'local') {
-  if (person !== undefined && person !== profile) server.forget(key => key[1] === 'catalog');
+  if (person !== undefined && person !== profile) {
+    descriptionDrafts.clear();
+    server.forget(key => key[1] === 'catalog');
+  }
   person = profile;
 }
 

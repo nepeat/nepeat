@@ -6,7 +6,7 @@ import { api } from './api.js';
 import type { Action } from './arrange.js';
 import { sorted } from './asking.js';
 import { Bill, Price } from './bill.js';
-import { Answers, Correction, editor, type Decisions } from './decisions.js';
+import { Correction, editor, useEditing, type Decisions } from './decisions.js';
 import { Description } from './description.js';
 import { Icon } from './icons.js';
 import { Inventory } from './inventory.js';
@@ -30,28 +30,25 @@ const unsure = <b class="unsure ml-1 text-warn">?</b>;
 
 function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide } = useRedaction();
-  const [active, setActive] = useState<Field>();
+  const [active, setActive] = useEditing<Field>(doc, decisions);
   const fields: Field[] = ['sender', 'number', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends'];
   if (doc.kind !== 'Paystub') fields.push('gross', 'amount');
   return <>
     <dl class="facts border-t border-line">{fields.map(field => {
       const value = doc.fields[field];
       const writable = field === 'number' && isReceipt(doc) || doc.kind === 'Postcard' && ['sender', 'recipient', 'message'].includes(field);
-      if ((!value?.value && !value?.unsure && !writable && field !== 'kind') || (field === 'amount' && doc.lines?.length)) return null;
+      if (active !== field && ((!value?.value && !value?.unsure && !writable && field !== 'kind') || (field === 'amount' && doc.lines?.length))) return null;
       return <div key={field} class={`grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-3 border-b border-line ${active === field ? 'pb-3' : ''}`}>
         <dt class="text-quiet">{label(field)}</dt>
         <dd class="min-w-0"><button class="value min-h-touch w-full justify-start rounded-none bg-transparent px-0 py-1 text-left wrap-anywhere [font:inherit] [&>.icon]:ml-auto [&>.icon]:size-4 [&>.icon]:text-quiet" aria-label={field === 'number' && !value?.value ? 'Add receipt number' : undefined} aria-expanded={active === field} onClick={() => setActive(active === field ? undefined : field)}>
           <span class="min-w-0 whitespace-pre-wrap">{value?.value ? hide(shown(field, value.value)) : value?.unsure ? 'Unknown' : field === 'kind' ? hide(doc.kind) : 'Add'}</span>
           {value?.unsure && unsure}<Icon name="edit" />
         </button></dd>
-        {active === field && <dd class={`${choices} col-span-full min-w-0 py-2`}>{value?.value || value?.unsure
-          ? <Correction edit={editor(doc, field, decisions)} />
-          : <Answers edit={editor(doc, field, decisions)} write />}</dd>}
+        {active === field && <dd class={`${choices} col-span-full min-w-0 py-2`}><Correction edit={editor(doc, field, decisions)} /></dd>}
       </div>;
     })}</dl>
-    {!doc.date && !doc.fields.date?.unsure && (active === 'date' ?
-      <Answers edit={editor(doc, 'date', decisions)} write /> :
-      <div class={`dating mt-3 ${answers}`}><button class={outlined} onClick={() => setActive('date')}><Icon name="add" />Date</button></div>)}
+    {!doc.date && !doc.fields.date?.unsure && active !== 'date' &&
+      <div class={`dating mt-3 ${answers}`}><button class={outlined} onClick={() => setActive('date')}><Icon name="add" />Date</button></div>}
   </>;
 }
 
@@ -95,8 +92,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const source = digital ? other.data : doc;
   const [at, setAt] = useState(passage?.page ?? 1);
   const [viewing, setViewing] = useState<number>();
-  const [editing, setEditing] = useState<'title' | 'summary'>();
-  useLayoutEffect(() => setEditing(undefined), [decisions.done]);
+  const [editing, setEditing] = useEditing<'title' | 'summary'>(doc, decisions);
   useLayoutEffect(() => { if (!wide) box.current!.focus({ preventScroll: true }); }, []);
   const current = source?.editions?.[edition] ?? source;
   const hit = !edition && (!doc.digital || digital) ? passage : undefined;
@@ -164,7 +160,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {!doc.date && doc.thing && <ul class="rows mt-4 [:is(h1,.turn)+&]:mt-3"><Linked link={doc.thing} icon="asset" showLink={showLink} /></ul>}
     {!doc.digital && doc.editions && <div class="editions mt-3 flex flex-wrap gap-2" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
       <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}><span>{hide(one.name)}</span></button>)}</div>}
-    {doc.kind === 'Paystub' ? <Paystub key={`pay:${decisions.done}`} doc={doc} decisions={decisions} /> : <Price doc={doc} />}
+    {doc.kind === 'Paystub' ? <Paystub doc={doc} decisions={decisions} /> : <Price doc={doc} />}
     {digitalActions}
     {inventory && !edition && <Inventory doc={doc} busy={decisions.busy} />}
     {(doc.summary || doc.fields.summary?.unsure) && <button class={`summary mb-4 ${editable} [:is(.editions,.rows)+&]:mt-4`} onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
@@ -172,8 +168,8 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     </button>}
     {editing && <div class={choices} key={editing}><Correction edit={editor(doc, editing, decisions)} /></div>}
     <Description doc={doc} decisions={decisions} />
-    {doc.kind !== 'Paystub' && <Bill key={`bill:${decisions.done}`} doc={doc} decisions={decisions} />}
-    {!unreadable && <Facts key={decisions.done} doc={doc} decisions={decisions} />}
+    {doc.kind !== 'Paystub' && <Bill doc={doc} decisions={decisions} />}
+    {!unreadable && <Facts doc={doc} decisions={decisions} />}
     {!edition && !!source?.chapters?.length && <><h2 class={heading}>Contents</h2><ul class="rows">{source.chapters.map(({ name, page }) =>
       <li key={name}><button class="row" onClick={() => { go(page); box.current!.scrollTop = 0; }}>
         <span class="row-main">{hide(name)}</span><b class="flex-none font-condensed tabular-nums">{page}</b>

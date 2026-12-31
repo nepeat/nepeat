@@ -2,8 +2,9 @@ import { lexer, type MarkedToken, type Token } from 'marked';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Paper } from '../shared/types.js';
-import type { Decisions } from './decisions.js';
+import { type Decisions, useDraftSave } from './decisions.js';
 import { Icon } from './icons.js';
+import { descriptionDrafts } from './server.js';
 import { answers, isEnter, outlined } from './ui.js';
 import { useRedaction } from './cover.js';
 
@@ -62,21 +63,30 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
   const text = doc.description ?? '';
   const { match, hide } = useRedaction();
   const [revealed, reveal] = useState(false);
-  const [draft, setDraft] = useState<string>();
+  const [draft, setDraft] = useState(() => descriptionDrafts.get(doc.id));
+  const restored = useRef(!!draft);
   const covered = !!(match && !revealed);
   const editing = draft !== undefined && !covered;
   const [editor, setEditor] = useState(loadedEditor);
   const [unavailable, setUnavailable] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const submitted = useRef<string | undefined>(undefined);
+  const guard = useDraftSave(doc, draft?.base, 'description', decisions.busy, (description, revision) => {
+    submitted.current = description;
+    decisions.save(doc, { revision, action: 'describe', description }, description ? 'Description saved' : 'Description removed');
+  });
   function close() {
     submitted.current = undefined;
+    restored.current = false;
+    descriptionDrafts.delete(doc.id);
+    guard.cancel();
     reveal(false);
     setDraft(undefined);
     requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
   }
   useLayoutEffect(() => {
-    if (!decisions.busy && submitted.current === text) close();
+    const savedWhileClosed = restored.current && draft?.text === text && !descriptionDrafts.has(doc.id);
+    if (!decisions.busy && (submitted.current === text || savedWhileClosed)) close();
   }, [decisions.busy, text]);
   useLayoutEffect(() => {
     if (editor) return;
@@ -102,20 +112,19 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
   </section>;
   if (draft === undefined) return <section class="description mb-4">
     <button class={`plain gap-2 ${heading} [&>.icon]:size-[1.1rem]`} ref={toggle} aria-label={text ? 'Edit description' : 'Add description'}
-      onClick={() => setDraft(text)} disabled={decisions.busy}>
+      onClick={() => setDraft({ base: { revision: doc.revision, value: text }, text })} disabled={decisions.busy}>
       {text ? <>Description<Icon name="edit" /></> : <><Icon name="add" />Description</>}
     </button>
     {text && (match ? <div class={`${markdown} whitespace-pre-wrap`}>{hide(text)}</div> : <Markdown text={text} />)}
   </section>;
-  const description = draft.trim() ? draft : '';
+  const description = draft.text.trim() ? draft.text : '';
   const limit = Math.max(text.length, 20_000);
   const canSave = description !== text && description.length <= limit;
   function save() {
     if (decisions.busy || !canSave) return;
-    submitted.current = description;
-    decisions.save(doc, { revision: doc.revision, action: 'describe', description }, description ? 'Description saved' : 'Description removed');
+    guard.save(description);
   }
-  return <section class={writing} onKeyDownCapture={e => {
+  return <><section class={writing} onKeyDownCapture={e => {
     if ((e.ctrlKey || e.metaKey) && isEnter(e)) {
       e.preventDefault();
       e.stopPropagation();
@@ -128,12 +137,19 @@ export function Description({ doc, decisions }: { doc: Paper; decisions: Decisio
     <div><span class={heading}>Description</span>
       {description.length > limit && <small role="alert"> · Over {limit.toLocaleString()} characters</small>}
     </div>
-    {editor ? <editor.DescriptionEditor initial={draft} readOnly={decisions.busy} onChange={setDraft} /> :
+    {editor ? <editor.DescriptionEditor initial={draft.text} focus={!restored.current || revealed} readOnly={decisions.busy} onChange={text => {
+      submitted.current = undefined;
+      guard.cancel();
+      const next = { base: draft.base, text };
+      if (text === draft.base.value) descriptionDrafts.delete(doc.id);
+      else descriptionDrafts.set(doc.id, next);
+      setDraft(next);
+    }} /> :
       unavailable ? <small role="alert">Could not load the editor. Reload the page to try again.</small> : <small role="status">Loading…</small>}
     <div class={buttons}>
       <small class="mr-auto">Markdown</small>
       <button class={outlined} disabled={decisions.busy} onClick={close}>Cancel</button>
       <button class="primary" disabled={decisions.busy || !canSave} onClick={save}>Save</button>
     </div>
-  </section>;
+  </section>{guard.compare}</>;
 }

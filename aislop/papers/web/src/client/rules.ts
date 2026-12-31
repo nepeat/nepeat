@@ -22,9 +22,9 @@ export const pageCount = (n: number) => n === 1 ? '1 page' : `${n} pages`;
 export const monthIndex = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7) || 1) - 1;
 export const monthKey = (n: number) => `${String(Math.floor(n / 12)).padStart(4, '0')}-${String(n % 12 + 1).padStart(2, '0')}`;
 
-export function timeline({ today, papers }: Catalog) {
+export function timeline({ today, papers }: Catalog, editing?: Map<string, string>) {
   const inOrder = papers.flatMap(doc => {
-    const day = placed(doc);
+    const day = editing?.get(doc.id) ?? placed(doc);
     return day ? [{ doc, day }] : [];
   }).sort((a, b) => b.day.localeCompare(a.day));
   const months = new Map<string, Card[]>();
