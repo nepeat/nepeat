@@ -185,7 +185,7 @@ function EditType({ product, vendor }: { product: ProductDetail | null; vendor: 
           {product.things > 0 && <p>{product.things} in the inventory still have this type.</p>}
           <Problem text={error} />
           <button type="button" class="danger" disabled={busy || product.things > 0} onClick={remove}>
-            Delete {product.name}
+            Delete
           </button>
         </Section>
       )}

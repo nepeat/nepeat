@@ -180,10 +180,10 @@ describe.each(EVERYWHERE)('a %s outside, on %s', (how, _, size) => {
   it('means no to a question', async () => {
     await open(`/${lamp.code}/edit`, size);
     const question = dialog(`Delete ${shown(lamp)}?`);
-    await button(`Delete ${shown(lamp)}`).click();
+    await button('Delete').click();
     await pressOutside(question, how);
     await isGone(question);
-    expect([address(), await focused()]).toEqual([`/${lamp.code}/edit`, `Delete ${shown(lamp)}`]);
+    expect([address(), await focused()]).toEqual([`/${lamp.code}/edit`, 'Delete']);
     expect((await app.running.thing(lamp.code)).name).toBe('Lamp');
   });
 

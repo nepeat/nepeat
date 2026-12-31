@@ -1351,7 +1351,7 @@ export function EditPage({ code }: { code: string }) {
         <Section title="Delete">
           <p>For mistakes. If you sold it or threw it out, record that on its page instead.</p>
           <button type="button" class="danger" disabled={busy || thing.contentCount > 0} onClick={remove}>
-            Delete <Name of={thing} />
+            Delete
           </button>
           {thing.contentCount > 0 && <p>Move everything out of it first.</p>}
         </Section>
