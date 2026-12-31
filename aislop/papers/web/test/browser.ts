@@ -1,10 +1,7 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { openBrowser } from '@aislop/frontend/shots/browser';
 import type { Browser, Page } from 'playwright-core';
-import { afterAll, beforeAll, expect, onTestFinished } from 'vitest';
-import { build, preview, type PreviewServer } from 'vite';
+import { afterAll, beforeAll, expect, inject, onTestFinished } from 'vitest';
+import { preview, type PreviewServer } from 'vite';
 import { createMock } from '../dev/mock/index.js';
 import type { Catalog, Change, Paper } from '../src/shared/types.js';
 
@@ -18,17 +15,13 @@ export const failure = (status: number, error = 'Broken on purpose') => Response
 export function browserTests() {
   let browser: Browser;
   let server: PreviewServer;
-  let outDir: string;
   beforeAll(async () => {
     browser = await openBrowser(process.env['BROWSER'] === 'webkit');
-    outDir = await mkdtemp(join(tmpdir(), 'papers-'));
-    await build({ logLevel: 'silent', build: { outDir } });
-    server = await preview({ logLevel: 'silent', build: { outDir }, preview: { host: '127.0.0.1', port: 0 } });
+    server = await preview({ logLevel: 'silent', build: { outDir: inject('site') }, preview: { host: '127.0.0.1', port: 0 } });
   }, 60_000);
   afterAll(async () => {
     await browser?.close();
     await server?.close();
-    if (outDir) await rm(outDir, { recursive: true });
   }, 60_000);
 
   return async function open({ width = 382, height = 580, between }: { width?: number; height?: number; between?: Between } = {}) {
