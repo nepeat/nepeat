@@ -219,7 +219,7 @@ function Editor({ id, initial, writtenFor, ScriptEditor }: EditorProps) {
         </div>
         <Field label="Barcodes to try it on" hint="One on each line. Start a line with “DataMatrix: ” or another format if the script looks at it.">
           <textarea
-            class="font-mono whitespace-pre"
+            class="font-mono text-base whitespace-pre"
             rows={4}
             spellcheck={false}
             autocapitalize="off"

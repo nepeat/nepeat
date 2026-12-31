@@ -341,7 +341,7 @@ const Quantity = ({ thing, isInsideShown }: { thing: Thing; isInsideShown: boole
 };
 
 const Stored = () => (
-  <span class="stored">
+  <span class="stored items-baseline! align-baseline! [&>.icon]:self-center">
     <Icon name="check" />
     {STATE_NAMES.stored}
   </span>
