@@ -156,18 +156,18 @@ export function CountPage({ code }: { code: string }) {
     const ids = new Set(current.seen);
     if (checked) ids.add(id);
     else ids.delete(id);
-    const extras = current.extras.filter((thing) => thing.id !== id && ids.has(thing.id) && !inside.has(thing.id));
+    const extras = current.extras.filter((thing) => thing.id !== id && ids.has(thing.id) && (thing.hideWhenEmpty || !inside.has(thing.id)));
     if (extra) extras.push(extra);
     latest.current = { startedAt: current.startedAt || data.now, seen: [...ids], extras };
     saveProgress(latest.current);
   };
   const toggle = (thing: Thing, checked: boolean) => {
     setMessage(undefined);
-    update(thing.id, checked);
+    update(thing.id, checked, checked && thing.hideWhenEmpty ? thing : undefined);
   };
   const add = (thing: Thing) => {
     setMessage(`Ticked ${tagged(thing)}.`);
-    update(thing.id, true, inside.has(thing.id) ? undefined : thing);
+    update(thing.id, true, inside.has(thing.id) && !thing.hideWhenEmpty ? undefined : thing);
   };
   /** It was used up according to what is recorded, and here it is. */
   const putBack = (thing: Thing) =>

@@ -714,11 +714,14 @@ const standing = ({
 
 export async function nearbyDrawers(db: Queries, thing: Thing) {
   if (isUsedUp(thing)) return {};
-  const index = [...thing.path, thing].findLastIndex((node) => node.drawer);
+  const path = [...thing.path, thing];
+  const index = path.findLastIndex((node) => node.drawer);
   const owner = thing.path[index - 1];
   if (!owner || !isFrame(owner)) return {};
   const drawers = await findThings(db, 't.parent_id = ? AND t.drawer_owner = t.parent_id AND t.drawer IS NOT NULL', [owner.id]);
-  return { nearbyDrawers: drawers.map(standing) };
+  const nearby = drawers.filter((bin) => !bin.hidden || bin.id === path[index]!.id);
+  const reservedNearby = drawers.filter((bin) => bin.hidden && bin.id !== path[index]!.id).map((bin) => bin.drawer!);
+  return { nearbyDrawers: nearby.map(standing), ...(reservedNearby.length && { reservedNearby }) };
 }
 
 /** SQL for shelves with their tiers and what is on them, down through every shelf that stands on one of those. */

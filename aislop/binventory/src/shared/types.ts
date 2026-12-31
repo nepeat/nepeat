@@ -339,6 +339,7 @@ export interface ManualLinks {
 
 export interface ThingDetail extends ManualLinks {
   reservedDrawers?: string[];
+  reservedNearby?: string[];
   suggestions?: Suggestion[];
   /** Of its type. */
   scan?: Scan3d;
