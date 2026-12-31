@@ -602,7 +602,7 @@ function Desk() {
     </main>}
     {doc && question && <Unsure key={`${doc.id}:${question.key}`} doc={doc} field={question.key} reread={reread} notice={notice}
       menu={review.menu} next={review.next} more={review.count > 1} wide={wide} decisions={decisions} undo={last?.view === 'unsure' ? undo : undefined} />}
-    {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={outcome}
+    {doc && selected && <PaperView key={doc.id} doc={doc} papers={catalog.papers} decisions={decisions} reread={outcome} inventory={!!catalog.inventory}
       passage={selected.passage} wide={wide} close={back} open={open} showLink={showLink}
       arrange={arrange} batch={batch?.ids.includes(doc.id) ? batch : undefined} />}
     {wide && <footer class="years-bar z-4 col-[2/-1] row-start-3 h-(--strip) border-t border-line bg-surface px-5 pt-2">{strip}</footer>}

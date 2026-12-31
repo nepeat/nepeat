@@ -1,4 +1,4 @@
-import type { AdminEnd, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Query, Reread, Seen, Upload } from '../../src/shared/types.js';
+import type { AdminEnd, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Inventory, Query, Reread, Seen, Upload } from '../../src/shared/types.js';
 import { createAdmin } from './admin.js';
 import { arrange, validStarts, type Plan } from './arrange.js';
 import { samples, today } from './fixtures.js';
@@ -43,6 +43,7 @@ export function createMock() {
   const jobs = new Map<string, Awaited<ReturnType<typeof prepare>>>();
   const parts = new Map<string, File[]>();
   const rereads = new Map<string, Reread>();
+  const inventory = new Map<string, Inventory>();
   const undos = new Map<string, Plan>();
   const connections: Connection[] = [
     { id: '2', name: 'catbot', made: `${today}T09:00:00Z`, used: `${today}T18:00:00Z` },
@@ -102,7 +103,7 @@ export function createMock() {
     const list = active();
     const queue = list.flatMap(({ paper, skipped }) => paper.unsure.filter(key => !skipped.has(key)).map(key => ({ id: paper.id, key })));
     return {
-      admin: true, today: day(), papers: list.map(e => card(e)), queue,
+      admin: true, inventory: true, today: day(), papers: list.map(e => card(e)), queue,
       unseen: queue.some(({ id }) => entries.get(id)!.arrived > seen), through: `seen-${arrivals}`,
     };
   }
@@ -324,6 +325,7 @@ export function createMock() {
       }
       const entry = entries.get(id);
       if (number) return missing();
+      if (operation === 'inventory') return json(inventory.get(id) ?? { state: 'none' } satisfies Inventory);
       if (!operation && entry && !entry.deleted) {
         const photos = originals(entry);
         const joined = entry.pages.some(({ source }) => source.joined);
@@ -367,6 +369,13 @@ export function createMock() {
         if (watermark > arrivals) return invalid();
         seen = Math.max(seen, watermark);
         return empty();
+      }
+      if (route === 'papers' && id && operation === 'inventory' && !number) {
+        const kind = entries.get(id)?.paper.kind;
+        if (!read<{ household?: number }>(init.body) || kind !== 'Bill' && kind !== 'Receipt') return invalid();
+        const url = `https://inventory.example.com/orders/invoices/${id}?household=1`;
+        if (inventory.get(id)?.state !== 'paired') inventory.set(id, { state: 'waiting', url });
+        return json(inventory.get(id));
       }
       if (route === 'papers' && id && operation === 'reread' && !number) return init.body ? invalid() : reread(id);
       if (route === 'papers' && id && operation === 'changes' && !number) {

@@ -9,6 +9,7 @@ import { Bill, Price } from './bill.js';
 import { Answers, Correction, editor, type Decisions } from './decisions.js';
 import { Description } from './description.js';
 import { Icon } from './icons.js';
+import { Inventory } from './inventory.js';
 import { Sheet } from './pages.js';
 import { Paystub } from './paystub.js';
 import { label, long, pageCount, shelves, short, shown } from './rules.js';
@@ -75,9 +76,11 @@ function related(doc: Paper, papers: Card[]) {
     .sort((a, b) => distance(a) - distance(b)).slice(0, 5).sort((a, b) => b.date!.localeCompare(a.date!));
 }
 
-export function PaperView({ doc, papers, wide, passage, close, open, showLink, decisions, arrange, batch, reread }: {
+export function PaperView({ doc, papers, wide, passage, close, open, showLink, decisions, arrange, batch, reread, inventory }: {
   doc: Paper; papers: Card[]; wide: boolean; passage?: Hit['passages'][number]; close: () => void;
   reread: ComponentChildren;
+  /** Bills and receipts can be sent there. */
+  inventory: boolean;
   open: Open; showLink: ShowLink; decisions: Decisions;
   arrange: (action: Action) => void; batch?: { ids: string[]; scan: boolean };
 }) {
@@ -149,6 +152,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {doc.editions && <div class="editions mt-3 flex flex-wrap gap-2" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
       <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}><span>{hide(one.name)}</span></button>)}</div>}
     {doc.kind === 'Paystub' ? <Paystub key={`pay:${decisions.done}`} doc={doc} decisions={decisions} /> : <Price doc={doc} />}
+    {inventory && !edition && <Inventory doc={doc} busy={decisions.busy} />}
     {(doc.summary || doc.fields.summary?.unsure) && <button class={`summary mb-4 ${editable} [:is(.editions,.rows)+&]:mt-4`} onClick={() => setEditing(editing === 'summary' ? undefined : 'summary')}>
       <span class="block font-condensed text-base leading-normal font-semibold text-quiet">Summary</span>{hide(doc.summary)}{doc.fields.summary?.unsure && unsure}
     </button>}

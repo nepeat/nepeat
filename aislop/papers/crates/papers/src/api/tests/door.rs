@@ -11,6 +11,7 @@ use tokio::{
 
 mod admin;
 mod connections;
+mod inventory;
 
 /// What somebody without a session gets an answer from. Everything else has to be behind the door.
 const IN_FRONT: [&str; 11] = [
@@ -47,6 +48,15 @@ impl Papers {
     }
 
     async fn with_admins(name: &str, files: Arc<dyn Files>, admins: Option<&str>) -> Self {
+        Self::with_inventory(name, files, admins, None).await
+    }
+
+    async fn with_inventory(
+        name: &str,
+        files: Arc<dyn Files>,
+        admins: Option<&str>,
+        inventory: Option<super::super::inventory::Inventory>,
+    ) -> Self {
         let pool = database(name).await;
         let google = Google::start("127.0.0.1:0", &[DEMO, OTHER]).await.unwrap();
         let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -78,6 +88,7 @@ impl Papers {
             zone: "UTC".into(),
             local: false,
             tagger: None,
+            inventory: inventory.map(Arc::new),
             files,
         };
         let app = app(home, site::routes(folder.path()).unwrap(), settings).await.unwrap();
@@ -590,7 +601,17 @@ async fn a_few_uploads_at_a_time_and_none_without_a_session() {
 
 #[tokio::test]
 async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
-    let papers = Papers::new("cross_home_routes").await;
+    let inventory = super::super::inventory::Inventory::read(|name| {
+        let is_file = name == "INVENTORY_TOKEN_FILE";
+        Some(if is_file { "/none" } else { "http://127.0.0.1:9" }.to_owned())
+    });
+    let papers = Papers::with_inventory(
+        "cross_home_routes",
+        Arc::new(Local::default()),
+        None,
+        inventory.unwrap(),
+    )
+    .await;
     seed(&papers.pool, "own", &[page(1, "Private to the signed-in home")], &[]).await;
     seed(&papers.pool, "foreign", &[page(1, "Foreign-secret document")], &[]).await;
     sqlx::query("UPDATE home_papers SET home='other' WHERE id=2")
@@ -628,6 +649,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
         "/api/v1/seen",
         "/api/v1/papers/{id}/changes",
         "/api/v1/papers/{id}/reread",
+        "/api/v1/papers/{id}/inventory",
         "/api/v1/undo/{token}",
         "/api/v1/uploads",
         "/api/v1/uploads/{job}",
@@ -687,6 +709,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
             format!("/api/v1/papers/{id}/pages/1/layout?size=thumb"),
             format!("/api/v1/papers/{id}/pages/1/layout?size=full&original=true"),
             format!("/api/v1/papers/{id}/original"),
+            format!("/api/v1/papers/{id}/inventory"),
         ] {
             assert_eq!(
                 response(ask(Method::GET, &path), 404).await,
@@ -694,6 +717,8 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
             );
         }
         response(ask(Method::POST, &format!("/api/v1/papers/{id}/reread")), 404).await;
+        let send = ask(Method::POST, &format!("/api/v1/papers/{id}/inventory"));
+        response(send.json(&json!({})), 404).await;
         for key in ["title", "line:1"] {
             response(
                 ask(Method::POST, &format!("/api/v1/papers/{id}/changes"))

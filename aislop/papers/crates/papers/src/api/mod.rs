@@ -5,6 +5,7 @@ mod catalog;
 mod decisions;
 mod file_in;
 mod files;
+mod inventory;
 mod mcp;
 pub(crate) mod photos;
 mod rates;
@@ -70,6 +71,8 @@ struct Home {
     local: bool,
     /// Every way to search goes through this, so none can forget it.
     tagger: Option<search::Tagger>,
+    /// Where bills and receipts can be sent.
+    inventory: Option<Arc<inventory::Inventory>>,
 }
 
 impl Home {
@@ -87,6 +90,7 @@ impl Home {
                 .ok()
                 .map(|url| search::Tagger::new(&url))
                 .transpose()?,
+            inventory: inventory::Inventory::read(|name| env::var(name).ok())?.map(Arc::new),
         };
         home.today()
             .await
@@ -174,6 +178,7 @@ fn routes(home: Home, places: Arc<Semaphore>) -> Router {
         .route("/seen", post(catalog::seen))
         .route("/papers/{id}/changes", post(decisions::change))
         .route("/papers/{id}/reread", post(reread::start))
+        .route("/papers/{id}/inventory", get(inventory::state).post(inventory::send))
         .route("/undo/{token}", post(decisions::undo))
         .route(
             "/uploads",
