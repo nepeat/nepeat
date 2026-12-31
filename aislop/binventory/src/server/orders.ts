@@ -18,6 +18,7 @@ import { deleteFile, dropFiles, queueRemovals } from './pending-files.js';
 import { selectProducts } from './products.js';
 import { checksForThing, orderChecks } from './return-checks.js';
 import type { Database, FileStore, Queries } from './storage.js';
+import { orderHistory } from './subject-history.js';
 import { addStock, addThing, getThing, requirePresentItem, usedUpLike } from './things.js';
 import { requireAvailable } from './loan-items.js';
 import { applyLot } from './lots.js';
@@ -192,11 +193,12 @@ export async function createOrder(actor: Actor, input: Input): Promise<Order> {
 }
 
 export async function updateOrder(actor: Actor, id: number, input: Input): Promise<Order> {
-  await changeOnce(actor, ['edit order', id, input], ({ db }) => saveOrder(db, id, input));
+  await changeOnce(actor, ['edit order', id, input], (current) => saveOrder(current, id, input));
   return getOrder(actor.db, id);
 }
 
-export async function saveOrder(db: Queries, id: number, input: Input): Promise<void> {
+export async function saveOrder(actor: Actor<Queries>, id: number, input: Input): Promise<void> {
+  const { db } = actor;
   const current = await getOrder(db, id);
   if (input.version !== undefined && current.version !== input.version) {
     throw fail(409, 'This order changed. Open the order again to see the latest version before editing it.');
@@ -210,18 +212,22 @@ export async function saveOrder(db: Queries, id: number, input: Input): Promise<
     id,
   );
   await saveParts(db, id, input, current.lines);
+  await orderHistory(actor, current, await getOrder(db, id));
 }
 
 /** The things that arrived stay where they are. */
-export async function removeOrder(db: Database, store: FileStore, id: number, version?: string): Promise<void> {
-  const files = await db.transaction(async (db) => {
+export async function removeOrder(actor: Actor, store: FileStore, id: number, version?: string): Promise<void> {
+  let files: Order['files'] = [];
+  await changeOnce(actor, ['remove order', id, version], async (tx) => {
+    const { db } = tx;
     const current = await getOrder(db, id);
     if (version !== undefined && current.deleteVersion !== version) throw fail(409, 'This order changed. Check it before deleting it.');
+    await orderHistory(tx, current);
     await db.run('DELETE FROM orders WHERE id = ?', id);
     await queueRemovals(db, current.files);
-    return current.files;
+    files = current.files;
   });
-  await dropFiles(db, store, files);
+  await dropFiles(actor.db, store, files);
 }
 
 async function requireLine(db: Queries, order: number, id: number, basis?: string): Promise<OrderLine> {
@@ -291,7 +297,11 @@ export const receive = (
       await arrive(actor, line, id, 1);
       const { product } = await getThing(db, id);
       if (line.product && line.product.id !== product?.id) throw fail(409, 'The type on this line changed. Check it before receiving another unit.');
-      if (product && !line.product) await db.run('UPDATE order_lines SET product = ? WHERE id = ?', product.id, line.id);
+      if (product && !line.product) {
+        const before = await getOrder(db, order);
+        await db.run('UPDATE order_lines SET product = ? WHERE id = ?', product.id, line.id);
+        await orderHistory(actor, before, await getOrder(db, order));
+      }
       return id;
     }
     const { quantity } = input;

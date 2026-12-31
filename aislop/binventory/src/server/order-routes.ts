@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { flowInput, undoFlowInput } from '../shared/flow.js';
 import { linkInput, orderInput, receiptInput } from '../shared/orders.js';
+import { subjectHistory } from './subject-history.js';
 import { actorFor, fail, listLimit, listResponse, readBody, readUpload, type AppEnv } from './context.js';
 import { paperLink } from './invoices.js';
 import { receiveFlow, undoFlow } from './flow.js';
@@ -49,8 +50,9 @@ export function orderRoutes({ db, files, host, papersUrl }: { db: Database; file
     return c.json({ ...order, ...(invoices && { invoices: invoices.map((invoice) => ({ ...invoice, ...paperLink(papersUrl, invoice.paper) })) }) });
   });
   app.put('/:id', async (c) => c.json(await updateOrder(actor(c), id(c), await readBody(c, orderInput))));
+  app.get('/:id/history', async (c) => listResponse(c, await subjectHistory(db, 'order', id(c), listLimit(c))));
   app.delete('/:id', async (c) => {
-    await removeOrder(db, files, id(c), c.req.query('version'));
+    await removeOrder(actor(c), files, id(c), c.req.query('version'));
     return c.body(null, 204);
   });
 

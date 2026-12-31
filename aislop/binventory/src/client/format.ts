@@ -6,7 +6,7 @@ import { lotLabel, totalOf } from '../shared/lots.js';
 import { DEFAULT_CURRENCY, formatMoney, parseMoney } from '../shared/money.js';
 import { tagged } from '../shared/names.js';
 import { pairingName } from '../shared/pairing.js';
-import { isPlaceType, isShelf, isTier, isUsedUp, type HistoryEvent, type State, type Thing } from '../shared/types.js';
+import { isPlaceType, isShelf, isTier, isUsedUp, type ActivityEvent, type HistoryEvent, type State, type Thing } from '../shared/types.js';
 import { plainNumber, unitKeys } from '../shared/units.js';
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -145,7 +145,15 @@ const LOT_ACTIONS: Partial<Record<HistoryEvent['type'], string>> = {
 const spotOf = (drawer: string | undefined, compartment: string | undefined) =>
   [drawer && /^\d/.test(drawer) ? `slot ${drawer}` : drawer, compartment].filter(Boolean).join(', ');
 
-export function describeEvent({ type, from, to, detail }: HistoryEvent): string {
+const describeChanges = (changes: NonNullable<HistoryEvent['detail']['changes']>) =>
+  changes.map(({ field, before, after }) => `${field}: ${before || '—'} → ${after || '—'}`).join(' · ');
+
+export function describeEvent(event: ActivityEvent): string {
+  if ('subject' in event) {
+    if (event.changes) return describeChanges(event.changes);
+    return `${event.deleted ? 'Deleted' : 'Edited'} ${event.subject}`;
+  }
+  const { type, from, to, detail } = event;
   const [was, is] = [spotOf(detail.fromDrawer, detail.fromCompartment), spotOf(detail.toDrawer, detail.toCompartment)];
   const place = to && tagged(to) + (is && `, ${is}`);
   const previous = from && tagged(from) + (was && `, ${was}`);
@@ -179,7 +187,7 @@ export function describeEvent({ type, from, to, detail }: HistoryEvent): string 
       return to ? `${added} to ${place}` : added;
     }
     case 'edited':
-      if (detail.changes) return detail.changes.map(({ field, before, after }) => `${field}: ${before || '—'} → ${after || '—'}`).join(' · ');
+      if (detail.changes) return (detail.viaType ? 'Renamed through type · ' : '') + describeChanges(detail.changes);
       if (detail.tagChange) {
         const { added, removed, undone, household } = detail.tagChange;
         if (undone) return 'Undid a tag change';

@@ -8,7 +8,7 @@ export const ACTIVITIES = {
   stock: 'Takes and refills',
   counts: 'Counts',
   disposal: 'Disposals and sales',
-  edits: 'Attributes and colors',
+  edits: 'Edits and deletions',
 } as const;
 
 export type Activity = keyof typeof ACTIVITIES;

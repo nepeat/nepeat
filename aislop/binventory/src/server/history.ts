@@ -106,6 +106,7 @@ export async function listHistory(
      LEFT JOIN things d ON d.id = e.to_id
      WHERE e.id < ?1 ${thing ? 'AND (e.thing_id = ?3 OR e.from_id = ?3 OR e.to_id = ?3)' : activityWhere[activity]}
        ${thing ? '' : `AND (e.type NOT IN ('lent', 'returned', 'loan_undone') OR ${db.kind === 'postgres' ? 'e.detail::json' : 'e.detail'} ->> 'along' IS NULL)`}
+       ${thing ? '' : `AND (e.type <> 'edited' OR ${db.kind === 'postgres' ? 'e.detail::json' : 'e.detail'} ->> 'viaType' IS NULL)`}
        ${olderPage ? "AND e.type <> 'attribute'" : ''}
        ${hideDisposals ? "AND e.type NOT IN ('discarded', 'restored')" : ''}
        ${disposals ? "AND e.type IN ('discarded', 'restored')" : ''}

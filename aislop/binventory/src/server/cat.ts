@@ -119,7 +119,8 @@ export const keptCat = (actor: Actor) =>
  * the cat. With both ends of the range and no join, PostgreSQL reads only the new entries of a long history.
  */
 const EARNED = `SELECT actor, SUM(points) AS points, MAX(id) AS latest FROM (
-    SELECT id, actor, CASE WHEN type = 'loan_undone' THEN -1 WHEN restores IS NULL AND (type <> 'queued' OR ?1 = 0) THEN 1 ELSE 0 END AS points
+    SELECT id, actor, CASE WHEN type = 'loan_undone' THEN -1 WHEN type = 'edited' AND strpos(detail, '"viaType":true') > 0 THEN 0
+      WHEN restores IS NULL AND (type <> 'queued' OR ?1 = 0) THEN 1 ELSE 0 END AS points
     FROM events WHERE id > ?1 AND id < ?2
     UNION ALL
     SELECT id, (SELECT u.actor FROM events u WHERE u.id = e.restores AND u.restores IS NULL AND u.type <> 'queued'), -1

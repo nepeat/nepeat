@@ -2,7 +2,19 @@ import { ACTIVITIES, type Activity } from '../../shared/activity.js';
 import { usePages } from '../pages.js';
 import { navigate } from '../router.js';
 import { queries } from '../server.js';
-import { History, Problem, useTitle } from '../ui.js';
+import { History, Problem, Section, useTitle } from '../ui.js';
+
+export function useSubjectHistory(path: string) {
+  const { data, busy, next, error } = usePages(`history:${path}`, queries.subjectHistory(path));
+  if (!error && !data?.rows.length) return null;
+  return (
+    <Section title="History">
+      <Problem text={error} />
+      <History events={data?.rows ?? []} />
+      {data && data.rows.length < data.total && <button type="button" class="wide" disabled={busy} onClick={next}>Show older</button>}
+    </Section>
+  );
+}
 
 export function useHistory(activity: Activity | 'disposals' = 'all') {
   const { data, error, busy, next } = usePages(activity, activity === 'disposals' ? queries.disposals : queries.history(activity));

@@ -19,12 +19,14 @@ import { navigate } from '../router.js';
 import { Share } from '../share.js';
 import { arrival, Arrived, Facts, Name, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { WrongTotal } from './order-form.js';
+import { useSubjectHistory } from './history.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
 /** With a thing, asks which line it belongs to. */
 export function OrderPage({ id, link: wanted }: { id: number; link: string | null }) {
   const { data: order, error: loadError, reload } = useServer(queries.order(id));
+  const history = useSubjectHistory(`orders/${id}`);
   const { data: link, error: linkError } = useOnce([wanted], wanted !== null && (async () => (await api.detail(wanted)).thing));
   const { busy, error, run } = useAction();
   const title = order?.seller ?? 'Order';
@@ -98,6 +100,7 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
         {check?.result === 'wrong' && <WrongTotal {...check} show={(minor) => show(minor) ?? ''} />}
       </Section>
       <Files order={order} busy={busy} act={act} />
+      {history}
       <div class="buttons">
         <a class="button" href={`/orders/${id}/edit`}>
           Edit

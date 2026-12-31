@@ -99,12 +99,24 @@ export async function pairingChecker(db: Queries, removed: string[] = []) {
     `SELECT v.value FROM thing_attributes v JOIN attributes a ON a.id = v.attribute_id
      WHERE a.name_key IN (${PRIVATE_KEYS}) ORDER BY v.thing_id, a.id`,
   );
+  return matchesPairing([...saved.map(({ value }) => value), ...removed]);
+}
+
+export function matchesPairing(values: string[]) {
   const normalize = (text: string) => text.toLowerCase().replace(/[-:\s]/g, '');
-  const keys = [...saved.map(({ value }) => value), ...removed].map((value) => normalize(readUbiquiti(value)?.setupCode ?? value));
+  const keys = values.map((value) => normalize(readUbiquiti(value)?.setupCode ?? value));
   return (value: string) => {
     const text = normalize(value);
     return keys.some((key) => text === key || (key.length >= 5 && text.includes(key)));
   };
+}
+
+export async function incomingCodes(db: Queries, changes: (AttributeEdit | NewAttributeEdit)[]) {
+  const ids = changes.flatMap((change) => 'id' in change ? [change.id] : []);
+  const fields = ids.length ? await db.all<{ id: number }>(
+    `SELECT id FROM attributes WHERE name_key IN (${PRIVATE_KEYS}) AND id IN (${ids.map(() => '?').join(', ')}) ORDER BY id`, ...ids,
+  ) : [];
+  return changes.flatMap((edit) => edit.value && ('id' in edit ? fields.some(({ id }) => id === edit.id) : pairingName(edit.name)) ? [edit.value] : []);
 }
 
 export const privatePairing = async (db: Queries, texts: string[]) => texts.length > 0 && texts.some(await pairingChecker(db));

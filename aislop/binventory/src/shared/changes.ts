@@ -5,6 +5,7 @@ export const CHANGES_PATH = '/api/changes';
 export const PAGE_HEADER = 'x-page';
 export const ATTRIBUTE_HISTORY_HEADER = 'x-attribute-history';
 export const LOT_HISTORY_HEADER = 'x-lot-history';
+export const SUBJECT_HISTORY_HEADER = 'x-subject-history';
 export const DAY_HEADER = 'x-local-day';
 
 /** What changed is not said. The page answers a ping, so that both sides notice a lost connection. */

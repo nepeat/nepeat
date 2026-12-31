@@ -747,6 +747,10 @@ On the item page **Take** stops at the exact count; **Add** does not. If the she
 **Undo count correction** is available until the next action on that item.
 Edits to details such as the name, description, serial number, price and seller appear
 together in History with their previous values. Factory logins and pairing codes stay out.
+Orders and item types show edits on their own pages, including changes by assistants.
+Address changes are marked without copying the address. When a type renames many things,
+each thing shows its own name change, but History lists the type edit just once.
+Deleting an order or type leaves its name and who deleted it in History.
 
 ## When something is used up
 

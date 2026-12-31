@@ -198,6 +198,7 @@ export interface FileInfo {
 
 export interface EventDetail {
   changes?: { field: string; before: string; after: string }[];
+  viaType?: boolean;
   hiddenFields?: string[];
   noteChange?: 'added' | 'edited' | 'removed' | 'undone';
   tagChange?: { added: string[]; removed: string[]; undone?: boolean; household?: boolean };
@@ -264,6 +265,20 @@ export interface HistoryEvent {
   to: Reference | null;
   detail: EventDetail;
 }
+
+export interface SubjectEvent {
+  id: number;
+  at: number;
+  actor: string;
+  subject: 'order' | 'type';
+  subjectId: number;
+  title: string;
+  deleted: boolean;
+  exists: boolean;
+  changes?: EventDetail['changes'];
+}
+
+export type ActivityEvent = HistoryEvent | SubjectEvent;
 
 export interface Account {
   name: string;

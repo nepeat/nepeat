@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Activity } from '../shared/activity.js';
 import type { Page } from '../shared/pages.js';
 import type { HintMatch } from '../shared/hints.js';
-import type { HistoryEvent, List, Thing } from '../shared/types.js';
+import type { ActivityEvent, List, Thing } from '../shared/types.js';
 import { api, NoConnection, NotFound, Refused, SAVED } from './api.js';
 import { RETURNED } from './returns.js';
 import { currentVisit } from './router.js';
@@ -60,7 +60,7 @@ export interface Search {
 const EVENTS = 50;
 /** Loading it again brings back as many pages as are open. */
 async function historyOf(load: typeof api.history | typeof api.disposals, activity: Activity, pages: number) {
-  const events: HistoryEvent[] = [];
+  const events: ActivityEvent[] = [];
   for (let page = 1; page <= pages; page++) {
     const next = await load(events.at(-1)?.id, activity);
     events.push(...next);
@@ -118,6 +118,7 @@ export const queries = {
       text || tag ? api.matches(text, pages, scanned, oneOffs, places, except, tag) : NOTHING),
   hints: (text: string) => (pages: number) => saved(['hints', text, pages], async (): Promise<Page<HintMatch>> => text ? api.hints(text, pages) : NOTHING),
   history: (activity: Activity) => (pages: number) => saved(['history', activity, pages], () => historyOf(api.history, activity, pages)),
+  subjectHistory: (path: string) => (pages: number) => saved(['history', path, pages], () => api.subjectHistory(path, pages)),
   disposals: (pages: number) => saved(['disposals', pages], () => historyOf(api.disposals, 'all', pages)),
 };
 
