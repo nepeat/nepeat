@@ -127,7 +127,7 @@ const pictureIn = (canvas: HTMLCanvasElement, { printer, length }: PictureProps)
   ? { length: 25 as const, picture: readZebra(canvas) }
   : { length, picture: readPicture(canvas) };
 
-function pictureKey({ printer, label, publicUrl, length, pole = false }: PictureProps) {
+export function pictureKey({ printer, label, publicUrl, length, pole = false }: PictureProps) {
   const { code, name, assetTag, consumable, slotMap, printerCode } = label;
   return JSON.stringify([printer.kind, printer.dpi, length, pole, publicUrl, code, name, assetTag, consumable?.code, consumable?.name, slotMap, printerCode, label.labelSerial]);
 }
