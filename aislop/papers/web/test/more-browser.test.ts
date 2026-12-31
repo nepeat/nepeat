@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { browserTests } from './browser.js';
 
 const open = browserTests();
-const names = ['Settings', 'Connections', 'Admin', 'Sign out'];
+const names = ['Settings', 'Connections', 'Admin', 'Deleted', 'Sign out'];
 const more = (page: Page) => page.locator('.more-menu > button');
 
 test('wheeling outside More only scrolls Timeline after closing the menu', async () => {
@@ -123,7 +123,8 @@ test('the arrow keys and the first letter move through More, and the page behind
   await page.locator('.more-pages').waitFor({ state: 'detached' });
   expect(await focused()).toBe('More');
   await press('Enter');
-  expect(await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter')).not.toBe('More');
+  expect(await press('ArrowUp', 'ArrowUp')).toBe('Deleted');
+  expect(await press('ArrowUp', 'ArrowUp', 'Enter')).not.toBe('More');
   await page.getByRole('dialog').waitFor();
 });
 

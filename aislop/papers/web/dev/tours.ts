@@ -608,6 +608,12 @@ export const tours: Record<string, Step[]> = {
       await button(page, 'Other').click();
       await page.locator('.writing input').last().pressSequentially('Animal Clinic');
     }),
+    { name: 'done', path: '/unsure', prepare: async page => {
+      await page.addInitScript(() => {
+        const json = Response.json;
+        Response.json = (body, init) => json(body?.queue ? { ...body, queue: [] } : body, init);
+      });
+    }, do: page => page.locator('.check-done').waitFor() },
     step('correction', async page => {
       await unsure(page);
       await button(page, 'Other').click();
@@ -754,6 +760,12 @@ export const tours: Record<string, Step[]> = {
     }),
   ],
   reader: [
+    step('bill', page => open(page, 'vet')),
+    step('sender', async page => {
+      await open(page, 'vet');
+      await page.locator('.facts .value').first().click();
+      await button(page, 'Other').waitFor();
+    }),
     step('warranty', page => open(page, 'warranty')),
     step('page', async page => {
       await manual(page);

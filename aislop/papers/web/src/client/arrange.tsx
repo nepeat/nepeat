@@ -100,7 +100,7 @@ function Order({ a, b, change, submit, busy }: Controls & { a: Paper; b: Paper; 
   return <>
     <div class={pair}>
       <div class={one}><b class={letter}>A</b><span class="truncate">{hide(a.title)}</span></div>
-      <div class={one}><b class={letter}>B</b><span class="truncate">{hide(b.title)}</span><button class="plain ml-auto min-h-8" onClick={change}>Change</button></div>
+      <div class={one}><b class={letter}>B</b><span class="truncate">{hide(b.title)}</span><button class="plain ml-auto min-h-touch desk:min-h-8" onClick={change}>Change</button></div>
     </div>
     <div class={scroll}>
       <div class="mb-2 flex items-center justify-between gap-3"><h3>Page order</h3>

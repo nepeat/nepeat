@@ -544,6 +544,7 @@ function Desk() {
     <SettingsMenu />
     <button class="plain" onClick={() => setConnecting(true)}><Icon name="connections" />Connections</button>
     {catalog.admin && <a class="button plain" href={location.protocol === 'file:' ? '?admin' : '/admin'}><Icon name="admin" />Admin</a>}
+    {!wide && <button class="plain" onClick={() => arrange('deleted')}><Icon name="restore" />Deleted</button>}
     {signOut}
   </div>;
   const menu = <nav class={wide ? '' : tabs} aria-label="Main">

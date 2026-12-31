@@ -145,7 +145,8 @@ test('a guess passes under the name of the month', async () => {
   const guess = page.locator('.guess').first();
   await guess.evaluate((node: HTMLElement) => {
     const heading = node.closest('.month')!.querySelector('h2')!;
-    document.scrollingElement!.scrollTop += node.getBoundingClientRect().top - heading.getBoundingClientRect().height - document.querySelector('.head')!.getBoundingClientRect().height + 20;
+    const { top, height } = node.getBoundingClientRect();
+    document.scrollingElement!.scrollTop += top + height / 2 - heading.getBoundingClientRect().height - document.querySelector('.head')!.getBoundingClientRect().height + 2;
   });
   const top = await guess.evaluate((node: HTMLElement) => {
     const { left, top, height } = node.getBoundingClientRect();
