@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, inject, it } from 'vitest';
 import type { Thing } from '../src/shared/types.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 import { tagOf } from './helpers.js';
+import { typeLikeScanner } from './scanner.js';
 
 const site = inject('site');
 const closed = { width: 382, height: 580 };
@@ -101,6 +102,9 @@ it('opens a unique complete displayed tag in Scan but asks about a partial or am
   await find(tag);
   await page.locator('.rows-search .row-title', { hasText: tag }).waitFor();
   await row(other).waitFor();
+  const hidden = await app.running.add({ name: 'Empty crate', type: 'bin', hideWhenEmpty: true });
+  await find(tagOf(hidden));
+  expect(new URL(page.url()).pathname).toBe(`/${hidden.code}`);
 });
 
 async function nestedRacks() {
@@ -140,6 +144,11 @@ it('keeps rack names and the bin finder beside an open count', async () => {
   await page.getByLabel('Code or name of another bin').fill(bin.code);
   await page.locator('.pane-list .picker').getByRole('button', { name: 'Find', exact: true }).click();
   await page.waitForURL(`**/count/${bin.code}`);
+  await page.getByRole('checkbox', { name: /Network cable/ }).waitFor();
+  await page.locator('.pane-list .picker').focus();
+  await typeLikeScanner(page, `${cable.code}\n`);
+  await page.getByRole('button', { name: 'Compare (1 ticked)' }).waitFor();
+  expect(await page.getByLabel('Code or name of another bin').inputValue()).toBe('');
 });
 
 it('keeps the shelf or bin beside its level or slot on the last visible line of a phone result', async () => {

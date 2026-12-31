@@ -174,6 +174,7 @@ export function QueuePane({ overview, opened }: { overview: Overview | undefined
     <Pane title="Count a bin" name="Count" address="/count" note="Waited longest first" opened={opened} shows={queue?.length}>
       <ThingPicker
         camera={!opened}
+        typeToFocus={false}
         label="Code or name of another bin"
         check={holderProblem}
         onPick={({ code }) => navigate(`/count/${code}`)}
