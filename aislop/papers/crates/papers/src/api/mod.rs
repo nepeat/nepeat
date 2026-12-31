@@ -94,7 +94,7 @@ impl Home {
         let pool = store.pool();
         job_queue::Queue::open(pool.clone()).await?;
         let home = Self {
-            name: env::var("PAPERS_HOME").unwrap_or_else(|_| "home".into()),
+            name: crate::home_name(),
             files: crate::files::open(pool.clone())?,
             pool,
             zone: env::var("PAPERS_ZONE").unwrap_or_else(|_| "America/Los_Angeles".into()),

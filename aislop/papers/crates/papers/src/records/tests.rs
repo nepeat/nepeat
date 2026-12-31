@@ -13,6 +13,8 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 
+const HOME: &str = "home";
+
 /// A file is written as "name:pages", and each of its pages says the name and the version of the reader.
 #[derive(Default)]
 struct World {
@@ -194,11 +196,40 @@ async fn start() -> (Shared, Made) {
         reader: url.clone(),
         tagger: url,
         key: String::new(),
+        home: HOME.into(),
         home_currency: "USD".into(),
         file: tokio::sync::Mutex::default(),
         turn: tokio::sync::Mutex::default(),
     };
     (Arc::new(records), world)
+}
+
+#[tokio::test]
+async fn records_reads_and_writes_corrections_in_the_configured_home() {
+    let (mut records, _) = start().await;
+    Arc::get_mut(&mut records).unwrap().home = "second".into();
+    let id = put_in(&records, "letter:1").await;
+    let change = Correction {
+        value: Some("My letter".into()),
+        place: None,
+    };
+    let status = correct(State(records.clone()), Path((id, Field::Title)), Json(change))
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(records.store.corrections(id, HOME).await.unwrap().is_empty());
+    assert_eq!(
+        records.store.corrections(id, "second").await.unwrap()[&Field::Title]
+            .value
+            .as_deref(),
+        Some("My letter")
+    );
+
+    let response = paper(State(records), Path(id)).await.ok().unwrap();
+    let body = axum::body::to_bytes(response.into_body(), 65536).await.unwrap();
+    let shown: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(shown["values"][0]["value"], "My letter");
 }
 
 /// Puts a file in the way a request does.

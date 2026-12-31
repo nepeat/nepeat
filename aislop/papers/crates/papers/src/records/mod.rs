@@ -52,9 +52,6 @@ const LONG: &str = "long";
 /// How long after a crash somebody else goes on with its jobs.
 const LEASE: Duration = Duration::from_secs(60);
 
-/// Whose corrections this service keeps and shows.
-const HOME: &str = "home";
-
 pub struct Records {
     store: Store,
     queue: Queue,
@@ -63,6 +60,7 @@ pub struct Records {
     reader: String,
     tagger: String,
     key: String,
+    home: String,
     home_currency: String,
     /// The long file that is being read, so that it is not fetched again for every part.
     file: Mutex<Option<(i64, Bytes)>>,
@@ -117,6 +115,7 @@ pub async fn run() -> Result<()> {
         reader: setting("READER_URL")?,
         tagger: setting("TAGGER_URL")?,
         key: setting("PAPERS_KEY")?,
+        home: crate::home_name(),
         home_currency: home_currency()?,
         file: Mutex::default(),
         turn: Mutex::default(),
@@ -293,7 +292,7 @@ async fn paper(State(records): State<Shared>, Path(id): Path<i64>) -> Result<Res
         (shown.guess.field, shown)
     };
     let mut values: BTreeMap<Field, Shown> = guesses.into_iter().map(shown).collect();
-    for (field, said) in records.store.corrections(id, HOME).await? {
+    for (field, said) in records.store.corrections(id, &records.home).await? {
         let guessed = values.remove(&field).and_then(|shown| shown.guess.value);
         let guess = Guess {
             field,
@@ -366,7 +365,7 @@ async fn correct(
     let place = correction.place.as_ref();
     records
         .store
-        .correct(id, HOME, field.name(), value.as_deref(), place)
+        .correct(id, &records.home, field.name(), value.as_deref(), place)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -48,6 +48,7 @@ services:
       PAPERS_FOLDER: /files/originals
       PAPERS_KEY: ${PAPERS_KEY:?}
       HOME_CURRENCY: ${HOME_CURRENCY:-USD}
+      PAPERS_HOME: ${PAPERS_HOME:-home}
     ports:
       - 127.0.0.1:${PAPERS_PORT:-17081}:8080
     volumes:
@@ -67,6 +68,7 @@ services:
       TAGGER_URL: http://tagger:8080
       PAPERS_FOLDER: /files/originals
       HOME_CURRENCY: ${HOME_CURRENCY:-USD}
+      PAPERS_HOME: ${PAPERS_HOME:-home}
       # Without these it is closed to everybody. See "Signing in" in the README.
       PUBLIC_URL: ${PUBLIC_URL:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
