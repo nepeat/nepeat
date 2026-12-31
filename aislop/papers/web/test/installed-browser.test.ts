@@ -4,6 +4,33 @@ import { expect, test } from 'vitest';
 import { browserTests } from './browser.js';
 
 const open = browserTests();
+
+test('the home screen starts at the timeline and has a readable icon at each advertised size', async () => {
+  const { page } = await open();
+  const href = (rel: string) => page.locator(`link[rel="${rel}"]`).getAttribute('href');
+  const manifest = '/auth/look/manifest.webmanifest';
+  expect(await href('manifest')).toBe(manifest);
+  const response = await page.request.get(new URL(manifest, page.url()).href);
+  const app = await response.json();
+  expect(app).toMatchObject({ id: '/', name: 'papers', short_name: 'papers', start_url: '/', scope: '/', display: 'standalone' });
+  const svg = await href('icon');
+  const png = await href('apple-touch-icon');
+  expect(app.icons).toEqual(expect.arrayContaining([
+    { src: svg, sizes: '192x192', type: 'image/svg+xml' },
+    { src: png, sizes: '512x512', type: 'image/png' },
+    { src: png, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ]));
+  for (const { src, sizes } of app.icons) {
+    const size = await page.evaluate(async (source: string) => {
+      const icon = new Image();
+      icon.src = source;
+      await icon.decode();
+      return `${icon.naturalWidth}x${icon.naturalHeight}`;
+    }, src);
+    expect(size).toBe(sizes);
+  }
+});
+
 const closed = { width: 466, height: 678, right: 84 };
 const left = { width: 678, height: 466, left: 84 };
 const right = { width: 678, height: 466, right: 84 };

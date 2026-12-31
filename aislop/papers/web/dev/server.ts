@@ -12,6 +12,7 @@ export function middleware(): Connect.NextHandleFunction {
     return response;
   });
   return (req, res, next) => {
+    if (req.url?.startsWith('/auth/look/')) return next();
     if (!req.url?.startsWith('/api/v1/') && !req.url?.startsWith('/auth/')) return next();
     void handle(req, res);
   };

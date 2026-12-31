@@ -314,6 +314,39 @@ fn paths(app: &Router) -> BTreeSet<String> {
 }
 
 #[tokio::test]
+async fn install_files_are_available_without_a_session() {
+    let visitor = Papers::new("install").await.start();
+    let page = visitor
+        .ask(Method::GET, "/")
+        .header("accept", "text/html")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::UNAUTHORIZED);
+    assert!(
+        page.headers()["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .contains("manifest-src 'self'")
+    );
+    let page = page.text().await.unwrap();
+    for (file, kind) in [
+        ("manifest.webmanifest", "application/manifest+json"),
+        ("icon.svg", "image/svg+xml"),
+        ("apple-touch-icon.png", "image/png"),
+    ] {
+        let path = format!("/auth/look/{file}");
+        assert!(page.contains(&path));
+        let answer = visitor.ask(Method::GET, &path).send().await.unwrap();
+        assert_eq!(answer.status(), StatusCode::OK);
+        assert_eq!(answer.headers()["content-type"], kind);
+        assert!(!answer.bytes().await.unwrap().is_empty());
+    }
+    let other = visitor.ask(Method::GET, "/auth/look/other.png").send().await.unwrap();
+    assert_eq!(other.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn every_route_is_behind_the_door() {
     let papers = Papers::new("walk").await;
     let all = paths(&papers.app);
