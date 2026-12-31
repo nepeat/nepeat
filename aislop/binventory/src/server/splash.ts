@@ -123,7 +123,7 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
     );
   };
 
-  const sendBack = (c: Context, notice: Notice, { href, text }: { href: string; text: string }) =>
+  const sendBack = (c: Context, notice: Notice | undefined, { href, text }: { href: string; text: string }) =>
     answer(c, notice, html`<a class="button" href="${href}">${text}</a>`);
 
   return { files, about, askToSignIn, sendBack, enterInvite, offerInvite, offerHousehold, refuseInvite };

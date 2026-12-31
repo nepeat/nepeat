@@ -1255,8 +1255,9 @@ Registering an assistant and getting or renewing its tokens need no sign-in. Eac
 network address has 30 such calls a minute, and two are answered at a time for
 everybody together. An assistant that is refused tries again after the time in
 `Retry-After`. Of the registrations that nobody went on to use, the newest 5,000
-are kept. A household can have 20 requests for consent open at a time; each ends
-after ten minutes.
+are kept. Each session can have 20 requests for consent open in a household,
+with a limit of 400 for everyone in it. They end after ten minutes. When opening
+the page from another site, you may see **Review assistant connection** first.
 
 For a shelf, `add` takes `{"type":"shelf","levels":4,"look":"built-in","doors":[{"from":1,"to":2},{"from":3,"to":4}]}`
 in `things`. Use the same `look` and `doors` in an `edit` patch on an existing shelf, or `doors: []` to leave it open.
