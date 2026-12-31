@@ -268,6 +268,30 @@ test('Original keeps the upload during a refetch and its warning while part of t
   await notice.waitFor({ state: 'hidden' });
 });
 
+test('the warning does not resize the viewer as a second Original crosses its edge', async () => {
+  const home = await open({ width: 390, height: 694, between: (_, path) => {
+    if (path === '/redaction') return Response.json(saved);
+    if (path.endsWith('/layout?size=full&original=true')) return failure(503);
+  } });
+  const { page, button } = home;
+  await home.redact();
+  await home.visit('Timeline');
+  await home.open('groceries');
+  await button('Page 2').click();
+  await button('Original').click();
+  await page.getByText('Original not redacted', { exact: true }).waitFor();
+  const heights = await page.locator('.viewer .preview').evaluate(async view => {
+    const sizes = [view.clientHeight];
+    view.scrollTop = 0;
+    for (let i = 0; i < 12; i++) {
+      await new Promise(requestAnimationFrame);
+      sizes.push(view.clientHeight);
+    }
+    return sizes;
+  });
+  expect(new Set(heights).size).toBe(1);
+});
+
 test('a joined page uses the selected upload without positions and can retry a broken picture', async () => {
   let broken = true;
   const home = await open({ between: async (_, path, next) => {
