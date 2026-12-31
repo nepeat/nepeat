@@ -81,7 +81,7 @@ export function TagPicker({ tags = [], links, busy, change }: PickerProps) {
   if (!change && !tags.length) return null;
   const label = 'flex min-h-10 min-w-0 items-center rounded-l-full px-3 py-1 wrap-anywhere no-underline';
   return (
-    <div role="group" aria-label="Tags" class="my-2 flex min-w-0 flex-wrap items-center gap-[0.375rem] font-condensed font-semibold">
+    <span role="group" aria-label="Tags" class={`flex min-w-0 flex-wrap items-center gap-[0.375rem] font-condensed font-semibold ${links && !tags.length ? 'ml-auto' : 'my-2'}`}>
       {tags.map((name) => (
         <span key={name} class="inline-flex max-w-full rounded-full border border-line bg-surface">
           {links ? <a class={`${label} hover:underline`} href={tagLink(name)}>{name}</a> : <span class={label}>{name}</span>}
@@ -90,7 +90,7 @@ export function TagPicker({ tags = [], links, busy, change }: PickerProps) {
         </span>
       ))}
       {change && <button type="button" class="min-h-10 rounded-full border border-dashed border-quiet bg-transparent px-3 hover:bg-fill"
-        aria-haspopup="dialog" disabled={busy || (!links && tags.length >= 100)} onClick={() => setOpen(true)}>Add tag</button>}
+        aria-haspopup="dialog" disabled={busy || (!links && tags.length >= 100)} onClick={() => setOpen(true)}>{links ? 'Add tag' : 'Choose tag'}</button>}
       {change && open && createPortal(
         <Dialog title="Add tag" onClose={() => setOpen(false)}>
           {(close, finish) => <AddTag tags={tags} close={close} choose={(name) => {
@@ -100,7 +100,7 @@ export function TagPicker({ tags = [], links, busy, change }: PickerProps) {
         </Dialog>,
         document.body,
       )}
-    </div>
+    </span>
   );
 }
 

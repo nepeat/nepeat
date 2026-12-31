@@ -183,10 +183,11 @@ async function household(page: Page) {
 
 export const tours: Record<string, Step[]> = {
   tags: [
+    { name: 'empty', path: ({ stand }) => `/${stand}`, do: (p) => p.locator('main h1', { hasText: 'Project shelf' }).waitFor() },
     { name: 'assigned', path: ({ ammo }) => `/${ammo}`, do: (p) => p.locator('main h1', { hasText: 'Adapters' }).waitFor() },
     { name: 'picker', path: '/new?as=asset', do: async (p) => {
       await p.getByLabel('Name', { exact: true }).fill('Continuity tester');
-      const add = p.getByRole('button', { name: 'Add tag', exact: true });
+      const add = p.getByRole('button', { name: 'Choose tag', exact: true });
       if (!await add.isVisible()) return;
       await add.click();
       await p.getByRole('option', { name: 'Field kit' }).waitFor();
@@ -204,6 +205,14 @@ export const tours: Record<string, Step[]> = {
       if (!await tags.isVisible()) return;
       await tags.click();
       await p.locator('main .lists a', { hasText: 'Field kit' }).waitFor();
+    } },
+    { name: 'rename', path: ({ ammo }) => `/${ammo}`, do: async (p) => {
+      await p.locator('main h1', { hasText: 'Adapters' }).waitFor();
+      const tag = p.getByRole('link', { name: 'Field kit', exact: true });
+      if (!await tag.isVisible()) return;
+      await tag.click();
+      await p.getByRole('button', { name: 'Rename', exact: true }).click();
+      await p.getByLabel('New name').fill('Travel kit');
     } },
   ],
   suggestions: [

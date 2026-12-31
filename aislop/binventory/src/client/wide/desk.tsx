@@ -68,6 +68,7 @@ function Side({ current, overview }: { current: string; overview: Overview | und
         ))}
       </nav>
       <nav aria-label="Lists">
+        <a href="/tags" aria-current={mark('/tags')}>Tags</a>
         {!!overview?.suggestions && (
           <a href="/suggestions" aria-current={mark('/suggestions')}>
             <span>Suggestions</span>
@@ -137,7 +138,6 @@ export function Desk({ url, update }: { url: URL; update: boolean }) {
         <BackButton />
         <CurrentHousehold />
         <SearchField url={url} field={search} />
-        <a class="button link" href="/tags">Tags</a>
         <Problem text={error} />
         {(update || installed) && <UpdateButton available={update} />}
         <a class="button primary" href={place ? `/new?in=${place}` : '/new'}>
