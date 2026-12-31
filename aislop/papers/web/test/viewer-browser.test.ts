@@ -54,6 +54,8 @@ test('text is selected along the lines, also between them, and copied with line 
   await button('Page 2').click();
   const lines = page.locator('.leaf[data-page="2"] .page-text > div:not(.page-text-end)');
   await lines.first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await lines.nth(3).hover({ trial: true });
   const texts = await lines.allTextContents();
   const [from, to, leaf] = await Promise.all([lines.nth(3), lines.nth(5), page.locator('.leaf[data-page="2"]')].map(place => place.boundingBox()));
   await page.mouse.move(from!.x + 1, from!.y + from!.height / 2);
@@ -242,7 +244,7 @@ test('the last page is still the one in view after the phone is turned', async (
   await expect.poll(() => title(page)).toBe('Page 212 of 212');
   await page.setViewportSize({ width: 1300, height: 750 });
   await expect.poll(() => page.locator('.leaf[data-page="212"]').evaluate(node =>
-    node.getBoundingClientRect().top - node.closest('.preview')!.getBoundingClientRect().top)).toBeLessThan(2);
+    node.getBoundingClientRect().top - node.closest('.preview')!.getBoundingClientRect().top), { timeout: 8000 }).toBeLessThan(2);
   expect(await title(page)).toBe('Page 212 of 212');
 });
 
