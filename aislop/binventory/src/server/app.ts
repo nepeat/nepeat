@@ -127,6 +127,7 @@ import {
   removeThing,
   restockThing,
   thingParam,
+  undoLiquidation,
   undoMove,
   updateThing,
 } from './things.js';
@@ -506,7 +507,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.post('/api/attributes', async (c) => c.json(await createAttribute(actor(c), await readBody(c, attributeInput)), 201));
   app.patch('/api/attributes/:id', async (c) => {
     const { name } = await readBody(c, attributeName);
-    return c.json(await renameAttribute(db, Number(c.req.param('id')), name));
+    return c.json(await renameAttribute(actor(c), Number(c.req.param('id')), name));
   });
   app.delete('/api/attributes/:id', async (c) => {
     const { things } = await readBody(c, attributeRemoval);
@@ -536,10 +537,10 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     listResponse(c, await listOfType(db, Number(c.req.param('id')), listLimit(c))),
   );
   app.put('/api/products/:id', async (c) =>
-    c.json(await updateProduct(db, Number(c.req.param('id')), await readBody(c, productUpdate), Date.now())),
+    c.json(await updateProduct(actor(c), Number(c.req.param('id')), await readBody(c, productUpdate))),
   );
   app.delete('/api/products/:id', async (c) => {
-    await dropFiles(db, files, await removeProduct(db, Number(c.req.param('id')), c.req.query('version')));
+    await dropFiles(db, files, await removeProduct(actor(c), Number(c.req.param('id')), c.req.query('version')));
     return c.body(null, 204);
   });
 
@@ -644,7 +645,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.delete('/api/things/:thing', async (c) => {
-    await dropFiles(db, files, await removeThing(actor(c), await thingParam(c, db), c.req.query('version')));
+    await dropFiles(db, files, await removeThing(actor(c), c.req.param('thing'), c.req.query('version')));
     return c.body(null, 204);
   });
 
@@ -711,6 +712,12 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const id = await thingParam(c, db);
     await liquidateThing(actor(c), id, await readBody(c, liquidateInput));
     return c.json(await getThing(db, id));
+  });
+
+  app.post('/api/things/:thing/liquidate/undo', async (c) => {
+    const { event } = await readBody(c, z.strictObject({ event: z.number().int().positive() }));
+    await undoLiquidation(actor(c), await thingParam(c, db), event);
+    return c.body(null, 204);
   });
 
   app.post('/api/things/:thing/count', async (c) =>

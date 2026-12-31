@@ -26,6 +26,9 @@ it('counts only stored bytes and leaves the first household unlimited', async ()
   expect((await app.upload(id, 'image/jpeg', withMetadata(JPEG))).status).toBe(201);
   expect(await storedBytes(app.db)).toBe(limit + JPEG.length);
   expect((await app.send('DELETE', `/api/things/${id}`)).status).toBe(204);
+  expect(await storedBytes(app.db)).toBe(limit + JPEG.length);
+  await recoverFiles(app.db, openDirectory(app.directory), Date.now() + 31 * 86_400_000);
+  expect(await storedBytes(app.db)).toBe(0);
 });
 
 describe.skipIf(!SERVER)('Storage in a second PostgreSQL household', () => {
@@ -60,6 +63,17 @@ describe.skipIf(!SERVER)('Storage in a second PostgreSQL household', () => {
       expect(await storedBytes(app.db)).toBe(limit);
       expect(await app.db.all('SELECT * FROM pending_files')).toEqual([]);
       expect((await ask(site, home.cookie, 'DELETE', `/api/files/${home.file}`)).status).toBe(204);
+      expect((await upload(path)).status).toBe(201);
+    });
+  });
+
+  it('keeps deleted item attachments in the household limit until cleanup', async () => {
+    await inHousehold(home.household, async () => {
+      const path = `/api/things/${home.manual}/files?kind=photo`;
+      expect((await ask(site, home.cookie, 'DELETE', `/api/things/${home.asset}`)).status).toBe(204);
+      expect(await storedBytes(app.db)).toBe(limit);
+      expect((await upload(path)).status).toBe(413);
+      await recoverFiles(app.db, openDirectory(app.directory), Date.now() + 31 * 86_400_000);
       expect((await upload(path)).status).toBe(201);
     });
   });

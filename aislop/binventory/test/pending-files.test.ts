@@ -110,7 +110,7 @@ it('retries the object removal after deletion of an order or an item has committ
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const offline = { ...store, delete: async () => { throw new Error('Unavailable'); } };
   const lamp = await app.add({ name: 'Lamp' });
-  await addFile(actor(), store, lamp.id, photo());
+  const id = await addFile(actor(), store, lamp.id, photo());
   const bought = await order();
   await addOrderFile(actor(), store, bought, photo());
   await removeOrder(app.db, offline, bought);
@@ -118,6 +118,15 @@ it('retries the object removal after deletion of an order or an item has committ
   expect(await pending()).toHaveLength(2);
   expect(await store.list('files/')).toHaveLength(2);
   await recoverFiles(app.db, store);
+  const { removed_at } = (await app.db.first<{ removed_at: number }>('SELECT removed_at FROM things WHERE id = ?', lamp.id))!;
+  const due = removed_at + 30 * 24 * 60 * 60 * 1000;
+  await recoverFiles(app.db, store, due - 1);
+  expect(await pending()).toEqual([{ id, operation: 'upload' }]);
+  expect(await app.db.all("SELECT id FROM pending_files WHERE operation <> 'upload' OR started_at < ?", due - 86_400_000)).toEqual([]);
+  expect(await store.list('files/')).toMatchObject([{ key: `files/${id}` }]);
+  await recoverFiles(app.db, offline, due + 1);
+  expect(await pending()).toEqual([{ id, operation: 'remove' }]);
+  await recoverFiles(app.db, store, due + 1);
   expect(await pending()).toEqual([]);
   expect(await store.list('files/')).toEqual([]);
 });

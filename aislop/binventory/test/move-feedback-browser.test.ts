@@ -23,6 +23,94 @@ async function type(text: string) {
   await entry().press('Enter');
 }
 
+it.each(['Move', 'Stow'])('names the old place and puts an item back from %s', async (action) => {
+  const old = await app.running.add({ type: 'bin', name: 'Meter case' });
+  const bin = await app.running.add({ type: 'bin', name: 'Cable tote' });
+  const meter = await app.running.add({ name: 'Multimeter', parent: old.id });
+  const moving = action === 'Move';
+  await page.goto(moving ? `/move?from=${meter.code}` : `/stow/${bin.code}`);
+  await page.getByLabel(moving ? 'Code or name of the new place' : 'What are you putting in?').waitFor();
+  await entry().pressSequentially(moving ? bin.name : meter.name, { delay: 95 });
+  await page.getByRole('button', { name: moving ? /Cable tote/ : /Multimeter/ }).first().tap();
+  await page.getByText(moving ? 'is now here:' : 'Stowed just now (1)').waitFor();
+  expect((await app.running.thing(meter.id)).parent).toBe(bin.id);
+  const undo = page.getByRole('button', { name: /^Undo/ });
+  expect(await undo.count()).toBe(1);
+  expect(await page.locator(moving ? '.notice-good' : 'main .rows').innerText()).toContain(old.name);
+  await undo.tap();
+  await expect.poll(() => app.running.thing(meter.id)).toEqual(meter);
+  if (!moving) await page.getByText('Stowed just now (1)').waitFor({ state: 'hidden' });
+});
+
+it.each([['Sold', 'Sell?', 'sold'], ['Gave it away', 'Give away?', 'given_away']])(
+  'confirms %s before removing the item and offers its old place on Undo', async (label, question, state) => {
+    const bin = await app.running.add({ type: 'bin', name: 'Field kit' });
+    const lamp = await app.running.add({ name: 'Lamp', parent: bin.id });
+    await page.goto(`/${lamp.code}`);
+    await page.getByText('Sell or get rid of it', { exact: true }).tap();
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await button(label).tap();
+    await expect.poll(() => button(question).count(), { timeout: 1500 }).toBe(1);
+    expect((await button(question).boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    expect(await app.running.thing(lamp.id)).toEqual(lamp);
+    await button(question).tap();
+    await button('Undo').waitFor();
+    expect(await app.running.thing(lamp.id)).toMatchObject({ parent: null, state });
+    expect(await page.locator('.notice-warn').innerText()).toContain(bin.name);
+    await button('Undo').tap();
+    await expect.poll(() => app.running.thing(lamp.id)).toEqual(lamp);
+  },
+);
+
+it.each(['give away', 'delete'])('retries %s with the same key when only the reply was lost', async (action) => {
+  const lamp = await app.running.add({ name: 'Lamp' });
+  const deleting = action === 'delete';
+  await page.goto(`/${lamp.code}${deleting ? '/edit' : ''}`);
+  const path = `**/api/things/${lamp.id}${deleting ? '?version=*' : '/liquidate'}`;
+  const keys: (string | undefined)[] = [];
+  await page.route(path, async (route) => {
+    keys.push(route.request().headers()['idempotency-key']);
+    if (keys.length > 1) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  if (!deleting) await page.getByText('Sell or get rid of it', { exact: true }).tap();
+  const save = async () => {
+    await page.locator('main').getByRole('button', { name: deleting ? 'Delete' : 'Gave it away', exact: true }).tap();
+    const where = deleting ? page.getByRole('dialog') : page.locator('main');
+    await where.getByRole('button', { name: deleting ? 'Delete' : 'Give away?', exact: true }).tap();
+  };
+  await save();
+  await page.getByText(/No connection/).waitFor();
+  await save();
+  if (deleting) await page.waitForURL(app.address + '/');
+  else await page.getByRole('button', { name: 'Undo', exact: true }).waitFor();
+  expect(keys[0]).toBeTruthy();
+  expect(keys).toEqual([keys[0], keys[0]]);
+});
+
+it('retires a lost sale key when the page sees the sale and it is undone', async () => {
+  const lamp = await app.running.add({ name: 'Desk lamp' });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const sell = async () => {
+    await page.getByText('Sell or get rid of it', { exact: true }).tap();
+    await button('Sold').tap();
+    await button('Sell?').tap();
+  };
+  await page.goto(`/${lamp.code}`);
+  await page.route('**/liquidate', async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await sell();
+  await page.getByText(/No connection/).waitFor();
+  await page.evaluate('dispatchEvent(new Event("binventory:returned"))');
+  await button('Undo').tap();
+  await sell();
+  await button('Undo').waitFor();
+  expect((await app.running.thing(lamp.id)).state).toBe('sold');
+});
+
 it('keeps the serial and asset tag in view for the selected unit and the ones just stowed', async () => {
   const bin = await app.running.add({ type: 'bin', name: 'Transit box' });
   const unit = await app.running.add({ name: 'Network switch', serialNumber: 'SW-204', assetTag: 'LAB-14' });

@@ -6,7 +6,7 @@ import type { CountedProduct, FileInfo, Product, ProductDetail } from '../shared
 import { plainNumber } from '../shared/units.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
 import { canAddScans, detachScan, scanOf } from './scans3d.js';
-import type { Database, Queries, SqlValue } from './storage.js';
+import type { Queries, SqlValue } from './storage.js';
 
 type Input = z.output<typeof productInput>;
 type Choice = NonNullable<z.output<typeof thingPatch>['product']>;
@@ -124,8 +124,8 @@ export async function createProduct(actor: Actor, input: Input): Promise<Counted
   return getProduct(actor.db, id);
 }
 
-export const updateProduct = (db: Database, id: number, input: Input, now: number): Promise<CountedProduct> =>
-  db.transaction(async (db) => {
+export async function updateProduct(actor: Actor, id: number, input: Input): Promise<CountedProduct> {
+  await changeOnce(actor, ['edit product', id, input], async ({ db, now }) => {
     const before = await getProduct(db, id, input.version);
     if (input.partNumbers.length > Math.max(30, before.partNumbers.length)) throw fail(400, 'Keep at most 30 part numbers on this type.');
     const vendor = await vendorId(db, input.vendor, now);
@@ -134,17 +134,20 @@ export const updateProduct = (db: Database, id: number, input: Input, now: numbe
     await addPartNumbers(db, id, input.partNumbers);
     const [after] = await selectProducts(db, 'p.id = ?', id);
     await renameThings(db, before, after!);
-    return getProduct(db, id);
   });
+  return getProduct(actor.db, id);
+}
 
-export const removeProduct = (db: Database, id: number, version?: string): Promise<{ id: string }[]> =>
-  db.transaction(async (db) => {
+export async function removeProduct(actor: Actor, id: number, version?: string): Promise<{ id: string }[]> {
+  let files: { id: string }[] = [];
+  await changeOnce(actor, ['remove product', id, version], async ({ db }) => {
     const { name } = await getProduct(db, id, version);
     if (await db.first('SELECT 1 FROM things WHERE product = ? AND removed_at IS NULL', id)) {
       throw fail(409, `Something is still a ${name}`);
     }
     await db.run('UPDATE things SET product = NULL WHERE product = ?', id);
-    const files = await detachScan(db, id);
+    files = await detachScan(db, id);
     await db.run('DELETE FROM products WHERE id = ?', id);
-    return files;
   });
+  return files;
+}

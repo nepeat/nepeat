@@ -5,7 +5,7 @@ import type { ProductDetail } from '../../shared/types.js';
 import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { FilterField } from '../filter-field.js';
-import { useAction, useDraft } from '../hooks.js';
+import { useAction, useDraft, useRepeatedSave } from '../hooks.js';
 import { TypeManuals } from '../manuals.js';
 import { usePaged } from '../pages.js';
 import { queries, useOnce, useServer } from '../server.js';
@@ -152,11 +152,12 @@ function EditType({ product, vendor }: { product: ProductDetail | null; vendor: 
   const { busy, error, run } = useAction();
   const { data: vendors = [] } = useOnce(['vendors'], api.vendors);
   const [version] = useDraft('type version', product?.version);
+  const removeType = useRepeatedSave('delete type');
   const remove = async () => {
     if (!product || !(await ask({ question: `Delete the type ${product.name}?`, yes: 'Delete' }))) return;
     void run(async () => {
       const visit = currentVisit();
-      await api.removeProduct(product.id, version);
+      await removeType((key) => api.removeProduct(product.id, version, key));
       if (visit === currentVisit()) navigate('/types', { replace: true });
     });
   };
@@ -174,7 +175,7 @@ function EditType({ product, vendor }: { product: ProductDetail | null; vendor: 
         submit={product ? 'Save' : 'Add'}
         onSave={async (input, key) => {
           const visit = currentVisit();
-          const { id } = await (product ? api.updateProduct(product.id, { ...input, version }) : api.addProduct(input, key));
+          const { id } = await (product ? api.updateProduct(product.id, { ...input, version }, key) : api.addProduct(input, key));
           if (visit === currentVisit()) navigate(`/types/${id}`, { replace: true });
         }}
         {...(product && { note: (draft: NewProduct) => describeRenaming(product, draft, vendors) })}

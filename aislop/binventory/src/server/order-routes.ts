@@ -48,7 +48,7 @@ export function orderRoutes({ db, files, host, papersUrl }: { db: Database; file
     }) : await getOrder(db, id(c));
     return c.json({ ...order, ...(invoices && { invoices: invoices.map((invoice) => ({ ...invoice, ...paperLink(papersUrl, invoice.paper) })) }) });
   });
-  app.put('/:id', async (c) => c.json(await updateOrder(db, id(c), await readBody(c, orderInput))));
+  app.put('/:id', async (c) => c.json(await updateOrder(actor(c), id(c), await readBody(c, orderInput))));
   app.delete('/:id', async (c) => {
     await removeOrder(db, files, id(c), c.req.query('version'));
     return c.body(null, 204);

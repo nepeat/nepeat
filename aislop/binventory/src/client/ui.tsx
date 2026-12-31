@@ -297,6 +297,7 @@ export interface DenseRows {
 
 interface RowProps {
   thing: Thing;
+  beside?: ComponentChildren;
   searchResult?: boolean;
   previous?: Thing | undefined;
   showPath?: boolean;
@@ -448,7 +449,7 @@ export function ThingRow({ canTake, previous, ...props }: RowProps) {
 
 const belowRow = 'block pr-4 pb-3 pl-12';
 
-function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
+function PlainRow(props: RowProps) {
   const { thing, showPath = true, showNumbers, numbers = [], note, problem, onChoose, onAllow, open, isOpened, dense } = props;
   const beside = props.canPick && canAddToPicks(thing) ? (
     <div class="row-picks grid grid-cols-[auto_auto] items-center pr-1">
@@ -474,7 +475,7 @@ function PlainRow(props: RowProps & { beside?: ComponentChildren }) {
           <RowKind thing={thing} showType={showKind} />
           <Badges thing={thing} mobility={!onChoose} />
           {isPart(thing) && <small>{describeCount(thing.contentCount)}</small>}
-          {note && <small>{note}</small>}
+          {note && <small><Names text={note} /></small>}
         </span>
         {problem && (
           <span class="row-problem mt-1 block font-semibold text-warn">

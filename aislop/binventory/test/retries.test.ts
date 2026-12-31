@@ -26,6 +26,36 @@ afterEach(async () => {
   await app.close();
 });
 
+it('recognizes a repeated sale even after it was undone, but not a different sale', async () => {
+  const item = await app.add({ name: 'Meter' });
+  const path = `/api/things/${item.id}/liquidate`;
+  const key = randomUUID();
+  const sale = () => save(path, { state: 'sold', priceCents: 500 }, key);
+  expect((await sale()).status).toBe(200);
+  expect((await sale()).status).toBe(200);
+  expect((await save(path, { state: 'sold', priceCents: 600 }, key)).status).toBe(409);
+  const { history } = await app.detail(item.id);
+  expect(history.filter(({ type }) => type === 'liquidated')).toHaveLength(1);
+  const undo = randomUUID();
+  for (let i = 0; i < 2; i++) expect((await save(`${path}/undo`, { event: history[0]!.id }, undo)).status).toBe(204);
+  expect((await sale()).status).toBe(200);
+  expect(await app.thing(item.id)).toEqual(item);
+});
+
+it('recognizes a repeated deletion after the item has disappeared', async () => {
+  const item = await app.add({ name: 'Duplicate meter' });
+  const key = randomUUID();
+  const remove = (id: string, requestId: string) => app.request(`/api/things/${id}`, {
+    method: 'DELETE', headers: { 'idempotency-key': requestId },
+  });
+  expect((await remove(item.code, key)).status).toBe(204);
+  expect((await remove(item.code, key)).status).toBe(204);
+  expect((await remove(item.code, randomUUID())).status).toBe(404);
+  const other = await app.add({ name: 'Original meter' });
+  expect((await remove(other.code, key)).status).toBe(409);
+  expect(await app.thing(other.id)).toEqual(other);
+});
+
 it('gives concurrent retries one ID and still allows a second identical thing', async () => {
   const key = randomUUID();
   const input = { name: 'Drill', product: { name: 'Tool', another: true } };

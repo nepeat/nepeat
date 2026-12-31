@@ -184,8 +184,8 @@ const matches = (query: string, pages: number, scanned = false, oneOffs = false,
   privateSearch(query)
     ? call<Page<Thing>>('POST', '/api/search', JSON.stringify({ query, scanned, oneOffs, places, except, tag }), 'application/json', { pages })
     : list<Thing>(`/api/search?q=${encodeURIComponent(query)}${scanned ? '&scanned' : ''}${oneOffs ? '&oneOffs' : ''}${places ? '&places' : ''}${except ? `&except=${encodeURIComponent(except)}` : ''}${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`, pages);
-const remove = (path: string, version?: string) =>
-  call<void>('DELETE', version ? `${path}?version=${encodeURIComponent(version)}` : path);
+const remove = (path: string, version?: string, requestId?: string) =>
+  call<void>('DELETE', version ? `${path}?version=${encodeURIComponent(version)}` : path, undefined, undefined, { requestId });
 const send = <T>(method: string, path: string, body: unknown, requestId?: string, keepalive?: boolean) =>
   call<T>(method, path, JSON.stringify(body), 'application/json', { requestId, keepalive });
 const upload = (path: string, file: Blob) =>
@@ -295,7 +295,7 @@ export const api = {
     send<void>(add ? 'PUT' : 'DELETE', '/api/manuals', { manual, ...target }, requestId),
   attributes: () => get<Attribute[]>('/api/attributes'),
   addAttribute: (name: string, type: AttributeType, requestId: string) => send<Attribute>('POST', '/api/attributes', { name, type }, requestId),
-  renameAttribute: (id: number, name: string) => send<Attribute>('PATCH', `/api/attributes/${id}`, { name }),
+  renameAttribute: (id: number, name: string, requestId: string) => send<Attribute>('PATCH', `/api/attributes/${id}`, { name }, requestId),
   removeAttribute: (id: number, things: number) => send<void>('DELETE', `/api/attributes/${id}`, { things }),
   factoryLogin: (thing: string) => get<FactoryLogin>(`/api/things/${thing}/factory-login`),
   create: (input: ThingInput, requestId: string) => send<Thing>('POST', '/api/things', input, requestId),
@@ -310,7 +310,7 @@ export const api = {
   noteItems: (input: NoteItemsInput, key: string) => send<UndoNotes>('POST', '/api/notes', input, key),
   split: (thing: string, input: SplitInput, requestId: string) => send<void>('POST', `/api/things/${thing}/split`, input, requestId),
   organize: (thing: string, input: OrganizerInput, requestId: string) => send<void>('POST', `/api/things/${thing}/organizer`, input, requestId),
-  remove: (thing: string, version?: string) => remove(`/api/things/${thing}`, version),
+  remove: (thing: string, version: string, key: string) => remove(`/api/things/${thing}`, version, key),
   move: (thing: string, input: MoveInput, requestId?: string) => send<Thing>('POST', `/api/things/${thing}/move`, input, requestId),
   moveItems: (input: MoveItemsInput, requestId: string) => send<void>('POST', '/api/moves', input, requestId),
   undoMove: (thing: string, input: UndoMoveInput, requestId?: string) => send<Thing>('POST', `/api/things/${thing}/move/undo`, input, requestId),
@@ -323,7 +323,8 @@ export const api = {
   undoRestock: (thing: string, input: { stowedAt: number }, requestId: string) => send<Thing>('POST', `/api/things/${thing}/stock/undo`, input, requestId),
   undoUse: (thing: string, input: { usedAt: number }, requestId: string) => send<Thing>('POST', `/api/things/${thing}/stock/undo`, input, requestId),
   restock: (thing: string, input: RestockInput, requestId: string) => send<Thing>('POST', `/api/things/${thing}/restock`, input, requestId, true),
-  liquidate: (thing: string, input: LiquidateInput) => send<Thing>('POST', `/api/things/${thing}/liquidate`, input),
+  liquidate: (thing: string, input: LiquidateInput, key: string) => send<Thing>('POST', `/api/things/${thing}/liquidate`, input, key),
+  undoLiquidation: (thing: string, event: number, key: string) => send<void>('POST', `/api/things/${thing}/liquidate/undo`, { event }, key),
   count: (thing: string, input: CountInput) => send<CountResult>('POST', `/api/things/${thing}/count`, input),
   attach: (thing: string, kind: FileKind, name: string, file: Blob) =>
     upload(`/api/things/${thing}/files?kind=${kind}&name=${encodeURIComponent(name)}`, file),
@@ -342,7 +343,7 @@ export const api = {
   order: (id: number, requestId?: string) =>
     call<Order & { receipt?: string | null }>('GET', `/api/orders/${id}`, undefined, undefined, { requestId }),
   createOrder: (input: OrderInput, requestId: string) => send<Order>('POST', '/api/orders', input, requestId),
-  updateOrder: (id: number, input: OrderInput) => send<Order>('PUT', `/api/orders/${id}`, input),
+  updateOrder: (id: number, input: OrderInput, requestId: string) => send<Order>('PUT', `/api/orders/${id}`, input, requestId),
   removeOrder: (id: number, version?: string) => remove(`/api/orders/${id}`, version),
   receive: (id: number, line: number, input: ReceiveInput, requestId: string, basis: string) =>
     send<Thing>('POST', `/api/orders/${id}/lines/${line}/receive`, { ...input, basis }, requestId),
@@ -352,8 +353,8 @@ export const api = {
     send<void>('POST', `/api/orders/${id}/flow/undo`, { requestId }, key, true),
   link: (id: number, line: number, thing: string, requestId?: string, basis?: string) =>
     send<Order>('POST', `/api/orders/${id}/lines/${line}/things`, { thing, basis }, requestId),
-  unlink: (id: number, line: number, thing: string, quantity: number) =>
-    call<Order>('DELETE', `/api/orders/${id}/lines/${line}/things/${thing}?quantity=${quantity}`),
+  unlink: (id: number, line: number, thing: string, quantity: number, requestId: string) =>
+    call<Order>('DELETE', `/api/orders/${id}/lines/${line}/things/${thing}?quantity=${quantity}`, undefined, undefined, { requestId }),
   attachToOrder: (id: number, name: string, file: Blob) =>
     upload(`/api/orders/${id}/files?name=${encodeURIComponent(name)}`, file),
   detachFromOrder: (id: number, file: string) => call<void>('DELETE', `/api/orders/${id}/files/${file}`),
@@ -395,8 +396,8 @@ export const api = {
   vendors: () => get<string[]>('/api/vendors'),
   productThings: (id: number, pages: number) => list<Thing>(`/api/products/${id}/things`, pages),
   addProduct: (input: ProductInput, requestId: string) => send<CountedProduct>('POST', '/api/products', input, requestId),
-  updateProduct: (id: number, input: ProductInput) => send<CountedProduct>('PUT', `/api/products/${id}`, input),
-  removeProduct: (id: number, version?: string) => remove(`/api/products/${id}`, version),
+  updateProduct: (id: number, input: ProductInput, requestId: string) => send<CountedProduct>('PUT', `/api/products/${id}`, input, requestId),
+  removeProduct: (id: number, version: string | undefined, requestId: string) => remove(`/api/products/${id}`, version, requestId),
   photoService: () => get<PhotoService>('/api/labels'),
   readLabel: (mode: LabelMode, codes: LabelCode[], photos: Blob[] = [], confirmed: ConfirmedLabel['values'] = [], retail = false) => {
     const form = new FormData();

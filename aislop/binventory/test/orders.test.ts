@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openDirectory } from '../src/server/directory.js';
 import { addOrderFile, removeOrder } from '../src/server/orders.js';
+import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { parseMoney } from '../src/shared/money.js';
 import { tagged } from '../src/shared/names.js';
 import { checkTotal, landedUnitMinor, lineAmounts, sumOf, type Order, type OrderInput, type OrderSummary } from '../src/shared/orders.js';
 import type { CountedProduct, Overview, Thing } from '../src/shared/types.js';
+import { ask, newLogin } from './crossing-data.js';
 import { NOTHING, startApp, type TestApp } from './helpers.js';
 import { JPEG, withMetadata } from './photos.js';
 
@@ -280,6 +282,18 @@ it('edits an order, but not against what has arrived', async () => {
   expect(next.lines).toHaveLength(2);
 });
 
+it('accepts a lost order edit reply without accepting a new stale edit', async () => {
+  const bought = await create();
+  const input = { ...ORDER, version: bought.version, seller: 'Card shop' };
+  const key = crypto.randomUUID();
+  const save = (requestId: string) => app.request(`/api/orders/${bought.id}`, {
+    method: 'PUT', headers: { 'content-type': 'application/json', 'idempotency-key': requestId }, body: JSON.stringify(input),
+  });
+  const saved = await read<Order>(await save(key));
+  expect(await read(await save(key))).toEqual(saved);
+  expect((await save(crypto.randomUUID())).status).toBe(409);
+});
+
 it('refuses a stale edit instead of dropping the lines and fees another device added', async () => {
   const bought = await create();
   await receiveUnit(bought, serial(1));
@@ -347,6 +361,27 @@ it('keeps both files if one was uploaded after the order was opened for deletion
   const { files } = await order(id);
   expect(files).toHaveLength(2);
   expect((await store.list('files/')).map(({ key }) => key).sort()).toEqual(files.map(({ id }) => `files/${id}`).sort());
+});
+
+it('retries a lost unlink reply only for its sender and never subtracts a later delivery', async () => {
+  const bought = await create();
+  const { id } = await app.add({ type: 'consumable', name: 'Clips', quantity: 4 });
+  const stock = () => receive(bought, { as: 'restock', thing: id, quantity: 3 });
+  await read(await stock());
+  const headers = { 'idempotency-key': crypto.randomUUID() };
+  const path = `${pathOf(bought)}/things/${id}?quantity=`;
+  const unlink = (quantity = 3) => app.request(path + quantity, { method: 'DELETE', headers });
+  const saved = await read<Order>(await unlink());
+  expect(await read(await unlink())).toEqual(saved);
+  expect((await unlink(2)).status).toBe(409);
+  const { userId, loginId } = await newLogin(app, 'Robin');
+  await app.db.run("INSERT INTO members (household_id, user_id, role, joined_at) VALUES (1, ?, 'member', 2)", userId);
+  const cookie = sessionCookie(await createSession(app.db, loginId));
+  expect((await ask(app.open(), cookie, 'DELETE', path + 3, undefined, { headers })).status).toBe(404);
+  await read(await stock());
+  expect((await unlink()).status).toBe(200);
+  expect((await order(bought.id)).lines[0]!.received).toBe(3);
+  expect((await app.thing(id)).quantity).toBe(7);
 });
 
 it('never subtracts an arrival that was not shown when unlinking', async () => {

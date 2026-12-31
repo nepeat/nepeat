@@ -410,15 +410,20 @@ describe('files', () => {
     expect((await app.detail(code)).files).toHaveLength(1);
     expect(stored()).toHaveLength(1);
     expect((await remove((await app.detail(code)).deleteVersion)).status).toBe(204);
-    expect(stored()).toEqual([]);
+    expect(await app.db.all('SELECT id FROM files')).toEqual([]);
+    expect(stored()).toHaveLength(1);
   });
 
   it('deletes the files together with the item', async () => {
     const { code } = await app.add({ name: 'Drill' });
     expect((await app.upload(code, 'image/jpeg', JPEG)).status).toBe(201);
-    expect(stored()).toHaveLength(1);
+    expect((await app.upload(code, 'image/jpeg', JPEG, 'receipt')).status).toBe(201);
+    const { files } = await app.detail(code);
+    expect(files).toHaveLength(2);
     expect((await app.send('DELETE', `/api/things/${code}`)).status).toBe(204);
-    expect(stored()).toEqual([]);
+    expect((await app.request(`/api/things/${code}`)).status).toBe(404);
+    for (const { id } of files) expect((await app.request(`/files/${id}`)).status).toBe(404);
+    expect(stored()).toHaveLength(2);
   });
 
   it('needs to know the size before it accepts a file and keeps nothing when it is wrong', async () => {

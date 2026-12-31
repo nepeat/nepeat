@@ -24,7 +24,7 @@ import { FactoryLoginPanel } from '../factory-login.js';
 import { PlaceHint } from '../hints.js';
 import { Suggestions } from '../suggestions.js';
 import { ago, describeType, formatDate, parsePrice, STATE_NAMES, today } from '../format.js';
-import { useAction, useDraft, useRepeatedSave } from '../hooks.js';
+import { useAction, useDraft, usePendingSaves, useRepeatedSave } from '../hooks.js';
 import { useReloadLoss } from '../reload.js';
 import { ThingIcon } from '../icons.js';
 import { SelectItems } from '../item-actions.js';
@@ -176,6 +176,9 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
       </p>
       {!!thing.tags?.length && tags}
       {loan ? <LoanPanel key={loan.id} detail={data} loan={loan}>{newHint}</LoanPanel> : !isOut && <Sighting thing={thing} />}
+      {latest?.type === 'returned' && latest.detail.fromDrawer && (
+        <Notice tone="warn">Returned loose. Previous position: {latest.detail.fromDrawer}.</Notice>
+      )}
       {!isBin(thing) && suggestions}
       {canAdjust && tally?.problem && tally.sent && (
         <Notice tone="warn">
@@ -451,6 +454,8 @@ const factsOf = (thing: Thing): Fact[] => [
 ];
 
 function Orders({ thing, orders, busy, act }: { thing: Thing; orders: ThingOrder[]; busy: boolean; act: Act }) {
+  const target = ({ id, line }: ThingOrder) => `${thing.id}:${id}:${line}`;
+  const save = usePendingSaves('unlink orders', orders.map(target));
   if (orders.length === 0) {
     return thing.type === 'asset' ? (
       <p>
@@ -458,8 +463,10 @@ function Orders({ thing, orders, busy, act }: { thing: Thing; orders: ThingOrder
       </p>
     ) : null;
   }
-  const unlink = async ({ id, line }: ThingOrder) => {
-    if (await ask({ question: `Unlink ${tagged(thing)} from its order?`, yes: 'Unlink' })) void act(() => api.unlink(id, line, thing.id, 1));
+  const unlink = async (order: ThingOrder) => {
+    if (await ask({ question: `Unlink ${tagged(thing)} from its order?`, yes: 'Unlink' })) {
+      void act(() => save(target(order), (key) => api.unlink(order.id, order.line, thing.id, 1, key)));
+    }
   };
   return (
     <Section title={orders.length === 1 ? 'Order' : 'Orders'}>
@@ -524,13 +531,29 @@ function Liquidate({ thing, data, busy, act }: { thing: Thing; data: ThingDetail
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [date, setDate] = useState('');
   const [open, setOpen] = useState(thing.state === 'for_sale');
+  const last = data.history.find((event) => event.thing.id === thing.id);
+  const target = `${thing.id}:${thing.state}:${last?.id}`;
+  const save = usePendingSaves('sale', [target]);
   useReloadLoss(!isGone(thing.state) && !!(price || date || currency !== DEFAULT_CURRENCY) && 'the sale details you entered');
   const finish = (state: Exclude<State, 'in_use'>) =>
-    act(() =>
-      api.liquidate(thing.id, { state, priceCents: state === 'sold' ? parsePrice(price, currency) : null, currency, on: date || today() }),
-    );
+    act(() => save(target, (key) =>
+      api.liquidate(thing.id, { state, priceCents: state === 'sold' ? parsePrice(price, currency) : null, currency, on: date || today() }, key),
+    ));
 
   if (isGone(thing.state)) {
+    if (last?.type === 'liquidated' && last.detail.before?.state && last.detail.state === thing.state) {
+      return (
+        <Notice tone="warn">
+          <p>
+            {STATE_NAMES[thing.state]}.
+            {last.from && <> Was in <Names text={tagged(last.from)} />{last.detail.fromCompartment && `, ${last.detail.fromCompartment}`}.</>}
+          </p>
+          <button type="button" disabled={busy} onClick={() => act(() => save(target, (key) => api.undoLiquidation(thing.id, last.id, key)))}>
+            Undo
+          </button>
+        </Notice>
+      );
+    }
     return (
       <Notice tone="warn">
         {STATE_NAMES[thing.state]}. If that was a mistake, move it into a bin to bring it back.
@@ -569,14 +592,14 @@ function Liquidate({ thing, data, busy, act }: { thing: Thing; data: ThingDetail
           <input type="date" value={date || (open ? today() : '')} onInput={(event) => setDate(event.currentTarget.value)} />
         </Field>
       </div>
-      <div class="buttons">
-        <button type="button" disabled={busy} onClick={() => finish('sold')}>
+      <div class="buttons [&>span]:min-w-[5.75rem]">
+        <ConfirmButton question="Sell?" disabled={busy} onClick={() => finish('sold')}>
           Sold
-        </button>
-        <button type="button" disabled={busy} onClick={() => finish('given_away')}>
+        </ConfirmButton>
+        <ConfirmButton question="Give away?" disabled={busy} onClick={() => finish('given_away')}>
           Gave it away
-        </button>
-        <ConfirmButton question={thing.food ? `Throw out ${thing.quantity}?` : undefined} disabled={busy} onClick={() => finish('thrown_out')}>
+        </ConfirmButton>
+        <ConfirmButton question={thing.food ? `Throw out ${thing.quantity}?` : 'Throw out?'} disabled={busy} onClick={() => finish('thrown_out')}>
           Threw it out
         </ConfirmButton>
       </div>

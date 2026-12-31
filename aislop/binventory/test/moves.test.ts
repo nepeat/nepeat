@@ -327,9 +327,55 @@ describe('putting a place back after a move', () => {
     expect(await pathOf(pouch.code)).toEqual(['Car']);
   });
 
-  it('is only for locations and bins', async () => {
-    const movedAt = await moveAt(server.code, car.id);
-    expect((await undo(server.code, movedAt)).status).toBe(409);
+  describe('with legacy history lacking item state', () => {
+    it('is only for locations and bins', async () => {
+      const movedAt = await moveAt(server.code, car.id);
+      await app.db.run("UPDATE events SET detail = '{}' WHERE thing_id = ? AND type = 'moved'", server.id);
+      expect((await undo(server.code, movedAt)).status).toBe(409);
+    });
+  });
+
+  it('takes an item back to its compartment and previous state, but not over a new move', async () => {
+    const box = await app.add({ type: 'bin', name: 'Parts tray', grid: { columns: 2, rows: 2 } });
+    const item = await app.add({ name: 'Meter', parent: box.id, compartment: 'B2' });
+    const before = await app.act(item.id, 'pick', { inUse: true });
+    const first = await moveAt(item.code, car.id);
+    expect((await undo(item.code, first)).status).toBe(200);
+    expect(await app.thing(item.code)).toEqual(before);
+    const next = await moveAt(item.code, car.id);
+    await app.move(item.id, tote.id);
+    expect((await undo(item.code, next)).status).toBe(409);
+    expect((await app.thing(item.code)).parent).toBe(tote.id);
+  });
+
+  it('can undo stowing an unplaced or sold item without losing the sale details', async () => {
+    const item = await app.add({ name: 'Adapter' });
+    const first = await moveAt(item.id, car.id);
+    expect((await undo(item.id, first)).status).toBe(200);
+    expect(await app.thing(item.id)).toEqual(item);
+    const sold = await app.act(item.id, 'liquidate', { state: 'sold', priceCents: 2500, currency: 'EUR' });
+    const next = await moveAt(item.id, car.id);
+    expect((await undo(item.id, next)).status).toBe(200);
+    expect(await app.thing(item.id)).toEqual(sold);
+  });
+
+  it('only undoes the latest disposal and rechecks the old place', async () => {
+    const box = await app.add({ type: 'bin', name: 'Parts tray', grid: { columns: 2, rows: 2 } });
+    const item = await app.add({ name: 'Meter', parent: box.id, compartment: 'B2' });
+    const before = await app.act(item.id, 'liquidate', { state: 'for_sale' });
+    const give = async () => {
+      await app.act(item.id, 'liquidate', { state: 'given_away' });
+      return (await app.detail(item.id)).history[0]!.id;
+    };
+    const takeBack = (event: number) => app.send('POST', `/api/things/${item.id}/liquidate/undo`, { event });
+    const first = await give();
+    expect((await takeBack(first)).status).toBe(204);
+    expect(await app.thing(item.id)).toEqual(before);
+    const next = await give();
+    expect((await takeBack(first)).status).toBe(409);
+    expect((await app.send('DELETE', `/api/things/${box.id}`)).status).toBe(204);
+    expect((await takeBack(next)).status).toBe(404);
+    expect(await app.thing(item.id)).toMatchObject({ parent: null, state: 'given_away' });
   });
 });
 

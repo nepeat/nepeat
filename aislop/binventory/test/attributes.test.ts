@@ -20,6 +20,17 @@ const define = async (name: string, type: AttributeType) => {
 };
 const scanned = (value: string | null) => ({ id: SCANNED, value });
 
+it('does not undo a later rename when retrying a lost attribute reply', async () => {
+  const { id } = await define('Bulb', 'text');
+  const path = `/api/attributes/${id}`;
+  const headers = { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() };
+  const save = () => app.request(path, { method: 'PATCH', headers, body: JSON.stringify({ name: 'Size' }) });
+  expect((await save()).status).toBe(200);
+  expect((await app.send('PATCH', path, { name: 'Bulb size' })).status).toBe(200);
+  expect((await save()).status).toBe(200);
+  expect((await list()).find((item) => item.id === id)?.name).toBe('Bulb size');
+});
+
 it('protects Scanned and keeps names distinct, even on rename', async () => {
   expect(await list()).toEqual([
     { id: 2, name: 'Matter code', type: 'text', things: 0 },

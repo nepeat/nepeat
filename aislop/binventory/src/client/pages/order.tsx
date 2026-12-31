@@ -9,7 +9,7 @@ import { api } from '../api.js';
 import { ask } from '../dialog.js';
 import { ThingPicker } from '../finder.js';
 import { describeSerial, formatDate } from '../format.js';
-import { useAction } from '../hooks.js';
+import { useAction, usePendingSaves } from '../hooks.js';
 import { queries, useOnce, useServer } from '../server.js';
 import { prepareReceipt } from '../receipt-reader.js';
 import { CheckedArrivals, Deadline, lineCard } from '../return-checks.js';
@@ -132,6 +132,8 @@ function LinkPicker({ check, connect }: { check: (thing: Thing) => { text: strin
 
 function Line({ order, line, link, busy, act, show }: LineProps) {
   const { id, description, quantity, product, received, arrivals } = line;
+  const target = (arrival: OrderLine['arrivals'][number]) => `${arrival.id}:${arrival.quantity}`;
+  const save = usePendingSaves(`unlink ${id}`, arrivals.map(target));
   const isOpen = received < quantity;
   const each = show(line.unitMinor);
   const landed = show(landedUnitMinor(order, line));
@@ -147,7 +149,8 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
   const unlink = async (arrival: OrderLine['arrivals'][number]) => {
     const { type, quantity: added } = arrival;
     const question = type === 'consumable' ? `Take the ${added} that arrived out of ${tagged(arrival)} again?` : `Unlink ${tagged(arrival)} from this order?`;
-    if (await ask({ question, yes: type === 'consumable' ? 'Take out' : 'Unlink' })) void act(() => api.unlink(order.id, id, arrival.id, added));
+    if (!(await ask({ question, yes: type === 'consumable' ? 'Take out' : 'Unlink' }))) return;
+    void act(() => save(target(arrival), (key) => api.unlink(order.id, id, arrival.id, added, key)));
   };
   return (
     <li class={lineCard}>

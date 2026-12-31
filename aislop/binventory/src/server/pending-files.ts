@@ -19,14 +19,22 @@ export async function reserveFile(db: Database, id: string, size: number) {
   );
   if (requireHousehold() === FIRST) return reserve(db);
   await db.transaction(async (tx) => {
-    const pending = await tx.first<{ bytes: number }>(
-      "SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) AS bytes FROM pending_files WHERE operation = 'upload'",
-    );
-    if (await storedBytes(tx) + pending!.bytes + size > HOUSEHOLD_BYTES) {
+    if (await storedBytes(tx, true) + size > HOUSEHOLD_BYTES) {
       throw fail(413, 'This file would put your household over its 2 GB limit. Remove a photo or attachment and try again.');
     }
     await reserve(tx);
   });
+}
+
+export async function keepDeletedFiles(db: Queries, files: readonly (Attachment & { size: number })[], now: number) {
+  const expires = now + 30 * 86_400_000;
+  for (const { id, size } of files) {
+    await db.run(
+      `INSERT INTO pending_files (id, operation, started_at, size) VALUES (?, 'upload', ?, ?)
+       ON CONFLICT (id) DO UPDATE SET operation = 'upload', started_at = excluded.started_at, size = excluded.size`,
+      id, expires - GRACE, size,
+    );
+  }
 }
 
 export async function queueRemovals(db: Queries, files: readonly Attachment[]) {
