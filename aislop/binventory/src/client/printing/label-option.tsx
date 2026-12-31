@@ -29,6 +29,7 @@ export interface NewShelves {
   tiers: number;
   portable: boolean;
   look?: Thing['look'];
+  doors?: Thing['doors'];
 }
 
 /** A toolbox and its cases, from the top down. */
@@ -87,6 +88,9 @@ export function useLabelOption(thing: Unsaved, several: NewShelves | NewToolbox 
   const name = shown && around ? `${around.name}\n${shown.name}` : shown?.name ?? thing.name;
   const text = useSettled(name, thing.assetTag);
   const design = designFor(shown?.id ?? example.id);
+  const preview = shelves && shown && shown.tier !== null && !design
+    ? { shelfMap: { levels: shelves.tiers, level: shown.tier, look: shelves.look ?? 'steel', doors: shelves.doors ?? [] } }
+    : {};
   const panel = (
     <>
       <div class="ticks">
@@ -100,7 +104,7 @@ export function useLabelOption(thing: Unsaved, several: NewShelves | NewToolbox 
           {(!error || data) && <PrinterPicker {...picker} />}
           {error && <><Problem text={error} /><button type="button" onClick={reload}>Try again</button></>}
           {printer && (
-            <LabelDesign printer={printer} thing={{ ...example, ...text }} design={design} publicUrl={session?.publicUrl} length={length} onLength={setLength} bigOnly={bigOnly} itemLabel={data?.defaultItemLabel}>
+            <LabelDesign printer={printer} thing={{ ...example, ...text, ...preview }} design={design} publicUrl={session?.publicUrl} length={length} onLength={setLength} bigOnly={bigOnly} itemLabel={data?.defaultItemLabel}>
               {several ? bulk?.(undefined, parts) : share(example.id)}
             </LabelDesign>
           )}

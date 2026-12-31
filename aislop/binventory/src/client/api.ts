@@ -375,9 +375,9 @@ export const api = {
   customPreview: (input: CustomBatch) => send<{ png: string; digest: string }>('POST', '/api/print/fold', input),
   printBatch: (input: PrintBatch, key: string) => send<number[]>('POST', '/api/print/batch', input, key),
   /** Null if the label is better drawn here, with the fonts of this device. */
-  labelPicture: ({ code, name, assetTag, consumable, slotMap, printerCode, labelSerial }: LabelContent, size: { length?: LabelLength; pole?: boolean; dpi?: number }) =>
+  labelPicture: ({ code, name, assetTag, consumable, slotMap, shelfMap, printerCode, labelSerial }: LabelContent, size: { length?: LabelLength; pole?: boolean; dpi?: number }) =>
     send<{ png: string | null }>('POST', '/api/print/fold', {
-      code, name, assetTag, slotMap, printerCode, labelSerial, ...size, consumable: consumable && { code: consumable.code, name: consumable.name },
+      code, name, assetTag, slotMap, shelfMap, printerCode, labelSerial, ...size, consumable: consumable && { code: consumable.code, name: consumable.name },
     }),
   sendLabel: (input: SendLabelInput) => send<{ id: number }>('POST', '/api/print/jobs', input),
   answerJobs: (input: AnswerInput) => send<PrintOverview>('POST', '/api/print/answers', input),

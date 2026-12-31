@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import type { WSContext } from 'hono/ws';
 import { WebSocket } from 'ws';
 import { z } from 'zod';
-import { nameInput, splitInput } from '../shared/inputs.js';
+import { nameInput, shelvesInput, splitInput } from '../shared/inputs.js';
 import { MAX_NAME } from '../shared/names.js';
 import { LABEL_LENGTHS, printerAddress, SMALL_LENGTH, STICKER_CODE } from '../shared/printers.js';
 import {
@@ -59,6 +59,10 @@ const pictureInput = z.strictObject({
   slotMap: z.strictObject({
     split: splitInput.shape.split.unwrap(), position: nameInput, bin: nameInput, name: nameInput,
   }).optional(),
+  shelfMap: z.strictObject({
+    levels: shelvesInput.shape.tiers, level: z.union([z.literal(0), shelvesInput.shape.tiers]),
+    look: shelvesInput.shape.look, doors: shelvesInput.shape.doors.unwrap(),
+  }).refine(({ levels, level, doors }) => level <= levels && doors.every(({ from, to }) => from <= to && to <= levels)).optional(),
   length: z.literal(LABEL_LENGTHS).default(SMALL_LENGTH),
   pole: z.boolean().default(false),
   dpi: z.literal([203, 300]).optional(),

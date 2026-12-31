@@ -2014,6 +2014,12 @@ the divider positions, even after a slot is renamed. The ordinary label
 has the whole name of the bin, on several lines if it is long, and the map
 beside the name of the slot.
 
+On **Small** and **Big**, a shelf appears from the front beside the code. The black
+row marks the level, counting from the bottom. A whole shelf has no marked row.
+Doors appear to the left of the levels they cover. Above five levels the drawing
+gives way to the level number over the total, or just the total for a whole shelf.
+If the code needs the space, it takes priority.
+
 **Pole** is for a round upright about 25 mm across. Stick the label lengthwise
 with the name facing you. Above and below the name, the same Code 128 barcode
 runs along the upright. It holds the full code, such as `LOC-Q6R4PJ`, not the

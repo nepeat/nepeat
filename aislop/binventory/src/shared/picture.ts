@@ -6,7 +6,7 @@ import { canPart, isEastern, joined, lettersOf, wordsOf } from './letters.js';
 import { DOTS_PER_MM, PICTURE_WIDTH, type CustomLabel, type ItemLabel, type LabelLength, type LabelPair } from './printing.js';
 import { slotsOf, type Split } from './slots.js';
 import { CASE } from './cases.js';
-import { isPart, isPlaceType, type Reference, type Thing } from './types.js';
+import { isPart, isPlaceType, type Door, type Look, type Reference, type Thing } from './types.js';
 import { zebraWidth } from './zpl.js';
 
 const MARGIN = 12;
@@ -68,16 +68,25 @@ interface SlotMap {
   bin: string;
 }
 
+interface ShelfMap {
+  levels: number;
+  level: number;
+  look: Look;
+  doors: Door[];
+}
+
 /** What the printer page and the form know about a label, also before the thing exists. */
 export type LabelContent = Pick<Thing, 'code' | 'name' | 'assetTag'> & {
   labelSerial?: string | undefined;
   consumable?: Reference;
   slotMap?: SlotMap;
+  shelfMap?: ShelfMap;
   printerCode?: string;
 };
 export type LabelDesign = LabelPair | 'pole' | undefined;
 
-export type LabelSource = Pick<Thing, 'type' | 'tier' | 'slot' | 'path' | 'name' | 'assetTag' | 'code' | 'drawer' | 'drawerSize'> & Partial<Pick<Thing, 'serialNumber'>>;
+export type LabelSource = Pick<Thing, 'type' | 'tier' | 'slot' | 'path' | 'name' | 'assetTag' | 'code' | 'drawer' | 'drawerSize' | 'levelCount' | 'doors'>
+  & Partial<Pick<Thing, 'serialNumber' | 'look'>> & Pick<LabelContent, 'shelfMap'>;
 
 export function labelOf(thing: LabelSource, design?: LabelDesign, itemLabel: ItemLabel = 'serial'): LabelContent {
   const serial = thing.serialNumber?.trim();
@@ -85,13 +94,19 @@ export function labelOf(thing: LabelSource, design?: LabelDesign, itemLabel: Ite
   const pair = design && design !== 'pole' ? design : undefined;
   // Four cases that are only called that need the name of their box to be told from those of another one.
   if (!pair && thing.name === CASE && thing.drawer && thing.path.length > 0) return { ...thing, name: `${thing.path.at(-1)!.name.replace(/\s+/g, ' ')}\n${CASE}` };
-  if (!pair && !isPart(thing)) return thing;
+  if (!pair && !isPart(thing) && thing.tier !== 0) return thing;
   const fromItem = pair && thing.type === 'consumable';
   const part = fromItem ? thing.path.at(-1) : thing;
   const parent = thing.path.at(fromItem ? -2 : -1);
   const label = pair
     ? { ...pair.bin, assetTag: '', consumable: pair.consumable }
-    : { ...thing, name: `${parent!.name.replace(/\s+/g, ' ')}\n${thing.name.replace(/\s+/g, ' ')}` };
+    : thing.tier === 0 ? thing : { ...thing, name: `${parent!.name.replace(/\s+/g, ' ')}\n${thing.name.replace(/\s+/g, ' ')}` };
+  if (!design && thing.tier !== null) {
+    const shelf = thing.tier === 0 ? thing : parent;
+    if (shelf?.tier === 0 && shelf.levelCount && thing.tier <= shelf.levelCount) {
+      return { ...label, shelfMap: { levels: shelf.levelCount, level: thing.tier, look: shelf.look ?? 'steel', doors: shelf.doors ?? [] } };
+    }
+  }
   if (!part?.slot || !parent?.split || label.code !== part.code) return label;
   return { ...label, slotMap: { split: parent.split, position: part.slot, name: part.name, bin: parent.name } };
 }
@@ -447,14 +462,61 @@ export function labelHeading({ code, labelSerial }: LabelContent, length: LabelL
   return letters.length <= limit ? labelSerial : `${letters.slice(0, 4).join('')}…${letters.slice(-4).join('')}`;
 }
 
-function drawBarCode(pen: Pen, printed: string, width: number, height: number, size: number) {
+function drawShelfMap(pen: Pen, { levels, level, look, doors }: ShelfMap, room: number, height: number) {
+  const width = Math.min(40, room - 2 * GAP);
+  if (width < 26) return;
+  const x = Math.floor((room - width) / 2);
+  const y = (height - 32) / 2;
+  if (levels > 5) {
+    const number = (n: number, middle: number) => {
+      const text = String(n);
+      const m = pen.measureText(text);
+      pen.fillText(text, Math.round((room - m.width) / 2), Math.round(middle + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2));
+    };
+    useFont(pen, 700, level ? 16 : 21);
+    if (level) {
+      number(level, y + 7);
+      pen.fillRect(x, y + 15, width, 2);
+    }
+    number(levels, y + (level ? 25 : 16));
+    return;
+  }
+  pen.fillRect(x, y, width, 32);
+  pen.fillStyle = '#000000';
+  const cupboard = look === 'built-in';
+  const door = cupboard && doors.length ? 8 : 0;
+  const left = x + 2 + door;
+  const span = width - 4 - door;
+  const rail = look === 'steel' ? 3 : 2;
+  const lip = look === 'wire' ? 2 : 0;
+  const row = (n: number) => y + 2 + Math.round((levels - n) * (cupboard ? 26 : 24) / levels);
+  pen.fillRect(left + lip, y + 2, rail, 28);
+  pen.fillRect(left + span - lip - rail, y + 2, rail, 28);
+  for (let n = 0; n <= levels; n++) {
+    pen.fillRect(left, row(n), span, n && n === level ? row(n - 1) - row(n) : 2);
+  }
+  if (door) for (const { from, to } of doors) {
+    const top = row(to) + (to === levels ? 0 : 2);
+    const h = row(from - 1) + (from === 1 ? 2 : 0) - top;
+    pen.fillRect(x + 2, top, 6, h);
+    if (h >= 9) {
+      pen.fillStyle = '#ffffff';
+      pen.fillRect(x + 4, top + Math.floor(h / 2) - 2, 2, 4);
+      pen.fillStyle = '#000000';
+    }
+  }
+}
+
+function drawBarCode(pen: Pen, printed: string, width: number, height: number, size: number, shelf?: ShelfMap) {
   pen.fillRect(0, 0, width, height);
   pen.fillStyle = '#ffffff';
   useFont(pen, 700, size);
   useFont(pen, 700, Math.floor(size * Math.min(1, (width - 2 * GAP) / codeWidth(pen, printed))));
   const metrics = pen.measureText(printed);
   const baseline = Math.round((height + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
-  pen.fillText(printed, Math.round((width - metrics.width) / 2), baseline);
+  const left = Math.round((width - metrics.width) / 2);
+  pen.fillText(printed, left, baseline);
+  if (shelf) drawShelfMap(pen, shelf, left, height);
   pen.fillStyle = '#000000';
 }
 
@@ -478,7 +540,7 @@ const isUnnamed = ({ name, code, slotMap }: LabelContent) => !slotMap && (!name.
 
 function drawSmall(pen: Pen, thing: LabelContent, publicUrl: string, bars: Uint8ClampedArray | undefined, size: typeof SMALL) {
   const { width } = pen.canvas;
-  drawBarCode(pen, labelHeading(thing, SMALL_LENGTH), width, size.bar, size.code);
+  drawBarCode(pen, labelHeading(thing, SMALL_LENGTH), width, size.bar, size.code, size === SMALL ? thing.shelfMap : undefined);
   if (bars) drawBars(pen, bars, width / 2, width, size.bar, size.bars, size.barDots);
   drawCodeIn(pen, thing.printerCode ?? labelAddress(publicUrl, thing.code), size.qrLeft, size.qrTop, size.qr, size.square);
 
@@ -501,7 +563,7 @@ function drawSmall(pen: Pen, thing: LabelContent, publicUrl: string, bars: Uint8
 function drawBig(pen: Pen, thing: LabelContent, publicUrl: string, bars?: Uint8ClampedArray) {
   const { height } = pen.canvas;
   const { column, bar, qr } = BIG;
-  drawBarCode(pen, labelHeading(thing, BIG_LENGTH), column, bar, BIG.code);
+  drawBarCode(pen, labelHeading(thing, BIG_LENGTH), column, bar, BIG.code, thing.shelfMap);
   drawCodeIn(pen, thing.printerCode ?? labelAddress(publicUrl, thing.code), Math.round((column - qr) / 2), bar, qr, 9);
   if (bars) drawBars(pen, bars, column / 2, BIG.names, bar + qr, BIG.bars);
 
