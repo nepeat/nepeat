@@ -100,6 +100,10 @@ fn setting(name: &str) -> Result<String> {
         .with_context(|| format!("{name} is not set"))
 }
 
+fn home_name() -> String {
+    env::var("PAPERS_HOME").unwrap_or_else(|_| "home".into())
+}
+
 /// The currency at home. "$" is US dollars there unless a paper says something else.
 fn home_currency() -> Result<String> {
     let currency = setting("HOME_CURRENCY").unwrap_or_else(|_| wire::dollars());
