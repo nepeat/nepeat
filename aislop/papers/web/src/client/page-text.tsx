@@ -74,22 +74,37 @@ export function find({ text, at }: Folded, query: string) {
   return hits;
 }
 
+/** For each line the parts of it that are found, and which hit they belong to. */
+export type Spots = { hit: number; from: number; to: number }[][];
+
+export function spots(lines: string[], query: string): Spots {
+  const hits = find(fold(whole(lines)), query);
+  let offset = 0, first = 0;
+  return lines.map(text => {
+    const from = offset;
+    const to = from + text.length;
+    offset = to + 1;
+    const found = [];
+    while (first < hits.length && hits[first]![1] <= from) first++;
+    for (let i = first; i < hits.length && hits[i]![0] < to; i++) {
+      found.push({ hit: i, from: Math.max(0, hits[i]![0] - from), to: Math.min(text.length, hits[i]![1] - from) });
+    }
+    return found;
+  });
+}
+
 export type Hit = ReturnType<typeof shape>[];
 
 /** The boxes of each hit on a page. One that goes on in the next line has two. */
 export function locate(lines: Line[], query: string): Hit[] {
-  const hits = find(fold(whole(lines.map(line => line.text))), query);
-  const boxes: Hit[] = hits.map(() => []);
-  let offset = 0, first = 0;
-  for (const { text, quad: [a, b, c, d], edges } of lines) {
-    const from = offset;
-    const to = from + text.length;
-    offset = to + 1;
-    while (first < hits.length && hits[first]![1] <= from) first++;
-    for (let i = first; i < hits.length && hits[i]![0] < to; i++) {
-      const edge = (index: number) => edges[Array.from(text.slice(0, Math.max(0, index - from))).length] ?? 1;
-      const [l, r] = [edge(hits[i]![0]), edge(hits[i]![1])];
-      if (r > l) boxes[i]!.push(shape([between(a, b, l), between(a, b, r), between(d, c, r), between(d, c, l)]));
+  const boxes: Hit[] = [];
+  for (const [n, found] of spots(lines.map(line => line.text), query).entries()) {
+    const { text, quad: [a, b, c, d], edges } = lines[n]!;
+    for (const { hit, from, to } of found) {
+      const box = boxes[hit] ??= [];
+      const edge = (index: number) => edges[Array.from(text.slice(0, index)).length] ?? 1;
+      const [l, r] = [edge(from), edge(to)];
+      if (r > l) box.push(shape([between(a, b, l), between(a, b, r), between(d, c, r), between(d, c, l)]));
     }
   }
   return boxes;
@@ -143,7 +158,7 @@ export function PageText({ lines, width, ratio }: { lines: Line[]; width: number
 
 type Point = readonly [number, number];
 
-const lineOf = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest('.page-text > div') ?? undefined;
+const lineOf = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest('.page-text > div, .read-line') ?? undefined;
 
 /**
  * The pages from one end of the selection to the other. They have to stay, or it would jump.

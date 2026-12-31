@@ -3,7 +3,7 @@ import type { Card, Choice, Place, Value } from '../shared/types.js';
 import { transport } from './api.js';
 import { FIGURES } from './icons.js';
 import { useRedaction } from './cover.js';
-import { CoveredPage, missing, type Line } from './covered-page.js';
+import { CoveredPage, missing, type Layout } from './covered-page.js';
 
 const colors = ['#1d5c63', '#a4461c', '#3b3f8f', '#2c6a3f', '#8a2b3f', '#5b4a8a', '#7a5200', '#1f5f94',
   '#5d6b1f', '#46545a', '#7b3a74', '#0f6b5c', '#8c4a2f', '#2f4f7a', '#6a5a14', '#93324f'];
@@ -41,7 +41,7 @@ function box({ box: [x, y, width, height] }: Place) {
   return { left: `${100 * x}%`, top: `${100 * y}%`, width: `${100 * width}%`, height: `${100 * height}%` };
 }
 
-interface Full { ratio: number; rough: boolean; done: (ratio?: number) => void; lines: (lines: Line[]) => void }
+interface Full { ratio: number; rough: boolean; done: (ratio?: number) => void; lines: (layout: Layout) => void }
 
 /** A picture that is still coming when its page goes should not hold up the next ones. */
 function cancel(img: HTMLImageElement | null) {

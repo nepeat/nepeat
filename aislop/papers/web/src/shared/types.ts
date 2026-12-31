@@ -182,5 +182,5 @@ export interface Upload {
 export interface Connection { id: string; name: string; made: string; used: string }
 export interface Failure { error: string }
 
-/** For each page its width by its height and, if asked for, its text. Null for one that is not read yet. */
-export type Pages = ({ ratio: number; lines?: string[] } | null)[];
+/** For each page its width by its height and, if asked for, its text and what Sonnet read on it. Null for one that is not read yet. */
+export type Pages = ({ ratio: number; lines?: string[]; sonnet?: string } | null)[];

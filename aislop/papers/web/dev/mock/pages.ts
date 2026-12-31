@@ -38,7 +38,8 @@ export function draw(doc: Sample, n: number, edition = 0) {
   const { color } = from;
   const out: string[] = [];
   const spots: Spot[] = [];
-  const lines: { text: string; quad: number[][]; edges: number[]; sure: number }[] = [];
+  const lines: { text: string; quad: number[][]; edges: number[]; sure: number; row: number }[] = [];
+  let row = 0, baseline = NaN;
   function mark(key: Spot['key'], x: number, y: number, w: number, h: number, value?: string) {
     spots.push({ key, value, place: { page: n, box: [x / 850, y / 1100, w / 850, h / 1100] } });
   }
@@ -48,7 +49,9 @@ export function draw(doc: Sample, n: number, edition = 0) {
     const width = Math.min(max, size * s.replace(/[irlt.,' ]/g, '').length * .31 + size * s.length * .28);
     const left = (x - (anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0)) / 850;
     const right = left + width / 850, top = (y - size) / 1100, bottom = (y + .28 * size) / 1100;
-    lines.push({ text: s, quad: [[left, top], [right, top], [right, bottom], [left, bottom]], edges: edges(s), sure: 1 });
+    if (lines.length && Math.abs(y - baseline) > size / 2) row++;
+    baseline = y;
+    lines.push({ text: s, quad: [[left, top], [right, top], [right, bottom], [left, bottom]], edges: edges(s), sure: /^(Cumin|Pain relief)/.test(s) ? .88 : 1, row });
     out.push(`<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="${font}" font-size="${size}" font-weight="${weight}" fill="${fill}" textLength="${width}" lengthAdjust="spacingAndGlyphs">${escape(s)}</text>`);
     if (key) mark(key, x - (anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0) - 7,
       y - size * .94, width + 14, size * 1.28, value ?? s);

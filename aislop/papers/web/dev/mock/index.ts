@@ -143,6 +143,11 @@ export function createMock() {
     if (typeof svg === 'string' && !entries.has(id)) return new File([svg], `${id}.svg`, { type: svgType });
   }
 
+  /** Only what the reader got wrong, as from the server. */
+  function sonnet(id: string, lines: { text: string }[]) {
+    return rereads.get(id)?.state === 'done' ? lines.slice(0, 5).map(line => line.text).join('\n') : undefined;
+  }
+
   function image(id: string, n: number, _size: 'thumb' | 'full', original = false): string {
     const source = page(id, n, original);
     return typeof source === 'string' ? `data:${svgType},${encodeURIComponent(source)}` : source?.uri ?? '';
@@ -263,9 +268,11 @@ export function createMock() {
     }
     if (route === 'papers' && id && operation === 'pages' && !number) {
       const found = leaves(id);
-      return found.pages.length ? json(found.pages.map(({ source, n }) => source.sample && {
-        ratio: 850 / 1100,
-        lines: searchParams.get('text') === 'true' ? draw(source.sample, n, found.edition).lines.map(line => line.text) : undefined,
+      return found.pages.length ? json(found.pages.map(({ source, n }) => {
+        if (!source.sample) return;
+        if (searchParams.get('text') !== 'true') return { ratio: 850 / 1100 };
+        const { lines } = draw(source.sample, n, found.edition);
+        return { ratio: 850 / 1100, lines: lines.map(line => line.text), sonnet: sonnet(id, lines) };
       }).map(page => page ?? null)) : missing();
     }
     if (route === 'papers' && id && operation === 'pages' && number && extra === 'layout') {
@@ -281,7 +288,7 @@ export function createMock() {
           lines: Number(number) > entry!.paper.ready ? undefined : [] });
       }
       const { svg, lines } = draw(ref.source.sample, ref.n, edition);
-      if (searchParams.get('image') === 'false') return json({ lines });
+      if (searchParams.get('image') === 'false') return json({ lines, sonnet: sonnet(id, lines) });
       const original = searchParams.get('original') === 'true';
       const photo = original && ref.source.photos?.[ref.n - 1];
       if (original && !photo) return missing();
@@ -294,7 +301,7 @@ export function createMock() {
         }
       }
       const image = new TextEncoder().encode(photo ? await photo.file.text() : svg);
-      return json({ image: btoa(Array.from(image, n => String.fromCharCode(n)).join('')), lines, mime: svgType });
+      return json({ image: btoa(Array.from(image, n => String.fromCharCode(n)).join('')), lines, sonnet: photo ? undefined : sonnet(id, lines), mime: svgType });
     }
     const download = method === 'GET' && route === 'papers' && operation === 'pages' && extra === 'original';
     if (extra !== undefined && (!download || tail !== undefined)) return missing();

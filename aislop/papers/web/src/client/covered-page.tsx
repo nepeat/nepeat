@@ -3,13 +3,15 @@ import { Dust, type Match } from './cover.js';
 import { queries, useOwn } from './server.js';
 
 type Point = [number, number];
-export type Line = { text: string; quad: [Point, Point, Point, Point]; sure: number; edges: number[] };
+export type Line = { text: string; quad: [Point, Point, Point, Point]; sure: number; edges: number[]; /** Lines with the same number stand beside each other. */ row?: number };
 export type Layout = {
   /** Absent when only the lines were asked for. */
   image?: string;
   mime?: 'image/svg+xml';
   /** Absent while the page is not read. */
   lines?: Line[];
+  /** What Sonnet read on the page, when it did. */
+  sonnet?: string;
 };
 
 export const missing = 'text-xs text-quiet';
@@ -66,7 +68,7 @@ export function covers(lines: Line[], match: Match) {
 
 export function CoveredPage({ id, page, full, original, match, alt, ratio, unread = false, failed, lines }: {
   id: string; page: number; full?: boolean; original?: boolean; match: Match; alt: string; ratio: (n: number) => void;
-  unread?: boolean; failed?: () => void; lines?: (lines: Line[]) => void;
+  unread?: boolean; failed?: () => void; lines?: (layout: Layout) => void;
 }) {
   const slot = useRef<HTMLSpanElement>(null);
   const [near, set] = useState(!!full);
@@ -80,7 +82,7 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, unrea
     observer.observe(slot.current!);
     return () => observer.disconnect();
   }, [near]);
-  useLayoutEffect(() => { if (layout?.lines) lines?.(layout.lines); }, [layout]);
+  useLayoutEffect(() => { if (layout?.lines) lines?.({ lines: layout.lines, sonnet: layout.sonnet }); }, [layout]);
   const bars = useMemo(() => layout?.lines && covers(layout.lines, match), [layout, match]);
   const [broken, setBroken] = useState<Layout>();
   const isMissing = !!(layout || error) && (!layout || layout === broken);

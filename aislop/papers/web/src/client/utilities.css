@@ -23,6 +23,7 @@
 @source './review.tsx';
 @source './scan.tsx';
 @source './settings.tsx';
+@source './text-view.tsx';
 @source './timeline.tsx';
 @source './ui.tsx';
 @source './upload.tsx';

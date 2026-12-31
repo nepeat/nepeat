@@ -118,6 +118,9 @@ pub(super) struct Layout {
     /// Absent while the page is not read.
     #[serde(skip_serializing_if = "Option::is_none")]
     lines: Option<Vec<Line>>,
+    /// What Sonnet read on the page, when it did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sonnet: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -132,6 +135,8 @@ pub(super) struct Contained {
     ratio: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     lines: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sonnet: Option<String>,
 }
 
 /// What is needed to lay out and search a whole paper before its pages are loaded. Null is a page without a reading.
@@ -147,19 +152,24 @@ pub(super) async fn pages(
         "p.layout - 'lines' || '{\"lines\":[]}'"
     };
     let query = format!(
-        "SELECT {layout} FROM visible_pages v LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+        "SELECT {layout},s.text FROM visible_pages v LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+         LEFT JOIN reread_text s ON $3 AND s.filing_id=v.id AND s.number=v.number
          WHERE v.id=$1 AND v.home=$2 ORDER BY v.number",
     );
-    let contained = |sqlx::types::Json(page): sqlx::types::Json<Page>| Contained {
+    let contained = |sqlx::types::Json(page): sqlx::types::Json<Page>, sonnet| Contained {
         ratio: f64::from(page.width) / f64::from(page.height),
         lines: text.then(|| placed(page.lines).into_iter().map(|line| line.text).collect()),
+        sonnet,
     };
     // The places are many times longer than the text, so they are not in memory for the whole paper.
-    let pages: Vec<_> = sqlx::query_scalar(sqlx::AssertSqlSafe(query))
+    let pages: Vec<_> = sqlx::query_as(sqlx::AssertSqlSafe(query))
         .bind(id)
         .bind(&home.name)
+        .bind(text)
         .fetch(&home.pool)
-        .map_ok(|page: Option<sqlx::types::Json<Page>>| page.map(contained))
+        .map_ok(|(page, sonnet): (Option<sqlx::types::Json<Page>>, Option<String>)| {
+            page.map(|page| contained(page, sonnet))
+        })
         .try_collect()
         .await?;
     check_session(signed).await?;
@@ -199,6 +209,7 @@ struct Source {
     source_page: i32,
     version: String,
     layout: Option<sqlx::types::Json<Page>>,
+    sonnet: Option<String>,
 }
 
 pub(super) async fn layout(
@@ -208,10 +219,11 @@ pub(super) async fn layout(
     signed: Option<Extension<SignedIn>>,
 ) -> Result<Json<Layout>> {
     let source: Source = sqlx::query_as(
-        "SELECT f.sha256 AS hash,photo.sha256 AS photo,v.source_page,r.version,p.layout
+        "SELECT f.sha256 AS hash,photo.sha256 AS photo,v.source_page,r.version,p.layout,s.text AS sonnet
          FROM visible_pages v JOIN readings r ON r.id=v.reading JOIN papers f ON f.id=r.paper_id
          LEFT JOIN visible_photos photo ON $4 AND photo.home=v.home AND photo.id=v.id AND photo.number=$2 AND photo.page=v.number
          LEFT JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+         LEFT JOIN reread_text s ON NOT $4 AND s.filing_id=v.id AND s.number=v.number
          WHERE v.id=$1 AND v.home=$3 AND CASE WHEN $4 THEN photo.number ELSE v.number END=$2",
     )
     .bind(id)
@@ -235,6 +247,7 @@ pub(super) async fn layout(
         return Ok(Json(Layout {
             image: None,
             lines: Some(lines),
+            sonnet: source.sonnet,
         }));
     }
     let (hash, page) = match source.photo {
@@ -266,6 +279,7 @@ pub(super) async fn layout(
     Ok(Json(Layout {
         image: Some(image),
         lines: lines.map(placed),
+        sonnet: source.sonnet,
     }))
 }
 

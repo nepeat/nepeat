@@ -104,6 +104,14 @@ async function viewer(page: Page, at?: 'between' | 'found' | 'selected') {
   });
 }
 
+/** Nothing where the viewer has no text yet. */
+async function text(page: Page) {
+  const choice = button(page, 'Text');
+  if (!await choice.count()) return;
+  await choice.click();
+  await page.locator('.read-line').first().waitFor();
+}
+
 async function receipt(page: Page) {
   await open(page, 'groceries');
   await button(page, '36 more').waitFor();
@@ -630,6 +638,10 @@ export const tours: Record<string, Step[]> = {
     step('between', page => viewer(page, 'between')),
     step('found', page => viewer(page, 'found')),
     step('selected', page => viewer(page, 'selected')),
+    step('text', async page => {
+      await viewer(page, 'found');
+      await text(page);
+    }),
   ],
   postcard: [step('label', postcard)],
   paystub: [
@@ -656,6 +668,10 @@ export const tours: Record<string, Step[]> = {
       await receiptPage(page);
       const original = button(page, 'Original');
       if (await original.count()) await original.click();
+    }),
+    step('text', async page => {
+      await receiptPage(page);
+      await text(page);
     }),
     step('amount', async page => {
       await page.locator('.coming').filter({ hasText: 'Dental cleaning' }).click();
@@ -690,7 +706,7 @@ export const areas = {
   postal: { tours: ['postcard'], files: /chaos-post|\/(paper|decisions)\b/ },
   payroll: { tours: ['paystub'], files: /\/paystub\b/ },
   papers: { tours: ['reader', 'receipt'], files: /\/(paper|pages|artwork)\b/ },
-  reading: { tours: ['viewer'], files: /\/(viewer|page-text|pages|covered-page)\b/ },
+  reading: { tours: ['viewer'], files: /\/(viewer|page-text|text-view|pages|covered-page)\b/ },
 };
 
 export const pages = /^(src\/|dev\/(mock\/|standalone\.)|vite\.config\.)/;
