@@ -61,6 +61,26 @@ fn a_payment_to_a_vendor_is_a_receipt_not_a_transfer() {
 #[test]
 fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
     for (sender, message, expected) in [
+        (
+            "Harbor Cards",
+            "Your automatic payment has been processed.\nCredit card account ending in 1234",
+            "Payment",
+        ),
+        (
+            "Ivy Bank",
+            "Your automatic payment has been processed.\nFrom: Checking\nVisa card account ending in 1234",
+            "Payment",
+        ),
+        (
+            "Burbank Water and Power",
+            "Your automatic payment has been processed.\nVisa card ending in 1234",
+            "Receipt",
+        ),
+        (
+            "Northlight Power",
+            "Your automatic payment has been processed.\nFrom: Ivy Bank Visa card ending in 1234",
+            "Receipt",
+        ),
         ("Ivy Bank", "Power Cash Rewards credit card payment received", "Payment"),
         (
             "Ivy Bank",
@@ -102,7 +122,10 @@ fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
             "Payment",
         ),
     ] {
-        let lines = [sender, message, "Amount paid: $12.00"];
+        let lines = std::iter::once(sender)
+            .chain(message.lines())
+            .chain(["Amount paid: $12.00"])
+            .collect::<Vec<_>>();
         let (paper, _) = with(&lines);
         assert!(tagger::answer(&paper).is_kind(expected), "{sender} {message}");
         let checked = filed(&lines, "Payment", Some("USD12.00"));
@@ -110,6 +133,7 @@ fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
         assert_eq!(amount(&checked).value.as_deref(), Some("USD12.00"));
     }
     for text in [
+        "If rent payment is received late, a fee applies",
         "Once your payment is received, we will schedule your visit",
         "Rent payment received after the 5th incurs a late fee",
         "Your insurance payment received June 1 was returned",
@@ -127,9 +151,11 @@ fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
         "Fedwire payment sent to Cedar Title",
         "HELOC payment received",
         "Your automatic payment has been processed.\nHome equity line of credit",
-        "Alder Home Loans\nYour automatic payment has been processed.",
+        "Alder Home Loans\nYour automatic payment has been processed.\nBiweekly payment plan",
+        "Your mortgage payment has been processed.\nIf payment is received late, fees apply.",
     ] {
-        assert!(filed(&["Ivy Bank", text], "Payment", None).is_kind("Payment"));
+        let lines = std::iter::once("Ivy Bank").chain(text.lines()).collect::<Vec<_>>();
+        assert!(filed(&lines, "Payment", None).is_kind("Payment"));
     }
 }
 
