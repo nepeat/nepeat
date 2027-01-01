@@ -84,7 +84,11 @@ def configure(wiki):
     site = f"sites/{wiki.site}"
 
     # Behind the Tailscale proxy, which also ends TLS.
-    wiki("PUT", "system/security", {"trustProxy": True})
+    wiki(
+        "PUT",
+        "system/security",
+        {"proxyTrust": {"mode": "HOPS", "hops": 1}, "trustForwardedHost": True},
+    )
     wiki("PUT", "system/api", {"isEnabled": True})
     # The pod's port is reachable only for the Tailscale proxy and vmagent.
     wiki(
