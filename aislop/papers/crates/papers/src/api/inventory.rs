@@ -190,7 +190,12 @@ pub(super) async fn send(
     exists(&home, id).await?;
     let _place = PLACES.acquire().await.map_err(|_| UNAVAILABLE)?;
     let paper = catalog::cards(&home, &[id], true).await?.pop().ok_or(GONE)?;
-    if !super::versions::receipt(&paper) {
+    if !super::versions::receipt(&paper)
+        || paper["amount"]
+            .as_str()
+            .and_then(parse_money)
+            .is_some_and(|(_, n)| n < 0)
+    {
         return Err(INVALID);
     }
     let mut invoice = invoice(&home, id, &paper).await?;

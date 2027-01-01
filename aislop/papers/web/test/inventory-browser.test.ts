@@ -6,6 +6,16 @@ const open = browserTests();
 const url = 'https://inventory.example.com/orders/invoices/vet?household=1';
 const SIZES = [[382, 580], [669, 867], [1400, 844]] as const;
 
+test('a refund shows its sign and is not offered as a purchase', async () => {
+  const { page, button, open: show, log } = await open({ between: async (_, path, next) => {
+    if (path === '/papers/vet') return Response.json({ ...await (await next()).json(), amount: 'USD-25.00' });
+  } });
+  await show('vet');
+  await page.locator('.paper .price').getByText('-$25.00').waitFor();
+  expect(await button('Send to inventory').count()).toBe(0);
+  expect(log.filter(line => line.includes('inventory'))).toEqual([]);
+});
+
 test.each(SIZES)('a bill is sent, corrected and then shows its order, at %i × %i', async (width, height) => {
   let state: Inventory = { state: 'none' };
   const sent: unknown[] = [];

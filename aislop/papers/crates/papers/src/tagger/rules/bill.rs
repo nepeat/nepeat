@@ -3,7 +3,10 @@
 //! Nothing is made to fit. Every line stands on the paper as it is told here, and the paper's own arithmetic says whether
 //! all of them were read.
 
-use super::{Line, Paper, currency, dates, money};
+use super::{
+    Line, Paper, currency, dates, money,
+    transaction::{self, Flow},
+};
 use crate::wire::{Bill, BillLine, LineKind, Place, Printed};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -229,7 +232,7 @@ impl Paper {
             .iter()
             .any(|l| ["original", "saving", "saved"].iter().any(|s| l.low.contains(s)))
         {
-            explanations(&entries(&rows(self), &Columns::default(), 100))
+            explanations(&entries(&rows(self), &Columns::default(), 100, self.flow()))
         } else {
             Explanations::default()
         }
@@ -314,9 +317,10 @@ pub(super) fn bill(paper: &Paper) -> Option<(Bill, bool)> {
     let columns = head.map(|h| Columns::new(&rows[h])).unwrap_or_default();
     let starts = head.map(|h| h + 1).into_iter().chain([0]);
     let mut unsure = false;
+    let flow = paper.flow();
     let tries: Vec<Vec<Entry>> = starts
         .map(|start| {
-            let mut read = entries(&rows[start..], &columns, scale);
+            let mut read = entries(&rows[start..], &columns, scale, flow);
             let notes = explanations(&read);
             unsure |= notes.unsure;
             read.retain(|e| !matches!(e, Entry::Line(l) if notes.includes(l.place.page, l.place.quad[0])));
@@ -447,7 +451,7 @@ fn charged(entries: &[Entry], total: usize, old: bool) -> Option<usize> {
     None
 }
 
-fn entries(rows: &[Row], columns: &Columns, scale: i64) -> Vec<Entry> {
+fn entries(rows: &[Row], columns: &Columns, scale: i64, flow: Flow) -> Vec<Entry> {
     let minor = |hundredths| money::minor_units(hundredths, scale);
     let mut out: Vec<Entry> = vec![];
     // The row above, when it has no amount. It may be the name of what comes next.
@@ -486,10 +490,10 @@ fn entries(rows: &[Row], columns: &Columns, scale: i64) -> Vec<Entry> {
             out.push(Entry::Savings(row.place()));
             continue;
         }
-        if PARTS.iter().any(|w| words.contains(w)) {
+        if PARTS.iter().any(|w| words.contains(w)) || transaction::tender(&label.to_ascii_lowercase(), amount) {
             continue;
         }
-        let kind = kind(label, &words, amount);
+        let kind = kind(label, &words, if flow == Flow::Refund { amount.abs() } else { amount });
         let with_tax = matches!(kind, LineKind::Tax) && INCLUDED.iter().any(|w| words.contains(w));
         // "Total incl. VAT" is all of it, and "VAT included" is a part.
         let whole_sum = with_tax && TOTALS.iter().any(|w| words.starts_with(w));
@@ -497,9 +501,12 @@ fn entries(rows: &[Row], columns: &Columns, scale: i64) -> Vec<Entry> {
             continue;
         }
         let total = TOTALS.iter().any(|w| words.contains(w)) && !matches!(kind, LineKind::Tax);
-        if whole_sum || (total && !words.contains("saving")) {
+        if whole_sum
+            || (total && !words.contains("saving"))
+            || (flow == Flow::Refund && transaction::refund_total(&words))
+        {
             out.push(Entry::Total(Printed {
-                amount,
+                amount: flow.total(amount),
                 place: amount_place,
             }));
             continue;
@@ -543,7 +550,7 @@ fn entries(rows: &[Row], columns: &Columns, scale: i64) -> Vec<Entry> {
             name,
             quantity: quantity_told,
             unit_price,
-            amount: if less { -amount.abs() } else { amount },
+            amount: flow.line(kind, label, if less { -amount.abs() } else { amount }),
             place,
             amount_place,
         }));

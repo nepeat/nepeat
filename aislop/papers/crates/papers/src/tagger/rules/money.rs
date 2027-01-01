@@ -1,6 +1,6 @@
 //! Reads amounts, and finds the one that matters: what is to be paid, or what was.
 
-use super::{Paper, currency, found};
+use super::{Paper, currency, found, transaction};
 use crate::wire::{Bill, Field, Guess, Place, money, scale};
 use regex::Regex;
 use std::{ops::Range, sync::LazyLock};
@@ -225,6 +225,7 @@ pub(super) const SUMS_OF_PARTS: [&str; 8] = [
 ];
 
 pub(super) fn total(paper: &Paper) -> Option<Guess> {
+    let flow = paper.flow();
     let mut best: Option<(f32, f32, Guess)> = None;
     // The same words beside another amount. Then it takes the lines of the bill to say which one it is.
     let mut rival = false;
@@ -250,7 +251,11 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
         if NOT_THESE.iter().any(|w| label.contains(w)) && !label.contains("interest") {
             continue;
         }
-        let Some(&(_, weight)) = LABELS.iter().find(|l| label.contains(l.0)) else {
+        let weight = if flow == transaction::Flow::Refund && transaction::refund_total(label.trim_end_matches(':')) {
+            0.95
+        } else if let Some(&(_, weight)) = LABELS.iter().find(|l| label.contains(l.0)) {
+            weight
+        } else {
             continue;
         };
         // A long sentence with a total in it is about something else.
@@ -271,7 +276,7 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
         };
         let place = line.place(amount.bytes);
         let sure = weight * line.sure.max(0.5) * known;
-        let guess = found(Field::Amount, money(&currency, minor), sure, Some(place));
+        let guess = found(Field::Amount, money(&currency, flow.total(minor)), sure, Some(place));
         rival = match &best {
             Some((other, _, guess_before)) if *other == weight => rival || guess_before.value != guess.value,
             Some((other, ..)) if *other > weight => rival,
@@ -314,6 +319,7 @@ impl Paper {
     }
 
     pub(in crate::tagger) fn receipt_total(&self, code: &str, amount: i64, settled: bool) -> Option<Place> {
+        let flow = self.flow();
         static RIVAL: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r"\b(?:total(?:due|paid|charged)?|paid|charged|balance\s*due)\b").unwrap());
         let rival = |text: &str| RIVAL.is_match(text) && !text.starts_with("total before tax");
@@ -343,7 +349,7 @@ impl Paper {
             let matches = !multiple
                 && !price.cut
                 && !price.signs.is_empty()
-                && minor_units(price.hundredths, scale(code)) == Some(amount);
+                && minor_units(price.hundredths, scale(code)).map(|n| flow.total(n)) == Some(amount);
             let complete = match label {
                 "balance due" if price.hundredths == 0 && suffix.is_empty() && !price.cut && !multiple => {
                     cleared = true;

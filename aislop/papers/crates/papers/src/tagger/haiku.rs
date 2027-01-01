@@ -26,7 +26,7 @@ pub(super) const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "18".into(),
+        version: "19".into(),
     }
 }
 
@@ -176,11 +176,33 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             guesses.push(guess.clone());
             continue;
         }
-        let value = value(answer, field)?.filter(|v| match field {
+        let mut value = value(answer, field)?.filter(|v| match field {
             Field::Gross => payroll,
             Field::Date if v.len() == 4 => answer["kind"] != "Tax form" && !page.year_is_period(),
             _ => true,
         });
+        if field == Field::Amount
+            && !payroll
+            && let Some((code, n)) = value.as_deref().and_then(parse_money)
+        {
+            let flow = if payment {
+                rules::transaction::Flow::Payment
+            } else {
+                page.flow()
+            };
+            if matches!(answer["kind"].as_str(), Some("Bill" | "Receipt"))
+                && let Some(full) = page.full_price(rules.bill.as_ref())
+                && full
+                    .value
+                    .as_deref()
+                    .and_then(parse_money)
+                    .is_some_and(|(currency, price)| currency == code && price > n && n >= 0)
+            {
+                guesses.push(full);
+                continue;
+            }
+            value = Some(money(code, flow.total(n)));
+        }
         if matches!(field, Field::Date | Field::Due)
             && let Some(guess) = local.filter(|g| !g.unsure())
             && let Some(printed) = &guess.value

@@ -8,6 +8,7 @@ use page_reader::{Page, Source};
 use sqlx::PgPool;
 
 mod payments;
+mod transactions;
 
 #[test]
 fn printed_mail_preserves_the_senders_day_unless_the_purchase_has_its_own() {
