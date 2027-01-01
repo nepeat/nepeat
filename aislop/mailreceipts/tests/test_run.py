@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import re
 import subprocess
 import sys
 
@@ -170,6 +171,25 @@ def test_cleaned_page_fetches_nothing():
     page = document(parse(b"From 1@xxx Tue Mar 05 10:00:00 +0000 2024\n" + message("Hi", html)))
     assert "a.invalid" not in page and "onclick" not in page
     assert "Logo" in page and "link" in page
+
+
+@pytest.mark.parametrize(
+    ("written", "shown"),
+    [
+        ("Thu, 01 Oct 2026 00:20:00 +0200", "2026-10-01 00:20:00 +02:00"),
+        ("Thu, 01 Oct 2026 23:20:00 -0700", "2026-10-01 23:20:00 -07:00"),
+        ("Thu, 01 Oct 2026 00:20:00 GMT", "2026-10-01 00:20:00 +00:00"),
+    ],
+)
+def test_page_starts_with_sender_time_and_subject(written, shown):
+    from mailreceipts.mail import parse
+    from mailreceipts.render import document
+
+    mail = f"From: Town Market <shop@example.org>\nDate: {written}\nSubject: Your order\n\nThank you".encode()
+    page = document(parse(b"From 1@xxx Tue Mar 05 10:00:00 +0000 2024\n" + mail))
+    text = re.sub(r"<[^>]+>", "", re.sub(r"</div>", "\n", page.partition("<body>")[2]))
+    lines = ["From: Town Market &lt;shop@example.org&gt;", f"Sent: {shown}", "Subject: Your order"]
+    assert text.splitlines()[:3] == lines
 
 
 def test_attached_pdf_is_filed_unchanged(db, tmp_path, monkeypatch):

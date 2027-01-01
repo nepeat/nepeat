@@ -130,9 +130,11 @@ def document(mail: Mail) -> str:
     else:
         body = f'<pre style="white-space:pre-wrap;font:10pt sans-serif">{html.escape(mail.plain)}</pre>'
     sender = f"{mail.sender} <{mail.address}>" if mail.sender else mail.address
+    # Papers reads this form, and a date in the text goes before "Sent". Another time zone could change the day.
+    sent = f"{mail.date[:10]} {mail.date[11:19]} {mail.date[19:]}".strip()
     rows = "".join(
         f"<div><b>{name}:</b> {html.escape(value)}</div>"
-        for name, value in (("From", sender), ("Date", mail.date), ("Subject", mail.subject))
+        for name, value in (("From", sender), ("Sent", sent), ("Subject", mail.subject))
     )
     return (
         f'<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{POLICY}">'
