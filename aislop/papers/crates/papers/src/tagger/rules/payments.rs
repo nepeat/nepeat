@@ -75,16 +75,21 @@ pub(in crate::tagger) fn notice(paper: &Paper) -> Option<(&'static str, Place)> 
         Regex::new(r"\b(?:mortgages?|loans?|heloc|line of credit|auto finance|fedwire|wire)\b").unwrap()
     });
     static CONDITIONAL: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\b(?:(?:no|if|once|when) (?:your )?payment|payment (?:is )?received after)\b").unwrap()
+        Regex::new(r"\b(?:(?:no|if|once|when) (?:your )?(?:rent |premium |automatic |monthly )?payment|payment (?:is )?received after)\b").unwrap()
     });
+    static BANK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:bank|credit union)\b").unwrap());
     let sender = paper
         .first_page()
+        .take_while(|l| !MOVED.is_match(&l.low))
         .find(|l| l.low.starts_with("from:"))
         .or_else(|| paper.first_page().next())?;
-    let bank = sender.low.contains("bank") || sender.low.contains("credit union");
-    let vendor = VENDOR.is_match(&sender.low) || has("payment plan") || has("rent payment") || has("premium payment");
-    let card = bank && (has("card ending in") || has("credit card account"))
-        || (!vendor || bank) && paper.first_page().any(|l| PAYOFF.is_match(&l.low));
+    let bank = BANK.is_match(&sender.low);
+    let vendor_sender = !MOVED.is_match(&sender.low) && VENDOR.is_match(&sender.low);
+    let vendor = vendor_sender || has("payment plan") || has("rent payment") || has("premium payment");
+    let card = (!vendor || bank)
+        && (has("card account ending in")
+            || bank && has("card ending in")
+            || paper.first_page().any(|l| PAYOFF.is_match(&l.low)));
     let accounts = has("brokerage account")
         || has("brokerage transfer")
         || has("between your accounts")
@@ -97,6 +102,7 @@ pub(in crate::tagger) fn notice(paper: &Paper) -> Option<(&'static str, Place)> 
         return (card || accounts || wire || vendor).then_some(("Letter", place));
     }
     let mut hypothetical = None;
+    let mut completed = false;
     let notice = paper.first_page().find_map(|l| {
         let moved = MOVED.find(&l.low)?;
         if CONDITIONAL
@@ -106,13 +112,14 @@ pub(in crate::tagger) fn notice(paper: &Paper) -> Option<(&'static str, Place)> 
             hypothetical = Some(("Letter", l.whole()));
             return None;
         }
+        completed = true;
         let payment = moved.as_str().contains("payment") || moved.as_str().contains("autopay");
         let kind = if (payment && card) || (!payment && (accounts || wire)) {
             "Payment"
         } else if payment
             && (vendor || l.low.contains("automatic payment") || l.low.contains("autopay"))
             && !accounts
-            && (vendor || !paper.first_page().any(|l| FINANCE.is_match(&l.low)))
+            && (vendor_sender || !paper.first_page().any(|l| FINANCE.is_match(&l.low)))
         {
             "Receipt"
         } else {
@@ -120,7 +127,7 @@ pub(in crate::tagger) fn notice(paper: &Paper) -> Option<(&'static str, Place)> 
         };
         Some((kind, l.place(moved.range())))
     });
-    notice.or(hypothetical)
+    if completed { notice } else { hypothetical }
 }
 
 pub(in crate::tagger) fn notice_date(paper: &Paper) -> Option<Guess> {
