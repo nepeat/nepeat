@@ -18,7 +18,7 @@ getrandom = "0.4"
 hmac = "0.13"
 openidconnect = { version = "4.1", default-features = false, features = ["reqwest"] }
 rand = { version = "0.10", optional = true }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-tls-native-roots"] }
 rsa = { version = "0.10", optional = true }
 serde.workspace = true
 serde_json.workspace = true
