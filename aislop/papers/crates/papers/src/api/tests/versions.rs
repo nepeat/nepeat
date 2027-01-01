@@ -70,6 +70,33 @@ async fn three_decimal_payments_keep_their_smallest_unit() {
 }
 
 #[tokio::test]
+async fn file_in_does_not_ask_for_matches_across_the_library() {
+    let pool = database("file_in_matches").await;
+    for text in ["scan", "email"] {
+        receipt(&pool, text, "Maple", "AB25", "USD16.00").await;
+    }
+    sqlx::raw_sql(
+        "INSERT INTO uploads(home,job) VALUES('test','batch');
+         INSERT INTO upload_parts(job,position,filing_id) VALUES('batch',1,2)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let home = home_of(&pool, "test");
+    let job = axum::extract::Path("batch".to_owned());
+    let mode = Some(axum::Extension(uploads::FileIn));
+    let Json(result) = uploads::status(axum::extract::State(home), job, mode)
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(result["state"], "done");
+    assert_eq!(result["papers"][0]["id"], "2");
+    assert!(result["papers"][0].get("matches").is_none());
+    let h = hands(&pool).await;
+    assert_eq!(h.get("uploads/batch").await["papers"][0]["matches"], json!(["1"]));
+}
+
+#[tokio::test]
 async fn one_purchase_two_originals_and_two_independent_histories() {
     let pool = database("versions").await;
     receipt(&pool, "violet carbon", "Polaris Goods", "Q-2024-009", "USD16.00").await;

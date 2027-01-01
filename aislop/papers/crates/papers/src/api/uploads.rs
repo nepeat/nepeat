@@ -189,13 +189,13 @@ pub(super) async fn upload(
     file_in: Option<Extension<FileIn>>,
     form: Multipart,
 ) -> Result<(StatusCode, Json<Value>)> {
-    let sender = match (signed, file_in) {
+    let sender = match (signed, &file_in) {
         (Some(Extension(person)), _) => Sender::Person(person),
         (None, Some(_)) => Sender::FileIn,
         _ => Sender::Anybody,
     };
     let job = take(&home, form, &sender).await?;
-    Ok((StatusCode::ACCEPTED, status(State(home), Path(job)).await?))
+    Ok((StatusCode::ACCEPTED, status(State(home), Path(job), file_in).await?))
 }
 
 /// Keeps what is in the form and returns the number of the upload.
@@ -417,7 +417,12 @@ struct Sent {
     parts: Option<Vec<i64>>,
 }
 
-pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) -> Result<Json<Value>> {
+pub(super) async fn status(
+    State(home): State<Home>,
+    Path(job): Path<String>,
+    file_in: Option<Extension<FileIn>>,
+) -> Result<Json<Value>> {
+    let mut tx = catalog::catalog_transaction(&home).await?;
     let sent: Vec<Sent> = sqlx::query_as(
         "SELECT h.id, h.name, u.joined, coalesce(part.already_here,false) AS already,
             coalesce(j.refused,false) AS refused, coalesce(j.taken,false) AS taken, coalesce(j.fresh,false) AS fresh,
@@ -436,8 +441,9 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
     )
     .bind(&job)
     .bind(&home.name)
-    .fetch_all(&home.pool)
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
     if sent.is_empty() {
         return parts::waits(&home, &job).await;
     }
@@ -491,7 +497,8 @@ pub(super) async fn status(State(home): State<Home>, Path(job): Path<String>) ->
         "done"
     };
     let mut result = json!({"job":job,"state":state,"papers":papers});
-    if state == "done"
+    if file_in.is_none()
+        && state == "done"
         && let Some(papers) = result["papers"].as_array_mut()
     {
         super::versions::suggestions(&home, papers).await?;
