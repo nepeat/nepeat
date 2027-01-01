@@ -251,6 +251,20 @@ static NUMBERED: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
+/// The number a credit note has itself, and not that of the order it is for.
+pub fn credit_number(text: &str) -> String {
+    static CREDIT: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?-u:\b)credit (?:note|memo)(?: +(?:number|no\.?|num|id)(?-u:\b))?\s*[:#]*\s*([A-Z0-9][A-Z0-9_/-]{2,39})(?-u:\b)",
+        )
+    });
+    CREDIT
+        .captures_iter(text)
+        .map(|found| found[1].trim_matches(['-', '_', '/']).to_owned())
+        .find(|number| number.bytes().filter(u8::is_ascii_digit).count() >= 3)
+        .unwrap_or_default()
+}
+
 /// Each number with its kind and place.
 fn numbers(text: &str) -> impl Iterator<Item = (String, &str, usize)> {
     static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(19|20)\d\d([-/]\d\d?){0,2}$").unwrap());

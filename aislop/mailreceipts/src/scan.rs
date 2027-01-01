@@ -164,8 +164,11 @@ pub fn scan(db: &Connection, dump: &str, paths: &[PathBuf], threads: usize) -> R
                  outcome = 'pending', reason = '', primary_id = NULL, plan = '{{}}', paper = NULL \
                  WHERE id NOT IN {FIXED}"
             ))?;
+            // A receipt that is filed stays as it is, but later messages must still find it by what is known now.
+            let mut known = change.prepare_cached("UPDATE messages SET found = ? WHERE source = ? AND offset = ?")?;
             for row in rows {
-                insert.execute(params![
+                let found = serde_json::to_string(&row.found)?;
+                let stored = insert.execute(params![
                     source.id,
                     row.offset,
                     row.length,
@@ -179,10 +182,13 @@ pub fn scan(db: &Connection, dump: &str, paths: &[PathBuf], threads: usize) -> R
                     row.files,
                     row.excerpt,
                     row.found.score,
-                    serde_json::to_string(&row.found)?,
+                    found,
                 ])?;
+                if stored == 0 {
+                    known.execute(params![found, source.id, row.offset])?;
+                }
             }
-            drop(insert);
+            drop((insert, known));
             change.execute("UPDATE sources SET scanned_to = ? WHERE id = ?", params![to, source.id])?;
             change.commit()?;
             Ok(())

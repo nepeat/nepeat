@@ -47,6 +47,8 @@ time: the next step makes it again.
 
 - **Same message.** Two copies with the same Message-ID, sender, date and subject count once, across dumps. Without a
   Message-ID the content counts. A copy outside Spam wins over one in Spam.
+- **Sender.** Mail that a Google Group or another account passed on counts for its real sender, from `X-Original-From`,
+  `X-Original-Sender` or a name that is an address. Local rules go by the address in `From`.
 - **Receipt or not.** [`judge`](src/judge/mod.rs) gives points for words, a labelled total, schema.org order data and
   files, and takes some away for advertising, delivery notices, replies and failed payments. 6 points make a receipt,
   fewer than 3 do not, and the rest is uncertain. Sent mail is never certain. `mailreceipts rule` stores a rule for one
@@ -59,10 +61,13 @@ time: the next step makes it again.
 - **What to file.** An attached PDF, then the message itself, then an attached picture. The PDF and the picture stay as
   they are. The message is cleaned and printed by Chrome without network or scripts, below its sender, time and subject.
   The same message and Chrome version give the same bytes. A page that lost its total goes to *needs person*.
-- **One order, several messages.** The most complete one is filed and the others are linked to it. Refunds stay apart,
-  and so do two different totals under one number, because they may be two payments.
+- **One order, several messages.** The most complete one is filed and the others are linked to it. Refunds are only
+  linked to refunds, and payments to payments. Two different totals under one number stay apart,
+  because they may be two payments.
 - **One payment, two senders.** A shop and a payment service often both write about one payment. They are linked when
   amount, currency and day fit and one names the other, or both name the same order. The message of the shop is filed.
+  A shared order number decides before the time between them, and each sender has one message in such a group.
+  That of the service is filed when only it has a PDF, or when the shop only asks for the money and attached nothing.
 
 ## Sonnet
 

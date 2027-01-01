@@ -234,6 +234,327 @@ fn one_payment_told_by_the_shop_and_the_payment_service() {
 }
 
 #[test]
+fn the_message_of_the_shop_is_kept_and_not_that_of_the_payment_service() {
+    let padding = "Your protection, your rights and how to reach us. ".repeat(60);
+    let paid = format!(
+        "<p>You paid $44.10 to Lamp Shop.</p><p>Transaction ID: 8XK11223344</p><p>Payment method: card</p><p>{padding}</p>"
+    );
+    let shop = RECEIPT.to_owned() + "<p>Paid with PayPal</p>";
+    let asks = "<p>Invoice number: LAMP-20441</p><p>Order total: $44.10</p><p>Amount due: $44.10</p><p>Pay now with PayPal</p>";
+    let bill = ("invoice.pdf".to_owned(), pdf("Invoice LAMP-20441 Total $44.10"));
+    for (about, subject, html, files, kept) in [
+        (
+            "the larger message of the service",
+            "Your order confirmation",
+            shop.as_str(),
+            vec![],
+            ["linked", "ready"],
+        ),
+        (
+            "an invoice that is not paid",
+            "Invoice for your order",
+            asks,
+            vec![],
+            ["ready", "linked"],
+        ),
+        (
+            "a receipt that names a balance",
+            "Your payment receipt",
+            asks,
+            vec![],
+            ["linked", "ready"],
+        ),
+        (
+            "the same with its file",
+            "Invoice for your order",
+            asks,
+            vec![bill],
+            ["linked", "ready"],
+        ),
+    ] {
+        let desk = Desk::new();
+        let mut mail = letter(subject, html).from("Lamp Shop <billing@lamps.example>").id("b");
+        for (name, data) in files {
+            mail = mail.file(&name, "application/pdf", data);
+        }
+        let service = letter("Receipt for your payment", &paid)
+            .from("PayPal <service@paypal.com>")
+            .id("a");
+        desk.scan("one", &[service, mail]);
+        assert_eq!(desk.outcomes(), kept, "{about}");
+    }
+}
+
+const PAYPAL: &str = "PayPal <service@paypal.com>";
+
+fn at(time: &str) -> String {
+    format!("Tue, 05 Mar 2024 {time}")
+}
+
+fn paid(id: &str, time: &str, more: &str) -> Letter {
+    let html = format!("<p>You paid $44.10 to Lamp Shop.</p><p>Payment method: card</p><p>{more}</p>");
+    letter("Receipt for your payment", &html)
+        .from(PAYPAL)
+        .id(id)
+        .date(&at(time))
+}
+
+fn order(id: &str, time: &str, number: &str) -> Letter {
+    let html = RECEIPT.replace("LAMP-20441", number) + "<p>Paid with PayPal</p>";
+    letter("Your order confirmation", &html).id(id).date(&at(time))
+}
+
+/// The Message-IDs of what was linked, with what each was linked to.
+fn links(desk: &Desk) -> Vec<String> {
+    desk.column(
+        "SELECT substr(m.message_id, 1, 1) || ' ' || substr(k.message_id, 1, 1) FROM messages m \
+         JOIN messages k ON k.id = m.primary_id ORDER BY 1",
+    )
+}
+
+#[test]
+fn two_payments_of_one_sum_on_one_day_are_matched_by_time() {
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            paid("a", "19:09:55 -0700", ""),
+            order("b", "08:36:15 -0700", "LAMP-20441"),
+            // The same minute, in another time zone.
+            paid("c", "15:36:45 +0000", ""),
+        ],
+    );
+    assert_eq!(links(&desk), ["c b"]);
+    assert_eq!(desk.outcomes(), ["ready", "ready", "linked"]);
+}
+
+#[test]
+fn an_order_number_decides_before_the_time() {
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            order("a", "10:01:00 +0000", "LAMP-20441"),
+            order("b", "15:00:00 +0000", "LAMP-20442"),
+            paid("c", "10:00:00 +0000", "Order number: LAMP-20442"),
+        ],
+    );
+    assert_eq!(links(&desk), ["c b"]);
+}
+
+#[test]
+fn one_order_takes_one_message_of_each_sender() {
+    let desk = Desk::new();
+    let market = letter(
+        "Your order confirmation",
+        "<p>Order total: $44.10</p><p>Sold by Lamp Shop, paid with PayPal</p>",
+    )
+    .from("Market <orders@market.example>")
+    .id("d")
+    .date(&at("09:59:30 +0000"));
+    let lamps = letter(
+        "Your order confirmation",
+        &(RECEIPT.to_owned() + "<p>Paid with PayPal on Market</p>"),
+    )
+    .id("a")
+    .date(&at("10:00:00 +0000"))
+    .file("invoice.pdf", "application/pdf", pdf("Invoice LAMP-20441 Total $44.10"));
+    desk.scan(
+        "one",
+        &[
+            lamps,
+            paid("b", "10:01:00 +0000", ""),
+            paid("c", "10:02:00 +0000", ""),
+            market,
+        ],
+    );
+    // The second payment is another one, and stays.
+    assert_eq!(links(&desk), ["b a", "d a"]);
+    assert_eq!(desk.outcomes(), ["ready", "linked", "ready", "linked"]);
+}
+
+#[test]
+fn a_payment_follows_its_shop_to_the_message_that_is_kept() {
+    let desk = Desk::new();
+    // The market does not name the payment service, and only the seller names both.
+    let market = letter(
+        "Your order confirmation",
+        "<p>Order number: 20-44551-10001</p><p>Order total: $44.10</p><p>Sold by Lamp Shop</p>",
+    )
+    .from("Market <orders@market.example>")
+    .id("a")
+    .date(&at("10:00:02 +0000"))
+    .file(
+        "invoice.pdf",
+        "application/pdf",
+        pdf("Invoice 20-44551-10001 Total $44.10"),
+    );
+    let seller = letter(
+        "Your order confirmation",
+        &(RECEIPT.to_owned() + "<p>Paid with PayPal on Market</p>"),
+    )
+    .id("c")
+    .date(&at("10:03:20 +0000"));
+    desk.scan("one", &[market, paid("b", "10:00:00 +0000", ""), seller]);
+    assert_eq!(links(&desk), ["b a", "c a"]);
+}
+
+#[test]
+fn a_shipping_notice_of_a_payment_service_belongs_to_its_payment() {
+    let desk = Desk::new();
+    let notice = paid(
+        "b",
+        "12:00:00 +0000",
+        "Subtotal: $44.10. Billing address: here. Transaction ID: 9XK11223344",
+    );
+    desk.scan(
+        "one",
+        &[
+            paid("a", "10:00:00 +0000", "Transaction ID: 8XK11223344"),
+            Letter {
+                subject: "More details on your shipment".into(),
+                ..notice
+            },
+        ],
+    );
+    assert_eq!(links(&desk), ["b a"]);
+}
+
+#[test]
+fn a_refund_is_never_linked_to_a_payment() {
+    let refund = |id: &str, from: &str, subject: &str, number: &str| {
+        letter(
+            subject,
+            &format!("<p>Order number: {number}</p><p>Refund amount: $44.10</p><p>Payment method: card. Subtotal: $44.10. Billing address: here</p>"),
+        )
+        .from(from)
+        .id(id)
+        .date(&at("12:00:00 +0000"))
+    };
+    let shop = "Lamp Shop <orders@lamps.example>";
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            paid("a", "10:00:00 +0000", ""),
+            // By the sum, and by the number.
+            refund("b", PAYPAL, "You have a refund from Lamp Shop Shipping", "9XK11223344"),
+            order("c", "10:00:10 +0000", "LAMP-20441"),
+            refund("d", shop, "Your refund from Lamp Shop is on the way", "LAMP-20441"),
+        ],
+    );
+    let refunds = desk.column(
+        "SELECT substr(message_id, 1, 1) || json_extract(plan, '$.shipping') FROM messages \
+         WHERE json_extract(plan, '$.refund') ORDER BY id",
+    );
+    assert_eq!(refunds, ["b1", "d1"]);
+    let mixed = desk.column(
+        "SELECT m.message_id FROM messages m JOIN messages k ON k.id = m.primary_id \
+         WHERE json_extract(m.plan, '$.refund') != json_extract(k.plan, '$.refund')",
+    );
+    assert!(mixed.is_empty(), "{mixed:?}");
+    assert_eq!(desk.outcomes()[0], "linked");
+    assert_eq!(desk.outcomes()[2], "ready");
+}
+
+#[test]
+fn mail_through_a_group_counts_for_its_real_sender() {
+    let desk = Desk::new();
+    let group = |mut mail: Letter, name: &str, real: &str| {
+        mail.headers += &format!("X-Original-Sender: {real}\nX-Original-From: {name} <{real}>\n");
+        mail.from(&format!("\"'{name}' via Accounts\" <accounts@club.example>"))
+    };
+    let padding = "How to reach us. ".repeat(100);
+    let paid = format!("<p>You paid $44.10 to Lamp Shop.</p><p>Payment method: card</p><p>{padding}</p>");
+    let service = letter("Receipt for your payment", &paid).id("a");
+    let shop = RECEIPT.to_owned() + "<p>Paid with PayPal</p>";
+    let order = letter("Your order confirmation", &shop).id("b");
+    let parcel = letter(
+        "Your order has shipped",
+        "<p>Order number: LAMP-20441</p><p>Order total: $44.10</p>",
+    )
+    .id("c");
+    desk.scan(
+        "one",
+        &[
+            group(service, "PayPal", "service@paypal.com"),
+            group(order, "Lamp Shop", "orders@lamps.example"),
+        ],
+    );
+    assert_eq!(desk.outcomes(), ["linked", "ready"]);
+
+    // The same after the order was filed under the name of the group.
+    desk.db()
+        .execute(
+            "UPDATE messages SET outcome = 'filed', plan = json_set(plan, '$.domain', 'club.example'), \
+             found = json_set(found, '$.domain', 'club.example') WHERE outcome = 'ready'",
+            [],
+        )
+        .unwrap();
+    desk.scan("two", &[parcel]);
+    let path = desk.path("one.tgz");
+    desk.run(&["scan", "one", path.to_str().unwrap(), "--again"]);
+    desk.run(&["decide"]);
+    assert_eq!(desk.outcomes()[..2], ["linked", "filed"]);
+    assert_eq!(desk.outcomes()[2], "linked");
+    assert_eq!(
+        desk.column("SELECT json_extract(plan, '$.domain') FROM messages WHERE outcome = 'filed'"),
+        ["lamps.example"]
+    );
+}
+
+#[test]
+fn two_credit_notes_for_one_booking_are_both_filed() {
+    let desk = Desk::new();
+    let note = |number: &str, id: &str| {
+        letter(
+            &format!("Your credit note {number} for booking 7700112233"),
+            "<p>Please find it attached.</p>",
+        )
+        .from("Wheels <billing@wheels.example>")
+        .id(id)
+        .file(
+            &format!("{number}.pdf"),
+            "application/pdf",
+            pdf("Credit Note Invoice VAT Total amount $60.00"),
+        )
+    };
+    desk.scan("one", &[note("9900000000000001", "a"), note("9900000000000002", "b")]);
+    assert_eq!(desk.outcomes(), ["ready", "ready"]);
+    assert_eq!(
+        desk.column("SELECT json_extract(plan, '$.number') FROM messages ORDER BY id"),
+        ["9900000000000001", "9900000000000002"]
+    );
+}
+
+#[test]
+fn a_rental_agreement_is_not_a_receipt() {
+    let desk = Desk::new();
+    let text = "RENTAL AGREEMENT 7700112233 Invoice recipient VAT Prepaid - amount paid already: $60.00";
+    let charged = "RENTAL AGREEMENT 7700112233 Invoice recipient VAT Total charged: $300.00";
+    desk.scan(
+        "one",
+        &[
+            letter(
+                "Your Rental Agreement 7700112233",
+                "<p>It is attached. Drive safely.</p>",
+            )
+            .from("Wheels <hello@wheels.example>")
+            .id("a")
+            .file("RA_7700112233.pdf", "application/pdf", pdf(text)),
+            letter(
+                "Your Rental Agreement 7700112244",
+                "<p>It is attached. Welcome back.</p>",
+            )
+            .from("Wheels <hello@wheels.example>")
+            .id("b")
+            .file("RA_7700112244.pdf", "application/pdf", pdf(charged)),
+        ],
+    );
+    assert_eq!(desk.outcomes(), ["not_receipt", "ready"]);
+}
+
+#[test]
 fn copies_without_a_message_id_and_one_id_on_different_mail() {
     let desk = Desk::new();
     let mail = letter("Your order confirmation", RECEIPT);

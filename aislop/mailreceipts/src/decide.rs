@@ -2,13 +2,13 @@
 
 use crate::{
     judge::{
-        ACCEPT, Document, UNSURE, Verdict, is_later,
+        ACCEPT, Document, UNSURE, Verdict, is_later, is_unpaid,
         money::{figure, order_numbers},
     },
     mail::domain,
 };
 use anyhow::Result;
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use fancy_regex::{Regex, RegexBuilder};
 use rusqlite::{Connection, params};
 use serde::Deserialize;
@@ -215,6 +215,8 @@ struct One {
     primary: Option<i64>,
     date: String,
     day: Option<NaiveDate>,
+    /// In seconds, across time zones.
+    time: Option<i64>,
     /// As the ledger has it now.
     before: (String, String, Option<i64>, String),
 }
@@ -222,6 +224,15 @@ struct One {
 impl One {
     fn link(&mut self, to: i64, why: &str) {
         (self.outcome, self.why, self.primary) = ("linked".into(), why.into(), Some(to));
+    }
+
+    /// All payment services count as one.
+    fn sender(&self) -> &str {
+        if service(&self.found.domain) == 2 {
+            "a payment service"
+        } else {
+            &self.found.domain
+        }
     }
 
     fn covers(&self, other: &Self, part: bool) -> bool {
@@ -239,6 +250,13 @@ impl One {
 
 fn day(date: &str) -> Option<NaiveDate> {
     date.get(..10)?.parse().ok()
+}
+
+fn time(date: &str) -> Option<i64> {
+    let zoned = DateTime::parse_from_rfc3339(date).map(|date| date.timestamp());
+    zoned
+        .ok()
+        .or_else(|| Some(date.parse::<NaiveDateTime>().ok()?.and_utc().timestamp()))
 }
 
 /// Starts over each time, except for what is filed or on its way.
@@ -303,7 +321,17 @@ pub fn decide(db: &Connection) -> Result<()> {
         let mut found: Verdict = serde_json::from_str(row.get_ref(7)?.as_str()?)?;
         let (outcome, why) = if filed {
             if before.3 != "{}" {
-                found = serde_json::from_str(&before.3)?;
+                let planned: Verdict = serde_json::from_str(&before.3)?;
+                // Plans made before the senders behind a group were known name the group.
+                found = if planned.domain == found.domain {
+                    planned
+                } else {
+                    Verdict {
+                        domain: found.domain,
+                        vendor: found.vendor,
+                        ..planned
+                    }
+                };
             }
             (before.0.clone(), before.1.clone())
         } else {
@@ -326,6 +354,7 @@ pub fn decide(db: &Connection) -> Result<()> {
             primary: None,
             date: row.get(2)?,
             day: day(row.get_ref(2)?.as_str()?),
+            time: time(row.get_ref(2)?.as_str()?),
             before,
         };
         let counts = filed || ["ready", "needs_visit", "uncertain"].contains(&one.outcome.as_str());
@@ -429,7 +458,8 @@ pub fn decide(db: &Connection) -> Result<()> {
     match_papers(db)
 }
 
-/// Link delivery notices and questions to the receipt of their order when its number alone did not.
+/// Link delivery notices and questions to the receipt of their order when its number alone did not. A refund only belongs
+/// to another message about a refund.
 fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
     let mut text = db.prepare("SELECT subject, excerpt FROM messages WHERE id = ?")?;
     let mut ready: Vec<usize> = (0..all.len())
@@ -438,10 +468,16 @@ fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
     ready.sort_by(|&a, &b| (&all[a].date, all[a].id).cmp(&(&all[b].date, all[b].id)));
     let sum = |one: &One| {
         let found = &one.found;
-        (found.domain.clone(), found.currency.clone(), found.amount.clone())
+        (
+            found.domain.clone(),
+            found.currency.clone(),
+            found.amount.clone(),
+            found.refund,
+        )
     };
-    let mut orders: HashMap<(String, String), i64> = HashMap::new();
+    let mut orders: HashMap<(String, String, bool), i64> = HashMap::new();
     let mut sums: HashMap<_, Vec<(i64, Option<NaiveDate>)>> = HashMap::new();
+    let mut payments: HashMap<_, Vec<(i64, i64)>> = HashMap::new();
     let mut parts = Vec::new();
     for index in ready {
         let one = &all[index];
@@ -453,15 +489,24 @@ fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
         let mut numbers = order_numbers(&excerpt);
         numbers.insert(one.found.number.to_uppercase());
         for number in numbers.into_iter().filter(|number| !number.is_empty()) {
-            orders.entry((one.found.domain.clone(), number)).or_insert(one.id);
+            orders
+                .entry((one.found.domain.clone(), number, one.found.refund))
+                .or_insert(one.id);
         }
         sums.entry(sum(one)).or_default().push((one.id, one.day));
+        if let (2, Some(time)) = (service(&one.found.domain), one.time) {
+            payments.entry(sum(one)).or_default().push((time, one.id));
+        }
     }
     for index in parts {
         let one = &all[index];
         let first = if !one.found.number.is_empty() {
             orders
-                .get(&(one.found.domain.clone(), one.found.number.to_uppercase()))
+                .get(&(
+                    one.found.domain.clone(),
+                    one.found.number.to_uppercase(),
+                    one.found.refund,
+                ))
                 .copied()
         } else if one.found.amount.is_empty() {
             None
@@ -474,7 +519,16 @@ fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
             }
             first
         };
-        if let Some(first) = first {
+        // A payment service numbers its notices by themselves, so the last payment of the same sum before one is meant.
+        let paid = || {
+            let time = one.time.filter(|_| !one.found.amount.is_empty())?;
+            let before = payments.get(&sum(one))?.iter();
+            before
+                .filter(|(paid, _)| (0..=14 * 86_400).contains(&(time - paid)))
+                .max()
+                .map(|(_, id)| *id)
+        };
+        if let Some(first) = first.or_else(paid) {
             all[index].link(first, "the same order");
         }
     }
@@ -482,7 +536,12 @@ fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
 }
 
 /// A shop and the service that took the money may both write about one payment. They are one when amount, currency and day
-/// fit and the service names the shop, or both name the same order. The message of the shop is filed.
+/// fit and one names the other, or both name the same order. The message of the shop is filed, unless it only asks for the
+/// money and has no file: then the service is the one that says it was paid.
+///
+/// Pairs that share an order number come first, then those closest in time. Several messages may belong to the one that is
+/// kept, but only one of each sender: two messages of a payment service are two payments. Any but the first must share the
+/// number or be at most 15 minutes away. So must both links when a message goes on to the one its partner belongs to.
 fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
     let mut sums: HashMap<(String, String, bool), Vec<usize>> = HashMap::new();
     for (index, one) in all.iter().enumerate() {
@@ -492,9 +551,9 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
             sums.entry(sum).or_default().push(index);
         }
     }
-    let mut text = db.prepare("SELECT subject || ' ' || excerpt FROM messages WHERE id = ?")?;
+    let mut text = db.prepare("SELECT subject, subject || ' ' || excerpt FROM messages WHERE id = ?")?;
     for group in sums.into_values().filter(|group| group.len() > 1) {
-        let mut texts: HashMap<usize, HashSet<String>> = HashMap::new();
+        let mut texts: HashMap<usize, (HashSet<String>, bool)> = HashMap::new();
         let mut pairs = Vec::new();
         for (at, &a) in group.iter().enumerate() {
             for &b in &group[at + 1..] {
@@ -507,42 +566,54 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
                 }
                 for index in [a, b] {
                     if let Entry::Vacant(entry) = texts.entry(index) {
-                        let text: String = text.query_row([all[index].id], |row| row.get(0))?;
-                        entry.insert(words(&text));
+                        let (subject, text): (String, String) =
+                            text.query_row([all[index].id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                        entry.insert((words(&text), is_unpaid(&subject, &text)));
                     }
                 }
                 let names = |who: usize, whom: usize| {
                     let found = &all[whom].found;
                     let named = |name: &str| {
                         let name = words(name);
-                        name.iter().any(|word| word.len() > 3) && name.is_subset(&texts[&who])
+                        name.iter().any(|word| word.len() > 3) && name.is_subset(&texts[&who].0)
                     };
                     named(&found.vendor) || named(found.domain.split('.').next().unwrap_or(""))
                 };
                 let number = &one.found.number;
-                let same = number.len() > 5 && number.eq_ignore_ascii_case(&other.found.number);
+                let same = number.len() > 4 && number.eq_ignore_ascii_case(&other.found.number);
+                let seconds = one.time.zip(other.time).map_or(apart * 86_400, |(a, b)| (a - b).abs());
                 let (forth, back) = (names(a, b), names(b, a));
                 if same || forth || back {
-                    // The shop is the one that is named. Between equals a PDF or the larger message says more.
-                    let first = match (forth, back) {
-                        (true, false) => false,
-                        (false, true) => true,
-                        _ => {
-                            let weight =
-                                |one: &One| (one.found.documents.iter().any(|d| d.kind == "pdf"), one.found.size);
-                            weight(one) >= weight(other)
-                        }
+                    let weight = |index: usize, named: bool| {
+                        let found = &all[index].found;
+                        let pdf = found.documents.iter().any(|one| one.kind == "pdf");
+                        let asks = !pdf && texts[&index].1;
+                        // One that sends a file sells something itself, or sends the receipt of the shop.
+                        let service = if pdf { 0 } else { service(&found.domain) };
+                        // Between two shops the one that is named sold something.
+                        (all[index].filed, !asks, Reverse(service), pdf, named, found.size)
                     };
-                    let keep = if one.filed != other.filed { one.filed } else { first };
-                    pairs.push((apart, if keep { (a, b) } else { (b, a) }));
+                    let keep = weight(a, back) >= weight(b, forth);
+                    pairs.push((!same, seconds, a, b, keep, same || seconds <= 900));
                 }
             }
         }
         pairs.sort();
-        let mut used = HashSet::new();
-        for (_, (keep, drop)) in pairs {
-            if !used.contains(&keep) && !used.contains(&drop) {
-                used.extend([keep, drop]);
+        let mut dropped: HashMap<usize, (usize, bool)> = HashMap::new();
+        let mut kept: HashMap<usize, HashSet<String>> = HashMap::new();
+        for (_, _, a, b, first, sure) in pairs {
+            let (keep, drop) = if first { (a, b) } else { (b, a) };
+            if dropped.contains_key(&drop) || kept.contains_key(&drop) {
+                continue;
+            }
+            let keep = match dropped.get(&keep) {
+                None => keep,
+                Some(&(first, true)) if sure && all[first].sender() != all[drop].sender() => first,
+                Some(_) => continue,
+            };
+            let others = kept.entry(keep).or_default();
+            if (others.is_empty() || sure) && others.insert(all[drop].sender().to_owned()) {
+                dropped.insert(drop, (keep, sure));
                 let id = all[keep].id;
                 all[drop].link(id, "the same payment from another sender");
             }
@@ -550,6 +621,27 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
         // What was linked to the dropped message is still reachable through it.
     }
     Ok(())
+}
+
+/// How surely a sender only moves money: 2 for a payment service, 1 for a shop whose account also pays in other shops and
+/// for a service that writes the receipts of shops.
+fn service(domain: &str) -> u8 {
+    const SERVICES: &[&str] = &[
+        "paypal",
+        "venmo",
+        "klarna",
+        "afterpay",
+        "affirm",
+        "sezzle",
+        "cash",
+        "americanexpress",
+    ];
+    let name = domain.split('.').next().unwrap_or("");
+    if SERVICES.contains(&name) {
+        2
+    } else {
+        u8::from(["amazon", "stripe", "squareup"].contains(&name))
+    }
 }
 
 fn words(name: &str) -> HashSet<String> {
