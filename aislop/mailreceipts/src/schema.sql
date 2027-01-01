@@ -1,0 +1,45 @@
+CREATE TABLE IF NOT EXISTS sources (
+  id INTEGER PRIMARY KEY, dump TEXT NOT NULL, path TEXT NOT NULL, member TEXT NOT NULL, size INTEGER NOT NULL,
+  mtime INTEGER NOT NULL, counted INTEGER, stray INTEGER NOT NULL DEFAULT 0, scanned_to INTEGER NOT NULL DEFAULT 0,
+  done INTEGER NOT NULL DEFAULT 0, UNIQUE (path, member)
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY, source INTEGER NOT NULL REFERENCES sources, offset INTEGER NOT NULL, length INTEGER NOT NULL,
+  key TEXT NOT NULL, message_id TEXT NOT NULL, date TEXT NOT NULL, sender TEXT NOT NULL, address TEXT NOT NULL,
+  subject TEXT NOT NULL, labels TEXT NOT NULL, files TEXT NOT NULL, excerpt TEXT NOT NULL, score INTEGER NOT NULL,
+  found TEXT NOT NULL, outcome TEXT NOT NULL DEFAULT 'pending' CHECK (outcome IN (OUTCOMES)),
+  reason TEXT NOT NULL DEFAULT '', primary_id INTEGER REFERENCES messages, plan TEXT NOT NULL DEFAULT '{}',
+  paper TEXT, UNIQUE (source, offset)
+);
+CREATE INDEX IF NOT EXISTS messages_key ON messages (key);
+CREATE INDEX IF NOT EXISTS messages_outcome ON messages (outcome);
+CREATE INDEX IF NOT EXISTS messages_primary ON messages (primary_id);
+CREATE TABLE IF NOT EXISTS rules (
+  id INTEGER PRIMARY KEY, sender TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '',
+  outcome TEXT NOT NULL CHECK (outcome IN ('receipt', 'not_receipt', 'needs_visit')), why TEXT NOT NULL,
+  UNIQUE (sender, subject)
+);
+CREATE TABLE IF NOT EXISTS verdicts (
+  key TEXT PRIMARY KEY, model TEXT NOT NULL, verdict TEXT NOT NULL, problem TEXT NOT NULL,
+  at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS checks (
+  key TEXT PRIMARY KEY, model TEXT NOT NULL, verdict TEXT NOT NULL, problem TEXT NOT NULL,
+  at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS documents (
+  id INTEGER PRIMARY KEY, message INTEGER NOT NULL REFERENCES messages, part INTEGER NOT NULL, type TEXT NOT NULL,
+  sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL, number TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'ready' CHECK (state IN ('ready', 'sending', 'filed')), upload TEXT, paper TEXT,
+  UNIQUE (message, part)
+);
+CREATE TABLE IF NOT EXISTS papers (
+  id TEXT PRIMARY KEY, sender TEXT NOT NULL, date TEXT NOT NULL, amount TEXT NOT NULL, number TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS samples (
+  message INTEGER PRIMARY KEY REFERENCES messages, side TEXT NOT NULL, verdict TEXT, note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS calls (
+  id INTEGER PRIMARY KEY, model TEXT NOT NULL, input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0,
+  nanodollars INTEGER NOT NULL, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

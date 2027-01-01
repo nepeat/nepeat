@@ -1,0 +1,480 @@
+//! Whole runs over invented dumps.
+
+mod common;
+use common::*;
+use serde_json::json;
+use std::{fs, io::Write, process::Command};
+
+const UNSURE: &str = "<p>Your plan renews. Amount $9.00.</p>";
+
+fn other(number: &str) -> String {
+    RECEIPT.replace("LAMP-20441", number)
+}
+
+#[test]
+fn every_kind_of_file_has_the_same_messages() {
+    let desk = Desk::new();
+    let data = mbox(&[
+        letter("One", "").bytes(),
+        letter("Two", "")
+            .text("From here on\n\nFrom a friend\n\nFrom a@b Tue Mar 05 10:00:00 2024\n\nbye")
+            .bytes(),
+        letter("Three", "").bytes(),
+    ]);
+    fs::write(desk.path("plain.mbox"), &data).unwrap();
+    tgz(&desk.path("packed.tgz"), &data);
+    let mut zip = zip::ZipWriter::new(fs::File::create(desk.path("zipped.zip")).unwrap());
+    zip.start_file("Takeout/archive_browser.html", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.start_file("Takeout/Mail/All mail.mbox", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(&data).unwrap();
+    zip.finish().unwrap();
+    for (dump, name) in [("a", "plain.mbox"), ("b", "packed.tgz"), ("c", "zipped.zip")] {
+        let counts = desk.run(&["scan", dump, desk.path(name).to_str().unwrap()]);
+        assert_eq!(counts["dumps"][dump]["counted"], 3);
+    }
+    let places = |source: u8| {
+        desk.column(&format!(
+            "SELECT offset || ' ' || length FROM messages WHERE source = {source} ORDER BY id"
+        ))
+    };
+    assert_eq!(places(1), places(2));
+    assert_eq!(places(1), places(3));
+}
+
+#[test]
+fn an_mbox_of_another_program_needs_a_blank_line_before_each_message() {
+    let desk = Desk::new();
+    let line = "From a@b.example Tue Mar  5 10:00:00 2024\n";
+    let text = format!("stray\n{line}Subject: One\n\ntext\n{line}still the first\n\n{line}Subject: Two\n\ntext\n");
+    fs::write(desk.path("a.mbox"), text).unwrap();
+    let counts = desk.run(&["count", "a", desk.path("a.mbox").to_str().unwrap()]);
+    assert_eq!(
+        (&counts["dumps"]["a"]["counted"], &counts["dumps"]["a"]["stray"]),
+        (&json!(2), &json!(6))
+    );
+}
+
+#[test]
+fn a_scan_goes_on_where_it_stopped_and_leaves_the_dump_alone() {
+    let desk = Desk::new();
+    // Large enough for several groups.
+    let mails: Vec<_> = (0..30)
+        .map(|n| {
+            letter(&format!("Mail {n}"), "")
+                .id(&n.to_string())
+                .text(&"word ".repeat(100_000))
+                .bytes()
+        })
+        .collect();
+    let path = desk.path("one.tgz");
+    tgz(&path, &mbox(&mails));
+    let before = fs::read(&path).unwrap();
+    let dump = ["scan", "one", path.to_str().unwrap()];
+    desk.run(&dump);
+    let first = desk.column("SELECT offset || key FROM messages ORDER BY offset");
+    {
+        let db = desk.db();
+        let to: i64 = db
+            .query_row("SELECT offset + length FROM messages WHERE id = 8", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        db.execute("DELETE FROM messages WHERE id > 8", []).unwrap();
+        db.execute("UPDATE sources SET done = 0, scanned_to = ?", [to]).unwrap();
+    }
+    // A copy that was not finished is made again.
+    for file in fs::read_dir(desk.path("home/copies")).unwrap() {
+        let file = file.unwrap().path();
+        if file.extension().is_some_and(|end| end == "json") {
+            fs::remove_file(file).unwrap();
+        }
+    }
+    desk.run(&dump);
+    assert_eq!(desk.column("SELECT offset || key FROM messages ORDER BY offset"), first);
+    desk.run(&["decide"]);
+    assert_eq!(
+        desk.run(&["status"])["dumps"]["one"]["outcomes"],
+        json!({"not_receipt": 30})
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+    tgz(&path, &mbox(&mails[1..]));
+    assert!(!desk.try_run(&dump, "").status.success());
+}
+
+#[test]
+fn outcomes() {
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            letter("Your order confirmation", RECEIPT).id("a"),
+            letter("Your receipt LAMP-20441", RECEIPT).id("b").file(
+                "receipt.pdf",
+                "application/pdf",
+                pdf("Total $44.10"),
+            ),
+            letter("Your order confirmation", &other("LAMP-7"))
+                .id("c")
+                .labels("Spam"),
+            letter("Your receipt", r#"<a href="https://shop.example/1">View receipt</a>"#).id("d"),
+            letter("Your receipt", "")
+                .id("e")
+                .file("receipt.pdf", "application/pdf", b"broken".to_vec()),
+            letter(
+                "Your refund",
+                "<p>Order number: LAMP-20441</p><p>Refund amount: $4.00</p>",
+            )
+            .id("f"),
+            letter("Hello", "").id("g"),
+            letter("Your order confirmation", &RECEIPT.replace("$44.10", "$50.00")).id("h"),
+        ],
+    );
+    desk.scan(
+        "two",
+        &[letter("Your order confirmation", RECEIPT).id("a").labels("Archived")],
+    );
+    assert_eq!(
+        desk.outcomes(),
+        [
+            "linked",
+            "ready",
+            "spam",
+            "needs_visit",
+            "needs_person",
+            "ready",
+            "not_receipt",
+            "ready",
+            "duplicate"
+        ]
+    );
+    assert_eq!(
+        desk.run(&["lists"]),
+        json!({"needs_visit": 1, "needs_person": 1, "in_papers": 0})
+    );
+}
+
+#[test]
+fn later_messages_belong_to_their_order() {
+    let desk = Desk::new();
+    let parcel = RECEIPT.replace("$44.10", "$20.00");
+    let apart = parcel.replace("20441", "555");
+    let two = RECEIPT.to_owned() + &other("LAMP-20442").replace("$44.10", "$20.00");
+    let bare = "<p>Lamp</p><p>Total: $61.00</p><p>Paid with card ending 1111. Billing address: home</p>";
+    desk.scan(
+        "one",
+        &[
+            letter("Your lamp order has shipped", &parcel).id("a"),
+            letter("Your order confirmation", &two).id("b"),
+            letter("Your lamp order has shipped", &apart).id("c"),
+            letter("Your lamp order has shipped", &apart.replace("$20.00", "$30.00")).id("d"),
+            letter(
+                "Order update",
+                "<p>Your plan renews. Order number: LAMP-20441. It is $9.00.</p>",
+            )
+            .id("e"),
+            letter("Your order has shipped", &other("LAMP-20442")).id("f"),
+            letter("ORDER CONFIRMED: receipt for a lamp", bare).id("g"),
+            letter("Receipt, ORDER UPDATE: lamp", bare)
+                .id("h")
+                .date("Thu, 14 Mar 2024 10:00:00 +0000"),
+            letter("Receipt, ORDER UPDATE: lamp", &bare.replace("61", "62")).id("i"),
+        ],
+    );
+    assert_eq!(
+        desk.outcomes(),
+        [
+            "linked", "ready", "ready", "ready", "linked", "linked", "ready", "linked", "ready"
+        ]
+    );
+}
+
+#[test]
+fn a_forwarded_receipt_is_linked_to_the_original() {
+    let desk = Desk::new();
+    let forward = "<p>From: Lamp Shop &lt;orders@lamps.example&gt;</p>".to_owned() + RECEIPT;
+    desk.scan(
+        "one",
+        &[
+            letter("Fwd: Your order confirmation", &forward)
+                .from("A Friend <friend@home.example>")
+                .id("a"),
+            letter("Your order confirmation", RECEIPT).id("b"),
+            letter("Fwd: Your order confirmation", &forward.replace("20441", "20449"))
+                .from("A Friend <friend@home.example>")
+                .id("c"),
+        ],
+    );
+    assert_eq!(desk.outcomes(), ["linked", "ready", "ready"]);
+}
+
+#[test]
+fn one_payment_told_by_the_shop_and_the_payment_service() {
+    let desk = Desk::new();
+    let paid = "<p>You paid $44.10 to Lamp Shop.</p><p>Transaction ID: 8XK11223344</p><p>Payment method: card</p>";
+    let service = |id: &str, html: &str| {
+        letter("Receipt for your payment", html)
+            .from("PayFast <service@payfast.example>")
+            .id(id)
+    };
+    desk.scan(
+        "one",
+        &[
+            service("a", paid),
+            letter("Your order confirmation", RECEIPT).id("b"),
+            // The same sum to another shop, and a second payment that has no order.
+            service("c", &paid.replace("Lamp Shop", "Chair Barn").replace("8XK1", "8XK2")),
+            service("d", &paid.replace("8XK1", "8XK3")),
+            // A month later it is another payment.
+            service("e", &paid.replace("8XK1", "8XK4")).date("Fri, 05 Apr 2024 10:00:00 +0000"),
+        ],
+    );
+    assert_eq!(desk.outcomes(), ["linked", "ready", "ready", "ready", "ready"]);
+}
+
+#[test]
+fn copies_without_a_message_id_and_one_id_on_different_mail() {
+    let desk = Desk::new();
+    let mail = letter("Your order confirmation", RECEIPT);
+    desk.scan("one", &[mail.clone().labels("Spam")]);
+    desk.scan("two", &[mail.labels("Inbox,Opened")]);
+    assert_eq!(desk.outcomes(), ["duplicate", "ready"]);
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            letter("Receipt 1", RECEIPT).id("x"),
+            letter("Receipt 2", &other("LAMP-20442")).id("x"),
+        ],
+    );
+    assert_eq!(desk.outcomes(), ["ready", "ready"]);
+}
+
+#[test]
+fn a_local_rule_decides() {
+    let desk = Desk::new();
+    desk.scan("one", &[letter("Your order confirmation", RECEIPT).id("a")]);
+    desk.run(&["rule", "@lamps.example", "not_receipt", "--why", "test"]);
+    assert_eq!(desk.outcomes(), ["not_receipt"]);
+    desk.run(&[
+        "rule",
+        "orders@lamps.example",
+        "receipt",
+        "--subject",
+        "^your order",
+        "--why",
+        "test",
+    ]);
+    assert_eq!(desk.outcomes(), ["ready"]);
+    assert!(
+        !desk
+            .try_run(&["rule", "a@b.example", "receipt", "--subject", "(", "--why", "x"], "")
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn printing_is_offline_and_repeatable() {
+    let desk = Desk::new();
+    desk.scan("one", &[letter("Your order confirmation", RECEIPT).id("a")]);
+    desk.run(&["prepare"]);
+    let sha = desk.column("SELECT sha256 FROM documents");
+    let path = desk.path(&format!("home/documents/{}/{}.pdf", &sha[0][..2], sha[0]));
+    mailreceipts::pdf::PROGRAM.get_or_init(|| PROGRAM.into());
+    let text = mailreceipts::pdf::text(&fs::read(&path).unwrap()).unwrap();
+    assert!(
+        text.contains("44.10") && text.contains("orders@lamps.example") && !text.contains("SCRIPTED"),
+        "{text}"
+    );
+    desk.db().execute("DELETE FROM documents", []).unwrap();
+    fs::remove_file(path).unwrap();
+    desk.run(&["prepare"]);
+    assert_eq!(desk.column("SELECT sha256 FROM documents"), sha);
+}
+
+#[test]
+fn an_attached_pdf_is_filed_unchanged_and_once() {
+    let desk = Desk::new();
+    let data = pdf("Receipt 99123 Total $44.10");
+    let path = desk.scan(
+        "one",
+        &[letter("Your receipt", "")
+            .id("a")
+            .file("receipt.pdf", "application/pdf", data.clone())],
+    );
+    desk.run(&["prepare"]);
+    let next = desk.run(&["next", "--pilot"]);
+    let document = next[0]["document"].to_string();
+    let sha = desk.column("SELECT sha256 FROM documents");
+    assert_eq!(
+        fs::read(desk.path(&format!("home/documents/{}/{}.pdf", &sha[0][..2], sha[0]))).unwrap(),
+        data
+    );
+
+    // A stand-in for curl that keeps what it was given.
+    let tools = desk.path("tools");
+    fs::create_dir(&tools).unwrap();
+    script(
+        &tools.join("curl"),
+        &format!("echo \"$@\" > {0}/arguments; cat > {0}/input", desk.path("").display()),
+    );
+    let send = |upload: &str, address: &str| {
+        let mut command = desk.command(&["send", &document, upload]);
+        command.env(
+            "PATH",
+            format!("{}:{}", tools.display(), std::env::var("PATH").unwrap()),
+        );
+        finish(command, address)
+    };
+    assert!(!send("upload-0", "http://papers.example/u/abc").status.success());
+    assert!(send("upload-1", "https://papers.example/u/abc").status.success());
+    assert!(
+        fs::read_to_string(desk.path("input"))
+            .unwrap()
+            .contains("https://papers.example/u/abc")
+    );
+    assert!(
+        !fs::read_to_string(desk.path("arguments"))
+            .unwrap()
+            .contains("papers.example")
+    );
+    assert!(!send("upload-2", "https://papers.example/u/abc").status.success());
+    desk.run(&["settle", &document, "77"]);
+    desk.run(&["decide"]);
+    assert_eq!(desk.outcomes(), ["filed"]);
+    assert_eq!(desk.run(&["filed"])[0]["amount"], "USD44.10");
+    // Another look with other rules does not touch it.
+    desk.run(&["scan", "one", path.to_str().unwrap(), "--again"]);
+    desk.run(&["decide"]);
+    desk.run(&["prepare"]);
+    assert_eq!(desk.outcomes(), ["filed"]);
+    assert_eq!(desk.run(&["next"]), json!([]));
+}
+
+fn script(path: &std::path::Path, text: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(path, format!("#!/bin/sh\n{text}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[test]
+fn a_receipt_that_papers_has() {
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            letter("Your order confirmation", RECEIPT).id("a"),
+            letter("Your order confirmation", &other("LAMP-20442")).id("b"),
+        ],
+    );
+    let listed = json!([{"id": 5, "sender": "LAMP SHOP INC", "date": "2024-03-04", "amount": "USD44.10", "number": "lamp-20441"}]);
+    desk.feed(&["papers"], &listed.to_string());
+    assert_eq!(desk.outcomes(), ["in_papers", "ready"]);
+}
+
+/// The tables as the first Python version made them, with a verdict, a filed receipt and a check.
+#[test]
+fn a_ledger_of_the_python_version_goes_on() {
+    let desk = Desk::new();
+    let letters = [
+        letter("Order 1", UNSURE).id("a"),
+        letter("Your order confirmation", RECEIPT).id("b"),
+        letter("Hello", "").id("c"),
+    ];
+    let path = desk.scan("one", &letters);
+    let keys = desk.column("SELECT key FROM messages ORDER BY id");
+    {
+        let db = desk.db();
+        db.execute_batch("DROP TABLE checks; DROP TABLE calls").unwrap();
+        let verdict = r#"{"id":1,"outcome":"receipt","document":"email","vendor":"Lamp Shop","date":"2024-03-05","total":"9.00","currency":"USD","order_number":"","reason":"renewal charge"}"#;
+        db.execute(
+            "INSERT INTO verdicts (key, model, verdict, problem) VALUES (?, 'claude-sonnet-test', ?, '')",
+            [&keys[0], verdict],
+        )
+        .unwrap();
+        // Python wrote the worth of a file too, and no fields of this version.
+        db.execute_batch(
+            r#"UPDATE messages SET outcome = 'filed', paper = '12', reason = 'as before',
+               found = '{"score":9,"reasons":[],"vendor":"Lamp Shop","domain":"lamps.example","refund":false,"shipping":false,"amount":"44.10","currency":"USD","number":"LAMP-20441","documents":[{"part":2,"type":"jpg","amount":"","currency":"","number":"","worth":true}],"visit":"","problem":"","size":10}'
+               WHERE id = 2;
+               UPDATE messages SET plan = found WHERE id = 2;
+               INSERT INTO documents (message, part, type, sha256, bytes, amount, currency, number, state, paper)
+               VALUES (2, -1, 'pdf', 'ab', 1, '44.10', 'USD', 'LAMP-20441', 'filed', '12');
+               UPDATE sources SET done = 1;"#,
+        )
+        .unwrap();
+    }
+    fs::remove_dir_all(desk.path("home/copies")).unwrap();
+    desk.run(&["decide"]);
+    assert_eq!(desk.outcomes(), ["ready", "filed", "not_receipt"]);
+    desk.run(&["scan", "one", path.to_str().unwrap(), "--again"]);
+    desk.run(&["decide"]);
+    assert_eq!(desk.outcomes(), ["ready", "filed", "not_receipt"]);
+    assert_eq!(desk.column("SELECT key FROM messages ORDER BY id"), keys);
+    assert_eq!(
+        desk.column("SELECT paper || reason FROM messages WHERE id = 2"),
+        ["12as before"]
+    );
+    desk.run(&["prepare"]);
+    assert_eq!(
+        desk.column("SELECT CAST(message AS TEXT) FROM documents ORDER BY message"),
+        ["1", "2"]
+    );
+}
+
+#[test]
+fn a_sample_and_its_rates() {
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            letter("Your order confirmation", RECEIPT).id("a"),
+            letter("Hello", "").id("b"),
+        ],
+    );
+    desk.run(&["sample", "--each", "5"]);
+    assert!(
+        fs::read(desk.path("home/samples/1.eml"))
+            .unwrap()
+            .starts_with(b"X-Gmail-Labels")
+    );
+    let rates = desk.run(&["mark", "2", "wrong"]);
+    assert!(rates["dumps"].is_object());
+    let rates = desk.run(&["sample", "--each", "5"]);
+    assert_eq!(rates["rejected"]["wrong"], 1);
+    assert_eq!(
+        rates["accepted"],
+        json!({"read": 0, "wrong": 0, "percent_95": [null, null], "unread": 1})
+    );
+}
+
+#[test]
+fn the_ledger_stays_out_of_repositories() {
+    let desk = Desk::new();
+    fs::create_dir(desk.path(".git")).unwrap();
+    let done = desk.try_run(&["status"], "");
+    assert!(!done.status.success() && !desk.path("home").exists());
+}
+
+#[test]
+fn a_hanging_or_huge_pdf_costs_one_message() {
+    let done = Command::new(PROGRAM)
+        .arg("read-pdf")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(done.status.code(), Some(2));
+    // Arrays inside arrays overflow the stack of a careless reader.
+    let deep = [pdf("x"), b"\n9 0 obj".to_vec(), vec![b'['; 2_000_000]].concat();
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            letter("Your receipt", "").file("receipt.pdf", "application/pdf", deep),
+            letter("Hello", ""),
+        ],
+    );
+    assert_eq!(desk.outcomes().len(), 2);
+}
