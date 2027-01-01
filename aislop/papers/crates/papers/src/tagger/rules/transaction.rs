@@ -70,17 +70,17 @@ impl Paper {
     pub(in crate::tagger) fn flow(&self) -> Flow {
         static HEADING: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(
-                r"^(?:subject:\s*)?(?:(?:your |partial )?refund(?: receipt| confirmation| notice| is on its way| from)\b",
-                r"|we(?:'ve| have)? refunded your\b|return receipt$|chargeback (?:credited|approved)\b",
+                r"^(?:subject:\s*)?(?:(?:your |partial )?refund(?:(?: receipt| confirmation| notice)(?:$|[: #–-]\s*#?\d| (?:for |[–-] )?(?:order|invoice|receipt)\b)| is on its way\b)",
+                r"|we(?:'ve| have)? refunded your\b|return(?: receipt)?$|chargeback (?:credited|approved)\b",
                 r"|notification of a completed refund\b|you have a refund from\b|move out refund$)",
                 r"|^(?:your )?refund (?:has been )?(?:processed|issued)$",
-                r"|^subject: (?:your |partial )?refund(?: issued| processed| on order| for order| of)\b",
+                r"|^subject: (?:your |partial )?refund(?: issued| processed| on order| for order| of| from)\b",
             )).unwrap()
         });
         static LABEL: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(
                 r"^(?:(?P<refund>refund(?:ed| amount| total| issued| to (?:gift card|visa|mastercard|card))?|amount refunded|total refund(?:ed)?|chargeback credit|you will be issued a refund of)",
-                r"|(?P<purchase>(?:order |invoice |purchase |grand )?total(?: sale| due| paid| charged)?|amount (?:due|charged)|balance due)",
+                r"|(?P<purchase>amount (?:due|charged)|balance due)",
                 r"|(?P<paid>payment amount|amount paid|you paid|money sent|amount sent|chargeback reversal))",
                 r"\s*:?\s*(?:(?:[a-z]{3}\s*)?[-$£€¥\d]|$)",
             )).unwrap()
@@ -89,14 +89,17 @@ impl Paper {
         let mut heading = false;
         for (i, l) in self.lines.iter().enumerate() {
             let text = l.low.trim();
-            if matches!(text, "exchange" | "exchange receipt" | "even exchange") {
+            if matches!(text, "exchange" | "even exchange")
+                || text.starts_with("exchange ") && !text.starts_with("exchange rate")
+            {
                 return Flow::Printed;
             }
             if i < 12 && l.page == 1 && !purchase && !paid && HEADING.is_match(text) {
                 heading = true;
             }
             mentions_refund |= text.contains("refund") && !text.contains("refund policy");
-            purchase |= matches!(text, "purchase receipt" | "sales receipt" | "invoice");
+            purchase |= matches!(text, "purchase receipt" | "sales receipt" | "invoice")
+                || text.contains("total") && !text.contains("refund") && !text.contains("subtotal");
             if let Some(m) = LABEL.captures(text) {
                 refund |= m.name("refund").is_some() && text.trim_end_matches(':') != "refund";
                 purchase |= m.name("purchase").is_some();

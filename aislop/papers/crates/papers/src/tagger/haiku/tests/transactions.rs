@@ -178,6 +178,40 @@ fn a_purchase_a_payment_and_a_refund_are_different_transactions() {
         ),
         (["Gift card $5.00", "Total $5.00", "Receipt"], "5.00", "5.00"),
         (
+            ["Receipt", "Total incl. VAT $50.00", "Refunded $5.00"],
+            "50.00",
+            "50.00",
+        ),
+        (["Return", "Total -$20.00", "Amount paid -$20.00"], "-20.00", "-20.00"),
+        (
+            ["Exchange confirmation", "Total -$20.00", "Amount paid -$20.00"],
+            "-20.00",
+            "-20.00",
+        ),
+        (
+            [
+                "To request a",
+                "refund from this store, keep this receipt.",
+                "Total $50.00",
+            ],
+            "50.00",
+            "50.00",
+        ),
+        (
+            [
+                "Subject: Refund confirmation for order #123",
+                "Order total $50.00",
+                "Amount refunded $5.00",
+            ],
+            "5.00",
+            "-5.00",
+        ),
+        (
+            ["Request pending", "Send a", "refund receipt to the buyer."],
+            "5.00",
+            "5.00",
+        ),
+        (
             ["Purchase receipt", "Total paid $50.00", "Refunded $5.00"],
             "50.00",
             "50.00",

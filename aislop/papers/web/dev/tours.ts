@@ -962,6 +962,7 @@ export const tours: Record<string, Step[]> = {
     }, do: async page => {
       await dental(page);
       await page.locator('.paper .price').getByText('-$25.00').waitFor();
+      await page.locator('.paper h2').filter({ hasText: /^Original/ }).evaluate(node => node.scrollIntoView({ block: 'center' }));
     } },
     step('send', dental),
     step('sent', async page => {
