@@ -22,6 +22,26 @@ All sizes in mm. **The scan's scale is unproven until [caliper readings](caliper
 | C1, C2 | Contact fingers | 4 rows of 7, pitch 3.07 ± 0.06 |
 | C5, C6 | Gap between facing fingers at rest | 2.1 ± 0.2 |
 
+## Caliper readings
+
+Five readings by nepeat on the scanned device, read from the owner's photos. The display shows 0.1 steps. "± 0.2" is an estimate for rounding, the tool and a slight tilt.
+
+| Reading | Where | Compare with | Result |
+|---|---|---|---|
+| 31.5 ± 0.2 | Over both side walls. Height on the walls not recorded | W1, 31.40 ± 0.17 | Agrees |
+| 26.4 ± 0.2 | Probably over the nose plates | G1, 26.60 ± 0.24 | Agrees, if that is the place |
+| 12.1 ± 0.2 | On the centre part, spot unclear | S4, 12.53 ± 0.16, or N4, 11.74 ± 0.16 | Between the two, matches neither |
+| 3.2 ± 0.2 | Inside jaws in one slot, probably resting on the metal fingers | S1, 4.47 ± 0.12, or C5, 2.13 ± 0.16 | Neither the slot width nor the gap at rest. **Not a bar thickness** |
+| 21.7 ± 0.2 | Called "bar height" by nepeat, spot unknown | No row is within 0.9 | Cannot be used |
+
+**No row in measurements.csv and no `SCALE` was changed.** A caliper row replaces the scan's value in the CAD model, so its spot has to be certain.
+
+- **31.5 is the best of the five, but not good enough.** The side walls taper by 5° each, so the width falls by about 0.18 for every 1 of height. W1 belongs to one height, 1.7 above the panel.
+- **They cannot set the scale either.** 31.5 gives a factor of 1.003 ± 0.007. 26.4 gives 0.992 ± 0.011. Both allow 1, and neither is tighter than the ± 0.5 % already assumed.
+- **What they do show:** the scan is not wrong by several percent.
+
+Scale checks 1 to 3 on the [checklist](caliper-checklist.md) are still needed.
+
 ## Two measurements, compared
 
 The scan was measured twice. **A** fitted planes to the finest mesh and took the contacts from the raw depth images. **B** worked from the exported mesh, without seeing A or any standard, and repeated its work on the finer mesh. No row moved by more than its uncertainty.

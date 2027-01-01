@@ -1,6 +1,8 @@
 # Caliper checklist
 
-**Unplug the device first.** Readings 1 to 3 check the scan's scale, so they matter most. No readings have been taken yet. Sizes in mm.
+**Unplug the device first.** Readings 1 to 3 check the scan's scale, so they matter most. **Readings 1 to 3 have not been taken yet.** Five others have, and none has a certain enough spot to enter: see [measurements.md](measurements.md#caliper-readings). Sizes in mm.
+
+For each new reading, take one photo that shows where the jaws touch.
 
 ## Scale
 
@@ -27,8 +29,8 @@ Check 3 is weaker, because the connector floats and tilts. Its scan value is onl
 
 | # | Measure | Scan says | Your reading |
 |---|---|---|---|
-| 4 | Slot width at the slot ends, both slots. Touch only plastic | 4.47 and 4.53 | |
-| 5 | Width of the centre part between the slots | 12.53 | |
+| 4 | Slot width at the slot ends, both slots. Touch only plastic | 4.47 and 4.53 | Repeat. 3.2 was probably on the metal fingers |
+| 5 | Width of the centre part between the slots, not the nose plates at its ends (11.74) | 12.53 | Repeat. 12.1, spot unclear |
 | 6 | Gap between the metal fingers at rest, with feeler gauges or drill shanks | 2.1 | |
 | 7 | Slot depth, wall tip to floor | 22.7 | |
 | 8 | Depth at which a 3 mm strip first drags | about 4.4 | |
@@ -39,11 +41,12 @@ No pictures for these.
 
 | # | Measure or look for | Scan says | Your reading |
 |---|---|---|---|
-| 9 | Height over both nose plates, along the bars | 26.60; the Methode v2 part is 24.0 | |
+| 9 | Height over both nose plates, along the bars | 26.60; the Methode v2 part is 24.0 | 26.4, probably here. Confirm the spot |
 | 10 | Washer diameter | 19.30; v2 uses 20 | |
-| 11 | Maker's mark, part number or date code on the back, the flange or the cables | nothing seen | |
-| 12 | Which slot goes to the red cable | not visible | |
-| 13 | Thickness of the rack's bar, if you have one | between 2.1 and 4.5 | |
+| 11 | Maker's mark, part number or date code on the back, the flange or the cables | nothing seen | Not yet on this unit. A connector in a second device reads Amphenol FCI 10130664-3A0250LF |
+| 12 | Which slot goes to the red cable, and is the rib up? Then check with a meter | not visible | Not yet on this unit. See [Polarity](open-rack.md#polarity) |
+| 13 | Thickness of the rack's bar, if you have one | between 2.1 and 4.5; the BK200 takes 3.00 ± 0.10 | |
+| 14 | Height over both nose plates of the labelled connector in the second device | 26.60 on this one | |
 
 ## Entering a reading
 
