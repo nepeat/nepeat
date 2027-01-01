@@ -9,7 +9,7 @@ From public sources only, read on 2026-12-25. **AWS has published no drawing, ba
 | Earliest source here | Power shelf certified in July 2020 | Trainium2 racks, December 2024 |
 | Voltage | 12.5 V at the shelf | 52 V ± 5 %, so 49.4 to 54.6 V |
 | Power shelf | 18 kW, 1440 A | 22 kW, from one record |
-| Clip on the device | Two slots, one bar each. Like Open Rack v2 | One slot for one blade. Looks like Open Rack v3 |
+| Clip on the device | Two slots, one bar each. Very likely an [Amphenol part for Open Rack v2](open-rack.md#who-made-it) | One slot for one blade. Looks like Open Rack v3 |
 | Name in records | WMW; later "12V … RISING POWER" | "RISING POWER 48" |
 
 - **52 V and 48 V are the same system.** 48 V is the class name. 52 V is the nominal input on a device label.
@@ -50,7 +50,7 @@ Six supplies of 240 A make 1440 A, so the shelf rating is six supplies at full l
 - [US10725519B1](https://patents.google.com/patent/US10725519B1/en): shelf with transfer-switch supplies and battery modules feeding the DC bus bars of a rack.
 - [US11889652B1](https://patents.google.com/patent/US11889652B1/en): adapter for a server, whose connector "may include prongs or other suitable structure for engaging vertical copper bars". This is the closest public description of the part measured here.
 
-**No public source says AWS uses Open Rack.** The likeness in [open-rack.md](open-rack.md) comes from measuring.
+**No public source says AWS uses Open Rack.** The link in [open-rack.md](open-rack.md) comes from measuring and from a maker's label. A connector sold for Open Rack does not make the rack an Open Rack.
 
 ## The 52 V system
 
@@ -100,4 +100,4 @@ The clip on the AZ9074 is **very likely the Open Rack v3 server connector**. It 
 
 - Bar thickness, bar position or plating for either system.
 - Output voltage and current of the 22 kW shelf.
-- The maker of either clip.
+- The maker of the 52 V clip. The 12 V clip is very likely [Amphenol's](open-rack.md#who-made-it).
