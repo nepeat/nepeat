@@ -114,6 +114,53 @@ fn a_lone_item_is_not_evidence_of_an_unprinted_total() {
 }
 
 #[test]
+fn a_bare_price_below_an_item_is_not_a_separate_total() {
+    for (price, unsure) in [("$5.00", true), ("Price: $5.00", true), ("Total $5.00", false)] {
+        let (paper, rules) = with(&["Town Market", "Tea", price]);
+        let mut answer = receipt();
+        answer["bill"] = json!({"currency":"USD","total":"5.00","total_row":3,
+            "lines":[{"kind":"item","row":2,"name":"Tea","amount":"5.00"}]});
+        let tagged = interpret(&paper, &rules, &answer).unwrap();
+        let amount = tagged.guesses.iter().find(|g| g.field == Field::Amount).unwrap();
+        assert_eq!(amount.unsure(), unsure, "{price}");
+    }
+}
+
+#[test]
+fn missing_breakdowns_do_not_turn_an_uncertain_sum_into_a_verified_total() {
+    let paper = sample();
+    let mut rules = tagger::answer(&paper);
+    let mut answer = receipt();
+    let unsure = |rules: &Tagged, answer: &Value| {
+        interpret(&paper, rules, answer)
+            .unwrap()
+            .guesses
+            .iter()
+            .find(|g| g.field == Field::Amount)
+            .unwrap()
+            .unsure()
+    };
+    answer["bill"]["total"] = Value::Null;
+    answer["bill"]["total_row"] = Value::Null;
+    assert!(!unsure(&rules, &answer));
+    rules
+        .guesses
+        .iter_mut()
+        .find(|g| g.field == Field::Amount)
+        .unwrap()
+        .sure = 0.5;
+    assert!(unsure(&rules, &answer));
+    answer["bill"]["lines"] = json!([]);
+    assert!(unsure(&rules, &answer));
+    answer["bill"] = Value::Null;
+    assert!(unsure(&rules, &answer));
+    let local = rules.bill.as_mut().unwrap();
+    local.lines[0].amount += 100;
+    local.total.as_mut().unwrap().amount += 100;
+    assert!(unsure(&rules, &answer));
+}
+
+#[test]
 fn a_different_reconciled_total_is_not_just_a_line_disagreement() {
     let paper = sample();
     let mut rules = tagger::answer(&paper);

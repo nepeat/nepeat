@@ -118,6 +118,24 @@ fn agrees(lines: &[BillLine], local: &Bill, repeated_price: bool) -> bool {
         })
 }
 
+fn confirms(rules: &Tagged, amount: &Guess) -> bool {
+    rules
+        .guesses
+        .iter()
+        .any(|g| g.field == Field::Amount && g.value == amount.value && !g.unsure())
+}
+
+pub(super) fn fallback(rules: &Tagged, guesses: &mut [Guess]) -> Option<Bill> {
+    let bill = rules.bill.as_ref()?;
+    if let Some(amount) = guesses.iter_mut().find(|g| g.field == Field::Amount)
+        && amount.value.is_some()
+        && !confirms(rules, amount)
+    {
+        amount.sure = 0.5;
+    }
+    Some(bill.clone())
+}
+
 pub(super) fn read(
     paper: &ToTag,
     rules: &Tagged,
@@ -201,6 +219,7 @@ pub(super) fn read(
     }
     let taken: Vec<usize> = data.lines.iter().filter_map(|item| item.row).collect();
     let mut lines = Vec::new();
+    let mut unpriced = Vec::new();
     let mut verified = data.currency.is_some() && !notes.unsure;
     let mut previous = 0;
     let mut sum = 0i128;
@@ -221,10 +240,14 @@ pub(super) fn read(
                 quad: [first.quad[0], last.quad[1], last.quad[2], first.quad[3]],
             };
             let printed = page.amount_on(Some((number, first.row)), code, amount);
-            verified &= printed.is_some();
+            if printed.is_none() {
+                unpriced.push(amount);
+                verified = false;
+            }
             (place.clone(), printed.unwrap_or(place))
         } else {
             ensure!(pictures, "missing row");
+            unpriced.push(amount);
             verified = false;
             let place = picture(item.page);
             (
@@ -289,9 +312,13 @@ pub(super) fn read(
     let total = match (data.total, at) {
         (Some(value), Some((number, cells))) => {
             let amount = minor(&value)?;
-            let place = page.amount_on(Some((number, cells[0].row)), code, amount);
+            let row = (number, cells[0].row);
+            let place = page.amount_on(Some(row), code, amount);
             // A line that is its own total proves nothing, and neither does the sum of one page.
-            printed_total = place.is_some() && !own_total && !page.is_part((number, cells[0].row));
+            printed_total = place.is_some()
+                && !own_total
+                && !page.is_part(row)
+                && !(unpriced.contains(&amount) && page.item_price(row));
             verified &= printed_total;
             Some(Printed {
                 amount,
@@ -311,6 +338,9 @@ pub(super) fn read(
         (Some(_), None) if data.total_row.is_some() => anyhow::bail!("missing row"),
         _ => None,
     };
+    if lines.is_empty() && total.is_none() {
+        return Ok(fallback(rules, guesses));
+    }
     let difference = total
         .as_ref()
         .filter(|_| !lines.is_empty())
@@ -335,15 +365,11 @@ pub(super) fn read(
     }
     if let Some(guess) = guesses.iter_mut().find(|g| g.field == Field::Amount) {
         let is = |amount: i64| guess.value.as_ref() == Some(&money(code, amount));
-        let agreed = rules
-            .guesses
-            .iter()
-            .any(|g| g.field == Field::Amount && g.value == guess.value && !g.unsure());
+        let agreed = confirms(rules, guess);
         let doubtful = match &total {
             // The same number elsewhere on the paper does not prove a total that the reading has no row for.
             Some(total) => !is(total.amount) || !agreed && (!printed_total || difference.is_some_and(|d| d != 0)),
-            // Without a total the amount of one line can be taken for it.
-            None => lines.iter().any(|l| is(l.amount)) && !agreed,
+            None => !agreed && (i64::try_from(sum).is_ok_and(is) || lines.iter().any(|l| is(l.amount))),
         };
         if doubtful || !agreed && local.is_some_and(|bill| bill.told() != guess.value) {
             guess.sure = 0.5;

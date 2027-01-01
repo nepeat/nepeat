@@ -290,7 +290,8 @@ fn checked(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<T
     }
     let mut guesses = guesses(paper, rules, answer)?;
     // Lines that make no sense are not worth losing the rest for.
-    let bill = bill::read(paper, rules, answer, &mut guesses, by.name == SONNET).unwrap_or_else(|_| rules.bill.clone());
+    let bill = bill::read(paper, rules, answer, &mut guesses, by.name == SONNET)
+        .unwrap_or_else(|_| bill::fallback(rules, &mut guesses));
     Ok(Tagged {
         choices: vec![],
         by,
