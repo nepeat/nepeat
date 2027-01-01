@@ -1,0 +1,51 @@
+name: mailreceipts
+
+on:
+  pull_request:
+    paths:
+      - "aislop/mailreceipts/**"
+      - ".github/workflows/mailreceipts.yml"
+  push:
+    branches: [master]
+    paths:
+      - "aislop/mailreceipts/**"
+      - ".github/workflows/mailreceipts.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mailreceipts-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: aislop/mailreceipts
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: 1.99.0
+
+jobs:
+  test:
+    name: Lint and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: aislop/mailreceipts
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt && rustup default "$RUST_VERSION"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            aislop/mailreceipts/target
+          key: mailreceipts-${{ env.RUST_VERSION }}-${{ hashFiles('aislop/mailreceipts/Cargo.lock') }}
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- --deny warnings
+      - run: cargo test --locked
+        env:
+          CHROME: /usr/bin/google-chrome
+          MAILRECEIPTS_NO_SANDBOX: "1"

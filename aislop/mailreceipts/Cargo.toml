@@ -1,0 +1,50 @@
+[package]
+name = "mailreceipts"
+description = "Finds the receipts in Gmail Takeout mail and files them in papers"
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.95"
+publish = false
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive", "env"] }
+csv = "1"
+encoding_rs = "0.8"
+fancy-regex = "0.22"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+html5gum = { version = "0.9", default-features = false }
+lopdf = { version = "0.48", default-features = false }
+memchr = "2"
+percent-encoding = "2"
+regex = "1"
+rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
+rustix = { version = "1", features = ["fs", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+tar = { version = "0.4", default-features = false }
+tempfile = "3"
+ureq = { version = "3", default-features = false, features = ["json", "rustls"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+zstd = { version = "0.14", default-features = false }
+
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]
+lto = "thin"
+strip = true
