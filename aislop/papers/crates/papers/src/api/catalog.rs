@@ -1,5 +1,5 @@
 use super::{GONE, Home, INVALID, Result, bills, place, rates};
-use crate::wire::{Field, Place, SURE};
+use crate::wire::{Field, Place, SURE, parse_money};
 use axum::{
     Json,
     extract::{Path, State},
@@ -23,6 +23,7 @@ struct Row {
     unreadable: Option<String>,
     description: Option<String>,
     paystub: Option<Value>,
+    second: Option<Value>,
     #[sqlx(json)]
     fields: Vec<Reading>,
     #[sqlx(skip)]
@@ -45,9 +46,77 @@ struct Reading {
     guessed_place: Option<Place>,
     previous: Option<String>,
     previous_place: Option<Place>,
+    #[serde(skip)]
+    alternative: Option<String>,
+}
+
+fn agrees(field: Field, first: &str, second: &str) -> bool {
+    match field {
+        Field::Amount => parse_money(first).is_some_and(|amount| parse_money(second) == Some(amount)),
+        Field::Date => first == second,
+        Field::Sender => {
+            let name = |s: &str| {
+                s.chars()
+                    .filter(|c| c.is_alphanumeric())
+                    .flat_map(char::to_lowercase)
+                    .collect::<String>()
+            };
+            let first = name(first);
+            !first.is_empty() && first == name(second)
+        }
+        _ => false,
+    }
+}
+
+impl Reading {
+    fn unsure(&self) -> bool {
+        self.sure < SURE || self.state == "missing"
+    }
 }
 
 impl Row {
+    fn compare(&mut self) {
+        let Some(answer) = self.second.take() else {
+            return;
+        };
+        for field in [Field::Amount, Field::Date, Field::Sender] {
+            let Some(value) = answer.get(field.name()) else {
+                continue;
+            };
+            let second = value.as_str().filter(|s| !s.trim().is_empty());
+            let Some(first) = self.fields.iter_mut().find(|f| f.field == field) else {
+                if field != Field::Sender
+                    && let Some(other) = second
+                {
+                    self.fields.push(Reading {
+                        field,
+                        state: "missing".into(),
+                        value: None,
+                        place: None,
+                        sure: 0.,
+                        corrected: false,
+                        guessed: None,
+                        guessed_place: None,
+                        previous: None,
+                        previous_place: None,
+                        alternative: Some(other.to_owned()),
+                    });
+                }
+                continue;
+            };
+            if first.corrected || field == Field::Sender && !first.unsure() {
+                continue;
+            }
+            let current = first.value.as_deref().filter(|s| !s.trim().is_empty());
+            if current.zip(second).is_some_and(|(a, b)| agrees(field, a, b)) {
+                first.sure = first.sure.max(SURE);
+            } else if current.is_some() || second.is_some() {
+                first.sure = first.sure.min(0.5);
+                first.alternative = second.map(str::to_owned);
+            }
+        }
+    }
+
     fn card(&self, detail: bool) -> Value {
         let mut card = json!({
             "id":self.id.to_string(),"pages":self.total,"ready":self.ready,"plain":self.plain,
@@ -65,7 +134,7 @@ impl Row {
         let mut fields = json!({});
         for f in &self.fields {
             let key = f.field.name();
-            let ask = f.sure < SURE || f.state == "missing";
+            let ask = f.unsure();
             if ask {
                 unsure.push(key.to_owned());
             }
@@ -86,6 +155,12 @@ impl Row {
                     && f.previous != f.guessed
                 {
                     choices.push(json!({"value":old, "place":f.previous_place.as_ref().map(place)}));
+                }
+                if let Some(other) = &f.alternative
+                    && f.alternative != f.value
+                    && !f.previous.as_deref().is_some_and(|old| agrees(f.field, old, other))
+                {
+                    choices.push(json!({"value":other, "place":null}));
                 }
                 fields[key] = json!({
                     "state": f.state, "value":f.value, "place":f.place.as_ref().map(place),
@@ -156,11 +231,15 @@ async fn raw_rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Re
             p.ready,
             coalesce(r.plain, false) AS plain, NULL::text AS unreadable,
             coalesce(f.fields, '[]'::json) AS fields,
+            s.answer AS second,
             CASE WHEN $1 IS NOT NULL THEN CASE WHEN a.filing_id IS NULL THEN t.paystub ELSE a.paystub END END AS paystub,
             CASE WHEN $1 IS NOT NULL THEN (SELECT nullif(description,'') FROM home_papers WHERE id=p.id) END AS description
          FROM visible_papers p JOIN readings r ON r.id = p.reading
          LEFT JOIN taggings t ON t.id=p.tagging
          LEFT JOIN arranged_tagging a ON a.filing_id=p.id
+         LEFT JOIN second_readings s ON s.filing_id=p.id
+            AND s.tagging_id=CASE WHEN a.filing_id IS NULL THEN p.tagging ELSE a.line_tagging END
+            AND (a.filing_id IS NULL OR (a.finished_at IS NOT NULL AND a.tagger=$3))
          LEFT JOIN (
             SELECT filing_id, json_agg(to_json(f) ORDER BY field) AS fields
             FROM (
@@ -179,7 +258,8 @@ async fn raw_rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Re
          WHERE p.home=$2 AND ($1 IS NULL OR p.id = ANY($1))
          UNION ALL
          SELECT h.id,h.revision,true,0,0::bigint,false,h.name,
-            coalesce((SELECT json_agg(to_json(e)) FROM effective_fields e WHERE e.filing_id=h.id),'[]'::json),NULL::jsonb,
+            coalesce((SELECT json_agg(to_json(e)) FROM effective_fields e WHERE e.filing_id=h.id),'[]'::json),
+            NULL::jsonb,NULL::jsonb,
             CASE WHEN $1 IS NOT NULL THEN nullif(h.description,'') END
          FROM home_papers h
          WHERE h.home=$2 AND h.state='active' AND ($1 IS NULL OR h.id=ANY($1))
@@ -191,6 +271,7 @@ async fn raw_rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Re
     )
     .bind(ids)
     .bind(&home.name)
+    .bind(claude_budget::MODEL)
     // All of them are planned each time. The plan that is kept is for one paper.
     .persistent(ids.is_some())
     .fetch_all(&mut *db)
@@ -198,6 +279,7 @@ async fn raw_rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Re
     let mut lines = bills::lines(db, &home.name, ids).await?;
     let added = added(db, home, ids).await?;
     for row in &mut rows {
+        row.compare();
         row.added = added.get(&row.id).copied();
         row.lines = lines.remove(&row.id).unwrap_or_default();
     }

@@ -335,6 +335,24 @@ or inventing highlight positions. The fields and bill use the same checks agains
 Corrections still win. A confirmed total keeps a breakdown that comes to it, and one that does not gives way to lines that
 do. Lines without a row in the reading have the whole page as their place and are never marked sure. A later automatic tagging does not replace this reading.
 
+**Independent reading** is off by default. Set `PAPERS_SECOND_READING=1` on records to queue it when Haiku first
+tags a new filing, including a split or join. Retagging does not automatically buy another reading. A separate
+worker yields to uploads and imports. It sends Sonnet only the home
+currency and the complete text, never the guesses or questions. It skips papers over five pages or 6,000 characters
+and those with missing or blank pages. A partial reading cannot confirm a total. This does not use the manual Reparse.
+
+Agreement on a nonempty amount, date or uncertain sender settles that field. A different amount or date raises a
+question even if the first guess was sure. A sure sender stays sure. The original value stays beside the alternative;
+corrections always win and bill line checks still apply. A failed or unusable answer cannot confirm anything.
+Each request reserves $0.17792 against the same monthly limit, settling to actual usage. Like search, this optional
+work pauses once the first half of the shared limit is used and resumes when there is room. A request that may have
+been paid for is not sent twice.
+
+For existing filings, run `papers again second` with the records settings to preview eligible papers and approximate
+cost, or add `--unsure` for just those with unanswered amount, date or sender questions. The estimate uses typical
+short texts, not a spending cap. Only repeating with `--apply` and the printed preview code queues the same list.
+This is independent of the switch for new taggings. Turning that switch off stops new work, not an approved queue.
+
 The [versioned prompt](crates/papers/src/tagger/haiku.txt) treats the paper as untrusted data. The model has no
 tools. Its confidence is not requested or used. The tagger checks names, dates and amounts against the reading and the
 words beside them (a due day is not the day of the letter, and the one it is sent to is not its sender), keeps locations

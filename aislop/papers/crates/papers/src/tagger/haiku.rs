@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 mod bill;
 pub(super) mod photo;
+pub(super) mod second;
 #[cfg(test)]
 mod tests;
 pub(super) mod vision;

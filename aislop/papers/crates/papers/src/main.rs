@@ -24,6 +24,7 @@ Commands on the records, with DATABASE_URL:
   again reading|tagging    read or tag all papers again, after an improvement
   again tagging PAPER      tag one paper again, by the number in its address
   again numbers [--apply]  count or save bill and receipt numbers from existing readings
+  again second [--unsure] [--apply PREVIEW]  estimate or queue independent text readings
   again names [--apply]    preview or join senders, makers and models that differ only in punctuation or case
   again names join FIELD FROM TO [--apply]  the same for one name that only looks alike
   again garbled [PAPER...]  list papers whose text makes no sense and what a new reading gives, or read these again
@@ -63,6 +64,7 @@ async fn main() -> Result<()> {
         ["purge"] => retention::preview().await,
         ["api"] => api::run().await,
         ["again", "numbers"] | ["again", "numbers", "--apply"] => records::numbers(args.len() == 3).await,
+        ["again", "second", ref rest @ ..] => records::second::again(rest).await,
         ["again", "names"] | ["again", "names", "--apply"] => records::names(None, args.len() == 3).await,
         ["again", "names", "join", field, from, to] => records::names(Some((field, from, to)), false).await,
         ["again", "names", "join", field, from, to, "--apply"] => records::names(Some((field, from, to)), true).await,

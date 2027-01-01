@@ -592,6 +592,9 @@ impl Store {
                 .await?;
         for filing in filings {
             super::names::save_choices(all, filing, tagged).await?;
+            if super::second::automatic(tagged) {
+                super::second::enqueue(all, filing, tagging).await?;
+            }
         }
         Ok(())
     }

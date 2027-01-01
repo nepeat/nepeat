@@ -279,6 +279,11 @@ impl Client {
         self.send(system, user, Request::Sonnet { id, images }).await
     }
 
+    pub async fn sonnet_text(&self, id: &str, system: &str, user: &str) -> Result<String> {
+        ensure!(system.len() + user.len() <= 44_000, "Claude prompt too large");
+        self.send(system, user, Request::Sonnet { id, images: &[] }).await
+    }
+
     async fn exchange<'a>(&'a self, system: &str, user: &str, model: Request<'a>) -> Result<(Reservation<'a>, Value)> {
         let ticket = Reservation::reserve(&self.pool, self.cents, model).await?;
         let sign_in = self.auth.messages(&self.http, &self.base);
