@@ -144,6 +144,13 @@ fn an_attached_pdf_wins_and_an_invoice_with_its_receipt_is_one() {
 }
 
 #[test]
+fn a_pdf_that_names_its_letters_only_in_a_table() {
+    mailreceipts::pdf::PROGRAM.get_or_init(|| PROGRAM.into());
+    let text = mailreceipts::pdf::text(&numbered_pdf("Receipt 99123 Total €44.10")).unwrap();
+    assert_eq!(text.trim(), "Receipt 99123 Total €44.10");
+}
+
+#[test]
 fn files_with_wrong_types_and_names() {
     let data = || pdf("Receipt 99123 Total $44.10");
     for (name, kind) in [

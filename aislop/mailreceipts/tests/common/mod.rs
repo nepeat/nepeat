@@ -18,14 +18,44 @@ pub const RECEIPT: &str = r#"<html><body><h1>Thanks for your order</h1><script>d
 
 /// A one-page PDF with a line of text.
 pub fn pdf(text: &str) -> Vec<u8> {
-    let stream = format!("BT /F1 12 Tf 20 100 Td ({text}) Tj ET");
-    let objects = [
+    written(
+        &format!("({text})"),
+        &["<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>".into()],
+    )
+}
+
+/// A PDF whose text is numbers of glyphs. Only the table in its font says which letters they are.
+pub fn numbered_pdf(text: &str) -> Vec<u8> {
+    let codes: String = (1..=text.chars().count()).map(|n| format!("{n:04X}")).collect();
+    let letters: String = text
+        .chars()
+        .zip(1..)
+        .map(|(c, n)| format!("<{n:04X}> <{:04X}>\n", c as u32))
+        .collect();
+    let table = format!(
+        "1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n{} beginbfchar\n{letters}endbfchar\n",
+        text.chars().count()
+    );
+    written(
+        &format!("<{codes}>"),
+        &[
+            "<</Type/Font/Subtype/Type0/BaseFont/Cut/Encoding/Identity-H/DescendantFonts[6 0 R]/ToUnicode 7 0 R>>".into(),
+            "<</Type/Font/Subtype/CIDFontType2/BaseFont/Cut/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/DW 500>>".into(),
+            format!("<</Length {}>>stream\n{table}\nendstream", table.len()),
+        ],
+    )
+}
+
+fn written(text: &str, fonts: &[String]) -> Vec<u8> {
+    let stream = format!("BT /F1 12 Tf 20 100 Td {text} Tj ET");
+    let mut objects = vec![
         "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
         "<</Type/Pages/Kids[3 0 R]/Count 1>>".into(),
         "<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>".into(),
         format!("<</Length {}>>stream\n{stream}\nendstream", stream.len()),
-        "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>".into(),
     ];
+    objects.extend_from_slice(fonts);
+    let size = objects.len() + 1;
     let mut out = String::from("%PDF-1.4\n");
     let mut table = String::new();
     for (index, body) in objects.iter().enumerate() {
@@ -33,7 +63,7 @@ pub fn pdf(text: &str) -> Vec<u8> {
         out += &format!("{} 0 obj{body}\nendobj\n", index + 1);
     }
     let end = format!(
-        "xref\n0 6\n0000000000 65535 f \n{table}trailer<</Size 6/Root 1 0 R/ID[(0123456789abcdef)(0123456789abcdef)]>>\n\
+        "xref\n0 {size}\n0000000000 65535 f \n{table}trailer<</Size {size}/Root 1 0 R/ID[(0123456789abcdef)(0123456789abcdef)]>>\n\
          startxref\n{}\n%%EOF",
         out.len()
     );
