@@ -254,7 +254,8 @@ never receive or replace descriptions.
 - **Files** go through an address that a tool hands out, with a ticket in a header: for one file, one try and 15 minutes.
 - **Limits:** each connection gets 600 upload tickets and 3 GB an hour and 600 MCP requests a minute. Ask for a ticket
   only when ready to send: unused tickets count too. Assistants share one of the three upload slots. Send one paper
-  at a time, up to 95 MB. Papers sent from the screens go ahead of queued imports, without interrupting work in progress.
+  at a time, up to 95 MB. New screen uploads go ahead of queued imports, without interrupting work in progress.
+  Later parts of long papers and retries still take turns.
   The monthly limit for Claude applies to both. For several thousand files, use `papers file-in` instead.
 - **Ending one:** Connections, beside Sign out. It also ends after 90 days without use, when its person is taken off the
   list, and when somebody uses an old copy of its token. Signing out in a browser does not end it.
