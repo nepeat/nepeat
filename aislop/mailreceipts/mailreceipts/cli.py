@@ -27,9 +27,7 @@ def main(argv: list[str] | None = None) -> None:
         (["--again"], {"action": "store_true", "help": "with changed rules"}),
     )
     command("decide", "give every message one outcome")
-    command(
-        "ask",
-        "ask Claude Code about uncertain messages",
+    asking = [
         (["--batch"], {"type": int, "default": 10}),
         (
             ["--wait"],
@@ -37,6 +35,13 @@ def main(argv: list[str] | None = None) -> None:
         ),
         (["--most"], {"type": int}),
         (["--workers"], {"type": int, "default": 3}),
+    ]
+    command("ask", "ask Claude about uncertain messages", *asking)
+    command(
+        "check",
+        "ask Claude about messages the rules decided",
+        (["side"], {"choices": ["accepted", "rejected"]}),
+        *asking,
     )
     command(
         "rule",
@@ -99,6 +104,8 @@ def main(argv: list[str] | None = None) -> None:
             steps.decide(db)
         case "ask":
             steps.ask(db, given.batch, given.wait, given.most, given.workers)
+        case "check":
+            steps.check(db, given.side, given.batch, given.wait, given.most, given.workers)
         case "rule":
             with db:
                 db.execute(

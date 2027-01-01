@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import subprocess
 import sys
@@ -222,6 +223,7 @@ def claude(monkeypatch):
             item["id"]: answers.get(item["id"], verdict(item["id"])) for item in batch
         }, "claude-sonnet-test"
 
+    monkeypatch.setattr(sonnet, "token", lambda old="": "")
     monkeypatch.setattr(sonnet, "signed_in", lambda: "max")
     monkeypatch.setattr(sonnet, "ask", ask)
     return asked, answers
@@ -318,3 +320,38 @@ def test_command(tmp_path):
         text=True,
     )
     assert json.loads(done.stdout)["dumps"]["one"]["counted"] == 1
+
+
+def test_api(db, monkeypatch):
+    sent = []
+    usage = {"input_tokens": 1000, "output_tokens": 100}
+    text = json.dumps({"verdicts": [verdict(1)]})
+    body = json.dumps(
+        {"model": "claude-test", "usage": usage, "content": [{"type": "text", "text": text}]}
+    ).encode()
+    monkeypatch.setattr(
+        sonnet.urllib.request, "urlopen", lambda request, timeout: sent.append(request) or io.BytesIO(body)
+    )
+    monkeypatch.setattr(sonnet, "token", lambda old="": "secret")
+    item = {k: "" for k in ("sender", "address", "date", "subject", "files")} | {
+        "id": 1,
+        "text": "Amount $9.00",
+    }
+    answers, model = sonnet.ask([item])
+    assert (answers[1]["total"], model) == ("9.00", "claude-test")
+    assert sent[0].get_header("Authorization") == "Bearer secret" and b"tools" not in sent[0].data
+    assert db.execute("SELECT input, output, nanodollars FROM calls").fetchall()[0][:] == (
+        1000,
+        100,
+        3_000_000,
+    )
+    monkeypatch.setattr(sonnet, "LIMIT", 0)
+    with pytest.raises(SystemExit):
+        sonnet.ask([item])
+
+
+def test_check_changes_nothing(db, tmp_path, claude):
+    run(db, tmp_path, message("Your order confirmation", RECEIPT, id="a"))
+    steps.check(db, "accepted", 10, 0, None, 1)
+    steps.check(db, "accepted", 10, 0, None, 1)
+    assert claude[0] == [[1], [1]] and outcomes(db) == ["ready"]

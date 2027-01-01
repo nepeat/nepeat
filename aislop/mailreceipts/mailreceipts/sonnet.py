@@ -1,4 +1,4 @@
-"""Ask Claude Code, signed in with a subscription, about messages the local rules are unsure of.
+"""Ask Claude about messages the local rules are unsure of: over the API, else with Claude Code.
 
 The messages are untrusted. Claude gets no tools, no MCP servers, no settings and an empty directory, and every
 answer is checked against the message before it counts.
@@ -10,6 +10,12 @@ import re
 import secrets
 import subprocess
 import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+
+from . import ledger
 
 MODEL = "sonnet"
 OUTCOMES = ("receipt", "refund", "not_receipt", "needs_visit", "needs_person")
@@ -72,6 +78,81 @@ class Unavailable(Exception):
     pass
 
 
+API = "https://api.anthropic.com/v1/messages"
+API_MODEL = "claude-sonnet-5-6"
+# Dollars per million tokens in and out, and the most this tool may spend altogether.
+PRICES = (2, 10)
+LIMIT = 100
+ANSWER = 8000
+PROFILE = "mailreceipts"
+
+
+_token = ("", 0.0)
+_lock = threading.Lock()
+
+
+def token(old: str = "") -> str:
+    """A short-lived token of the ant CLI, kept in memory only. Empty when nobody is signed in there."""
+    global _token
+    with _lock:
+        if not _token[0] or _token[0] == old or time.monotonic() - _token[1] > 600:
+            command = ["ant", "auth", "print-credentials", "--profile", PROFILE, "--access-token"]
+            try:
+                done = subprocess.run(command, capture_output=True, text=True, env=environment(), timeout=60)
+            except FileNotFoundError:
+                return ""
+            _token = (done.stdout.strip() if not done.returncode else "", time.monotonic())
+        return _token[0]
+
+
+def call(question: str) -> tuple[dict, str]:
+    body = {
+        "model": API_MODEL,
+        "max_tokens": ANSWER,
+        "system": SYSTEM,
+        "messages": [{"role": "user", "content": question}],
+        "output_config": {"format": {"type": "json_schema", "schema": SCHEMA}},
+    }
+    data = json.dumps(body).encode()
+    most = (len(data) * PRICES[0] + ANSWER * PRICES[1]) * 1000
+    secret = token()
+    for _ in range(8):
+        headers = {"authorization": f"Bearer {secret}", "anthropic-beta": "oauth-2025-04-20"}
+        headers |= {"anthropic-version": "2023-06-01", "content-type": "application/json"}
+        number = ledger.reserve(API_MODEL, most, LIMIT * 10**9)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(API, data, headers), timeout=300) as response:
+                reply = json.load(response)
+            break
+        except urllib.error.HTTPError as error:
+            ledger.charge(number, None)
+            if error.code == 401 and secret != (new := token(secret)) and new:
+                secret = new
+                continue
+            if error.code not in (408, 429, 500, 502, 503, 504, 529):
+                raise Unavailable(f"The API answered {error.code}") from None
+            time.sleep(min(float(error.headers.get("retry-after") or 5), 120))
+        except (OSError, ValueError):
+            # The answer got lost and may have cost something, so the reserved amount stays.
+            time.sleep(5)
+    else:
+        raise Limited
+    usage = reply["usage"]
+    kinds = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    tokens, answer = sum(usage.get(kind) or 0 for kind in kinds), usage["output_tokens"]
+    ledger.charge(number, (reply["model"], tokens, answer, (tokens * PRICES[0] + answer * PRICES[1]) * 1000))
+    try:
+        return json.loads("".join(part.get("text", "") for part in reply["content"])), reply["model"]
+    except ValueError:
+        return {}, reply["model"]
+
+
+def by_id(answer: dict) -> dict[int, dict]:
+    return {
+        v["id"]: v for v in answer.get("verdicts", []) if isinstance(v, dict) and isinstance(v.get("id"), int)
+    }
+
+
 def environment() -> dict[str, str]:
     """Without any variable that could send the request, or its bill, somewhere else."""
     return {
@@ -112,6 +193,9 @@ def ask(batch: list[dict]) -> tuple[dict[int, dict], str]:
             f"=== {marker} message {item['id']} ===\nFrom: {item['sender']} <{item['address']}>\nDate: {item['date']}\n"
             f"Subject: {item['subject']}\nAttachments: {item['files'] or 'none'}\n\n{item['text']}\n=== {marker} end ==="
         )
+    if token():
+        answer, model = call("\n\n".join(parts))
+        return by_id(answer), model
     with tempfile.TemporaryDirectory(prefix="mailreceipts-claude-") as empty:
         command = [
             "claude",
@@ -154,10 +238,7 @@ def ask(batch: list[dict]) -> tuple[dict[int, dict], str]:
     if not isinstance(answer, dict):
         answer = {}
     models = [name for name in reply.get("modelUsage", {}) if MODEL in name]
-    verdicts = {
-        v["id"]: v for v in answer.get("verdicts", []) if isinstance(v, dict) and isinstance(v.get("id"), int)
-    }
-    return verdicts, models[0] if models else MODEL
+    return by_id(answer), models[0] if models else MODEL
 
 
 def check(verdict: dict | None, item: dict) -> str:

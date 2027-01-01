@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 OUTCOMES = {
@@ -44,6 +45,14 @@ CREATE TABLE IF NOT EXISTS verdicts (
   key TEXT PRIMARY KEY, model TEXT NOT NULL, verdict TEXT NOT NULL, problem TEXT NOT NULL,
   at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS checks (
+  key TEXT PRIMARY KEY, model TEXT NOT NULL, verdict TEXT NOT NULL, problem TEXT NOT NULL,
+  at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS calls (
+  id INTEGER PRIMARY KEY, model TEXT NOT NULL, input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0,
+  nanodollars INTEGER NOT NULL, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS documents (
   id INTEGER PRIMARY KEY, message INTEGER NOT NULL REFERENCES messages, part INTEGER NOT NULL, type TEXT NOT NULL,
   sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL, number TEXT NOT NULL,
@@ -76,6 +85,29 @@ def connect() -> sqlite3.Connection:
     return db
 
 
+def reserve(model: str, nanodollars: int, limit: int) -> int:
+    """Count the most a call can cost before it is sent, or refuse when that would pass the limit."""
+    with closing(sqlite3.connect(home() / "ledger.sqlite", timeout=120)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT coalesce(sum(nanodollars), 0) FROM calls").fetchone()[0] + nanodollars > limit:
+            raise SystemExit("The money for Claude is spent. Stopped.")
+        return db.execute(
+            "INSERT INTO calls (model, nanodollars) VALUES (?, ?)", (model, nanodollars)
+        ).lastrowid
+
+
+def charge(call: int, usage: tuple[str, int, int, int] | None) -> None:
+    """Put the real cost of a call in place of the reserved one, or remove a call that cost nothing."""
+    with closing(sqlite3.connect(home() / "ledger.sqlite", timeout=120)) as db, db:
+        if usage is None:
+            db.execute("DELETE FROM calls WHERE id = ?", (call,))
+        else:
+            db.execute(
+                "UPDATE calls SET model = ?, input = ?, output = ?, nanodollars = ? WHERE id = ?",
+                (*usage, call),
+            )
+
+
 def document_path(sha256: str, kind: str) -> Path:
     folder = home() / "documents" / sha256[:2]
     folder.mkdir(parents=True, exist_ok=True)
@@ -106,6 +138,9 @@ def totals(db: sqlite3.Connection) -> dict:
                 "SELECT type, state, count(*) FROM documents GROUP BY type, state"
             )
         },
+        "dollars": round(
+            db.execute("SELECT coalesce(sum(nanodollars), 0) FROM calls").fetchone()[0] / 1e9, 2
+        ),
         "verdicts": {
             f"{model}{' invalid' if bad else ''}": count
             for model, bad, count in db.execute(

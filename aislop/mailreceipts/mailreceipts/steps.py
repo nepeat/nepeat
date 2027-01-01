@@ -325,10 +325,31 @@ def decide(db: sqlite3.Connection) -> None:
 
 def ask(db: sqlite3.Connection, size: int, wait: int, most: int | None, workers: int) -> None:
     """Get verdicts for uncertain messages. A usage limit pauses the run, and nothing is asked twice."""
-    say(f"Claude Code is signed in with a {sonnet.signed_in()} subscription")
     rows = db.execute(
         "SELECT * FROM messages WHERE outcome = 'uncertain' AND key NOT IN (SELECT key FROM verdicts) ORDER BY id"
     ).fetchall()[:most]
+    question(db, rows, "verdicts", size, wait, workers)
+    decide(db)
+
+
+def check(db: sqlite3.Connection, side: str, size: int, wait: int, most: int | None, workers: int) -> None:
+    """Get a second opinion on what the rules decided alone. It changes no outcome."""
+    sides = {
+        "accepted": "outcome IN ('ready', 'needs_visit', 'needs_person', 'in_papers')",
+        "rejected": "outcome = 'not_receipt' AND reason NOT LIKE 'local rule%' AND (score > 0 OR found LIKE '%labelled total%')",
+    }
+    rows = db.execute(
+        f"SELECT * FROM messages WHERE {sides[side]} AND key NOT IN (SELECT key FROM verdicts) "
+        "AND key NOT IN (SELECT key FROM checks) ORDER BY score DESC, id"
+    ).fetchall()[:most]
+    question(db, rows, "checks", size, wait, workers)
+
+
+def question(
+    db: sqlite3.Connection, rows: list[sqlite3.Row], table: str, size: int, wait: int, workers: int
+) -> None:
+    if not sonnet.token():
+        say(f"Claude Code is signed in with a {sonnet.signed_in()} subscription")
     say(f"{len(rows)} messages to ask about")
     items = [
         {
@@ -347,7 +368,7 @@ def ask(db: sqlite3.Connection, size: int, wait: int, most: int | None, workers:
                 verdicts = job.result()
                 with db:
                     db.executemany(
-                        "INSERT OR REPLACE INTO verdicts (key, model, verdict, problem) VALUES (?, ?, ?, ?)",
+                        f"INSERT OR REPLACE INTO {table} (key, model, verdict, problem) VALUES (?, ?, ?, ?)",
                         verdicts,
                     )
                 done += len(verdicts)
@@ -355,7 +376,6 @@ def ask(db: sqlite3.Connection, size: int, wait: int, most: int | None, workers:
         except BaseException:
             pool.shutdown(wait=False, cancel_futures=True)
             raise
-    decide(db)
 
 
 def answer(batch: list[dict], wait: int) -> list[tuple]:
@@ -382,7 +402,8 @@ def reply(batch: list[dict], wait: int) -> tuple[dict, str]:
                 raise SystemExit("The usage limit is reached. Run the same command again later.") from None
             say(f"The usage limit is reached. Next try in {wait} minutes.")
             time.sleep(wait * 60)
-            sonnet.signed_in()
+            if not sonnet.token():
+                sonnet.signed_in()
         except (sonnet.Unavailable, subprocess.TimeoutExpired):
             failures += 1
             if failures == 3:
