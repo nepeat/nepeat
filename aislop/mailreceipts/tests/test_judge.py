@@ -34,6 +34,8 @@ def test_total_prefers_what_was_paid():
     assert judge.total("Subtotal $10.00\nTotal $11.00\nAmount paid: $6.00") == ("6.00", "USD")
     assert judge.total("Subtotal $10.00\nTax $1.00\nTotal\n$11.00") == ("11.00", "USD")
     assert judge.total("Subtotal $10.00") is None
+    assert judge.total("Total before tax: $10.00\nOrder total: $11.00") == ("11.00", "USD")
+    assert judge.total("Total before tax: $10.00\nTotal: $11.00") == ("11.00", "USD")
     assert judge.total("Order total $50.00. Refund amount $5.00", refund=True) == ("5.00", "USD")
 
 

@@ -22,9 +22,11 @@ MONEY = re.compile(
 )
 # A label, then its amount with no other figure between them.
 PAID = r"amount paid|total paid|amount charged|total charged|you paid|you were charged|payment amount|total payment|payment of|charge of"
-GRAND = r"grand total|order total|invoice total|purchase total|total amount|total for this order|total \(?(?:usd|incl)[^\d$€£]*"
+GRAND = r"grand total|order total(?! before)|invoice total|purchase total|total amount|total for this order|total \(?(?:usd|incl)[^\d$€£]*"
 REFUND = r"refund total|total refund|refund amount|amount refunded|refund of|refunded"
-TOTAL = r"(?<!sub)(?<!sub )(?<!sub-)(?<!estimated )\btotal\b(?! savings| saved| items| discount| points)"
+TOTAL = (
+    r"(?<!sub)(?<!sub )(?<!sub-)(?<!estimated )\btotal\b(?! before| savings| saved| items| discount| points)"
+)
 LABELS = [PAID, GRAND, TOTAL]
 WEAK = r"\b(?:cost|charge amount|fare|amount)\b"
 

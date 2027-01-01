@@ -347,8 +347,25 @@ def test_api(db, monkeypatch):
     )
 
 
-def test_check_changes_nothing(db, tmp_path, claude):
-    run(db, tmp_path, message("Your order confirmation", RECEIPT, id="a"))
+def test_second_opinion(db, tmp_path, claude):
+    bill = [("invoice.pdf", "application/pdf", pdf("Invoice 99123 Total $44.10"))]
+    run(
+        db,
+        tmp_path,
+        message("Your order confirmation", RECEIPT, id="a"),
+        message("Your order confirmation", RECEIPT.replace("20441", "20442"), id="b"),
+        message("Your invoice", files=bill, id="c"),
+    )
+    claude[1].update(
+        {
+            1: verdict(1, total="40.00"),
+            2: verdict(2, outcome="not_receipt"),
+            3: verdict(3, outcome="not_receipt"),
+        }
+    )
     steps.check(db, "accepted", 10, 0, None, 1)
     steps.check(db, "accepted", 10, 0, None, 1)
-    assert claude[0] == [[1], [1]] and outcomes(db) == ["ready"]
+    assert claude[0] == [[1, 2, 3]] and outcomes(db) == ["ready"] * 3
+    steps.decide(db)
+    assert outcomes(db) == ["ready", "not_receipt", "ready"]
+    assert json.loads(db.execute("SELECT plan FROM messages").fetchone()[0])["amount"] == "40.00"

@@ -38,7 +38,8 @@ to the number that `count` found.
   the ledger, where it stays private.
 - **Uncertain.** `ask` sends Sonnet a trimmed text, without tools. When `ant auth login --profile mailreceipts` is signed
   in it uses the API, and `status` shows what that cost. Otherwise it runs Claude Code, which must be signed in with a subscription and
-  gets no MCP servers, no settings and an empty folder. `check` asks about messages the rules decided and changes nothing.
+  gets no MCP servers, no settings and an empty folder. `check` gets a second opinion on messages the rules
+  decided, and `decide` follows it, except that an attached invoice with a total stays a receipt.
   A verdict counts only if its total and order
   number stand in the message. After a second unusable answer the message goes to *needs person*. Verdicts are kept with
   the name of the model, so no message is asked about twice.

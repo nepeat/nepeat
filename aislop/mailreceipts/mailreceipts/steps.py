@@ -213,7 +213,7 @@ def outcome(
             return "not_receipt", because
         found["vendor"] = said["vendor"] or found["vendor"]
         found["number"] = said["order_number"] or found["number"]
-        if said["total"]:
+        if said["total"] and float(said["total"]):
             found["amount"] = (
                 judge.figure(said["total"])
                 if re.search(r"\.\d\d$", said["total"])
@@ -234,6 +234,15 @@ def outcome(
     if found["visit"]:
         return "needs_visit", because
     return "needs_person", found["problem"] or "nothing to file was found"
+
+
+def trusted(found: dict, score: int, said: dict) -> bool:
+    """Whether a second opinion overrules the rules. An attached invoice is kept even if it does not say that it was paid."""
+    if score < judge.ACCEPT or said["outcome"] in ("receipt", "refund"):
+        return True
+    if said["outcome"] == "not_receipt":
+        return not any(d["type"] == "pdf" and d["amount"] for d in found["documents"])
+    return not (found["documents"] and found["amount"])
 
 
 def rank(one: dict) -> tuple:
@@ -262,6 +271,7 @@ def decide(db: sqlite3.Connection) -> None:
     """Give every message one outcome. Starts over each time, except for what is filed or on its way."""
     rules = db.execute("SELECT * FROM rules").fetchall()
     verdicts = {row["key"]: row for row in db.execute("SELECT * FROM verdicts")}
+    checks = {row["key"]: row for row in db.execute("SELECT * FROM checks WHERE problem = ''")}
     fixed = {row[0] for row in db.execute("SELECT DISTINCT message FROM documents WHERE state != 'ready'")}
     fixed |= {row[0] for row in db.execute("SELECT id FROM messages WHERE outcome = 'filed'")}
     unprintable = {
@@ -285,7 +295,14 @@ def decide(db: sqlite3.Connection) -> None:
             continue
         found = json.loads(row["found"])
         rule = ruled(rules, row)
-        result, why = outcome(row, found, rule, verdicts.get(row["key"]))
+        verdict = verdicts.get(row["key"])
+        if (
+            not verdict
+            and (second := checks.get(row["key"]))
+            and trusted(found, row["score"], json.loads(second["verdict"]))
+        ):
+            verdict = second
+        result, why = outcome(row, found, rule, verdict)
         filed = row["id"] in fixed
         if filed:
             result, why, found = row["outcome"], row["reason"], json.loads(row["plan"]) or found
@@ -333,7 +350,7 @@ def ask(db: sqlite3.Connection, size: int, wait: int, most: int | None, workers:
 
 
 def check(db: sqlite3.Connection, side: str, size: int, wait: int, most: int | None, workers: int) -> None:
-    """Get a second opinion on what the rules decided alone. It changes no outcome."""
+    """Get a second opinion on what the rules decided alone. `decide` takes it into account."""
     sides = {
         "accepted": "outcome IN ('ready', 'needs_visit', 'needs_person', 'in_papers')",
         "rejected": "outcome = 'not_receipt' AND reason NOT LIKE 'local rule%' AND (score > 0 OR found LIKE '%labelled total%')",
