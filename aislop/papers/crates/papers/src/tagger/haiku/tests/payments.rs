@@ -61,6 +61,28 @@ fn a_payment_to_a_vendor_is_a_receipt_not_a_transfer() {
 #[test]
 fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
     for (sender, message, expected) in [
+        ("Ivy Bank", "Power Cash Rewards credit card payment received", "Payment"),
+        (
+            "Ivy Bank",
+            "Your automatic payment has been processed.\nCredit card account ending in 1234",
+            "Payment",
+        ),
+        (
+            "Ivy Bank",
+            "Credit card payment received\nIf payment is received late, fees apply.",
+            "Payment",
+        ),
+        (
+            "Lake Services",
+            "Your automatic payment has been processed.\nVisa card ending in 1234\nManage your bank account online",
+            "Receipt",
+        ),
+        ("Bay Gas", "Your card autopay has been processed", "Receipt"),
+        (
+            "Bay Insurance",
+            "Premium payment received\nMortgage company: Ivy Bank",
+            "Receipt",
+        ),
         (
             "Sloan Hospital",
             "Your automatic payment has been processed.",
@@ -88,6 +110,9 @@ fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
         assert_eq!(amount(&checked).value.as_deref(), Some("USD12.00"));
     }
     for text in [
+        "Once your payment is received, we will schedule your visit",
+        "Rent payment received after the 5th incurs a late fee",
+        "Your insurance payment received June 1 was returned",
         "No payment received as of June 1",
         "If payment is received late",
         "Your monthly payment received June 1 was returned",
@@ -98,7 +123,12 @@ fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
         let checked = filed(&lines, "Payment", None);
         assert!(!checked.is_kind("Receipt") && !checked.is_kind("Payment"), "{text}");
     }
-    for text in ["Fedwire payment sent to Cedar Title", "HELOC payment received"] {
+    for text in [
+        "Fedwire payment sent to Cedar Title",
+        "HELOC payment received",
+        "Your automatic payment has been processed.\nHome equity line of credit",
+        "Alder Home Loans\nYour automatic payment has been processed.",
+    ] {
         assert!(filed(&["Ivy Bank", text], "Payment", None).is_kind("Payment"));
     }
 }

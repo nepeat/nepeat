@@ -30,7 +30,7 @@ pub(in crate::tagger) fn incomplete(paper: &Paper) -> Option<Place> {
             r"\b(?:could not process|returned|rejected|reversed|declined) (?:the |your )(?:credit )?(?:card )?(?:payment|transfer|wire)\b|",
             r"^we (?:have )?received your (?:payment|transfer|wire) request\b|",
             r"^(?:subject:\s*)?(?:(?:your |the )?",
-            r"(?:(?:credit|card|brokerage|bank|wire|incoming|outgoing|automatic|monthly|rent|premium) )*",
+            r"(?:(?:credit|card|brokerage|bank|wire|incoming|outgoing|automatic|monthly|rent|insurance|premium) )*",
             r"(?:payment|autopay|transfer|wire|deposit|withdrawal)\b(?:[^.!?;]|\.\d){0,80}?|status:\s*)",
             r"\b(?:scheduled|pending|failed|unsuccessful|returned|reversed|cancelled|canceled|rejected|declined|",
             r"not (?:received|completed|processed)|could not be processed|",
@@ -47,14 +47,7 @@ pub(in crate::tagger) fn incomplete(paper: &Paper) -> Option<Place> {
         let stopped = text
             .split(". ")
             .any(|sentence| STOP.is_match(sentence) && !CONDITIONAL.is_match(sentence));
-        let hypothetical = [
-            "no payment received",
-            "if payment is received",
-            "if your payment is received",
-        ]
-        .iter()
-        .any(|prefix| text.starts_with(prefix));
-        (stopped || hypothetical || REQUEST.is_match(text) && !text.contains("completed")).then(|| l.whole())
+        (stopped || REQUEST.is_match(text) && !text.contains("completed")).then(|| l.whole())
     })
 }
 
@@ -76,12 +69,22 @@ pub(in crate::tagger) fn notice(paper: &Paper) -> Option<(&'static str, Place)> 
         .unwrap()
     });
     static VENDOR: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\b(?:clinic|hospital|medical|patient|dental|health|payment plan|utilities|utility|power|electric|water|rent|rentals|premium payment|insurance)\b").unwrap()
+        Regex::new(r"\b(?:clinic|hospital|medical|patient|dental|health|payment plan|utilities|utility|power|electric|water|gas|rent|rentals|premium payment|insurance)\b").unwrap()
     });
-    static FINANCE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\b(?:mortgage|loan|heloc|auto finance|fedwire|wire)\b").unwrap());
-    let vendor = paper.first_page().take(6).any(|l| VENDOR.is_match(&l.low));
-    let card = !vendor && (paper.first_page().any(|l| PAYOFF.is_match(&l.low)) || has("bank") && has("card ending in"));
+    static FINANCE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:mortgages?|loans?|heloc|line of credit|auto finance|fedwire|wire)\b").unwrap()
+    });
+    static CONDITIONAL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:(?:no|if|once|when) (?:your )?payment|payment (?:is )?received after)\b").unwrap()
+    });
+    let sender = paper
+        .first_page()
+        .find(|l| l.low.starts_with("from:"))
+        .or_else(|| paper.first_page().next())?;
+    let bank = sender.low.contains("bank") || sender.low.contains("credit union");
+    let vendor = VENDOR.is_match(&sender.low) || has("payment plan") || has("rent payment") || has("premium payment");
+    let card = bank && (has("card ending in") || has("credit card account"))
+        || (!vendor || bank) && paper.first_page().any(|l| PAYOFF.is_match(&l.low));
     let accounts = has("brokerage account")
         || has("brokerage transfer")
         || has("between your accounts")
@@ -93,22 +96,31 @@ pub(in crate::tagger) fn notice(paper: &Paper) -> Option<(&'static str, Place)> 
     if let Some(place) = incomplete(paper) {
         return (card || accounts || wire || vendor).then_some(("Letter", place));
     }
-    paper.first_page().find_map(|l| {
+    let mut hypothetical = None;
+    let notice = paper.first_page().find_map(|l| {
         let moved = MOVED.find(&l.low)?;
+        if CONDITIONAL
+            .find_iter(&l.low)
+            .any(|m| m.start() < moved.end() && m.end() > moved.start())
+        {
+            hypothetical = Some(("Letter", l.whole()));
+            return None;
+        }
         let payment = moved.as_str().contains("payment") || moved.as_str().contains("autopay");
         let kind = if (payment && card) || (!payment && (accounts || wire)) {
             "Payment"
         } else if payment
             && (vendor || l.low.contains("automatic payment") || l.low.contains("autopay"))
             && !accounts
-            && !paper.first_page().any(|l| FINANCE.is_match(&l.low))
+            && (vendor || !paper.first_page().any(|l| FINANCE.is_match(&l.low)))
         {
             "Receipt"
         } else {
             return None;
         };
         Some((kind, l.place(moved.range())))
-    })
+    });
+    notice.or(hypothetical)
 }
 
 pub(in crate::tagger) fn notice_date(paper: &Paper) -> Option<Guess> {
