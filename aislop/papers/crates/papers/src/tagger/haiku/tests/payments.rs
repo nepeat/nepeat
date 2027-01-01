@@ -64,6 +64,27 @@ fn an_order_update_with_a_purchase_total_is_a_receipt() {
 }
 
 #[test]
+fn bill_amounts_survive_different_ways_of_settling_a_bill() {
+    for (lines, amount_due) in [
+        (["Invoice total $27.00", "Paid $27.00", "Balance $0.00"], "USD27.00"),
+        (["Invoice total $27.00", "Paid $10.00", "Balance $17.00"], "USD27.00"),
+        (
+            ["Invoice total $27.00", "Account credit $27.00", "Amount due $0.00"],
+            "USD27.00",
+        ),
+        (["Service $25.00", "Tax $2.00", "Amount due $27.00"], "USD27.00"),
+        (["Service $25.00", "Discount -$25.00", "Total $0.00"], "USD0.00"),
+        (
+            ["Starting balance $27.00", "Payment $27.00", "Ending balance $0.00"],
+            "USD27.00",
+        ),
+    ] {
+        let tag = filed(&lines, "Bill", Some(amount_due));
+        assert_eq!(amount(&tag).value.as_deref(), Some(amount_due));
+    }
+}
+
+#[test]
 fn an_account_payment_is_not_the_ending_balance() {
     let lines = [
         "Starting balance: $60.00",

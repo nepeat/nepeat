@@ -10,7 +10,7 @@ use std::{
     io::{self, Read},
 };
 
-const POLICY: &str = "sonnet-text-v1";
+const POLICY: &str = "sonnet-text-v2";
 const LIMIT: u64 = 32 * 1024 * 1024;
 
 #[derive(Deserialize, Serialize)]

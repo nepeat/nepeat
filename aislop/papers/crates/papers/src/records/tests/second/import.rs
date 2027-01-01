@@ -8,7 +8,7 @@ async fn line(pool: &PgPool, id: i64, tagging: i64, text: &str) -> Result<String
         .await?;
     Ok(json!({
         "id":id, "tagging":tagging, "revision":revision, "sha256":files::sha256(text.as_bytes()),
-        "policy":"sonnet-text-v1", "currency":"USD",
+        "policy":"sonnet-text-v2", "currency":"USD",
         "answer":{"amount":"USD4","date":"2024-02","sender":"  Café Kite  "}
     })
     .to_string())
@@ -26,7 +26,7 @@ async fn import_checks_the_whole_input_before_writing_and_never_echoes_values() 
     array["answer"] = json!([null, null, null]);
     for bad in [
         array.to_string(),
-        row.replace("sonnet-text-v1", "other"),
+        row.replace("sonnet-text-v2", "sonnet-text-v1"),
         row.replace("\"USD\"", "\"CAD\""),
         row.replace("2024-02", "2024-02-31"),
         row.replace("\"amount\":", "\"other\":null,\"amount\":"),
@@ -70,7 +70,7 @@ async fn import_checks_the_whole_input_before_writing_and_never_echoes_values() 
     assert_eq!(
         answer,
         json!({"amount":"USD4.00","date":"2024-02","sender":"Café Kite",
-                              "source":"claude-code","policy":"sonnet-text-v1"})
+                              "source":"claude-code","policy":"sonnet-text-v2"})
     );
     assert_eq!(plan(&pool, HOME, false, None).await?.0, 0);
     Ok(())
