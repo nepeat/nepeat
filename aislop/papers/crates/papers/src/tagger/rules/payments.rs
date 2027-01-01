@@ -8,9 +8,12 @@ pub(in crate::tagger) fn not_a_transfer(paper: &Paper) -> bool {
     static OTHER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"^(?:subject:\s*)?(?:(?:sales |payment |purchase )?receipt|(?:paid |tax )?invoice|",
-            r"order (?:number|total|receipt)|subtotal|paid with|bill date|amount due|total due|",
-            r"statement (?:date|period)|(?:monthly |credit |bank )*(?:account |card )?statement|",
-            r"billing period|cardholder agreement)\b|",
+            r"order (?:number|total|receipt)|subtotal|paid with|bill date|",
+            r"(?:(?:current|new|total) )?(?:amount|balance|total) due|",
+            r"statement (?:date|period)|billing period|cardholder agreement|(?:payment )?due date)\b|",
+            r"^(?:subject:\s*)?(?:(?:monthly |credit |bank )*(?:account |card )?statement(?:$|:| for\b)|",
+            r"(?:\w+ ){0,3}bill(?:$| for\b| of\b| \d))|",
+            r"\bcharged\b.{0,40}\bto your (?:credit )?card\b|",
             r"\b(?:debit card payment|(?:your|for) (?:order|purchase|bill)|paid bill|bill paid|card purchase)\b",
         ))
         .unwrap()
@@ -22,18 +25,28 @@ pub(in crate::tagger) fn not_a_transfer(paper: &Paper) -> bool {
 pub(in crate::tagger) fn incomplete(paper: &Paper) -> Option<Place> {
     static STOP: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
-            r"^(?:subject:\s*)?(?:(?:we (?:have )?received )?(?:your |the )?",
+            r"^(?:subject:\s*)?(?:returned|failed|reversed) (?:card )?(?:payment|transfer|wire)[.!:]?$|",
+            r"^(?:was|has been) (?:returned|reversed|rejected|declined)\b|\b(?:returned|reversed) it\b|",
+            r"\b(?:could not process|returned|rejected|reversed|declined) (?:the |your )(?:credit )?(?:card )?(?:payment|transfer|wire)\b|",
+            r"^we (?:have )?received your (?:payment|transfer|wire) request\b|",
+            r"^(?:subject:\s*)?(?:(?:your |the )?",
             r"(?:(?:credit|card|brokerage|bank|wire|incoming|outgoing) )*",
-            r"(?:payment|transfer|wire|deposit|withdrawal)\b.{0,80}?|status:\s*)",
+            r"(?:payment|transfer|wire|deposit|withdrawal)\b(?:[^.!?;]|\.\d){0,80}?|status:\s*)",
             r"\b(?:scheduled|pending|failed|unsuccessful|returned|reversed|cancelled|canceled|rejected|declined|",
-            r"not (?:received|completed|processed)|could not be processed|request|",
+            r"not (?:received|completed|processed)|could not be processed|",
             r"will be (?:sent|made|processed))\b",
         ))
         .unwrap()
     });
-    paper
-        .first_page()
-        .find_map(|l| STOP.is_match(l.low.trim()).then(|| l.whole()))
+    static CONDITIONAL: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b(?:may [a-z]+|might|could be|if)\b").unwrap());
+    static REQUEST: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b(?:payment|transfer|wire) request (?:was )?received\b").unwrap());
+    paper.first_page().find_map(|l| {
+        let text = l.low.trim();
+        let stopped = STOP.find(text).is_some_and(|m| !CONDITIONAL.is_match(m.as_str()));
+        (stopped || REQUEST.is_match(text) && !text.contains("completed")).then(|| l.whole())
+    })
 }
 
 pub(super) fn notice(paper: &Paper) -> Option<(&'static str, Place)> {
@@ -41,17 +54,16 @@ pub(super) fn notice(paper: &Paper) -> Option<(&'static str, Place)> {
         Regex::new(concat!(
             r"\b(?:payment|transfer|deposit|withdrawal|wire)(?: (?:has been|was|is))?[: ]+",
             r"(?:received|posted|completed|sent|credited|processed)\b|",
+            r"\b(?:transfer|wire) request\b[^.!?;]{0,60}\bcompleted\b|",
             r"\b(?:we (?:have )?received your payment|we (?:sent|completed) your (?:wire|transfer))\b",
         ))
         .unwrap()
     });
     let has = |text: &str| paper.first_page().any(|l| l.low.contains(text));
-    let card = has("card payment")
-        || has("card balance")
-        || has("toward your card")
-        || has("to your card")
-        || has("to your credit card")
-        || has("toward your credit card");
+    static PAYOFF: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:card payment|card balance|payment (?:to|toward) your (?:credit )?card)\b").unwrap()
+    });
+    let card = paper.first_page().any(|l| PAYOFF.is_match(&l.low));
     let accounts = has("brokerage account")
         || has("brokerage transfer")
         || has("between your accounts")

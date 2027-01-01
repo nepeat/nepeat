@@ -54,6 +54,9 @@ fn short_notices_require_completed_movement_not_a_charge_or_request() {
         "Your card payment was received",
         "Your brokerage transfer was completed",
         "Incoming wire transfer received",
+        "Your brokerage transfer request has been completed",
+        "Your wire transfer request received October 14 has been completed.",
+        "Your credit card payment was received. Available credit may not reflect pending payments.",
     ] {
         let (paper, _) = with(&[text]);
         assert!(tagger::answer(&paper).is_kind("Payment"), "{text}");
@@ -65,6 +68,11 @@ fn short_notices_require_completed_movement_not_a_charge_or_request() {
         "We received your payment request for your credit card",
         "Your brokerage transfer request was received",
         "Your card payment was received but later reversed",
+        "Your bank returned the credit card payment received on October 12.",
+        "Your credit card payment received on May 12 was returned.",
+        "We could not process your card payment.",
+        "We received your payment toward your credit card, but your bank returned it.",
+        "Harbor Hotel: Payment received. We charged $200.00 to your card ending in 0423.",
     ] {
         let (paper, _) = with(&[text]);
         let rules = tagger::answer(&paper);
@@ -76,6 +84,11 @@ fn short_notices_require_completed_movement_not_a_charge_or_request() {
             "{text}"
         );
     }
+    let (paper, _) = with(&[
+        "Your credit card payment received on October 12 for $91.00",
+        "was returned for insufficient funds.",
+    ]);
+    assert!(tagger::answer(&paper).is_kind("Letter"));
 }
 
 #[test]
@@ -88,6 +101,23 @@ fn fees_and_footers_do_not_describe_a_transfer() {
                 "This agreement governs your credit card account.",
                 "Returned payment fee: $25.00",
             ][..],
+        ),
+        (
+            "Bill",
+            &[
+                "Water bill for October 2026",
+                "Credit card payment received $68.90",
+                "Total amount due $70.00",
+            ],
+        ),
+        (
+            "Bill",
+            &[
+                "Electric bill",
+                "Credit card payment received $68.90",
+                "Balance due $70.00",
+                "Due date: 2026-10-28",
+            ],
         ),
         (
             "Bill",
@@ -127,6 +157,9 @@ fn fees_and_footers_do_not_describe_a_transfer() {
             header,
             "Credit card payment received",
             "Payment amount: $386.42",
+            "Statement balance: $402.00",
+            "Your payment may be returned if your bank does not honor it.",
+            "Your payment may appear as pending for up to two days.",
             "Available credit may not reflect pending payments.",
             "View your account statement online.",
             "Earn points on your next purchase.",
