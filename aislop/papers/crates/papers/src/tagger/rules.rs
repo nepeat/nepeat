@@ -7,6 +7,7 @@ mod dates;
 mod money;
 mod numbers;
 pub(super) mod pay_slip;
+pub(super) mod payments;
 pub(super) mod postcard;
 pub(super) mod reference;
 #[cfg(test)]

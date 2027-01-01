@@ -61,6 +61,9 @@ arithmetic helps to check them: `difference` is how much more the lines come to 
 `unread` has the rows without an amount. No line is made up or changed to fit. The rules never call the lines sure, because
 wrong ones can come to the total too. Lines that add up neither prove a doubtful total nor put a verified total in Unsure.
 On text receipts a matching printed total or payment label can verify the amount even if the only line repeats it.
+If a purchase is split into several orders, the tagger adds the printed final totals only when it finds one for each
+order in the same currency. The sum is inferred and stays in Unsure. A payment sent is positive when its receipt
+names the payee and confirms the amount debited; refunds keep their printed sign.
 When the lines of a bill or receipt leave out a quarter of the total or more, the
 total is a question in Unsure until somebody confirms it. A line keeps its `id` when the paper is read or tagged again.
 

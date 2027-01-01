@@ -25,7 +25,7 @@ pub(super) const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "15".into(),
+        version: "16".into(),
     }
 }
 
@@ -328,6 +328,7 @@ pub(super) fn read(paper: &ToTag, rules: &Tagged, answer: &str) -> Result<Tagged
         interpret(paper, rules, &answer)
     });
     let mut tagged = read.map_err(|_| Unusable("Claude's answer does not fit the paper"))?;
+    rules::payments::check(paper, &mut tagged);
     tagged.guesses.retain(keep);
     Ok(tagged)
 }
