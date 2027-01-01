@@ -41,6 +41,23 @@ print("| Current | Both bars | Both lug joints | Both contacts | Total | 2 AWG, 
 for i in (50, 60, 80, 100, 150):
     b, j, c = i * i * (bar("A") + bar("B")), 2 * i * i * JOINT, 2 * i * i * CONTACT
     print(f"| {i} A | {b:.2f} W | {j:.2f} W | {c:.1f} W | {b + j + c:.1f} W | {i * i * CABLE * HOT:.1f} W | {rise(i, 'B', CONTACT):.0f} K | {rise(i, 'B', 2 * CONTACT):.0f} K |")
+WIRE16 = 13.2e-3 * 0.61                  # ohm, one 16 AWG wire, 24 inches
+PLUG_PIN = 10e-3                         # ohm per pin of a 6-pin plug: ASSUMED, typical limit for a new one
+FUSE = 0.56e-3                           # ohm, Littelfuse 0498080
+
+
+def feed(amps, cables=6, wires=3):
+    """Volts lost between the breakout board and the bench bus bar, both ways, and heat in one cable."""
+    per_cable = 2 * (WIRE16 + PLUG_PIN) / wires
+    each = amps / cables
+    return each * per_cable + amps * FUSE, each**2 * 2 * WIRE16 / wires
+
+
+print("\n| Current | Good cables | Per cable | Per pin | Volts lost, breakout to junction, plus fuse | Heat in one cable |\n|---|---|---|---|---|---|")
+for i, n in ((60, 6), (60, 5), (60, 4), (80, 6)):
+    v, w = feed(i, n)
+    print(f"| {i} A | {n} | {i / n:.1f} A | {i / n / 3:.1f} A | {1000 * v:.0f} mV | {w:.1f} W |")
+
 print("\n| Current | Volts lost, bars, joints and contacts | And 2 x 1 m of cable |\n|---|---|---|")
 for i in (50, 60, 100, 150):
     v = i * (bar("A") + bar("B") + 2 * JOINT + 2 * CONTACT)
