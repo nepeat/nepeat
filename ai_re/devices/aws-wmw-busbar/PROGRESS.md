@@ -6,7 +6,7 @@ The connector on the back of a 1U-high AWS chassis that grips the rack's 12 V bu
 
 ## Status
 
-- **It is very likely a catalogue part: Amphenol's BarKlip BK200 I/O, a 12 V connector for Open Rack v2.** It is not an AWS design. A label on what nepeat calls the same connector, in another device, reads Amphenol FCI 10130664-3A0250LF. Amphenol's own side view also agrees with the scan within about 0.35 mm. The scanned unit has shown no label. See [open-rack.md](open-rack.md#who-made-it).
+- **It is very likely a catalogue part: Amphenol's BarKlip BK200 I/O, a 12 V connector for Open Rack v2.** If so, it is not an AWS design. A label on what nepeat calls the same connector, in another device, reads Amphenol FCI 10130664-3A0250LF. Amphenol's own side view also agrees with the scan within about 0.35 mm. The scanned unit has shown no label. See [open-rack.md](open-rack.md#who-made-it).
 - **One size is still unexplained.** The nose plates are 26.6 tall, against 24.0 on Methode's v2 part. No drawing of 10130664 was found, so Amphenol's own height is unknown.
 - **Open Rack v3 is ruled out.** v3 has one 6.5 mm slot for one blade. This part has two slots, 17.03 mm apart.
 - **All sizes come from one scan whose scale is unproven.** Three caliper readings settle that: [caliper-checklist.md](caliper-checklist.md). They have not been taken. Five other readings exist. They show no large scale error, but they [cannot set the scale](measurements.md#caliper-readings).
