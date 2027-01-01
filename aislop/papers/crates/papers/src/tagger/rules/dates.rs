@@ -397,6 +397,7 @@ fn payment_label(before: &str) -> Option<Payment> {
 }
 
 struct Candidate {
+    line: usize,
     date: Date,
     /// The words before it in the line, or else beside or above the line.
     before: String,
@@ -434,6 +435,7 @@ fn candidates(paper: &Paper) -> Vec<Candidate> {
             let before = words_before(paper, at, line.low.get(last..range.start).unwrap_or_default());
             last = range.end;
             out.push(Candidate {
+                line: at,
                 date,
                 before,
                 alone: line.text.trim().len() < range.len() + 4,
@@ -453,6 +455,24 @@ pub(super) fn effective(paper: &Paper) -> Option<(Date, f32, Place)> {
     let mut dates = candidates(paper).into_iter().filter(|c| c.before.contains("effective"));
     let first = dates.next()?;
     let sure = if dates.any(|c| c.date != first.date) { 0.6 } else { 0.95 };
+    Some((first.date, first.sure * sure, first.place))
+}
+
+pub(super) fn notice(paper: &Paper) -> Option<(Date, f32, Place)> {
+    static LABEL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(?:sent|date|notice date|date of notice|issued|issue date)[: ]*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?)?$").unwrap()
+    });
+    static UTC: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\d:\d\d(?::\d\d)?(?:\.\d+)?\s*(?:z|utc|gmt|[+-]00:?00)\b").unwrap());
+    let mut notices = candidates(paper)
+        .into_iter()
+        .filter(|c| c.date.first <= paper.arrived && LABEL.is_match(&c.before));
+    let first = notices.next()?;
+    let sure = if UTC.is_match(&paper.lines[first.line].low) || notices.any(|c| c.date != first.date) {
+        0.6
+    } else {
+        0.95
+    };
     Some((first.date, first.sure * sure, first.place))
 }
 

@@ -11,6 +11,7 @@ type Print = { from?: keyof typeof senders } & (
   | { tpl: 'letter' | 'contract'; subject: string }
   | { tpl: 'certificate'; subject: string; who: string; about: string }
   | { tpl: 'statement'; subject: string; rows: [string, string, string][] }
+  | { tpl: 'payment' }
   | { tpl: 'form'; subject: string; year: string; boxes: Rows }
   | { tpl: 'paystub'; gross: string; data: NonNullable<Paper['paystub']> }
   | { tpl: 'note'; lines: string[] }
@@ -95,6 +96,12 @@ const GROCERIES: Item[] = [
   ['Trash bags', '4.99'],
 ];
 
+export const payment: Sample = {
+  id: 'payment', title: 'Card payment posted', date: '2026-11-14', kind: 'Payment', pages: 1, amount: 'USD486.25',
+  summary: 'Payment from checking ending in 4410 applied to the card ending in 2874.', words: 'credit card balance',
+  paper: { tpl: 'payment', from: 'cloverline' },
+};
+
 export const samples: Sample[] = [
   { id: 'vet', title: 'Dental cleaning, Biscuit', unsure: 'sender', date: '2026-12-17', kind: 'Bill', pages: 2, due: '2027-01-16', original: BOX,
     summary: 'Services by Mossfoot Veterinary for Biscuit, cat. Dental cleaning under anesthesia, one premolar taken out.', words: 'vet cat biscuit teeth',
@@ -120,6 +127,7 @@ export const samples: Sample[] = [
   { id: 'benefits', title: 'What your plan paid, November', date: '2026-12-09', kind: 'Statement', pages: 4, original: BOX,
     summary: 'Dr. Ines Okafor, Dentist. Billed $640.00, plan paid $448.00, you owe $192.00.', words: 'explanation of benefits dentist crown',
     paper: { tpl: 'statement', from: 'larkspur', subject: 'What your plan paid', rows: [['Nov 4', 'Crown, upper left', '640.00'], ['', 'Plan discount', '-0.00'], ['', 'Plan paid', '-448.00'], ['', 'You owe', '192.00']] } },
+  payment,
   { id: 'bank11', title: 'Checking, November', date: '2026-12-01', kind: 'Statement', pages: 3,
     summary: 'Opening balance $2,418.07, closing balance $2,960.55.', words: 'account balance money',
     paper: { tpl: 'statement', from: 'tansy', subject: 'Everyday Checking, November', rows: [['Nov 2', 'Fernhollow Labs, payroll', '2,104.18'], ['Nov 3', 'Alderfinch Property', '-1,790.00'], ['Nov 9', 'Brightwater Utilities', '-68.90'], ['Nov 14', 'Transfer to savings', '-150.00'], ['Nov 16', 'Fernhollow Labs, payroll', '2,104.18'], ['Nov 21', 'Quillmark Insurance', '-97.00']] } },

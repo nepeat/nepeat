@@ -49,7 +49,7 @@ test('an invoice is filed as a bill with both receipt actions', async () => {
   await home.open('vet');
   await page.locator('.facts > div').filter({ hasText: /^Kind/ }).locator('.value').click();
   await button('Other').click();
-  await page.getByRole('textbox', { name: 'Kind' }).fill('Invoice');
+  await page.getByRole('combobox', { name: 'Kind' }).fill('Invoice');
   await button('Save').click();
   await button('Dismiss').click();
   expect(await button('Add receipt number').count()).toBe(1);

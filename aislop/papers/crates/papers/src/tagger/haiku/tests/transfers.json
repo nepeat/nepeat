@@ -1,0 +1,58 @@
+[
+  {
+    "kind": "Payment", "sender": "Seacove Bank", "date": "2026-10-14", "amount": "USD386.42",
+    "paper": "From: Seacove Bank <alerts@seacove.example>\nDate: 2026-10-14T23:15:00-07:00\nSubject: Credit card payment received\nWe received your payment toward your card ending in 0423.\nPayment date: 2026-10-13\nPosting date: 2026-10-15\nPayment amount: $386.42\nRemaining balance: $83.50"
+  },
+  {
+    "kind": "Payment", "sender": "Alder Bank", "date": "2026-10-15", "amount": "USD48.00",
+    "paper": "Alder Bank\nTransfer completed\nNotice date: 2026-10-15\nFrom your checking account to your savings account\nTransfer date: 2026-10-14\nAmount: $48.00"
+  },
+  {
+    "kind": "Payment", "sender": "Fernhill Brokerage", "date": "2026-10-16", "amount": "USD700.00",
+    "paper": "From: Fernhill Brokerage <mail@fernhill.example>\nSent: 2026-10-16 00:08:00 +02:00\nSubject: Deposit completed\nFrom your checking account to your brokerage account\nProcessed on 2026-10-15\nDeposit amount: $700.00\nAvailable balance: $920.00"
+  },
+  {
+    "kind": "Payment", "sender": "Fernhill Brokerage", "date": "2026-10-17", "amount": "USD125.50",
+    "paper": "Fernhill Brokerage\nWithdrawal completed\nNotice date: 2026-10-17\nFrom your brokerage account to your linked checking account\nTransfer date: 2026-10-16\nWithdrawal amount: -$125.50"
+  },
+  {
+    "kind": "Payment", "sender": "Larch Bank", "date": "2026-10-18", "amount": "USD1800.00",
+    "paper": "Larch Bank\nOutgoing wire transfer sent\nDate: 2026-10-18\nProcessing date: 2026-10-17\nWire amount: $1,800.00\nWire fee: $15.00"
+  },
+  {
+    "kind": "Letter",
+    "paper": "Seacove Bank\nCredit card payment scheduled\nWe received your request. Your payment of $91.00 will be made on 2026-10-22."
+  },
+  {
+    "kind": "Letter",
+    "paper": "Seacove Bank\nCredit card payment failed\nYour payment of $91.00 could not be processed. Please try again."
+  },
+  {
+    "kind": "Letter",
+    "paper": "Seacove Bank\nCredit card payment returned\nThe payment received on 2026-10-12 for $91.00 was returned for insufficient funds."
+  },
+  {
+    "kind": "Letter",
+    "paper": "Larch Bank\nWire transfer request received\nStatus: Pending\nWire amount: $800.00"
+  },
+  {
+    "kind": "Receipt", "amount": "USD36.00",
+    "paper": "Pebble Market\nSales receipt\nCard payment received\nTwo mugs $36.00\nTotal $36.00\nPaid with Visa ending in 0423"
+  },
+  {
+    "kind": "Receipt", "amount": "USD24.00",
+    "paper": "PayPal\nReceipt for your purchase at Kite Workshop\nYou paid Kite Workshop $24.00\nPaper kite $24.00\nTotal $24.00"
+  },
+  {
+    "kind": "Receipt", "amount": "USD18.00",
+    "paper": "Venmo\nPurchase receipt\nYou paid Birch Cafe $18.00 for lunch.\nLunch $18.00\nTotal $18.00"
+  },
+  {
+    "kind": "Bill", "amount": "USD78.00",
+    "paper": "Copper Hill Utilities\nInvoice #U-246\nWater service $78.00\nInvoice total $78.00\nCard payment received ($78.00)\nAmount due $0.00"
+  },
+  {
+    "kind": "Statement",
+    "paper": "Seacove Bank\nMonthly credit card statement\nStatement period 2026-09-01 to 2026-09-30\nOpening balance $402.00\nCard payment received $300.00\nClosing balance $102.00"
+  }
+]

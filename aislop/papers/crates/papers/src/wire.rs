@@ -448,9 +448,10 @@ pub fn parse_money(value: &str) -> Option<(&str, i64)> {
     Some((currency, sign * total))
 }
 
-pub const KINDS: [&str; 16] = [
+pub const KINDS: [&str; 17] = [
     "Bill",
     "Receipt",
+    "Payment",
     "Statement",
     "Paystub",
     "Letter",

@@ -1,5 +1,5 @@
 import type { Card, Change, Day, Field, Key, Line, Paper, Place, Value } from '../../src/shared/types.js';
-import { currencyDigits, isReceipt, lastDay, receiptKind } from '../../src/client/rules.js';
+import { currencyDigits, isReceipt, lastDay, paperKinds, receiptKind } from '../../src/client/rules.js';
 import { senders } from './artwork.js';
 import { today, type Sample } from './fixtures.js';
 import { draw } from './pages.js';
@@ -166,7 +166,10 @@ export function correct(entry: Entry, { key, value, place }: Extract<Change, { a
   const { paper } = entry;
   if (typeof key !== 'string' || !validValue(key, value) || !validPlace(place, paper.pages)) return false;
   if (key === 'number' && !isReceipt(paper)) return false;
-  if (key === 'kind' && value) value = receiptKind(value) ?? value;
+  if (key === 'kind' && value) {
+    const typed = value.trim().toLowerCase();
+    value = receiptKind(typed) ?? paperKinds.find(kind => kind.toLowerCase() === typed) ?? value;
+  }
   const corrected = { ...reading(value, false, place), sure: 1, corrected: true };
   if (key.startsWith('line:')) {
     const line = paper.lines?.find(row => row.key === key);

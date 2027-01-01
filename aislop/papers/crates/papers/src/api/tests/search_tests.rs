@@ -109,6 +109,20 @@ async fn get(url: &str, q: &str) -> Value {
 }
 
 #[tokio::test]
+async fn corrections_are_found_as_payments_without_retagging() {
+    let pool = database("payment_search").await;
+    seed(&pool, "one", &[page(1, "Card credit")], &[]).await;
+    sqlx::query("INSERT INTO corrections(paper_id,home,field,value) VALUES(1,'test','kind','Payment')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let api = serve(home_of(&pool, "test"), true).await;
+    for query in ["Payment", "payments", "transfers"] {
+        assert_eq!(get(&api, query).await["found"][0]["id"], "1", "{query}");
+    }
+}
+
+#[tokio::test]
 async fn a_prefix_marks_the_line_and_an_unambiguous_typo_is_a_last_resort() {
     let pool = database("prefix").await;
     let pages: Vec<_> = (1..=240)

@@ -1,4 +1,5 @@
 import type { Hit, Results } from '../../src/shared/types.js';
+import { paperKinds } from '../../src/client/rules.js';
 import { today } from './fixtures.js';
 import { draw } from './pages.js';
 import { added, type Entry } from './papers.js';
@@ -11,7 +12,7 @@ const synonyms = new Map(Object.entries({
   washer: ['washer', 'washing machine'], electricity: ['power', 'electricity'], teeth: ['teeth', 'dental', 'dentist'],
   coffee: ['espresso', 'coffee'], heating: ['heating', 'boiler'], clean: ['clean', 'cleaning'], descale: ['descale', 'descaling'],
 }));
-const kinds = ['Letter', 'Bill', 'Receipt', 'Contract', 'Statement', 'Certificate', 'Warranty', 'Note', 'Manual', 'Datasheet', 'Reference', 'Recipe', 'Postcard', 'Paystub', 'Photo'];
+const kinds = [...paperKinds, 'Recipe'];
 const months = 'January February March April May June July August September October November December'.split(' ');
 const seasons = new Map([['spring', 3], ['summer', 6], ['fall', 9], ['autumn', 9]]);
 

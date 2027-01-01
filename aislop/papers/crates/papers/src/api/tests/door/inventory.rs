@@ -149,6 +149,19 @@ async fn setup(name: &str) -> (Visitor, StandIn, tempfile::NamedTempFile, PgPool
 }
 
 #[tokio::test]
+async fn a_payment_is_not_an_invoice() {
+    let (visitor, inventory, _token, pool) = setup("inventory_payment").await;
+    seed(&pool, "payment", &[page(1, "Transfer completed")], &guesses("Payment")).await;
+    let session = visitor.sign_in().await;
+    let send = visitor
+        .ask(Method::POST, "/api/v1/papers/3/inventory")
+        .header("cookie", &session)
+        .json(&json!({}));
+    response(send, 400).await;
+    assert!(inventory.sent.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn receipt_versions_send_the_digital_file_only_on_request() {
     let (visitor, inventory, _token, pool) = setup("inventory_versions").await;
     seed(&pool, "scan", &[page(1, "Receipt")], &guesses("Receipt")).await;

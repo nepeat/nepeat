@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { loadImage, createCanvas } from '@napi-rs/canvas';
 import type { Step } from '@aislop/frontend/shots/contact';
 import type { Catalog, Paper } from '../src/shared/types.js';
+import { payment } from './mock/fixtures.js';
+import { draw } from './mock/pages.js';
 import { receiptPhotos } from './receipt.js';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -115,6 +117,16 @@ async function text(page: Page) {
 async function receipt(page: Page) {
   await open(page, 'groceries');
   await button(page, '36 more').waitFor();
+}
+
+async function paymentNotice(page: Page) {
+  if (await page.locator('[data-id="payment"]').count()) return open(page, payment.id);
+  const picture = await loadImage(Buffer.from(draw(payment, 1).svg));
+  const canvas = createCanvas(850, 1100);
+  canvas.getContext('2d').drawImage(picture, 0, 0);
+  await choose(page, [{ name: `${payment.title}.png`, mimeType: 'image/png', buffer: canvas.toBuffer('image/png') }]);
+  await page.locator('dialog .main').click();
+  await page.locator('.paper h1').waitFor();
 }
 
 async function versions(page: Page, scene: 'number' | 'match' | 'conflict' | 'digital' | 'paper') {
@@ -506,7 +518,7 @@ export const tours: Record<string, Step[]> = {
       await dental(page);
       await page.locator('.facts > div').filter({ hasText: /^Kind/ }).locator('.value').click();
       await button(page, 'Other').click();
-      await page.getByRole('textbox', { name: 'Kind' }).fill('Invoice');
+      await page.locator('input[aria-label="Kind"]').fill('Invoice');
       await button(page, 'Save').click();
       await button(page, 'Dismiss').click();
       await page.locator('.facts').evaluate(node => node.scrollIntoView({ block: 'center' }));
@@ -901,6 +913,22 @@ export const tours: Record<string, Step[]> = {
     }),
   ],
   postcard: [step('label', postcard)],
+  payment: [
+    step('filter', async page => {
+      await asList(page, false);
+      if (!await page.locator('.filter-panel').count()) await page.locator('.filters-button').click();
+      const field = page.getByRole('textbox', { name: 'Find a filter' });
+      await field.fill('pay');
+      await field.blur();
+      const choice = page.getByRole('checkbox', { name: /^Payment, / });
+      if (await choice.count()) await choice.click();
+    }),
+    step('detail', paymentNotice),
+    step('facts', async page => {
+      await paymentNotice(page);
+      await page.locator('.facts').evaluate(node => node.scrollIntoView({ block: 'center' }));
+    }),
+  ],
   paystub: [
     step('card', async page => {
       const card = page.locator('[data-id="pay"]');
@@ -977,6 +1005,7 @@ export const areas = {
   review: { tours: ['unsure', 'receipt', 'reread', 'dates'], files: /\/(decisions|bill|amount|reread|review)\b/ },
   postal: { tours: ['postcard'], files: /chaos-post|\/(paper|decisions)\b/ },
   payroll: { tours: ['paystub'], files: /\/paystub\b/ },
+  payments: { tours: ['payment'], files: /\/(rules|fixtures|search)\b/ },
   papers: { tours: ['reader', 'receipt'], files: /\/(paper|pages|artwork)\b/ },
   reading: { tours: ['viewer'], files: /\/(viewer|page-text|text-view|pages|covered-page)\b/ },
 };
