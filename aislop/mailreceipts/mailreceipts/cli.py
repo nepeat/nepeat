@@ -30,6 +30,7 @@ def main(argv: list[str] | None = None) -> None:
             {"type": int, "default": 0, "help": "minutes between tries at a usage limit, 0 to stop"},
         ),
         (["--most"], {"type": int}),
+        (["--workers"], {"type": int, "default": 3}),
     )
     command(
         "rule",
@@ -89,7 +90,7 @@ def main(argv: list[str] | None = None) -> None:
         case "decide":
             steps.decide(db)
         case "ask":
-            steps.ask(db, given.batch, given.wait, given.most)
+            steps.ask(db, given.batch, given.wait, given.most, given.workers)
         case "rule":
             with db:
                 db.execute(

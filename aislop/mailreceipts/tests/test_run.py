@@ -233,17 +233,17 @@ def test_verdicts(db, tmp_path, claude):
     assert outcomes(db) == ["uncertain"] * 4
     answers["raise"] = sonnet.Limited()
     with pytest.raises(SystemExit):
-        steps.ask(db, 10, 0, None)
+        steps.ask(db, 10, 0, None, 1)
     assert outcomes(db) == ["uncertain"] * 4
     answers.clear()
     answers[2] = verdict(2, total="99.00")
     answers[3] = verdict(3, outcome="not_receipt")
     answers[4] = verdict(4, outcome="needs_visit")
     asked.clear()
-    steps.ask(db, 10, 0, None)
+    steps.ask(db, 10, 0, None, 1)
     assert asked == [[1, 2, 3, 4], [2]]
     assert outcomes(db) == ["ready", "needs_person", "not_receipt", "needs_visit"]
-    steps.ask(db, 10, 0, None)
+    steps.ask(db, 10, 0, None, 1)
     assert len(asked) == 2
     assert ledger.totals(db)["verdicts"] == {"claude-sonnet-test": 3, "claude-sonnet-test invalid": 1}
 

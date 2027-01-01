@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -26,7 +26,9 @@ from .render import render
 BATCH_MESSAGES = 400
 BATCH_BYTES = 128 << 20
 SECONDS = 60
-EXCERPT = 6000
+# Characters from the start and the end of a message, in the ledger and in a question to Claude.
+KEPT = (4000, 2000)
+ASKED = (2500, 1200)
 FREE = 5 << 30
 
 
@@ -67,8 +69,8 @@ def count(db: sqlite3.Connection, dump: str, paths: list[Path]) -> None:
         say(f"{dump}: counted one mbox")
 
 
-def excerpt(text: str) -> str:
-    return text if len(text) <= EXCERPT else f"{text[: EXCERPT - 2000]}\n[...]\n{text[-2000:]}"
+def trim(text: str, head: int, tail: int) -> str:
+    return text if len(text) <= head + tail else f"{text[:head]}\n[...]\n{text[-tail:]}"
 
 
 def expire(*_):
@@ -89,7 +91,7 @@ def analyse(raw: mbox.Raw) -> tuple:
         mail = parse(raw.data)
         found = judge.judge(mail)
         files = ", ".join(item.name or item.type for item in mail.attachments if not item.inline)
-        text = excerpt("\n".join([mail.text, *attached_text(mail)]))
+        text = trim("\n".join([mail.text, *attached_text(mail)]), *KEPT)
         row = (
             mail.key,
             mail.message_id,
@@ -306,32 +308,53 @@ def decide(db: sqlite3.Connection) -> None:
     match(db)
 
 
-def ask(db: sqlite3.Connection, size: int, wait: int, most: int | None) -> None:
+def ask(db: sqlite3.Connection, size: int, wait: int, most: int | None, workers: int) -> None:
     """Get verdicts for uncertain messages. A usage limit pauses the run, and nothing is asked twice."""
     say(f"Claude Code is signed in with a {sonnet.signed_in()} subscription")
     rows = db.execute(
-        "SELECT * FROM messages WHERE outcome = 'uncertain' AND key NOT IN (SELECT key FROM verdicts)"
-    ).fetchall()
-    rows = rows[:most]
+        "SELECT * FROM messages WHERE outcome = 'uncertain' AND key NOT IN (SELECT key FROM verdicts) ORDER BY id"
+    ).fetchall()[:most]
     say(f"{len(rows)} messages to ask about")
-    for start in range(0, len(rows), size):
-        batch = [
-            {
-                **{k: row[k] for k in ("id", "sender", "address", "date", "subject", "files", "key")},
-                "text": row["excerpt"],
-            }
-            for row in rows[start : start + size]
+    items = [
+        {
+            **{k: row[k] for k in ("id", "sender", "address", "date", "subject", "files", "key")},
+            "text": trim(row["excerpt"], *ASKED),
+        }
+        for row in rows
+    ]
+    done = 0
+    with ThreadPoolExecutor(workers) as pool:
+        jobs = [
+            pool.submit(answer, items[start : start + size], wait) for start in range(0, len(items), size)
         ]
-        answers, model = reply(batch, wait)
-        good = [item for item in batch if not sonnet.check(answers.get(item["id"]), item)]
-        save(db, good, answers, model)
-        # Each of the rest gets one more try, alone.
-        for item in batch:
-            if item not in good:
-                answers, model = reply([item], wait)
-                save(db, [item], answers, model)
-        say(f"{min(start + size, len(rows))} of {len(rows)} asked")
+        try:
+            for job in as_completed(jobs):
+                verdicts = job.result()
+                with db:
+                    db.executemany(
+                        "INSERT OR REPLACE INTO verdicts (key, model, verdict, problem) VALUES (?, ?, ?, ?)",
+                        verdicts,
+                    )
+                done += len(verdicts)
+                say(f"{done} of {len(items)} asked")
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     decide(db)
+
+
+def answer(batch: list[dict], wait: int) -> list[tuple]:
+    """A verdict for each message. Those without a usable one are asked about once more, alone."""
+    verdicts = []
+    answers, model = reply(batch, wait)
+    for item in batch:
+        problem = sonnet.check(answers.get(item["id"]), item)
+        if problem:
+            again, model = reply([item], wait)
+            answers[item["id"]] = again.get(item["id"])
+            problem = sonnet.check(answers[item["id"]], item)
+        verdicts.append((item["key"], model, dumps(answers[item["id"]]), problem))
+    return verdicts
 
 
 def reply(batch: list[dict], wait: int) -> tuple[dict, str]:
@@ -352,22 +375,6 @@ def reply(batch: list[dict], wait: int) -> tuple[dict, str]:
                     "Claude Code failed three times. Nothing was lost; run the same command again."
                 ) from None
             time.sleep(20 * failures)
-
-
-def save(db: sqlite3.Connection, items: list[dict], answers: dict, model: str) -> None:
-    with db:
-        db.executemany(
-            "INSERT OR REPLACE INTO verdicts (key, model, verdict, problem) VALUES (?, ?, ?, ?)",
-            [
-                (
-                    item["key"],
-                    model,
-                    dumps(answers.get(item["id"])),
-                    sonnet.check(answers.get(item["id"]), item),
-                )
-                for item in items
-            ],
-        )
 
 
 def fetch(db: sqlite3.Connection, ids: list[int]):
