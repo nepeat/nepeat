@@ -1,5 +1,5 @@
 use super::{INVALID, Result, decisions::STALE, place};
-use crate::wire::{Place, money, parse_money};
+use crate::wire::{LineKind, Place, money, parse_money};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, types::Json};
 use std::collections::HashMap;
@@ -10,7 +10,8 @@ pub(super) struct Line {
     line_id: i64,
     #[sqlx(try_from = "i32")]
     page: u32,
-    kind: String,
+    #[sqlx(json)]
+    kind: LineKind,
     name: String,
     quantity: Option<String>,
     currency: String,
@@ -31,7 +32,12 @@ pub(super) async fn lines(
     ids: Option<&[i64]>,
 ) -> sqlx::Result<HashMap<i64, Vec<Line>>> {
     let rows: Vec<Line> = sqlx::query_as(
-        "SELECT * FROM visible_bill_lines WHERE home=$1 AND ($2 IS NULL OR filing_id=ANY($2)) ORDER BY page,number,line_id",
+        "SELECT v.filing_id,v.line_id,v.page,to_jsonb(coalesce(c.noncharge,b.noncharge,v.kind)) AS kind,
+                v.name,v.quantity,v.currency,v.printed_currency,v.amount,v.place,v.corrected,v.value,v.corrected_place
+         FROM visible_bill_lines v JOIN bill_lines b USING (tagging_id,line_id)
+         LEFT JOIN current_line_corrections a ON (a.home,a.line_id)=(v.home,v.line_id)
+         LEFT JOIN line_corrections c ON c.id=a.id
+         WHERE v.home=$1 AND ($2 IS NULL OR v.filing_id=ANY($2)) ORDER BY v.page,v.number,v.line_id",
     )
     .bind(home)
     .bind(ids)
@@ -58,13 +64,18 @@ pub(crate) async fn lines_miss_the_total(db: &mut PgConnection, home: &str, id: 
     let Some((currency, total)) = total.as_deref().and_then(parse_money) else {
         return Ok(false);
     };
-    let amounts = found.iter().map(|line| {
+    let amounts = found.iter().filter(|l| l.kind.noncharge().is_none()).map(|line| {
         let value = line.value()?;
         parse_money(&value)
             .filter(|(code, _)| *code == currency)
             .map(|(_, minor)| i128::from(minor))
     });
-    Ok(!found.is_empty() && amounts.sum::<Option<i128>>() != Some(total.into()))
+    let mut amounts = amounts.peekable();
+    Ok(amounts.peek().is_some() && amounts.sum::<Option<i128>>() != Some(total.into()))
+}
+
+pub(super) fn charge(line: &Value) -> bool {
+    !matches!(line["kind"].as_str(), Some("payment" | "subtotal"))
 }
 
 pub(super) fn in_currency(currency: &str, value: &str) -> Option<String> {
@@ -155,7 +166,11 @@ pub(super) fn add(card: &mut Value, lines: &[Line], detail: bool, said: bool, qu
     let total = card["amount"].as_str().and_then(parse_money);
     let amounts: Vec<_> = values
         .iter()
-        .map(|value| {
+        .zip(lines)
+        .map(|(value, line)| {
+            if line.kind.noncharge().is_some() {
+                return Some(0);
+            }
             let (code, minor) = parse_money(value.as_deref()?)?;
             total
                 .is_some_and(|(currency, _)| currency == code)
@@ -170,7 +185,8 @@ pub(super) fn add(card: &mut Value, lines: &[Line], detail: bool, said: bool, qu
         .filter(|_| !agrees)
         .and_then(|total| reason(lines, &amounts, total));
     // Lines that were not read at all. Other papers can list a part only, such as a statement.
-    let doubtful = reason.is_none()
+    let doubtful = lines.iter().any(|l| l.kind.noncharge().is_none())
+        && reason.is_none()
         && total.zip(sum).is_some_and(|(total, sum)| lacks(total, sum))
         && super::versions::receipt(card);
     let amount = "amount".to_owned();
@@ -188,7 +204,11 @@ pub(super) fn add(card: &mut Value, lines: &[Line], detail: bool, said: bool, qu
             questions.push(key(line));
         }
         if detail {
-            shown.push(line.shown(&key(line), value.as_deref(), lost || !agrees && !line.corrected));
+            shown.push(line.shown(
+                &key(line),
+                value.as_deref(),
+                lost || !agrees && !line.corrected && line.kind.noncharge().is_none(),
+            ));
         }
     }
     if detail {
@@ -196,14 +216,24 @@ pub(super) fn add(card: &mut Value, lines: &[Line], detail: bool, said: bool, qu
     }
 }
 
+pub(super) struct Correction {
+    pub line: i64,
+    pub value: Option<String>,
+    pub location: Option<Place>,
+    pub noncharge: Option<LineKind>,
+}
+
 pub(super) async fn correct(
     db: &mut PgConnection,
     home: &str,
     filing: i64,
     token: &str,
-    line: i64,
-    value: Option<String>,
-    location: Option<Place>,
+    Correction {
+        line,
+        value,
+        location,
+        noncharge,
+    }: Correction,
 ) -> Result<()> {
     let found: Option<(String, i32, i64)> = sqlx::query_as(
         "SELECT l.currency,l.page,l.tagging_id FROM visible_bill_lines l
@@ -235,14 +265,20 @@ pub(super) async fn correct(
             (code == currency).then(|| money(code, minor)).ok_or(INVALID)
         })
         .transpose()?;
-    sqlx::query("INSERT INTO line_corrections(home,line_id,decision,value,place,printed) VALUES($1,$2,$3,$4,$5,$6)")
-        .bind(home)
-        .bind(line)
-        .bind(token)
-        .bind(value)
-        .bind(location.map(Json))
-        .bind(printed)
-        .execute(db)
-        .await?;
+    sqlx::query(
+        "INSERT INTO line_corrections(home,line_id,decision,value,place,printed,noncharge)
+        VALUES($1,$2,$3,$4,$5,$6,coalesce($7,(SELECT coalesce(c.noncharge,b.noncharge)
+            FROM bill_lines b LEFT JOIN current_line_corrections a ON a.home=$1 AND a.line_id=b.line_id
+            LEFT JOIN line_corrections c ON c.id=a.id WHERE b.tagging_id=$6 AND b.line_id=$2)))",
+    )
+    .bind(home)
+    .bind(line)
+    .bind(token)
+    .bind(value)
+    .bind(location.map(Json))
+    .bind(printed)
+    .bind(noncharge.and_then(LineKind::noncharge))
+    .execute(db)
+    .await?;
     Ok(())
 }

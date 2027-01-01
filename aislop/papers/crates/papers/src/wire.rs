@@ -194,7 +194,7 @@ impl Tagged {
 pub struct Bill {
     /// Empty when the paper speaks for two, such as a "$" with an address in two countries. The amounts are hundredths then.
     pub currency: Option<String>,
-    /// In the order of the paper: what was bought, and also discounts, taxes and fees. Never a sum of other lines.
+    /// In paper order, including payments and subtotals that do not count toward the price.
     pub lines: Vec<BillLine>,
     /// What the paper says that the lines come to.
     pub total: Option<Printed>,
@@ -247,15 +247,19 @@ pub enum LineKind {
     Shipping,
     Tax,
     Fee,
+    Payment,
+    Subtotal,
 }
 
 impl LineKind {
-    pub const ALL: [LineKind; 5] = [
+    pub const ALL: [LineKind; 7] = [
         LineKind::Item,
         LineKind::Discount,
         LineKind::Shipping,
         LineKind::Tax,
         LineKind::Fee,
+        LineKind::Payment,
+        LineKind::Subtotal,
     ];
 
     pub fn name(self) -> &'static str {
@@ -265,7 +269,13 @@ impl LineKind {
             LineKind::Shipping => "shipping",
             LineKind::Tax => "tax",
             LineKind::Fee => "fee",
+            LineKind::Payment => "payment",
+            LineKind::Subtotal => "subtotal",
         }
+    }
+
+    pub fn noncharge(self) -> Option<&'static str> {
+        matches!(self, Self::Payment | Self::Subtotal).then(|| self.name())
     }
 }
 

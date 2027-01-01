@@ -151,7 +151,7 @@ export const samples: Sample[] = [
     paper: { tpl: 'certificate', from: 'mossfoot', subject: 'Certificate of Rabies Vaccination', who: 'Biscuit', about: 'Cat, gray tabby, chip 985 1120 0471' } },
   { id: 'shots', title: 'Yearly check and vaccines, Biscuit', date: '2026-06-11', kind: 'Bill', pages: 1,
     summary: 'Yearly check $52.00, rabies vaccine $42.00. Paid by card.', words: 'vet cat shot',
-    paper: { tpl: 'bill', from: 'mossfoot', head: 'Yearly check, Biscuit', meta: [['Date', '2026-06-11']], items: [['Yearly check', '52.00'], ['Rabies vaccine', '42.00']], total: '94.00' } },
+    paper: { tpl: 'bill', from: 'mossfoot', head: 'Yearly check, Biscuit', meta: [['Date', '2026-06-11']], items: [['Yearly check', '52.00'], ['Rabies vaccine', '42.00']], sums: [['Veterinary services', '94.00'], ['Paid by card', '94.00']], total: '94.00' } },
   { id: 'registration', title: 'Registration card, through April 2027', date: '2026-04-27', kind: 'Certificate', pages: 1, ends: '2027-04-30', original: BLUE,
     summary: '2019 Corvid hatchback, plate 7KDR204. Keep this card in the vehicle.', words: 'car plate dmv vehicle',
     paper: { tpl: 'certificate', from: 'vehicles', subject: 'Vehicle Registration', who: '2019 Corvid hatchback', about: 'Plate 7KDR204, through April 30, 2027' } },

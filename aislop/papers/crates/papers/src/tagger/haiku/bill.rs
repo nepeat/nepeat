@@ -52,7 +52,9 @@ pub(super) fn paid_folio(paper: &ToTag, answer: &Value) -> Option<Value> {
         let (number, cells) = rows.get(n.checked_sub(1)?)?;
         let amount = parse_money(&format!("{code}{}", item.amount))?.1;
         let place = page.amount_on(Some((*number, cells[0].row)), code, amount)?;
-        if place.quad[1][0] < boundary {
+        if role(item, amount).is_some() && printed_label(item, cells, code) {
+            charges.push(raw.clone());
+        } else if place.quad[1][0] < boundary {
             charges.push(raw.clone());
             sum = sum.checked_add(amount)?;
         }
@@ -107,8 +109,9 @@ fn comes_to(quantity: &str, price: &str, amount: i64, units: i64) -> bool {
 }
 
 fn agrees(lines: &[BillLine], local: &Bill, repeated_price: bool) -> bool {
-    lines.len() == local.lines.len()
-        && lines.iter().zip(&local.lines).all(|(a, b)| {
+    let charges = lines.iter().filter(|l| l.kind.noncharge().is_none());
+    charges.clone().count() == local.lines.len()
+        && charges.zip(&local.lines).all(|(a, b)| {
             a.amount == b.amount
                 && a.place.page == b.place.page
                 && (repeated_price || (a.place.quad[0][1] - b.place.quad[0][1]).abs() < 0.01)
@@ -117,6 +120,84 @@ fn agrees(lines: &[BillLine], local: &Bill, repeated_price: bool) -> bool {
                     .is_none_or(|q| a.quantity.as_deref().and_then(decimal) == decimal(q))
                 && b.unit_price.is_none_or(|p| a.unit_price == Some(p))
         })
+}
+
+fn printed_label(item: &Item, cells: &[page_reader::Line], code: &str) -> bool {
+    let words = |text: &str| {
+        text.chars()
+            .filter(|c| c.is_alphabetic())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let printed: String = cells.iter().map(|cell| words(&cell.text)).collect();
+    let named = words(&item.name);
+    let Some((prefix, suffix)) = printed.split_once(&named) else {
+        return false;
+    };
+    matches!(
+        prefix,
+        "" | "jan" | "feb" | "mar" | "apr" | "may" | "jun" | "jul" | "aug" | "sep" | "oct" | "nov" | "dec"
+    ) && (matches!(suffix, "" | "cr")
+        || code.eq_ignore_ascii_case(suffix)
+        || code.get(..2).is_some_and(|c| c.eq_ignore_ascii_case(suffix)))
+}
+
+fn role(item: &Item, amount: i64) -> Option<LineKind> {
+    let label = item.name.trim().trim_end_matches(':').to_ascii_lowercase();
+    let kind = item.kind;
+    let tender = transaction::tender(
+        &label,
+        if kind == LineKind::Discount {
+            -amount.abs()
+        } else {
+            amount
+        },
+    );
+    if tender
+        || kind == LineKind::Payment
+            && !label.contains("coupon")
+            && !label.contains("discount")
+            && (matches!(
+                label.as_str(),
+                "payment"
+                    | "payments"
+                    | "prepayment"
+                    | "amount paid"
+                    | "card payment"
+                    | "applied balance"
+                    | "credit applied"
+                    | "credit card payment"
+                    | "gift card amount"
+                    | "gift card/voucher"
+                    | "paid"
+            ) || [
+                "paid by ",
+                "paid with ",
+                "payment by ",
+                "payment method ",
+                "charged to ",
+                "total charged to ",
+                "amount paid with ",
+                "total paid by ",
+            ]
+            .iter()
+            .any(|s| label.starts_with(s)))
+    {
+        return Some(LineKind::Payment);
+    }
+    if kind == LineKind::Subtotal
+        && (matches!(
+            label.as_str(),
+            "tax included" | "included tax" | "vat included" | "total before tax" | "total before discount"
+        ) || label.starts_with("subtotal")
+            || label.starts_with("sub-total")
+            || label.starts_with("sub total")
+            || label.ends_with(" subtotal")
+            || label.ends_with(" total"))
+    {
+        return Some(LineKind::Subtotal);
+    }
+    None
 }
 
 fn confirms(rules: &Tagged, amount: &Guess) -> bool {
@@ -185,8 +266,6 @@ pub(super) fn read(
         let name = item.name.to_ascii_lowercase();
         !name.starts_with("additional savings")
             && !name.starts_with("you saved")
-            && !minor(&item.amount)
-                .is_ok_and(|n| transaction::tender(&name, if item.kind == LineKind::Discount { -n.abs() } else { n }))
             && !item.row.and_then(row).is_some_and(|(number, cells)| {
                 (!pictures || item.page.is_none_or(|p| p == number)) && notes.includes(number, cells[0].quad[0])
             })
@@ -239,11 +318,27 @@ pub(super) fn read(
             !item.name.trim().is_empty() && item.name.len() <= 512 && !item.name.chars().any(char::is_control),
             "invalid item"
         );
-        let amount = flow.line(item.kind, &item.name, minor(&item.amount)?);
+        let raw = minor(&item.amount)?;
         let at = item
             .row
             .and_then(row)
             .filter(|(n, _)| !pictures || item.page.is_none_or(|p| p == *n));
+        let role = role(&item, raw);
+        if role.is_some() {
+            ensure!(
+                at.is_some_and(|(number, cells)| printed_label(&item, cells, code)
+                    && page.amount_on(Some((number, cells[0].row)), code, raw).is_some()),
+                "unsupported payment or subtotal"
+            );
+        } else {
+            ensure!(item.kind.noncharge().is_none(), "unclear payment or subtotal");
+        }
+        let kind = role.unwrap_or(item.kind);
+        let amount = if role.is_some() {
+            raw
+        } else {
+            flow.line(kind, &item.name, raw)
+        };
         let (place, amount_place) = if let Some((number, cells)) = at {
             let (first, last) = (&cells[0], &cells[cells.len() - 1]);
             let place = Place {
@@ -302,10 +397,12 @@ pub(super) fn read(
         if let Some(price) = &item.unit_price {
             verified &= comes_to(item.quantity.as_deref().unwrap_or("1"), price, amount, units);
         }
-        sum += i128::from(amount);
+        if role.is_none() {
+            sum += i128::from(amount);
+        }
         lines.push(BillLine {
             id: None,
-            kind: item.kind,
+            kind,
             name: item.name,
             quantity: item.quantity,
             unit_price,
@@ -361,7 +458,7 @@ pub(super) fn read(
     }
     let difference = total
         .as_ref()
-        .filter(|_| !lines.is_empty())
+        .filter(|_| lines.iter().any(|l| l.kind.noncharge().is_none()))
         .and_then(|t| i64::try_from(sum - i128::from(t.amount)).ok());
     verified &= difference == Some(0);
     // Lines of the rules that do not come to a total say nothing against these.

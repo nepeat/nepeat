@@ -281,6 +281,72 @@ async fn batch_checks_every_original_and_revision_and_undo_is_atomic() {
 }
 
 #[tokio::test]
+async fn noncharges_keep_printed_prices_and_undo_together() {
+    let program = Program::new("noncharges").await;
+    let server = program.start(&[("PAPERS_LOCAL", "1")]).await;
+    let pool = PgPool::connect(&program.database).await.unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO papers(sha256) VALUES(repeat('a',64));
+        INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('home',1,'tea.pdf','application/pdf');
+        INSERT INTO readings(paper_id,reader,version,total,started_at) VALUES(1,'test','1',1,now());
+        INSERT INTO pages(reading_id,number,text,layout) VALUES(1,1,'Tea 8.00 Subtotal 8.00 Tax 1.00 Paid by card -7.00 Total 9.00','{}');
+        INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES(1,'test','1',now());
+        INSERT INTO guesses(tagging_id,field,state,value,sure) VALUES
+          (1,'kind','found','Receipt',1),(1,'amount','found','EUR9.00',1);
+        INSERT INTO bills(tagging_id,currency,unread,sure) VALUES(1,'EUR','[]',true);
+        INSERT INTO lines(paper_id,place,amount_place)
+          SELECT 1,p,p FROM generate_series(1,4),
+          (VALUES ('{"page":1,"quad":[[0,0],[1,0],[1,0.1],[0,0.1]]}'::jsonb)) boxes(p);
+        INSERT INTO bill_lines(tagging_id,number,line_id,kind,name,amount,place,amount_place)
+          SELECT 1,id,id,'item',n,a,place,amount_place FROM lines JOIN
+          (VALUES (1,'Tea',800),(2,'Subtotal',800),(3,'Tax',100),(4,'Paid by card',-700)) t(id,n,a) USING(id)"#,
+    ).execute(&pool).await.unwrap();
+    let run = |args: &[&str], entry: &serde_json::Value| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_papers"))
+            .arg("correct")
+            .args(args)
+            .env_clear()
+            .env("DATABASE_URL", &program.database)
+            .env("PAPERS_FOLDER", program.folder.path().join("originals"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        serde_json::to_writer(child.stdin.take().unwrap(), &json!([entry])).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let inspect = || {
+        let out = run(&["--inspect-batch"], &json!(1));
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["papers"]["1"].clone()
+    };
+    let before = inspect();
+    let mut entry = json!({"paper":1,"sha256":"a".repeat(64),"changes":[],"noncharges":[
+        {"key":"line:2","present":"EUR8.00","kind":"subtotal","quote":"Subtotal 8.00"},
+        {"key":"line:4","present":"EUR-7.00","kind":"payment","quote":"Paid by card -7.00"}
+    ]});
+    let preview = run(&["--batch"], &entry);
+    assert!(preview.status.success(), "{}", text(&preview));
+    let token = text(&preview).split_once("--apply ").unwrap().1.trim().to_owned();
+    assert!(token.starts_with("2-"));
+    entry["noncharges"][1]["quote"] = json!("Not printed");
+    assert!(!run(&["--batch", "--apply", &token], &entry).status.success());
+    entry["noncharges"][1]["quote"] = json!("Paid by card -7.00");
+    assert!(run(&["--batch", "--apply", &token], &entry).status.success());
+    let after = inspect();
+    assert_eq!(after["unsure"], json!([]));
+    assert_eq!(after["lines"], before["lines"]);
+    assert_eq!(after["amount"], before["amount"]);
+    assert_eq!(after["noncharges"], json!({"line:2":"subtotal","line:4":"payment"}));
+    assert!(!run(&["--batch", "--apply", &token], &entry).status.success());
+    assert!(run(&["--undo-batch", &token], &entry).status.success());
+    assert_eq!(inspect()["unsure"], before["unsure"]);
+    entry["noncharges"].as_array_mut().unwrap().pop();
+    assert!(text(&run(&["--batch"], &entry)).contains("does not add up"));
+    end(server);
+}
+
+#[tokio::test]
 async fn batch_confirms_only_open_questions_and_checks_a_line_against_the_whole_bill() {
     let program = Program::new("confirm_field").await;
     let server = program.start(&[("PAPERS_LOCAL", "1")]).await;

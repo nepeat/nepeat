@@ -249,7 +249,7 @@ async fn apply(db: &mut PgConnection, plan: &mut Plan) -> Result<()> {
     for sql in [
         "INSERT INTO guesses SELECT $1,field,state,value,sure,place FROM guesses WHERE tagging_id=$2",
         "INSERT INTO bills SELECT $1,currency,total,total_place,difference,unread,sure FROM bills WHERE tagging_id=$2",
-        "INSERT INTO bill_lines SELECT $1,number,line_id,kind,name,quantity,unit_price,amount,place,amount_place
+        "INSERT INTO bill_lines SELECT $1,number,line_id,kind,name,quantity,unit_price,amount,place,amount_place,noncharge
          FROM bill_lines WHERE tagging_id=$2",
     ] {
         sqlx::query(sql)

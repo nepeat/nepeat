@@ -13,6 +13,65 @@ fn amount(tag: &Tagged) -> &Guess {
 }
 
 #[test]
+fn a_payment_to_a_vendor_is_a_receipt_not_a_transfer() {
+    for (text, expected) in [
+        (
+            "Hill Hospital\nYour automatic payment has been processed.\nMonthly payment plan\nAmount paid: $80.00",
+            "Receipt",
+        ),
+        (
+            "Northlight Power\nYour automatic payment has been processed.\nAmount paid: $42.00",
+            "Receipt",
+        ),
+        ("June Rentals\nRent payment received\nAmount paid: $700.00", "Receipt"),
+        (
+            "Bay Insurance\nPremium payment processed\nAmount paid: $99.00",
+            "Receipt",
+        ),
+        (
+            "Northside Clinic\nCredit card payment received\nMonthly payment plan",
+            "Receipt",
+        ),
+        ("Lake Services\nYour automatic payment has been processed.", "Receipt"),
+        (
+            "Ivy Bank\nYour credit card payment was received\nPayment amount: $105.00",
+            "Payment",
+        ),
+        (
+            "Ivy Bank\nTransfer completed\nFrom your checking account to your savings account\nAmount: $48.00",
+            "Payment",
+        ),
+        (
+            "Fern Brokerage\nDeposit completed\nFrom your checking account to your brokerage account\nDeposit amount: $320.00",
+            "Payment",
+        ),
+        (
+            "Ivy Bank\nOutgoing wire transfer sent to Cedar Title Company\nWire amount: $4200.00",
+            "Payment",
+        ),
+    ] {
+        let lines = text.lines().collect::<Vec<_>>();
+        let (paper, _) = with(&lines);
+        let rules = tagger::answer(&paper);
+        assert!(rules.is_kind(expected), "{text}: {:?}", rules.guesses);
+        assert!(filed(&lines, "Payment", None).is_kind(expected), "{text}");
+    }
+}
+
+#[test]
+fn a_mortgage_payment_notice_keeps_its_existing_kind() {
+    let lines = [
+        "Alder Bank",
+        "Your mortgage payment has been processed.",
+        "Payment amount: $900.00",
+    ];
+    let (paper, _) = with(&lines);
+    let rules = tagger::answer(&paper);
+    assert!(rules.is_kind("Note"), "{:?}", rules.guesses);
+    assert!(filed(&lines, "Payment", Some("USD900.00")).is_kind("Payment"));
+}
+
+#[test]
 fn only_completed_transfers_are_payments() {
     let cases: Vec<Value> = serde_json::from_str(include_str!("transfers.json")).unwrap();
     for case in cases {

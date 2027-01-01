@@ -94,6 +94,11 @@ const line = (value: string | null): Line => ({
   key: 'line:a', name: 'Apples', kind: 'item',
   amount: { value, state: value ? 'found' : 'missing', sure: 1, unsure: !value, corrected: false, place: null, choices: [] },
 });
+test('payments and subtotals do not fill gaps in charges', () => {
+  expect(difference('USD8.00', [line('USD9.00'), { ...line('USD-1.00'), kind: 'discount' },
+    { ...line('USD8.00'), kind: 'subtotal' }, { ...line('USD-3.00'), kind: 'payment' }])).toBeNull();
+  expect(difference('USD8.00', [line('USD5.00'), { ...line('USD3.00'), kind: 'payment' }])).toBe('USD3.00');
+});
 test('bills reconcile in the original currency without floating point or double-counted discounts', () => {
   expect(difference('USD0.30', [line('USD0.1'), line('USD0.20')])).toBeNull();
   expect(difference('EUR312.00', [line('EUR306.00'), line('EUR-2.00')])).toBe('EUR8.00');

@@ -119,7 +119,8 @@ export function samplePaper(doc: Sample): Paper {
   }
   if (bill) {
     const rows = [...p.items, ...p.sums ?? []];
-    const gap = rows.reduce((rest, [, value, , unread]) => unread ? rest : rest - Math.round(Number(value.replaceAll(',', '')) * 100),
+    const role = (name: string) => name === 'Veterinary services' ? 'subtotal' : name === 'Paid by card' ? 'payment' : null;
+    const gap = rows.reduce((rest, [name, value, , unread]) => unread || role(name) ? rest : rest - Math.round(Number(value.replaceAll(',', '')) * 100),
       Math.round(Number(p.total.replaceAll(',', '')) * 100));
     paper.lines = rows.map(([name, amount, quantity, unread], i): Line => {
       const key = `line:${i}` as const;
@@ -127,7 +128,7 @@ export function samplePaper(doc: Sample): Paper {
       if (unread) paper.unsure.push(key);
       const kind = /discount/i.test(name) ? 'discount' : /tax/i.test(name) ? 'tax'
         : /shipping|delivery/i.test(name) ? 'shipping' : 'item';
-      return { key, name, kind, quantity, amount: reading(money(unread ? (gap / 100).toFixed(2) : amount), !!unread, place) };
+      return { key, name, kind: role(name) ?? kind, quantity, amount: reading(money(unread ? (gap / 100).toFixed(2) : amount), !!unread, place) };
     });
     if (gap && rows.length && !rows.some(row => row[3])) {
       paper.fields.amount!.unsure = true;

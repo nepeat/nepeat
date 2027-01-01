@@ -33,6 +33,8 @@ enum Action {
     },
     Correct {
         key: String,
+        #[serde(skip)]
+        noncharge: Option<crate::wire::LineKind>,
         #[serde(deserialize_with = "Deserialize::deserialize")]
         value: Option<String>,
         #[serde(deserialize_with = "Deserialize::deserialize")]
@@ -140,6 +142,7 @@ pub(crate) async fn correct(args: &[&str]) -> anyhow::Result<()> {
     let body = Change {
         revision: revision.to_owned(),
         action: Action::Correct {
+            noncharge: None,
             key: key.to_owned(),
             value: Some(value),
             place: None,
@@ -217,7 +220,12 @@ async fn decide(
             description = Some(if text.trim().is_empty() { String::new() } else { text });
             None
         }
-        Action::Correct { key, value, place } => {
+        Action::Correct {
+            key,
+            value,
+            place,
+            noncharge,
+        } => {
             if value.is_none() && place.is_some() {
                 return Err(INVALID);
             }
@@ -227,7 +235,12 @@ async fn decide(
                 if id.to_string() != line {
                     return Err(INVALID);
                 }
-                line_change = Some((id, value, place));
+                line_change = Some(bills::Correction {
+                    line: id,
+                    value,
+                    location: place,
+                    noncharge,
+                });
                 None
             } else {
                 let field = Field::ALL.into_iter().find(|f| f.name() == key).ok_or(INVALID)?;
@@ -266,8 +279,8 @@ async fn decide(
     .bind(batch)
     .fetch_one(&mut *db)
     .await?;
-    if let Some((line, value, place)) = line_change {
-        bills::correct(db, &home.name, id, &token, line, value, place).await?;
+    if let Some(change) = line_change {
+        bills::correct(db, &home.name, id, &token, change).await?;
     }
     sqlx::query(
         "UPDATE home_papers SET decision=$2, skipped=$3, revision=$4, description=coalesce($5,description) WHERE id=$1",

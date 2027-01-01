@@ -864,6 +864,10 @@ export const tours: Record<string, Step[]> = {
   ],
   reader: [
     step('bill', page => open(page, 'vet')),
+    step('paid', async page => {
+      await open(page, 'shots');
+      await page.locator('.bill').evaluate(node => node.scrollIntoView({ block: 'center' }));
+    }),
     step('sender', async page => {
       await open(page, 'vet');
       await page.locator('.facts .value').first().click();

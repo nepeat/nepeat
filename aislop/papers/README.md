@@ -60,6 +60,7 @@ place. Amounts there count the currency's smallest unit, so `2840` is 28.40 doll
 arithmetic helps to check them: `difference` is how much more the lines come to than the printed total, and when it is not 0,
 `unread` has the rows without an amount. No line is made up or changed to fit. The rules never call the lines sure, because
 wrong ones can come to the total too. Lines that add up neither prove a doubtful total nor put a verified total in Unsure.
+Payments and subtotals appear below the total with their own prices and places. Neither counts as a charge.
 On text receipts a matching printed total or payment label can verify the amount even if the only line repeats it.
 If a purchase is split into several orders, the tagger adds the printed final totals only when it finds one for each
 order in the same currency. The sum is inferred and stays in Unsure. A payment sent is positive when its receipt
@@ -126,6 +127,11 @@ Neither command asks the tagger.
 To confirm an open question, set `present` and `value` to the same printed value and add `"confirm":true`
 to that change. This keeps the place on the page. Without this flag a matching value still does nothing.
 For one questioned bill line use `"changes":[],"line":{"key":"line:42","present":"EUR1.00","value":"EUR-1.00"}`.
+To set apart printed payments or overlapping totals on a bill with a line question, use
+`"changes":[],"noncharges":[{"key":"line:42","present":"EUR1.00","kind":"payment","quote":"Paid by card 1.00"}]`.
+Use `subtotal` for a group or included tax already counted elsewhere. Check the meaning against the original
+before applying: the command checks each exact quote on the line's page, not what the words mean.
+It keeps each amount and location. A changed, missing or corrected target skips the entire bill.
 The whole bill must then add up to its total in one currency. Neither mode accepts a skipped question or
 overwrites a correction. For a page without text, `(umask 077; papers correct --inspect-page PAPER PAGE > page.jpg)`
 writes the visible page to a new file. Use a private directory and unused filename. Count from one and
@@ -141,7 +147,9 @@ including discounts, fees and tax, only when the result matches the negative tot
 A missing amount, a previous line correction or a mismatch leaves the whole bill alone. The preview names
 each affected line or the reason for skipping the bill. Check the history and revisions before applying.
 
-**Payment** is a notice of a completed card payoff, account transfer or wire, not a receipt for a purchase.
+**Payment** covers paying off a credit card and moving money between your own accounts, including a brokerage.
+Completed wires and bank loan payment notices retain their existing treatment. A payment to a vendor is a
+Receipt, including a clinic payment plan, rent, insurance or an automatic payment to a utility.
 Its date is the local day of the notice, not the day the money was posted or processed.
 An invoice stays a Bill even when paid, and an account overview stays a Statement.
 
@@ -423,7 +431,7 @@ words beside them (a due day is not the day of the letter, and the one it is sen
 from that reading, and flags conflicts with reliable local senders, dates and totals. `ends` is the printed end or
 expiry date. The summary and everyday search words are stored with the guesses. Haiku reads the lines of
 every bill, receipt and non-payroll statement. They are marked sure when each name and amount stands in its line, how many and how
-much each come to the amount, and all lines come to the printed total. A local breakdown that adds up must agree.
+much each come to the amount, and the charges come to the printed total. A local breakdown that adds up must agree.
 
 Paystubs are dated on pay day. `gross` is gross pay and `amount` is this period's net pay. ADP earnings
 statements are read locally, including their titles. The parser checks rate times hours, earnings against gross,
