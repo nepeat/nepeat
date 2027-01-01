@@ -25,7 +25,7 @@ pub(super) const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "12".into(),
+        version: "13".into(),
     }
 }
 
@@ -272,6 +272,8 @@ fn interpret_as(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Res
 }
 
 fn checked(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
+    let folio = bill::paid_folio(paper, answer);
+    let answer = folio.as_ref().unwrap_or(answer);
     let reference = answer["kind"] == "Reference";
     let charges = ["amount", "bill", "due"].iter().any(|key| !answer[key].is_null());
     if rules.is_kind("Reference") && (!reference || charges)

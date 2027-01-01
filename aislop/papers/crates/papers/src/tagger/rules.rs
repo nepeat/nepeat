@@ -99,6 +99,18 @@ impl Paper {
                 });
             }
         }
+        if let [from, sent, subject, ..] = &mut lines[..]
+            && from.page == 1
+            && subject.page == 1
+            && from.text.starts_with("From: ")
+            && subject.text.starts_with("Subject: ")
+            && let Some(stamp) = sent.text.strip_prefix("Date: ")
+            && stamp.as_bytes().get(10) == Some(&b'T')
+            && chrono::DateTime::parse_from_rfc3339(stamp).is_ok()
+        {
+            sent.text = format!("Sent: {}", stamp.replacen('T', " ", 1));
+            sent.low = sent.text.to_ascii_lowercase();
+        }
         Self {
             lines,
             total: from.total,
@@ -179,6 +191,60 @@ impl Paper {
         rows.contains(&letters(words))
     }
 
+    pub(super) fn beside_price(&self, price: &Place, name: &str) -> bool {
+        let wanted = letters(name);
+        let [x, y] = price.quad[0];
+        self.lines.iter().enumerate().any(|(i, line)| {
+            if line.page != price.page || line.quad[1][0] > x || (line.top() - y).abs() > 0.002 {
+                return false;
+            }
+            let mut text = String::new();
+            for cell in &self.lines[i..] {
+                if cell.page != line.page
+                    || cell.row > line.row.saturating_add(2)
+                    || cell.top() < y - 0.002
+                    || cell.top() > y + 0.05
+                    || cell.row != line.row
+                        && self.lines.iter().any(|other| {
+                            other.page == cell.page
+                                && other.quad[0][0] >= cell.quad[1][0]
+                                && (other.top() - cell.top()).abs() < 0.002
+                                && !money::all(&other.text).is_empty()
+                        })
+                {
+                    break;
+                }
+                if cell.row == line.row
+                    && cell.quad[0][0] <= x
+                    && cell.quad[1][0] >= x
+                    && cell.text.chars().all(|c| c.is_ascii_digit() || " .,€$".contains(c))
+                {
+                    continue;
+                }
+                if cell.quad[1][0] > x || !money::all(&cell.text).is_empty() {
+                    break;
+                }
+                text.push_str(&letters(&cell.text));
+                if text.contains(&wanted) {
+                    return true;
+                }
+                if !wanted.starts_with(&text) {
+                    let Some((_, sku)) = cell.text.rsplit_once(' ') else {
+                        break;
+                    };
+                    if !(8..=14).contains(&sku.len()) || !sku.bytes().all(|c| c.is_ascii_digit()) {
+                        break;
+                    }
+                    text.truncate(text.len() - sku.len());
+                    if text.len() < 8 || !wanted.starts_with(&text) {
+                        break;
+                    }
+                }
+            }
+            false
+        })
+    }
+
     pub(super) fn has_date(&self) -> bool {
         self.lines.iter().any(|l| dates::any(&l.text))
     }
@@ -194,6 +260,122 @@ impl Paper {
 
     pub(super) fn has_amount(&self) -> bool {
         self.lines.iter().any(|l| !money::all(&l.text).is_empty())
+    }
+
+    pub(super) fn has_price(&self, row: (u32, u32)) -> bool {
+        self.lines
+            .iter()
+            .filter(|l| (l.page, l.row) == row)
+            .any(|l| !money::all(&l.text).is_empty())
+    }
+
+    pub(super) fn item_price(&self, row: (u32, u32)) -> bool {
+        let label: String = self.row(row).chars().filter(|c| c.is_alphabetic()).collect();
+        matches!(label.as_str(), "" | "price" | "itemprice" | "unitprice")
+    }
+
+    pub(super) fn settled_folio(&self, code: &str, total: i64) -> Option<(usize, f32)> {
+        if total <= 0
+            || self.total != 1
+            || self.has("hotel") == 0
+            || self.has("room") == 0
+            || self.has("credit card") == 0
+            || currency::of(self, &[]).as_deref() != Some(code)
+        {
+            return None;
+        }
+        let debit = self
+            .lines
+            .iter()
+            .find(|l| l.text.strip_prefix("Debit ") == Some(code))?;
+        let credit = self
+            .lines
+            .iter()
+            .find(|l| l.row == debit.row && l.text.strip_prefix("Credit ") == Some(code))?;
+        if debit.quad[1][0] >= credit.quad[0][0] {
+            return None;
+        }
+        let boundary = (debit.quad[1][0] + credit.quad[0][0]) / 2.;
+        let rows: Vec<_> = self.lines.chunk_by(|a, b| a.row == b.row).collect();
+        let mut totals = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, cells)| cells.len() == 3 && cells[0].low == "total" && !money::all(&cells[1].text).is_empty());
+        let (i, cells) = totals.next()?;
+        let value = |l: &Line| {
+            let [m] = &money::all(&l.text)[..] else { return None };
+            if m.cut || currency::of(self, &m.signs).as_deref() != Some(code) {
+                return None;
+            }
+            money::minor_units(m.hundredths, crate::wire::scale(code))
+        };
+        if totals.next().is_some()
+            || cells[0].row <= debit.row
+            || cells[1].quad[1][0] >= boundary
+            || cells[2].quad[0][0] <= boundary
+            || value(&cells[1])? != total
+            || value(&cells[2])? != total
+        {
+            return None;
+        }
+        let after = &rows[i + 1..];
+        let mut balance = after.iter().flat_map(|r| r.iter());
+        let label = balance.next()?;
+        if !matches!(label.low.as_str(), "balance" | "balance to" | "balance to pay") {
+            return None;
+        }
+        if label.low == "balance to" && balance.next()?.low != "pay" {
+            return None;
+        }
+        let zero = balance.next()?;
+        if !zero.text.trim_start().starts_with('0') || value(zero)? != 0 {
+            return None;
+        }
+        let mut transactions: Vec<_> = after
+            .iter()
+            .flat_map(|r| r.windows(2))
+            .filter(|pair| pair[0].low == "transaction amount")
+            .filter_map(|pair| value(&pair[1]))
+            .collect();
+        let mut payments = 0i64;
+        static MASK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[Xx*]{4,}[0-9]{4}$").unwrap());
+        for (n, row) in rows[..i].iter().enumerate() {
+            if row[0].row <= debit.row {
+                continue;
+            }
+            if row.iter().any(|l| l.low.starts_with("gross ")) {
+                break;
+            }
+            for cell in row
+                .iter()
+                .filter(|l| l.quad[0][0] > boundary && l.text.contains(|c: char| c.is_ascii_digit()))
+            {
+                let credit = value(cell)?;
+                if credit <= 0 {
+                    return None;
+                }
+                let labelled = row.iter().any(|l| l.low == "credit card");
+                if !labelled
+                    && (!rows[n.checked_sub(1)?].iter().any(|l| MASK.is_match(&l.text))
+                        || row.iter().any(|l| l.text.chars().any(char::is_alphabetic)))
+                {
+                    return None;
+                }
+                if let Some(matched) = transactions.iter().position(|&amount| amount == credit) {
+                    transactions.swap_remove(matched);
+                } else if !labelled {
+                    return None;
+                }
+                payments = payments.checked_add(credit)?;
+            }
+        }
+        if payments != total {
+            return None;
+        }
+        after
+            .iter()
+            .any(|r| r.len() == 2 && r[0].low == "total gross" && value(&r[1]) == Some(total))
+            .then_some((i + 1, boundary))
     }
 
     /// Whether a name stands where a paper names the one it was sent to: in a greeting, or first of all above an address
@@ -663,6 +845,24 @@ fn sender(paper: &Paper) -> Option<Name> {
                 place: Some(line.place(found.start()..end)),
             });
         }
+    }
+    if let [from, sent, subject, ..] = &paper.lines[..]
+        && from.page == 1
+        && subject.page == 1
+        && sent.text.starts_with("Sent: ")
+        && subject.text.starts_with("Subject: ")
+        && let Some(value) = from.text.strip_prefix("From: ")
+        && let Some((name, address)) = value.rsplit_once(" <")
+        && address.contains('@')
+        && address.ends_with('>')
+        && !name.trim().is_empty()
+        && from.sure >= crate::wire::SURE
+    {
+        return Some(Name {
+            value: name.to_owned(),
+            sure: 0.75,
+            place: Some(from.place(6..6 + name.len())),
+        });
     }
     let mut best: Option<(f32, Name)> = None;
     for line in paper.first_page() {

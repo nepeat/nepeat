@@ -13,13 +13,13 @@ pub(super) fn minor_units(hundredths: i64, scale: i64) -> Option<i64> {
     }
 }
 
-const SIGN: &str = r"(?:US|NT|HK|CA|C|AU|A|NZ|S)?\$|¥|€|£|₩|\b(?:USD|CAD|AUD|NZD|SGD|HKD|TWD|EUR|GBP|CHF|JPY|CNY|RMB|KRW|SEK|NOK|DKK)\b|\b(?:kr|Fr|SFr)\b\.?|新臺幣|新台幣|人民币";
+const SIGN: &str = r"(?:US|NT|HK|CA|C|AU|A|NZ|S)?\$|¥|€|£|₩|\b(?:USD|CAD|AUD|NZD|SGD|HKD|TWD|EUR|GBP|CHF|JPY|CNY|RMB|KRW|SEK|NOK|DKK|ISK)\b|\b(?:kr|Fr|SFr)\b\.?|新臺幣|新台幣|人民币";
 /// "1,204.50", "1.204,50", "1'204.50", "12.90", "12,90" and "8642". A lone "3.459" is the price of a gallon and not
 /// three thousand.
 const NUMBER: &str = r"\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d{1,3}(?:\.\d{3})+,\d{2}|\d{1,3}(?:\.\d{3}){2,}|\d{1,3}(?:['’]\d{3})+(?:\.\d{2})?|\d+[.,]\d{2}|\d+";
 /// "1 204,50", as in France and Sweden. "15 120.00" is more often a day or a quantity in front of an amount.
 const SPACED: &str = r"\d{1,3}(?: \d{3})+,\d{2}";
-const AFTER: &str = r"円|元|€|\b(?:EUR|CHF|USD|CAD|AUD|SEK|NOK|DKK)\b|\bkr\b\.?";
+const AFTER: &str = r"円|元|€|\b(?:EUR|CHF|USD|CAD|AUD|SEK|NOK|DKK|ISK)\b|\bkr\b\.?";
 
 static MONEY: LazyLock<Regex> = LazyLock::new(|| {
     let minus = "[-–—−△▲]";

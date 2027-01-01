@@ -24,6 +24,51 @@ struct Item {
     amount: String,
 }
 
+pub(super) fn paid_folio(paper: &ToTag, answer: &Value) -> Option<Value> {
+    if !matches!(answer["kind"].as_str(), Some("Statement" | "Bill" | "Receipt"))
+        || !matches!(paper.pages.first()?.source, page_reader::Source::Text)
+    {
+        return None;
+    }
+    let (code, 0) = parse_money(answer["amount"].as_str()?)? else {
+        return None;
+    };
+    let bill = Breakdown::deserialize(&answer["bill"]).ok()?;
+    if bill.currency.as_deref() != Some(code) {
+        return None;
+    }
+    let total = parse_money(&format!("{code}{}", bill.total?))?.1;
+    let page = super::Paper::new(paper);
+    let (row, boundary) = page.settled_folio(code, total)?;
+    let rows: Vec<_> = rows(paper).collect();
+    let mut charges = vec![];
+    let mut sum = 0i64;
+    for (item, raw) in bill.lines.iter().zip(answer["bill"]["lines"].as_array()?) {
+        let n = item.row?;
+        if n >= row {
+            return None;
+        }
+        let (number, cells) = rows.get(n.checked_sub(1)?)?;
+        let amount = parse_money(&format!("{code}{}", item.amount))?.1;
+        let place = page.amount_on(Some((*number, cells[0].row)), code, amount)?;
+        if place.quad[1][0] < boundary {
+            charges.push(raw.clone());
+            sum = sum.checked_add(amount)?;
+        }
+    }
+    if sum != total {
+        return None;
+    }
+    let mut paid = answer.clone();
+    let amount = money(code, total);
+    paid["kind"] = Value::from("Receipt");
+    paid["amount"] = Value::from(amount.as_str());
+    paid["bill"]["lines"] = Value::Array(charges);
+    paid["bill"]["total_row"] = Value::from(row);
+    paid["summary"] = Value::from(format!("Hotel charges paid: {amount}."));
+    Some(paid)
+}
+
 /// The number that a text begins with, as its digits and how many of them are behind the point: "3.998", "1,310 gal", "1,5 kg".
 fn decimal(text: &str) -> Option<(i128, u32)> {
     let text = text.trim();
@@ -60,12 +105,12 @@ fn comes_to(quantity: &str, price: &str, amount: i64, units: i64) -> bool {
     product().unwrap_or(false)
 }
 
-fn agrees(lines: &[BillLine], local: &Bill) -> bool {
+fn agrees(lines: &[BillLine], local: &Bill, repeated_price: bool) -> bool {
     lines.len() == local.lines.len()
         && lines.iter().zip(&local.lines).all(|(a, b)| {
             a.amount == b.amount
                 && a.place.page == b.place.page
-                && (a.place.quad[0][1] - b.place.quad[0][1]).abs() < 0.01
+                && (repeated_price || (a.place.quad[0][1] - b.place.quad[0][1]).abs() < 0.01)
                 && b.quantity
                     .as_ref()
                     .is_none_or(|q| a.quantity.as_deref().and_then(decimal) == decimal(q))
@@ -118,6 +163,37 @@ pub(super) fn read(
             })
     });
     let units = scale(code);
+    let text = !pictures
+        && paper
+            .pages
+            .iter()
+            .all(|p| matches!(p.source, page_reader::Source::Text));
+    if text {
+        let mut occupied: Vec<usize> = data.lines.iter().filter_map(|item| item.row).collect();
+        for item in &mut data.lines {
+            let Some(n) = item.row else { continue };
+            let Some((number, cells)) = row(n) else { continue };
+            let at = (number, cells[0].row);
+            if item.kind != LineKind::Item || page.has_price(at) || !page.says(&[at], &item.name) {
+                continue;
+            }
+            let amount = minor(&item.amount)?;
+            for j in n + 1..=n + 5 {
+                let Some((p, cells)) = row(j) else { break };
+                if p != number || occupied.contains(&j) || data.total_row == Some(j) {
+                    break;
+                }
+                let candidate = (p, cells[0].row);
+                if page.has_price(candidate) {
+                    if page.item_price(candidate) && page.amount_on(Some(candidate), code, amount).is_some() {
+                        item.row = Some(j);
+                        occupied.push(j);
+                    }
+                    break;
+                }
+            }
+        }
+    }
     let taken: Vec<usize> = data.lines.iter().filter_map(|item| item.row).collect();
     let mut lines = Vec::new();
     let mut verified = data.currency.is_some() && !notes.unsure;
@@ -178,7 +254,7 @@ pub(super) fn read(
             }
         }
         let near: Vec<_> = near.map(|(page, cells)| (page, cells[0].row)).collect();
-        verified &= page.says(&near, &item.name);
+        verified &= page.says(&near, &item.name) || text && page.beside_price(&amount_place, &item.name);
         let unit_price = item.unit_price.as_deref().and_then(|p| minor(p).ok());
         if let Some(q) = &item.quantity {
             ensure!(q.len() <= 80 && !q.chars().any(char::is_control), "invalid quantity");
@@ -235,8 +311,15 @@ pub(super) fn read(
     verified &= difference == Some(0);
     // Lines of the rules that do not come to a total say nothing against these.
     if let Some(local) = rules.bill.as_ref().filter(|local| local.adds_up()) {
+        let repeated_price = text
+            && matches!(lines.as_slice(), [l] if l.kind == LineKind::Item)
+            && row(taken[0]).is_some_and(|(_, cells)| {
+                cells
+                    .iter()
+                    .any(|cell| cell.text.to_ascii_lowercase().starts_with("item total"))
+            });
         verified &= local.currency == data.currency
-            && agrees(&lines, local)
+            && agrees(&lines, local, repeated_price)
             && local
                 .total
                 .as_ref()
