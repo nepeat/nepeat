@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_key ON messages (key);
 CREATE INDEX IF NOT EXISTS messages_outcome ON messages (outcome);
+CREATE INDEX IF NOT EXISTS messages_primary ON messages (primary_id);
 CREATE TABLE IF NOT EXISTS rules (
   id INTEGER PRIMARY KEY, sender TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '',
   outcome TEXT NOT NULL CHECK (outcome IN ('receipt', 'not_receipt', 'needs_visit')), why TEXT NOT NULL,
