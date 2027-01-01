@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Key, Paper } from '../shared/types.js';
 import { Answers, editor, useFieldEditor, type Decisions } from './decisions.js';
 import { Focus } from './pages.js';
-import { difference, long, money } from './rules.js';
+import { charge, difference, long, money } from './rules.js';
 import { Unsure, estimate, onPage } from './ui.js';
 
 const line = 'line grid min-h-touch w-full content-center items-baseline gap-3 rounded-none bg-transparent px-4 py-1 leading-tight focus-visible:-outline-offset-[3px]';
@@ -29,7 +29,7 @@ export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   }, [all]);
   if (!doc.lines?.length) return null;
   const items = doc.lines.filter(line => line.kind === 'item');
-  const extra = doc.lines.filter(line => line.kind !== 'item');
+  const extra = doc.lines.filter(line => line.kind !== 'item' && charge(line));
   const seen = items.filter((line, i) => items.length <= 8 || i < 3 || line.amount.unsure || line.key === open);
   const diff = doc.amount && difference(doc.amount, doc.lines);
   function row(id: Key | 'off', name: string, quantity?: string, extra = false) {
@@ -49,6 +49,13 @@ export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
       </div>}
     </li>;
   }
+  function aside(kind: 'subtotal' | 'payment', title: string) {
+    const lines = doc.lines?.filter(line => line.kind === kind);
+    return lines?.length ? <li class="pt-3">
+      <h3 class="px-4 font-condensed text-base font-semibold text-quiet">{title}</h3>
+      <ul>{lines.map(line => row(line.key, line.name, line.quantity, true))}</ul>
+    </li> : null;
+  }
   return <ul class="rows bill mb-4 overflow-clip">
     {(all ? items : seen).map(line => row(line.key, line.name, line.quantity))}
     {seen.length < items.length && <li class={`more-lines ${all ? 'sticky bottom-0 z-2 bg-surface' : ''}`} ref={more}>
@@ -59,5 +66,7 @@ export function Bill({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
     {extra.map(line => row(line.key, line.name, line.quantity, true))}
     {(diff || open === 'off') && row('off', 'Not in the lines', undefined, true)}
     {(doc.amount || open === 'amount') && row('amount', 'Total')}
+    {aside('subtotal', 'Subtotals')}
+    {aside('payment', 'Payments')}
   </ul>;
 }

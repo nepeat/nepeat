@@ -299,6 +299,9 @@ fn interpret(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
 fn interpret_as(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Tagged> {
     let listed = known(paper);
     let mut answer = answer.clone();
+    if answer["kind"] == "Payment" && matches!(rules::payments::notice(&Paper::new(paper)), Some(("Receipt", _))) {
+        answer["kind"] = json!("Receipt");
+    }
     let picks = names::picks(paper, &listed, &mut answer);
     let mut tagged = checked(by, paper, rules, &answer)?;
     names::settle(paper, &mut tagged, &picks, Some(&listed));

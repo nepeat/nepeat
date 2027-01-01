@@ -227,19 +227,20 @@ pub(super) async fn save_bill(db: &mut PgConnection, tagging: i64, bill: &Bill) 
     let ids = line_ids(db, tagging, bill).await?;
     for ((number, line), id) in (1..).zip(&bill.lines).zip(ids) {
         sqlx::query(
-            "INSERT INTO bill_lines (tagging_id, number, line_id, kind, name, quantity, unit_price, amount, place, amount_place)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+            "INSERT INTO bill_lines (tagging_id, number, line_id, kind, name, quantity, unit_price, amount, place, amount_place, noncharge)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
         .bind(tagging)
         .bind(number)
         .bind(id)
-        .bind(line.kind.name())
+        .bind(if line.kind.noncharge().is_some() { "item" } else { line.kind.name() })
         .bind(line.name.replace('\0', ""))
         .bind(&line.quantity)
         .bind(line.unit_price)
         .bind(line.amount)
         .bind(Json(&line.place))
         .bind(Json(&line.amount_place))
+        .bind(line.kind.noncharge())
         .execute(&mut *db)
         .await?;
     }
@@ -651,7 +652,7 @@ impl Store {
         .await?;
         let Some(bill) = bill else { return Ok(None) };
         let lines: Vec<LineRow> = sqlx::query_as(
-            "SELECT line_id, kind, name, quantity, unit_price, amount, place, amount_place FROM bill_lines WHERE tagging_id = $1 ORDER BY number",
+            "SELECT line_id, coalesce(noncharge,kind) AS kind, name, quantity, unit_price, amount, place, amount_place FROM bill_lines WHERE tagging_id = $1 ORDER BY number",
         )
         .bind(tagging)
         .fetch_all(&self.pool)

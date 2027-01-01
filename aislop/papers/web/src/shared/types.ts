@@ -106,7 +106,7 @@ export interface AdminEstimate { count: number; usd: number }
 export interface AdminEnd { action: 'session' | 'connection'; id: string }
 export interface Line {
   key: `line:${string}`;
-  kind: 'item' | 'discount' | 'shipping' | 'tax' | 'fee';
+  kind: 'item' | 'discount' | 'shipping' | 'tax' | 'fee' | 'subtotal' | 'payment';
   name: string;
   quantity?: string;
   amount: Value;

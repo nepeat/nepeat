@@ -5,6 +5,68 @@ fn amount(tag: &Tagged) -> &Guess {
 }
 
 #[test]
+fn tender_prices_keep_the_printed_sign_and_currency_does_not_hide_the_label() {
+    for (name, price, kind) in [
+        ("Gift card", "$3.00", "discount"),
+        ("Paid by card", "US$3.00", "payment"),
+    ] {
+        let (paper, _) = with(&["Receipt", "Tea $3.00", "Total $3.00", &format!("{name} {price}")]);
+        let mut answer = receipt();
+        answer["amount"] = json!("USD3.00");
+        answer["bill"] = json!({"currency":"USD","total":"3.00","total_row":3,"lines":[
+            {"name":"Tea","kind":"item","row":2,"amount":"3.00"},
+            {"name":name,"kind":kind,"row":4,"amount":"3.00"}
+        ]});
+        let bill = interpret(&paper, &tagger::answer(&paper), &answer)
+            .unwrap()
+            .bill
+            .unwrap();
+        assert_eq!(bill.lines[1].kind.name(), "payment");
+        assert_eq!(bill.lines[1].amount, 300);
+        assert!(bill.adds_up());
+    }
+}
+
+#[test]
+fn only_printed_noncharges_can_be_set_apart() {
+    let (paper, _) = with(&[
+        "Town Market",
+        "Receipt",
+        "Gift card $8.00",
+        "Coupon -$1.00",
+        "Subtotal $7.00",
+        "Tax $1.00",
+        "Order total $8.00",
+        "Paid by card $8.00",
+    ]);
+    let mut answer = receipt();
+    answer["amount"] = json!("USD8.00");
+    answer["bill"] = json!({"currency":"USD","total":"8.00","total_row":7,"lines":[
+        {"name":"Gift card","kind":"item","row":3,"amount":"8.00"},
+        {"name":"Coupon","kind":"discount","row":4,"amount":"-1.00"},
+        {"name":"Subtotal","kind":"subtotal","row":5,"amount":"7.00"},
+        {"name":"Tax","kind":"tax","row":6,"amount":"1.00"},
+        {"name":"Paid by card","kind":"payment","row":8,"amount":"8.00"}
+    ]});
+    let read = |a: &Value| interpret(&paper, &tagger::answer(&paper), a).unwrap().bill.unwrap();
+    let bill = read(&answer);
+    assert_eq!(
+        bill.lines.iter().map(|l| l.kind.name()).collect::<Vec<_>>(),
+        ["item", "discount", "subtotal", "tax", "payment"]
+    );
+    assert!(bill.adds_up());
+    answer["bill"]["lines"][0]["kind"] = json!("payment");
+    answer["bill"]["lines"][0]["name"] = json!("Paid by card");
+    answer["bill"]["lines"][4]["kind"] = json!("item");
+    let bad = read(&answer);
+    assert!(
+        bad.lines
+            .iter()
+            .all(|l| l.place != bill.lines[0].place || l.kind.name() != "payment")
+    );
+}
+
+#[test]
 fn refund_signs_follow_the_transaction_and_reconcile_with_unsigned_prices() {
     for sign in ["", "-"] {
         let (paper, _) = with(&[
@@ -62,9 +124,13 @@ fn tender_is_neither_a_discount_nor_an_item_even_when_it_pays_everything() {
             for tag in [&rules, &tagged] {
                 assert_eq!(amount(tag).value.as_deref(), Some("USD5.00"));
                 let bill = tag.bill.as_ref().unwrap();
-                assert_eq!(bill.lines.len(), 2);
+                assert_eq!(bill.lines.iter().filter(|l| l.kind.noncharge().is_none()).count(), 2);
                 assert!(bill.adds_up());
             }
+            let lines = &tagged.bill.as_ref().unwrap().lines;
+            assert_eq!(lines.len(), 3);
+            assert_eq!(lines[2].kind.name(), "payment");
+            assert_eq!(lines[2].name, method);
             assert!(!tagged.bill.unwrap().unsure());
         }
     }

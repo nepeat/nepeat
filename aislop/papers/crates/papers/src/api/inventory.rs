@@ -267,6 +267,7 @@ async fn invoice(home: &Home, id: i64, paper: &Value) -> Result<Value> {
     .collect();
     let lines: Vec<Value> = lines
         .iter()
+        .filter(|line| super::bills::charge(line))
         .map(|line| {
             let unit = line["key"].as_str().and_then(|key| units.get(key)).map(String::as_str);
             json!({

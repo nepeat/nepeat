@@ -1,5 +1,9 @@
 use super::{Action, Change, Field, Home, KINDS, Location, checked, decide, money, parse_money, reverse};
-use crate::{api::catalog, files::sha256};
+use crate::{
+    api::{bills::charge, catalog},
+    files::sha256,
+    wire::LineKind,
+};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -14,6 +18,17 @@ struct Entry {
     flip_lines: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     line: Option<LineEdit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    noncharges: Vec<Noncharge>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Noncharge {
+    key: String,
+    present: String,
+    kind: LineKind,
+    quote: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -40,7 +55,7 @@ fn line_change(card: &Value, edit: &LineEdit) -> std::result::Result<Action, &'s
     let lines = card["lines"].as_array().ok_or("no lines")?;
     let mut action = None;
     let mut sum = 0i128;
-    for line in lines {
+    for line in lines.iter().filter(|l| charge(l)) {
         let amount = &line["amount"];
         let mut value = amount["value"].as_str().ok_or("missing amount")?;
         if line["key"] == edit.key {
@@ -55,6 +70,7 @@ fn line_change(card: &Value, edit: &LineEdit) -> std::result::Result<Action, &'s
             }
             value = &edit.value;
             action = Some(Action::Correct {
+                noncharge: None,
                 key: edit.key.clone(),
                 value: Some(edit.value.clone()),
                 place: None,
@@ -77,7 +93,7 @@ fn reversed(card: &Value) -> std::result::Result<Vec<Action>, &'static str> {
     let lines = card["lines"].as_array().filter(|l| !l.is_empty()).ok_or("no lines")?;
     let mut actions = vec![];
     let mut sum = 0i128;
-    for line in lines {
+    for line in lines.iter().filter(|l| charge(l)) {
         let amount = &line["amount"];
         if amount["corrected"] == true {
             return Err("already corrected");
@@ -89,6 +105,7 @@ fn reversed(card: &Value) -> std::result::Result<Vec<Action>, &'static str> {
         sum += i128::from(minor);
         if minor != 0 {
             actions.push(Action::Correct {
+                noncharge: None,
                 key: line["key"].as_str().ok_or("missing line")?.to_owned(),
                 value: Some(money(code, minor.checked_neg().ok_or("amount out of range")?)),
                 place: None,
@@ -100,6 +117,57 @@ fn reversed(card: &Value) -> std::result::Result<Vec<Action>, &'static str> {
     }
     if total >= 0 || -sum != i128::from(total) {
         return Err("not an exact refund");
+    }
+    Ok(actions)
+}
+
+fn set_apart(
+    card: &Value,
+    edits: &[Noncharge],
+    pages: &[(i32, String)],
+) -> std::result::Result<Vec<Action>, &'static str> {
+    let (currency, total) = card["amount"].as_str().and_then(parse_money).ok_or("missing total")?;
+    let lines = card["lines"].as_array().ok_or("no lines")?;
+    let mut actions = Vec::new();
+    let mut sum = 0i128;
+    let mut counted = false;
+    for line in lines.iter().filter(|l| charge(l)) {
+        let amount = &line["amount"];
+        let value = amount["value"].as_str().ok_or("missing amount")?;
+        let (code, minor) = parse_money(value).ok_or("invalid amount")?;
+        if code != currency {
+            return Err("different currencies");
+        }
+        if let Some(edit) = edits.iter().find(|e| e.key == line["key"]) {
+            if amount["corrected"] == true {
+                return Err("already corrected");
+            }
+            if edit.present != value {
+                return Err("present value changed");
+            }
+            let place: Location = serde_json::from_value(amount["place"].clone()).map_err(|_| "missing place")?;
+            if !pages
+                .iter()
+                .any(|(number, page)| *number == place.page as i32 && page.contains(&edit.quote))
+            {
+                return Err("quote not on line's page");
+            }
+            actions.push(Action::Correct {
+                key: edit.key.clone(),
+                value: Some(edit.present.clone()),
+                place: Some(place),
+                noncharge: Some(edit.kind),
+            });
+        } else {
+            counted = true;
+            sum += i128::from(minor);
+        }
+    }
+    if actions.len() != edits.len() {
+        return Err("missing or repeated charge");
+    }
+    if !counted || sum != i128::from(total) {
+        return Err("does not add up");
     }
     Ok(actions)
 }
@@ -144,9 +212,14 @@ async fn inspect(home: &Home) -> Result<()> {
         row["unsure"] = card["unsure"].take();
         row["amount"] = card["amount"].clone();
         row["lines"] = json!({});
+        row["noncharges"] = json!({});
         if let Some(lines) = card["lines"].as_array_mut() {
             for line in lines {
                 let key = line["key"].as_str().context("Missing line key")?.to_owned();
+                if !charge(line) {
+                    row["noncharges"][&key] = line["kind"].clone();
+                }
+                line["kind"].take();
                 row["lines"][key] = line["amount"].take()["value"].clone();
             }
         }
@@ -172,9 +245,26 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
     ensure!(entries.windows(2).all(|p| p[0].paper != p[1].paper), "Repeated paper");
     for e in &mut entries {
         ensure!(
-            !(e.flip_lines && e.line.is_some()) && (e.changes.is_empty() || !e.flip_lines && e.line.is_none()),
+            [
+                e.flip_lines,
+                e.line.is_some(),
+                !e.noncharges.is_empty(),
+                !e.changes.is_empty()
+            ]
+            .into_iter()
+            .filter(|b| *b)
+            .count()
+                <= 1,
             "Do not mix a line edit with other changes"
         );
+        for line in &e.noncharges {
+            ensure!(
+                line.kind.noncharge().is_some()
+                    && line.key.starts_with("line:")
+                    && line.quote.chars().filter(|c| c.is_alphabetic()).count() >= 3,
+                "Expected a payment or subtotal with a line key and a printed quote"
+            );
+        }
         if let Some(line) = &mut e.line {
             ensure!(line.key.starts_with("line:"), "Expected a line key");
             line.value = checked(Field::Amount, &line.value).map_err(|_| anyhow!("Invalid line amount"))?;
@@ -262,6 +352,30 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
                     .as_array()
                     .is_some_and(|keys| keys.iter().any(|k| k == key))
         };
+        if !entry.noncharges.is_empty() {
+            if *skipped
+                || !card["unsure"].as_array().is_some_and(|keys| {
+                    keys.iter()
+                        .any(|key| key.as_str().is_some_and(|k| k.starts_with("line:")))
+                })
+            {
+                plan["lines"] = json!("not asked");
+            } else {
+                let pages: Vec<(i32,String)> = sqlx::query_as(
+                    "SELECT v.number,p.text FROM visible_pages v JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+                     WHERE v.id=$1 AND v.home=$2",
+                ).bind(id).bind(&home.name).fetch_all(&mut *tx).await?;
+                match set_apart(card, &entry.noncharges, &pages) {
+                    Ok(lines) => {
+                        for edit in &entry.noncharges {
+                            plan[&edit.key] = json!(edit.kind);
+                        }
+                        actions = lines;
+                    }
+                    Err(reason) => plan["lines"] = json!(reason),
+                }
+            }
+        }
         if let Some(line) = &entry.line {
             plan[&line.key] = if !asked(&line.key) {
                 json!("not asked")
@@ -299,6 +413,7 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
             } else if edit.confirm {
                 let place: Option<Location> = serde_json::from_value(card["fields"][key]["place"].clone())?;
                 actions.push(Action::Correct {
+                    noncharge: None,
                     key: key.to_owned(),
                     value: Some(edit.value.clone()),
                     place,
@@ -308,6 +423,7 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
                 json!("unchanged")
             } else {
                 actions.push(Action::Correct {
+                    noncharge: None,
                     key: key.to_owned(),
                     value: Some(edit.value.clone()),
                     place: None,

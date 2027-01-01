@@ -113,7 +113,10 @@ export function marked(text: string, words: string[]) {
 /** Years between two names on the strip, so that one old certificate does not push them over each other. */
 export const yearStep = (years: number, room: number) => [1, 2, 5, 10, 20].find(step => years / step <= room) ?? 50;
 
-export function difference(total: Money, lines: Line[]) {
+export const charge = (line: Line) => line.kind !== 'payment' && line.kind !== 'subtotal';
+
+export function difference(total: Money, bill: Line[]) {
+  const lines = bill.filter(charge);
   if (!lines.length || lines.some(line => !line.amount.value || line.amount.value.slice(0, 3) !== total.slice(0, 3))) return null;
   const precision = Math.max(...[total, ...lines.map(l => l.amount.value!)].map(m => m.split('.')[1]?.length ?? 0));
   const units = (m: Money) => {

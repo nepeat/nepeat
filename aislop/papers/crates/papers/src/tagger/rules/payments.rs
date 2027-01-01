@@ -30,8 +30,8 @@ pub(in crate::tagger) fn incomplete(paper: &Paper) -> Option<Place> {
             r"\b(?:could not process|returned|rejected|reversed|declined) (?:the |your )(?:credit )?(?:card )?(?:payment|transfer|wire)\b|",
             r"^we (?:have )?received your (?:payment|transfer|wire) request\b|",
             r"^(?:subject:\s*)?(?:(?:your |the )?",
-            r"(?:(?:credit|card|brokerage|bank|wire|incoming|outgoing) )*",
-            r"(?:payment|transfer|wire|deposit|withdrawal)\b(?:[^.!?;]|\.\d){0,80}?|status:\s*)",
+            r"(?:(?:credit|card|brokerage|bank|wire|incoming|outgoing|automatic|rent|premium) )*",
+            r"(?:payment|autopay|transfer|wire|deposit|withdrawal)\b(?:[^.!?;]|\.\d){0,80}?|status:\s*)",
             r"\b(?:scheduled|pending|failed|unsuccessful|returned|reversed|cancelled|canceled|rejected|declined|",
             r"not (?:received|completed|processed)|could not be processed|",
             r"will be (?:sent|made|processed))\b",
@@ -51,10 +51,10 @@ pub(in crate::tagger) fn incomplete(paper: &Paper) -> Option<Place> {
     })
 }
 
-pub(super) fn notice(paper: &Paper) -> Option<(&'static str, Place)> {
+pub(in crate::tagger) fn notice(paper: &Paper) -> Option<(&'static str, Place)> {
     static MOVED: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
-            r"\b(?:payment|transfer|deposit|withdrawal|wire)(?: (?:has been|was|is))?[: ]+",
+            r"\b(?:payment|autopay|transfer|deposit|withdrawal|wire)(?: (?:has been|was|is))?[: ]+",
             r"(?:received|posted|completed|sent|credited|processed)\b|",
             r"\b(?:transfer|wire) request\b[^.!?;]{0,60}\bcompleted\b|",
             r"\b(?:we (?:have )?received your payment|we (?:sent|completed) your (?:wire|transfer))\b",
@@ -63,24 +63,35 @@ pub(super) fn notice(paper: &Paper) -> Option<(&'static str, Place)> {
     });
     let has = |text: &str| paper.first_page().any(|l| l.low.contains(text));
     static PAYOFF: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\b(?:card payment|card balance|payment (?:to|toward) your (?:credit )?card)\b").unwrap()
+        Regex::new(r"\b(?:card (?:bill )?payment|card balance|payment (?:to|toward) your (?:credit )?card)\b").unwrap()
     });
-    let card = paper.first_page().any(|l| PAYOFF.is_match(&l.low));
+    static VENDOR: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:clinic|hospital|medical|patient|payment plan|utilities|rent|premium|insurance)\b").unwrap()
+    });
+    let vendor = paper.first_page().take(12).any(|l| VENDOR.is_match(&l.low));
+    let card = !vendor && paper.first_page().any(|l| PAYOFF.is_match(&l.low));
     let accounts = has("brokerage account")
         || has("brokerage transfer")
         || has("between your accounts")
         || has("your checking") && has("your savings");
     let wire = has("wire transfer") || has("incoming wire") || has("outgoing wire");
-    if !(card || accounts || wire) || not_a_transfer(paper) {
+    if not_a_transfer(paper) {
         return None;
     }
     if let Some(place) = incomplete(paper) {
-        return Some(("Letter", place));
+        return (card || accounts || wire || vendor).then_some(("Letter", place));
     }
     paper.first_page().find_map(|l| {
         let moved = MOVED.find(&l.low)?;
-        let payment = moved.as_str().contains("payment");
-        (if payment { card } else { accounts || wire }).then(|| ("Payment", l.place(moved.range())))
+        let payment = moved.as_str().contains("payment") || moved.as_str().contains("autopay");
+        let kind = if (payment && card) || (!payment && (accounts || wire)) {
+            "Payment"
+        } else if payment && !wire && !accounts && !has("mortgage") && !has("loan") {
+            "Receipt"
+        } else {
+            return None;
+        };
+        Some((kind, l.place(moved.range())))
     })
 }
 

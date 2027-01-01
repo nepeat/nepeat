@@ -371,11 +371,16 @@ fn adds_up(paper: &Value) -> bool {
     let Some((currency, total)) = money(&paper["amount"]) else {
         return false;
     };
-    let amounts = paper["lines"].as_array().into_iter().flatten().map(|line| {
-        money(&line["amount"]["value"])
-            .filter(|(code, _)| *code == currency)
-            .map(|(_, minor)| minor)
-    });
+    let amounts = paper["lines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|l| bills::charge(l))
+        .map(|line| {
+            money(&line["amount"]["value"])
+                .filter(|(code, _)| *code == currency)
+                .map(|(_, minor)| minor)
+        });
     amounts.sum::<Option<i128>>() == Some(total)
 }
 
@@ -387,7 +392,12 @@ fn keep_lines(before: &Value, tagged: &Tagged) -> bool {
     let currency = tagged.bill.as_ref().and_then(|b| b.currency.as_deref());
     // The total can stand on a page that Sonnet did not see.
     let fits = |bill: &Bill| {
-        let sum = bill.lines.iter().map(|line| line.amount).sum();
+        let sum = bill
+            .lines
+            .iter()
+            .filter(|line| line.kind.noncharge().is_none())
+            .map(|line| line.amount)
+            .sum();
         let told = bill.currency.as_deref().map(|currency| money(currency, sum));
         told.is_some() && told.as_deref() == before["amount"].as_str()
     };
