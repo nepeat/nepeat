@@ -6,6 +6,8 @@ base=$(realpath "${1:?pass the dmc12-kernel-debs output directory}")
 busybox=$(realpath "${2:?pass a static arm64 BusyBox executable}")
 firewall=
 if [[ -n ${3:-} ]]; then firewall=$(realpath "$3"); fi
+probe=
+if [[ -n ${4:-} ]]; then probe=$(realpath "$4"); fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
@@ -48,6 +50,17 @@ while read -r action path _; do
     printf 'echo loading %s\ninsmod /%s\ntest -d /sys/module/%s\n' \
         "$module" "$file" "$module" >>initrd/init
 done < dependencies
+if [[ -n $probe ]]; then
+    test "$(modinfo -F name "$probe")" = dmc12_probe
+    install -m644 "$probe" initrd/dmc12_probe.ko
+    cat >>initrd/init <<'INIT'
+insmod /dmc12_probe.ko
+test -d /sys/module/dmc12_probe
+rmmod dmc12_probe
+test ! -d /sys/module/dmc12_probe
+echo DKMS_LOAD_PASSED
+INIT
+fi
 # Optional unpacked trixie userspace. Only copy the firewall tools,
 # shared libraries and packaged rules used by the guest.
 if [[ -n $firewall ]]; then
@@ -83,4 +96,5 @@ timeout 180 qemu-system-aarch64 -machine virt -cpu cortex-a57 -m 1024 -smp 2 \
     -kernel "image/boot/vmlinuz-$release" -initrd initrd.gz \
     -append 'console=ttyAMA0 panic=1 oops=panic' </dev/null | tee boot.log
 if [[ -n $firewall ]]; then grep -q '^UFW6_PASSED' boot.log; fi
+if [[ -n $probe ]]; then grep -q '^DKMS_LOAD_PASSED' boot.log; fi
 grep -q '^DMC12_VM_PASSED' boot.log

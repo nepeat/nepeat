@@ -14,7 +14,9 @@ if compgen -G 'repo/linux-libc-dev_*.deb' >/dev/null; then
   echo "kernel output would publish linux-libc-dev" >&2
   exit 1
 fi
-for spec in kmod:34 initramfs-tools:0.148.4 dmc12-trial-boot:1.0.1 \
+# Noble's linux-base has no linux-run-hooks. Requiring a newer release would
+# leave both metapackages held back when the headers track the image.
+for spec in kmod:34 linux-base:4.5ubuntu9 initramfs-tools:0.148.4 dmc12-trial-boot:1.0.1 \
     linux-libc-dev:6.12.122-1 linux-image-0.1.0:0.1.0-1+dmc12 linux-headers-0.1.0:0.1.0-1+dmc12 \
     linux-image-dmc12:0.1.0-1+dmc12 linux-headers-dmc12:0.1.0-1+dmc12; do
   printf 'Package: %s\nStatus: install ok installed\nArchitecture: arm64\nVersion: %s\nDescription: test\nMaintainer: Test <test@example.invalid>\n\n' "${spec%:*}" "${spec#*:}" >>status

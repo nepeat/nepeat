@@ -8,8 +8,8 @@
 #   tracking/linux-{image,headers}-dmc12   metapackages for APT upgrades
 # The image package also carries the DMC-12 out-of-tree drivers (al_eth,
 # dmc12_cpld_reset) under /lib/modules/<ver>/updates and loads them through
-# modules-load.d. The headers package supports external C modules (GCC 14+,
-# Debian trixie's default); external Rust modules need the kernel's Rust
+# modules-load.d. The headers package supports external C modules.
+# External Rust modules need the kernel's Rust
 # build artifacts and are not supported. linux-libc-dev is optional: it
 # replaces the distribution's userspace kernel headers.
 #
@@ -19,7 +19,7 @@
 let
   debian = import ../linux-alpine/debian-arm64.nix { inherit pkgs; };
   ver = kernel.modDirVersion;
-  debVersion = "${ver}-2+dmc12";
+  debVersion = "${ver}-3+dmc12";
   arch = "arm64";
   maintainer = "nepeat <nepeat@gmail.com>";
   muslCc = pkgs.pkgsCross.aarch64-multiplatform-musl.stdenv.cc;
@@ -122,17 +122,15 @@ EOF
       } > "$root/DEBIAN/control"
     }
 
-    write_maint_scripts() {
+    write_maint_script() {
       root="$1"
-      for hook in postinst postrm preinst prerm; do
-        mkdir -p "$root/DEBIAN"
-        sed \
-          -e "s|@HOOK@|$hook|g" \
-          -e "s|@VER@|$ver|g" \
-          -e "s|@IMAGE@|/boot/vmlinuz-$ver|g" \
-          "${./maint-script.in}" > "$root/DEBIAN/$hook"
-        chmod 755 "$root/DEBIAN/$hook"
-      done
+      hook="$2"
+      dest="$root/DEBIAN/''${3:-$hook}"
+      sed \
+        -e "s|@HOOK@|$hook|g" \
+        -e "s|@VER@|$ver|g" \
+        "${./maint-script.in}" > "$dest"
+      chmod 755 "$dest"
     }
 
     build_deb() {
@@ -241,12 +239,10 @@ Use the real root device/label of the Debian installation. Debian's
 flash-kernel does not know this board; configure extlinux by hand (or with
 your installer).
 
-The headers package builds external C modules on Debian trixie (GCC 14+);
-the kernel configuration uses GCC 16 feature assumptions, so older compilers
-(bookworm's GCC 12) are not supported. External Rust modules are not
-supported by this headers package.
+The headers package builds external C modules. The kernel uses GCC 16.
+Older compilers may warn about unsupported attributes. Test the specific
+module you need. External Rust modules are not supported by these headers.
 EOF
-    write_maint_scripts "$img"
     write_control "$img" "linux-image-$ver" "kernel" "optional" \
       "kmod, initramfs-tools | linux-initramfs-tool" "" \
       "Linux kernel $ver for the Edgecore DMC-12-48R-AS0
@@ -254,6 +250,9 @@ EOF
  DMC-12 al_eth and dmc12_cpld_reset drivers), the DMC-12 device tree blob,
  System.map and the kernel configuration. Built from the NixOS DMC-12
  kernel configuration for an arm64 Debian system."
+    for hook in postinst postrm preinst prerm; do
+      write_maint_script "$img" "$hook"
+    done
     build_deb "$img" "linux-image-$ver"
 
     # --- linux-headers-<ver> ----------------------------------------------
@@ -268,6 +267,12 @@ EOF
     mkdir -p "$h/arch/arm64" "$h/include/config" "$h/scripts"
 
     cp -a "$s/Makefile" "$h/Makefile"
+    # Kconfig recorded the kernel builder's GCC 16 capabilities. Bookworm's
+    # GCC 12 and Noble's GCC 13 need Kbuild's existing -falign-functions
+    # fallback. Probe the actual external module compiler, not the builder.
+    substituteInPlace "$h/Makefile" --replace-fail \
+      'ifdef CONFIG_CC_HAS_MIN_FUNCTION_ALIGNMENT' \
+      'ifneq ($(call cc-option,-fmin-function-alignment=$(CONFIG_FUNCTION_ALIGNMENT)),)'
     (
       cd "$s/arch/arm64"
       {
@@ -339,13 +344,15 @@ EOF
     mkdir -p "$hroot/lib/modules/$ver"
     ln -s "/usr/src/linux-headers-$ver" "$hroot/lib/modules/$ver/build"
     write_docs "$hroot" "linux-headers-$ver"
+    # The image may be configured before the headers are unpacked. Give DKMS
+    # another chance once the build link and the complete kbuild tree exist.
     write_control "$hroot" "linux-headers-$ver" "kernel" "optional" \
-      "linux-image-$ver (= $pkgver)" "Suggests: gcc-14 | gcc" \
+      "linux-image-$ver (= $pkgver)" "Suggests: gcc, make" \
       "Linux kernel headers for $ver on arm64
  This package provides the kernel headers and kbuild tree for $ver on arm64,
- with static arm64 fixdep and modpost so external C modules can be built on
- the DMC-12 with GCC 14+ (Debian trixie). External Rust modules are not
- supported."
+ with static arm64 fixdep and modpost for building external C modules on
+ the DMC-12. External Rust modules are not supported."
+    write_maint_script "$hroot" header_postinst postinst
     # Nix can deduplicate symlinks into the same inode. dpkg cannot unpack a
     # tar hard link whose target is another symlink in the package.
     independentHeaders="$work/stage-headers-independent"

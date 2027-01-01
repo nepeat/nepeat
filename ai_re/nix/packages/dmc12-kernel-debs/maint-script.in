@@ -5,11 +5,49 @@ set -e
 # Pass maintainer script parameters to hook scripts
 export DEB_MAINT_PARAMS="$*"
 
+# Run Debian kernel hook scripts like builddeb: /etc overrides /usr/share by
+# hook name. Invoke them directly (run-parts on older Debian accepts only one
+# directory, and two hook directories can both exist).
+run_hooks() {
+  hook_type=$1
+  shift
+  seen=
+  for dir in /etc/kernel /usr/share/kernel; do
+    hookdir="$dir/$hook_type.d"
+    test -d "$hookdir" || continue
+    for hook in "$hookdir"/*; do
+      test -f "$hook" && test -x "$hook" || continue
+      name="${hook##*/}"
+      case "$name" in
+        *[!A-Za-z0-9_-]*) continue ;;
+      esac
+      case " $seen " in
+        *" $name "*) continue ;;
+      esac
+      seen="$seen $name"
+      "$hook" "$@"
+    done
+  done
+}
+
+# Older distros install DKMS hooks but may lack linux-run-hooks. Header
+# hooks take only the release and must not run any image or boot actions.
+if [ "@HOOK@" = header_postinst ]; then
+  if [ "$1" = configure ]; then
+    run_hooks header_postinst "@VER@"
+  fi
+  exit 0
+fi
+
 # Tell initramfs builder whether it's wanted (CONFIG_BLK_DEV_INITRD=y)
 export INITRD=Yes
 
 menu=/boot/dmc12/extlinux.conf
-if [ "@HOOK@" = prerm ] && [ "$1" = remove ]; then
+if [ "@HOOK@" = prerm ]; then
+  # dpkg also invokes the old prerm on a revision upgrade or reinstall.
+  # DKMS 3.0's prerm hook forgets a module when its last build is removed.
+  # A revision keeps this kernel release and its external modules in place.
+  [ "$1" = remove ] || exit 0
   if [ "$(uname -r)" = "@VER@" ] || grep -Fxq 'DEFAULT @VER@' "$menu" 2>/dev/null; then
     echo "Refusing to remove the running or default DMC-12 kernel @VER@. Boot and select another release first." >&2
     exit 1
@@ -21,26 +59,7 @@ if [ "@HOOK@" = postinst ] && command -v depmod >/dev/null 2>&1; then
   depmod -a "@VER@"
 fi
 
-# Run Debian kernel hook scripts like builddeb: /etc overrides /usr/share by
-# hook name. Invoke them directly (run-parts on older Debian accepts only one
-# directory, and two hook directories can both exist).
-seen=
-for dir in /etc/kernel /usr/share/kernel; do
-  hookdir="$dir/@HOOK@.d"
-  test -d "$hookdir" || continue
-  for hook in "$hookdir"/*; do
-    test -f "$hook" && test -x "$hook" || continue
-    name="${hook##*/}"
-    case "$name" in
-      *[!A-Za-z0-9_-]*) continue ;;
-    esac
-    case " $seen " in
-      *" $name "*) continue ;;
-    esac
-    seen="$seen $name"
-    "$hook" "@VER@" "/boot/vmlinuz-@VER@"
-  done
-done
+run_hooks "@HOOK@" "@VER@" "/boot/vmlinuz-@VER@"
 
 # The installed trial hook ignores errors. Check the result after all
 # initramfs hooks, including when installing a versioned image directly.

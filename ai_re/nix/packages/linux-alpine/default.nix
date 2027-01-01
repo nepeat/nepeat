@@ -50,7 +50,7 @@ let
   # features are modules (Debian loads them on demand).
   # Bump on incompatible same-upstream-version rebuilds to preserve the
   # known-good image, initrd and modules as a separate serial menu entry.
-  hostSuffix = "-dmc12.2";
+  hostSuffix = "-dmc12.3";
   debian = import ./debian-arm64.nix { pkgs = pkgs.buildPackages; };
   hostConfig = with lib.kernel; {
     LOCALVERSION = freeform hostSuffix;

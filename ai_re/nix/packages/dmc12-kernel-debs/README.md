@@ -45,6 +45,42 @@ signatures would prevent the board drivers from loading. A future module
 signing setup needs a kernel-trusted certificate and signatures on the
 final in-tree and external modules. Keep the archive signing key separate.
 
+### External C modules and DKMS
+
+Configuring the versioned headers runs executable `header_postinst.d`
+hooks with the kernel release as their only argument. The image and
+headers use the same dispatcher. An `/etc/kernel` hook takes precedence
+over a same-named hook in `/usr/share/kernel`. This works without
+`linux-run-hooks`, including on Ubuntu 24.04. DKMS stays optional.
+Modules registered for autoinstall can build even when the image was
+configured first. The image runs prerm hooks only for removal. On
+reinstall or revision upgrades, removing the last DKMS 3.0 build can
+also discard the module registration.
+When upgrading `7.3.9-dmc12.3` revision 2 to revision 3, dpkg still runs
+the old prerm. Check `dkms status` and re-register any missing modules.
+
+The headers probe the external compiler for `-fmin-function-alignment`.
+GCC 12 and 13 use Kbuild's `-falign-functions` fallback. Keep the
+kernel configuration intact. Older compilers can still warn about
+attributes or fail on specific third-party sources. Test the modules
+you need. Nix builds the Rust board drivers and ships them in the
+image. These headers only support external C modules.
+
+Run [test-dkms.sh](test-dkms.sh) as root in a **disposable arm64
+container** (Debian 12/13 or Ubuntu 24.04) with dkms, build-essential, linux-base, kmod and initramfs-tools
+installed. Mount the package output at `/candidate` and the test scripts
+at `/tests`. The test installs packages and registers a test module.
+
+```sh
+bash /tests/test-dkms.sh /candidate
+```
+
+It installs the image first, then the headers. It checks DKMS status
+and vermagic before and after reinstalling both packages and prints
+the module path after `DKMS_PASSED`. Pass that
+uncompressed `.ko` from the container to the VM test as its fourth
+argument to check insertion and removal. Require `DKMS_LOAD_PASSED`.
+
 ### Boot smoke test
 
 On a Linux builder with kmod, cpio and qemu-system-aarch64, use an
@@ -70,14 +106,16 @@ Alpine PCIe, the 48 ports, CPLD reset or the hardware watchdog.
 
 ## Tracking new releases
 
-This is for a provisioned Debian host with `dmc12-trial-boot` 1.0.1 or newer,
+This is for a provisioned DMC-12 with `dmc12-trial-boot` 1.0.1 or newer,
 `/boot/boot.scr` on the root filesystem, and SPI U-Boot booting that script.
 The signed archive includes the trial helper. A standard extlinux configuration
 can take precedence over the script. Check the actual boot path on serial
 before enrolling a new host.
 
 The [trixie arm64 source](https://apt.owo.me/owo.sources) embeds its archive
-key under `Signed-By`. Its OpenPGP fingerprint is
+key under `Signed-By`. Keep `Suites: trixie` for this personal archive
+on all tested releases. Leave the distribution's own sources unchanged.
+The archive fingerprint is
 `D07FF380DA63A64F3D2A7DDDE65DAC3AC0958F9C`. On a provisioned board,
 verify the download against this trusted checkout before installing it.
 
@@ -127,3 +165,17 @@ entry offers manual recovery over serial at 115200 8N1. If remote recovery
 matters, pin the known-good release before upgrading and plan a supervised
 trial. A new revision of the same kernel release replaces its files in place.
 Only distinct kernel releases can have separate entries.
+
+### Rejoining automatic upgrades after a trial
+
+Keep the tracking packages manually installed. A successful `promote`
+pins a release. To follow upgrades, clear only the `DEFAULT_KERNEL=`
+value in `/etc/default/dmc12-trial-boot`, run `sudo dmc12-trial-boot update`
+and check the default and fallback entries above. A normal reboot then
+uses the newest eligible release without a trial watchdog.
+
+Explicitly installed versioned packages stay manual until you mark them
+automatic with `apt-mark auto`. Review `apt -s autoremove --purge` after
+booting the new release. Keep a working fallback. APT may protect recent
+kernels, and the running kernel can affect which releases are eligible.
+Plain `apt autoremove` leaves package configuration files behind.
