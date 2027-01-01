@@ -315,7 +315,9 @@ fn checked(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<T
     let charges = ["amount", "bill", "due"].iter().any(|key| !answer[key].is_null());
     let not_payment = answer["kind"] == "Payment" && {
         let page = Paper::new(paper);
-        rules::payments::incomplete(&page).is_some() || rules::payments::not_a_transfer(&page)
+        rules::payments::incomplete(&page).is_some()
+            || rules::payments::not_a_transfer(&page)
+            || matches!(rules::payments::notice(&page), Some(("Letter", _)))
     };
     if rules.is_kind("Reference") && (!reference || charges)
         || reference && !rules.is_kind("Reference") && rules::reference::personal(&Paper::new(paper))
