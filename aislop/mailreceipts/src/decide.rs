@@ -411,6 +411,8 @@ pub fn decide(db: &Connection) -> Result<()> {
         }
     }
     drop(rows);
+    // In the order of the rows, each page of the ledger is written once.
+    changes.sort_by_key(|(id, _)| *id);
     let change = db.unchecked_transaction()?;
     {
         let mut update =
@@ -521,11 +523,15 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
                 let same = number.len() > 5 && number.eq_ignore_ascii_case(&other.found.number);
                 let (forth, back) = (names(a, b), names(b, a));
                 if same || forth || back {
-                    // The shop is the one that is named. Between equals the larger message says more.
+                    // The shop is the one that is named. Between equals a PDF or the larger message says more.
                     let first = match (forth, back) {
                         (true, false) => false,
                         (false, true) => true,
-                        _ => one.found.size >= other.found.size,
+                        _ => {
+                            let weight =
+                                |one: &One| (one.found.documents.iter().any(|d| d.kind == "pdf"), one.found.size);
+                            weight(one) >= weight(other)
+                        }
                     };
                     let keep = if one.filed != other.filed { one.filed } else { first };
                     pairs.push((apart, if keep { (a, b) } else { (b, a) }));

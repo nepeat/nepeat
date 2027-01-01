@@ -249,11 +249,18 @@ pub fn following(db: &Connection, most: usize, varied: bool) -> Result<Value> {
         .collect())
 }
 
-/// Send one file to the single-use address papers gave for it. This is noted before the file leaves, so that a lost answer
-/// can be looked up.
-pub fn send(db: &Connection, document: i64, upload: &str, address: &str) -> Result<()> {
+/// Send one file to papers, with the address and the single-use header it gave for it, each on a line. This is noted before
+/// the file leaves, so that a lost answer can be looked up.
+pub fn send(db: &Connection, document: i64, upload: &str, ticket: &str) -> Result<()> {
     static ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^https://[\w.-]+(:\d+)?/[\w./?=&%~-]+$").unwrap());
+    static HEADER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^Authorization: Bearer [A-Za-z0-9_.~+/=-]+$").unwrap());
+    let (address, header) = ticket.trim().split_once('\n').unwrap_or((ticket.trim(), ""));
     ensure!(ADDRESS.is_match(address), "This is not an upload address");
+    ensure!(
+        header.is_empty() || HEADER.is_match(header),
+        "This is not the header of an upload"
+    );
     let found: Option<(String, String)> = db
         .query_row(
             "SELECT sha256, type FROM documents WHERE id = ? AND state = 'ready'",
@@ -271,16 +278,16 @@ pub fn send(db: &Connection, document: i64, upload: &str, address: &str) -> Resu
         "UPDATE documents SET state = 'sending', upload = ? WHERE id = ? AND state = 'ready'",
         params![upload, document],
     )?;
-    // The address goes through standard input, where no other user of the machine can read it.
+    // The ticket goes through standard input, where no other user of the machine can read it.
+    let mut settings = format!("url = \"{address}\"\n");
+    if !header.is_empty() {
+        settings += &format!("header = \"{header}\"\n");
+    }
     let mut curl = Command::new("curl");
     curl.args(["--fail-with-body", "--silent", "--max-time", "300", "-F"])
         .arg(format!("file=@{};filename=receipt.{kind}", path.display()))
         .args(["-K", "-"]);
-    let done = process::run(
-        &mut curl,
-        format!("url = \"{address}\"\n").as_bytes(),
-        Duration::from_secs(320),
-    )?;
+    let done = process::run(&mut curl, settings.as_bytes(), Duration::from_secs(320))?;
     match done.code {
         Some(0) => Ok(()),
         code => bail!(

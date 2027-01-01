@@ -81,7 +81,7 @@ enum Command {
         #[arg(long)]
         pilot: bool,
     },
-    /// Send one file to the address on standard input
+    /// Send one file, with the address and the header of papers on standard input
     Send { document: i64, upload: String },
     /// Note the paper of an upload
     Settle { document: i64, paper: Option<String> },
@@ -238,7 +238,7 @@ fn main() -> Result<()> {
         Command::Prepare { workers } => file::prepare(&db, workers)?,
         Command::Papers => file::papers(&db, &serde_json::from_str::<Vec<Value>>(&input()?)?)?,
         Command::Next { n, pilot } => answer = Some(file::following(&db, n, pilot)?),
-        Command::Send { document, upload } => file::send(&db, document, &upload, input()?.trim())?,
+        Command::Send { document, upload } => file::send(&db, document, &upload, &input()?)?,
         Command::Settle { document, paper } => file::settle(&db, document, paper.as_deref())?,
         Command::Filed => answer = Some(file::filed(&db)?),
         Command::Sample { each, seed } => {

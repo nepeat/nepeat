@@ -1,9 +1,12 @@
 //! The text of a PDF. It is read by a second process of this program with little memory and time, because the files come
 //! from strangers: one that hangs, blows up or overflows the stack costs one message and not the scan.
 
+mod content;
+
 use crate::process;
 use anyhow::Result;
-use lopdf::{Dictionary, Document, Encoding, LoadOptions, Object, ObjectId, content::Content};
+use content::{Operand, Operators};
+use lopdf::{Dictionary, Document, Encoding, LoadOptions, Object, ObjectId};
 use std::{
     collections::BTreeMap,
     io::{Read, Write},
@@ -135,6 +138,10 @@ fn matrix(objects: &[Object]) -> Matrix {
     std::array::from_fn(|n| objects.get(n).map_or(UNIT[n], figure))
 }
 
+fn placed(operands: &[Operand]) -> Matrix {
+    std::array::from_fn(|n| operands.get(n).map_or(UNIT[n], Operand::number))
+}
+
 struct Font<'a> {
     encoding: Option<Encoding<'a>>,
     widths: BTreeMap<u32, f64>,
@@ -195,6 +202,24 @@ impl<'a> Font<'a> {
         }
     }
 
+    fn read(&self, text: &[u8]) -> String {
+        let known = self
+            .encoding
+            .as_ref()
+            .and_then(|encoding| encoding.bytes_to_string(text).ok());
+        // Encodings for one byte have the same letters and figures.
+        known.unwrap_or_else(|| {
+            if self.wide {
+                String::new()
+            } else {
+                encoding_rs::WINDOWS_1252
+                    .decode_without_bom_handling(text)
+                    .0
+                    .into_owned()
+            }
+        })
+    }
+
     fn width(&self, text: &[u8], letter: f64, word: f64) -> f64 {
         let code = |code: u32| self.widths.get(&code).copied().unwrap_or(self.usual) + letter;
         if self.wide {
@@ -232,101 +257,90 @@ impl Writer<'_> {
         resources: &[&Dictionary],
         outer: Matrix,
     ) {
-        let Ok(content) = Content::decode(content) else {
-            return;
-        };
         let document = self.document;
-        let mut made: BTreeMap<&[u8], Font> = BTreeMap::new();
+        let mut made: BTreeMap<Vec<u8>, Font> = BTreeMap::new();
         let mut stack = Vec::new();
         let mut page = outer;
         let (mut text, mut start) = (UNIT, UNIT);
-        let (mut font, mut size): (&[u8], f64) = (b"", 1.0);
+        let (mut font, mut size) = (Vec::new(), 1.0);
         let (mut leading, mut letter, mut word, mut stretch, mut rise) = (0.0, 0.0, 0.0, 1.0, 0.0);
-        for operation in &content.operations {
+        for (operator, operands) in Operators::new(content) {
             if self.out.len() > LONGEST {
                 return;
             }
-            let operands = operation.operands.as_slice();
-            let first = operands.first().map_or(0.0, figure);
-            let second = operands.get(1).map_or(0.0, figure);
+            let first = operands.first().map_or(0.0, Operand::number);
+            let second = operands.get(1).map_or(0.0, Operand::number);
             let mut down = |text: &mut Matrix, x: f64, y: f64| {
                 start = times([1.0, 0.0, 0.0, 1.0, x, y], start);
                 *text = start;
             };
             let mut shown = None;
-            match operation.operator.as_str() {
-                "q" => stack.push((page, font, size, leading, letter, word, stretch, rise)),
-                "Q" => {
+            match operator {
+                b"q" => stack.push((page, font.clone(), size, leading, letter, word, stretch, rise)),
+                b"Q" => {
                     if let Some(saved) = stack.pop() {
                         (page, font, size, leading, letter, word, stretch, rise) = saved;
                     }
                 }
-                "cm" => page = times(matrix(operands), page),
-                "BT" => (text, start) = (UNIT, UNIT),
-                "Tf" => {
-                    font = operands
-                        .first()
-                        .and_then(|name| name.as_name().ok())
-                        .unwrap_or_default();
+                b"cm" => page = times(placed(&operands), page),
+                b"BT" => (text, start) = (UNIT, UNIT),
+                b"Tf" => {
+                    font = operands.first().map(|name| name.name().to_vec()).unwrap_or_default();
                     size = second;
                 }
-                "TL" => leading = first,
-                "Tc" => letter = first,
-                "Tw" => word = first,
-                "Tz" => stretch = first / 100.0,
-                "Ts" => rise = first,
-                "Td" => down(&mut text, first, second),
-                "TD" => {
+                b"TL" => leading = first,
+                b"Tc" => letter = first,
+                b"Tw" => word = first,
+                b"Tz" => stretch = first / 100.0,
+                b"Ts" => rise = first,
+                b"Td" => down(&mut text, first, second),
+                b"TD" => {
                     leading = -second;
                     down(&mut text, first, second);
                 }
-                "Tm" => (text, start) = (matrix(operands), matrix(operands)),
-                "T*" => down(&mut text, 0.0, -leading),
-                "Tj" => shown = Some(operands),
-                "TJ" => {
-                    shown = operands
-                        .first()
-                        .and_then(|list| list.as_array().ok())
-                        .map(Vec::as_slice)
+                b"Tm" => (text, start) = (placed(&operands), placed(&operands)),
+                b"T*" => down(&mut text, 0.0, -leading),
+                b"Tj" => shown = Some(operands.as_slice()),
+                b"TJ" => {
+                    shown = match operands.first() {
+                        Some(Operand::List(list)) => Some(list),
+                        _ => None,
+                    }
                 }
-                "'" => {
+                b"'" => {
                     down(&mut text, 0.0, -leading);
-                    shown = Some(operands);
+                    shown = Some(operands.as_slice());
                 }
-                "\"" => {
+                b"\"" => {
                     (word, letter) = (first, second);
                     down(&mut text, 0.0, -leading);
                     shown = operands.get(2..);
                 }
-                "Do" if self.depth < 5 => {
-                    let name = operands
-                        .first()
-                        .and_then(|name| name.as_name().ok())
-                        .unwrap_or_default();
+                b"Do" if self.depth < 5 => {
+                    let name = operands.first().map(Operand::name).unwrap_or_default();
                     self.form(name, fonts, resources, page);
                 }
                 _ => {}
             }
             let Some(shown) = shown else { continue };
-            let Some(dictionary) = fonts.get(font) else { continue };
-            let font = made.entry(font).or_insert_with(|| Font::new(document, dictionary));
+            let Some(dictionary) = fonts.get(&font) else { continue };
+            let font = made
+                .entry(font.clone())
+                .or_insert_with(|| Font::new(document, dictionary));
             for piece in shown {
-                let Object::String(codes, _) = piece else {
+                let Operand::Text(codes) = piece else {
                     text = times(
-                        [1.0, 0.0, 0.0, 1.0, -figure(piece) / 1000.0 * size * stretch, 0.0],
+                        [1.0, 0.0, 0.0, 1.0, -piece.number() / 1000.0 * size * stretch, 0.0],
                         text,
                     );
                     continue;
                 };
-                let words = font
-                    .encoding
-                    .as_ref()
-                    .and_then(|encoding| encoding.bytes_to_string(codes).ok());
+                let words = font.read(codes);
                 let here = times([1.0, 0.0, 0.0, 1.0, 0.0, rise], times(text, page));
                 let width = font.width(codes, letter / size, word / size) * size * stretch;
                 text = times([1.0, 0.0, 0.0, 1.0, width, 0.0], text);
                 let after = times(text, page);
-                self.put(&words.unwrap_or_default(), here, after, size);
+                self.put(&words, here, after, size);
             }
         }
     }

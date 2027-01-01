@@ -329,11 +329,21 @@ fn an_attached_pdf_is_filed_unchanged_and_once() {
         finish(command, address)
     };
     assert!(!send("upload-0", "http://papers.example/u/abc").status.success());
-    assert!(send("upload-1", "https://papers.example/u/abc").status.success());
     assert!(
-        fs::read_to_string(desk.path("input"))
-            .unwrap()
-            .contains("https://papers.example/u/abc")
+        !send("upload-0", "https://papers.example/u/abc\nX: \"y")
+            .status
+            .success()
+    );
+    assert!(
+        send("upload-1", "https://papers.example/u/abc\nAuthorization: Bearer abc\n")
+            .status
+            .success()
+    );
+    assert_eq!(
+        fs::read_to_string(desk.path("input")).unwrap(),
+        "url = \"https://papers.example/u/abc\"
+header = \"Authorization: Bearer abc\"
+"
     );
     assert!(
         !fs::read_to_string(desk.path("arguments"))
