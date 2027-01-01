@@ -62,6 +62,11 @@ fn a_payment_to_a_vendor_is_a_receipt_not_a_transfer() {
 fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
     for (sender, message, expected) in [
         (
+            "Linden Card Services",
+            "Payment received\nCard account ending in 1234",
+            "Payment",
+        ),
+        (
             "Harbor Cards",
             "Your automatic payment has been processed.\nCredit card account ending in 1234",
             "Payment",
@@ -133,6 +138,8 @@ fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
         assert_eq!(amount(&checked).value.as_deref(), Some("USD12.00"));
     }
     for text in [
+        "No insurance payment received as of June 1",
+        "Your gas payment received June 1 was returned",
         "If rent payment is received late, a fee applies",
         "Once your payment is received, we will schedule your visit",
         "Rent payment received after the 5th incurs a late fee",
@@ -148,6 +155,7 @@ fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
         assert!(!checked.is_kind("Receipt") && !checked.is_kind("Payment"), "{text}");
     }
     for text in [
+        "We received your mortgage payment of $900.\nIf payment is received late, fees apply.",
         "Fedwire payment sent to Cedar Title",
         "HELOC payment received",
         "Your automatic payment has been processed.\nHome equity line of credit",
@@ -156,6 +164,25 @@ fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
     ] {
         let lines = std::iter::once("Ivy Bank").chain(text.lines()).collect::<Vec<_>>();
         assert!(filed(&lines, "Payment", None).is_kind("Payment"));
+    }
+    for lines in [
+        [
+            "Valley Cards",
+            "Your automatic payment has been processed.",
+            "Visa card ending in 1234",
+        ],
+        [
+            "Subject: Your automatic payment has been processed.",
+            "From: Ivy Bank",
+            "Visa card ending in 1234",
+        ],
+        [
+            "Water and Power Credit Union",
+            "Your mortgage payment has been processed.",
+            "Amount: $900.00",
+        ],
+    ] {
+        assert!(filed(&lines, "Payment", None).is_kind("Payment"), "{lines:?}");
     }
 }
 
