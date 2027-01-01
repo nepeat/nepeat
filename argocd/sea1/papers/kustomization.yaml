@@ -31,4 +31,4 @@ patches:
           argocd.argoproj.io/sync-options: PruneLast=true
 images:
   - name: ghcr.io/nepeat/nepeat/papers
-    newTag: sha-ea8c08bf7dfa5c361a2a9729dd40a27e4c35b3e0@sha256:799b074a282f3943d93967cd0418140c417e8430b363fa7d06fb821715584ed8
+    newTag: sha-4e11312374cbeb91ab413bfa3fa20dc8d3ac2aa5@sha256:b900a48dffc837272d75498c5500506103550d91a54bbc6007d01933925d7e5f
