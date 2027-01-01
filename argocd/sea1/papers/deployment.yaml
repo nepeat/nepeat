@@ -101,6 +101,8 @@ spec:
                 secretKeyRef: {name: papers-records, key: PAPERS_KEY}
             - name: PAPERS_PURGE
               value: "1"
+            - name: PAPERS_SECOND_READING
+              value: "1"
           envFrom:
             - configMapRef: {name: papers-bucket}
             - secretRef: {name: papers-bucket}
