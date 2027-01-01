@@ -378,7 +378,7 @@ sending('an ended session keeps unsent files for the same person, and Sign out d
   await give(page, 'drop', [photo('kept.png')]);
   await page.locator('.upload').waitFor();
   await expect.poll(() => kept(page)).toEqual([1, 1]);
-  home.between = () => failure(401);
+  home.between = (method, path) => method === 'POST' && path === '/uploads' ? failure(401) : undefined;
   await page.locator('.upload .main').click();
   await page.waitForURL('**/auth/signed-out**');
   home.between = undefined;
