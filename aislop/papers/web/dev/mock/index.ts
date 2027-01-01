@@ -90,9 +90,14 @@ export function createMock() {
     return empty();
   }
 
+  function discard({ paper }: Entry) {
+    if (paper.digital) entries.delete(paper.digital);
+    entries.delete(paper.id);
+  }
+
   function expire() {
     const date = day();
-    for (const [id, entry] of entries) if (entry.deleted && entry.deleted.expires <= date) entries.delete(id);
+    for (const entry of entries.values()) if (entry.deleted && entry.deleted.expires <= date) discard(entry);
     for (const [token, plan] of undos) {
       if (plan.before.some(e => e.deleted && e.deleted.expires <= date) ||
           plan.after.some(e => entries.get(e.paper.id)?.paper.revision !== e.paper.revision)) undos.delete(token);
@@ -116,7 +121,7 @@ export function createMock() {
       for (const { id, revision } of papers) {
         if (removals.get(id) !== revision) continue;
         const entry = entries.get(id);
-        if (entry?.deleted && entry.paper.revision === revision) entries.delete(id);
+        if (entry?.deleted && entry.paper.revision === revision) discard(entry);
         removals.delete(id);
       }
     }, 1000);

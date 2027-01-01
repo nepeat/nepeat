@@ -86,6 +86,13 @@ pub(crate) async fn step(pool: &PgPool, home: &str) -> Result<bool> {
             group = &group[..group.len() / 2];
             continue;
         }
+        if error.is::<Busy>() {
+            sqlx::query("UPDATE jobs SET due_at=now()+interval '15 seconds' WHERE kind='remove' AND key=$1")
+                .bind(&group[0])
+                .execute(pool)
+                .await?;
+            break;
+        }
         sqlx::query(
             "UPDATE jobs SET tries=tries+1,given_up=tries>=4,error='Could not remove paper',
                      due_at=now()+interval '15 seconds' WHERE kind='remove' AND key=$1",

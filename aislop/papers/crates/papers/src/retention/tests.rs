@@ -115,9 +115,25 @@ async fn a_failed_removal_does_not_strand_the_rest_or_delete_a_replacement() -> 
         .execute(&pool)
         .await?;
     while requested::step(&pool, "a").await? {}
+    assert_eq!(requested::progress(&pool, "a").await?["pending"], 1);
+    assert_eq!(remaining(&pool).await?, [busy]);
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>("SELECT tries FROM jobs WHERE kind='remove'")
+            .fetch_one(&pool)
+            .await?,
+        4
+    );
+    sqlx::raw_sql(
+        "DELETE FROM jobs WHERE kind='paper';
+                   UPDATE jobs SET due_at=now() WHERE kind='remove';
+                   INSERT INTO purged_papers VALUES (1,current_date,0)",
+    )
+    .execute(&pool)
+    .await?;
+    while requested::step(&pool, "a").await? {}
     assert_eq!(requested::progress(&pool, "a").await?["failed"], json!(["1"]));
     assert_eq!(remaining(&pool).await?, [busy]);
-    sqlx::query("DELETE FROM jobs WHERE kind='paper'")
+    sqlx::query("DELETE FROM purged_papers WHERE filing_id=1")
         .execute(&pool)
         .await?;
     requested::enqueue(&pool, "a", &[busy], &revs[..1]).await?;

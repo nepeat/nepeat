@@ -130,6 +130,15 @@ pub(crate) async fn retire(db: &mut PgConnection) -> Result<Vec<(i64, i64)>> {
     remove(db, &rows, None).await
 }
 
+#[derive(Debug)]
+struct Busy;
+
+impl std::fmt::Display for Busy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("A paper is still being processed")
+    }
+}
+
 async fn remove(db: &mut PgConnection, rows: &[Filing], requested_by: Option<&str>) -> Result<Vec<(i64, i64)>> {
     if rows.is_empty() {
         return Ok(vec![]);
@@ -151,7 +160,7 @@ async fn remove(db: &mut PgConnection, rows: &[Filing], requested_by: Option<&st
     )
     .fetch_one(&mut *db)
     .await?;
-    ensure!(!busy, "A paper is still being processed");
+    ensure!(!busy, Busy);
     sqlx::raw_sql(include_str!("retention/remove.sql"))
         .execute(&mut *db)
         .await?;
