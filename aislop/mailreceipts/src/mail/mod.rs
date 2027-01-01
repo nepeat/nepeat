@@ -30,6 +30,8 @@ pub struct Mail {
     pub subject: String,
     /// Who wrote the first message that is attached to this one as a message.
     pub enclosed: Option<(String, String)>,
+    /// Who wrote a message that a mailing list or another account passed on under its own address.
+    pub original: Option<(String, String)>,
     pub labels: Vec<String>,
     pub bulk: bool,
     pub html: String,
@@ -133,9 +135,11 @@ pub fn parse(data: &[u8]) -> Mail {
         .windows(2)
         .find(|pair| pair[0].holds_parts && pair[0].kind() == "message/rfc822")
         .map(|pair| header::address(&pair[1].text("from")));
+    let original = original(top, &sender, &address);
     Mail {
         key,
         enclosed,
+        original,
         message_id,
         date,
         sender,
@@ -154,6 +158,31 @@ pub fn parse(data: &[u8]) -> Mail {
         attachments,
         pictures,
     }
+}
+
+/// A group changes the sender to "'Lamp Shop' via Group <group@...>" and keeps the real one in headers of its own. Without
+/// them, a name that is an address says it.
+fn original(top: &mime::Part, sender: &str, address: &str) -> Option<(String, String)> {
+    let (name, passed) = sender
+        .rsplit_once(" via ")
+        .map_or((sender, false), |(name, _)| (name, true));
+    let name = name.trim_matches(['\'', '"', ' ']);
+    let headers = ["x-original-from", "x-original-sender"]
+        .iter()
+        .filter(|_| passed)
+        .map(|header| header::address(&top.text(header)));
+    headers
+        .chain([header::address(name)])
+        .map(|(_, real)| real.to_lowercase())
+        .find(|real| real.contains('@') && domain(real) != domain(address))
+        .map(|real| {
+            let name = if name.contains('@') {
+                String::new()
+            } else {
+                name.to_owned()
+            };
+            (name, real)
+        })
 }
 
 fn text(part: &mime::Part) -> String {

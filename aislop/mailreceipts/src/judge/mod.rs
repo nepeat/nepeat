@@ -53,8 +53,8 @@ pub fn is_later(subject: &str) -> bool {
 }
 
 /// Whether a message only asks for money, and says nowhere that it was paid.
-pub fn is_unpaid(text: &str) -> bool {
-    DUE.is_match(text) && !SETTLED.is_match(text)
+pub fn is_unpaid(subject: &str, text: &str) -> bool {
+    DUE.is_match(text) && !SETTLED.is_match(text) && !STRONG.is_match(subject)
 }
 
 const ORDERS: &[&str] = &["Order", "Invoice", "BuyAction", "PayAction"];
@@ -327,14 +327,24 @@ pub fn judge(mail: &Mail, files: &[Option<Text>]) -> Verdict {
         domain: domain(&mail.address),
         ..Verdict::default()
     };
+    let mut wrote = |name: &str, address: &str| {
+        verdict.domain = domain(&address.to_lowercase());
+        verdict.vendor = if name.is_empty() {
+            verdict.domain.clone()
+        } else {
+            name.to_owned()
+        };
+    };
     let text = start(mail.text(), 200_000);
     let subject = &mail.subject;
+    if let Some((name, address)) = &mail.original {
+        wrote(name, address);
+    }
     if FORWARD.is_match(subject)
         && let Some((name, address)) = mail.enclosed.clone().or_else(|| original(text))
     {
+        wrote(&name, &address);
         verdict.forwarded = true;
-        verdict.domain = domain(&address.to_lowercase());
-        verdict.vendor = if name.is_empty() { verdict.domain.clone() } else { name };
     }
     verdict.shipping = SHIPPING.is_match(subject) && !STRONG.is_match(subject);
     verdict.refund = REFUNDED.is_match(subject) || REFUNDING.is_match(start(text, 3000));

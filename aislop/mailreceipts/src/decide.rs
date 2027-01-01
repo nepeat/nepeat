@@ -303,7 +303,17 @@ pub fn decide(db: &Connection) -> Result<()> {
         let mut found: Verdict = serde_json::from_str(row.get_ref(7)?.as_str()?)?;
         let (outcome, why) = if filed {
             if before.3 != "{}" {
-                found = serde_json::from_str(&before.3)?;
+                let planned: Verdict = serde_json::from_str(&before.3)?;
+                // Plans made before the senders behind a group were known name the group.
+                found = if planned.domain == found.domain {
+                    planned
+                } else {
+                    Verdict {
+                        domain: found.domain,
+                        vendor: found.vendor,
+                        ..planned
+                    }
+                };
             }
             (before.0.clone(), before.1.clone())
         } else {
@@ -493,7 +503,7 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
             sums.entry(sum).or_default().push(index);
         }
     }
-    let mut text = db.prepare("SELECT subject || ' ' || excerpt FROM messages WHERE id = ?")?;
+    let mut text = db.prepare("SELECT subject, subject || ' ' || excerpt FROM messages WHERE id = ?")?;
     for group in sums.into_values().filter(|group| group.len() > 1) {
         let mut texts: HashMap<usize, (HashSet<String>, bool)> = HashMap::new();
         let mut pairs = Vec::new();
@@ -508,8 +518,9 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
                 }
                 for index in [a, b] {
                     if let Entry::Vacant(entry) = texts.entry(index) {
-                        let text: String = text.query_row([all[index].id], |row| row.get(0))?;
-                        entry.insert((words(&text), is_unpaid(&text)));
+                        let (subject, text): (String, String) =
+                            text.query_row([all[index].id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                        entry.insert((words(&text), is_unpaid(&subject, &text)));
                     }
                 }
                 let names = |who: usize, whom: usize| {
@@ -553,17 +564,16 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
     Ok(())
 }
 
-/// How surely a sender only moves money: 2 for a payment service, 1 for a shop whose account also pays in other shops.
+/// How surely a sender only moves money: 2 for a payment service, 1 for a shop whose account also pays in other shops and
+/// for a service that writes the receipts of shops.
 fn service(domain: &str) -> u8 {
     const SERVICES: &[&str] = &[
         "paypal",
         "venmo",
-        "stripe",
         "klarna",
         "afterpay",
         "affirm",
         "sezzle",
-        "squareup",
         "cash",
         "americanexpress",
     ];
@@ -571,7 +581,7 @@ fn service(domain: &str) -> u8 {
     if SERVICES.contains(&name) {
         2
     } else {
-        u8::from(name == "amazon")
+        u8::from(["amazon", "stripe", "squareup"].contains(&name))
     }
 }
 

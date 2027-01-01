@@ -258,6 +258,13 @@ fn the_message_of_the_shop_is_kept_and_not_that_of_the_payment_service() {
             ["ready", "linked"],
         ),
         (
+            "a receipt that names a balance",
+            "Your payment receipt",
+            asks,
+            vec![],
+            ["linked", "ready"],
+        ),
+        (
             "the same with its file",
             "Invoice for your order",
             asks,
@@ -276,6 +283,52 @@ fn the_message_of_the_shop_is_kept_and_not_that_of_the_payment_service() {
         desk.scan("one", &[service, mail]);
         assert_eq!(desk.outcomes(), kept, "{about}");
     }
+}
+
+#[test]
+fn mail_through_a_group_counts_for_its_real_sender() {
+    let desk = Desk::new();
+    let group = |mut mail: Letter, name: &str, real: &str| {
+        mail.headers += &format!("X-Original-Sender: {real}\nX-Original-From: {name} <{real}>\n");
+        mail.from(&format!("\"'{name}' via Accounts\" <accounts@club.example>"))
+    };
+    let padding = "How to reach us. ".repeat(100);
+    let paid = format!("<p>You paid $44.10 to Lamp Shop.</p><p>Payment method: card</p><p>{padding}</p>");
+    let service = letter("Receipt for your payment", &paid).id("a");
+    let shop = RECEIPT.to_owned() + "<p>Paid with PayPal</p>";
+    let order = letter("Your order confirmation", &shop).id("b");
+    let parcel = letter(
+        "Your order has shipped",
+        "<p>Order number: LAMP-20441</p><p>Order total: $44.10</p>",
+    )
+    .id("c");
+    desk.scan(
+        "one",
+        &[
+            group(service, "PayPal", "service@paypal.com"),
+            group(order, "Lamp Shop", "orders@lamps.example"),
+        ],
+    );
+    assert_eq!(desk.outcomes(), ["linked", "ready"]);
+
+    // The same after the order was filed under the name of the group.
+    desk.db()
+        .execute(
+            "UPDATE messages SET outcome = 'filed', plan = json_set(plan, '$.domain', 'club.example'), \
+             found = json_set(found, '$.domain', 'club.example') WHERE outcome = 'ready'",
+            [],
+        )
+        .unwrap();
+    desk.scan("two", &[parcel]);
+    let path = desk.path("one.tgz");
+    desk.run(&["scan", "one", path.to_str().unwrap(), "--again"]);
+    desk.run(&["decide"]);
+    assert_eq!(desk.outcomes()[..2], ["linked", "filed"]);
+    assert_eq!(desk.outcomes()[2], "linked");
+    assert_eq!(
+        desk.column("SELECT json_extract(plan, '$.domain') FROM messages WHERE outcome = 'filed'"),
+        ["lamps.example"]
+    );
 }
 
 #[test]

@@ -152,6 +152,41 @@ fn broken_and_nested_parts() {
 }
 
 #[test]
+fn the_sender_behind_a_group_or_another_account() {
+    let original = |head: &str| parse(format!("{head}\nSubject: Hi\n\ntext\n").as_bytes()).original;
+    let found = |name: &str, address: &str| Some((name.to_owned(), address.to_owned()));
+    let group = "<accounts@club.example>";
+    assert_eq!(
+        original(&format!(
+            "From: 'service@payfast.example' via Accounts {group}\nX-Original-Sender: service@payfast.example"
+        )),
+        found("", "service@payfast.example")
+    );
+    assert_eq!(
+        original(&format!(
+            "From: \"'Lamp Shop' via Accounts\" {group}\nX-Original-Sender: bounce@mailer.example\n\
+             X-Original-From: Lamp Shop <orders@lamps.example>"
+        )),
+        found("Lamp Shop", "orders@lamps.example")
+    );
+    assert_eq!(
+        original(&format!("From: \"'service@payfast.example' via Accounts\" {group}")),
+        found("", "service@payfast.example")
+    );
+    assert_eq!(
+        original("From: \"service@payfast.example\" <friend@home.example>"),
+        found("", "service@payfast.example")
+    );
+    for plain in [
+        "From: Lamp Shop <orders@lamps.example>\nX-Original-Sender: bounce@mailer.example",
+        "From: Lamp Shop via PayFast <service@payfast.example>",
+        "From: \"orders@lamps.example\" <orders@mail.lamps.example>",
+    ] {
+        assert_eq!(original(plain), None, "{plain}");
+    }
+}
+
+#[test]
 fn a_header_without_its_colon_starts_the_body() {
     let mail = parse(b"Subject: Hi\nthis is text\nTotal: $5.00\n");
     assert_eq!(mail.subject, "Hi");

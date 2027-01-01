@@ -47,6 +47,8 @@ time: the next step makes it again.
 
 - **Same message.** Two copies with the same Message-ID, sender, date and subject count once, across dumps. Without a
   Message-ID the content counts. A copy outside Spam wins over one in Spam.
+- **Sender.** Mail that a Google Group or another account passed on counts for its real sender, from `X-Original-From`,
+  `X-Original-Sender` or a name that is an address. Local rules go by the address in `From`.
 - **Receipt or not.** [`judge`](src/judge/mod.rs) gives points for words, a labelled total, schema.org order data and
   files, and takes some away for advertising, delivery notices, replies and failed payments. 6 points make a receipt,
   fewer than 3 do not, and the rest is uncertain. Sent mail is never certain. `mailreceipts rule` stores a rule for one
