@@ -344,6 +344,8 @@ and those with missing or blank pages. A partial reading cannot confirm a total.
 Agreement on a nonempty amount, date or uncertain sender settles that field. A different amount or date raises a
 question even if the first guess was sure. A sure sender stays sure. The original value stays beside the alternative;
 corrections always win and bill line checks still apply. A failed or unusable answer cannot confirm anything.
+Both readers look for the charge before payments on a paid or partly paid invoice, the payment on a payment
+statement, and the amount due on an unpaid bill. A zero closing balance need not mean a zero charge.
 Each request reserves $0.17792 against the same monthly limit, settling to actual usage. Like search, this optional
 work pauses once the first half of the shared limit is used and resumes when there is room. A request that may have
 been paid for is not sent twice.
@@ -357,7 +359,7 @@ To import independent readings already made in Claude Code, run `papers again se
 settings. Use `-` for standard input. Give one JSON object per line (UTF-8, up to 32 MiB per file), for example:
 
 ```json
-{"id":123,"tagging":456,"revision":"b1ea112a-b393-4ab3-891e-dd52bd660e37","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","policy":"sonnet-text-v1","currency":"USD","answer":{"amount":null,"date":null,"sender":null}}
+{"id":123,"tagging":456,"revision":"b1ea112a-b393-4ab3-891e-dd52bd660e37","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","policy":"sonnet-text-v2","currency":"USD","answer":{"amount":null,"date":null,"sender":null}}
 ```
 
 Use the filing ID, current tagging ID and filing revision. Hash the complete text used by the independent reading
