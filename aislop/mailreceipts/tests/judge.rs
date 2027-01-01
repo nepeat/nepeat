@@ -336,6 +336,27 @@ fn a_cleaned_page_fetches_nothing() {
 }
 
 #[test]
+fn a_page_starts_with_sender_time_and_subject() {
+    for (written, shown) in [
+        ("Thu, 01 Oct 2026 00:20:00 +0200", "2026-10-01 00:20:00 +02:00"),
+        ("Thu, 01 Oct 2026 23:20:00 -0700", "2026-10-01 23:20:00 -07:00"),
+        ("Thu, 01 Oct 2026 00:20:00 GMT", "2026-10-01 00:20:00 +00:00"),
+    ] {
+        let page = document(
+            &letter("Your order", "<p>Thank you</p>")
+                .from("Town Market <shop@example.org>")
+                .date(written)
+                .mail(),
+        );
+        let head = format!(
+            "<div><b>From:</b> Town Market &lt;shop@example.org&gt;</div><div><b>Sent:</b> {shown}</div>\
+             <div><b>Subject:</b> Your order</div>"
+        );
+        assert!(page.contains(&head), "{page}");
+    }
+}
+
+#[test]
 fn domains() {
     use mailreceipts::mail::domain;
     assert_eq!(domain("a@mail.shop.example"), "shop.example");

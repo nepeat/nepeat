@@ -86,7 +86,7 @@ pub fn connect_to(path: &Path) -> Result<Connection> {
     db.busy_timeout(Duration::from_secs(60))?;
     let outcomes: Vec<String> = OUTCOMES.iter().map(|(name, _)| format!("'{name}'")).collect();
     db.execute_batch(&format!(
-        "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA cache_size = -262144; {}",
+        "PRAGMA page_size = 16384; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA cache_size = -262144; {}",
         include_str!("schema.sql").replace("OUTCOMES", &outcomes.join(","))
     ))?;
     Ok(db)

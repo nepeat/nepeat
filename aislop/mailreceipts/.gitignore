@@ -1,0 +1,10 @@
+/target/
+
+# Mail, ledgers and lists never belong here, wherever a run was started.
+*.mbox
+*.sqlite*
+*.csv
+*.pdf
+*.tgz
+*.zip
+*.zst

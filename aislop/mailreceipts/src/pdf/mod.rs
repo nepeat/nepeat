@@ -6,9 +6,9 @@ mod content;
 use crate::process;
 use anyhow::Result;
 use content::{Operand, Operators};
-use lopdf::{Dictionary, Document, Encoding, LoadOptions, Object, ObjectId};
+use lopdf::{Dictionary, Document, Encoding, LoadOptions, Object, ObjectId, Stream};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     io::{Read, Write},
     path::PathBuf,
     process::Command,
@@ -142,8 +142,58 @@ fn placed(operands: &[Operand]) -> Matrix {
     std::array::from_fn(|n| operands.get(n).map_or(UNIT[n], Operand::number))
 }
 
+/// The letters a font names for its codes.
+#[derive(Default)]
+struct Letters(HashMap<u32, String>);
+
+fn code(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0, |code, &byte| code << 8 | u32::from(byte))
+}
+
+impl Letters {
+    fn read(table: &[u8]) -> Self {
+        let mut letters = HashMap::new();
+        let utf16 = |bytes: &[u8]| encoding_rs::UTF_16BE.decode_without_bom_handling(bytes).0.into_owned();
+        for (operator, operands) in Operators::new(table) {
+            if operator == b"endbfchar" {
+                for pair in operands.chunks(2) {
+                    if let [Operand::Text(from), Operand::Text(to)] = pair {
+                        letters.insert(code(from), utf16(to));
+                    }
+                }
+            } else if operator == b"endbfrange" {
+                for range in operands.chunks(3) {
+                    let [Operand::Text(from), Operand::Text(until), to] = range else {
+                        continue;
+                    };
+                    let codes = code(from)..=code(until).min(code(from).saturating_add(0xffff));
+                    match to {
+                        Operand::List(each) => {
+                            let texts = each.iter().map(|one| match one {
+                                Operand::Text(to) => utf16(to),
+                                _ => String::new(),
+                            });
+                            letters.extend(codes.zip(texts));
+                        }
+                        Operand::Text(to) if to.len() > 1 => {
+                            let (start, last) = to.split_at(to.len() - 2);
+                            for (step, one) in codes.enumerate() {
+                                let end = (code(last) + step as u32) as u16;
+                                letters.insert(one, utf16(&[start, &end.to_be_bytes()].concat()));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Self(letters)
+    }
+}
+
 struct Font<'a> {
     encoding: Option<Encoding<'a>>,
+    letters: Letters,
     widths: BTreeMap<u32, f64>,
     usual: f64,
     wide: bool,
@@ -194,7 +244,9 @@ impl<'a> Font<'a> {
             });
             widths = (first..).zip(each).collect();
         }
+        let table = get(font, b"ToUnicode").and_then(|table| plain(table.as_stream().ok()?));
         Self {
+            letters: table.map(|table| Letters::read(&table)).unwrap_or_default(),
             encoding: font.get_font_encoding_with_limit(document, STREAM).ok(),
             widths,
             usual,
@@ -203,6 +255,20 @@ impl<'a> Font<'a> {
     }
 
     fn read(&self, text: &[u8]) -> String {
+        if self.letters.0.is_empty() {
+            return self.named(text);
+        }
+        text.chunks(if self.wide { 2 } else { 1 })
+            .map(|one| match self.letters.0.get(&code(one)) {
+                Some(letter) => letter.clone(),
+                None if self.wide => "\u{fffd}".into(),
+                None => self.named(one),
+            })
+            .collect()
+    }
+
+    /// The text by the name of the encoding, for fonts without a table.
+    fn named(&self, text: &[u8]) -> String {
         let known = self
             .encoding
             .as_ref()
@@ -231,6 +297,15 @@ impl<'a> Font<'a> {
                 .map(|&byte| code(byte as u32) + if byte == b' ' { word } else { 0.0 })
                 .sum()
         }
+    }
+}
+
+/// The content of a stream without its compression.
+fn plain(stream: &Stream) -> Option<Vec<u8>> {
+    if stream.is_compressed() {
+        stream.decompressed_content_with_limit(STREAM).ok()
+    } else {
+        Some(stream.content.clone())
     }
 }
 
@@ -381,13 +456,8 @@ impl Writer<'_> {
         }) else {
             return;
         };
-        let content = if stream.is_compressed() {
-            let Ok(content) = stream.decompressed_content_with_limit(STREAM) else {
-                return;
-            };
-            content
-        } else {
-            stream.content.clone()
+        let Some(content) = plain(stream) else {
+            return;
         };
         let own = stream
             .dict

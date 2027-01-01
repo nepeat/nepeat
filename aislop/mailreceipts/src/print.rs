@@ -214,7 +214,10 @@ pub fn document(mail: &Mail) -> String {
     } else {
         format!("{} <{}>", mail.sender, mail.address)
     };
-    let rows: String = [("From", &sender), ("Date", &mail.date), ("Subject", &mail.subject)]
+    // Papers reads this form, and a date in the text goes before "Sent". Another time zone could change the day.
+    let sent = [(0, 10), (11, 19), (19, mail.date.len())].map(|(from, to)| mail.date.get(from..to).unwrap_or_default());
+    let sent = sent.join(" ").trim().to_owned();
+    let rows: String = [("From", &sender), ("Sent", &sent), ("Subject", &mail.subject)]
         .iter()
         .map(|(name, value)| format!("<div><b>{name}:</b> {}</div>", escape(value)))
         .collect();

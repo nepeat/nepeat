@@ -24,8 +24,8 @@ pub struct Operators<'a> {
     at: usize,
 }
 
-/// An operator does not take more than a few operands. More are left over from something broken.
-const MOST: usize = 64;
+/// Tables of letters have hundreds of operands. More are left over from something broken.
+const MOST: usize = 10_000;
 
 fn blank(byte: u8) -> bool {
     matches!(byte, 0 | b'\t' | b'\n' | 0x0c | b'\r' | b' ')

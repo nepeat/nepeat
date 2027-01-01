@@ -29,10 +29,10 @@ fn verdict(id: i64, changes: Value) -> Value {
     base
 }
 
+type Seen = Arc<Mutex<Vec<(String, Value)>>>;
+
 /// Answers each request with what `reply` makes of its number and its body: a status, headers and a body.
-fn server(
-    reply: impl Fn(usize, &Value) -> (u16, String, Value) + Send + 'static,
-) -> (String, Arc<Mutex<Vec<(String, Value)>>>) {
+fn server(reply: impl Fn(usize, &Value) -> (u16, String, Value) + Send + 'static) -> (String, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let seen = Arc::new(Mutex::new(Vec::new()));
