@@ -29,8 +29,8 @@ pub(super) const GRANT: Grant = Grant {
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const FILES: &str = "/mcp/files";
 /// How much one connection can add in an hour, also when somebody else has its token.
-const UPLOADS_AN_HOUR: i64 = 30;
-const BYTES_AN_HOUR: i64 = 200_000_000;
+const UPLOADS_AN_HOUR: i64 = 600;
+const BYTES_AN_HOUR: i64 = 3_000_000_000;
 const HITS: usize = 10;
 const LISTED: usize = 25;
 const MOST_TEXT: usize = 20_000;
@@ -187,7 +187,7 @@ fn tools() -> Value {
         ),
         tool(
             "add_paper",
-            "Adds one paper. Send a PDF, or JPEG, PNG or WebP photos up to 95 MB total, once within 15 minutes with the supplied curl command. Send photos in page order, or use long_page for 2–10 overlapping photos of one long page in any order.",
+            "Adds one paper. Send a PDF, or JPEG, PNG or WebP photos up to 95 MB total, once within 15 minutes with the supplied curl command. Send photos in page order, or use long_page for 2–10 overlapping photos of one long page in any order. Send one upload at a time. Each connection gets 600 upload tickets and 3 GB per hour, and 600 tool requests per minute.",
             false,
             &[],
             json!({})
@@ -531,7 +531,7 @@ impl Way {
             if recent >= UPLOADS_AN_HOUR {
                 return Err(Failure(
                     StatusCode::TOO_MANY_REQUESTS,
-                    "30 papers an hour are the most. Go on later",
+                    "600 papers an hour are the most. Go on later",
                 ));
             }
         }
@@ -661,7 +661,7 @@ async fn admit(State(way): State<Way>, request: Request, next: Next) -> Result<R
     if is_upload && sent + bytes > BYTES_AN_HOUR {
         return Err(Failure(
             StatusCode::TOO_MANY_REQUESTS,
-            "200 MB an hour are the most. Go on later",
+            "3 GB an hour are the most. Go on later",
         ));
     }
     let taken = sqlx::query("UPDATE tickets SET taken_at=now(),bytes=$2 WHERE job=$1 AND taken_at IS NULL")

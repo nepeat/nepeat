@@ -602,20 +602,35 @@ async fn an_assistant_adds_papers_and_no_more_than_the_limits() {
     response(visitor.send(&late, &[MANUAL]), 401).await;
 
     let (ticket, _) = visitor.offer(&access).await;
+    sqlx::query("UPDATE tickets SET bytes=200000000 WHERE job=$1")
+        .bind(&uploads[0])
+        .execute(&pool)
+        .await
+        .unwrap();
+    response(visitor.send(&ticket, &[MANUAL]), 202).await;
+    let (ticket, _) = visitor.offer(&access).await;
     sqlx::query("UPDATE tickets SET bytes=$1 WHERE job=$2")
-        .bind(mcp_limit())
+        .bind(3_000_000_000_i64 - MANUAL.len() as i64)
         .bind(&uploads[0])
         .execute(&pool)
         .await
         .unwrap();
     let refused = response(visitor.send(&ticket, &[MANUAL]), 429).await;
-    assert_eq!(refused["error"], "200 MB an hour are the most. Go on later");
+    assert_eq!(refused["error"], "3 GB an hour are the most. Go on later");
     let made = count(&pool, "tickets").await;
-    for _ in made..30 {
-        visitor.offer(&access).await;
-    }
+    sqlx::query(
+        "INSERT INTO tickets(home,connection,ticket_hash)
+         SELECT home,connection,sha256(n::text::bytea) FROM tickets,generate_series($1,599) AS n WHERE job=$2",
+    )
+    .bind(made + 1)
+    .bind(&uploads[0])
+    .execute(&pool)
+    .await
+    .unwrap();
+    visitor.offer(&access).await;
+    assert_eq!(count(&pool, "tickets").await, 600);
     let refused = visitor.call(&access, "add_paper", json!({})).await.unwrap_err();
-    assert_eq!(refused, "30 papers an hour are the most. Go on later");
+    assert_eq!(refused, "600 papers an hour are the most. Go on later");
     visitor.offer(&other).await;
 
     let paper = visitor
@@ -624,8 +639,50 @@ async fn an_assistant_adds_papers_and_no_more_than_the_limits() {
     assert_eq!(response(paper, 200).await["state"], "waiting");
 }
 
-fn mcp_limit() -> i64 {
-    200_000_000 - MANUAL.len() as i64
+#[tokio::test]
+async fn screen_uploads_are_read_before_an_assistants_backlog() {
+    let folder = tempfile::tempdir().unwrap();
+    let papers = Papers::with_files("mcp_priority", Arc::new(crate::files::Folder(folder.path().into()))).await;
+    let queue = job_queue::Queue::new(papers.pool.clone());
+    let visitor = papers.start();
+    let session = visitor.sign_in().await;
+    let access = visitor.connect(&session).await.1.access;
+    let (ticket, _) = visitor.offer(&access).await;
+    response(visitor.send(&ticket, &[MANUAL]), 202).await;
+    for i in 1..=2 {
+        let mut pdf = MANUAL.to_vec();
+        pdf.push(i);
+        let form = Form::new().part("file", Part::bytes(pdf).file_name("desk.pdf"));
+        let send = visitor.ask(Method::POST, "/api/v1/uploads").header("cookie", &session);
+        response(send.multipart(form), 202).await;
+    }
+    for expected in ["2", "3", "1"] {
+        let job = queue
+            .take(&["paper"], std::time::Duration::from_secs(60))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(job.key, expected);
+    }
+    let photos = || {
+        let photo =
+            || Part::bytes(include_bytes!("../../../../tests/papers/vet-bill.jpg").as_slice()).file_name("part.jpg");
+        Form::new()
+            .text("long_page", "true")
+            .part("file", photo())
+            .part("file", photo())
+    };
+    let (ticket, _) = visitor.offer(&access).await;
+    let send = visitor.client.post(format!("{}/mcp/files", visitor.origin));
+    response(send.bearer_auth(ticket).multipart(photos()), 202).await;
+    let send = visitor.ask(Method::POST, "/api/v1/uploads").header("cookie", &session);
+    let desk = response(send.multipart(photos()), 202).await;
+    let job = queue
+        .take(&["join"], std::time::Duration::from_secs(60))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(desk["job"], job.key);
 }
 
 #[tokio::test]
@@ -1045,7 +1102,7 @@ async fn made_up_tokens_and_a_busy_assistant_are_stopped_soon() {
     let access = visitor.connect(&session).await.1.access;
     let (other, tokens) = visitor.connect(&session).await;
     let (ticket, _) = visitor.offer(&tokens.access).await;
-    for _ in 0..120 {
+    for _ in 0..600 {
         response(visitor.mcp(&access, "ping", json!({})), 200).await;
     }
     response(visitor.mcp(&access, "ping", json!({})), 429).await;

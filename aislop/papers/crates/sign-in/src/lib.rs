@@ -54,7 +54,7 @@ const MOST_ATTEMPTS: usize = 5;
 /// Made-up sessions that one visitor may try in a minute. Each costs a question to the database.
 const MOST_UNKNOWN: u32 = 300;
 /// Requests of one connection in a minute.
-const MOST_CALLS: u32 = 120;
+const MOST_CALLS: u32 = 600;
 
 #[derive(Clone)]
 pub struct Door(Arc<Inside>);

@@ -111,6 +111,18 @@ impl Queue {
         .map(drop)
     }
 
+    pub async fn prioritize_in(connection: &mut PgConnection, kind: &str, key: &str) -> sqlx::Result<()> {
+        sqlx::query(
+            "UPDATE jobs SET due_at = '-infinity' WHERE kind = $1 AND key = $2
+             AND taken_until IS NULL AND NOT given_up AND due_at <= now()",
+        )
+        .bind(kind)
+        .bind(key)
+        .execute(connection)
+        .await
+        .map(drop)
+    }
+
     /// Gives a job that is known already all its tries again, now, as a part of a transaction. An unknown one stays unknown.
     pub async fn retry_in(connection: &mut PgConnection, kind: &str, key: &str) -> sqlx::Result<()> {
         sqlx::query(
@@ -142,7 +154,7 @@ impl Queue {
                 "UPDATE jobs SET taken_until = now() + make_interval(secs => $2), tries = tries + 1,
                  ticket = nextval('job_tickets'), again = false WHERE (kind, key) = (
                      SELECT kind, key FROM jobs WHERE kind = ANY($1) AND NOT given_up AND due_at <= now()
-                     AND (taken_until IS NULL OR taken_until < now()) ORDER BY due_at LIMIT 1 FOR UPDATE SKIP LOCKED
+                     AND (taken_until IS NULL OR taken_until < now()) ORDER BY due_at, added_at LIMIT 1 FOR UPDATE SKIP LOCKED
                  ) RETURNING kind, key, tries, ticket",
             )
             .bind(kinds)
