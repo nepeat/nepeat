@@ -130,7 +130,7 @@ between SQL schemas. Protect the namespace, Vault readers and Git write access.
 
 ## Capacity and rollback
 
-Keep `CLAUDE_MONTHLY_BUDGET_CENTS` at `1000000` ($10,000 per UTC month) on
+Keep `CLAUDE_MONTHLY_BUDGET_CENTS` at `50000` ($500 per UTC month) on
 both the tagger, which enforces it, and the API, which reports it in Admin.
 Searches can use only the first half of the shared budget. Changing the
 limit does not reset the ledger.
