@@ -7,6 +7,8 @@ use axum::{Json, Router, extract::State as AppState, routing::post};
 use page_reader::{Page, Source};
 use sqlx::PgPool;
 
+mod payments;
+
 #[test]
 fn printed_mail_preserves_the_senders_day_unless_the_purchase_has_its_own() {
     for header in [

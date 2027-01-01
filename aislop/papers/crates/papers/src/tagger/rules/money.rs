@@ -290,7 +290,7 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
 }
 
 impl Paper {
-    fn receipt_label(&self, i: usize, only_price: bool) -> Option<&str> {
+    pub(super) fn receipt_label(&self, i: usize, only_price: bool) -> Option<&str> {
         let line = &self.lines[i];
         let left = self.lines.iter().filter(|other| {
             other.page == line.page && other.quad[1][0] <= line.quad[0][0] && (other.top() - line.top()).abs() < 0.002
@@ -303,7 +303,7 @@ impl Paper {
                     || only_price && other.low.trim() == "total")
         });
         let label = match beside {
-            Some(cell) if cell.row == line.row => cell,
+            Some(cell) if cell.row == line.row || previous.is_some_and(|above| !all(&above.text).is_empty()) => cell,
             _ => previous.or(beside)?,
         };
         let cells = self
