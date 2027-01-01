@@ -29,7 +29,7 @@ const action = 'min-w-touch p-0 desk:bg-transparent';
 const unsure = <b class="unsure ml-1 text-warn">?</b>;
 
 function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
-  const { hide } = useRedaction();
+  const { hide, match } = useRedaction();
   const { active, toggle, escape } = useFieldEditor<Field>(doc, decisions);
   const fields: Field[] = ['sender', 'number', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends'];
   const dates = (['date', 'due', 'ends'] as const).filter(key => !doc[key] && !doc.fields[key]?.unsure && active !== key);
@@ -42,6 +42,7 @@ function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
       return <div key={field} class={`grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-3 border-b border-line ${active === field ? 'pb-3' : ''}`}>
         <dt class="text-quiet">{label(field)}</dt>
         <dd class="min-w-0"><button class="value min-h-touch w-full justify-start rounded-none bg-transparent px-0 py-1 text-left wrap-anywhere [font:inherit] [&>.icon]:ml-auto [&>.icon]:size-4 [&>.icon]:text-quiet" aria-label={field === 'number' && !value?.value ? 'Add receipt number' : undefined} {...toggle(field)}>
+          {field === 'kind' && doc.kind === 'Payment' && !match?.(doc.kind).length && <span class="text-quiet [&>.icon]:size-4"><Icon name="swap" /></span>}
           <span class="min-w-0 whitespace-pre-wrap">{value?.value ? hide(shown(field, value.value)) : value?.unsure ? 'Unknown' : field === 'kind' ? hide(doc.kind) : 'Add'}</span>
           {value?.unsure && unsure}<Icon name="edit" />
         </button></dd>
@@ -132,7 +133,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
   const leaves = 'leaves -mr-(--end) -ml-(--start) flex snap-x snap-proximity scroll-pr-(--end) scroll-pl-(--start) gap-3 overflow-x-auto pt-1 pr-(--end) pb-3 pl-(--start) [scrollbar-width:thin] desk:-mx-5 desk:mb-4 desk:scroll-px-5 desk:px-5' +
     (single ? ' [&_.print]:w-full! [&_.sheet]:aspect-(--ratio) [&_.sheet]:w-[calc(clamp(15.5rem,55dvh,32rem)*var(--ratio))] [&_.sheet]:max-w-full' : '');
   const marks = hit?.places;
-  const bill = isReceipt(doc);
+  const amountFirst = isReceipt(doc) || doc.kind === 'Payment';
   const correction = editing && <div class={choices} key={editing} onKeyDown={escape}><Correction edit={editor(doc, editing, decisions)} /></div>;
   return <main class={look} ref={box} tabIndex={-1} aria-label={hide(doc.title, true)}>
     <div class="top mb-2 flex min-h-[2.2rem] items-center justify-between gap-1 desk:float-right desk:m-0 desk:min-h-0 desk:flex-row-reverse">
@@ -140,9 +141,9 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
       {!wide && reread}
       <button class={`${action} [&>.icon]:stroke-[3.5]`} aria-label="Paper actions" disabled={decisions.busy} onClick={() => arrange('menu')}><Icon name="more" /></button>
     </div>
-    {(wide || bill) && title}
+    {(wide || amountFirst) && title}
     {wide && reread}
-    {bill && <>
+    {amountFirst && <>
       {editing === 'title' && correction}
       <Price doc={doc} />
       {(doc.sender || doc.date || doc.due) && <div class="bill-details mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-condensed text-lg leading-tight font-medium">
@@ -177,7 +178,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
       <input type="range" min="1" max={pages} value={at} aria-label="Page" onInput={e => go(+e.currentTarget.value)} />
       <b class="min-w-[4.6rem] flex-none text-right font-condensed text-[1.05rem] leading-none font-semibold tabular-nums">{at} / {pages}</b>
     </div>}
-    {!wide && !bill && title}
+    {!wide && !amountFirst && title}
     {batch && !doc.digital && (batch.ids.length > 1 || batch.scan && doc.pages > 1) && <div class="just-scanned my-3 flex flex-wrap items-center gap-2">
       {batch.ids.length > 1 && <div class="parts flex basis-full gap-2 overflow-auto py-1">{batch.ids.map((id, i) => {
         const part = papers.find(p => p.id === id);
@@ -189,11 +190,11 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {!doc.date && doc.thing && <ul class="rows mt-4 [:is(h1,.turn)+&]:mt-3"><Linked link={doc.thing} icon="asset" showLink={showLink} /></ul>}
     {!doc.digital && doc.editions && <div class="editions mt-3 flex flex-wrap gap-2" role="group" aria-label="Editions">{doc.editions.map((one, i) =>
       <button key={one.id} class="on-surface" aria-pressed={edition === i} onClick={() => setEdition(i)}><span>{hide(one.name)}</span></button>)}</div>}
-    {doc.kind === 'Paystub' ? <Paystub doc={doc} decisions={decisions} /> : !bill && <Price doc={doc} />}
+    {doc.kind === 'Paystub' ? <Paystub doc={doc} decisions={decisions} /> : !amountFirst && <Price doc={doc} />}
     {(doc.summary || doc.fields.summary?.unsure) && <button class={`summary mb-4 ${editable} [:is(.editions,.rows)+&]:mt-4`} {...toggle('summary')}>
       <span class="block font-condensed text-base leading-normal font-semibold text-quiet">Summary</span>{hide(doc.summary)}{doc.fields.summary?.unsure && unsure}
     </button>}
-    {(!bill || editing !== 'title') && correction}
+    {(!amountFirst || editing !== 'title') && correction}
     <Description doc={doc} decisions={decisions} />
     {doc.kind !== 'Paystub' && <Bill doc={doc} decisions={decisions} />}
     {!unreadable && <Facts doc={doc} decisions={decisions} />}

@@ -353,6 +353,27 @@ pub(super) async fn detail(db: &mut PgConnection, home: &Home, id: i64) -> Resul
     Ok(rows(db, home, Some(&[id])).await?.pop().ok_or(GONE)?.card(true))
 }
 
+pub(super) async fn details(db: &mut PgConnection, home: &Home, ids: &[i64]) -> Result<HashMap<i64, Value>> {
+    Ok(rows(db, home, Some(ids))
+        .await?
+        .into_iter()
+        .map(|row| (row.id, row.card(true)))
+        .collect())
+}
+
+pub(super) async fn awaiting_review(db: &mut PgConnection, home: &Home) -> Result<usize> {
+    Ok(rows(db, home, None)
+        .await?
+        .iter()
+        .filter(|row| {
+            !row.skipped
+                && row.card(false)["unsure"]
+                    .as_array()
+                    .is_some_and(|keys| !keys.is_empty())
+        })
+        .count())
+}
+
 pub(super) async fn catalog_transaction(home: &Home) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Postgres>> {
     let mut tx = home.pool.begin().await?;
     sqlx::query("SET LOCAL jit = off").execute(&mut *tx).await?;

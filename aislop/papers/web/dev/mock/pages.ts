@@ -1,4 +1,5 @@
 import type { Key, Place } from '../../src/shared/types.js';
+import { money } from '../../src/client/rules.js';
 import { figures, gradients, languages, marks, paragraphs, scenes, senders } from './artwork.js';
 import type { Sample } from './fixtures.js';
 
@@ -273,6 +274,13 @@ export function draw(doc: Sample, n: number, edition = 0) {
       out.push(`<rect x="90" y="${y + 40}" width="680" height="120" fill="none" stroke="#8b989b" stroke-width="2" stroke-dasharray="8 7"/>`);
       sans(116, y + 84, `Pay to ${from.name}`, 21);
       sans(116, y + 116, from.address, 19, { weight: 400, fill: gray });
+    } else if (p.tpl === 'payment') {
+      sans(90, 380, doc.title, 40, { key: 'title' });
+      sans(90, 464, money(doc.amount!), 54, { fill: color, key: 'amount', value: doc.amount });
+      line(90, 506, 760, color, 3);
+      sans(90, 568, 'Posted', 24, { fill: gray });
+      text(760, 568, printedDate, 24, { ...right, key: 'date', value: doc.date });
+      flow(660, doc.summary, 24);
     } else if (p.tpl === 'paystub') {
       sans(770, 214, 'PAYSTUB', 32, { ...right, key: 'kind', value: doc.kind });
       text(770, 253, printedDate, 21, { ...right, key: 'date', value: doc.date });

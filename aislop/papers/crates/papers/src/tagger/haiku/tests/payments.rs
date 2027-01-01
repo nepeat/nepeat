@@ -13,6 +13,176 @@ fn amount(tag: &Tagged) -> &Guess {
 }
 
 #[test]
+fn only_completed_transfers_are_payments() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("transfers.json")).unwrap();
+    for case in cases {
+        let lines = case["paper"].as_str().unwrap().lines().collect::<Vec<_>>();
+        let kind = case["kind"].as_str().unwrap();
+        let (paper, _) = with(&lines);
+        let rules = tagger::answer(&paper);
+        assert!(rules.is_kind(kind), "{case}: {:?}", rules.guesses);
+        let mut reply = letter();
+        reply["kind"] = json!("Payment");
+        reply["sender"] = case["sender"].clone();
+        reply["amount"] = case["amount"].clone();
+        reply["date"] = case["date"].clone();
+        reply["bill"] = json!({"currency":"USD","total":"4.00","total_row":2,"lines":[]});
+        reply["number"] = json!("123456");
+        let tag = read(&paper, &rules, &reply.to_string()).unwrap();
+        assert!(tag.is_kind(kind), "{case}");
+        if kind != "Payment" {
+            continue;
+        }
+        for (result, checked) in [(&rules, false), (&tag, true)] {
+            assert!(result.bill.is_none());
+            assert!(!result.guesses.iter().any(|g| g.field == Field::Number));
+            for field in [Field::Amount, Field::Date, Field::Sender] {
+                let fact = result.guesses.iter().find(|g| g.field == field).unwrap();
+                assert_eq!(fact.value.as_deref(), case[field.name()].as_str(), "{case}");
+                assert!(fact.place.is_some(), "{case}: {fact:?}");
+                if field != Field::Sender || checked {
+                    assert!(!fact.unsure(), "{case}: {fact:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn short_notices_require_completed_movement_not_a_charge_or_request() {
+    for text in [
+        "Your card payment was received",
+        "Your brokerage transfer was completed",
+        "Incoming wire transfer received",
+    ] {
+        let (paper, _) = with(&[text]);
+        assert!(tagger::answer(&paper).is_kind("Payment"), "{text}");
+    }
+    for text in [
+        "Your card payment was received for your order",
+        "Your card payment was received for your bill",
+        "Your credit card purchase was approved",
+        "We received your payment request for your credit card",
+        "Your brokerage transfer request was received",
+        "Your card payment was received but later reversed",
+    ] {
+        let (paper, _) = with(&[text]);
+        let rules = tagger::answer(&paper);
+        assert!(!rules.is_kind("Payment"), "{text}");
+        let mut reply = letter();
+        reply["kind"] = json!("Payment");
+        assert!(
+            !read(&paper, &rules, &reply.to_string()).unwrap().is_kind("Payment"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn fees_and_footers_do_not_describe_a_transfer() {
+    for (kind, lines) in [
+        (
+            "Contract",
+            &[
+                "Cardholder Agreement",
+                "This agreement governs your credit card account.",
+                "Returned payment fee: $25.00",
+            ][..],
+        ),
+        (
+            "Bill",
+            &[
+                "Electric bill",
+                "Bill date: 2026-10-01",
+                "Payment received $68.90",
+                "Amount due $70.00",
+                "Pay by credit card",
+            ],
+        ),
+        (
+            "Receipt",
+            &[
+                "Payment receipt",
+                "Dental cleaning",
+                "Payment received: $50.00",
+                "Credit card ending in 0423",
+            ],
+        ),
+    ] {
+        let (paper, _) = with(lines);
+        let rules = tagger::answer(&paper);
+        assert!(rules.is_kind(kind), "{lines:?}");
+        let mut reply = letter();
+        reply["kind"] = json!("Payment");
+        assert!(
+            read(&paper, &rules, &reply.to_string()).unwrap().is_kind(kind),
+            "{lines:?}"
+        );
+    }
+    for header in [
+        "Date: Wed, 14 Oct 2026 20:00:00 -0700",
+        "Sent: Wednesday, October 14, 2026",
+    ] {
+        let lines = [
+            header,
+            "Credit card payment received",
+            "Payment amount: $386.42",
+            "Available credit may not reflect pending payments.",
+            "View your account statement online.",
+            "Earn points on your next purchase.",
+        ];
+        let (paper, _) = with(&lines);
+        assert!(tagger::answer(&paper).is_kind("Payment"));
+        let answer = filed(&lines, "Payment", Some("USD386.42"));
+        assert!(answer.is_kind("Payment"));
+        let date = answer.guesses.iter().find(|g| g.field == Field::Date).unwrap();
+        assert_eq!(date.value.as_deref(), Some("2026-10-14"));
+        assert!(!date.unsure());
+    }
+    let utc = filed(
+        &[
+            "From: Ivy Bank",
+            "Date: 2026-10-15T06:15:00Z",
+            "Subject: Card payment received",
+        ],
+        "Payment",
+        None,
+    );
+    assert!(utc.guesses.iter().find(|g| g.field == Field::Date).unwrap().unsure());
+}
+
+#[test]
+fn a_payment_uses_the_notice_day_not_the_posting_day_or_the_account_balance() {
+    let lines = [
+        "From: Ivy Bank <notice@ivy.example>",
+        "Sent: 2026-10-01 23:55:00 -07:00",
+        "Subject: Card payment received",
+        "Posting date: 2026-10-02",
+        "Card balance: $65.00",
+        "Payment amount: $20.00",
+    ];
+    let (paper, _) = with(&lines);
+    let mut reply = letter();
+    reply["kind"] = json!("Payment");
+    reply["date"] = json!("2026-10-02");
+    reply["amount"] = json!("USD65.00");
+    let tag = read(&paper, &tagger::answer(&paper), &reply.to_string()).unwrap();
+    let date = tag.guesses.iter().find(|g| g.field == Field::Date).unwrap();
+    assert_eq!(date.value.as_deref(), Some("2026-10-01"));
+    assert!(!date.unsure());
+    assert!(amount(&tag).unsure());
+    let tag = filed(&lines[2..], "Payment", None);
+    for field in [Field::Date, Field::Amount, Field::Sender] {
+        assert!(
+            tag.guesses
+                .iter()
+                .any(|g| g.field == field && g.state == State::Missing)
+        );
+    }
+    assert!(!amount(&filed(&["Wire transfer sent"], "Payment", None)).unsure());
+}
+
+#[test]
 fn separate_orders_need_all_the_final_totals() {
     let lines = [
         "Your purchase has been divided into 2 orders.",

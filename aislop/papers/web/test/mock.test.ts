@@ -41,6 +41,18 @@ test('the demo rejects a receipt number on a letter and a four-digit fraction on
   expect((await post('/papers/vet/changes', { ...edit, revision, key: 'amount', value: 'KWD12.3456' })).status).toBe(400);
 });
 
+test('payment searches separate card payments from purchases, paid bills and statements', async () => {
+  const { detail, search, change, post } = home();
+  for (const query of ['payment', 'payments', 'card payments']) {
+    expect((await search(query)).found.map(hit => hit.id)).toEqual(['payment']);
+  }
+  const payment = await detail('payment');
+  for (const field of ['amount', 'date', 'sender'] as const) expect(payment.fields[field]?.place?.page).toBe(1);
+  expect((await post('/papers/payment/changes', { revision: payment.revision, action: 'correct', key: 'number', value: 'AB25', place: null })).status).toBe(400);
+  await change(await detail('note'), { action: 'correct', key: 'kind', value: 'payment', place: null });
+  expect((await detail('note')).kind).toBe('Payment');
+});
+
 test('Invoice is saved as Bill, including receipt-number support', async () => {
   const { detail, change } = home();
   await change(await detail('vet'), { action: 'correct', key: 'kind', value: 'Invoice', place: null });

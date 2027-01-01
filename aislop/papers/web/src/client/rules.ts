@@ -46,12 +46,16 @@ export function timeline({ today, papers }: Catalog, editing?: Map<string, strin
 
 export type Timeline = ReturnType<typeof timeline>;
 
+export const paperKinds = [
+  'Bill', 'Receipt', 'Payment', 'Statement', 'Paystub', 'Letter', 'Contract', 'Tax form', 'Warranty',
+  'Certificate', 'Report', 'Note', 'Postcard', 'Manual', 'Datasheet', 'Reference', 'Photo',
+];
+const shelfNames = new Map([...paperKinds, 'Recipe'].map(kind => [kind, kind === 'Warranty' ? 'Warranties' : `${kind}s`]));
+
 /** Every paper stands on one shelf, in the order given. `ranked`: so do the shelves, and not by name. */
 export function shelves(papers: Card[], ranked = false) {
   const makers = new Map<string, number>();
   const groups = new Map<string, { key: string; name: string; thing?: Card['thing']; papers: Card[] }>();
-  const kinds: Record<string, string> = { Recipe: 'Recipes', Certificate: 'Certificates', Manual: 'Manuals', Datasheet: 'Datasheets', Note: 'Notes', Postcard: 'Postcards', Paystub: 'Paystubs', Photo: 'Photos',
-    Bill: 'Bills', Receipt: 'Receipts', Letter: 'Letters', Statement: 'Statements', Contract: 'Contracts', Warranty: 'Warranties', Reference: 'References' };
   for (const doc of papers) {
     const maker = doc.maker || doc.sender;
     if (!doc.thing && maker) makers.set(maker, (makers.get(maker) ?? 0) + 1);
@@ -59,7 +63,7 @@ export function shelves(papers: Card[], ranked = false) {
   for (const doc of papers) {
     const maker = doc.maker || doc.sender;
     const byMaker = maker && makers.get(maker)! > 1;
-    const name = doc.thing?.name ?? (byMaker ? maker : kinds[doc.kind] ?? doc.kind);
+    const name = doc.thing?.name ?? (byMaker ? maker : shelfNames.get(doc.kind) ?? doc.kind);
     const key = doc.thing ? `thing:${doc.thing.tag}` : byMaker ? `maker:${maker}` : `kind:${doc.kind}`;
     if (!groups.has(key)) groups.set(key, { key, name, thing: doc.thing, papers: [] });
     groups.get(key)!.papers.push(doc);

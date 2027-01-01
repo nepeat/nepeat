@@ -106,6 +106,26 @@ Replace `PREVIEW` with the token just printed. A different paper, revision, fiel
 The command opens no port and uses the screen's decision and undo history. The last change can be reversed with
 `POST /api/v1/undo/{token}` while signed in. Changing a total does not correct its lines.
 
+For several corrections at once, pipe a JSON array into `papers correct --batch`. Each entry needs the filing
+number, the full SHA-256 of the original and the fields to change (`kind`, `amount`, `date` or `sender`):
+
+```json
+[{"paper":18,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "changes":[{"field":"kind","present":"Letter","value":"Payment"}]}]
+```
+
+Use `present: null` for a missing value, standard names for kinds and an empty array for a check only.
+Use active, unpaired originals, not splits or joins. The preview lists each paper, its kind, questions, skip
+state, planned fields and a digest of amount, date, sender, title and lines. A field already corrected or
+different from `present` is skipped. Repeat the same input with `--apply PREVIEW`. All originals and revisions
+must still match. `papers correct --undo-batch PREVIEW` reverses the batch together without disturbing edits
+to other fields. An intervening correction to the same field stops the whole undo.
+Neither command asks the tagger.
+
+**Payment** is a notice of a completed card payoff, account transfer or wire, not a receipt for a purchase.
+Its date is the local day of the notice, not the day the money was posted or processed.
+An invoice stays a Bill even when paid, and an account overview stays a Statement.
+
 ## Phone photos
 
 The app sends at most 30 MB at once, unless a single file is larger, because Cloudflare ends a request after about 125

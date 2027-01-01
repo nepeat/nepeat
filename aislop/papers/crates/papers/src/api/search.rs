@@ -277,6 +277,8 @@ fn related(word: &str) -> &'static [&'static str] {
         "car" | "auto" => &["automobile", "vehicle", "motor"],
         "bill" => &["invoice", "balance", "due"],
         "paid" | "pay" => &["payment", "purchase", "receipt"],
+        "payment" | "payments" => &["transfer", "payoff"],
+        "transfer" | "transfers" | "wire" => &["payment"],
         "receipt" => &["purchase", "sales", "invoice"],
         "postcard" | "postcards" => &["postcard", "postkarte", "hagaki"],
         "warranty" => &["guarantee", "coverage"],

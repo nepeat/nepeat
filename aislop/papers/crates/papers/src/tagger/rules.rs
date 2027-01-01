@@ -522,10 +522,12 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>, Option<crate::wire
     let model = model(&paper, thing);
     let name = sender.as_ref().map(|s| tidy(&s.value));
 
-    guesses.push(dates::written(&paper).map_or_else(
-        || absent(Field::Date, !thing && !matches!(kind, "Note" | "Tax form")),
-        |(date, sure, place)| found(Field::Date, date.to_string(), sure, Some(place)),
-    ));
+    let date = if kind == "Payment" {
+        payments::notice_date(&paper)
+    } else {
+        dates::written(&paper).map(|(date, sure, place)| found(Field::Date, date.to_string(), sure, Some(place)))
+    };
+    guesses.push(date.unwrap_or_else(|| absent(Field::Date, !thing && !matches!(kind, "Note" | "Tax form"))));
     if thing {
         guesses.extend(sender.map(|s| found(Field::Maker, tidy(&s.value), s.sure * 0.9, s.place)));
     } else {
@@ -537,9 +539,13 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>, Option<crate::wire
     if thing || kind == "Warranty" {
         guesses.extend(model.clone());
     }
-    let amount = matches!(kind, "Bill" | "Receipt" | "Statement" | "Tax form")
-        .then(|| money::total(&paper))
-        .flatten();
+    let amount = match kind {
+        "Payment" => {
+            Some(payments::transfer_amount(&paper).unwrap_or_else(|| absent(Field::Amount, paper.has_amount())))
+        }
+        "Bill" | "Receipt" | "Statement" | "Tax form" => money::total(&paper),
+        _ => None,
+    };
     let amount = match (amount, bill.as_ref().and_then(money::of_bill)) {
         (Some(told), Some(sum)) if told.value == sum.value => Some(if told.sure < sum.sure { sum } else { told }),
         // Two amounts are called the total. "Amount due" says more than a sum, and a sum more than "total".
@@ -552,7 +558,7 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>, Option<crate::wire
         amount
     };
     guesses.extend(amount.clone());
-    let due = (!matches!(kind, "Receipt" | "Manual" | "Datasheet"))
+    let due = (!matches!(kind, "Receipt" | "Payment" | "Manual" | "Datasheet"))
         .then(|| dates::due(&paper))
         .flatten();
     guesses.extend(
@@ -721,6 +727,9 @@ const KIND_WORDS: &[(&str, &str, f32)] = &[
 ];
 
 fn kind(paper: &Paper) -> (&'static str, f32, Option<Place>) {
+    if let Some((kind, place)) = payments::notice(paper) {
+        return (kind, 0.9, Some(place));
+    }
     let usual = usual_size(paper);
     let mut scores: Vec<(&str, f32, Option<Place>, f32)> = vec![];
     for &(kind, word, weight) in KIND_WORDS {

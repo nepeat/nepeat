@@ -60,7 +60,7 @@ pub(in crate::tagger) fn read(paper: &ToTag, response: &str) -> Result<RereadRes
     );
     let by = About {
         name: SONNET.into(),
-        version: "11".into(),
+        version: "12".into(),
     };
     let rules = tagger::answer(paper);
     if photo::is_photo(&answer) && !rules.is_postcard() && rules.paystub.is_none() {

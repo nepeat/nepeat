@@ -172,6 +172,115 @@ async fn correct_needs_the_preview_and_the_screen_can_undo_it() {
 }
 
 #[tokio::test]
+async fn batch_checks_every_original_and_revision_and_undo_is_atomic() {
+    let program = Program::new("correct_batch").await;
+    let server = program.start(&[("PAPERS_LOCAL", "1")]).await;
+    let pool = PgPool::connect(&program.database).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO papers(sha256) SELECT repeat(n::text,64) FROM generate_series(1,3) n;
+         INSERT INTO home_papers(home,paper_id,name,media_type) SELECT 'home',id,'sample.pdf','application/pdf' FROM papers ORDER BY id;
+         INSERT INTO readings(paper_id,reader,version,total,started_at) SELECT id,'test','1',1,now() FROM papers ORDER BY id;
+         INSERT INTO pages(reading_id,number,text,layout) SELECT id,1,'Example','{}' FROM readings;
+         INSERT INTO taggings(reading_id,tagger,version,made_at) SELECT id,'test','1',now() FROM readings ORDER BY id;
+         INSERT INTO guesses(tagging_id,field,state,value,sure) SELECT id,'kind','found','Receipt',0.5 FROM taggings;
+         INSERT INTO corrections(paper_id,home,field,value) VALUES(1,'home','amount','EUR6.30')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let run = |args: &[&str], list: &serde_json::Value| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_papers"))
+            .arg("correct")
+            .args(args)
+            .env_clear()
+            .env("DATABASE_URL", &program.database)
+            .env("PAPERS_FOLDER", program.folder.path().join("originals"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        serde_json::to_writer(child.stdin.take().unwrap(), list).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let payment = json!({"field":"kind","present":"Receipt","value":"Payment"});
+    let list = json!([
+        {"paper":2,"sha256":"2".repeat(64),"changes":[payment]},
+        {"paper":1,"sha256":"1".repeat(64),"changes":[payment,{"field":"amount","present":"EUR6.30","value":"EUR8.80"}]},
+        {"paper":3,"sha256":"3".repeat(64),"changes":[{"field":"kind","present":"Letter","value":"Payment"}]}
+    ]);
+    let preview = || {
+        let out = run(&["--batch"], &list);
+        assert!(out.status.success(), "{}", text(&out));
+        text(&out).split_once("--apply ").unwrap().1.trim().to_owned()
+    };
+    let stale = preview();
+    let mut wrong = list.clone();
+    wrong[2]["sha256"] = json!("1".repeat(64));
+    assert!(!run(&["--batch"], &wrong).status.success());
+    wrong[2] = list[0].clone();
+    assert!(!run(&["--batch"], &wrong).status.success());
+    wrong[2] = json!({"paper":3,"sha256":"3".repeat(64),"changes":[payment]});
+    assert!(!run(&["--batch", "--apply", &stale], &wrong).status.success());
+    sqlx::query("UPDATE home_papers SET revision='changed' WHERE id=2")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(!run(&["--batch", "--apply", &stale], &list).status.success());
+    let kinds = || async {
+        sqlx::query_scalar::<_, String>("SELECT value FROM effective_fields WHERE field='kind' ORDER BY filing_id")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    let before = ["Receipt", "Receipt", "Receipt"];
+    assert_eq!(kinds().await, before);
+    let token = preview();
+    let apply = || run(&["--batch", "--apply", &token], &list);
+    let out = apply();
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(!apply().status.success());
+    assert_eq!(kinds().await, ["Payment", "Payment", "Receipt"]);
+    assert!(token.starts_with("2-"));
+    let other = json!([{"paper":1,"sha256":"1".repeat(64),"changes":[
+        {"field":"date","present":null,"value":"2026-09-20"},
+        {"field":"sender","present":null,"value":"Larch Bank"}]}]);
+    let planned = run(&["--batch"], &other);
+    let second = text(&planned).split_once("--apply ").unwrap().1.trim().to_owned();
+    assert!(second.starts_with("2-"));
+    assert!(run(&["--batch", "--apply", &second], &other).status.success());
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM taggings")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        3
+    );
+    let undo = || run(&["--undo-batch", &token], &json!([]));
+    assert!(undo().status.success());
+    assert!(undo().status.success());
+    assert_eq!(kinds().await, before);
+    let fields = || async {
+        sqlx::query_scalar::<_, String>("SELECT value FROM current_corrections WHERE filing_id=1 ORDER BY field")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(fields().await, ["EUR6.30", "2026-09-20", "Larch Bank"]);
+    assert!(run(&["--undo-batch", &second], &json!([])).status.success());
+    assert_eq!(fields().await, ["EUR6.30"]);
+    let next = preview();
+    assert!(run(&["--batch", "--apply", &next], &list).status.success());
+    sqlx::query("INSERT INTO corrections(paper_id,home,field,value) VALUES(2,'home','kind','Payment')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(!run(&["--undo-batch", &next], &json!([])).status.success());
+    assert_eq!(kinds().await, ["Payment", "Payment", "Receipt"]);
+    end(server);
+}
+
+#[tokio::test]
 async fn nothing_private_is_written_down() {
     let program = Program::new("log").await;
     let origin = program.origin();

@@ -7,6 +7,7 @@ export const senders = {
   vehicles: { name: 'State Vehicle Office', color: '#31456b', mark: 'seal', address: 'Capitol Annex, Dunmoor' },
   parking: { name: 'Port Ellery Parking', color: '#31456b', mark: 'ring', address: 'City Hall, Port Ellery' },
   tansy: { name: 'Tansy Credit Union', color: '#8a6a00', mark: 'flower', address: '12 Market Square, Port Ellery' },
+  cloverline: { name: 'Cloverline Cards', color: '#156455', mark: 'flower', address: '85 Mulberry Lane, Port Ellery' },
   alderfinch: { name: 'Alderfinch Property', color: '#7a2f2a', mark: 'house', address: '3 Juniper Court, Port Ellery' },
   larkspur: { name: 'Larkspur Health Plan', color: '#2c4fa3', mark: 'flower', address: 'PO Box 900, Easthollow' },
   okafor: { name: 'Dr. Ines Okafor, Dentist', color: '#1c7480', mark: 'ring', address: '55 Mill Street, Port Ellery' },

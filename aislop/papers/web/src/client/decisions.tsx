@@ -1,9 +1,9 @@
 import { useRedaction } from './cover.js';
 import type { ComponentChildren, RefObject } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Change, Choice, Key, Paper, Value } from '../shared/types.js';
 import { Icon } from './icons.js';
-import { currencyDigits, isAmount, isDate, label, lastDay, monthName, pageCount, shown, valueOf } from './rules.js';
+import { currencyDigits, isAmount, isDate, label, lastDay, monthName, pageCount, paperKinds, shown, valueOf } from './rules.js';
 import { Focus } from './pages.js';
 import { DOUBLE_TAP, Dialog, answers, fields, isEnter, outlined, scroll, still } from './ui.js';
 import { Viewer } from './viewer.js';
@@ -181,6 +181,7 @@ export function Answers({ edit, confirm = true, write = false, review }: { edit:
   const [revealed, reveal] = useState(false);
   const protectedValue = !!(match && original && (match(original).length || match(shown(field, original)).length));
   const covered = protectedValue && !revealed;
+  const kindsId = useId();
   const input = useRef<HTMLInputElement>(null);
   const message = useRef<HTMLTextAreaElement>(null);
   const options = useRef<HTMLDivElement>(null);
@@ -257,11 +258,12 @@ export function Answers({ edit, confirm = true, write = false, review }: { edit:
       {currency && <input class="currency min-w-0 flex-[0_0_4.5rem]" aria-label="Currency" required pattern="[A-Z]{3}" maxLength={3} value={code} disabled={field.startsWith('line:')}
         onInput={e => { input.current?.setCustomValidity(''); setCode(e.currentTarget.value.toUpperCase()); }} />}
       {field === 'message' ? <textarea class="w-full resize-y rounded-md border-[1.5px] border-line bg-surface p-3 text-inherit [font:inherit]" ref={message} rows={5} required aria-label="Message" value={text ?? original ?? ''} onInput={e => setText(e.currentTarget.value)} /> :
-      <input class="min-w-0" ref={input} required type="text" inputMode={currency ? 'decimal' : undefined}
+      <input class="min-w-0" ref={input} required type="text" inputMode={currency ? 'decimal' : undefined} list={field === 'kind' ? kindsId : undefined}
         pattern={currency ? '-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]{1,3})?' : undefined} aria-label={label(field, doc.kind)}
         value={text ?? original?.slice(currency.length) ?? ''}
         onInput={e => { setText(e.currentTarget.value); e.currentTarget.setCustomValidity(''); }}
         onKeyDown={e => { if (isEnter(e)) { e.preventDefault(); e.stopPropagation(); save(); } }} />}
+      {field === 'kind' && <datalist id={kindsId}>{paperKinds.map(kind => !match?.(kind).length && <option key={kind} value={kind} />)}</datalist>}
       {currency && <button class="w-touch flex-none p-0! text-[1.4rem] whitespace-nowrap" aria-label="Change sign" onPointerDown={e => e.preventDefault()} onClick={changeSign}>±</button>}
       <Save review={controls} save={save} busy={busy} />
     </div>}

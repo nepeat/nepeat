@@ -26,7 +26,7 @@ pub(super) const SYSTEM: &str = include_str!("haiku.txt");
 pub(super) fn about() -> About {
     About {
         name: MODEL.into(),
-        version: "17".into(),
+        version: "18".into(),
     }
 }
 
@@ -135,13 +135,24 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
     let page = Paper::new(paper);
     let card = rules.is_postcard();
     let reference = answer["kind"] == "Reference";
+    let payment = answer["kind"] == "Payment";
     let mut guesses = Vec::new();
     let payroll = rules.paystub.is_some() || answer["kind"] == "Paystub";
     for field in Field::ALL {
         if reference && matches!(field, Field::Amount | Field::Due) {
             continue;
         }
-        let local = rules.guesses.iter().find(|g| g.field == field);
+        let movement = payment && matches!(field, Field::Date | Field::Amount);
+        let verified;
+        let local = if movement && !rules.is_kind("Payment") {
+            verified = match field {
+                Field::Date => rules::payments::notice_date(&page),
+                _ => rules::payments::transfer_amount(&page),
+            };
+            verified.as_ref()
+        } else {
+            rules.guesses.iter().find(|g| g.field == field)
+        };
         if field == Field::Number {
             if !payroll && matches!(answer["kind"].as_str(), Some("Bill" | "Receipt")) {
                 let number = local
@@ -151,9 +162,9 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
             }
             continue;
         }
-        if reference
+        if (reference && rules.is_kind("Reference") || payment)
             && field == Field::Date
-            && let Some(guess) = local.filter(|g| rules.is_kind("Reference") && g.value.is_some() && !g.unsure())
+            && let Some(guess) = local.filter(|g| g.value.is_some() && !g.unsure())
         {
             guesses.push(guess.clone());
             continue;
@@ -182,7 +193,7 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
         }
         let printed = local.and_then(|g| g.value.as_ref());
         let same = local.filter(|_| printed.is_some() && printed == value.as_ref());
-        let found = value.as_ref().and_then(|v| page.locate(field, v));
+        let found = value.as_ref().filter(|_| !movement).and_then(|v| page.locate(field, v));
         // A day or an amount that the rules doubt is not proven by the same one from here, but two find no name by chance.
         let proven = found.is_some() || same.is_some_and(|g| field == Field::Sender || !g.unsure());
         let place = same.and_then(|g| g.place.clone()).or(found);
@@ -199,14 +210,14 @@ fn guesses(paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<Vec<Guess>> 
                 Some("Note" | "Manual" | "Datasheet" | "Postcard" | "Reference" | "Photo")
             ),
             Field::Date => match answer["kind"].as_str() {
-                Some("Bill" | "Receipt" | "Statement" | "Paystub") => true,
+                Some("Bill" | "Receipt" | "Payment" | "Statement" | "Paystub") => true,
                 // Many letters have no day on them, and then there is nothing to look for.
                 Some("Letter" | "Warranty") => page.has_date(),
                 _ => false,
             },
             Field::Amount => match answer["kind"].as_str() {
                 Some("Bill" | "Paystub") => true,
-                Some("Receipt") => page.has_amount(),
+                Some("Receipt" | "Payment") => page.has_amount(),
                 _ => false,
             },
             _ => false,
@@ -277,8 +288,13 @@ fn checked(by: About, paper: &ToTag, rules: &Tagged, answer: &Value) -> Result<T
     let answer = folio.as_ref().unwrap_or(answer);
     let reference = answer["kind"] == "Reference";
     let charges = ["amount", "bill", "due"].iter().any(|key| !answer[key].is_null());
+    let not_payment = answer["kind"] == "Payment" && {
+        let page = Paper::new(paper);
+        rules::payments::incomplete(&page).is_some() || rules::payments::not_a_transfer(&page)
+    };
     if rules.is_kind("Reference") && (!reference || charges)
         || reference && !rules.is_kind("Reference") && rules::reference::personal(&Paper::new(paper))
+        || not_payment
     {
         return Ok(Tagged {
             choices: vec![],

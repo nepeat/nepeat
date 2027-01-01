@@ -4,6 +4,77 @@ use page_reader::Source;
 use regex::Regex;
 use std::sync::LazyLock;
 
+pub(in crate::tagger) fn not_a_transfer(paper: &Paper) -> bool {
+    static OTHER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"^(?:subject:\s*)?(?:(?:sales |payment |purchase )?receipt|(?:paid |tax )?invoice|",
+            r"order (?:number|total|receipt)|subtotal|paid with|bill date|amount due|total due|",
+            r"statement (?:date|period)|(?:monthly |credit |bank )*(?:account |card )?statement|",
+            r"billing period|cardholder agreement)\b|",
+            r"\b(?:debit card payment|(?:your|for) (?:order|purchase|bill)|paid bill|bill paid|card purchase)\b",
+        ))
+        .unwrap()
+    });
+    paper.first_page().any(|l| OTHER.is_match(l.low.trim()))
+        || paper.has("you paid") > 0 && (paper.has("paypal") > 0 || paper.has("venmo") > 0)
+}
+
+pub(in crate::tagger) fn incomplete(paper: &Paper) -> Option<Place> {
+    static STOP: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"^(?:subject:\s*)?(?:(?:we (?:have )?received )?(?:your |the )?",
+            r"(?:(?:credit|card|brokerage|bank|wire|incoming|outgoing) )*",
+            r"(?:payment|transfer|wire|deposit|withdrawal)\b.{0,80}?|status:\s*)",
+            r"\b(?:scheduled|pending|failed|unsuccessful|returned|reversed|cancelled|canceled|rejected|declined|",
+            r"not (?:received|completed|processed)|could not be processed|request|",
+            r"will be (?:sent|made|processed))\b",
+        ))
+        .unwrap()
+    });
+    paper
+        .first_page()
+        .find_map(|l| STOP.is_match(l.low.trim()).then(|| l.whole()))
+}
+
+pub(super) fn notice(paper: &Paper) -> Option<(&'static str, Place)> {
+    static MOVED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"\b(?:payment|transfer|deposit|withdrawal|wire)(?: (?:has been|was|is))?[: ]+",
+            r"(?:received|posted|completed|sent|credited|processed)\b|",
+            r"\b(?:we (?:have )?received your payment|we (?:sent|completed) your (?:wire|transfer))\b",
+        ))
+        .unwrap()
+    });
+    let has = |text: &str| paper.first_page().any(|l| l.low.contains(text));
+    let card = has("card payment")
+        || has("card balance")
+        || has("toward your card")
+        || has("to your card")
+        || has("to your credit card")
+        || has("toward your credit card");
+    let accounts = has("brokerage account")
+        || has("brokerage transfer")
+        || has("between your accounts")
+        || has("your checking") && has("your savings");
+    let wire = has("wire transfer") || has("incoming wire") || has("outgoing wire");
+    if !(card || accounts || wire) || not_a_transfer(paper) {
+        return None;
+    }
+    if let Some(place) = incomplete(paper) {
+        return Some(("Letter", place));
+    }
+    paper.first_page().find_map(|l| {
+        let moved = MOVED.find(&l.low)?;
+        let payment = moved.as_str().contains("payment");
+        (if payment { card } else { accounts || wire }).then(|| ("Payment", l.place(moved.range())))
+    })
+}
+
+pub(in crate::tagger) fn notice_date(paper: &Paper) -> Option<Guess> {
+    let (date, sure, place) = super::dates::notice(paper)?;
+    Some(found(Field::Date, date.to_string(), sure, Some(place)))
+}
+
 struct Charge<'a> {
     index: usize,
     label: &'a str,
@@ -69,6 +140,36 @@ fn charges(paper: &Paper) -> (Vec<Charge<'_>>, bool) {
 fn unique<'a>(charges: &'a [Charge], label: &str) -> Option<&'a Charge<'a>> {
     let mut matching = charges.iter().filter(|c| c.label == label);
     matching.next().filter(|_| matching.next().is_none())
+}
+
+pub(in crate::tagger) fn transfer_amount(paper: &Paper) -> Option<Guess> {
+    let (charges, complete) = charges(paper);
+    let mut amounts = charges.iter().filter(|c| {
+        matches!(
+            c.label,
+            "amount"
+                | "payment amount"
+                | "transfer amount"
+                | "deposit amount"
+                | "withdrawal amount"
+                | "wire amount"
+                | "amount transferred"
+                | "amount received"
+                | "amount sent"
+                | "payment received"
+        ) && c.suffix.is_empty()
+    });
+    let amount = amounts.next()?;
+    let minor = amount.minor.checked_abs()?;
+    if minor == 0 || amounts.any(|c| c.code != amount.code || c.minor.checked_abs() != Some(minor)) {
+        return None;
+    }
+    Some(found(
+        Field::Amount,
+        format_money(&amount.code, minor),
+        if complete { 0.9 } else { 0.5 },
+        Some(amount.place.clone()),
+    ))
 }
 
 fn orders(paper: &Paper, charges: &[Charge], amount: &mut Guess) -> bool {
@@ -299,12 +400,16 @@ pub(in crate::tagger) fn check(input: &ToTag, tag: &mut Tagged) {
     let receipt = tag.is_kind("Receipt");
     let letter = tag.is_kind("Letter");
     let bill = tag.is_kind("Bill");
-    if !receipt && !letter && !tag.is_kind("Statement") && !bill {
+    let transfer = tag.is_kind("Payment");
+    if !receipt && !letter && !tag.is_kind("Statement") && !bill && !transfer {
         return;
     }
     let paper = Paper::new(input);
-    if receipt {
+    if receipt || transfer {
         sender(&paper, tag);
+    }
+    if transfer {
+        return;
     }
     let Some(amount) = tag.guesses.iter_mut().find(|g| g.field == Field::Amount) else {
         return;

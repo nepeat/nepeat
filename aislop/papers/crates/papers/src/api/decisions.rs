@@ -11,7 +11,9 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::types::Json as DbJson;
+use sqlx::{PgConnection, types::Json as DbJson};
+
+mod batch;
 
 pub(super) const STALE: Failure = Failure(StatusCode::CONFLICT, "This paper has changed");
 
@@ -89,6 +91,10 @@ fn checked(field: Field, value: &str) -> Result<String> {
 }
 
 pub(crate) async fn correct(args: &[&str]) -> anyhow::Result<()> {
+    if matches!(args.first(), Some(&"--batch" | &"--undo-batch")) {
+        let pool = sqlx::PgPool::connect(&crate::setting("DATABASE_URL")?).await?;
+        return batch::run(&Home::with_pool(pool).await?, args).await;
+    }
     let (fields, apply) = match args {
         [fields @ .., "--apply", token] => (fields, Some(*token)),
         _ => (args, None),
@@ -142,11 +148,23 @@ pub(super) async fn change(
     Json(body): Json<Change>,
 ) -> Result<Json<Value>> {
     let mut tx = home.pool.begin().await?;
+    let (token, _) = decide(&mut tx, &home, id, body, None).await?;
+    tx.commit().await?;
+    Ok(Json(json!({"undo":token})))
+}
+
+async fn decide(
+    db: &mut PgConnection,
+    home: &Home,
+    id: i64,
+    body: Change,
+    batch: Option<&str>,
+) -> Result<(String, String)> {
     // In the order in which an upload takes them, or one would wait for the other when the same file comes again now.
     sqlx::query("SELECT FROM papers WHERE id=(SELECT paper_id FROM home_papers WHERE id=$1 AND home=$2) FOR KEY SHARE")
         .bind(id)
         .bind(&home.name)
-        .execute(&mut *tx)
+        .execute(&mut *db)
         .await?;
     let describing = matches!(body.action, Action::Describe { .. });
     let (revision, skipped, total, paper, previous): (String, bool, i32, Option<i64>, Option<String>) = sqlx::query_as(
@@ -161,7 +179,7 @@ pub(super) async fn change(
     .bind(id)
     .bind(&home.name)
     .bind(describing)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *db)
     .await?
     .ok_or(GONE)?;
     if revision != body.revision {
@@ -201,7 +219,7 @@ pub(super) async fn change(
             } else {
                 let field = Field::ALL.into_iter().find(|f| f.name() == key).ok_or(INVALID)?;
                 if field == Field::Number {
-                    let paper = super::catalog::detail(&mut tx, &home, id).await?;
+                    let paper = super::catalog::detail(db, home, id).await?;
                     if !super::versions::receipt(&paper) {
                         return Err(INVALID);
                     }
@@ -217,25 +235,26 @@ pub(super) async fn change(
                 .bind(place.map(DbJson))
                 .bind(&home.name)
                 .bind(paper.is_none().then_some(id))
-                .fetch_one(&mut *tx)
+                .fetch_one(&mut *db)
                 .await?;
                 Some(correction)
             }
         }
     };
     let (token, next): (String, String) = sqlx::query_as(
-        "INSERT INTO decisions(filing_id, correction_id, skipped_before, previous, description_before)
-         VALUES ($1,$2,$3,$4,$5) RETURNING token, revision",
+        "INSERT INTO decisions(filing_id, correction_id, skipped_before, previous, description_before, batch)
+         VALUES ($1,$2,$3,$4,$5,$6) RETURNING token, revision",
     )
     .bind(id)
     .bind(correction)
     .bind(skipped)
     .bind(revision)
     .bind(previous)
-    .fetch_one(&mut *tx)
+    .bind(batch)
+    .fetch_one(&mut *db)
     .await?;
     if let Some((line, value, place)) = line_change {
-        bills::correct(&mut tx, &home.name, id, &token, line, value, place).await?;
+        bills::correct(db, &home.name, id, &token, line, value, place).await?;
     }
     sqlx::query(
         "UPDATE home_papers SET decision=$2, skipped=$3, revision=$4, description=coalesce($5,description) WHERE id=$1",
@@ -243,12 +262,11 @@ pub(super) async fn change(
     .bind(id)
     .bind(&token)
     .bind(skipped || skipping)
-    .bind(next)
+    .bind(&next)
     .bind(description)
-    .execute(&mut *tx)
+    .execute(&mut *db)
     .await?;
-    tx.commit().await?;
-    Ok(Json(json!({"undo":token})))
+    Ok((token, next))
 }
 
 pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) -> Result<StatusCode> {
@@ -256,39 +274,55 @@ pub(super) async fn undo(State(home): State<Home>, Path(token): Path<String>) ->
         return Ok(StatusCode::NO_CONTENT);
     }
     let mut tx = home.pool.begin().await?;
+    reverse(&mut tx, &home, &token, false).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn reverse(db: &mut PgConnection, home: &Home, token: &str, batch: bool) -> Result<()> {
     let (id, skipped, description): (i64, bool, Option<String>) = sqlx::query_as(
         "SELECT d.id, x.skipped_before, x.description_before FROM decisions x JOIN home_papers d ON d.id=x.filing_id
             WHERE x.token=$1 AND d.home=$2",
     )
-    .bind(&token)
+    .bind(token)
     .bind(&home.name)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *db)
     .await?
     .ok_or(GONE)?;
     let next: Option<String> = sqlx::query_scalar(
         "INSERT INTO decisions(filing_id, skipped_before, previous, reverses)
-         SELECT id, skipped, revision, $2 FROM home_papers WHERE id=$1 AND decision=$2 AND state='active'
+         SELECT id, skipped, revision, $2 FROM home_papers WHERE id=$1 AND state='active'
+           AND (CASE WHEN $3 THEN EXISTS (
+               SELECT FROM decisions x JOIN current_corrections c ON c.id=x.correction_id
+               WHERE x.token=$2 AND c.filing_id=$1 AND x.batch IS NOT NULL
+           ) AND NOT EXISTS (SELECT FROM receipt_versions WHERE scan=$1 OR digital=$1)
+           ELSE decision=$2 END)
          FOR UPDATE ON CONFLICT DO NOTHING RETURNING revision",
     )
     .bind(id)
-    .bind(&token)
-    .fetch_optional(&mut *tx)
+    .bind(token)
+    .bind(batch)
+    .fetch_optional(&mut *db)
     .await?;
     let Some(next) = next else {
         // The answer to the first undo can get lost. Asking for it again is not a new wish.
         let done: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM decisions WHERE reverses=$1)")
-            .bind(&token)
-            .fetch_one(&mut *tx)
+            .bind(token)
+            .fetch_one(&mut *db)
             .await?;
-        return if done { Ok(StatusCode::NO_CONTENT) } else { Err(STALE) };
+        return if done { Ok(()) } else { Err(STALE) };
     };
-    sqlx::query("UPDATE home_papers SET decision=NULL, skipped=$2, revision=$3, description=coalesce($4,description) WHERE id=$1")
-        .bind(id)
-        .bind(skipped)
-        .bind(next)
-        .bind(description)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+    sqlx::query(
+        "UPDATE home_papers SET decision=nullif(decision,$5), skipped=CASE WHEN $6 THEN skipped ELSE $2 END,
+                 revision=$3, description=coalesce($4,description) WHERE id=$1",
+    )
+    .bind(id)
+    .bind(skipped)
+    .bind(next)
+    .bind(description)
+    .bind(token)
+    .bind(batch)
+    .execute(&mut *db)
+    .await?;
+    Ok(())
 }
