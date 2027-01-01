@@ -6,7 +6,7 @@ const areas: [RegExp, string[]][] = [
   [/^description(-editor)?$/, ['description', 'redaction']],
   [/^(viewer|page-text|text-view)$/, ['viewer', 'text', 'redaction']],
   [/^paystub$/, ['paystub', 'redaction']],
-  [/^arrange$/, ['arrange', 'back']],
+  [/^arrange$/, ['arrange', 'removals', 'back']],
   [/^(add|adding|camera|drafts|intake|preview|scan|sheets|upload)$/, ['add', 'long-page', 'uploads', 'photo-recovery', 'notice']],
   [/^(library|timeline)$/, ['library', 'many', 'back', 'keyboard']],
   [/^(bill|decisions|review|reread|asking)$/, ['review', 'reread', 'unsure', 'corrections', 'inventory']],

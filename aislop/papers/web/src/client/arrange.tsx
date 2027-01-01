@@ -1,12 +1,14 @@
 import { ConfirmButton } from '@aislop/frontend/confirm-button';
+import { useMutation } from '@aislop/frontend/query';
 import { useRedaction } from './cover.js';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Arrange, Arranged, Card, Catalog, Deleted, Paper, Revision, SourcePage } from '../shared/types.js';
 import { api } from './api.js';
+import { messageOf } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet } from './pages.js';
 import { long, pageCount } from './rules.js';
-import { queries, useServer } from './server.js';
+import { client, queries, refresh, useServer } from './server.js';
 import { Dialog, ErrorMessage, LetterBreak, scroll, small, still } from './ui.js';
 import { Viewer } from './viewer.js';
 
@@ -167,22 +169,87 @@ function Retention({ catalog }: { catalog: Catalog }) {
   </p>;
 }
 
+const perPage = 50;
+const count = (n: number, noun: string) => `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}`;
+
 function Trash({ submit, busy, catalog }: Controls & { catalog: Catalog }) {
   const { hide } = useRedaction();
   const { data, error, retry } = useServer(queries.deleted);
+  const progress = useServer(queries.removals);
+  const queue = progress.data;
+  const pending = !!queue?.pending;
+  const wasPending = useRef(pending);
+  useEffect(() => {
+    if (wasPending.current && !pending) refresh(true);
+    wasPending.current = pending;
+  }, [pending]);
+  const remove = useMutation({
+    mutationFn: api.remove,
+    async onSuccess(result) {
+      await client.cancelQueries(queries.removals);
+      client.setQueryData(queries.removals.queryKey, result);
+      if (!result.pending) void client.invalidateQueries(queries.deleted);
+    },
+    onError: () => refresh(),
+  }, client);
+  const snapshot = useMemo(() => {
+    const papers = data?.map(revision) ?? [];
+    return { papers, key: JSON.stringify(papers) };
+  }, [data]);
+  const list = useRef<HTMLDivElement>(null);
+  const [current, setPage] = useState(0);
+  useEffect(() => {
+    if (remove.error && list.current) list.current.scrollTop = 0;
+  }, [remove.error]);
   if (!data) return error ? <ErrorMessage error={error} retry={retry} /> : <p role="status">Loading…</p>;
+  const page = Math.min(current, Math.max(0, Math.ceil(data.length / perPage) - 1));
+  const first = page * perPage;
+  const visible = data.slice(first, first + perPage);
+  const failed = new Set(queue?.failed);
+  const disabled = busy || remove.isPending;
+  const problem = error || progress.error;
+  function turn(by: number) {
+    setPage(page + by);
+    list.current!.scrollTop = 0;
+  }
   function status(item: Deleted) {
     if (!catalog.purgeEnabled) return `Deleted ${long(item.deleted)}`;
     return item.expires <= catalog.today ? 'Removal pending' : `Removal due ${long(item.expires)}`;
   }
-  return <div class={`${scroll} grid auto-rows-max gap-3`}>
-    <Retention catalog={catalog} />
-    {!data.length ? <p>No deleted papers</p> : <ul class="rows">{data.map((item: Deleted) =>
-      <li class="row" key={item.id}>
-        <span class="row-main"><span class="row-title">{hide(item.title)}</span><small class="text-balance">{pageCount(item.pages)} · {status(item)}</small></span>
-        <button disabled={busy} onClick={() => submit({ action: 'restore', paper: revision(item) })}>Restore</button>
-      </li>)}</ul>}
-  </div>;
+  return <>
+    <div ref={list} class={`${scroll} grid auto-rows-max gap-3`}>
+      <Retention catalog={catalog} />
+      {problem && <p role="alert">{hide(problem)} <button onClick={() => refresh()}>Try again</button></p>}
+      {remove.error && <p role="alert">{hide(messageOf(remove.error))}</p>}
+      {queue && pending && <p role="status">{count(queue.pending, 'paper')} queued for deletion</p>}
+      {queue && queue.files > 0 && <p role={queue.fileError ? 'alert' : 'status'}>
+        {count(queue.files, 'file')} pending deletion{queue.fileError && ' · Retrying automatically'}
+      </p>}
+      {failed.size > 0 && <p role="alert">Could not delete {count(failed.size, 'paper')}</p>}
+      {catalog.purgeEnabled && data.length > 0 && <>
+        <p class="text-sm text-quiet">Backup copies may last about 32 more days.</p>
+        <ConfirmButton key={snapshot.key} class="text-bad" question={`Permanently delete ${count(data.length, 'paper')}?`}
+          disabled={disabled} onClick={() => remove.mutate(snapshot.papers)}>Delete all</ConfirmButton>
+      </>}
+      {!data.length ? <p>No deleted papers</p> : <ul class="rows">{visible.map(item =>
+        <li class={catalog.purgeEnabled ? 'grid gap-2 p-3' : 'row'} key={item.id}>
+          <div class="row-main"><span class="row-title">{hide(item.title)}</span>
+            <small class="text-balance">{pageCount(item.pages)} · {status(item)}</small>
+            {failed.has(item.id) && <small class="block text-bad">Deletion failed</small>}
+          </div>
+          <div class="grid grid-flow-col gap-2">
+            <button disabled={busy} onClick={() => submit({ action: 'restore', paper: revision(item) })}>Restore</button>
+            {catalog.purgeEnabled && <ConfirmButton key={item.revision} class="text-bad" question="Delete permanently?"
+              disabled={disabled} onClick={() => remove.mutate([revision(item)])}>Delete now</ConfirmButton>}
+          </div>
+        </li>)}</ul>}
+    </div>
+    {data.length > perPage && <footer class="flex items-center justify-between gap-2">
+      <button disabled={!first} onClick={() => turn(-1)}>Previous</button>
+      <small class="text-center tabular-nums">{first + 1}–{first + visible.length} of {data.length}</small>
+      <button disabled={first + perPage >= data.length} onClick={() => turn(1)}>Next</button>
+    </footer>}
+  </>;
 }
 
 const names = { menu: 'Paper', split: 'Split', join: 'Join', deleted: 'Deleted' };

@@ -1,7 +1,7 @@
-import type { AdminEnd, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Inventory, Query, Reread, Seen, Upload, Version } from '../../src/shared/types.js';
+import type { AdminEnd, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Connection, Deleted, Failure, Inventory, Query, Removals, Reread, Revision, Seen, Upload, Version } from '../../src/shared/types.js';
 import { isReceipt } from '../../src/client/rules.js';
 import { createAdmin } from './admin.js';
-import { arrange, validStarts, type Plan } from './arrange.js';
+import { arrange, validRevision, validStarts, type Plan } from './arrange.js';
 import { samples, today } from './fixtures.js';
 import { draw, svg } from './pages.js';
 import { added, card, correct, filed, samplePaper, type Entry } from './papers.js';
@@ -48,6 +48,8 @@ export function createMock() {
   const rereads = new Map<string, Reread>();
   const inventory = new Map<string, Inventory>();
   const undos = new Map<string, Plan>();
+  const removals = new Map<string, string>();
+  const progress = () => json({ pending: removals.size, failed: [], files: 0, fileError: false } satisfies Removals);
   const connections: Connection[] = [
     { id: '2', name: 'catbot', made: `${today}T09:00:00Z`, used: `${today}T18:00:00Z` },
     { id: '1', name: 'Assistant on the laptop', made: '2026-11-03T09:00:00Z', used: '2026-11-20T18:00:00Z' },
@@ -101,6 +103,24 @@ export function createMock() {
     return [...entries.values()].filter(e => e.deleted).sort((a, b) => b.deleted!.order - a.deleted!.order)
       .map(({ deleted, paper: { id, revision, title, pages } }) =>
         ({ id, revision, title, pages, deleted: deleted!.day, expires: deleted!.expires }));
+  }
+
+  function remove(papers?: Revision[]) {
+    if (!Array.isArray(papers) || !papers.length || !papers.every(validRevision) ||
+        new Set(papers.map(p => p.id)).size !== papers.length) return invalid();
+    for (const { id, revision } of papers) {
+      const entry = entries.get(id);
+      if (entry?.deleted && entry.paper.revision === revision) removals.set(id, revision);
+    }
+    setTimeout(() => {
+      for (const { id, revision } of papers) {
+        if (removals.get(id) !== revision) continue;
+        const entry = entries.get(id);
+        if (entry?.deleted && entry.paper.revision === revision) entries.delete(id);
+        removals.delete(id);
+      }
+    }, 1000);
+    return progress();
   }
 
   function commit(plan: Plan) {
@@ -354,6 +374,7 @@ export function createMock() {
       if (route === 'admin' && !id) return json(admin.data);
       if (route === 'catalog' && !id) return json(catalog());
       if (route === 'deleted' && !id) return json(deleted());
+      if (route === 'removals' && !id) return progress();
       if (route === 'search' && !id) return json(search(searchParams.get('q') ?? '', active()));
       if (route !== 'papers' || !id) return missing();
       if (operation === 'pages' && number) {
@@ -393,6 +414,7 @@ export function createMock() {
         return result === 409 ? error(409, 'Paper count changed') : json(result);
       }
       if (route === 'uploads' && !id) return upload(init.body);
+      if (route === 'removals' && !id) return remove(read<{ papers: Revision[] }>(init.body)?.papers);
       if (route === 'arrange' && !id) {
         const edit = read<Arrange>(init.body);
         if (!edit) return invalid();

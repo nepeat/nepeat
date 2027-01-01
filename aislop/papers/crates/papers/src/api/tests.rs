@@ -3,6 +3,7 @@ mod descriptions;
 mod door;
 mod file_in;
 mod long_pages;
+mod removals;
 mod reread;
 mod versions;
 use super::*;
@@ -180,7 +181,10 @@ async fn serve(mut home: Home, local: bool) -> String {
     tokio::spawn(async move {
         axum::serve(
             socket,
-            Router::new().nest("/api/v1", routes(home, Arc::new(Semaphore::new(uploads::AT_ONCE)))),
+            Router::new().nest(
+                "/api/v1",
+                routes_with_removal(home, Arc::new(Semaphore::new(uploads::AT_ONCE)), true),
+            ),
         )
         .await
         .unwrap()

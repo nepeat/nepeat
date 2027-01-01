@@ -35,6 +35,124 @@ async fn remaining(pool: &PgPool) -> Result<Vec<i64>> {
 }
 
 #[tokio::test]
+async fn requested_removal_resumes_in_small_batches_and_does_not_wait_for_the_store() -> Result<()> {
+    let pool = database("requested_bulk").await;
+    let folder = tempfile::tempdir()?;
+    let raw = Arc::new(Folder(folder.path().into()));
+    let store = Current(pool.clone(), raw.clone());
+    let hashes: Vec<_> = (0..2001)
+        .map(|n| {
+            let content = format!("Invented receipt {n}");
+            let hash = sha256(content.as_bytes());
+            std::fs::write(folder.path().join(&hash), content).unwrap();
+            hash
+        })
+        .collect();
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "WITH originals AS (INSERT INTO papers(sha256) SELECT unnest($1::text[]) RETURNING id)
+         INSERT INTO home_papers(home,paper_id,name,media_type,state,deleted_on,deleted_at)
+         SELECT 'a',id,'Receipt','application/pdf','deleted',current_date,now() FROM originals RETURNING id,revision",
+    )
+    .bind(&hashes)
+    .fetch_all(&pool)
+    .await?;
+    let (ids, revisions): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
+    requested::enqueue(&pool, "a", &ids, &revisions).await?;
+    assert_eq!(requested::progress(&pool, "b").await?["pending"], 0);
+    let first = loop {
+        assert!(requested::step(&pool, "a").await?);
+        let status = requested::progress(&pool, "a").await?;
+        if status["pending"] != 2001 {
+            break status;
+        }
+        sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(first["pending"], 1977);
+    assert_eq!(first["files"], 24);
+    let extra = add(&pool, &store, "new upload", "a").await?;
+    let queue = job_queue::Queue::new(pool.clone());
+    let worker = requested::unlinks(&queue, pool.clone(), raw.as_ref());
+    let finish = async {
+        while requested::step(&pool, "a").await? {}
+        while requested::progress(&pool, "a").await?["files"] != 0 {
+            sleep(Duration::from_millis(25)).await;
+        }
+        Ok::<_, anyhow::Error>(())
+    };
+    tokio::select! {
+        result = tokio::time::timeout(Duration::from_secs(120),finish) => result??,
+        _ = worker => panic!("unlink worker exited"),
+    }
+    assert_eq!(remaining(&pool).await?, [extra]);
+    assert_eq!(std::fs::read_dir(folder.path())?.count(), 1);
+    assert_eq!(store.original(&sha256(b"new upload")).await?.unwrap(), "new upload");
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM purged_papers WHERE files=1")
+            .fetch_one(&pool)
+            .await?,
+        2001
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failed_removal_does_not_strand_the_rest_or_delete_a_replacement() -> Result<()> {
+    let pool = database("requested_busy").await;
+    let dir = tempfile::tempdir()?;
+    let raw = Arc::new(Folder(dir.path().into()));
+    let store = Current(pool.clone(), raw.clone());
+    let busy = add(&pool, &store, "busy", "a").await?;
+    let other = add(&pool, &store, "other", "a").await?;
+    expire(&pool, &[busy, other]).await?;
+    sqlx::query("INSERT INTO jobs(kind,key,taken_until) VALUES ('paper','1',now()+interval '1 hour')")
+        .execute(&pool)
+        .await?;
+    let revs: Vec<String> = sqlx::query_scalar("SELECT revision FROM home_papers ORDER BY id")
+        .fetch_all(&pool)
+        .await?;
+    requested::enqueue(&pool, "a", &[busy, other], &revs).await?;
+    sqlx::query("UPDATE jobs SET tries=4 WHERE kind='remove'")
+        .execute(&pool)
+        .await?;
+    while requested::step(&pool, "a").await? {}
+    assert_eq!(requested::progress(&pool, "a").await?["failed"], json!(["1"]));
+    assert_eq!(remaining(&pool).await?, [busy]);
+    sqlx::query("DELETE FROM jobs WHERE kind='paper'")
+        .execute(&pool)
+        .await?;
+    requested::enqueue(&pool, "a", &[busy], &revs[..1]).await?;
+    while requested::step(&pool, "a").await? {}
+    let replacement = add(&pool, &store, "busy", "a").await?;
+    let queue = job_queue::Queue::new(pool.clone());
+    let broken = Folder(dir.path().join("missing"));
+    let observe = async {
+        while requested::progress(&pool, "a").await?["fileError"] != true {
+            sleep(Duration::from_millis(10)).await;
+        }
+        Ok::<_, anyhow::Error>(())
+    };
+    tokio::select! {
+        result = tokio::time::timeout(Duration::from_secs(5),observe) => result??,
+        _ = requested::unlinks(&queue,pool.clone(),&broken) => panic!("unlink worker exited"),
+    }
+    sqlx::query("UPDATE jobs SET due_at=now(),taken_until=NULL WHERE kind='unlink'")
+        .execute(&pool)
+        .await?;
+    tokio::select! {
+        result = tokio::time::timeout(Duration::from_secs(5),async {
+            while requested::progress(&pool,"a").await?["files"]!=0 {
+                sleep(Duration::from_millis(10)).await;
+            }
+            Ok::<_,anyhow::Error>(())
+        }) => result??,
+        _ = requested::unlinks(&queue,pool.clone(),raw.as_ref()) => panic!("unlink worker exited"),
+    }
+    assert_eq!(remaining(&pool).await?, [replacement]);
+    assert_eq!(store.original(&sha256(b"busy")).await?.unwrap(), "busy");
+    Ok(())
+}
+
+#[tokio::test]
 async fn crashes_before_commit_after_commit_and_during_unlink_preserve_reuploads() -> Result<()> {
     let pool = database("retention_crash").await;
     let dir = tempfile::tempdir()?;

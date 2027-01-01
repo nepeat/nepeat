@@ -10,6 +10,7 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use std::{collections::BTreeSet, time::Duration};
 use tokio::{sync::Mutex, time::sleep};
 
+pub(crate) mod requested;
 #[cfg(test)]
 mod tests;
 
@@ -30,7 +31,14 @@ struct Filing {
 }
 
 async fn plan(db: &mut PgConnection) -> Result<Vec<Filing>> {
-    Ok(sqlx::query_as(include_str!("retention/plan.sql")).fetch_all(db).await?)
+    selected(db, None).await
+}
+
+async fn selected(db: &mut PgConnection, ids: Option<&[i64]>) -> Result<Vec<Filing>> {
+    Ok(sqlx::query_as(include_str!("retention/plan.sql"))
+        .bind(ids)
+        .fetch_all(db)
+        .await?)
 }
 
 fn unreferenced(rows: &[Filing]) -> BTreeSet<&String> {
@@ -80,6 +88,10 @@ async fn lock(db: &mut PgConnection) -> Result<()> {
     sqlx::query("SELECT pg_advisory_xact_lock(445,30)")
         .execute(&mut *db)
         .await?;
+    lock_references(db).await
+}
+
+async fn lock_references(db: &mut PgConnection) -> Result<()> {
     sqlx::query(
         "LOCK TABLE papers,home_papers,paper_pages,photo_files,upload_photos,receipt_versions,original_paths
                  IN SHARE ROW EXCLUSIVE MODE",
@@ -115,6 +127,10 @@ pub(crate) async fn retire(db: &mut PgConnection) -> Result<Vec<(i64, i64)>> {
         rows.len(),
         files.len()
     );
+    remove(db, &rows, None).await
+}
+
+async fn remove(db: &mut PgConnection, rows: &[Filing], requested_by: Option<&str>) -> Result<Vec<(i64, i64)>> {
     if rows.is_empty() {
         return Ok(vec![]);
     }
@@ -139,23 +155,27 @@ pub(crate) async fn retire(db: &mut PgConnection) -> Result<Vec<(i64, i64)>> {
     sqlx::raw_sql(include_str!("retention/remove.sql"))
         .execute(&mut *db)
         .await?;
-    for hash in files {
-        let generation = sqlx::query_scalar("SELECT generation FROM original_paths WHERE sha256=$1")
-            .bind(hash)
-            .fetch_optional(&mut *db)
-            .await?
-            .unwrap_or(0);
-        ensure!(!referenced(db, hash, generation).await?, "Original still in use");
-        sqlx::query("INSERT INTO retired_originals VALUES ($1,$2)")
-            .bind(hash)
-            .bind(generation)
-            .execute(&mut *db)
-            .await?;
-        sqlx::query("DELETE FROM original_paths WHERE sha256=$1")
-            .bind(hash)
-            .execute(&mut *db)
-            .await?;
-    }
+    let hashes: Vec<_> = unreferenced(rows).into_iter().collect();
+    let retired: i64 = sqlx::query_scalar(
+        "WITH paths AS (
+            DELETE FROM original_paths WHERE sha256=ANY($1) RETURNING sha256,generation
+         ), retired AS (
+            INSERT INTO retired_originals(sha256,generation)
+            SELECT sha256,coalesce(generation,0) FROM unnest($1::text[]) h(sha256) LEFT JOIN paths USING(sha256)
+            WHERE NOT EXISTS (SELECT FROM papers WHERE sha256=h.sha256)
+              AND NOT EXISTS (SELECT FROM photo_files WHERE sha256=h.sha256)
+              AND NOT EXISTS (SELECT FROM upload_photos WHERE sha256=h.sha256)
+            RETURNING sha256,generation
+         ), queued AS (
+            INSERT INTO jobs(kind,key) SELECT 'unlink',jsonb_build_array($2::text,sha256,generation)::text
+            FROM retired WHERE $2 IS NOT NULL
+         ) SELECT count(*) FROM retired",
+    )
+    .bind(&hashes)
+    .bind(requested_by)
+    .fetch_one(&mut *db)
+    .await?;
+    ensure!(retired as usize == hashes.len(), "Original still in use");
     let counts: Vec<_> = rows.iter().map(|r| r.unreferenced.len() as i64).collect();
     Ok(sqlx::query_as(
         "INSERT INTO purged_papers(filing_id,removed_on,files)
@@ -169,25 +189,30 @@ pub(crate) async fn retire(db: &mut PgConnection) -> Result<Vec<(i64, i64)>> {
 }
 
 async fn unlink(db: &mut PgConnection, store: &dyn Files) -> Result<bool> {
-    lock(db).await?;
-    let Some((hash, generation)): Option<(String, i64)> =
-        sqlx::query_as("SELECT sha256,generation FROM retired_originals ORDER BY sha256,generation LIMIT 1 FOR UPDATE")
-            .fetch_optional(&mut *db)
-            .await?
+    let Some((hash, generation)): Option<(String, i64)> = sqlx::query_as(
+        "SELECT sha256,generation FROM retired_originals ORDER BY sha256,generation LIMIT 1 FOR UPDATE SKIP LOCKED",
+    )
+    .fetch_optional(&mut *db)
+    .await?
     else {
         return Ok(false);
     };
+    unlink_retired(db, store, &hash, generation).await?;
+    Ok(true)
+}
+
+async fn unlink_retired(db: &mut PgConnection, store: &dyn Files, hash: &str, generation: i64) -> Result<()> {
     ensure!(
-        !referenced(db, &hash, generation).await?,
+        !referenced(db, hash, generation).await?,
         "Retired file has a live reference"
     );
-    store.unlink(&files::key(&hash, generation)).await?;
+    store.unlink(&files::key(hash, generation)).await?;
     sqlx::query("DELETE FROM retired_originals WHERE sha256=$1 AND generation=$2")
         .bind(hash)
         .bind(generation)
         .execute(db)
         .await?;
-    Ok(true)
+    Ok(())
 }
 
 async fn commit_removals(pool: &PgPool) -> Result<()> {

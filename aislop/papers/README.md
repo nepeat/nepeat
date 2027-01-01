@@ -64,6 +64,19 @@ one before is read and tagged, so papers that somebody adds meanwhile are not he
 and the SHA-256 of its file, and no names. A file that was there already stays one paper, so a run that broke off can be
 started again.
 
+To take back a wrong batch, use the API settings and only the full hashes of files that batch added:
+
+```sh
+papers delete "$hash_a" "$hash_b"                  # preview filing numbers and reasons for skips
+papers delete "$hash_a" "$hash_b" --apply PREVIEW  # replace PREVIEW with the value printed above
+```
+
+Check the numbers first. A hash identifies a file, not a batch. Only active originals in `PAPERS_HOME` with a single
+upload recorded as new qualify. Repeated uploads (including retries), unknown upload history, shared files, grouped
+photos, papers not yet in the library, split or joined papers and linked versions are skipped. A changed selection or
+revision stops the whole operation. Restore individual papers from **Deleted** before normal permanent removal.
+This command never purges files.
+
 ## Phone photos
 
 The app sends at most 30 MB at once, unless a single file is larger, because Cloudflare ends a request after about 125

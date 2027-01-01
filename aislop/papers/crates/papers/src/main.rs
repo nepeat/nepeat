@@ -35,8 +35,9 @@ Commands on the records, with DATABASE_URL:
   measure                  how often each version guessed what a person said
   sign-out                 signs everybody out everywhere and ends all connections, for example after a phone was lost
 
-Command with the settings of the api, for papers from another archive:
+Commands with the settings of the api, for papers from another archive:
   file-in FILE...          sends files one by one, each when the one before is read and tagged
+  delete SHA256... [--apply PREVIEW]  preview or move selected single-upload papers to Deleted
 
 Command with the settings of the tagger, on invented papers:
   compare-names FILE [ANSWERS]  asks Claude with and without known names and counts, or counts answers from before
@@ -79,6 +80,7 @@ async fn main() -> Result<()> {
         ["compare-names", file, answers] => tagger::compare_names(Path::new(file), Some(Path::new(answers))).await,
         ["sign-out"] => api::sign_out().await,
         ["file-in", ref files @ ..] if !files.is_empty() => api::file_in(files).await,
+        ["delete", ref args @ ..] => api::delete(args).await,
         ["read", file] => read(file),
         _ => bail!("{HELP}"),
     }

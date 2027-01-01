@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(super) mod batch;
+
 #[derive(Deserialize)]
 pub(super) struct Revision {
     id: String,
@@ -52,6 +54,40 @@ pub(super) async fn deleted(State(home): State<Home>) -> Result<Json<Value>> {
     Ok(Json(json!(list)))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Removal {
+    papers: Vec<Revision>,
+}
+
+pub(super) async fn progress(State(home): State<Home>) -> Result<Json<Value>> {
+    Ok(Json(
+        crate::retention::requested::progress(&home.pool, &home.name).await?,
+    ))
+}
+
+pub(super) async fn remove(State(home): State<Home>, Json(input): Json<Removal>, enabled: bool) -> Result<Json<Value>> {
+    if !enabled {
+        return Err(super::Failure(
+            axum::http::StatusCode::CONFLICT,
+            "Permanent deletion is paused",
+        ));
+    }
+    if input.papers.is_empty() {
+        return Err(INVALID);
+    }
+    let mut revisions = BTreeMap::new();
+    for paper in input.papers {
+        let id: i64 = paper.id.parse().map_err(|_| INVALID)?;
+        if revisions.insert(id, paper.revision).is_some() {
+            return Err(INVALID);
+        }
+    }
+    let (ids, revisions): (Vec<_>, Vec<_>) = revisions.into_iter().unzip();
+    crate::retention::requested::enqueue(&home.pool, &home.name, &ids, &revisions).await?;
+    progress(State(home)).await
+}
+
 /// The lines of a bill belong to its file. Files come before papers, and in this order, because an upload takes them so.
 pub(super) async fn hold_files(db: &mut PgConnection, home: &str, ids: &[i64]) -> Result<()> {
     sqlx::query(
@@ -69,6 +105,16 @@ type PageRef = (i64, i32);
 
 pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange>) -> Result<Json<Value>> {
     let today = home.today().await?;
+    let mut tx = home.pool.begin().await?;
+    let (token, active) = change(&mut tx, &home, today, action).await?;
+    tx.commit().await?;
+    let mut cards = catalog::cards(&home, &active, false).await?;
+    let positions: BTreeMap<_, _> = active.iter().enumerate().map(|(i, id)| (id.to_string(), i)).collect();
+    cards.sort_by_key(|c| positions[c["id"].as_str().unwrap()]);
+    Ok(Json(json!({"undo":token,"papers":cards})))
+}
+
+async fn change(db: &mut PgConnection, home: &Home, today: NaiveDate, action: Arrange) -> Result<(String, Vec<i64>)> {
     let (kind, inputs): (&str, &[Revision]) = match &action {
         Arrange::Split { paper, .. } => ("split", std::slice::from_ref(paper)),
         Arrange::Join { papers, .. } => ("join", papers),
@@ -82,8 +128,7 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
     if ids.len() == 2 && ids[0] == ids[1] {
         return Err(INVALID);
     }
-    let mut tx = home.pool.begin().await?;
-    let links = super::versions::links(&mut tx, &home.name).await?;
+    let links = super::versions::links(db, &home.name).await?;
     if ids.iter().any(|id| links.contains_key(id)) {
         return Err(STALE);
     }
@@ -93,14 +138,14 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
         }
         ids.push(digital);
     }
-    hold_files(&mut tx, &home.name, &ids).await?;
+    hold_files(db, &home.name, &ids).await?;
     let locked: Vec<(i64, String, String, Option<NaiveDate>, bool)> = sqlx::query_as(
         "SELECT id,revision,state,deleted_on,skipped FROM home_papers
          WHERE home=$1 AND id=ANY($2) ORDER BY id FOR UPDATE",
     )
     .bind(&home.name)
     .bind(&ids)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut *db)
     .await?;
     if locked.len() != ids.len() {
         return Err(GONE);
@@ -124,7 +169,7 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
     if matches!(kind, "join" | "split") {
         let counts: Vec<(i64, i32, i64)> = sqlx::query_as("SELECT id,total,ready FROM visible_papers WHERE id=ANY($1)")
             .bind(&ids)
-            .fetch_all(&mut *tx)
+            .fetch_all(&mut *db)
             .await?;
         if counts.len() != ids.len() || counts.iter().any(|(_, n, ready)| i64::from(*n) != *ready) {
             return Err(STALE);
@@ -168,15 +213,15 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
     let token: String = sqlx::query_scalar("INSERT INTO arrangements(home,action) VALUES($1,$2) RETURNING token")
         .bind(&home.name)
         .bind(kind)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *db)
         .await?;
     let mut active = vec![];
     if kind == "delete" {
-        let title = catalog::title(&mut tx, &home, ids[0]).await?;
+        let title = catalog::title(db, home, ids[0]).await?;
         sqlx::query("UPDATE home_papers SET deleted_title=$2 WHERE id=$1")
             .bind(ids[0])
             .bind(title)
-            .execute(&mut *tx)
+            .execute(&mut *db)
             .await?;
     }
     if outputs.len() > 1 {
@@ -187,18 +232,18 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
              ) sources ORDER BY paper_id",
         )
         .bind(&ids)
-        .execute(&mut *tx)
+        .execute(&mut *db)
         .await?;
     }
     for (pages, keep) in outputs {
-        let id = derive(&mut tx, &home.name, &ids, &pages, keep, skipped).await?;
+        let id = derive(db, &home.name, &ids, &pages, keep, skipped).await?;
         sqlx::query(
             "INSERT INTO arranged_papers(token,filing_id,revision,prior_state)
             SELECT $1,id,revision,'superseded' FROM home_papers WHERE id=$2",
         )
         .bind(&token)
         .bind(id)
-        .execute(&mut *tx)
+        .execute(&mut *db)
         .await?;
         active.push(id);
     }
@@ -217,13 +262,9 @@ pub(super) async fn arrange(State(home): State<Home>, Json(action): Json<Arrange
             deleted_at=CASE WHEN $2='deleted' THEN clock_timestamp() END
             WHERE id=ANY($1) RETURNING id,revision)
          INSERT INTO arranged_papers SELECT $4,id,revision,state,deleted_on,deleted_at FROM prior JOIN changed USING(id)"
-    ).bind(&ids).bind(state).bind(today).bind(&token).execute(&mut *tx).await?;
-    arranged::enqueue(&mut tx, &active).await?;
-    tx.commit().await?;
-    let mut cards = catalog::cards(&home, &active, false).await?;
-    let positions: BTreeMap<_, _> = active.iter().enumerate().map(|(i, id)| (id.to_string(), i)).collect();
-    cards.sort_by_key(|c| positions[c["id"].as_str().unwrap()]);
-    Ok(Json(json!({"undo":token,"papers":cards})))
+    ).bind(&ids).bind(state).bind(today).bind(&token).execute(&mut *db).await?;
+    arranged::enqueue(db, &active).await?;
+    Ok((token, active))
 }
 
 async fn derive(
