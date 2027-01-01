@@ -2,7 +2,7 @@
 
 use crate::{
     judge::{
-        ACCEPT, Document, UNSURE, Verdict, is_later,
+        ACCEPT, Document, UNSURE, Verdict, is_later, is_unpaid,
         money::{figure, order_numbers},
     },
     mail::domain,
@@ -482,7 +482,8 @@ fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
 }
 
 /// A shop and the service that took the money may both write about one payment. They are one when amount, currency and day
-/// fit and the service names the shop, or both name the same order. The message of the shop is filed.
+/// fit and one names the other, or both name the same order. The message of the shop is filed, unless it only asks for the
+/// money and has no file: then the service is the one that says it was paid.
 fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
     let mut sums: HashMap<(String, String, bool), Vec<usize>> = HashMap::new();
     for (index, one) in all.iter().enumerate() {
@@ -494,7 +495,7 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
     }
     let mut text = db.prepare("SELECT subject || ' ' || excerpt FROM messages WHERE id = ?")?;
     for group in sums.into_values().filter(|group| group.len() > 1) {
-        let mut texts: HashMap<usize, HashSet<String>> = HashMap::new();
+        let mut texts: HashMap<usize, (HashSet<String>, bool)> = HashMap::new();
         let mut pairs = Vec::new();
         for (at, &a) in group.iter().enumerate() {
             for &b in &group[at + 1..] {
@@ -508,14 +509,14 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
                 for index in [a, b] {
                     if let Entry::Vacant(entry) = texts.entry(index) {
                         let text: String = text.query_row([all[index].id], |row| row.get(0))?;
-                        entry.insert(words(&text));
+                        entry.insert((words(&text), is_unpaid(&text)));
                     }
                 }
                 let names = |who: usize, whom: usize| {
                     let found = &all[whom].found;
                     let named = |name: &str| {
                         let name = words(name);
-                        name.iter().any(|word| word.len() > 3) && name.is_subset(&texts[&who])
+                        name.iter().any(|word| word.len() > 3) && name.is_subset(&texts[&who].0)
                     };
                     named(&found.vendor) || named(found.domain.split('.').next().unwrap_or(""))
                 };
@@ -523,24 +524,24 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
                 let same = number.len() > 5 && number.eq_ignore_ascii_case(&other.found.number);
                 let (forth, back) = (names(a, b), names(b, a));
                 if same || forth || back {
-                    // The shop is the one that is named. Between equals a PDF or the larger message says more.
-                    let first = match (forth, back) {
-                        (true, false) => false,
-                        (false, true) => true,
-                        _ => {
-                            let weight =
-                                |one: &One| (one.found.documents.iter().any(|d| d.kind == "pdf"), one.found.size);
-                            weight(one) >= weight(other)
-                        }
+                    let weight = |index: usize, named: bool| {
+                        let found = &all[index].found;
+                        let pdf = found.documents.iter().any(|one| one.kind == "pdf");
+                        let asks = !pdf && texts[&index].1;
+                        // One that sends a file sells something itself, or sends the receipt of the shop.
+                        let service = if pdf { 0 } else { service(&found.domain) };
+                        // Between two shops the one that is named sold something.
+                        (all[index].filed, !asks, Reverse(service), pdf, named, found.size)
                     };
-                    let keep = if one.filed != other.filed { one.filed } else { first };
-                    pairs.push((apart, if keep { (a, b) } else { (b, a) }));
+                    let keep = weight(a, back) >= weight(b, forth);
+                    pairs.push((apart, a, b, keep));
                 }
             }
         }
         pairs.sort();
         let mut used = HashSet::new();
-        for (_, (keep, drop)) in pairs {
+        for (_, a, b, first) in pairs {
+            let (keep, drop) = if first { (a, b) } else { (b, a) };
             if !used.contains(&keep) && !used.contains(&drop) {
                 used.extend([keep, drop]);
                 let id = all[keep].id;
@@ -550,6 +551,28 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
         // What was linked to the dropped message is still reachable through it.
     }
     Ok(())
+}
+
+/// How surely a sender only moves money: 2 for a payment service, 1 for a shop whose account also pays in other shops.
+fn service(domain: &str) -> u8 {
+    const SERVICES: &[&str] = &[
+        "paypal",
+        "venmo",
+        "stripe",
+        "klarna",
+        "afterpay",
+        "affirm",
+        "sezzle",
+        "squareup",
+        "cash",
+        "americanexpress",
+    ];
+    let name = domain.split('.').next().unwrap_or("");
+    if SERVICES.contains(&name) {
+        2
+    } else {
+        u8::from(name == "amazon")
+    }
 }
 
 fn words(name: &str) -> HashSet<String> {

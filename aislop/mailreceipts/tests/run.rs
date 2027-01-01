@@ -234,6 +234,102 @@ fn one_payment_told_by_the_shop_and_the_payment_service() {
 }
 
 #[test]
+fn the_message_of_the_shop_is_kept_and_not_that_of_the_payment_service() {
+    let padding = "Your protection, your rights and how to reach us. ".repeat(60);
+    let paid = format!(
+        "<p>You paid $44.10 to Lamp Shop.</p><p>Transaction ID: 8XK11223344</p><p>Payment method: card</p><p>{padding}</p>"
+    );
+    let shop = RECEIPT.to_owned() + "<p>Paid with PayPal</p>";
+    let asks = "<p>Invoice number: LAMP-20441</p><p>Order total: $44.10</p><p>Amount due: $44.10</p><p>Pay now with PayPal</p>";
+    let bill = ("invoice.pdf".to_owned(), pdf("Invoice LAMP-20441 Total $44.10"));
+    for (about, subject, html, files, kept) in [
+        (
+            "the larger message of the service",
+            "Your order confirmation",
+            shop.as_str(),
+            vec![],
+            ["linked", "ready"],
+        ),
+        (
+            "an invoice that is not paid",
+            "Invoice for your order",
+            asks,
+            vec![],
+            ["ready", "linked"],
+        ),
+        (
+            "the same with its file",
+            "Invoice for your order",
+            asks,
+            vec![bill],
+            ["linked", "ready"],
+        ),
+    ] {
+        let desk = Desk::new();
+        let mut mail = letter(subject, html).from("Lamp Shop <billing@lamps.example>").id("b");
+        for (name, data) in files {
+            mail = mail.file(&name, "application/pdf", data);
+        }
+        let service = letter("Receipt for your payment", &paid)
+            .from("PayPal <service@paypal.com>")
+            .id("a");
+        desk.scan("one", &[service, mail]);
+        assert_eq!(desk.outcomes(), kept, "{about}");
+    }
+}
+
+#[test]
+fn two_credit_notes_for_one_booking_are_both_filed() {
+    let desk = Desk::new();
+    let note = |number: &str, id: &str| {
+        letter(
+            &format!("Your credit note {number} for booking 7700112233"),
+            "<p>Please find it attached.</p>",
+        )
+        .from("Wheels <billing@wheels.example>")
+        .id(id)
+        .file(
+            &format!("{number}.pdf"),
+            "application/pdf",
+            pdf("Credit Note Invoice VAT Total amount $60.00"),
+        )
+    };
+    desk.scan("one", &[note("9900000000000001", "a"), note("9900000000000002", "b")]);
+    assert_eq!(desk.outcomes(), ["ready", "ready"]);
+    assert_eq!(
+        desk.column("SELECT json_extract(plan, '$.number') FROM messages ORDER BY id"),
+        ["9900000000000001", "9900000000000002"]
+    );
+}
+
+#[test]
+fn a_rental_agreement_is_not_a_receipt() {
+    let desk = Desk::new();
+    let text = "RENTAL AGREEMENT 7700112233 Invoice recipient VAT Prepaid - amount paid already: $60.00";
+    let charged = "RENTAL AGREEMENT 7700112233 Invoice recipient VAT Total charged: $300.00";
+    desk.scan(
+        "one",
+        &[
+            letter(
+                "Your Rental Agreement 7700112233",
+                "<p>It is attached. Drive safely.</p>",
+            )
+            .from("Wheels <hello@wheels.example>")
+            .id("a")
+            .file("RA_7700112233.pdf", "application/pdf", pdf(text)),
+            letter(
+                "Your Rental Agreement 7700112244",
+                "<p>It is attached. Welcome back.</p>",
+            )
+            .from("Wheels <hello@wheels.example>")
+            .id("b")
+            .file("RA_7700112244.pdf", "application/pdf", pdf(charged)),
+        ],
+    );
+    assert_eq!(desk.outcomes(), ["not_receipt", "ready"]);
+}
+
+#[test]
 fn copies_without_a_message_id_and_one_id_on_different_mail() {
     let desk = Desk::new();
     let mail = letter("Your order confirmation", RECEIPT);

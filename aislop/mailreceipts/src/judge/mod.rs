@@ -6,7 +6,7 @@ use crate::{
     mail::{Attachment, Mail, domain},
     pdf,
 };
-use money::{Sum, figure, number, orders, pattern, total, weak_total};
+use money::{Sum, credit_number, figure, number, orders, pattern, total, weak_total};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -37,6 +37,11 @@ patterns! {
     PAPER = r"receipt|invoice|order|rechnung|facture|payment|purchase|bill";
     OTHER = r"terms|condition|manual|guide|label|policy|warranty|ticket|boarding|brochure|flyer|privacy|return|report|summary|estimate";
     SELLER = r"^(receipts?|orders?|billing|invoices?|payments?|sales|store|shop|auto-confirm|purchase)";
+    CREDIT = r"\bcredit (note|memo)\b";
+    AGREEMENT = r"\b(rental|lease|hire) (agreement|contract)\b";
+    EARLIER = r"\bpre-?paid\b";
+    DUE = r"amount due|balance due|payment due|please pay|pay now|awaiting payment|payment pending|(pay|view and pay) (this |your |the )?invoice|unpaid";
+    SETTLED = r"amount paid|total paid|you paid|paid (with|by|on|via|in full)|(been|is|was) paid|payment (received|successful|confirm)|(received|got) your (order|payment)|thank(s| you) for (your )?(order|purchas|payment)|order confirm|(due|balance):? *[^\w\s]?0[.,]00";
     LATER = r"\border update\b|\bsent a (message|question)\b";
     REPLY = r"^\s*((re|aw|sv|antw)\s*(\[\d+\])?\s*:\s*)+";
     FORWARD = r"^\s*((fwd?|wg|tr|rv)\s*:\s*)+";
@@ -45,6 +50,11 @@ patterns! {
 /// Whether a message is about an order that exists already.
 pub fn is_later(subject: &str) -> bool {
     LATER.is_match(subject)
+}
+
+/// Whether a message only asks for money, and says nowhere that it was paid.
+pub fn is_unpaid(text: &str) -> bool {
+    DUE.is_match(text) && !SETTLED.is_match(text)
 }
 
 const ORDERS: &[&str] = &["Order", "Invoice", "BuyAction", "PayAction"];
@@ -220,6 +230,15 @@ fn words(text: &str) -> HashSet<String> {
         .collect()
 }
 
+/// Whether the sum is only what was paid before. An agreement names it at the start, and a rental receipt what was charged.
+fn is_prepayment(text: &str, sum: Option<&Sum>) -> bool {
+    sum.is_some()
+        && text
+            .lines()
+            .filter(|line| EARLIER.is_match(line))
+            .any(|line| money::money(line).as_ref() == sum)
+}
+
 /// Files that may be the receipt, why others cannot be used, and the text of the PDFs.
 fn attached<'a>(
     mail: &Mail,
@@ -242,6 +261,9 @@ fn attached<'a>(
                 }
             };
             let sum = total(text, refund);
+            if !receipt && AGREEMENT.is_match(&mail.subject) && is_prepayment(text, sum.as_ref()) {
+                continue;
+            }
             let worth = 3.0 * f64::from(receipt)
                 + 2.0 * f64::from(total(text, false).is_some())
                 + f64::from(PAPER.is_match(text))
@@ -349,11 +371,16 @@ pub fn judge(mail: &Mail, files: &[Option<Text>]) -> Verdict {
     } else if mail.page.types.iter().any(|kind| kind.ends_with("Reservation")) {
         verdict.add(2, "booking data");
     }
-    verdict.number = if data.number.is_empty() {
-        number(&format!("{subject}\n{everything}"))
+    // A booking may have several credit notes, and each is a payment of its own.
+    let own = if CREDIT.is_match(subject) {
+        credit_number(subject)
     } else {
-        data.number
+        String::new()
     };
+    verdict.number = [own, data.number]
+        .into_iter()
+        .find(|number| !number.is_empty())
+        .unwrap_or_else(|| number(&format!("{subject}\n{everything}")));
     if !verdict.number.is_empty() {
         verdict.add(1, "number");
     }
