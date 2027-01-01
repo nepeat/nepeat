@@ -28,6 +28,14 @@ fn keys_are_those_of_the_python_version() {
             "X-GM-THRID: 1\nX-Gmail-Labels: Inbox,\n Opened\nFrom: a@b.example\nSubject: Hi\n\nBody\n\n".into(),
             "content:74a86f67f966bfae818195b3086c0cb46b837db291d3b26fea155f2490091910",
         ),
+        (
+            format!("Message-ID: <a@mail.example>\n{about}Subject: =?iso-2022-jp?B?GyRCTk48fRsoQg==?= =?iso-2022-jp?B?GyRCPXEbKEIgNQ==?=\nDate: Tue, 05 Mar 2024 10:00:00 +0000\n\nHi\n"),
+            "id:a@mail.example:a93b9280d343f2c9",
+        ),
+        (
+            format!("Message-ID: <a@mail.example>\n{about}Subject: =?GB2312?B?tcahqqGqxOO6w6Gk?=\nDate: Tue, 05 Mar 2024 10:00:00 +0000\n\nHi\n"),
+            "id:a@mail.example:3c366ca8e8e4080f",
+        ),
     ] {
         assert_eq!(parse(message.as_bytes()).key, key);
     }
@@ -41,6 +49,11 @@ fn headers_in_odd_charsets_are_readable() {
         ("Café receipt", "Café receipt"),
         ("=?utf-8?Q?split_=E2?= =?utf-8?Q?=82=AC5?=", "split €5"),
         ("=?iso-2022-jp?B?GyRCRnxLXBsoQg==?= receipt", "日本 receipt"),
+        (
+            "=?iso-2022-jp?B?GyRCTk48fRsoQg==?= =?iso-2022-jp?B?GyRCPXEbKEIgNQ==?=",
+            "領収書 5",
+        ),
+        ("=?GB2312?B?tcahqqGqxOO6w6Gk?=", "灯——你好·"),
         ("=?utf-7?Q?+IKw-5?=", "€5"),
     ] {
         assert_eq!(letter(subject, "").mail().subject, text);

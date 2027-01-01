@@ -9,7 +9,7 @@ use crate::{
 };
 use anyhow::Result;
 use chrono::NaiveDate;
-use regex::{Regex, RegexBuilder};
+use fancy_regex::{Regex, RegexBuilder};
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 use std::{
@@ -41,6 +41,7 @@ fn rules(db: &Connection) -> Result<Vec<Rule>> {
     .collect()
 }
 
+/// Rules may look ahead and behind, as in Python.
 pub fn subject_pattern(subject: &str) -> Result<Option<Regex>> {
     Ok(if subject.is_empty() {
         None
@@ -55,7 +56,11 @@ fn ruled<'a>(rules: &'a [Rule], address: &str, subject: &str) -> Option<&'a Rule
     rules
         .iter()
         .filter(|rule| rule.sender == address || rule.sender == site)
-        .filter(|rule| rule.subject.as_ref().is_none_or(|pattern| pattern.is_match(subject)))
+        .filter(|rule| {
+            rule.subject
+                .as_ref()
+                .is_none_or(|pattern| pattern.is_match(subject).unwrap_or(false))
+        })
         .min_by_key(|rule| (rule.sender.starts_with('@'), rule.subject.is_none()))
 }
 
@@ -337,7 +342,7 @@ pub fn decide(db: &Connection) -> Result<()> {
     }
 
     // Messages that hold several orders cover the later messages about each of them.
-    let several: Vec<(String, String, bool, i64, String)> = orders
+    let mut several: Vec<(String, String, bool, i64, String)> = orders
         .values()
         .flatten()
         .filter(|one| one.filed || one.outcome == "ready")
@@ -354,6 +359,7 @@ pub fn decide(db: &Connection) -> Result<()> {
             })
         })
         .collect();
+    several.sort_by_key(|order| order.3);
     for (domain, number, refund, id, amount) in several {
         for one in orders.get_mut(&(domain, number, refund)).into_iter().flatten() {
             let fits = one.is_part() || [&amount, ""].contains(&one.found.amount.as_str());
@@ -394,6 +400,7 @@ pub fn decide(db: &Connection) -> Result<()> {
         }
         done.extend(kept);
     }
+    done.sort_by_key(|one| one.id);
     part_of(db, &mut done)?;
     one_payment(db, &mut done)?;
 
@@ -484,8 +491,7 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
         }
     }
     let mut text = db.prepare("SELECT subject || ' ' || excerpt FROM messages WHERE id = ?")?;
-    for mut group in sums.into_values().filter(|group| group.len() > 1) {
-        group.sort_by_key(|&index| all[index].id);
+    for group in sums.into_values().filter(|group| group.len() > 1) {
         let mut texts: HashMap<usize, HashSet<String>> = HashMap::new();
         let mut pairs = Vec::new();
         for (at, &a) in group.iter().enumerate() {

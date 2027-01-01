@@ -1,7 +1,9 @@
 //! Bytes to text. [`python`] gives exactly what the Python version got, for keys. [`decode`] and [`guess`] give what the
 //! sender most likely meant.
 
-use encoding_rs::{Encoding, UTF_8, WINDOWS_874, WINDOWS_1252, WINDOWS_1254};
+use encoding_rs::{Encoding, ISO_2022_JP, UTF_8, WINDOWS_874, WINDOWS_1252, WINDOWS_1254};
+use regex::bytes::Regex;
+use std::{borrow::Cow, sync::LazyLock};
 
 /// Labels browsers know and Python does not.
 const FOREIGN: &str = " mac koi koi8 ucs-2 x-gbk visual x-sjis gb_2312 dos-874 cn-big5 unicode logical koi8-ru x-cp1250 \
@@ -47,8 +49,15 @@ pub fn python(bytes: &[u8], charset: &str) -> Option<String> {
                 }
                 text
             } else {
-                let text = encoding.decode_without_bom_handling(bytes).0;
-                if label.contains("125") || label.contains("874") {
+                let bytes = shifts(bytes, encoding);
+                let text = encoding.decode_without_bom_handling(&bytes).0;
+                if matches!(
+                    label.as_str(),
+                    "gb2312" | "csiso58gb231280" | "iso-ir-58" | "gb2312-1980" | "gb2312-80"
+                ) {
+                    // The older standard names two other characters.
+                    text.replace('\u{2014}', "\u{2015}").replace('\u{b7}', "\u{30fb}")
+                } else if label.contains("125") || label.contains("874") {
                     text.replace(|c| ('\u{80}'..='\u{9f}').contains(&c), "\u{fffd}")
                 } else {
                     text.into_owned()
@@ -56,6 +65,17 @@ pub fn python(bytes: &[u8], charset: &str) -> Option<String> {
             }
         }
     })
+}
+
+/// Japanese mail switches between character sets. Two switches in a row, as between two words of a header, are harmless,
+/// but a browser takes them for an attack.
+fn shifts<'a>(bytes: &'a [u8], encoding: &'static Encoding) -> Cow<'a, [u8]> {
+    static TWICE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?-u)(?:\x1b[($][@BJI])+(\x1b[($][@BJI])").unwrap());
+    if encoding == ISO_2022_JP {
+        TWICE.replace_all(bytes, &b"$1"[..])
+    } else {
+        bytes.into()
+    }
 }
 
 /// Text in a charset that may be missing, unknown or wrong.
@@ -67,7 +87,9 @@ pub fn decode(bytes: &[u8], charset: Option<&str>) -> String {
     match Encoding::for_label(label.as_bytes()).or_else(|| Encoding::for_label(label.replace('_', "-").as_bytes())) {
         // A message that says ASCII or Latin 1 is often UTF-8, and hardly ever the other way round by accident.
         Some(encoding) if encoding == UTF_8 || encoding == WINDOWS_1252 => guess_with(bytes, encoding),
-        Some(encoding) if encoding != encoding_rs::REPLACEMENT => encoding.decode(bytes).0.into_owned(),
+        Some(encoding) if encoding != encoding_rs::REPLACEMENT => {
+            encoding.decode(&shifts(bytes, encoding)).0.into_owned()
+        }
         _ => guess(bytes),
     }
 }
