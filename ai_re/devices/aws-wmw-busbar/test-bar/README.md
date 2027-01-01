@@ -47,7 +47,7 @@ Buy **3.0 mm metric** strip. 1/8 inch is 3.18, which is thicker than the 3.0 ± 
 
 ## Parts and prices
 
-Prices in US dollars, seen on the linked pages on **2027-01-01**, without tax or shipping. Packs are counted in full.
+Prices in US dollars, seen on the linked pages on **2027-01-01**, without tax or shipping. Shipping for the eBay supply was 6.75. Packs are counted in full.
 
 | Part | Needed | Seller | Price |
 |---|---|---|---|
@@ -60,7 +60,7 @@ Prices in US dollars, seen on the linked pages on **2027-01-01**, without tax or
 | M4 nuts, 50 | 7 | [Imperial](https://www.imperialsupplies.com/item/9215945) | 1.11 |
 | M4 washers, 0.05 each | 7 | [Bolt Depot](https://boltdepot.com/Product-Details?product=4514) | 0.35 |
 | **Cable and fuse** | | | |
-| Lugs, 2 AWG, 5/16 inch (M8), 10 | 2, more at the supply | [Selterm](https://selterm.com/products/2-awg-5-16-stud-tinned-copper-battery-cable-ends-wire-lugs-marine-grade-md0256p) | 19.25 |
+| Lugs, 2 AWG, 5/16 inch (M8), 10 | 2, and 2 at the supply | [Selterm](https://selterm.com/products/2-awg-5-16-stud-tinned-copper-battery-cable-ends-wire-lugs-marine-grade-md0256p) | 19.25 |
 | Lugs, 2 AWG, #10 (M5), 10, for the fuse holder | 2 | [Selterm, Amazon](https://www.amazon.com/SELTERM-Battery-Electrical-Terminal-Connectors/dp/B09CGXDXLG) | 23.32 |
 | Cable, 2 AWG welding, red, 3.26 per foot | 4 ft | [ProWire](https://prowireandcable.com/2-awg-welding-cable-red/) | 13.04 |
 | Cable, 2 AWG welding, black, 3.18 per foot | 4 ft | [ProWire](https://prowireandcable.com/2-awg-welding-cable-black/) | 12.72 |
@@ -68,23 +68,28 @@ Prices in US dollars, seen on the linked pages on **2027-01-01**, without tax or
 | In-line MIDI fuse holder, 04980921GXM5 | 1 | [Newark](https://www.newark.com/littelfuse/04980921gxm5/fuse-holder-inline-200a-32v/dp/63T7798) | 9.83 |
 | **Supply, one of these** | | | |
 | Used HP 1200 W supply with breakout board and 6 cables. One unit, or best offer | 1 | [eBay](https://www.ebay.com/itm/168952085468) | 48.00 |
+| &nbsp;&nbsp;Bus bar pair for the [joint](supply.md), 250 A, 4 studs and 6 screws each | 1 pair | [MOFEEZ, Amazon](https://amazon.com/clp/B09J23SRCW) | 19.99 |
+| &nbsp;&nbsp;Ring terminals, 12-10 AWG, #8, 25 | 12 | [Pacer, Peak Gear](https://peakgearco.com/products/pacer-12-10-awg-heat-shrink-ring-terminal-8-stud-size-25-pack-te10-8r-25) | 23.97 |
+| &nbsp;&nbsp;Power cord, C13, 14 AWG, 6 ft. The kit has none | 1 | [CDW](https://cdw.com/product/tripp-lite-heavy-duty-computer-power-extension-cord-5-15p-c13-14awg-15a-6ft/1740988) | 12.99 |
 | New Mean Well RSP-1500-12, 125 A, adjustable 10 to 13.5 V. Tariff included | 1 | [TRC](https://trcelectronics.com/products/mean-well-rsp-1500-12) | 488.16 |
 | **Optional** | | | |
 | V-0 filament instead of PETG: Prusament PETG V0, 1 kg | 1 | [Prusa](https://www.prusa3d.com/product/prusament-petg-v0-natural-1kg/) | 46.74 |
 | Hydraulic crimper, if you cannot borrow one | 1 | [TEMCo TH0006](https://temcoindustrial.com/hydraulic-cable-lug-crimper-th0006-v2-0-5-us-ton-12-awg-to-00-2-0-electrical-terminal-cable-wire-tool-kit-with-18-die-sets) | 134.10 |
+| DC clamp meter, UNI-T UT210E, 100 A. Strongly advised with the HP supply | 1 | [eBay](https://ebay.com/itm/385051500245) | 45.99 |
 | M8 spring washers, DIN 6796, better than the split ones in the kit | 2 | small pack: price not found | |
 | 4 screws, M5, for the bench. Heat shrink. 2 cable ties | | not priced | |
 
 | Total | |
 |---|---|
 | Holder and copper only | **$48.92** |
-| With cable, fuse and the used server supply | **$177.99** |
+| With cable, fuse, the used server supply and its joint | **$234.94** |
 | With cable, fuse and the new adjustable supply | **$618.15** |
 
 **Before buying a supply:**
 
-- **The eBay unit measures 12.7 V without load**, according to its seller. Open Rack v2 bars carry 12.2 ± 0.4. Whether the device accepts 12.7 is unknown.
-- **2 AWG does not fit a server breakout board.** Its outputs are small plugs or terminals. Gather the board's own cables into lugs, sharing the current over all of them. This joint has not been designed.
+- **The eBay unit reads 12.7 V without load**, according to its seller. That is 0.2 V above AWS's own 12.5 V shelves and 0.1 V above the Open Rack v2 range. Whether the device accepts it is unknown. See [supply.md](supply.md#what-127-v-means).
+- **2 AWG does not fit a server breakout board.** Its six small cables go to a pair of bus bars first. See [supply.md](supply.md#the-joint).
+- **On a 120 V outlet the HP supply is rated for 75 A, so the 80 A fuse may never blow.** Watch the current yourself.
 - **The terminals of the RSP-1500-12 were not checked** against these lugs. At full load it draws 17 A from a 115 V outlet.
 - **Neither is a supply for the first test.** Neither has a current limit you can turn down. Use a small bench supply for that.
 
@@ -149,7 +154,7 @@ If it binds, stop and note where. Do not file the connector.
 2. Drop the tags into the lid to match, screw the lid on, and mark both cables. The fuse goes in the **positive** cable, close to the supply.
 3. Without the device: check for no continuity between the bars. Then switch the supply on, and check voltage **and sign** at the socket against the tags. Switch off and wait for zero volts.
 4. Plug the device in until it stops. Connect a **bench supply limited to 1 A**, set to 12.2 V. Raise the limit in small steps. If the voltage stays near zero, switch off: that is a short or reversed polarity.
-5. Change to the large supply, with the fuse fitted. Run 15 minutes each at about 20, 40 and 60 A, if the device can draw that much.
+5. Measure the large supply at the socket before the device is plugged in, and compare it with the [voltage table](supply.md#what-127-v-means). Then change to it, with the fuse fitted. Run 15 minutes each at about 20, 40 and 60 A, if the device can draw that much.
 6. Tape a thermocouple to each bolt before closing the lid and lead its wire out beside the cable. **Stop at 55 °C with PETG, or 75 °C with ABS.** One pole much hotter than the other means a bad joint or contact.
 
 A server supply can trip, or keep feeding a fault, without blowing the fuse. Stay with it while it runs.
