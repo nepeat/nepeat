@@ -59,6 +59,51 @@ fn a_payment_to_a_vendor_is_a_receipt_not_a_transfer() {
 }
 
 #[test]
+fn vendor_evidence_must_distinguish_a_card_charge_from_a_payoff() {
+    for (sender, message, expected) in [
+        (
+            "Sloan Hospital",
+            "Your automatic payment has been processed.",
+            "Receipt",
+        ),
+        ("Northlight Power", "Credit card payment received", "Receipt"),
+        (
+            "Bay Insurance",
+            "Mortgagee on record. Premium payment received",
+            "Receipt",
+        ),
+        ("Ivy Bank", "Premium Rewards credit card payment received", "Payment"),
+        ("Ivy Bank", "Your credit card autopay has been processed", "Payment"),
+        (
+            "Ivy Bank",
+            "Your payment was received\nVisa card ending in 1234",
+            "Payment",
+        ),
+    ] {
+        let lines = [sender, message, "Amount paid: $12.00"];
+        let (paper, _) = with(&lines);
+        assert!(tagger::answer(&paper).is_kind(expected), "{sender} {message}");
+        let checked = filed(&lines, "Payment", Some("USD12.00"));
+        assert!(checked.is_kind(expected), "{sender} {message}");
+        assert_eq!(amount(&checked).value.as_deref(), Some("USD12.00"));
+    }
+    for text in [
+        "No payment received as of June 1",
+        "If payment is received late",
+        "Your monthly payment received June 1 was returned",
+    ] {
+        let lines = ["Hill Clinic", text];
+        let (paper, _) = with(&lines);
+        assert!(!tagger::answer(&paper).is_kind("Receipt"), "{text}");
+        let checked = filed(&lines, "Payment", None);
+        assert!(!checked.is_kind("Receipt") && !checked.is_kind("Payment"), "{text}");
+    }
+    for text in ["Fedwire payment sent to Cedar Title", "HELOC payment received"] {
+        assert!(filed(&["Ivy Bank", text], "Payment", None).is_kind("Payment"));
+    }
+}
+
+#[test]
 fn a_mortgage_payment_notice_keeps_its_existing_kind() {
     let lines = [
         "Alder Bank",
