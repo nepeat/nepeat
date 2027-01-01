@@ -25,6 +25,7 @@ Commands on the records, with DATABASE_URL:
   again tagging PAPER      tag one paper again, by the number in its address
   again numbers [--apply]  count or save bill and receipt numbers from existing readings
   again second [--unsure] [--apply PREVIEW]  estimate or queue independent text readings
+  again second import FILE [--apply TOKEN]  preview or import offline readings (- for stdin)
   again names [--apply]    preview or join senders, makers and models that differ only in punctuation or case
   again names join FIELD FROM TO [--apply]  the same for one name that only looks alike
   again garbled [PAPER...]  list papers whose text makes no sense and what a new reading gives, or read these again
