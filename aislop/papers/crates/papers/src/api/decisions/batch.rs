@@ -1,8 +1,8 @@
-use super::{Action, Change, Field, Home, KINDS, checked, decide, reverse};
+use super::{Action, Change, Field, Home, KINDS, checked, decide, money, parse_money, reverse};
 use crate::{api::catalog, files::sha256};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -10,6 +10,8 @@ struct Entry {
     paper: i64,
     sha256: String,
     changes: Vec<Edit>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    flip_lines: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -21,8 +23,95 @@ struct Edit {
     value: String,
 }
 
+fn reversed(card: &Value) -> std::result::Result<Vec<Action>, &'static str> {
+    let (currency, total) = card["amount"].as_str().and_then(parse_money).ok_or("missing total")?;
+    let lines = card["lines"].as_array().filter(|l| !l.is_empty()).ok_or("no lines")?;
+    let mut actions = vec![];
+    let mut sum = 0i128;
+    for line in lines {
+        let amount = &line["amount"];
+        if amount["corrected"] == true {
+            return Err("already corrected");
+        }
+        let (code, minor) = amount["value"].as_str().and_then(parse_money).ok_or("missing amount")?;
+        if code != currency {
+            return Err("different currencies");
+        }
+        sum += i128::from(minor);
+        if minor != 0 {
+            actions.push(Action::Correct {
+                key: line["key"].as_str().ok_or("missing line")?.to_owned(),
+                value: Some(money(code, minor.checked_neg().ok_or("amount out of range")?)),
+                place: None,
+            });
+        }
+    }
+    if sum == i128::from(total) {
+        return Err("already adds up");
+    }
+    if total >= 0 || -sum != i128::from(total) {
+        return Err("not an exact refund");
+    }
+    Ok(actions)
+}
+
+async fn inspect(home: &Home) -> Result<()> {
+    let ids: Vec<i64> = serde_json::from_reader(std::io::stdin().lock())?;
+    ensure!(!ids.is_empty(), "Empty selection");
+    let mut tx = catalog::catalog_transaction(home).await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *tx)
+        .await?;
+    let history: Vec<(i64, String, bool, Value)> = sqlx::query_as(
+        "SELECT h.id,p.sha256,h.skipped,jsonb_build_object(
+            'amount_at',a.made_at,'last_edit',(
+                SELECT max(greatest(d.made_at,u.made_at)) FROM decisions d
+                LEFT JOIN decisions u ON u.reverses=d.token
+                LEFT JOIN corrections c ON c.id=d.correction_id
+                LEFT JOIN line_corrections l ON l.decision=d.token
+                WHERE d.filing_id=h.id AND (c.field='amount' OR l.id IS NOT NULL)))
+         FROM home_papers h JOIN papers p ON p.id=h.paper_id
+         LEFT JOIN current_corrections a ON a.filing_id=h.id AND a.field='amount'
+         WHERE h.home=$1 AND h.id=ANY($2) AND h.state='active'
+         AND NOT EXISTS (SELECT FROM receipt_versions WHERE scan=h.id OR digital=h.id)",
+    )
+    .bind(&home.name)
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    ensure!(
+        history.len() == ids.len(),
+        "Need distinct active, unpaired originals in this home"
+    );
+    let mut cards = catalog::details(&mut tx, home, &ids).await.map_err(|e| anyhow!(e.1))?;
+    let mut report = catalog::review_summary(&mut tx, home, Some(&ids))
+        .await
+        .map_err(|e| anyhow!(e.1))?;
+    for (id, hash, skipped, mut row) in history {
+        let mut card = cards.remove(&id).with_context(|| format!("Missing paper {id}"))?;
+        row["sha256"] = json!(hash);
+        row["skipped"] = json!(skipped);
+        row["revision"] = card["revision"].take();
+        row["unsure"] = card["unsure"].take();
+        row["amount"] = card["amount"].clone();
+        row["lines"] = json!({});
+        if let Some(lines) = card["lines"].as_array_mut() {
+            for line in lines {
+                let key = line["key"].as_str().context("Missing line key")?.to_owned();
+                row["lines"][key] = line["amount"].take()["value"].clone();
+            }
+        }
+        row["fields"] = json!(sha256(&serde_json::to_vec(&card)?));
+        report["papers"][id.to_string()] = row;
+    }
+    tx.rollback().await?;
+    println!("{report}");
+    Ok(())
+}
+
 pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
     let apply = match args {
+        ["--inspect-batch"] => return inspect(home).await,
         ["--undo-batch", token] => return undo(home, token).await,
         ["--batch", "--apply", token] => Some(*token),
         ["--batch"] => None,
@@ -33,6 +122,10 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
     ensure!(!entries.is_empty(), "Empty selection");
     ensure!(entries.windows(2).all(|p| p[0].paper != p[1].paper), "Repeated paper");
     for e in &mut entries {
+        ensure!(
+            !e.flip_lines || e.changes.is_empty(),
+            "Do not mix a line reversal with other changes"
+        );
         ensure!(
             e.sha256.len() == 64 && e.sha256.bytes().all(|b| b.is_ascii_hexdigit()),
             "Invalid SHA-256 for paper {}",
@@ -94,6 +187,19 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
         let revision = card["revision"].as_str().context("Missing revision")?;
         let mut actions = Vec::new();
         let mut plan = json!({});
+        if entry.flip_lines {
+            match reversed(card) {
+                Ok(lines) => {
+                    for action in &lines {
+                        if let Action::Correct { key, .. } = action {
+                            plan[key] = json!("reverse");
+                        }
+                    }
+                    actions = lines;
+                }
+                Err(reason) => plan["lines"] = json!(reason),
+            }
+        }
         for edit in &entry.changes {
             let key = edit.field.name();
             plan[key] = if card["fields"][key]["corrected"] == true {
@@ -126,7 +232,7 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
     let hash = sha256(&serde_json::to_vec(&(&home.name, entries, &preview))?);
     let token = format!("{count}-{hash}");
     let Some(shown) = apply else {
-        let unsure = catalog::awaiting_review(&mut tx, home)
+        let summary = catalog::review_summary(&mut tx, home, None)
             .await
             .map_err(|e| anyhow!(e.1))?;
         tx.rollback().await?;
@@ -134,7 +240,7 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
             println!("{row}");
         }
         println!("{count} changes. Checked {} originals.", ids.len());
-        println!("Papers in Unsure in this home: {unsure}");
+        println!("Papers in Unsure in this home: {}", summary["unsure"]);
         if count > 0 {
             println!("To save, repeat with --apply {token}");
         }
