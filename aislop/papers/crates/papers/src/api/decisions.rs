@@ -3,6 +3,7 @@ use crate::{
     records,
     wire::{Field, KINDS, Place, money, parse_money},
 };
+use anyhow::{Context, anyhow, bail, ensure};
 use axum::{
     Json,
     extract::{Path, State},
@@ -85,6 +86,54 @@ fn checked(field: Field, value: &str) -> Result<String> {
     }
     records::check(field, value).map_err(|_| INVALID)?;
     Ok(value.to_owned())
+}
+
+pub(crate) async fn correct(args: &[&str]) -> anyhow::Result<()> {
+    let (fields, apply) = match args {
+        [fields @ .., "--apply", token] => (fields, Some(*token)),
+        _ => (args, None),
+    };
+    let &[paper, key, value] = fields else {
+        bail!("Usage: papers correct PAPER amount|kind VALUE [--apply PREVIEW]");
+    };
+    let id: i64 = paper.parse().context("PAPER is a number")?;
+    let field = match key {
+        "amount" => Field::Amount,
+        "kind" => Field::Kind,
+        _ => bail!("Choose amount or kind"),
+    };
+    let value = checked(field, value).map_err(|_| anyhow!("Invalid {key}"))?;
+    let pool = sqlx::PgPool::connect(&crate::setting("DATABASE_URL")?).await?;
+    let home = Home::with_pool(pool).await?;
+    let card = super::catalog::detail(&mut *home.pool.acquire().await?, &home, id)
+        .await
+        .map_err(|e| anyhow!(e.1))?;
+    let revision = card["revision"].as_str().context("No revision for this paper")?;
+    let preview = crate::files::sha256(&serde_json::to_vec(&(
+        &home.name, id, revision, key, &card[key], &value,
+    ))?);
+    let Some(token) = apply else {
+        println!("Paper {id}, {key}: {} -> {value:?}", card[key]);
+        println!("To save this change, repeat the command with --apply {preview}");
+        return Ok(());
+    };
+    ensure!(token == preview, "Paper or correction changed. Preview again.");
+    let body = Change {
+        revision: revision.to_owned(),
+        action: Action::Correct {
+            key: key.to_owned(),
+            value: Some(value),
+            place: None,
+        },
+    };
+    let Json(answer) = change(State(home), Path(id), Json(body))
+        .await
+        .map_err(|e| anyhow!(e.1))?;
+    println!(
+        "Corrected {key} on paper {id}. Undo: {}",
+        answer["undo"].as_str().unwrap()
+    );
+    Ok(())
 }
 
 pub(super) async fn change(
