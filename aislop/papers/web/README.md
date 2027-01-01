@@ -30,8 +30,9 @@ A page opens the viewer: all pages in one column, with a slider to jump. Text ca
 original photo, whose lines are not kept. The magnifier or Ctrl/⌘+F searches the whole paper, also pages that are not loaded.
 Enter goes to the next hit, Shift+Enter to the one before. With redaction on, covered text cannot be selected or found.
 
-Pages load one after the other from the one being read, and not while they rush past. The small picture stands in until the
-large one is there. Text comes separately, without the picture, once the column stands still.
+The page being read starts first. Other visible pages can load even if it is slow, and nearby pages wait while the column
+rushes past. The small picture stands in until the large one is there. Text comes separately, without the picture, once
+the column stands still. Lists and shelves only request thumbnails in view.
 
 ## Adding papers
 

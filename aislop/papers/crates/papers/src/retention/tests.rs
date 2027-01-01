@@ -35,6 +35,25 @@ async fn remaining(pool: &PgPool) -> Result<Vec<i64>> {
 }
 
 #[tokio::test]
+async fn purge_unlinks_the_thumbnail_with_the_last_copy_of_the_original() -> Result<()> {
+    let pool = database("preview_purge").await;
+    let dir = tempfile::tempdir()?;
+    let raw = Arc::new(Folder(dir.path().into()));
+    let store = Current(pool.clone(), raw.clone());
+    let first = add(&pool, &store, "thumbnail source", "a").await?;
+    let second = add(&pool, &store, "thumbnail source", "b").await?;
+    let hash = sha256(b"thumbnail source");
+    raw.save_preview(&hash, Bytes::from_static(b"thumbnail")).await?;
+    expire(&pool, &[first]).await?;
+    purge(&pool, raw.as_ref()).await?;
+    assert!(raw.preview(&hash).await?.is_some());
+    expire(&pool, &[second]).await?;
+    purge(&pool, raw.as_ref()).await?;
+    assert!(raw.preview(&hash).await?.is_none());
+    Ok(())
+}
+
+#[tokio::test]
 async fn requested_removal_resumes_in_small_batches_and_does_not_wait_for_the_store() -> Result<()> {
     let pool = database("requested_bulk").await;
     let folder = tempfile::tempdir()?;

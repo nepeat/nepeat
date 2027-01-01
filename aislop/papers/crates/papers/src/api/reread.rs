@@ -157,7 +157,9 @@ impl Job {
         }
         let mut images = vec![];
         for page in &paper.pages {
-            let bytes = files::picture(&self.home, self.id, page.number as i32, false, false)
+            let drawing = files::picture(&self.home, self.id, page.number as i32, false, false);
+            let bytes = crate::files::BACKGROUND
+                .scope((), drawing)
                 .await
                 .map_err(|_| "Couldn’t load the page picture.")?;
             let single = paper.total == 1;

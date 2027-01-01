@@ -21,6 +21,7 @@ import { usePositions } from './positions.js';
 import { Icon } from './icons.js';
 import { useNotice } from './notice.js';
 import { look as paperLook, PaperView } from './paper.js';
+import { PauseThumbnails } from './pictures.js';
 import { useReread } from './reread.js';
 import { useReview } from './review.js';
 import { descriptionDrafts, isCurrent, queries, refresh, useServer } from './server.js';
@@ -110,6 +111,7 @@ function Desk() {
   const { question } = review;
   const detail = useServer(queries.paper(selected?.id || question?.id));
   const doc = detail.data;
+  const opening = !doc && !detail.error;
   const settled = ask?.q ?? '';
   const results = useServer(queries.search(settled));
   const searching = !!settled;
@@ -417,11 +419,15 @@ function Desk() {
       {ask && <>
         {wide && tools}
         {lost ? <ErrorMessage error={lost} retry={retry} /> :
-          drawn.current.library || <div class={`py-12 ${blank}`} role="status">Searching…</div>}
+          <PauseThumbnails.Provider value={isOver || !!selected && opening}>
+            {drawn.current.library || <div class={`py-12 ${blank}`} role="status">Searching…</div>}
+          </PauseThumbnails.Provider>}
       </>}
-      <div hidden={view === 'library'}>{lists.dates}</div>
+      <div hidden={view === 'library'}>
+        <PauseThumbnails.Provider value={isOver || view !== 'time' || !!selected && opening}>{lists.dates}</PauseThumbnails.Provider>
+      </div>
     </main>
-    {reviewing && review.panel}
+    {reviewing && <PauseThumbnails.Provider value={!!question && opening}>{review.panel}</PauseThumbnails.Provider>}
     {reviewing && !question && <main class={`check check-done ${blank}`}>{review.menu}<Icon name="check" /><h1>That’s all</h1>
       {notice}
       {reviewCorner}

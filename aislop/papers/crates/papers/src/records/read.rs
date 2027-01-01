@@ -126,7 +126,8 @@ impl Records {
     pub(super) async fn pictures(&self, pages: &[(String, u32, String)]) -> Result<Vec<String>, Trouble> {
         let mut pictures = vec![];
         for (name, number, version) in pages.iter().take(VISION_PAGES as usize) {
-            let drawn = match self.files.picture(name, *number, false, version).await {
+            let drawing = self.files.picture(name, *number, false, version);
+            let drawn = match crate::files::BACKGROUND.scope((), drawing).await {
                 Ok(drawn) => drawn,
                 Err(error) => {
                     let status = error.downcast_ref::<reqwest::Error>().and_then(reqwest::Error::status);

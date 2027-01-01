@@ -122,6 +122,10 @@ export const api = {
   saveRedaction: (settings: Settings) => request<Settings>('/redaction', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings),
   }),
+  async picture(path: string, first: boolean, gone: AbortSignal) {
+    const signal = AbortSignal.any([gone, AbortSignal.timeout(PICTURE_WITHIN)]);
+    return (await answer(path, { signal, priority: first ? 'high' : 'auto' })).blob();
+  },
   layout(path: string, gone?: AbortSignal) {
     const late = AbortSignal.timeout(PICTURE_WITHIN);
     return request<Layout>(`/papers/${path}`, { signal: gone ? AbortSignal.any([gone, late]) : late });

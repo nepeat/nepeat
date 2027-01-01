@@ -56,6 +56,7 @@ async fn main() -> Result<()> {
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["reader"] => reader::run().await,
         [reader::PROCESS] => reader::process(),
+        [reader::PROCESS, "pdf"] => reader::pdf_process(),
         ["tagger"] => tagger::run().await,
         ["records"] => records::run().await,
         ["purge"] => retention::preview().await,

@@ -91,6 +91,7 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
             thumb,
             original,
             layout,
+            ..
         }) => {
             ensure!((1..=i32::MAX as u32).contains(&page), "Invalid page");
             let is_photo = page_reader::media_type(file) != Some("application/pdf") || page_reader::photo_group(file);
@@ -117,14 +118,7 @@ fn answer(reader: &Reader, ask: Ask, file: &[u8]) -> Result<Vec<u8>> {
                 } else {
                     Geometry::Stored
                 };
-                serde_json::to_vec(&Drawing {
-                    layout,
-                    rendered: Rendered {
-                        image: STANDARD.encode(jpeg),
-                        other: drawn.next().map(|jpeg| STANDARD.encode(jpeg)),
-                        geometry,
-                    },
-                })?
+                drawing(layout, jpeg, drawn.next(), geometry)?
             } else {
                 jpeg
             }
@@ -193,11 +187,47 @@ fn parts(all: &[u8]) -> Result<Vec<Range<usize>>> {
 /// The second process. It gets a question and a file, gives a word and an answer, and ends with the service.
 pub fn process() -> Result<()> {
     let reader = open()?;
+    respond(|ask, file| answer(&reader, ask, file))
+}
+
+fn drawing(layout: Option<String>, jpeg: Vec<u8>, other: Option<Vec<u8>>, geometry: Geometry) -> Result<Vec<u8>> {
+    Ok(serde_json::to_vec(&Drawing {
+        layout,
+        rendered: Rendered {
+            image: STANDARD.encode(jpeg),
+            other: other.map(|jpeg| STANDARD.encode(jpeg)),
+            geometry,
+        },
+    })?)
+}
+
+pub fn pdf_process() -> Result<()> {
+    let pdf = page_reader::PdfPictures::open(&PathBuf::from(setting("PDFIUM_PATH")?))?;
+    respond(|ask, file| {
+        let Ask::Picture(Picture {
+            page, thumb, layout, ..
+        }) = ask
+        else {
+            anyhow::bail!("Expected a page")
+        };
+        ensure!((1..=i32::MAX as u32).contains(&page), "Invalid page");
+        let jpeg = pdf
+            .pictures(file, page, &[if thumb { 500 } else { 1800 }])?
+            .pop()
+            .context("a picture")?;
+        match layout {
+            Some(_) => drawing(layout, jpeg, None, Geometry::Stored),
+            None => Ok(jpeg),
+        }
+    })
+}
+
+fn respond(answer: impl Fn(Ask, &[u8]) -> Result<Vec<u8>>) -> Result<()> {
     let (mut from, mut to) = (io::stdin().lock(), io::stdout().lock());
     write(&mut to, b"ready")?;
     while let Some(ask) = read(&mut from)? {
         let file = read(&mut from)?.context("a question without a file")?;
-        match answer(&reader, serde_json::from_slice(&ask)?, &file) {
+        match answer(serde_json::from_slice(&ask)?, &file) {
             Ok(answer) => write(&mut to, b"done").and_then(|()| write(&mut to, &answer))?,
             Err(error) => write(&mut to, b"refused").and_then(|()| write(&mut to, format!("{error:#}").as_bytes()))?,
         }
@@ -232,9 +262,19 @@ struct Process {
 }
 
 impl Process {
-    async fn start() -> Result<Self> {
-        let mut child = Command::new(env::current_exe()?)
-            .arg(PROCESS)
+    async fn start(worker: Worker) -> Result<Self> {
+        let mut command = Command::new(env::current_exe()?);
+        command.arg(PROCESS);
+        match worker {
+            Worker::Pdf => {
+                command.arg("pdf");
+            }
+            Worker::Small => {
+                command.env("READER_THREADS", "1").env("RAYON_NUM_THREADS", "1");
+            }
+            Worker::Reader => {}
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)
@@ -279,11 +319,19 @@ impl Process {
     }
 }
 
-/// One file at a time, because reading one already uses all processors the service has.
+#[derive(Clone, Copy)]
+enum Worker {
+    Reader,
+    Small,
+    Pdf,
+}
+
 #[derive(Clone)]
 struct Service {
     process: Arc<Mutex<Option<Process>>>,
+    second: Option<Arc<Mutex<Option<Process>>>>,
     longest: Duration,
+    worker: Worker,
 }
 
 type Refused = (StatusCode, String);
@@ -292,13 +340,21 @@ impl Service {
     /// What the file itself makes impossible is the caller's to know, and trying again would not help.
     async fn ask(&self, ask: Ask, file: Bytes) -> Result<Vec<u8>, Refused> {
         let refused = |why: String| (StatusCode::UNPROCESSABLE_ENTITY, why);
-        let mut process = self.process.clone().lock_owned().await;
+        let mut process = match &self.second {
+            None => self.process.clone().lock_owned().await,
+            Some(second) => tokio::select! {
+                biased;
+                first = self.process.clone().lock_owned() => first,
+                other = second.clone().lock_owned() => other,
+            },
+        };
         let longest = self.longest;
-        // A task of its own, because a caller that goes away must not leave an answer behind for the next one.
-        let asked = tokio::spawn(async move {
+        let worker = self.worker;
+        let cancellable = matches!(ask, Ask::Picture(_));
+        let work = async move {
             let mut running = match process.take() {
                 Some(running) => running,
-                None => Process::start().await.map_err(|error| {
+                None => Process::start(worker).await.map_err(|error| {
                     (
                         StatusCode::SERVICE_UNAVAILABLE,
                         format!("the reading process: {error:#}"),
@@ -317,8 +373,14 @@ impl Service {
                     longest.as_secs()
                 ))),
             }
-        });
-        asked.await.unwrap_or_else(|error| Err(refused(error.to_string())))
+        };
+        if cancellable {
+            work.await
+        } else {
+            tokio::spawn(work)
+                .await
+                .unwrap_or_else(|error| Err(refused(error.to_string())))
+        }
     }
 }
 
@@ -332,6 +394,8 @@ struct Pages {
 struct Picture {
     page: u32,
     thumb: bool,
+    #[serde(default)]
+    background: bool,
     #[serde(default)]
     original: bool,
     layout: Option<String>,
@@ -372,22 +436,31 @@ struct Remap {
 pub async fn run() -> Result<()> {
     let service = Service {
         // Starting it now shows at once whether the models are there.
-        process: Arc::new(Mutex::new(Some(Process::start().await.context("the reading process")?))),
+        process: Arc::new(Mutex::new(Some(
+            Process::start(Worker::Reader).await.context("the reading process")?,
+        ))),
         longest: Duration::from_secs(number("READER_SECONDS").unwrap_or(300)),
+        worker: Worker::Reader,
+        second: None,
     };
-    // A process of its own, so that nobody waits for a page until eight others have been read. It starts with the first.
-    let pictures = Service {
+    let lane = |worker| Service {
         process: Arc::default(),
+        second: matches!(worker, Worker::Pdf).then(Arc::default),
         longest: service.longest,
+        worker,
     };
+    let pages = lane(Worker::Pdf);
+    let thumbs = lane(Worker::Pdf);
+    let photos = lane(Worker::Small);
+    let originals = lane(Worker::Reader);
+    let jobs = lane(Worker::Small);
     let json = |answer: Vec<u8>| ([(CONTENT_TYPE, "application/json")], answer).into_response();
     let app = Router::new()
         .route("/healthz", get(|| async { Json(writer()) }))
         .route(
             "/stitch",
             post({
-                let pictures = pictures.clone();
-                // One photo after the other, so that whoever wants to see a page meanwhile waits for one of them only.
+                let pictures = lane(Worker::Reader);
                 move |file: Bytes| async move {
                     let photos = parts(&file).map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
                     let mut strips = vec![];
@@ -407,7 +480,16 @@ pub async fn run() -> Result<()> {
                 } else {
                     "image/jpeg"
                 };
-                let drawn = pictures.ask(Ask::Picture(picture), file).await;
+                let lane = if picture.background {
+                    jobs
+                } else if page_reader::media_type(&file) == Some("application/pdf") && !page_reader::photo_group(&file) {
+                    if picture.thumb { thumbs } else { pages }
+                } else if picture.thumb {
+                    photos
+                } else {
+                    originals
+                };
+                let drawn = lane.ask(Ask::Picture(picture), file).await;
                 drawn.map(|answer| ([(CONTENT_TYPE, media)], answer))
             }),
         )

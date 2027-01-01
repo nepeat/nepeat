@@ -18,11 +18,15 @@ use std::{
 };
 use tokio::{
     fs,
-    sync::{Mutex, OwnedSemaphorePermit, Semaphore},
+    sync::{Mutex, OnceCell, OwnedSemaphorePermit, Semaphore},
 };
+
+mod previews;
+pub(crate) use previews::warm;
 
 tokio::task_local! {
     pub(crate) static UPLOAD: Arc<(OwnedSemaphorePermit, Option<OwnedSemaphorePermit>)>;
+    pub(crate) static BACKGROUND: ();
 }
 
 pub(crate) fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> tokio::task::JoinHandle<T> {
@@ -39,14 +43,43 @@ static KEPT: LazyLock<std::sync::Mutex<Kept>> = LazyLock::new(|| {
         ..Default::default()
     })
 });
-const CONCURRENT_FILES: u32 = 2;
-static SLOTS: Semaphore = Semaphore::const_new(CONCURRENT_FILES as usize);
-static LAST: std::sync::Mutex<Option<(String, Bytes)>> = std::sync::Mutex::new(None);
+static PAGES: Semaphore = Semaphore::const_new(2);
+static PHOTOS: Semaphore = Semaphore::const_new(1);
+static PDF_THUMBS: Semaphore = Semaphore::const_new(2);
+static THUMBS: Semaphore = Semaphore::const_new(1);
+static JOBS: Semaphore = Semaphore::const_new(1);
+type Original = Arc<OnceCell<Bytes>>;
+
+#[derive(Default)]
+struct Sources {
+    active: HashMap<(String, bool), Weak<OnceCell<Bytes>>>,
+    last: Option<Original>,
+}
+
+static SOURCES: LazyLock<std::sync::Mutex<Sources>> = LazyLock::new(Default::default);
+
+fn source(hash: &str, background: bool) -> Original {
+    let mut sources = SOURCES.lock().unwrap_or_else(|e| e.into_inner());
+    sources.active.retain(|_, file| file.strong_count() > 0);
+    let entry = sources.active.entry((hash.to_owned(), background)).or_default();
+    let file = entry.upgrade().unwrap_or_else(|| {
+        let file = Arc::new(OnceCell::new());
+        *entry = Arc::downgrade(&file);
+        file
+    });
+    if !background {
+        sources.last = Some(file.clone());
+    }
+    file
+}
 
 pub async fn clear_pictures() {
-    let _slots = SLOTS.acquire_many(CONCURRENT_FILES).await.unwrap();
-    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-    *last = None;
+    let _jobs = JOBS.acquire().await.unwrap();
+    let _thumbs = THUMBS.acquire().await.unwrap();
+    let _pdf_thumbs = PDF_THUMBS.acquire_many(2).await.unwrap();
+    let _photos = PHOTOS.acquire().await.unwrap();
+    let _pages = PAGES.acquire_many(2).await.unwrap();
+    *SOURCES.lock().unwrap_or_else(|e| e.into_inner()) = Sources::default();
     let mut kept = KEPT.lock().unwrap_or_else(|error| error.into_inner());
     kept.drawn.clear();
     kept.bytes = [0; 2];
@@ -72,35 +105,35 @@ pub trait Files: Send + Sync {
     async fn size(&self, key: &str) -> Result<u64> {
         Ok(self.original(key).await?.context("Missing file")?.len() as u64)
     }
+    async fn preview(&self, _: &str) -> Result<Option<Bytes>> {
+        Ok(None)
+    }
+    async fn save_preview(&self, _: &str, _: Bytes) -> Result<()> {
+        anyhow::bail!("Not a physical store")
+    }
+    async fn cached(&self, _: &Asked) -> Option<Rendered> {
+        None
+    }
     async fn picture(&self, hash: &str, number: u32, thumb: bool, version: &str) -> Result<Bytes> {
         let drawn = self.layout(hash, number, thumb, false, version).await?;
         Ok(STANDARD.decode(drawn.image)?.into())
     }
     async fn layout(&self, hash: &str, number: u32, thumb: bool, original: bool, version: &str) -> Result<Rendered> {
-        // An open paper asks for ten pages at once. The reader draws one after the other, so the others wait here with
-        // nothing in memory, and the file is fetched once for all of them.
-        type Drawing = Mutex<Option<(Bytes, tokio::sync::SemaphorePermit<'static>)>>;
-        static DRAWING: LazyLock<std::sync::Mutex<HashMap<String, Weak<Drawing>>>> = LazyLock::new(Default::default);
+        type Drawing = Mutex<Option<(Original, tokio::sync::SemaphorePermit<'static>)>>;
+        type Drawings = HashMap<(String, u32, bool), Weak<Drawing>>;
+        static DRAWING: LazyLock<std::sync::Mutex<Drawings>> = LazyLock::new(Default::default);
         let kept = || KEPT.lock().unwrap_or_else(|error| error.into_inner());
-        let mut asked = Asked {
-            hash: hash.to_owned(),
-            number,
-            thumb,
-            original,
-            grid: (!original && version.starts_with("5:")).then(|| version.to_owned()),
-            layout: if original {
-                "1"
-            } else {
-                crate::reader::picture_version(version)
-            },
-        };
+        let mut asked = Asked::new(hash, number, thumb, original, version);
+        let background = BACKGROUND.try_with(|_| ()).is_ok();
         if let Some(drawn) = kept().get(&asked) {
             return Ok(drawn);
         }
         let drawing = {
             let mut files = DRAWING.lock().unwrap_or_else(|e| e.into_inner());
             files.retain(|_, lock| lock.strong_count() > 0);
-            let lock = files.entry(hash.to_owned()).or_default();
+            let lock = files
+                .entry((hash.to_owned(), if thumb { 0 } else { number }, background))
+                .or_default();
             lock.upgrade().unwrap_or_else(|| {
                 let new = Arc::new(Mutex::new(None));
                 *lock = Arc::downgrade(&new);
@@ -112,24 +145,34 @@ pub trait Files: Send + Sync {
         if let Some(drawn) = kept().get(&asked) {
             return Ok(drawn);
         }
-        let file = if let Some((file, _)) = &*drawing {
-            file.clone()
-        } else {
-            let slot = SLOTS.acquire().await?;
-            let last = || LAST.lock().unwrap_or_else(|e| e.into_inner());
-            let cached = last()
-                .as_ref()
-                .filter(|(of, _)| of == hash)
-                .map(|(_, file)| file.clone());
-            let file = match cached {
-                Some(file) => file,
-                None => self.original(hash).await?.context("Missing original")?,
+        if thumb
+            && number == 1
+            && !original
+            && !background
+            && let Some(drawn) = self.cached(&asked).await
+        {
+            return Ok(drawn);
+        }
+        if drawing.is_none() {
+            let slots = if background {
+                &JOBS
+            } else if thumb && version == page_reader::PDF_VERSION {
+                &PDF_THUMBS
+            } else if thumb {
+                &THUMBS
+            } else if version == page_reader::PDF_VERSION && !original {
+                &PAGES
+            } else {
+                &PHOTOS
             };
-            *last() = Some((hash.to_owned(), file.clone()));
-            *drawing = Some((file.clone(), slot));
-            file
-        };
-        let mut drawn = self.draw(&asked, file).await?;
+            let slot = slots.acquire().await?;
+            *drawing = Some((source(hash, background), slot));
+        }
+        let (source, _) = drawing.as_ref().unwrap();
+        let file = source
+            .get_or_try_init(|| async { self.original(hash).await?.context("Missing original") })
+            .await?;
+        let mut drawn = self.draw(&asked, file.clone()).await?;
         let other = drawn.other.take();
         let mut kept = kept();
         kept.put(asked.clone(), drawn.clone());
@@ -157,8 +200,9 @@ pub trait Files: Send + Sync {
             ..
         } = asked;
         let url = format!(
-            "{}/picture?page={number}&thumb={thumb}&original={original}",
-            setting("READER_URL")?
+            "{}/picture?page={number}&thumb={thumb}&original={original}&background={}",
+            setting("READER_URL")?,
+            BACKGROUND.try_with(|_| ()).is_ok()
         );
         let view = asked
             .grid
@@ -189,6 +233,23 @@ pub struct Asked {
     original: bool,
     layout: &'static str,
     grid: Option<String>,
+}
+
+impl Asked {
+    fn new(hash: &str, number: u32, thumb: bool, original: bool, version: &str) -> Self {
+        Self {
+            hash: hash.to_owned(),
+            number,
+            thumb,
+            original,
+            grid: (!original && version.starts_with("5:")).then(|| version.to_owned()),
+            layout: if original {
+                "1"
+            } else {
+                crate::reader::picture_version(version)
+            },
+        }
+    }
 }
 
 /// What was drawn last, because a photo takes seconds. Large pictures do not push out the small ones of the timeline.
@@ -254,6 +315,12 @@ pub async fn reserve(db: &mut PgConnection, hashes: &[String]) -> sqlx::Result<(
 
 #[async_trait::async_trait]
 impl Files for Current {
+    async fn cached(&self, asked: &Asked) -> Option<Rendered> {
+        tokio::time::timeout(Duration::from_millis(180), self.load_preview(asked))
+            .await
+            .ok()?
+            .ok()?
+    }
     async fn original(&self, hash: &str) -> Result<Option<Bytes>> {
         let generation = sqlx::query_scalar("SELECT generation FROM original_paths WHERE sha256=$1")
             .bind(hash)
@@ -338,6 +405,21 @@ impl Folder {
 
 #[async_trait::async_trait]
 impl Files for Folder {
+    async fn preview(&self, key: &str) -> Result<Option<Bytes>> {
+        digest(key)?;
+        match fs::read(self.0.join(format!("{key}.thumb"))).await {
+            Ok(bytes) => Ok(Some(bytes.into())),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+    async fn save_preview(&self, key: &str, bytes: Bytes) -> Result<()> {
+        digest(key)?;
+        let folder = self.0.clone();
+        let name = format!("{key}.thumb");
+        blocking(move || keep(&folder, &name, &bytes)).await??;
+        Ok(())
+    }
     async fn original(&self, key: &str) -> Result<Option<Bytes>> {
         self.check().await?;
         if key.len() != 64 && key.bytes().all(|c| c.is_ascii_hexdigit()) {
@@ -356,6 +438,11 @@ impl Files for Folder {
     async fn unlink(&self, name: &str) -> Result<()> {
         digest(name)?;
         self.check().await?;
+        if let Err(error) = fs::remove_file(self.0.join(format!("{name}.thumb"))).await
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(error.into());
+        }
         match fs::remove_file(self.0.join(name)).await {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => self.check().await,
             result => Ok(result?),
@@ -400,8 +487,24 @@ fn path(hash: &str) -> Result<object_store::path::Path> {
     Ok(format!("originals/{}/{hash}", &hash[..2]).into())
 }
 
+fn preview_path(key: &str) -> Result<object_store::path::Path> {
+    digest(key)?;
+    Ok(format!("thumbnails/{}/{key}", &key[..2]).into())
+}
+
 #[async_trait::async_trait]
 impl Files for Bucket {
+    async fn preview(&self, key: &str) -> Result<Option<Bytes>> {
+        match self.0.get(&preview_path(key)?).await {
+            Ok(get) => Ok(Some(get.bytes().await?)),
+            Err(object_store::Error::NotFound { .. }) => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+    async fn save_preview(&self, key: &str, bytes: Bytes) -> Result<()> {
+        self.0.put(&preview_path(key)?, bytes.into()).await?;
+        Ok(())
+    }
     async fn original(&self, sha256: &str) -> Result<Option<Bytes>> {
         let data = match self.0.get(&path(sha256)?).await {
             Ok(get) => get.bytes().await?,
@@ -420,6 +523,7 @@ impl Files for Bucket {
     }
 
     async fn unlink(&self, name: &str) -> Result<()> {
+        self.0.delete(&preview_path(name)?).await?;
         self.0.delete(&path(name)?).await?;
         Ok(())
     }
@@ -553,6 +657,67 @@ mod tests {
             _ = files.picture("slow file", 1, false, "4") => panic!("unexpected drawing"),
             bytes = tokio::time::timeout(Duration::from_secs(3), thumb) => assert_eq!(bytes.unwrap(), "thumb"),
         }
+    }
+
+    #[tokio::test]
+    async fn an_open_page_passes_an_unfinished_thumbnail_of_the_same_file() {
+        struct Slow(tokio::sync::Notify);
+        #[async_trait::async_trait]
+        impl Files for Slow {
+            async fn original(&self, _: &str) -> Result<Option<Bytes>> {
+                Ok(Some(Bytes::from_static(b"paper")))
+            }
+            async fn draw(&self, asked: &Asked, _: Bytes) -> Result<Rendered> {
+                if asked.thumb {
+                    self.0.notify_one();
+                    std::future::pending::<()>().await;
+                }
+                Ok(Rendered {
+                    image: STANDARD.encode("open"),
+                    other: None,
+                    geometry: crate::reader::Geometry::Stored,
+                })
+            }
+        }
+        let files = Slow(tokio::sync::Notify::new());
+        let paper = "an open paper with a slow thumbnail";
+        let open = async {
+            files.0.notified().await;
+            files.picture(paper, 1, false, page_reader::PDF_VERSION).await.unwrap()
+        };
+        tokio::select! {
+            _ = files.picture(paper, 1, true, page_reader::PDF_VERSION) => panic!("unexpected drawing"),
+            bytes = tokio::time::timeout(Duration::from_secs(3), open) => assert_eq!(bytes.unwrap(), "open"),
+        }
+    }
+
+    #[tokio::test]
+    async fn neighbouring_full_pages_share_the_download_but_not_the_draw() {
+        struct Pages(std::sync::atomic::AtomicUsize, tokio::sync::Barrier);
+        #[async_trait::async_trait]
+        impl Files for Pages {
+            async fn original(&self, _: &str) -> Result<Option<Bytes>> {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                tokio::task::yield_now().await;
+                Ok(Some(Bytes::from_static(b"manual")))
+            }
+            async fn draw(&self, asked: &Asked, _: Bytes) -> Result<Rendered> {
+                self.1.wait().await;
+                Ok(Rendered {
+                    image: STANDARD.encode(asked.number.to_string()),
+                    other: None,
+                    geometry: crate::reader::Geometry::Stored,
+                })
+            }
+        }
+        let files = Pages(0.into(), tokio::sync::Barrier::new(2));
+        let draw = |number| files.picture("two open pages", number, false, page_reader::PDF_VERSION);
+        let (first, second) = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(draw(1), draw(2)) })
+            .await
+            .unwrap();
+        assert_eq!(first.unwrap(), "1");
+        assert_eq!(second.unwrap(), "2");
+        assert_eq!(files.0.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 
     #[tokio::test]

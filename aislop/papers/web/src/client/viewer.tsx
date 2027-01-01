@@ -221,7 +221,8 @@ function Leaf({ doc, page, photo, ratio, width, height, top, unread, current, ne
   const [drawn, setDrawn] = useState(false);
   const [text, setText] = useState<Layout['lines']>();
   const isWanted = now !== undefined || picked;
-  useLayoutEffect(() => live || later ? undefined : after(hold, () => start(true)), [live, later]);
+  useLayoutEffect(() => live || !current ? undefined : after(hold, () => start(true)), [live, current]);
+  useEffect(() => live || current || !inView && later ? undefined : after(inView ? hold : moving, () => start(true)), [live, current, later, inView]);
   useEffect(() => () => settled(page, false), []);
   useEffect(() => {
     if (!(drawn || isWanted) || photo || unread) return;
@@ -240,7 +241,7 @@ function Leaf({ doc, page, photo, ratio, width, height, top, unread, current, ne
   // No transition: with less motion everything else has one of an instant, which would leave the column at its height from before.
   return <div class="leaf absolute inset-x-0 mx-auto contain-strict transition-none" data-page={page} data-in-view={inView || undefined} aria-current={current ? 'page' : undefined}
     style={{ top: `${top}px`, width: `${width}px`, height: `${height}px` }}>
-    {live && near ? <Sheet key={photo ?? 0} doc={doc} page={photo ?? page} original={!!photo} unread={unread} places={places} full={{
+    {live && near ? <Sheet key={photo ?? 0} doc={doc} page={photo ?? page} first={current} original={!!photo} unread={unread} places={places} full={{
       ratio, rough: !drawn && inView, lines: found => client.setQueryData(queries.lines(doc.id, page).queryKey, found),
       done: ratio => {
         if (ratio) measured(photo ? `photo ${photo}` : String(page), ratio);
@@ -555,16 +556,16 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
   const browsing = multiple && !!original && !isText;
   const at = browsing ? original : page;
   const total = browsing ? photos.length : doc.pages;
-  const turn = (n: number) => {
+  const turn = (n: number, sliding = false) => {
+    hold.current = sliding ? performance.now() + REST : 0;
     moved();
     if (browsing) switchTo(n);
     else setTarget({ page: n });
   };
   const isNear = (n: number) => n >= view.from && n <= view.to;
   const isPicked = (n: number) => !!selected && n >= selected[0] && n <= selected[1];
-  // One after the other from the one that is read, first downwards, so that it does not share the connection.
   const away = (n: number) => n < page ? page - n + .5 : n - page;
-  const next = column.leaves.slice(view.from - 1, view.to).map(leaf => leaf.page).filter(n => !settled.has(n)).sort((a, b) => away(a) - away(b))[0];
+  const next = column.leaves.slice(view.from - 1, view.to).map(leaf => leaf.page).filter(n => (isText || n !== page) && !settled.has(n)).sort((a, b) => away(a) - away(b))[0];
   return <Dialog title={browsing ? `${at} / ${total}` : `Page ${page} of ${doc.pages}`} short={total > 1 ? `${at}/${total}` : ''} close={() => close(page)} look={`${dialog} ${hasPhotos ? `${withPhotos} ${match && total > 1 ? linesCovered : lines}` : `max-w-none ${isText ? tall : ''}`}`} tools={tools}>
     {search.open && <div class="find mb-3 flex gap-2">
       <div class="relative min-w-0 flex-1">
@@ -592,7 +593,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
           sonnet={sonnet} choose={setSonnet} match={match} query={search.query} now={hit?.page === leaf.page ? hit.index : undefined}
           grown={grown} settled={settle} shown={reach} /> : <Leaf key={leaf.page} {...leaf} width={leaf.width * scale} height={leaf.height * scale} top={leaf.top * scale} doc={doc} current={leaf.page === page}
           unread={leaf.page > ready} near={isNear(leaf.page)} inView={leaf.page >= view.first && leaf.page <= view.last} picked={isPicked(leaf.page)}
-          later={leaf.page !== next && leaf.page !== page} hold={hold} moving={moving}
+          later={leaf.page !== next} hold={hold} moving={moving}
           places={places?.filter(p => p.page === leaf.page)} match={match} query={search.query}
           now={hit?.page === leaf.page ? hit.index : undefined} measured={measured} settled={settle} />)}
       </div>
@@ -600,10 +601,7 @@ export function Viewer({ doc, start, close, places, ready = doc.pages }: {
     {match && !isText && Object.values(originals).some(Boolean) && <span role="status" class="invisible mt-2 text-center text-sm font-semibold in-[.viewer:has([data-in-view]_[data-unredacted])]:visible">Original not redacted</span>}
     {total > 1 && <div class={`mt-4 select-none ${slider} ${search.open ? 'short:hidden' : ''} ${hasPhotos ? 'desk:[&>button]:min-h-touch' : ''}`}>
       <button disabled={at === 1} onClick={() => turn(at - 1)}>Previous</button>
-      <input type="range" aria-label={browsing ? 'Go to photo' : 'Go to page'} min="1" max={total} value={at} onInput={e => {
-        hold.current = performance.now() + REST;
-        turn(+e.currentTarget.value);
-      }} />
+      <input type="range" aria-label={browsing ? 'Go to photo' : 'Go to page'} min="1" max={total} value={at} onInput={e => turn(+e.currentTarget.value, true)} />
       <button disabled={at === total} onClick={() => turn(at + 1)}>Next</button>
     </div>}
   </Dialog>;

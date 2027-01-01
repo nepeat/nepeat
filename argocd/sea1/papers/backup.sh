@@ -65,7 +65,7 @@ case "$1" in
         export RCLONE_CONFIG_SOURCE_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY"
         source="source:$BUCKET_NAME"
         target="archive:files/$(date -u +%Y%m%dT%H%M%SZ)-$HOSTNAME"
-        rclone copy --immutable "$source" "$target/data"
+        rclone copy --immutable --exclude '/thumbnails/**' "$source" "$target/data"
         # From the copy to the source: a paper that arrived meanwhile is in the next snapshot.
         rclone check --download --one-way "$target/data" "$source"
         date -u +%FT%TZ | rclone rcat "$target/complete"
