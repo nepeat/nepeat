@@ -114,6 +114,139 @@ fn a_lone_item_is_not_evidence_of_an_unprinted_total() {
 }
 
 #[test]
+fn a_receipt_can_name_its_total_even_when_the_item_repeats_it() {
+    let check = |lines: &[&str], row: usize| {
+        let (paper, rules) = with(lines);
+        let mut answer = receipt();
+        answer["bill"] = json!({"currency":"USD","total":"5.00","total_row":row,
+            "lines":[{"kind":"item","row":row,"name":"Tea","amount":"5.00"}]});
+        let tagged = interpret(&paper, &rules, &answer).unwrap();
+        assert!(tagged.bill.unwrap().unsure());
+        let amount = tagged.guesses.iter().find(|g| g.field == Field::Amount).unwrap();
+        (!amount.unsure()).then(|| amount.place.as_ref().unwrap().quad[0][1])
+    };
+    for label in ["Order total:", "Total amount charged:", "Amount refunded:", "You paid"] {
+        let line = format!("{label} $5.00 USD");
+        assert_eq!(check(&["Town Market", &line], 2), Some(0.04));
+    }
+    assert_eq!(check(&["Tea $5.00", "Amount paid", "$5.00"], 1), Some(0.08));
+    assert_eq!(check(&["Tea $5.00", "Total $5.00"], 1), Some(0.04));
+    for other in [
+        "Subtotal $5.00",
+        "Total savings $5.00",
+        "Page total $5.00",
+        "Minimum payment amount $5.00",
+        "Total $5.00 per month",
+        "Total $5.00 CAD",
+        "Total -$5.00",
+        "Payment $5.00",
+        "Total $5.00 $6.00",
+        "Tea $5.00",
+    ] {
+        assert_eq!(check(&["Tea $5.00", other], 1), None, "{other}");
+    }
+    assert_eq!(check(&["Order total: $5.00", "Order total: $6.00"], 1), None);
+    assert_eq!(
+        check(&["Tea $5.00", "Total $5.00", "Tip $1.00", "Total paid $6.00"], 1),
+        None
+    );
+    assert_eq!(check(&["Tea $5.00", "Total $5.00", "Card charged $6.00"], 1), None);
+    for rival in ["Total: USD $6.00", "Totaldue $6.00", "Balance due $3.00"] {
+        assert_eq!(check(&["Tea $5.00", "Total $5.00", rival], 1), None);
+    }
+    assert_eq!(check(&["Tea $5.00", "Total", "Tax", "$5.00"], 1), None);
+}
+
+#[test]
+fn a_split_payment_row_can_contradict_a_total_without_proving_one() {
+    let (mut paper, rules) = with(&["Tea $5.00", "Total $5.00", "Total paid", "Card", "$6.00"]);
+    for (i, cell) in paper.pages[0].lines[2..].iter_mut().enumerate() {
+        cell.row = 2;
+        let x = 0.1 + i as f32 * 0.3;
+        cell.quad = [[x, 0.1], [x + 0.2, 0.1], [x + 0.2, 0.12], [x, 0.12]];
+    }
+    let mut answer = receipt();
+    answer["bill"] = json!({"currency":"USD","total":"5.00","total_row":1,
+        "lines":[{"kind":"item","row":1,"name":"Tea","amount":"5.00"}]});
+    for row in [2, 3] {
+        paper.pages[0].lines[4].row = row;
+        let tagged = interpret(&paper, &rules, &answer).unwrap();
+        let amount = tagged.guesses.iter().find(|g| g.field == Field::Amount).unwrap();
+        assert!(amount.unsure());
+    }
+}
+
+#[test]
+fn a_total_in_a_separate_column_must_align_with_the_amount() {
+    let (mut paper, rules) = with(&["Tea $5.00", "Order total:", "Other", "$5.00"]);
+    let mut answer = receipt();
+    answer["bill"] = json!({"currency":"USD","total":"5.00","total_row":2,
+        "lines":[{"kind":"item","row":1,"name":"Tea","amount":"5.00"}]});
+    for (y, expected) in [(0.04, true), (0.08, false)] {
+        paper.pages[0].lines[3].quad = [[0.85, y], [0.95, y], [0.95, y + 0.02], [0.85, y + 0.02]];
+        let tagged = interpret(&paper, &rules, &answer).unwrap();
+        let amount = tagged.guesses.iter().find(|g| g.field == Field::Amount).unwrap();
+        assert_eq!(!amount.unsure(), expected);
+    }
+}
+
+#[test]
+fn a_currency_declaration_outweighs_tax_terms_in_the_fine_print() {
+    let (paper, _) = with(&[
+        "Invoice",
+        "Tax may include GST",
+        "Tea $2.00",
+        "Milk $3.00",
+        "Total $5.00",
+        "All amounts are in US dollars.",
+    ]);
+    let mut answer = receipt();
+    answer["kind"] = json!("Bill");
+    let tagged = interpret(&paper, &tagger::answer(&paper), &answer).unwrap();
+    assert!(
+        !tagged
+            .guesses
+            .iter()
+            .find(|g| g.field == Field::Amount)
+            .unwrap()
+            .unsure()
+    );
+}
+
+#[test]
+fn a_receipt_with_a_cleared_balance_can_still_prove_the_charge() {
+    let (paper, _) = with(&[
+        "Town Market",
+        "Receipt",
+        "Tea $2.00",
+        "Milk $3.00",
+        "Total invoice: $5.00",
+        "Balance due: $0.00",
+    ]);
+    let mut rules = tagger::answer(&paper);
+    let local = rules.guesses.iter_mut().find(|g| g.field == Field::Amount).unwrap();
+    local.value = Some("USD0.00".into());
+    local.sure = 0.95;
+    let unsure = |rules: &Tagged| {
+        interpret(&paper, rules, &receipt())
+            .unwrap()
+            .guesses
+            .iter()
+            .find(|g| g.field == Field::Amount)
+            .unwrap()
+            .unsure()
+    };
+    assert!(!unsure(&rules));
+    rules
+        .guesses
+        .iter_mut()
+        .find(|g| g.field == Field::Amount)
+        .unwrap()
+        .value = Some("USD7.00".into());
+    assert!(unsure(&rules));
+}
+
+#[test]
 fn a_bare_price_below_an_item_is_not_a_separate_total() {
     for (price, unsure) in [("$5.00", true), ("Price: $5.00", true), ("Total $5.00", false)] {
         let (paper, rules) = with(&["Town Market", "Tea", price]);

@@ -185,7 +185,7 @@ pub(super) fn read(
         && paper
             .pages
             .iter()
-            .all(|p| matches!(p.source, page_reader::Source::Text));
+            .all(|p| p.lines.is_empty() || matches!(p.source, page_reader::Source::Text));
     if text {
         let mut occupied: Vec<usize> = data.lines.iter().filter_map(|item| item.row).collect();
         for item in &mut data.lines {
@@ -366,12 +366,35 @@ pub(super) fn read(
     if let Some(guess) = guesses.iter_mut().find(|g| g.field == Field::Amount) {
         let is = |amount: i64| guess.value.as_ref() == Some(&money(code, amount));
         let agreed = confirms(rules, guess);
+        let settled = verified
+            && guess.unsure()
+            && rules
+                .guesses
+                .iter()
+                .any(|g| g.field == Field::Amount && !g.unsure() && g.value.as_deref() == Some(&money(code, 0)));
+        let explicit = if text
+            && answer["kind"] == "Receipt"
+            && difference == Some(0)
+            && let Some(total) = &total
+            && is(total.amount)
+            && total.amount > 0
+            && (settled || !guess.unsure() && !agreed && !printed_total)
+        {
+            page.receipt_total(code, total.amount, settled)
+        } else {
+            None
+        };
         let doubtful = match &total {
             // The same number elsewhere on the paper does not prove a total that the reading has no row for.
             Some(total) => !is(total.amount) || !agreed && (!printed_total || difference.is_some_and(|d| d != 0)),
             None => !agreed && (i64::try_from(sum).is_ok_and(is) || lines.iter().any(|l| is(l.amount))),
         };
-        if doubtful || !agreed && local.is_some_and(|bill| bill.told() != guess.value) {
+        if !agreed && local.is_some_and(|bill| bill.told() != guess.value) {
+            guess.sure = 0.5;
+        } else if let Some(place) = explicit {
+            guess.place = Some(place);
+            guess.sure = 0.9;
+        } else if doubtful {
             guess.sure = 0.5;
         }
         verified &= !guess.unsure();

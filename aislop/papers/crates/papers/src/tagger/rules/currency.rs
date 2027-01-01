@@ -113,11 +113,20 @@ pub(super) fn of(paper: &Paper, signs: &[String]) -> Option<String> {
         return among.first().map(|&only| only.to_owned());
     }
     let fits = |currency: &str| among.as_ref().is_none_or(|among| among.contains(&currency));
+    let dollars = paper.lines.iter().any(|l| {
+        matches!(
+            l.low.trim().trim_end_matches('.'),
+            "all amounts are in us dollars"
+                | "all charges are in us dollars"
+                | "all charges and prices are in us dollars"
+        )
+    });
     let words = paper
         .lines
         .iter()
         .flat_map(|l| WORDS.find_iter(&l.text))
-        .filter_map(|w| plain(w.as_str()));
+        .filter_map(|w| plain(w.as_str()))
+        .chain(dollars.then_some("USD"));
     let words: BTreeSet<_> = words.filter(|c| fits(c)).collect();
     if !words.is_empty() {
         return one(words);
