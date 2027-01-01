@@ -33,7 +33,7 @@ concurrency:
 env:
   IMAGE: ghcr.io/nepeat/nepeat/papers
   POSTGRES_IMAGE: postgres:18.7-alpine
-  RUST_VERSION: 1.99.0
+  RUST_VERSION: "1.101"
   CARGO_TERM_COLOR: always
 
 defaults:

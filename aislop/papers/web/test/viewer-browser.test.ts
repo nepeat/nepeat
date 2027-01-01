@@ -57,6 +57,7 @@ test.each([[382, 580], [1280, 800]])('a long manual is one column that loads onl
   await expect.poll(() => title(page)).toBe('Page 2 of 212');
   await button('Next').click();
   await expect.poll(() => title(page)).toBe('Page 3 of 212');
+  await expect.poll(() => pictures(home)).toContain(4);
   const slider = page.getByRole('slider', { name: 'Go to page' });
   const before = pictures(home).length;
   await slider.evaluate((input: HTMLInputElement) => {
