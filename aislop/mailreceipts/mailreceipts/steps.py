@@ -634,9 +634,15 @@ def following(db: sqlite3.Connection, most: int, varied: bool) -> list[dict]:
 
 
 def send(db: sqlite3.Connection, document: int, upload: str, address: str) -> None:
-    """Send one file with the single-use address of papers. Noted before it leaves, so a lost answer can be looked up."""
+    """Send one file with the address and the single-use header of papers, each on a line.
+
+    Noted before it leaves, so a lost answer can be looked up.
+    """
+    address, _, header = address.strip().partition("\n")
     if not re.fullmatch(r"https://[\w.-]+(:\d+)?/[\w./?=&%~-]+", address):
         raise SystemExit("This is not an upload address")
+    if header and not re.fullmatch(r"Authorization: Bearer [\w.~+/=-]+", header):
+        raise SystemExit("This is not the header of an upload")
     row = db.execute("SELECT * FROM documents WHERE id = ?", (document,)).fetchone()
     if not row or row["state"] != "ready":
         raise SystemExit("This document is not waiting to be sent")
@@ -657,7 +663,7 @@ def send(db: sqlite3.Connection, document: int, upload: str, address: str) -> No
             "-K",
             "-",
         ],
-        input=f'url = "{address}"\n',
+        input=f'url = "{address}"\n' + (f'header = "{header}"\n' if header else ""),
         capture_output=True,
         text=True,
     )

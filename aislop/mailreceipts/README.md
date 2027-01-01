@@ -52,7 +52,7 @@ to the number that `count` found.
 ## Filing
 
 The papers MCP gives a single-use address for each file. For each document of `next`, call `add_paper`, then
-`printf %s ADDRESS | mailreceipts send DOCUMENT UPLOAD`, wait until `upload_status` is done and note its paper with
+`printf 'ADDRESS\nAuthorization: Bearer TOKEN' | mailreceipts send DOCUMENT UPLOAD`, wait until `upload_status` is done and note its paper with
 `mailreceipts settle DOCUMENT PAPER`. `mailreceipts filed` lists uploads that are still `sending` after a break: ask
 `upload_status` about them first, and use `settle DOCUMENT` without a paper only if nothing arrived. Papers keeps an
 identical file once in any case.

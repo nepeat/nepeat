@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     command(
         "send",
-        "send one file to the address on standard input",
+        "send one file, with the address and header of papers on standard input",
         (["document"], {"type": int}),
         (["upload"], {}),
     )

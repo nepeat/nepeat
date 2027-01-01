@@ -185,8 +185,10 @@ def test_attached_pdf_is_filed_unchanged(db, tmp_path, monkeypatch):
     monkeypatch.setattr(
         steps.subprocess, "run", lambda command, **options: sent.append((command, options)) or done
     )
-    steps.send(db, one["document"], "upload-1", "https://papers.example/u/abc")
-    assert "https://papers.example/u/abc" in sent[0][1]["input"]
+    steps.send(db, one["document"], "upload-1", "https://papers.example/u/abc\nAuthorization: Bearer abc")
+    assert (
+        sent[0][1]["input"] == 'url = "https://papers.example/u/abc"\nheader = "Authorization: Bearer abc"\n'
+    )
     with pytest.raises(SystemExit):
         steps.send(db, one["document"], "upload-2", "https://papers.example/u/abc")
     steps.settle(db, one["document"], "77")
