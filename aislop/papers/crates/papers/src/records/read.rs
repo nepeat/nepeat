@@ -6,7 +6,7 @@ use crate::{
     wire::{Read, Tagged, ToTag, VISION_PAGES},
 };
 use axum::{body::Bytes, http::StatusCode};
-use job_queue::Outcome;
+use job_queue::{Outcome, Queue};
 use page_reader::Look;
 use reqwest::Response;
 use serde::de::DeserializeOwned;
@@ -18,6 +18,25 @@ const PAGES_AT_ONCE: u32 = 100;
 const MINUTE: Duration = Duration::from_secs(60);
 
 impl Records {
+    async fn hand_off(&self, paper: i64, kind: &str) -> sqlx::Result<()> {
+        let key = paper.to_string();
+        if kind == LONG {
+            self.queue.ensure(LONG, &key).await?;
+        } else {
+            self.queue.add(PAPER, &key).await?;
+        }
+        let mut db = self.store.pool().acquire().await?;
+        let screen: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT FROM home_papers WHERE paper_id=$1 AND origin='Screen')")
+                .bind(paper)
+                .fetch_one(&mut *db)
+                .await?;
+        if screen {
+            Queue::prioritize_in(&mut db, kind, &key).await?;
+        }
+        Ok(())
+    }
+
     pub(super) async fn understand(&self, paper: i64) -> Result<Outcome, Trouble> {
         let mut reading = self.store.reading(paper, false).await?;
         if reading.is_none() {
@@ -29,7 +48,7 @@ impl Records {
             }
         }
         if !reading.as_ref().is_some_and(|r| r.finished) {
-            self.queue.ensure(LONG, &paper.to_string()).await?;
+            self.hand_off(paper, LONG).await?;
         }
         // A long file gets its name as soon as its first pages are read. That job asks for this one again.
         let Some(reading) = reading.filter(|r| r.finished || r.ready >= TAGGED_PAGES) else {
@@ -139,7 +158,7 @@ impl Records {
         let reading = self.store.reading(paper, false).await?;
         if reading.as_ref().is_some_and(|r| r.finished) {
             self.file.lock().await.take();
-            self.queue.add(PAPER, &paper.to_string()).await?;
+            self.hand_off(paper, PAPER).await?;
             return Ok(Outcome::Done);
         }
         let kept = self.file.lock().await.clone().filter(|(of, _)| *of == paper);
@@ -160,7 +179,7 @@ impl Records {
         if added.is_none() {
             self.store.forget(paper).await?;
         } else if ready < TAGGED_PAGES {
-            self.queue.add(PAPER, &paper.to_string()).await?;
+            self.hand_off(paper, PAPER).await?;
         }
         Ok(Outcome::More)
     }

@@ -42,6 +42,24 @@ async fn a_job_is_there_once_and_goes_to_one_worker() {
 }
 
 #[tokio::test]
+async fn a_priority_request_during_work_keeps_its_place_but_not_after_a_failure() {
+    let (queue, pool) = queue().await;
+    queue.add("read", "desk").await.unwrap();
+    let running = queue.take(&["read"], LEASE).await.unwrap().unwrap();
+    queue.add("read", "batch").await.unwrap();
+    queue.add("read", "desk").await.unwrap();
+    Queue::prioritize_in(&mut pool.acquire().await.unwrap(), "read", "desk")
+        .await
+        .unwrap();
+    queue.finish(&running, Outcome::Done).await.unwrap();
+    let next = queue.take(&["read"], LEASE).await.unwrap().unwrap();
+    assert_eq!(next.key, "desk");
+    queue.finish(&next, Outcome::Outage("offline".into())).await.unwrap();
+    assert_eq!(queue.take(&["read"], LEASE).await.unwrap().unwrap().key, "batch");
+    assert!(queue.take(&["read"], LEASE).await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn work_that_is_asked_for_during_the_job_is_done_after_it() {
     let (queue, _) = queue().await;
     queue.add("settle", "7").await.unwrap();

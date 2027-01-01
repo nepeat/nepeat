@@ -114,7 +114,7 @@ impl Queue {
     pub async fn prioritize_in(connection: &mut PgConnection, kind: &str, key: &str) -> sqlx::Result<()> {
         sqlx::query(
             "UPDATE jobs SET due_at = '-infinity' WHERE kind = $1 AND key = $2
-             AND taken_until IS NULL AND NOT given_up AND due_at <= now()",
+             AND (taken_until IS NULL OR again) AND NOT given_up AND due_at <= now()",
         )
         .bind(kind)
         .bind(key)
@@ -197,7 +197,8 @@ impl Queue {
         sqlx::query(
             "UPDATE jobs SET taken_until = NULL, error = $4, tries = CASE WHEN again THEN 0 ELSE $5 END,
              given_up = NOT again AND ($5 >= $6 OR $8),
-             due_at = now() + CASE WHEN again THEN interval '0' ELSE make_interval(secs => $7) END
+             due_at = CASE WHEN again AND due_at = '-infinity' THEN due_at WHEN again THEN now()
+                 ELSE now() + make_interval(secs => $7) END
              WHERE kind = $1 AND key = $2 AND ticket = $3",
         )
         .bind(&job.kind)
