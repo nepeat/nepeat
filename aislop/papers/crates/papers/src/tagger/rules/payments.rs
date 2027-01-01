@@ -44,7 +44,9 @@ pub(in crate::tagger) fn incomplete(paper: &Paper) -> Option<Place> {
         LazyLock::new(|| Regex::new(r"\b(?:payment|transfer|wire) request (?:was )?received\b").unwrap());
     paper.first_page().find_map(|l| {
         let text = l.low.trim();
-        let stopped = STOP.find(text).is_some_and(|m| !CONDITIONAL.is_match(m.as_str()));
+        let stopped = text
+            .split(". ")
+            .any(|sentence| STOP.is_match(sentence) && !CONDITIONAL.is_match(sentence));
         (stopped || REQUEST.is_match(text) && !text.contains("completed")).then(|| l.whole())
     })
 }

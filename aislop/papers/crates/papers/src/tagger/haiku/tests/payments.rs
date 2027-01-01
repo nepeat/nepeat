@@ -159,6 +159,8 @@ fn fees_and_footers_do_not_describe_a_transfer() {
             "Payment amount: $386.42",
             "Statement balance: $402.00",
             "Your payment may be returned if your bank does not honor it.",
+            "Your payment will be returned if your bank does not honor it.",
+            "A fee applies if your bank returned the payment.",
             "Your payment may appear as pending for up to two days.",
             "Available credit may not reflect pending payments.",
             "View your account statement online.",
