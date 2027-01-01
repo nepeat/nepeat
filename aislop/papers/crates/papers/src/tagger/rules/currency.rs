@@ -24,6 +24,7 @@ fn plain(sign: &str) -> Option<&'static str> {
         "SEK" => "SEK",
         "NOK" => "NOK",
         "DKK" => "DKK",
+        "ISK" => "ISK",
         _ => return None,
     })
 }
@@ -35,7 +36,7 @@ fn meant(sign: &str) -> Vec<&'static str> {
     }
     match sign.trim_end_matches('.').to_lowercase().as_str() {
         "$" => vec!["USD", "CAD", "AUD", "NZD", "SGD", "HKD", "TWD"],
-        "kr" => vec!["SEK", "NOK", "DKK"],
+        "kr" => vec!["SEK", "NOK", "DKK", "ISK"],
         "¥" => vec!["JPY", "CNY"],
         "元" => vec!["CNY", "TWD"],
         _ => vec![],
@@ -54,7 +55,7 @@ pub(super) fn differ(signs: &[String]) -> bool {
 }
 
 static WORDS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(?:USD|CAD|AUD|NZD|SGD|HKD|TWD|EUR|GBP|CHF|JPY|CNY|RMB|KRW|SEK|NOK|DKK)\b|US\$|CA\$|AU\$|NZ\$|HK\$|NT\$|€|£|₩|円|人民币|新臺幣|新台幣")
+    Regex::new(r"\b(?:USD|CAD|AUD|NZD|SGD|HKD|TWD|EUR|GBP|CHF|JPY|CNY|RMB|KRW|SEK|NOK|DKK|ISK)\b|US\$|CA\$|AU\$|NZ\$|HK\$|NT\$|€|£|₩|円|人民币|新臺幣|新台幣")
         .expect("a valid pattern")
 });
 

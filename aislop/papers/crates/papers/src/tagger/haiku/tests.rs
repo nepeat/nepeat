@@ -7,6 +7,198 @@ use axum::{Json, Router, extract::State as AppState, routing::post};
 use page_reader::{Page, Source};
 use sqlx::PgPool;
 
+#[test]
+fn printed_mail_preserves_the_senders_day_unless_the_purchase_has_its_own() {
+    for header in [
+        "Date: 2026-10-01T00:20:00+02:00",
+        "Sent: 2026-10-01 00:20:00 +02:00",
+        "Sent: 2026-10-01 00:20:00 -07:00",
+        "Sent: 2026-10-01 00:20:00 +00:00",
+    ] {
+        for (body, date) in [
+            ("Thanks for shopping", "2026-10-01"),
+            ("Order date: 2026-09-30", "2026-09-30"),
+            ("Delivery date: 2026-09-30", "2026-10-01"),
+        ] {
+            let (paper, _) = with(&[
+                "From: Town Market <sales-notifications-and-orders@shop.example.org>",
+                header,
+                "Subject: Your order confirmation",
+                body,
+                "Total $5.00",
+            ]);
+            let local = tagger::answer(&paper);
+            let mut answer = receipt();
+            answer["date"] = json!(date);
+            let outcome = guesses(&paper, &local, &answer).unwrap();
+            for field in [Field::Date, Field::Sender] {
+                let g = outcome.iter().find(|g| g.field == field).unwrap();
+                assert!(!g.unsure() && g.place.is_some(), "{header} {body} {field:?}");
+            }
+            if body.starts_with("Order") {
+                answer["date"] = json!("2026-10-01");
+                assert!(
+                    guesses(&paper, &local, &answer)
+                        .unwrap()
+                        .iter()
+                        .any(|g| g.field == Field::Date && g.unsure())
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_item_can_name_the_price_a_few_rows_below_it() {
+    for (between, verified) in [
+        ("Item no: 123456", true),
+        ("Beans $2.00", false),
+        ("Subtotal $2.00", false),
+    ] {
+        let (paper, rules) = with(&[
+            "Town Market",
+            "Tea",
+            between,
+            "Price: $2.00",
+            "Milk $3.00",
+            "Total $5.00",
+        ]);
+        let mut answer = receipt();
+        answer["bill"]["lines"][0]["row"] = json!(2);
+        answer["bill"]["lines"][1]["row"] = json!(5);
+        answer["bill"]["total_row"] = json!(6);
+        let bill = interpret(&paper, &rules, &answer).unwrap().bill.unwrap();
+        assert_eq!(bill.sure, verified, "{between}");
+        if verified {
+            assert_eq!(
+                bill.lines[0].amount_place.quad[0][1],
+                paper.pages[0].lines[3].quad[0][1]
+            );
+        }
+    }
+}
+
+#[test]
+fn names_in_a_separate_pdf_column_must_line_up_with_their_prices() {
+    let (mut paper, rules) = with(&[
+        "Tea",
+        "Milk",
+        "Notes",
+        "Notes",
+        "Notes",
+        "$2.00",
+        "$3.00",
+        "Total $5.00",
+    ]);
+    for i in 0..2 {
+        let y = paper.pages[0].lines[i].quad[0][1];
+        paper.pages[0].lines[i].quad = [[0.1, y], [0.4, y], [0.4, y + 0.02], [0.1, y + 0.02]];
+        paper.pages[0].lines[i + 5].quad = [[0.6, y], [0.9, y], [0.9, y + 0.02], [0.6, y + 0.02]];
+    }
+    let mut answer = receipt();
+    answer["bill"]["lines"][0]["row"] = json!(6);
+    answer["bill"]["lines"][1]["row"] = json!(7);
+    answer["bill"]["total_row"] = json!(8);
+    assert!(interpret(&paper, &rules, &answer).unwrap().bill.unwrap().sure);
+    answer["bill"]["lines"][0]["name"] = json!("Milk");
+    assert!(!interpret(&paper, &rules, &answer).unwrap().bill.unwrap().sure);
+    answer["bill"]["lines"][0]["name"] = json!("Tea Milk");
+    assert!(!interpret(&paper, &rules, &answer).unwrap().bill.unwrap().sure);
+}
+
+#[test]
+fn a_repeated_unit_price_does_not_dispute_a_single_item_total() {
+    let (paper, _) = with(&[
+        "RECEIPT",
+        "Description: Tea",
+        "Unit price: $5.00",
+        "Quantity: 1",
+        "Item total: $5.00",
+        "Total $5.00",
+    ]);
+    let mut rules = tagger::answer(&paper);
+    let mut answer = receipt();
+    answer["bill"] = json!({"currency":"USD","total":"5.00","total_row":6,
+        "lines":[{"kind":"item","row":5,"name":"Tea","amount":"5.00"}]});
+    assert!(rules.bill.as_ref().unwrap().adds_up());
+    assert!(interpret(&paper, &rules, &answer).unwrap().bill.unwrap().sure);
+    rules.bill.as_mut().unwrap().lines[0].amount = 600;
+    assert!(interpret(&paper, &rules, &answer).unwrap().bill.unwrap().unsure());
+}
+
+#[test]
+fn a_settled_hotel_folio_is_a_receipt_for_the_charges_not_the_balance() {
+    for (payment, credit, balance, transaction, paid) in [
+        ("Credit Card", "8,100.00", "0.00 ISK", "", true),
+        ("Credit Card", "8,000.00", "100.00 ISK", "", false),
+        ("Credit Card", "8,100.00", "100.00 ISK", "", false),
+        ("Credit Card", "8,100.00", "100", "", false),
+        ("Credit Card", "8,100.00", "0.00 USD", "", false),
+        ("Company transfer", "8,100.00", "0.00 ISK", "", false),
+        ("Rate adjustment", "8,100.00", "0.00 ISK", "8,100.00", false),
+        ("1", "8,100.00", "0.00 ISK", "8,100.00", true),
+        ("1", "8,100.00", "0.00 ISK", "8,000.00", false),
+    ] {
+        let (mut paper, _) = with(&[
+            "Birch Hotel",
+            "Room No. 7",
+            "Invoice Date 07-03-26",
+            "Departure 07-03-26",
+            "Description|Debit ISK|Credit ISK",
+            "Room|8,100.00",
+            "XXXXXXXX1234",
+            &format!("{payment}||8,100.00"),
+            &format!("Total|8,100.00|{credit}"),
+            "Balance",
+            balance,
+            "VAT|0.00",
+            "Total gross|8,100.00",
+            "We accept credit cards",
+            &format!("Transaction Amount|{transaction}"),
+        ]);
+        paper.pages[0].lines = paper.pages[0]
+            .lines
+            .iter()
+            .flat_map(|line| {
+                line.text
+                    .split('|')
+                    .enumerate()
+                    .filter(|(_, s)| !s.is_empty())
+                    .map(|(i, s)| {
+                        let x = 0.1 + i as f32 * 0.3;
+                        let y = line.quad[0][1];
+                        Line {
+                            text: s.to_owned(),
+                            quad: [[x, y], [x + 0.2, y], [x + 0.2, y + 0.02], [x, y + 0.02]],
+                            edges: vec![],
+                            ..line.clone()
+                        }
+                    })
+            })
+            .collect();
+        let mut answer = receipt();
+        answer["kind"] = json!("Statement");
+        answer["amount"] = json!("ISK0");
+        answer["date"] = json!("2026-03-07");
+        answer["bill"] = json!({"currency":"ISK","total":"8100","total_row":9,
+            "lines":[{"kind":"item","row":6,"name":"Room","amount":"8100"},
+            {"kind":"item","row":8,"name":"Credit Card","amount":"8100"}]});
+        let tagged = interpret(&paper, &tagger::answer(&paper), &answer).unwrap();
+        let field = |f| tagged.guesses.iter().find(|g| g.field == f).unwrap();
+        assert_eq!(field(Field::Kind).value.as_deref() == Some("Receipt"), paid);
+        assert_eq!(field(Field::Amount).value.as_deref() == Some("ISK8100"), paid);
+        if paid {
+            assert!(!field(Field::Date).unsure());
+            assert!(!field(Field::Amount).unsure());
+            let bill = tagged.bill.unwrap();
+            assert_eq!(bill.told().as_deref(), Some("ISK8100"));
+            assert_eq!(bill.lines.len(), 1);
+        } else {
+            assert!(field(Field::Amount).unsure());
+        }
+    }
+}
+
 fn sample() -> ToTag {
     let lines = [
         "Town Market",

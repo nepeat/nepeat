@@ -153,7 +153,7 @@ impl Way {
         } else {
             match super::currency::of(paper, &[]).as_deref() {
                 Some("USD") => Some(First::Month),
-                Some("EUR" | "GBP" | "CHF" | "AUD" | "NZD" | "SGD" | "SEK" | "NOK" | "DKK") => Some(First::Day),
+                Some("EUR" | "GBP" | "CHF" | "AUD" | "NZD" | "SGD" | "SEK" | "NOK" | "DKK" | "ISK") => Some(First::Day),
                 _ => None,
             }
         };
@@ -411,7 +411,7 @@ struct Candidate {
 /// The words right before a date say what it is, not those at the start of a long sentence. Without any it is the label.
 fn words_before(paper: &Paper, at: usize, own: &str) -> String {
     let own = own.trim();
-    if own.is_empty() {
+    if matches!(own, "" | ":" | "：") {
         return paper.label(at);
     }
     let long = own.chars().count().saturating_sub(28);
