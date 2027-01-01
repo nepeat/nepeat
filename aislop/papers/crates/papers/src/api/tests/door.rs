@@ -672,6 +672,7 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
         "/api/v1/redaction",
         "/api/v1/arrange",
         "/api/v1/deleted",
+        "/api/v1/removals",
         "/api/v1/papers/{id}",
         "/api/v1/papers/{id}/pages",
         "/api/v1/papers/{id}/pages/{number}",
@@ -812,6 +813,25 @@ async fn a_session_cannot_use_another_homes_ids_on_any_api_route() {
         .await
         .unwrap();
     assert_eq!(foreign, ("other".into(), "active".into()));
+    let revision: String = sqlx::query_scalar(
+        "UPDATE home_papers SET state='deleted',deleted_at=now(),deleted_on=current_date WHERE id=2 RETURNING revision",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    response(
+        ask(Method::POST, "/api/v1/removals").json(&json!({"papers":[{"id":"2","revision":revision}]})),
+        if crate::retention::enabled() { 200 } else { 409 },
+    )
+    .await;
+    assert_eq!(response(ask(Method::GET, "/api/v1/removals"), 200).await["pending"], 0);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM jobs WHERE kind='remove'")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
 }
 
 #[derive(Clone, Copy)]

@@ -368,9 +368,21 @@ async function deleted(page: Page) {
   await actions(page);
   await button(page, 'Delete').click();
   await button(page, 'Dismiss').click();
+  await open(page, 'warranty');
+  await button(page, 'Paper actions').click();
+  await button(page, 'Delete').click();
+  await button(page, 'Dismiss').click();
   await button(page, 'Library').click();
   await button(page, 'Deleted').click();
-  await button(page, 'Restore').waitFor();
+  await button(page, 'Restore').nth(1).waitFor();
+}
+
+async function confirmRemoval(page: Page, label: string) {
+  await deleted(page);
+  const action = button(page, label).first();
+  if (!await action.count()) return;
+  await action.click();
+  await page.locator('.arrange button[aria-label$="?"]:not([aria-disabled])').waitFor();
 }
 
 async function paused(page: Page) {
@@ -834,6 +846,8 @@ export const tours: Record<string, Step[]> = {
       await button(page, 'Join 4 pages').waitFor();
     }),
     step('deleted', deleted),
+    step('delete-now', page => confirmRemoval(page, 'Delete now')),
+    step('delete-all', page => confirmRemoval(page, 'Delete all')),
     { name: 'paused', path: '/', prepare: paused, do: deleted },
   ],
   reader: [

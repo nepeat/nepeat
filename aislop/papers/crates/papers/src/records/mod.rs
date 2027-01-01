@@ -123,6 +123,15 @@ pub async fn run() -> Result<()> {
     // Long files have a worker of their own, so letters never wait for them.
     arranged::resume(&records.store.pool(), &records.queue).await?;
     if crate::retention::enabled() {
+        let originals = files::storage()?;
+        let removal = records.clone();
+        tokio::spawn(async move {
+            crate::retention::requested::run(removal.store.pool(), &removal.home, &removal.file).await;
+        });
+        let cleanup = records.clone();
+        tokio::spawn(async move {
+            crate::retention::requested::unlinks(&cleanup.queue, cleanup.store.pool(), originals.as_ref()).await;
+        });
         let records = records.clone();
         tokio::spawn(async move {
             crate::retention::run(records.store.pool(), &records.file).await;

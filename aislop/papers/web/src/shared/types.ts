@@ -164,6 +164,12 @@ export interface Deleted extends Revision {
   deleted: Day;
   expires: Day;
 }
+export interface Removals {
+  pending: number;
+  failed: string[];
+  files: number;
+  fileError: boolean;
+}
 export interface Hit {
   id: string;
   inDescription?: boolean;

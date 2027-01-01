@@ -1,7 +1,8 @@
 WITH expired AS MATERIALIZED (
     SELECT id FROM home_papers
-    WHERE state='deleted' AND deleted_at < now() - interval '720 hours'
-      AND deleted_on IS NOT NULL
+    WHERE state='deleted' AND deleted_on IS NOT NULL AND deleted_at IS NOT NULL
+      AND CASE WHEN $1::bigint[] IS NULL THEN deleted_at < now() - interval '720 hours'
+               ELSE id=ANY($1) END
 ), due AS MATERIALIZED (
     SELECT id FROM expired e WHERE NOT EXISTS (
         SELECT FROM receipt_versions v

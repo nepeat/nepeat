@@ -19,6 +19,7 @@ mod versions;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub(crate) use arrange::batch::delete;
 pub(crate) use bills::lines_miss_the_total;
 pub use file_in::file_in;
 
@@ -93,6 +94,10 @@ impl Home {
         let store = crate::records::store::Store::open(&crate::setting("DATABASE_URL")?).await?;
         let pool = store.pool();
         job_queue::Queue::open(pool.clone()).await?;
+        Self::with_pool(pool).await
+    }
+
+    async fn with_pool(pool: PgPool) -> anyhow::Result<Self> {
         let home = Self {
             name: crate::home_name(),
             files: crate::files::open(pool.clone())?,
@@ -171,6 +176,10 @@ async fn app(home: Home, site: Router, settings: std::result::Result<Settings, V
 }
 
 fn routes(home: Home, places: Arc<Semaphore>) -> Router {
+    routes_with_removal(home, places, crate::retention::enabled())
+}
+
+fn routes_with_removal(home: Home, places: Arc<Semaphore>, enabled: bool) -> Router {
     Router::new()
         .merge(admin::routes())
         .route("/catalog", get(catalog::catalog))
@@ -182,6 +191,10 @@ fn routes(home: Home, places: Arc<Semaphore>) -> Router {
         )
         .route("/arrange", post(arrange::arrange))
         .route("/deleted", get(arrange::deleted))
+        .route(
+            "/removals",
+            get(arrange::progress).post(move |home, body| arrange::remove(home, body, enabled)),
+        )
         .route("/papers/{id}", get(catalog::paper))
         .route("/papers/{id}/versions", post(versions::change))
         .route("/papers/{id}/pages", get(files::pages))
