@@ -1,8 +1,8 @@
 CREATE TABLE second_readings (
     filing_id bigint NOT NULL REFERENCES home_papers ON DELETE CASCADE,
     tagging_id bigint NOT NULL REFERENCES taggings ON DELETE CASCADE,
-    request_id text NOT NULL DEFAULT gen_random_uuid()::text,
-    due_at timestamptz DEFAULT now(),
+    request_id text NOT NULL,
+    due_at timestamptz,
     answer jsonb,
     PRIMARY KEY (filing_id, tagging_id)
 );
