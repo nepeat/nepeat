@@ -1,4 +1,4 @@
-use super::{Action, Change, Field, Home, KINDS, checked, decide, money, parse_money, reverse};
+use super::{Action, Change, Field, Home, KINDS, Location, checked, decide, money, parse_money, reverse};
 use crate::{api::catalog, files::sha256};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -12,6 +12,16 @@ struct Entry {
     changes: Vec<Edit>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     flip_lines: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    line: Option<LineEdit>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct LineEdit {
+    key: String,
+    present: String,
+    value: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -21,6 +31,45 @@ struct Edit {
     #[serde(deserialize_with = "Deserialize::deserialize")]
     present: Option<String>,
     value: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    confirm: bool,
+}
+
+fn line_change(card: &Value, edit: &LineEdit) -> std::result::Result<Action, &'static str> {
+    let (currency, total) = card["amount"].as_str().and_then(parse_money).ok_or("missing total")?;
+    let lines = card["lines"].as_array().ok_or("no lines")?;
+    let mut action = None;
+    let mut sum = 0i128;
+    for line in lines {
+        let amount = &line["amount"];
+        let mut value = amount["value"].as_str().ok_or("missing amount")?;
+        if line["key"] == edit.key {
+            if amount["corrected"] == true {
+                return Err("already corrected");
+            }
+            if value != edit.present {
+                return Err("present value changed");
+            }
+            if value == edit.value {
+                return Err("unchanged");
+            }
+            value = &edit.value;
+            action = Some(Action::Correct {
+                key: edit.key.clone(),
+                value: Some(edit.value.clone()),
+                place: None,
+            });
+        }
+        let (code, minor) = parse_money(value).ok_or("invalid amount")?;
+        if code != currency {
+            return Err("different currencies");
+        }
+        sum += i128::from(minor);
+    }
+    if sum != i128::from(total) {
+        return Err("does not add up");
+    }
+    action.ok_or("missing line")
 }
 
 fn reversed(card: &Value) -> std::result::Result<Vec<Action>, &'static str> {
@@ -123,9 +172,13 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
     ensure!(entries.windows(2).all(|p| p[0].paper != p[1].paper), "Repeated paper");
     for e in &mut entries {
         ensure!(
-            !e.flip_lines || e.changes.is_empty(),
-            "Do not mix a line reversal with other changes"
+            !(e.flip_lines && e.line.is_some()) && (e.changes.is_empty() || !e.flip_lines && e.line.is_none()),
+            "Do not mix a line edit with other changes"
         );
+        if let Some(line) = &mut e.line {
+            ensure!(line.key.starts_with("line:"), "Expected a line key");
+            line.value = checked(Field::Amount, &line.value).map_err(|_| anyhow!("Invalid line amount"))?;
+        }
         ensure!(
             e.sha256.len() == 64 && e.sha256.bytes().all(|b| b.is_ascii_hexdigit()),
             "Invalid SHA-256 for paper {}",
@@ -139,8 +192,20 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
         );
         for edit in &mut e.changes {
             ensure!(
-                matches!(edit.field, Field::Kind | Field::Amount | Field::Date | Field::Sender),
-                "Choose kind, amount, date or sender"
+                matches!(
+                    edit.field,
+                    Field::Kind
+                        | Field::Amount
+                        | Field::Date
+                        | Field::Sender
+                        | Field::Due
+                        | Field::Ends
+                        | Field::Maker
+                        | Field::Model
+                        | Field::Title
+                        | Field::Summary
+                ),
+                "Unsupported batch field"
             );
             ensure!(
                 edit.field != Field::Kind || KINDS.contains(&edit.value.as_str()),
@@ -149,6 +214,10 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
             );
             edit.value = checked(edit.field, &edit.value)
                 .map_err(|_| anyhow!("Invalid {} for paper {}", edit.field.name(), e.paper))?;
+            ensure!(
+                !edit.confirm || edit.present.as_ref() == Some(&edit.value),
+                "Cannot confirm a different value"
+            );
         }
     }
     let ids: Vec<_> = entries.iter().map(|e| e.paper).collect();
@@ -187,6 +256,25 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
         let revision = card["revision"].as_str().context("Missing revision")?;
         let mut actions = Vec::new();
         let mut plan = json!({});
+        let asked = |key: &str| {
+            !*skipped
+                && card["unsure"]
+                    .as_array()
+                    .is_some_and(|keys| keys.iter().any(|k| k == key))
+        };
+        if let Some(line) = &entry.line {
+            plan[&line.key] = if !asked(&line.key) {
+                json!("not asked")
+            } else {
+                match line_change(card, line) {
+                    Ok(action) => {
+                        actions.push(action);
+                        json!("correct")
+                    }
+                    Err(reason) => json!(reason),
+                }
+            };
+        }
         if entry.flip_lines {
             match reversed(card) {
                 Ok(lines) => {
@@ -204,9 +292,19 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
             let key = edit.field.name();
             plan[key] = if card["fields"][key]["corrected"] == true {
                 json!("already corrected")
-            } else if card[key].as_str() != edit.present.as_deref() {
+            } else if card["fields"][key]["value"].as_str() != edit.present.as_deref() {
                 json!("present value changed")
-            } else if card[key] == edit.value {
+            } else if edit.confirm && !asked(key) {
+                json!("not asked")
+            } else if edit.confirm {
+                let place: Option<Location> = serde_json::from_value(card["fields"][key]["place"].clone())?;
+                actions.push(Action::Correct {
+                    key: key.to_owned(),
+                    value: Some(edit.value.clone()),
+                    place,
+                });
+                json!("confirm")
+            } else if card["fields"][key]["value"] == edit.value {
                 json!("unchanged")
             } else {
                 actions.push(Action::Correct {

@@ -281,6 +281,95 @@ async fn batch_checks_every_original_and_revision_and_undo_is_atomic() {
 }
 
 #[tokio::test]
+async fn batch_confirms_only_open_questions_and_checks_a_line_against_the_whole_bill() {
+    let program = Program::new("confirm_field").await;
+    let server = program.start(&[("PAPERS_LOCAL", "1")]).await;
+    let pool = PgPool::connect(&program.database).await.unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO papers(sha256) VALUES(repeat('a',64));
+        INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('home',1,'widget.pdf','application/pdf');
+        INSERT INTO readings(paper_id,reader,version,total,started_at) VALUES(1,'test','1',1,now());
+        INSERT INTO pages(reading_id,number,text,layout) VALUES(1,1,'Larch Widget','{}');
+        INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES(1,'test','1',now());
+        INSERT INTO guesses(tagging_id,field,state,value,sure) VALUES
+          (1,'kind','found','Receipt',1),(1,'amount','found','EUR7.00',1),
+          (1,'due','found','2026-11-10',0.2),(1,'maker','found','Larch',0.2),(1,'title','missing',NULL,0);
+        INSERT INTO bills(tagging_id,currency,unread,sure) VALUES(1,'EUR','[]',true);
+        INSERT INTO lines(paper_id,place,amount_place)
+          SELECT 1,p,p FROM generate_series(1,2),
+          (VALUES ('{"page":1,"quad":[[0,0],[1,0],[1,0.1],[0,0.1]]}'::jsonb)) boxes(p);
+        UPDATE guesses SET place=(SELECT place FROM lines WHERE id=1) WHERE field='maker';
+        INSERT INTO bill_lines(tagging_id,number,line_id,kind,name,amount,place,amount_place)
+          SELECT 1,id,id,'item','Widget',CASE WHEN id=1 THEN 800 ELSE 100 END,place,amount_place FROM lines"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let run = |args: &[&str], entry: &serde_json::Value| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_papers"))
+            .arg("correct")
+            .args(args)
+            .env_clear()
+            .env("DATABASE_URL", &program.database)
+            .env("PAPERS_FOLDER", program.folder.path().join("originals"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        serde_json::to_writer(child.stdin.take().unwrap(), &json!([entry])).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let save = |entry: &serde_json::Value| {
+        let preview = run(&["--batch"], entry);
+        assert!(preview.status.success(), "{}", text(&preview));
+        let token = text(&preview).split_once("--apply ").unwrap().1.trim().to_owned();
+        let result = run(&["--batch", "--apply", &token], entry);
+        assert!(result.status.success(), "{}", text(&result));
+        token
+    };
+    let mut entry = json!({"paper":1,"sha256":"a".repeat(64),"changes":[
+        {"field":"maker","present":"Larch","value":"Larch","confirm":true},
+        {"field":"kind","present":"Receipt","value":"Receipt","confirm":true},
+        {"field":"title","present":"Untitled","value":"Untitled","confirm":true},
+        {"field":"due","present":"2026-11-10","value":"2026-11-11"},
+        {"field":"ends","present":null,"value":"2027-05"},
+        {"field":"model","present":null,"value":"LX"}
+    ]});
+    assert!(text(&run(&["--batch"], &entry)).contains("not asked"));
+    assert!(text(&run(&["--batch"], &entry)).contains("present value changed"));
+    let fields = save(&entry);
+    assert!(fields.starts_with("4-"));
+    assert!(!text(&run(&["--batch"], &entry)).contains("--apply"));
+    assert!(
+        sqlx::query_scalar::<_, bool>("SELECT place IS NOT NULL FROM current_corrections WHERE field='maker'")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+    entry["changes"][0]["value"] = json!("Beech");
+    assert!(!run(&["--batch"], &entry).status.success());
+    entry["changes"] = json!([]);
+    entry["line"] = json!({"key":"line:2","present":"EUR1.00","value":"EUR-0.99"});
+    assert!(text(&run(&["--batch"], &entry)).contains("does not add up"));
+    entry["line"]["value"] = json!("USD-1.00");
+    assert!(text(&run(&["--batch"], &entry)).contains("different currencies"));
+    entry["line"]["value"] = json!("EUR-1.00");
+    let line = save(&entry);
+    assert!(run(&["--undo-batch", &fields], &entry).status.success());
+    assert_eq!(
+        sqlx::query_scalar::<_, String>("SELECT value FROM current_line_corrections")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        "EUR-1.00"
+    );
+    assert!(run(&["--undo-batch", &line], &entry).status.success());
+    assert!(!run(&["--inspect-page", "1", "2"], &entry).status.success());
+    end(server);
+}
+
+#[tokio::test]
 async fn batch_flips_only_whole_bills_and_undo_respects_newer_line_decisions() {
     let program = Program::new("flip_lines").await;
     let server = program.start(&[("PAPERS_LOCAL", "1")]).await;
