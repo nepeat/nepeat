@@ -107,7 +107,8 @@ The command opens no port and uses the screen's decision and undo history. The l
 `POST /api/v1/undo/{token}` while signed in. Changing a total does not correct its lines.
 
 For several corrections at once, pipe a JSON array into `papers correct --batch`. Each entry needs the filing
-number, the full SHA-256 of the original and the fields to change (`kind`, `amount`, `date` or `sender`):
+number, the full SHA-256 of the original and the fields to change (`kind`, `amount`, `date`, `sender`,
+`due`, `ends`, `maker`, `model`, `title` or `summary`):
 
 ```json
 [{"paper":18,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -121,6 +122,14 @@ different from `present` is skipped. Repeat the same input with `--apply PREVIEW
 must still match. `papers correct --undo-batch PREVIEW` reverses the batch together without disturbing edits
 to other fields. An intervening correction to the same field stops the whole undo.
 Neither command asks the tagger.
+
+To confirm an open question, set `present` and `value` to the same printed value and add `"confirm":true`
+to that change. This keeps the place on the page. Without this flag a matching value still does nothing.
+For one questioned bill line use `"changes":[],"line":{"key":"line:42","present":"EUR1.00","value":"EUR-1.00"}`.
+The whole bill must then add up to its total in one currency. Neither mode accepts a skipped question or
+overwrites a correction. For a page without text, `(umask 077; papers correct --inspect-page PAPER PAGE > page.jpg)`
+writes the visible page to a new file. Use a private directory and unused filename. Count from one and
+delete the file after review.
 
 To check a selection first, pipe a JSON array of filing numbers into `papers correct --inspect-batch`.
 The read-only report includes original hashes, revisions, totals, line amounts, the time of the current

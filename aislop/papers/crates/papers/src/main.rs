@@ -40,6 +40,7 @@ Commands on the records, with DATABASE_URL:
 Commands with the settings of the api:
   correct PAPER amount|kind VALUE [--apply PREVIEW]  preview or save one correction (shows old and new values)
   correct --inspect-batch           check originals and bill lines (JSON array of paper numbers on stdin)
+  correct --inspect-page PAPER PAGE  write a private page JPEG to redirected stdout
   correct --batch [--apply PREVIEW]  correct fields or reverse refund lines together (JSON on stdin)
   correct --undo-batch PREVIEW       undo those corrections together
   file-in FILE...          sends files one by one, each when the one before is read and tagged

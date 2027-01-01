@@ -91,6 +91,19 @@ fn checked(field: Field, value: &str) -> Result<String> {
 }
 
 pub(crate) async fn correct(args: &[&str]) -> anyhow::Result<()> {
+    if let ["--inspect-page", paper, page] = args {
+        use std::io::{IsTerminal, Write};
+        ensure!(!std::io::stdout().is_terminal(), "Redirect the private JPEG to a file");
+        let pool = sqlx::PgPool::connect(&crate::setting("DATABASE_URL")?).await?;
+        let home = Home::with_pool(pool).await?;
+        let image = super::files::picture(&home, paper.parse()?, page.parse()?, false, false)
+            .await
+            .map_err(|e| anyhow!(e.1))?;
+        let mut out = std::io::stdout().lock();
+        out.write_all(&image)?;
+        out.flush()?;
+        return Ok(());
+    }
     if matches!(args.first(), Some(&"--batch" | &"--undo-batch" | &"--inspect-batch")) {
         let pool = sqlx::PgPool::connect(&crate::setting("DATABASE_URL")?).await?;
         return batch::run(&Home::with_pool(pool).await?, args).await;
