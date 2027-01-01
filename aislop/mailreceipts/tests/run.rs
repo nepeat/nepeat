@@ -421,6 +421,43 @@ fn a_shipping_notice_of_a_payment_service_belongs_to_its_payment() {
 }
 
 #[test]
+fn a_refund_is_never_linked_to_a_payment() {
+    let refund = |id: &str, from: &str, subject: &str, number: &str| {
+        letter(
+            subject,
+            &format!("<p>Order number: {number}</p><p>Refund amount: $44.10</p><p>Payment method: card. Subtotal: $44.10. Billing address: here</p>"),
+        )
+        .from(from)
+        .id(id)
+        .date(&at("12:00:00 +0000"))
+    };
+    let shop = "Lamp Shop <orders@lamps.example>";
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            paid("a", "10:00:00 +0000", ""),
+            // By the sum, and by the number.
+            refund("b", PAYPAL, "You have a refund from Lamp Shop Shipping", "9XK11223344"),
+            order("c", "10:00:10 +0000", "LAMP-20441"),
+            refund("d", shop, "Your refund from Lamp Shop is on the way", "LAMP-20441"),
+        ],
+    );
+    let refunds = desk.column(
+        "SELECT substr(message_id, 1, 1) || json_extract(plan, '$.shipping') FROM messages \
+         WHERE json_extract(plan, '$.refund') ORDER BY id",
+    );
+    assert_eq!(refunds, ["b1", "d1"]);
+    let mixed = desk.column(
+        "SELECT m.message_id FROM messages m JOIN messages k ON k.id = m.primary_id \
+         WHERE json_extract(m.plan, '$.refund') != json_extract(k.plan, '$.refund')",
+    );
+    assert!(mixed.is_empty(), "{mixed:?}");
+    assert_eq!(desk.outcomes()[0], "linked");
+    assert_eq!(desk.outcomes()[2], "ready");
+}
+
+#[test]
 fn mail_through_a_group_counts_for_its_real_sender() {
     let desk = Desk::new();
     let group = |mut mail: Letter, name: &str, real: &str| {

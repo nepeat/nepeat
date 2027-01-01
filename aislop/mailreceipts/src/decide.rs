@@ -458,7 +458,8 @@ pub fn decide(db: &Connection) -> Result<()> {
     match_papers(db)
 }
 
-/// Link delivery notices and questions to the receipt of their order when its number alone did not.
+/// Link delivery notices and questions to the receipt of their order when its number alone did not. A refund only belongs
+/// to another message about a refund.
 fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
     let mut text = db.prepare("SELECT subject, excerpt FROM messages WHERE id = ?")?;
     let mut ready: Vec<usize> = (0..all.len())
@@ -467,9 +468,14 @@ fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
     ready.sort_by(|&a, &b| (&all[a].date, all[a].id).cmp(&(&all[b].date, all[b].id)));
     let sum = |one: &One| {
         let found = &one.found;
-        (found.domain.clone(), found.currency.clone(), found.amount.clone())
+        (
+            found.domain.clone(),
+            found.currency.clone(),
+            found.amount.clone(),
+            found.refund,
+        )
     };
-    let mut orders: HashMap<(String, String), i64> = HashMap::new();
+    let mut orders: HashMap<(String, String, bool), i64> = HashMap::new();
     let mut sums: HashMap<_, Vec<(i64, Option<NaiveDate>)>> = HashMap::new();
     let mut payments: HashMap<_, Vec<(i64, i64)>> = HashMap::new();
     let mut parts = Vec::new();
@@ -483,7 +489,7 @@ fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
         let mut numbers = order_numbers(&excerpt);
         numbers.insert(one.found.number.to_uppercase());
         for number in numbers.into_iter().filter(|number| !number.is_empty()) {
-            orders.entry((one.found.domain.clone(), number)).or_insert(one.id);
+            orders.entry((one.found.domain.clone(), number, one.found.refund)).or_insert(one.id);
         }
         sums.entry(sum(one)).or_default().push((one.id, one.day));
         if let (2, Some(time)) = (service(&one.found.domain), one.time) {
@@ -494,7 +500,7 @@ fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
         let one = &all[index];
         let first = if !one.found.number.is_empty() {
             orders
-                .get(&(one.found.domain.clone(), one.found.number.to_uppercase()))
+                .get(&(one.found.domain.clone(), one.found.number.to_uppercase(), one.found.refund))
                 .copied()
         } else if one.found.amount.is_empty() {
             None
@@ -568,7 +574,7 @@ fn one_payment(db: &Connection, all: &mut [One]) -> Result<()> {
                     named(&found.vendor) || named(found.domain.split('.').next().unwrap_or(""))
                 };
                 let number = &one.found.number;
-                let same = number.len() > 5 && number.eq_ignore_ascii_case(&other.found.number);
+                let same = number.len() > 4 && number.eq_ignore_ascii_case(&other.found.number);
                 let seconds = one.time.zip(other.time).map_or(apart * 86_400, |(a, b)| (a - b).abs());
                 let (forth, back) = (names(a, b), names(b, a));
                 if same || forth || back {

@@ -61,8 +61,9 @@ time: the next step makes it again.
 - **What to file.** An attached PDF, then the message itself, then an attached picture. The PDF and the picture stay as
   they are. The message is cleaned and printed by Chrome without network or scripts, below its sender, time and subject.
   The same message and Chrome version give the same bytes. A page that lost its total goes to *needs person*.
-- **One order, several messages.** The most complete one is filed and the others are linked to it. Refunds stay apart,
-  and so do two different totals under one number, because they may be two payments.
+- **One order, several messages.** The most complete one is filed and the others are linked to it. Refunds are only
+  linked to refunds, and payments to payments. Two different totals under one number stay apart,
+  because they may be two payments.
 - **One payment, two senders.** A shop and a payment service often both write about one payment. They are linked when
   amount, currency and day fit and one names the other, or both name the same order. The message of the shop is filed.
   A shared order number decides before the time between them, and each sender has one message in such a group.
