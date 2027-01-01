@@ -32,6 +32,8 @@ spec:
               value: us-east-1
             - name: PAPERS_ZONE
               value: America/Los_Angeles
+            - name: CLAUDE_MONTHLY_BUDGET_CENTS
+              value: "1000000"
             - name: PAPERS_PURGE
               value: "1"
             - name: PUBLIC_URL
@@ -157,6 +159,8 @@ spec:
               value: $(DATABASE_URI)?sslmode=verify-full&sslrootcert=/etc/papers-db/ca.crt
             - name: ANTHROPIC_IDENTITY_TOKEN_FILE
               value: /var/run/secrets/anthropic.com/token
+            - name: CLAUDE_MONTHLY_BUDGET_CENTS
+              value: "1000000"
           envFrom:
             - secretRef: {name: papers-claude}
           volumeMounts:
