@@ -271,22 +271,30 @@ pub(super) async fn detail(db: &mut PgConnection, home: &Home, id: i64) -> Resul
     Ok(rows(db, home, Some(&[id])).await?.pop().ok_or(GONE)?.card(true))
 }
 
+pub(super) async fn catalog_transaction(home: &Home) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Postgres>> {
+    let mut tx = home.pool.begin().await?;
+    sqlx::query("SET LOCAL jit = off").execute(&mut *tx).await?;
+    Ok(tx)
+}
+
 pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<Value>> {
     let today = home.today().await?;
-    let mut db = home.pool.acquire().await?;
-    let mut cards: Vec<_> = rows(&mut db, home, Some(ids))
+    let mut tx = catalog_transaction(home).await?;
+    let mut cards: Vec<_> = rows(&mut tx, home, Some(ids))
         .await?
         .iter()
         .map(|row| row.card(detail))
         .collect();
-    rates::estimate(&mut db, &mut cards, today).await?;
+    rates::estimate(&mut tx, &mut cards, today).await?;
+    tx.commit().await?;
     Ok(cards)
 }
 
 /// All papers of the home, as short as in the catalog.
 pub(super) async fn every(home: &Home) -> Result<Vec<Value>> {
-    let mut db = home.pool.acquire().await?;
-    let rows = rows(&mut db, home, None).await?;
+    let mut tx = catalog_transaction(home).await?;
+    let rows = rows(&mut tx, home, None).await?;
+    tx.commit().await?;
     Ok(rows.iter().map(|row| row.card(false)).collect())
 }
 
@@ -345,8 +353,7 @@ pub(super) async fn catalog(
     let inventory = signed.is_some() && home.inventory.is_some();
     let profile = signed.map_or_else(|| "local".to_owned(), |person| person.login_id().to_string());
     let today: NaiveDate = home.today().await?;
-    let mut tx = home.pool.begin().await?;
-    sqlx::query("SET LOCAL jit = off").execute(&mut *tx).await?;
+    let mut tx = catalog_transaction(&home).await?;
     let mut papers = vec![];
     let mut queue = vec![];
     let mut ids = vec![];

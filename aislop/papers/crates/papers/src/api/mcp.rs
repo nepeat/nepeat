@@ -566,7 +566,7 @@ impl Way {
         if !has_come {
             return Ok(json!({"state": if is_open {"waiting for the file"} else {"no file came"}}));
         }
-        let Json(job) = uploads::status(State(self.home.clone()), Path(upload)).await?;
+        let Json(job) = uploads::status(State(self.home.clone()), Path(upload), None).await?;
         let state = match job["state"].as_str() {
             Some("waiting") => "received",
             Some("failed") => "not readable",
