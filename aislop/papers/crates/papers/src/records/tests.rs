@@ -279,6 +279,27 @@ async fn told(records: &Records, paper: i64) -> Option<String> {
 }
 
 #[tokio::test]
+async fn a_screen_scan_goes_first_on_both_sides_of_the_long_worker() {
+    let (records, _) = start().await;
+    let scan = put_in(&records, "scan:9").await;
+    sqlx::query("INSERT INTO home_papers(home,paper_id,name,media_type,origin) VALUES('test',$1,'desk.pdf','application/pdf','Screen')")
+        .bind(scan)
+        .execute(&records.store.pool())
+        .await
+        .unwrap();
+    let take = async |kind| records.queue.take(&[kind], LEASE).await.unwrap().unwrap();
+    let first = take(PAPER).await;
+    let batch = put_in(&records, "batch:9").await;
+    records.queue.add(LONG, &batch.to_string()).await.unwrap();
+    let outcome = records.understand(scan).await.unwrap();
+    records.queue.finish(&first, outcome).await.unwrap();
+    let chunk = take(LONG).await;
+    assert_eq!(chunk.key, scan.to_string());
+    records.read_a_part(scan).await.unwrap();
+    assert_eq!(take(PAPER).await.key, scan.to_string());
+}
+
+#[tokio::test]
 async fn a_long_file_is_looked_through_once_and_read_to_its_end() {
     let (records, world) = start().await;
     let paper = put_in(&records, "minutes:30").await;

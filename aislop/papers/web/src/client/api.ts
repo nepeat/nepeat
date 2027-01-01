@@ -1,4 +1,4 @@
-import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Comparison, Connection, Deleted, Failure, Inventory, Pages, Paper, Query, Reread, Results, Seen, Upload, Version } from '../shared/types.js';
+import type { Admin, AdminEnd, AdminEstimate, AdminJob, Arrange, Arranged, Catalog, Change, Changed, Comparison, Connection, Deleted, Failure, Inventory, Pages, Paper, Query, Removals, Reread, Results, Revision, Seen, Upload, Version } from '../shared/types.js';
 import { forgetAll, stopKeeping } from './drafts.js';
 import type { Layout } from './covered-page.js';
 import type { Settings } from './settings.js';
@@ -107,7 +107,7 @@ async function read<T>(response: Response): Promise<T> {
   return response.json().catch(err => { throw new Error(err instanceof SyntaxError ? 'Unexpected answer' : 'No connection'); });
 }
 
-function post<T>(path: string, body?: Change | Query | Seen | Arrange | Version | AdminJob | AdminEnd | { household?: number }, signal?: AbortSignal) {
+function post<T>(path: string, body?: Change | Query | Seen | Arrange | Version | AdminJob | AdminEnd | { household?: number } | { papers: Revision[] }, signal?: AbortSignal) {
   return request<T>(path, {
     method: 'POST',
     ...(signal && { signal }),
@@ -162,6 +162,8 @@ export const api = {
   undo: (token: string) => post<void>(`/undo/${encodeURIComponent(token)}`),
   seen: (through: string) => post<void>('/seen', { through }),
   deleted: () => request<Deleted[]>('/deleted'),
+  removals: () => request<Removals>('/removals'),
+  remove: (papers: Revision[]) => post<Removals>('/removals', { papers }),
   arrange: (body: Arrange) => post<Arranged>('/arrange', body),
   upload(files: File[], starts: number[] = []) {
     if (uploadIsTooLarge(files)) return Promise.reject(new Refused('This upload exceeds 95 MB'));

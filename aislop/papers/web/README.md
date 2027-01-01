@@ -49,7 +49,7 @@ Each PDF stands alone. On the resulting papers, switch between members of the ba
 A paper's **…** menu also offers Split, Join and Delete. Join lets you put either paper first or move individual pages. Corrections follow their source pages. If you split a paper with corrections that have no location, choose which part keeps them. On a join, choose which paper wins conflicting corrections. Downloads under Original still point to the unchanged sources.
 
 On a split, choose which part keeps the description. Joining combines both descriptions in paper order.
-Delete moves the paper immediately to **Deleted** at the end of Library. Use Undo for the last change or restore a deleted paper within 30 days. Restarting the development server or reloading the offline demo resets everything, including Deleted.
+Delete moves the paper immediately to **Deleted** at the end of Library. Use Undo for the last change or restore a paper until it is permanently removed. Removal is due after 30 days. **Delete now** and **Delete all** request permanent removal sooner. Both are unavailable when removal is paused. Backup copies may remain for about 32 more days. Restarting the development server or reloading the offline demo resets everything, including Deleted.
 
 ## Run locally
 

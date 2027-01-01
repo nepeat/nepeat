@@ -64,6 +64,19 @@ one before is read and tagged, so papers that somebody adds meanwhile are not he
 and the SHA-256 of its file, and no names. A file that was there already stays one paper, so a run that broke off can be
 started again.
 
+To take back a wrong batch, use the API settings and only the full hashes of files that batch added:
+
+```sh
+papers delete "$hash_a" "$hash_b"                  # preview filing numbers and reasons for skips
+papers delete "$hash_a" "$hash_b" --apply PREVIEW  # replace PREVIEW with the value printed above
+```
+
+Check the numbers first. A hash identifies a file, not a batch. Only active originals in `PAPERS_HOME` with a single
+upload recorded as new qualify. Repeated uploads (including retries), unknown upload history, shared files, grouped
+photos, papers not yet in the library, split or joined papers and linked versions are skipped. A changed selection or
+revision stops the whole operation. Restore individual papers from **Deleted** before normal permanent removal.
+This command never purges files.
+
 ## Phone photos
 
 The app sends at most 30 MB at once, unless a single file is larger, because Cloudflare ends a request after about 125
@@ -239,8 +252,11 @@ returns the household's optional `description` separately from the summary and p
 never receive or replace descriptions.
 
 - **Files** go through an address that a tool hands out, with a ticket in a header: for one file, one try and 15 minutes.
-- **Limits:** a connection can add 30 papers and 200 MB an hour, one at a time, and make 120 requests a minute. What comes
-  in goes the same way as from the screens, so the monthly limit for Claude counts for it too.
+- **Limits:** each connection gets 600 upload tickets and 3 GB an hour and 600 MCP requests a minute. Ask for a ticket
+  only when ready to send: unused tickets count too. Assistants share one of the three upload slots. Send one paper
+  at a time, up to 95 MB. New screen uploads go ahead of queued imports, without interrupting work in progress.
+  Later parts of long papers and retries still take turns.
+  The monthly limit for Claude applies to both. For several thousand files, use `papers file-in` instead.
 - **Ending one:** Connections, beside Sign out. It also ends after 90 days without use, when its person is taken off the
   list, and when somebody uses an old copy of its token. Signing out in a browser does not end it.
 

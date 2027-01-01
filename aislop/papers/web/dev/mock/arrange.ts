@@ -109,7 +109,7 @@ export interface Plan {
   after: Entry[];
 }
 
-function validRevision(ref: Revision) {
+export function validRevision(ref: Revision) {
   return ref && typeof ref.id === 'string' && typeof ref.revision === 'string';
 }
 

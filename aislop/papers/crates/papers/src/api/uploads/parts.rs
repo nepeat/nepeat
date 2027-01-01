@@ -200,6 +200,9 @@ impl Form {
         }
         if !more {
             Queue::add_in(&mut tx, kind, &job).await?;
+            if !is_program {
+                Queue::prioritize_in(&mut tx, kind, &job).await?;
+            }
         }
         tx.commit().await?;
         Ok(job)

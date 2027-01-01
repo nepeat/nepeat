@@ -130,6 +130,11 @@ between SQL schemas. Protect the namespace, Vault readers and Git write access.
 
 ## Capacity and rollback
 
+Keep `CLAUDE_MONTHLY_BUDGET_CENTS` at `50000` ($500 per UTC month) on
+both the tagger, which enforces it, and the API, which reports it in Admin.
+Searches can use only the first half of the shared budget. Changing the
+limit does not reset the ledger.
+
 Two 16 GiB Ceph RBD database volumes on distinct nodes, a separate 2 GiB
 WAL spool and an originals OBC. Replication is asynchronous. Allow temporary
 space for the base (up to 32 GiB) and the restore drill (40 GiB).

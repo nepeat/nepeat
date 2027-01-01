@@ -57,6 +57,10 @@ export const queries = {
   inventory: (id: string) => queryOptions({ queryKey: ['papers', 'inventory', id], queryFn: () => api.inventory(id) }),
   search: (words: string) => queryOptions({ queryKey: ['papers', 'search', words], queryFn: () => api.search(words), enabled: !!words }),
   deleted: queryOptions({ queryKey: ['papers', 'deleted'], queryFn: api.deleted }),
+  removals: queryOptions({
+    queryKey: ['papers', 'removals'], queryFn: api.removals,
+    refetchInterval: ({ state: { data } }) => data?.pending || data?.files ? 1500 : false,
+  }),
   /** `ready`: how many pages are read, because the others have no size and no text yet. */
   sizes: (id: string, ready: number, enabled = true) => queryOptions({
     queryKey: ['pages', id, 'sizes', ready], queryFn: () => api.sizes(id), placeholderData: own(id), enabled, ...page,

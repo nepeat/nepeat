@@ -221,6 +221,37 @@ test('delete, restore and undo preserve identity, corrections, skip and deletion
   expect((await deleted())[0]).toMatchObject({ id: vet.id, title: 'Rutabaga', expires: item.expires });
 });
 
+test('permanent removal skips stale revisions and papers restored before it runs', async () => {
+  vi.useFakeTimers();
+  const { detail, arrange, deleted, post, get } = home();
+  for (const id of ['rent', 'vet']) await arrange({ action: 'delete', paper: revision(await detail(id)) });
+  const papers = (await deleted()).map(revision);
+  const first = papers[0]!;
+  expect((await post('/removals', { papers: [first, first] })).status).toBe(400);
+  expect(await (await get('/removals')).json()).toMatchObject({ pending: 0 });
+  expect(await (await post('/removals', { papers: [first, { id: 'rent', revision: 'old' }] })).json()).toMatchObject({ pending: 1 });
+  expect(await (await post('/removals', { papers })).json()).toMatchObject({ pending: 2 });
+  await arrange({ action: 'restore', paper: first });
+  await arrange({ action: 'delete', paper: revision(await detail(first.id)) });
+  vi.advanceTimersByTime(2000);
+  expect((await deleted()).map(row => row.id)).toEqual([first.id]);
+  expect(await (await get('/removals')).json()).toEqual({ pending: 0, failed: [], files: 0, fileError: false });
+});
+
+test('removing a paired receipt does not put the digital version back in the library', async () => {
+  vi.useFakeTimers();
+  const { detail, arrange, deleted, post, catalog } = home();
+  const path = '/papers/vet/versions';
+  const { token } = await (await post(path, { action: 'compare', digital: 'crown' })).json();
+  expect((await post(path, { action: 'join', digital: 'crown', token, anyway: true })).ok).toBe(true);
+  await arrange({ action: 'delete', paper: revision(await detail('vet')) });
+  expect(await deleted()).toHaveLength(1);
+  await post('/removals', { papers: (await deleted()).map(revision) });
+  vi.advanceTimersByTime(2000);
+  expect(await deleted()).toEqual([]);
+  expect((await catalog()).papers.some(p => p.id === 'vet' || p.id === 'crown')).toBe(false);
+});
+
 test('the first expired local day closes both restore and undo, retaining only shared source bytes', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 11, 28, 23, 55));
