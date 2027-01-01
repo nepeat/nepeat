@@ -84,6 +84,21 @@ def test_outcomes(db, tmp_path):
     assert steps.lists(db) == {"needs_visit": 1, "needs_person": 1, "in_papers": 0}
 
 
+def test_parcels_belong_to_their_order(db, tmp_path):
+    parcel = RECEIPT.replace("$44.10", "$20.00")
+    other = parcel.replace("20441", "555")
+    run(
+        db,
+        tmp_path,
+        message("Your lamp order has shipped", parcel, id="a"),
+        message("Your order confirmation", RECEIPT, id="b"),
+        message("Your lamp order has shipped", other, id="c"),
+        message("Your lamp order has shipped", other.replace("$20.00", "$30.00"), id="d"),
+        message("Order update", "<p>Your plan renews. Order number: LAMP-20441. It is $9.00.</p>", id="e"),
+    )
+    assert outcomes(db) == ["linked", "ready", "ready", "ready", "linked"]
+
+
 def test_copy_outside_spam_wins_and_missing_id_uses_content(db, tmp_path):
     mail = message("Your order confirmation", RECEIPT, labels="Spam")
     run(db, tmp_path, mail)

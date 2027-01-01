@@ -37,6 +37,14 @@ def test_total_prefers_what_was_paid():
     assert judge.total("Order total $50.00. Refund amount $5.00", refund=True) == ("5.00", "USD")
 
 
+def test_cost_and_hidden_padding():
+    found = judged(
+        "Parking Receipt",
+        "<p>\u034f\u200c\u00ad \u200b</p><p>Parking Cost:</p><p>$1.00</p><p>Payment Method: card</p>",
+    )
+    assert found.amount == "1.00"
+
+
 def test_order_numbers():
     assert judge.number("Order #112-3456789-001") == "112-3456789-001"
     assert judge.number("Invoice number: INV-20931") == "INV-20931"
@@ -120,6 +128,8 @@ def test_order_data():
         ("Your order has shipped", "<p>Tracking number 1Z999</p>"),
         ("Payment failed", "<p>We could not charge $10.00. Total $10.00</p>"),
         ("You left something in your cart", "<p>Total $10.00</p>"),
+        ("Daily ABC Order Executed", "<p>Order total $10.00, paid with card ending 1111</p>"),
+        ("Your payment is coming up", "<p>Payment amount $10.00</p>"),
         ("Lunch on Friday?", "<p>It was $12.00 last time</p>"),
     ],
 )

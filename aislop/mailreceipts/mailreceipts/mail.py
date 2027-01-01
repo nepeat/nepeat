@@ -13,6 +13,10 @@ from html.parser import HTMLParser
 
 HTML_LIMIT = 5 << 20
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+# Padding that hides the start of a message in the list of a mail program.
+HIDDEN = dict.fromkeys(
+    [0xAD, 0x34F, 0x61C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, *range(0x200B, 0x2010), 0x2060, 0xFEFF]
+)
 BLOCK = {"br", "p", "div", "tr", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6", "section", "hr"}
 # These differ between two exports of the same message.
 EXPORT_HEADERS = (b"x-gmail-labels:", b"x-gm-thrid:", b"x-gm-msgid:")
@@ -183,7 +187,7 @@ def read_html(html: str) -> Page:
     reader = Reader()
     reader.feed(html[:HTML_LIMIT])
     reader.close()
-    lines = (" ".join(line.split()) for line in "".join(reader.out).split("\n"))
+    lines = (" ".join(line.split()) for line in "".join(reader.out).translate(HIDDEN).split("\n"))
     reader.page.text = "\n".join(line for line in lines if line)
     return reader.page
 

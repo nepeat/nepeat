@@ -225,11 +225,20 @@ def rank(one: dict) -> tuple:
     return (
         one["filed"],
         one["outcome"] == "ready",
+        not found["shipping"],
         "pdf" in kinds,
         bool(found["amount"]),
         found["size"],
         -one["id"],
     )
+
+
+def covers(kept: dict, one: dict, part: bool) -> bool:
+    if kept["outcome"] == "uncertain" or (
+        one["outcome"] == "uncertain" and kept["outcome"] != "ready" and not kept["filed"]
+    ):
+        return False
+    return one["found"]["amount"] in ("", kept["found"]["amount"]) or (part and not kept["found"]["shipping"])
 
 
 def decide(db: sqlite3.Connection) -> None:
@@ -272,15 +281,16 @@ def decide(db: sqlite3.Connection) -> None:
             "primary": None,
         }
         one["day"] = row["date"][:10]
-        if found["number"] and (result in ("ready", "needs_visit") or filed):
+        if found["number"] and (result in ("ready", "needs_visit", "uncertain") or filed):
             orders[(found["domain"], found["number"].upper(), found["refund"])].append(one)
         else:
             updates.append((result, why, None, dumps(found), row["id"]))
     for group in orders.values():
         kept: list[dict] = []
         for one in sorted(group, key=rank, reverse=True):
-            # One number with two totals may be two payments, so both stay.
-            same = next((k for k in kept if one["found"]["amount"] in ("", k["found"]["amount"])), None)
+            # One number with two totals may be two payments, so both stay, but a parcel is a part of its order.
+            part = one["found"]["shipping"] or one["outcome"] == "uncertain"
+            same = next((k for k in kept if covers(k, one, part)), None)
             if same and not one["filed"]:
                 one |= {"outcome": "linked", "why": "the same order", "primary": same["id"]}
             else:

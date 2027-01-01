@@ -24,7 +24,9 @@ MONEY = re.compile(
 PAID = r"amount paid|total paid|amount charged|total charged|you paid|you were charged|payment amount|total payment|payment of|charge of"
 GRAND = r"grand total|order total|invoice total|purchase total|total amount|total for this order|total \(?(?:usd|incl)[^\d$€£]*"
 REFUND = r"refund total|total refund|refund amount|amount refunded|refund of|refunded"
-LABELS = [PAID, GRAND, r"(?<!sub)(?<!sub )(?<!sub-)\btotal\b(?! savings| saved| items| discount| points)"]
+TOTAL = r"(?<!sub)(?<!sub )(?<!sub-)\btotal\b(?! savings| saved| items| discount| points)"
+LABELS = [PAID, GRAND, TOTAL]
+WEAK = r"\b(?:cost|charge amount|fare|amount)\b"
 
 NUMBERED = re.compile(
     r"\b(order|invoice|receipt|confirmation|transaction|booking|reference)"
@@ -48,7 +50,10 @@ SHIPPING = re.compile(
 REJECTED = re.compile(
     r"payment (failed|declined|due|reminder)|(failed|declined|unsuccessful) payment|past due|action required|abandon"
     r"|left (something )?in your cart|your cart|\bquote\b|statement is (ready|available)|rate your|review your (recent )?(order|purchase)"
-    r"|how (was|did)|\bsurvey\b|order (has been |was )?cancell?ed|verify your",
+    r"|order (was |has been |is )?(partially )?(executed|replaced|filled)|\btrade (was|confirm)|recurring investment|econfirm"
+    r"|(daily|weekly) (account |financial )?(snapshot|monitor|summary)|made a purchase with your|upcoming|coming up"
+    r"|(is|are|been) scheduled|scheduling your|renewing soon|will (be )?renew|bill is (ready|available|due)|\breminder\b"
+    r"|due (soon|tomorrow|today)|delivery update|how (was|did)|\bsurvey\b|order (has been |was )?cancell?ed|verify your",
     re.I,
 )
 PROMO = re.compile(
@@ -86,6 +91,7 @@ class Verdict:
     vendor: str = ""
     domain: str = ""
     refund: bool = False
+    shipping: bool = False
     amount: str = ""
     currency: str = ""
     number: str = ""
@@ -126,16 +132,17 @@ def amounts(text: str):
         yield figure(match["a"] or match["b"]), currency, match.start(), match.end()
 
 
-def total(text: str, refund: bool = False) -> tuple[str, str] | None:
+def total(text: str, refund: bool = False, labels: list[str] = LABELS) -> tuple[str, str] | None:
     """The amount beside the most telling label."""
-    for rank, label in enumerate([REFUND, *LABELS] if refund else LABELS):
+    for label in [REFUND, *labels] if refund else labels:
         found = None
         for match in re.finditer(label, text, re.I):
             near = text[match.end() : match.end() + 60]
             first = next(amounts(near), None)
             if first and not re.search(r"\d", near[: first[2]]) and float(first[0]):
                 found = first[:2]
-                if rank < (len(LABELS) if refund else len(LABELS) - 1):
+                # The last plain "total" stands below the others.
+                if label != TOTAL:
                     break
         if found:
             return found
@@ -286,6 +293,7 @@ def judge(mail: Mail) -> Verdict:
     verdict = Verdict(vendor=mail.sender or domain(mail.address), domain=domain(mail.address))
     text = mail.text[:200_000]
     subject = mail.subject
+    verdict.shipping = bool(SHIPPING.search(subject)) and not STRONG.search(subject)
     verdict.refund = bool(REFUNDED.search(subject)) or bool(
         re.search(r"(we('ve| have)|has been|was) (issued |processed )?(a |your )?refund", text[:3000], re.I)
     )
@@ -334,7 +342,7 @@ def judge(mail: Mail) -> Verdict:
 
     if REJECTED.search(subject):
         verdict.add(-6, "subject is a notice")
-    elif SHIPPING.search(subject) and not STRONG.search(subject):
+    elif verdict.shipping:
         verdict.add(-3, "subject is about delivery")
     if mail.bulk and PROMO.search(f"{subject}\n{text}"):
         certain = shown and verdict.number
@@ -360,6 +368,8 @@ def judge(mail: Mail) -> Verdict:
         verdict.documents = [{"part": -1, "type": "html" if mail.html else "text"}]
     else:
         verdict.problem = "no amount, file or link was found"
-    if not verdict.amount and (first := money(text)):
-        verdict.amount, verdict.currency = first if verdict.visit or verdict.problem else ("", "")
+    if not verdict.amount and (
+        weak := total(text, labels=[WEAK]) or ((verdict.visit or verdict.problem) and money(text))
+    ):
+        verdict.amount, verdict.currency = weak
     return verdict
