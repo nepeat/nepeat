@@ -20,6 +20,7 @@ The connector on the back of a 1U-high AWS chassis that grips the rack's 12 V bu
 | [measurements.csv](measurements.csv) | All 79 rows with uncertainty; the CAD model reads this file |
 | [caliper-checklist.md](caliper-checklist.md) | What to measure by hand, with pictures |
 | [cad/](cad/README.md) | Parametric source, STEP, STL, and the check against the scan |
+| [test-bar/](test-bar/README.md) | Design for a printed bench bus bar that powers one device. Not built yet |
 | [scan/](scan/README.md) | Cropped mesh, and how to get raw data out of Creality Scan |
 | [aws-rack-power.md](aws-rack-power.md) | What is public about AWS's 12 V and 52 V racks |
 
