@@ -489,7 +489,9 @@ fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
         let mut numbers = order_numbers(&excerpt);
         numbers.insert(one.found.number.to_uppercase());
         for number in numbers.into_iter().filter(|number| !number.is_empty()) {
-            orders.entry((one.found.domain.clone(), number, one.found.refund)).or_insert(one.id);
+            orders
+                .entry((one.found.domain.clone(), number, one.found.refund))
+                .or_insert(one.id);
         }
         sums.entry(sum(one)).or_default().push((one.id, one.day));
         if let (2, Some(time)) = (service(&one.found.domain), one.time) {
@@ -500,7 +502,11 @@ fn part_of(db: &Connection, all: &mut [One]) -> Result<()> {
         let one = &all[index];
         let first = if !one.found.number.is_empty() {
             orders
-                .get(&(one.found.domain.clone(), one.found.number.to_uppercase(), one.found.refund))
+                .get(&(
+                    one.found.domain.clone(),
+                    one.found.number.to_uppercase(),
+                    one.found.refund,
+                ))
                 .copied()
         } else if one.found.amount.is_empty() {
             None
