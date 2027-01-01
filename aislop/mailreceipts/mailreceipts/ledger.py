@@ -85,12 +85,9 @@ def connect() -> sqlite3.Connection:
     return db
 
 
-def reserve(model: str, nanodollars: int, limit: int) -> int:
-    """Count the most a call can cost before it is sent, or refuse when that would pass the limit."""
+def reserve(model: str, nanodollars: int) -> int:
+    """Count the most a call can cost before it is sent, so a lost answer is not forgotten."""
     with closing(sqlite3.connect(home() / "ledger.sqlite", timeout=120)) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        if db.execute("SELECT coalesce(sum(nanodollars), 0) FROM calls").fetchone()[0] + nanodollars > limit:
-            raise SystemExit("The money for Claude is spent. Stopped.")
         return db.execute(
             "INSERT INTO calls (model, nanodollars) VALUES (?, ?)", (model, nanodollars)
         ).lastrowid

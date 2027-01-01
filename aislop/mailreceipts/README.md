@@ -37,7 +37,7 @@ to the number that `count` found.
   than 3 do not, and the rest is uncertain. Sent mail is never certain. `mailreceipts rule` stores a rule for one sender in
   the ledger, where it stays private.
 - **Uncertain.** `ask` sends Sonnet a trimmed text, without tools. When `ant auth login --profile mailreceipts` is signed
-  in it uses the API and stops at 100 dollars in total. Otherwise it runs Claude Code, which must be signed in with a subscription and
+  in it uses the API, and `status` shows what that cost. Otherwise it runs Claude Code, which must be signed in with a subscription and
   gets no MCP servers, no settings and an empty folder. `check` asks about messages the rules decided and changes nothing.
   A verdict counts only if its total and order
   number stand in the message. After a second unusable answer the message goes to *needs person*. Verdicts are kept with

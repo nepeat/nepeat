@@ -80,9 +80,8 @@ class Unavailable(Exception):
 
 API = "https://api.anthropic.com/v1/messages"
 API_MODEL = "claude-sonnet-5-6"
-# Dollars per million tokens in and out, and the most this tool may spend altogether.
+# Dollars per million tokens in and out.
 PRICES = (2, 10)
-LIMIT = 100
 ANSWER = 8000
 PROFILE = "mailreceipts"
 
@@ -119,7 +118,7 @@ def call(question: str) -> tuple[dict, str]:
     for _ in range(8):
         headers = {"authorization": f"Bearer {secret}", "anthropic-beta": "oauth-2025-04-20"}
         headers |= {"anthropic-version": "2023-06-01", "content-type": "application/json"}
-        number = ledger.reserve(API_MODEL, most, LIMIT * 10**9)
+        number = ledger.reserve(API_MODEL, most)
         try:
             with urllib.request.urlopen(urllib.request.Request(API, data, headers), timeout=300) as response:
                 reply = json.load(response)

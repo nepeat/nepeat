@@ -345,9 +345,6 @@ def test_api(db, monkeypatch):
         100,
         3_000_000,
     )
-    monkeypatch.setattr(sonnet, "LIMIT", 0)
-    with pytest.raises(SystemExit):
-        sonnet.ask([item])
 
 
 def test_check_changes_nothing(db, tmp_path, claude):
