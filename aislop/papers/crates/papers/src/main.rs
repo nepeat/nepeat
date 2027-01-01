@@ -35,7 +35,8 @@ Commands on the records, with DATABASE_URL:
   measure                  how often each version guessed what a person said
   sign-out                 signs everybody out everywhere and ends all connections, for example after a phone was lost
 
-Commands with the settings of the api, for papers from another archive:
+Commands with the settings of the api:
+  correct PAPER amount|kind VALUE [--apply PREVIEW]  preview or save one correction (shows old and new values)
   file-in FILE...          sends files one by one, each when the one before is read and tagged
   delete SHA256... [--apply PREVIEW]  preview or move selected single-upload papers to Deleted
 
@@ -80,6 +81,7 @@ async fn main() -> Result<()> {
         ["compare-names", file] => tagger::compare_names(Path::new(file), None).await,
         ["compare-names", file, answers] => tagger::compare_names(Path::new(file), Some(Path::new(answers))).await,
         ["sign-out"] => api::sign_out().await,
+        ["correct", ref args @ ..] => api::correct(args).await,
         ["file-in", ref files @ ..] if !files.is_empty() => api::file_in(files).await,
         ["delete", ref args @ ..] => api::delete(args).await,
         ["read", file] => read(file),

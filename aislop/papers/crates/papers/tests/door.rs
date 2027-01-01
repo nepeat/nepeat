@@ -105,6 +105,73 @@ fn location(answer: &reqwest::Response) -> String {
 }
 
 #[tokio::test]
+async fn correct_needs_the_preview_and_the_screen_can_undo_it() {
+    let program = Program::new("correct").await;
+    let server = program.start(&[("PAPERS_LOCAL", "1")]).await;
+    let pool = PgPool::connect(&program.database).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO papers(sha256) VALUES('sample');
+         INSERT INTO home_papers(home,paper_id,name,media_type) VALUES('home',1,'sample.pdf','application/pdf');
+         INSERT INTO readings(paper_id,reader,version,total,started_at) VALUES(1,'test','1',1,now());
+         INSERT INTO pages(reading_id,number,text,layout) VALUES(1,1,'Example','{}');
+         INSERT INTO taggings(reading_id,tagger,version,made_at) VALUES(1,'test','1',now());
+         INSERT INTO corrections(paper_id,home,field,value) VALUES(1,'home','amount','EUR6.30')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_papers"))
+            .args(["correct", "1"])
+            .args(args)
+            .env_clear()
+            .env("DATABASE_URL", &program.database)
+            .env("PAPERS_FOLDER", program.folder.path().join("originals"))
+            .output()
+            .unwrap()
+    };
+    let api = format!("{}/api/v1", program.origin());
+    let paper = || async {
+        reqwest::get(format!("{api}/papers/1"))
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap()
+    };
+    let before = paper().await;
+    let preview = |field: &str, value: &str| {
+        let output = run(&[field, value]);
+        assert!(output.status.success(), "{}", text(&output));
+        text(&output).split_once("--apply ").unwrap().1.trim().to_owned()
+    };
+    let amount = preview("amount", "GBP8.40");
+    let kind = preview("kind", "Receipt");
+    assert!(!run(&["amount", "8.40"]).status.success());
+    assert!(!run(&["amount", "GBP8.41", "--apply", &amount]).status.success());
+    assert!(!run(&["kind", "Receipt", "--apply", &amount]).status.success());
+    assert_eq!(before, paper().await);
+    let changed = run(&["amount", "GBP8.40", "--apply", &amount]);
+    assert!(changed.status.success(), "{}", text(&changed));
+    assert!(!run(&["kind", "Receipt", "--apply", &kind]).status.success());
+    let after = paper().await;
+    assert_eq!(after["amount"], "GBP8.40");
+    assert_eq!(after["fields"]["amount"]["unsure"], false);
+    assert_ne!(before["revision"], after["revision"]);
+    let token = text(&changed).split_once("Undo: ").unwrap().1.trim().to_owned();
+    let undone = Client::new().post(format!("{api}/undo/{token}")).send().await.unwrap();
+    assert_eq!(undone.status(), StatusCode::NO_CONTENT);
+    assert_eq!(paper().await["fields"], before["fields"]);
+    assert!(
+        run(&["kind", "Receipt", "--apply", &preview("kind", "Receipt")])
+            .status
+            .success()
+    );
+    assert_eq!(paper().await["kind"], "Receipt");
+    end(server);
+}
+
+#[tokio::test]
 async fn nothing_private_is_written_down() {
     let program = Program::new("log").await;
     let origin = program.origin();

@@ -21,6 +21,7 @@ pub(crate) mod tests;
 
 pub(crate) use arrange::batch::delete;
 pub(crate) use bills::lines_miss_the_total;
+pub(crate) use decisions::correct;
 pub use file_in::file_in;
 
 use crate::files::Files;

@@ -87,6 +87,21 @@ photos, papers not yet in the library, split or joined papers and linked version
 revision stops the whole operation. Restore individual papers from **Deleted** before normal permanent removal.
 This command never purges files.
 
+## Correct a paper
+
+With the API settings, `papers correct PAPER amount|kind VALUE` previews a single change in `PAPERS_HOME`.
+Use the number in the paper's address. The preview shows private values; keep it and the undo token out of shared logs.
+
+```sh
+papers correct 18 amount EUR9.80
+papers correct 18 amount EUR9.80 --apply PREVIEW
+papers correct 18 kind Receipt
+```
+
+Replace `PREVIEW` with the token just printed. A different paper, revision, field or value needs a new preview.
+The command opens no port and uses the screen's decision and undo history. The last change can be reversed with
+`POST /api/v1/undo/{token}` while signed in. Changing a total does not correct its lines.
+
 ## Phone photos
 
 The app sends at most 30 MB at once, unless a single file is larger, because Cloudflare ends a request after about 125
