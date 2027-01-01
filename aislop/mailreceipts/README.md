@@ -65,6 +65,7 @@ time: the next step makes it again.
   and so do two different totals under one number, because they may be two payments.
 - **One payment, two senders.** A shop and a payment service often both write about one payment. They are linked when
   amount, currency and day fit and one names the other, or both name the same order. The message of the shop is filed.
+  A shared order number decides before the time between them, and each sender has one message in such a group.
   That of the service is filed when only it has a PDF, or when the shop only asks for the money and attached nothing.
 
 ## Sonnet

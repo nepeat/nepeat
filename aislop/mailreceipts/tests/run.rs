@@ -285,6 +285,141 @@ fn the_message_of_the_shop_is_kept_and_not_that_of_the_payment_service() {
     }
 }
 
+const PAYPAL: &str = "PayPal <service@paypal.com>";
+
+fn at(time: &str) -> String {
+    format!("Tue, 05 Mar 2024 {time}")
+}
+
+fn paid(id: &str, time: &str, more: &str) -> Letter {
+    let html = format!("<p>You paid $44.10 to Lamp Shop.</p><p>Payment method: card</p><p>{more}</p>");
+    letter("Receipt for your payment", &html)
+        .from(PAYPAL)
+        .id(id)
+        .date(&at(time))
+}
+
+fn order(id: &str, time: &str, number: &str) -> Letter {
+    let html = RECEIPT.replace("LAMP-20441", number) + "<p>Paid with PayPal</p>";
+    letter("Your order confirmation", &html).id(id).date(&at(time))
+}
+
+/// The Message-IDs of what was linked, with what each was linked to.
+fn links(desk: &Desk) -> Vec<String> {
+    desk.column(
+        "SELECT substr(m.message_id, 1, 1) || ' ' || substr(k.message_id, 1, 1) FROM messages m \
+         JOIN messages k ON k.id = m.primary_id ORDER BY 1",
+    )
+}
+
+#[test]
+fn two_payments_of_one_sum_on_one_day_are_matched_by_time() {
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            paid("a", "19:09:55 -0700", ""),
+            order("b", "08:36:15 -0700", "LAMP-20441"),
+            // The same minute, in another time zone.
+            paid("c", "15:36:45 +0000", ""),
+        ],
+    );
+    assert_eq!(links(&desk), ["c b"]);
+    assert_eq!(desk.outcomes(), ["ready", "ready", "linked"]);
+}
+
+#[test]
+fn an_order_number_decides_before_the_time() {
+    let desk = Desk::new();
+    desk.scan(
+        "one",
+        &[
+            order("a", "10:01:00 +0000", "LAMP-20441"),
+            order("b", "15:00:00 +0000", "LAMP-20442"),
+            paid("c", "10:00:00 +0000", "Order number: LAMP-20442"),
+        ],
+    );
+    assert_eq!(links(&desk), ["c b"]);
+}
+
+#[test]
+fn one_order_takes_one_message_of_each_sender() {
+    let desk = Desk::new();
+    let market = letter(
+        "Your order confirmation",
+        "<p>Order total: $44.10</p><p>Sold by Lamp Shop, paid with PayPal</p>",
+    )
+    .from("Market <orders@market.example>")
+    .id("d")
+    .date(&at("09:59:30 +0000"));
+    let lamps = letter(
+        "Your order confirmation",
+        &(RECEIPT.to_owned() + "<p>Paid with PayPal on Market</p>"),
+    )
+    .id("a")
+    .date(&at("10:00:00 +0000"))
+    .file("invoice.pdf", "application/pdf", pdf("Invoice LAMP-20441 Total $44.10"));
+    desk.scan(
+        "one",
+        &[
+            lamps,
+            paid("b", "10:01:00 +0000", ""),
+            paid("c", "10:02:00 +0000", ""),
+            market,
+        ],
+    );
+    // The second payment is another one, and stays.
+    assert_eq!(links(&desk), ["b a", "d a"]);
+    assert_eq!(desk.outcomes(), ["ready", "linked", "ready", "linked"]);
+}
+
+#[test]
+fn a_payment_follows_its_shop_to_the_message_that_is_kept() {
+    let desk = Desk::new();
+    // The market does not name the payment service, and only the seller names both.
+    let market = letter(
+        "Your order confirmation",
+        "<p>Order number: 20-44551-10001</p><p>Order total: $44.10</p><p>Sold by Lamp Shop</p>",
+    )
+    .from("Market <orders@market.example>")
+    .id("a")
+    .date(&at("10:00:02 +0000"))
+    .file(
+        "invoice.pdf",
+        "application/pdf",
+        pdf("Invoice 20-44551-10001 Total $44.10"),
+    );
+    let seller = letter(
+        "Your order confirmation",
+        &(RECEIPT.to_owned() + "<p>Paid with PayPal on Market</p>"),
+    )
+    .id("c")
+    .date(&at("10:03:20 +0000"));
+    desk.scan("one", &[market, paid("b", "10:00:00 +0000", ""), seller]);
+    assert_eq!(links(&desk), ["b a", "c a"]);
+}
+
+#[test]
+fn a_shipping_notice_of_a_payment_service_belongs_to_its_payment() {
+    let desk = Desk::new();
+    let notice = paid(
+        "b",
+        "12:00:00 +0000",
+        "Subtotal: $44.10. Billing address: here. Transaction ID: 9XK11223344",
+    );
+    desk.scan(
+        "one",
+        &[
+            paid("a", "10:00:00 +0000", "Transaction ID: 8XK11223344"),
+            Letter {
+                subject: "More details on your shipment".into(),
+                ..notice
+            },
+        ],
+    );
+    assert_eq!(links(&desk), ["b a"]);
+}
+
 #[test]
 fn mail_through_a_group_counts_for_its_real_sender() {
     let desk = Desk::new();

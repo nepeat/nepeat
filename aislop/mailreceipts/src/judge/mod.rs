@@ -42,7 +42,7 @@ patterns! {
     EARLIER = r"\bpre-?paid\b";
     DUE = r"amount due|balance due|payment due|please pay|pay now|awaiting payment|payment pending|(pay|view and pay) (this |your |the )?invoice|unpaid";
     SETTLED = r"amount paid|total paid|you paid|paid (with|by|on|via|in full)|(been|is|was) paid|payment (received|successful|confirm)|(received|got) your (order|payment)|thank(s| you) for (your )?(order|purchas|payment)|order confirm|(due|balance):? *[^\w\s]?0[.,]00";
-    LATER = r"\border update\b|\bsent a (message|question)\b";
+    LATER = r"\border update\b|\bsent a (message|question)\b|\bdetails on your shipment\b";
     REPLY = r"^\s*((re|aw|sv|antw)\s*(\[\d+\])?\s*:\s*)+";
     FORWARD = r"^\s*((fwd?|wg|tr|rv)\s*:\s*)+";
 }
