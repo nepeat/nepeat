@@ -252,8 +252,10 @@ returns the household's optional `description` separately from the summary and p
 never receive or replace descriptions.
 
 - **Files** go through an address that a tool hands out, with a ticket in a header: for one file, one try and 15 minutes.
-- **Limits:** a connection can add 30 papers and 200 MB an hour, one at a time, and make 120 requests a minute. What comes
-  in goes the same way as from the screens, so the monthly limit for Claude counts for it too.
+- **Limits:** each connection gets 600 upload tickets and 3 GB an hour and 600 MCP requests a minute. Ask for a ticket
+  only when ready to send: unused tickets count too. Assistants share one of the three upload slots. Send one paper
+  at a time, up to 95 MB. Papers sent from the screens go ahead of queued imports, without interrupting work in progress.
+  The monthly limit for Claude applies to both. For several thousand files, use `papers file-in` instead.
 - **Ending one:** Connections, beside Sign out. It also ends after 90 days without use, when its person is taken off the
   list, and when somebody uses an old copy of its token. Signing out in a browser does not end it.
 

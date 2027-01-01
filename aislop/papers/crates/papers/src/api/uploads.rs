@@ -395,6 +395,9 @@ async fn enter(
     }
     super::arrange::bring_back(&mut *db, filing).await?;
     crate::records::store::ask_in(&mut *db, paper).await?;
+    if origin == "Screen" {
+        job_queue::Queue::prioritize_in(db, crate::records::PAPER, &paper.to_string()).await?;
+    }
     Ok((filing, already))
 }
 
