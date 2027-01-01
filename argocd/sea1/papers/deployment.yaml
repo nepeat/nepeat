@@ -33,7 +33,7 @@ spec:
             - name: PAPERS_ZONE
               value: America/Los_Angeles
             - name: CLAUDE_MONTHLY_BUDGET_CENTS
-              value: "1000000"
+              value: "50000"
             - name: PAPERS_PURGE
               value: "1"
             - name: PUBLIC_URL
@@ -160,7 +160,7 @@ spec:
             - name: ANTHROPIC_IDENTITY_TOKEN_FILE
               value: /var/run/secrets/anthropic.com/token
             - name: CLAUDE_MONTHLY_BUDGET_CENTS
-              value: "1000000"
+              value: "50000"
           envFrom:
             - secretRef: {name: papers-claude}
           volumeMounts:
