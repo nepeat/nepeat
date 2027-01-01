@@ -127,6 +127,7 @@ pub(crate) fn routes(client: Option<Client>) -> Router {
     Router::new()
         .route("/healthz", get(move || async move { Json(by) }))
         .route("/reread", post(haiku::vision::reread))
+        .route("/second", post(haiku::second::read))
         .route(
             "/tag",
             post(

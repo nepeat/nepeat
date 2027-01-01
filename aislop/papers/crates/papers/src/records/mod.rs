@@ -8,6 +8,7 @@ pub(crate) mod names;
 mod numbers;
 mod read;
 pub(crate) mod scans;
+pub(crate) mod second;
 pub(crate) mod store;
 #[cfg(test)]
 mod tests;
@@ -122,6 +123,7 @@ pub async fn run() -> Result<()> {
     });
     // Long files have a worker of their own, so letters never wait for them.
     arranged::resume(&records.store.pool(), &records.queue).await?;
+    tokio::spawn(second::run(records.clone()));
     if crate::retention::enabled() {
         let originals = files::storage()?;
         let removal = records.clone();

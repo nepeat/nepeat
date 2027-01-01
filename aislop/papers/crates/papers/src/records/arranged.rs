@@ -241,6 +241,7 @@ impl Records {
 
         // The rules only help out, so what somebody better said earlier stays.
         let rules = crate::tagger::about().name;
+        let first = before.is_none();
         let better = answer.by.name != rules || before.is_none_or(|name| name == rules);
         // The revision stays: a person who is changing this paper meanwhile is right, whatever the tagger says now.
         let mut tx = pool.begin().await?;
@@ -257,7 +258,15 @@ impl Records {
         .await?;
         if let Some(missing) = missing {
             if better {
+                let check = first && super::second::automatic(&answer);
                 save(&mut tx, id, &paper, answer).await?;
+                if check {
+                    let tagging = sqlx::query_scalar("SELECT line_tagging FROM arranged_tagging WHERE filing_id=$1")
+                        .bind(id)
+                        .fetch_one(&mut *tx)
+                        .await?;
+                    super::second::enqueue(&mut tx, id, tagging).await?;
+                }
             } else if missing {
                 save_lines(&mut tx, id, &paper, &answer).await?;
             }

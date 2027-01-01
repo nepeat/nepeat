@@ -459,6 +459,34 @@ async fn what_can_be_left_out_leaves_half_of_the_limit_and_stops_nobody_else() {
 }
 
 #[tokio::test]
+async fn text_only_sonnet_reserves_without_pages_and_sends_once() {
+    let pool = database("pg_temp", 1).await;
+    let check = pool.clone();
+    let url = serve(Router::new().route(
+        "/v1/messages",
+        post(move |Json(body): Json<Value>| async move {
+            assert_eq!(spent(&check).await, 177_920_000);
+            assert_eq!(body["model"], SONNET);
+            assert_eq!(body["output_config"]["effort"], "low");
+            assert_eq!(body["messages"], json!([{"role":"user","content":"Tea $3"}]));
+            Json(answer("end_turn", "{}"))
+        }),
+    ))
+    .await;
+    let mut client = Client::for_test(pool.clone(), &url).await.unwrap();
+    let id = "c9037a44-c540-40e7-8af2-5a71f245b23e";
+    client.cents = 17;
+    let error = client.sonnet_text(id, "task", "Tea $3").await.unwrap_err();
+    assert!(matches!(error.downcast_ref(), Some(Unavailable::Budget)));
+    client.cents = 18;
+    assert_eq!(client.sonnet_text(id, "task", "Tea $3").await.unwrap(), "{}");
+    let error = client.sonnet_text(id, "task", "Tea $3").await.unwrap_err();
+    assert!(error.downcast_ref::<Sent>().unwrap().over);
+    assert_eq!(spent(&pool).await, 96_000);
+    assert!(!client.is_away());
+}
+
+#[tokio::test]
 async fn sonnet_reserves_in_the_same_month_and_never_sends_an_id_twice() {
     let pool = database("pg_temp", 1).await;
     let check = pool.clone();
