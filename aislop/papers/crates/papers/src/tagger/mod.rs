@@ -32,7 +32,7 @@ pub(crate) use rules::{printed_number, tag};
 pub fn about() -> About {
     About {
         name: "rules".into(),
-        version: "18".into(),
+        version: "19".into(),
     }
 }
 

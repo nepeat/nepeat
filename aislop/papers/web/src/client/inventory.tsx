@@ -12,7 +12,7 @@ const SAID = { none: '', waiting: 'Sent to inventory', paired: 'Paired in invent
 
 /** Sends a bill or a receipt to inventory, and says what became of it there. */
 export function Inventory({ doc, busy }: { doc: Paper; busy: boolean }) {
-  return isReceipt(doc) ? <Sending key={doc.id} doc={doc} busy={busy} /> : null;
+  return isReceipt(doc) && doc.amount?.[3] !== '-' ? <Sending key={doc.id} doc={doc} busy={busy} /> : null;
 }
 
 function Sending({ doc: { id }, busy }: { doc: Paper; busy: boolean }) {

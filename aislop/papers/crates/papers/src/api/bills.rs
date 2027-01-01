@@ -141,7 +141,7 @@ fn reason(lines: &[Line], amounts: &[Option<i128>], total: i128) -> Option<usize
 
 /// Whether the lines leave out a quarter of the total or more.
 fn lacks(total: i128, sum: i128) -> bool {
-    total > 0 && (total - sum) * 4 >= total
+    total != 0 && (total - sum) * total.signum() * 4 >= total.abs()
 }
 
 /// Adds the lines to a paper, and to its questions what a person has to decide about them.

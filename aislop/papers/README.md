@@ -291,6 +291,7 @@ papers asks when the paper is open.
 
 All three or none. Without them there is no button. Inventory gets the issuer, account number and address of the person who
 pressed, and puts the paper into a household only when all three match a login there.
+Papers does not offer a negative total to inventory as a purchase.
 
 ## Assistants
 
@@ -366,6 +367,9 @@ question even if the first guess was sure. A sure sender stays sure. The origina
 corrections always win and bill line checks still apply. A failed or unusable answer cannot confirm anything.
 Both readers look for the charge before payments on a paid or partly paid invoice, the payment on a payment
 statement, and the amount due on an unpaid bill. A zero closing balance need not mean a zero charge.
+Purchases include tax, shipping, fees and tips after discounts and coupons. Paying with gift cards, points or
+stored credit does not lower the price. Payments made are positive and refunds negative regardless of the
+printed sign. On an exchange the difference is positive for extra paid and negative for money back.
 Each request reserves $0.17792 against the same monthly limit, settling to actual usage. Like search, this optional
 work pauses once the first half of the shared limit is used and resumes when there is room. A request that may have
 been paid for is not sent twice.

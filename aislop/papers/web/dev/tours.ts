@@ -947,6 +947,22 @@ export const tours: Record<string, Step[]> = {
     }),
   ],
   inventory: [
+    { name: 'refund', path: '/', prepare: async page => {
+      await page.addInitScript(() => {
+        const json = Response.json;
+        Response.json = (body, init) => {
+          if (body?.id === 'vet' && body.fields) {
+            body.title = 'Dental cleaning refund';
+            body.amount = body.fields.amount.value = 'USD-25.00';
+            body.lines = [];
+          }
+          return json(body, init);
+        };
+      });
+    }, do: async page => {
+      await dental(page);
+      await page.locator('.paper .price').getByText('-$25.00').waitFor();
+    } },
     step('send', dental),
     step('sent', async page => {
       await dental(page);

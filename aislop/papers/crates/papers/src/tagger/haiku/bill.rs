@@ -1,4 +1,5 @@
 use super::rows;
+use super::rules::transaction::{self, Flow};
 use crate::wire::{Bill, BillLine, Field, Guess, LineKind, Place, Printed, Tagged, ToTag, money, parse_money, scale};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
@@ -172,10 +173,20 @@ pub(super) fn read(
     };
     let page = super::Paper::new(paper);
     let notes = page.explanations();
+    let flow = page.flow();
+    let price_on = |at, amount: i64, total: bool| {
+        page.amount_on(Some(at), code, amount).or_else(|| {
+            (flow == Flow::Refund || total && flow == Flow::Payment)
+                .then(|| page.amount_on(Some(at), code, -amount))
+                .flatten()
+        })
+    };
     data.lines.retain(|item| {
         let name = item.name.to_ascii_lowercase();
         !name.starts_with("additional savings")
             && !name.starts_with("you saved")
+            && !minor(&item.amount)
+                .is_ok_and(|n| transaction::tender(&name, if item.kind == LineKind::Discount { -n.abs() } else { n }))
             && !item.row.and_then(row).is_some_and(|(number, cells)| {
                 (!pictures || item.page.is_none_or(|p| p == number)) && notes.includes(number, cells[0].quad[0])
             })
@@ -206,7 +217,7 @@ pub(super) fn read(
                 let candidate = (p, cells[0].row);
                 if page.has_price(candidate) {
                     if page.item_price(candidate)
-                        && let Some(price) = page.amount_on(Some(candidate), code, amount)
+                        && let Some(price) = price_on(candidate, amount, false)
                         && (named || (price.quad[0][1] - top).abs() < 0.002 && page.beside_price(&price, &item.name))
                     {
                         item.row = Some(j);
@@ -228,7 +239,7 @@ pub(super) fn read(
             !item.name.trim().is_empty() && item.name.len() <= 512 && !item.name.chars().any(char::is_control),
             "invalid item"
         );
-        let amount = minor(&item.amount)?;
+        let amount = flow.line(item.kind, &item.name, minor(&item.amount)?);
         let at = item
             .row
             .and_then(row)
@@ -239,7 +250,7 @@ pub(super) fn read(
                 page: number,
                 quad: [first.quad[0], last.quad[1], last.quad[2], first.quad[3]],
             };
-            let printed = page.amount_on(Some((number, first.row)), code, amount);
+            let printed = price_on((number, first.row), amount, false);
             if printed.is_none() {
                 unpriced.push(amount);
                 verified = false;
@@ -309,16 +320,14 @@ pub(super) fn read(
         .and_then(row)
         .filter(|(n, _)| !pictures || data.total_page.is_none_or(|p| p == *n));
     let mut printed_total = false;
-    let total = match (data.total, at) {
+    let mut total = match (data.total, at) {
         (Some(value), Some((number, cells))) => {
-            let amount = minor(&value)?;
+            let amount = flow.total(minor(&value)?);
             let row = (number, cells[0].row);
-            let place = page.amount_on(Some(row), code, amount);
+            let place = price_on(row, amount, true);
             // A line that is its own total proves nothing, and neither does the sum of one page.
-            printed_total = place.is_some()
-                && !own_total
-                && !page.is_part(row)
-                && !(unpriced.contains(&amount) && page.item_price(row));
+            let repeated_item = unpriced.contains(&amount) && page.item_price(row);
+            printed_total = place.is_some() && !own_total && !page.is_part(row) && !repeated_item;
             verified &= printed_total;
             Some(Printed {
                 amount,
@@ -331,7 +340,7 @@ pub(super) fn read(
         (Some(value), None) if pictures => {
             verified = false;
             Some(Printed {
-                amount: minor(&value)?,
+                amount: flow.total(minor(&value)?),
                 place: picture(data.total_page),
             })
         }
@@ -340,6 +349,15 @@ pub(super) fn read(
     };
     if lines.is_empty() && total.is_none() {
         return Ok(fallback(rules, guesses));
+    }
+    if let Some(full) = page.full_price(rules.bill.as_ref())
+        && let Some((currency, price)) = full.value.as_deref().and_then(parse_money)
+        && currency == code
+        && i128::from(price) == sum
+        && total.as_ref().is_none_or(|t| t.amount != price)
+    {
+        total = full.place.map(|place| Printed { amount: price, place });
+        printed_total = total.is_some();
     }
     let difference = total
         .as_ref()
@@ -377,8 +395,8 @@ pub(super) fn read(
             && difference == Some(0)
             && let Some(total) = &total
             && is(total.amount)
-            && total.amount > 0
-            && (settled || !guess.unsure() && !agreed && !printed_total)
+            && (total.amount > 0 || flow == Flow::Refund && total.amount < 0)
+            && (settled || (!guess.unsure() || flow == Flow::Refund) && !agreed && !printed_total)
         {
             page.receipt_total(code, total.amount, settled)
         } else {

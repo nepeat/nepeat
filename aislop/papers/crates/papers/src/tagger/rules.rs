@@ -12,6 +12,7 @@ pub(super) mod postcard;
 pub(super) mod reference;
 #[cfg(test)]
 mod reference_tests;
+pub(super) mod transaction;
 
 use crate::wire::{Bill, Field, Guess, Place, State, ToTag};
 use chrono::NaiveDate;
@@ -503,6 +504,9 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>, Option<crate::wire
         return (reference, None, None);
     }
     let (mut kind, mut kind_sure, mut kind_place) = kind(&paper);
+    if kind_sure < 0.65 && paper.flow() == transaction::Flow::Refund {
+        (kind, kind_sure, kind_place) = ("Receipt", 0.7, None);
+    }
     let (bill, open) = bill::bill(&paper).unzip();
     let adds_up = bill.as_ref().is_some_and(Bill::adds_up);
     if adds_up && kind_sure < 0.65 && bill.as_ref().is_some_and(|b| b.lines.len() > 1) {
@@ -551,6 +555,11 @@ pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>, Option<crate::wire
         // Two amounts are called the total. "Amount due" says more than a sum, and a sum more than "total".
         (Some(told), Some(sum)) => Some(money::doubted(if told.sure >= 0.9 { told } else { sum })),
         (told, sum) => told.or(sum),
+    };
+    let amount = if matches!(kind, "Bill" | "Receipt") {
+        paper.full_price(bill.as_ref()).or(amount)
+    } else {
+        amount
     };
     let amount = if open == Some(true) {
         amount.map(money::doubted)

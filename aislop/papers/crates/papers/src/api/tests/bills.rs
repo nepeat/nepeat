@@ -461,6 +461,34 @@ async fn one_matching_line_neither_proves_nor_disputes_a_total() {
 }
 
 #[tokio::test]
+async fn an_itemized_refund_has_the_same_checks_as_a_charge() {
+    let (home, api) = fixture("bill_refund").await;
+    sqlx::raw_sql(
+        "INSERT INTO guesses VALUES(1,'kind','found','Receipt',0.9,NULL);
+                  UPDATE bill_lines SET amount=-amount;
+                  UPDATE guesses SET value='USD-' || substring(value FROM 4) WHERE field='amount'",
+    )
+    .execute(&home.pool)
+    .await
+    .unwrap();
+    let client = Client::new();
+    let paper = async || response(client.get(format!("{api}/papers/1")), 200).await;
+    let refund = paper().await;
+    assert_eq!(refund["unsure"], json!([]));
+    assert!(
+        refund["lines"][0]["amount"]["value"]
+            .as_str()
+            .unwrap()
+            .starts_with("USD-")
+    );
+    sqlx::query("UPDATE guesses SET value='USD-9999.00' WHERE field='amount'")
+        .execute(&home.pool)
+        .await
+        .unwrap();
+    assert_eq!(paper().await["unsure"], json!(["amount"]));
+}
+
+#[tokio::test]
 async fn a_receipt_that_misses_much_of_its_total_is_a_question() {
     let (home, api) = fixture("bill_missing").await;
     sqlx::query("INSERT INTO guesses VALUES(1,'kind','found','Receipt',0.9,NULL)")

@@ -187,6 +187,23 @@ async fn receipt_versions_send_the_digital_file_only_on_request() {
 }
 
 #[tokio::test]
+async fn a_negative_correction_stops_the_invoice_before_it_leaves_papers() {
+    let (visitor, inventory, _token, _) = setup("inventory_refund").await;
+    let session = visitor.sign_in().await;
+    let ask = |method, path: &str| {
+        visitor
+            .ask(method, &format!("/api/v1/papers/1{path}"))
+            .header("cookie", &session)
+    };
+    let paper = response(ask(Method::GET, ""), 200).await;
+    let change =
+        json!({"action":"correct","key":"amount","revision":paper["revision"],"value":"USD-461.63","place":null});
+    response(ask(Method::POST, "/changes").json(&change), 200).await;
+    response(ask(Method::POST, "/inventory").json(&json!({})), 400).await;
+    assert!(inventory.sent.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn a_bill_is_sent_with_its_corrections_and_who_asked() {
     let (visitor, inventory, token, _) = setup("inventory_send").await;
     let session = visitor.sign_in().await;
