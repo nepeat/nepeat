@@ -22,6 +22,15 @@ The services speak plain HTTP, and [`wire.rs`](crates/papers/src/wire.rs) is all
 to answer `/healthz` and `/look` with `/read`, or `/tag`. Originals go through [`files.rs`](crates/papers/src/files.rs),
 under the SHA-256 of what is in them.
 
+The reader uses separate processes for open pages, thumbnails and background work. Ordinary PDF pictures use just
+PDFium, without loading the OCR models. The API keeps recent pictures in memory. At idle it also makes one thumbnail
+per original, starting with newly read first pages and then working backwards. This is optional: a missing or stale
+thumbnail is drawn on demand. The cached JPEG is checked against the source and scan layout. It never replaces the
+visibility or session checks, the current text positions or the covers drawn by the browser.
+
+These derivatives live in `thumbnails/` in the bucket, or beside the local file as `.thumb`. They use the original's
+generation and go away with it. They are rebuildable and not part of the file backup.
+
 Four crates have no dependency on papers: [`job-queue`](crates/job-queue), [`page-reader`](crates/page-reader),
 [`sign-in`](crates/sign-in) and [`claude-budget`](crates/claude-budget) (Messages, workload identity and a monthly
 spending limit).

@@ -212,12 +212,19 @@ struct Source {
     sonnet: Option<String>,
 }
 
+async fn page_query(home: &Home) -> Result<sqlx::Transaction<'static, sqlx::Postgres>> {
+    let mut tx = home.pool.begin().await?;
+    sqlx::query("SET LOCAL jit = off").execute(&mut *tx).await?;
+    Ok(tx)
+}
+
 pub(super) async fn layout(
     State(home): State<Home>,
     Path((id, number)): Path<(i64, i32)>,
     Query(query): Query<Picture>,
     signed: Option<Extension<SignedIn>>,
 ) -> Result<Json<Layout>> {
+    let mut tx = page_query(&home).await?;
     let source: Source = sqlx::query_as(
         "SELECT f.sha256 AS hash,photo.sha256 AS photo,v.source_page,r.version,p.layout,s.text AS sonnet
          FROM visible_pages v JOIN readings r ON r.id=v.reading JOIN papers f ON f.id=r.paper_id
@@ -230,9 +237,10 @@ pub(super) async fn layout(
     .bind(number)
     .bind(&home.name)
     .bind(query.original)
-    .fetch_optional(&home.pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(GONE)?;
+    tx.commit().await?;
     // Nothing while the page is not read, or when reading it failed.
     let found = source.layout.map(|layout| layout.0);
     let found = found.filter(|page| page.number == source.source_page as u32);
@@ -335,6 +343,7 @@ pub(super) async fn picture(home: &Home, id: i64, number: i32, thumb: bool, orig
         return home.files.picture(&hash, 1, thumb, "1").await.map_err(|_| UNAVAILABLE);
     }
     // What was read before there were scans has its places on the photo.
+    let mut tx = page_query(home).await?;
     let (hash, source, version): (String, i32, String) = sqlx::query_as(
         "SELECT f.sha256,v.source_page,CASE WHEN $4 THEN '1' WHEN r.reader='pp-ocrv6-small' THEN coalesce(p.layout->>'scan',r.version) ELSE '' END
          FROM visible_pages v JOIN readings r ON r.id=v.reading JOIN papers f ON f.id=r.paper_id
@@ -345,9 +354,10 @@ pub(super) async fn picture(home: &Home, id: i64, number: i32, thumb: bool, orig
     .bind(number)
     .bind(&home.name)
     .bind(original)
-    .fetch_optional(&home.pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(GONE)?;
+    tx.commit().await?;
     home.files
         .picture(&hash, source as u32, thumb, &version)
         .await

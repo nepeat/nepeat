@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { transport } from './api.js';
 import { Dust, type Match } from './cover.js';
 import { queries, useOwn } from './server.js';
+import { Picture } from './pictures.js';
 
 type Point = [number, number];
 export type Line = { text: string; quad: [Point, Point, Point, Point]; sure: number; edges: number[]; /** Lines with the same number stand beside each other. */ row?: number };
@@ -78,18 +79,8 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, unrea
   id: string; page: number; full?: boolean; original?: boolean; match: Match; alt: string; ratio: (n: number) => void;
   unread?: boolean; failed?: () => void; lines?: (layout: Layout) => void;
 }) {
-  const slot = useRef<HTMLSpanElement>(null);
-  const [near, set] = useState(!!full);
   const key = `${encodeURIComponent(id)}/pages/${page}/layout?size=${full ? 'full' : 'thumb'}${original ? '&original=true' : ''}`;
-  const { data: layout, error, retry } = useOwn(queries.layout(key, unread, near));
-  useEffect(() => {
-    if (near) return;
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) set(true);
-    }, { rootMargin: '150px' });
-    observer.observe(slot.current!);
-    return () => observer.disconnect();
-  }, [near]);
+  const { data: layout, error, retry } = useOwn(queries.layout(key, unread));
   useLayoutEffect(() => { if (layout?.lines) lines?.({ lines: layout.lines, sonnet: layout.sonnet }); }, [layout]);
   const bars = useMemo(() => layout?.lines && covers(layout.lines, match), [layout, match]);
   const [broken, setBroken] = useState<Layout>();
@@ -104,16 +95,16 @@ export function CoveredPage({ id, page, full, original, match, alt, ratio, unrea
   }, [original, rendered, useUpload, layout, error]);
   const isMissing = !rendered && (original ? uploadFailed : !!(layout || error));
   useEffect(() => { if (isMissing) failed?.(); }, [isMissing]);
-  if (isMissing && failed) return <Unavailable retry={() => {
+  if (isMissing && full && failed) return <Unavailable retry={() => {
     setUploadFailed(false);
     setBroken(undefined);
     retry();
   }} />;
-  if (!rendered && !useUpload) return <span ref={slot} class={full ? 'grid size-full place-items-center p-2 text-sm' : missing}>
+  if (!rendered && !useUpload) return <span class={full ? 'grid size-full place-items-center p-2 text-sm' : missing}>
     {isMissing ? 'Page unavailable' : original ? 'Loading photo…' : '…'}
   </span>;
   return <>
-    <img class="pointer-events-none block size-full select-none [-webkit-touch-callout:none]" data-unredacted={original && !layout?.lines?.length || undefined}
+    <Picture first={full} class="pointer-events-none block size-full select-none [-webkit-touch-callout:none]" data-unredacted={original && !layout?.lines?.length || undefined}
       src={rendered ? `data:${layout.mime ?? 'image/jpeg'};base64,${layout.image}` : transport.photo(id, page)} alt={alt} draggable={false}
       onLoad={({ currentTarget: img }) => ratio(img.naturalWidth / img.naturalHeight)} onError={() => rendered ? setBroken(layout) : setUploadFailed(true)} />
     {bars?.map(({ style, replacement }, i) => <Dust key={`${key}:${i}`} style={style} replacement={replacement} />)}

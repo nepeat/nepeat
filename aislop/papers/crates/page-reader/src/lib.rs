@@ -85,7 +85,7 @@ const MOST_PAGES: i32 = 5000;
 const LETTERS_AT_ONCE: usize = 300_000;
 
 pub struct Reader {
-    pdfium: Pdfium,
+    pdfium: PdfPictures,
     ocr: picture::Ocr,
     turn: DocumentOrientationPredictor,
     front: front::Front,
@@ -188,10 +188,8 @@ impl Reader {
 
     /// `models` holds `det.onnx`, `rec.onnx`, `dict.txt` and `turn.onnx`. ONNX Runtime comes from `ORT_DYLIB_PATH`.
     pub fn open(models: &Path, pdfium: &Path, threads: usize) -> Result<Self> {
-        let bindings =
-            Pdfium::bind_to_library(pdfium).with_context(|| format!("loading PDFium from {}", pdfium.display()))?;
         Ok(Self {
-            pdfium: Pdfium::new(bindings),
+            pdfium: PdfPictures::open(pdfium)?,
             ocr: picture::Ocr::open(models, threads)?,
             turn: DocumentOrientationPredictor::builder()
                 .with_ort_config(picture::Ocr::session(threads))
@@ -542,16 +540,8 @@ impl Reader {
 
     fn draw(&self, file: &[u8], number: u32, widths: &[u32], view: View<'_>) -> Result<Vec<Vec<u8>>> {
         let scans = !matches!(view, View::Original);
-        let jpeg = |picture: image::RgbImage| {
-            let mut out = Cursor::new(Vec::new());
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&picture)?;
-            Ok(out.into_inner())
-        };
         if is_pdf(file) && !(scans && photo_group(file)) {
-            let pdf = self.pdf(file)?;
-            let page = page(&pdf, number)?;
-            let draw = |&width: &u32| jpeg(render(&page, width as f32 / page.width().value, width * 3)?);
-            return widths.iter().map(draw).collect();
+            return self.pdfium.pictures(file, number, widths);
         }
         let picture = if is_pdf(file) {
             let pdf = self.pdf(file)?;
@@ -587,10 +577,34 @@ impl Reader {
     }
 
     fn pdf<'a>(&'a self, file: &'a [u8]) -> Result<PdfDocument<'a>> {
-        let pdf = self
-            .pdfium
-            .load_pdf_from_byte_slice(file, None)
-            .context("opening the PDF")?;
+        self.pdfium.pdf(file)
+    }
+}
+
+fn jpeg(picture: image::RgbImage) -> Result<Vec<u8>> {
+    let mut out = Cursor::new(Vec::new());
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&picture)?;
+    Ok(out.into_inner())
+}
+
+pub struct PdfPictures(Pdfium);
+
+impl PdfPictures {
+    pub fn open(path: &Path) -> Result<Self> {
+        let bindings =
+            Pdfium::bind_to_library(path).with_context(|| format!("loading PDFium from {}", path.display()))?;
+        Ok(Self(Pdfium::new(bindings)))
+    }
+
+    pub fn pictures(&self, file: &[u8], number: u32, widths: &[u32]) -> Result<Vec<Vec<u8>>> {
+        let pdf = self.pdf(file)?;
+        let page = page(&pdf, number)?;
+        let draw = |&width: &u32| jpeg(render(&page, width as f32 / page.width().value, width * 3)?);
+        widths.iter().map(draw).collect()
+    }
+
+    fn pdf<'a>(&'a self, file: &'a [u8]) -> Result<PdfDocument<'a>> {
+        let pdf = self.0.load_pdf_from_byte_slice(file, None).context("opening the PDF")?;
         match pdf.pages().len() {
             ..=0 => bail!("the PDF has no pages"),
             1..=MOST_PAGES => (),

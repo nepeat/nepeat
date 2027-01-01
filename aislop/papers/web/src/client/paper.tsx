@@ -169,7 +169,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
           e.preventDefault();
           focusPage(e.key === 'Home' ? 1 : e.key === 'End' ? pages : e.key === 'ArrowLeft' ? Math.max(1, i) : Math.min(pages, i + 2));
         }} onClick={() => setViewing(i + 1)}>
-        {Math.abs(at - i - 1) < 5 ? <Sheet doc={current} page={i + 1} shape={sizes?.[i]?.ratio} unread={i >= ready} places={marks?.filter(place => place.page === i + 1)} /> : <span class="sheet" />}
+        {Math.abs(at - i - 1) < 5 ? <Sheet doc={current} page={i + 1} first={at === i + 1} shape={sizes?.[i]?.ratio} unread={i >= ready} places={marks?.filter(place => place.page === i + 1)} /> : <span class="sheet" />}
       </button>)}
     </div>
     {source && !pages && <p>Could not read this file</p>}

@@ -70,8 +70,8 @@ export const queries = {
   }),
   lines: (id: string, n: number) => queryOptions({ queryKey: ['pages', id, 'lines', n], queryFn: () => api.lines(id, n), ...page }),
   /** For `useOwn`. It stops loading when its page goes. Without lines the page is not read, so it is asked for again. `unread` is what the paper says about that. */
-  layout: (path: string, unread: boolean, enabled: boolean) => queryOptions({
-    queryKey: ['pages', path, 'layout', unread], queryFn: ({ signal }) => api.layout(path, signal), enabled,
+  layout: (path: string, unread: boolean) => queryOptions({
+    queryKey: ['pages', path, 'layout', unread], queryFn: ({ signal }) => api.layout(path, signal),
     staleTime: ({ state }) => state.data?.lines ? Infinity : 0,
     placeholderData: own(path),
   }),

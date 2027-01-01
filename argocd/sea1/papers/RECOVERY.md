@@ -81,7 +81,9 @@ certificate or source bucket credentials. Init containers download and verify
 the base digest, PostgreSQL manifest, compressed WAL and file snapshot. The
 server listens on a Unix socket only. The final command checks each
 distinct hash from `papers`, `photo_files` and `upload_photos` against the restored
-file at `originals/<first two hex digits>/<hash>`. When `original_paths` has
+file at `originals/<first two hex digits>/<hash>`. The `thumbnails/` prefix
+is a disposable cache: it is excluded from new snapshots and the API
+rebuilds it from the restored originals. When `original_paths` has
 a generation for that hash, append `.<generation>` to the filename.
 Require the expected counts, replay boundary and a successful digest check.
 An unexpected zero count is not a success. A missing WAL segment can make

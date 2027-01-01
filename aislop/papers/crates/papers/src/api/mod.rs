@@ -127,6 +127,7 @@ impl Home {
 pub async fn run() -> anyhow::Result<()> {
     let home = Home::open().await?;
     tokio::spawn(crate::retention::clear_after_purge(home.pool.clone()));
+    tokio::spawn(crate::files::warm(home.pool.clone()));
     crate::home_currency()?;
     tokio::spawn(rates::refresh(home.pool.clone()));
     // Also with half of the settings, so that a slip cannot open a server that others can reach.
