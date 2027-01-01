@@ -1,7 +1,7 @@
 //! Reads amounts, and finds the one that matters: what is to be paid, or what was.
 
 use super::{Paper, currency, found};
-use crate::wire::{Bill, Field, Guess, money, scale};
+use crate::wire::{Bill, Field, Guess, Place, money, scale};
 use regex::Regex;
 use std::{ops::Range, sync::LazyLock};
 
@@ -287,6 +287,112 @@ pub(super) fn total(paper: &Paper) -> Option<Guess> {
     }
     let best = best.map(|b| b.2).filter(|g| g.sure >= 0.4)?;
     Some(if rival { doubted(best) } else { best })
+}
+
+impl Paper {
+    fn receipt_label(&self, i: usize, only_price: bool) -> Option<&str> {
+        let line = &self.lines[i];
+        let left = self.lines.iter().filter(|other| {
+            other.page == line.page && other.quad[1][0] <= line.quad[0][0] && (other.top() - line.top()).abs() < 0.002
+        });
+        let beside = left.max_by(|a, b| a.quad[1][0].total_cmp(&b.quad[1][0]));
+        let previous = i.checked_sub(1).and_then(|j| self.lines.get(j)).filter(|other| {
+            other.page == line.page
+                && (line.top() - other.top()).abs() <= 0.04
+                && (other.top() < line.top() && (other.quad[0][0] - line.quad[0][0]).abs() < 0.01
+                    || only_price && other.low.trim() == "total")
+        });
+        let label = match beside {
+            Some(cell) if cell.row == line.row => cell,
+            _ => previous.or(beside)?,
+        };
+        let cells = self
+            .lines
+            .iter()
+            .filter(|other| other.page == label.page && other.row == label.row);
+        (cells.count() == if label.row == line.row { 2 } else { 1 }).then(|| label.low.trim())
+    }
+
+    pub(in crate::tagger) fn receipt_total(&self, code: &str, amount: i64, settled: bool) -> Option<Place> {
+        static RIVAL: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"\b(?:total(?:due|paid|charged)?|paid|charged|balance\s*due)\b").unwrap());
+        let rival = |text: &str| RIVAL.is_match(text) && !text.starts_with("total before tax");
+        let mut found = None;
+        let mut cleared = false;
+        let mut order = false;
+        let prices: Vec<_> = self
+            .lines
+            .iter()
+            .enumerate()
+            .filter_map(|(i, line)| {
+                let mut prices = all(&line.text).into_iter();
+                Some((i, prices.next()?, prices.next().is_some()))
+            })
+            .collect();
+        let only_price = prices.len() == 1;
+        for (i, price, multiple) in prices {
+            let line = &self.lines[i];
+            let prefix = line.low[..price.bytes.start].trim();
+            let label = if prefix.is_empty() {
+                self.receipt_label(i, only_price).unwrap_or_default()
+            } else {
+                prefix
+            };
+            let label = label.trim_end_matches(':').trim_end();
+            let suffix = line.low[price.bytes.end..].trim();
+            let matches = !multiple
+                && !price.cut
+                && !price.signs.is_empty()
+                && minor_units(price.hundredths, scale(code)) == Some(amount);
+            let complete = match label {
+                "balance due" if price.hundredths == 0 && suffix.is_empty() && !price.cut && !multiple => {
+                    cleared = true;
+                    continue;
+                }
+                "order total" if order => return None,
+                "order total" => {
+                    order = true;
+                    suffix.is_empty()
+                }
+                "total"
+                | "grand total"
+                | "total amount"
+                | "total amount charged"
+                | "total paid"
+                | "amount charged"
+                | "total charged to you"
+                | "invoice total"
+                | "total invoice"
+                | "amount paid"
+                | "payment amount"
+                | "you paid"
+                | "amount refunded"
+                | "refund amount"
+                | "amount due"
+                | "total due" => suffix.is_empty(),
+                "your payment amount of" => suffix.starts_with("to "),
+                "you will be issued a refund of" => suffix.starts_with("for "),
+                _ if !matches
+                    && (rival(label)
+                        || self.lines.iter().any(|cell| {
+                            cell.page == line.page
+                                && (cell.row == line.row || (cell.top() - line.top()).abs() < 0.002)
+                                && rival(&cell.low)
+                        })) =>
+                {
+                    return None;
+                }
+                _ => continue,
+            };
+            if !matches || currency::of(self, &price.signs).as_deref() != Some(code) {
+                return None;
+            }
+            if complete {
+                found = Some(line.place(price.bytes));
+            }
+        }
+        found.filter(|_| !settled || cleared)
+    }
 }
 
 /// What makes an amount unsure that everything else speaks for.
