@@ -238,6 +238,20 @@ test('permanent removal skips stale revisions and papers restored before it runs
   expect(await (await get('/removals')).json()).toEqual({ pending: 0, failed: [], files: 0, fileError: false });
 });
 
+test('removing a paired receipt does not put the digital version back in the library', async () => {
+  vi.useFakeTimers();
+  const { detail, arrange, deleted, post, catalog } = home();
+  const path = '/papers/vet/versions';
+  const { token } = await (await post(path, { action: 'compare', digital: 'crown' })).json();
+  expect((await post(path, { action: 'join', digital: 'crown', token, anyway: true })).ok).toBe(true);
+  await arrange({ action: 'delete', paper: revision(await detail('vet')) });
+  expect(await deleted()).toHaveLength(1);
+  await post('/removals', { papers: (await deleted()).map(revision) });
+  vi.advanceTimersByTime(2000);
+  expect(await deleted()).toEqual([]);
+  expect((await catalog()).papers.some(p => p.id === 'vet' || p.id === 'crown')).toBe(false);
+});
+
 test('the first expired local day closes both restore and undo, retaining only shared source bytes', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 11, 28, 23, 55));
