@@ -100,6 +100,21 @@ def test_parcels_belong_to_their_order(db, tmp_path):
     assert outcomes(db) == ["linked", "ready", "ready", "ready", "linked"]
 
 
+def test_later_messages_about_an_order(db, tmp_path):
+    two = RECEIPT + RECEIPT.replace("20441", "20442").replace("$44.10", "$20.00")
+    bare = "<p>Lamp</p><p>Total: $61.00</p><p>Paid with card ending 1111. Billing address: home</p>"
+    run(
+        db,
+        tmp_path,
+        message("Your order confirmation", two, id="a"),
+        message("Your order has shipped", RECEIPT.replace("20441", "20442"), id="b"),
+        message("ORDER CONFIRMED: receipt for a lamp", bare, id="c"),
+        message("Receipt, ORDER UPDATE: lamp", bare, id="d", date="Thu, 14 Mar 2024 10:00:00 +0000"),
+        message("Receipt, ORDER UPDATE: lamp", bare.replace("61", "62"), id="e"),
+    )
+    assert outcomes(db) == ["ready", "linked", "ready", "linked", "ready"]
+
+
 def test_copy_outside_spam_wins_and_missing_id_uses_content(db, tmp_path):
     mail = message("Your order confirmation", RECEIPT, labels="Spam")
     run(db, tmp_path, mail)

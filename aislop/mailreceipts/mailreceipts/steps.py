@@ -259,6 +259,36 @@ def rank(one: dict) -> tuple:
     )
 
 
+def part_of(db: sqlite3.Connection) -> None:
+    """Link delivery notices and questions to the receipt of their order when the order number alone did not."""
+    whole, parts = [], []
+    for row in db.execute("SELECT * FROM messages WHERE outcome IN ('ready', 'filed') ORDER BY date, id"):
+        found = json.loads(row["plan"])
+        later = (found["shipping"] or judge.LATER.search(row["subject"])) and row["outcome"] == "ready"
+        (parts if later else whole).append((row, found))
+    orders, sums = {}, defaultdict(list)
+
+    for row, found in whole:
+        for number in judge.numbers(row["excerpt"]) | {found["number"].upper()} - {""}:
+            orders.setdefault((found["domain"], number), row["id"])
+        sums[found["domain"], found["currency"], found["amount"]].append(row)
+    links = []
+    for row, found in parts:
+        first = orders.get((found["domain"], found["number"].upper())) if found["number"] else None
+        if not found["number"]:
+            same = sums[found["domain"], found["currency"], found["amount"]] if found["amount"] else []
+            first = next((other["id"] for other in same if close(row["date"], other["date"], 45)), None)
+        if first:
+            links.append((first, row["id"]))
+        elif not found["number"]:
+            sums[found["domain"], found["currency"], found["amount"]].append(row)
+    with db:
+        db.executemany(
+            "UPDATE messages SET outcome = 'linked', reason = 'the same order', primary_id = ? WHERE id = ?",
+            links,
+        )
+
+
 def covers(kept: dict, one: dict, part: bool) -> bool:
     if kept["outcome"] == "uncertain" or (
         one["outcome"] == "uncertain" and kept["outcome"] != "ready" and not kept["filed"]
@@ -334,6 +364,8 @@ def decide(db: sqlite3.Connection) -> None:
         db.executemany(
             "UPDATE messages SET outcome = ?, reason = ?, primary_id = ?, plan = ? WHERE id = ?", updates
         )
+    part_of(db)
+    with db:
         db.execute(
             "DELETE FROM documents WHERE state = 'ready' AND message NOT IN (SELECT id FROM messages WHERE outcome = 'ready')"
         )
@@ -564,9 +596,9 @@ def match(db: sqlite3.Connection) -> None:
                 break
 
 
-def close(one: str, other: str) -> bool:
+def close(one: str, other: str, days: int = 3) -> bool:
     try:
-        return abs(date.fromisoformat(one[:10]) - date.fromisoformat(other[:10])) <= timedelta(days=3)
+        return abs(date.fromisoformat(one[:10]) - date.fromisoformat(other[:10])) <= timedelta(days=days)
     except ValueError:
         return False
 

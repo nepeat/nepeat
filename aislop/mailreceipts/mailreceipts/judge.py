@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 
 import pypdf
 
-from .mail import Attachment, Mail, domain
+from .mail import HIDDEN, Attachment, Mail, domain
 
 ACCEPT = 6
 UNSURE = 3
@@ -77,6 +77,8 @@ VISIT = re.compile(
     r"(view|see|download|get|open|access|print|click here (for|to view))\b.{0,30}\b(receipt|invoice|order|bill|purchase|payment)",
     re.I,
 )
+# A message about an order that exists already.
+LATER = re.compile(r"\border update\b|\bsent a (message|question)\b", re.I)
 REFUNDED = re.compile(r"\brefund(ed)?\b|credit (memo|note)", re.I)
 PAPER = re.compile(r"receipt|invoice|order|rechnung|facture|payment|purchase|bill", re.I)
 OTHER = re.compile(
@@ -169,6 +171,12 @@ def number(text: str) -> str:
             best.setdefault(match[1].lower(), value)
     order = ("order", "invoice", "booking", "confirmation", "receipt", "transaction", "reference")
     return next((best[kind] for kind in order if kind in best), "")
+
+
+def numbers(text: str) -> set[str]:
+    """Every order number in a message, which may be about several orders."""
+    found = (match[3].strip("-_/").upper() for match in NUMBERED.finditer(text.translate(HIDDEN)))
+    return {value for value in found if sum(c.isdigit() for c in value) >= 5}
 
 
 def structured(mail: Mail) -> tuple[str, str, str, str]:
