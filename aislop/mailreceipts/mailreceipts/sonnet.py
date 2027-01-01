@@ -57,7 +57,7 @@ Give one verdict per message id:
 - refund: proof of money returned or credited.
 - needs_visit: a purchase or payment did happen, but the email has neither the amount details nor a file, only a link to see them.
 - needs_person: it is a receipt but cannot be read or you cannot tell.
-- not_receipt: everything else, such as advertising, bills still to be paid, statements, shipping notices without a total, failed payments, quotes, and transfers between people's own accounts.
+- not_receipt: everything else, such as advertising, bills still to be paid, statements, shipping notices without a total, failed payments, quotes, cancellations, bookings to be paid later such as a hotel that charges at check-out, payments of a credit card bill, trades, and transfers between people's own accounts.
 
 document: attachment, email, link or none, whichever holds the receipt.
 vendor: who was paid. date: YYYY-MM-DD. total: the amount paid as written in the message, digits only with its decimal point. currency: three letters.

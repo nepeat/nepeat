@@ -19,7 +19,13 @@ def main(argv: list[str] | None = None) -> None:
     dump = [(["dump"], {"help": "a name for the dump"}), (["paths"], {"nargs": "+", "type": Path})]
     workers = (["--workers"], {"type": int, "default": max(2, (os.cpu_count() or 4) - 3)})
     command("count", "count the messages of a dump", *dump)
-    command("scan", "read a dump into the ledger", *dump, workers)
+    command(
+        "scan",
+        "read a dump into the ledger",
+        *dump,
+        workers,
+        (["--again"], {"action": "store_true", "help": "with changed rules"}),
+    )
     command("decide", "give every message one outcome")
     command(
         "ask",
@@ -86,6 +92,8 @@ def main(argv: list[str] | None = None) -> None:
         case "count":
             steps.count(db, given.dump, given.paths)
         case "scan":
+            if given.again:
+                steps.forget(db, given.dump)
             steps.scan(db, given.dump, given.paths, given.workers)
         case "decide":
             steps.decide(db)

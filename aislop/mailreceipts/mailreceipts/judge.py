@@ -24,13 +24,13 @@ MONEY = re.compile(
 PAID = r"amount paid|total paid|amount charged|total charged|you paid|you were charged|payment amount|total payment|payment of|charge of"
 GRAND = r"grand total|order total|invoice total|purchase total|total amount|total for this order|total \(?(?:usd|incl)[^\d$€£]*"
 REFUND = r"refund total|total refund|refund amount|amount refunded|refund of|refunded"
-TOTAL = r"(?<!sub)(?<!sub )(?<!sub-)\btotal\b(?! savings| saved| items| discount| points)"
+TOTAL = r"(?<!sub)(?<!sub )(?<!sub-)(?<!estimated )\btotal\b(?! savings| saved| items| discount| points)"
 LABELS = [PAID, GRAND, TOTAL]
 WEAK = r"\b(?:cost|charge amount|fare|amount)\b"
 
 NUMBERED = re.compile(
     r"\b(order|invoice|receipt|confirmation|transaction|booking|reference)"
-    r"(?: +(?:number|no\.?|num|id|code))?\s*(?:is)?\s*[:#]*\s*#?\s*([A-Z0-9][A-Z0-9_/-]{3,39})\b",
+    r"(?P<marked>(?: +(?:number|no\.?|num|id|code)\b)?\s*(?:is\b)?\s*[:#]*)\s*#?\s*([A-Z0-9][A-Z0-9_/-]{3,39})\b",
     re.I,
 )
 STRONG = re.compile(
@@ -53,7 +53,13 @@ REJECTED = re.compile(
     r"|order (was |has been |is )?(partially )?(executed|replaced|filled)|\btrade (was|confirm)|recurring investment|econfirm"
     r"|(daily|weekly) (account |financial )?(snapshot|monitor|summary)|made a purchase with your|upcoming|coming up"
     r"|(is|are|been) scheduled|scheduling your|renewing soon|will (be )?renew|bill is (ready|available|due)|\breminder\b"
-    r"|due (soon|tomorrow|today)|delivery update|how (was|did)|\bsurvey\b|order (has been |was )?cancell?ed|verify your",
+    r"|due (soon|tomorrow|today)|delivery update|how (was|did)|\bsurvey\b|\bcancell?ed\b|verify your",
+    re.I,
+)
+# Money is only due later, unless the text says otherwise.
+BOOKED = re.compile(r"\breservation\b|\bbooking\b", re.I)
+PREPAID = re.compile(
+    r"pre-?paid|amount paid|total paid|paid (with|by|on)|we('ve| have)? charged|payment (received|method)",
     re.I,
 )
 PROMO = re.compile(
@@ -72,7 +78,8 @@ VISIT = re.compile(
 REFUNDED = re.compile(r"\brefund(ed)?\b|credit (memo|note)", re.I)
 PAPER = re.compile(r"receipt|invoice|order|rechnung|facture|payment|purchase|bill", re.I)
 OTHER = re.compile(
-    r"terms|condition|manual|guide|label|policy|warranty|ticket|boarding|brochure|flyer|privacy|return", re.I
+    r"terms|condition|manual|guide|label|policy|warranty|ticket|boarding|brochure|flyer|privacy|return|report|summary|estimate",
+    re.I,
 )
 SELLER = re.compile(
     r"^(receipts?|orders?|billing|invoices?|payments?|sales|store|shop|auto-confirm|purchase)", re.I
@@ -152,17 +159,14 @@ def total(text: str, refund: bool = False, labels: list[str] = LABELS) -> tuple[
 def number(text: str) -> str:
     best = {}
     for match in NUMBERED.finditer(text[:100_000]):
-        value = match[2].strip("-_/")
-        if sum(c.isdigit() for c in value) >= 3 and not re.fullmatch(r"(19|20)\d\d([-/]\d\d?){0,2}", value):
+        value = match[3].strip("-_/")
+        digits = sum(c.isdigit() for c in value)
+        if digits < (3 if match["marked"].strip() else 6) or re.search(r"[a-z]{5}", value):
+            continue
+        if not re.fullmatch(r"(19|20)\d\d([-/]\d\d?){0,2}", value):
             best.setdefault(match[1].lower(), value)
-    return next(
-        (
-            best[k]
-            for k in ("order", "invoice", "booking", "confirmation", "receipt", "transaction", "reference")
-            if k in best
-        ),
-        "",
-    )
+    order = ("order", "invoice", "booking", "confirmation", "receipt", "transaction", "reference")
+    return next((best[kind] for kind in order if kind in best), "")
 
 
 def structured(mail: Mail) -> tuple[str, str, str, str]:
@@ -341,7 +345,9 @@ def judge(mail: Mail) -> Verdict:
         verdict.add(2, "link to a receipt")
 
     if REJECTED.search(subject):
-        verdict.add(-6, "subject is a notice")
+        verdict.add(-8, "subject is a notice")
+    elif BOOKED.search(subject) and not PREPAID.search(everything):
+        verdict.add(-4, "booking to be paid later")
     elif verdict.shipping:
         verdict.add(-3, "subject is about delivery")
     if mail.bulk and PROMO.search(f"{subject}\n{text}"):
@@ -368,8 +374,6 @@ def judge(mail: Mail) -> Verdict:
         verdict.documents = [{"part": -1, "type": "html" if mail.html else "text"}]
     else:
         verdict.problem = "no amount, file or link was found"
-    if not verdict.amount and (
-        weak := total(text, labels=[WEAK]) or ((verdict.visit or verdict.problem) and money(text))
-    ):
+    if not verdict.amount and (weak := total(text, labels=[WEAK])):
         verdict.amount, verdict.currency = weak
     return verdict

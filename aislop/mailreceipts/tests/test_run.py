@@ -298,6 +298,16 @@ def test_ledger_stays_out_of_repositories(tmp_path, monkeypatch):
         ledger.home()
 
 
+def test_scan_again_keeps_verdicts(db, tmp_path, claude):
+    path = run(db, tmp_path, message("Order 1", UNSURE, id="a"))
+    steps.ask(db, 10, 0, None, 1)
+    steps.forget(db, "one")
+    assert outcomes(db) == []
+    steps.scan(db, "one", [path], 2)
+    steps.decide(db)
+    assert outcomes(db) == ["ready"]
+
+
 def test_command(tmp_path):
     path = tgz(tmp_path / "a.tgz", mbox(message("Hello")))
     env = {"MAILRECEIPTS_HOME": str(tmp_path / "home"), "PATH": "/usr/bin"}

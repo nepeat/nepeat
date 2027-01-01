@@ -115,6 +115,21 @@ def attached_text(mail) -> list[str]:
     return [f"[Attached PDF]\n{text[:2500]}" for text in texts if text][:3]
 
 
+def forget(db: sqlite3.Connection, dump: str) -> None:
+    """Clear what was read from a dump, so that new rules can look again. Verdicts stay, and nothing that was sent is forgotten."""
+    mine = "(SELECT m.id FROM messages m JOIN sources s ON s.id = source WHERE dump = ?)"
+    if db.execute(
+        f"SELECT 1 FROM documents WHERE state != 'ready' AND message IN {mine}", (dump,)
+    ).fetchone():
+        raise SystemExit("Files of this dump are in papers already. It cannot be read again.")
+    with db:
+        db.execute("UPDATE messages SET primary_id = NULL")
+        for table in ("documents", "samples"):
+            db.execute(f"DELETE FROM {table} WHERE message IN {mine}", (dump,))
+        db.execute(f"DELETE FROM messages WHERE id IN {mine}", (dump,))
+        db.execute("UPDATE sources SET scanned_to = 0, done = 0 WHERE dump = ?", (dump,))
+
+
 def scan(db: sqlite3.Connection, dump: str, paths: list[Path], workers: int) -> None:
     columns = "offset, length, key, message_id, date, sender, address, subject, labels, files, excerpt, score, found"
     insert = f"INSERT INTO messages (source, {columns}) VALUES ({','.join('?' * 14)})"

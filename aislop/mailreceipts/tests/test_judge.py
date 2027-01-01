@@ -5,7 +5,7 @@ import pytest
 from conftest import RECEIPT, message, pdf
 
 from mailreceipts import judge
-from mailreceipts.mail import domain, parse
+from mailreceipts.mail import HIDDEN, domain, parse
 
 
 def judged(*args, **kwargs):
@@ -48,6 +48,9 @@ def test_cost_and_hidden_padding():
 def test_order_numbers():
     assert judge.number("Order #112-3456789-001") == "112-3456789-001"
     assert judge.number("Invoice number: INV-20931") == "INV-20931"
+    assert judge.number("Order # \u202b114-1111111-2222222".translate(HIDDEN)) == "114-1111111-2222222"
+    assert judge.number("Your order P100 rack") == ""
+    assert judge.number("order id: spring-event-awareness-12_012") == ""
     assert judge.number("your order has shipped, order date 2024-03-05") == ""
 
 
@@ -130,6 +133,8 @@ def test_order_data():
         ("You left something in your cart", "<p>Total $10.00</p>"),
         ("Daily ABC Order Executed", "<p>Order total $10.00, paid with card ending 1111</p>"),
         ("Your payment is coming up", "<p>Payment amount $10.00</p>"),
+        ("Your order of lamps has been canceled", "<p>Order number: LAMP-20441. Total $10.00</p>"),
+        ("Your car reservation #K8801", "<p>Order number: K880112. Estimated total: $90.00</p>"),
         ("Lunch on Friday?", "<p>It was $12.00 last time</p>"),
     ],
 )
