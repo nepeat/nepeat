@@ -79,6 +79,63 @@ fn the_item_can_name_the_price_a_few_rows_below_it() {
 }
 
 #[test]
+fn a_wrapped_item_can_start_beside_its_price() {
+    let (mut paper, rules) = with(&["Town Market", "Green", "Tea", "$2.00", "Milk $3.00", "Total $5.00"]);
+    paper.pages[0].lines[3].quad = [[0.85, 0.04], [0.95, 0.04], [0.95, 0.06], [0.85, 0.06]];
+    let mut answer = receipt();
+    answer["bill"]["lines"][0]["row"] = json!(2);
+    answer["bill"]["lines"][0]["name"] = json!("Green Tea");
+    answer["bill"]["lines"][1]["row"] = json!(5);
+    answer["bill"]["total_row"] = json!(6);
+    let bill = interpret(&paper, &rules, &answer).unwrap().bill.unwrap();
+    assert!(bill.sure);
+    assert_eq!(bill.lines[0].place.quad, paper.pages[0].lines[3].quad);
+    answer["bill"]["total_row"] = json!(4);
+    assert!(!interpret(&paper, &rules, &answer).unwrap().bill.unwrap().sure);
+}
+
+#[test]
+fn a_lone_item_is_not_evidence_of_an_unprinted_total() {
+    let (paper, rules) = with(&["Town Market", "Tea $5.00", "Other purchases"]);
+    for row in [Value::Null, json!(2), json!(3)] {
+        let mut answer = receipt();
+        answer["bill"] = json!({"currency":"USD","total":"5.00","total_row":row,
+            "lines":[{"kind":"item","row":2,"name":"Tea","amount":"5.00"}]});
+        let tagged = interpret(&paper, &rules, &answer).unwrap();
+        assert!(
+            tagged
+                .guesses
+                .iter()
+                .find(|g| g.field == Field::Amount)
+                .unwrap()
+                .unsure()
+        );
+    }
+}
+
+#[test]
+fn a_different_reconciled_total_is_not_just_a_line_disagreement() {
+    let paper = sample();
+    let mut rules = tagger::answer(&paper);
+    let amount = rules.guesses.iter_mut().find(|g| g.field == Field::Amount).unwrap();
+    amount.sure = 0.5;
+    amount.value = Some("USD6.00".into());
+    let local = rules.bill.as_mut().unwrap();
+    local.lines[0].amount += 100;
+    local.total.as_mut().unwrap().amount += 100;
+    assert!(local.adds_up());
+    let tagged = interpret(&paper, &rules, &receipt()).unwrap();
+    assert!(
+        tagged
+            .guesses
+            .iter()
+            .find(|g| g.field == Field::Amount)
+            .unwrap()
+            .unsure()
+    );
+}
+
+#[test]
 fn names_in_a_separate_pdf_column_must_line_up_with_their_prices() {
     let (mut paper, rules) = with(&[
         "Tea",
@@ -557,6 +614,22 @@ fn letter() -> Value {
         "title":"Cable box return","sender":null,"kind":"Letter","date":null,"amount":null,"due":null,"ends":null,
         "maker":null,"model":null,"summary":"A box came back.","words":["television","internet"],"bill":null
     })
+}
+
+#[test]
+fn a_guide_link_does_not_override_a_paid_order() {
+    let (paper, _) = with(&[
+        "Town Market",
+        "Holiday guide",
+        "Tea $2.00",
+        "Milk $3.00",
+        "Total $5.00",
+        "Order #123456",
+        "Paid with: Card",
+    ]);
+    let tagged = interpret(&paper, &tagger::answer(&paper), &receipt()).unwrap();
+    assert!(tagged.is_kind("Receipt"));
+    assert_eq!(tagged.bill.unwrap().told().as_deref(), Some("USD5.00"));
 }
 
 #[test]
