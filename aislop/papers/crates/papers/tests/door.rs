@@ -281,6 +281,129 @@ async fn batch_checks_every_original_and_revision_and_undo_is_atomic() {
 }
 
 #[tokio::test]
+async fn batch_flips_only_whole_bills_and_undo_respects_newer_line_decisions() {
+    let program = Program::new("flip_lines").await;
+    let server = program.start(&[("PAPERS_LOCAL", "1")]).await;
+    let pool = PgPool::connect(&program.database).await.unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO papers(sha256) SELECT repeat(n::text,64) FROM generate_series(1,5) n;
+        INSERT INTO home_papers(home,paper_id,name,media_type) SELECT 'home',id,'sample.pdf','application/pdf' FROM papers ORDER BY id;
+        INSERT INTO readings(paper_id,reader,version,total,started_at) SELECT id,'test','1',1,now() FROM papers ORDER BY id;
+        INSERT INTO pages(reading_id,number,text,layout) SELECT id,1,'Example','{}' FROM readings;
+        INSERT INTO taggings(reading_id,tagger,version,made_at) SELECT id,'test','1',now() FROM readings ORDER BY id;
+        INSERT INTO guesses(tagging_id,field,state,value,sure) SELECT id,'kind','found','Receipt',1 FROM taggings;
+        INSERT INTO bills(tagging_id,currency,unread,sure) SELECT id,'EUR','[]',true FROM taggings;
+        INSERT INTO lines(paper_id,place,amount_place)
+          SELECT id,p,p FROM papers,generate_series(1,4) n,
+          (VALUES ('{"page":1,"quad":[[0,0],[1,0],[1,0.1],[0,0.1]]}'::jsonb)) boxes(p) ORDER BY id,n;
+        INSERT INTO bill_lines(tagging_id,number,line_id,kind,name,amount,place,amount_place)
+          SELECT paper_id,n,id,k,k,price,place,amount_place FROM lines
+          JOIN (VALUES(1,'item',800),(2,'tax',75),(3,'discount',-100),(4,'fee',25)) t(n,k,price)
+          ON n=(id-1)%4+1"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let run = |args: &[&str], input: &serde_json::Value| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_papers"))
+            .arg("correct")
+            .args(args)
+            .env_clear()
+            .env("DATABASE_URL", &program.database)
+            .env("PAPERS_FOLDER", program.folder.path().join("originals"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        serde_json::to_writer(child.stdin.take().unwrap(), input).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let entries = |flip: bool| {
+        json!(
+            (1..=4)
+                .map(|id| {
+                    let total = ["EUR-8.00", "EUR8.00", "EUR-8.01", "EUR-8.00"][id - 1];
+                    let changes = if flip {
+                        json!([])
+                    } else {
+                        json!([{"field":"amount","present":null,"value":total}])
+                    };
+                    json!({"paper":id,"sha256":id.to_string().repeat(64),"changes":changes,"flip_lines":flip})
+                })
+                .collect::<Vec<_>>()
+        )
+    };
+    let preview = |input: &serde_json::Value| {
+        let out = run(&["--batch"], input);
+        assert!(out.status.success(), "{}", text(&out));
+        text(&out).split_once("--apply ").unwrap().1.trim().to_owned()
+    };
+    let inspect = || {
+        let out = run(&["--inspect-batch"], &json!([1, 2, 3, 4]));
+        assert!(out.status.success(), "{}", text(&out));
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    let totals = entries(false);
+    assert!(
+        run(&["--batch", "--apply", &preview(&totals)], &totals)
+            .status
+            .success()
+    );
+    let before = inspect();
+    let list = entries(true);
+    let mut mixed = list.clone();
+    mixed[0]["changes"] = json!([{"field":"sender","present":null,"value":"Larch"}]);
+    assert!(!run(&["--batch"], &mixed).status.success());
+    let token = preview(&list);
+    assert!(token.starts_with("8-"));
+    let apply = || run(&["--batch", "--apply", &token], &list);
+    assert!(apply().status.success());
+    assert!(!apply().status.success());
+    let after = inspect();
+    assert_eq!(before["other"], after["other"]);
+    for key in ["unsure", "questions"] {
+        assert_eq!(before[key].as_u64().unwrap(), after[key].as_u64().unwrap() + 2);
+    }
+    for id in ["1", "4"] {
+        assert_eq!(before["papers"][id]["fields"], after["papers"][id]["fields"]);
+    }
+    let repeated = run(&["--batch"], &list);
+    assert!(repeated.status.success());
+    assert_eq!(text(&repeated).matches("already corrected").count(), 2);
+    assert!(!text(&repeated).contains("--apply"));
+    let first = &after["papers"]["1"];
+    assert_eq!(first["amount"], "EUR-8.00");
+    assert_eq!(first["lines"]["line:1"], "EUR-8.00");
+    assert_eq!(first["lines"]["line:2"], "EUR-0.75");
+    assert_eq!(first["lines"]["line:3"], "EUR1.00");
+    assert_eq!(first["lines"]["line:4"], "EUR-0.25");
+    assert_ne!(first["amount_at"], serde_json::Value::Null);
+    assert_ne!(first["last_edit"], before["papers"]["1"]["last_edit"]);
+    for id in ["2", "3"] {
+        assert_eq!(before["papers"][id], after["papers"][id]);
+    }
+    let undo = |token: &str| run(&["--undo-batch", token], &json!([])).status.success();
+    assert!(undo(&token));
+    assert!(undo(&token));
+    assert_eq!(inspect()["papers"]["1"]["lines"], before["papers"]["1"]["lines"]);
+    assert!(!apply().status.success());
+    let next = preview(&list);
+    assert!(run(&["--batch", "--apply", &next], &list).status.success());
+    sqlx::raw_sql(
+        "WITH d AS (INSERT INTO decisions(filing_id,skipped_before,previous)
+         SELECT id,skipped,revision FROM home_papers WHERE id=4 RETURNING token)
+         INSERT INTO line_corrections(home,line_id,decision,value,printed) SELECT 'home',16,token,'EUR0.01',4 FROM d",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(!undo(&next));
+    assert_eq!(inspect()["papers"]["1"]["lines"], first["lines"]);
+    end(server);
+}
+
+#[tokio::test]
 async fn nothing_private_is_written_down() {
     let program = Program::new("log").await;
     let origin = program.origin();

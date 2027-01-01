@@ -122,6 +122,16 @@ must still match. `papers correct --undo-batch PREVIEW` reverses the batch toget
 to other fields. An intervening correction to the same field stops the whole undo.
 Neither command asks the tagger.
 
+To check a selection first, pipe a JSON array of filing numbers into `papers correct --inspect-batch`.
+The read-only report includes original hashes, revisions, totals, line amounts, the time of the current
+total correction and the last total or line decision (including undo). It counts papers and questions in
+Unsure and fingerprints the other catalog cards and each selected paper's non-line fields. Keep it private.
+
+For a refund, use `"changes":[],"flip_lines":true` on its entry. This reverses every nonzero line amount
+including discounts, fees and tax, only when the result matches the negative total exactly in its currency.
+A missing amount, a previous line correction or a mismatch leaves the whole bill alone. The preview names
+each affected line or the reason for skipping the bill. Check the history and revisions before applying.
+
 **Payment** is a notice of a completed card payoff, account transfer or wire, not a receipt for a purchase.
 Its date is the local day of the notice, not the day the money was posted or processed.
 An invoice stays a Bill even when paid, and an account overview stays a Statement.

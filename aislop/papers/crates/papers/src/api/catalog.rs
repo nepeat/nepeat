@@ -361,17 +361,24 @@ pub(super) async fn details(db: &mut PgConnection, home: &Home, ids: &[i64]) -> 
         .collect())
 }
 
-pub(super) async fn awaiting_review(db: &mut PgConnection, home: &Home) -> Result<usize> {
-    Ok(rows(db, home, None)
-        .await?
-        .iter()
-        .filter(|row| {
-            !row.skipped
-                && row.card(false)["unsure"]
-                    .as_array()
-                    .is_some_and(|keys| !keys.is_empty())
-        })
-        .count())
+pub(super) async fn review_summary(db: &mut PgConnection, home: &Home, selected: Option<&[i64]>) -> Result<Value> {
+    let mut papers = 0;
+    let mut questions = 0;
+    let mut other = vec![];
+    for row in rows(db, home, None).await? {
+        let check = selected.is_some_and(|ids| !ids.contains(&row.id));
+        let card = row.card(check);
+        if !row.skipped
+            && let Some(keys) = card["unsure"].as_array().filter(|keys| !keys.is_empty())
+        {
+            papers += 1;
+            questions += keys.len();
+        }
+        if check {
+            other.push(crate::files::sha256(&serde_json::to_vec(&(row.skipped, card)).unwrap()));
+        }
+    }
+    Ok(json!({"unsure":papers,"questions":questions,"other":crate::files::sha256(&other.concat().into_bytes())}))
 }
 
 pub(super) async fn catalog_transaction(home: &Home) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Postgres>> {

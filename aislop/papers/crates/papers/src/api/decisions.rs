@@ -91,7 +91,7 @@ fn checked(field: Field, value: &str) -> Result<String> {
 }
 
 pub(crate) async fn correct(args: &[&str]) -> anyhow::Result<()> {
-    if matches!(args.first(), Some(&"--batch" | &"--undo-batch")) {
+    if matches!(args.first(), Some(&"--batch" | &"--undo-batch" | &"--inspect-batch")) {
         let pool = sqlx::PgPool::connect(&crate::setting("DATABASE_URL")?).await?;
         return batch::run(&Home::with_pool(pool).await?, args).await;
     }
@@ -292,10 +292,13 @@ async fn reverse(db: &mut PgConnection, home: &Home, token: &str, batch: bool) -
     let next: Option<String> = sqlx::query_scalar(
         "INSERT INTO decisions(filing_id, skipped_before, previous, reverses)
          SELECT id, skipped, revision, $2 FROM home_papers WHERE id=$1 AND state='active'
-           AND (CASE WHEN $3 THEN EXISTS (
+           AND (CASE WHEN $3 THEN (EXISTS (
                SELECT FROM decisions x JOIN current_corrections c ON c.id=x.correction_id
                WHERE x.token=$2 AND c.filing_id=$1 AND x.batch IS NOT NULL
-           ) AND NOT EXISTS (SELECT FROM receipt_versions WHERE scan=$1 OR digital=$1)
+           ) OR EXISTS (
+               SELECT FROM decisions x JOIN current_line_corrections c ON c.decision=x.token
+               WHERE x.token=$2 AND x.filing_id=$1 AND x.batch IS NOT NULL AND c.home=home_papers.home
+           )) AND NOT EXISTS (SELECT FROM receipt_versions WHERE scan=$1 OR digital=$1)
            ELSE decision=$2 END)
          FOR UPDATE ON CONFLICT DO NOTHING RETURNING revision",
     )
