@@ -353,6 +353,25 @@ cost, or add `--unsure` for just those with unanswered amount, date or sender qu
 short texts, not a spending cap. Only repeating with `--apply` and the printed preview code queues the same list.
 This is independent of the switch for new taggings. Turning that switch off stops new work, not an approved queue.
 
+To import independent readings already made in Claude Code, run `papers again second import FILE` with the records
+settings. Use `-` for standard input. Give one JSON object per line (UTF-8, up to 32 MiB per file), for example:
+
+```json
+{"id":123,"tagging":456,"revision":"b1ea112a-b393-4ab3-891e-dd52bd660e37","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","policy":"sonnet-text-v1","currency":"USD","answer":{"amount":null,"date":null,"sender":null}}
+```
+
+Use the filing ID, current tagging ID and filing revision. Hash the complete text used by the independent reading
+(pages in order with a single newline between them, no trimming) as UTF-8 with SHA-256 in lowercase hex. `currency`
+is the home currency. The same three facts are checked as for Sonnet. Use `null` for an absent fact.
+Duplicate filings, invalid records or a different policy or currency reject the file before any write.
+
+Preview lists IDs only. Repeat with **the identical input** and `--apply TOKEN` from the preview. Only filings eligible
+both times can be imported. A correction already present at that revision still wins for its field. A later edit,
+a completed manual reparse, a busy filing or an existing reading (even a pending request) skips that filing.
+Batches of 100 commit separately; repeating after an interruption does not replace anything. The answer records
+`source: claude-code` and the policy. Import does not queue work, send requests, spend any model budget or change
+the switch for new taggings.
+
 The [versioned prompt](crates/papers/src/tagger/haiku.txt) treats the paper as untrusted data. The model has no
 tools. Its confidence is not requested or used. The tagger checks names, dates and amounts against the reading and the
 words beside them (a due day is not the day of the letter, and the one it is sent to is not its sender), keeps locations

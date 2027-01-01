@@ -37,7 +37,7 @@ impl Request {
     }
 }
 
-fn facts(reply: &str) -> Result<Value> {
+pub(crate) fn facts(reply: &str) -> Result<Value> {
     let answer: Value = serde_json::from_str(reply)?;
     ensure!(
         answer.as_object().is_some_and(|object| object.len() == 3),

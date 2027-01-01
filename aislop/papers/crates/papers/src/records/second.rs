@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool, types::Json};
 use std::{collections::HashSet, time::Duration};
 
+pub(super) mod import;
+
 pub(super) fn automatic(tagged: &Tagged) -> bool {
     std::env::var("PAPERS_SECOND_READING").as_deref() == Ok("1") && !tagged.retry && tagged.by.name == MODEL
 }
@@ -72,6 +74,9 @@ pub(super) async fn plan(pool: &PgPool, home: &str, unsure: bool, apply: Option<
 }
 
 pub(crate) async fn again(args: &[&str]) -> Result<()> {
+    if let ["import", rest @ ..] = args {
+        return import::run(rest).await;
+    }
     let unsure = args.starts_with(&["--unsure"]);
     let apply = match &args[usize::from(unsure)..] {
         [] => None,
@@ -113,17 +118,15 @@ async fn claim(pool: &PgPool, home: &str) -> sqlx::Result<Option<Job>> {
     .await
 }
 
-async fn text(pool: &PgPool, home: &str, job: &Job) -> sqlx::Result<Option<String>> {
+async fn text(db: impl sqlx::PgExecutor<'_>, home: &str, filing: i64, tagging: i64) -> sqlx::Result<Option<String>> {
     let row: Option<(i64, i64, String)> = sqlx::query_as(include_str!("second.sql"))
         .bind(home)
-        .bind(job.filing_id)
+        .bind(filing)
         .bind(MODEL)
         .persistent(false)
-        .fetch_optional(pool)
+        .fetch_optional(db)
         .await?;
-    Ok(row
-        .filter(|(_, tag, _)| *tag == job.tagging_id)
-        .map(|(_, _, text)| text))
+    Ok(row.filter(|(_, tag, _)| *tag == tagging).map(|(_, _, text)| text))
 }
 
 pub(super) async fn work(records: &Shared) -> Result<Duration> {
@@ -132,7 +135,7 @@ pub(super) async fn work(records: &Shared) -> Result<Duration> {
         return Ok(Duration::from_secs(5));
     };
     let mut answer = None;
-    if let Some(text) = text(&pool, &records.home, &job).await? {
+    if let Some(text) = text(&pool, &records.home, job.filing_id, job.tagging_id).await? {
         let response = records
             .http
             .post(format!("{}/second", records.tagger))
