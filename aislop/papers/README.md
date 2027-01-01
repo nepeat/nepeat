@@ -59,7 +59,8 @@ A bill has its lines in the order of the paper: what was bought, and also discou
 place. Amounts there count the currency's smallest unit, so `2840` is 28.40 dollars and `570` is 570 yen. The paper's own
 arithmetic helps to check them: `difference` is how much more the lines come to than the printed total, and when it is not 0,
 `unread` has the rows without an amount. No line is made up or changed to fit. The rules never call the lines sure, because
-wrong ones can come to the total too. When the lines of a bill or receipt leave out a quarter of the total or more, the
+wrong ones can come to the total too. Lines that add up neither prove a doubtful total nor put a verified total in Unsure.
+When the lines of a bill or receipt leave out a quarter of the total or more, the
 total is a question in Unsure until somebody confirms it. A line keeps its `id` when the paper is read or tagged again.
 
 A bare `$` means the currency in `HOME_CURRENCY` (USD), and `03/04` is the day as it is written there, unless the paper points

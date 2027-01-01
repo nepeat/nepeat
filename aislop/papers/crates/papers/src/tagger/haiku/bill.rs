@@ -174,9 +174,11 @@ pub(super) fn read(
             let Some(n) = item.row else { continue };
             let Some((number, cells)) = row(n) else { continue };
             let at = (number, cells[0].row);
-            if item.kind != LineKind::Item || page.has_price(at) || !page.says(&[at], &item.name) {
+            if item.kind != LineKind::Item || page.has_price(at) {
                 continue;
             }
+            let named = page.says(&[at], &item.name);
+            let top = cells[0].quad[0][1];
             let amount = minor(&item.amount)?;
             for j in n + 1..=n + 5 {
                 let Some((p, cells)) = row(j) else { break };
@@ -185,7 +187,10 @@ pub(super) fn read(
                 }
                 let candidate = (p, cells[0].row);
                 if page.has_price(candidate) {
-                    if page.item_price(candidate) && page.amount_on(Some(candidate), code, amount).is_some() {
+                    if page.item_price(candidate)
+                        && let Some(price) = page.amount_on(Some(candidate), code, amount)
+                        && (named || (price.quad[0][1] - top).abs() < 0.002 && page.beside_price(&price, &item.name))
+                    {
                         item.row = Some(j);
                         occupied.push(j);
                     }
@@ -280,12 +285,14 @@ pub(super) fn read(
         .total_row
         .and_then(row)
         .filter(|(n, _)| !pictures || data.total_page.is_none_or(|p| p == *n));
+    let mut printed_total = false;
     let total = match (data.total, at) {
         (Some(value), Some((number, cells))) => {
             let amount = minor(&value)?;
             let place = page.amount_on(Some((number, cells[0].row)), code, amount);
             // A line that is its own total proves nothing, and neither does the sum of one page.
-            verified &= place.is_some() && !own_total && !page.is_part((number, cells[0].row));
+            printed_total = place.is_some() && !own_total && !page.is_part((number, cells[0].row));
+            verified &= printed_total;
             Some(Printed {
                 amount,
                 place: place.unwrap_or(Place {
@@ -310,7 +317,8 @@ pub(super) fn read(
         .and_then(|t| i64::try_from(sum - i128::from(t.amount)).ok());
     verified &= difference == Some(0);
     // Lines of the rules that do not come to a total say nothing against these.
-    if let Some(local) = rules.bill.as_ref().filter(|local| local.adds_up()) {
+    let local = rules.bill.as_ref().filter(|local| local.adds_up());
+    if let Some(local) = local {
         let repeated_price = text
             && matches!(lines.as_slice(), [l] if l.kind == LineKind::Item)
             && row(taken[0]).is_some_and(|(_, cells)| {
@@ -333,13 +341,11 @@ pub(super) fn read(
             .any(|g| g.field == Field::Amount && g.value == guess.value && !g.unsure());
         let doubtful = match &total {
             // The same number elsewhere on the paper does not prove a total that the reading has no row for.
-            Some(total) => {
-                !is(total.amount) || !agreed && (at.is_none() || own_total || difference.is_some_and(|d| d != 0))
-            }
+            Some(total) => !is(total.amount) || !agreed && (!printed_total || difference.is_some_and(|d| d != 0)),
             // Without a total the amount of one line can be taken for it.
-            None => lines.len() > 1 && lines.iter().any(|l| is(l.amount)) && !agreed,
+            None => lines.iter().any(|l| is(l.amount)) && !agreed,
         };
-        if doubtful {
+        if doubtful || !agreed && local.is_some_and(|bill| bill.told() != guess.value) {
             guess.sure = 0.5;
         }
         verified &= !guess.unsure();

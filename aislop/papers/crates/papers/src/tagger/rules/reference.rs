@@ -54,6 +54,15 @@ pub(in crate::tagger) fn personal(paper: &Paper) -> bool {
             .any(|line| matches!(line, "receipt" | "sales receipt" | "invoice" | "account statement"))
 }
 
+fn paid_order(paper: &Paper) -> bool {
+    paper.first_page().any(|l| l.low.starts_with("paid with:"))
+        && paper.first_page().any(|l| {
+            l.low
+                .strip_prefix("order #")
+                .is_some_and(|id| id.bytes().any(|c| c.is_ascii_digit()))
+        })
+}
+
 fn subject(paper: &Paper) -> Option<(&Line, &'static str, &'static str)> {
     for line in paper.first_page() {
         let text = line.low.trim();
@@ -80,7 +89,7 @@ fn subject(paper: &Paper) -> Option<(&Line, &'static str, &'static str)> {
         {
             return Some((line, "Blank form", "Lists the information needed to complete the form."));
         }
-        if GUIDE.is_match(text) {
+        if GUIDE.is_match(text) && !paid_order(paper) {
             return Some((line, "Reference guide", "Provides guidance and requirements."));
         }
     }

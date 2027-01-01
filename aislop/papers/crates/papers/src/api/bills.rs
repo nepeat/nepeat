@@ -18,7 +18,6 @@ pub(super) struct Line {
     amount: i64,
     #[sqlx(json)]
     place: Place,
-    sure: bool,
     corrected: bool,
     value: Option<String>,
     #[sqlx(json(nullable))]
@@ -145,8 +144,8 @@ fn lacks(total: i128, sum: i128) -> bool {
     total > 0 && (total - sum) * 4 >= total
 }
 
-/// Adds the lines to a paper, and to its questions what a person has to decide about them. Lines that come to the total are
-/// one question, which is the total: whoever says yes to it means all of them. So are those that leave out much of it.
+/// Adds the lines to a paper, and to its questions what a person has to decide about them.
+/// Lines that come to the total leave the question of the total to the field itself.
 /// `said`: a person has given the total.
 pub(super) fn add(card: &mut Value, lines: &[Line], detail: bool, said: bool, questions: &mut Vec<String>) {
     if lines.is_empty() {
@@ -164,21 +163,16 @@ pub(super) fn add(card: &mut Value, lines: &[Line], detail: bool, said: bool, qu
         })
         .collect();
     let total = total.map(|(_, minor)| i128::from(minor));
-    let agrees = total.is_some() && amounts.iter().copied().sum::<Option<i128>>() == total;
+    let sum = amounts.iter().copied().sum::<Option<i128>>();
+    let agrees = total.is_some() && sum == total;
     let key = |line: &Line| format!("line:{}", line.line_id);
     let reason = total
         .filter(|_| !agrees)
         .and_then(|total| reason(lines, &amounts, total));
-    let doubtful = if agrees {
-        lines.iter().any(|line| !line.corrected && !line.sure)
-    } else {
-        // Lines that were not read at all. Other papers can list a part only, such as a statement.
-        reason.is_none()
-            && super::versions::receipt(card)
-            && total
-                .zip(amounts.iter().copied().sum())
-                .is_some_and(|(total, sum)| lacks(total, sum))
-    };
+    // Lines that were not read at all. Other papers can list a part only, such as a statement.
+    let doubtful = reason.is_none()
+        && total.zip(sum).is_some_and(|(total, sum)| lacks(total, sum))
+        && super::versions::receipt(card);
     let amount = "amount".to_owned();
     if doubtful && !said && !questions.contains(&amount) {
         questions.push(amount);

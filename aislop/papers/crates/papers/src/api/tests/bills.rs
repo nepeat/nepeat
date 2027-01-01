@@ -387,8 +387,13 @@ async fn a_bill_that_adds_up_is_one_question() {
             .collect::<Vec<_>>()
     };
     assert_eq!(queue().await, [] as [&str; 0]);
-    // Only the rules have read it.
     sqlx::query("UPDATE bills SET sure=false")
+        .execute(&home.pool)
+        .await
+        .unwrap();
+    assert_eq!(queue().await, [] as [&str; 0]);
+    assert_eq!(paper().await["fields"]["amount"]["unsure"], false);
+    sqlx::query("UPDATE guesses SET sure=0.5 WHERE field='amount'")
         .execute(&home.pool)
         .await
         .unwrap();
@@ -419,7 +424,7 @@ async fn a_bill_that_adds_up_is_one_question() {
             .await
             .unwrap();
         let total = 46163 - if line == 3 { before } else { 0 };
-        sqlx::query("UPDATE guesses SET value=$1 WHERE field='amount'")
+        sqlx::query("UPDATE guesses SET value=$1,sure=0.95 WHERE field='amount'")
             .bind(crate::wire::money("USD", total))
             .execute(&home.pool)
             .await
@@ -432,6 +437,27 @@ async fn a_bill_that_adds_up_is_one_question() {
             .unwrap();
         assert_eq!(queue().await, [format!("line:{line}")]);
     }
+}
+
+#[tokio::test]
+async fn one_matching_line_neither_proves_nor_disputes_a_total() {
+    let (home, api) = fixture("bill_one_line").await;
+    sqlx::raw_sql(
+        "UPDATE bills SET sure=false;
+         DELETE FROM bill_lines WHERE number<>1;
+         UPDATE bill_lines SET amount=46163",
+    )
+    .execute(&home.pool)
+    .await
+    .unwrap();
+    let client = Client::new();
+    let paper = || response(client.get(format!("{api}/papers/1")), 200);
+    assert_eq!(paper().await["unsure"], json!([]));
+    sqlx::query("UPDATE guesses SET sure=0.5 WHERE field='amount'")
+        .execute(&home.pool)
+        .await
+        .unwrap();
+    assert_eq!(paper().await["unsure"], json!(["amount"]));
 }
 
 #[tokio::test]
