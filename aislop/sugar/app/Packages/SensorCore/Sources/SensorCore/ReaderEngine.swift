@@ -32,6 +32,11 @@ import ProtocolKit
       public var commandTimeout: TimeInterval
       public var cccdTimeout: TimeInterval
       public var peripheralUUID: UUID?
+      /// Advertised local name to match while scanning. Without it the first
+      /// sensor advertising the data service is taken.
+      public var expectedName: String?
+      /// Scan windows tried per cycle before giving up with `sensorNotFound`.
+      public var scanAttempts: Int
       public var anchor: BackfillAnchor
       public var writeHealth: Bool
       public var maxCycles: Int?
@@ -42,6 +47,8 @@ import ProtocolKit
         warmupMinutes: Int = 60,
         wearDurationMinutes: Int? = nil,
         peripheralUUID: UUID? = nil,
+        expectedName: String? = nil,
+        scanAttempts: Int = 3,
         anchor: BackfillAnchor = BackfillAnchor(),
         writeHealth: Bool = true,
         maxCycles: Int? = nil,
@@ -58,6 +65,8 @@ import ProtocolKit
         self.commandTimeout = 2
         self.cccdTimeout = 15
         self.peripheralUUID = peripheralUUID
+        self.expectedName = expectedName
+        self.scanAttempts = scanAttempts
         self.anchor = anchor
         self.writeHealth = writeHealth
         self.maxCycles = maxCycles
@@ -66,7 +75,9 @@ import ProtocolKit
     }
 
     public typealias SnapshotHandler = @Sendable (ReaderSnapshot) -> Void
-    public typealias SampleHandler = @Sendable ([GlucoseSample]) async throws -> Bool
+    /// Receives decoded samples every few seconds while the link is up,
+    /// together with the backfill position that includes them.
+    public typealias SampleHandler = @Sendable ([GlucoseSample], BackfillAnchor) async -> Void
 
     private let credentials: ReaderCredentials
     private let sessionID: String
@@ -83,6 +94,7 @@ import ProtocolKit
     private var dedupe = SampleDeduplicator()
     private var pendingSamples: [GlucoseSample] = []
     private var captureSamples: [GlucoseSample] = []
+    private var drain: BackfillDrain?
 
     public init(
       credentials: ReaderCredentials,
@@ -203,8 +215,11 @@ import ProtocolKit
 
     private func captureCycle() async throws -> ReleaseReason {
       snapshot.progress = CaptureProgress()
+      snapshot.phaseDetail = nil
+      snapshot.anchor = anchor
       captureSamples = []
       pendingSamples = []
+      drain = nil
       await emit()
 
       await setPhase(.connecting)
@@ -214,8 +229,8 @@ import ProtocolKit
       defer { scanner.disconnect(session) }
 
       snapshot.peripheralUUID = session.peripheral.identifier
-      await log.append(
-        .info, "connected to sensor peripheral \(session.peripheral.identifier.uuidString)")
+      snapshot.phaseDetail = nil
+      await log.append(.info, "connected to sensor; starting cached reconnect handshake")
       await setPhase(.handshaking)
 
       let transport = SensorSessionTransport(session: session)
@@ -241,6 +256,7 @@ import ProtocolKit
         await log.append(.warning, "handshake failed: \(Self.describe(error))")
         throw error
       }
+      await setDetail("Enabling sensor notifications")
       let dataPlane = try DataPlaneSession(sessionMaterial: handshake.sessionMaterial)
       snapshot.progress.handshakeCompleted = true
       await log.append(.info, "Phase 6 OK; session keys fresh for this connection")
@@ -252,7 +268,7 @@ import ProtocolKit
         try await session.setNotify(true, for: uuid, timeout: configuration.cccdTimeout)
       }
       await log.append(.info, "data-plane notifications armed")
-      await emit()
+      await setDetail("Waiting for the sensor's first reading")
 
       return await streamAndDecide(session: session, dataPlane: dataPlane)
     }
@@ -261,29 +277,54 @@ import ProtocolKit
       if let id = configuration.peripheralUUID {
         let known = await scanner.retrievePeripherals(withIdentifiers: [id])
         if let peripheral = known.first {
+          let timeout = configuration.connectTimeout
+          await setDetail(
+            "Waiting for the remembered sensor to accept a connection (up to \(Int(timeout))s)")
           do {
-            return try await scanner.connect(peripheral, timeout: configuration.connectTimeout)
+            return try await scanner.connect(peripheral, timeout: timeout)
           } catch {
             await log.append(
               .warning,
-              "connect to remembered peripheral failed (\(Self.describe(error))); scanning")
+              "connect to remembered sensor failed (\(Self.describe(error))); scanning instead")
           }
+        } else {
+          await log.append(.info, "remembered sensor is unknown to Bluetooth; scanning instead")
         }
       }
-      await setPhase(.scanning)
-      let found = try await scanFirst()
-      guard let found else { throw ReaderEngineError.sensorNotFound }
-      await log.append(.info, "found sensor \(found.name ?? "unnamed") rssi=\(found.rssi)")
-      return try await scanner.connect(found.peripheral, timeout: configuration.connectTimeout)
+      let attempts = max(1, configuration.scanAttempts)
+      let window = Int(configuration.scanWindow.rounded())
+      let expected = configuration.expectedName?.uppercased()
+      for attempt in 1...attempts {
+        try Task.checkCancellation()
+        snapshot.phaseDetail =
+          "Scan \(attempt) of \(attempts), up to \(window)s. The sensor advertises in bursts about a minute apart."
+        await setPhase(.scanning)
+        if let found = try await scanFirst(expectedName: expected) {
+          await log.append(
+            .info,
+            "found sensor (\(expected == nil ? "first advertiser" : "name match")) rssi=\(found.rssi) on scan \(attempt)"
+          )
+          snapshot.peripheralName = found.name
+          snapshot.phaseDetail = "Sensor found, connecting"
+          await setPhase(.connecting)
+          return try await scanner.connect(found.peripheral, timeout: configuration.connectTimeout)
+        }
+        await log.append(
+          .warning, "scan \(attempt) of \(attempts): no matching sensor advertised in \(window)s")
+      }
+      throw ReaderEngineError.sensorNotFound(seconds: attempts * window)
     }
 
-    private func scanFirst() async throws -> DiscoveredSensor? {
+    private func scanFirst(expectedName: String?) async throws -> DiscoveredSensor? {
       let stream = scanner.startScan()
       defer { scanner.stopScan() }
       let window = configuration.scanWindow
       return try await withThrowingTaskGroup(of: DiscoveredSensor?.self) { group in
         group.addTask {
-          for await sensor in stream { return sensor }
+          for await sensor in stream {
+            guard let expectedName else { return sensor }
+            if sensor.name?.uppercased() == expectedName { return sensor }
+          }
           return nil
         }
         group.addTask {
@@ -330,6 +371,7 @@ import ProtocolKit
               guard let self else { return nil }
               try? await Task.sleep(nanoseconds: 1_000_000_000)
               guard !Task.isCancelled else { return nil }
+              await self.backfillTick(session: session, dataPlane: dataPlane)
               let snapshot = await self.snapshot
               let elapsed = Date().timeIntervalSince(startedAt)
               switch policy.decide(progress: snapshot.progress, elapsed: elapsed) {
@@ -370,8 +412,12 @@ import ProtocolKit
 
     private func updateStreamingPhase(remaining: TimeInterval?) async {
       let phase = ReaderPhase.streaming(remaining: remaining)
-      if snapshot.phase != phase {
+      let receiving =
+        snapshot.progress.patchStatusReceived || snapshot.progress.totalSampleCount > 0
+      let detail: String? = receiving ? nil : "Waiting for the sensor's first reading"
+      if snapshot.phase != phase || snapshot.phaseDetail != detail {
         snapshot.phase = phase
+        snapshot.phaseDetail = detail
         await emit()
       }
     }
@@ -400,23 +446,50 @@ import ProtocolKit
           snapshot.lastLifeCount = live.lifeCount
           snapshot.lastSampleAt = Date()
         }
+        noteMinuteData(samples)
+        if reading.historicLifeCount > 0 {
+          noteHistoric(
+            start: Int(reading.historicLifeCount), end: Int(reading.historicLifeCount),
+            page: false)
+        }
         enqueue(samples)
         await log.append(
           .debug,
           "realtime lc=\(reading.lifeCount) glucose=\(snapshot.lastValueMgDL.map(String.init) ?? "-") mg/dL"
         )
         await emit()
+        await requestBackfillIfNeeded(
+          currentLifeCount: Int(reading.lifeCount), session: session, dataPlane: dataPlane)
       case .sensorHistoricalPage(let page):
         let samples = dedupe.take(mapper.historic(from: page))
         snapshot.progress.historicSampleCount += samples.count
+        let start = Int(page.lifeCount)
+        let end = Int(page.lastLifeCount ?? page.lifeCount)
+        let wasDraining = drain?.state == .draining
+        noteHistoric(start: start, end: end, page: true)
         enqueue(samples)
-        await log.append(
-          .debug, "historic page from lc=\(page.lifeCount): \(samples.count) usable sample(s)")
+        await log.trace(
+          "historic page lc \(start)...\(end): \(samples.count) usable, covered \(anchor.lastHistoricLifeCount.map(String.init) ?? "-")"
+        )
+        if let drain {
+          if wasDraining, drain.state == .complete {
+            await log.append(
+              .info,
+              "historic backfill complete through lc \(drain.coveredThrough) (\(drain.pageCount) page(s), \(drain.requestCount) request(s))"
+            )
+          } else if drain.state == .draining, drain.pageCount % 50 == 0 {
+            await log.append(
+              .info,
+              "historic backfill at lc \(drain.coveredThrough) of \(drain.target) (\(drain.pageCount) pages)"
+            )
+          }
+        }
         await emit()
       case .sensorFastData(let fast):
         snapshot.lastFastData = fast
         let samples = dedupe.take(mapper.fast(from: fast))
         snapshot.progress.fastSampleCount += samples.count
+        noteMinuteData(samples)
         enqueue(samples)
         await log.append(
           .debug, "clinical page lc=\(fast.lifeCount): \(samples.count) usable sample(s)")
@@ -445,25 +518,116 @@ import ProtocolKit
           "patchStatus state=\(status.patchState) lc \(status.currentLifeCount) error=\(status.errorData)"
         )
         await emit()
-        if !snapshot.progress.backfillSent, status.currentLifeCount >= 0 {
-          let commands = dataPlane.backfillCommands(
-            currentLifeCount: Int(status.currentLifeCount), anchor: anchor)
-          for command in commands {
-            do {
-              let frame = try dataPlane.patchControlFrame(for: command)
-              try await session.writeRaw(frame.raw, to: PatchSensorGATT.Char.patchControl)
-              await log.append(.info, "backfill \(command.label)")
-            } catch {
-              await log.append(
-                .warning, "backfill \(command.label) not sent: \(Self.describe(error))")
-            }
-          }
-          snapshot.progress.backfillSent = !commands.isEmpty
-          await emit()
-        }
+        await requestBackfillIfNeeded(
+          currentLifeCount: Int(status.currentLifeCount), session: session, dataPlane: dataPlane)
       default:
         break
       }
+    }
+
+    /// Sends the backfill requests once per connection. The patch status is
+    /// the usual trigger; a sensor that is already streaming may not send one
+    /// after a reconnect, so the first realtime reading triggers it as well.
+    private func requestBackfillIfNeeded(
+      currentLifeCount current: Int, session: SensorSession, dataPlane: DataPlaneSession
+    ) async {
+      guard !snapshot.progress.backfillSent, !snapshot.progress.backfillChecked, current >= 0
+      else { return }
+      snapshot.progress.backfillChecked = true
+      let plan = BackfillDrain.plan(currentLifeCount: current, anchor: anchor)
+      let commands = dataPlane.backfillCommands(currentLifeCount: current, anchor: anchor)
+      for command in commands {
+        let historic = command.label.hasPrefix("historic")
+        if await send(command, session: session, dataPlane: dataPlane), historic {
+          drain = plan
+        }
+      }
+      if commands.isEmpty {
+        await log.append(.info, "backfill: nothing to request at lc \(current), history is current")
+      }
+      snapshot.progress.backfillSent = !commands.isEmpty
+      syncBackfillProgress()
+      await emit()
+    }
+
+    @discardableResult
+    private func send(
+      _ command: PatchControlCommand, session: SensorSession, dataPlane: DataPlaneSession
+    ) async -> Bool {
+      do {
+        let frame = try dataPlane.patchControlFrame(for: command)
+        try await session.writeRaw(frame.raw, to: PatchSensorGATT.Char.patchControl)
+        await log.append(.info, "backfill request: \(command.label)")
+        return true
+      } catch {
+        await log.append(
+          .warning, "backfill request \(command.label) not sent: \(Self.describe(error))")
+        return false
+      }
+    }
+
+    /// Resumes a historic backfill that went quiet before reaching its target.
+    private func backfillTick(session: SensorSession, dataPlane: DataPlaneSession) async {
+      guard var current = drain, current.state == .draining else { return }
+      let action = current.tick()
+      drain = current
+      switch action {
+      case .none:
+        return
+      case .request(let from):
+        await log.append(
+          .info,
+          "historic backfill quiet at lc \(current.coveredThrough) of \(current.target); asking again"
+        )
+        if let lifeCount = UInt16(exactly: from) {
+          await send(
+            .historicalBackfillGreaterEqual(lifeCount: lifeCount, family: .sensor),
+            session: session, dataPlane: dataPlane)
+        }
+      case .finished:
+        await log.append(
+          .warning,
+          "historic backfill stalled at lc \(current.coveredThrough) of \(current.target); it resumes from there on the next connection"
+        )
+      }
+      syncBackfillProgress()
+      await emit()
+    }
+
+    /// Advances the historic anchor only across data that continues what is
+    /// already covered, so a single recent page cannot hide an older hole.
+    private func noteHistoric(start: Int, end: Int, page: Bool) {
+      if page, var current = drain {
+        if current.ingest(pageStart: start, pageEnd: end) {
+          anchor.lastHistoricLifeCount = max(
+            anchor.lastHistoricLifeCount ?? 0, current.coveredThrough)
+        }
+        drain = current
+      } else if drain?.state != .draining, let last = anchor.lastHistoricLifeCount,
+        start <= last + BackfillDrain.sampleSpacing, end > last
+      {
+        anchor.lastHistoricLifeCount = end
+      }
+      syncBackfillProgress()
+    }
+
+    private func noteMinuteData(_ samples: [GlucoseSample]) {
+      for sample in samples where sample.origin == .live || sample.origin == .fastData {
+        anchor.lastLifeCount = max(anchor.lastLifeCount ?? 0, sample.lifeCount)
+      }
+      snapshot.anchor = anchor
+    }
+
+    private func syncBackfillProgress() {
+      snapshot.anchor = anchor
+      guard let drain else { return }
+      snapshot.progress.backfillDraining = drain.state == .draining
+      snapshot.progress.backfillStalled = drain.state == .stalled
+      snapshot.progress.backfillFrom = drain.from
+      snapshot.progress.backfillTarget = drain.target
+      snapshot.progress.historicCoveredThrough = drain.coveredThrough
+      snapshot.progress.historicPageCount = drain.pageCount
+      snapshot.progress.backfillRequestCount = drain.requestCount
     }
 
     private func enqueue(_ samples: [GlucoseSample]) {
@@ -477,6 +641,7 @@ import ProtocolKit
         let batch = pendingSamples
         pendingSamples.removeAll()
         await writeToHealth(batch)
+        await sampleHandler?(batch, anchor)
       }
 
     }
@@ -504,33 +669,36 @@ import ProtocolKit
       await emit()
     }
 
+    private func setDetail(_ detail: String?) async {
+      snapshot.phaseDetail = detail
+      await emit()
+    }
+
     private func emit() async {
       onSnapshot?(snapshot)
     }
 
     nonisolated static func describe(_ error: Error) -> String {
-      if let e = error as? PairingFlowError {
-        switch e {
-        case .authenticationInterrupted(let phase, let evidence):
-          return "authentication interrupted at \(phase.rawValue): \(evidence.underlying)"
-        case .phase6VerificationFailed(let detail):
-          return "phase 6 verification failed: \(detail)"
-        case .writeTimeout(let label, let seconds):
-          return "write timeout at \(label) after \(Int(seconds))s"
-        default:
-          return String(describing: e)
-        }
-      }
-      return String(describing: error)
+      ReaderErrorText.detail(error)
     }
   }
 
-  public enum ReaderEngineError: Error, CustomStringConvertible {
-    case sensorNotFound
+  public enum ReaderEngineError: Error, Equatable, CustomStringConvertible, LocalizedError {
+    /// No (matching) sensor advertised during all scan windows of a cycle.
+    case sensorNotFound(seconds: Int)
 
     public var description: String {
       switch self {
-      case .sensorNotFound: return "no sensor advertising the data service was found"
+      case .sensorNotFound(let seconds):
+        return "no sensor advertising the data service was found in \(seconds)s of scanning"
+      }
+    }
+
+    public var errorDescription: String? {
+      switch self {
+      case .sensorNotFound(let seconds):
+        return
+          "The sensor was not found in \(seconds) seconds of scanning. Keep the iPhone near the sensor; it will be tried again."
       }
     }
   }

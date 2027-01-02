@@ -52,6 +52,20 @@ public enum EnginePhase: Equatable, Sendable {
   case ended
 }
 
+/// Upload bookkeeping for the sync status bar. Counts are since the engine
+/// was created.
+public struct SyncStats: Equatable, Sendable {
+  public var uploaded = 0
+  public var duplicates = 0
+  /// Decoded readings waiting for an upload (or a retry of a failed one).
+  public var pending = 0
+  public var lastUploadAt: Date?
+  public var lastUploadError: String?
+  public var uploading = false
+
+  public init() {}
+}
+
 /// Runs the server-backed BLE loop:
 /// lease -> cached reconnect capture -> decode -> upload -> release lease.
 /// All side effects are injected through `SensorEngineHost`, so the state
@@ -93,14 +107,19 @@ public actor SensorEngine {
     public var snapshot: ReaderSnapshot
     public var reason: ReleaseReason
     public var ended: Bool
+    /// Backfill position reported by the reader. When `nil` the engine
+    /// derives it from the uploaded samples.
+    public var anchor: BackfillAnchor?
 
     public init(
-      samples: [GlucoseSample], snapshot: ReaderSnapshot, reason: ReleaseReason, ended: Bool = false
+      samples: [GlucoseSample], snapshot: ReaderSnapshot, reason: ReleaseReason, ended: Bool = false,
+      anchor: BackfillAnchor? = nil
     ) {
       self.samples = samples
       self.snapshot = snapshot
       self.reason = reason
       self.ended = ended
+      self.anchor = anchor
     }
   }
 
@@ -137,18 +156,26 @@ public actor SensorEngine {
   private var _ended = false
   private var _uploaded = 0
   private var _pendingUpload: [GlucoseSample] = []
+  private var _sent: Set<String> = []
+  private var _sync = SyncStats()
+  private var _cycleRunning = false
+  private let onSync: @Sendable (SyncStats, BackfillAnchor) -> Void
 
   public init(
     configuration: Configuration,
     host: any SensorEngineHost,
     log: ReaderLog = ReaderLog(),
-    onState: @escaping @Sendable (EnginePhase, ReaderSnapshot) -> Void = { _, _ in }
+    onState: @escaping @Sendable (EnginePhase, ReaderSnapshot) -> Void = { _, _ in },
+    onSync: @escaping @Sendable (SyncStats, BackfillAnchor) -> Void = { _, _ in }
   ) {
     self.configuration = configuration
     self.host = host
     self.log = log
     self.onState = onState
+    self.onSync = onSync
   }
+
+  public func syncStats() -> SyncStats { _sync }
 
   public func phase() -> EnginePhase { _phase }
   public func snapshot() -> ReaderSnapshot { _snapshot }
@@ -173,10 +200,30 @@ public actor SensorEngine {
     onState(_phase, _snapshot)
   }
 
+  /// Stops the loop and waits until the running cycle has released the link
+  /// and the lease, so a pairing or a restarted reader does not compete for
+  /// the sensor's single connection.
+  public func stopAndWait() async {
+    let running = task
+    stop()
+    await running?.value
+  }
+
+  /// Runs one lease/capture/upload cycle. A call made while a cycle is
+  /// already running (for example "Sync now" during a hold) returns at once.
   public func runOnce() async -> CycleReport {
     if _ended {
       return CycleReport(error: "Sensor has ended.", ended: true)
     }
+    guard !_cycleRunning else {
+      return CycleReport(releaseReason: .stoppedByUser, error: "A sync is already running.")
+    }
+    _cycleRunning = true
+    defer { _cycleRunning = false }
+    return await runCycle()
+  }
+
+  private func runCycle() async -> CycleReport {
     let serial = configuration.serial
     let deviceId = host.deviceID()
     await setPhase(.leasing)
@@ -198,10 +245,14 @@ public actor SensorEngine {
         return CycleReport(error: error.localizedDescription)
       }
     } catch {
-      await log.append(.warning, "lease failed: \(error.localizedDescription)")
-      return CycleReport(error: error.localizedDescription)
+      await log.append(.warning, "lease failed: \(ReaderErrorText.detail(error))")
+      return CycleReport(error: "Lease request failed: \(ReaderErrorText.message(error))")
     }
     var leaseReleased = false
+    let renewal = Task { [weak self] in
+      await self?.renewLease(serial: serial, deviceId: deviceId)
+    }
+    defer { renewal.cancel() }
     do {
       guard lease.sensorSerial == serial else {
         throw EngineError.invalidConfiguration("lease returned for a different sensor")
@@ -218,8 +269,12 @@ public actor SensorEngine {
         ),
         onSnapshot: { [weak self] snap in
           Task { await self?.ingestSnapshot(snap) }
+        },
+        onSamples: { [weak self] samples, anchor in
+          await self?.uploadWhileCapturing(samples, anchor: anchor)
         }
       )
+      renewal.cancel()
       _snapshot = outcome.snapshot
       await setPhase(.releasingLease)
       try? await host.releaseLease(serial: serial, deviceId: deviceId)
@@ -234,20 +289,40 @@ public actor SensorEngine {
         return report
       }
       _pendingUpload.append(
-        contentsOf: outcome.samples.filter { Self.isUploadable($0, configuration: configuration) })
+        contentsOf: outcome.samples.filter {
+          Self.isUploadable($0, configuration: configuration) && !_sent.contains(Self.key($0))
+        })
       let fresh = Self.dedupeForUpload(_pendingUpload)
       report.captured = fresh.count
+      if fresh.isEmpty, let anchor = outcome.anchor {
+        _anchor = anchor
+        publishSync()
+      }
       if !fresh.isEmpty {
         await setPhase(.uploading)
+        _sync.uploading = true
+        _sync.pending = fresh.count
+        publishSync()
+        defer {
+          _sync.uploading = false
+          _sync.pending = _pendingUpload.count
+          publishSync()
+        }
         do {
           let receipt = try await host.upload(serial: serial, samples: fresh)
           report.uploaded = receipt.accepted
           report.duplicates = receipt.duplicates
           _uploaded += receipt.accepted
-          _anchor.observe(fresh)
-          let sent = Set(fresh.map { "\($0.lifeCount):\($0.origin.uploadKind)" })
-          _pendingUpload.removeAll { sent.contains("\($0.lifeCount):\($0.origin.uploadKind)") }
+          if let anchor = outcome.anchor { _anchor = anchor } else { _anchor.observe(fresh) }
+          let sent = Set(fresh.map(Self.key))
+          _sent.formUnion(sent)
+          _pendingUpload.removeAll { sent.contains(Self.key($0)) }
+          _sync.uploaded += receipt.accepted
+          _sync.duplicates += receipt.duplicates
+          _sync.lastUploadAt = Date()
+          _sync.lastUploadError = nil
         } catch let error as EngineError {
+          _sync.lastUploadError = error.localizedDescription
           if case .ended = error {
             _ended = true
             await setPhase(.ended)
@@ -263,7 +338,8 @@ public actor SensorEngine {
           report.error = error.localizedDescription
           _pendingUpload = Array(fresh.prefix(5000))
         } catch {
-          report.error = error.localizedDescription
+          report.error = ReaderErrorText.message(error)
+          _sync.lastUploadError = report.error
           _pendingUpload = Array(fresh.prefix(5000))
         }
       }
@@ -275,9 +351,79 @@ public actor SensorEngine {
         await setPhase(.releasingLease)
         try? await host.releaseLease(serial: serial, deviceId: deviceId)
       }
-      await log.append(.warning, "cycle failed: \(error.localizedDescription)")
-      return CycleReport(error: error.localizedDescription)
+      await log.append(.warning, "cycle failed: \(ReaderErrorText.detail(error))")
+      return CycleReport(error: ReaderErrorText.message(error))
     }
+  }
+
+  /// Keeps the server lease alive while a capture outlasts its TTL (a hold,
+  /// or a long history drain).
+  private func renewLease(serial: String, deviceId: String) async {
+    let interval = max(10, Double(configuration.ttlSeconds) / 2)
+    while !Task.isCancelled {
+      do {
+        try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+      } catch {
+        return
+      }
+      do {
+        _ = try await host.acquireLease(
+          serial: serial, deviceId: deviceId, ttlSeconds: configuration.ttlSeconds)
+      } catch {
+        await log.append(.warning, "lease renewal failed: \(ReaderErrorText.detail(error))")
+      }
+    }
+  }
+
+  /// Uploads readings as they arrive instead of waiting for the link to be
+  /// released, so a hold and a long backfill show up on the server right away.
+  /// A failed upload keeps the batch pending for the end of the cycle.
+  private func uploadWhileCapturing(_ samples: [GlucoseSample], anchor: BackfillAnchor) async {
+    let incoming = samples.filter {
+      Self.isUploadable($0, configuration: configuration) && !_sent.contains(Self.key($0))
+    }
+    _pendingUpload.append(contentsOf: incoming)
+    let fresh = Array(Self.dedupeForUpload(_pendingUpload).prefix(2000))
+    guard !fresh.isEmpty else {
+      _anchor = anchor
+      publishSync()
+      return
+    }
+    guard !_sync.uploading else {
+      _sync.pending = _pendingUpload.count
+      publishSync()
+      return
+    }
+    _sync.uploading = true
+    _sync.pending = fresh.count
+    publishSync()
+    do {
+      let receipt = try await host.upload(serial: configuration.serial, samples: fresh)
+      let sent = Set(fresh.map(Self.key))
+      _sent.formUnion(sent)
+      _pendingUpload.removeAll { sent.contains(Self.key($0)) }
+      _uploaded += receipt.accepted
+      _sync.uploaded += receipt.accepted
+      _sync.duplicates += receipt.duplicates
+      _sync.lastUploadAt = Date()
+      _sync.lastUploadError = nil
+      if _pendingUpload.isEmpty { _anchor = anchor }
+    } catch {
+      _sync.lastUploadError = ReaderErrorText.message(error)
+      _pendingUpload = Array(Self.dedupeForUpload(_pendingUpload).prefix(5000))
+      await log.append(.warning, "upload failed, will retry: \(ReaderErrorText.detail(error))")
+    }
+    _sync.uploading = false
+    _sync.pending = _pendingUpload.count
+    publishSync()
+  }
+
+  private func publishSync() {
+    onSync(_sync, _anchor)
+  }
+
+  private static func key(_ sample: GlucoseSample) -> String {
+    "\(sample.lifeCount):\(sample.origin.uploadKind)"
   }
 
   private static func isUploadable(_ sample: GlucoseSample, configuration: Configuration) -> Bool {
@@ -407,6 +553,23 @@ public protocol SensorEngineHost: Sendable {
     sensor: SensorCaptureRequest,
     onSnapshot: @escaping @Sendable (ReaderSnapshot) -> Void
   ) async throws -> SensorEngine.CaptureOutcome
+  /// Capture that also hands over decoded samples while the link is up. The
+  /// default forwards to the plain capture and reports samples only at the end.
+  func capture(
+    sensor: SensorCaptureRequest,
+    onSnapshot: @escaping @Sendable (ReaderSnapshot) -> Void,
+    onSamples: @escaping @Sendable ([GlucoseSample], BackfillAnchor) async -> Void
+  ) async throws -> SensorEngine.CaptureOutcome
   func upload(serial: String, samples: [GlucoseSample]) async throws -> UploadReceipt
   func reportEnded(serial: String) async
+}
+
+extension SensorEngineHost {
+  public func capture(
+    sensor: SensorCaptureRequest,
+    onSnapshot: @escaping @Sendable (ReaderSnapshot) -> Void,
+    onSamples: @escaping @Sendable ([GlucoseSample], BackfillAnchor) async -> Void
+  ) async throws -> SensorEngine.CaptureOutcome {
+    try await capture(sensor: sensor, onSnapshot: onSnapshot)
+  }
 }

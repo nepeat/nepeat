@@ -117,6 +117,30 @@ public enum SensorSessionTransportError: Error {
     case notifyTimeout(characteristic: String, seconds: TimeInterval)
 }
 
+extension SensorSessionTransportError: CustomStringConvertible, LocalizedError {
+    public var description: String {
+        switch self {
+        case .unmappedCharacteristic(let ref):
+            return "unmappedCharacteristic(\(ref))"
+        case .notifyStreamEnded:
+            return "notifyStreamEnded — link dropped while waiting for the sensor"
+        case .notifyTimeout(_, let seconds):
+            return "notifyTimeout — no answer from the sensor within \(Int(seconds))s"
+        }
+    }
+
+    public var errorDescription: String? {
+        switch self {
+        case .unmappedCharacteristic:
+            return "The pairing step used a Bluetooth characteristic this sensor does not have."
+        case .notifyStreamEnded:
+            return "The sensor dropped the Bluetooth link in the middle of the handshake."
+        case .notifyTimeout(_, let seconds):
+            return "The sensor did not answer within \(Int(seconds)) seconds."
+        }
+    }
+}
+
 private actor SensorSessionNotifyStore {
     private final class Waiter: @unchecked Sendable {
         let id = UUID()

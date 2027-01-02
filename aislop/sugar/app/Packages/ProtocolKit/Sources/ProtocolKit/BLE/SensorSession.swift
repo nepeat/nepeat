@@ -69,6 +69,27 @@ extension SensorSessionError: CustomStringConvertible {
     }
 }
 
+extension SensorSessionError: LocalizedError {
+    /// Text for presentation, reached via `localizedDescription`. Without this
+    /// conformance the NSError bridge prints "SensorSessionError error 4".
+    public var errorDescription: String? {
+        switch self {
+        case .missingCharacteristic:
+            return "The sensor did not expose an expected Bluetooth characteristic. Reconnecting usually fixes this."
+        case .notifyFailed(_, _, let detail):
+            return "The sensor did not confirm a Bluetooth notification change (\(detail))."
+        case .readFailed(_, let detail):
+            return "A Bluetooth read from the sensor failed (\(detail))."
+        case .writeFailed(_, let detail):
+            return "A Bluetooth write to the sensor failed (\(detail))."
+        case .disconnected(let detail):
+            return "The sensor dropped the Bluetooth link\(detail.map { " (\($0))" } ?? "")."
+        case .discoveryFailed(let detail):
+            return "Bluetooth service discovery on the sensor failed (\(detail))."
+        }
+    }
+}
+
 /// Formats a CoreBluetooth error with its raw domain + ATT/CB code. The
 /// peripheral-returned "Unknown ATT error" string hides the code that tells
 /// us *why* a write was rejected: ATT 0x01/0x0e = invalid/stale handle (needs
