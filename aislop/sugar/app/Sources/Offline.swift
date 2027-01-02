@@ -1,10 +1,60 @@
 import Foundation
+import Security
+
+struct SensorSecret: Codable, Equatable {
+  var kAuth: String?
+  var blePin: String?
+}
+
+/// Keys and PINs of the saved sensors, by serial; tests swap in memory.
+protocol SensorSecretStore: Sendable {
+  func load() -> [String: SensorSecret]
+  func save(_ secrets: [String: SensorSecret]) -> Bool
+}
+
+/// One Keychain item, readable after the first unlock so that the reader can
+/// reconnect while the iPhone is locked. It never leaves this device.
+struct KeychainSensorSecrets: SensorSecretStore {
+  private var query: [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.nepeat.sugar",
+      kSecAttrAccount as String: "sensors",
+    ]
+  }
+
+  func load() -> [String: SensorSecret] {
+    var query = query
+    query[kSecReturnData as String] = true
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+      let data = result as? Data
+    else { return [:] }
+    return (try? JSONDecoder().decode([String: SensorSecret].self, from: data)) ?? [:]
+  }
+
+  func save(_ secrets: [String: SensorSecret]) -> Bool {
+    guard !secrets.isEmpty else {
+      let status = SecItemDelete(query as CFDictionary)
+      return status == errSecSuccess || status == errSecItemNotFound
+    }
+    guard let data = try? JSONEncoder().encode(secrets) else { return false }
+    let attributes: [String: Any] = [
+      kSecValueData as String: data,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+    ]
+    var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+    if status == errSecItemNotFound {
+      status = SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil)
+    }
+    return status == errSecSuccess
+  }
+}
 
 /// Local cache and upload queue so the app keeps working when the server is
 /// unreachable. The server stays the source of truth when online; this only
 /// mirrors what was last seen and holds readings captured offline until they
-/// upload. Credentials never live here — they come from the server record and
-/// the Keychain token.
+/// upload. Sensor keys and PINs never go into its files: they are kept in the
+/// Keychain and put back when the saved sensors are loaded.
 actor LocalStore {
   struct PendingBatch: Codable, Identifiable {
     var id = UUID()
@@ -16,6 +66,7 @@ actor LocalStore {
   private let queueFile: URL
   private let sensorsFile: URL
   private let readingsFile: URL
+  private let secrets: any SensorSecretStore
   private let encoder = JSONEncoder()
   private let decoder = JSONDecoder()
   private let queueCap = 20_000
@@ -32,7 +83,8 @@ actor LocalStore {
     return dir
   }
 
-  init(directory: URL? = nil) {
+  init(directory: URL? = nil, secrets: any SensorSecretStore = KeychainSensorSecrets()) {
+    self.secrets = secrets
     let dir = directory ?? Self.directory()
     queueFile = dir.appending(path: "upload-queue.json")
     sensorsFile = dir.appending(path: "sensors.json")
@@ -92,11 +144,35 @@ actor LocalStore {
   }
 
   func saveSensors(_ sensors: [Sensor]) {
-    try? encoder.encode(sensors).write(to: sensorsFile, options: .atomic)
+    var kept: [String: SensorSecret] = [:]
+    let stripped = sensors.map { sensor in
+      if sensor.kAuth != nil || sensor.blePin != nil {
+        kept[sensor.serial] = SensorSecret(kAuth: sensor.kAuth, blePin: sensor.blePin)
+      }
+      var copy = sensor
+      copy.kAuth = nil
+      copy.blePin = nil
+      return copy
+    }
+    _ = secrets.save(kept)
+    try? encoder.encode(stripped).write(to: sensorsFile, options: .atomic)
   }
 
   func loadSensors() -> [Sensor] {
-    (try? decoder.decode([Sensor].self, from: Data(contentsOf: sensorsFile))) ?? []
+    let saved =
+      (try? decoder.decode([Sensor].self, from: Data(contentsOf: sensorsFile))) ?? []
+    // Files of earlier versions held the values themselves; move them out.
+    if saved.contains(where: { $0.kAuth != nil || $0.blePin != nil }) {
+      saveSensors(saved)
+      return saved
+    }
+    let kept = secrets.load()
+    return saved.map { sensor in
+      var copy = sensor
+      copy.kAuth = kept[sensor.serial]?.kAuth
+      copy.blePin = kept[sensor.serial]?.blePin
+      return copy
+    }
   }
 
   /// Merges readings into the per-sensor history cache (newest last, capped).
@@ -117,6 +193,7 @@ actor LocalStore {
   func clear() {
     queue = []
     loaded = true
+    _ = secrets.save([:])
     try? FileManager.default.removeItem(at: queueFile)
     try? FileManager.default.removeItem(at: sensorsFile)
     try? FileManager.default.removeItem(at: readingsFile)
