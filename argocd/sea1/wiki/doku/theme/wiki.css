@@ -135,12 +135,12 @@ header.toolbar {
 .page p { margin: 0 0 var(--flow); }
 .page > :first-child, .page > :is(.dw__toc,.clearer) + h1 { margin-top: 0; }
 .page > :last-child, .page > :last-child > :last-child { margin-bottom: 0; }
-#dokuwiki__content .page > :last-child :last-child { margin-bottom: 0; }
 .page a:not(.button) { color: var(--code-name); }
 .page a.wikilink2 { color: var(--bad); text-decoration-style: dashed; }
 .page div[class^=level] :is(ul,ol) { padding-left: 1.5rem; }
 .page div[class^=level] > :is(ul,ol) { margin-bottom: var(--flow); }
-.page div[class^=level] > :last-child, .page div[class^=level] > :last-child > :last-child { margin-bottom: 0; }
+.page div[class^=level] > :last-child { margin-bottom: 0; }
+.page > div[class^=level] + :not(.secedit, h1, h2, h3, h4, h5, h6) { margin-top: var(--flow); }
 .page div[class^=level] ul { list-style: disc; }
 .page div[class^=level] ol { list-style: decimal; }
 .page img { max-width: 100%; height: auto; }
@@ -225,6 +225,7 @@ textarea#wiki__text { width: 100%; font: 1rem/1.5 monospace; resize: vertical; }
     @apply flex gap-1 items-center flex-wrap mb-2;
 }
 .editBar .summary { gap: .75rem; }
+.editBar > :last-child { margin-bottom: 0; }
 .editBar .summary label { min-width: 0; }
 #edit__summary { display: block; width: 100%; }
 #size__ctl { display: flex; gap: .25rem; margin-bottom: .5rem; }
@@ -269,12 +270,15 @@ textarea#wiki__text { width: 100%; font: 1rem/1.5 monospace; resize: vertical; }
 .secedit button:is(:hover,:focus-visible) { background: var(--fill); color: var(--ink); }
 #preview { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 .dokuwiki .search_hit { background: var(--label); color: #14181a; }
+.dokuwiki .search_quickresult ul li { float: none; width: auto; margin: 0; }
+.dokuwiki dl.search_results, .dokuwiki dl.search_results > :last-child > :last-child { margin-bottom: 0; }
 .dokuwiki .search-results-form fieldset.search-form button.toggleAssistant { float: none; }
 .search-form button, .search-form input { margin: .25rem 0; }
 .changes li { padding-block: .8rem; border-top: 1px solid var(--line); }
 .changes :is(.date,.sizechange,.user) { font-size: .85rem; color: var(--quiet); }
 .changes .sizechange.positive { color: var(--good); }
 .changes .sizechange.negative { color: var(--bad); }
+.changes .no > :last-child { margin-bottom: 0; }
 .changeType, .changes ul { margin-bottom: 1rem; }
 .dokuwiki table.diff :is(th,td,td.diff-context) { background: var(--surface); color: var(--ink); padding: .35rem; }
 .dokuwiki table.diff td.diff-context { background: var(--ground); }
@@ -454,4 +458,3 @@ body div.notify { --accent: var(--warn); }
     .library, header.toolbar, .secedit, .skip { display: none; }
     #dokuwiki__content, .page { margin: 0; padding: 0; max-width: none; }
 }
-.dokuwiki div.search_quickresult ul li { float: none; width: auto; margin: 0; }

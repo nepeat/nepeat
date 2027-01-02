@@ -95,6 +95,11 @@ stock template and recent links remain installed. No data conversion.
    done
    ```
 
+   `test.py` runs the theme's layout check (`theme/test/layout.test.mjs`)
+   in Chromium against the disposable image. It needs `npm ci` in `theme/`
+   and a Playwright Chromium build (`npx playwright-core install chromium`,
+   or a build already in `~/.cache/ms-playwright`).
+
    Pin both registry digests under `cluster/`. Render `kustomize build ..`
    and dry-run on sea1. Back up before merging. Upgrade by reviewed PR;
    verify both rollouts, sign-in redirect, agent read and formatting page.
