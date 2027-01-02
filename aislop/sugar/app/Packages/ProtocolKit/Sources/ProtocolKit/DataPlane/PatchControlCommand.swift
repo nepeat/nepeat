@@ -57,7 +57,7 @@ public struct PatchControlCommand: Equatable, Sendable {
     /// `Patch3GattCallback.java:1776-1800`):
     ///
     /// - historical `01 02 01 from`: only when
-    ///   `((currentLifeCount - 16) / 5) * 5 > lastHistoricLifeCountReceived`;
+    ///   `newestHistoricLifeCount(at: currentLifeCount) > lastHistoricLifeCountReceived`;
     ///   `from = max(lastHistoricLifeCountReceived, 5)`.
     /// - clinical `01 03 01 from`: `from = lastLifeCountReceived + 1`
     ///   (Juggluco's `getlastLifeCountReceived`), only when `from < currentLifeCount`.
@@ -77,7 +77,7 @@ public struct PatchControlCommand: Equatable, Sendable {
         }
         var commands: [PatchControlCommand] = []
         let lastHistoric = lastHistoricLifeCountReceived ?? 0
-        let historicTarget = ((currentLifeCount - 16) / 5) * 5
+        let historicTarget = newestHistoricLifeCount(at: currentLifeCount)
         if historicTarget > lastHistoric {
             let from = max(lastHistoric, 5)
             if let lifeCount = UInt16(exactly: from) {
@@ -95,6 +95,13 @@ public struct PatchControlCommand: Equatable, Sendable {
             }
         }
         return commands
+    }
+
+    /// The newest 5-minute point the sensor has published at `currentLifeCount`.
+    /// It publishes each point 17 minutes after its life count; asking a minute
+    /// earlier gets no answer.
+    public static func newestHistoricLifeCount(at currentLifeCount: Int) -> Int {
+        currentLifeCount < 22 ? 0 : ((currentLifeCount - 17) / 5) * 5
     }
 
     public static func eventLog(index: UInt8) -> PatchControlCommand {

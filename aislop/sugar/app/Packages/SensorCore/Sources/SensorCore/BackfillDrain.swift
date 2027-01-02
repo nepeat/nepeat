@@ -1,4 +1,5 @@
 import Foundation
+import ProtocolKit
 
 /// Tracks one historic backfill on one connection. CoreBluetooth-free.
 ///
@@ -49,7 +50,7 @@ public struct BackfillDrain: Equatable, Sendable {
   ) -> BackfillDrain? {
     guard currentLifeCount >= 0 else { return nil }
     let lastHistoric = max(0, anchor.lastHistoricLifeCount ?? 0)
-    let target = ((currentLifeCount - 16) / sampleSpacing) * sampleSpacing
+    let target = PatchControlCommand.newestHistoricLifeCount(at: currentLifeCount)
     guard target > lastHistoric else { return nil }
     return BackfillDrain(
       from: max(lastHistoric, sampleSpacing), target: target, coveredThrough: lastHistoric,
@@ -98,8 +99,15 @@ public struct BackfillDrain: Equatable, Sendable {
       }
     }
     if advanced { silentRequests = 0 }
-    if state == .draining, coveredThrough >= target { state = .complete }
+    if coveredThrough >= target { state = .complete }
     return advanced
+  }
+
+  /// Records coverage that arrived outside a page, with a realtime reading, so
+  /// a stalled backfill ends when its missing point comes in late.
+  public mutating func cover(through lifeCount: Int) {
+    coveredThrough = max(coveredThrough, lifeCount)
+    if coveredThrough >= target { state = .complete }
   }
 
   /// Call about once a second while connected.

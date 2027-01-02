@@ -607,6 +607,7 @@ import ProtocolKit
         start <= last + BackfillDrain.sampleSpacing, end > last
       {
         anchor.lastHistoricLifeCount = end
+        drain?.cover(through: end)
       }
       syncBackfillProgress()
     }

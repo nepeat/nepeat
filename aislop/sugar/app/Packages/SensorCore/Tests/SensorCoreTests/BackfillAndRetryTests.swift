@@ -124,6 +124,45 @@ final class BackfillDrainTests: XCTestCase {
   }
 }
 
+/// The sensor publishes a 5-minute point 17 minutes after its life count.
+final class BackfillTargetTests: XCTestCase {
+  func testAPointIsNotRequestedAMinuteBeforeTheSensorHasIt() {
+    let anchor = BackfillAnchor(lastHistoricLifeCount: 2105, lastLifeCount: 2125)
+    XCTAssertNil(BackfillDrain.plan(currentLifeCount: 2126, anchor: anchor))
+    XCTAssertEqual(
+      PatchControlCommand.sensorBackfillCommands(
+        currentLifeCount: 2126, lastHistoricLifeCountReceived: 2105, lastLifeCountReceived: 2125
+      ).count, 0)
+    XCTAssertEqual(BackfillDrain.plan(currentLifeCount: 2127, anchor: anchor)?.target, 2110)
+    XCTAssertEqual(
+      PatchControlCommand.sensorBackfillCommands(
+        currentLifeCount: 2127, lastHistoricLifeCountReceived: 2105, lastLifeCountReceived: 2126
+      ).map(\.label), ["historic >= 2105"])
+  }
+
+  private func stalled() throws -> BackfillDrain {
+    let start = Date(timeIntervalSince1970: 0)
+    var drain = try XCTUnwrap(
+      BackfillDrain.plan(
+        currentLifeCount: 2127, anchor: BackfillAnchor(lastHistoricLifeCount: 2105), now: start))
+    for second in 1...30 { _ = drain.tick(at: start.addingTimeInterval(TimeInterval(second))) }
+    XCTAssertEqual(drain.state, .stalled)
+    return drain
+  }
+
+  func testALatePageEndsAStall() throws {
+    var drain = try stalled()
+    XCTAssertTrue(drain.ingest(pageStart: 2110, pageEnd: 2110))
+    XCTAssertEqual(drain.state, .complete)
+  }
+
+  func testALatePointWithARealtimeReadingEndsAStall() throws {
+    var drain = try stalled()
+    drain.cover(through: 2110)
+    XCTAssertEqual(drain.state, .complete)
+  }
+}
+
 final class PairingRetryClassificationTests: XCTestCase {
   func testLinkDropsDuringTheHandshakeAreRetriedWithTheSamePIN() {
     let evidence = AuthEvidence(
