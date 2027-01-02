@@ -80,10 +80,13 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
 
   /// A launch: a new runner that knows only what the device stored and the
   /// record the server returns.
-  private func launch(_ world: SensorWorld, key: String) -> SensorRunner {
+  private func launch(
+    _ world: SensorWorld, key: String, rejectedRetry: TimeInterval = 300
+  ) -> SensorRunner {
     let runner = SensorRunner()
     runner.enabled = true
     runner.reconnectBackoff = 0
+    runner.rejectedRetryInterval = rejectedRetry
     runner.makeHost = { _, sensor, _, _ in WorldHost(world: world, key: sensor.kAuth ?? "") }
     open(runner, key: key)
     return runner
@@ -107,34 +110,39 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
     XCTAssertTrue(done(), what)
   }
 
+  private func rejected(_ phase: EnginePhase) -> Bool {
+    if case .keyRejected = phase { return true }
+    return false
+  }
+
   private func streaming(_ runner: SensorRunner) -> Bool {
     if case .cooldown = runner.phase { return true }
     return false
   }
 
-  func testRefusedKeyStopsAfterThreeTriesAndARelaunchTriesOnce() async {
+  func testRefusedKeyWaitsAfterThreeTriesAndARelaunchTriesOnce() async {
     let world = SensorWorld(key: new)
     let first = launch(world, key: old)
-    await wait("stops") { first.phase == .keyRejected }
+    await wait("stops") { rejected(first.phase) }
     XCTAssertEqual(world.attempts.count, 3)
     open(first, key: old)
     try? await Task.sleep(for: .milliseconds(100))
-    XCTAssertEqual(world.attempts.count, 3, "no further attempt by itself")
+    XCTAssertEqual(world.attempts.count, 3, "no further attempt before the wait ends")
     await quit(first)
 
     let second = launch(world, key: old)
-    await wait("relaunch stops") { second.phase == .keyRejected }
+    await wait("relaunch stops") { rejected(second.phase) }
     XCTAssertEqual(world.attempts.count, 4)
 
     second.reconnect()
-    await wait("try again") { world.attempts.count == 5 && second.phase == .keyRejected }
+    await wait("try again") { world.attempts.count == 5 && rejected(second.phase) }
     await quit(second)
   }
 
   func testNewPairingReconnectsAndKeepsWorkingOverFiveRelaunches() async {
     let world = SensorWorld(key: new)
     let refused = launch(world, key: old)
-    await wait("stops") { refused.phase == .keyRejected }
+    await wait("stops") { rejected(refused.phase) }
 
     open(refused, key: new)
     await wait("reads with the new key") { streaming(refused) }
@@ -150,10 +158,19 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
     }
   }
 
+  func testASensorThatAcceptsTheKeyAgainIsReadWithoutAnyone() async {
+    let world = SensorWorld(key: new)
+    let runner = launch(world, key: old, rejectedRetry: 0.3)
+    await wait("waits") { rejected(runner.phase) }
+    world.key = old
+    await wait("reads again") { streaming(runner) }
+    await quit(runner)
+  }
+
   func testASuccessForgetsAnEarlierRefusal() async {
     let world = SensorWorld(key: new)
     let refused = launch(world, key: old)
-    await wait("stops") { refused.phase == .keyRejected }
+    await wait("stops") { rejected(refused.phase) }
     await quit(refused)
     world.key = old
     let accepted = launch(world, key: old)
@@ -181,11 +198,11 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
         refusedBefore: refusedBefore), host: host)
     await engine.start()
     for _ in 0..<800 {
-      if await engine.phase() == .keyRejected { break }
+      if rejected(await engine.phase()) { break }
       try? await Task.sleep(for: .milliseconds(10))
     }
     let phase = await engine.phase()
-    XCTAssertEqual(phase, .keyRejected)
+    XCTAssertTrue(rejected(phase))
     await engine.stopAndWait()
     return host.released.count
   }
@@ -194,7 +211,7 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
     .failure(PairingFlowError.phase6VerificationFailed("test"))
   }
 
-  func testOnlyRefusalsInARowStopTheReader() async {
+  func testOnlyRefusalsInARowCount() async {
     let notFound: Result<SensorEngine.CaptureOutcome, Error> = .failure(
       SensorScannerError.timeout("test"))
     let cycles = await stop(
@@ -212,9 +229,9 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
 
   func testStatusTellsWhatToDo() {
     let status = SyncStatus.make(
-      phase: .keyRejected, since: Date(), snapshot: ReaderSnapshot(), sync: SyncStats())
-    XCTAssertEqual(status.title, "Sensor needs pairing")
+      phase: .keyRejected(retryIn: 300), since: Date(), snapshot: ReaderSnapshot(), sync: SyncStats())
+    XCTAssertEqual(status.title, "Sensor refuses the connection")
     XCTAssertEqual(status.tone, .warning)
-    XCTAssertNil(status.nextAt)
+    XCTAssertNotNil(status.nextAt)
   }
 }

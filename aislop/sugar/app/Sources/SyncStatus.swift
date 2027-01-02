@@ -84,10 +84,12 @@ struct SyncStatus: Equatable {
       status.tone = .warning
       status.nextAt = since.addingTimeInterval(seconds)
       status.nextLabel = "Next attempt"
-    case .keyRejected:
-      status.title = "Sensor needs pairing"
-      status.detail = "It no longer accepts this app's key. Take it over again to get readings."
+    case .keyRejected(let seconds):
+      status.title = "Sensor refuses the connection"
+      status.detail = "If this doesn't pass, pair it again."
       status.tone = .warning
+      status.nextAt = since.addingTimeInterval(seconds)
+      status.nextLabel = "Next try"
     case .stopped:
       status.title = "Reader stopped"
     case .ended:
@@ -169,7 +171,7 @@ struct SyncStatusBar: View {
             Text("\(label) in \(left)s").font(.caption.monospacedDigit())
               .foregroundStyle(Color.quiet)
           }
-        } else if runner.phase != .keyRejected {
+        } else {
           Button("Sync now") { runner.syncNow() }.font(.caption.bold())
         }
       }
@@ -177,7 +179,7 @@ struct SyncStatusBar: View {
         Text(detail).font(.footnote).foregroundStyle(
           status.tone == .warning ? Color.orange : Color.quiet)
       }
-      if runner.phase == .keyRejected {
+      if case .keyRejected = runner.phase {
         HStack(spacing: 24) {
           Button("Pair again", action: pair).bold()
           Button("Try again") { runner.reconnect() }
