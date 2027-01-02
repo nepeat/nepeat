@@ -425,10 +425,9 @@ import ProtocolKit
           warmupMinutes: configuration.warmupMinutes,
           wearDurationMinutes: configuration.wearDurationMinutes
         )
-        snapshot.telemetry.ended =
-          status.isShutdownTerminated || status.isInsertionFailure
-          || (configuration.wearDurationMinutes != nil
-            && Int(status.currentLifeCount) >= configuration.wearDurationMinutes!)
+        let terminal = status.isShutdownTerminated || status.isInsertionFailure
+        let expired = configuration.wearDurationMinutes.map { Int(status.currentLifeCount) >= $0 } ?? false
+        snapshot.telemetry.ended = terminal || expired
         snapshot.lastPatchStatus = snapshot.telemetry.lastStatusText
         await log.append(
           .info,
