@@ -29,7 +29,7 @@ button:hover, .button:hover { filter: brightness(.94); }
     clip-path: inset(50%);
 }
 .skip:focus { position: fixed; z-index: 10; padding: 1rem; background: var(--surface); }
-.brand, .library > form, .explorer { display: none; }
+.brand, .library > form, .explorer, #wiki__toggle, .quick-recent { display: none; }
 .compact-brand { display: flex; }
 .brand svg, .compact-brand svg { @apply size-8 bg-label text-on-label rounded-sm p-1; }
 .destinations {
@@ -62,10 +62,11 @@ button:hover, .button:hover { filter: brightness(.94); }
     @apply text-ink border-label;
 }
 #dokuwiki__content {
+    container: reader / inline-size;
     margin: auto;
-    max-width: 68rem;
-    padding: calc(.75rem + var(--inset-top)) max(var(--gutter), var(--inset-right))
-        calc(var(--bar) + 1rem) max(var(--gutter), var(--inset-left));
+    max-width: var(--reader-width, 68rem);
+    padding: calc(.75rem + var(--inset-top)) calc(var(--gutter) + var(--inset-right))
+        calc(var(--bar) + 1rem) calc(var(--gutter) + var(--inset-left));
     overflow-wrap: anywhere;
 }
 header.toolbar {
@@ -208,9 +209,13 @@ textarea#wiki__text { width: 100%; font: 1rem/1.5 monospace; resize: vertical; }
 #edit__summary { display: block; width: 100%; }
 #size__ctl { display: flex; gap: .25rem; margin-bottom: .5rem; }
 #size__ctl button { padding-inline: .5rem; min-width: var(--control); }
-.secedit form.button { padding: 0; min-height: 0; }
+.section-title { @apply flex items-center justify-between gap-2; margin-top: 1rem; }
+.section-title:has(> h1) { margin-top: 0; }
+.page .section-title > :first-child { margin: 0; }
+.secedit form.button { padding: 0; min-height: 0; background: none; }
 .secedit { text-align: right; }
-.secedit button { padding: .25rem .75rem; font-size: 1rem; color: var(--quiet); }
+.secedit button { min-width: var(--control); padding: .25rem .5rem; background: none; font-size: .9rem; color: var(--quiet); }
+.secedit button:is(:hover,:focus-visible) { background: var(--fill); color: var(--ink); }
 #preview { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 .dokuwiki .search_hit { background: var(--label); color: #14181a; }
 .dokuwiki .search-results-form fieldset.search-form button.toggleAssistant { float: none; }
@@ -249,7 +254,11 @@ body .ui-dialog :is(.ui-widget-content,.ui-widget-header) {
     padding: .45rem .65rem;
     font: 600 1rem var(--condensed);
 }
-#mediamanager__page .options label.ui-state-active { background: var(--ink); color: var(--surface); }
+#mediamanager__page .options label.ui-state-active {
+    background: var(--surface);
+    box-shadow: inset 0 -3px var(--label);
+    color: var(--ink);
+}
 #mediamanager__page .panelHeader { border-radius: 0 var(--radius) var(--radius) var(--radius); }
 #media__manager .pad { padding: 1rem; }
 #media__manager :is(h1,h2) { margin-top: 0; }
@@ -266,19 +275,24 @@ body div.error { --accent: var(--bad); }
 body div.success { --accent: var(--good); }
 body div.notify { --accent: var(--warn); }
 
-@media (width >= 40rem) {
+@container reader (width >= 640px) {
     .dw__toc { float: right; width: min(40%, 17rem); margin-left: 1.5rem; }
     #size__ctl { float: right; }
     #edit__summary { display: inline-block; width: min(21rem, 45vw); }
 }
+@container reader (width < 640px) {
+    [data-sidebar] #dw__toc h3:not(.ready) + div { display: none; }
+}
 @media (width < 40rem) {
     #mediamgr__aside, #mediamgr__content { position: static; width: 100%; height: auto; border: 0; }
     #media__manager { overflow-wrap: anywhere; }
+}
+@media (width < 69rem) {
     #link__wiz {
         position: fixed !important;
-        inset: calc(var(--inset-top) + 1rem) 1rem auto !important;
+        inset: calc(var(--inset-top) + 1rem) calc(var(--inset-right) + 1rem) auto calc(var(--inset-left) + 1rem) !important;
         margin-inline: auto;
-        width: auto;
+        width: min(24rem, 100vw - var(--inset-left) - var(--inset-right) - 2rem);
         max-height: calc(var(--visible-height, 100dvh) - var(--inset-top) - 2rem);
     }
     #link__wiz_result { height: min(12rem, 28dvh); }
@@ -290,11 +304,39 @@ body div.notify { --accent: var(--warn); }
     #mediamanager__page .ui-resizable-handle { display: none; }
 }
 @media screen and (width >= 69rem) {
-    :root { --bar: 0px; --side: 16rem; --control: 2.25rem; }
+    :root { --control: 2.25rem; }
+}
+@media screen and (width >= 40rem) and ((height > 30rem) or (width >= 53rem)) {
+    :root {
+        --bar: 0px;
+        --side: calc(clamp(11.75rem, 28vw, 16rem) + var(--inset-left));
+        scroll-padding-top: calc(var(--inset-top) + var(--control) + 2rem);
+    }
+    :root[data-sidebar=closed] { --side: 0px; --reader-width: 84rem; }
+    [data-sidebar=closed] .library { display: none; }
+    [data-sidebar=closed] .quick-recent {
+        @apply inline-flex items-center gap-2 rounded-md px-3 font-semibold;
+        background: var(--fill);
+        min-height: var(--control);
+        text-decoration: none;
+        white-space: nowrap;
+    }
+    header.toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 6;
+        padding: calc(var(--inset-top) + .75rem) 0 .75rem;
+        margin: 0;
+        background: var(--ground);
+    }
+    #dokuwiki__content { padding-top: 0; }
+    [data-sidebar] #wiki__toggle { display: inline-flex; }
+    [data-sidebar=closed] #wiki__toggle svg { transform: scaleX(-1); }
     body.tpl_aislop { padding-left: var(--side); }
     .library {
         @apply fixed flex flex-col bg-surface;
         inset: 0 auto 0 0;
+        padding: var(--inset-top) 0 var(--inset-bottom) var(--inset-left);
         width: var(--side);
         border-right: 1px solid var(--line);
     }
@@ -306,12 +348,12 @@ body div.notify { --accent: var(--warn); }
     #dw__search button { padding-inline: .6rem; font-size: 1rem; }
     #qsearch__out { position: absolute; top: 100%; width: 100%; z-index: 8; }
     #qsearch__out:empty { display: none; }
-    .destinations { position: static; flex-direction: column; height: auto; border: 0; }
+    .destinations { position: static; flex-direction: column; height: auto; padding: 0; border: 0; }
     .destinations button { display: none; }
     .destinations > a {
         flex-direction: row;
         justify-content: start;
-        min-height: 2.5rem;
+        min-height: max(2.5rem, var(--control));
         max-width: none;
         gap: .75rem;
         padding: 0 .75rem;
@@ -331,9 +373,16 @@ body div.notify { --accent: var(--warn); }
     }
     .explorer a { display: block; padding: .45rem; border-radius: var(--radius); overflow-wrap: anywhere; text-decoration: none; }
     .explorer a:hover, .explorer a[aria-current] { background: var(--ground); }
-    #tools { right: max(var(--gutter), (100vw - var(--side) - 68rem) / 2 + var(--gutter)); }
+    #tools { right: calc(max(0px, (100vw - var(--side) - var(--reader-width, 68rem)) / 2) + var(--gutter) + var(--inset-right)); }
 }
-@media screen and (width < 69rem) {
+@media screen and (40rem <= width < 69rem) {
+    .explorer { padding: .5rem; }
+    .explorer a { padding: .75rem .5rem; }
+    .library > form { margin-inline: .75rem; }
+    #qsearch__in { font-size: 1rem; }
+    .table table { overflow-wrap: normal; }
+}
+@media screen and (width < 40rem), screen and (width < 53rem) and (height <= 30rem) {
     :root[data-inset-tabs] { --bar: 0px; }
     [data-inset-tabs] .destinations {
         inset: var(--rail-top) 0 var(--rail-bottom) auto;
