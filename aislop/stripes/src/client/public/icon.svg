@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>stripes</title>
+  <rect width="32" height="32" rx="7" fill="#ffd21f"/>
+  <g fill="#14181a">
+    <rect x="6" y="7" width="2" height="8"/>
+    <rect x="10" y="7" width="4" height="8"/>
+    <rect x="16" y="7" width="2" height="8"/>
+    <rect x="20" y="7" width="3" height="8"/>
+    <rect x="25" y="7" width="1" height="8"/>
+    <rect x="6" y="17" width="2" height="8"/>
+    <rect x="10" y="17" width="4" height="8"/>
+    <rect x="16" y="17" width="2" height="8"/>
+    <rect x="20" y="17" width="3" height="8"/>
+    <rect x="25" y="17" width="1" height="8"/>
+    <rect x="4" y="15.25" width="24" height="1.5"/>
+  </g>
+</svg>
