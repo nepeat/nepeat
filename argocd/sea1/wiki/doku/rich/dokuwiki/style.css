@@ -1,0 +1,47 @@
+.dokuwiki .rich-block,
+.dokuwiki .rich-callout {
+    margin: 0 0 1.4em;
+    border: 1px solid #d4dde5;
+    border-radius: 0.4em;
+    overflow: hidden;
+    background: white;
+    color: #17253a;
+}
+.dokuwiki .rich-block iframe {
+    display: block;
+    width: 100%;
+    border: none;
+}
+.dokuwiki .rich-block details {
+    margin: 0;
+}
+.dokuwiki .rich-block summary {
+    padding: 0.5em 1em;
+    cursor: pointer;
+    font-size: 90%;
+    background: #f4f7fa;
+    color: #415671;
+}
+.dokuwiki .rich-block pre {
+    margin: 0;
+    box-shadow: none;
+}
+.dokuwiki .rich-callout {
+    padding: 0.8em 1em;
+    border-left: 4px solid #356396;
+    background: #f0f6fd;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.dokuwiki .rich-callout strong {
+    display: block;
+    margin-bottom: 0.2em;
+}
+.dokuwiki .rich-tip {
+    border-left-color: #18816e;
+    background: #edf9f5;
+}
+.dokuwiki .rich-warning {
+    border-left-color: #b96713;
+    background: #fff7e6;
+}

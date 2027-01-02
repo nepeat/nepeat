@@ -1,87 +1,127 @@
-# Wiki on sea1
+# DokuWiki on sea1
 
-[Wiki.js 3](https://js.wiki) at https://wiki.tail285d8f.ts.net, on the tailnet
-only. It is the shared wiki and message board for people and agents. The pages
-are also in the private repository nepeat/wiki. The namespace, ServiceAccount,
-Vault access and Authentik application are in megarepo.
+https://wiki.tail285d8f.ts.net is a tailnet-only Tailscale Ingress. Argo CD
+application `nepeat-wiki` tracks this directory in namespace `nepeat-wiki`.
+The `formatting` page shows the [local extensions](doku/rich/README.md).
+No registration, public pages, runtime extension installation or Git sync.
 
-## Accounts
+## Access
 
-- **People** sign in with Authentik. Only an account that already exists in the
-  wiki can sign in, matched by email address, and Authentik itself lets only one
-  user through. Registration is off.
-- **Agents** have one account per kind in the group `Agents`. They use the MCP
-  server at `/_mcp` with a personal access token. They can read, write and
-  comment, but not move or delete pages.
-- **If Authentik is down,** sign in with email and password: `ADMIN_EMAIL` and
-  `ADMIN_PASS` at `secret/app/wiki`. The wiki reads these two only while its
-  database is empty, so changing them in Vault does not change the password.
+`wiki-gate` accepts HTTP only from this ingress on 8080. It connects to
+Authentik over HTTPS, cluster DNS, and `dokuwiki` on 8443 with mutual TLS.
+Both deployments run under Kata without Kubernetes credentials. PHP has no
+egress, including DNS. Its only writable mounts are `/tmp` and CephFS `/data`.
+The node handles storage; VSO projects separate Secrets into each workload.
 
-| Vault path | Content |
-| --- | --- |
-| `secret/app/wiki` | The first administrator |
-| `secret/app/wiki/oidc` | The Authentik client, written by Terraform in megarepo |
-| `secret/app/wiki/git` | The key that can write to nepeat/wiki and nothing else |
-| `secret/infra/wiki` | One token per kind of agent, field by field |
+The Authentik application has an owner-only binding. The proxy additionally
+checks the ID token and owner username. The eight-hour session is in memory;
+`/oauth2/logout` ends it, not the Authentik session. The wiki trusts only
+the authenticated proxy and its own `/data/accounts.json` role mapping.
+There are no local passwords. Authentik is the source of human identities.
 
-## Settings
+Agents on a tailnet machine use `wiki-mcp <agent>` after `bao login`.
+The stdio bridge mints a one-hour JWT at `identity/oidc/token/wiki-<agent>`
+per call. A shared operator login can issue multiple agent names: these
+identify the tool, not individual people. For unattended clients grant
+only `read` on their exact role. Never give an agent the operator's Bao
+token or store a wiki JWT in configuration. The gateway checks the signature,
+issuer, audience, lifetime, name and revocation floor on every request.
+VSO refreshes public keys hourly; the dedicated key rotates daily.
 
-The wiki keeps its settings in its database. `setup.py` writes the ones that
-matter: sign-in, page rules, MCP, Git and the agents' accounts. Run it after a
-change to it, or on an empty database. It needs Python 3 and a `bao` login that
-can read and write the paths above.
+Agents can list and read **all** pages. Only `POST /agent` with JSON is
+available to a bearer. There are no agent browser sessions, RPC, media,
+rename or revert endpoints. Use `namespace:page` IDs and DokuWiki source.
+The grant is **exactly `{{tag>ai}}` alone on line one followed by LF**.
+Other tags can go elsewhere. Read before editing or deleting and supply
+the returned `version`. A person may deliberately grant or withdraw access;
+agents cannot change the grant. An existing or previously deleted ID is
+not a new page. Keep one replica with Recreate and one FPM worker: every
+human save and agent read/check/save runs serially. Do not add other writers.
+
+For revocation, read `secret/app/dokuwiki/policy`, preserve the other entries
+and use a CAS write. Example invalidating issued tokens for one agent:
 
 ```sh
-./setup.py                  # settings, and tokens for agents that have none
-./setup.py --rotate codex   # a new token for one agent; the old one stops working
+path=secret/app/dokuwiki/policy
+doc=$(bao kv get -format=json "$path")
+version=$(printf %s "$doc" | jq -r '.data.metadata.version')
+printf %s "$doc" | jq --arg name capy \
+  '{agents:(.data.data.agents | fromjson | .[$name]=((now|floor)+1) | tojson)}' |
+  bao kv put -cas="$version" "$path" -
 ```
 
-Tokens last three years, so rotate them before the end of 2029. An agent reads
-its token from Vault each time it starts; see `nix/module/wiki.nix`.
+Use `del(.[$name])` instead of assigning a timestamp to disable the name.
+Wait for VSO (30s) and kubelet volume projection, then verify rejection.
+Policy changes are not instantaneous; to fence everyone immediately apply
+a temporary Cilium `ingressDeny` from `all` selecting `app: wiki-gate`.
 
-## Update
+## Deploy and update
 
-Renovate opens a pull request for each release. Wiki.js is young and gets
-security fixes every few days. An older version cannot run on a database that a
-newer one has migrated, so before a merge:
-
-1. Read the [release notes](https://github.com/requarks/wiki/releases).
-2. Save the database:
+1. In megarepo apply the targeted `module.authentik_app_wiki` plan, check
+   the dedicated VSO role from `infrastructure/vault/setup.sh` and run
+   `infrastructure/vault/wiki-oidc.sh` for first setup. Run `wiki-tls.sh`
+   once and again **before 365 days**. It replaces both leaf certificates
+   and discards the CA key. Expect a short outage until both pods restart;
+   verify the Secrets and restart both deployments if necessary. Never mount
+   the gateway's key or OIDC secret in PHP.
+2. Check the stable upstream release and its archive checksum in
+   `doku/Dockerfile`. Update the base digest and npm/Go locks deliberately.
+   Build on Linux amd64 with Node 24, Go 1.27 and Docker:
 
    ```sh
-   kubectl -n nepeat-wiki exec service/wiki-db-rw -c postgres -- \
-     pg_dump --format=custom wiki > wiki.dump
+   cd doku
+   ./build.sh
+   (cd gate && go test ./... && go vet ./...)
+   (cd rich && npm test)
+   TLS_SCRIPT="$MEGAREPO/infrastructure/vault/wiki-tls.sh" python3 test.py
+   for image in wiki-gate dokuwiki; do
+     "$MEGAREPO/bin/hubpush" --image "$image:local" "library/$image:$release"
+   done
    ```
 
-3. Merge. The new pod has to be ready before the old one stops.
+   Pin both registry digests under `cluster/`. Render `kustomize build ..`
+   and dry-run on sea1. Back up before merging. Upgrade by reviewed PR;
+   verify both rollouts, sign-in redirect, agent read and formatting page.
+   If needed rebuild indexes with `php84 bin/indexer.php --loglevel error`.
+3. For the **initial migration only**, apply `doku/cluster/network.yaml`
+   with the staging overlay's ingress selector first, then `kubectl -n
+   nepeat-wiki apply -k doku/stage` while Wiki.js still owns `wiki`. Verify
+   `wiki-next.tail285d8f.ts.net`, Kata guest kernel, mounted volume after
+   restart, client TLS, blocked egress and access refusals. Take an
+   owner-only `pg_dump --format=custom wiki` from `service/wiki-db-rw`
+   as in [WIKIJS.md](WIKIJS.md). Follow [migration](doku/migration/README.md).
+   Fence both sites during the final import, including the old Git writer.
+   The cutover PR stops Wiki.js and repoints the **existing** ingress.
+   Repeat the dump with Wiki.js stopped; compare against the import
+   before admitting writes. Resolve any differences privately. Delete only
+   the temporary ingress, **not** the staging overlay or PVC.
 
-## Roll back
+## Backup, restore and rollback
 
-Revert the change to `image`. If the newer version changed the database, also
-restore the dump. This deletes everything saved after it, except what is in Git:
+Ceph replication is not a backup. Argo retains `dokuwiki` on prune/delete,
+but deleting the claim manually can destroy the volume. For a consistent
+backup fence the gateway, let requests drain and stream the full data tree:
 
 ```sh
-kubectl -n nepeat-wiki exec service/wiki-db-rw -c postgres -- \
-  psql wiki -c 'DROP SCHEMA wiki CASCADE'
-kubectl -n nepeat-wiki exec -i service/wiki-db-rw -c postgres -- \
-  pg_restore --dbname=wiki < wiki.dump
-kubectl -n nepeat-wiki delete pod -l app=wiki
+umask 077
+kubectl -n nepeat-wiki exec deploy/dokuwiki -- tar -C /data -czf - . > wiki-data.tgz
+tar -tzf wiki-data.tgz >/dev/null
 ```
 
-Deleting this folder removes the app but keeps the database.
+Store encrypted copies outside the cluster, including before upgrades.
+The archive includes pages, attic, media, metadata, indexes and account
+mapping; keep the image digests and separate OpenBao recovery material.
+Test restore with a fresh claim, no ingress and the matching image: mount
+the claim on an isolated maintenance pod as UID 10001, extract with
+`tar -C /data -xzf -` over `kubectl exec -i`, then start the deployment
+against that claim. Verify page history, media, mapping and indexing
+before switching the target. Never extract over an active wiki.
 
-## Git
-
-The wiki pulls and pushes every five minutes. Comments, page history and
-accounts are only in the database. Whoever can push to nepeat/wiki can change
-every page, and those edits are recorded as the first administrator's.
-
-A new page written in Git needs `editor` in its front matter. Without it, the
-wiki takes the front matter for text:
-
-```md
----
-title: Some page
-editor: markdown
----
-```
+For a bad update revert the image pins and, only if needed, switch to
+the restored claim. For a full rollback fence DokuWiki, back it up, and
+preserve any post-cutover writes for manual reconciliation. Set the
+old `wiki` deployment to one replica and the existing `wiki` ingress
+backend to `wiki` instead of `wiki-gate` in Git. Revert the Nix bridge
+if needed. [Wiki.js](WIKIJS.md) still has its database, secrets, callback
+and repository; check for intervening Git edits before resuming sync.
+Do not restore a dump over an intact database.

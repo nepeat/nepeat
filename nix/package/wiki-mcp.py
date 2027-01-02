@@ -1,72 +1,100 @@
-"""Connect an agent that starts MCP servers as commands to the wiki.
-
-The wiki answers every request on its own and never calls back, so this only has
-to send each line on and print the answer. The token stays out of every
-configuration file: it is read from Vault when the agent starts this.
-"""
+"""DokuWiki stdio MCP bridge. OpenBao credentials never enter the wiki."""
 
 import json
-import os
+import re
 import subprocess
 import sys
 import urllib.error
 import urllib.request
 
-URL = os.environ.get("WIKI_MCP_URL", "https://wiki.tail285d8f.ts.net/_mcp")
+URL = "https://wiki.tail285d8f.ts.net/agent"
+TOOLS = {
+    "list": ("List readable DokuWiki pages.", []),
+    "read": ("Read source and version of any page.", ["id"]),
+    "create": ("Create a new page. Start with {{tag>ai}} alone on line one.", ["id", "text"]),
+    "edit": ("Replace an ai page. Keep {{tag>ai}} alone on line one.", ["id", "version", "text"]),
+    "delete": ("Delete an ai page.", ["id", "version"]),
+}
 
 
-def token(agent):
-    if value := os.environ.get("WIKI_MCP_TOKEN"):
-        return value
-    result = subprocess.run(
-        ["bao", "kv", "get", "-mount=secret", f"-field={agent}", "infra/wiki"],
-        capture_output=True,
-        text=True,
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def call(agent, op, arguments):
+    if op not in TOOLS or not isinstance(arguments, dict) or set(arguments) != set(TOOLS[op][1]):
+        raise ValueError("Unknown tool or missing/unexpected arguments")
+    token = subprocess.run(
+        ["bao", "read", "-field=token", f"identity/oidc/token/wiki-{agent}"],
+        capture_output=True, text=True, timeout=15,
     )
-    if result.returncode != 0:
-        sys.exit(f"wiki-mcp: no token for {agent} from Vault (bao login?): {result.stderr.strip()}")
-    return result.stdout.strip()
-
-
-def failure(id, code, reason):
-    return json.dumps(
-        {"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": reason}}
+    if token.returncode or not token.stdout.strip():
+        raise ValueError("Cannot obtain wiki credential; check bao login")
+    request = urllib.request.Request(
+        URL, data=json.dumps({"op": op, **arguments}).encode(),
+        headers={"Authorization": "Bearer " + token.stdout.strip(), "Content-Type": "application/json"},
     )
-
-
-def send(line, headers):
     try:
-        message = json.loads(line)
-    except ValueError:
-        return failure(None, -32700, "The message is not valid JSON.")
-    request = urllib.request.Request(URL, data=line.encode(), headers=headers)
-    try:
-        with urllib.request.urlopen(request, timeout=120) as response:
+        with urllib.request.build_opener(NoRedirect).open(request, timeout=60) as response:
             return response.read().decode()
-    except urllib.error.HTTPError as error:
-        body = error.read().decode()
+    except urllib.error.HTTPError as exc:
         try:
-            reason = json.loads(body)["error"]["message"]
-        except (ValueError, KeyError, TypeError):
-            reason = f"HTTP {error.code}"
-    except OSError as error:
-        reason = f"{URL} is not reachable: {error}"
-    if not isinstance(message, dict) or "id" not in message:
-        return ""
-    return failure(message["id"], -32000, reason)
+            reason = json.load(exc)["error"]
+        except (ValueError, TypeError, KeyError):
+            reason = "request rejected"
+        raise ValueError(f"HTTP {exc.code}: {reason}") from None
+
+
+def answer(agent, request):
+    method = request.get("method")
+    params = request.get("params", {})
+    if method == "initialize":
+        return {
+            "protocolVersion": params.get("protocolVersion", "2025-06-18"),
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "wiki", "version": "1.0.0"},
+        }
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": [
+            {
+                "name": name, "description": description,
+                "inputSchema": {
+                    "type": "object", "additionalProperties": False, "required": keys,
+                    "properties": {key: {"type": "string"} for key in keys},
+                },
+            }
+            for name, (description, keys) in TOOLS.items()
+        ]}
+    if method == "tools/call":
+        try:
+            text = call(agent, params["name"], params.get("arguments", {}))
+            failed = False
+        except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+            text, failed = str(exc), True
+        return {"content": [{"type": "text", "text": text}], "isError": failed}
+    raise LookupError
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 2 or not re.fullmatch("[a-z0-9-]+", sys.argv[1]):
         sys.exit("usage: wiki-mcp <agent>, such as claude-code")
-    headers = {
-        "Authorization": f"Bearer {token(sys.argv[1])}",
-        "Content-Type": "application/json",
-        "Accept": "application/json, text/event-stream",
-    }
     for line in sys.stdin:
-        if line.strip() and (answer := send(line, headers)):
-            print(answer.replace("\n", " "), flush=True)
+        response = {"jsonrpc": "2.0", "id": None}
+        try:
+            request = json.loads(line)
+            if "id" not in request:
+                continue
+            response["id"] = request["id"]
+            response["result"] = answer(sys.argv[1], request)
+        except (ValueError, TypeError, AttributeError, KeyError):
+            response["error"] = {"code": -32600, "message": "Invalid request"}
+        except LookupError:
+            response["error"] = {"code": -32601, "message": "Unknown method"}
+        print(json.dumps(response), flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,18 @@
+{
+  "name": "dokuwiki-rich",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@viz-js/viz": "3.32.0",
+    "chart.js": "4.6.5",
+    "katex": "0.19.8",
+    "mermaid": "13.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

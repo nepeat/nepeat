@@ -1,4 +1,4 @@
-# Tailnet only, the MCP endpoint included. There is deliberately no public route.
+# Tailnet only. Keep the ingress identity stable through cutover and rollback.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -10,6 +10,6 @@ spec:
         - wiki
   defaultBackend:
     service:
-      name: wiki
+      name: wiki-gate
       port:
         name: http

@@ -1,0 +1,55 @@
+{{tag>ai}}
+====== Field notes: the garden experiment ======
+
+<note>Sample data only. The three beds received the same amount of water.</note>
+
+===== A week of growth =====
+
+^ Bed ^ Morning light ^ New leaves ^
+| Fern | Shade | 8 |
+| Basil | Full sun | 15 |
+| Mint | Partial shade | 12 |
+
+<chart>
+{"type":"bar","label":"New leaves by bed","labels":["Fern","Basil","Mint"],"values":[8,15,12]}
+</chart>
+
+===== Mean per bed =====
+
+<latex>
+\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i = \frac{8 + 15 + 12}{3} \approx 11.67
+</latex>
+
+===== Watering plan (Mermaid) =====
+
+<mermaid>
+flowchart TD
+    A[Check soil] --> B{Dry?}
+    B -->|Yes| C[Water]
+    B -->|No| D[Wait]
+</mermaid>
+
+===== Irrigation lines (Graphviz) =====
+
+<graphviz>
+digraph garden {
+    rankdir=LR
+    node [shape=box, style="rounded,filled", fillcolor="#e1f5ef", color="#18816e", fontname="Helvetica"]
+    Tank -> Valve
+    Valve -> Fern
+    Valve -> Basil
+    Valve -> Mint
+}
+</graphviz>
+
+===== Checking the numbers =====
+
+<code python>
+leaves = [8, 15, 12]
+mean = sum(leaves) / len(leaves)
+print(round(mean, 2))
+</code>
+
+<tip>Count leaves at the same time each day.</tip>
+
+<warning>Check the water level before starting the pump.</warning>

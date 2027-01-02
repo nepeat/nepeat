@@ -1,0 +1,13 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: wiki-next
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts: [wiki-next]
+  defaultBackend:
+    service:
+      name: wiki-gate
+      port:
+        name: http

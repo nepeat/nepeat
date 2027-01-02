@@ -1,0 +1,69 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: dokuwiki
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  endpointSelector:
+    matchLabels:
+      app: dokuwiki
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: wiki-gate
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP
+  egressDeny:
+    - toEntities: [all]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: wiki-gate
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  endpointSelector:
+    matchLabels:
+      app: wiki-gate
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: tailscale-operator
+            tailscale.com/managed: "true"
+            tailscale.com/parent-resource: wiki
+            tailscale.com/parent-resource-ns: nepeat-wiki
+            tailscale.com/parent-resource-type: ingress
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app: dokuwiki
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: dokuwiki.nepeat-wiki.svc.cluster.local
+              - matchName: auth.generalprogramming.org
+    - toFQDNs:
+        - matchName: auth.generalprogramming.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

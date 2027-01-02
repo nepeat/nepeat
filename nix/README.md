@@ -54,9 +54,9 @@ The existing `nixos-core` policy already permits reads under `infra/`.
 
 [module/wiki.nix](module/wiki.nix) adds the [wiki](../argocd/sea1/wiki/README.md)
 as the MCP server `wiki` to Claude Code, Codex, OpenCode, OMP and Antigravity.
-DSH has it in its own module. Every agent starts `wiki-mcp <agent>`, which reads
-that agent's token from `secret/infra/wiki` with your Vault login. If an agent
-reports no token, run `bao login`.
+DSH has it in its own module. Every agent starts `wiki-mcp <agent>`, which
+uses your OpenBao login to mint a named, one-hour identity token for each call.
+If issuance fails, run `bao login`. Writes require the first line `{{tag>ai}}`.
 
 Hermes is not managed here. In `~/.hermes/config.yaml`:
 

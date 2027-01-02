@@ -1,0 +1,8 @@
+*
+!build/gate
+!rich/plugin/
+!rich/demo.txt
+!php/
+!nginx.conf
+!fpm.conf
+!start.sh

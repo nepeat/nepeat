@@ -1,0 +1,89 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dokuwiki
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: cephfs
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dokuwiki
+spec:
+  selector:
+    app: dokuwiki
+  ports:
+    - name: https
+      port: 8443
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dokuwiki
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dokuwiki
+  template:
+    metadata:
+      labels:
+        app: dokuwiki
+      annotations:
+        secret.reloader.stakater.com/reload: dokuwiki-php
+    spec:
+      runtimeClassName: kata
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: wiki
+          image: hub.generalprogramming.org/library/dokuwiki:nepe509-a815a2ba3c2d@sha256:9b71485f3746aea5d2806d4411c6897da77ee631a02a6832498c6ffd8f74fdbc
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: https
+              containerPort: 8443
+          readinessProbe:
+            exec:
+              command: [sh, -c, "test -S /tmp/wiki.sock && test -w /data/pages && test -f /tmp/nginx.pid"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+            - {name: tls, mountPath: /tls, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: dokuwiki
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: tls
+          secret:
+            secretName: dokuwiki-php

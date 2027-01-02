@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: wiki-gate
+spec:
+  selector:
+    app: wiki-gate
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wiki-gate
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: wiki-gate
+  template:
+    metadata:
+      labels:
+        app: wiki-gate
+      annotations:
+        secret.reloader.stakater.com/reload: dokuwiki-gate,dokuwiki-oidc
+    spec:
+      runtimeClassName: kata
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gate
+          image: hub.generalprogramming.org/library/wiki-gate:nepe509-3dcfea119a21@sha256:14725e57d1d487053baf7de27ceeca18b2273ebf7a9c1a9ef0532cdfcd36638c
+          env:
+            - name: WIKI_HOST
+              value: wiki.tail285d8f.ts.net
+            - name: CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: dokuwiki-oidc
+                  key: client_secret
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: "1"
+              memory: 128Mi
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: policy, mountPath: /policy, readOnly: true}
+      volumes:
+        - name: tls
+          secret:
+            secretName: dokuwiki-gate
+        - name: policy
+          projected:
+            sources:
+              - secret:
+                  name: dokuwiki-policy
+              - secret:
+                  name: dokuwiki-verification
