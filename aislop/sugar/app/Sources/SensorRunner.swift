@@ -159,6 +159,7 @@ enum RejectedKeyStore {
   /// Bumped on every reconfigure so late callbacks of a stopped engine cannot
   /// overwrite the state (or the stored history position) of its successor.
   private var generation = 0
+  private var powerNotedAt: Date?
   #if DEBUG
     private var launchResyncDone = false
   #endif
@@ -191,6 +192,20 @@ enum RejectedKeyStore {
   /// For the log: what iOS does with the app explains most gaps.
   func note(_ event: String) {
     Task { await log.append(.notice, "app: \(event)", category: .app) }
+  }
+
+  /// The battery level every half hour while messages arrive, so the log shows
+  /// what a night costs. iOS reports it in steps, so compare hours, not minutes.
+  private func notePower() {
+    guard powerNotedAt.map({ Date().timeIntervalSince($0) >= 1800 }) ?? true else { return }
+    let device = UIDevice.current
+    device.isBatteryMonitoringEnabled = true
+    guard device.batteryLevel >= 0 else { return }
+    powerNotedAt = Date()
+    let charging = device.batteryState == .charging || device.batteryState == .full
+    note(
+      "battery \(Int((device.batteryLevel * 100).rounded()))%, \(charging ? "on power" : "not charging")\(ProcessInfo.processInfo.isLowPowerModeEnabled ? ", low power mode" : "")"
+    )
   }
 
   func setForeground(_ value: Bool) {
@@ -389,6 +404,7 @@ enum RejectedKeyStore {
 
   private func apply(_ status: HeldLink.Status, serial: String, generation: Int) {
     guard generation == self.generation, held != nil else { return }
+    notePower()
     setPhase(status.phase)
     snapshot = status.snapshot
     sync = status.sync
