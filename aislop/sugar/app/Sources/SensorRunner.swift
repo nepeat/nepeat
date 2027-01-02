@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import ProtocolKit
 import SensorCore
+import UIKit
 import os
 
 /// Device-local reconnect hints for a sensor: the CoreBluetooth peripheral
@@ -102,10 +103,11 @@ enum RejectedKeyStore {
 /// Observable facade over `SensorEngine` for the UI. One runner drives the
 /// selected sensor while BLE Reader is enabled in Settings.
 @MainActor @Observable final class SensorRunner {
+  static let shared = SensorRunner()
   var enabled = UserDefaults.standard.bool(forKey: "bleEnabled")
   var mode: CoexistenceMode = {
     let raw = UserDefaults.standard.string(forKey: "bleMode") ?? ""
-    return CoexistenceMode(rawValue: raw) ?? .connectAndRelease
+    return CoexistenceMode(rawValue: raw) ?? .hold
   }()
   {
     didSet {
@@ -118,6 +120,8 @@ enum RejectedKeyStore {
   var phaseSince = Date()
   var snapshot = ReaderSnapshot()
   var sync = SyncStats()
+  /// Set while the link is held.
+  private(set) var diagnostics: LinkDiagnostics?
   var logEntries: [LogEntry] = []
   var lastError: String?
   /// True while a pairing owns the sensor link; the reader stays stopped.
@@ -133,6 +137,7 @@ enum RejectedKeyStore {
     let logger = Logger(subsystem: "com.nepeat.sugar", category: "reader")
     return ReaderLog(
       limit: 600,
+      file: LocalStore.directory().appending(path: "reader.log"),
       sink: { level, message in
         switch level {
         case .debug: logger.debug("\(message, privacy: .public)")
@@ -144,6 +149,17 @@ enum RejectedKeyStore {
   }()
 
   private var engine: SensorEngine?
+  private var held: HeldLink?
+  private var foreground = false
+  /// True until the app has shown which sensor is selected; the reader then
+  /// runs on what the last launch stored.
+  private var resumed = false
+  /// The reader that is letting go of the sensor; its successor waits for it.
+  private var retiring: Task<Void, Never>?
+  /// One for the life of the app; tests swap in a scripted one.
+  @ObservationIgnored lazy var central: any LinkCentral = CoreBluetoothCentral(
+    restorationIdentifier: "com.nepeat.sugar.sensor-link")
+  private static let serialKey = "bleSerial"
   private var keyDigest = ""
   /// Builds the host that talks to the server and the sensor; tests swap in a
   /// scripted one.
@@ -165,13 +181,66 @@ enum RejectedKeyStore {
     private var launchResyncDone = false
   #endif
 
+  /// Takes up the held link at launch, before anything is on screen. The
+  /// Bluetooth central is created at once: iOS hands back the link only to an
+  /// app that asks for it while launching.
+  func resume() {
+    foreground = UIApplication.shared.applicationState != .background
+    note(
+      "started \(foreground ? "by the person" : "in the background by iOS"), phone \(UIApplication.shared.isProtectedDataAvailable ? "unlocked" : "locked")"
+    )
+    guard enabled, mode == .hold, let serial = UserDefaults.standard.string(forKey: Self.serialKey)
+    else { return }
+    _ = central
+    resumed = true
+    Task {
+      guard let server = Model.credentials.load(),
+        let sensor = await LocalStore.shared.loadSensors().first(where: { $0.serial == serial }),
+        resumed, held == nil
+      else {
+        resumed = false
+        return
+      }
+      configure(server: server, sensor: sensor, demo: false)
+      resumed = true
+    }
+  }
+
+  /// For the log: what iOS does with the app explains most gaps.
+  func note(_ event: String) {
+    Task { await log.append(.info, "app: \(event)") }
+  }
+
+  func setForeground(_ value: Bool) {
+    foreground = value
+    note(value ? "open" : "in the background; iOS suspends it until the sensor or the person calls")
+    if value { refreshLog() }
+    guard let held else { return }
+    Task { await held.setForeground(value) }
+  }
+
+  private func retire() {
+    guard engine != nil || held != nil else { return }
+    let before = retiring
+    let (engine, held) = (engine, held)
+    self.engine = nil
+    self.held = nil
+    diagnostics = nil
+    retiring = Task {
+      await before?.value
+      await engine?.stopAndWait()
+      await held?.stop()
+    }
+  }
+
   func configure(server: Server?, sensor: Sensor?, demo: Bool, force: Bool = false) {
+    if resumed, sensor == nil, server != nil, enabled, !demo, !pairingActive { return }
     guard enabled, !demo, !pairingActive, let server, let sensor, sensor.state == "active" else {
-      if engine != nil || configKey != "" {
+      resumed = false
+      if engine != nil || held != nil || configKey != "" {
         task?.cancel()
         task = nil
-        if let current = engine { Task { await current.stopAndWait() } }
-        engine = nil
+        retire()
         configKey = ""
         generation += 1
         serial = nil
@@ -180,20 +249,20 @@ enum RejectedKeyStore {
       }
       return
     }
+    resumed = false
     // The credentials are part of the key: after a takeover the same sensor
     // has a new key and PIN, and a reader left on the old ones would be
     // dropped by the sensor on every handshake.
     let credentialMark = "\(sensor.kAuth ?? "")|\(sensor.blePin ?? "")".hashValue
     let key =
       "\(server.address)|\(sensor.serial)|\(sensor.activationTime)|\(mode.rawValue)|\(credentialMark)"
-    if key == configKey, engine != nil, !force { return }
+    if key == configKey, engine != nil || held != nil, !force { return }
     configKey = key
     generation += 1
     let generation = generation
     task?.cancel()
     task = nil
-    let previous = engine
-    engine = nil
+    retire()
     serial = sensor.serial
     setPhase(.idle)
     snapshot = ReaderSnapshot()
@@ -202,28 +271,31 @@ enum RejectedKeyStore {
     guard let accountID = sensor.accountID, let kAuth = sensor.kAuth, let blePin = sensor.blePin
     else {
       lastError = "This server record is missing Bluetooth credentials."
-      if let previous { Task { await previous.stopAndWait() } }
       return
     }
-    guard (try? ReaderCredentials(accountID: accountID, kAuthHex: kAuth, blePinHex: blePin)) != nil
+    guard
+      let credentials = try? ReaderCredentials(
+        accountID: accountID, kAuthHex: kAuth, blePinHex: blePin)
     else {
       lastError = "The stored sensor credentials are invalid."
-      if let previous { Task { await previous.stopAndWait() } }
       return
     }
-    let hold = mode == .hold
-    var policy = CoexistencePolicy(
-      mode: mode,
-      captureWindow: hold ? 86400 * 14 : 90,
-      cooldown: hold ? 3 : 180)
+    keyDigest = RejectedKeyStore.digest(kAuth: kAuth, blePin: blePin)
+    // A key that was refused before this launch gets one more try.
+    let refusedBefore = RejectedKeyStore.contains(keyDigest, serial: sensor.serial)
+    if mode == .hold {
+      hold(
+        server: server, sensor: sensor, credentials: credentials, refusedBefore: refusedBefore,
+        generation: generation)
+      return
+    }
+    var policy = CoexistencePolicy(mode: mode, captureWindow: 90, cooldown: 180)
     // The sensor accepts connections in windows about a minute apart, so a
     // pending connect to the remembered peripheral needs more than one window.
     policy.connectTimeout = 75
     policy.scanWindow = 30
     policy.reconnectBackoff = reconnectBackoff
     let serial = sensor.serial
-    keyDigest = RejectedKeyStore.digest(kAuth: kAuth, blePin: blePin)
-    let alreadyRefused = RejectedKeyStore.contains(keyDigest, serial: serial)
     let engine = SensorEngine(
       configuration: SensorEngine.Configuration(
         serial: serial,
@@ -231,9 +303,9 @@ enum RejectedKeyStore {
         warmupMinutes: sensor.warmupMinutes ?? 60,
         wearDurationMinutes: (sensor.wearDurationDays ?? 14) * 1440,
         policy: policy,
-        ttlSeconds: hold ? 300 : 150,
+        ttlSeconds: 150,
         pollInterval: 30,
-        refusedBefore: alreadyRefused,
+        refusedBefore: refusedBefore,
         rejectedRetryInterval: rejectedRetryInterval),
       host: makeHost(server, sensor, policy, log),
       log: log,
@@ -249,32 +321,98 @@ enum RejectedKeyStore {
       })
     self.engine = engine
     Task {
-      await previous?.stopAndWait()
-      #if DEBUG
-        // Test hook for development builds: launch with SUGAR_FULL_RESYNC set
-        // to start with a full resync, as the Advanced button does.
-        if !self.launchResyncDone, ProcessInfo.processInfo.environment["SUGAR_FULL_RESYNC"] != nil {
-          self.launchResyncDone = true
-          BackfillAnchorStore.clear(serial)
-        }
-      #endif
-      let stored = BackfillAnchorStore.load(serial)
-      let serverMax = stored == nil ? await self.serverMaxLifeCount(serial: serial, server: server) : nil
-      let anchor = BackfillAnchorStore.seed(stored: stored, serverMaxLifeCount: serverMax)
-      await self.log.append(
-        .info,
-        stored == nil
-          ? "reader starting: no stored history position, pulling the sensor's full history"
-          : "reader starting: history covered through lc \(anchor.lastHistoricLifeCount.map(String.init) ?? "-")"
-      )
-      await engine.setAnchor(anchor)
+      await retiring?.value
+      await engine.setAnchor(startAnchor(serial: serial, server: server))
       await engine.start()
     }
+    followLog()
+  }
+
+  private func hold(
+    server: Server, sensor: Sensor, credentials: ReaderCredentials, refusedBefore: Bool,
+    generation: Int
+  ) {
+    let serial = sensor.serial
+    UserDefaults.standard.set(serial, forKey: Self.serialKey)
+    let central = central
+    Task {
+      await retiring?.value
+      let anchor = await startAnchor(serial: serial, server: server)
+      guard generation == self.generation else { return }
+      let link = SensorLinkStore.load(serial)
+      var configuration = HeldLink.Configuration(
+        serial: serial, activationEpoch: Int64(sensor.activationTime),
+        warmupMinutes: sensor.warmupMinutes ?? 60,
+        wearDurationMinutes: (sensor.wearDurationDays ?? 14) * 1440, credentials: credentials,
+        peripheralID: link?.peripheralUUID, expectedName: link?.localName, anchor: anchor,
+        diagnostics: LinkDiagnosticsStore.load(serial))
+      configuration.refusedBefore = refusedBefore
+      configuration.rejectedRetryInterval = rejectedRetryInterval
+      // In order, and only the newest when the main actor is behind.
+      let (statuses, updates) = AsyncStream.makeStream(
+        of: HeldLink.Status.self, bufferingPolicy: .bufferingNewest(1))
+      let held = HeldLink(
+        configuration: configuration, central: central,
+        host: LiveHeldLinkHost(server: server, serial: serial, log: log), log: log, foreground: foreground,
+        onStatus: { updates.yield($0) })
+      self.held = held
+      await held.start()
+      for await status in statuses {
+        guard generation == self.generation else { return }
+        apply(status, serial: serial, generation: generation)
+      }
+    }
+    followLog()
+  }
+
+  private func startAnchor(serial: String, server: Server) async -> BackfillAnchor {
+    #if DEBUG
+      // Test hook for development builds: launch with SUGAR_FULL_RESYNC set
+      // to start with a full resync, as the Advanced button does.
+      if !launchResyncDone, ProcessInfo.processInfo.environment["SUGAR_FULL_RESYNC"] != nil {
+        launchResyncDone = true
+        BackfillAnchorStore.clear(serial)
+      }
+    #endif
+    let stored = BackfillAnchorStore.load(serial)
+    let serverMax = stored == nil ? await serverMaxLifeCount(serial: serial, server: server) : nil
+    let anchor = BackfillAnchorStore.seed(stored: stored, serverMaxLifeCount: serverMax)
+    await log.append(
+      .info,
+      stored == nil
+        ? "reader starting: no stored history position, pulling the sensor's full history"
+        : "reader starting: history covered through lc \(anchor.lastHistoricLifeCount.map(String.init) ?? "-")"
+    )
+    return anchor
+  }
+
+  private func followLog() {
     task = Task { [weak self] in
       while !Task.isCancelled {
-        await self?.refreshLog()
+        if self?.foreground == true { self?.refreshLog() }
         try? await Task.sleep(for: .seconds(2))
       }
+    }
+  }
+
+  private func apply(_ status: HeldLink.Status, serial: String, generation: Int) {
+    guard generation == self.generation, held != nil else { return }
+    setPhase(status.phase)
+    snapshot = status.snapshot
+    sync = status.sync
+    if status.diagnostics != diagnostics {
+      diagnostics = status.diagnostics
+      LinkDiagnosticsStore.save(status.diagnostics, serial: serial)
+    }
+    noteKey(phase: status.phase, snapshot: status.snapshot, serial: serial)
+    if snapshot.progress.backfillSent { fullResyncPending = false }
+  }
+
+  private func noteKey(phase: EnginePhase, snapshot: ReaderSnapshot, serial: String) {
+    if case .keyRejected = phase {
+      RejectedKeyStore.save(keyDigest, serial: serial)
+    } else if snapshot.progress.handshakeCompleted {
+      RejectedKeyStore.clear(serial)
     }
   }
 
@@ -291,11 +429,7 @@ enum RejectedKeyStore {
     guard generation == self.generation, engine != nil else { return }
     setPhase(phase)
     self.snapshot = snapshot
-    if case .keyRejected = phase {
-      RejectedKeyStore.save(keyDigest, serial: serial)
-    } else if snapshot.progress.handshakeCompleted {
-      RejectedKeyStore.clear(serial)
-    }
+    noteKey(phase: phase, snapshot: snapshot, serial: serial)
     if snapshot.progress.backfillSent { fullResyncPending = false }
     SensorLinkStore.remember(
       serial: serial, peripheralUUID: snapshot.peripheralUUID,
@@ -310,7 +444,7 @@ enum RejectedKeyStore {
   }
 
   func stop() {
-    Task { await engine?.stop() }
+    retire()
     task?.cancel()
     task = nil
   }
@@ -336,6 +470,7 @@ enum RejectedKeyStore {
   }
 
   func syncNow() {
+    if let held { Task { await held.checkNow() } }
     guard let engine else { return }
     Task { _ = await engine.runOnce() }
   }
@@ -358,12 +493,12 @@ enum RejectedKeyStore {
     pairingActive = true
     task?.cancel()
     task = nil
-    let current = engine
-    engine = nil
+    resumed = false
+    retire()
     configKey = ""
     generation += 1
     setPhase(.idle)
-    await current?.stopAndWait()
+    await retiring?.value
   }
 
   /// Ends a pairing. After a successful one the stored history position of
@@ -428,6 +563,18 @@ enum RejectedKeyStore {
       case "rejected":
         snap = ReaderSnapshot()
         phase = .keyRejected(retryIn: 300)
+      case "held":
+        snap.phase = .streaming(remaining: nil)
+        var held = LinkDiagnostics()
+        let now = Date()
+        held.connected(at: now)
+        held.connected(at: now)
+        for minute in 1000...1190 where !(1040...1043).contains(minute) {
+          held.received(minute: minute, at: now, live: true)
+        }
+        held.connectedSince = now.addingTimeInterval(-9000)
+        diagnostics = held
+        phase = .capturing
       case "streaming":
         snap.phase = .streaming(remaining: nil)
         snap.progress.backfillSent = true

@@ -73,6 +73,7 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
 
   override func tearDown() async throws {
     UserDefaults.standard.removePersistentDomain(forName: suite)
+    UserDefaults.standard.removeObject(forKey: "bleMode")
     RejectedKeyStore.defaults = .standard
     BackfillAnchorStore.defaults = .standard
     SensorLinkStore.defaults = .standard
@@ -84,6 +85,7 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
     _ world: SensorWorld, key: String, rejectedRetry: TimeInterval = 300
   ) -> SensorRunner {
     let runner = SensorRunner()
+    runner.mode = .connectAndRelease
     runner.enabled = true
     runner.reconnectBackoff = 0
     runner.rejectedRetryInterval = rejectedRetry
