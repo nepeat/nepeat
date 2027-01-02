@@ -270,7 +270,7 @@ textarea#wiki__text { width: 100%; font: 1rem/1.5 monospace; resize: vertical; }
 .secedit button:is(:hover,:focus-visible) { background: var(--fill); color: var(--ink); }
 #preview { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 .dokuwiki .search_hit { background: var(--label); color: #14181a; }
-.dokuwiki .search_quickresult ul li { float: none; width: auto; margin: 0; }
+.dokuwiki div.search_quickresult ul li { float: none; width: auto; margin: 0; }
 .dokuwiki dl.search_results, .dokuwiki dl.search_results > :last-child > :last-child { margin-bottom: 0; }
 .dokuwiki .search-results-form fieldset.search-form button.toggleAssistant { float: none; }
 .search-form button, .search-form input { margin: .25rem 0; }
