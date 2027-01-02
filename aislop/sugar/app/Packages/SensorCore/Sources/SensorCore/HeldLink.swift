@@ -244,7 +244,7 @@ public actor HeldLink {
     defer { done() }
     switch event {
     case .restored(let peripherals):
-      await log.append(.info, "iOS restored \(peripherals.count) Bluetooth link(s)")
+      await log.append(.notice, "iOS restored \(peripherals.count) Bluetooth link(s)")
       restoredLink = peripherals.first { $0.connected && $0.id == peripheralID }?.id
     case .poweredOn:
       guard !poweredOn else { return }
@@ -256,7 +256,7 @@ public actor HeldLink {
       if let id = restoredLink {
         restoredLink = nil
         if configuration.dropsRestoredLink {
-          await log.append(.info, "test launch: ending the restored link")
+          await log.append(.notice, "test launch: ending the restored link")
           await central.cancel(id)
         } else {
           await takeUp(id)
@@ -289,7 +289,7 @@ public actor HeldLink {
       closeLink()
       await setSaved(nil)
       await log.append(
-        running ? .warning : .info,
+        running ? .warning : .notice,
         "link down: \(reason ?? "closed by Sugar"); \(signalText), last message \(lastMessageAt.map { "\(Int(now().timeIntervalSince($0)))s ago" } ?? "never"), app \(foreground ? "open" : "in the background")"
       )
       if wasReading { uploadIfDue(force: true) }
@@ -327,9 +327,10 @@ public actor HeldLink {
     }
     await central.connect(id, after: max(0, delay))
     await log.append(
-      .info,
+      .notice,
       delay > 0
-        ? "connect left with iOS, starting in \(Int(delay))s" : "connect left with iOS, no time limit")
+        ? "connect left with iOS, starting in \(Int(delay))s"
+        : "connect left with iOS, no time limit")
     if delay <= 0 { scheduleScan() }
   }
 
@@ -389,7 +390,7 @@ public actor HeldLink {
       return
     }
     self.session = session
-    await log.append(.info, "link taken up again after a relaunch")
+    await log.append(.notice, "link taken up again after a relaunch")
     begin(data, on: session, since: saved.connectedAt, resumed: true)
     do {
       // Needed for requests to the sensor only; messages already flow.
@@ -413,11 +414,14 @@ public actor HeldLink {
     }
     guard let session = await central.session(for: id) else { return }
     self.session = session
-    await log.append(.info, "connected; setting up the link")
+    await log.append(.notice, "connected; setting up the link")
     status.phase = .capturing
     show(.handshaking, detail: nil)
+    let began = now()
+    func elapsed() -> String { String(format: "%.1fs", now().timeIntervalSince(began)) }
     do {
       try await session.prepare()
+      await log.append(.notice, "services found after \(elapsed())")
       let result = try await configuration.pairing.handshake(
         transport: session.makeTransport(), credentials: configuration.credentials,
         commandTimeout: 2)
@@ -426,11 +430,12 @@ public actor HeldLink {
         SavedLinkSession(
           peripheralID: id, kEnc: result.sessionMaterial.kEnc,
           ivEnc: result.sessionMaterial.ivEnc, lastSequence: 0, connectedAt: now()))
+      await log.append(.notice, "handshake accepted after \(elapsed())")
       show(.handshaking, detail: "Turning on the sensor's messages")
       try await session.arm()
       guard running else { return }
       lastSignal = session.signal() ?? lastSignal
-      await log.append(.info, "link up, all notifications on, \(signalText)")
+      await log.append(.notice, "link up, all notifications on after \(elapsed()), \(signalText)")
       failures = 0
       rejections = 0
       lastFailure = nil
@@ -438,11 +443,13 @@ public actor HeldLink {
       await host.remember(peripheralID: id, name: status.snapshot.peripheralName)
     } catch {
       guard running else { return }
-      await log.append(.warning, "link setup failed: \(ReaderErrorText.detail(error))")
+      await log.append(
+        .warning, "link setup failed after \(elapsed()): \(ReaderErrorText.detail(error))")
       await fail(ReaderErrorText.message(error))
       rejections = KeyRejection.matches(error) ? rejections + 1 : 0
       if refused {
-        await log.append(.error, "the sensor refuses the stored key, \(rejections) time(s) in a row")
+        await log.append(
+          .error, "the sensor refuses the stored key, \(rejections) time(s) in a row")
       }
       await drop()
     }
@@ -452,6 +459,8 @@ public actor HeldLink {
     _ data: DataPlaneSession, on session: any LinkSession, since: Date, resumed: Bool
   ) {
     status.snapshot.peripheralUUID = peripheralID
+    // The stream starts from this snapshot and would bring the text back.
+    status.snapshot.phaseDetail = nil
     stream = LinkStream(
       data: data, serial: configuration.serial, activationEpoch: configuration.activationEpoch,
       warmupMinutes: configuration.warmupMinutes,
@@ -510,7 +519,8 @@ public actor HeldLink {
     if let lastMessageAt, time.timeIntervalSince(lastMessageAt) > configuration.silenceLimit {
       await log.append(
         .warning,
-        "first message after \(Int(time.timeIntervalSince(lastMessageAt)))s of silence on the same link")
+        "first message after \(Int(time.timeIntervalSince(lastMessageAt)))s of silence on the same link"
+      )
     }
     lastMessageAt = time
     guard let out = stream?.ingest(notification, known: status.diagnostics.minutes, now: time)
@@ -553,7 +563,7 @@ public actor HeldLink {
     for minute in out.minutes where minute.lifeCount >= configuration.warmupMinutes {
       status.diagnostics.received(minute: minute.lifeCount, at: time, live: minute.live)
     }
-    for note in out.notes { await log.append(.info, note) }
+    for note in out.notes { await log.append(.notice, note, category: .sync) }
     for command in out.commands { await send(command) }
     if stream.draining {
       startDrainTimer()
@@ -573,10 +583,12 @@ public actor HeldLink {
         await setSaved(next)
       }
       try await session.writeControl(frame.raw)
-      await log.append(.info, "asked the sensor for \(command.label)")
+      await log.append(.notice, "asked the sensor for \(command.label)", category: .sync)
     } catch {
       await log.append(
-        .warning, "request \(command.label) not sent: \(ReaderErrorText.detail(error))")
+        .warning, "request \(command.label) not sent: \(ReaderErrorText.detail(error))",
+        category: .sync
+      )
     }
   }
 
@@ -608,13 +620,13 @@ public actor HeldLink {
     guard telemetry.patchState != nil, reasons != loggedDisconnectReasons else { return }
     loggedDisconnectReasons = reasons
     await log.append(
-      .info,
+      .notice,
       "sensor's last disconnect reasons: stack \(reasons[0].map(String.init) ?? "-"), app \(reasons[1].map(String.init) ?? "-")"
     )
   }
 
   private func finish() async {
-    await log.append(.info, "the sensor reports that it has ended")
+    await log.append(.notice, "the sensor reports that it has ended")
     status.phase = .ended
     publish()
     await uploadTask?.value
@@ -684,7 +696,9 @@ public actor HeldLink {
         let wait = now().timeIntervalSince(waitingSince)
         status.diagnostics.uploaded(after: wait, at: now())
         await log.append(
-          .info, "uploaded \(accepted) reading(s), the oldest waited \(Int(wait))s")
+          .info, "uploaded \(accepted) reading(s), the oldest waited \(Int(wait))s",
+          category: .upload
+        )
       }
       if pending > 0 { hasPending = true }
     case .failed(let reason, let pending):
@@ -693,7 +707,8 @@ public actor HeldLink {
       status.sync.lastUploadError = reason
       hasPending = true
       oldestReadingAt = waitingSince ?? oldestReadingAt
-      await log.append(.warning, "upload failed, \(pending) reading(s) stay stored: \(reason)")
+      await log.append(
+        .warning, "upload failed, \(pending) reading(s) stay stored: \(reason)", category: .upload)
     case .busy:
       hasPending = true
       oldestReadingAt = waitingSince ?? oldestReadingAt

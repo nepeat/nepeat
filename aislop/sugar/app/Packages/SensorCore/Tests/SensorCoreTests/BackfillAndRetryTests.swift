@@ -288,7 +288,7 @@ final class ReaderErrorTextTests: XCTestCase {
       var lines: [String] = []
     }
     let box = Box()
-    let log = ReaderLog(sink: { level, message in box.lines.append("\(level.rawValue) \(message)") })
+    let log = ReaderLog(sink: { box.lines.append("\($0.level.rawValue) \($0.message)") })
     await log.append(.info, "kept")
     await log.trace("page detail")
     let stored = await log.all()

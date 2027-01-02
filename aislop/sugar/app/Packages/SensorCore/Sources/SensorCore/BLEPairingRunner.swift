@@ -183,6 +183,7 @@ public struct BLEPairingResult: Sendable {
         throw NFCActivationError.scanFailed("no BLE address from NFC")
       }
       let total = max(1, attempts)
+      await log?.protect([accountID, paired.blePinHex, paired.bleAddress, paired.serial, localName])
       do {
         let result = try await BLEPairingRetry.run(
           maxAttempts: total, delay: retryDelay,
@@ -194,17 +195,20 @@ public struct BLEPairingResult: Sendable {
           onRetry: { index, error, pause in
             await self.log?.append(
               .warning,
-              "pairing: BLE attempt \(index) of \(total) failed (\(ReaderErrorText.detail(error))); retrying in \(Int(pause))s with the same PIN"
+              "pairing: BLE attempt \(index) of \(total) failed (\(ReaderErrorText.detail(error))); retrying in \(Int(pause))s with the same PIN",
+              category: .pairing
             )
             onProgress?(
               .retrying(
                 failedAttempt: index, of: total, reason: ReaderErrorText.message(error),
                 seconds: pause))
           })
-        await log?.append(.info, "pairing: full handshake complete, sensor key replaced")
+        await log?.append(
+          .notice, "pairing: full handshake complete, sensor key replaced", category: .pairing)
         return result
       } catch {
-        await log?.append(.error, "pairing: BLE step failed: \(ReaderErrorText.detail(error))")
+        await log?.append(
+          .error, "pairing: BLE step failed: \(ReaderErrorText.detail(error))", category: .pairing)
         throw error
       }
     }
@@ -217,7 +221,9 @@ public struct BLEPairingResult: Sendable {
       try await scanner.waitUntilReady()
       onProgress?(.scanning(attempt: index, of: total))
       await log?.append(
-        .info, "pairing: BLE attempt \(index) of \(total), scanning up to \(Int(scanWindow))s")
+        .notice, "pairing: BLE attempt \(index) of \(total), scanning up to \(Int(scanWindow))s",
+        category: .pairing
+      )
       let stream = scanner.startScan()
       let found: DiscoveredSensor?
       do {
@@ -233,11 +239,13 @@ public struct BLEPairingResult: Sendable {
         throw NFCActivationError.sensorNotFound
       }
       onProgress?(.connecting(attempt: index, of: total))
-      await log?.append(.info, "pairing: sensor found rssi=\(found.rssi), connecting")
+      await log?.append(
+        .notice, "pairing: sensor found rssi=\(found.rssi), connecting", category: .pairing)
       let session = try await scanner.connect(found.peripheral, timeout: connectTimeout)
       defer { scanner.disconnect(session) }
       onProgress?(.handshaking(attempt: index, of: total))
-      await log?.append(.info, "pairing: connected, running the full handshake")
+      await log?.append(
+        .notice, "pairing: connected, running the full handshake", category: .pairing)
       let transport = SensorSessionTransport(session: session)
       let credentials = try ReaderCredentials(
         accountID: accountID, kAuthHex: String(repeating: "00", count: 16),

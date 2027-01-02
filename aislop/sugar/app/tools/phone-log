@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Reads Sugar's log from a paired iPhone. Nothing happens on the phone's screen.
+
+  tools/phone-log last [MINUTES]   the last minutes (60)
+  tools/phone-log live             new lines as they come, Ctrl-C to stop
+
+Copies one file, reader.log, out of Sugar's own container into a private
+temporary folder and deletes it again. It holds no readings, keys or
+identifiers. SUGAR_DEVICE names the phone when several are paired.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime
+
+LOG = "Library/Application Support/Sugar/reader.log"
+# JSONEncoder writes dates as seconds since 2001-01-01 UTC.
+EPOCH = 978307200
+
+
+def devicectl(*arguments):
+    with tempfile.TemporaryDirectory() as folder:
+        out = os.path.join(folder, "out.json")
+        done = subprocess.run(
+            ["xcrun", "devicectl", *arguments, "--timeout", "30", "--json-output", out],
+            capture_output=True, text=True)
+        if done.returncode:
+            return None, (done.stderr or done.stdout).strip()
+        with open(out) as file:
+            return json.load(file), ""
+
+
+def phone():
+    if name := os.environ.get("SUGAR_DEVICE"):
+        return name
+    found, error = devicectl("list", "devices")
+    if found is None:
+        sys.exit(error)
+    phones = [
+        device["identifier"] for device in found["result"]["devices"]
+        if device["hardwareProperties"].get("reality") == "physical"
+        and device["hardwareProperties"].get("deviceType") == "iPhone"
+        and device["connectionProperties"].get("pairingState") == "paired"]
+    if len(phones) != 1:
+        sys.exit(f"{len(phones)} paired iPhones; name one in SUGAR_DEVICE.")
+    return phones[0]
+
+
+def entries(device):
+    with tempfile.TemporaryDirectory() as folder:
+        copy = os.path.join(folder, "reader.log")
+        _, error = devicectl(
+            "device", "copy", "from", "--device", device, "--domain-type", "appDataContainer",
+            "--domain-identifier", "com.nepeat.sugar", "--source", LOG, "--destination", copy)
+        if not os.path.exists(copy):
+            return None, error
+        with open(copy) as file:
+            return [json.loads(line) for line in file if line.strip()], ""
+
+
+def show(entry):
+    when = datetime.fromtimestamp(entry["date"] + EPOCH).strftime("%m-%d %H:%M:%S")
+    print(when, entry["level"], entry.get("category", "-"), entry["message"], flush=True)
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) > 1 else ""
+    if command not in ("last", "live"):
+        sys.exit(__doc__.strip())
+    device = phone()
+    minutes = float(sys.argv[2]) if command == "last" and len(sys.argv) > 2 else 60
+    since = time.time() - (minutes * 60 if command == "last" else 0)
+    seen = set()
+    while True:
+        found, error = entries(device)
+        if found is None:
+            if command == "last":
+                sys.exit(error)
+            print(error.splitlines()[-1] if error else "no answer", file=sys.stderr)
+        for entry in found or []:
+            if entry["id"] not in seen and entry["date"] + EPOCH >= since:
+                show(entry)
+            seen.add(entry["id"])
+        if command == "last":
+            return
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

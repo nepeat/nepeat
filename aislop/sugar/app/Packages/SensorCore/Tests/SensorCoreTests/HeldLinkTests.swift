@@ -359,6 +359,7 @@ final class HeldLinkTests: XCTestCase {
     XCTAssertLessThan(slowest, 1, "no reading waits for the next one")
     XCTAssertEqual(central.scans, 0)
     let status = await link.currentStatus()
+    XCTAssertNil(status.snapshot.phaseDetail, "the setup text is gone once readings come")
     XCTAssertEqual(status.diagnostics.missedToday(at: clock.time), 0)
     try await until("no background time left open") { self.host.openWork == 0 }
   }
@@ -712,6 +713,36 @@ final class ReaderLogFileTests: XCTestCase {
     XCTAssertLessThanOrEqual(lines, 40)
     let last = await ReaderLog(limit: 10, file: file).all().last?.message
     XCTAssertEqual(last, "99")
+  }
+}
+
+final class LogPrivacyTests: XCTestCase {
+  private final class Box: @unchecked Sendable {
+    var entries: [LogEntry] = []
+  }
+
+  func testProtectedValuesReachNeitherTheSystemLogNorTheFile() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("log-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let box = Box()
+    let log = ReaderLog(file: file, sink: { box.entries.append($0) })
+    await log.protect(["SERIAL0001", "deadbeef", nil, ""])
+    await log.append(.error, "sensors/SERIAL0001/lease failed, pin DEADBEEF", category: .sync)
+    await log.trace("serial0001")
+    let expected = "sensors/<private>/lease failed, pin <private>"
+    XCTAssertEqual(box.entries.map(\.message), [expected, "<private>"])
+    XCTAssertEqual(box.entries.first?.category, .sync)
+    let stored = await log.all().map(\.message)
+    XCTAssertEqual(stored, [expected])
+    let text = try String(contentsOf: file, encoding: .utf8).lowercased()
+    XCTAssertFalse(text.contains("serial0001") || text.contains("deadbeef"))
+  }
+
+  func testEntriesFromBeforeCategoriesAreStillRead() throws {
+    let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","date":0,"level":"info","message":"link up"}"#
+    let entry = try JSONDecoder().decode(LogEntry.self, from: Data(old.utf8))
+    XCTAssertEqual(entry.message, "link up")
+    XCTAssertNil(entry.category)
   }
 }
 
