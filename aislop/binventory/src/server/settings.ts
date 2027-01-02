@@ -9,6 +9,8 @@ export interface Provider {
   clientId: string;
   clientSecret: string;
   callback: string;
+  /** Counts its addresses as verified whatever it says, where people cannot choose their own. */
+  trustEmails?: boolean;
 }
 
 export interface SignInSettings {
@@ -21,6 +23,8 @@ export interface FirstUser {
   name: string;
   emails: string[];
 }
+
+export const GOOGLE = 'https://accounts.google.com';
 
 type Environment = Record<string, string | undefined>;
 
@@ -55,12 +59,13 @@ export function readSignInSettings(env: Environment): { settings: SignInSettings
     const host = URL.canParse(issuer) ? new URL(issuer).host : issuer;
     return {
       id,
-      name: env[`${prefix}NAME`]?.trim() || (host === 'accounts.google.com' ? 'Google' : host),
+      name: env[`${prefix}NAME`]?.trim() || (issuer.startsWith(GOOGLE) ? 'Google' : host),
       issuer,
       key: issuer.replace(/\/+$/, ''),
       clientId: read(`${prefix}CLIENT_ID`),
       clientSecret: read(`${prefix}CLIENT_SECRET`),
       callback,
+      ...(env[`${prefix}TRUST_EMAILS`]?.trim() === '1' && { trustEmails: true }),
     };
   };
 

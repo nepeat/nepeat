@@ -147,7 +147,8 @@ export async function resolveSignIn(
 ) {
   const now = Date.now();
   const known = await approvedLogin(db, issuer, identity, now);
-  if (!invite || !identity.verified) return known;
+  // An address that nobody has verified makes no new account. Somebody who is known is not known by it.
+  if (!invite || !(known || identity.verified)) return known;
   const current = await findInvite(db, invite.hashes);
   const error = problemWith(current?.id === invite.id ? current : undefined);
   if (error) return known ?? error;
@@ -197,22 +198,32 @@ export function addLogin(
   });
 }
 
+const connectedWith = (db: Queries, logins: number[]) =>
+  db.all<{ id: number; login_id: number; name: string }>(
+    `SELECT id, login_id, name FROM assistant_tokens
+     WHERE login_id IN (${logins.map(() => '?').join(', ')}) AND revoked_at IS NULL AND expires_at > ? ORDER BY id`,
+    ...logins, Date.now(),
+  );
+
 export async function removeLogin(
   db: Database,
   id: number,
   { userId, providers }: { userId?: number; providers: readonly Provider[] },
 ): Promise<void> {
-  const owner = await db.transaction(async (db) => {
+  const removed = await db.transaction(async (db) => {
     const login = await db.first<LoginRow>('SELECT * FROM logins WHERE id = ?', id);
     if (!login || (userId !== undefined && login.user_id !== userId)) throw fail(404, 'That login does not exist');
     await holdPerson(db, login.user_id);
     const others = await db.all<LoginRow>('SELECT * FROM logins WHERE user_id = ? AND id <> ?', login.user_id, id);
     const usable = others.some((other) => providers.some((provider) => provider.key === other.issuer));
     if (!usable) throw fail(409, 'The last login cannot be removed. Add another one first.');
+    const assistants = await connectedWith(db, [id]);
+    // Its sessions go with it, and the assistants that were connected in one of them, because a thief could have connected one.
     await db.run('DELETE FROM logins WHERE id = ?', id);
-    return login.user_id;
+    return { person: login.user_id, assistants };
   });
-  securityEvent(owner, { event: 'login-removed' });
+  for (const { id: assistant } of removed.assistants) securityEvent(removed.person, { event: 'assistant-revoked', assistant });
+  securityEvent(removed.person, { event: 'login-removed' });
 }
 
 export async function describeAccount(
@@ -223,6 +234,7 @@ export async function describeAccount(
   const nameOf = (issuer: string) => providers.find((provider) => provider.key === issuer)?.name ?? new URL(issuer).host;
   const user = await db.first<{ name: string }>('SELECT name FROM users WHERE id = ?', userId);
   const logins = await db.all<LoginRow>('SELECT * FROM logins WHERE user_id = ? ORDER BY created_at, id', userId);
+  const assistants = logins.length ? await connectedWith(db, logins.map(({ id }) => id)) : [];
   const approved = await db.all<{ issuer: string; email: string }>(
     'SELECT issuer, email FROM approvals WHERE user_id = ? ORDER BY created_at, email',
     userId,
@@ -235,6 +247,7 @@ export async function describeAccount(
       email: login.email,
       createdAt: login.created_at,
       lastUsedAt: login.last_used_at,
+      assistants: assistants.filter(({ login_id: id }) => id === login.id).map(({ name }) => name),
     })),
     approved: approved.map(({ issuer, email }) => ({ provider: nameOf(issuer), email })),
     providers: providers.map(({ id, name }) => ({ id, name })),

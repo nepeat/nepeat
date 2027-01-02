@@ -14,7 +14,7 @@ import { HouseholdSection } from './household.js';
 const NOTICES: Record<string, string> = {
   added: 'The login was added. You can use it from now on.',
   known: 'That login was already yours. Nothing changed.',
-  confirmed: 'You signed in again. Now choose “Add a login” once more.',
+  confirmed: 'You signed in again. Add or remove the login now.',
 };
 
 export function AccountPage({ outcome }: { outcome: string | null }) {
@@ -32,11 +32,13 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
   const add = (provider: string) => run(async () => location.assign((await api.addLogin(provider)).location));
   const remove = async (login: OwnAccount['logins'][number]) => {
     const isCurrent = login.id === account.currentLogin;
-    const note = isCurrent ? 'You will be signed out here.' : 'It will be signed out everywhere.';
+    const assistants = new Intl.ListFormat('en').format(login.assistants);
+    const note = `${isCurrent ? 'You will be signed out here.' : 'It will be signed out everywhere.'}${assistants && ` This also disconnects ${assistants}.`}`;
     if (!(await ask({ question: `Remove ${login.email} from your account?`, note, yes: 'Remove' }))) return;
     void run(async () => {
       if (isCurrent) return leaveAfter(() => api.removeLogin(login.id));
-      await api.removeLogin(login.id);
+      const first = await api.removeLogin(login.id);
+      if (first) return location.assign(first.location);
       await reload();
     });
   };
@@ -49,7 +51,7 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
         <a class="button link" href="/about" target="_blank" rel="noreferrer">About binventory</a>
       </div>
       {notice && <Notice tone="good">{notice}</Notice>}
-      <Problem text={actionError} />
+      <Problem text={actionError ?? (outcome === 'remembered' ? 'That service did not ask you to sign in again. Sign in with another login first.' : undefined)} />
       <Problem text={catError} />
       {cat !== undefined && <Gamification class="cat-check" checked={preference ?? !!cat} disabled={busy || preference !== undefined}
         onChange={(gamification) => {
@@ -81,16 +83,10 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
         <div class="buttons">
           {account.providers.map(({ id, name }) => (
             <button key={id} type="button" disabled={busy} onClick={() => add(id)}>
-              {account.providers.length > 1 ? `Add a ${name} login` : 'Add a login'}
+              {account.providers.length > 1 ? `Add ${name} login` : 'Add a login'}
             </button>
           ))}
         </div>
-        <p>
-          <small>
-            Sign in with the other account to prove it is yours. If you have been signed in for a while, you sign in again
-            first.
-          </small>
-        </p>
       </Section>
       <AssistantsSection />
       <button type="button" class="wide" disabled={busy} onClick={signOut}>

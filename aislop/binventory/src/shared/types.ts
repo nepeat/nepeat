@@ -282,7 +282,8 @@ export type ActivityEvent = HistoryEvent | SubjectEvent;
 
 export interface Account {
   name: string;
-  logins: { id: number; provider: string; email: string; createdAt: number; lastUsedAt: number }[];
+  /** With the names of the assistants that end with each. */
+  logins: { id: number; provider: string; email: string; createdAt: number; lastUsedAt: number; assistants: string[] }[];
   approved: { provider: string; email: string }[];
   providers: { id: string; name: string }[];
 }

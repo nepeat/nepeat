@@ -74,3 +74,12 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+    # Authentik sign-in. Grafana, Argo CD and others have the same addresses at Cloudflare, so the name in the TLS
+    # handshake counts too.
+    - toFQDNs:
+        - matchName: auth.generalprogramming.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+          serverNames: [auth.generalprogramming.org]

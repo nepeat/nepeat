@@ -83,6 +83,7 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
     </section>`);
   const aboutLink = html`<a href="/about" target="_blank" rel="noreferrer">About binventory</a>`;
   const back = html`<a href="/">Back to login</a>`;
+  const loginButtons = providers.map(({ id, name }) => html`<button name="with" value="${id}">Login with ${name}</button>`);
   const enterInvite = (c: Context) =>
     answer(c, undefined, html`<noscript>Paste your invite link or type the code after the #.</noscript>${field(c)}${back}`);
   const offerInvite = (c: Context, inviter: string, household: string, code: string) =>
@@ -91,7 +92,8 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
         <p>Join to see and update everything in it.</p>${aboutLink}</section>
       <form method="post" action="/auth/invite" autocomplete="off">
         <input type="hidden" name="code" value="${code}" />
-        <button name="join" value="1">Login with ${providers[0]!.name}</button>
+        <input type="hidden" name="join" value="1" />
+        ${loginButtons}
       </form>${back}`);
   const offerHousehold = (c: Context, inviter: string, code: string) =>
     answer(c, undefined, html`
@@ -99,11 +101,12 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
         ${aboutLink}</section>
       <form class="invite start-home" method="post" action="/auth/invite" autocomplete="off">
         <input type="hidden" name="code" value="${code}" />
+        <input type="hidden" name="join" value="1" />
         <label for="name">Space name</label>
         <input id="name" type="text" name="name" placeholder="Elm Street" maxlength="80" required pattern=".*\\S.*" />
         <label for="country">Country</label>
         <input id="country" type="text" name="country" autocomplete="country-name" placeholder="United States" maxlength="80" required pattern=".*\\S.*" />
-        <button name="join" value="1">Login with ${providers[0]!.name}</button>
+        ${loginButtons}
       </form>${back}`);
   const refuseInvite = (c: Context, reason: string) =>
     answer(c, {
