@@ -53,3 +53,26 @@ print(round(mean, 2))
 <tip>Count leaves at the same time each day.</tip>
 
 <warning>Check the water level before starting the pump.</warning>
+
+===== Connections between beds (Graph) =====
+
+<graph>
+{"nodes":[
+ {"id":"tank","label":"Water tank","group":"water","details":{"Volume":"200 l"}},
+ {"id":"valve","label":"Valve","group":"water","link":"garden:valve"},
+ {"id":"fern","label":"Fern","group":"bed"},
+ {"id":"basil","label":"Basil","group":"bed","link":"https://example.org/basil"},
+ {"id":"mint","label":"Mint","group":"bed"}],
+ "edges":[
+ {"source":"tank","target":"valve","directed":true,"label":"main line"},
+ ["valve","fern"],
+ ["valve","basil"],
+ ["valve","mint"],
+ ["fern","basil","shared shade"]]}
+</graph>
+
+A plain list of edges is enough:
+
+<graph>
+[["Seed","Sprout"],["Sprout","Leaf"],["Leaf","Flower"],["Flower","Seed"]]
+</graph>

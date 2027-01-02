@@ -111,6 +111,11 @@ def layout(port, root):
     for name, data in [("layout/sample.txt", sample.read_bytes()), ("layout/straddle.txt", straddle.encode()), ("layout/second.txt", second.encode())]:
         subprocess.run(["docker", "exec", "-i", container, "sh", "-c", f"base64 -d > /data/pages/{name}"],
                        input=base64.b64encode(data), check=True)
+    graphs = pathlib.Path(__file__).parent / "rich/test/fixtures"
+    docker("exec", container, "sh", "-c", "mkdir -p /data/pages/layout")
+    for name in ["graph", "graphbig", "graphbad", "graphmany", "graphhostile"]:
+        subprocess.run(["docker", "exec", "-i", container, "sh", "-c", f"base64 -d > /data/pages/layout/{name}.txt"],
+                       input=base64.b64encode((graphs / f"{name}.txt").read_bytes()), check=True)
     docker("exec", container, "php84", "/wiki/bin/indexer.php")
     theme = pathlib.Path(__file__).parent / "theme"
     if not (theme / "node_modules/playwright-core").exists():

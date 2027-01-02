@@ -45,3 +45,85 @@
     border-left-color: #b96713;
     background: #fff7e6;
 }
+.dokuwiki .rich-graph-data {
+    border-bottom: 1px solid var(--line, #d4dde5);
+}
+.dokuwiki .rich-graph-data > .table {
+    margin: 0;
+    padding: 0.5em 1em;
+}
+.dokuwiki .rich-graph-data table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.dokuwiki .rich-graph-data caption {
+    padding: 0.5em 0;
+    text-align: left;
+    font-weight: 600;
+}
+.dokuwiki .rich-graph-data th,
+.dokuwiki .rich-graph-data td {
+    padding: 0.4em 0.6em;
+    border-bottom: 1px solid var(--line, #d4dde5);
+    text-align: left;
+    vertical-align: top;
+}
+.dokuwiki .rich-graph-data th {
+    background: var(--ground, #f4f7fa);
+}
+.dokuwiki .rich-graph-error,
+.dokuwiki .rich-graph-fail,
+.dokuwiki .rich-graph-note,
+.dokuwiki .rich-graph-linkbar {
+    margin: 0;
+    padding: 0.75em 1em;
+}
+.dokuwiki .rich-graph-error {
+    border-bottom: 1px solid var(--line, #d4dde5);
+}
+.dokuwiki .rich-graph-error strong {
+    display: block;
+    margin-bottom: 0.25em;
+}
+.dokuwiki .rich-graph-error ul {
+    margin: 0;
+    padding-left: 1.25em;
+}
+.dokuwiki .rich-graph-fail {
+    border-bottom: 1px solid var(--line, #d4dde5);
+}
+.dokuwiki .rich-graph-note {
+    font-size: 85%;
+    background: var(--ground, #f4f7fa);
+}
+.dokuwiki .rich-graph-linkbar a {
+    overflow-wrap: anywhere;
+}
+.dokuwiki .rich-graph-draw {
+    display: block;
+    margin: 0.75em 1em;
+}
+.dokuwiki .rich-graph.rich-graph-full {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface, white);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.dokuwiki .rich-graph.rich-graph-full iframe {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto !important;
+}
+.dokuwiki .rich-graph.rich-graph-full > :not(iframe):not(.rich-graph-note) {
+    display: none;
+}
+html.rich-graph-locked,
+html.rich-graph-locked body {
+    overflow: hidden;
+}

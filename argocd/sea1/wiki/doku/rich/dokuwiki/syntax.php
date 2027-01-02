@@ -8,7 +8,7 @@ if (!defined('DOKU_INC')) die();
 
 class syntax_plugin_rich extends SyntaxPlugin
 {
-    private const TOOLS = ['mermaid' => 'Mermaid', 'graphviz' => 'Graphviz', 'latex' => 'LaTeX', 'chart' => 'Chart'];
+    private const TOOLS = ['mermaid' => 'Mermaid', 'graphviz' => 'Graphviz', 'latex' => 'LaTeX', 'chart' => 'Chart', 'graph' => 'Graph'];
     private const CALLOUTS = ['note', 'tip', 'warning'];
 
     public function getType()
@@ -48,6 +48,9 @@ class syntax_plugin_rich extends SyntaxPlugin
         if (in_array($tag, self::CALLOUTS, true)) {
             $renderer->doc .= '<aside class="rich-callout rich-' . $tag . '"><strong>' .
                 ucfirst($tag) . '</strong>' . $source . '</aside>';
+        } elseif ($tag === 'graph') {
+            require_once __DIR__ . '/graph.php';
+            $renderer->doc .= RichGraph::html($renderer, $text);
         } else {
             $renderer->doc .= '<div class="rich-block" data-rich="' . $tag . '"><details open><summary>' .
                 self::TOOLS[$tag] . ' source</summary><pre>' . $source . '</pre></details></div>';

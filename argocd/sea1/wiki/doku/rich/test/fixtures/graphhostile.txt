@@ -1,0 +1,56 @@
+{{tag>ai}}
+====== Graph test ======
+
+<graph>
+{
+ "nodes": [
+  {
+   "id": "x",
+   "label": "<img src=x onerror=alert(1)>",
+   "group": "<b>bold</b>"
+  },
+  {
+   "id": "y",
+   "label": "</pre><script>alert(1)</script>",
+   "group": "ok"
+  },
+  {
+   "id": "z",
+   "label": "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ",
+   "details": {
+    "<i>name</i>": "<svg onload=alert(1)>",
+    "Count": 4
+   }
+  },
+  {
+   "id": "w",
+   "label": "rtl ‮ evil",
+   "link": "https://example.org/safe"
+  },
+  {
+   "id": "v",
+   "label": "Emoji 😀😀",
+   "link": "garden:valve#top"
+  }
+ ],
+ "edges": [
+  [
+   "x",
+   "y",
+   "<b>edge</b>"
+  ],
+  [
+   "y",
+   "z"
+  ],
+  [
+   "z",
+   "w"
+  ],
+  [
+   "w",
+   "v"
+  ]
+ ]
+}
+</graph>
