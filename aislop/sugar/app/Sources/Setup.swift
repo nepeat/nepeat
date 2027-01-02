@@ -186,7 +186,7 @@ private struct SensorCard: View {
             }
           }.frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-        if !model.demo, sensor.state == "active", sensor.endDate > Date() {
+        if !model.demo, sensor.state == "active" {
           menu
         }
       }
@@ -213,10 +213,12 @@ private struct SensorCard: View {
       } label: {
         Label(intent.title, systemImage: "arrow.triangle.2.circlepath")
       }
-      Button {
-        Task { reminder = await model.scheduleReminder(for: sensor) }
-      } label: {
-        Label("Remind me at end", systemImage: "bell")
+      if sensor.endDate > Date() {
+        Button {
+          Task { reminder = await model.scheduleReminder(for: sensor) }
+        } label: {
+          Label("Remind me at end", systemImage: "bell")
+        }
       }
     } label: {
       Image(systemName: "ellipsis").font(.headline)
