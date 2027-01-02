@@ -122,14 +122,19 @@ final class SugarTests: XCTestCase {
   }
 
   func testDeviceFlowStateMachine() {
-    // happy path: pending → ok
+    let confirm = DeviceSignIn.Poll.pendingConfirmation(
+      confirmUrl: URL(string: "https://s.example/auth/device/confirm?id=d1")!,
+      deviceName: "test", expiresIn: 300, tokenExpiresInDays: 90)
+    // happy path: pending → pending_confirmation → ok
     var interval = 5
-    for poll in [DeviceSignIn.Poll.pending, .pending, .pending] {
+    for poll in [DeviceSignIn.Poll.pending, .pending, confirm, .pending] {
       (interval, _) = DeviceSignIn.nextStep(after: poll, interval: interval)
       XCTAssertEqual(interval, 5)
     }
     (interval, _) = DeviceSignIn.nextStep(
-      after: .ok(token: "sgr_x", tokenId: "t", user: .init(id: "u", email: nil, name: nil, role: nil)),
+      after: .ok(
+        token: "sgr_x", tokenId: "t", expiresAt: 4_102_444_800,
+        user: .init(id: "u", email: nil, name: nil, role: nil)),
       interval: interval)
     XCTAssertEqual(interval, 5)
 
@@ -140,10 +145,15 @@ final class SugarTests: XCTestCase {
       XCTAssertEqual(interval, expected)
     }
 
+    // non-terminal states keep polling
+    XCTAssertEqual(
+      DeviceSignIn.nextStep(after: confirm, interval: 5).action, .awaitConfirmation)
+
     // terminal states map to their actions
     for (poll, action) in [
       (DeviceSignIn.Poll.expired, DeviceSignIn.Action.restart),
       (DeviceSignIn.Poll.denied, DeviceSignIn.Action.showDenied),
+      (DeviceSignIn.Poll.rateLimited, DeviceSignIn.Action.showRateLimited),
       (DeviceSignIn.Poll.providerUnavailable, DeviceSignIn.Action.showManualFallback),
     ] {
       XCTAssertEqual(DeviceSignIn.nextStep(after: poll, interval: 5).action, action)
@@ -154,9 +164,12 @@ final class SugarTests: XCTestCase {
     actor Scripted: DeviceSignIn.Transport {
       let script: [DeviceSignIn.Poll]
       var index = 0
+      var startedWith: (deviceName: String, client: String)?
+      var confirmationsOpened: Int = 0
       init(_ script: [DeviceSignIn.Poll]) { self.script = script }
-      func start(base: URL) async throws -> DeviceSignIn.Start {
-        DeviceSignIn.Start(
+      func start(base: URL, deviceName: String, client: String) async throws -> DeviceSignIn.Start {
+        startedWith = (deviceName, client)
+        return DeviceSignIn.Start(
           deviceCode: "dc", userCode: "ABCD-EFGH", verificationUri: "https://s.example/verify",
           verificationUriComplete: nil, expiresIn: 600, interval: 1)
       }
@@ -168,9 +181,18 @@ final class SugarTests: XCTestCase {
     let server = Server(address: "https://s.example", token: "x")
     let user = DeviceSignIn.User(id: "u1", email: "a@b.c", name: "n", role: "admin")
     let ok = try await DeviceSignIn.run(
-      server: server, transport: Scripted([.pending, .slowDown, .ok(token: "sgr_t", tokenId: "t1", user: user)]),
+      server: server,
+      transport: Scripted([
+        .pending,
+        .slowDown,
+        .pendingConfirmation(
+          confirmUrl: URL(string: "https://s.example/auth/device/confirm?id=d1")!,
+          deviceName: "test", expiresIn: 300, tokenExpiresInDays: 90),
+        .ok(token: "sgr_t", tokenId: "t1", expiresAt: 4_102_444_800, user: user),
+      ]),
       deviceName: "test", sleep: { _ in })
     XCTAssertEqual(ok.token, "sgr_t")
+    XCTAssertEqual(ok.expiresAt, 4_102_444_800)
     XCTAssertEqual(ok.user?.id, "u1")
 
     do {
@@ -180,6 +202,15 @@ final class SugarTests: XCTestCase {
       XCTFail("expected denial")
     } catch {
       XCTAssertEqual(error.localizedDescription, "Sign-in was not allowed for this account.")
+    }
+
+    do {
+      _ = try await DeviceSignIn.run(
+        server: server, transport: Scripted([.rateLimited]), deviceName: "test",
+        sleep: { _ in })
+      XCTFail("expected rate limit")
+    } catch {
+      XCTAssertEqual(error.localizedDescription, "Too many sign-in attempts. Try again later.")
     }
 
     do {

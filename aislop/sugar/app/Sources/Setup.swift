@@ -5,6 +5,7 @@ struct Sensors: View {
   @Bindable var model: Model
   var runner: SensorRunner
   @State private var adding = ProcessInfo.processInfo.environment["SUGAR_ADD"] != nil
+  @State private var pairing = false
   @State private var ending: Sensor?
   var body: some View {
     NavigationStack {
@@ -70,19 +71,26 @@ struct Sensors: View {
           if runner.enabled && !model.demo && model.sensor != nil {
             DiagnosticsPanel(runner: runner)
           }
-          if !model.demo && model.server != nil {
-            PairingPanel(model: model)
-          }
         }.padding()
       }.background(Color.ground).navigationTitle("Sensors").refreshable { await model.refresh() }
         .toolbar {
-          Button {
-            adding = true
+          Menu {
+            Button {
+              adding = true
+            } label: {
+              Label("Add sensor (manual)", systemImage: "square.and.pencil")
+            }
+            Button {
+              pairing = true
+            } label: {
+              Label("Pair a sensor (NFC)", systemImage: "wave.3.right")
+            }
           } label: {
             Label("Add sensor", systemImage: "plus")
           }
         }
         .sheet(isPresented: $adding) { AddSensor(model: model) }
+        .sheet(isPresented: $pairing) { PairSheet(model: model) }
         .confirmationDialog(
           "Mark this sensor ended on the server?",
           isPresented: Binding(
@@ -98,48 +106,75 @@ struct Sensors: View {
   }
 }
 
-struct PairingPanel: View {
+struct PairSheet: View {
   let model: Model
+  @Environment(\.dismiss) var dismiss
   @State private var accountID = ""
   @State private var busy = false
   @State private var notice: String?
   @State private var confirmingTakeover = false
+  @State private var pairing = PairingChoice.none
+
+  enum PairingChoice: Equatable {
+    case none, fresh, takeover
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Label("Pair a sensor", systemImage: "wave.3.right").font(.headline)
-      Text(
-        "Hold the top of the iPhone on the sensor. Fresh activation starts a new sensor; takeover rebinds an active one and rotates its Bluetooth PIN."
-      ).font(.footnote).foregroundStyle(Color.quiet)
-      TextField("Account ID", text: $accountID).autocorrectionDisabled()
-        .textInputAutocapitalization(.never)
-      Button {
-        Task { await activate(fresh: true) }
-      } label: {
-        Label("Activate new sensor (NFC)", systemImage: "plus.circle").frame(
-          maxWidth: .infinity)
-      }.buttonStyle(.borderedProminent).tint(Color.leaf).disabled(busy || !validAccount)
-      Button {
-        confirmingTakeover = true
-      } label: {
-        Label("Take over active sensor (NFC)", systemImage: "arrow.triangle.2.circlepath")
-          .frame(maxWidth: .infinity)
-      }.buttonStyle(.bordered).disabled(busy || !validAccount)
-      if busy { ProgressView().frame(maxWidth: .infinity) }
-      if let notice { Text(notice).font(.footnote).foregroundStyle(Color.quiet) }
-    }.panel()
+    NavigationStack {
+      Form {
+        Section {
+          Text(
+            "Hold the top of the iPhone on the sensor. Fresh activation starts a new sensor; takeover rebinds an active one and rotates its Bluetooth PIN."
+          ).font(.footnote).foregroundStyle(Color.quiet)
+          TextField("Account ID", text: $accountID).autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+          Button {
+            pairing = .fresh
+          } label: {
+            Label("Activate new sensor (NFC)", systemImage: "plus.circle")
+          }.disabled(busy || !validAccount)
+          Button(role: .destructive) {
+            confirmingTakeover = true
+          } label: {
+            Label("Take over active sensor (NFC)", systemImage: "arrow.triangle.2.circlepath")
+          }.disabled(busy || !validAccount)
+          if busy { ProgressView("Pairing…").frame(maxWidth: .infinity) }
+          if let notice { Text(notice).font(.footnote).foregroundStyle(Color.quiet) }
+        } header: {
+          Text("Pair a sensor")
+        } footer: {
+          Text(
+            "Fresh activation starts a sensor that has never been used. Takeover rotates the sensor PIN and disconnects the app that reads it now."
+          )
+        }
+      }
+      .navigationTitle("Pair a sensor").navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        Button("Cancel") { dismiss() }.disabled(busy)
+      }
       .onAppear { if accountID.isEmpty { accountID = model.sensor?.accountID ?? "" } }
       .confirmationDialog(
         "Take over this sensor?",
         isPresented: $confirmingTakeover, titleVisibility: .visible
       ) {
         Button("Take over sensor", role: .destructive) {
-          Task { await activate(fresh: false) }
+          pairing = .takeover
         }
       } message: {
         Text(
           "The sensor’s Bluetooth PIN is rotated and the manufacturer app is disconnected. The manufacturer app will need an NFC rescan to reconnect."
         )
       }
+      .onChange(of: pairing) {
+        guard pairing != .none else { return }
+        let fresh = pairing == .fresh
+        pairing = .none
+        Task {
+          await activate(fresh: fresh)
+          dismiss()
+        }
+      }
+    }
   }
 
   private var validAccount: Bool {
@@ -158,7 +193,7 @@ struct PairingPanel: View {
         notice = "NFC read finished without an activation response."
         return
       }
-      notice = "Pairing \(paired.serial)…"
+      notice = "Pairing…"
       let key = try await BLEPairingRunner().authorize(paired: paired, accountID: accountID)
       let activation =
         paired.activationTime > 0 ? paired.activationTime : Int(Date().timeIntervalSince1970)
@@ -171,7 +206,7 @@ struct PairingPanel: View {
       let saved = try await API(server: server).enroll(input)
       model.selected = saved.serial
       model.reset()
-      notice = "Paired \(paired.serial). Cached reconnect is now the default."
+      notice = "Paired. Cached reconnect is now the default."
     } catch {
       notice = error.localizedDescription
     }
@@ -189,7 +224,7 @@ struct AddSensor: View {
     NavigationStack {
       Form {
         Text(
-          "Pair a new or active sensor over NFC in the Pair a sensor panel above, or register an existing pairing here by entering its details. Registration only adds a server record."
+          "Pair a new or active sensor over NFC from the + menu, or register an existing pairing here by entering its details. Registration only adds a server record."
         )
         if model.demo || model.server == nil {
           Text("Preview only. Connect a server in Settings to register a sensor.")
@@ -302,6 +337,9 @@ struct Settings: View {
   @State private var signingIn = false
   @State private var signInCode: String?
   @State private var signInURL: URL?
+  @State private var confirmURL: URL?
+  @State private var confirmDeviceName: String?
+  @State private var tokenExpiresAt: Date?
   var body: some View {
     NavigationStack {
       Form {
@@ -331,7 +369,19 @@ struct Settings: View {
                 if let url = signInURL {
                   Button("Open sign-in page") {
                     #if canImport(UIKit)
-                      UIApplication.shared.open(url)
+                      Task { await UIApplication.shared.open(url) }
+                    #endif
+                  }
+                }
+                if let url = confirmURL {
+                  Text(
+                    url == confirmURL
+                      ? "Confirm this sign-in for \(confirmDeviceName ?? "this device") in the browser to finish."
+                      : ""
+                  ).font(.footnote).foregroundStyle(Color.quiet)
+                  Button("Open confirmation page") {
+                    #if canImport(UIKit)
+                      Task { await UIApplication.shared.open(url) }
                     #endif
                   }
                 }
@@ -339,6 +389,11 @@ struct Settings: View {
             }
           } else if let user = model.user {
             LabeledContent("Signed in", value: user.name ?? user.email ?? user.id)
+            if let expiresAt = tokenExpiresAt {
+              LabeledContent(
+                "Token expires",
+                value: expiresAt.formatted(date: .abbreviated, time: .omitted))
+            }
             Button("Use a pasted token instead") { model.user = nil }
           }
           SecureField("Bearer token", text: $token)
@@ -376,7 +431,7 @@ struct Settings: View {
           Text("Sensor link")
         } footer: {
           Text(
-            "Connect and release takes the lease, pulls cached-reconnect readings for up to 90 seconds, uploads, then waits 180 seconds. Hold keeps the link. The background reader runs only the cached reconnect; NFC activation and takeover run only when you start them from Pair a sensor. Background BLE is limited by iOS; force-quit stops it."
+            "Connect and release takes the lease, pulls cached-reconnect readings for up to 90 seconds, uploads, then waits 180 seconds. Hold keeps the link. The background reader runs only the cached reconnect; NFC activation and takeover run only when you start them from the + menu. Background BLE is limited by iOS; force-quit stops it."
           )
         }
         Section {
@@ -409,11 +464,15 @@ struct Settings: View {
     signingIn = true
     signInCode = nil
     signInURL = nil
+    confirmURL = nil
+    confirmDeviceName = nil
+    tokenExpiresAt = nil
     notice = nil
     defer { signingIn = false }
     do {
       let transport = DeviceSignIn.HTTPTransport()
-      let start = try await transport.start(base: base)
+      let start = try await transport.start(
+        base: base, deviceName: DeviceIdentity.name, client: DeviceSignIn.client)
       signInCode = start.userCode
       signInURL = URL(string: start.verificationUriComplete ?? start.verificationUri)
       #if canImport(UIKit)
@@ -421,6 +480,7 @@ struct Settings: View {
       #endif
       let deadline = Date().addingTimeInterval(Double(start.expiresIn))
       var interval = max(1, start.interval)
+      var openedConfirmation = false
       while Date() < deadline {
         try? await Task.sleep(for: .seconds(interval))
         let poll: DeviceSignIn.Poll
@@ -433,35 +493,54 @@ struct Settings: View {
         interval = next
         switch action {
         case .finish:
-          if case .ok(let minted, _, let user) = poll {
+          if case .ok(let minted, _, let expiresAt, let user) = poll {
             let server = Server(address: address, token: minted)
             try server.save()
             model.server = server
             model.user = user
             model.reset(clearSensors: true)
             token = minted
+            if let expiresAt { tokenExpiresAt = Date(timeIntervalSince1970: Double(expiresAt)) }
             notice = "Signed in as \(user.name ?? user.email ?? user.id)."
             signInCode = nil
+            confirmURL = nil
             return
           }
+        case .awaitConfirmation:
+          if case .pendingConfirmation(let url, let name, _, _) = poll, !openedConfirmation {
+            openedConfirmation = true
+            confirmURL = url
+            confirmDeviceName = name ?? DeviceIdentity.name
+            notice =
+              "Confirm this sign-in for \(confirmDeviceName!) in the browser to finish."
+            #if canImport(UIKit)
+              await UIApplication.shared.open(url)
+            #endif
+          }
+          continue
         case .waitAndPoll:
           continue
-        case .restart, .showDenied, .showManualFallback:
+        case .restart, .showDenied, .showRateLimited, .showManualFallback:
           notice =
             action == .showDenied
             ? "This account is not on the allowlist."
+            : action == .showRateLimited
+            ? "Too many sign-in attempts right now. Try again later."
             : action == .showManualFallback
             ? "Sign-in is unavailable right now. Paste a token from the account page instead."
             : "The sign-in code expired. Start again."
           signInCode = nil
+          confirmURL = nil
           return
         }
       }
       notice = "Sign-in expired. Start again."
       signInCode = nil
+      confirmURL = nil
     } catch {
       notice = error.localizedDescription
       signInCode = nil
+      confirmURL = nil
     }
   }
 }
