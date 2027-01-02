@@ -37,6 +37,7 @@ import {
   thingPatch,
   undoMoveInput,
   undoRestockInput,
+  stockCount,
   undoUseInput,
 } from '../shared/inputs.js';
 import { ATTRIBUTE_HISTORY_HEADER, CHANGES_PATH, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER, SUBJECT_HISTORY_HEADER } from '../shared/changes.js';
@@ -131,6 +132,7 @@ import {
   removeThing,
   restockThing,
   thingParam,
+  countStock,
   undoCorrection,
   undoLiquidation,
   undoMove,
@@ -713,6 +715,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       else await restockThing(action, id, { add: by });
     }
     return c.json(await stockAnswer(id, changedAt));
+  });
+
+  app.post('/api/things/:thing/stock/count', async (c) => {
+    const id = await thingParam(c, db);
+    return c.json(await stockAnswer(id, await countStock(actor(c), id, await readBody(c, stockCount))));
   });
 
   app.post('/api/things/:thing/stock/undo', async (c) => {

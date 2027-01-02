@@ -226,6 +226,10 @@ export interface EventDetail {
   binColor?: BinColor | null;
   previousBinColor?: BinColor;
   previousQuantity?: number;
+  /** What a typed count replaced, if that was not exact. */
+  previousEstimate?: string;
+  /** How many were in the lot that was counted. */
+  previousLot?: number;
   correctionUndone?: true;
   add?: number;
   take?: number;
@@ -246,6 +250,8 @@ export interface EventDetail {
     Partial<Pick<Thing, 'state' | 'soldPriceCents' | 'soldCurrency' | 'disposedOn'>>;
   /** What there was before the last of it went, for putting it back. */
   used?: Pick<Thing, 'quantity' | 'estimate' | 'level' | 'lots' | 'sighting'>;
+  /** The same for a count that left some. */
+  was?: EventDetail['used'];
   /** How it was while there was none, for taking back the lots that were stowed at once. */
   out?: Pick<Thing, 'parent' | 'quantity' | 'level' | 'food' | 'lots' | 'sighting'>;
 }
@@ -260,6 +266,7 @@ export interface HistoryEvent {
   id: number;
   at: number;
   actor: string;
+  actorId?: number;
   type: EventType;
   thing: Reference;
   from: Reference | null;

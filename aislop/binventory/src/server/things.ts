@@ -23,6 +23,7 @@ import type {
   organizerInput,
   pickInput,
   restockInput,
+  stockCount,
   shelvesInput,
   splitInput,
   thingInput,
@@ -65,7 +66,7 @@ import { chooseProduct, getProduct, PART_NUMBERS, splitLines } from './products.
 import { placeBins } from './rack-layout.js';
 import type { Queries, SqlValue } from './storage.js';
 import { requirePlace } from './storage-usage.js';
-import { hasSome, usedUpBy } from './used-up.js';
+import { hasSome, stockOf, usedUpBy } from './used-up.js';
 
 interface ThingRow extends LoanColumns {
   hide_when_empty: number | null;
@@ -1530,22 +1531,59 @@ export function pickThing(actor: Actor, id: string, input: z.output<typeof pickI
   });
 }
 
+/** How the history says what an undone count went back to. */
+export const countOf = ({ quantity, estimate, level }: NonNullable<EventDetail['used']>): EventDetail =>
+  estimate ? { estimate, ...(level && { level }) } : { left: quantity! };
+
+/** Answers with the time that `undoUse` wants if there is none left. */
+export function countStock(actor: Actor, id: string, { count, was }: z.output<typeof stockCount>) {
+  return changeOnce(actor, ['count stock', id, count, was], async (actor) => {
+    const { db, now } = actor;
+    const thing = await requirePresentItem(db, id);
+    if (thing.lots) throw fail(409, 'Open this item and choose a lot to change its count.');
+    const { quantity, estimate } = thing;
+    const shown = estimate ?? quantity;
+    if (shown === null) throw fail(409, `${tagged(thing)} does not have a quantity`);
+    if (shown !== was) throw fail(409, `There are ${shown} now, because somebody changed it. Check your count.`);
+    if (!count && isUsedUp(thing)) return 0;
+    if (count) await comeBack(db, thing);
+    const seenAt = Math.max(now, thing.lastSeenAt + 1);
+    await db.run('UPDATE things SET quantity = ?, level = NULL, estimate = NULL, misses = 0, last_seen_at = ? WHERE id = ?', count, seenAt, id);
+    await recordEvent(actor, {
+      type: 'counted', thing: id, from: thing.parent,
+      detail: {
+        ...(estimate ? { previousEstimate: estimate } : quantity !== count && { previousQuantity: quantity! }), left: count,
+        ...(count ? shown !== count && { was: stockOf(thing) } : usedUpBy(thing)),
+      },
+    });
+    return count ? 0 : seenAt;
+  });
+}
+
 export function undoCorrection(actor: Actor, id: string, correction: number) {
   return changeOnce(actor, ['undo correction', id, correction], async (actor) => {
     const { db, now } = actor;
     const thing = await requirePresentItem(db, id);
-    const last = await db.first<{ id: number; actor: number; detail: string }>(
-      'SELECT id, actor, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+    const last = await db.first<{ id: number; actor: number; type: EventType; detail: string }>(
+      'SELECT id, actor, type, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
     requireOwn(last?.actor);
-    const { previousQuantity, left, correctionUndone } = JSON.parse(last?.detail ?? '{}') as EventDetail;
-    if (last?.id !== correction || correctionUndone || previousQuantity === undefined || thing.lots || thing.quantity !== left) {
+    const { previousQuantity, previousLot, left, lot, correctionUndone, used, was = used } = JSON.parse(last?.detail ?? '{}') as EventDetail;
+    // An edit says only the number before.
+    const before = was ?? (previousQuantity === undefined ? undefined : { quantity: previousQuantity, level: null, sighting: thing.sighting });
+    if (last?.id !== correction || last.type !== 'counted' || correctionUndone || !before || thing.quantity !== left ||
+        !before.lots !== !thing.lots || (lot && previousLot === undefined)) {
       throw fail(409, `${tagged(thing)} has changed since then. Check its history.`);
     }
-    if (previousQuantity > 0) await comeBack(db, thing);
-    await db.run('UPDATE things SET quantity = ?, last_seen_at = ? WHERE id = ?', previousQuantity, Math.max(now, thing.lastSeenAt + 1), id);
+    if (before.quantity !== 0) await comeBack(db, thing);
+    await db.run('UPDATE things SET quantity = ?, level = ?, estimate = ?, stock_lots = ?, misses = ?, last_seen_at = ? WHERE id = ?',
+      before.quantity, before.level, before.estimate ?? null, before.lots ? JSON.stringify(before.lots) : null, MISSES[before.sighting],
+      Math.max(now, thing.lastSeenAt + 1), id);
     await recordEvent(actor, {
       type: 'counted', thing: id, from: thing.parent, restores: correction,
-      detail: { previousQuantity: left, left: previousQuantity, correctionUndone: true },
+      detail: {
+        ...(lot ? { lot: { ...lot, quantity: previousLot! }, lotLeft: previousLot!, left: before.quantity! } : { previousQuantity: left!, ...countOf(before) }),
+        correctionUndone: true,
+      },
     });
   });
 }

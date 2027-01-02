@@ -88,6 +88,31 @@ it('lets a member move, count and take stock', async () => {
   expect(refused).toEqual([]);
 });
 
+it('lets a member type what they counted, check it after somebody was quicker, and undo it', async () => {
+  const screws = await app.running.add({ type: 'consumable', name: 'Wood screws', quantity: 40 });
+  const quantity = async () => (await app.running.thing(screws.id)).quantity;
+  const field = page.getByLabel('New count', { exact: true });
+  const main = page.getByRole('main');
+  await shown(`/${screws.code}`);
+  await main.getByRole('button', { name: 'Count', exact: true }).click();
+  expect(await field.inputValue()).toBe('40');
+  await app.running.act(screws.id, 'pick', { take: 2 });
+  await field.fill('37');
+  await button('Save count').click();
+  await page.getByText('There are 38 now, because somebody changed it. Check your count.').waitFor();
+  await button('Review latest').click();
+  await page.getByRole('dialog').getByText('38 left').waitFor();
+  expect(await field.inputValue()).toBe('37');
+  await button('Save count').click();
+  await page.getByText('Corrected count from 38 to 37').waitFor();
+  expect(await quantity()).toBe(37);
+  await button('Undo count correction').click();
+  await page.getByText('Undid count correction from 37 to 38').waitFor();
+  expect(await quantity()).toBe(38);
+  expect(await button('Undo count correction').count()).toBe(0);
+  expect(refused).toEqual([]);
+});
+
 it('lends to a member or to a typed name in one field, and shows what one has first', async () => {
   const [drill, saw] = [await app.running.add({ name: 'Cordless drill' }), await app.running.add({ name: 'Hand saw' })];
   const field = page.getByLabel('Lend to', { exact: true });

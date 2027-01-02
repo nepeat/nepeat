@@ -28,7 +28,7 @@ import { pace } from './pace.js';
 import { recentPrintJobs } from './printing.js';
 import { search } from './search.js';
 import {
-  arrangeBin, changeNote, createShelves, createThing, editVersion, getThing, listContents, listPlaces, listShelves, moveItems, moveThing, namedId, pickThing, restockThing,
+  arrangeBin, changeNote, countStock, createShelves, createThing, editVersion, getThing, listContents, listPlaces, listShelves, moveItems, moveThing, namedId, pickThing, restockThing,
   splitBin, splitDetails, undoMove, updateThing, usedUpLike,
 } from './things.js';
 import {
@@ -233,10 +233,11 @@ const undo = tool('undo', 'write', 'Undo bin or location moves using the undo ob
 });
 
 const units = quantityInput.min(1);
-const stock = tool('stock', 'write', 'Taking or adding shifts both bounds of an estimate. For amounts beyond the lower bound use edit to set a new estimate or choose out. Take supplies, take an asset into use or restock. For dated stock include the lot as look shows it, with its quantity before the change. For a new date give quantity 0 in the lot and the amount in add. Something usedUp goes back to its lastPlace, or to place.', z.strictObject({
+const stock = tool('stock', 'write', 'Taking or adding shifts both bounds of an estimate. For amounts beyond the lower bound use edit to set a new estimate or choose out. Take supplies, take an asset into use or restock. When somebody counted how many there are, give count, 0 for none; it replaces an estimate. For dated stock include the lot as look shows it, with its quantity before the change. For a new date give quantity 0 in the lot and the amount in add. Something usedUp goes back to its lastPlace, or to place.', z.strictObject({
   changes: batch(z.union([
     z.strictObject({ code, add: units, lot: lotChange.shape.lot.optional(), place: code.optional() }),
     z.strictObject({ code, take: units, lot: lotChange.shape.lot.optional() }),
+    z.strictObject({ code, count: quantityInput, lot: lotChange.shape.lot.optional() }),
     z.strictObject({ code, inUse: z.literal(true) }),
     z.strictObject({ code, level: z.enum(LEVELS), action: z.enum(['take', 'restock']), place: code.optional() }),
   ])), ...save,
@@ -249,15 +250,17 @@ const stock = tool('stock', 'write', 'Taking or adding shifts both bounds of an 
     const to = 'place' in change && change.place ? await namedId(actor.db, change.place) : undefined;
     basis.push(situation(before), to);
     if ('lot' in change && change.lot) {
-      const action = 'add' in change ? 'stow' : 'take';
-      const amount = 'add' in change ? change.add : change.take;
+      const action = 'add' in change ? 'stow' : 'take' in change ? 'take' : 'count';
+      const amount = 'add' in change ? change.add : 'take' in change ? change.take : change.count;
       const { lot } = change;
-      if (before.lots && !before.lots.some((each) => lotKey(each) === lotKey(lot)) && (action === 'take' || lot.quantity)) {
-        throw fail(409, `${before.code} has no lot like that. ${action === 'take' ? 'See its lots with look.' : 'To start one, give quantity 0 in the lot and the amount in add.'}`);
+      if (before.lots && !before.lots.some((each) => lotKey(each) === lotKey(lot)) && (action !== 'stow' || lot.quantity)) {
+        throw fail(409, `${before.code} has no lot like that. ${action !== 'stow' ? 'See its lots with look.' : 'To start one, give quantity 0 in the lot and the amount in add.'}`);
       }
       await changeLot(actor, id, lotChange.parse({ action, lot: change.lot, amount, to }));
-    } else if (before.lots && ('add' in change || 'take' in change)) {
+    } else if (before.lots && ('add' in change || 'take' in change || 'count' in change)) {
       throw fail(409, `${before.code} is counted by lot. Give the lot too, as look shows it.`);
+    } else if ('count' in change) {
+      await countStock(actor, id, { count: change.count, was: before.estimate ?? before.quantity ?? '' });
     } else if ('add' in change || ('action' in change && change.action === 'restock')) {
       await restockThing(actor, id, restockInput.parse({ ...change, to }));
     } else await pickThing(actor, id, pickInput.parse(change));

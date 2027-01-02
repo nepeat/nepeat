@@ -279,6 +279,8 @@ export const restockInput = z.union([
   z.object({ add: quantity.min(1), to: id.optional(), counted: z.literal(true).optional() }),
   z.object({ level: z.enum(LEVELS), estimate: estimate.optional(), to: id.optional() }),
 ]);
+/** How many somebody counted, and what the page said before: another number there means that somebody else was quicker. */
+export const stockCount = z.strictObject({ count: quantity, was: z.union([quantity, z.string().max(60)]) });
 /** Names what used it up by its time, which is when the thing was last seen according to the answer to that. */
 export const undoUseInput = z.object({ usedAt: z.number().int().positive() });
 /** Names the lots that brought it back in the same way. */
@@ -325,6 +327,7 @@ export type ShelvesInput = z.input<typeof shelvesInput>;
 export type MoveInput = z.input<typeof moveInput>;
 export type UndoMoveInput = z.input<typeof undoMoveInput>;
 export type PickInput = z.input<typeof pickInput>;
+export type StockCount = z.input<typeof stockCount>;
 export type RestockInput = z.input<typeof restockInput>;
 export type LiquidateInput = z.input<typeof liquidateInput>;
 export type CountInput = z.input<typeof countInput>;

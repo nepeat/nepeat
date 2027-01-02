@@ -100,6 +100,7 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /api/things/:thing/pick', `/api/things/${o.asset}/pick`, { inUse: true }),
     on('POST /api/things/:thing/lot', `/api/things/${o.food}/lot`, { action: 'take', lot, amount: 1 }),
     on('POST /api/things/:thing/stock', `/api/things/${o.food}/stock`, [{ by: -1, key: randomUUID() }]),
+    on('POST /api/things/:thing/stock/count', `/api/things/${o.food}/stock/count`, { count: 1, was: 2 }),
     on('POST /api/things/:thing/restock', `/api/things/${o.food}/restock`, { add: 1 }),
     on('POST /api/things/:thing/liquidate', `/api/things/${o.asset}/liquidate`, { state: 'for_sale' }),
     on('POST /api/things/:thing/liquidate/undo', `/api/things/${o.asset}/liquidate/undo`, { event: o.event }),

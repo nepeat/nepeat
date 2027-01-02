@@ -56,7 +56,8 @@ import { sayUsedUp } from '../used-up.js';
 import { useRoomy } from '../wide/use-wide.js';
 import { AddDialog } from './edit.js';
 import { Badges, Choice, Facts, Field, History, isPlace, Names, Notice, PendingPage, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
-import { ForWriters, mayMove, useMayWrite } from '../rights.js';
+import { CountForm, shownCount } from '../count-stock.js';
+import { ForWriters, isOwn, mayMove, useMayWrite } from '../rights.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
@@ -85,6 +86,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
   const [splitting, setSplitting] = useState<ThingDetail>();
   const [organizing, setOrganizing] = useState<ThingDetail>();
   const [lending, setLending] = useState<ThingDetail>();
+  const [counting, setCounting] = useState<Thing>();
   const [isAdding, setAdding] = useDraft('adding', false);
   const [picking, setPicking] = useState(false);
   const roomy = useRoomy();
@@ -101,6 +103,8 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
     });
   const { loan } = thing;
   const latest = data.history.find((event) => event.thing.id === thing.id);
+  const isCorrection = latest?.type === 'counted' && !latest.detail.correctionUndone &&
+    (latest.detail.previousQuantity ?? latest.detail.previousEstimate ?? latest.detail.previousLot) !== undefined;
   const noteChange = latest?.detail.noteChange;
   const tagChange = latest?.detail.tagChange;
   const notes = (critical: boolean) => thing.notes?.filter((note) => note.critical === critical).map((note) => (
@@ -120,6 +124,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
   const reach = !loan && !isOut && data.racks?.[0] && !isRack && !isDrawn && <Reach thing={thing} rack={data.racks[0]} />;
   const drawBin = showInside && thing.split;
   const canAdjust = !loan && thing.type === 'consumable' && !isGone(thing.state);
+  const canCount = canAdjust && !thing.lots && !isOut && shownCount(thing) !== null;
   const contents = data.contents.filter((inside) => !inside.slot && !inside.drawer && (!isDrawn || !isShelf(inside)));
   const showContents = showInside && holds && (contents.length > 0 || (isPlace(thing) && !isDrawn && !thing.split && !isFrame(thing) && !thing.grid));
   const newHint = writes && isPlace(thing) && data.hint === null && <PlaceHint thing={thing} hint={null} />;
@@ -213,6 +218,9 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
               Put back in <Names text={nameOfPlace(thing.path)!} />
             </button>
           )}
+          {canCount && (
+            <button type="button" disabled={busy || Boolean(tally && isUnsaved(tally))} onClick={() => setCounting(thing)}>Count</button>
+          )}
           {holds && (
             <a class={`button ${isPlace(thing) ? 'primary' : ''}`} href={`/stow/${thing.code}`}>
               {isPlace(thing) ? 'Stow here' : 'Put something in it'}
@@ -241,7 +249,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
             </button>
           )}
           {!compact && secondary}
-          {writes && canAdjust && latest?.detail.previousQuantity !== undefined && !latest.detail.correctionUndone && latest.detail.left === thing.quantity && (
+          {canAdjust && isCorrection && latest.detail.left === thing.quantity && isOwn(latest.actorId ?? null) && (
             <button type="button" disabled={busy} onClick={() => act(() => undoCorrection((key) => api.undoCorrection(thing.id, latest.id, key)))}>
               Undo count correction
             </button>
@@ -316,6 +324,15 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
       )}
       {splitting && <SplitDialog data={splitting} refresh={reload} onClose={() => setSplitting(undefined)} />}
       {organizing && <OrganizerDialog data={organizing} refresh={reload} onClose={() => setOrganizing(undefined)} />}
+      {counting && (
+        <Dialog title={`Count ${tagged(counting)}`} onClose={() => setCounting(undefined)}>
+          {(close, finish) => <CountForm thing={counting} cancel={close} finish={(saved) => {
+            finish();
+            sayUsedUp(saved);
+            void act(() => Promise.resolve());
+          }} />}
+        </Dialog>
+      )}
       {lending && <LendDialog detail={lending} onClose={() => setLending(undefined)} />}
       {picking && <AddPicksDialog things={[thing]} close={() => setPicking(false)} />}
       {isAdding && (

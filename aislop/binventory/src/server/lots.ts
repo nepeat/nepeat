@@ -7,8 +7,8 @@ import { changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import { requireOwn, requireWriter } from './households.js';
 import type { Queries } from './storage.js';
-import { comeBack, findThings, MISSES, requirePresentItem, someAgain } from './things.js';
-import { usedUpBy } from './used-up.js';
+import { comeBack, countOf, findThings, MISSES, requirePresentItem, someAgain } from './things.js';
+import { stockOf, usedUpBy } from './used-up.js';
 
 /** What was lent is off the count of its lot, so the rest that stayed is still here. Inside something lent, nothing stayed. */
 const ACTIVE = `stock_lots IS NOT NULL AND removed_at IS NULL AND state NOT IN ('sold', 'given_away', 'thrown_out')
@@ -143,6 +143,7 @@ export async function applyLot(
     type, thing: thing.id, ...(adding ? { ...(place !== thing.parent && { from: thing.parent }), to: place } : { from: thing.parent }), ...(restores && { restores }),
     detail: {
       lot: { ...lot, quantity: amount }, lotLeft: quantity, left, ...(left === 0 && usedUpBy(thing)),
+      ...(action === 'count' && quantity !== found!.quantity && { previousLot: found!.quantity, ...(left > 0 && { was: stockOf(thing) }) }),
       ...(action === 'take' && { take: amount }),
       ...(adding && { add: amount }),
       ...((action === 'discard' || restores) && { place: thing.path.map(({ name }) => name).join(' › ') }),
@@ -224,8 +225,10 @@ export const undoUse = (actor: Actor, id: string, input: { usedAt: number }) =>
     requireOwn(last?.actor);
     if (last?.type === 'discarded') requireWriter();
     const { used, lot } = JSON.parse(last?.detail ?? '{}') as EventDetail;
+    // A count is exact, also of something that had only an estimate before.
+    const isCount = last?.type === 'counted' && !used?.lots;
     if (!last || !used || !isUsedUp(thing) || thing.lastSeenAt !== input.usedAt || thing.parent !== last.from_id ||
-        (used.quantity === null) !== (thing.quantity === null) || !used.lots !== !thing.lots) {
+        (!isCount && (used.quantity === null) !== (thing.quantity === null)) || !used.lots !== !thing.lots) {
       throw fail(409, `${tagged(thing)} has changed since then. Check its history.`);
     }
     await comeBack(db, thing, thing.parent ?? undefined);
@@ -236,7 +239,7 @@ export const undoUse = (actor: Actor, id: string, input: { usedAt: number }) =>
     await recordEvent(actor, {
       type: isDisposal ? 'restored' : last.type === 'counted' ? 'counted' : 'restocked', thing: id, to: thing.parent,
       restores: last.id,
-      detail: last.type === 'counted' && used.lots ? { lots: used.lots, left } : {
+      detail: isCount ? { previousQuantity: 0, ...countOf(used), correctionUndone: true } : last.type === 'counted' ? { lots: used.lots!, left } : {
         ...(lot && { lot, lotLeft: left }), ...(used.level ? { level: used.level, ...(used.estimate && { estimate: used.estimate }) } : { add: left, left }),
         ...(isDisposal && { place: thing.path.map(({ name }) => name).join(' › ') }),
       },
