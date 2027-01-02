@@ -12,7 +12,7 @@ export const separate = [
 export const shared = [
   'approvals', 'assistant_authorizations', 'assistant_clients', 'assistant_credentials', 'assistant_tokens', 'claude_calls', 'codes',
   'daemon_challenges', 'daemon_limits', 'daemon_pairings', 'daemon_proofs', 'daemon_tokens', 'household_sign_in', 'households', 'invalid_invite_codes',
-  'invites', 'logins', 'lookup_calls', 'members', 'print_daemons', 'product_lookups', 'sessions', 'users',
+  'invites', 'login_checks', 'logins', 'lookup_calls', 'members', 'print_daemons', 'product_lookups', 'removed_people', 'sessions', 'users',
 ];
 
 export async function catalog({ db }: TestApp) {
