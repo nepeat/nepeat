@@ -1,0 +1,61 @@
+import { createApp } from '../src/app.js';
+import type { MetricsWriter } from '../src/metrics.js';
+import { Store } from '../src/store.js';
+
+export const TOKEN = 'test-token';
+
+export interface TestApp {
+  app: ReturnType<typeof createApp>;
+  store: Store;
+  sent: string[];
+  setNow(value: number): void;
+  request(path: string, init?: RequestInit & { auth?: string | null }): Promise<Response>;
+  json<T = unknown>(path: string, init?: RequestInit & { auth?: string | null }): Promise<T>;
+}
+
+export function testApp(options: { metrics?: MetricsWriter } = {}): TestApp {
+  const store = new Store(':memory:');
+  const sent: string[] = [];
+  let now = 1_800_000_000;
+  const metrics = options.metrics ?? {
+    write: async (readings) => {
+      for (const reading of readings) sent.push(`${reading.sensorSerial}:${reading.measuredAt}:${reading.valueMgdl}`);
+    },
+  };
+  const app = createApp({ store, token: TOKEN, metrics, now: () => now });
+  const request = (path: string, init: RequestInit & { auth?: string | null } = {}) => {
+    const { auth, headers, ...rest } = init;
+    const merged = new Headers(headers);
+    if (auth !== null) merged.set('authorization', `Bearer ${auth ?? TOKEN}`);
+    if (rest.body !== undefined) merged.set('content-type', 'application/json');
+    return Promise.resolve(app.request(path, { ...rest, headers: merged }));
+  };
+  return {
+    app,
+    store,
+    sent,
+    setNow: (value) => {
+      now = value;
+    },
+    request,
+    json: async <T = unknown>(path: string, init?: RequestInit & { auth?: string | null }) => {
+      const response = await request(path, init);
+      if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+      return (await response.json()) as T;
+    },
+  };
+}
+
+export const SENSOR = {
+  serial: 'SERIAL-001',
+  lingoId: 'a421xyz',
+  kAuth: '00112233445566778899aabbccddeeff',
+  blePin: '01020304',
+  activationTime: 1_700_000_000,
+};
+
+export const post = (body: unknown, init: RequestInit = {}): RequestInit => ({
+  method: 'POST',
+  body: JSON.stringify(body),
+  ...init,
+});

@@ -1,0 +1,29 @@
+services:
+  sugar:
+    build:
+      context: ../..
+      dockerfile: sugar/server/Dockerfile
+    environment:
+      SUGAR_TOKEN: ${SUGAR_TOKEN:?set SUGAR_TOKEN}
+      SUGAR_DB: /data/sugar.sqlite
+      VM_URL: http://victoriametrics:8428
+    ports:
+      - "8080:8080"
+    volumes:
+      - sugar-data:/data
+    restart: unless-stopped
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.106.1
+    command:
+      - -storageDataPath=/victoria-metrics-data
+      - -retentionPeriod=10y
+    volumes:
+      - victoriametrics-data:/victoria-metrics-data
+    ports:
+      - "8428:8428"
+    restart: unless-stopped
+
+volumes:
+  sugar-data:
+  victoriametrics-data:
