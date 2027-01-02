@@ -309,8 +309,8 @@ async fn settle(db: &mut PgConnection, rows: &mut [Row]) -> Result<()> {
                 known: vec![],
                 total: pages.len() as u32,
                 pages,
-                // Not the day it came, because a joined paper has pages that came later.
-                arrived: chrono::Utc::now().date_naive(),
+                // Not the day it came, because a joined paper has pages that came later. In some zones it is tomorrow already.
+                arrived: chrono::Utc::now().date_naive() + chrono::Days::new(1),
                 home_currency: home_currency.clone(),
                 again: false,
                 images: vec![],
