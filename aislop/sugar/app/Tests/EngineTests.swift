@@ -137,14 +137,15 @@ final class EngineTests: XCTestCase {
     XCTAssertEqual(leaseRequests.count, 2)
   }
 
-  func testWarmupAndWearSuppressedBeforeUpload() async {
+  func testWarmupIsSuppressedBeforeUploadAndTheWearTimeIsNot() async {
     let host = FakeHost(
       leases: [.success(lease())],
       captures: [.success(outcome([sample(59), sample(60), sample(20160)]))])
     let report = await engine(host).runOnce()
     let uploaded = host.uploaded
-    XCTAssertEqual(report.captured, 1)
-    XCTAssertEqual(uploaded.first?.map(\.lifeCount), [60])
+    XCTAssertEqual(report.captured, 2)
+    XCTAssertEqual(uploaded.first?.map(\.lifeCount), [60, 20160])
+    XCTAssertFalse(report.ended)
   }
 
   func testEndedSensorStopsAndReportsEnded() async {

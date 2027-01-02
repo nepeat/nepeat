@@ -668,6 +668,28 @@ final class HeldLinkTests: XCTestCase {
     XCTAssertEqual(phase, .ended)
   }
 
+  /// The day after its wear time a sensor that still sends is read like any
+  /// other. Only its own report ends it.
+  func testReadsPastTheWearTimeUntilTheSensorEnds() async throws {
+    let dayAfter = 20160 + 1440
+    sensor.lifeCount = dayAfter
+    host.anchor.lastLifeCount = dayAfter
+    host.anchor.lastHistoricLifeCount = dayAfter
+    let link = try await connected()
+    central.send([sensor.status()])
+    for lc in (dayAfter + 1)...(dayAfter + 3) { try await minute(lc) }
+    try await until("uploaded") { self.host.queue.isEmpty }
+    let minutes = host.server.filter { $0.origin.uploadKind != "historic" }
+    XCTAssertEqual(minutes.map(\.lifeCount), Array((dayAfter + 1)...(dayAfter + 3)))
+    XCTAssertEqual(host.ended, 0)
+    XCTAssertEqual(central.connects, [0])
+    let status = await link.currentStatus()
+    XCTAssertFalse(status.snapshot.telemetry.ended)
+
+    central.send([sensor.status(patchState: 6)])
+    try await until("ended") { self.host.ended == 1 }
+  }
+
   func testStopLetsGoAndDoesNotReconnect() async throws {
     let link = try await connected()
     try await minute(201)

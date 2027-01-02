@@ -76,18 +76,15 @@ public struct GlucoseSampleMapper: Sendable {
   public let sessionID: String
   public let activationEpoch: Int64
   public let warmupMinutes: Int
-  public let wearDurationMinutes: Int?
 
   public init(
     sessionID: String,
     activationEpoch: Int64,
-    warmupMinutes: Int = 60,
-    wearDurationMinutes: Int? = nil
+    warmupMinutes: Int = 60
   ) {
     self.sessionID = sessionID
     self.activationEpoch = activationEpoch
     self.warmupMinutes = warmupMinutes
-    self.wearDurationMinutes = wearDurationMinutes
   }
 
   public func measuredAt(lifeCount: Int) -> Date {
@@ -165,7 +162,6 @@ public struct GlucoseSampleMapper: Sendable {
     rateCenti: Int16?
   ) -> GlucoseSample? {
     guard lifeCount >= warmupMinutes else { return nil }
-    if let wearDurationMinutes, lifeCount >= wearDurationMinutes { return nil }
     guard let value = word.mgDL else { return nil }
     let mgDL = Int(value)
     guard Self.validRange.contains(mgDL) else { return nil }
