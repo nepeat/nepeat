@@ -190,10 +190,6 @@ struct ReminderCleanup {
     return fresh
   }
 
-  mutating func markCleared(_ id: String) {
-    cleared.insert(id)
-  }
-
   mutating func forgetAll() {
     cleared = []
   }

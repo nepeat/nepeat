@@ -244,7 +244,6 @@ enum HealthAccess {
   /// scratch suite.
   nonisolated(unsafe) static var defaults: UserDefaults = .standard
   var polling = PollSchedule()
-  var ending = false
 
   /// Stores the device credential minted by device sign-in and switches the
   /// app to the signed-in server.
@@ -316,22 +315,6 @@ enum HealthAccess {
       try await center.add(reminder)
       return "Reminder set for \(sensor.endDate.formatted(date: .abbreviated, time: .omitted))."
     } catch { return PlainError.reminderMessage(for: error) }
-  }
-
-  func markEnded(_ sensor: Sensor) async {
-    guard !demo, let server, !ending else { return }
-    ending = true
-    defer { ending = false }
-    do {
-      let updated = try await Model.api(server).end(sensor.serial)
-      guard updated.state == "ended" else { throw Problem("The server did not end this sensor.") }
-      reminders.markCleared(sensor.reminderID)
-      Model.clearPendingReminders([sensor.reminderID])
-      reset()
-    } catch {
-      if handleUnauthorized(error) { return }
-      self.error = PlainError.message(for: error)
-    }
   }
 
   /// Removes pending reminder requests away from the main actor.

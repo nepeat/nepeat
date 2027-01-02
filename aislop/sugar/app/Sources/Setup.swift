@@ -155,7 +155,6 @@ private struct SensorCard: View {
   let showsFacts: Bool
   let pair: (PairingIntent) -> Void
   @Environment(\.dynamicTypeSize) private var size
-  @State private var ending = false
   @State private var reminder: String?
   private var selected: Bool { model.selected == sensor.id }
 
@@ -187,7 +186,7 @@ private struct SensorCard: View {
             }
           }.frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-        if !model.demo, sensor.state == "active" {
+        if !model.demo, sensor.state == "active", sensor.endDate > Date() {
           menu
         }
       }
@@ -208,37 +207,22 @@ private struct SensorCard: View {
 
   private var menu: some View {
     Menu {
-      if sensor.endDate > Date() {
-        let intent = PairingIntent.forCard(sensor, link: SensorLinkStore.load(sensor.serial))
-        Button(role: intent.confirmsTakeover ? .destructive : nil) {
-          pair(intent)
-        } label: {
-          Label(intent.title, systemImage: "arrow.triangle.2.circlepath")
-        }
-        Button {
-          Task { reminder = await model.scheduleReminder(for: sensor) }
-        } label: {
-          Label("Remind me at end", systemImage: "bell")
-        }
-        Divider()
-      }
-      Button(role: .destructive) {
-        ending = true
+      let intent = PairingIntent.forCard(sensor, link: SensorLinkStore.load(sensor.serial))
+      Button(role: intent.confirmsTakeover ? .destructive : nil) {
+        pair(intent)
       } label: {
-        Label("End sensor", systemImage: "stop.circle")
-      }.disabled(model.ending)
+        Label(intent.title, systemImage: "arrow.triangle.2.circlepath")
+      }
+      Button {
+        Task { reminder = await model.scheduleReminder(for: sensor) }
+      } label: {
+        Label("Remind me at end", systemImage: "bell")
+      }
     } label: {
       Image(systemName: "ellipsis").font(.headline)
         .frame(width: 44, height: 44).contentShape(Rectangle())
     }
     .accessibilityLabel("Actions for \(sensor.title)")
-    .confirmationDialog(
-      "End \(sensor.title)?", isPresented: $ending, titleVisibility: .visible
-    ) {
-      Button("End sensor", role: .destructive) { Task { await model.markEnded(sensor) } }
-    } message: {
-      Text("Readings are kept. The sensor itself keeps running.")
-    }
   }
 }
 
