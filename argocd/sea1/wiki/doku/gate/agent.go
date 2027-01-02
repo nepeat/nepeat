@@ -18,7 +18,7 @@ import (
 
 const baoIssuer = "https://vault-proxy.catgirls.dev:8200/v1/identity/oidc"
 
-var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 func (g *gate) agent(w http.ResponseWriter, r *http.Request) string {
 	if r.Method != http.MethodPost || r.RequestURI != "/agent" || r.URL.RequestURI() != "/agent" ||

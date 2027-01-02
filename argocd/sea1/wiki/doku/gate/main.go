@@ -21,6 +21,7 @@ type gate struct {
 	host      string
 	mu        sync.Mutex
 	discover  func() (*browser, error)
+	retryAt   time.Time
 	browser   *browser
 	policyDir string
 	backend   http.RoundTripper
@@ -103,8 +104,11 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.mu.Lock()
-	if g.browser == nil {
+	if g.browser == nil && time.Now().After(g.retryAt) {
 		g.browser, _ = g.discover()
+		if g.browser == nil {
+			g.retryAt = time.Now().Add(10 * time.Second)
+		}
 	}
 	b := g.browser
 	g.mu.Unlock()

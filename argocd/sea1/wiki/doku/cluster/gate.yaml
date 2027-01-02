@@ -16,6 +16,8 @@ metadata:
   name: wiki-gate
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: wiki-gate
@@ -37,7 +39,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: gate
-          image: hub.generalprogramming.org/library/wiki-gate:nepe509-418d27a806f1@sha256:26a6206d06225c33f1188a005a636d78ea9ce8212e95492c9bd70098130dd6a3
+          image: hub.generalprogramming.org/library/wiki-gate:nepe509-4531af79885a@sha256:ad06ee6097a4a62671f18efb257d8870e0ae845fc2b4b36579104012a33d7d25
           env:
             - name: WIKI_HOST
               value: wiki.tail285d8f.ts.net

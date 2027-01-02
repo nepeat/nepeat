@@ -128,8 +128,16 @@ func TestAgent(t *testing.T) {
 	skew := maps.Clone(claims)
 	skew["iat"] = time.Now().Unix() + 5
 	post(sign(t, key, skew), 200)
-	g.discover = func() (*browser, error) { return nil, http.ErrServerClosed }
+	attempts := 0
+	g.discover = func() (*browser, error) {
+		attempts++
+		return nil, http.ErrServerClosed
+	}
 	serve(t, g, request("GET", "/"), 503)
+	serve(t, g, request("GET", "/"), 503)
+	if attempts != 1 {
+		t.Fatal("failed discovery did not back off")
+	}
 	if len(post(valid, 200).Cookies()) != 0 {
 		t.Fatal("agent received cookies")
 	}
@@ -147,6 +155,7 @@ func TestAgent(t *testing.T) {
 		"subject":       {"sub": ""},
 		"unknown agent": {"agent": "other"},
 		"expired":       {"exp": iat + 10},
+		"just expired":  {"exp": time.Now().Unix() - 5},
 		"too long":      {"exp": iat + 3601},
 		"future":        {"iat": iat + 600},
 		"not before":    {"nbf": iat + 600},
