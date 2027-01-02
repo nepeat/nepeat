@@ -13,6 +13,7 @@ import { useOnce } from './server.js';
 import { Icon } from './icons.js';
 import { BorrowerField } from './loans.js';
 import { Field, Names, Notice, Problem } from './ui.js';
+import type { Borrower } from '../shared/loans.js';
 import { isOwn, mayWrite } from './rights.js';
 
 export const actions = {
@@ -62,7 +63,8 @@ function Review({ list, action, back, close }: Props & { action: GatherAction; b
 export function FinishPicks({ list, close }: Props) {
   const [kind, setKind] = useState<GatherAction['kind']>();
   const [place, setPlace] = useState<Thing>();
-  const [borrower, setBorrower] = useState('');
+  const [who, setWho] = useState<Borrower>({ borrower: '' });
+  const borrower = who.borrower.trim();
   const [due, setDue] = useState('');
   const [note, setNote] = useState('');
   const [review, setReview] = useState(false);
@@ -70,7 +72,7 @@ export function FinishPicks({ list, close }: Props) {
   useReloadLoss(!!place && 'the destination for the gathered items');
   const count = list.entries.filter((entry) => entry.gathered).length;
   const action: GatherAction | undefined = kind === 'move' ? place && { kind, to: place.id }
-    : kind === 'lend' ? review ? { kind, borrower: borrower.trim(), ...(due && { due: wholeYear(due) }), ...(note.trim() && { note: note.trim() }) } : undefined
+    : kind === 'lend' ? review ? { kind, ...who, borrower, ...(due && { due: wholeYear(due) }), ...(note.trim() && { note: note.trim() }) } : undefined
     : kind && { kind };
   const reset = () => { setKind(undefined); setPlace(undefined); setReview(false); };
   return (
@@ -101,8 +103,8 @@ export function FinishPicks({ list, close }: Props) {
         </>
       )}
       {kind === 'lend' && !review && (
-        <form class="form" onSubmit={(event) => { event.preventDefault(); if (borrower.trim()) setReview(true); }}>
-          <BorrowerField value={borrower} onChange={setBorrower} />
+        <form class="form" onSubmit={(event) => { event.preventDefault(); if (borrower) setReview(true); }}>
+          <BorrowerField value={who} onChange={setWho} />
           <Field label="Return day (optional)">
             <input type="date" value={due} onInput={(event) => setDue(event.currentTarget.value)} />
           </Field>
@@ -111,7 +113,7 @@ export function FinishPicks({ list, close }: Props) {
           </Field>
           <div class="buttons sticky">
             <button type="button" onClick={reset}>Change action</button>
-            <button type="submit" class="primary" disabled={!borrower.trim()}>Review loan</button>
+            <button type="submit" class="primary" disabled={!borrower}>Review loan</button>
           </div>
         </form>
       )}

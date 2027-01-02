@@ -22,7 +22,7 @@ const start = async (thing = asset, quantity = 1) => {
   return (await response.json() as { id: number }).id;
 };
 const preview = (id: number, revision: number, action: GatherAction) =>
-  app.get<GatherPreview>(`${lists}/${id}/preview?${new URLSearchParams({ revision: String(revision), ...action })}`);
+  app.get<GatherPreview>(`${lists}/${id}/preview?${new URLSearchParams(Object.entries({ revision, ...action }).map(([name, value]): [string, string] => [name, String(value)]))}`);
 const mark = (id: string, quantity: number | null, revision = 1) => ({ kind: 'mark', id, quantity, revision });
 const history = () => app.db.all('SELECT * FROM events ORDER BY id');
 

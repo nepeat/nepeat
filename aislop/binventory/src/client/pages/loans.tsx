@@ -1,5 +1,6 @@
 import { isSame } from '../../shared/codes.js';
 import type { Thing } from '../../shared/types.js';
+import { accountId } from '../account-storage.js';
 import { formatDate } from '../format.js';
 import { queries, useServer } from '../server.js';
 import { Icon, ThingIcon } from '../icons.js';
@@ -26,17 +27,19 @@ export function LoanList({ loans, opened }: { loans: Thing[]; opened: string | n
   if (!loans.length) return <p class="empty">Nothing is lent out.</p>;
   const groups = new Map<string, Thing[]>();
   for (const thing of loans) {
-    const key = thing.loan!.borrower.toLowerCase();
+    const { borrower, member } = thing.loan!;
+    const key = member === undefined ? borrower.toLowerCase() : `member:${member}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(thing);
   }
+  const isMine = ([thing]: Thing[]) => thing!.loan!.member !== undefined && String(thing!.loan!.member) === accountId;
   return (
     <div class="loan-list @container wrap-anywhere in-[.pane]:px-4">
-      {[...groups.keys()].sort((a, b) => a.localeCompare(b)).map((key) => {
-        const items = groups.get(key)!;
+      {[...groups].sort(([, a], [, b]) => Number(isMine(b)) - Number(isMine(a)) || a[0]!.loan!.borrower.localeCompare(b[0]!.loan!.borrower)).map(([key, items]) => {
+        const { borrower, member } = items[0]!.loan!;
         return (
           <section key={key}>
-            <h2 class="mt-4 mb-2">{items[0]!.loan!.borrower}</h2>
+            <h2 class="mt-4 mb-2 [&>.icon]:mr-1 [&>.icon]:inline [&>.icon]:size-5 [&>.icon]:align-[-0.2em]">{member !== undefined && <Icon name="account" />}{borrower}{isMine(items) && ' (you)'}</h2>
             <ul class="mt-3 divide-y divide-line overflow-hidden rounded-md bg-surface">
               {items.sort((a, b) => (a.loan!.due ?? 'z').localeCompare(b.loan!.due ?? 'z')).map((thing) => {
                 const { due, remaining, since } = thing.loan!;

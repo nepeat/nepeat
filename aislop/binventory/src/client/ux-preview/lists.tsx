@@ -36,13 +36,13 @@ import { useWide } from '../wide/use-wide.js';
 import { INVITES } from './answers.js';
 import { Block, later, nothing } from './block.js';
 import {
-  ago, basement, beans, bin, cables, car, dayIn, detailOf, drill, garage, history, house, kitchen, lent, lentPart, manual, milk, overview, product, products, put, screws,
+  ago, basement, beans, bin, cables, car, dayIn, detailOf, drill, garage, history, house, kitchen, lent, lentMember, lentPart, manual, milk, overview, product, products, put, screws,
   server, standing, rackOf, FRAMES, thing, types, usedUp,
 } from './data.js';
 import photo from './photo.svg';
 import { SCAN } from './scan.js';
 
-const things = [drill, server, screws, beans, milk, cables, manual, lent, lentPart, thing('Old monitor', { state: 'for_sale' }), thing('Label maker', { sighting: 'lost' }), usedUp];
+const things = [drill, server, screws, beans, milk, cables, manual, lent, lentPart, lentMember, thing('Old monitor', { state: 'for_sale' }), thing('Label maker', { sighting: 'lost' }), usedUp];
 const marks = { heading: (name: string) => name, open: ({ code }: { code: string }) => `/${code}`, opened: server.id, lookInside: ({ code }: { code: string }) => `/${code}` };
 const shelf = rackOf(FRAMES[0]!, 3);
 const inHall = put(house, bin('Hall cupboard', { portable: false }))[0]!;
@@ -105,7 +105,7 @@ export const Lists = () => (
     </Block>
     <Block name="Types" wide><TypeRows types={types} withVendor open={({ id }) => `/types/${id}`} opened={String(product.id)} /></Block>
     <Block name="History" wide><History events={history} opened={drill.id} /></Block>
-    <Block name="Lent out" wide><LoanList loans={[lent, lentPart]} opened={null} /></Block>
+    <Block name="Lent out" wide><LoanList loans={[lent, lentPart, lentMember]} opened={null} /></Block>
     <Block name="Pick list" wide><PickStops entries={ENTRIES} closed={false} pending={new Set([screws.id])} mark={nothing} open={nothing} /></Block>
     <Block name="Sent labels" wide><Jobs overview={overview} onChange={nothing} /></Block>
     <Block name="Arrivals to check" wide><ul class="order-lines"><li class={lineCard}><h3>{drill.name}</h3><CheckedArrivals order={ORDER} line={1} busy={false} unlink={later} /></li></ul></Block>

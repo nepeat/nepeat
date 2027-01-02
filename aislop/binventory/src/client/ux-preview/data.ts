@@ -95,6 +95,8 @@ const loan = (borrower: string, root: Thing, more: Partial<NonNullable<Thing['lo
 export const lent = put(garage, thing('Tile saw', { serialNumber: 'TS-104' }))[0]!;
 lent.loan = loan('Robin', lent, { note: 'With the spare blade' });
 export const lentPart = put(garage, supply('Extension cords', { quantity: 3 }))[0]!;
+export const lentMember = put(garage, thing('Bike pump'))[0]!;
+lentMember.loan = loan('Alex', lentMember, { member: 3 });
 lentPart.loan = loan('Sam', lentPart, { quantity: 2, remaining: 2, due: dayIn(-2) });
 
 export interface Frame {

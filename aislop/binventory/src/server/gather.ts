@@ -7,7 +7,7 @@ import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
 import { requireWriter } from './households.js';
 import { requireAvailable } from './loan-items.js';
-import { lend, lendable, undoLoan } from './loans.js';
+import { borrowerOf, lend, lendable, undoLoan } from './loans.js';
 import type { Queries } from './storage.js';
 import { applyLiquidation, applyPick, comeBack, findThings, getThing, MISSES, moveTo, placeDrawer, putBackInCase } from './things.js';
 
@@ -39,6 +39,7 @@ async function plan(db: Queries, items: Gathered[], action: GatherAction) {
     return { changes: [], lines, version: fingerprint([action, items]) };
   }
   const destination = action.kind === 'move' ? await getThing(db, action.to) : null;
+  const borrower = action.kind === 'lend' && await borrowerOf(db, action);
   const selected = new Set(items.map(({ thing }) => thing.id));
   if (selected.size !== items.length) throw fail(409, 'Include each thing only once.');
   const changes: Gathered[] = [];
@@ -71,7 +72,7 @@ async function plan(db: Queries, items: Gathered[], action: GatherAction) {
       await lendable(db, thing);
       const lot = thing.lots?.find((entry) => entry.quantity >= quantity);
       if (thing.lots && !lot) throw fail(409, `Choose a quantity from a single lot of ${name}.`);
-      lines.push(`Lend ${label}${lot ? ` (${lotLabel(lot)})` : ''}${thing.contentCount ? ' and everything inside' : ''} to ${action.borrower}.`);
+      lines.push(`Lend ${label}${lot ? ` (${lotLabel(lot)})` : ''}${thing.contentCount ? ' and everything inside' : ''} to ${borrower}.`);
     } else if (destination) {
       const problem = sourceProblem(thing) ?? destinationProblem(thing, destination);
       if (problem) throw fail(409, problem.text);
@@ -91,7 +92,7 @@ async function plan(db: Queries, items: Gathered[], action: GatherAction) {
     changes.push(item);
   }
   const current = await revision(db, items.map(({ thing }) => thing), action.kind === 'move' || action.kind === 'lend');
-  const version = fingerprint([action, destination, items.map(({ quantity }) => quantity), current]);
+  const version = fingerprint([action, borrower, destination, items.map(({ quantity }) => quantity), current]);
   return { changes, lines, version };
 }
 
@@ -113,9 +114,9 @@ export async function finishGather(
     const { id, parent, state, sighting, lastSeenAt } = thing;
     before.push({ id, parent, state, sighting, lastSeenAt, quantity: thing.quantity, ...(thing.drawer && { drawer: thing.drawer }), ...(thing.compartment && { compartment: thing.compartment }) });
     if (action.kind === 'lend') {
-      const { borrower, due, note } = action;
+      const { borrower, member, due, note } = action;
       const lot = thing.lots?.find((entry) => entry.quantity >= quantity);
-      await lend(actor, thing, { borrower, due, note, ...(thing.quantity !== null && { quantity }), ...(lot && { lot: { ...lot } }) });
+      await lend(actor, thing, { borrower, member, due, note, ...(thing.quantity !== null && { quantity }), ...(lot && { lot: { ...lot } }) });
     }
     if (action.kind === 'move') await moveTo(actor, thing, action.to);
     if (action.kind === 'in_use') await applyPick(actor, thing, thing.quantity === null ? { inUse: true } : { take: quantity });

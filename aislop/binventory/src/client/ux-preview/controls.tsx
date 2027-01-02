@@ -6,6 +6,7 @@ import { ConfirmButton } from '../confirm-button.js';
 import { CurrencySelect } from '../currency.js';
 import { Icon } from '../icons.js';
 import { PhotoButton } from '../photo-button.js';
+import type { Borrower } from '../../shared/loans.js';
 import { BorrowerField } from '../loans.js';
 import { Lookup } from '../lookup.js';
 import { LotEditor, LotFields } from '../lot-fields.js';
@@ -123,7 +124,8 @@ export const Fields = () => (
         <label><input type="checkbox" checked disabled />Something is inside</label>
       </div>
     </Block>
-    <Block name="Lend to"><Kept initial="">{(name, change) => <BorrowerField value={name} onChange={change} />}</Kept></Block>
+    <Block name="Lend to"><Kept initial={{ borrower: '' } as Borrower}>{(who, change) => <BorrowerField value={who} onChange={change} />}</Kept></Block>
+    <Block name="Lend to a member"><Kept initial={{ borrower: 'Robin', member: 2 } as Borrower}>{(who, change) => <BorrowerField value={who} onChange={change} />}</Kept></Block>
     <Block name="Lot"><Kept initial={SOON}>{(lot, change) => <LotFields lot={lot} onChange={change} />}</Kept></Block>
     <Block name="Several lots"><Kept initial={[PAST, LATER]}>{(lots, change) => <LotEditor lots={lots} food onChange={change} />}</Kept></Block>
     <Block name="Package photo"><Kept initial={SOON}>{(lot, change) => <PackagePhoto lot={lot} food onChange={change} />}</Kept></Block>

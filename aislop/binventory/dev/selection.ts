@@ -15,6 +15,7 @@ export const areas = {
   scanning: { tours: ['scan'], files: /\/(scan|scanner|scanning|decoder|label-photos|label-rules|label-values)\b/ },
   household: { tours: ['household'], files: /\/household\b/ },
   members: { tours: ['member'], files: /\/rights\b/ },
+  lending: { tours: ['lending'], files: /\/loans\b/ },
   admin: { tours: ['admin', 'logins'], files: /\/(account|assistants|service|scripts|ux-preview|admin)\b/ },
   welcome: { tours: ['splash'], files: /\/splash\// },
 };
@@ -37,6 +38,7 @@ const browsers: Record<keyof typeof areas, string[]> = {
   scanning: ['scan', 'scanner', 'package-photo'],
   household: ['households', 'invites'],
   members: ['roles'],
+  lending: ['lend-picks', 'loan-list', 'loans', 'roles'],
   admin: ['assistants', 'households', 'operator', 'scripts', 'ux-preview'],
   welcome: ['splash', 'player'],
 };
