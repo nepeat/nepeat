@@ -1,0 +1,44 @@
+{{tag>ai}}
+====== Graph test ======
+
+===== broken JSON =====
+
+<graph>
+{"nodes":[{"id":"a"},
+</graph>
+
+===== empty =====
+
+<graph>
+[]
+</graph>
+
+===== duplicate id =====
+
+<graph>
+{"nodes":[{"id":"valve"},{"id":"valve"}]}
+</graph>
+
+===== edge to missing node =====
+
+<graph>
+{"nodes":[{"id":"a"}],"edges":[["a","vlave"]]}
+</graph>
+
+===== unknown field =====
+
+<graph>
+{"nodes":[{"id":"a","shape":"box"}]}
+</graph>
+
+===== bad link =====
+
+<graph>
+{"nodes":[{"id":"a","link":"javascript:alert(1)"}]}
+</graph>
+
+===== bad size =====
+
+<graph>
+{"nodes":[{"id":"a","size":11}]}
+</graph>

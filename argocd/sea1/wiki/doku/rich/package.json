@@ -7,10 +7,14 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@sigma/layout-fa2-gpu": "4.1.1",
     "@viz-js/viz": "3.32.0",
     "chart.js": "4.6.5",
+    "graphology": "0.26.0",
+    "graphology-layout-forceatlas2": "0.10.1",
     "katex": "0.19.8",
-    "mermaid": "13.0.0"
+    "mermaid": "13.0.0",
+    "sigma": "4.1.4"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

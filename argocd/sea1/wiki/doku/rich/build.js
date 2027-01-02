@@ -6,8 +6,23 @@ await rm('plugin', { recursive: true, force: true });
 await cp('dokuwiki', 'plugin', { recursive: true });
 
 const engines = ['mermaid', 'graphviz', 'latex', 'chart'];
+const all = [...engines, 'graph'];
+// GLSL ES samplers default to lowp. NVIDIA and mobile GPUs then read float textures
+// at 16 bits, which turns the layout's sums into infinities, so ask for highp.
+const samplersPatched = new Set();
+const samplers = {
+    name: 'highp-samplers',
+    setup(builder) {
+        builder.onLoad({ filter: /node_modules[\\/](@sigma[\\/]layout-fa2-gpu|sigma)[\\/]dist[\\/].*\.js$/ }, async ({ path }) => {
+            const source = await readFile(path, 'utf8');
+            const contents = source.replaceAll('#version 300 es', '#version 300 es\\nprecision highp sampler2D;');
+            if (contents !== source) samplersPatched.add(path.includes('layout-fa2-gpu') ? 'layout' : 'sigma');
+            return { contents, loader: 'js' };
+        });
+    }
+};
 await build({
-    entryPoints: engines.map(name => `render/${name}.js`),
+    entryPoints: all.map(name => `render/${name}.js`),
     bundle: true,
     format: 'iife',
     target: 'es2022',
@@ -15,7 +30,7 @@ await build({
     legalComments: 'inline',
     outdir: 'plugin',
     loader: { '.woff2': 'dataurl' },
-    plugins: [{
+    plugins: [samplers, {
         name: 'woff2-only',
         setup(builder) {
             builder.onLoad({ filter: /katex\.css$/ }, async ({ path }) => ({
@@ -27,11 +42,26 @@ await build({
     define: { 'import.meta.url': 'location.href' }
 });
 
-for (const name of engines) {
+if (samplersPatched.size !== 2) throw new Error('The sigma shaders were not patched');
+for (const name of all) {
     const wasm = name === 'graphviz' ? " 'wasm-unsafe-eval'" : '';
     const css = name === 'latex' ? `<style>${await readFile('plugin/latex.css', 'utf8')}</style>` : '';
     const script = await readFile(`plugin/${name}.js`, 'utf8');
     const digest = createHash('sha256').update(script).digest('base64');
+    if (name === 'graph') {
+        await writeFile('plugin/graph.html', `<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${digest}'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Graph</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; }
+</style>
+<main id="app"></main>
+<script>${script}</script>
+`);
+        await rm(`plugin/${name}.js`);
+        continue;
+    }
     await writeFile(`plugin/${name}.html`, `<!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${digest}'${wasm}; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
@@ -57,7 +87,9 @@ await rm('plugin/latex.css');
 const notices = [
     'mermaid/LICENSE', 'mermaid/THIRD_PARTY_NOTICES',
     '@mermaid-js/diagram-zenuml/THIRD_PARTY_NOTICES',
-    'katex/LICENSE', 'chart.js/LICENSE.md', '@kurkle/color/LICENSE'
+    'katex/LICENSE', 'chart.js/LICENSE.md', '@kurkle/color/LICENSE',
+    'sigma/LICENSE.txt', 'graphology/LICENSE.txt', '@sigma/layout-fa2-gpu/LICENSE.txt',
+    'graphology-layout-forceatlas2/LICENSE.txt', 'events/LICENSE', 'graphology-utils/LICENSE.txt'
 ];
 const viz = `Viz.js 3.32.0 (MIT, Copyright (c) Michael Daines)
 https://github.com/mdaines/viz-js
