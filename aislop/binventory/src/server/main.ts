@@ -137,7 +137,7 @@ async function hourlyMaintenance() {
       });
     }
   } catch {
-    console.error('Could not list households for attachment checks. Will retry.');
+    console.error('Could not list spaces for attachment checks. Will retry.');
   }
   try {
     await db.transaction(expireAuthorizations);

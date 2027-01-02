@@ -127,7 +127,7 @@ function RenameTag({ tag, close, finish }: { tag: HouseholdTag; close: () => voi
       <Problem text={error} />
       <div class="buttons sticky">
         <button type="button" disabled={busy} onClick={close}>Cancel</button>
-        <button type="submit" class="primary" disabled={busy || !rename || rename === tag.name}>Rename for household</button>
+        <button type="submit" class="primary" disabled={busy || !rename || rename === tag.name}>Rename in this space</button>
       </div>
     </form>
   );
@@ -141,7 +141,7 @@ function Tagged({ tag, query }: { tag: HouseholdTag; query: string }) {
   const { results, more, error: failed } = useSearch(query, { remember: true, tag: name });
   const remove = async () => {
     if (!(await ask({
-      question: `Delete “${name}” for the household?`,
+      question: `Delete “${name}” from this space?`,
       note: count ? `The tag will be removed from ${count === 1 ? 'one entry' : `all ${count} entries`}.` : undefined,
       yes: 'Delete tag',
     }))) return;

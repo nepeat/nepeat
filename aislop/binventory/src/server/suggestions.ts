@@ -22,7 +22,7 @@ function proposedValue(proposal: Proposal, thing: Thing, things: Map<string, Thi
     case 'bin': {
       const value = binFields.parse(proposal.value);
       if (!isBin(thing)) return { why: 'Not a bin' };
-      if (value.binLook !== undefined && (thing.split || thing.grid || isFrame(thing))) return { why: 'The bin needs one open space' };
+      if (value.binLook !== undefined && (thing.split || thing.grid || isFrame(thing))) return { why: 'The bin must be undivided' };
       return { value: JSON.stringify(value) };
     }
     case 'label': return { value: proposal.value };

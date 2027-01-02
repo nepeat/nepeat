@@ -76,12 +76,12 @@ it.each([
 
 it('loads the households again with every tab, also right after the dashboard', async () => {
   await Promise.all([page.waitForResponse('**/api/admin/people'), page.goto('/admin')]);
-  await page.getByRole('heading', { name: 'Across all households' }).waitFor();
+  await page.getByRole('heading', { name: 'Across all spaces' }).waitFor();
   await app.running.db.run("UPDATE households SET name = 'Elm Street' WHERE id = 1");
-  await page.getByRole('navigation', { name: 'Admin', exact: true }).getByRole('link', { name: 'Households' }).click();
+  await page.getByRole('navigation', { name: 'Admin', exact: true }).getByRole('link', { name: 'Spaces' }).click();
   await page.getByRole('heading', { name: 'Elm Street' }).waitFor();
   await app.running.db.run("UPDATE households SET name = 'Maple Lodge' WHERE id = 1");
-  await page.getByRole('navigation', { name: 'Admin', exact: true }).getByRole('link', { name: 'Households' }).click();
+  await page.getByRole('navigation', { name: 'Admin', exact: true }).getByRole('link', { name: 'Spaces' }).click();
   await page.getByRole('heading', { name: 'Maple Lodge' }).waitFor();
 });
 

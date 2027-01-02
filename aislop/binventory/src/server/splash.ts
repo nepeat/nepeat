@@ -97,12 +97,12 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
       </form>${back}`);
   const offerHousehold = (c: Context, inviter: string, code: string) =>
     answer(c, undefined, html`
-      <section class="offer"><h2>${inviter} invited you to start a household</h2>
+      <section class="offer"><h2>${inviter} invited you to start a space</h2>
         ${aboutLink}</section>
       <form class="invite start-home" method="post" action="/auth/invite" autocomplete="off">
         <input type="hidden" name="code" value="${code}" />
         <input type="hidden" name="join" value="1" />
-        <label for="name">Household name</label>
+        <label for="name">Space name</label>
         <input id="name" type="text" name="name" placeholder="Elm Street" maxlength="80" required pattern=".*\\S.*" />
         <label for="country">Country</label>
         <input id="country" type="text" name="country" autocomplete="country-name" placeholder="United States" maxlength="80" required pattern=".*\\S.*" />

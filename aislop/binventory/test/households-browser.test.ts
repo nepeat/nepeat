@@ -27,8 +27,8 @@ const button = (name: string) => page.getByRole('button', { name, exact: true })
 const heading = (name: string) => page.getByRole('heading', { name, exact: true });
 const switchTo = async (name: string) => {
   await button('More').click();
-  await page.getByRole('group', { name: 'Households' }).getByRole('link', { name }).click();
-  await page.getByRole('link', { name: `Current household: ${name}` }).waitFor();
+  await page.getByRole('group', { name: 'Spaces' }).getByRole('link', { name }).click();
+  await page.getByRole('link', { name: `Current space: ${name}` }).waitFor();
   await page.waitForLoadState();
 };
 
@@ -36,15 +36,15 @@ it('starts with one suggestion, no switcher, and requires the exact name to clos
   await page.goto('/');
   await page.getByRole('link', { name: 'adding a room' }).waitFor();
   await button('More').click();
-  expect(await page.getByRole('group', { name: 'Households' }).count()).toBe(0);
+  expect(await page.getByRole('group', { name: 'Spaces' }).count()).toBe(0);
   await page.getByRole('link', { name: 'Account' }).click();
   await page.getByRole('link', { name: /People and settings/ }).click();
   await button('Edit').click();
-  await page.getByLabel('Household name').fill('The Workshop');
+  await page.getByLabel('Space name').fill('The Workshop');
   await button('Save').click();
   await heading('The Workshop').waitFor();
-  await button('Close household').click();
-  const close = page.getByRole('dialog').getByRole('button', { name: 'Close household' });
+  await button('Close this space').click();
+  const close = page.getByRole('dialog').getByRole('button', { name: 'Close space' });
   await page.getByLabel('Type “The Workshop”').fill('Workshop');
   expect(await close.isDisabled()).toBe(true);
   await page.getByLabel('Type “The Workshop”').fill('The Workshop');
@@ -59,7 +59,7 @@ it('wraps the full household name in the close question above the keyboard', asy
   const name = 'M'.repeat(80);
   await app.running.send('POST', '/api/household', { action: 'rename', name, country: 'Canada' });
   await page.goto('/account/household');
-  await button('Close household').click();
+  await button('Close this space').click();
   const question = page.getByRole('dialog');
   await question.getByLabel(`Type “${name}”`).waitFor();
   await page.evaluate(`Object.defineProperty(visualViewport, 'height', { value: 336 });
@@ -100,7 +100,7 @@ it.skipIf(!SERVER)('keeps typed changes across a reload after joining a second h
   await startHousehold(app.running.db, 'Elm Street', 1);
   await button('More').click();
   await Promise.all([page.waitForEvent('load'), button('Reload').click()]);
-  await page.getByRole('link', { name: 'Current household: Home' }).waitFor();
+  await page.getByRole('link', { name: 'Current space: Home' }).waitFor();
   expect(await description.inputValue()).toBe('Reading light');
 });
 
@@ -159,10 +159,10 @@ describe.skipIf(!SERVER)('Two households', () => {
     await switchTo('Elm Street');
     await page.goto(`/account/household?household=${second}`);
     await heading('Elm Street').waitFor();
-    await button('Leave household').waitFor();
+    await button('Leave this space').waitFor();
     expect(await button('Create invite').count()).toBe(0);
     expect((await ask(running.open(), owner, 'DELETE', '/api/household/people/1')).status).toBe(204);
-    await heading('This household is no longer available').waitFor();
+    await heading('This space is no longer available').waitFor();
     await page.getByRole('link', { name: 'Open my inventory' }).click();
     await page.getByRole('searchbox').waitFor();
     expect(await other.getByText('Old steel toolbox', { exact: true }).isVisible()).toBe(true);
@@ -172,7 +172,7 @@ describe.skipIf(!SERVER)('Two households', () => {
     const box = await (await ask(app.running.open(), owner, 'POST', '/api/things', { type: 'bin', name: 'Packing box' })).json() as Thing;
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`/${box.code}`);
-    const home = (tab: Page) => tab.getByRole('link', { name: 'Current household: Elm Street' });
+    const home = (tab: Page) => tab.getByRole('link', { name: 'Current space: Elm Street' });
     await home(page).waitFor();
     const add = page.getByRole('link', { name: 'Add', exact: true }).first();
     for (const open of [() => add.click({ button: 'middle' }), () => add.click({ modifiers: ['ControlOrMeta'] })]) {
@@ -216,7 +216,7 @@ describe.skipIf(!SERVER)('Two households', () => {
     await host.fill('light.example');
     const leave = async () => {
       await button('More').click();
-      await page.getByRole('group', { name: 'Households' }).getByRole('link', { name: 'Elm Street' }).click();
+      await page.getByRole('group', { name: 'Spaces' }).getByRole('link', { name: 'Elm Street' }).click();
       await page.getByRole('dialog').getByText('Your factory login changes would be lost.').waitFor();
     };
     await leave();
@@ -224,9 +224,9 @@ describe.skipIf(!SERVER)('Two households', () => {
     expect(await host.inputValue()).toBe('light.example');
     await leave();
     await button('Open anyway').click();
-    await page.getByRole('link', { name: 'Current household: Elm Street' }).waitFor();
+    await page.getByRole('link', { name: 'Current space: Elm Street' }).waitFor();
     await page.goBack();
-    await page.getByRole('link', { name: 'Current household: Home' }).waitFor();
+    await page.getByRole('link', { name: 'Current space: Home' }).waitFor();
     expect(await description.inputValue()).toBe('Reading light');
   });
 
@@ -260,7 +260,7 @@ describe.skipIf(!SERVER)('Two households', () => {
     await context.setOffline(false);
     page = await context.newPage();
     await page.goto(`/account/household?household=${second}`);
-    await button('Leave household').click();
+    await button('Leave this space').click();
     const saved = page.waitForResponse('**/hint');
     await button('Leave').click();
     await page.getByRole('searchbox').waitFor();
@@ -289,7 +289,7 @@ describe.skipIf(!SERVER)('Two households', () => {
     await button('Try again').waitFor();
     expect((await ask(site, owner, 'DELETE', '/api/household/people/1')).status).toBe(204);
     await context.setOffline(false);
-    await heading('This household is no longer available').waitFor();
+    await heading('This space is no longer available').waitFor();
     await page.getByRole('link', { name: 'Open my inventory' }).click();
     await page.getByRole('searchbox').waitFor();
     expect(new Set(destinations)).toEqual(new Set([String(second)]));
@@ -300,7 +300,7 @@ describe.skipIf(!SERVER)('Two households', () => {
     const { url, form } = await begin(app.address, metadata, callback, SETTINGS.publicUrl + '/mcp');
     await page.route(callback + '**', (route) => route.fulfill({ body: 'Done' }));
     await page.goto(url);
-    await page.getByRole('combobox', { name: 'Household' }).selectOption({ label: 'Elm Street' });
+    await page.getByRole('combobox', { name: 'Space' }).selectOption({ label: 'Elm Street' });
     await button('Allow').click();
     await page.waitForURL(callback + '**');
     expect((await exchange(app.address, { ...form, code: new URL(page.url()).searchParams.get('code')! })).status).toBe(200);

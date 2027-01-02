@@ -296,7 +296,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     }
     const { pathname, search: query } = new URL(c.req.url);
     if (pathname === '/' && c.req.query('ended')) return splash.askToSignIn(c, {
-      returnTo: '/', notice: { status: 403, reason: 'Your access has ended', detail: 'Sign in again or ask a household owner for an invite.' },
+      returnTo: '/', notice: { status: 403, reason: 'Your access has ended', detail: 'Sign in again or ask an owner for an invite.' },
     });
     if (pathname === '/' || pathname === '/printer') return splash.askToSignIn(c, { returnTo: pathname + query });
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
@@ -328,9 +328,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       if (c.req.method === 'GET' && c.req.path.startsWith('/assets/')) return next();
     }
     if (!household) {
-      if (!isPage(c)) throw fail(403, 'You are not in a household. Ask for an invite.');
+      if (!isPage(c)) throw fail(403, 'You are not in any space. Ask for an invite.');
       const notice = {
-        status: 403 as const, reason: 'This household is no longer available',
+        status: 403 as const, reason: 'This space is no longer available',
         detail: 'It may have closed, or you may no longer be a member.',
       };
       return households.length ? splash.sendBack(c, notice, { href: '/', text: 'Open my inventory' })
@@ -413,7 +413,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.get('/api/session', (c) => c.json<Session>({ name: c.get('session').userName, publicUrl, households: c.get('memberships') }));
   app.put('/api/session/household/:id', (c) => {
     const home = c.get('memberships').find(({ id }) => String(id) === c.req.param('id'));
-    if (!home) throw fail(403, 'You are not in this household.');
+    if (!home) throw fail(403, 'You are not a member of this space.');
     keepHousehold(c, home.id);
     return c.body(null, 204);
   });

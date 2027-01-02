@@ -159,7 +159,7 @@ export const thingPatch = z
     portable: z.boolean(),
     hideWhenEmpty: z.boolean().describe('Hide an empty bin from lists until something goes inside. Its code still works.'),
     binColor: z.enum(BIN_COLORS).nullable(),
-    binLook: z.literal('ammo').nullable().describe('An ammo case is a bin with one open space. Null restores the ordinary bin drawing.'),
+    binLook: z.literal('ammo').nullable().describe('An ammo case is an undivided bin. Null restores the ordinary bin drawing.'),
     elevation: short,
     holdsThings: z.boolean(),
     product: productChoice.nullable(),

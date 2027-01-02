@@ -15,6 +15,17 @@ export default defineConfig(
     },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    // What Claude is told about a receipt was tested with these words.
+    ignores: ['src/server/claude.ts', 'src/server/receipt-reader.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...['Literal[value=%]', 'JSXText[value=%]', 'TemplateElement[value.raw=%]'].map((selector) => ({
+        selector: selector.replace('%', String.raw`/\bHouseholds?\b|[a-z,’] households?\b/`),
+        message: 'Say "space" where people or assistants read it.',
+      }))],
+    },
+  },
+  {
     files: ['src/client/printing/picture.ts'],
     rules: { 'react-hooks/rules-of-hooks': 'off' },
   },

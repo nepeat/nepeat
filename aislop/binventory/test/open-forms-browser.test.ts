@@ -238,10 +238,10 @@ it('keeps the choices for a pick list, and does not offer a list that came later
 it('keeps the name of the household that is being changed', async () => {
   await page.goto('/account/household');
   await button('Edit').click();
-  await field('Household name').fill('Maple Lod');
+  await field('Space name').fill('Maple Lod');
   await elsewhere(() => app.running.send('POST', '/api/household', { action: 'rename', name: 'Elm Street', country: 'Canada' }));
   await page.locator('main').getByText('Elm Street').first().waitFor();
-  expect(await field('Household name').inputValue()).toBe('Maple Lod');
+  expect(await field('Space name').inputValue()).toBe('Maple Lod');
 });
 
 it('keeps the attributes of a thing that is being edited, also when one is added or renamed elsewhere', async () => {

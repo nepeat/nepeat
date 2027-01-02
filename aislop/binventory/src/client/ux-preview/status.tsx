@@ -20,7 +20,7 @@ const words = (text: string) => text.replaceAll('_', ' ');
 
 export const Status = () => (
   <>
-    <Block name="Household cat" wide>
+    <Block name="Cat" wide>
       <div class="ux-row">{(Object.keys(moods) as Mood[]).map((mood) =>
         <div key={mood}><Emma mood={mood} seat="bin" />{moods[mood]}</div>)}</div>
       <Pet.Provider value={{ cat: { name: 'Emma', seat: 'bin', mood: 'content', level: 5, points: 240, day: '', task: 'Add 3 things', goal: 3, done: 1 }, up: true }}>

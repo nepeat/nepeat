@@ -251,7 +251,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
           )}
           {latest && tagChange && !tagChange.undone && (
             <button type="button" disabled={busy} onClick={() => act(() => undoTags((key) => api.undoTags(thing.id, latest.id, key)))}>
-              {tagChange.household ? 'Undo for household' : 'Undo tag change'}
+              {tagChange.household ? 'Undo in this space' : 'Undo tag change'}
             </button>
           )}
           {!compact && <AddToPicks things={[thing]} />}

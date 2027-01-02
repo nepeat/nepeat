@@ -102,7 +102,7 @@ export function PickListsPage() {
         <button class="primary" onClick={() => setCreating(true)}><Icon name="add" /> New list</button>
       </div>
       <Problem text={error} />
-      {open?.length === 0 && <p>Start a list for the household. Add things here, from Find or from an item’s page.</p>}
+      {open?.length === 0 && <p>Start a list for everyone in this space. Add things here, from Find or from an item’s page.</p>}
       {!!open?.length && <Section title="Open"><Lists lists={open} /></Section>}
       {!!closed?.length && <Section title="Closed in the last 30 days"><Lists lists={closed} /></Section>}
       {creating && <ListDialog close={() => setCreating(false)} />}

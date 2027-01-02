@@ -38,7 +38,7 @@ export async function inTurn<T>(work: () => Promise<T>, prepare?: () => Promise<
   const household = requireHousehold();
   if (household === FIRST) return work();
   const line = lines.get(household) ?? { count: 0, running: 0, waiting: [] };
-  if (line.count >= IN_LINE) throw fail(503, 'Too much is happening at once in this household. Try again in a moment.');
+  if (line.count >= IN_LINE) throw fail(503, 'Too much is happening at once in this space. Try again in a moment.');
   lines.set(household, line);
   line.count++;
   try {

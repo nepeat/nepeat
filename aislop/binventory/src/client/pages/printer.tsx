@@ -225,7 +225,7 @@ export function PrinterPage() {
       {overview && (
         <div inert={preference.busy}>
           <ItemLabelChoice
-            label="Household default for item labels"
+            label="Default for item labels in this space"
             value={saving ?? overview.defaultItemLabel ?? 'serial'}
             onChange={(value) => preference.run(async () => {
               setSaving(value);

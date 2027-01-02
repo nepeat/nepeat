@@ -38,7 +38,7 @@ function warning(leaving = false) {
 }
 
 /** Another household is another load of the app, so this asks first when that would lose something. */
-export async function openHousehold(address: string, name = 'the other household', prepare?: () => Promise<void>) {
+export async function openHousehold(address: string, name = 'the other space', prepare?: () => Promise<void>) {
   const note = warning(true);
   if (note && !await ask({ question: `Open ${name}?`, note, yes: 'Open anyway', no: 'Keep working' })) return;
   await prepare?.();

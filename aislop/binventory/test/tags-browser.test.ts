@@ -88,14 +88,14 @@ it('confirms a household rename and undoes it on every entry from one item', asy
   await link('Outdoor 2').click();
   await button('Rename').click();
   await page.getByLabel('New name').fill('Camping');
-  await button('Rename for household').click();
+  await button('Rename in this space').click();
   await heading('Camping').waitFor();
   await page.goBack();
   await heading('Tags').waitFor();
   await link('Camping 2').click();
   await page.locator('main a.row', { hasText: 'Radio' }).click();
   await link('Camping').waitFor();
-  await button('Undo for household').click();
+  await button('Undo in this space').click();
   await link('Outdoor').waitFor();
   for (const thing of [radio, bag]) expect((await app.running.thing(thing.id)).tags).toEqual(['Outdoor']);
 });

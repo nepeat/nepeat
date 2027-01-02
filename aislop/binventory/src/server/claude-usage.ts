@@ -40,10 +40,10 @@ export async function reserveReading(db: Database, photo: boolean, tokens: numbe
     const settings = await tx.first<{ country: string; premium: number }>(
       'SELECT country, premium FROM households WHERE id = ? AND closed_at IS NULL', home,
     );
-    if (!settings) throw fail(403, 'This household is closed.');
+    if (!settings) throw fail(403, 'This space is closed.');
     const pooled = home !== FIRST && !settings.premium;
     const limit = home === FIRST ? null : pooled ? POOL : PREMIUM_BUDGET;
-    const budget = pooled ? 'The shared Claude budget' : 'Your household’s Claude budget';
+    const budget = pooled ? 'The shared Claude budget' : 'This space’s Claude budget';
     const drawn = pooled ? 'pooled = 1' : 'household_id = ?1 AND pooled = 0';
     const usage = await tx.first<{ readings: number; sonnet: number; spent: number; billed: number }>(
       `SELECT COUNT(*) FILTER (WHERE household_id = ?1) AS readings,
@@ -53,7 +53,7 @@ export async function reserveReading(db: Database, photo: boolean, tokens: numbe
        FROM claude_calls WHERE started_at >= ?2 AND (nanodollars IS NOT NULL OR started_at > ?3)`,
       home, monthStart(now), now - STALE_AFTER,
     );
-    if (usage!.readings >= READINGS) throw exhausted(now, 'Your household has used all 500 readings');
+    if (usage!.readings >= READINGS) throw exhausted(now, 'This space has used all 500 readings');
     const sonnet = Boolean(settings.premium && photo && usage!.sonnet < SONNET_READINGS);
     const maximum = priceOf(sonnet, MAX_INPUT_TOKENS, tokens);
     const reserved = limit === null ? 0 : Math.min(maximum, limit - usage!.spent);

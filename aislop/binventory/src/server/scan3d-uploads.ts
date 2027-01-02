@@ -34,7 +34,7 @@ function inspect(scan: Buffer, still: Buffer) {
 }
 
 async function requirePremium(db: Queries) {
-  if (!await canAddScans(db)) throw fail(403, '3D scans cannot be added in this household.');
+  if (!await canAddScans(db)) throw fail(403, '3D scans cannot be added in this space.');
 }
 
 const stored = (bytes: Buffer) => ({ size: bytes.length, body: new Blob([new Uint8Array(bytes)]).stream() });

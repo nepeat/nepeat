@@ -264,7 +264,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     const { invite } = attempt;
     const proof = invite && { id: invite.id, hashes: lookupHashes(lookupKey, invite.codeHash) };
     const home = invite?.start;
-    if (home && !allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new households are off.');
+    if (home && !allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new spaces are off.');
     const complete = () => db.transaction(async (tx) => {
       const result = await resolveSignIn(tx, provider.key, identity, proof,
         home && ((person) => startHousehold(inTransaction(db, tx), home.name, person, Date.now(), home.country)));
@@ -340,7 +340,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     const { invite, error } = await checkInvite(requestAddress(c, settings.trustTraefik), code);
     if (!invite) return splash.refuseInvite(c, error ?? 'That code didn’t work');
     if (invite.household_id === null) {
-      if (!allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new households are off.');
+      if (!allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new spaces are off.');
       const start = newHousehold.safeParse(body);
       if (body?.['join'] !== '1' || !start.success) return splash.offerHousehold(c, invite.inviter, code);
       return c.redirect(await begin(c, chosen, { returnTo: '/', invite: { id: invite.id, codeHash: codeHash(code), start: start.data } }), 303);
