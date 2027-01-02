@@ -2,8 +2,13 @@ import type { Lot } from './lots.js';
 import { tagged } from './names.js';
 import { isBin, type Reference, type Thing } from './types.js';
 
-export interface LoanTerms {
+/** Who has it: a name, or somebody of the space, whose name then stays as it was. */
+export interface Borrower {
   borrower: string;
+  member?: number | undefined;
+}
+
+export interface LoanTerms extends Borrower {
   due?: string | undefined;
   note?: string | undefined;
   quantity?: number | undefined;

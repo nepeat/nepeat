@@ -957,6 +957,28 @@ export const tours: Record<string, Step[]> = {
     { name: 'writers-only', path: '/new', prepare: asMember, do: (p) => p.getByText('Only writers can do this.').waitFor({ timeout: 2000 }).catch(() => undefined) },
     { name: 'people', path: '/account/household', prepare: asMember, do: (p) => p.getByRole('heading', { name: 'People' }).waitFor() },
   ],
+  lending: [
+    ...(['choose', 'member', 'typed'] as const).map((name): Step => ({
+      name, path: (data) => `/${data.drive}`, prepare: household,
+      async do(page) {
+        await page.getByRole('button', { name: 'Lend to a friend' }).click();
+        const field = page.getByLabel('Lend to', { exact: true });
+        await field.waitFor();
+        if (name === 'typed') await field.fill('Alder');
+        if (name === 'member') await page.getByRole('dialog').getByRole('button', { name: 'visitor' }).click({ timeout: 2000 }).catch(() => undefined);
+      },
+    })),
+    { name: 'list', path: '/', async do(page, data) {
+      const loaned = async (code: string, loan: object) => {
+        const { thing } = await (await page.request.get(`/api/things/${code}`)).json() as ThingDetail;
+        return { ...thing, loan: { id: 1, since: Date.now() - 86_400_000, lender: 1, home: null, root: { id: thing.id, code: thing.code, name: thing.name }, ...loan } };
+      };
+      const loans = [await loaned(data.drive, { borrower: 'Alder', due: '2027-02-01' }), await loaned(data.thing, { borrower: 'demo', member: 1 }), await loaned(data.ammo, { borrower: 'visitor', member: 3 })];
+      await page.route('**/api/loans', (route) => route.fulfill({ json: loans }));
+      await page.goto('/loans');
+      await page.getByRole('heading', { name: 'Alder' }).waitFor();
+    } },
+  ],
   admin: [{ name: 'households', path: '/admin/households', do: (p) => p.getByRole('switch', { name: 'Premium for Home' }).waitFor() },
     { name: 'game', path: '/admin/ux-preview/game', do: (p) => p.getByRole('button', { name: 'Next level' }).waitFor() },
     { name: 'game-level', path: '/admin/ux-preview/game', do: async (p) => {

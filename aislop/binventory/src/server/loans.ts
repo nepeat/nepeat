@@ -1,12 +1,12 @@
 import { HTTPException } from 'hono/http-exception';
-import { canLend, type Loan, type LoanReturn, type LoanTerms } from '../shared/loans.js';
+import { canLend, type Borrower, type Loan, type LoanReturn, type LoanTerms } from '../shared/loans.js';
 import { lotKey } from '../shared/lots.js';
 import { destinationProblem, holderProblem } from '../shared/move.js';
 import { tagged } from '../shared/names.js';
 import type { State, Thing } from '../shared/types.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
-import { requireOwn } from './households.js';
+import { requireHousehold, requireOwn } from './households.js';
 import { requireAvailable } from './loan-items.js';
 import type { Queries } from './storage.js';
 import { findThings, getThing, placeDrawer } from './things.js';
@@ -24,6 +24,16 @@ export async function loanCount(db: Queries) {
 export async function borrowers(db: Queries) {
   const rows = await db.all<{ detail: string }>("SELECT detail FROM events WHERE type = 'lent' ORDER BY id DESC");
   return [...new Set(rows.map(({ detail }) => (JSON.parse(detail) as { loan: LoanTerms }).loan.borrower))];
+}
+
+/** The name of a member comes from here, whatever the request calls them. */
+export async function borrowerOf(db: Queries, { borrower, member }: Borrower) {
+  if (member === undefined) return borrower;
+  const person = await db.first<{ name: string }>(
+    'SELECT u.name FROM members m JOIN users u ON u.id = m.user_id WHERE m.household_id = ? AND m.user_id = ?', requireHousehold(), member,
+  );
+  if (!person) throw fail(409, `${borrower} is no longer in this space. Choose again who gets it.`);
+  return person.name;
 }
 
 async function inside(db: Queries, thing: Thing) {
@@ -74,8 +84,9 @@ export async function lendable(db: Queries, thing: Thing, version?: string) {
   return items;
 }
 
-export async function lend(actor: Writer, thing: Thing, terms: LoanTerms, version?: string) {
+export async function lend(actor: Writer, thing: Thing, input: LoanTerms, version?: string) {
   const { db, now } = actor;
+  const terms = { ...input, borrower: await borrowerOf(db, input) };
   const items = await lendable(db, thing, version);
   const { quantity } = terms;
   if (thing.type === 'consumable') {

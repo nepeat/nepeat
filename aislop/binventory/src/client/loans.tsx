@@ -1,15 +1,17 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { canLend, loanLabel, type Loan } from '../shared/loans.js';
+import { canLend, loanLabel, type Borrower, type Loan } from '../shared/loans.js';
 import { lotLabel, wholeYear } from '../shared/lots.js';
 import { holderProblem } from '../shared/move.js';
 import { fullName, nameOfPlace, nameWithShelf, tagged } from '../shared/names.js';
 import type { Reference, Thing, ThingDetail } from '../shared/types.js';
+import { accountId } from './account-storage.js';
 import { api, NoConnection } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { ThingPicker } from './finder.js';
 import { describeContents, formatDate, today } from './format.js';
 import { useAction, useRepeatedSave } from './hooks.js';
+import { Icon } from './icons.js';
 import { useOnce } from './server.js';
 import { lotOptions } from './lot-fields.js';
 import { RETURNED } from './returns.js';
@@ -22,14 +24,22 @@ const line = 'flex flex-wrap items-center gap-x-4';
 const form = 'form wrap-anywhere [&_.entry_button]:flex-none';
 
 interface BorrowerProps {
-  value: string;
-  onChange: (name: string) => void;
+  value: Borrower;
+  onChange: (borrower: Borrower) => void;
 }
 
+const isMe = (member: number | undefined) => member !== undefined && String(member) === accountId;
+
+/** One field for a name and for somebody of the space. Only a tap on a member makes it them, never the same name. */
 export function BorrowerField({ value, onChange }: BorrowerProps) {
-  const { data = [] } = useOnce(['borrowers'], api.borrowers);
-  const typed = value.trim().toLowerCase();
-  const matches = data.filter((name) => name.toLowerCase().includes(typed));
+  const { data: names = [] } = useOnce(['borrowers'], api.borrowers);
+  const { data: space } = useOnce(['people'], api.household);
+  const typed = value.borrower.trim().toLowerCase();
+  const people = (space?.people ?? [])
+    .map(({ id, name }): Required<Borrower> => ({ borrower: name, member: id }))
+    .sort((a, b) => Number(isMe(b.member)) - Number(isMe(a.member)) || a.borrower.localeCompare(b.borrower));
+  const choices: Borrower[] = [...people, ...names.filter((name) => !people.some(({ borrower }) => borrower === name)).map((borrower) => ({ borrower }))];
+  const matches = choices.filter(({ borrower, member }) => borrower.toLowerCase().includes(typed) && (member !== undefined || borrower !== value.borrower));
   const { rows, more } = usePortion(typed, matches, 3);
   return (
     <>
@@ -40,14 +50,16 @@ export function BorrowerField({ value, onChange }: BorrowerProps) {
           placeholder="Name"
           maxLength={100}
           required
-          value={value}
-          onInput={(event) => onChange(event.currentTarget.value)}
+          value={value.borrower}
+          onInput={(event) => onChange({ borrower: event.currentTarget.value })}
         />
       </Field>
-      {matches.length > 0 && !matches.includes(value) && (
+      {value.member !== undefined ? <small class="mt-1 flex items-center gap-1 [&>.icon]:size-4"><Icon name="account" />In this space</small> : matches.length > 0 && (
         <div class="buttons mt-2">
-          {rows.map((name) => (
-            <button key={name} type="button" class="max-w-full px-3" onClick={() => onChange(name)}>{name}</button>
+          {rows.map(({ borrower, member }) => (
+            <button key={member ?? borrower} type="button" class="max-w-full px-3 [&>.icon]:size-4" onClick={() => onChange({ borrower, ...(member !== undefined && { member }) })}>
+              {member !== undefined && <Icon name="account" />}{borrower}{isMe(member) && ' (you)'}
+            </button>
           ))}
           {more}
         </div>
@@ -151,7 +163,7 @@ function GoesAlong({ detail }: { detail: ThingDetail }) {
 
 function LendForm({ detail, cancel, finish }: FormProps & { detail: ThingDetail }) {
   const { thing } = detail;
-  const [name, setName] = useState('');
+  const [who, setWho] = useState<Borrower>({ borrower: '' });
   const [due, setDue] = useState('');
   const [note, setNote] = useState('');
   const [amount, setAmount] = useState('1');
@@ -159,11 +171,12 @@ function LendForm({ detail, cancel, finish }: FormProps & { detail: ThingDetail 
   const lots = thing.lots?.filter((lot) => lot.quantity > 0) ?? [];
   const lot = lots[Number(choice)];
   const max = lot?.quantity ?? thing.quantity;
-  const borrower = name.trim();
+  const borrower = who.borrower.trim();
   const valid = !!borrower && (max === null || validAmount(amount, 1, max));
-  const changed = Boolean(name || due || note || amount !== '1' || choice !== '0');
+  const changed = Boolean(who.borrower || due || note || amount !== '1' || choice !== '0');
   const { busy, error, locked, submit } = useLoanSave('lend', changed, finish);
   const lend = () => submit((key) => api.lend(thing.id, {
+    ...who,
     borrower,
     version: detail.lendVersion!,
     ...(due && { due: wholeYear(due) }),
@@ -180,7 +193,7 @@ function LendForm({ detail, cancel, finish }: FormProps & { detail: ThingDetail 
       }}
     >
       <div inert={locked}>
-        <BorrowerField value={name} onChange={setName} />
+        <BorrowerField value={who} onChange={setWho} />
         <GoesAlong detail={detail} />
         {lots.length > 1 ? (
           <div class={lotOptions}>

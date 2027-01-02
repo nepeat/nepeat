@@ -264,7 +264,7 @@ export const api = {
   changePick: (id: number, change: PickChange, requestId: string) =>
     send<void>('POST', `/api/picks/${id}`, change, requestId, true),
   previewPicks: (id: number, revision: number, action: GatherAction) =>
-    get<GatherPreview>(`/api/picks/${id}/preview?${new URLSearchParams({ ...action, revision: String(revision) })}`),
+    get<GatherPreview>(`/api/picks/${id}/preview?${new URLSearchParams(Object.entries({ ...action, revision }).map(([name, value]) => [name, String(value)]))}`),
   matches,
   search: async (query: string, scanned = false) => (await matches(query, 1, scanned)).rows,
   scan: (code: string) => privateSearch(code)

@@ -29,6 +29,7 @@ const date = z.iso.date();
 const loanLine = z.string().trim().min(1).regex(/^[^\0\r\n]+$/);
 export const loanTerms = z.strictObject({
   borrower: loanLine.max(100),
+  member: z.int().positive().optional(),
   due: date.optional(),
   note: loanLine.max(500).optional(),
 });

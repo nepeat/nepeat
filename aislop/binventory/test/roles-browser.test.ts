@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, inject, it } from 'vitest';
 import { addMember, setWriter } from '../src/server/households.js';
-import type { Household, HouseholdInvite } from '../src/shared/types.js';
+import type { Household, HouseholdInvite, Thing } from '../src/shared/types.js';
 import { openChromium, serveBrowserApp } from './browser-app.js';
 import { fill, newLogin, type Home } from './crossing-data.js';
 
@@ -85,6 +85,31 @@ it('lets a member move, count and take stock', async () => {
   await field.fill(to.code);
   await field.press('Enter');
   await expect.poll(async () => (await app.running.thing(lamp.id)).parent).toBe(to.id);
+  expect(refused).toEqual([]);
+});
+
+it('lends to a member or to a typed name in one field, and shows what one has first', async () => {
+  const [drill, saw] = [await app.running.add({ name: 'Cordless drill' }), await app.running.add({ name: 'Hand saw' })];
+  const field = page.getByLabel('Lend to', { exact: true });
+  const lend = page.getByRole('dialog').getByRole('button', { name: 'Lend', exact: true });
+  const loan = async (thing: Thing) => (await app.running.thing(thing.id)).loan;
+  await shown(`/${drill.code}`);
+  await button('Lend to a friend').click();
+  await button('mia (you)').click();
+  await page.getByText('In this space').waitFor();
+  await lend.click();
+  await expect.poll(() => loan(drill)).toMatchObject({ borrower: 'mia', member: member.userId });
+  await shown(`/${saw.code}`);
+  await button('Lend to a friend').click();
+  await button('mia (you)').click();
+  await field.fill('mia');
+  await button('mia (you)').waitFor();
+  await field.fill('Alder');
+  await lend.click();
+  await expect.poll(() => loan(saw)).toMatchObject({ borrower: 'Alder' });
+  expect(await loan(saw)).not.toHaveProperty('member');
+  await shown('/loans');
+  expect((await page.locator('.loan-list h2').allInnerTexts())[0]).toBe('mia (you)');
   expect(refused).toEqual([]);
 });
 

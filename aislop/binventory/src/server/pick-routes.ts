@@ -16,8 +16,8 @@ export function pickRoutes(db: Database) {
   app.post('/', async (c) => c.json(await addPicks(actorFor(c, db), await readBody(c, pickAddition))));
   app.get('/:id', async (c) => c.json(await db.transaction((tx) => pickList(tx, id(c)))));
   app.get('/:id/preview', async (c) => {
-    const { revision, ...query } = c.req.query();
-    const action = gatherAction.safeParse(query);
+    const { revision, member, ...query } = c.req.query();
+    const action = gatherAction.safeParse({ ...query, ...(member !== undefined && { member: Number(member) }) });
     if (!action.success) throw fail(400, 'Choose how to finish this list.');
     return c.json(await db.transaction((tx) => previewPicks(tx, id(c), Number(revision), action.data)));
   });
