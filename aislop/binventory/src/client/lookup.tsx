@@ -8,6 +8,7 @@ import { api } from './api.js';
 import { Dialog, useContent } from './dialog.js';
 import { usePortion } from './pages.js';
 import { messageOf } from './hooks.js';
+import { useOnce } from './server.js';
 import { Icon } from './icons.js';
 import { lookupValues, type LookupTarget } from './lookup-values.js';
 import { useCameraSwitch } from './scanning/camera-switch.js';
@@ -59,6 +60,7 @@ function LookupPanel({ target, close, finish }: PanelProps) {
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const { data: service } = useOnce(['photo service'], api.photoService);
   const review = result && lookupValues(target, result, decisions);
   const questions = usePortion(result, review?.questions ?? []);
   useContent({ isUnsaved: !!review?.count, isSending: false });
@@ -166,7 +168,7 @@ function LookupPanel({ target, close, finish }: PanelProps) {
       {camera && <Camera report={read} onClose={() => setCamera(false)} />}
       {!result && !busy && (
         <p><small>
-          Only this search may go to outside sources and Claude. Leave out serial numbers and personal details.
+          Only this search may go to outside sources{service?.host === null ? '' : ' and Claude'}. Leave out serial numbers and personal details.
         </small></p>
       )}
       <div role="status">

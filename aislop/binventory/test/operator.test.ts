@@ -15,7 +15,7 @@ afterEach(async () => { await app.close(); });
 it('keeps creation off by default and restricts the premium switch to a household', async () => {
   const overview = await app.get<AdminOverview>(root);
   expect(await app.get<StartInvites>(root + '/invites')).toEqual({ enabled: false, invites: [], total: 0 });
-  expect(overview).toMatchObject({ people: 1, sharedDollars: 0, sharedLimit: 10, readingLimit: 500, recentMistypes: 0 });
+  expect(overview).toMatchObject({ claude: false, people: 1, sharedDollars: 0, sharedLimit: 10, readingLimit: 500, recentMistypes: 0 });
   expect(overview.households).toMatchObject([{ id: 1, premium: true, storageLimit: null, budget: null }]);
   expect((await app.send('POST', root + '/invites')).status).toBe(403);
   expect(await app.db.first('SELECT 1 FROM invites')).toBeUndefined();

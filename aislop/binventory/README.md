@@ -1094,6 +1094,8 @@ PostgreSQL and a bucket it writes nothing to disk, and with SQLite only to
 | `FILES_DIR` | Keeps files in a directory. Used only when `BUCKET_HOST` is not set. |
 | `DATA_DIR` | Directory of the SQLite database, `/data` in the image. Not used with `DATABASE_URL`. |
 | `ANTHROPIC_API_KEY` and others | Optional, see [Filling in items from a photo](#filling-in-items-from-a-photo) |
+| `CLAUDE_READINGS` | Readings by Claude that each space has in a calendar month, `500` by default |
+| `LOOKUP_CONTACT` | Address or website that product catalogs can write to about requests from this copy. This repository by default |
 | `PORT`, `METRICS_PORT`, `HOST` | `8080`, `9090` and `0.0.0.0` in the image |
 
 If a sign-in setting is missing, the app starts but refuses every request except
@@ -1360,7 +1362,7 @@ space to finish it.
 
 ### Limits of a space
 
-Each space has 500 Claude readings per calendar month (UTC). Each call,
+Each space has 500 Claude readings per calendar month (UTC), or as many as `CLAUDE_READINGS` says. Each call,
 including a script attempt or catalog refinement, counts once when Claude returns
 usage, and also when somebody leaves or it takes too long. Barcodes, cached results
 and typing need no readings. In a space with premium, the first 300 label

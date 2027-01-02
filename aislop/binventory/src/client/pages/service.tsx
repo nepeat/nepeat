@@ -180,11 +180,11 @@ function Dashboard({ data }: { data: Awaited<ReturnType<typeof overview>> }) {
           <a key={what} href={href} class={`${name} ${quietLink}`}>{what}<b class={amount}>{number}</b></a>
         ))}
       </div>
-      <a href={adminPages.households} class={`${area} gap-3 ${quietLink}`}>
+      {data.claude && <a href={adminPages.households} class={`${area} gap-3 ${quietLink}`}>
         <h2 class={`${heading} justify-between`}>Claude this month <Icon name="chevron" /></h2>
         <Amounts of={[['Readings', total('readings').toLocaleString()], ['Cost', cost.format(total('dollars'))],
           ['Shared', `${cost.format(sharedDollars)} / $${sharedLimit}`]]} />
-      </a>
+      </a>}
       <div class={`${area} gap-3 low:text-sm`}>
         <h2 class={`${heading} ${attention ? '[&>.icon]:text-warn' : '[&>.icon]:text-good'}`}><Icon name={attention ? 'attention' : 'ready'} />
           {attention ? 'Needs a look' : 'Within limits'}</h2>
@@ -250,8 +250,9 @@ function InvalidEntries() {
 
 const stateLook = { open: 'text-good', paused: 'text-warn', closed: 'text-bad' };
 
-function Household({ home, busy, change, toggle }: {
+function Household({ home, claude, busy, change, toggle }: {
   home: Home;
+  claude: boolean;
   busy: boolean;
   change: (action: HouseholdAction) => void;
   toggle: () => void;
@@ -260,8 +261,8 @@ function Household({ home, busy, change, toggle }: {
   const facts = [
     ['Things', home.things.toLocaleString()],
     ['Storage', size(home.bytes)],
-    ['Claude this month', `${home.readings} · ${home.budget
-      ? `${cost.format(home.budget.dollars)} / $${home.budget.limit}` : cost.format(home.dollars)}`],
+    ...(claude ? [['Claude this month', `${home.readings} · ${home.budget
+      ? `${cost.format(home.budget.dollars)} / $${home.budget.limit}` : cost.format(home.dollars)}`] as const] : []),
   ] as const;
   const canRestore = restoreUntil !== null && restoreUntil > Date.now();
   return (
@@ -321,7 +322,7 @@ function Overview({ dashboard }: { dashboard: boolean }) {
       <Problem text={error || problem} reveal />
       <ul class={cards}>
         {data.households.map((home) =>
-          <Household key={home.id} home={home} busy={busy} change={(action) => change(home, action)}
+          <Household key={home.id} home={home} claude={data.claude} busy={busy} change={(action) => change(home, action)}
             toggle={() => toggle(home)} />)}
       </ul>
     </>

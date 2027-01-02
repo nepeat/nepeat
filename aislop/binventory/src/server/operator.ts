@@ -43,7 +43,7 @@ async function people(db: Queries): Promise<ManagedPerson[]> {
   });
 }
 
-async function overview(db: Database): Promise<AdminOverview> {
+async function overview(db: Database, claude: boolean): Promise<AdminOverview> {
   const homes = await db.all<{ id: number; name: string; last: number | null; closed: number | null; paused: number; premium: number }>(
     'SELECT id, name, last_used_at AS last, closed_at AS closed, paused, premium FROM households ORDER BY id',
   );
@@ -78,12 +78,12 @@ async function overview(db: Database): Promise<AdminOverview> {
     };
   }));
   return {
-    households, people: people!.count, recentMistypes: mistypes!.count, readingLimit: READINGS,
+    claude: claude || usage.length > 0, households, people: people!.count, recentMistypes: mistypes!.count, readingLimit: READINGS,
     sharedDollars: usage.reduce((sum, row) => sum + Number(row.shared), 0) / DOLLAR, sharedLimit: POOL / DOLLAR,
   };
 }
 
-export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean, secret: string) {
+export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean, secret: string, claude: boolean) {
   const app = new Hono<AppEnv>();
   const key = inviteKey(secret, 'start');
   app.use(async (c, next) => {
@@ -93,7 +93,7 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
   app.use(bodyLimit({ maxSize: 4096 }));
   const build = process.env['COMMIT'] || 'local';
   app.get('/build', (c) => c.json(build));
-  app.get('/', async (c) => c.json(await overview(db)));
+  app.get('/', async (c) => c.json(await overview(db, claude)));
   app.get('/people', async (c) => c.json(await people(db)));
   app.get('/invites', async (c) => {
     const { rows, total } = await inviteHistory(db, c.get('session').userId, key, publicUrl, Number(c.req.query('limit') ?? 4), false, null);
