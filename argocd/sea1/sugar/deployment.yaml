@@ -1,0 +1,101 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sugar
+spec:
+  replicas: 1
+  # One SQLite writer on a ReadWriteOnce volume: the old pod must stop before the new one starts.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sugar
+  template:
+    metadata:
+      labels:
+        app: sugar
+      annotations:
+        reloader.stakater.com/auto: "true"
+    spec:
+      serviceAccountName: sugar
+      automountServiceAccountToken: false
+      hostAliases:
+        - ip: 10.96.0.54
+          hostnames: [auth.generalprogramming.org]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: sugar
+          image: ghcr.io/nepeat/nepeat/sugar-server
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+          env:
+            - name: PUBLIC_URL
+              value: https://sugar.owo.me
+            - name: SUGAR_DB
+              value: /data/sugar.sqlite
+            - name: VM_URL
+              value: http://vminsert-sea1-victoriametrics.victoriametrics.svc.cluster.local:8480/insert/0/prometheus
+            - name: METRICS_PORT
+              value: "9090"
+            # Authentik marks every email unverified; people cannot change their own address there.
+            - name: OIDC_TRUST_EMAILS
+              value: "1"
+          envFrom:
+            - secretRef:
+                name: sugar-secrets
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          # Traefik needs a moment to stop using the old pod.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: sugar-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

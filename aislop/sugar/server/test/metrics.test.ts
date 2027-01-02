@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { METRIC_NAME, metricsExporter, metricsWriter, prometheusBody, prometheusLine } from '../src/metrics.js';
-import { Store, type Reading } from '../src/store.js';
+import { Store, type ExportedReading } from '../src/store.js';
 import { post, SENSOR, testApp } from './helpers.js';
 
-const reading: Reading = {
+const reading: ExportedReading = {
+  userId: 'household',
   sensorSerial: 'SERIAL-001',
   valueMgdl: 123.5,
   measuredAt: 1_700_000_060,
@@ -21,12 +22,12 @@ const okFetch = (calls: Array<{ url: string; body: string; signal: AbortSignal |
 describe('VictoriaMetrics export', () => {
   it('formats gauge lines with sensor and kind labels', () => {
     expect(METRIC_NAME).toBe('sugar_glucose_mgdl');
-    expect(prometheusLine(reading)).toBe('sugar_glucose_mgdl{sensor="SERIAL-001",kind="realtime"} 123.5 1700000060');
+    expect(prometheusLine(reading)).toBe('sugar_glucose_mgdl{user="household",sensor="SERIAL-001",kind="realtime"} 123.5 1700000060');
     expect(prometheusLine({ ...reading, kind: 'historic', sensorSerial: 'a"b\\c' })).toBe(
-      'sugar_glucose_mgdl{sensor="a\\"b\\\\c",kind="historic"} 123.5 1700000060',
+      'sugar_glucose_mgdl{user="household",sensor="a\\"b\\\\c",kind="historic"} 123.5 1700000060',
     );
     expect(prometheusBody([reading, { ...reading, measuredAt: 1_700_000_120 }])).toBe(
-      'sugar_glucose_mgdl{sensor="SERIAL-001",kind="realtime"} 123.5 1700000060\nsugar_glucose_mgdl{sensor="SERIAL-001",kind="realtime"} 123.5 1700000120\n',
+      'sugar_glucose_mgdl{user="household",sensor="SERIAL-001",kind="realtime"} 123.5 1700000060\nsugar_glucose_mgdl{user="household",sensor="SERIAL-001",kind="realtime"} 123.5 1700000120\n',
     );
   });
 
@@ -41,7 +42,7 @@ describe('VictoriaMetrics export', () => {
     expect(response.status).toBe(200);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('http://vm:8428/api/v1/import/prometheus');
-    expect(calls[0]!.body).toBe('sugar_glucose_mgdl{sensor="SERIAL-001",kind="realtime"} 100 1700000060\n');
+    expect(calls[0]!.body).toBe('sugar_glucose_mgdl{user="household",sensor="SERIAL-001",kind="realtime"} 100 1700000060\n');
     expect(calls[0]!.signal).toBeInstanceOf(AbortSignal);
     // A duplicate upload is not exported twice.
     await t.request('/readings', post({
@@ -63,8 +64,8 @@ describe('VictoriaMetrics export', () => {
     }));
     expect(calls).toHaveLength(1);
     expect(calls[0]!.body).toBe(
-      'sugar_glucose_mgdl{sensor="SERIAL-001",kind="historic"} 101 1700000300\n' +
-      'sugar_glucose_mgdl{sensor="SERIAL-001",kind="realtime"} 100 1700000300\n',
+      'sugar_glucose_mgdl{user="household",sensor="SERIAL-001",kind="historic"} 101 1700000300\n' +
+      'sugar_glucose_mgdl{user="household",sensor="SERIAL-001",kind="realtime"} 100 1700000300\n',
     );
   });
 
@@ -106,7 +107,7 @@ describe('VictoriaMetrics export', () => {
     }));
     expect(retry.status).toBe(200);
     expect(await retry.json()).toEqual({ accepted: 0, duplicates: 1 });
-    expect(bodies).toEqual(['sugar_glucose_mgdl{sensor="SERIAL-001",kind="realtime"} 100 1700000060\n']);
+    expect(bodies).toEqual(['sugar_glucose_mgdl{user="household",sensor="SERIAL-001",kind="realtime"} 100 1700000060\n']);
     expect(t.store.pendingExport(10)).toHaveLength(0);
   });
 
@@ -148,8 +149,8 @@ describe('VictoriaMetrics export', () => {
 
   it('drains pending readings in batches and marks them only after success', async () => {
     const store = new Store(':memory:');
-    store.createSensor({ ...SENSOR, receiverId: 1630810673, label: null });
-    store.ingest([
+    store.createSensor('household', { ...SENSOR, receiverId: 1630810673, label: null });
+    store.ingest('household', [
       { sensorSerial: 'SERIAL-001', valueMgdl: 100, measuredAt: 1_700_000_060, kind: 'realtime', lifeCount: 1, quality: null },
       { sensorSerial: 'SERIAL-001', valueMgdl: 101, measuredAt: 1_700_000_120, kind: 'realtime', lifeCount: 2, quality: null },
     ], 1_800_000_000);

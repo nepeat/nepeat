@@ -558,6 +558,9 @@ importers:
       hono:
         specifier: ^5.0.5
         version: 5.0.6
+      openid-client:
+        specifier: ^6.9.1
+        version: 6.9.1
       tsx:
         specifier: ^4.23.16
         version: 4.23.18
@@ -571,6 +574,9 @@ importers:
       eslint:
         specifier: 10.17.0
         version: 10.17.0(jiti@2.7.0)
+      jose:
+        specifier: ^6.3.1
+        version: 6.3.1
       typescript:
         specifier: npm:@typescript/typescript6@6.0.2
         version: '@typescript/typescript6@6.0.2'
