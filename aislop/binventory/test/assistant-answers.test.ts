@@ -19,6 +19,7 @@ afterEach(async () => {
   await close();
 });
 
+// IDs have no i, l or o, so a name with one of them never matches an ID by chance.
 const found = async (query: string) => (await assistant<{ things: object[] }>('find', { query })).things;
 const refusal = async (tool: string, args: object) => (await assistant(tool, args)).error;
 
@@ -69,19 +70,19 @@ it('matches product links in order descriptions and asks for a line ID when two 
 });
 
 it('says what is lent, and to whom', async () => {
-  const saw = await app.add({ name: 'Saw', parent: bin.id });
+  const drill = await app.add({ name: 'Drill', parent: bin.id });
   const pouch = await app.add({ type: 'bin', name: 'Pouch', parent: room.id });
   await app.add({ name: 'Awl', parent: pouch.id });
-  const screws = await app.add({ type: 'consumable', name: 'Screws', parent: bin.id, quantity: 10 });
-  for (const [{ code }, more] of [[saw, { due: '2027-02-01' }], [pouch, {}], [screws, { quantity: 4 }]] as const) {
+  const bolts = await app.add({ type: 'consumable', name: 'Bolts', parent: bin.id, quantity: 10 });
+  for (const [{ code }, more] of [[drill, { due: '2027-02-01' }], [pouch, {}], [bolts, { quantity: 4 }]] as const) {
     const { lendVersion: version } = await app.get<ThingDetail>(`/api/things/${code}`);
     expect((await app.send('POST', `/api/loans/${code}`, { version, borrower: 'Pat', ...more })).status).toBe(200);
   }
   const lent = { to: 'Pat', since: new Date().toISOString().slice(0, 10) };
-  expect(await found('Saw')).toMatchObject([{ place: null, lent: { ...lent, due: '2027-02-01', home: bin.code } }]);
-  expect(await assistant('look', { code: saw.code })).toMatchObject({ lent });
+  expect(await found('Drill')).toMatchObject([{ place: null, lent: { ...lent, due: '2027-02-01', home: bin.code } }]);
+  expect(await assistant('look', { code: drill.code })).toMatchObject({ lent });
   expect(await found('Awl')).toMatchObject([{ lent: { ...lent, with: pouch.code } }]);
-  expect(await found('Screws')).toMatchObject([{ place: bin.code, quantity: 6, lent: { ...lent, count: 4 } }]);
+  expect(await found('Bolts')).toMatchObject([{ place: bin.code, quantity: 6, lent: { ...lent, count: 4 } }]);
   expect((await found('Box'))[0]).not.toHaveProperty('lent');
 });
 
