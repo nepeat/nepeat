@@ -57,6 +57,23 @@ def exercise():
     page_html = request(200, path="/doku.php?id=test:page", user="erin")
     assert b'<span class="page-tag">#ai</span>' in page_html and b"plugins.local.php failed" not in page_html
     assert b"do=logout" in page_html and b"do=register" not in page_html
+    recent = "/doku.php?id=start&do=recent&show_changes=both"
+    link = recent.replace("&", "&amp;").encode()
+    assert link in page_html and b"home-recent" not in page_html
+    assert request(200, path="/", user="erin").count(link) == 2
+    request(200, {"op": "create", "id": "other:notes", "text": prefix}, user="agent-codex")
+    docker("exec", container, "php84", "-r", """
+        $_SERVER['REMOTE_USER'] = 'erin';
+        define('DOKU_INC', '/wiki/');
+        require 'inc/init.php';
+        $id = 'media:sample.png';
+        io_saveFile(mediaFN($id), file_get_contents('lib/tpl/dokuwiki/images/apple-touch-icon.png'));
+        addMediaLogEntry(time(), $id, DOKU_CHANGE_TYPE_CREATE, 'Sample media');
+    """)
+    feed = request(200, path=recent, user="erin")
+    assert b"agent-capy" in feed and b"agent-codex" in feed
+    assert b"media:sample.png" in feed and b"<bdi>erin</bdi>" in feed.split(b'dw__recent')[1]
+    assert b'selected="selected" value="both"' in feed
     request(403, {**new, "op": "edit", "text": "No tag"})
     edited = request(200, {**new, "op": "edit", "text": prefix + "Second draft"}, user="agent-codex")
     request(409, {**new, "op": "delete"})
@@ -84,6 +101,6 @@ with tempfile.TemporaryDirectory() as tmp:
             time.sleep(0.2)
         docker("exec", container, "sh", "-c", "echo 'Example only {{tag>ai}}' > /data/pages/human.txt")
         exercise()
-        print("PASS mTLS, role separation, page rules, conflict, history and denied paths")
+        print("PASS mTLS, role separation, page rules, conflict, history, denied paths and site-wide changes")
     finally:
         docker("rm", "-f", container)

@@ -1,0 +1,71 @@
+#dokuwiki__header > .pad {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 1.25rem;
+}
+#dokuwiki__header .headings {
+    order: -1;
+    width: auto;
+}
+#dokuwiki__header .logo a {
+    display: flex;
+    align-items: center;
+}
+#dokuwiki__header .logo a span {
+    padding: 0;
+}
+#dokuwiki__header .tools {
+    margin-left: auto;
+}
+#dokuwiki__header .breadcrumbs {
+    width: 100%;
+}
+#dokuwiki__header a.site-recent {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .65rem .8rem;
+    margin-bottom: 1.5em;
+    border-radius: .4rem;
+    color: #16583e;
+    background: #e2f4ea;
+    font-weight: bold;
+    font-size: .875rem;
+}
+#dokuwiki__header a.site-recent:hover,
+#dokuwiki__header a.site-recent:focus {
+    background: #c5ead6;
+    text-decoration: underline;
+}
+.dokuwiki .page .home-recent {
+    clear: both;
+    padding-top: 1em;
+    border-top: 1px solid #ddd;
+    margin: 1.5em 0 0;
+}
+@media (max-width: 50rem) {
+    #dokuwiki__header > .pad {
+        column-gap: .5rem;
+    }
+    #dokuwiki__header .logo a img {
+        height: 2.6rem;
+        margin-right: .3em;
+    }
+    #dokuwiki__header .tools {
+        width: 100%;
+    }
+    #dokuwiki__header a.site-recent {
+        margin: 0 0 .5em auto;
+        padding: .7rem .5rem;
+        font-size: .8125rem;
+    }
+    #dokuwiki__header .headings ul.a11y.skip {
+        position: absolute !important;
+        left: -9999px !important;
+    }
+    #dokuwiki__header .headings ul.a11y.skip:focus-within {
+        left: 1em !important;
+        background: white;
+    }
+}
