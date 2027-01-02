@@ -44,7 +44,7 @@ The optional BLE reader is off by default. Turn on **Read sensor over Bluetooth*
 - After a drop the connect request has no time limit and stays with iOS. Scanning happens only while the app is open. After three failed setups iOS is asked to start the next connect a minute later, after ten failures 5 minutes later, and 5 minutes later after three refusals of the key.
 - The link's own keys and the last outgoing sequence number are kept in the Keychain while the link is up (`LinkSessionStore`), so a relaunched app reads on without a handshake. If they do not fit, the app drops the link and runs the cached reconnect.
 - Setup takes 10 to 12 seconds on a live sensor, nearly all of it turning on the seven notifications. All seven stay on.
-- A reading is stored in `LocalStore` before anything else happens with it, and the history position after the reading. In the background two readings share an upload; after three failures the server is tried every five minutes.
+- A reading is stored in `LocalStore` before anything else happens with it, and the history position after the reading. Each reading is uploaded when it arrives: the sensor sends it a minute after the time it carries (measured: 60 to 64 s on the server), so waiting for a second one would pass two minutes. After three failures the server is tried every five minutes.
 - The server lease lasts 15 minutes and is renewed after an upload. Without an answer from the server the reader goes on; another device's lease makes it let go.
 - After a gap the sensor is asked once for the missed minutes and for the missed five-minute history.
 - The server token, the sensor and link keys and the stored files are readable from the first unlock after a restart of the phone.

@@ -347,14 +347,16 @@ final class HeldLinkTests: XCTestCase {
     }
   }
 
-  func testHoldsOneLinkAndSharesUploadsInTheBackground() async throws {
+  func testHoldsOneLinkAndUploadsEachReadingInTheBackground() async throws {
     let link = try await connected()
     for lc in 201...220 { try await minute(lc) }
     try await until("uploads finished") { await self.allButTheNewestUploaded() }
     assertMinutes(201...220)
     XCTAssertEqual(central.connects, [0])
     XCTAssertEqual(sensor.handshakes, 1)
-    XCTAssertEqual(host.uploads, 10, "two readings share an upload")
+    let slowest = await link.currentStatus().diagnostics.slowestUpload
+    XCTAssertEqual(host.uploads, 20, "one upload a minute, not one per message")
+    XCTAssertLessThan(slowest, 1, "no reading waits for the next one")
     XCTAssertEqual(central.scans, 0)
     let status = await link.currentStatus()
     XCTAssertEqual(status.diagnostics.missedToday(at: clock.time), 0)
