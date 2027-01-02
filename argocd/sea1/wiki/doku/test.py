@@ -56,6 +56,7 @@ def exercise():
     assert request(200, {**page, "op": "read"})["ai"]
     page_html = request(200, path="/doku.php?id=test:page", user="erin")
     assert b'<span class="page-tag">#ai</span>' in page_html and b"plugins.local.php failed" not in page_html
+    assert b"do=logout" in page_html and b"do=register" not in page_html
     request(403, {**new, "op": "edit", "text": "No tag"})
     edited = request(200, {**new, "op": "edit", "text": prefix + "Second draft"}, user="agent-codex")
     request(409, {**new, "op": "delete"})
