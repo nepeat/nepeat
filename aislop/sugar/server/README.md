@@ -13,12 +13,12 @@ sensors of the Lingo family.
 
 ## What it is
 
-- HTTP JSON API for sensors, leases, readings, summaries, per-user key/value data, personal access
-  tokens and admin allowlist management, shared with the iOS app in `../app`.
+- HTTP JSON API for sensors, leases, readings, summaries, per-user key/value data and admin
+  allowlist management, shared with the iOS app in `../app`.
 - **Multi-user with strict isolation.** Every sensor, lease, reading and data document belongs to
   one user (`users.id`, a stable internal id such as `household` or `u_<uuid>`). There is no sensor
   sharing in v1. Users sign in through OIDC (Authentik at `https://sugar.owo.me`), and the iOS app
-  authenticates with a personal access token minted per user.
+  authenticates only through the device-code sign-in, which issues an expiring device credential.
 - SQLite storage in one file (`node:sqlite`, no external database). Schema migrations run in code
   on startup; the upgrade from the single-token schema moves existing sensors, leases and readings
   to the `household` bootstrap user with no data loss.
@@ -35,14 +35,14 @@ sharing sensors between users, and refresh of OIDC tokens after sign-in.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SUGAR_TOKEN` | (unset) | Legacy household bearer token; maps to the `household` bootstrap user. Kept working so existing clients do not break. At least one of `SUGAR_TOKEN` and the OIDC trio must be set |
+| `SUGAR_TOKEN` | (unset) | Legacy household bearer token, for CLI/scripts only; maps to the `household` bootstrap user. Not used by the iOS app (it signs in with the device flow). Can be left unset. At least one of `SUGAR_TOKEN` and the OIDC trio must be set |
 | `OIDC_ISSUER` | (unset) | OIDC issuer URL, e.g. `https://auth.generalprogramming.org/application/o/sugar/` (trailing slash) |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | (unset) | OIDC client credentials (must be set together with `OIDC_ISSUER`) |
 | `PUBLIC_URL` | (unset) | Public base URL of the deployment, e.g. `https://sugar.owo.me`; required with OIDC. Used for the redirect URI `<PUBLIC_URL>/auth/callback` and CSRF origin checks |
 | `OIDC_TRUST_EMAILS` | (unset) | `1` treats the provider's email as verified. Authentik reports `email_verified: false`, so the sea1 deployment sets it. Sugar trusts that email only to admit a new account on its first sign-in (see [Email trust and identity](#email-trust-and-identity)); it is only safe while Authentik emails are stable and cannot be changed by users |
 | `FIRST_USER` | (unset) | Display name of the first admin (like binventory's `FIRST_USER`). Used when the first allowed OIDC user claims the `household` bootstrap user |
 | `FIRST_USER_EMAILS` | (unset) | Comma-separated email addresses seeded into the allowlist on startup. The first becomes admin; the rest are members. Without it only an existing allowlist entry (or an admin adding one) lets somebody in |
-| `SUGAR_DEVICE_TOKEN_DAYS` | `90` | Lifetime in days of the personal access token minted by a device sign-in. Integer 1–365 (a larger value is capped at 365; a non-integer stops startup). Device sign-in tokens always carry `expiresAt`; none is minted without an expiry |
+| `SUGAR_DEVICE_TOKEN_DAYS` | `90` | Lifetime in days of the device credential issued by a device sign-in. Integer 1–365 (a larger value is capped at 365; a non-integer stops startup). Device credentials always carry `expiresAt`; none is issued without an expiry |
 | `SUGAR_DB` | `data/sugar.sqlite` | SQLite database file; the folder is created if missing |
 | `HOST` | `0.0.0.0` | Address to listen on |
 | `PORT` | `8080` | Public HTTP port (integer 1–65535) |
@@ -64,19 +64,24 @@ There are three ways a request authenticates:
    30 days), stored hashed nowhere but kept in the `sessions` table with a CSRF token. Session
    mutations need `x-csrf-token` or an `Origin` equal to `PUBLIC_URL` (the account page forms carry
    the token in a hidden field).
-2. **Personal access token (PAT)** as `Authorization: Bearer sgr_…` for the data API and `/me`.
-   Tokens are 32 random bytes (base64url) prefixed `sgr_`; only their SHA-256 is stored
-   (`api_tokens.token_hash`). They can be created in the account page or with
-   `POST /me/tokens`; `expiresInDays` is optional (1–365). Up to 100 active tokens per user.
-3. **Legacy `SUGAR_TOKEN`** as `Authorization: Bearer <token>`. It always maps to the `household`
-   bootstrap user, so an existing app configuration keeps working. With OIDC, the first allowed
-   admin who signs in *claims* the bootstrap user (its `issuer`/`subject`/email/name are attached),
-   so all migrated sensors and readings belong to that person. After that the legacy token keeps
-   acting as that same user; unset `SUGAR_TOKEN` in Vault to turn it off.
+2. **Device credential** as `Authorization: Bearer sgr_…` for the data API and `/me`. The only
+   way to get one is a completed device sign-in (below): there is no personal access token
+   feature and no endpoint that mints a token on demand. Credentials are 32 random bytes
+   (base64url) prefixed `sgr_`; only their SHA-256 is stored (`api_tokens.token_hash`, table name
+   kept from v2). Each credential is named `Device sign-in: <deviceName>`, records the device
+   name and client, always has an expiry (`SUGAR_DEVICE_TOKEN_DAYS`, default 90), and can be
+   signed out from the account page (`POST /account/devices/{id}/revoke`, session + CSRF), which
+   revokes it immediately.
+3. **Legacy `SUGAR_TOKEN`** as `Authorization: Bearer <token>`, kept only for CLI/scripts and
+   tests. It always maps to the `household` bootstrap user. With OIDC, the first allowed admin who
+   signs in *claims* the bootstrap user (its `issuer`/`subject`/email/name are attached), so all
+   migrated sensors and readings belong to that person. After that the legacy token keeps acting as
+   that same user; it is not a personal access token and the app never uses it. Unset
+   `SUGAR_TOKEN` in Vault to turn it off.
 
 **The iOS app has no browser session.** It uses the OAuth 2.0 Device Authorization Grant through
-this server, with a confirmation step on the Sugar origin so that a device cannot get a token
-just because somebody opened a link:
+this server, with a confirmation step on the Sugar origin so that a device cannot get a
+credential just because somebody opened a link:
 
 1. The app calls `POST /auth/device/start` with `{ "deviceName": "<name>", "client": "<short client description>" }`
    (`deviceName` ≤ 200 chars, `client` ≤ 100, both optional; the body may be empty). The server
@@ -99,23 +104,24 @@ just because somebody opened a link:
      the provider can see or decide it. Both buttons POST to `/auth/device/confirm` with the
      session cookie and the CSRF token (hidden form field `csrf`, `id`, `decision=approve|deny`).
    - Approve → the next poll returns `200 { "status": "ok", "token", "tokenId", "expiresAt", "user" }`
-     and the sign-in is single-use (later polls `410 expired`). The PAT is named
-     `Device sign-in: <deviceName>` (or `Device sign-in` when no name was given), listed in
-     `/me/tokens` and on the account page with its `expiresAt`, and expires after
-     `SUGAR_DEVICE_TOKEN_DAYS` days (default 90, never null). The provider's own access token never
-     leaves this server.
+     and the sign-in is single-use (later polls `410 expired`). The issued device credential is
+     named `Device sign-in: <deviceName>` (or `Device sign-in` when no name was given), is listed
+     on the account page under **Signed-in devices** with its device name, client, `createdAt`,
+     `expiresAt` and last use, and expires after `SUGAR_DEVICE_TOKEN_DAYS` days (default 90, never
+     null). The provider's own access token never leaves this server.
    - Deny → the poll returns `403 { "error": { "code": "denied" } }`.
    - The pending confirmation expires after 5 minutes; the poll then returns `410 expired` and
      the confirmation page `404`/`410`. If the server has no record of a `deviceCode` (for
      example after restoring an older database), the first provider-approved poll still creates a
      pending confirmation rather than minting directly.
 
-The existing Settings screen (URL + bearer token) works unchanged; a "Sign in with Authentik"
-screen calls the device endpoints, handles `pending_confirmation` by showing the browser
-confirmation, and keeps the returned token. The PAT appears in `GET /me/tokens` like any other
-token (`name: "Device sign-in: <deviceName>"`, `expiresAt` set) so the person can revoke it from
-the account page or `DELETE /me/tokens/{id}`; admins see the same users in `GET /admin/users` but
-there is no admin listing of other users' tokens.
+**The app uses device sign-in only.** There is no personal access token feature, no token
+creation endpoint and no pasted-token fallback: a phone gets its credential only from the device
+flow above. It stores the returned `sgr_…` token in the Keychain and re-runs sign-in when the
+server answers 401 (revoked or expired). To cut off a lost or replaced phone, sign it out on the
+account page (**Signed-in devices** → **Sign out**, `POST /account/devices/{id}/revoke`), which
+revokes that device's credential immediately. Admins see the users in `GET /admin/users` but
+there is no admin listing or revocation of other users' devices.
 
 ### Allowlist
 
@@ -150,17 +156,19 @@ an admin:
 - On the Sugar side there is nothing to configure: keep `FIRST_USER_EMAILS` and
   `/admin/allowed-emails` to addresses whose Authentik owner you trust.
 
-### Why the app uses PATs + device flow
+### Why the app uses device sign-in
 
 Authentik's device authorization grant is not enabled on the shared `default` provider in
-megarepo, and the app cannot keep a browser session. Minting a PAT through the device grant
+megarepo, and the app cannot keep a browser session. Signing in through the device grant
 (a) works with any Authentik provider that allows the device code grant, (b) gives each app
-install a revocable, expiring credential visible in the account page, and (c) needs no browser
+install a revocable, expiring credential listed on the account page, and (c) needs no browser
 on the phone for the OIDC part. Because opening a verification link is not a decision to hand a
-token to whoever started the flow, Sugar adds its own browser confirmation of the named device
-(above) before minting, and the PAT always expires. If Authentik does not offer
-`device_authorization_endpoint`, the app can instead paste a PAT created in the account page
-(that flow needs no server changes).
+credential to whoever started the flow, Sugar adds its own browser confirmation of the named
+device (above) before issuing the credential, and the credential always expires. Persistent
+user-managed tokens were removed because they are clumsy for a mobile app and one more secret to
+copy around; the device flow is the only app credential. If Authentik does not offer
+`device_authorization_endpoint`, the app cannot sign in until the provider allows the device code
+grant (there is no fallback).
 
 ## Run
 
@@ -199,8 +207,8 @@ curl -H "Authorization: Bearer change-me" http://localhost:8080/sensors
 
 All responses are JSON; errors are `{ "error": { "code": "...", "message": "..." } }`, including
 unknown routes (404) and bodies over 2 MB (413). The data API (`/sensors*`, `/readings*`) accepts
-only `Authorization: Bearer <token>` (legacy token or PAT); the account API (`/me*`, `/admin*`)
-accepts a bearer token or a session cookie. `/healthz`, `/auth/login`, `/auth/callback`,
+only `Authorization: Bearer <token>` (a device credential from device sign-in, or the legacy
+`SUGAR_TOKEN`); the account API (`/me*`, `/admin*`) accepts a bearer token or a session cookie. `/healthz`, `/auth/login`, `/auth/callback`,
 `/auth/device/start`, `/auth/device/token` and `/auth/device/confirm` are public at the
 middleware level: the two device endpoints need no credential (the device has none yet), and
 `/auth/device/confirm` checks the Sugar session itself (a signed-out browser is redirected to
@@ -223,14 +231,11 @@ sign-in; the POST requires the session and CSRF). The scheme is case-insensitive
 
 | Method and path | Body / query | Response |
 | --- | --- | --- |
-| `GET /` | | Account page (HTML): signed in user, token list, create/revoke token, sensor account ID form; redirects to `/auth/login` when signed out and OIDC is on |
+| `GET /` | | Account page (HTML): signed in user, read-only list of signed-in devices (device name, client, created, expires, last used) with a Sign out button per device, and the sensor account ID form; redirects to `/auth/login` when signed out and OIDC is on |
 | `GET /me` | | `200 { user: { id, email, name, role, bootstrap, accountId } }` (`accountId` is `string \| null`) |
 | `PATCH /me` | `{ accountId: string \| null }` | `200 { user }`; `400 invalid_request` for a missing, non-string or invalid value |
-| `GET /me/tokens` | | `200 { tokens: [{ id, name, createdAt, lastUsedAt, expiresAt }] }` |
-| `POST /me/tokens` | `{ name, expiresInDays? }` | `201 { token, meta: { id, name, createdAt, expiresAt } }`; the token is shown only here |
-| `DELETE /me/tokens/{id}` | | `204`; revokes that token |
-| `POST /me/tokens/revoke-all` | | `200 { revoked }`; revokes every token of the caller |
 | `POST /account/account-id` | form `{ csrf, accountId }` (session only) | `302 /` on save (an empty `accountId` clears it); `400` re-renders the account page with the error; `403` without a session or CSRF token |
+| `POST /account/devices/{id}/revoke` | form `{ csrf }` (session only; `id` is the credential `tokenId`) | `302 /`; revokes that device's credential (its bearer token answers 401 from then on); `404` unknown, already revoked or another user's device; `403` without a session or CSRF token |
 | `POST /auth/logout` | | `204`; ends the session |
 | `GET /me/data` | `?namespace=&since=` | `200 { documents: DataDocument[], now }`; `since` filters `updatedAt > since` (delta sync) |
 | `GET /me/data/{namespace}/{key}` | | `200 DataDocument`, `404` |
@@ -261,7 +266,7 @@ and redirects to `/`. The value is a public identifier, not a secret, and is nev
 | `POST /admin/allowed-emails` | `{ email, role? }` | `201 { email, role, createdAt }`; `409 exists` |
 | `DELETE /admin/allowed-emails/{email}` | | `204`, `404` |
 
-### Data API (bearer only; every result is scoped to the token's user)
+### Data API (bearer only; every result is scoped to the bearer's user)
 
 | Method and path | Body / query | Response |
 | --- | --- | --- |
@@ -371,7 +376,7 @@ with no sign-in. On sea1 the Service does not publish it; `VMPodScrape` scrapes 
 the NetworkPolicy allows only vmagent to reach it. It exposes:
 
 - `sugar_build_info{version="..."}` 1
-- `sugar_users`, `sugar_tokens_active`, `sugar_sessions_active`
+- `sugar_users`, `sugar_device_tokens_active`, `sugar_sessions_active`
 - `sugar_sensors{user,state="active"|"ended"}`
 - `sugar_readings{user}`, `sugar_readings_pending_export{user}`, `sugar_data_keys{user}`
 

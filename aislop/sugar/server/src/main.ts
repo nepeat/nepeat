@@ -50,7 +50,7 @@ function readDeviceTokenDays(raw: string | undefined): number | undefined {
 if (!token) {
   const oidcConfigured = Boolean(env['OIDC_ISSUER'] || env['OIDC_CLIENT_ID'] || env['OIDC_CLIENT_SECRET']);
   if (!oidcConfigured) {
-    console.error('Set SUGAR_TOKEN (legacy household bearer token) and/or OIDC_ISSUER/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET');
+    console.error('Set SUGAR_TOKEN (legacy household bearer token for scripts) and/or OIDC_ISSUER/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET');
     process.exit(1);
   }
 }
