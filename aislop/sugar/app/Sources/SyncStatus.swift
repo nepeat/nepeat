@@ -85,7 +85,7 @@ struct SyncStatus: Equatable {
       status.nextAt = since.addingTimeInterval(seconds)
       status.nextLabel = "Next attempt"
     case .keyRejected(let seconds):
-      status.title = "Sensor refuses the connection"
+      status.title = "Sensor won't connect"
       status.detail = "If this doesn't pass, pair it again."
       status.tone = .warning
       status.nextAt = since.addingTimeInterval(seconds)
