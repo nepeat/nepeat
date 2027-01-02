@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Sugar</title>
+  <defs>
+    <linearGradient id="gold" x1="0.3290" y1="0.0302" x2="0.6710" y2="0.9698">
+      <stop offset="0" stop-color="#ffe24f"/>
+      <stop offset="1" stop-color="#ffc612"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#gold)"/>
+  <path d="M134.00 606.93 C157.33 615.26 229.00 683.60 274.00 656.93 C319.00 630.26 359.00 450.26 404.00 446.93 C449.00 443.60 499.00 630.26 544.00 636.93 C589.00 643.60 635.67 513.60 674.00 486.93 C712.33 460.26 757.33 478.60 774.00 476.93" fill="none" stroke="#14181a" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="774.00" cy="476.93" r="116" fill="#14181a"/>
+  <circle cx="774.00" cy="476.93" r="69.60" fill="#fffdf4"/>
+</svg>
