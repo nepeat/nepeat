@@ -1066,6 +1066,9 @@ versions at once, so there the IDs replace the old key.
 
 ## Run the container
 
+To run a copy of your own on one server, with HTTPS, sign-in and a daily backup, follow
+[deploy/README.md](deploy/README.md).
+
 The image is `ghcr.io/nepeat/nepeat/binventory`. It runs as user 1000. With
 PostgreSQL and a bucket it writes nothing to disk, and with SQLite only to
 `/data`, so the root file system can be read-only.

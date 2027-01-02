@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 512 512" fill="#14181a">
+  <title>A cat in a bin</title>
+  <rect width="512" height="512" fill="#ffd21f"/>
+  <g transform="translate(0 -4) scale(1 1.07)">
+    <path d="M122 232L106 201L121 202L111 181L129 179L136 101Q138 79 159 90L217 121Q256 110 295 121L353 90Q374 79 376 101L383 179L401 181L391 202L406 201L390 232Z"/>
+    <path fill="#fffaf3" d="M143 230L132 211L146 213L137 192L147 190L154 110L216 142Q256 130 296 142L358 110L365 190L375 192L366 213L380 211L369 230Z"/>
+    <path fill="#f4c690" d="M147 190L154 110L216 142L249 136L232 180Q193 162 147 190ZM268 136L296 142L358 110L365 190Q332 169 286 179Z"/>
+    <path fill="#dc883e" d="M204 136L216 142L244 137L225 164ZM279 139L296 142L325 127L325 173L284 166Z"/>
+    <path fill="#63554b" d="M179 124L206 138L216 155Q183 152 179 124ZM226 139L244 137L238 157ZM272 137L288 139L303 160Q273 152 272 137ZM320 131L340 119L329 151Z"/>
+    <path fill="#ef9992" d="M160 126L189 147L158 157ZM352 126L323 147L354 157Z"/>
+  </g>
+  <g transform="translate(0 11)">
+    <g fill="#e4ad39" stroke="#14181a" stroke-width="6">
+      <circle cx="201" cy="186" r="24"/>
+      <circle cx="311" cy="186" r="24"/>
+    </g>
+    <circle cx="201" cy="184" r="16"/>
+    <circle cx="311" cy="184" r="16"/>
+    <circle cx="207" cy="178" r="6" fill="white"/>
+    <circle cx="317" cy="178" r="6" fill="white"/>
+    <path d="M241 207Q238 200 256 200T271 207L260 218Q256 222 252 218Z" stroke="#492c29" stroke-width="5" fill="#ec9693"/>
+  </g>
+  <path d="M96 249H416L392 395Q388 423 354 423H158Q124 423 120 395Z"/>
+  <rect x="76" y="237" width="360" height="40" rx="14"/>
+  <g fill="#fffaf3" stroke="#14181a" stroke-width="14">
+    <rect x="127" y="218" width="56" height="46" rx="23"/>
+    <rect x="329" y="218" width="56" height="46" rx="23"/>
+  </g>
+  <rect x="136" y="273" width="240" height="124" rx="8" fill="#ffd21f"/>
+  <path d="M164 297h8v76H164ZM176 297h4v76H176ZM188 297h12v76H188ZM204 297h4v76H204ZM212 297h8v76H212ZM228 297h4v76H228ZM236 297h4v76H236ZM244 297h12v76H244ZM264 297h8v76H264ZM276 297h4v76H276ZM284 297h4v76H284ZM296 297h8v76H296ZM308 297h12v76H308ZM324 297h4v76H324ZM336 297h8v76H336Z"/>
+</svg>

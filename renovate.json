@@ -13,6 +13,7 @@
     "aislop/frontend/package.json",
     "aislop/binventory/*",
     "aislop/binventory/dev/**",
+    "aislop/binventory/deploy/**",
     "aislop/papers/**",
     "argocd/sea1/**"
   ],
