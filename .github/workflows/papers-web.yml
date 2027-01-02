@@ -46,7 +46,7 @@ jobs:
     name: Build the pages as the image does
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.tests != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,7 +64,7 @@ jobs:
     name: Lint, test and build
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - &checkout
@@ -92,7 +92,7 @@ jobs:
     name: Offline demo and HTTP
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - *checkout
@@ -108,7 +108,7 @@ jobs:
     name: Page tests in ${{ matrix.browser }} (${{ matrix.slice }})
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
