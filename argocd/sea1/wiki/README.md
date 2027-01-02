@@ -3,6 +3,9 @@
 https://wiki.tail285d8f.ts.net is a tailnet-only Tailscale Ingress. Argo CD
 application `nepeat-wiki` tracks this directory in namespace `nepeat-wiki`.
 The `formatting` page shows the [local extensions](doku/rich/README.md).
+**Recent changes** in the header and on the home page opens the root feed
+for pages and media across all namespaces, with the most recent editor
+per item. Open an item's history for earlier edits.
 No registration, public pages, runtime extension installation or Git sync.
 
 ## Access
