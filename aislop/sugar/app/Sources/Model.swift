@@ -61,6 +61,21 @@ enum HealthAccess {
   var healthStatus = "Not connected"
   var healthState = HealthAccess.State.needsRequest
   var offline = false
+  init() {
+    if let data = UserDefaults.standard.data(forKey: "sugarUser") {
+      user = try? JSONDecoder().decode(DeviceSignIn.User.self, from: data)
+    }
+  }
+  var user: DeviceSignIn.User? {
+    didSet {
+      guard oldValue != user else { return }
+      if let encoded = try? JSONEncoder().encode(user) {
+        UserDefaults.standard.set(encoded, forKey: "sugarUser")
+      } else {
+        UserDefaults.standard.removeObject(forKey: "sugarUser")
+      }
+    }
+  }
   var polling = PollSchedule()
   var reminderStatus: String?
   var ending = false
@@ -299,12 +314,15 @@ enum HealthAccess {
     }
   }
 
-  /// Uploads anything queued while offline. Failures leave the batches queued
-  /// for the next successful refresh.
+  /// Uploads anything queued while offline and mirrors pending-upload
+  /// metadata to the server's `queue` namespace (contract v2 /me/data).
   private func flushQueue(api: API) async {
-    _ = await LocalStore.shared.flush { readings in
-      try await api.upload(readings).accepted
-    }
+    _ = await LocalStore.shared.flushAndSync(
+      upload: { readings in try await api.upload(readings).accepted },
+      put: { namespace, key, value in
+        guard let json = try? JSONSerialization.data(withJSONObject: value) else { return }
+        _ = try? await api.putData(namespace: namespace, key: key, json: json)
+      })
   }
 
   /// Renders the graph from the local mirror (cached readings plus queued

@@ -299,6 +299,9 @@ struct Settings: View {
   @State private var address = ""
   @State private var token = ""
   @State private var notice: String?
+  @State private var signingIn = false
+  @State private var signInCode: String?
+  @State private var signInURL: URL?
   var body: some View {
     NavigationStack {
       Form {
@@ -317,6 +320,27 @@ struct Settings: View {
         Section {
           TextField("https://your-server", text: $address).keyboardType(.URL)
             .onChange(of: address) { if address != model.server?.address { token = "" } }
+          if model.user == nil {
+            Button(signingIn ? "Waiting for approval…" : "Sign in") {
+              Task { await signIn() }
+            }.disabled(signingIn || Server(address: address, token: "x").base == nil)
+            if signingIn, let code = signInCode {
+              VStack(alignment: .leading, spacing: 4) {
+                Text("Enter this code in the browser:").font(.footnote).foregroundStyle(Color.quiet)
+                Text(code).font(.title3.bold().monospaced())
+                if let url = signInURL {
+                  Button("Open sign-in page") {
+                    #if canImport(UIKit)
+                      UIApplication.shared.open(url)
+                    #endif
+                  }
+                }
+              }
+            }
+          } else if let user = model.user {
+            LabeledContent("Signed in", value: user.name ?? user.email ?? user.id)
+            Button("Use a pasted token instead") { model.user = nil }
+          }
           SecureField("Bearer token", text: $token)
           Button("Save connection") {
             let server = Server(address: address, token: token)
@@ -374,6 +398,70 @@ struct Settings: View {
           address = model.server?.address ?? ""
           token = model.server?.token ?? ""
         }
+    }
+  }
+
+  @MainActor private func signIn() async {
+    guard let base = Server(address: address, token: "pending").base else {
+      notice = "Enter the HTTPS server URL first."
+      return
+    }
+    signingIn = true
+    signInCode = nil
+    signInURL = nil
+    notice = nil
+    defer { signingIn = false }
+    do {
+      let transport = DeviceSignIn.HTTPTransport()
+      let start = try await transport.start(base: base)
+      signInCode = start.userCode
+      signInURL = URL(string: start.verificationUriComplete ?? start.verificationUri)
+      #if canImport(UIKit)
+        if let url = signInURL { await UIApplication.shared.open(url) }
+      #endif
+      let deadline = Date().addingTimeInterval(Double(start.expiresIn))
+      var interval = max(1, start.interval)
+      while Date() < deadline {
+        try? await Task.sleep(for: .seconds(interval))
+        let poll: DeviceSignIn.Poll
+        do {
+          poll = try await transport.poll(base: base, deviceCode: start.deviceCode, deviceName: DeviceIdentity.name)
+        } catch {
+          poll = .providerUnavailable
+        }
+        let (next, action) = DeviceSignIn.nextStep(after: poll, interval: interval)
+        interval = next
+        switch action {
+        case .finish:
+          if case .ok(let minted, _, let user) = poll {
+            let server = Server(address: address, token: minted)
+            try server.save()
+            model.server = server
+            model.user = user
+            model.reset(clearSensors: true)
+            token = minted
+            notice = "Signed in as \(user.name ?? user.email ?? user.id)."
+            signInCode = nil
+            return
+          }
+        case .waitAndPoll:
+          continue
+        case .restart, .showDenied, .showManualFallback:
+          notice =
+            action == .showDenied
+            ? "This account is not on the allowlist."
+            : action == .showManualFallback
+            ? "Sign-in is unavailable right now. Paste a token from the account page instead."
+            : "The sign-in code expired. Start again."
+          signInCode = nil
+          return
+        }
+      }
+      notice = "Sign-in expired. Start again."
+      signInCode = nil
+    } catch {
+      notice = error.localizedDescription
+      signInCode = nil
     }
   }
 }

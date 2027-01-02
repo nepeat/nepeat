@@ -121,6 +121,24 @@ actor LocalStore {
     try? FileManager.default.removeItem(at: sensorsFile)
     try? FileManager.default.removeItem(at: readingsFile)
   }
+
+  // MARK: server-side mirror (contract v2 /me/data, namespaces queue/anchors)
+
+  /// Uploads everything queued and mirrors the pending metadata to the
+  /// server's `queue` namespace; readings themselves are idempotent.
+  func flushAndSync(
+    upload: ([Reading]) async throws -> Int, put: (String, String, Any) async -> Void
+  ) async -> Int {
+    let accepted = await flush(upload: upload)
+    let pending = pendingReadings()
+    if !pending.isEmpty {
+      let meta = pending.map { ["s": $0.sensorSerial, "lc": $0.lifeCount, "k": $0.kind] }
+      await put("queue", "pending", meta)
+    } else {
+      await put("queue", "pending", [String]())
+    }
+    return accepted
+  }
 }
 
 enum OfflineSummary {

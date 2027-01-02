@@ -121,6 +121,76 @@ final class SugarTests: XCTestCase {
     XCTAssertEqual(summary.max, 102)
   }
 
+  func testDeviceFlowStateMachine() {
+    // happy path: pending → ok
+    var interval = 5
+    for poll in [DeviceSignIn.Poll.pending, .pending, .pending] {
+      (interval, _) = DeviceSignIn.nextStep(after: poll, interval: interval)
+      XCTAssertEqual(interval, 5)
+    }
+    (interval, _) = DeviceSignIn.nextStep(
+      after: .ok(token: "sgr_x", tokenId: "t", user: .init(id: "u", email: nil, name: nil, role: nil)),
+      interval: interval)
+    XCTAssertEqual(interval, 5)
+
+    // slow_down backs the interval off, capped
+    interval = 5
+    for expected in [10, 15, 20, 25, 30, 30] {
+      (interval, _) = DeviceSignIn.nextStep(after: .slowDown, interval: interval)
+      XCTAssertEqual(interval, expected)
+    }
+
+    // terminal states map to their actions
+    for (poll, action) in [
+      (DeviceSignIn.Poll.expired, DeviceSignIn.Action.restart),
+      (DeviceSignIn.Poll.denied, DeviceSignIn.Action.showDenied),
+      (DeviceSignIn.Poll.providerUnavailable, DeviceSignIn.Action.showManualFallback),
+    ] {
+      XCTAssertEqual(DeviceSignIn.nextStep(after: poll, interval: 5).action, action)
+    }
+  }
+
+  func testDeviceFlowRunOkAndDenied() async throws {
+    actor Scripted: DeviceSignIn.Transport {
+      let script: [DeviceSignIn.Poll]
+      var index = 0
+      init(_ script: [DeviceSignIn.Poll]) { self.script = script }
+      func start(base: URL) async throws -> DeviceSignIn.Start {
+        DeviceSignIn.Start(
+          deviceCode: "dc", userCode: "ABCD-EFGH", verificationUri: "https://s.example/verify",
+          verificationUriComplete: nil, expiresIn: 600, interval: 1)
+      }
+      func poll(base: URL, deviceCode: String, deviceName: String) async throws -> DeviceSignIn.Poll {
+        defer { index += 1 }
+        return script[min(index, script.count - 1)]
+      }
+    }
+    let server = Server(address: "https://s.example", token: "x")
+    let user = DeviceSignIn.User(id: "u1", email: "a@b.c", name: "n", role: "admin")
+    let ok = try await DeviceSignIn.run(
+      server: server, transport: Scripted([.pending, .slowDown, .ok(token: "sgr_t", tokenId: "t1", user: user)]),
+      deviceName: "test", sleep: { _ in })
+    XCTAssertEqual(ok.token, "sgr_t")
+    XCTAssertEqual(ok.user?.id, "u1")
+
+    do {
+      _ = try await DeviceSignIn.run(
+        server: server, transport: Scripted([.pending, .denied]), deviceName: "test",
+        sleep: { _ in })
+      XCTFail("expected denial")
+    } catch {
+      XCTAssertEqual(error.localizedDescription, "Sign-in was not allowed for this account.")
+    }
+
+    do {
+      _ = try await DeviceSignIn.run(
+        server: server, transport: Scripted([.providerUnavailable]), deviceName: "test",
+        sleep: { _ in })
+      XCTFail("expected fallback")
+    } catch {
+      XCTAssertEqual(error.localizedDescription, "Sign-in is unavailable right now. Paste a token instead.")
+    }
+  }
 
   func testSummary() {
     let other = Reading(

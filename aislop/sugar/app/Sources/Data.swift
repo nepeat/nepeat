@@ -319,4 +319,36 @@ struct API {
   func upload(_ readings: [Reading]) async throws -> Receipt {
     try await call("readings", body: JSONEncoder().encode(Batch(readings: readings)))
   }
+
+  // Contract v2: per-user key/value store (offline sync mirror).
+
+  struct DataDocument: Decodable {
+    var namespace: String
+    var key: String
+    var version: Int
+    var updatedAt: Int
+  }
+
+  func putData(namespace: String, key: String, json: Data, ifVersion: Int? = nil) async throws
+    -> DataDocument
+  {
+    var object: [String: Any] = ["value": try JSONSerialization.jsonObject(with: json)]
+    if let ifVersion { object["ifVersion"] = ifVersion }
+    let body = try JSONSerialization.data(withJSONObject: object)
+    return try await call("me/data/\(namespace)/\(key)", body: body, method: "PUT")
+  }
+
+  func getData(namespace: String, since: Int? = nil) async throws -> (
+    documents: [DataDocument], now: Int
+  ) {
+    var query = [String: String]()
+    if let since { query["since"] = String(since) }
+    struct Envelope: Decodable {
+      var documents: [DataDocument]
+      var now: Int
+    }
+    let envelope: Envelope = try await call("me/data", query: query)
+    return (envelope.documents, envelope.now)
+  }
 }
+
