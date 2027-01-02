@@ -3,7 +3,8 @@ import { fail } from './context.js';
 import { FIRST, inShared, requireHousehold } from './households.js';
 import type { Database } from './storage.js';
 
-export const READINGS = 500;
+/** How much each household can have read in a month. */
+export const READINGS = Number(process.env['CLAUDE_READINGS']) > 0 ? Number(process.env['CLAUDE_READINGS']) : 500;
 const SONNET_READINGS = 300;
 export const DOLLAR = 1_000_000_000;
 export const POOL = 10 * DOLLAR;
@@ -53,7 +54,7 @@ export async function reserveReading(db: Database, photo: boolean, tokens: numbe
        FROM claude_calls WHERE started_at >= ?2 AND (nanodollars IS NOT NULL OR started_at > ?3)`,
       home, monthStart(now), now - STALE_AFTER,
     );
-    if (usage!.readings >= READINGS) throw exhausted(now, 'This space has used all 500 readings');
+    if (usage!.readings >= READINGS) throw exhausted(now, `This space has used all ${READINGS} readings`);
     const sonnet = Boolean(settings.premium && photo && usage!.sonnet < SONNET_READINGS);
     const maximum = priceOf(sonnet, MAX_INPUT_TOKENS, tokens);
     const reserved = limit === null ? 0 : Math.min(maximum, limit - usage!.spent);

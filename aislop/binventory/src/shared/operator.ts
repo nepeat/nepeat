@@ -31,6 +31,8 @@ export interface ManagedHousehold {
 }
 
 export interface AdminOverview {
+  /** Whether Claude is set up, or was used this month. */
+  claude: boolean;
   households: ManagedHousehold[];
   people: number;
   sharedDollars: number;

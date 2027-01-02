@@ -258,7 +258,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
 
   const readPhotos = async (all: TakenPhoto[], found: LabelCode[], known: LabelReading, confirmed: ConfirmedLabel['values']) => {
     if (isPrivate || known.isPrivate || readFactoryLabel(found, confirmed) || found.some(({ text }) => containsPieceLabel(text))) return;
-    setStage(packageFirst ? 'Reading the package…' : found.some(({ text }) => readUbiquiti(text)) ? 'Reading the label…' : 'Asking Claude…');
+    setStage(packageFirst ? 'Reading the package…' : found.some(({ text }) => readUbiquiti(text)) || service?.host === null ? 'Reading the label…' : 'Asking Claude…');
     const answer = await api.readLabel(
       readingPackage ? 'package' : known.products.length > 0 ? 'detect' : 'ideas',
       found,
@@ -452,7 +452,7 @@ export function useLabelPhotos(options: LabelPhotosOptions) {
 
   const sticker = (
     <PhotoButton class="wide" disabled={busy} onFiles={(files) => read(files, true)}>
-      Read a sticker without Claude
+      {service?.host === null ? 'Read a sticker' : 'Read a sticker without Claude'}
     </PhotoButton>
   );
 

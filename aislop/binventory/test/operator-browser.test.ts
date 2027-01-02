@@ -22,6 +22,21 @@ it('refreshes household changes when returning to Admin', async () => {
   await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('false');
 });
 
+it('shows what Claude costs only where it is set up or was used', async () => {
+  const shown = () => page.getByText('Claude this month', { exact: true }).count();
+  await page.goto('/admin');
+  await page.getByText('Across all spaces').waitFor();
+  expect(await shown()).toBe(0);
+  await page.goto('/admin/households');
+  await page.getByText('Storage', { exact: true }).waitFor();
+  expect(await shown()).toBe(0);
+  await app.running.db.run(
+    'INSERT INTO claude_calls (household_id, started_at, sonnet, pooled, reserved, nanodollars) VALUES (1, ?, 0, 0, 0, 5)', Date.now(),
+  );
+  await page.reload();
+  await page.getByText('Claude this month', { exact: true }).waitFor();
+});
+
 it('only advances once while the older codes are loading', async () => {
   const hold = Promise.withResolvers<void>();
   await page.route('**/invalid-codes*', async (route) => {

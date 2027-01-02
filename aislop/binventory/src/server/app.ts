@@ -304,7 +304,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   const usedAt = new Map<number, number>();
   const admin = adminPages.dashboard;
-  app.route(`/api${admin}`, operatorRoutes(db, publicUrl, allowNewHouseholds, providers[0]!.clientSecret));
+  app.route(`/api${admin}`, operatorRoutes(db, publicUrl, allowNewHouseholds, providers[0]!.clientSecret, Boolean(options.claude)));
   app.on('GET', Object.values(adminPages), async (c, next) => {
     const { userId } = c.get('session');
     if (!await isOperator(db, userId)) return next();

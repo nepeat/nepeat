@@ -2,7 +2,9 @@ import type { AddressInfo } from 'node:net';
 import { serve, type ServerType } from '@hono/node-server';
 import type { BrowserContext, Page } from 'playwright-core';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
+import { TEST_KEY } from '../dev/claude.js';
 import { createTestIdp } from '../dev/idp.js';
+import { openClaude } from '../src/server/claude.js';
 import { startHousehold } from '../src/server/households.js';
 import { createSession, sessionCookie } from '../src/server/sessions.js';
 import { createSocketServer } from '../src/server/sockets.js';
@@ -38,6 +40,7 @@ beforeEach(async () => {
   app = running.open({
     allowNewHouseholds: true, site: inject('site'), splash: inject('splash'), signIn: { publicUrl: address, providers: [provider] },
     signInFetch: async (url, options) => idp.app.request(url, options as RequestInit),
+    claude: openClaude({ baseUrl: 'https://claude.example.com', model: 'haiku', receiptModel: 'sonnet', signIn: { apiKey: TEST_KEY } }, running.db),
   });
 });
 

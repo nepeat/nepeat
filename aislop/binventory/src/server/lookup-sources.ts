@@ -8,7 +8,9 @@ export interface LookupSource {
   read: (signal: AbortSignal) => Promise<LookupAnswer>;
 }
 
-const AGENT = 'binventory/0.1 (https://github.com/nepeat/nepeat/tree/master/aislop/binventory)';
+/** Catalogs ask for somebody whom they can write to. */
+const CONTACT = process.env['LOOKUP_CONTACT']?.trim() || 'https://github.com/nepeat/nepeat/tree/master/aislop/binventory';
+const AGENT = `binventory/0.1 (${CONTACT})`;
 const MAX_BYTES = 256 * 1024;
 
 export class LookupBackoff extends Error {
