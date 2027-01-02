@@ -108,19 +108,48 @@ struct Summary: Decodable {
   }
 
   static func demo(window: Window, now: Int) -> Summary {
-    let data = stride(from: window.seconds / 60, through: 0, by: -1).map { minute in
-      let t = Double(minute) + 5 * sin(Double(now) / 45)
-      let wave = 11 * sin(t / 26) - 6 * sin(t / 10) + 2 * cos(t / 3.8)
-      let bump = 37 * pow(Swift.max(0, sin((t - 37) / 33)), 4)
-      return Reading(
-        sensorSerial: "SG-2048", valueMgdl: (102 + wave + bump).rounded(),
-        measuredAt: now - minute * 60, kind: "realtime", lifeCount: 20160 - minute)
+    makeDemo(
+      pattern: .normal, window: window, end: now, now: now, activation: now - 20160 * 60,
+      serial: "SG-2048")
+  }
+
+  static func makeDemo(
+    pattern: DemoPattern, window: Window, end: Int, now: Int, activation: Int, serial: String
+  ) -> Summary {
+    guard pattern != .none else { return Summary(min: nil, max: nil, avg: nil, count: 0, readings: []) }
+    let start = Swift.max(activation + 3600, end - window.seconds)
+    guard end >= start else { return Summary(min: nil, max: nil, avg: nil, count: 0, readings: []) }
+    var data: [Reading] = []
+    var t = end
+    while t >= start {
+      let minute = (now - t) / 60
+      data.append(
+        Reading(
+          sensorSerial: serial, valueMgdl: demoValue(pattern, minute: minute, now: now),
+          measuredAt: t, kind: "realtime", lifeCount: (t - activation) / 60))
+      t -= 60
     }
+    data.reverse()
     let values = data.map { Double($0.valueMgdl) }
     return Summary(
       min: values.min(), max: values.max(), avg: values.reduce(0, +) / Double(values.count),
       count: data.count, readings: data)
   }
+
+  static func demoValue(_ pattern: DemoPattern, minute: Int, now: Int) -> Double {
+    let t = Double(minute) + 5 * sin(Double(now) / 45)
+    let wave = 11 * sin(t / 26) - 6 * sin(t / 10) + 2 * cos(t / 3.8)
+    let bump = 37 * pow(Swift.max(0, sin((t - 37) / 33)), 4)
+    switch pattern {
+    case .low: return (48 + 5 * sin(t / 14) + 3 * cos(t / 5)).rounded()
+    case .high: return (236 + 12 * sin(t / 18) + 6 * cos(t / 7)).rounded()
+    default: return (102 + wave + bump).rounded()
+    }
+  }
+}
+
+enum DemoPattern: Equatable {
+  case none, normal, stale, low, high
 }
 
 struct Problem: LocalizedError {

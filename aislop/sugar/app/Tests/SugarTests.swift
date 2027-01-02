@@ -83,9 +83,9 @@ final class SugarTests: XCTestCase {
     XCTAssertEqual(
       HealthAccess.state(available: true, asked: true, saveSucceeded: false, saveDenied: true),
       .denied)
-    XCTAssertEqual(HealthAccess.title(.allowed), "Writes allowed")
-    XCTAssertEqual(HealthAccess.title(.writing), "Connected")
-    XCTAssertEqual(HealthAccess.title(.denied), "Allow writes in Health settings.")
+    XCTAssertEqual(HealthAccess.title(.allowed), "On")
+    XCTAssertEqual(HealthAccess.title(.writing), "Synced")
+    XCTAssertEqual(HealthAccess.title(.denied), "Off")
     XCTAssertNotEqual(HealthAccess.title(.allowed), HealthAccess.title(.needsRequest))
   }
 

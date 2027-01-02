@@ -18,6 +18,9 @@ extension Color {
   static let quiet = pair(0x536064, 0xa0adb0)
   static let gold = pair(0xffd21f, 0xffd21f)
   static let leaf = pair(0x107153, 0x7fd4a8)
+  static let low = pair(0xc62838, 0xff7b85)
+  static let high = pair(0xa15c00, 0xffb84d)
+  static let inkOnGold = Color.black
 }
 
 extension View {
@@ -25,6 +28,13 @@ extension View {
     padding(18).frame(maxWidth: .infinity, alignment: .leading)
       .background(Color.surface, in: RoundedRectangle(cornerRadius: 22))
   }
+}
+
+/// Two columns on the open Duo; one column on a phone.
+enum Layout {
+  static let wideThreshold: CGFloat = 700
+  static let settingsWidth: CGFloat = 560
+  static let sensorWidth: CGFloat = 330
 }
 
 @main struct Sugar: App {
@@ -80,124 +90,285 @@ extension View {
 struct Dashboard: View {
   @Bindable var model: Model
   var runner: SensorRunner
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @ScaledMetric(relativeTo: .largeTitle) private var valueSize: CGFloat = 78
+  @ScaledMetric(relativeTo: .largeTitle) private var statusSize: CGFloat = 44
+
   var body: some View {
-    ScrollView {
-      VStack(spacing: 16) {
-        HStack {
-          Image(systemName: "waveform.path.ecg").font(.title3.bold()).foregroundStyle(.black)
-            .frame(width: 36, height: 36).background(
-              Color.gold, in: RoundedRectangle(cornerRadius: 11))
-          Text("Sugar").font(.title.bold()).tracking(-1)
-          Spacer()
-          Button {
-            model.tab = 1
-          } label: {
-            HStack(spacing: 6) {
-              if model.demo { Image(systemName: "play.circle.fill") }
-              Text(model.demo ? "Demo" : model.sensor?.title ?? "Sensors").lineLimit(1)
-              Image(systemName: "chevron.down").font(.caption2.bold())
-            }.font(.subheadline.weight(.medium)).padding(.horizontal, 13).padding(.vertical, 9)
-              .background(Color.surface, in: Capsule())
-          }
-        }.padding(.vertical, 6)
-        if model.signedOut {
-          VStack(alignment: .leading, spacing: 10) {
-            Label(
-              model.signInPrompt ?? "Sign in to your server in Settings to see readings.",
-              systemImage: "person.crop.circle.badge.exclamationmark")
-            Button("Sign in") { model.tab = 2 }.bold()
-          }.panel()
-        }
-        if let error = model.error, !model.signedOut {
-          VStack(alignment: .leading, spacing: 10) {
-            Label(error, systemImage: "exclamationmark.circle")
-            HStack {
-              Button(model.server == nil ? "Open Settings" : "Try again") {
-                if model.server == nil { model.tab = 2 } else { Task { await model.refresh() } }
-              }.bold()
-              if model.offline { Text("Showing saved data").font(.footnote) }
-            }
-          }.panel()
-        }
-        if let sensor = model.sensor, model.latest == nil {
-          Label(sensor.phase(at: model.now).title, systemImage: "clock").panel()
-        }
-        if runner.showsReader(model: model) {
-          SyncStatusBar(runner: runner)
-        }
-        if model.summary != nil || model.latest != nil {
-          VStack(alignment: .leading, spacing: 18) {
-            HStack {
-              Text("GLUCOSE").tracking(1.6)
-              Spacer()
-              if let latest = model.latest {
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                  let age = max(0, Int(context.date.timeIntervalSince(latest.date) / 60))
-                  HStack(spacing: 6) {
-                    Circle().fill(age > 5 ? Color.orange : Color.leaf).frame(width: 7, height: 7)
-                    Text(
-                      age == 0
-                        ? "Just now" : latest.date.formatted(.relative(presentation: .numeric)))
-                  }
-                }
-              }
-            }.font(.caption.bold()).foregroundStyle(Color.quiet)
-            HStack(spacing: 13) {
-              Text(model.latest?.displayValue ?? "—")
-                .font(.system(size: 78, weight: .semibold, design: .rounded)).tracking(-3)
-                .minimumScaleFactor(0.5).lineLimit(1).contentTransition(.numericText())
-              VStack(alignment: .leading, spacing: 4) {
-                if let trend = model.trend {
-                  Label(trend.1, systemImage: trend.0).font(.headline).foregroundStyle(Color.leaf)
-                }
-                Text("mg/dL").font(.subheadline.weight(.medium)).foregroundStyle(Color.quiet)
-              }
-            }
-            Graph(model: model)
-              .containerRelativeFrame(.vertical) { height, _ in
-                min(340, max(140, height - 520))
-              }
-            HStack(spacing: 0) {
-              ForEach(Window.allCases, id: \.self) { period in
-                Button {
-                  if model.window != period {
-                    model.window = period
-                    model.reset()
-                  }
-                } label: {
-                  Text(period.rawValue).font(.subheadline.bold())
-                    .frame(maxWidth: .infinity, minHeight: 34)
-                    .foregroundStyle(period == model.window ? Color.black : Color.quiet)
-                    .background(period == model.window ? Color.gold : .clear, in: Capsule())
-                }.accessibilityAddTraits(period == model.window ? .isSelected : [])
-              }
-            }.padding(4).background(Color.ground, in: Capsule())
-          }.panel()
-          if let summary = model.summary, summary.count > 0 {
-            HStack {
-              metric("Low", summary.min, "arrow.down")
-              Divider()
-              metric("Average", summary.avg, "equal")
-              Divider()
-              metric("High", summary.max, "arrow.up")
+    GeometryReader { geometry in
+      let wide = geometry.size.width >= Layout.wideThreshold
+      ScrollView {
+        VStack(spacing: 16) {
+          header
+          if model.signedOut {
+            VStack(alignment: .leading, spacing: 10) {
+              Label(
+                model.signInPrompt ?? "Sign in to your server in Settings to see readings.",
+                systemImage: "person.crop.circle.badge.exclamationmark")
+              Button("Sign in") { model.tab = 2 }.bold().frame(minHeight: 44)
             }.panel()
           }
-        } else if model.loading {
-          ProgressView("Loading readings").frame(maxWidth: .infinity, minHeight: 300)
-        } else if model.error == nil, !model.signedOut {
-          ContentUnavailableView {
-            Label("No sensors yet", systemImage: "sensor")
-          } actions: {
-            Button("Add a sensor") { model.tab = 1 }
-          }.panel()
+          if let error = model.error, !model.signedOut {
+            let layout =
+              typeSize.isAccessibilitySize
+              ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+              : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+              Label(error, systemImage: "exclamationmark.circle")
+                .frame(maxWidth: .infinity, alignment: .leading)
+              Button("Try again") { Task { await model.refresh() } }.bold()
+                .frame(minHeight: 44)
+            }.panel()
+          }
+          if runner.showsReader(model: model) {
+            SyncStatusBar(runner: runner)
+          }
+          if model.summary != nil || model.latest != nil {
+            if wide {
+              HStack(alignment: .top, spacing: 16) {
+                VStack(spacing: 16) {
+                  readingPanel(graph: false)
+                  if let summary = model.summary, summary.count > 0 {
+                    stats(summary, stacked: typeSize.isAccessibilitySize)
+                  }
+                  healthIfNeeded
+                }.frame(maxWidth: .infinity)
+                if showsGraph {
+                  VStack(spacing: 18) {
+                    Graph(model: model)
+                      .frame(height: max(220, geometry.size.height - 230))
+                    windowPicker
+                  }.panel()
+                }
+              }
+            } else {
+              VStack(spacing: 16) {
+                readingPanel(graph: true)
+                if let summary = model.summary, summary.count > 0 {
+                  stats(summary, stacked: typeSize.isAccessibilitySize)
+                }
+                healthIfNeeded
+              }
+            }
+          } else if model.loading {
+            ProgressView("Loading readings").frame(maxWidth: .infinity, minHeight: 300)
+          } else if model.error == nil, !model.signedOut {
+            ContentUnavailableView {
+              Label("No sensors yet", systemImage: "sensor")
+            } actions: {
+              Button("Add a sensor") { model.tab = 1 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }.panel()
+          }
+          Text("Not a medical device").font(.footnote).foregroundStyle(Color.quiet)
+            .frame(maxWidth: .infinity, alignment: .center).padding(.top, 4)
+        }.padding(16)
+      }.foregroundStyle(Color.ink).background(Color.ground).refreshable { await model.refresh() }
+    }
+  }
+
+  private var header: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 10) {
+        logo
+        Text("Sugar").font(.title.bold()).tracking(-1)
+        Spacer(minLength: 8)
+        sensorPill
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 10) {
+          logo
+          Text("Sugar").font(.title.bold()).tracking(-1)
         }
+        sensorPill
+      }
+    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+  }
+
+  private var logo: some View {
+    Image(systemName: "waveform.path.ecg").font(.title3.bold()).foregroundStyle(.black)
+      .frame(width: 36, height: 36).background(
+        Color.gold, in: RoundedRectangle(cornerRadius: 11))
+      .dynamicTypeSize(.large)
+  }
+
+  private var sensorPill: some View {
+    Menu {
+      ForEach(model.sensors) { sensor in
         Button {
-          model.tab = 2
+          guard model.selected != sensor.id else { return }
+          model.selected = sensor.id
+          model.reset()
         } label: {
-          HealthRow(model: model).panel()
+          if model.selected == sensor.id {
+            Label(sensor.title, systemImage: "checkmark")
+          } else {
+            Text(sensor.title)
+          }
         }
-      }.padding(16)
-    }.foregroundStyle(Color.ink).background(Color.ground).refreshable { await model.refresh() }
+      }
+    } label: {
+      HStack(spacing: 6) {
+        if model.demo { Image(systemName: "play.circle.fill") }
+        Text(model.sensor?.title ?? "No sensor").lineLimit(1)
+        Image(systemName: "chevron.down").font(.caption2.bold())
+      }.font(.subheadline.weight(.medium)).padding(.horizontal, 13).frame(minHeight: 44)
+        .background(Color.surface, in: Capsule())
+    }.disabled(model.sensors.isEmpty)
+      .accessibilityLabel(
+        "\(model.demo ? "Demo sensor" : "Sensor"): \(model.sensor?.title ?? "none")")
+  }
+
+  /// The Apple Health card lives on the dashboard only when it needs attention.
+  @ViewBuilder private var healthIfNeeded: some View {
+    if !model.demo, HealthAccess.showsOnDashboard(model.healthState) {
+      Button {
+        model.tab = 2
+      } label: {
+        HealthRow(model: model).panel()
+      }.buttonStyle(.plain)
+    }
+  }
+
+  /// Warmup has nothing to plot; ended sensors keep the window buttons so
+  /// older readings stay reachable.
+  private var showsGraph: Bool {
+    switch model.sensor?.phase(at: model.now) {
+    case .warming, .pending: false
+    default: true
+    }
+  }
+
+  /// The age keeps counting between refreshes, so a hanging request cannot
+  /// leave an old number looking current.
+  private func readingPanel(graph: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 18) {
+      TimelineView(.periodic(from: .now, by: 15)) { context in
+        let display = ReadingDisplay.make(
+          sensor: model.sensor, latest: model.latest,
+          now: max(model.now, Int(context.date.timeIntervalSince1970)), range: model.range,
+          trend: model.trend)
+        VStack(alignment: .leading, spacing: 18) {
+          HStack {
+            Text("GLUCOSE").tracking(1.6)
+            Spacer()
+            if let age = display?.age {
+              Circle().fill(Color.leaf).frame(width: 7, height: 7)
+              Text(age).lineLimit(1)
+            }
+          }.font(.caption.bold()).foregroundStyle(Color.quiet).accessibilityHidden(true)
+          if let display { headline(display) }
+        }
+      }
+      if graph, showsGraph {
+        if model.points.isEmpty {
+          Graph(model: model)
+        } else {
+          Graph(model: model).containerRelativeFrame(.vertical) { height, _ in
+            min(340, max(180, height - 520))
+          }
+        }
+        windowPicker
+      }
+    }.panel()
+  }
+
+  private func headline(_ display: ReadingDisplay) -> some View {
+    let layout =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(alignment: .center, spacing: 13))
+    return VStack(alignment: .leading, spacing: 4) {
+      switch display.kind {
+      case .status:
+        Text(display.headline)
+          .font(.system(size: statusSize, weight: .semibold, design: .rounded)).tracking(-1)
+          .minimumScaleFactor(0.5).lineLimit(2)
+        if let detail = display.detail {
+          Text(detail).font(.title3.weight(.medium)).foregroundStyle(Color.quiet)
+        }
+      case .old:
+        // Drawn, because the rounded em dash glyph reads as a thick white bar.
+        Capsule().fill(Color.quiet).frame(width: 46, height: 6).frame(height: 56)
+        if let caption = display.caption {
+          Text(caption).font(.headline).foregroundStyle(Color.quiet)
+        }
+      case .current, .aging:
+        layout {
+          Text(display.headline)
+            .font(.system(size: valueSize, weight: .semibold, design: .rounded)).tracking(-3)
+            .minimumScaleFactor(0.5).lineLimit(1).contentTransition(.numericText())
+            .foregroundStyle(display.kind == .current ? levelColor(display.level) : Color.quiet)
+          VStack(alignment: .leading, spacing: 4) {
+            if let trend = display.trend {
+              Label(trend.word, systemImage: trend.symbol).font(.headline)
+                .foregroundStyle(Color.ink)
+            }
+            HStack(spacing: 6) {
+              if let word = display.level.word {
+                Text(word).font(.headline).foregroundStyle(levelColor(display.level))
+              }
+              if let slot = display.slot {
+                Text(slot)
+                  .font(display.kind == .aging ? .headline : .subheadline.weight(.medium))
+                  .foregroundStyle(Color.quiet)
+              }
+            }
+          }
+        }
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(display.accessibility)
+  }
+
+  private func levelColor(_ level: GlucoseLevel) -> Color {
+    switch level {
+    case .normal: Color.ink
+    case .low: Color.low
+    case .high: Color.high
+    }
+  }
+
+  private var windowPicker: some View {
+    HStack(spacing: 0) {
+      ForEach(Window.allCases, id: \.self) { period in
+        Button {
+          if model.window != period {
+            model.window = period
+            model.reset()
+          }
+        } label: {
+          Text(period.rawValue).font(.subheadline.bold())
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundStyle(period == model.window ? Color.inkOnGold : Color.quiet)
+            .background(period == model.window ? Color.gold : .clear, in: Capsule())
+        }.accessibilityAddTraits(period == model.window ? .isSelected : [])
+      }
+    }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+      .padding(4).background(Color.ground, in: Capsule())
+  }
+
+  @ViewBuilder private func stats(_ summary: Summary, stacked: Bool) -> some View {
+    if stacked {
+      VStack(spacing: 14) {
+        metric("Low", summary.min, "arrow.down")
+        Divider()
+        metric("Average", summary.avg, "equal")
+        Divider()
+        metric("High", summary.max, "arrow.up")
+      }.panel()
+    } else {
+      HStack(spacing: 0) {
+        metric("Low", summary.min, "arrow.down")
+        Divider()
+        metric("Average", summary.avg, "equal")
+        Divider()
+        metric("High", summary.max, "arrow.up")
+      }.fixedSize(horizontal: false, vertical: true).panel()
+    }
   }
 
   func metric(_ name: String, _ value: Double?, _ icon: String) -> some View {
@@ -206,15 +377,18 @@ struct Dashboard: View {
         Image(systemName: icon)
         Text(name)
       }.font(.caption.weight(.medium)).foregroundStyle(Color.quiet)
+        .lineLimit(1).minimumScaleFactor(0.7)
       Text(value?.formatted(.number.precision(.fractionLength(0))) ?? "—").font(
         .title2.bold().monospacedDigit())
     }.frame(maxWidth: .infinity)
+      .accessibilityElement(children: .combine)
   }
 }
 
 struct Graph: View {
   let model: Model
   @State private var selection: Date?
+  @Environment(\.dynamicTypeSize) private var typeSize
   var body: some View {
     let start = Date(timeIntervalSince1970: Double(model.now - model.window.seconds))
     let end = Date(timeIntervalSince1970: Double(model.now))
@@ -226,10 +400,13 @@ struct Graph: View {
       }
     }
     if model.points.isEmpty {
-      ContentUnavailableView(
-        "No readings", systemImage: "chart.xyaxis.line", description: Text("Try a longer window."))
+      emptyGraph
     } else {
       Chart {
+        RectangleMark(
+          yStart: .value("Range low", model.range.low), yEnd: .value("Range high", model.range.high)
+        )
+        .foregroundStyle(Color.leaf.opacity(0.07))
         ForEach(model.points) { reading in
           AreaMark(
             x: .value("Time", reading.date), yStart: .value("Base", low),
@@ -262,6 +439,9 @@ struct Graph: View {
       }
       .chartXScale(domain: start...end)
       .chartYScale(domain: low...high)
+      .chartPlotStyle { plot in
+        plot.padding(.trailing, 10).clipped()
+      }
       .chartYAxis {
         AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
           AxisGridLine(stroke: StrokeStyle(dash: [3, 4]))
@@ -269,11 +449,7 @@ struct Graph: View {
         }
       }
       .chartXAxis {
-        AxisMarks(
-          values: [1, 3, 5, 7].map {
-            start.addingTimeInterval(Double(model.window.seconds * $0) / 8)
-          }
-        ) { value in
+        AxisMarks(values: xAxisValues(start: start)) { value in
           AxisValueLabel {
             if let date = value.as(Date.self) {
               Text(
@@ -286,6 +462,24 @@ struct Graph: View {
       }.chartXSelection(value: $selection)
     }
   }
+
+  /// Two time labels at large text sizes so they do not overlap.
+  private func xAxisValues(start: Date) -> [Date] {
+    let fractions = typeSize.isAccessibilitySize ? [0, 4] : [1, 3, 5, 7]
+    return fractions.map { start.addingTimeInterval(Double(model.window.seconds * $0) / 8) }
+  }
+
+  /// No readings: only an active sensor is told to try a longer window.
+  @ViewBuilder private var emptyGraph: some View {
+    let phase = model.sensor?.phase(at: model.now)
+    if case .active = phase {
+      ContentUnavailableView(
+        "No readings", systemImage: "chart.xyaxis.line", description: Text("Try a longer window."))
+    } else {
+      Text("No readings in this window").font(.subheadline).foregroundStyle(Color.quiet)
+        .frame(maxWidth: .infinity, minHeight: 60)
+    }
+  }
 }
 
 struct HealthRow: View {
@@ -295,11 +489,13 @@ struct HealthRow: View {
       Image(systemName: "heart.fill").font(.title3).foregroundStyle(.pink)
         .frame(width: 38, height: 38).background(
           .pink.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
+        .dynamicTypeSize(.large)
       VStack(alignment: .leading, spacing: 3) {
         Text("Apple Health").font(.headline)
         Text(model.healthStatus).font(.subheadline).foregroundStyle(Color.quiet)
+          .lineLimit(2).minimumScaleFactor(0.8)
       }
-      Spacer()
+      Spacer(minLength: 0)
       if model.tab == 0 {
         Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.quiet)
       }

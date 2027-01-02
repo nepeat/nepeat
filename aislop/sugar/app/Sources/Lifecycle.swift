@@ -1,5 +1,4 @@
 import Foundation
-import HealthKit
 import UserNotifications
 
 enum WearPhase: Equatable {
@@ -16,8 +15,8 @@ enum WearPhase: Equatable {
       minutes >= 1440
         ? "\(minutes / 1440)d \(minutes % 1440 / 60)h left"
         : "\(minutes / 60)h \(minutes % 60)m left"
-    case .expired: "Estimated wear complete"
-    case .ended: "Ended"
+    case .expired: "Wear complete"
+    case .ended: "Sensor ended"
     }
   }
 }
@@ -59,7 +58,7 @@ extension Sensor {
     let interval = endDate.timeIntervalSince(now)
     guard state == "active", interval >= 1 else { return nil }
     let content = UNMutableNotificationContent()
-    content.title = "Estimated wear complete"
+    content.title = "Wear complete"
     content.body = "Check your sensor’s status in Sugar."
     return UNNotificationRequest(
       identifier: reminderID, content: content,
@@ -74,8 +73,4 @@ struct PollSchedule {
     delay = success ? 30 : nextRetry
     nextRetry = success ? 3 : min(60, nextRetry * 2)
   }
-}
-
-extension HKError.Code {
-  static let errorNotDeterminedClearanceRequired = HKError.Code(rawValue: 6)!
 }
