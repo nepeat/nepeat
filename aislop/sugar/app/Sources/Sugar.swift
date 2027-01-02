@@ -107,7 +107,10 @@ struct Dashboard: View {
                 Text("mg/dL").font(.subheadline.weight(.medium)).foregroundStyle(Color.quiet)
               }
             }
-            Graph(model: model).frame(height: 195)
+            Graph(model: model)
+              .containerRelativeFrame(.vertical) { height, _ in
+                min(340, max(140, height - 520))
+              }
             HStack(spacing: 0) {
               ForEach(Window.allCases, id: \.self) { period in
                 Button {
