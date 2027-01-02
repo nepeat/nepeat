@@ -1,0 +1,17 @@
+/* ProtocolKit — user-facing strings (Italian).
+   Impersonal infinitive for instructions, matching Apple's Italian style. */
+
+/* --- NFC system sheet --- */
+"Hold the TOP of your iPhone very close to the Sensor" = "Avvicinare molto la PARTE SUPERIORE dell'iPhone al sensore";
+"NFC scan complete." = "Scansione NFC completata.";
+"Sensor read." = "Sensore letto.";
+"Sensor activated." = "Sensore attivato.";
+"Receiver switched." = "Ricevitore cambiato.";
+"More than one tag detected." = "Rilevato più di un tag.";
+
+/* --- Bluetooth errors --- */
+"Bluetooth unavailable" = "Bluetooth non disponibile";
+"Bluetooth powered off" = "Bluetooth disattivato";
+"Bluetooth permission denied" = "Autorizzazione Bluetooth negata";
+"BLE connect failed: %@" = "Connessione BLE non riuscita: %@";
+"BLE timeout: %@" = "Timeout BLE: %@";

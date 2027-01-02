@@ -1,0 +1,17 @@
+/* ProtocolKit — user-facing strings (French).
+   Formal register (vous). */
+
+/* --- NFC system sheet --- */
+"Hold the TOP of your iPhone very close to the Sensor" = "Approchez le HAUT de votre iPhone tout près du capteur";
+"NFC scan complete." = "Scan NFC terminé.";
+"Sensor read." = "Capteur lu.";
+"Sensor activated." = "Capteur activé.";
+"Receiver switched." = "Récepteur changé.";
+"More than one tag detected." = "Plusieurs tags détectés.";
+
+/* --- Bluetooth errors --- */
+"Bluetooth unavailable" = "Bluetooth indisponible";
+"Bluetooth powered off" = "Bluetooth désactivé";
+"Bluetooth permission denied" = "Autorisation Bluetooth refusée";
+"BLE connect failed: %@" = "Échec de la connexion BLE : %@";
+"BLE timeout: %@" = "Délai BLE dépassé : %@";

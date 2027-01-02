@@ -1,0 +1,281 @@
+import Foundation
+import HealthKit
+import Security
+import SensorCore
+
+enum Window: String, CaseIterable {
+  case hour = "1h"
+  case six = "6h"
+  case day = "24h"
+  case week = "7d"
+  case fortnight = "14d"
+  var seconds: Int {
+    switch self {
+    case .hour: 3600
+    case .six: 21600
+    case .day: 86400
+    case .week: 604800
+    case .fortnight: 1_209_600
+    }
+  }
+}
+
+struct Sensor: Codable, Identifiable {
+  let serial: String
+  let label: String?
+  let activationTime: Int
+  let state: String
+  let lastReadingAt: Int?
+  var warmupMinutes: Int?
+  var wearDurationDays: Int?
+  var accountID: String?
+  var kAuth: String?
+  var blePin: String?
+  var id: String { serial }
+  var title: String { label.flatMap { $0.isEmpty ? nil : $0 } ?? serial }
+}
+
+struct Enrollment: Encodable {
+  var serial = "", accountID = "", kAuth = "", blePin = "", label = ""
+  enum CodingKeys: String, CodingKey {
+    case serial
+    case accountID = "accountId"
+    case kAuth, blePin, label, activationTime
+  }
+  var activationTime = Int(Date().timeIntervalSince1970)
+  var valid: Bool {
+    !serial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && accountID.utf8.count >= 4
+      && accountID.allSatisfy(\.isASCII) && kAuth.count == 32 && blePin.count == 8
+      && (kAuth + blePin).allSatisfy { $0.isASCII && $0.isHexDigit }
+  }
+}
+
+struct Reading: Codable, Identifiable {
+  let sensorSerial: String
+  let valueMgdl: Double
+  var displayValue: String { valueMgdl.formatted(.number.precision(.fractionLength(0...1))) }
+  let measuredAt: Int
+  let kind: String
+  let lifeCount: Int
+  var quality: Int?
+  var id: String { "\(sensorSerial):\(lifeCount)" }
+  var date: Date { Date(timeIntervalSince1970: Double(measuredAt)) }
+  var sample: HKQuantitySample {
+    HKQuantitySample(
+      type: HKQuantityType(.bloodGlucose),
+      quantity: HKQuantity(unit: HKUnit(from: "mg/dL"), doubleValue: Double(valueMgdl)),
+      start: date, end: date,
+      metadata: [HKMetadataKeySyncIdentifier: id, HKMetadataKeySyncVersion: 1])
+  }
+
+  static func unique(_ values: [Reading]) -> [Reading] {
+    Dictionary(
+      values.map { ($0.id, $0) },
+      uniquingKeysWith: { a, b in
+        b.kind == "realtime" ? b : a
+      }
+    ).values.sorted { $0.measuredAt < $1.measuredAt }
+  }
+}
+
+struct Summary: Decodable {
+  let min, max, avg: Double?
+  let count: Int
+  let readings: [Reading]
+
+  func points(window: Window, now: Int) -> [Reading] {
+    let sorted = Reading.unique(
+      readings.filter { (now - window.seconds...now).contains($0.measuredAt) })
+    guard sorted.count > 540 else { return sorted }
+    let groups = Dictionary(grouping: sorted) {
+      ($0.measuredAt - now + window.seconds) * 135 / window.seconds
+    }
+    return groups.keys.sorted().flatMap { key -> [Reading] in
+      guard let bucket = groups[key], let first = bucket.first, let last = bucket.last,
+        let low = bucket.min(by: { $0.valueMgdl < $1.valueMgdl }),
+        let high = bucket.max(by: { $0.valueMgdl < $1.valueMgdl })
+      else { return [] }
+      return Reading.unique([first, low, high, last])
+    }
+  }
+
+  static func demo(window: Window, now: Int) -> Summary {
+    let data = stride(from: window.seconds / 60, through: 0, by: -1).map { minute in
+      let t = Double(minute) + 5 * sin(Double(now) / 45)
+      let wave = 11 * sin(t / 26) - 6 * sin(t / 10) + 2 * cos(t / 3.8)
+      let bump = 37 * pow(Swift.max(0, sin((t - 37) / 33)), 4)
+      return Reading(
+        sensorSerial: "SG-2048", valueMgdl: (102 + wave + bump).rounded(),
+        measuredAt: now - minute * 60, kind: "realtime", lifeCount: 20160 - minute)
+    }
+    let values = data.map { Double($0.valueMgdl) }
+    return Summary(
+      min: values.min(), max: values.max(), avg: values.reduce(0, +) / Double(values.count),
+      count: data.count, readings: data)
+  }
+}
+
+struct Problem: LocalizedError {
+  let errorDescription: String?
+  init(_ text: String) { errorDescription = text }
+}
+
+struct Server: Codable {
+  let address, token: String
+  var base: URL? {
+    guard let url = URL(string: address), url.host != nil, url.user == nil, url.password == nil,
+      url.query == nil, url.fragment == nil, !token.isEmpty,
+      url.scheme == "https"
+        || (url.scheme == "http" && ["localhost", "127.0.0.1"].contains(url.host))
+    else { return nil }
+    return url
+  }
+  static var query: [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.nepeat.sugar",
+      kSecAttrAccount as String: "server",
+    ]
+  }
+  static func load() -> Server? {
+    var query = Self.query
+    query[kSecReturnData as String] = true
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+      let data = result as? Data
+    else { return nil }
+    return try? JSONDecoder().decode(Server.self, from: data)
+  }
+  func save() throws {
+    let attributes: [String: Any] = [
+      kSecValueData as String: try JSONEncoder().encode(self),
+      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+    ]
+    var status = SecItemUpdate(Self.query as CFDictionary, attributes as CFDictionary)
+    if status == errSecItemNotFound {
+      status = SecItemAdd(Self.query.merging(attributes) { _, new in new } as CFDictionary, nil)
+    }
+    guard status == errSecSuccess else { throw Problem("Could not save the server in Keychain.") }
+  }
+}
+
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+}
+
+struct API {
+  struct Sensors: Decodable { let sensors: [Sensor] }
+  struct Latest: Decodable { let reading: Reading? }
+  struct Batch: Codable { let readings: [Reading] }
+  struct Receipt: Decodable { let accepted, duplicates: Int }
+  struct SensorList: Decodable { let sensors: [Sensor] }
+  struct ReadingsPage: Decodable { let readings: [Reading] }
+  struct LeaseEnvelope: Decodable { let lease: Lease? }
+  struct LeaseRequest: Encodable {
+    let deviceId, deviceName: String
+    let ttlSeconds: Int
+  }
+  struct ReleaseRequest: Encodable { let deviceId: String }
+  struct EndedPatch: Encodable { let state = "ended" }
+  struct Failure: Decodable {
+    struct Detail: Decodable {
+      let code: String
+      let message: String?
+      let holder: Lease?
+    }
+    let error: Detail
+  }
+  struct APIError: LocalizedError {
+    let code: String
+    let message: String?
+    let holder: Lease?
+    var errorDescription: String? { message ?? code }
+  }
+  let server: Server
+  private static let transport: URLSession = {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.urlCache = nil
+    configuration.httpCookieStorage = nil
+    return URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)
+  }()
+  var session: URLSession = API.transport
+
+  func call<T: Decodable>(
+    _ path: String, query: [String: String] = [:], body: Data? = nil, method: String? = nil
+  )
+    async throws -> T
+  {
+    guard let base = server.base else {
+      throw Problem("Set a secure server URL and token in Settings.")
+    }
+    var url = base.appending(path: path)
+    if !query.isEmpty { url.append(queryItems: query.map(URLQueryItem.init)) }
+    var request = URLRequest(
+      url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+    request.setValue("Bearer \(server.token)", forHTTPHeaderField: "Authorization")
+    request.httpMethod = method ?? (body == nil ? "GET" : "POST")
+    request.httpBody = body
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    let (data, response) = try await session.data(for: request)
+    guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode)
+    else {
+      let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+      let detail = try? JSONDecoder().decode(Failure.self, from: data).error
+      throw APIError(
+        code: detail?.code ?? "http_\(code)", message: detail?.message, holder: detail?.holder)
+    }
+    if response.statusCode == 204 || T.self == EmptyResponse.self {
+      return EmptyResponse() as! T
+    }
+    return try JSONDecoder().decode(T.self, from: data)
+  }
+  struct EmptyResponse: Decodable {}
+  func lease(_ serial: String, deviceId: String, deviceName: String, ttl: Int) async throws -> Lease
+  {
+    try await call(
+      "sensors/\(serial)/lease",
+      body: JSONEncoder().encode(
+        LeaseRequest(deviceId: deviceId, deviceName: deviceName, ttlSeconds: ttl)))
+  }
+  func releaseLease(_ serial: String, deviceId: String) async throws {
+    let _: EmptyResponse = try await call(
+      "sensors/\(serial)/lease", body: JSONEncoder().encode(ReleaseRequest(deviceId: deviceId)),
+      method: "DELETE")
+  }
+  func sensors() async throws -> [Sensor] {
+    let result: Sensors = try await call("sensors")
+    return result.sensors
+  }
+  func add(_ input: Enrollment) async throws -> Sensor {
+    guard input.valid else { throw Problem("Check the sensor details.") }
+    return try await call("sensors", body: JSONEncoder().encode(input))
+  }
+  func end(_ serial: String) async throws -> Sensor {
+    guard !serial.isEmpty, serial.allSatisfy({ $0.isLetter || $0.isNumber || "-_".contains($0) })
+    else { throw Problem("Unsupported sensor serial.") }
+    return try await call(
+      "sensors/\(serial)", body: JSONEncoder().encode(EndedPatch()), method: "PATCH")
+  }
+  func readings(_ serial: String, from: Int, to: Int, limit: Int = 10_000) async throws -> [Reading]
+  {
+    let page: ReadingsPage = try await call(
+      "readings",
+      query: ["sensor": serial, "from": String(from), "to": String(to), "limit": String(limit)])
+    return page.readings
+  }
+  func summary(_ serial: String, _ window: Window) async throws -> Summary {
+    try await call("readings/summary", query: ["sensor": serial, "window": window.rawValue])
+  }
+  func latest(_ serial: String) async throws -> Reading? {
+    let result: Latest = try await call("readings/latest", query: ["sensor": serial])
+    return result.reading
+  }
+  func upload(_ readings: [Reading]) async throws -> Receipt {
+    try await call("readings", body: JSONEncoder().encode(Batch(readings: readings)))
+  }
+}
