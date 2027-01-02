@@ -22,6 +22,25 @@ final class Patch3ReceiverIDTests: XCTestCase {
             Patch3ReceiverID(accountID: sampleAccountID, derivation: .alternate).littleEndianHex,
             "c7f95683"
         )
+        XCTAssertEqual(
+            Patch3ReceiverID(accountID: sampleAccountID, derivation: .alternate).bigEndianHex,
+            "8356f9c7"
+        )
+        XCTAssertEqual(
+            Patch3ReceiverID(accountID: sampleAccountID, derivation: .alternate).littleEndianData,
+            Data([0xc7, 0xf9, 0x56, 0x83])
+        )
+    }
+
+    func testBigEndianHexIsDisplayOrderAndWireStaysLittleEndian() {
+        // Receiver ID from the account "a421" (demo value, not a real account).
+        let receiverID = Patch3ReceiverID(0x6134_3231)
+        XCTAssertEqual(receiverID.bigEndianHex, "61343231")
+        XCTAssertEqual(receiverID.littleEndianHex, "31323461")
+        XCTAssertEqual(receiverID.littleEndianData, Data([0x31, 0x32, 0x34, 0x61]))
+        // The NFC command body carries the receiver ID little-endian after the time.
+        let body = NFCActivationCommand.metcrc(timeSeconds: 0x69ee_2bfc, receiverID: receiverID.value)
+        XCTAssertEqual(body.hex, "fc2bee69313234615900")
     }
 
     /// The classic derivation must stay bit-identical to the long-validated

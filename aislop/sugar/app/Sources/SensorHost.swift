@@ -7,8 +7,10 @@ import SensorCore
 #endif
 
 /// Bridges `SensorEngine` to the Sugar server API and the CoreBluetooth reader.
-/// Credentials are read from the server's sensor record; the app never extracts
-/// credentials from another app and never runs a full handshake or NFC.
+/// Credentials are read from the server's sensor record; the background reader
+/// runs only the cached reconnect. NFC activation, takeover and the full
+/// handshake run only from the Pair a sensor panel, and the app never extracts
+/// credentials from another app.
 final class LiveSensorHost: SensorEngineHost, @unchecked Sendable {
   let server: Server
   let api: API
@@ -74,11 +76,18 @@ final class LiveSensorHost: SensorEngineHost, @unchecked Sendable {
     do {
       let receipt = try await api.upload(batch)
       uploadSeen[serial] = seen
+      await LocalStore.shared.mergeReadings(batch)
       return UploadReceipt(accepted: receipt.accepted, duplicates: receipt.duplicates)
     } catch let error as API.APIError {
       if error.code == "ended" { throw EngineError.ended }
       if error.code == "unauthorized" { throw EngineError.unauthorized }
+      // Keep captured readings locally when the server can't be reached;
+      // they upload on the next refresh once it is back.
+      await LocalStore.shared.enqueue(batch)
       throw EngineError.uploadFailed(error.message ?? error.code)
+    } catch {
+      await LocalStore.shared.enqueue(batch)
+      throw EngineError.uploadFailed(error.localizedDescription)
     }
   }
 

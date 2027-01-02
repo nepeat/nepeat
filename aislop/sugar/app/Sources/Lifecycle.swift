@@ -1,4 +1,5 @@
 import Foundation
+import HealthKit
 import UserNotifications
 
 enum WearPhase: Equatable {
@@ -73,4 +74,8 @@ struct PollSchedule {
     delay = success ? 30 : nextRetry
     nextRetry = success ? 3 : min(60, nextRetry * 2)
   }
+}
+
+extension HKError.Code {
+  static let errorNotDeterminedClearanceRequired = HKError.Code(rawValue: 6)!
 }

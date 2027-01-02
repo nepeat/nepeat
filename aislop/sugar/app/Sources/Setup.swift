@@ -168,7 +168,7 @@ struct PairingPanel: View {
       input.kAuth = Hex.encode(key)
       input.blePin = paired.blePinHex
       input.activationTime = activation
-      let saved = try await API(server: server).add(input)
+      let saved = try await API(server: server).enroll(input)
       model.selected = saved.serial
       model.reset()
       notice = "Paired \(paired.serial). Cached reconnect is now the default."
@@ -189,7 +189,7 @@ struct AddSensor: View {
     NavigationStack {
       Form {
         Text(
-          "Activate a new sensor in its manufacturer’s app first. Registration only adds a server record; it doesn’t pair or take over a sensor."
+          "Pair a new or active sensor over NFC in the Pair a sensor panel above, or register an existing pairing here by entering its details. Registration only adds a server record."
         )
         if model.demo || model.server == nil {
           Text("Preview only. Connect a server in Settings to register a sensor.")
@@ -299,6 +299,9 @@ struct Settings: View {
   @State private var address = ""
   @State private var token = ""
   @State private var notice: String?
+  @State private var signingIn = false
+  @State private var signInCode: String?
+  @State private var signInURL: URL?
   var body: some View {
     NavigationStack {
       Form {
@@ -317,6 +320,27 @@ struct Settings: View {
         Section {
           TextField("https://your-server", text: $address).keyboardType(.URL)
             .onChange(of: address) { if address != model.server?.address { token = "" } }
+          if model.user == nil {
+            Button(signingIn ? "Waiting for approval…" : "Sign in") {
+              Task { await signIn() }
+            }.disabled(signingIn || Server(address: address, token: "x").base == nil)
+            if signingIn, let code = signInCode {
+              VStack(alignment: .leading, spacing: 4) {
+                Text("Enter this code in the browser:").font(.footnote).foregroundStyle(Color.quiet)
+                Text(code).font(.title3.bold().monospaced())
+                if let url = signInURL {
+                  Button("Open sign-in page") {
+                    #if canImport(UIKit)
+                      UIApplication.shared.open(url)
+                    #endif
+                  }
+                }
+              }
+            }
+          } else if let user = model.user {
+            LabeledContent("Signed in", value: user.name ?? user.email ?? user.id)
+            Button("Use a pasted token instead") { model.user = nil }
+          }
           SecureField("Bearer token", text: $token)
           Button("Save connection") {
             let server = Server(address: address, token: token)
@@ -352,13 +376,15 @@ struct Settings: View {
           Text("Sensor link")
         } footer: {
           Text(
-            "Connect and release takes the lease, pulls cached-reconnect readings for up to 90 seconds, uploads, then waits 180 seconds. Hold keeps the link. The reader never runs full pairing, NFC, or credential extraction. Background BLE is limited by iOS; force-quit stops it."
+            "Connect and release takes the lease, pulls cached-reconnect readings for up to 90 seconds, uploads, then waits 180 seconds. Hold keeps the link. The background reader runs only the cached reconnect; NFC activation and takeover run only when you start them from Pair a sensor. Background BLE is limited by iOS; force-quit stops it."
           )
         }
         Section {
           HealthRow(model: model)
-          if !model.demo && !model.authorized {
-            Button("Allow glucose writes") { Task { await model.authorize() } }
+          if !model.demo {
+            Button(model.healthState == .needsRequest ? "Allow glucose writes" : "Update Health access") {
+              Task { await model.authorize() }
+            }
           }
         } footer: {
           Text(
@@ -372,6 +398,70 @@ struct Settings: View {
           address = model.server?.address ?? ""
           token = model.server?.token ?? ""
         }
+    }
+  }
+
+  @MainActor private func signIn() async {
+    guard let base = Server(address: address, token: "pending").base else {
+      notice = "Enter the HTTPS server URL first."
+      return
+    }
+    signingIn = true
+    signInCode = nil
+    signInURL = nil
+    notice = nil
+    defer { signingIn = false }
+    do {
+      let transport = DeviceSignIn.HTTPTransport()
+      let start = try await transport.start(base: base)
+      signInCode = start.userCode
+      signInURL = URL(string: start.verificationUriComplete ?? start.verificationUri)
+      #if canImport(UIKit)
+        if let url = signInURL { await UIApplication.shared.open(url) }
+      #endif
+      let deadline = Date().addingTimeInterval(Double(start.expiresIn))
+      var interval = max(1, start.interval)
+      while Date() < deadline {
+        try? await Task.sleep(for: .seconds(interval))
+        let poll: DeviceSignIn.Poll
+        do {
+          poll = try await transport.poll(base: base, deviceCode: start.deviceCode, deviceName: DeviceIdentity.name)
+        } catch {
+          poll = .providerUnavailable
+        }
+        let (next, action) = DeviceSignIn.nextStep(after: poll, interval: interval)
+        interval = next
+        switch action {
+        case .finish:
+          if case .ok(let minted, _, let user) = poll {
+            let server = Server(address: address, token: minted)
+            try server.save()
+            model.server = server
+            model.user = user
+            model.reset(clearSensors: true)
+            token = minted
+            notice = "Signed in as \(user.name ?? user.email ?? user.id)."
+            signInCode = nil
+            return
+          }
+        case .waitAndPoll:
+          continue
+        case .restart, .showDenied, .showManualFallback:
+          notice =
+            action == .showDenied
+            ? "This account is not on the allowlist."
+            : action == .showManualFallback
+            ? "Sign-in is unavailable right now. Paste a token from the account page instead."
+            : "The sign-in code expired. Start again."
+          signInCode = nil
+          return
+        }
+      }
+      notice = "Sign-in expired. Start again."
+      signInCode = nil
+    } catch {
+      notice = error.localizedDescription
+      signInCode = nil
     }
   }
 }

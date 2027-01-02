@@ -31,6 +31,11 @@ struct Sensor: Codable, Identifiable {
   var accountID: String?
   var kAuth: String?
   var blePin: String?
+  enum CodingKeys: String, CodingKey {
+    case serial, label, activationTime, state, lastReadingAt, warmupMinutes, wearDurationDays
+    case accountID = "accountId"
+    case kAuth, blePin
+  }
   var id: String { serial }
   var title: String { label.flatMap { $0.isEmpty ? nil : $0 } ?? serial }
 }
@@ -43,9 +48,12 @@ struct Enrollment: Encodable {
     case kAuth, blePin, label, activationTime
   }
   var activationTime = Int(Date().timeIntervalSince1970)
+  var accountIDValid: Bool {
+    accountID.utf8.count >= 4 && accountID.allSatisfy(\.isASCII)
+  }
   var valid: Bool {
-    !serial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && accountID.utf8.count >= 4
-      && accountID.allSatisfy(\.isASCII) && kAuth.count == 32 && blePin.count == 8
+    !serial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && accountIDValid
+      && kAuth.count == 32 && blePin.count == 8
       && (kAuth + blePin).allSatisfy { $0.isASCII && $0.isHexDigit }
   }
 }
@@ -182,6 +190,11 @@ struct API {
   }
   struct ReleaseRequest: Encodable { let deviceId: String }
   struct EndedPatch: Encodable { let state = "ended" }
+  struct CredentialPatch: Encodable {
+    let kAuth: String
+    let blePin: String
+    let label: String?
+  }
   struct Failure: Decodable {
     struct Detail: Decodable {
       let code: String
@@ -255,6 +268,34 @@ struct API {
     guard input.valid else { throw Problem("Check the sensor details.") }
     return try await call("sensors", body: JSONEncoder().encode(input))
   }
+  /// Saves a pairing: creates the sensor record, or updates the credentials of
+  /// an existing record (for example after taking over an already-registered
+  /// sensor, where the PIN and kAuth have just changed).
+  func enroll(_ input: Enrollment) async throws -> Sensor {
+    do {
+      return try await add(input)
+    } catch let error as APIError where error.code == "exists" {
+      do {
+        return try await patchCredentials(
+          serial: input.serial, kAuth: input.kAuth, blePin: input.blePin,
+          label: input.label.isEmpty ? nil : input.label)
+      } catch {
+        throw Problem(
+          "The sensor is already registered and its new credentials could not be saved: \(error.localizedDescription)"
+        )
+      }
+    }
+  }
+  func patchCredentials(
+    serial: String, kAuth: String, blePin: String, label: String? = nil
+  ) async throws -> Sensor {
+    guard !serial.isEmpty, serial.allSatisfy({ $0.isLetter || $0.isNumber || "-_".contains($0) })
+    else { throw Problem("Unsupported sensor serial.") }
+    return try await call(
+      "sensors/\(serial)",
+      body: JSONEncoder().encode(CredentialPatch(kAuth: kAuth, blePin: blePin, label: label)),
+      method: "PATCH")
+  }
   func end(_ serial: String) async throws -> Sensor {
     guard !serial.isEmpty, serial.allSatisfy({ $0.isLetter || $0.isNumber || "-_".contains($0) })
     else { throw Problem("Unsupported sensor serial.") }
@@ -278,4 +319,36 @@ struct API {
   func upload(_ readings: [Reading]) async throws -> Receipt {
     try await call("readings", body: JSONEncoder().encode(Batch(readings: readings)))
   }
+
+  // Contract v2: per-user key/value store (offline sync mirror).
+
+  struct DataDocument: Decodable {
+    var namespace: String
+    var key: String
+    var version: Int
+    var updatedAt: Int
+  }
+
+  func putData(namespace: String, key: String, json: Data, ifVersion: Int? = nil) async throws
+    -> DataDocument
+  {
+    var object: [String: Any] = ["value": try JSONSerialization.jsonObject(with: json)]
+    if let ifVersion { object["ifVersion"] = ifVersion }
+    let body = try JSONSerialization.data(withJSONObject: object)
+    return try await call("me/data/\(namespace)/\(key)", body: body, method: "PUT")
+  }
+
+  func getData(namespace: String, since: Int? = nil) async throws -> (
+    documents: [DataDocument], now: Int
+  ) {
+    var query = [String: String]()
+    if let since { query["since"] = String(since) }
+    struct Envelope: Decodable {
+      var documents: [DataDocument]
+      var now: Int
+    }
+    let envelope: Envelope = try await call("me/data", query: query)
+    return (envelope.documents, envelope.now)
+  }
 }
+

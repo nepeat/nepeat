@@ -2,6 +2,33 @@ import HealthKit
 import SwiftUI
 import UserNotifications
 
+/// HealthKit does not report write-only permission through
+/// `authorizationStatus(for:)`, so the visible state is derived from
+/// whether the permission request was presented plus the outcome of the
+/// last save attempt. A successful save is the only proof of write access.
+enum HealthAccess {
+  enum State: Equatable {
+    case needsRequest, allowed, writing, denied, unavailable
+  }
+
+  static func state(available: Bool, asked: Bool, saveSucceeded: Bool, saveDenied: Bool) -> State {
+    guard available else { return .unavailable }
+    if saveSucceeded { return .writing }
+    if saveDenied { return .denied }
+    return asked ? .allowed : .needsRequest
+  }
+
+  static func title(_ state: State) -> String {
+    switch state {
+    case .needsRequest: "Not connected"
+    case .allowed: "Writes allowed"
+    case .writing: "Connected"
+    case .denied: "Allow writes in Health settings."
+    case .unavailable: "Health unavailable"
+    }
+  }
+}
+
 @MainActor @Observable final class Model {
   var server = Server.load()
   #if targetEnvironment(simulator)
@@ -25,8 +52,30 @@ import UserNotifications
   private let health = HKHealthStore()
   private let type = HKQuantityType(.bloodGlucose)
   private var saved: Set<String> = []
+  private var savedHealth = false
+  private var healthDenied = false
+  private var healthAsked: Bool {
+    get { UserDefaults.standard.bool(forKey: "healthAsked") }
+    set { UserDefaults.standard.set(newValue, forKey: "healthAsked") }
+  }
   var healthStatus = "Not connected"
-  var authorized = false
+  var healthState = HealthAccess.State.needsRequest
+  var offline = false
+  init() {
+    if let data = UserDefaults.standard.data(forKey: "sugarUser") {
+      user = try? JSONDecoder().decode(DeviceSignIn.User.self, from: data)
+    }
+  }
+  var user: DeviceSignIn.User? {
+    didSet {
+      guard oldValue != user else { return }
+      if let encoded = try? JSONEncoder().encode(user) {
+        UserDefaults.standard.set(encoded, forKey: "sugarUser")
+      } else {
+        UserDefaults.standard.removeObject(forKey: "sugarUser")
+      }
+    }
+  }
   var polling = PollSchedule()
   var reminderStatus: String?
   var ending = false
@@ -85,6 +134,8 @@ import UserNotifications
       sensors = []
       selected = ""
       saved = []
+      savedHealth = false
+      healthDenied = false
       healthStatus = "Not connected"
     }
   }
@@ -112,20 +163,34 @@ import UserNotifications
         ]
         if selected.isEmpty { selected = sensors[0].id }
         healthStatus = "Demo • No writes"
-        authorized = false
+        healthState = .unavailable
         result =
           selected == sensors[0].id
           ? .demo(window: window, now: timestamp)
           : Summary(min: nil, max: nil, avg: nil, count: 0, readings: [])
         current = result.readings.last
       } else {
-        authorized =
-          HKHealthStore.isHealthDataAvailable()
-          && health.authorizationStatus(for: type) == .sharingAuthorized
-        if !authorized { healthStatus = "Not connected" }
+        healthState = HealthAccess.state(
+          available: HKHealthStore.isHealthDataAvailable(),
+          asked: healthAsked, saveSucceeded: savedHealth, saveDenied: healthDenied)
+        healthStatus = HealthAccess.title(healthState)
         guard let server else { throw Problem("Add your server in Settings to see readings.") }
         let api = API(server: server)
-        let list = try await api.sensors()
+        let list: [Sensor]
+        do {
+          list = try await api.sensors()
+          offline = false
+        } catch {
+          if id != request || Task.isCancelled { return }
+          // Offline: serve the local mirror and keep the queued uploads.
+          let cached = await LocalStore.shared.loadSensors()
+          guard !cached.isEmpty else { throw error }
+          await serveOffline(window: window, at: timestamp)
+          self.error = "Can't reach the server. Showing saved data; uploads will resume when it's back."
+          polling.record(success: false)
+          return
+        }
+        await LocalStore.shared.saveSensors(list)
         guard id == request else { return }
         sensors = list
         let ended = list.filter { $0.state == "ended" }.map(\.reminderID)
@@ -140,47 +205,80 @@ import UserNotifications
           points = []
         }
         guard !selected.isEmpty else {
+          await flushQueue(api: api)
           polling.record(success: true)
           error = nil
           return
         }
         let serial = selected
         let period = window
-        async let graph = api.summary(serial, period)
-        async let live = api.latest(serial)
-        (result, current) = try await (graph, live)
-      }
-      guard request == id, let sensor else { return }
-      polling.record(success: true)
-      now = timestamp
-      let display = demo ? result : sensor.filtered(result, at: timestamp)
-      summary = display
-      if case .active = sensor.phase(at: timestamp) {
-        latest = current.flatMap { demo || sensor.accepts($0, at: timestamp) ? $0 : nil }
-      } else {
-        latest = nil
-      }
-      points = display.points(window: window, now: timestamp)
-      error = nil
-      if !demo, authorized, let server {
+        let graphResult: Summary
+        let liveReading: Reading?
         do {
-          let all =
-            window == .fortnight
-            ? result : try await API(server: server).summary(selected, .fortnight)
-          guard request == id else { return }
-          let fresh = Reading.unique(
-            (all.readings + [current].compactMap { $0 }).filter {
-              sensor.accepts($0, at: timestamp) && !saved.contains($0.id)
-            })
-          for start in stride(from: 0, to: fresh.count, by: 500) {
-            let batch = fresh[start..<min(start + 500, fresh.count)]
-            try await health.save(batch.map(\.sample))
-            guard request == id else { return }
-            saved.formUnion(batch.map(\.id))
-          }
-          healthStatus = "Synced at " + Date().formatted(date: .omitted, time: .shortened)
+          async let graph = api.summary(serial, period)
+          async let live = api.latest(serial)
+          (graphResult, liveReading) = try await (graph, live)
         } catch {
-          if request == id { healthStatus = "Sync failed: " + error.localizedDescription }
+          if id != request || Task.isCancelled { return }
+          await serveOffline(window: window, at: timestamp)
+          self.error = "Can't reach the server. Showing saved data; uploads will resume when it's back."
+          polling.record(success: false)
+          return
+        }
+        result = graphResult
+        current = liveReading
+        await LocalStore.shared.mergeReadings(graphResult.readings + [liveReading].compactMap { $0 })
+        await flushQueue(api: api)
+        guard id == request, let sensor else { return }
+        polling.record(success: true)
+        now = timestamp
+        let display = sensor.filtered(result, at: timestamp)
+        summary = display
+        if case .active = sensor.phase(at: timestamp) {
+          latest = current.flatMap { sensor.accepts($0, at: timestamp) ? $0 : nil }
+        } else {
+          latest = nil
+        }
+        points = display.points(window: window, now: timestamp)
+        error = nil
+        if healthState != .denied, healthState != .unavailable {
+          do {
+            let all =
+              window == .fortnight
+              ? result : try await API(server: server).summary(selected, .fortnight)
+            guard request == id else { return }
+            let fresh = Reading.unique(
+              (all.readings + [current].compactMap { $0 }).filter {
+                sensor.accepts($0, at: timestamp) && !saved.contains($0.id)
+              })
+            if !fresh.isEmpty {
+              for start in stride(from: 0, to: fresh.count, by: 500) {
+                let batch = fresh[start..<min(start + 500, fresh.count)]
+                try await health.save(batch.map(\.sample))
+                guard request == id else { return }
+                saved.formUnion(batch.map(\.id))
+              }
+              savedHealth = true
+              healthDenied = false
+            }
+            healthState = HealthAccess.state(
+              available: true, asked: healthAsked, saveSucceeded: savedHealth,
+              saveDenied: healthDenied)
+            healthStatus =
+              savedHealth
+              ? "Synced at " + Date().formatted(date: .omitted, time: .shortened)
+              : HealthAccess.title(healthState)
+          } catch {
+            if request == id {
+              markDenied(error)
+              healthState = HealthAccess.state(
+                available: true, asked: healthAsked, saveSucceeded: false,
+                saveDenied: healthDenied)
+              healthStatus = healthDenied
+                ? HealthAccess.title(healthState)
+                : "Sync failed: " + error.localizedDescription
+            }
+          }
         }
       }
     } catch {
@@ -198,8 +296,48 @@ import UserNotifications
     }
     do {
       try await health.requestAuthorization(toShare: [type], read: [])
+      healthAsked = true
+      healthDenied = false
       await refresh()
-      if !authorized { healthStatus = "Allow writes in Health settings." }
-    } catch { healthStatus = error.localizedDescription }
+    } catch {
+      healthStatus = error.localizedDescription
+    }
+  }
+
+  private func markDenied(_ error: Error) {
+    let ns = error as NSError
+    if ns.domain == HKError.errorDomain,
+      ns.code == HKError.errorAuthorizationDenied.rawValue
+        || ns.code == HKError.Code.errorNotDeterminedClearanceRequired.rawValue
+    {
+      healthDenied = true
+    }
+  }
+
+  /// Uploads anything queued while offline and mirrors pending-upload
+  /// metadata to the server's `queue` namespace (contract v2 /me/data).
+  private func flushQueue(api: API) async {
+    _ = await LocalStore.shared.flushAndSync(
+      upload: { readings in try await api.upload(readings).accepted },
+      put: { namespace, key, value in
+        guard let json = try? JSONSerialization.data(withJSONObject: value) else { return }
+        _ = try? await api.putData(namespace: namespace, key: key, json: json)
+      })
+  }
+
+  /// Renders the graph from the local mirror (cached readings plus queued
+  /// offline captures) while the server is unreachable.
+  private func serveOffline(window: Window, at timestamp: Int) async {
+    guard let sensor else { return }
+    let cached = await LocalStore.shared.loadReadings()[sensor.serial] ?? []
+    let queued = await LocalStore.shared.pendingReadings().filter { $0.sensorSerial == sensor.serial }
+    let all = Reading.unique(cached + queued)
+    let display = OfflineSummary.make(
+      readings: all, window: window, now: timestamp,
+      warmup: sensor.warmup, duration: sensor.duration, activation: sensor.activationTime)
+    summary = display
+    now = timestamp
+    latest = display.readings.last
+    points = display.points(window: window, now: timestamp)
   }
 }

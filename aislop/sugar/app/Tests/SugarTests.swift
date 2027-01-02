@@ -67,6 +67,131 @@ final class SugarTests: XCTestCase {
     XCTAssertEqual(sample.metadata?[HKMetadataKeySyncVersion] as? Int, 1)
   }
 
+  func testHealthAccessState() {
+    XCTAssertEqual(
+      HealthAccess.state(available: false, asked: true, saveSucceeded: true, saveDenied: false),
+      .unavailable)
+    XCTAssertEqual(
+      HealthAccess.state(available: true, asked: false, saveSucceeded: false, saveDenied: false),
+      .needsRequest)
+    XCTAssertEqual(
+      HealthAccess.state(available: true, asked: true, saveSucceeded: false, saveDenied: false),
+      .allowed)
+    XCTAssertEqual(
+      HealthAccess.state(available: true, asked: true, saveSucceeded: true, saveDenied: false),
+      .writing)
+    XCTAssertEqual(
+      HealthAccess.state(available: true, asked: true, saveSucceeded: false, saveDenied: true),
+      .denied)
+    XCTAssertEqual(HealthAccess.title(.allowed), "Writes allowed")
+    XCTAssertEqual(HealthAccess.title(.writing), "Connected")
+    XCTAssertEqual(HealthAccess.title(.denied), "Allow writes in Health settings.")
+    XCTAssertNotEqual(HealthAccess.title(.allowed), HealthAccess.title(.needsRequest))
+  }
+
+  func testOfflineStoreAndSummary() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "sugar-tests-\(UUID())")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = LocalStore(directory: dir)
+    let first = Reading(
+      sensorSerial: "A", valueMgdl: 101, measuredAt: 3600, kind: "realtime", lifeCount: 60)
+    let second = Reading(
+      sensorSerial: "A", valueMgdl: 102, measuredAt: 3660, kind: "realtime", lifeCount: 61)
+    await store.enqueue([first])
+    await store.enqueue([second])
+    let pending = await store.pendingCount()
+    XCTAssertEqual(pending, 2)
+
+    let refused = await store.flush { _ in throw Problem("offline") }
+    XCTAssertEqual(refused, 0)
+    let stillPending = await store.pendingCount()
+    XCTAssertEqual(stillPending, 2)
+
+    let accepted = await store.flush { readings in readings.count }
+    XCTAssertEqual(accepted, 2)
+    let empty = await store.pendingCount()
+    XCTAssertEqual(empty, 0)
+
+    let summary = OfflineSummary.make(
+      readings: [first, second, Reading(
+        sensorSerial: "A", valueMgdl: 99, measuredAt: 120, kind: "realtime", lifeCount: 2)],
+      window: .hour, now: 3700, warmup: 60, duration: 20160, activation: 0)
+    XCTAssertEqual(summary.readings.map(\.lifeCount), [60, 61])
+    XCTAssertEqual(summary.max, 102)
+  }
+
+  func testDeviceFlowStateMachine() {
+    // happy path: pending → ok
+    var interval = 5
+    for poll in [DeviceSignIn.Poll.pending, .pending, .pending] {
+      (interval, _) = DeviceSignIn.nextStep(after: poll, interval: interval)
+      XCTAssertEqual(interval, 5)
+    }
+    (interval, _) = DeviceSignIn.nextStep(
+      after: .ok(token: "sgr_x", tokenId: "t", user: .init(id: "u", email: nil, name: nil, role: nil)),
+      interval: interval)
+    XCTAssertEqual(interval, 5)
+
+    // slow_down backs the interval off, capped
+    interval = 5
+    for expected in [10, 15, 20, 25, 30, 30] {
+      (interval, _) = DeviceSignIn.nextStep(after: .slowDown, interval: interval)
+      XCTAssertEqual(interval, expected)
+    }
+
+    // terminal states map to their actions
+    for (poll, action) in [
+      (DeviceSignIn.Poll.expired, DeviceSignIn.Action.restart),
+      (DeviceSignIn.Poll.denied, DeviceSignIn.Action.showDenied),
+      (DeviceSignIn.Poll.providerUnavailable, DeviceSignIn.Action.showManualFallback),
+    ] {
+      XCTAssertEqual(DeviceSignIn.nextStep(after: poll, interval: 5).action, action)
+    }
+  }
+
+  func testDeviceFlowRunOkAndDenied() async throws {
+    actor Scripted: DeviceSignIn.Transport {
+      let script: [DeviceSignIn.Poll]
+      var index = 0
+      init(_ script: [DeviceSignIn.Poll]) { self.script = script }
+      func start(base: URL) async throws -> DeviceSignIn.Start {
+        DeviceSignIn.Start(
+          deviceCode: "dc", userCode: "ABCD-EFGH", verificationUri: "https://s.example/verify",
+          verificationUriComplete: nil, expiresIn: 600, interval: 1)
+      }
+      func poll(base: URL, deviceCode: String, deviceName: String) async throws -> DeviceSignIn.Poll {
+        defer { index += 1 }
+        return script[min(index, script.count - 1)]
+      }
+    }
+    let server = Server(address: "https://s.example", token: "x")
+    let user = DeviceSignIn.User(id: "u1", email: "a@b.c", name: "n", role: "admin")
+    let ok = try await DeviceSignIn.run(
+      server: server, transport: Scripted([.pending, .slowDown, .ok(token: "sgr_t", tokenId: "t1", user: user)]),
+      deviceName: "test", sleep: { _ in })
+    XCTAssertEqual(ok.token, "sgr_t")
+    XCTAssertEqual(ok.user?.id, "u1")
+
+    do {
+      _ = try await DeviceSignIn.run(
+        server: server, transport: Scripted([.pending, .denied]), deviceName: "test",
+        sleep: { _ in })
+      XCTFail("expected denial")
+    } catch {
+      XCTAssertEqual(error.localizedDescription, "Sign-in was not allowed for this account.")
+    }
+
+    do {
+      _ = try await DeviceSignIn.run(
+        server: server, transport: Scripted([.providerUnavailable]), deviceName: "test",
+        sleep: { _ in })
+      XCTFail("expected fallback")
+    } catch {
+      XCTAssertEqual(error.localizedDescription, "Sign-in is unavailable right now. Paste a token instead.")
+    }
+  }
+
   func testSummary() {
     let other = Reading(
       sensorSerial: "A", valueMgdl: 100, measuredAt: 600, kind: "historic", lifeCount: 10)
@@ -86,6 +211,62 @@ final class SugarTests: XCTestCase {
     XCTAssertNil(Server(address: "http://example.com", token: "test").base)
     XCTAssertNil(Server(address: "https://example.com", token: "").base)
     XCTAssertFalse(Enrollment().valid)
+  }
+
+  func testSensorDecodesAccountIdFromServer() throws {
+    let json = #"{"serial":"A","accountId":"a421","receiverId":1630810673,"kAuth":"00112233445566778899aabbccddeeff","blePin":"deadbeef","activationTime":600,"state":"active","lastReadingAt":null,"warmupMinutes":60,"wearDurationDays":14}"#
+    let sensor = try JSONDecoder().decode(Sensor.self, from: Data(json.utf8))
+    XCTAssertEqual(sensor.accountID, "a421")
+    XCTAssertEqual(sensor.kAuth, "00112233445566778899aabbccddeeff")
+    XCTAssertEqual(sensor.blePin, "deadbeef")
+    // Enrollment and Sensor agree on the wire field name.
+    let enrollment = Enrollment(
+      serial: "A", accountID: "a421", kAuth: sensor.kAuth ?? "",
+      blePin: sensor.blePin ?? "", activationTime: 600)
+    let encoded =
+      try JSONSerialization.jsonObject(with: JSONEncoder().encode(enrollment)) as? [String: Any]
+    XCTAssertEqual(encoded?["accountId"] as? String, "a421")
+    XCTAssertNil(encoded?["accountID"])
+  }
+
+  func testEnrollPatchesCredentialsWhenTheSensorAlreadyExists() async throws {
+    EnrollStub.methods = []
+    EnrollStub.patchBody = nil
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [EnrollStub.self]
+    let api = API(
+      server: Server(address: "https://example.org/v1", token: "unit"),
+      session: URLSession(configuration: config))
+    let input = Enrollment(
+      serial: "A", accountID: "a421", kAuth: String(repeating: "ab", count: 16),
+      blePin: "deadbeef", activationTime: 600)
+    let sensor = try await api.enroll(input)
+    XCTAssertEqual(sensor.serial, "A")
+    XCTAssertEqual(sensor.kAuth, String(repeating: "ab", count: 16))
+    XCTAssertEqual(sensor.blePin, "deadbeef")
+    XCTAssertEqual(EnrollStub.methods, ["POST", "PATCH"])
+    let patch = try XCTUnwrap(EnrollStub.patchBody)
+    XCTAssertEqual(patch["kAuth"] as? String, String(repeating: "ab", count: 16))
+    XCTAssertEqual(patch["blePin"] as? String, "deadbeef")
+  }
+
+  func testEnrollSurfacesPatchFailure() async throws {
+    EnrollStub.methods = []
+    EnrollStub.patchBody = nil
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [EnrollStub.self]
+    let api = API(
+      server: Server(address: "https://example.org/v1", token: "unit"),
+      session: URLSession(configuration: config))
+    let input = Enrollment(
+      serial: "FAIL", accountID: "a421", kAuth: String(repeating: "ab", count: 16),
+      blePin: "deadbeef", activationTime: 600)
+    do {
+      _ = try await api.enroll(input)
+      XCTFail("expected a credential-save error")
+    } catch {
+      XCTAssertTrue(error.localizedDescription.contains("could not be saved"))
+    }
   }
 
   func testAPI() async throws {
@@ -114,6 +295,60 @@ final class SugarTests: XCTestCase {
       _ = try await api.sensors()
       XCTFail()
     } catch { XCTAssertEqual(error.localizedDescription, "Unauthorized") }
+  }
+}
+
+/// Simulates a server that already has the sensor (`409 exists` on POST) and
+/// accepts a credential PATCH; serial `FAIL` rejects the PATCH too.
+final class EnrollStub: URLProtocol {
+  static var methods: [String] = []
+  static var patchBody: [String: Any]?
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func stopLoading() {}
+
+  override func startLoading() {
+    let url = request.url!
+    let method = request.httpMethod ?? "GET"
+    EnrollStub.methods.append(method)
+    var body: Data?
+    if let stream = request.httpBodyStream {
+      stream.open()
+      var data = Data()
+      var buffer = [UInt8](repeating: 0, count: 4096)
+      while stream.hasBytesAvailable {
+        let read = stream.read(&buffer, maxLength: buffer.count)
+        if read <= 0 { break }
+        data.append(buffer, count: read)
+      }
+      stream.close()
+      body = data
+    } else {
+      body = request.httpBody
+    }
+    let json: String
+    let status: Int
+    if method == "POST" {
+      status = 409
+      json = #"{"error":{"code":"exists","message":"a sensor with this serial already exists"}}"#
+    } else if url.path.hasSuffix("/FAIL") {
+      status = 404
+      json = #"{"error":{"code":"not_found","message":"sensor not found"}}"#
+    } else {
+      status = 200
+      if let body {
+        EnrollStub.patchBody = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+      }
+      json = #"{"serial":"A","accountId":"a421","state":"active","activationTime":600,"kAuth":"abababababababababababababababab","blePin":"deadbeef"}"#
+    }
+    client?.urlProtocol(
+      self,
+      didReceive: HTTPURLResponse(
+        url: url, statusCode: status, httpVersion: nil, headerFields: nil)!,
+      cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(json.utf8))
+    client?.urlProtocolDidFinishLoading(self)
   }
 }
 
