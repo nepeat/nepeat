@@ -49,8 +49,8 @@ public enum EnginePhase: Equatable, Sendable {
   case cooldown(seconds: TimeInterval)
   case retryBackoff(seconds: TimeInterval, reason: String)
   /// The sensor refused the stored key `rejectionLimit` times in a row. The
-  /// loop has stopped: only a new pairing or the person can help.
-  case keyRejected
+  /// next attempt follows after the wait; a new pairing may be needed.
+  case keyRejected(retryIn: TimeInterval)
   case stopped
   case ended
 }
@@ -83,11 +83,14 @@ public actor SensorEngine {
     public var ttlSeconds: Int
     public var maxCycles: Int?
     public var pollInterval: TimeInterval
-    /// Refused handshakes in a row before the loop stops.
+    /// Refused handshakes in a row before the loop reports `keyRejected` and
+    /// slows down to one attempt per `rejectedRetryInterval`. It never stops
+    /// for good: a dropped link does not prove that the key is wrong.
     public var rejectionLimit: Int
     /// The same key was refused before this engine started: the first refusal
-    /// is enough to stop, until a cycle ends any other way.
+    /// counts as the last one, until a cycle ends any other way.
     public var refusedBefore: Bool
+    public var rejectedRetryInterval: TimeInterval
 
     public init(
       serial: String,
@@ -99,7 +102,8 @@ public actor SensorEngine {
       maxCycles: Int? = nil,
       pollInterval: TimeInterval = 30,
       rejectionLimit: Int = 3,
-      refusedBefore: Bool = false
+      refusedBefore: Bool = false,
+      rejectedRetryInterval: TimeInterval = 300
     ) {
       self.serial = serial
       self.activationEpoch = activationEpoch
@@ -111,6 +115,7 @@ public actor SensorEngine {
       self.pollInterval = pollInterval
       self.rejectionLimit = rejectionLimit
       self.refusedBefore = refusedBefore
+      self.rejectedRetryInterval = rejectedRetryInterval
     }
   }
 
@@ -496,10 +501,14 @@ public actor SensorEngine {
           if rejections >= configuration.rejectionLimit {
             await log.append(
               .error,
-              "the sensor refuses the stored key; stopped until it is paired again"
+              "the sensor refuses the stored key; next attempt in \(Int(configuration.rejectedRetryInterval))s"
             )
-            await setPhase(.keyRejected)
-            return
+            await setPhase(.keyRejected(retryIn: configuration.rejectedRetryInterval))
+            if await sleep(configuration.rejectedRetryInterval) {
+              await setPhase(.stopped)
+              return
+            }
+            continue
           }
         } else {
           rejections = 0

@@ -154,6 +154,7 @@ enum RejectedKeyStore {
     return live
   }
   var reconnectBackoff: TimeInterval = 3
+  var rejectedRetryInterval: TimeInterval = 300
   private var task: Task<Void, Never>?
   private var configKey = ""
   private var serial: String?
@@ -232,8 +233,8 @@ enum RejectedKeyStore {
         policy: policy,
         ttlSeconds: hold ? 300 : 150,
         pollInterval: 30,
-        // A key that was refused before this launch gets one more try.
-        refusedBefore: alreadyRefused),
+        refusedBefore: alreadyRefused,
+        rejectedRetryInterval: rejectedRetryInterval),
       host: makeHost(server, sensor, policy, log),
       log: log,
       onState: { [weak self] phase, snapshot in
@@ -290,7 +291,7 @@ enum RejectedKeyStore {
     guard generation == self.generation, engine != nil else { return }
     setPhase(phase)
     self.snapshot = snapshot
-    if phase == .keyRejected {
+    if case .keyRejected = phase {
       RejectedKeyStore.save(keyDigest, serial: serial)
     } else if snapshot.progress.handshakeCompleted {
       RejectedKeyStore.clear(serial)
@@ -426,7 +427,7 @@ enum RejectedKeyStore {
         )
       case "rejected":
         snap = ReaderSnapshot()
-        phase = .keyRejected
+        phase = .keyRejected(retryIn: 300)
       case "streaming":
         snap.phase = .streaming(remaining: nil)
         snap.progress.backfillSent = true
