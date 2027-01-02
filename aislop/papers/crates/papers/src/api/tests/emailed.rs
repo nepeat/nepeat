@@ -214,6 +214,29 @@ async fn the_email_settles_a_question_only_when_nothing_offers_another_day() {
 }
 
 #[tokio::test]
+async fn a_hint_goes_by_the_date_that_a_scan_has_from_its_digital_version() {
+    let pool = database("emailed_hint").await;
+    seed(&pool, "scan", &[page(1, "Letter")], &[]).await;
+    seed(&pool, "digital", &[page(1, "Letter")], &dated("2023-04-20")).await;
+    sqlx::raw_sql("INSERT INTO receipt_versions VALUES(1,2)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    email(&pool, 2, "2024-05-01").await;
+    let home = home_of(&pool, "test");
+    let boosts = async |year: i32| {
+        let hints: crate::wire::Hints = serde_json::from_value(json!({
+            "words":["letter"],"kinds":[],"senders":[],"from":format!("{year}-01-01"),"to":format!("{year}-12-31")
+        }))
+        .unwrap();
+        search::boosts_of(&home, &hints, 1).await
+    };
+    assert_eq!((boosts(2023).await, boosts(2024).await), (Some(1.7), None));
+    hands(&pool).await.date(1, None).await;
+    assert_eq!((boosts(2023).await, boosts(2024).await), (None, Some(1.7)));
+}
+
+#[tokio::test]
 async fn days_are_filled_in_after_a_preview_and_taken_out_again() {
     let pool = database("emailed_fill").await;
     for name in ["a", "b", "c"] {

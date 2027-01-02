@@ -788,6 +788,15 @@ fn location(page: u32, line: &Line, start: usize, end: usize) -> Value {
 }
 
 #[cfg(test)]
+pub(super) async fn boosts_of(home: &Home, hints: &Hints, id: i64) -> Option<f64> {
+    let came = catalog::came(&mut home.pool.acquire().await.unwrap(), home, None)
+        .await
+        .unwrap();
+    let matches = HashMap::from([(id, Match::default())]);
+    hints.boosts(home, &matches, &came).await.ok().unwrap().remove(&id)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

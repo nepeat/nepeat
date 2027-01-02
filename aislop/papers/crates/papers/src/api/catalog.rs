@@ -265,7 +265,7 @@ async fn settle(db: &mut PgConnection, rows: &mut [Row]) -> Result<()> {
     let mut open = vec![];
     for row in rows.iter_mut() {
         let (id, digital) = (row.id, row.digital.map(|(id, _)| id));
-        let Some((added, emailed)) = row.came.and_then(|came| Some((came.added, Date::from(came.emailed?)))) else {
+        let Some(emailed) = row.came.and_then(|came| came.emailed).map(Date::from) else {
             continue;
         };
         let mut fields = row.fields.iter_mut();
@@ -274,7 +274,7 @@ async fn settle(db: &mut PgConnection, rows: &mut [Row]) -> Result<()> {
         };
         let mut offered = date.alternative.iter().chain(&row.offered);
         if offered.all(|other| other.parse() == Ok(emailed)) {
-            open.push(((id, digital), added, emailed, date));
+            open.push(((id, digital), emailed, date));
         }
     }
     if open.is_empty() {
@@ -302,14 +302,15 @@ async fn settle(db: &mut PgConnection, rows: &mut [Row]) -> Result<()> {
         text.extend(repaired.map(|text| crate::tagger::plain_page(number as u32, &text)));
     }
     let home_currency = crate::home_currency().map_err(|_| super::UNAVAILABLE)?;
-    for ((id, digital), added, emailed, date) in open {
+    for ((id, digital), emailed, date) in open {
         let only = [Some(id), digital].into_iter().flatten().all(|id| {
             let pages = texts.remove(&id).unwrap_or_default();
             let paper = ToTag {
                 known: vec![],
                 total: pages.len() as u32,
                 pages,
-                arrived: added,
+                // Not the day it came, because a joined paper has pages that came later.
+                arrived: chrono::Utc::now().date_naive(),
                 home_currency: home_currency.clone(),
                 again: false,
                 images: vec![],

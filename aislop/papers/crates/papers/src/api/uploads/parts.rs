@@ -369,7 +369,7 @@ pub(crate) async fn make(
 }
 
 pub(super) async fn resolve(db: &mut PgConnection, home: &str, job: &str) -> sqlx::Result<()> {
-    sqlx::query(
+    let found: Vec<(i64, Option<NaiveDate>)> = sqlx::query_as(
         "WITH stopped AS (
             SELECT u.job,j.kind FROM jobs j JOIN uploads u ON u.job=j.key
             WHERE u.home=$1 AND u.through IS NULL AND j.kind IN ('letter','join')
@@ -391,11 +391,15 @@ pub(super) async fn resolve(db: &mut PgConnection, home: &str, job: &str) -> sql
             RETURNING j.key AS job
          )
          INSERT INTO upload_parts(job,position,filing_id)
-         SELECT job,min(number)-1,id FROM matched JOIN done USING(job) GROUP BY job,id",
+         SELECT job,min(number)-1,id FROM matched JOIN done USING(job) GROUP BY job,id
+         RETURNING filing_id,(SELECT day FROM upload_emails e WHERE e.job=upload_parts.job)",
     )
     .bind(home)
     .bind(job)
-    .execute(db)
-    .await
-    .map(drop)
+    .fetch_all(&mut *db)
+    .await?;
+    for (filing, day) in found {
+        note_email(db, filing, day).await?;
+    }
+    Ok(())
 }
