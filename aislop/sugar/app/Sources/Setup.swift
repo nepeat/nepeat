@@ -1,7 +1,9 @@
+import SensorCore
 import SwiftUI
 
 struct Sensors: View {
   @Bindable var model: Model
+  var runner: SensorRunner
   @State private var adding = ProcessInfo.processInfo.environment["SUGAR_ADD"] != nil
   @State private var ending: Sensor?
   var body: some View {
@@ -65,10 +67,17 @@ struct Sensors: View {
                 model.ending)
             }.panel()
           }
+          if runner.enabled && !model.demo && model.sensor != nil {
+            DiagnosticsPanel(runner: runner)
+          }
         }.padding()
       }.background(Color.ground).navigationTitle("Sensors").refreshable { await model.refresh() }
         .toolbar {
-          Button { adding = true } label: { Label("Add sensor", systemImage: "plus") }
+          Button {
+            adding = true
+          } label: {
+            Label("Add sensor", systemImage: "plus")
+          }
         }
         .sheet(isPresented: $adding) { AddSensor(model: model) }
         .confirmationDialog(
@@ -141,8 +150,69 @@ struct AddSensor: View {
   }
 }
 
+struct DiagnosticsPanel: View {
+  let runner: SensorRunner
+  @State private var expanded = false
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack {
+        Label("Sensor diagnostics", systemImage: "waveform.path.ecg").font(.headline)
+        Spacer()
+        Button(expanded ? "Hide" : "Show") { expanded.toggle() }.font(.caption.bold())
+      }
+      if let t = runner.snapshot.telemetry.patchState {
+        Text("Patch state \(t) (\(runner.snapshot.telemetry.patchStateDescription ?? "unknown"))")
+          .font(.footnote.monospacedDigit())
+      }
+      if let remaining = runner.snapshot.telemetry.remainingWarmupMinutes, remaining > 0 {
+        Text("Warmup: \(remaining) min remaining").font(.footnote).foregroundStyle(.orange)
+      }
+      if let remaining = runner.snapshot.telemetry.remainingWearMinutes {
+        Text("Wear: \(remaining / 1440)d \(remaining % 1440 / 60)h remaining").font(.footnote)
+      }
+      if let attention = runner.snapshot.telemetry.sensorAttention, attention != "none" {
+        Label("Sensor attention: \(attention)", systemImage: "exclamationmark.triangle")
+          .font(.footnote.bold()).foregroundStyle(.orange)
+      }
+      if let error = runner.lastError {
+        Text(error).font(.footnote).foregroundStyle(.red)
+      }
+      if expanded {
+        if let temp = runner.snapshot.telemetry.temperatureCelsius {
+          Text("Temperature: \(temp.formatted(.number.precision(.fractionLength(2)))) °C").font(
+            .footnote.monospacedDigit())
+        }
+        if let rate = runner.snapshot.telemetry.rateMgdlPerMinute {
+          Text("Rate: \(rate.formatted(.number.precision(.fractionLength(2)))) mg/dL/min").font(
+            .footnote.monospacedDigit())
+        }
+        if let trend = runner.snapshot.telemetry.trend {
+          Text("Trend code: \(trend)").font(.footnote.monospacedDigit())
+        }
+        if let error = runner.snapshot.telemetry.errorData {
+          Text("Error code: \(error) (\(runner.snapshot.telemetry.sensorError ?? "unknown"))")
+            .font(.footnote.monospacedDigit())
+        }
+        if let hex = runner.snapshot.telemetry.analyteBytesHex {
+          Text("Analyte bytes: \(hex)").font(.footnote.monospacedDigit())
+        }
+        if let status = runner.snapshot.lastPatchStatus {
+          Text("Patch status: \(status)").font(.footnote.monospacedDigit())
+        }
+        ForEach(runner.logEntries.suffix(30)) { entry in
+          Text(
+            "\(entry.date.formatted(date: .omitted, time: .standard)) \(entry.level.rawValue): \(entry.message)"
+          )
+          .font(.caption2.monospaced()).foregroundStyle(Color.quiet)
+        }
+      }
+    }.panel()
+  }
+}
+
 struct Settings: View {
   @Bindable var model: Model
+  @Bindable var runner: SensorRunner
   @State private var address = ""
   @State private var token = ""
   @State private var notice: String?
@@ -183,6 +253,24 @@ struct Settings: View {
           Text("Server")
         } footer: {
           Text("The URL and token stay in this device’s Keychain.")
+        }
+        Section {
+          Toggle("BLE reader", isOn: $runner.enabled).tint(Color.leaf).onChange(of: runner.enabled)
+          {
+            UserDefaults.standard.set(runner.enabled, forKey: "bleEnabled")
+            runner.restart()
+          }
+          Picker("Coexistence", selection: $runner.mode) {
+            ForEach(CoexistenceMode.allCases, id: \.self) { mode in
+              Text(mode.title).tag(mode)
+            }
+          }
+        } header: {
+          Text("Sensor link")
+        } footer: {
+          Text(
+            "Connect and release takes the lease, pulls cached-reconnect readings for up to 90 seconds, uploads, then waits 180 seconds. Hold keeps the link. The reader never runs full pairing, NFC, or credential extraction. Background BLE is limited by iOS; force-quit stops it."
+          )
         }
         Section {
           HealthRow(model: model)

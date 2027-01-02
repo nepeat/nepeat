@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import Security
+import SensorCore
 
 enum Window: String, CaseIterable {
   case hour = "1h"
@@ -27,6 +28,9 @@ struct Sensor: Codable, Identifiable {
   let lastReadingAt: Int?
   var warmupMinutes: Int?
   var wearDurationDays: Int?
+  var accountID: String?
+  var kAuth: String?
+  var blePin: String?
   var id: String { serial }
   var title: String { label.flatMap { $0.isEmpty ? nil : $0 } ?? serial }
 }
@@ -53,6 +57,7 @@ struct Reading: Codable, Identifiable {
   let measuredAt: Int
   let kind: String
   let lifeCount: Int
+  var quality: Int?
   var id: String { "\(sensorSerial):\(lifeCount)" }
   var date: Date { Date(timeIntervalSince1970: Double(measuredAt)) }
   var sample: HKQuantitySample {
@@ -168,12 +173,28 @@ struct API {
   struct Latest: Decodable { let reading: Reading? }
   struct Batch: Codable { let readings: [Reading] }
   struct Receipt: Decodable { let accepted, duplicates: Int }
+  struct SensorList: Decodable { let sensors: [Sensor] }
+  struct ReadingsPage: Decodable { let readings: [Reading] }
+  struct LeaseEnvelope: Decodable { let lease: Lease? }
+  struct LeaseRequest: Encodable {
+    let deviceId, deviceName: String
+    let ttlSeconds: Int
+  }
+  struct ReleaseRequest: Encodable { let deviceId: String }
+  struct EndedPatch: Encodable { let state = "ended" }
   struct Failure: Decodable {
     struct Detail: Decodable {
       let code: String
       let message: String?
+      let holder: Lease?
     }
     let error: Detail
+  }
+  struct APIError: LocalizedError {
+    let code: String
+    let message: String?
+    let holder: Lease?
+    var errorDescription: String? { message ?? code }
   }
   let server: Server
   private static let transport: URLSession = {
@@ -201,11 +222,30 @@ struct API {
     request.httpBody = body
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     let (data, response) = try await session.data(for: request)
-    guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+    guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode)
+    else {
+      let code = (response as? HTTPURLResponse)?.statusCode ?? 0
       let detail = try? JSONDecoder().decode(Failure.self, from: data).error
-      throw Problem(detail?.message ?? detail?.code ?? "The server rejected this request.")
+      throw APIError(
+        code: detail?.code ?? "http_\(code)", message: detail?.message, holder: detail?.holder)
+    }
+    if response.statusCode == 204 || T.self == EmptyResponse.self {
+      return EmptyResponse() as! T
     }
     return try JSONDecoder().decode(T.self, from: data)
+  }
+  struct EmptyResponse: Decodable {}
+  func lease(_ serial: String, deviceId: String, deviceName: String, ttl: Int) async throws -> Lease
+  {
+    try await call(
+      "sensors/\(serial)/lease",
+      body: JSONEncoder().encode(
+        LeaseRequest(deviceId: deviceId, deviceName: deviceName, ttlSeconds: ttl)))
+  }
+  func releaseLease(_ serial: String, deviceId: String) async throws {
+    let _: EmptyResponse = try await call(
+      "sensors/\(serial)/lease", body: JSONEncoder().encode(ReleaseRequest(deviceId: deviceId)),
+      method: "DELETE")
   }
   func sensors() async throws -> [Sensor] {
     let result: Sensors = try await call("sensors")
@@ -219,7 +259,14 @@ struct API {
     guard !serial.isEmpty, serial.allSatisfy({ $0.isLetter || $0.isNumber || "-_".contains($0) })
     else { throw Problem("Unsupported sensor serial.") }
     return try await call(
-      "sensors/\(serial)", body: JSONEncoder().encode(["state": "ended"]), method: "PATCH")
+      "sensors/\(serial)", body: JSONEncoder().encode(EndedPatch()), method: "PATCH")
+  }
+  func readings(_ serial: String, from: Int, to: Int, limit: Int = 10_000) async throws -> [Reading]
+  {
+    let page: ReadingsPage = try await call(
+      "readings",
+      query: ["sensor": serial, "from": String(from), "to": String(to), "limit": String(limit)])
+    return page.readings
   }
   func summary(_ serial: String, _ window: Window) async throws -> Summary {
     try await call("readings/summary", query: ["sensor": serial, "window": window.rawValue])
