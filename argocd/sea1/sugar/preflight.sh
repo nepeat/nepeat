@@ -47,10 +47,33 @@ else
   say 'skip: no bao/vault CLI; check secret/app/sugar by hand'
 fi
 
-# 5. Traefik may reach the app (megarepo proxy-networkpolicy).
+# 5. Traefik may reach the app: megarepo's traefik-web-policy CiliumNetworkPolicy allows
+#    egress to nepeat-sugar/sugar on port 8080 (spec.egress[].toEndpoints[] with toPorts).
 if k -n traefik get ciliumnetworkpolicy traefik-web-policy -o json 2>/dev/null |
-   python3 -c 'import json,sys; sys.exit(0 if any("nepeat-sugar" == e.get("matchLabels", {}).get("io.kubernetes.pod.namespace") for rule in json.load(sys.stdin)["spec"].get("ingress", []) for e in rule.get("fromEndpoints", [])) else 1)' 2>/dev/null
-then say 'ok: Traefik policy allows nepeat-sugar/sugar'
-else bad 'Traefik proxy-networkpolicy has no nepeat-sugar/sugar entry; merge it in megarepo'; fi
+   python3 -c '
+import json, sys
+try:
+    spec = json.load(sys.stdin)["spec"]
+except Exception:
+    sys.exit(1)
+def port_matches(port):
+    return str(port.get("port")) == "8080" or str(port.get("port")) == "http"
+ok = False
+for rule in spec.get("egress", []) or []:
+    for endpoint in rule.get("toEndpoints", []) or []:
+        labels = endpoint.get("matchLabels", {}) or {}
+        if labels.get("io.kubernetes.pod.namespace") != "nepeat-sugar" or labels.get("app") != "sugar":
+            continue
+        to_ports = rule.get("toPorts", []) or []
+        if not to_ports:
+            ok = True  # endpoint allowed without a port restriction
+        for entry in to_ports:
+            for port in entry.get("ports", []) or []:
+                if port_matches(port):
+                    ok = True
+sys.exit(0 if ok else 1)
+'
+then say 'ok: Traefik policy allows egress to nepeat-sugar/sugar on 8080'
+else bad 'Traefik proxy-networkpolicy has no egress to nepeat-sugar/sugar on port 8080; merge it in megarepo (argocd/apps/infra/traefik/sea1/proxy-networkpolicy.yaml)'; fi
 
 [ "$fail" = 0 ] && say 'all preflight checks passed' || { say 'preflight found problems above' >&2; exit 1; }

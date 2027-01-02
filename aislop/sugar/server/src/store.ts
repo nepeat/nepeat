@@ -51,6 +51,34 @@ export interface AllowedEmail {
   createdAt: number;
 }
 
+export type DeviceSigninStatus = 'started' | 'pending' | 'approved' | 'denied' | 'consumed';
+
+/** One device sign-in from /auth/device/start through the browser confirmation to the minted PAT. */
+export interface DeviceSignin {
+  id: string;
+  deviceCodeHash: string;
+  deviceName: string | null;
+  client: string | null;
+  ipHash: string;
+  userId: string | null;
+  status: DeviceSigninStatus;
+  createdAt: number;
+  expiresAt: number;
+  decidedAt: number | null;
+}
+
+export interface NewDeviceSignin {
+  id: string;
+  deviceCodeHash: string;
+  deviceName: string | null;
+  client: string | null;
+  ipHash: string;
+  userId?: string | null;
+  status?: 'started' | 'pending';
+  createdAt: number;
+  expiresAt: number;
+}
+
 export interface Sensor {
   serial: string;
   accountId: string;
@@ -199,6 +227,17 @@ export interface SugarStorage {
   addAllowedEmail(email: string, role: UserRole, now: number): AllowedEmail | null;
   removeAllowedEmail(email: string): boolean;
 
+  createDeviceSignin(input: NewDeviceSignin): DeviceSignin | null;
+  getDeviceSignin(id: string): DeviceSignin | null;
+  getDeviceSigninByCodeHash(hash: string): DeviceSignin | null;
+  countDeviceSigninsByIp(ipHash: string, since: number): number;
+  countActiveDeviceSigninsByIp(ipHash: string, now: number): number;
+  countPendingDeviceSigninsForUser(userId: string, now: number): number;
+  startDeviceSigninConfirmation(id: string, userId: string, deviceName: string | null, expiresAt: number, now: number): DeviceSignin | null;
+  decideDeviceSignin(id: string, decision: 'approved' | 'denied', now: number): DeviceSignin | null;
+  consumeDeviceSignin(id: string, now: number): boolean;
+  deleteExpiredDeviceSignins(now: number): number;
+
   listSensors(userId: string): Sensor[];
   getSensor(userId: string, serial: string): Sensor | null;
   createSensor(userId: string, input: NewSensor): Sensor | null;
@@ -331,6 +370,23 @@ const MIGRATIONS = [
   );
   CREATE INDEX user_data_by_update ON user_data (user_id, updated_at);
   `,
+  `
+  CREATE TABLE device_signins (
+    id TEXT PRIMARY KEY,
+    device_code_hash TEXT NOT NULL UNIQUE,
+    device_name TEXT,
+    client TEXT,
+    ip_hash TEXT NOT NULL,
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'started' CHECK (status IN ('started', 'pending', 'approved', 'denied', 'consumed')),
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    decided_at INTEGER
+  );
+  CREATE INDEX device_signins_by_ip ON device_signins (ip_hash, created_at);
+  CREATE INDEX device_signins_by_user ON device_signins (user_id, status, expires_at);
+  CREATE INDEX device_signins_by_expiry ON device_signins (expires_at);
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -406,6 +462,19 @@ const toAllowedEmail = (row: Row): AllowedEmail => ({
   email: row['email'] as string,
   role: row['role'] as UserRole,
   createdAt: Number(row['created_at']),
+});
+
+const toDeviceSignin = (row: Row): DeviceSignin => ({
+  id: row['id'] as string,
+  deviceCodeHash: row['device_code_hash'] as string,
+  deviceName: (row['device_name'] as string | null) ?? null,
+  client: (row['client'] as string | null) ?? null,
+  ipHash: row['ip_hash'] as string,
+  userId: (row['user_id'] as string | null) ?? null,
+  status: row['status'] as DeviceSigninStatus,
+  createdAt: Number(row['created_at']),
+  expiresAt: Number(row['expires_at']),
+  decidedAt: row['decided_at'] === null || row['decided_at'] === undefined ? null : Number(row['decided_at']),
 });
 
 const toData = (row: Row): DataDocument => ({
@@ -628,6 +697,91 @@ export class Store implements SugarStorage {
   removeAllowedEmail(email: string): boolean {
     const result = this.db.prepare('DELETE FROM allowed_emails WHERE lower(email) = ?').run(email.toLowerCase());
     return result.changes > 0;
+  }
+
+  // Device sign-in confirmations
+
+  createDeviceSignin(input: NewDeviceSignin): DeviceSignin | null {
+    const result = this.db
+      .prepare(
+        `INSERT INTO device_signins (id, device_code_hash, device_name, client, ip_hash, user_id, status, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT DO NOTHING`,
+      )
+      .run(
+        input.id,
+        input.deviceCodeHash,
+        input.deviceName,
+        input.client,
+        input.ipHash,
+        input.userId ?? null,
+        input.status ?? 'started',
+        input.createdAt,
+        input.expiresAt,
+      );
+    if (result.changes === 0) return null;
+    return this.getDeviceSignin(input.id);
+  }
+
+  getDeviceSignin(id: string): DeviceSignin | null {
+    const row = this.db.prepare('SELECT * FROM device_signins WHERE id = ?').get(id) as Row | undefined;
+    return row ? toDeviceSignin(row) : null;
+  }
+
+  getDeviceSigninByCodeHash(hash: string): DeviceSignin | null {
+    const row = this.db.prepare('SELECT * FROM device_signins WHERE device_code_hash = ?').get(hash) as Row | undefined;
+    return row ? toDeviceSignin(row) : null;
+  }
+
+  countDeviceSigninsByIp(ipHash: string, since: number): number {
+    const row = this.db.prepare('SELECT COUNT(*) AS total FROM device_signins WHERE ip_hash = ? AND created_at > ?').get(ipHash, since) as Row;
+    return Number(row['total']);
+  }
+
+  countActiveDeviceSigninsByIp(ipHash: string, now: number): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS total FROM device_signins WHERE ip_hash = ? AND status IN ('started', 'pending') AND expires_at > ?")
+      .get(ipHash, now) as Row;
+    return Number(row['total']);
+  }
+
+  countPendingDeviceSigninsForUser(userId: string, now: number): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS total FROM device_signins WHERE user_id = ? AND status = 'pending' AND expires_at > ?")
+      .get(userId, now) as Row;
+    return Number(row['total']);
+  }
+
+  startDeviceSigninConfirmation(id: string, userId: string, deviceName: string | null, expiresAt: number, now: number): DeviceSignin | null {
+    const result = this.db
+      .prepare(
+        `UPDATE device_signins
+         SET status = 'pending', user_id = ?, device_name = COALESCE(device_name, ?), expires_at = ?, decided_at = NULL
+         WHERE id = ? AND status = 'started' AND expires_at > ?`,
+      )
+      .run(userId, deviceName, expiresAt, id, now);
+    if (result.changes === 0) return null;
+    return this.getDeviceSignin(id);
+  }
+
+  decideDeviceSignin(id: string, decision: 'approved' | 'denied', now: number): DeviceSignin | null {
+    const result = this.db
+      .prepare("UPDATE device_signins SET status = ?, decided_at = ? WHERE id = ? AND status = 'pending' AND expires_at > ?")
+      .run(decision, now, id, now);
+    if (result.changes === 0) return null;
+    return this.getDeviceSignin(id);
+  }
+
+  consumeDeviceSignin(id: string, now: number): boolean {
+    const result = this.db
+      .prepare("UPDATE device_signins SET status = 'consumed' WHERE id = ? AND status = 'approved' AND expires_at > ?")
+      .run(id, now);
+    return result.changes > 0;
+  }
+
+  deleteExpiredDeviceSignins(now: number): number {
+    const result = this.db.prepare('DELETE FROM device_signins WHERE expires_at <= ?').run(now);
+    return Number(result.changes);
   }
 
   // Sensors, leases, readings

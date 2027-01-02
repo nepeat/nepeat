@@ -8,7 +8,7 @@ import { NOW, post, SENSOR, testApp } from './helpers.js';
 const ISSUER = 'https://auth.example.org/application/o/sugar/';
 const PUBLIC_URL = 'https://sugar.example.org';
 
-async function oidcApp(emails: string[], options: { trustEmails?: boolean } = {}) {
+async function oidcApp(emails: string[], options: { trustEmails?: boolean; deviceTokenDays?: number } = {}) {
   const idp = await createTestIdp({
     issuer: ISSUER,
     clientId: 'sugar',
@@ -24,6 +24,7 @@ async function oidcApp(emails: string[], options: { trustEmails?: boolean } = {}
     publicUrl: PUBLIC_URL,
     trustEmails: options.trustEmails,
     allowedEmails: emails,
+    ...(options.deviceTokenDays === undefined ? {} : { deviceTokenDays: options.deviceTokenDays }),
   };
   const t = testApp({
     oidc,
@@ -36,8 +37,8 @@ async function oidcApp(emails: string[], options: { trustEmails?: boolean } = {}
 }
 
 /** Drives the browser sign-in flow and returns the session cookie. */
-async function signIn(t: ReturnType<typeof testApp>, email: string, idp: Awaited<ReturnType<typeof createTestIdp>>) {
-  const login = await t.request('/auth/login', { auth: null, redirect: 'manual' });
+async function signIn(t: ReturnType<typeof testApp>, email: string, idp: Awaited<ReturnType<typeof createTestIdp>>, next?: string) {
+  const login = await t.request(next === undefined ? '/auth/login' : `/auth/login?next=${encodeURIComponent(next)}`, { auth: null, redirect: 'manual' });
   expect(login.status).toBe(302);
   const attemptCookie = login.headers.getSetCookie().find((cookie) => cookie.startsWith('sugar_oidc_attempt='));
   expect(attemptCookie).toBeTruthy();
@@ -265,11 +266,11 @@ describe('OIDC sign-in', () => {
     expect((await plain.request('/auth/callback', { auth: null })).status).toBe(404);
   });
 
-  it('mints an app bearer token through the device authorization grant', async () => {
+  it('mints an app bearer token through the device authorization grant after browser confirmation', async () => {
     const { t, idp } = await oidcApp(['owner@example.org']);
     const started = await t.json<{ deviceCode: string; userCode: string; verificationUri: string; interval: number }>(
       '/auth/device/start',
-      { method: 'POST', auth: null },
+      { ...(post({ deviceName: 'iPhone', client: 'Sugar iOS' })), auth: null },
     );
     expect(started.userCode).toBeTruthy();
     const pending = await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null });
@@ -277,31 +278,209 @@ describe('OIDC sign-in', () => {
     expect(await pending.json()).toEqual({ status: 'pending' });
 
     idp.approveDevice(started.deviceCode, 'owner@example.org');
-    const done = await t.json<{ status: string; token: string; user: { id: string; role: string } }>(
+    const awaitConfirm = await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null });
+    expect(awaitConfirm.status).toBe(202);
+    const confirm = (await awaitConfirm.json()) as {
+      status: string;
+      confirmId: string;
+      confirmUrl: string;
+      deviceName: string;
+      expiresIn: number;
+      tokenExpiresInDays: number;
+      user: { id: string };
+    };
+    expect(confirm).toMatchObject({
+      status: 'pending_confirmation',
+      deviceName: 'iPhone',
+      expiresIn: 300,
+      tokenExpiresInDays: 90,
+      user: { id: BOOTSTRAP_USER_ID },
+    });
+    expect(confirm.confirmUrl).toBe(`${PUBLIC_URL}/auth/device/confirm?id=${confirm.confirmId}`);
+
+    // Polling again before the person confirms never mints a token.
+    const stillWaiting = await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null });
+    expect(stillWaiting.status).toBe(202);
+    expect(((await stillWaiting.json()) as { status: string }).status).toBe('pending_confirmation');
+
+    // The confirmation page names the device, needs a session, and the POST needs the CSRF token.
+    const signedOut = await t.request(`/auth/device/confirm?id=${confirm.confirmId}`, { auth: null, redirect: 'manual' });
+    expect(signedOut.status).toBe(302);
+    expect(signedOut.headers.get('location')).toBe(`/auth/login?next=${encodeURIComponent(`/auth/device/confirm?id=${confirm.confirmId}`)}`);
+
+    const cookie = await signIn(t, 'owner@example.org', idp, `/auth/device/confirm?id=${confirm.confirmId}`);
+    const page = await t.request(`/auth/device/confirm?id=${confirm.confirmId}`, { auth: null, headers: { cookie } });
+    expect(page.status).toBe(200);
+    const pageHtml = await page.text();
+    expect(pageHtml).toContain('Approve sign-in for <span class="device">iPhone</span>?');
+    expect(pageHtml).toContain('expires in 90 days');
+    expect(pageHtml).toContain('Client: Sugar iOS');
+    const csrf = /name="csrf" value="([^"]+)"/.exec(pageHtml)![1]!;
+
+    const form = (fields: Record<string, string>) => ({
+      method: 'POST',
+      auth: null,
+      headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(fields).toString(),
+    });
+    const noCsrf = await t.request('/auth/device/confirm', form({ id: confirm.confirmId, decision: 'approve' }));
+    expect(noCsrf.status).toBe(403);
+    const noSession = await t.request('/auth/device/confirm', {
+      method: 'POST',
+      auth: null,
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id: confirm.confirmId, decision: 'approve', csrf }).toString(),
+    });
+    expect(noSession.status).toBe(401);
+    const badDecision = await t.request('/auth/device/confirm', form({ id: confirm.confirmId, decision: 'maybe', csrf }));
+    expect(badDecision.status).toBe(400);
+
+    // Still no token until the person approves.
+    const beforeApprove = await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null });
+    expect(((await beforeApprove.json()) as { status: string }).status).toBe('pending_confirmation');
+
+    const approved = await t.request('/auth/device/confirm', form({ id: confirm.confirmId, decision: 'approve', csrf }));
+    expect(approved.status).toBe(200);
+    expect(await approved.text()).toContain('Device approved');
+
+    const done = await t.json<{ status: string; token: string; tokenId: string; expiresAt: number; user: { id: string; role: string } }>(
       '/auth/device/token',
-      { ...(post({ deviceCode: started.deviceCode, deviceName: 'iPhone' })), auth: null },
+      { ...(post({ deviceCode: started.deviceCode })), auth: null },
     );
     expect(done.status).toBe('ok');
     expect(done.token.startsWith('sgr_')).toBe(true);
+    expect(done.expiresAt).toBe(NOW + 90 * 86400);
     expect(done.user).toMatchObject({ id: BOOTSTRAP_USER_ID, role: 'admin' });
     expect((await t.request('/sensors', { auth: done.token })).status).toBe(200);
-    const tokens = await t.json<{ tokens: Array<{ name: string }> }>('/me/tokens', { auth: done.token });
-    expect(tokens.tokens[0]!.name).toBe('iPhone');
+
+    // The PAT is listed under the device name with its bounded lifetime, and the sign-in is single-use.
+    const tokens = await t.json<{ tokens: Array<{ name: string; expiresAt: number | null }> }>('/me/tokens', { auth: done.token });
+    expect(tokens.tokens[0]).toMatchObject({ name: 'Device sign-in: iPhone', expiresAt: NOW + 90 * 86400 });
+    const replay = await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null });
+    expect(replay.status).toBe(410);
+    const again = await t.request('/auth/device/confirm', form({ id: confirm.confirmId, decision: 'approve', csrf }));
+    expect(again.status).toBe(410);
+  });
+
+  it('bounds the device-flow PAT lifetime with SUGAR_DEVICE_TOKEN_DAYS and defaults to 90 days', async () => {
+    const { t, idp } = await oidcApp(['owner@example.org'], { deviceTokenDays: 30 });
+    const started = await t.json<{ deviceCode: string }>('/auth/device/start', { ...(post({ deviceName: 'iPad' })), auth: null });
+    idp.approveDevice(started.deviceCode, 'owner@example.org');
+    const pending = (await (await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null })).json()) as {
+      confirmId: string;
+      tokenExpiresInDays: number;
+    };
+    expect(pending.tokenExpiresInDays).toBe(30);
+    const cookie = await signIn(t, 'owner@example.org', idp);
+    const csrf = await csrfFromPage(t, cookie);
+    const approved = await t.request('/auth/device/confirm', {
+      method: 'POST',
+      auth: null,
+      headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id: pending.confirmId, decision: 'approve', csrf }).toString(),
+    });
+    expect(approved.status).toBe(200);
+    const done = await t.json<{ token: string; expiresAt: number }>('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null });
+    expect(done.expiresAt).toBe(NOW + 30 * 86400);
+    expect((await t.request('/sensors', { auth: done.token })).status).toBe(200);
+    t.setNow(NOW + 30 * 86400 + 1);
+    expect((await t.request('/sensors', { auth: done.token })).status).toBe(401);
+  });
+
+  it('denies a device sign-in from the confirmation page and reports it to the poll', async () => {
+    const { t, idp } = await oidcApp(['owner@example.org']);
+    const started = await t.json<{ deviceCode: string }>('/auth/device/start', { ...(post({ deviceName: 'iPhone' })), auth: null });
+    idp.approveDevice(started.deviceCode, 'owner@example.org');
+    const pending = (await (await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null })).json()) as { confirmId: string };
+    const cookie = await signIn(t, 'owner@example.org', idp);
+    const csrf = await csrfFromPage(t, cookie);
+    const denied = await t.request('/auth/device/confirm', {
+      method: 'POST',
+      auth: null,
+      headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id: pending.confirmId, decision: 'deny', csrf }).toString(),
+    });
+    expect(denied.status).toBe(200);
+    expect(await denied.text()).toContain('Sign-in denied');
+    const polled = await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null });
+    expect(polled.status).toBe(403);
+    expect(((await polled.json()) as { error: { code: string } }).error.code).toBe('denied');
+  });
+
+  it('expires a pending device confirmation after 5 minutes and refuses another account', async () => {
+    const { t, idp } = await oidcApp(['owner@example.org', 'partner@example.org']);
+    const started = await t.json<{ deviceCode: string }>('/auth/device/start', { ...(post({ deviceName: 'iPhone' })), auth: null });
+    idp.approveDevice(started.deviceCode, 'owner@example.org');
+    const pending = (await (await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null })).json()) as { confirmId: string };
+
+    // A different signed-in account cannot see or decide it.
+    const partnerCookie = await signIn(t, 'partner@example.org', idp);
+    const partnerPage = await t.request(`/auth/device/confirm?id=${pending.confirmId}`, { auth: null, headers: { cookie: partnerCookie } });
+    expect(partnerPage.status).toBe(403);
+    const partnerCsrf = await csrfFromPage(t, partnerCookie);
+    const partnerPost = await t.request('/auth/device/confirm', {
+      method: 'POST',
+      auth: null,
+      headers: { cookie: partnerCookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id: pending.confirmId, decision: 'approve', csrf: partnerCsrf }).toString(),
+    });
+    expect(partnerPost.status).toBe(404);
+
+    // The owner's confirmation page expires.
+    t.setNow(NOW + 301);
+    const cookie = await signIn(t, 'owner@example.org', idp);
+    const expiredPage = await t.request(`/auth/device/confirm?id=${pending.confirmId}`, { auth: null, headers: { cookie } });
+    expect(expiredPage.status).toBe(404);
+    const expiredPoll = await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null });
+    expect(expiredPoll.status).toBe(410);
+    const csrf = await csrfFromPage(t, cookie);
+    const expiredPost = await t.request('/auth/device/confirm', {
+      method: 'POST',
+      auth: null,
+      headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id: pending.confirmId, decision: 'approve', csrf }).toString(),
+    });
+    expect(expiredPost.status).toBe(410);
   });
 
   it('reports denied and expired device sign-ins', async () => {
     const { t, idp } = await oidcApp(['owner@example.org']);
-    const started = await t.json<{ deviceCode: string }>('/auth/device/start', { method: 'POST', auth: null });
+    const started = await t.json<{ deviceCode: string }>('/auth/device/start', { ...(post({ deviceName: 'iPhone' })), auth: null });
     idp.approveDevice(started.deviceCode, 'stranger@example.org');
     const denied = await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null });
     expect(denied.status).toBe(403);
     expect(((await denied.json()) as { error: { code: string } }).error.code).toBe('denied');
-    const second = await t.json<{ deviceCode: string }>('/auth/device/start', { method: 'POST', auth: null });
+    const second = await t.json<{ deviceCode: string }>('/auth/device/start', { ...(post({ deviceName: 'iPhone' })), auth: null });
     idp.approveDevice(second.deviceCode, null, 'expired');
     const expired = await t.request('/auth/device/token', { ...(post({ deviceCode: second.deviceCode })), auth: null });
     expect(expired.status).toBe(410);
     expect((await t.request('/auth/device/token', { ...(post({ deviceCode: 'nope' })), auth: null })).status).toBe(410);
     expect((await t.request('/auth/device/token', { ...(post({})), auth: null })).status).toBe(400);
+    expect((await t.request('/auth/device/start', { ...(post({ deviceName: 123 })), auth: null })).status).toBe(400);
+    expect((await t.request('/auth/device/start', { ...(post({ deviceName: 'x'.repeat(201) })), auth: null })).status).toBe(400);
+    expect((await t.request('/auth/device/start', { ...(post({ client: 'c'.repeat(101) })), auth: null })).status).toBe(400);
+    expect((await t.request('/auth/device/start', { ...(post({})), auth: null })).status).toBe(200);
+  });
+
+  it('rate-limits device sign-in starts per address and caps active requests', async () => {
+    const { t } = await oidcApp(['owner@example.org']);
+    const at = (ip: string) => ({ ...(post({ deviceName: 'iPhone' })), auth: null, headers: { 'x-real-ip': ip } });
+    for (let i = 0; i < 5; i += 1) {
+      expect((await t.request('/auth/device/start', at('192.0.2.1'))).status).toBe(200);
+    }
+    const capped = await t.request('/auth/device/start', at('192.0.2.1'));
+    expect(capped.status).toBe(429);
+    expect(((await capped.json()) as { error: { code: string } }).error.code).toBe('too_many_pending');
+    // Another address is unaffected.
+    expect((await t.request('/auth/device/start', at('192.0.2.2'))).status).toBe(200);
+    // Once the active requests expire, five more may start within the hour, then the hourly limit applies.
+    t.setNow(NOW + 601);
+    for (let i = 0; i < 5; i += 1) {
+      expect((await t.request('/auth/device/start', at('192.0.2.1'))).status).toBe(200);
+    }
+    const limited = await t.request('/auth/device/start', at('192.0.2.1'));
+    expect(limited.status).toBe(429);
+    expect(((await limited.json()) as { error: { code: string } }).error.code).toBe('rate_limited');
   });
 
   it('refuses sign-in when the provider marks the email unverified, unless trusted', async () => {

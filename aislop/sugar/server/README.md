@@ -39,9 +39,10 @@ sharing sensors between users, and refresh of OIDC tokens after sign-in.
 | `OIDC_ISSUER` | (unset) | OIDC issuer URL, e.g. `https://auth.generalprogramming.org/application/o/sugar/` (trailing slash) |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | (unset) | OIDC client credentials (must be set together with `OIDC_ISSUER`) |
 | `PUBLIC_URL` | (unset) | Public base URL of the deployment, e.g. `https://sugar.owo.me`; required with OIDC. Used for the redirect URI `<PUBLIC_URL>/auth/callback` and CSRF origin checks |
-| `OIDC_TRUST_EMAILS` | (unset) | `1` treats the provider's email as verified. Authentik reports `email_verified: false`; set this when people cannot change their own email in Authentik |
+| `OIDC_TRUST_EMAILS` | (unset) | `1` treats the provider's email as verified. Authentik reports `email_verified: false`, so the sea1 deployment sets it. Sugar trusts that email only to admit a new account on its first sign-in (see [Email trust and identity](#email-trust-and-identity)); it is only safe while Authentik emails are stable and cannot be changed by users |
 | `FIRST_USER` | (unset) | Display name of the first admin (like binventory's `FIRST_USER`). Used when the first allowed OIDC user claims the `household` bootstrap user |
 | `FIRST_USER_EMAILS` | (unset) | Comma-separated email addresses seeded into the allowlist on startup. The first becomes admin; the rest are members. Without it only an existing allowlist entry (or an admin adding one) lets somebody in |
+| `SUGAR_DEVICE_TOKEN_DAYS` | `90` | Lifetime in days of the personal access token minted by a device sign-in. Integer 1–365 (a larger value is capped at 365; a non-integer stops startup). Device sign-in tokens always carry `expiresAt`; none is minted without an expiry |
 | `SUGAR_DB` | `data/sugar.sqlite` | SQLite database file; the folder is created if missing |
 | `HOST` | `0.0.0.0` | Address to listen on |
 | `PORT` | `8080` | Public HTTP port (integer 1–65535) |
@@ -74,13 +75,47 @@ There are three ways a request authenticates:
    acting as that same user; unset `SUGAR_TOKEN` in Vault to turn it off.
 
 **The iOS app has no browser session.** It uses the OAuth 2.0 Device Authorization Grant through
-this server: `POST /auth/device/start` returns the provider's `userCode`/`verificationUri` (the
-app shows them or opens the link); the person approves in their browser (Authentik); the app polls
-`POST /auth/device/token` until this server exchanges the provider token, resolves the user, and
-mints a fresh PAT (`sgr_…`) which the app stores in its Keychain and sends as its bearer token.
-The provider's own access token never leaves this server. The existing Settings screen (URL +
-bearer token) works unchanged; a "Sign in with Authentik" screen can call the two device endpoints
-and then keep the returned token.
+this server, with a confirmation step on the Sugar origin so that a device cannot get a token
+just because somebody opened a link:
+
+1. The app calls `POST /auth/device/start` with `{ "deviceName": "<name>", "client": "<short client description>" }`
+   (`deviceName` ≤ 200 chars, `client` ≤ 100, both optional; the body may be empty). The server
+   records the request (name, client, a hash of the device code, a hash of the client address) and
+   returns the provider's `userCode`/`verificationUri`/`verificationUriComplete`/`expiresIn`/`interval`.
+   Starts are rate-limited per client address (`x-real-ip`, as set by Traefik): at most 10 per hour
+   and at most 5 waiting at once, answered `429 rate_limited` or `429 too_many_pending`.
+2. The app shows the code or opens `verificationUriComplete`; the person approves in Authentik.
+3. The app polls `POST /auth/device/token` with `{ "deviceCode": "…" }`:
+   - Before the provider approval: `202 { "status": "pending" }` (or `"slow_down"`).
+   - After the provider approval the server **does not mint yet**. It creates a pending
+     confirmation (valid 5 minutes; at most 5 pending per user) and answers
+     `202 { "status": "pending_confirmation", "confirmId", "confirmUrl", "deviceName", "expiresIn", "tokenExpiresInDays", "user" }`.
+     `confirmUrl` is `<PUBLIC_URL>/auth/device/confirm?id=<confirmId>`; the app should tell the
+     person that a final confirmation in the browser is needed and open `confirmUrl`.
+   - The person opens `GET /auth/device/confirm?id=<confirmId>` while signed in to Sugar with
+     their session (signed out, they are redirected to `/auth/login?next=…` and come back). The
+     page asks "Approve sign-in for **&lt;deviceName&gt;**?" and states that the token expires in
+     `tokenExpiresInDays` days, with Approve and Deny buttons. Only the account that approved at
+     the provider can see or decide it. Both buttons POST to `/auth/device/confirm` with the
+     session cookie and the CSRF token (hidden form field `csrf`, `id`, `decision=approve|deny`).
+   - Approve → the next poll returns `200 { "status": "ok", "token", "tokenId", "expiresAt", "user" }`
+     and the sign-in is single-use (later polls `410 expired`). The PAT is named
+     `Device sign-in: <deviceName>` (or `Device sign-in` when no name was given), listed in
+     `/me/tokens` and on the account page with its `expiresAt`, and expires after
+     `SUGAR_DEVICE_TOKEN_DAYS` days (default 90, never null). The provider's own access token never
+     leaves this server.
+   - Deny → the poll returns `403 { "error": { "code": "denied" } }`.
+   - The pending confirmation expires after 5 minutes; the poll then returns `410 expired` and
+     the confirmation page `404`/`410`. If the server has no record of a `deviceCode` (for
+     example after restoring an older database), the first provider-approved poll still creates a
+     pending confirmation rather than minting directly.
+
+The existing Settings screen (URL + bearer token) works unchanged; a "Sign in with Authentik"
+screen calls the device endpoints, handles `pending_confirmation` by showing the browser
+confirmation, and keeps the returned token. The PAT appears in `GET /me/tokens` like any other
+token (`name: "Device sign-in: <deviceName>"`, `expiresAt` set) so the person can revoke it from
+the account page or `DELETE /me/tokens/{id}`; admins see the same users in `GET /admin/users` but
+there is no admin listing of other users' tokens.
 
 ### Allowlist
 
@@ -91,14 +126,41 @@ others get the role from their allowlist entry (`admin` or `member`). Members ca
 scoped to their own user; only admins see `/admin/*`. With OIDC disabled, the legacy token's
 bootstrap user is an admin.
 
+### Email trust and identity
+
+Sugar identifies an account by its OIDC **issuer + subject** (`users.issuer`, `users.subject`),
+never by email. `admit()` looks up an existing user by issuer + subject first, so once an account
+has signed in, it stays bound to that subject; changing the email in Authentik later does not
+change which Sugar user it is, and the email allowlist is **not** consulted again for an existing
+subject. The email allowlist is admission-only, checked the first time a subject signs in.
+
+That matters because Authentik can be configured to let people change their own email, and the
+sea1 deployment sets `OIDC_TRUST_EMAILS=1` (Authentik reports `email_verified: false`). Trusting
+the provider's email is only sound while Authentik's email addresses are stable and controlled by
+an admin:
+
+- If users can edit their own email in Authentik, a user who already has an Authentik account
+  could change its address to an allowlisted one and be admitted as a new subject (or take over an
+  allowed address). The subject binding stops an existing Sugar user from being impersonated,
+  but it does not stop a new admission through a changed address.
+- Mitigation on the Authentik side (recommended): a policy that prevents users from changing their
+  email, or bind the Sugar application to an Authentik group and keep `FIRST_USER_EMAILS` as a
+  second check. Do not leave the application's group binding open ("one binding per person") and
+  rely on the email allowlist alone.
+- On the Sugar side there is nothing to configure: keep `FIRST_USER_EMAILS` and
+  `/admin/allowed-emails` to addresses whose Authentik owner you trust.
+
 ### Why the app uses PATs + device flow
 
 Authentik's device authorization grant is not enabled on the shared `default` provider in
-megarepo, and the app cannot keep a browser session. Minting a long-lived PAT through the device
-grant (a) works with any Authentik provider that allows the device code grant, (b) gives each app
-install a revocable credential visible in the account page, and (c) needs no browser on the phone.
-If Authentik does not offer `device_authorization_endpoint`, the app can instead paste a PAT
-created in the account page (that flow needs no server changes).
+megarepo, and the app cannot keep a browser session. Minting a PAT through the device grant
+(a) works with any Authentik provider that allows the device code grant, (b) gives each app
+install a revocable, expiring credential visible in the account page, and (c) needs no browser
+on the phone for the OIDC part. Because opening a verification link is not a decision to hand a
+token to whoever started the flow, Sugar adds its own browser confirmation of the named device
+(above) before minting, and the PAT always expires. If Authentik does not offer
+`device_authorization_endpoint`, the app can instead paste a PAT created in the account page
+(that flow needs no server changes).
 
 ## Run
 
@@ -139,17 +201,22 @@ All responses are JSON; errors are `{ "error": { "code": "...", "message": "..."
 unknown routes (404) and bodies over 2 MB (413). The data API (`/sensors*`, `/readings*`) accepts
 only `Authorization: Bearer <token>` (legacy token or PAT); the account API (`/me*`, `/admin*`)
 accepts a bearer token or a session cookie. `/healthz`, `/auth/login`, `/auth/callback`,
-`/auth/device/*` are public. The scheme is case-insensitive.
+`/auth/device/start`, `/auth/device/token` and `/auth/device/confirm` are public at the
+middleware level: the two device endpoints need no credential (the device has none yet), and
+`/auth/device/confirm` checks the Sugar session itself (a signed-out browser is redirected to
+sign-in; the POST requires the session and CSRF). The scheme is case-insensitive.
 
 ### Public
 
 | Method and path | Body / query | Response |
 | --- | --- | --- |
 | `GET /healthz` | | `200 { ok: true, version }` |
-| `GET /auth/login` | | `302` to the provider's authorization endpoint |
-| `GET /auth/callback` | `?code=&state=` | `302 /` with session cookie; `400`/`401`/`403` on failure |
-| `POST /auth/device/start` | | `200 { deviceCode, userCode, verificationUri, verificationUriComplete, expiresIn, interval }` |
-| `POST /auth/device/token` | `{ deviceCode, deviceName? }` | `202 { status: "pending" \| "slow_down" }`, `200 { status: "ok", token, tokenId, user }`, `410 expired`, `403 denied`, `502 oidc_unavailable` |
+| `GET /auth/login` | `?next=/auth/device/confirm…` (optional; only that path is honoured) | `302` to the provider's authorization endpoint |
+| `GET /auth/callback` | `?code=&state=` | `302 /` (or the saved `next`) with session cookie; `400`/`401`/`403` on failure |
+| `POST /auth/device/start` | `{ deviceName?, client? }` (body may be empty) | `200 { deviceCode, userCode, verificationUri, verificationUriComplete, expiresIn, interval }`; `400` on bad input; `429 rate_limited` (10 starts/hour per address); `429 too_many_pending` (5 waiting per address) |
+| `POST /auth/device/token` | `{ deviceCode }` | `202 { status: "pending" \| "slow_down" }`; `202 { status: "pending_confirmation", confirmId, confirmUrl, deviceName, expiresIn, tokenExpiresInDays, user }`; `200 { status: "ok", token, tokenId, expiresAt, user }`; `410 expired`; `403 denied`; `429 too_many_pending` (5 pending confirmations per user); `502 oidc_unavailable` |
+| `GET /auth/device/confirm` | `?id=<confirmId>` | HTML page asking "Approve sign-in for &lt;deviceName&gt;?" with Approve/Deny forms (session required; signed out → `302 /auth/login?next=…`); `403` for another account's request; `404` unknown/decided/expired |
+| `POST /auth/device/confirm` | form `{ csrf, id, decision: "approve" \| "deny" }` | `200` HTML result page; `401` without a session; `403` missing CSRF; `400` bad input; `404` unknown or another account's request; `410` already decided or expired |
 | `GET /metrics` (metrics port only) | | Prometheus text exposition (see below) |
 
 ### Account (`/me*`, bearer or session)
