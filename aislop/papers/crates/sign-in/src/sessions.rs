@@ -25,6 +25,22 @@ CREATE TABLE IF NOT EXISTS sign_in_sessions (
     signed_in_at timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL
 );
+-- Another provider's account that the person of a login has linked. It opens that login and has no rights of its own.
+CREATE TABLE IF NOT EXISTS sign_in_links (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    login_id bigint NOT NULL REFERENCES sign_in_logins ON DELETE CASCADE,
+    issuer text NOT NULL,
+    subject text NOT NULL,
+    -- Only shown. Whoever has the account can often choose it.
+    email text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (issuer, subject),
+    UNIQUE (login_id, issuer)
+);
+-- The link that a session came in through. It ends with that.
+ALTER TABLE sign_in_sessions ADD COLUMN IF NOT EXISTS link_id bigint REFERENCES sign_in_links ON DELETE CASCADE;
+-- Since when the login's own account does not open it any more, because its person took it out and uses a link.
+ALTER TABLE sign_in_logins ADD COLUMN IF NOT EXISTS closed_at timestamptz;
 ";
 
 pub(crate) struct Admitted {

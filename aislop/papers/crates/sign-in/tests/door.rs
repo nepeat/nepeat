@@ -900,3 +900,26 @@ async fn every_answer_keeps_a_browser_careful() {
     }
     assert!(!format!("{:?}", live.browser().visit("/").await.headers).contains("server"));
 }
+
+#[tokio::test]
+async fn sessions_from_before_the_links_stay() {
+    let app = App::start().await;
+    let browser = app.browser();
+    browser.sign_in(DEMO).await;
+    sqlx::raw_sql(
+        "ALTER TABLE sign_in_sessions DROP COLUMN link_id; ALTER TABLE sign_in_logins DROP COLUMN closed_at;
+         DROP TABLE sign_in_links",
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        let next = App::with(app.pool.clone(), app.google.clone(), &[]).await;
+        let browser = Browser {
+            origin: next.origin.clone(),
+            cookies: Mutex::new(browser.cookies.lock().unwrap().clone()),
+            ..next.browser()
+        };
+        assert!(browser.is_in().await);
+    }
+}
