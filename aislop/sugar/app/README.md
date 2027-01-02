@@ -12,6 +12,16 @@ Save the HTTPS base URL and bearer token in Settings, then turn off demo mode. L
 
 Sugar polls the selected sensor’s latest value and summary every 30 seconds in the foreground. Failed requests retry with 3-second exponential backoff capped at 60 seconds. The graph keeps local extrema for long windows. Health access is optional and write-only; with authorization, Sugar reconciles up to 14 days of server history into Apple Health using `<sensorSerial>:<lifeCount>` as the sync identifier.
 
+## App icon
+
+`Assets.xcassets/AppIcon.appiconset/AppIcon.png` is a single 1024×1024 opaque sRGB image for iOS 17+; `project.yml` compiles the catalog and sets `ASSETCATALOG_COMPILER_APPICON_NAME` to `AppIcon`. The icon is a gold gradient tile with a dark glucose curve ending in a cream-centred reading dot. The geometry, palette and stroke weights live in `icon/generate_icon.py`, which writes both the PNG and the matching vector source `icon/AppIcon.svg`:
+
+```
+python3 icon/generate_icon.py
+```
+
+Rebuilds are byte-identical. The icon uses no text or sensor branding.
+
 ## Sensor reader
 
 The optional BLE reader is off by default. Enable it in Settings, choose **Connect and release** (default: lease, cached reconnect, pull up to 90 seconds, upload, release lease, then 180-second cooldown) or **Hold** (keep the link and stream), and select an active sensor. Each pull cycle takes a server lease with `POST /sensors/{serial}/lease` before touching Bluetooth and releases it with `DELETE /sensors/{serial}/lease` afterward, even when capture or upload fails. Readings are posted to `POST /readings` as `realtime`, `historic`, or `clinical` and deduplicated by `(sensorSerial, lifeCount, kind)`. Backfill anchors advance only after an accepted upload; failed uploads stay queued in memory for the next cycle.
