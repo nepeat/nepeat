@@ -6,7 +6,7 @@
   clearing the pin: `7.3.9-dmc12.2` default, `7.3.9-dmc12.1` serial fallback.
   Check the actual menu before any upgrade: an empty `DEFAULT_KERNEL=`
   selects the newest eligible kernel. Avoid plain 7.3.9 for IPv6 (UFW fails).
-  The archive offers `7.3.9-dmc12.3` (not tested on hardware). Pin a known-good
+  The archive offers `7.3.11-dmc12.1` (not tested on hardware). Pin a known-good
   kernel before upgrading if a supervised trial is required.
   The factory prompt was readable at 9600 despite reporting `baudrate=115200`.
 - **u01 (2026-11-15): stage3 → our U-Boot 2026.10 from SPI → standard boot (`bootflow scan`) →
@@ -183,6 +183,9 @@ Phase 1
 
 ### 2027-01-01: Debian host kernel 7.3.11
 
+- Published `7.3.11-dmc12.1-1+dmc12` on [apt.owo.me](https://apt.owo.me/owo.sources).
+  Fresh arm64 trixie APT verified the signed index and all five downloads.
+  InRelease SHA256: `e84a16ff3fc605a4494cfb0763b580d961b9fde683c867cdc1e48712b780b41b`.
 - Recovered the published `7.3.9-dmc12.3-3+dmc12` source in `a6f05aa8`.
   The native derivation matched the previous build log and all four archived
   kernel debs matched the signed archive. The x86 cross rebuild had identical
