@@ -497,7 +497,7 @@ export function useReceiving(order: Order) {
       committed?.();
       if (next.jobs.length && !pending.getState().get(order.id)?.failure) void deliver(order.id, order);
     } catch {
-      setStorageError('Could not save on this device. Check free space, then try again.');
+      setStorageError('Could not save on this device. Check free storage, then try again.');
     }
   }, [order]);
   useEffect(() => {

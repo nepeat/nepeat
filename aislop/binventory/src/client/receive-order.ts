@@ -79,7 +79,7 @@ export function createReceipt(order: number, line?: number) {
     try {
       sessionStorage.setItem(key, JSON.stringify(next));
     } catch {
-      set({ error: 'Cannot keep this form on this device. Check free space before leaving.' });
+      set({ error: 'Cannot keep this form on this device. Check free storage before leaving.' });
     }
   }
 

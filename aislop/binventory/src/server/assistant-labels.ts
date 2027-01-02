@@ -21,8 +21,8 @@ export const labelArgs = z.strictObject({
   printerId: customBatch.shape.printerId.optional(),
   labels: z.array(z.strictObject({ code, consumable: code.optional(), pole: z.boolean().optional() })).min(1).max(20).optional(),
   length: z.union([z.enum(['small', 'big']), z.literal(LABEL_LENGTHS)], 'Give small or big').optional(),
-  itemLabel: itemLabel.optional().describe('Override the setting of the space for this batch only.'),
-  setDefault: itemLabel.optional().describe('Change the default of the space without printing. Omit labels and length.'),
+  itemLabel: itemLabel.optional().describe('Override this space’s default for this batch only.'),
+  setDefault: itemLabel.optional().describe('Change this space’s default without printing. Omit labels and length.'),
   digest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
 
@@ -57,7 +57,7 @@ export async function labels(
   if (args.printerId || args.copies) throw fail(400, 'Give custom for copies, or custom or reprint for printerId.');
   const current = await defaultItemLabel(actor.db);
   if (!args.labels && !args.length && !args.itemLabel) {
-    if (!args.setDefault && !preview) throw fail(400, 'Give setDefault to change the setting of the space.');
+    if (!args.setDefault && !preview) throw fail(400, 'Give setDefault to change this space’s default.');
     if (!preview && !args.digest) throw fail(400, 'Preview the setting first and pass its digest.');
     if (args.setDefault) await setItemLabel(actor.db, args.setDefault);
     return { data: { defaultItemLabel: args.setDefault ?? current, previous: args.setDefault && current }, basis: current };

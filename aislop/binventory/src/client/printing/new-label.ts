@@ -53,7 +53,7 @@ function keep(batch: Batch, journal: Journal) {
     journal.savedAt = Date.now();
     localStorage.setItem(`${STORAGE}:${batch.key}`, JSON.stringify(journal));
   } catch {
-    throw new Error('Cannot save the label request on this device. Free some space and try again.');
+    throw new Error('Cannot save the label request on this device. Free some storage and try again.');
   }
 }
 
