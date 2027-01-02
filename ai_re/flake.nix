@@ -227,6 +227,15 @@
             picocom
             minicom
 
+            # Glasgow Interface Explorer (nixpkgs `glasgow`): UART console with
+            # built-in auto-baud (`glasgow run uart -V 3.3 --rx A0 --tx A1 -a tty`),
+            # plus SPI/I2C/JTAG applets. Applet bitstreams are synthesized at
+            # run time: the glasgow wrapper pins yosys/nextpnr-ice40/icepack,
+            # and nextpnr + trellis add nextpnr-ecp5 and ecppack for revC/revD.
+            glasgow
+            nextpnr
+            trellis
+
             # Serial / USB inspection
             # (macOS uses /dev/tty.usbserial-* ; these help on Linux too)
             usbutils
